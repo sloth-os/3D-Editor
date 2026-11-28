@@ -615,7 +615,10 @@ Serve the desk from an origin of its own, such as `https://desk.example.com`. Th
 does that already: it serves the editor at `/` and the desk at `/desk.html` (also at `/desk`), and
 never the editor's `index.html` for the desk's paths. So does any static host serving
 `apps/web/dist` (`npm run build`) with the headers below. Several hosts can embed the same desk
-origin; each host's scenes stay apart ([projects](#projects-per-host-and-scene)).
+origin; each host's scenes stay apart ([projects](#projects-per-host-and-scene)). The server can
+also live under a path of the desk's site, the desk then at `https://desk.example.com/3d/desk.html`
+([serving under a subpath](subpath.md)): the paths below are then under that prefix, and the
+origin stays the desk's own.
 
 ### Headers
 
@@ -679,7 +682,9 @@ as well as `require-corp`; `off` is for a proxy in front of the server that sets
 
 Any static host works if it serves `apps/web/dist` with the [headers](#headers) for `desk.html`
 and `assets/`, revalidates the rest (`sw.js` above all), and never sends `X-Frame-Options`. Hosts
-then frame `/desk.html`, or `/desk` where the server maps it. With nginx:
+then frame `/desk.html`, or `/desk` where the server maps it. The build's URLs are relative, so the
+folder can sit under any path of the site; a static host answers deeper paths with 404 rather than
+`index.html` ([static hosts](subpath.md#static-hosts)). With nginx:
 
 ```nginx
 server {
@@ -704,10 +709,10 @@ server {
     add_header Cross-Origin-Resource-Policy "cross-origin" always;
     add_header Cache-Control "public, max-age=31536000, immutable" always;
   }
-  # the editor, sw.js and the rest
+  # the editor, sw.js and the rest; no index.html at deeper paths (its file URLs are relative)
   location / {
     add_header Cache-Control "no-cache" always;
-    try_files $uri /index.html;
+    try_files $uri $uri/ =404;
   }
 }
 ```
@@ -761,8 +766,47 @@ workers it loads (`/src/`, `/@vite/`, `/@fs/`, `/@id/`, `/node_modules/`), none 
 pages, the proxied `/api`, `/dav`, `/otlp`, `/mcp` and `/sync`, or anything else. `npm run preview`
 does the same for the build, the built files' headers on `/assets/` only, so never on `index.html`,
 `sw.js` or the manifest, whoever asks for them. Both serve the editor at `/desk/` and
-`/desk.html/`, as the server does. In development the desk registers no service worker: it works
-online only.
+`/desk.html/` with `<base href="/">`, as the server writes it at the root, so that its base is the
+root, where it finds its server (through the proxied routes) and, in preview, its relative file
+URLs: the development server Vite's page, the preview server the built `index.html`. The preview
+server answers the same way every other page a browser opens at a path that names no built file
+(a folder of the build such as `/icons` too; the proxied routes and `/assets/` aside), as the
+server does but for the paths the server's file server cannot look up, which the preview server
+answers with the page too: the server answers 403 to a path with a segment over 255 bytes in a
+folder that exists, to one longer than the system allows once joined to `PUBLIC_DIR` (4,095 bytes
+in all on Linux) or to one with a NUL byte, and 400 to one that does not decode (`/%ff`). The
+preview server answers a request for a missing file (a script, a style, an image, a fetch) with
+404, never with a page. At
+its other deeper paths the development server answers Vite's own page without a `<base href>`,
+which looks for its server under that path. In development the desk registers no service worker:
+it works online only.
+
+Both read a request's path as the server does, an absolute-form target by its path and
+percent-encoded letters, digits and `- . _ ~` decoded (`/%64esk` is the desk), and hand Vite the
+path in that form (left to itself, Vite serves the editor's page for an absolute-form
+`http://…/desk.html`). They answer themselves what Vite would read another way, so that no path
+serves the desk page without its headers and none stops the server:
+
+- a path with an empty or dot segment (`//desk.html`, `/desk.html//`, `/./x`, `/x/../y`, also
+  spelled `%2e` or with a backslash): 403 for a `GET` or `HEAD`, as from the server's static file
+  server, and 404 for any other method but `OPTIONS`;
+- any method but `GET`, `HEAD` and `OPTIONS` outside the proxied routes: 404, as on the server
+  (Vite serves pages to a `POST` too);
+- a path that names a file only once its `%2F` are decoded (`/x%2f..%2fdesk`, `/%2fdesk.html`,
+  `/.%2fdesk.html`), one that does not decode (`/%E0%A4%A`; at such an `.html` path Vite stops with
+  an error) and, in development, an HTML file other than the two pages (`/dist/desk.html`,
+  `/@fs/…/desk.html`) or a path in the build's folder (`/dist/desk`): they name no file Vite may
+  serve, so they get the editor's page when a browser opens one and 404 otherwise, and 404 under
+  `/assets/` and the development server's module paths.
+
+An `OPTIONS` request to a path gets none of these answers: Vite's CORS middleware (`server.cors`
+and `preview.cors`, left on) answers it first, the proxied routes too (none reaches the editor
+server), with 204 and no body. The asterisk form `OPTIONS *` reaches no middleware and gets 404. In
+development, a request target with a `#` (a path, or a URL in the absolute form) gets 400 with no
+body, whatever its method (a `CONNECT` aside, which Node closes unanswered), before any of these
+answers; the asterisk form with one (`OPTIONS *#`) still gets 404, and a WebSocket upgrade reaches
+none of these middlewares: one to `/sync/<id>`, the one proxied route that takes upgrades, goes to
+the editor server with or without a `#`, and one to any other path gets no answer.
 
 ## What the desk does
 
@@ -1047,23 +1091,32 @@ not offered. Send, Done and Close work as usual.
 
 `ready.capabilities.offline` is `true`: once loaded, the desk stages, edits, exports and keeps its
 copy without a network, and talks to nobody but its host. The page loads offline once the service
-worker has it: the web app's service worker (`sw.js`, scope `/`, built from
-`apps/web/src/pwa/sw.ts`) precaches `desk.html` and every file it loads, the desk registers it
-itself, and it answers `/desk.html` and `/desk` (with any query), never with the editor's
-`index.html`. It answers with its precached copy of the page, the version whose files it serves,
-and with the server's current [headers](#headers) when the server answers within 4 s; offline, or
-when the server does not answer in time, with the headers the page was last served with (a 5xx
-counts as no answer; a redirect or another error from the server is passed on). `/desk/` and
-`/desk.html/` are the editor's, as on the server.
+worker has it: the web app's service worker (the `sw.js` next to the page, built from
+`apps/web/src/pwa/sw.ts`, its scope the app's base: `/`, or `/3d/` for an editor [served under a
+subpath](subpath.md)) precaches `desk.html` and every file it loads, the desk registers it itself,
+and it answers `desk.html` and `desk` in its scope (`/desk.html` and `/desk` at the root), with any
+query, never with the editor's `index.html`. It answers with its precached copy of the page, the
+version whose files it serves, and with the server's current [headers](#headers) when the server
+answers within 4 s; offline, or when the server does not answer in time, with the headers the page
+was last served with (a 5xx counts as no answer; a redirect or another error from the server is
+passed on). Other paths in its scope, `desk/` and `desk.html/` among them, it leaves to the
+network: the server answers them with the editor, a static host with its own 404, and offline they
+are the browser's offline page.
 
-A new version of the app installs in the background and waits until every page the old one serves
-is closed, then takes over at the next load, so a session in a host is never reloaded under the
-person. The editor's **Update** makes a waiting version take over at once; while a desk page is
-open in the same browser partition (the sample, or a host on the same site as the desk), the
-version refuses and keeps waiting, so the files of a running desk never change under it, and it
-answers the editor, which says "A director's desk is open in this browser; close it to update":
-close the desk, then press Update again. Without the service worker (the first visit under a host
-site, development, a browser that refuses one) the desk works while the network does.
+The editor server serves the build in `PUBLIC_DIR` as the folder holds it when each request comes,
+so a new version placed there (an `npm run build` beside a running server, a deployment that
+replaces the folder's files) is served at once, without a restart: its pages name its new files,
+and those are served with the same headers as the others. This holds for a server that started
+with a build in the folder; one that started without one serves the API only until it is
+restarted. A new version of the app installs in the
+background and waits until every page the old one serves is closed, then takes over at the next
+load, so a session in a host is never reloaded under the person. The editor's **Update** makes a
+waiting version take over at once; while a desk page is open in the same browser partition (the
+sample, or a host on the same site as the desk), the version refuses and keeps waiting, so the
+files of a running desk never change under it, and it answers the editor, which says "A director's
+desk is open in this browser; close it to update": close the desk, then press Update again.
+Without the service worker (the first visit under a host site, development, a browser that refuses
+one) the desk works while the network does.
 
 Upgrading from a build without the desk: a browser that ran an earlier build of the editor keeps
 that build's service worker until the new one takes over, and the old one answers `/desk.html` and
