@@ -4,6 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   createServer,
@@ -27,9 +28,10 @@ import config from '../vite.config';
  * HEAD outside the proxied routes, as the server answers them, and everything else left to Vite.
  * And the dev and preview servers Vite starts with this config, where Vite's CORS middleware
  * answers an OPTIONS to a path before that middleware sees it, the asterisk form `OPTIONS *`
- * reaches no middleware (404), and in dev Vite answers a request target with '#' with 400 before
- * any middleware, whatever its method. desk-embed.test.ts beside the server's tests holds the
- * decisions themselves (viteDeskRoute).
+ * reaches no middleware (404, with a '#' too), in dev Vite answers a path or absolute-form target
+ * with '#' with 400 before any middleware, whatever its method but CONNECT, and a WebSocket upgrade
+ * reaches no middleware either: Vite's proxy takes one to /sync, the one proxied route that takes
+ * upgrades, to the editor server, with a '#' too. desk-embed.test.ts beside the server's tests holds the decisions themselves (viteDeskRoute).
  */
 
 /** The plugin of vite.config.ts with the middleware. */
@@ -422,10 +424,12 @@ describe('the dev and preview servers Vite starts with vite.config.ts', () => {
    * An OPTIONS to a path gets 204 with no body from Vite's CORS middleware, which answers it before
    * the middleware of this config and the proxy, at every path (an absolute-form target's too), with
    * or without a preflight's headers; the asterisk form `OPTIONS *` names no path, and connect runs
-   * no middleware for it: 404. In dev a request target with '#' gets 400 with no body, whatever its
-   * method: Vite answers it before any middleware (in preview, an OPTIONS with one gets 204). Any
-   * other method but GET and HEAD reaches the middleware, which answers it with 404 outside the
-   * proxied routes (docs/embedding.md "Development").
+   * no middleware for it: 404, also with a '#' (`OPTIONS *#`). In dev a path or absolute-form target
+   * with '#' gets 400 with no body, whatever its method but CONNECT (Node closes that one
+   * unanswered): Vite answers it before any middleware (in
+   * preview, an OPTIONS with one gets 204). Any other method but GET and HEAD reaches the
+   * middleware, which answers it with 404 outside the proxied routes (docs/embedding.md
+   * "Development").
    */
   async function expectOptionsAndOtherMethods(port: number, dev: boolean) {
     const preflight = { origin: 'https://host.example', 'access-control-request-method': 'PUT' };
@@ -453,9 +457,12 @@ describe('the dev and preview servers Vite starts with vite.config.ts', () => {
           },
         });
       }
-    for (const headers of [{}, preflight])
-      expect(await send(port, 'OPTIONS', '*', headers), 'OPTIONS *').toMatchObject({ status: 404 });
-    for (const path of ['/x#frag', '/desk.html#frag']) {
+    for (const target of ['*', '*#'])
+      for (const headers of [{}, preflight])
+        expect(await send(port, 'OPTIONS', target, headers), `OPTIONS ${target}`).toMatchObject({
+          status: 404,
+        });
+    for (const path of ['/x#frag', '/desk.html#frag', `http://127.0.0.1:${port}/x#frag`]) {
       if (!dev) {
         const got = await send(port, 'OPTIONS', path);
         expect(got, `OPTIONS ${path}`).toMatchObject({ status: 204, body: '' });
@@ -475,16 +482,49 @@ describe('the dev and preview servers Vite starts with vite.config.ts', () => {
         });
   }
 
-  it("npm run dev: answers an OPTIONS to a path with 204, the proxied routes too, OPTIONS * with 404, a target with '#' with 400 whatever its method, and any other method but GET and HEAD with 404 outside the proxied routes", async () => {
-    const server = await createServer({
+  /** The dev server `npm run dev` starts, on a free port of 127.0.0.1. */
+  const devServer = () =>
+    createServer({
       configFile,
       root: dirname(configFile),
       logLevel: 'silent',
       cacheDir: join(root, 'vite-cache'),
-      // nothing pre-bundled, watched or pushed: only the middlewares answer here
+      // nothing pre-bundled, watched or pushed: only the middlewares and the proxy answer here
       optimizeDeps: { noDiscovery: true, include: [] },
       server: { host: '127.0.0.1', port: 0, ws: false, watch: null },
     });
+
+  /**
+   * A WebSocket upgrade to 127.0.0.1:port at `path`: the status of the answer, or 'no answer' when
+   * none comes within 10 s (an upgrade no server listener takes is left open).
+   */
+  const upgrade = (port: number, path: string) =>
+    new Promise<number | undefined | 'no answer'>((done, fail) => {
+      const headers = {
+        connection: 'Upgrade',
+        upgrade: 'websocket',
+        'sec-websocket-version': '13',
+        'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+      };
+      const req = http.request({ host: '127.0.0.1', port, path, headers, agent: false });
+      req.setTimeout(10_000, () => {
+        req.destroy();
+        done('no answer');
+      });
+      req.on('upgrade', (res: http.IncomingMessage, socket: Duplex) => {
+        socket.destroy();
+        done(res.statusCode);
+      });
+      req.on('response', (res) => {
+        res.resume();
+        done(res.statusCode);
+      });
+      req.on('error', fail);
+      req.end();
+    });
+
+  it("npm run dev: answers an OPTIONS to a path with 204, the proxied routes too, OPTIONS * with 404 (with a '#' too), a path or absolute-form target with '#' with 400 whatever its method, and any other method but GET and HEAD with 404 outside the proxied routes", async () => {
+    const server = await devServer();
     try {
       await server.listen();
       await expectOptionsAndOtherMethods((server.httpServer!.address() as AddressInfo).port, true);
@@ -493,7 +533,37 @@ describe('the dev and preview servers Vite starts with vite.config.ts', () => {
     }
   }, 60_000);
 
-  it("npm run preview: answers an OPTIONS to a path with 204, the proxied routes too and with '#', OPTIONS * with 404, and any other method but GET and HEAD with 404 outside the proxied routes", async () => {
+  it("npm run dev: takes a WebSocket upgrade to /sync, the proxied route that takes upgrades, to the editor server, with a '#' too, as no middleware sees it", async () => {
+    // a stand-in editor server: it answers an upgrade with 101 and keeps the URL it got
+    const got: string[] = [];
+    const editor = http.createServer((_req, res) => res.writeHead(500).end());
+    editor.on('upgrade', (req: http.IncomingMessage, socket: Duplex) => {
+      got.push(req.url ?? '');
+      socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    });
+    await new Promise<void>((done) => editor.listen(0, '127.0.0.1', done));
+    // vite.config.ts reads the editor server's URL when Vite loads it
+    const before = process.env.EDITOR_SERVER_URL;
+    process.env.EDITOR_SERVER_URL = `http://127.0.0.1:${(editor.address() as AddressInfo).port}`;
+    let server: ViteDevServer | undefined;
+    try {
+      server = await devServer();
+      await server.listen();
+      const port = (server.httpServer!.address() as AddressInfo).port;
+      for (const path of ['/sync/abc', '/sync/abc#x']) expect(await upgrade(port, path), path).toBe(101);
+      expect(got).toEqual(['/sync/abc', '/sync/abc']);
+      // the same target without the upgrade gets Vite's 400
+      expect(await send(port, 'GET', '/sync/abc#x')).toMatchObject({ status: 400, body: '' });
+    } finally {
+      if (before === undefined) delete process.env.EDITOR_SERVER_URL;
+      else process.env.EDITOR_SERVER_URL = before;
+      await server?.close();
+      editor.closeAllConnections();
+      await new Promise((done) => editor.close(done));
+    }
+  }, 60_000);
+
+  it("npm run preview: answers an OPTIONS to a path with 204, the proxied routes too and with '#', OPTIONS * with 404 (with a '#' too), and any other method but GET and HEAD with 404 outside the proxied routes", async () => {
     const server = await preview({
       configFile,
       root: dirname(configFile),

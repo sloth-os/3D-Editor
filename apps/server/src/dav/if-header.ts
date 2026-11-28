@@ -7,7 +7,7 @@ import { rewriteDestination, type DavUpstream } from './rewrite';
  * server the editor's token and name resources it does not have, so that the lists they tag never
  * apply to its own (a lock-guarded write then fails). Each tag is mapped as a Destination is
  * (rewriteDestination: into WEBDAV_URL, its query without the `token` pairs); state tokens of any
- * form (`<opaquelocktoken:…>`, `<urn:uuid:…>`, `<DAV:no-lock>`, the bare numbers that
+ * scheme or none (`<opaquelocktoken:…>`, `<urn:uuid:…>`, `<DAV:no-lock>`, the bare numbers that
  * golang.org/x/net/webdav, and so rclone, gives out: `<1795880655>`), entity tags and every other
  * byte are passed on as sent.
  *
@@ -16,21 +16,24 @@ import { rewriteDestination, type DavUpstream } from './rewrite';
  * evaluate a condition on a resource the proxy never mapped, one outside WEBDAV_URL too (whether it
  * exists, its ETag). WebDAV servers read the header each with a parser of its own, looser than
  * RFC 4918:
- * - Sabre/DAV (Nextcloud; Server::getIfConditions) looks for one regular expression anywhere in
- *   the header,
+ * - Sabre/DAV (Nextcloud; Server::getIfConditions) looks anywhere in the header for one regular
+ *   expression, matched without regard to case (`not` is `Not` to it),
  *   `(?:<(?P<uri>.*?)>\s)?\((?P<not>Not\s)?(?:<(?P<token>[^>]*)>)?(?:\s?)(?:\[(?P<etag>[^\]]*)\])?\)`:
  *   it reads a list only in that shape and a tag only one space or tab before one, and from any
- *   other `<` (a state token's in a list of another shape, a tag two spaces before its list) it
- *   reads a tag on to the next `>` that a space or tab and such a list follow, whatever lies
- *   between: with a state token `<urn:a/../../x#>` in it, the path of that tag, cut at the `#` and
- *   its `..` resolved, is outside WEBDAV_URL. Its `Not` negates the whole list;
+ *   other `<` its earlier matches left (a state token's in a list of another shape, such as
+ *   `(Notx<…>)`; a tag before such a list, or with two spaces or another character before its
+ *   list) it reads a tag on to the next `>` that a space or tab and a list of that shape follow,
+ *   whatever lies between: with a state token `<urn:a/../../x#>` in it, the path of that tag, cut
+ *   at the `#` and its `..` resolved, is outside WEBDAV_URL. Its `Not` negates the whole list;
  * - Apache httpd's mod_dav (dav_process_if_header) ends a list at its first `)` and an entity tag
- *   at its first `]`, and knows `Not` only so spelt;
- * - golang.org/x/net/webdav ends an entity tag at its first `]` and reads `not` or `NOT` as a
- *   state token;
- * - webdav-server 2.6, the tests' WebDAV server, ends a list at its first `)`.
- * So the proxy accepts RFC 4918's grammar narrowed to what they all read alike, and refuses any
- * other header:
+ *   at its first `]`, and knows `Not` only so spelt (it refuses `not` and `Notx`);
+ * - golang.org/x/net/webdav ends an entity tag at its first `]` and reads any other word than
+ *   `Not` (`not`, `NOT`, `Notx`) as a state token;
+ * - webdav-server 2.6, the tests' WebDAV server, ends a list at its first `)`, and reads `not` and
+ *   `<DAV:no-lock>` without regard to case.
+ * So the proxy accepts RFC 4918's grammar narrowed to what they all read as the same tags, lists
+ * and conditions (but for a `<DAV:No-lock>`, which webdav-server takes for `<DAV:no-lock>`), and
+ * refuses any other header:
  *
  *   If            = 1*No-tag-list | 1*Tagged-list
  *   No-tag-list   = List
@@ -42,16 +45,25 @@ import { rewriteDestination, type DavUpstream } from './rewrite';
  *   Resource-Tag  = "<" 1*(any character but a space, a control character, "<" and ">") ">"
  *                   (a URL or a path that rewriteDestination maps, or else outside)
  *   entity-tag    = ["W/"] quoted-string  (RFC 2616's, which RFC 4918 cites: `\` escapes the
- *                   character after it; no "<", ">", "(", ")", "[" or "]" in it)
+ *                   character after it; no control character but the tab in it, escaped or not,
+ *                   and no "<", ">", "(", ")", "[" or "]")
  *
- * with any spaces and tabs (Node lets no line break into a header value) before, between and after
- * lists, and none elsewhere. The forms WebDAV clients send fit it (Finder's and Windows'
- * `(<opaquelocktoken:…>)`, davfs2's `<http://…> (<opaquelocktoken:…>)`), and so do RFC 4918's own
- * examples but one, `(Not <urn:a> <urn:b>)`, which Sabre/DAV reads as no list. The ETags servers
- * give out hold none of the characters left out (Sabre/DAV's, Nextcloud's and x/net/webdav's are
- * hex digits, Apache's and nginx's hex digits and `-`), and lock tokens no `)`. A header outside
- * the grammar (an empty one, a tag with no list, a no-tag list beside tagged ones, several If lines
- * that Node joined with `, `) is refused as malformed before any tag in it counts as outside.
+ * with any spaces and tabs (Node lets no line break into a header value) before the first tag or
+ * list and after each list, and no others but the WSP above and those in entity tags; a control
+ * character is RFC 2616's CTL, U+0000-U+001F or DEL. The forms WebDAV clients send fit it (Finder's
+ * and Windows' `(<opaquelocktoken:…>)`, davfs2's (neon's) `<http://…> (<opaquelocktoken:…>)`, one
+ * for each lock it submits), and so do RFC 4918's own examples, each on one line, but one:
+ * `(Not <urn:a> <urn:b>)`, which Sabre/DAV reads as no list. The grammar leaves out other headers
+ * RFC 4918 allows too: lists of several conditions other than a state token then an entity tag
+ * (`(<urn:a> <urn:b>)`), or with `Not` and a second condition (`(Not <urn:a> ["b"])`), `Not` in
+ * another case, other spacing (none or two spaces after `Not` or after a tag, two between a state
+ * token and an entity tag, a space just inside a list's parentheses), state tokens with a `)`, and
+ * entity tags with one of "<", ">", "(", ")", "[" and "]", or with a `\` before a control character
+ * other than the tab. The ETags servers give out hold none of those characters (Sabre/DAV's,
+ * Nextcloud's and x/net/webdav's are hex digits, Apache's and nginx's hex digits and `-`), and lock
+ * tokens no `)`. A header outside the grammar (an empty one, a tag with no list, a no-tag list
+ * beside tagged ones, several If lines that Node joined with `, `) is refused as malformed before
+ * any tag in it counts as outside.
  */
 
 /** What becomes of an `If` header: the header to send upstream, or why the request is refused. */
@@ -177,8 +189,9 @@ function listEnd(header: string, start: number): number {
  * An `If` request header with its resource tags mapped into the WebDAV server's namespace, as
  * Destinations are (rewriteDestination, with `bases`, the request's base paths), and every other
  * byte as sent; or `malformed` when it does not follow the grammar above, `outside` when it does
- * but a tag names nothing under `/dav` or a path that leaves WEBDAV_URL (the request is then
- * refused as a Destination outside is). Time linear in the header's length.
+ * but a tag names nothing under `/dav` or a path that leaves WEBDAV_URL (proxy.ts then refuses the
+ * request with 502, as it refuses a Destination outside, and names the first such tag). Time linear
+ * in the header's length.
  */
 export function rewriteIfHeader(
   upstream: DavUpstream,

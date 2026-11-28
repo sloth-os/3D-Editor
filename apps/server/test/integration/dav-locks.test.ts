@@ -236,6 +236,26 @@ describe('WebDAV locks through the proxy under a base path', () => {
     expect(await upstreamFile('/guarded/kept.txt')).toBe('unlocked');
   });
 
+  it('maps a tag whose path holds parentheses, as davfs2 sends one for a file named `Untitled (1).obj`', async () => {
+    const name = 'Untitled%20(1).obj';
+    let res = await request(editorUrl(name), { method: 'PUT', body: 'one' });
+    expect(res.status).toBe(201);
+    const { token } = await lock(name);
+    // the lock holds: a write without its token is refused
+    res = await request(editorUrl(name), { method: 'PUT', body: 'refused' });
+    expect(res.status).toBe(423);
+    // davfs2 (neon) tags its list with the file's absolute URL
+    upstream.length = 0;
+    res = await request(editorUrl(name), {
+      method: 'PUT',
+      headers: { if: `<http://127.0.0.1:${server.port}/3d/dav/${name}> (<${token}>)` },
+      body: 'two',
+    });
+    expect(res.status, res.body).toBeLessThan(300);
+    expect(await upstreamFile(`/guarded/${name}`)).toBe('two');
+    expect(upstream.map((r) => r.headers.if)).toEqual([`<${dav.origin}/guarded/${name}> (<${token}>)`]);
+  });
+
   it('refuses an If tag outside WEBDAV_URL (502, as a Destination outside, named) and an If header that does not parse or that a server could read otherwise (400)', async () => {
     let res = await request(editorUrl('refused.txt'), { method: 'PUT', body: 'one' });
     expect(res.status).toBe(201);
@@ -283,16 +303,26 @@ describe('WebDAV locks through the proxy under a base path', () => {
       `</3d/dav/refused.txt> (["a"b"])`,
       `</3d/dav/refused.txt> (<${token}>) ,`,
       // a tag outside hidden where Sabre/DAV, mod_dav, golang.org/x/net/webdav or webdav-server
-      // would read one: in an entity tag, after a state token in a list of two, after two spaces
+      // would read one: in an entity tag, in a list of two state tokens, after two spaces
       `</3d/dav/refused.txt> (<${token}>) (["x)</outside.txt>(y"])`,
       `</3d/dav/refused.txt> (Not <urn:x>) (["x] </outside.txt> ([\\"e\\"]) "])`,
       `</3d/dav/refused.txt> (["x]) </outside.txt> ([\\"e\\"]) ([\\""])`,
-      `</3d/dav/refused.txt> (<${token}> <http://h/outside.txt#>) </3d/dav/refused.txt> (["e"])`,
+      `</3d/dav/refused.txt> (Not <urn:x>) (<http://h/outside.txt#> <${token}>) </3d/dav/refused.txt> (["e"])`,
       `</3d/dav/refused.txt> (<urn:b> <urn:a/../../outside.txt#>) </3d/dav/refused.txt> (["e"])`,
       `</3d/dav/refused.txt>  (Not <urn:a/../../outside.txt#>) </3d/dav/refused.txt> (["e"])`,
-      // the forms other servers read otherwise: `not`, `Not` before two conditions, no space after a tag
+      // or behind a list that starts with `Notx`, or a tag that `x` follows in place of the space
+      `</3d/dav/refused.txt> (Notx<urn:/../../outside.txt#>) </3d/dav/refused.txt> (["e"])`,
+      `</3d/dav/refused.txt>x(<urn:/../../outside.txt#>) </3d/dav/refused.txt> (["e"])`,
+      // or behind a word one letter off `Not`, a list opened by another character, or an entity
+      // tag quoted otherwise
+      `</3d/dav/refused.txt> (Nxt <urn:/../../outside.txt#>) </3d/dav/refused.txt> (["e"])`,
+      `</3d/dav/refused.txt> (<urn:x>) y<http://h/outside.txt#>) </3d/dav/refused.txt> (["e"])`,
+      `</3d/dav/refused.txt> ([W]"/../../outside.txt#"]) </3d/dav/refused.txt> (["e"])`,
+      // the forms other servers read otherwise: `not`, `Not` before two conditions (also with
+      // nothing between them), no space after a tag
       `(not <${token}>)`,
       `(Not <urn:x> <${token}>)`,
+      `(Not <urn:x>["e"])`,
       `</3d/dav/refused.txt>(<${token}>)`,
     ]) {
       res = await request(editorUrl('refused.txt'), {

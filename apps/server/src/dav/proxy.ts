@@ -169,11 +169,12 @@ function isXml(contentType: string | undefined): boolean {
  * with (multistatus, lock discovery, error conditions; never a GET's body, a stored file) are
  * translated between the two namespaces: the hrefs given out are under the request's base path
  * (`/3d/dav/...`, so that clients behind a reverse proxy can follow them), and a Destination or an If
- * resource tag is accepted with or without it (docs/subpath.md). A Destination or If resource tag
- * outside is refused with 502 and named; an If header that WebDAV servers could read with other tags,
- * lists or conditions than the proxy reads (if-header.ts), or that does not parse, with 400. Every
- * answer carries PROXY_RESPONSE_HEADERS and `Vary: X-Forwarded-Prefix` (with the WebDAV server's
- * Vary), since the hrefs, Location and messages depend on that header.
+ * resource tag is accepted with or without it (docs/subpath.md). A Destination outside is refused
+ * with 502, and so is an If header with a resource tag outside, the answer naming the first such tag
+ * (a token in its query redacted); an If header outside the grammar of if-header.ts (RFC 4918's,
+ * narrowed to what WebDAV servers' own parsers read alike), with 400. Every answer carries
+ * PROXY_RESPONSE_HEADERS and `Vary: X-Forwarded-Prefix` (with the WebDAV server's Vary), since the
+ * hrefs, Location and messages depend on that header.
  */
 export async function registerDavProxy(
   app: FastifyInstance,

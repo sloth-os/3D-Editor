@@ -59,6 +59,8 @@ describe('rewriteIfHeader', () => {
       '(<urn:x>\t["e"]) (<urn:y>[W/"f"])',
       // a quoted pair: an escaped quote or backslash is part of the entity tag
       '(["a\\"b"]) (["c\\\\"])',
+      // and so is an escaped tab, the one control character an entity tag may hold
+      '(["a\\\tb"])',
       // a space or a tab in an entity tag, and the Latin-1 characters Node reads a header's bytes as
       '(["a b\tc"]) (["café ÿ"])',
     ])
@@ -105,6 +107,18 @@ describe('rewriteIfHeader', () => {
     expect(rewriteIfHeader(guarded, '<http://editor.example/3d/dav/n.txt> (<1795880655>)', bases)).toEqual({
       header: `<${UP}/n.txt> (<1795880655>)`,
     });
+    // `(` and `)` in a tag's path, as in the tag davfs2 sends for `Untitled (1).obj`: a tag ends at
+    // its `>` for every server, a `)` ends no list there
+    expect(rewriteIfHeader(guarded, '</dav/r(1).txt> (<urn:x>)')).toEqual({
+      header: `<${UP}/r(1).txt> (<urn:x>)`,
+    });
+    expect(
+      rewriteIfHeader(
+        guarded,
+        '<http://editor.example/3d/dav/Untitled%20(1).obj> (<opaquelocktoken:x>)',
+        bases,
+      ),
+    ).toEqual({ header: `<${UP}/Untitled%20(1).obj> (<opaquelocktoken:x>)` });
   });
 
   it('leaves the token out of a tag in every spelling, the other pairs kept in order', () => {
@@ -136,16 +150,29 @@ describe('rewriteIfHeader', () => {
       header: `<${UP}/x> (Not <urn:a>) (Not ["b"])`,
     });
     expectMalformed([
-      // golang.org/x/net/webdav reads `not` or `NOT` as a state token, mod_dav refuses them
+      // golang.org/x/net/webdav reads `not` or `NOT` as a state token, Sabre/DAV and webdav-server
+      // as `Not`, mod_dav refuses them
       '(not <urn:a>)',
       '(NOT ["x"])',
       '(nOt [W/"y"])',
       '</dav/x> (not <urn:a>)',
-      // Sabre/DAV reads a list only with one space or tab after `Not`, mod_dav with none too
+      // Sabre/DAV reads a list only with one space or tab after `Not`, the others with none or two
+      // too
       '(Not<urn:a>)',
       '(Not  <urn:a>)',
-      // Sabre/DAV negates the whole list, RFC 4918 the condition `Not` stands before
+      // another character after `Not`: x/net/webdav reads `Notx` as a state token, mod_dav refuses
+      // the header, Sabre/DAV reads no list there (so that it reads a tag before the list on to a
+      // later one: the smuggled tags further down)
+      '(Notx<urn:a>)',
+      '(Notx["e"])',
+      // a word that is not `Not`, one letter off
+      '(Nox <urn:a>)',
+      '(Nxt <urn:a>)',
+      // Sabre/DAV negates the whole list, RFC 4918 the condition `Not` stands before, also with
+      // nothing between the two conditions
       '(Not <urn:a> ["b"])',
+      '(Not <urn:a>["b"])',
+      '(Not <urn:a>[W/"b"])',
       '(Not <urn:uuid:181d4fae-7d8c-11d0-a765-00a0c91e6bf2> <urn:uuid:58f202ac-22cf-11d1-b12d-002035b29092>)',
       '(Not ["a"] <urn:b>)',
       '(<urn:a> Not ["b"])',
@@ -155,6 +182,7 @@ describe('rewriteIfHeader', () => {
   it('refuses an entity tag that holds <, >, (, ), [ or ], which other parsers take for the header’s own', () => {
     expectMalformed([
       '(["<http://evil.example/x>"])',
+      '(["a>b"])',
       '(["a)b"])',
       '([W/"(c)"])',
       '(["[d]"])',
@@ -178,8 +206,9 @@ describe('rewriteIfHeader', () => {
   it('refuses a header that a WebDAV server could read with other tags, lists or conditions', () => {
     const tag = '</3d/dav/p.txt?token=s3cret>';
     expectMalformed([
-      // a list of another shape than Sabre/DAV's: it reads a tag from a state token's `<` on to a
-      // later tag (`#` cuts the path, `..` leaves WEBDAV_URL)
+      // a list of another shape than Sabre/DAV's: it reads a tag from the `<` of a state token in
+      // it (after a list it read) or of the tag before it on to a later tag (`#` cuts the path,
+      // `..` leaves WEBDAV_URL)
       `${tag} (Not <urn:x>) (<http://h/remote.php/dav/files/alice/Documents/secret.txt#> <urn:y>) ${tag} (["e"])`,
       `${tag} (<urn:b> <urn:a/../../Documents/secret.txt#>) ${tag} (["e"])`,
       '(<urn:a> <urn:b>)',
@@ -193,6 +222,22 @@ describe('rewriteIfHeader', () => {
       '</dav/a> \t(<urn:x>)',
       // no space between them: Sabre/DAV reads no tag there, the others do
       '</dav/a>(<urn:x>)',
+      // another character between them: Sabre/DAV and webdav-server read the list without the
+      // tag, golang.org/x/net/webdav and mod_dav refuse the header
+      '</dav/a>x(<urn:x>)',
+      '</dav/a>;(<urn:x>)',
+      // and Sabre/DAV reads a tag followed so, or one before a list that starts with `Notx`, on to
+      // the next tag: the path of what it reads, cut at the `#` and its `..` resolved, leaves
+      // WEBDAV_URL
+      `${tag}x(<urn:/../../Documents/secret.txt#>) ${tag} (["e"])`,
+      `${tag} (Notx<urn:/../../Documents/secret.txt#>) ${tag} (["e"])`,
+      // and so before a list that starts with a word one letter off `Not`, after one opened by
+      // another character than `(`, or before an entity tag that is not quoted as it should be
+      `${tag} (Nxt <urn:/../../Documents/secret.txt#>) ${tag} (["e"])`,
+      `${tag} (Nox <urn:/../../Documents/secret.txt#>) ${tag} (["e"])`,
+      `${tag} (<urn:x>) y<http://h/remote.php/dav/files/alice/Documents/secret.txt#>) ${tag} (["e"])`,
+      `${tag} ([W]"/../../Documents/secret.txt#"]) ${tag} (["e"])`,
+      `${tag} ([]/../../Documents/secret.txt#"]) ${tag} (["e"])`,
       // a space just inside the parentheses
       '( <urn:x>)',
       '(<urn:x> )',
@@ -281,6 +326,8 @@ describe('rewriteIfHeader', () => {
       '([ "a"])',
       '(["a" ])',
       '([w/"a"])',
+      '([W]"a"])',
+      '([a"])',
       '(W/"a")',
       '(["Ā"])',
       // Not before nothing, before Not, glued to a word
@@ -289,8 +336,9 @@ describe('rewriteIfHeader', () => {
       '(Not Not <urn:x>)',
       '(Nota)',
       '(<urn:x> Not)',
-      // anything else
+      // anything else, a list opened by another character than `(` too
       'x',
+      'x<urn:a>)',
       '(<urn:x>) x',
       '</dav/a> x (<urn:x>)',
       '["e"]',

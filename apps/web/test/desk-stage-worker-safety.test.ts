@@ -13,12 +13,13 @@ import { bundle as viteBundle } from './vite-bundle';
  * (staging-engine.ts, state.ts with fflate, protocol.ts with zod), yjs, and what they import of
  * @3d-editor/core. The core's test (packages/core/test/desk-brief-worker.test.ts) bundles only the
  * core's exports; this one bundles the worker's entry as a browser loads it (Vite's build,
- * vite-bundle.ts: one classic script of every module, none tree-shaken away; a Node built-in
- * imported anywhere in the graph fails the build) and runs it in the same realm, one with only
- * what a worker has: Node's globals (process, Buffer, require …) and the page's
- * (window, document, localStorage …) are not defined there, so a read of one, at module load or
- * while the worker stages, throws as it would in the worker. Then it drives the worker as the page
- * does (staging.ts): a stage, an update, the shot results and a check, each a message carrying the
+ * vite-bundle.ts: one classic script of every module, none tree-shaken away, in strict mode as the
+ * module worker runs it; a Node built-in imported anywhere in the graph fails the build) and runs
+ * it in the same realm, one with only what a worker has: Node's globals (process, Buffer,
+ * require …) and the page's (window, document, localStorage …) are not defined there, so a read of
+ * one, at module load or while the worker stages, throws as it would in the worker, and so does a
+ * module that assigns a name it never declared. Then it drives the worker as the page does
+ * (staging.ts): a stage, an update, the shot results and a check, each a message carrying the
  * session's snapshot, each answered with postMessage; and the library units' work there: a staging
  * that places a unit from its file, a unit made of the scene with its thumbnail rendered in the
  * worker (the software renderer and the PNG encoder), and Make local.

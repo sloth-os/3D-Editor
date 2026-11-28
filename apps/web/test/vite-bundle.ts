@@ -44,6 +44,11 @@ const HOT_CONTEXT =
  *   from NODE_ENV, not from its mode (in a test run 'test', so already so; when unset, 'production').
  * - `import.meta.hot`: the stand-in HOT_CONTEXT, where a build reads undefined, so that code the dev
  *   server's modules run only under HMR runs in the bundle too.
+ * And the bundle runs in strict mode (the output's `strict`, a "use strict" at the top of the
+ * script), as the modules do in the dev server's worker and a worker the app starts as a module
+ * (`{ type: 'module' }`, the staging worker in production too, whose built script is the same kind
+ * of iife): a classic script runs sloppy, where a module that assigns a name it never declared
+ * makes a global and goes on, but throws a ReferenceError in those workers.
  */
 const DEV_NODE_ENV = JSON.stringify('development');
 const DEV_DEFINE: Record<string, string> = {
@@ -57,7 +62,7 @@ const DEV_DEFINE: Record<string, string> = {
 
 /** A module graph bundled by bundle(). */
 export interface Bundle {
-  /** The code of its chunks: with every package bundled, one classic script (iife). */
+  /** The code of its chunks: with every package bundled, one classic script (iife) in strict mode. */
   code: string;
   /** The ids of the modules in its chunks, absolute paths (`\0…` ids are Vite's own modules). */
   modules: string[];
@@ -85,10 +90,11 @@ function noNodeBuiltins(): Plugin {
  * ('development') with no config of the app's (only its root), nothing written and no module
  * tree-shaken away, so that every module the entry imports is in the bundle:
  * - `packages: 'bundled'` (the default): every module, packages included, in one classic script
- *   (iife), as a browser loads a worker; a Node built-in imported anywhere in the graph fails the
- *   build (noNodeBuiltins), and `process.env`, `import.meta.env` and `import.meta.hot` read as the
- *   dev server serves them (DEV_DEFINE, and HOT_CONTEXT at the top of the script), so that code
- *   run without Node's globals reads what the dev server's worker would;
+ *   (iife) in strict mode, as a browser loads a worker and runs a module worker's code; a Node
+ *   built-in imported anywhere in the graph fails the build (noNodeBuiltins), and `process.env`,
+ *   `import.meta.env` and `import.meta.hot` read as the dev server serves them (DEV_DEFINE, and
+ *   HOT_CONTEXT at the top of the script), so that code run without Node's globals reads what the
+ *   dev server's worker would;
  * - `packages: 'external'`: the app's own modules only, every package left out.
  */
 export async function bundle(
@@ -112,7 +118,8 @@ export async function bundle(
         // a package, not a path: left out ('\0…' is one of Vite's own modules)
         external: bundled ? undefined : (id) => /^[\w@]/.test(id) && !isAbsolute(id),
         treeshake: false,
-        output: bundled ? { format: 'iife', intro: HOT_CONTEXT } : undefined,
+        // strict as a module worker runs it (DEV_DEFINE)
+        output: bundled ? { format: 'iife', intro: HOT_CONTEXT, strict: true } : undefined,
       },
     },
   });

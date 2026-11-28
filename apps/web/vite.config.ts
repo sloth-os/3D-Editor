@@ -102,8 +102,11 @@ function buildFolderOf(root: string, outDir: string): string | null {
  * headers, and none that does not decode stops the server. An OPTIONS to a path never reaches this
  * middleware: Vite's CORS middleware (server.cors and preview.cors, left on) answers it first, with
  * 204 and no body. Nor does a target that is not a path, such as the asterisk form `OPTIONS *`
- * (connect runs no middleware for it: 404), or in dev a target with a '#' (Vite answers it first
- * with 400 and no body, whatever the method).
+ * (connect runs no middleware for it: 404, with a '#' too), or in dev a path or absolute-form
+ * target with a '#' (Vite answers it first with 400 and no body, whatever the method but CONNECT,
+ * which Node closes unanswered), or a WebSocket upgrade, which no middleware sees: Vite's proxy
+ * takes one to /sync, the one proxied route that takes upgrades, to the editor server, with or
+ * without a '#', and leaves one to any other path unanswered.
  */
 function deskEmbedHeaders(): Plugin {
   const settings = deskEmbedSettings(process.env);

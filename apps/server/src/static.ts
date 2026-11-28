@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, RouteHandlerMethod } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { pathnameOf } from './auth';
 import { isReservedPath, withBaseHref } from './base-path';
@@ -32,64 +32,37 @@ export function cacheControlFor(relativePath: string): string {
 
 /** The pages the server writes per request with the request's `<base href>`. */
 type PageFile = 'index.html' | 'desk.html';
+const PAGE_FILES: readonly string[] = ['index.html', 'desk.html'] satisfies PageFile[];
 
 /**
- * The files of the build in `root`, by their paths from it (posix separators), listed once when
- * the server starts: the build does not change while the server runs (a build replaced in its
- * folder is served as a whole once the server restarts). Linked files and folders count as the
- * file server follows them; a link back to a folder it is in is not followed again, so a loop ends.
+ * Whether fastify-static may look for a path in the build itself (its allowedPath, given the decoded
+ * path): never a page, at the top or in a folder (through a linked folder, `/x/desk.html` would be
+ * the desk page without its headers; the pages are written per request, sendPage), and never the
+ * root or a path with a trailing slash, which name no file. The file server looks at the folder
+ * when the request comes: it sends a file it finds there, and a path that names no file (none
+ * there, or a folder, such as `/icons`) falls to the not-found handler (answeredOnce).
  */
-function listBuiltFiles(root: string): Set<string> {
-  const files = new Set<string>();
-  const walk = (dir: string, prefix: string, inside: readonly string[]): void => {
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return; // unreadable: the file server cannot send from it either
-    }
-    for (const entry of entries) {
-      const file = path.join(dir, entry.name);
-      let isFile = entry.isFile();
-      let isFolder = entry.isDirectory();
-      if (entry.isSymbolicLink()) {
-        try {
-          const target = statSync(file);
-          isFile = target.isFile();
-          isFolder = target.isDirectory();
-        } catch {
-          continue; // a link to nothing
-        }
-      }
-      if (isFile) files.add(`${prefix}${entry.name}`);
-      if (!isFolder) continue;
-      let real: string;
-      try {
-        real = realpathSync(file);
-      } catch {
-        continue;
-      }
-      if (!inside.includes(real)) walk(file, `${prefix}${entry.name}/`, [...inside, real]);
-    }
-  };
-  walk(root, '', [realpathSync(root)]);
-  return files;
+function servedAsFile(pathname: string): boolean {
+  const rel = pathname.replace(/^\/+/, '');
+  if (rel === '' || rel.endsWith('/')) return false;
+  return !PAGE_FILES.includes(rel.slice(rel.lastIndexOf('/') + 1));
 }
 
 /**
- * Whether fastify-static may send a path itself (its allowedPath, given the decoded path): only a
- * file of the build (`files`, listBuiltFiles), never a page (they are written per request,
- * sendPage), and never a folder, with or without its slash: every other path falls to the
- * not-found handler (the editor's page or 404). fastify-static would answer a folder path without
- * its slash (`/icons`) itself, with an empty 200: it calls reply.callNotFound() for a folder
- * without returning it, so Fastify sends the route's empty answer before the not-found handler's
- * (and logs "Reply was already sent"). A set of the files, not a file-system check: allowedPath is
- * synchronous, so a stat here would hold up the server at every request the file server's route
- * takes (every page path too), and the build does not change while the server runs.
+ * The file server's route (fastify-static's wildcard route), answering with the reply itself once
+ * its own handler is done, so that Fastify waits for the answer that handler started. fastify-static
+ * answers a path that names a folder without its slash (`/icons`) by calling reply.callNotFound()
+ * without returning it: its handler settles while the not-found handler still reads the page, and
+ * Fastify would send the route's own answer, an empty 200, before the page (then log "Reply was
+ * already sent"). The reply is a thenable that settles once an answer is sent: returned, it holds
+ * the route until the not-found handler's answer is out. Every other answer is sent by the time the
+ * handler is done, and the reply settles at once.
  */
-function servedAsFile(files: ReadonlySet<string>, pathname: string): boolean {
-  const rel = pathname.replace(/^\/+/, '');
-  return rel !== 'index.html' && rel !== 'desk.html' && files.has(rel);
+function answeredOnce(handler: RouteHandlerMethod): RouteHandlerMethod {
+  return async function (this: FastifyInstance, request, reply) {
+    await handler.call(this, request, reply);
+    return reply;
+  };
 }
 
 /** Whether an If-None-Match header names `etag` (weak comparison, as for GET). */
@@ -103,14 +76,19 @@ function notModified(ifNoneMatch: string | undefined, etag: string): boolean {
 
 /**
  * Serves the PWA from `publicDir` with SPA fallback (unknown GET routes outside the API get the
- * editor's page). fastify-static sends the build's files, listed when the server starts
- * (servedAsFile); every other GET or HEAD outside the server's own paths and `/assets/`, a folder
- * of the build (`/icons`, `/icons/`) too, gets the editor's page (/desk the desk's). The two
- * pages, the editor's index.html (at /, /index.html and every path that falls back to it) and the
- * embeddable desk's desk.html (at /desk.html and /desk), are written per request with the
- * request's `<base href>` (docs/subpath.md), with Cache-Control no-cache and Vary:
- * X-Forwarded-Prefix; fastify-static never sends them as they are. The desk page and the built
- * assets get the desk's headers (desk-embed.ts: COEP, CORP, CSP frame-ancestors; never
+ * editor's page). fastify-static sends the build's files as the folder holds them when the request
+ * comes, so a build replaced while the server runs is served at once; every other GET or HEAD
+ * outside the server's own paths and `/assets/`, a path that names no file of the build and a
+ * folder of the build (`/icons`, `/icons/`) alike, gets the editor's page (/desk the desk's). A
+ * path the file server cannot look up gets its 403 instead (a segment longer than the file system
+ * allows, 255 bytes on Linux, in a folder that exists; a path longer than the system allows once
+ * joined to publicDir, 4,095 bytes in all on Linux; a NUL byte), and one that does not decode the
+ * router's 400. A server started without a build in publicDir serves the API only until it is
+ * restarted (registerStatic looks for index.html once). The two pages, the editor's index.html (at /, /index.html and every path
+ * that falls back to it) and the embeddable desk's desk.html (at /desk.html and /desk), are written
+ * per request with the request's `<base href>` (docs/subpath.md), with Cache-Control no-cache and
+ * Vary: X-Forwarded-Prefix; fastify-static never sends them as they are. The desk page and the
+ * built assets get the desk's headers (desk-embed.ts: COEP, CORP, CSP frame-ancestors; never
  * X-Frame-Options). Returns false when there is nothing to serve (API-only mode).
  */
 export async function registerStatic(
@@ -128,13 +106,20 @@ export async function registerStatic(
     return false;
   }
   const root = path.resolve(publicDir);
-  const files = listBuiltFiles(root);
+  // fastify-static's route, for GET and HEAD at /*, answering once (answeredOnce) from the start
+  let registering = true;
+  let fileServerRoutes = 0;
+  app.addHook('onRoute', (route) => {
+    if (!registering || route.url !== '/*') return;
+    route.handler = answeredOnce(route.handler as RouteHandlerMethod);
+    fileServerRoutes++;
+  });
   await app.register(fastifyStatic, {
     root,
     prefix: '/',
     wildcard: true,
     index: false,
-    allowedPath: (pathname) => servedAsFile(files, pathname),
+    allowedPath: servedAsFile,
     cacheControl: false,
     etag: true,
     lastModified: true,
@@ -144,6 +129,8 @@ export async function registerStatic(
       reply.headers(deskHeadersFor(rel, desk));
     },
   });
+  registering = false;
+  if (fileServerRoutes === 0) throw new Error('@fastify/static registered no route at /*');
 
   /** A page with the request's `<base href>`, or 404 when the build has no such page. */
   const sendPage = async (

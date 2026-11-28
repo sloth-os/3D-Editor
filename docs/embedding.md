@@ -771,10 +771,15 @@ root, where it finds its server (through the proxied routes) and, in preview, it
 URLs: the development server Vite's page, the preview server the built `index.html`. The preview
 server answers the same way every other page a browser opens at a path that names no built file
 (a folder of the build such as `/icons` too; the proxied routes and `/assets/` aside), as the
-server does, and a request for a missing file (a script, a style, an image, a fetch) with 404,
-never with a page. At its other deeper paths the development server answers Vite's own page
-without a `<base href>`, which looks for its server under that path. In development the desk
-registers no service worker: it works online only.
+server does but for the paths the server's file server cannot look up, which the preview server
+answers with the page too: the server answers 403 to a path with a segment over 255 bytes in a
+folder that exists, to one longer than the system allows once joined to `PUBLIC_DIR` (4,095 bytes
+in all on Linux) or to one with a NUL byte, and 400 to one that does not decode (`/%ff`). The
+preview server answers a request for a missing file (a script, a style, an image, a fetch) with
+404, never with a page. At
+its other deeper paths the development server answers Vite's own page without a `<base href>`,
+which looks for its server under that path. In development the desk registers no service worker:
+it works online only.
 
 Both read a request's path as the server does, an absolute-form target by its path and
 percent-encoded letters, digits and `- . _ ~` decoded (`/%64esk` is the desk), and hand Vite the
@@ -797,8 +802,11 @@ serves the desk page without its headers and none stops the server:
 An `OPTIONS` request to a path gets none of these answers: Vite's CORS middleware (`server.cors`
 and `preview.cors`, left on) answers it first, the proxied routes too (none reaches the editor
 server), with 204 and no body. The asterisk form `OPTIONS *` reaches no middleware and gets 404. In
-development, a request target with a `#` gets 400 with no body, whatever its method, before any of
-these answers.
+development, a request target with a `#` (a path, or a URL in the absolute form) gets 400 with no
+body, whatever its method (a `CONNECT` aside, which Node closes unanswered), before any of these
+answers; the asterisk form with one (`OPTIONS *#`) still gets 404, and a WebSocket upgrade reaches
+none of these middlewares: one to `/sync/<id>`, the one proxied route that takes upgrades, goes to
+the editor server with or without a `#`, and one to any other path gets no answer.
 
 ## What the desk does
 
@@ -1095,14 +1103,20 @@ passed on). Other paths in its scope, `desk/` and `desk.html/` among them, it le
 network: the server answers them with the editor, a static host with its own 404, and offline they
 are the browser's offline page.
 
-A new version of the app installs in the background and waits until every page the old one serves
-is closed, then takes over at the next load, so a session in a host is never reloaded under the
-person. The editor's **Update** makes a waiting version take over at once; while a desk page is
-open in the same browser partition (the sample, or a host on the same site as the desk), the
-version refuses and keeps waiting, so the files of a running desk never change under it, and it
-answers the editor, which says "A director's desk is open in this browser; close it to update":
-close the desk, then press Update again. Without the service worker (the first visit under a host
-site, development, a browser that refuses one) the desk works while the network does.
+The editor server serves the build in `PUBLIC_DIR` as the folder holds it when each request comes,
+so a new version placed there (an `npm run build` beside a running server, a deployment that
+replaces the folder's files) is served at once, without a restart: its pages name its new files,
+and those are served with the same headers as the others. This holds for a server that started
+with a build in the folder; one that started without one serves the API only until it is
+restarted. A new version of the app installs in the
+background and waits until every page the old one serves is closed, then takes over at the next
+load, so a session in a host is never reloaded under the person. The editor's **Update** makes a
+waiting version take over at once; while a desk page is open in the same browser partition (the
+sample, or a host on the same site as the desk), the version refuses and keeps waiting, so the
+files of a running desk never change under it, and it answers the editor, which says "A director's
+desk is open in this browser; close it to update": close the desk, then press Update again.
+Without the service worker (the first visit under a host site, development, a browser that refuses
+one) the desk works while the network does.
 
 Upgrading from a build without the desk: a browser that ran an earlier build of the editor keeps
 that build's service worker until the new one takes over, and the old one answers `/desk.html` and

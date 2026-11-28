@@ -127,20 +127,21 @@ have no `Connection` header: RFC 9113 and RFC 9114 make a request that carries o
 | Apache httpd 2.4.58          | only with `RequestHeader unset Connection "expr=req_novary('Connection') =~ /x-forwarded-prefix/i"`: mod_proxy_http drops the headers a client names in `Connection` after mod_headers has set `X-Forwarded-Prefix`, so the configuration first removes a `Connection` header that contains `x-forwarded-prefix` |
 
 The Apache line removes the client's `Connection` when its value contains `x-forwarded-prefix`, in
-any case and anywhere in it: so in every form mod_proxy_http would read as that name, and also
-when it names a longer header that only contains the text (`X-Forwarded-Prefix-Old`,
-`Old-X-Forwarded-Prefix`). The `close` or `keep-alive` of such a client goes with it, and the
-other headers its `Connection` names reach the editor server, where mod_proxy_http would have
-dropped them. A narrower expression, the name alone between the delimiters mod_proxy_http reads,
-risks letting through a form that mod_proxy_http does read as the name; this one costs the few
-clients that name such a longer header their connection handling. Removing `Connection` from
-every request also works, but then Apache ignores an HTTP/1.1 client's `Connection: close` (it
-keeps the connection open) and closes an HTTP/1.0 client's `keep-alive` connection after each
-answer. With the line, clients whose `Connection` does not contain the text keep their
-`keep-alive` and `close` as before, the live sync still upgrades with the prefix delivered, also
-when the client's `Connection: Upgrade` names the header (`upgrade=websocket` follows the `Upgrade`
-header), and request bodies arrive whole (64 MiB with `Content-Length` or chunked, also with
-`Expect: 100-continue`).
+any case and anywhere in it: so in every form mod_proxy_http would read as that name, and also when
+it names a longer header that only contains the text (`X-Forwarded-Prefix-Old`,
+`Old-X-Forwarded-Prefix`). The `close` or `keep-alive` of such a client goes with it, and the other
+headers its `Connection` names reach the editor server, where mod_proxy_http would have dropped
+them, but for the hop-by-hop headers httpd drops whatever `Connection` says: `TE`, `Keep-Alive`,
+`Trailer`, `Proxy-Connection`, and `Upgrade` outside a WebSocket upgrade. A narrower expression, the
+name alone between the delimiters mod_proxy_http reads, risks letting through a form that
+mod_proxy_http does read as the name; this one costs the few clients that name such a longer header
+their connection handling. Removing `Connection` from every request also works, but then Apache
+ignores an HTTP/1.1 client's `Connection: close` (it keeps the connection open) and closes an
+HTTP/1.0 client's `keep-alive` connection after each answer. With the line, clients whose
+`Connection` does not contain the text keep their `keep-alive` and `close` as before, the live sync
+still upgrades with the prefix delivered, also when the client's `Connection: Upgrade` names the
+header (`upgrade=websocket` follows the `Upgrade` header), and request bodies arrive whole (64 MiB
+with `Content-Length` or chunked, also with `Expect: 100-continue`).
 
 ## What the server writes with the base
 
@@ -254,9 +255,13 @@ but `GET`, `HEAD` and `OPTIONS` gets 404 outside the proxied routes, and a path 
 another way (`/x%2f..%2fdesk`, `/%2fdesk.html`) is answered as one that names no file, so that no
 path serves the desk page without its headers. An `OPTIONS` request to a path gets 204 with no body
 from Vite's CORS middleware, which answers it first (the proxied routes too); the asterisk form
-`OPTIONS *` reaches no middleware and gets 404. In development, a request target with a `#` gets
-400 with no body, whatever its method, before any of these answers. A subpath is a deployment
-concern, covered by the [tests](#tests) against the built app.
+`OPTIONS *` reaches no middleware and gets 404. In development, a request target with a `#` (a
+path, or a URL in the absolute form) gets 400 with no body, whatever its method (a `CONNECT`
+aside, which Node closes unanswered), before any of these answers; the asterisk form with one
+(`OPTIONS *#`) still gets 404, and a WebSocket upgrade reaches none of these middlewares: one to
+`/sync/<id>`, the one proxied route that takes upgrades, goes to the server with or without a `#`,
+and one to any other path gets no answer. A subpath is a deployment concern, covered by the [tests](#tests)
+against the built app.
 
 ### Static hosts
 
@@ -425,14 +430,19 @@ docker run -d -p 127.0.0.1:8080:8080 -v editor-data:/data -e BASE_PATH=/3d ghcr.
   it (a raw tab in a pair's name hides none), and with every other pair (`%74%6F%6B%65%6Es`, which
   is `tokens`, and those of an absolute `Destination`): they never leave `WEBDAV_URL` on a WebDAV
   server that decodes a path once and reads no other spelling as `.` or `..`. The resource tags of
-  an `If` header are mapped as `Destination`s are, and the rest of it is kept as sent (no-tag
-  lists, `Not`, state tokens of any form, digits alone among them as golang.org/x/net/webdav gives
-  them out, and entity tags); a tag outside `WEBDAV_URL` is refused and named; a header is refused
-  that does not parse or that a WebDAV server could read with other tags, lists or conditions (an
-  entity tag that holds `<`, `>`, `(`, `)`, `[` or `]`, or a `\` before a control character; an
-  empty `<>`, or a `<` in one; a state token that holds `)`; a list of two state tokens; `not` or
-  `NOT`, or `Not` before one of two conditions; other spaces than Sabre/DAV reads, such as two
-  between a tag and its list or one just inside a list's parentheses); and a header is read in
+  an `If` header are mapped as `Destination`s are (also with `(` and `)` in their paths), and the
+  rest of it is kept as sent (no-tag lists, `Not`, state tokens of any form, digits alone among
+  them as golang.org/x/net/webdav gives them out, and entity tags, a tab escaped in one too); a tag
+  outside `WEBDAV_URL` is refused and named; a header is refused that does not parse or that a
+  WebDAV server could read with other tags, lists or conditions (an entity tag that holds `<`, `>`,
+  `(`, `)`, `[` or `]`, or a `\` before another ASCII control character than the tab, or before DEL;
+  an empty `<>`, or a `<` in one; a state token that holds `)`; a list of two conditions other than
+  a state token then an entity tag; `not` or `NOT`; `Not` before one of two conditions, also with
+  nothing between them, or followed by anything but one space or tab (nothing, two spaces, `x`);
+  anything but one space or tab between a tag and its list (nothing, two spaces, `x`, `;`), or a
+  space just inside a list's parentheses; among them, a tag outside `WEBDAV_URL` hidden in an entity
+  tag, or where Sabre/DAV reads on to a later tag: in a list of two state tokens or one that starts
+  with `Notx`, or after a tag with two spaces or an `x` before its list); and a header is read in
   time linear in its length.
 - `apps/server/test/integration/subpath.test.ts`: a server with `BASE_PATH`, both proxy styles
   (prefix kept with `BASE_PATH` and no header, prefix stripped with `X-Forwarded-Prefix` and
@@ -468,11 +478,14 @@ docker run -d -p 127.0.0.1:8080:8080 -v editor-data:/data -e BASE_PATH=/3d ghcr.
   `lock-token-submitted` href under `/3d/dav/`); no-tag lists, `Not`, entity tags and `Lock-Token`
   reach it as sent, and so do lock tokens that are bare numbers, as golang.org/x/net/webdav gives
   them out, in the forms Finder and Windows send (`(<1795880655>)` with PUT, PROPPATCH and a LOCK
-  refresh, a tagged list, `Lock-Token` with UNLOCK); an `If` tag outside `WEBDAV_URL` gets 502
-  with a message that names it, a header that does not parse or that a WebDAV server could read
-  otherwise 400 (a tag outside hidden in an entity tag or in a list of two state tokens, or two
-  spaces before its list, where Sabre/DAV reads on to a later tag; `not`; `Not` before two
-  conditions; a tag with no space before its list), and neither reaches it.
+  refresh, a tagged list, `Lock-Token` with UNLOCK); the tag of a file whose name holds
+  parentheses, in davfs2's form (`<http://…/3d/dav/Untitled%20(1).obj> (<token>)`), arrives mapped;
+  an `If` tag outside `WEBDAV_URL` gets 502 with a message that names it (its token redacted), a
+  header that does not parse or that a WebDAV server could read otherwise 400 (a tag outside hidden
+  in an entity tag, or where Sabre/DAV reads on to a later tag: in a list of two state tokens or one
+  that starts with `Notx`, or after a tag with two spaces or an `x` before its list; `not`; `Not`
+  before two conditions, also with nothing between them; a tag with no space before its list), and
+  neither reaches it.
   `sync-upgrades.test.ts`: the token, in each of its spellings, redacted from
   the access and upgrade logs. `mcp-links.test.ts`: through the MCP transport, `editor_url` is a
   path under the base (`/3d/?project=<id>`) when neither `Host` nor `X-Forwarded-Host` is a usable
@@ -498,13 +511,21 @@ docker run -d -p 127.0.0.1:8080:8080 -v editor-data:/data -e BASE_PATH=/3d ghcr.
   would read another way (`/x%2f..%2fdesk`, in development `/%2fdesk`, `/.%2fdesk`, `/dist/desk`
   and `/@fs/…/desk.html`) the editor's page or 404, never the desk page without its headers; and,
   from the dev and preview servers Vite starts with `apps/web/vite.config.ts`, 204 with no body
-  for an `OPTIONS` to a path, the proxied routes too, 404 for the asterisk form `OPTIONS *`, and
-  in development 400 for a request target with `#`, whatever its method.
+  for an `OPTIONS` to a path, the proxied routes too, 404 for the asterisk form (`OPTIONS *`, also
+  `OPTIONS *#`), and in development 400 for a path or absolute-form target with `#`, whatever its
+  method (`CONNECT` aside), while a WebSocket upgrade to `/sync/<id>#x` still reaches the editor
+  server.
   `apps/server/test/unit/static.test.ts`: the server's own answers there: a folder of the build
   without its slash (`/icons`, `/assets`, and `/3d/icons` with `BASE_PATH`) gets the editor's page
   for a `GET` or `HEAD`, as every other path that names no built file does (`/icons/` too), never
-  an empty answer, and `/assets/` gets 404; the build's files, also through linked folders, come
-  from the file server.
+  an empty answer, and `/assets/` gets 404; a path the file server cannot look up gets 403 (a
+  segment over 255 bytes in a folder that exists, a path longer than the system allows once joined
+  to `PUBLIC_DIR`, a NUL byte) and one that does not decode 400, never a page; the build's
+  files, also through linked folders and a link loop, come from the file server; and the build is
+  served as its folder holds it at each request, changed while the server runs: a file added then
+  is served with the headers of the others, one removed is answered as a path that names no file,
+  a folder made then (also in place of a file) as any folder, and an `index.html` rewritten to
+  name new chunks gets them served, with no answer sent twice.
 - `e2e/tests/subpath.spec.ts`: the built editor and desk under `/3d` with the prefix kept
   (`BASE_PATH`) and under `/editor` behind a stripping proxy (`e2e/fixtures/prefix-proxy.mjs`, which
   answers like the nginx configuration): the redirect of the bare prefix, every request of the
