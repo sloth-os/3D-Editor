@@ -1,5 +1,11 @@
 import type { DeskMove } from '../../doc/types';
-import { HUMANOID_KINDS, RIDEABLE_KINDS, type ActorKind } from '../characters/types';
+import {
+  ANIMAL_POSES,
+  HUMAN_POSES,
+  HUMANOID_KINDS,
+  RIDEABLE_KINDS,
+  type ActorKind,
+} from '../characters/types';
 import { rankCatalog } from '../../store/search';
 import type { CatalogEntry } from '../../store/types';
 import type { RideoBlockingPose, RideoCharacterInput, RideoMovement, RideoShotInput } from './schema';
@@ -888,12 +894,21 @@ export const shotText = (s: Pick<RideoShotInput, 'description' | 'action'>): str
 
 // ---------------------------------------------------------------- poses
 
-/** The editor pose an actor of `kind` takes for a rideo pose. */
-export function editorPose(pose: RideoBlockingPose, kind: ActorKind): string {
-  if (isHumanoid(kind)) return pose;
-  switch (pose) {
-    case 'walk':
-      return 'walk';
+/**
+ * The editor pose an actor of `kind` takes for a mark's pose: rideo's ten as rideo draws them (a
+ * person takes each as it is; an animal walks, gallops for 'run', sits, lies down for crouch, kneel
+ * and lie, and stands for the others), and any other pose of the desk (a host's brief blocking may
+ * name the people's and the animals' own: HUMAN_POSES, ANIMAL_POSES) as it is when the kind takes it,
+ * else the nearest one it takes (a person trots as a walk, gallops as a run and eats crouching; an
+ * animal takes the rideo pose nearest a person's pose, rideoPose).
+ */
+export function editorPose(pose: string, kind: ActorKind): string {
+  if (isHumanoid(kind)) {
+    if ((HUMAN_POSES as readonly string[]).includes(pose)) return pose;
+    return pose === 'trot' ? 'walk' : pose === 'gallop' ? 'run' : pose === 'eat' ? 'crouch' : 'stand';
+  }
+  if ((ANIMAL_POSES as readonly string[]).includes(pose)) return pose;
+  switch (rideoPose(pose)) {
     case 'run':
       return 'gallop';
     case 'sit':

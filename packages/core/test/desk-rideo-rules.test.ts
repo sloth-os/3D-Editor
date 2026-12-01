@@ -87,7 +87,7 @@ describe('rideo SceneBlocking v1 schema', () => {
       toX: null,
       toZ: null,
     });
-    expect(d.shots[DIALOGUE_SHOTS[0]].camera.end).toBeNull();
+    expect(d.shots[DIALOGUE_SHOTS[0]].camera!.end).toBeNull();
     expect(d.set.landmarks[1]).toMatchObject({
       shape: 'wall',
       rotationDeg: 0,

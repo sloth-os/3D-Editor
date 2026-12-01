@@ -463,7 +463,7 @@ export const DESK_SHOT_ESTIMATES: Readonly<Record<string, Estimator>> = {
   'desk.export_rideo_blocking': (ctx) =>
     sampling(ctx.doc, 2 * targetShots(ctx.doc, null).length, 'the number of shots'),
   /** A brief's staging: its cast standing on their marks, its shots' cameras, its props and set (briefEstimate). */
-  'desk.stage_brief': (ctx, p) => briefEstimate(ctx, p.brief, null),
+  'desk.stage_brief': (ctx, p) => briefEstimate(ctx, p.brief, null, p.blocking),
   /**
    * An update stages what the brief changed since the record of the one staged (briefUpdateScope),
    * then checks every shot it keeps of the brief, as desk.check does (briefEstimate).
@@ -486,10 +486,38 @@ const BRIEF_LOWER =
 
 /**
  * Keys an actor writes per shot a brief stages, at most: where it stands (location and rotation, two
- * keys each) and whether it is shown (its scale, three keys a channel). A brief's cast stands on its
- * marks: nobody walks, so no gait is keyed.
+ * keys each) and whether it is shown (its scale, three keys a channel). Without a host blocking a
+ * brief's cast stands on its marks: nobody walks, so no gait is keyed (blockingKeys counts a
+ * blocking's marks and walks).
  */
 const BRIEF_ACTOR_KEYS_PER_SHOT = 6 * 2 + 3 * 3;
+
+/**
+ * Keys a host's blocking adds to a brief's staging (desk/brief/blocking.ts; the blocking unvalidated,
+ * as given): per mark of a shot, its actor keyed on it in its whole-body pose (two keys a channel: the
+ * frame before and the mark's), and per walk the gait over the shot, as desk.actor_move counts a move
+ * of the shot's frames. Marks of shots the brief does not have count nothing (the staging refuses
+ * them).
+ */
+function blockingKeys(raw: unknown, b: Record<string, unknown>, rate: number): number {
+  const frames = new Map(
+    items(b.shots).map((s) => [String(s.id), clampFrames(num(s.durationSec, DEFAULT_SHOT_SECONDS) * rate)]),
+  );
+  let keys = 0;
+  for (const [id, marks] of Object.entries(record(record(raw).shots))) {
+    const n = frames.get(id);
+    if (n === undefined) continue;
+    for (const m of Object.values(record(marks))) {
+      const mark = record(m);
+      keys += 2 * DESK_ACTOR_MAX_CHANNELS;
+      if (typeof mark.toX === 'number' && typeof mark.toZ === 'number')
+        keys +=
+          DESK_ACTOR_MAX_CHANNELS *
+          (Math.min(n + 1, Math.ceil((DESK_GAIT_KEYS_PER_SECOND * n) / rate)) + 2 * DESK_POSE_KEYS);
+    }
+  }
+  return keys;
+}
 
 /** Objects a brief's set adds besides desk.set_build's: its water and landmarks. */
 const BRIEF_LANDMARKS = 2;
@@ -553,10 +581,11 @@ function briefUpdateScope(r: BriefRecord, b: Record<string, unknown>): BriefScop
 
 /**
  * A brief's staging (desk/brief stage.ts; the brief unvalidated, as given): an actor per cast member,
- * keyed once in its pose and in each shot where it stands and whether it is shown (nobody walks); a
- * camera per shot, keyed as its move; a built-in model per prop, a held kite or balloon flown on every
- * frame of the shots; the set and its water; three frames sampled per shot by the solve and the
- * checks. `scope`: only what an update stages (null: the whole brief); an update solves only those
+ * keyed once in its pose and in each shot where it stands and whether it is shown (nobody walks but
+ * where a host's `blocking` says: blockingKeys); a camera per shot, keyed as its move; a built-in model
+ * per prop, a held kite or balloon flown on every frame of the shots; the set and its water; three
+ * frames sampled per shot by the solve and the checks. `scope`: only what an update stages (null: the
+ * whole brief); an update solves only those
  * shots, but checks every shot of the brief the desk holds afterwards (update.ts runs the checks
  * over all of them), three frames each as desk.check counts them, on the staged document.
  */
@@ -564,6 +593,7 @@ function briefEstimate(
   ctx: OperatorContext,
   raw: unknown,
   scope: BriefScope | null,
+  blocking?: unknown,
 ): OperatorEstimate | null {
   const b = record(raw);
   const allCast = items(b.cast);
@@ -588,7 +618,8 @@ function briefEstimate(
     cast.length * DESK_ACTOR_MAX_CHANNELS * DESK_POSE_KEYS +
     allCast.length * BRIEF_ACTOR_KEYS_PER_SHOT * shots.length +
     cameraKeyCount +
-    (shots.length ? kites * DESK_TETHER_CHANNELS * (frames + 1) : 0);
+    (shots.length ? kites * DESK_TETHER_CHANNELS * (frames + 1) : 0) +
+    (blocking === undefined ? 0 : blockingKeys(blocking, b, rate));
   const fcurves =
     cast.length * DESK_ACTOR_MAX_CHANNELS +
     allCast.length * 3 +

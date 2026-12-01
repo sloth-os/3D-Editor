@@ -230,10 +230,13 @@ export const SceneBriefSchema: z.ZodType<SceneBrief> = BriefObjectSchema.superRe
   });
 });
 
-/** The first problems of a brief that does not validate, as one line ("shots.0.castIds.1: no cast member …"). */
-export function briefProblems(error: z.ZodError, max = 5): string {
+/**
+ * The first problems of a brief that does not validate, as one line ("shots.0.castIds.1: no cast
+ * member …"); `root` names a problem of the whole value (a brief's blocking: '(blocking)').
+ */
+export function briefProblems(error: z.ZodError, max = 5, root = '(brief)'): string {
   return error.issues
     .slice(0, max)
-    .map((i) => `${i.path.join('.') || '(brief)'}: ${i.message}`)
+    .map((i) => `${i.path.join('.') || root}: ${i.message}`)
     .join('; ');
 }

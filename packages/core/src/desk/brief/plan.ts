@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ActorKind } from '../characters/types';
+import { ACTOR_PALETTE, type ActorKind } from '../characters/types';
 import {
   actsAsPerson,
   flyerKind,
@@ -10,15 +10,19 @@ import {
   modelFor,
   plainText,
   ridersByText,
+  rideoPose,
   type KindEvidence,
 } from '../rideo/rules';
 import { openingMarks } from '../rideo/import';
 import {
+  RideoBlockingActorSchema,
   RideoBlockingLandmarkSchema,
   RideoBlockingPropSchema,
+  RideoBlockingShotSchema,
   RideoImportInputSchema,
   type RideoBlockingMark,
 } from '../rideo/schema';
+import { blockingCounts, blockingOpeningMarks, type BlockingCounts, type BriefBlocking } from './blocking';
 import type { BriefShot, BriefUnitPin, SceneBrief } from './schema';
 import { pinKey, type PlannedFigure, type PropPlanInfo, type SetPiece, type SetPlanInfo } from './units';
 import {
@@ -55,6 +59,14 @@ import {
  *   sun from the time of day; a pond, a lake, a river or the sea named by the set or a location is a
  *   water landmark on the side the words give it (behind the cast when they give none), clear of the
  *   cast; the set grows to hold the cast, the props and the water.
+ *
+ * A host's blocking (`blocking`, blocking.ts): the cast's opening marks are its own (its `actors`', else
+ * a member's mark in the first shot that gives one; the layouts' for the others), the import gets its
+ * marks per shot and walks (state 'ready', no cameras: every camera is solved and fitted to the planned
+ * layout as without it), and the desk pose of every member's mark per shot (`poses`: the import keys
+ * the desk's own poses its JSON cannot carry). A prop stands beside its first cast member where that
+ * member stands in the first shot that lists it, and the set grows to hold every mark and every
+ * walk's end too. Without one the plan is what it always was.
  *
  * Library units (`units`, brief/units.ts: what the scene will hold after staging): a set unit gives
  * the stage (its size), the interior and the ground, no water and no landmarks from the words, the
@@ -108,7 +120,10 @@ export interface BriefCastPlan {
 }
 
 export interface BriefPlan {
-  /** The SceneBlocking import's input (a blocking of the set and props only, state 'missing'). */
+  /**
+   * The SceneBlocking import's input: a blocking of the set and props only (state 'missing'), or, with
+   * a host's blocking, of the cast's opening marks and their marks per shot too (state 'ready').
+   */
   input: z.input<typeof RideoImportInputSchema>;
   /** Kind of each cast member staged, by cast id. */
   cast: Map<string, BriefCastPlan>;
@@ -128,6 +143,14 @@ export interface BriefPlan {
   blockingProps: z.input<typeof RideoBlockingPropSchema>[];
   /** The library units the plan stages with (NO_PLAN_UNITS: none). */
   units: PlanUnits;
+  /** What a host's blocking gives the staging (blocking.ts blockingCounts); null without one. */
+  blocking: BlockingCounts | null;
+  /**
+   * With a host's blocking, the desk pose of each staged member's mark per shot (shot id → cast id →
+   * pose: its own mark's in the shot, else its opening mark's), for the import's `pose` hook; null
+   * without one.
+   */
+  poses: Map<string, Map<string, string>> | null;
   warnings: string[];
 }
 
@@ -371,10 +394,38 @@ function besideSpots(mark: RideoBlockingMark): { x: number; z: number }[] {
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Plans a validated brief (see the module comment). */
+/** A blocking's mark as a SceneBlocking mark: its nearest SceneBlocking pose (the desk pose goes to the import's `pose` hook). */
+const sceneMark = (m: {
+  x: number;
+  z: number;
+  facingDeg: number;
+  pose: string;
+  toX?: number | null;
+  toZ?: number | null;
+}): RideoBlockingMark => ({
+  x: m.x,
+  z: m.z,
+  facingDeg: m.facingDeg,
+  pose: rideoPose(m.pose),
+  toX: m.toX ?? null,
+  toZ: m.toZ ?? null,
+});
+
+/** Every spot a blocking's shots put the cast on: their marks and where their walks end. */
+function blockingSpots(b: BriefBlocking): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  for (const marks of Object.values(b.shots))
+    for (const m of Object.values(marks)) {
+      out.push({ x: m.x, z: m.z });
+      if (m.toX !== null && m.toZ !== null) out.push({ x: m.toX, z: m.toZ });
+    }
+  return out;
+}
+
+/** Plans a validated brief, with a host's blocking validated against it (see the module comment). */
 export function planBrief(
   brief: SceneBrief,
-  o: { preRollFrames?: number; units?: PlanUnits } = {},
+  o: { preRollFrames?: number; units?: PlanUnits; blocking?: BriefBlocking } = {},
 ): BriefPlan {
   const warnings: string[] = [];
   const units = o.units ?? NO_PLAN_UNITS;
@@ -447,11 +498,24 @@ export function planBrief(
     layout: s.layout.map((e) => ({ characterId: e.castId, side: e.side, facing: e.facing })),
   }));
   const marks = openingMarks(shotsIn, order);
+  // a host's blocking: the opening marks it gives stand in for the layouts' (as the host has them:
+  // only the layouts' keep clear of a set unit's pieces below)
+  const blocking = o.blocking ?? null;
+  const given = blocking ? blockingOpeningMarks(blocking, brief, order) : null;
+  if (given) for (const [id, m] of given) marks.set(id, sceneMark(m));
+  // a member's mark in a shot: the blocking's, else its opening mark
+  const markIn = (shotId: string, id: string): RideoBlockingMark => {
+    const own = blocking?.shots[shotId]?.[id];
+    return own ? sceneMark(own) : marks.get(id)!;
+  };
   // a set unit's pieces: the opening marks keep clear of them (where they are first placed)
   const pieces = units.set?.info.pieces ?? [];
   if (units.set) {
-    const placed: { x: number; z: number }[] = [];
+    const placed: { x: number; z: number }[] = given
+      ? [...given.values()].map((m) => ({ x: m.x, z: m.z }))
+      : [];
     for (const [id, m] of marks) {
+      if (given?.has(id)) continue;
       const at = clearOfPieces({ x: m.x, z: m.z }, pieces, placed, units.set.info.stage);
       if (at) marks.set(id, { ...m, x: at.x, z: at.z });
       else
@@ -485,9 +549,10 @@ export function planBrief(
     } else {
       const first = brief.shots.find((s) => s.elementIds.includes(id));
       const owner = first ? shotCast(first).find((c) => marks.has(c)) : undefined;
-      const anchor: RideoBlockingMark = owner
-        ? marks.get(owner)!
-        : { x: 0, z: -1.5, facingDeg: 0, pose: 'stand', toX: null, toZ: null };
+      const anchor: RideoBlockingMark =
+        first && owner
+          ? { ...markIn(first.id, owner), toX: null, toZ: null }
+          : { x: 0, z: -1.5, facingDeg: 0, pose: 'stand', toX: null, toZ: null };
       const free = (p: { x: number; z: number }) =>
         taken.every((t) => Math.hypot(t.x - p.x, t.z - p.z) >= PROP_CLEARANCE_M) && clearOfAll(p, pieces);
       at = besideSpots(anchor).find(free) ?? { x: anchor.x + PROP_OFFSET_M * (i + 1), z: anchor.z };
@@ -534,8 +599,10 @@ export function planBrief(
         break;
       }
     }
-  const xs = taken.map((t) => t.x);
-  const zs = taken.map((t) => t.z);
+  // the set holds the cast, the props and, with a host's blocking, every mark and walk's end of it
+  const reach = blocking ? [...taken, ...blockingSpots(blocking)] : taken;
+  const xs = reach.map((t) => t.x);
+  const zs = reach.map((t) => t.z);
   const minX = Math.min(0, ...xs);
   const maxX = Math.max(0, ...xs);
   const minZ = Math.min(0, ...zs);
@@ -615,9 +682,36 @@ export function planBrief(
     ...(setUnit ? { unit: setUnit.pin } : {}),
   };
   const { unit: _unit, ...blockingSet } = set;
+  // a host's blocking: the cast's opening marks (the brief's heights and colours are the import's own
+  // for a brief) and each shot's marks, without a camera (the import solves every one)
+  const cast: z.input<typeof RideoBlockingActorSchema>[] = order.map((id, i) => {
+    const m = marks.get(id)!;
+    return {
+      id: `a${i + 1}`,
+      characterId: id,
+      color: ACTOR_PALETTE[i % ACTOR_PALETTE.length],
+      x: m.x,
+      z: m.z,
+      facingDeg: m.facingDeg,
+      pose: m.pose,
+    };
+  });
+  const blockedShots: Record<string, z.input<typeof RideoBlockingShotSchema>> = {};
+  if (blocking)
+    for (const s of brief.shots) {
+      const own = Object.entries(blocking.shots[s.id] ?? {});
+      if (own.length)
+        blockedShots[s.id] = {
+          marks: Object.fromEntries(own.map(([id, m]) => [id, sceneMark(m)])),
+          camera: null,
+          spec: null,
+        };
+    }
   const input: z.input<typeof RideoImportInputSchema> = {
-    blocking: { set: blockingSet, props: blockingProps },
-    state: 'missing',
+    blocking: blocking
+      ? { set: blockingSet, props: blockingProps, actors: cast, shots: blockedShots }
+      : { set: blockingSet, props: blockingProps },
+    state: blocking ? 'ready' : 'missing',
     shots,
     characters: brief.cast
       .filter((c) => order.includes(c.id))
@@ -653,6 +747,17 @@ export function planBrief(
     set,
     blockingProps,
     units,
+    blocking: blocking ? blockingCounts(blocking) : null,
+    poses: blocking
+      ? new Map(
+          brief.shots.map((s) => [
+            s.id,
+            new Map(
+              order.map((id) => [id, blocking.shots[s.id]?.[id]?.pose ?? given!.get(id)?.pose ?? 'stand']),
+            ),
+          ]),
+        )
+      : null,
     warnings,
   };
 }

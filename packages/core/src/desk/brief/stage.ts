@@ -11,6 +11,8 @@ import { RIDEO_PROPS, importRideoBlocking, type StagedFigure, type StagedProp } 
 import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
+import { writeLineage } from '../state';
+import { parseBriefBlocking, type BlockingCounts } from './blocking';
 import { planBrief, shotCast } from './plan';
 import {
   briefFrames,
@@ -61,6 +63,12 @@ import {
  * SceneBlocking import (desk/rideo/import.ts) is the staging engine. A record of the brief is kept
  * in the document (record.ts) for later updates (update.ts).
  *
+ * A host's blocking (blocking.ts, `blocking`): the cast stands on its marks instead of the opening
+ * marks planned from the layouts, per shot, and walks where it says; the cameras are solved and fitted
+ * as without it. With `lineage`, the staging's lineage goes into the document's meta in the same
+ * transaction (state.ts LINEAGE_KEY: a desk state of the document then replaces a local copy of
+ * another staging instead of merging with it).
+ *
  * Library pins (brief/units.ts): with `units`, the library units the desk holds, a pinned set unit is
  * placed as the scene's set before the import (its cameras are solved with the set there), a figure
  * as its cast member's actor and a prop unit as its element's prop; a pin whose unit is not held, or
@@ -87,6 +95,8 @@ export interface BriefIssue {
  * - `changes`: how the brief differed from the one staged before (updateFromBrief; null otherwise);
  * - `solved`: the host shots whose cameras were solved by this call;
  * - `units`: per library pin of the brief, whether the scene holds it;
+ * - `blocking`: what a host's blocking gave the staging (absent without one);
+ * - `lineage`: the lineage written into the document (absent when none was asked for);
  * - `warnings`: what the desk read differently from the brief, or could not stage as it says;
  * - `issues`: the desk's checks of the brief's shots after staging.
  */
@@ -104,6 +114,13 @@ export interface StageBriefReport {
    * [] for a brief without pins.
    */
   units: StageUnitRow[];
+  /**
+   * What a host's blocking gave the staging: opening marks, shots with marks, the marks in them and
+   * the walks among those (blocking.ts blockingCounts). Absent without a blocking.
+   */
+  blocking?: BlockingCounts;
+  /** The lineage written into the document with the staging (absent when none was asked for). */
+  lineage?: string;
   warnings: string[];
   issues: BriefIssue[];
 }
@@ -114,6 +131,13 @@ export interface StageBriefOptions {
   preRollFrames?: number;
   /** The library units the desk holds (brief/units.ts unitSourceOf); without it every pin is staged from the words. */
   units?: UnitSource;
+  /**
+   * A host's blocking of the brief (blocking.ts BriefBlockingSchema, checked against the brief:
+   * INVALID_PARAMS naming its first problems); undefined or null: none.
+   */
+  blocking?: unknown;
+  /** The lineage to write into the document's meta with the staging (state.ts newLineage); none when absent. */
+  lineage?: string;
 }
 
 /** A brief validated by SceneBriefSchema, or INVALID_PARAMS naming its first problems. */
@@ -413,6 +437,8 @@ export function stageBriefIn(
   opts: StageBriefOptions = {},
 ): StageBriefReport {
   const brief = parseBrief(raw);
+  const blocking =
+    opts.blocking === undefined || opts.blocking === null ? null : parseBriefBlocking(opts.blocking, brief);
   const pre = opts.preRollFrames;
   if (pre !== undefined && !(Number.isInteger(pre) && pre >= 0 && pre <= MAX_BRIEF_PRE_ROLL))
     throw new OperatorError(
@@ -423,9 +449,11 @@ export function stageBriefIn(
   const staged = readBriefRecord(doc);
   if (staged)
     throw new OperatorError(
-      staged.sceneId === brief.id
-        ? `the project is already staged from scene '${brief.id}': update it (updateFromBrief, desk.update_from_brief)`
-        : `the project is staged from scene '${staged.sceneId}', not '${brief.id}': stage this brief in another project`,
+      staged.sceneId !== brief.id
+        ? `the project is staged from scene '${staged.sceneId}', not '${brief.id}': stage this brief in another project`
+        : blocking
+          ? `the project is already staged from scene '${brief.id}': an update takes no blocking, so stage the blocking in a new project`
+          : `the project is already staged from scene '${brief.id}': update it (updateFromBrief, desk.update_from_brief)`,
       'INVALID_PARAMS',
     );
   if (getShots(doc).length)
@@ -456,7 +484,11 @@ export function stageBriefIn(
       failSlot(resolved.set, err);
     }
   }
-  const plan = planBrief(brief, { preRollFrames: opts.preRollFrames, units: planUnitsOf(doc, resolved) });
+  const plan = planBrief(brief, {
+    preRollFrames: opts.preRollFrames,
+    units: planUnitsOf(doc, resolved),
+    ...(blocking ? { blocking } : {}),
+  });
   const warnings = [...plan.warnings, ...unitWarnings(resolved), ...setWarnings];
   // a figure or prop that does not go in is staged from the words, its slot saying why (the others
   // and the shots stage as planned)
@@ -478,6 +510,8 @@ export function stageBriefIn(
       const s = resolved.all.find((x) => x.key === key);
       if (s) failed.push(...slotFailed(s, err, done));
     },
+    // a host blocking's marks may name any of the desk's poses (its JSON carries the nearest of rideo's)
+    ...(plan.poses ? { pose: (cid: string, sid: string) => plan.poses!.get(sid)?.get(cid) } : {}),
   });
   warnings.push(...failed, ...r.warnings);
   for (const s of plan.skipped) {
@@ -495,6 +529,7 @@ export function stageBriefIn(
     doc,
     recordOf(brief, desk, kinds, plan.holders, plan.set, new Map(), new Map(), recordPinsOf(resolved, done)),
   );
+  if (opts.lineage) writeLineage(doc, opts.lineage);
   const propObjects = new Map(r.props.filter((p) => p.element_id).map((p) => [p.element_id!, p.id]));
   const objectOf = (s: SlotUnit): string | null =>
     'set' in s.slot
@@ -533,6 +568,8 @@ export function stageBriefIn(
     changes: null,
     solved: r.shots.filter((s) => s.camera_from === 'solved').map((s) => s.rideo_shot),
     units,
+    ...(plan.blocking ? { blocking: plan.blocking } : {}),
+    ...(opts.lineage ? { lineage: opts.lineage } : {}),
     warnings,
     issues: briefIssues(r.issues, hostOf),
   };
@@ -542,11 +579,13 @@ export function stageBriefIn(
  * Stages a host's SceneBrief in an empty project, in one transaction (one undo step): see the module
  * comment. `preRollFrames` (0 to MAX_BRIEF_PRE_ROLL, default 12): the gap the SceneBlocking import
  * puts before a cut where marks jump: in a brief, where a rider gets on or off a mount between two
- * shots (its shots' words say who rides whom). `units`: the library units the desk holds for the
- * brief's pins (see the module comment; without it pins are staged from the words). Throws an
- * OperatorError (INVALID_PARAMS) for a brief that does not validate, a pre-roll out of range, or a
- * project that has shots or is staged from a brief already (updateFromBrief updates that). Runs in a
- * web worker: no DOM, no Node API.
+ * shots (its shots' words say who rides whom), and with a host's blocking where its marks jump.
+ * `units`: the library units the desk holds for the brief's pins (see the module comment; without it
+ * pins are staged from the words). `blocking`: a host's blocking (blocking.ts). `lineage`: written
+ * into the document's meta with the staging. Throws an OperatorError (INVALID_PARAMS) for a brief or
+ * blocking that does not validate, a pre-roll out of range, or a project that has shots or is staged
+ * from a brief already (updateFromBrief updates that; it takes no blocking). Runs in a web worker:
+ * no DOM, no Node API.
  */
 export function stageBrief(doc: SceneDoc, brief: SceneBrief, opts: StageBriefOptions = {}): StageBriefReport {
   return doc.transact(() => stageBriefIn(docContext(doc), brief, opts));

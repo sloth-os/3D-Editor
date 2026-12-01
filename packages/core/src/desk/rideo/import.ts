@@ -85,8 +85,12 @@ import {
  * desk.import_rideo_blocking (spec §11 "Import semantics"): a clip's SceneBlocking v1 (the blocking
  * format rideo defined, ./schema.ts) as a scene, its actors, props, landmarks and set, and a shot per
  * shot of the clip; also the staging engine of desk/brief stageBrief (source 'host'), which hands it a
- * blocking of the set and props only (state 'missing': the cast placed from the planned layouts).
- * "rideo" below is the format's: its coordinates, poses, landmarks and moves.
+ * blocking of the set and props only (state 'missing': the cast placed from the planned layouts), or,
+ * with a host's blocking (desk/brief BriefBlocking), the cast's opening marks and their marks per shot
+ * too, without cameras (state 'ready': every camera solved). The cast's heights and colours of a
+ * brief are the brief's (its blocking has none), and its marks may name any of the desk's poses (the
+ * `pose` hook; the JSON carries the nearest SceneBlocking pose). "rideo" below is the format's: its
+ * coordinates, poses, landmarks and moves.
  *
  * Timeline. Shots in rideo's index order, each round(durationSec × fps) frames long, one after the
  * other; a cut where marks jump (someone stands elsewhere, a rider gets on or off) opens with a
@@ -322,6 +326,14 @@ export interface ImportUnits {
   figure?(characterId: string): StagedFigure | undefined;
   figureHeight?(characterId: string): number | undefined;
   failed?(key: string, err: unknown): void;
+  /**
+   * The desk pose of a member's mark in a shot (the shot's own mark, else its opening mark) when it
+   * is not one of SceneBlocking's ten: a brief's host blocking may name any pose of the desk (people's
+   * and animals', mapped to what the member's kind takes by editorPose), and its marks carry the
+   * nearest SceneBlocking pose (rideoPose) for the rest of the import (who rides, who walks or runs).
+   * Undefined: the mark's own pose.
+   */
+  pose?(characterId: string, shotId: string): string | undefined;
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -681,6 +693,8 @@ interface ShotPlan {
   /** Rider character id → mount character id. */
   riders: Map<string, string>;
   marks: Map<string, RideoBlockingMark>;
+  /** The editor pose each actor takes at its mark (editorPose of the mark's pose, or of the `pose` hook's). */
+  poses: Map<string, string>;
 }
 
 /** Parses the blocking (rideo's draft): INVALID_PARAMS naming the first problems when it is not one. */
@@ -880,6 +894,10 @@ export function importRideoBlocking(
   }
   const kinds = new Map<string, { kind: ActorKind; reason: string }>();
   for (const id of cast) kinds.set(id, kindOf(id, { ridden: riddenIds.has(id), rides: riderIds.has(id) }));
+  // the editor pose of a member's mark `m` in a shot: the desk pose the `pose` hook gives (a brief's
+  // host blocking), else the mark's own, as the member's kind takes it
+  const poseAt = (shotId: string, id: string, m: RideoBlockingMark): string =>
+    editorPose(units.pose?.(id, shotId) ?? m.pose, kinds.get(id)!.kind);
 
   // ------------------------------------------------------------ riders per shot
   const ridersOf = (s: RideoShotInput): Map<string, string> => {
@@ -1047,8 +1065,10 @@ export function importRideoBlocking(
     const figure = units.figure?.(id);
     const pinned = figure ? undefined : units.figureHeight?.(id);
     // people: rideo's height (the draft's, from the identity); animals: theirs when rideo has one,
-    // their mannequin's top in rideo, made the withers the desk sizes an animal by
-    let h = b?.heightM ?? c?.heightM ?? null;
+    // their mannequin's top in rideo, made the withers the desk sizes an animal by. A brief's
+    // blocking (source 'host') gives no heights nor colours: its cast's are the brief's
+    const given = source === 'host' ? undefined : b;
+    let h = given?.heightM ?? c?.heightM ?? null;
     if (!humanoid && (h === null || Math.abs(h - 1.7) < 1e-6)) h = c?.heightM ?? null;
     const heightM = figure
       ? figure.heightM
@@ -1057,7 +1077,9 @@ export function importRideoBlocking(
         : h && h > 0
           ? h / rideoHeightRatio(kind)
           : defaultActorHeight(kind);
-    const color = figure ? figure.color : (b?.color ?? ACTOR_PALETTE[i % ACTOR_PALETTE.length]).toLowerCase();
+    const color = figure
+      ? figure.color
+      : (given?.color ?? ACTOR_PALETTE[i % ACTOR_PALETTE.length]).toLowerCase();
     const first = markOf(ordered[0].id, id);
     const old = oldActors.get(id);
     let actorId: string | null = null;
@@ -1093,7 +1115,7 @@ export function importRideoBlocking(
           name: nameOf(id),
           location: floor(first.x, first.z),
           facing_deg: first.facingDeg,
-          pose: editorPose(first.pose, kind),
+          pose: poseAt(ordered[0].id, id, first),
           character_id: id,
         });
         for (const w of r.warnings) warnings.push(`${nameOf(id)}: ${w}`);
@@ -1113,7 +1135,7 @@ export function importRideoBlocking(
         height_m: heightM,
         location: floor(first.x, first.z),
         facing_deg: first.facingDeg,
-        pose: editorPose(first.pose, kind),
+        pose: poseAt(ordered[0].id, id, first),
         character_id: id,
       });
       actorId = r.actor;
@@ -1239,6 +1261,7 @@ export function importRideoBlocking(
   for (const s of ordered) {
     const riders = ridersOf(s);
     const marks = new Map(cast.map((id) => [id, markOf(s.id, id)]));
+    const poses = new Map(cast.map((id) => [id, poseAt(s.id, id, marks.get(id)!)]));
     const frames = Math.max(1, Math.round(s.durationSec * fps));
     let preRoll = 0;
     if (prev && s.continuity !== 'continuous' && marksJump(prev, marks, riders, cast))
@@ -1260,6 +1283,7 @@ export function importRideoBlocking(
       move: null,
       riders,
       marks,
+      poses,
     };
     plan.move = shotMove(s, camera, warnings);
     plans.push(plan);
@@ -1353,7 +1377,8 @@ export function importRideoBlocking(
     const next = plans[span.to + 1];
     mount(doc, rider.id, steed.id, { frame: first.keyFrame, dismount_frame: next?.keyFrame });
     // the rider's marks after the ride (the dismount keyed them beside the mount)
-    if (next) keyMark(doc, rider, next.marks.get(span.rider)!, next.keyFrame, false);
+    if (next)
+      keyMark(doc, rider, next.marks.get(span.rider)!, next.poses.get(span.rider)!, next.keyFrame, false);
     mountsOut.push({
       rider: rider.name,
       mount: steed.name,
@@ -2177,11 +2202,18 @@ function resetActor(doc: SceneDoc, id: string, name: string, color: string): voi
 }
 
 /**
- * Keys an actor on a mark at `frame` (CONSTANT; the frame before holds where it was) with the mark's
- * pose; with `truncate`, the motion keys it has from `frame` on (a walk settling after its shot)
- * are removed first.
+ * Keys an actor on a mark at `frame` (CONSTANT; the frame before holds where it was) in editor pose
+ * `pose` (the mark's: ShotPlan.poses); with `truncate`, the motion keys it has from `frame` on (a
+ * walk settling after its shot) are removed first.
  */
-function keyMark(doc: SceneDoc, a: ActorPlan, m: RideoBlockingMark, frame: number, truncate: boolean): void {
+function keyMark(
+  doc: SceneDoc,
+  a: ActorPlan,
+  m: RideoBlockingMark,
+  pose: string,
+  frame: number,
+  truncate: boolean,
+): void {
   if (truncate) truncateMotion(doc, a.id, frame);
   const target = floor(m.x, m.z);
   const before = [0, 1, 2].map((i) => channelAt(doc, a.id, 'location', i, frame - 1));
@@ -2194,7 +2226,7 @@ function keyMark(doc: SceneDoc, a: ActorPlan, m: RideoBlockingMark, frame: numbe
   setKey(doc, a.id, 'rotation_euler', 2, frame, nearAngle(rad(m.facingDeg), yawBefore));
   // a mark is the whole body's pose: never layered over the pose it had before (a seated mark
   // after a standing one, or a gesture after a seated one, must not keep the other's legs)
-  applyPose(doc, a.id, editorPose(m.pose, a.kind), { frame, blend_frames: 0, layer: 'full' });
+  applyPose(doc, a.id, pose, { frame, blend_frames: 0, layer: 'full' });
 }
 
 /**
@@ -2209,7 +2241,10 @@ function animateActors(
   cast: readonly string[],
 ): void {
   const ridesAt = (id: string, i: number) => riding.some((r) => r.rider === id && i >= r.from && i <= r.to);
-  const state = new Map<string, { mark: RideoBlockingMark; walked: boolean; rode: boolean } | null>();
+  const state = new Map<
+    string,
+    { mark: RideoBlockingMark; pose: string; walked: boolean; rode: boolean } | null
+  >();
   // each shot is keyed into curves that hold only the keys around it (see KeyArchive): the cost of
   // a shot does not grow with the shots keyed before it
   const archive = new KeyArchive(doc);
@@ -2220,11 +2255,12 @@ function animateActors(
         if (i > 0) archive.shelve(a.id, p.keyFrame);
         const rides = ridesAt(id, i);
         const last = state.get(id) ?? null;
+        const m = p.marks.get(id)!;
+        const pose = p.poses.get(id)!;
         if (rides) {
-          state.set(id, { mark: p.marks.get(id)!, walked: false, rode: true });
+          state.set(id, { mark: m, pose, walked: false, rode: true });
           continue;
         }
-        const m = p.marks.get(id)!;
         const same =
           !!last &&
           !last.walked &&
@@ -2232,17 +2268,18 @@ function animateActors(
           last.mark.x === m.x &&
           last.mark.z === m.z &&
           last.mark.facingDeg === m.facingDeg &&
-          last.mark.pose === m.pose;
+          last.mark.pose === m.pose &&
+          last.pose === pose;
         if (!same) {
           if (i === 0) {
             for (let k = 0; k < 3; k++) setKey(doc, a.id, 'location', k, p.keyFrame, floor(m.x, m.z)[k]);
             setKey(doc, a.id, 'rotation_euler', 2, p.keyFrame, rad(m.facingDeg));
-            applyPose(doc, a.id, editorPose(m.pose, a.kind), {
+            applyPose(doc, a.id, pose, {
               frame: p.keyFrame,
               blend_frames: 0,
               layer: 'full',
             });
-          } else keyMark(doc, a, m, p.keyFrame, true);
+          } else keyMark(doc, a, m, pose, p.keyFrame, true);
         }
         // the walk: the mark's own, else (a mount carrying someone) its rider's
         let to: [number, number] | null = m.toX !== null && m.toZ !== null ? [m.toX, m.toZ] : null;
@@ -2254,16 +2291,18 @@ function animateActors(
             }
         let walked = false;
         if (to && Math.hypot(to[0] - m.x, to[1] - m.z) >= MIN_WALK_M && p.frameEnd > p.frameStart) {
+          // a run (a gallop for an animal) for 'run', a trot for an animal's 'trot' (a brief's desk
+          // pose), else the gait its speed asks for
           const run = m.pose === 'run';
           moveAlongPath(doc, a.id, [floor(to[0], to[1])], {
             frame_start: p.frameStart,
             frame_end: p.frameEnd,
-            gait: run ? (isHumanoid(a.kind) ? 'run' : 'gallop') : 'auto',
+            gait: run ? (isHumanoid(a.kind) ? 'run' : 'gallop') : pose === 'trot' ? 'trot' : 'auto',
             face_path: true,
           });
           walked = true;
         }
-        state.set(id, { mark: m, walked, rode: false });
+        state.set(id, { mark: m, pose, walked, rode: false });
       }
     }
   } finally {

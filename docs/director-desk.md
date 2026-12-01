@@ -501,6 +501,79 @@ first frame, who walks where (`moves`, null when nobody moves), whether the came
 layout (`planAgrees`, null without a plan) and its checks (errors and warnings). An export adds the
 reference clips and stills.
 
+`desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
+(`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it
+stages a brief: a [desk state](embedding.md#the-desk-state) made from the project names its staging
+by it, so that a desk that opens the state replaces a browser's copy of another staging of the scene
+instead of merging two unrelated histories. An update keeps the lineage.
+`stageBrief(doc, brief, {lineage})` writes the one given.
+
+### A host's blocking
+
+A host that plans its own blocking (rideo's server, whose planning step places its cast per shot)
+gives it with the brief: `stageBrief(doc, brief, {blocking})`, `desk.stage_brief {brief, blocking}`,
+or `desk_stage_brief {brief, blocking}` over MCP. The cast then stands on the host's marks instead
+of the opening marks planned from the layouts, and walks where they say. Nothing else changes: the
+kinds, heights and colours are the brief's, the props and the set are planned as without it (a prop
+stands beside its first cast member where that member stands in the first shot that lists it, and
+the set grows to hold every mark and every walk's end, up to 200 m a side), and every camera is
+solved from its shot's framing and fitted to its planned layout: a blocking names no camera.
+
+```ts
+BriefBlocking = {
+  // opening marks (optional per member)
+  actors: { [castId]: { x, z, facingDeg = 0, pose = 'stand' } },
+  // marks per shot; toX/toZ: a walk over the shot
+  shots: { [shotId]: { [castId]: { x, z, facingDeg = 0, pose = 'stand', toX = null, toZ = null } } },
+}
+```
+
+- **Coordinates** are SceneBlocking's ([Coordinates](#coordinates)): metres from −500 to 500, y up,
+  x to the right, z toward the audience; `facingDeg` (−3600 to 3600) 0 looks at the audience, 90 to
+  the right.
+- **The opening mark** of a member is its `actors` mark, else its mark in the first shot (in brief
+  order) that gives one, else the one the layouts plan (as without a blocking). A member stands on
+  it in the shots that do not cast it (where it is hidden) and in a shot that casts it without a
+  mark.
+- **A shot's mark** stands for that shot: its actor is keyed on it at the shot's first frame
+  (SceneBlocking's `markFor`). A member a shot casts with no mark there stands on its opening mark,
+  so a host gives every cast member a mark in every shot that casts it: one left out jumps back to
+  its opening mark at that shot's cut.
+- **Walks**: `toX` and `toZ` (both or neither) are where the member walks over the shot, arriving at
+  its last frame (a run for `run`; an animal gallops for `run` and `gallop` and trots for `trot`).
+  The next shot continues the walk when its mark is where the walk ended; a mark elsewhere is a
+  jump. Where marks jump at a cut (more than 0.25 m, or a turn of more than 45° by someone who stood
+  still), the cut gets the pre-roll before it (`pre_roll_frames`, default 12), where the jump
+  happens out of the clips.
+- **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
+  `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
+  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride` and `sit_ground`, an animal's `trot`,
+  `gallop`, `eat` and `look_up`. Each is keyed at its mark as a whole-body pose, as the import keys
+  SceneBlocking's; one the member's kind does not take becomes the nearest one it does (a person
+  trots as a walk, gallops as a run and eats crouching; an animal sits for `sit_ground` and `ride`
+  and stands for a person's gestures, `jump`, `kick` and `throw`). `ride` is a pose only: who rides
+  whom is read from the shots' words, or from a person whose mark is within 0.6 m of a horse's or
+  pony's (a ride, with a warning when the words do not say so), so a host keeps marks that are not a
+  ride at least 0.6 m apart.
+- **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
+  shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
+  target are refused (`INVALID_PARAMS`, naming the first five problems:
+  `invalid blocking: shots.sht_1.chr_9: no cast member 'chr_9'`), and so are more than 16 opening
+  marks, 200 shots or 16 marks in a shot (the brief's limits). Unknown fields are left out, and an
+  opening mark of a member in no shot too (that member is not staged).
+- **Only a staging** takes a blocking: a project staged from the scene already (an update) refuses
+  one ("stage the blocking in a new project"). The report adds
+  `blocking: {actors, shots, marks, walks}`, what it gave the staging. Its warnings and the checks'
+  issues (`walks_on_water`, `subject_out_of_frame`, `line_crossed`, `plan_mismatch` …) come back as
+  with any staging, and `desk_shot_results` tells where everyone stands through each camera and who
+  walks where.
+
+Underneath, the import gets a SceneBlocking in state `ready`: the opening marks as its actors (the
+brief's heights and colours win over theirs), each shot's marks without a camera (`camera: null`,
+which the import solves), and the desk poses its JSON cannot carry (each mark carries the nearest of
+SceneBlocking's ten) through a hook of its own. Without a blocking a brief stages exactly as it did
+(the golden fingerprints of `desk-brief-golden.test.ts`).
+
 ### Library units
 
 A brief may pin library units ([embedding.md](embedding.md#library-units)): the set (`set.unit`, a
@@ -708,10 +781,11 @@ of rideo's former 3D desk: the set, each cast member's mark per shot (metres, y 
 audience: see [Coordinates](#coordinates)), walk targets, cameras, props and landmarks. The desk
 keeps it as an interchange format for agents that hold such documents: `desk.import_rideo_blocking`
 stages one (marks and walks, riders on their mounts, props in hands, kites and balloons on strings,
-blocked cameras kept as they are, the others solved), and `desk.export_rideo_blocking` writes the
-scene back as one. Their ids follow the brief's pattern (letters, digits and `_ . : -`, up to 100
-characters) and their lists the brief's limits (16 cast members, 64 props and landmarks). A brief
-never needs them.
+blocked cameras kept as they are, the others solved: a shot's `camera` may be null, marks without a
+blocked camera), and `desk.export_rideo_blocking` writes the scene back as one (every shot with its
+camera: a shot without one is left out of its shots). Their ids follow the brief's pattern (letters,
+digits and `_ . : -`, up to 100 characters) and their lists the brief's limits (16 cast members, 64
+props and landmarks). A brief never needs them.
 
 ## The agreement principle
 
@@ -943,7 +1017,7 @@ servers or takes a host's brief: `export_video`, `export_status`, `cancel_export
 | `desk.vehicle_drive`         | `vehicle`, `points`, `frame_start`, `speed_mps` or `frame_end`                                                                                                                                                             |
 | `desk.import_rideo_blocking` | `blocking`, `shots`, `characters`, `elements`, `settings`, `model_limits`, `state`, `cast_overrides`, `project`, `clip`, `pre_roll_frames` (12), `update` (true)                                                           |
 | `desk.export_rideo_blocking` | none: returns the scene as a SceneBlocking v1 document                                                                                                                                                                     |
-| `desk.stage_brief`           | `brief` (a SceneBrief), `pre_roll_frames` (12)                                                                                                                                                                             |
+| `desk.stage_brief`           | `brief` (a SceneBrief), `pre_roll_frames` (12), `blocking` (a host's blocking: [A host's blocking](#a-hosts-blocking)); writes a new lineage                                                                               |
 | `desk.update_from_brief`     | `brief` (a later SceneBrief of the same scene)                                                                                                                                                                             |
 | `desk.shot_results`          | `shots` (every staged shot, by the host's ids): read-only, returns `{shots}`                                                                                                                                               |
 | `store.add`                  | `model`, `name`, `location`, `rotation_deg`, `height_m`, `width_m`, `depth_m`, `scale`, `color`, `params`                                                                                                                  |

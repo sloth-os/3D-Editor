@@ -129,7 +129,12 @@ export type RideoBlockingMark = z.infer<typeof RideoBlockingMarkSchema>;
 export const RideoBlockingShotSchema = z.object({
   /** Marks of the characters of this shot (by character id); the others keep their opening marks. */
   marks: z.record(z.string(), RideoBlockingMarkSchema).default({}),
-  camera: RideoBlockingCameraSchema,
+  /**
+   * The shot's blocked camera. null: a shot's marks without a blocked camera, whose camera the import
+   * solves (a brief staged with a host's blocking has none; rideo's own documents always have one,
+   * and desk.export_rideo_blocking always writes one, leaving out a shot without a camera).
+   */
+  camera: RideoBlockingCameraSchema.nullable().default(null),
   spec: RideoCameraSpecSchema.nullable().default(null),
 });
 export type RideoBlockingShot = z.infer<typeof RideoBlockingShotSchema>;

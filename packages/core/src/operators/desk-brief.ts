@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_BRIEF_PRE_ROLL, stageBriefIn, type StageBriefReport } from '../desk/brief/stage';
+import { newLineage } from '../desk/state';
 import { updateFromBriefIn } from '../desk/brief/update';
 import { shotResults, type ShotResultMeta } from '../desk/brief/results';
 import type { OperatorContext } from './context';
@@ -13,7 +14,10 @@ import { pollObjectMode } from './helpers';
  *   desk.update_from_brief  the staging brought up to a later brief of the same scene (one undo step)
  *   desk.shot_results       each staged shot's frames, camera, blocking line, moves, plan and checks (read-only)
  *
- * The brief is passed whole and validated by SceneBriefSchema (INVALID_PARAMS names its first problems).
+ * The brief is passed whole and validated by SceneBriefSchema (INVALID_PARAMS names its first problems);
+ * so is a host's blocking of it (desk/brief/blocking.ts). A staging writes a new lineage into the
+ * document's meta (desk/state.ts), in the same undo step: a desk state made from the project then
+ * replaces a browser's copy of another staging of the scene instead of merging with it.
  */
 
 /** Most warnings an operator run reports one by one (the result lists them all). */
@@ -24,6 +28,15 @@ const BRIEF_PARAM = z
   .describe(
     "The host's SceneBrief (desk embed protocol v1): id, name, fps, width, height, set {description, interior, " +
       'timeOfDay}, cast[], elements[], shots[] (validated whole; the shots keep their ids)',
+  );
+
+const BLOCKING_PARAM = z
+  .record(z.string(), z.unknown())
+  .describe(
+    "A host's blocking of the brief (optional): actors {castId: {x, z, facingDeg, pose}} (opening marks) and " +
+      'shots {shotId: {castId: {x, z, facingDeg, pose, toX, toZ}}} (marks per shot; toX/toZ a walk over the ' +
+      'shot), in SceneBlocking coordinates (metres, x right, z toward the audience, facing 0 toward the ' +
+      'audience, 90 to the right); no cameras: every one is solved. Validated against the brief',
   );
 
 function reportWarnings(ctx: OperatorContext, r: StageBriefReport): StageBriefReport {
@@ -41,10 +54,11 @@ export function registerDeskBriefOperators(reg: OperatorRegistry): void {
       poll: pollObjectMode,
       description:
         "Stages a host's scene brief in a project without shots: the frame rate and size, the set (ground, sun " +
-        'from the time of day, water the words name), the cast as actors, the props (held ones in the hand that ' +
-        "the shots' words give them), a shot per brief shot with its camera solved from its framing and fitted " +
-        'to its planned layout, the cast not in a shot hidden in it, and the checks. Returns the shots (host id → ' +
-        'desk shot), cast, props, warnings and issues.',
+        'from the time of day, water the words name), the cast as actors (on the marks of a host blocking, ' +
+        "walking where it says, when one is given), the props (held ones in the hand that the shots' words " +
+        'give them), a shot per brief shot with its camera solved from its framing and fitted to its planned ' +
+        'layout, the cast not in a shot hidden in it, a new lineage, and the checks. Returns the shots (host ' +
+        'id → desk shot), cast, props, blocking, lineage, warnings and issues.',
       category: 'Desk',
       schema: z.object({
         brief: BRIEF_PARAM,
@@ -55,11 +69,19 @@ export function registerDeskBriefOperators(reg: OperatorRegistry): void {
           .max(MAX_BRIEF_PRE_ROLL)
           .default(12)
           .describe(
-            'Frames of the gap before a cut where a rider gets on or off a mount between two shots (animated, never exported)',
+            'Frames of the gap before a cut where a rider gets on or off a mount between two shots, or where the marks of a host blocking jump (animated, never exported)',
           ),
+        blocking: BLOCKING_PARAM.optional(),
       }),
       execute: (ctx, p) =>
-        reportWarnings(ctx, stageBriefIn(ctx, p.brief, { preRollFrames: p.pre_roll_frames })),
+        reportWarnings(
+          ctx,
+          stageBriefIn(ctx, p.brief, {
+            preRollFrames: p.pre_roll_frames,
+            blocking: p.blocking,
+            lineage: newLineage(),
+          }),
+        ),
     }),
   );
 

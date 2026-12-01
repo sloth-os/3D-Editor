@@ -137,14 +137,11 @@ function expectSameBlocking(a: RideoSceneBlocking, b: RideoSceneBlocking) {
       if (m.toX !== null)
         expect(Math.hypot(n.toX! - m.toX, n.toZ! - m.toZ!), `${id} ${c}`).toBeLessThan(0.05);
     }
-    expect(dist(dir(other.camera), dir(shot.camera)), id).toBeLessThan(2e-3);
-    expect([other.camera.x, other.camera.y, other.camera.z, other.camera.lensMm]).toEqual([
-      shot.camera.x,
-      shot.camera.y,
-      shot.camera.z,
-      shot.camera.lensMm,
-    ]);
-    expect(other.camera.end === null, id).toBe(shot.camera.end === null);
+    // an export writes every shot's camera (a blocking's shots may have none: the import solves them)
+    const [oc, sc] = [other.camera!, shot.camera!];
+    expect(dist(dir(oc), dir(sc)), id).toBeLessThan(2e-3);
+    expect([oc.x, oc.y, oc.z, oc.lensMm]).toEqual([sc.x, sc.y, sc.z, sc.lensMm]);
+    expect(oc.end === null, id).toBe(sc.end === null);
   }
 }
 
@@ -209,14 +206,14 @@ describe('rideo export: a dialogue', () => {
   it('writes the cameras where they stand, their aim, lens and end', () => {
     const blocked = (dialogueClip().blocking as RideoSceneBlocking).shots;
     for (const id of DIALOGUE_SHOTS) {
-      const c = x.shots[id].camera;
-      const b = blocked[id].camera;
+      const c = x.shots[id].camera!;
+      const b = blocked[id].camera!;
       expect([c.x, c.y, c.z, c.lensMm], id).toEqual([b.x, b.y, b.z, b.lensMm]);
       expect(dist(dir(c), dir(b)), id).toBeLessThan(1e-3);
     }
-    const push = x.shots[DIALOGUE_SHOTS[3]].camera.end!;
+    const push = x.shots[DIALOGUE_SHOTS[3]].camera!.end!;
     expect([push.x, push.y, push.z]).toEqual([0.6, 1.25, 1]);
-    expect(x.shots[DIALOGUE_SHOTS[0]].camera.end).toBeNull();
+    expect(x.shots[DIALOGUE_SHOTS[0]].camera!.end).toBeNull();
     // the spec keeps the shot's angle and height, with the move rideo's spec can name
     expect(x.shots[DIALOGUE_SHOTS[0]].spec).toEqual({
       subjects: [MAYA, LEO],
@@ -303,7 +300,7 @@ describe('rideo export: riding and a kite', () => {
     });
     const pond = x.set.landmarks.find((l) => l.label === 'pond')!;
     expect(pond).toMatchObject({ shape: 'water', x: -5, z: 3.5, width: 3, depth: 2, height: 0.05 });
-    expect(x.shots[RIDING_SHOTS[1]].camera.end).toMatchObject({ x: 0, y: 1.5, z: 1.5 });
+    expect(x.shots[RIDING_SHOTS[1]].camera!.end).toMatchObject({ x: 0, y: 1.5, z: 1.5 });
     expectSameStaging(trip.first, trip.second);
     expectSameBlocking(trip.first.x.blocking, trip.second.x.blocking);
   });
@@ -316,7 +313,7 @@ describe('rideo export: riding and a kite', () => {
     ]);
     // the shot rideo had not blocked has the camera the import solved
     expect(Object.keys(x.shots)).toEqual([...KITE_SHOTS]);
-    const solved = x.shots[KITE_SHOTS[3]].camera;
+    const solved = x.shots[KITE_SHOTS[3]].camera!;
     expect(solved.lensMm).toBeGreaterThanOrEqual(8);
     expect(x.shots[KITE_SHOTS[2]].marks[SAM]).toMatchObject({ x: 0, z: 0, pose: 'run' });
     expect(
