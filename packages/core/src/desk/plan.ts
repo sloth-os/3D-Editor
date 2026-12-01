@@ -355,7 +355,9 @@ export interface PlanFit {
  * (fitShotCameraKeeping: the plan kept and the subjects too, at the price of a wider frame). Beyond
  * rideo, a shot that is not an over-the-shoulder with two or more actors then tries both shoulders
  * too, taken only when one agrees with the plan outright: a wide or medium shot never becomes a
- * shoulder shot that still disagrees (rideo keeps the best of its standard angles). Solved without the
+ * shoulder shot that still disagrees (rideo keeps the best of its standard angles); and an
+ * over-the-shoulder shot takes another angle only when that one agrees outright: it stays a shoulder
+ * shot that disagrees rather than becoming a flat two-shot (a host's review reads the framing). Solved without the
  * line. `pose`: the own camera's start (default: where it stands at `frame`, looking at its subjects).
  * Null without a plan.
  */
@@ -400,8 +402,9 @@ export function planFit(
   const specs: { spec: SolveSpec; onlyIfAgrees: boolean }[] = [];
   const shoulderShot = base.angle === 'over_shoulder';
   if (shoulderShot) for (const spec of shoulders()) specs.push({ spec, onlyIfAgrees: false });
+  // an over-the-shoulder shot stays one: another angle only when it agrees with the plan outright
   for (const angle of FIT_ANGLES)
-    specs.push({ spec: { ...base, angle, subjects: [...base.subjects] }, onlyIfAgrees: false });
+    specs.push({ spec: { ...base, angle, subjects: [...base.subjects] }, onlyIfAgrees: shoulderShot });
   if (!shoulderShot) for (const spec of shoulders()) specs.push({ spec, onlyIfAgrees: true });
   // the camera kept: in frame first, then agreeing, then by rideo's points (the own camera on a tie)
   const rank = (f: PlanFit): number[] => [f.in_frame ? 1 : 0, f.agreement.agrees ? 1 : 0, f.agreement.score];

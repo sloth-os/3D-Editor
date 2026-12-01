@@ -357,6 +357,53 @@ describe('planned layouts', () => {
     expect(only.result.spec!.angle).toBe('over_shoulder');
   });
 
+  it('keeps an over-the-shoulder shot one unless another angle agrees with the plan outright', () => {
+    const fit = (a: number[], b: number[], plan: [string, string][]) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Ada', a[0], a[1], a[2]);
+      const B = standIn(doc, 'Ben', b[0], b[1], b[2]);
+      const ids = [A, B];
+      setShots(doc, [
+        {
+          name: 'S',
+          frame_start: 1,
+          frame_end: 24,
+          framing: 'over_shoulder',
+          subjects: ids,
+          layout: plan.map(([side, facing], i) => ({
+            subject: ids[i],
+            side: side as 'left',
+            facing: facing as 'camera',
+          })),
+        },
+      ]);
+      return planFit(new DeskScene(doc), getShots(doc)[0], 0)!;
+    };
+    // the plan has them face each other; they face the audience: no camera agrees, and the front would
+    // come closest (rideo's choice, a flat two-shot): the shot stays over a shoulder
+    const facingOut = fit(
+      [-0.8, 0, 0],
+      [0.8, 0, 0],
+      [
+        ['left', 'right'],
+        ['right', 'left'],
+      ],
+    );
+    expect(facingOut.agreement.agrees).toBe(false);
+    expect(facingOut.spec!.angle).toBe('over_shoulder');
+    // a plan the front meets outright: the front is taken
+    const front = fit(
+      [-0.8, 0, 0],
+      [0.8, 0, 0],
+      [
+        ['left', 'camera'],
+        ['right', 'camera'],
+      ],
+    );
+    expect(front.agreement.agrees).toBe(true);
+    expect(front.spec!.angle).toBe('front');
+  });
+
   it('writes the refitted camera and the angle it took', () => {
     const { doc, s } = planned();
     expect(fitShotToPlan(doc, s.S1)).toMatchObject({ changed: false, agreement: { agrees: true } });

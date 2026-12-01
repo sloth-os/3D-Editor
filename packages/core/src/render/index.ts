@@ -384,26 +384,39 @@ function surfaceFromMaterial(
   };
 }
 
-/** Base colour (linear) and roughness of the clay look. */
+/** Base colour (linear) and roughness of the clay look, and of its water (dark and smoother). */
 const CLAY_ALBEDO = 0.5;
 const CLAY_ROUGHNESS = 0.85;
+const CLAY_WATER_ALBEDO = 0.16;
+const CLAY_WATER_ROUGHNESS = 0.2;
 
 /**
- * A material in the clay look: uniform matte light grey, no emission, textures or vertex colours;
- * alpha clipping and blending keep their alpha (textures and procedural alpha included) and glass
- * stays clear glass.
+ * Whether the clay look shows a material as water: smooth, non-metallic, clear-less and blue (the
+ * desk's water landmarks, the store's lakes and seas), so a stream reads in a grey world.
  */
-function claySurface(m: MaterialData | null, textures: TextureCache): SurfaceMaterial {
+export function clayWater(m: MaterialData | null): boolean {
+  if (!m || m.metallic > 0.2 || (m.transmission ?? 0) > 0 || m.roughness > 0.2) return false;
+  const [r, g, b] = m.base_color;
+  return b > 0.15 && b > r * 1.4 && b > g * 1.05;
+}
+
+/**
+ * A material in the clay look: uniform matte light grey (water a darker, smoother grey: clayWater),
+ * no emission, textures or vertex colours; alpha clipping and blending keep their alpha (textures and
+ * procedural alpha included) and glass stays clear glass.
+ */
+export function claySurface(m: MaterialData | null, textures: TextureCache): SurfaceMaterial {
   const s = surfaceFromMaterial(m, false, textures);
   const glass = (s.transmission ?? 0) > 0;
-  const grey = glass ? 1 : CLAY_ALBEDO;
+  const water = !glass && clayWater(m);
+  const grey = glass ? 1 : water ? CLAY_WATER_ALBEDO : CLAY_ALBEDO;
   return {
     ...s,
     r: grey,
     g: grey,
     b: grey,
     metallic: 0,
-    roughness: glass ? s.roughness : CLAY_ROUGHNESS,
+    roughness: glass ? s.roughness : water ? CLAY_WATER_ROUGHNESS : CLAY_ROUGHNESS,
     er: 0,
     eg: 0,
     eb: 0,
