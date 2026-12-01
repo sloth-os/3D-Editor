@@ -156,6 +156,12 @@ export interface SolveSpec {
   lens_mm: number;
   /** Subjects in order (the first leads: the shoulder of an over-the-shoulder, the eyes of a POV). */
   subjects: string[];
+  /**
+   * Composition (a brief's staging): the camera keeps each person's whole head and an arm held out
+   * (a point, a reach, an offered hand) inside the frame at the shot's samples, not their eyes alone,
+   * backing off within its framing's limit (moves.ts keepPoints). Rideo's own solve keeps the eyes.
+   */
+  compose?: boolean;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -775,8 +781,8 @@ const SUBJECT_M = 0.5;
  * Whether a solved camera sees its target and moves without passing through a set piece (a landmark,
  * a prop or a library set's piece, by its geometry: DeskScene.solidRays): its start and the end of its
  * move, the path between them, and the line from each to its target but for its last half metre (the
- * subject's own room); and from its start, each of `subjects` at `frame` (its head, chest or hips: one
- * seen is enough, stand.ts hiddenBehind). A camera inside a piece sees its inside first: not clear.
+ * subject's own room); and from its start, each of `subjects` at `frame` (its eyes and its chest both
+ * seen: stand.ts hiddenBehind). A camera inside a piece sees its inside first: not clear.
  */
 export function clearView(
   scene: DeskScene,
@@ -795,14 +801,11 @@ export function clearView(
   if (c.end && (blocked(c.position, c.end.position, 0) || blocked(c.end.position, c.end.target, SUBJECT_M)))
     return false;
   for (const id of subjects) {
-    const sub = scene.subject(id, frame);
+    const sub = scene.isActor(id) ? scene.subject(id, frame) : null;
     if (!sub) continue;
-    const hips: Vec3 = [
-      (sub.feet[0] + sub.chest[0]) / 2,
-      (sub.feet[1] + sub.chest[1]) / 2,
-      (sub.feet[2] + sub.chest[2]) / 2,
-    ];
-    if (hiddenBehind(rays, c.position, [sub.head, sub.chest, hips])) return false;
+    // the face and the body both seen: a post through the chest or a rail across the eyes blocks
+    if (hiddenBehind(rays, c.position, [sub.eyes]) || hiddenBehind(rays, c.position, [sub.chest]))
+      return false;
   }
   return true;
 }

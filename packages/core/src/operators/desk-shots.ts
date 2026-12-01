@@ -456,7 +456,13 @@ function fitWarning(shot: ShotData, spec: SolveSpec, r: SolvedShot, planAgreeing
 export function solveShotCameras(
   ctx: OperatorContext,
   ids: readonly string[],
-  o: { enforce_line: boolean; fit_plan: boolean; keep_lens: boolean; clear_view?: boolean },
+  o: {
+    enforce_line: boolean;
+    fit_plan: boolean;
+    keep_lens: boolean;
+    clear_view?: boolean;
+    compose?: boolean;
+  },
 ): SolvedShot[] {
   const doc = ctx.doc;
   let shots = getShots(doc);
@@ -500,7 +506,9 @@ export function solveShotCameras(
     const line = lineOfAction(scene, placed);
     const lens = o.keep_lens && s.lens_mm === null ? scene.camera(s.camera!, s.frame_start)?.lens : null;
     // fitted to where its subjects go over the shot and kept in frame through its move (F3)
-    const { spec, solved } = fitFreeAngle(scene, s, shotSpec(scene, s, index(s.id), lens), {
+    // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
+    const own = shotSpec(scene, s, index(s.id), lens);
+    const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       line: linePointsAt(scene, line, s.frame_start),
       fallbackTarget,
       // a brief's staging: a camera a set piece blocks turns to see past it (solver.ts clearOf)
@@ -557,6 +565,7 @@ export function solveShotCameras(
       const fit = planFit(scene, s, index(s.id), {
         lens: o.keep_lens && s.lens_mm === null ? poses.get(s.id)?.lens : null,
         pose: poses.get(s.id),
+        compose: o.compose === true,
       });
       if (!fit) continue;
       const entry = info.get(s.id)!;

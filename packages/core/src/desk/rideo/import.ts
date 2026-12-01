@@ -342,6 +342,17 @@ export interface ImportUnits {
    * for it. Otherwise every mark is on the floor.
    */
   standOn?: boolean;
+  /**
+   * A wide or extreme wide shot frames what is staged for its elements as well as its cast (the sign,
+   * the footbridge, the stream an element names: shotSubjects): a brief's staging asks for it, so that a
+   * shot that establishes the place shows it.
+   */
+  frameElements?: boolean;
+  /**
+   * When a member's walk in a shot arrives (seconds after the shot's first frame; undefined: at its last
+   * frame): a host's blocking times a walk that stops dead and holds (blocking.ts arriveSec).
+   */
+  arrive?(characterId: string, shotId: string): number | undefined;
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -1325,7 +1336,7 @@ export function importRideoBlocking(
     else clearCameraAnimation(doc, camera);
     prepareDeskCamera(doc, camera, p.id);
     if (!doc.getScene().camera) doc.updateScene({ camera });
-    const subjects = shotSubjects(p, actors, props);
+    const subjects = shotSubjects(p, actors, props, units.frameElements ? { landmarks: landmarkOut } : null);
     const layout: DeskLayoutEntry[] = [];
     for (const e of p.input.layout) {
       const a = actors.get(e.characterId);
@@ -1374,7 +1385,12 @@ export function importRideoBlocking(
 
   // ------------------------------------------------------------ actors on their marks (phase A)
   const riding = rideSpans(plans);
-  animateActors(doc, plans, actors, riding, cast, units.standOn ? groundOf(doc) : null);
+  animateActors(doc, plans, actors, riding, cast, units.standOn ? groundOf(doc) : null, (cid, p) => {
+    const sec = units.arrive?.(cid, p.input.id);
+    return sec === undefined
+      ? p.frameEnd
+      : Math.min(p.frameEnd, p.frameStart + Math.max(1, Math.round(sec * fps)));
+  });
 
   // ------------------------------------------------------------ riders on their mounts (phase B)
   const mountsOut: RideoImportResult['mounts'] = [];
@@ -2092,21 +2108,34 @@ function keyPlacedMove(
 
 // ---------------------------------------------------------------- shots
 
-/** The shot's subjects: its cast's actors (rideo's spec subjects first); an insert's prop too. */
+/** Framings that establish where the action is: with ImportUnits.frameElements, they frame the shot's elements too. */
+const ESTABLISHING: ReadonlySet<string> = new Set(['wide', 'extreme_wide']);
+
+/**
+ * The shot's subjects: its cast's actors (rideo's spec subjects first); an insert's prop too. With
+ * `establish` (ImportUnits.frameElements), a wide or extreme wide shot also frames what is staged for its
+ * elements, after its cast: the props nobody holds (a sign, a footbridge), then the landmarks (the stream
+ * an element names).
+ */
 function shotSubjects(
   p: ShotPlan,
   actors: ReadonlyMap<string, ActorPlan>,
   props: ReadonlyMap<string, { root: string; plan: RideoBlockingProp }>,
+  establish: { landmarks: readonly { id: string; element_id: string | null }[] } | null = null,
 ): string[] {
   const out: string[] = [];
   for (const id of p.input.characterIds) {
     const a = actors.get(id);
     if (a && !out.includes(a.id)) out.push(a.id);
   }
-  if (p.input.camera.framing === 'insert')
+  const named = (elementId: string | null) => !!elementId && p.input.elementIds.includes(elementId);
+  const insert = p.input.camera.framing === 'insert';
+  const wide = !!establish && ESTABLISHING.has(p.input.camera.framing);
+  if (insert || wide)
     for (const x of props.values())
-      if (x.plan.elementId && p.input.elementIds.includes(x.plan.elementId) && !out.includes(x.root))
-        out.push(x.root);
+      if (named(x.plan.elementId) && (insert || !x.plan.heldBy) && !out.includes(x.root)) out.push(x.root);
+  if (establish && wide)
+    for (const l of establish.landmarks) if (named(l.element_id) && !out.includes(l.id)) out.push(l.id);
   return out.slice(0, MAX_SHOT_SUBJECTS);
 }
 
@@ -2288,6 +2317,7 @@ function animateActors(
   riding: readonly { rider: string; mount: string; from: number; to: number }[],
   cast: readonly string[],
   ground: ((x: number, y: number) => number) | null = null,
+  walkEnd: (characterId: string, p: ShotPlan) => number = (_, p) => p.frameEnd,
 ): void {
   const standing =
     (pose: string) =>
@@ -2354,7 +2384,7 @@ function animateActors(
           const end = standing(pose)(to[0], to[1]);
           const r = moveAlongPath(doc, a.id, [ground ? [end[0], end[1], 0] : end], {
             frame_start: p.frameStart,
-            frame_end: p.frameEnd,
+            frame_end: walkEnd(id, p),
             gait: run ? (isHumanoid(a.kind) ? 'run' : 'gallop') : pose === 'trot' ? 'trot' : 'auto',
             face_path: true,
           });

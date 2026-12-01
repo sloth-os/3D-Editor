@@ -13,6 +13,7 @@ import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats } from './beats';
+import { closeHugs } from './contact';
 import { parseBriefBlocking, type BlockingCounts } from './blocking';
 import { planBrief, shotCast } from './plan';
 import {
@@ -494,12 +495,18 @@ export function stageBriefIn(
   // a figure or prop that does not go in is staged from the words, its slot saying why (the others
   // and the shots stage as planned)
   const failed: string[] = [];
-  // the cameras solved as any import's, but turned to see past a set piece that blocks one
+  // the cameras solved as any import's, but turned to see past a set piece that blocks one; and, for a
+  // host's blocking (its previz), composed: heads and arms held out whole in the frame
   const solve: typeof solveShotCameras = (c, ids, so) =>
-    solveShotCameras(c, ids, { ...so, clear_view: true });
+    solveShotCameras(c, ids, { ...so, clear_view: true, compose: !!blocking });
   const r = importRideoBlocking(briefContext(ctx, warnings), plan.input, solve, {
     // marks and walks on the flat tops under them (a footbridge's deck): stand.ts standTop
     standOn: true,
+    // a host's blocking: a wide shot frames the shot's elements too (the sign, the footbridge), the
+    // place it establishes
+    frameElements: !!blocking,
+    // a host's walk that arrives before its shot ends (and holds there)
+    ...(blocking ? { arrive: (cid: string, sid: string) => blocking.shots[sid]?.[cid]?.arriveSec } : {}),
     ...(plan.units.set ? { marks: plan.marks } : {}),
     figure: (cid) => {
       const f = figureHook(resolved.cast.get(cid));
@@ -522,6 +529,8 @@ export function stageBriefIn(
   warnings.push(...failed, ...r.warnings);
   // a host's beats: the moments of its shots, over the marks the import keyed (beats.ts)
   if (blocking) warnings.push(...applyBeats(doc, blocking, r));
+  // a host's hugs touch what they hug, by its geometry (contact.ts)
+  if (blocking) warnings.push(...closeHugs(doc, blocking, r));
   for (const s of plan.skipped) {
     const e = brief.elements.find((x) => x.id === s.id)!;
     warnings.push(`${e.name} ${s.why}`);

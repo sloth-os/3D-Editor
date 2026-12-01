@@ -16,6 +16,7 @@ import {
 } from '../src/desk/solver';
 import { lineOfAction, linePointsAt, mainPair, mainPairOf } from '../src/desk/line';
 import { setShots } from '../src/desk/shots';
+import { DESK_PROPS } from '../src/desk/props';
 import { deskDoc, ed, expectNear, landmark, prop, rideo, rideoCamera, standIn } from './desk-fixtures';
 
 /*
@@ -363,6 +364,29 @@ describe('solveCamera (rideo goldens)', () => {
     expect(clearView(scene, kept, 1, s.subjects)).toBe(false);
     const turned = solveCamera(scene, s, 1, { clearView: true });
     expect(clearView(scene, turned, 1, s.subjects)).toBe(true);
+  });
+
+  it('counts a view whose eyes a beam crosses as blocked, though the chest is seen', () => {
+    const t = single();
+    const s = spec('medium', [t.a]);
+    const open = solveCamera(t.scene, s, 1);
+    expect(clearView(t.scene, open, 1, s.subjects)).toBe(true);
+    // a thin beam halfway along the view, at the height of the line to Ada's eyes there
+    const at = rideo(open.position);
+    const eyes = rideo(t.scene.subject(t.a, 1)!.eyes);
+    const mid = [(at[0] + eyes[0]) / 2, (at[1] + eyes[1]) / 2, (at[2] + eyes[2]) / 2];
+    const beam = t.doc.addObject({
+      type: 'MESH',
+      name: 'beam',
+      data: t.doc.addMesh('beam', createCube({ size: 1 })),
+      location: ed(mid[0], mid[1], mid[2]),
+      scale: [2, 0.06, 0.06],
+      custom_props: { [DESK_PROPS.role]: 'landmark', [DESK_PROPS.label]: 'rail' },
+    });
+    expect(beam).toBeTruthy();
+    const railed = new DeskScene(t.doc);
+    expect(clearView(railed, open, 1, s.subjects)).toBe(false);
+    expect(clearView(railed, solveCamera(railed, s, 1, { clearView: true }), 1, s.subjects)).toBe(true);
   });
 
   it('pushes the camera out of solid landmarks, not out of water', () => {

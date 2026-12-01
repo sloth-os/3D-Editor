@@ -4,7 +4,8 @@ import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
 import type { ObjectData } from '../src/doc/types';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { FrameState } from '../src/eval/frame-state';
-import { DeskScene } from '../src/desk/layout';
+import { DeskScene, projectPoint } from '../src/desk/layout';
+import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
 import { RIDEO_PROPS, modelLayout } from '../src/desk/rideo/import';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
@@ -442,6 +443,111 @@ describe('set pieces and beats: the plan and the staging', () => {
     const rowObjects = [row.id, ...below(row.id)];
     removeKeeping(doc, [row.id]);
     expect(rowObjects.filter((id) => doc.getObject(id))).toEqual([]);
+  });
+
+  it("composes a host's previz: a pointing arm and the head stay in the frame through a push-in", () => {
+    const brief = openScene();
+    // shot B: a medium close-up of Mira pushing in as she points across the meadow
+    Object.assign(brief.shots[1], { framing: 'medium_close', movement: 'push_in' });
+    const blocking = {
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+        [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, pose: 'point' } },
+      },
+    } as const;
+    const { doc, shots } = stagedWith(blocking, brief);
+    const b = shots.get(SHOT_B)!;
+    const scene = new DeskScene(doc);
+    const mira = actorOf(doc, MIRA).id;
+    for (const f of [b.frame_start, Math.round((b.frame_start + b.frame_end) / 2), b.frame_end]) {
+      const view = shotCameraView(scene, b, f)!;
+      const sub = scene.subject(mira, f)!;
+      // the head's top, and the tip of the arm held out (its bounds' farthest reach at the chest)
+      const tip = [sub.bounds.min, sub.bounds.max]
+        .flatMap((c) => [
+          [c[0], sub.chest[1], sub.chest[2]],
+          [sub.chest[0], c[1], sub.chest[2]],
+        ])
+        .reduce((a, p) =>
+          Math.hypot(p[0] - sub.chest[0], p[1] - sub.chest[1]) >
+          Math.hypot(a[0] - sub.chest[0], a[1] - sub.chest[1])
+            ? p
+            : a,
+        );
+      for (const p of [sub.head, tip]) {
+        const q = projectPoint(view, p as [number, number, number]);
+        expect(Math.abs(q.x), `frame ${f}`).toBeLessThanOrEqual(0.96);
+        expect(q.y, `frame ${f}`).toBeLessThanOrEqual(0.96);
+      }
+    }
+  });
+
+  it("frames a host's wide shot on the props its elements stage too, and a brief without a blocking as before", () => {
+    const brief = openScene();
+    brief.elements.push({
+      id: 'ele_0123456789sign',
+      name: 'Wooden trail sign',
+      description: 'A plank on a post at the trailhead.',
+      kind: 'prop',
+    } as SceneBrief['elements'][number]);
+    brief.shots[0].elementIds = [...brief.shots[0].elementIds, 'ele_0123456789sign'];
+    const sign = (doc: SceneDoc) =>
+      doc.listObjects().find((o) => prop(o, DESK_PROPS.elementId) === 'ele_0123456789sign')!.id;
+    const marks = {
+      shots: { [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } } },
+    };
+    const hosted = stagedWith(marks, brief);
+    const a = hosted.shots.get(SHOT_A)!;
+    expect(a.subjects).toContain(sign(hosted.doc));
+    const view = shotCameraView(new DeskScene(hosted.doc), a, a.frame_start)!;
+    const at = projectPoint(view, new DeskScene(hosted.doc).subject(sign(hosted.doc), a.frame_start)!.center);
+    expect(Math.abs(at.x)).toBeLessThanOrEqual(1);
+    // a brief staged without a host's blocking frames its cast alone, as it always did
+    const plain = SceneDoc.create({ empty: true });
+    stageBrief(plain, brief);
+    expect(hostShots(plain, brief.id).get(SHOT_A)!.subjects).not.toContain(sign(plain));
+  });
+
+  it('times a walk to arrive before its shot ends and hold there, and refuses an arrival without a walk', () => {
+    const walk = { x: -3, z: 0, facingDeg: 90, pose: 'walk', toX: 0, toZ: 0 } as const;
+    const { doc, shots } = stagedWith({
+      shots: {
+        [SHOT_A]: { [MIRA]: { ...walk, arriveSec: 1.5 }, [PIP]: { x: 2.5, z: -1, facingDeg: 270 } },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const x = (frame: number) => channel(doc, mira, 'location', 0, frame);
+    // at the walk's end by 1.5 s (36 frames), and still there when the shot ends
+    expect(x(a.frame_start + 37)).toBeCloseTo(0, 1);
+    expect(x(a.frame_end)).toBeCloseTo(0, 1);
+    expect(x(a.frame_start + 12)).toBeLessThan(-0.5);
+    // an arrival times a walk, inside its shot (3 s)
+    const arrive = (mark: object) => refusal({ shots: { [SHOT_A]: { [MIRA]: mark } } });
+    expect(arrive({ x: 0, z: 0, arriveSec: 1 })).toMatch(/does not walk in the shot: arriveSec times a walk/);
+    expect(arrive({ ...walk, arriveSec: 3 })).toMatch(/arrives at 3 s, past the shot's 3 s/);
+  });
+
+  it('closes a hug on what it hugs by its geometry, and warns of a hug of nothing', () => {
+    // a post 0.3 m thick a metre beyond Mira's mark, facing it (rideo −z is away from the audience)
+    const { doc, shots, report } = stagedWith({
+      pieces: [piece('post', { label: 'old post', x: 0, z: -1, width: 0.3, depth: 0.3, height: 2.5 })],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' },
+          [PIP]: { x: 2, z: 0, facingDeg: 270 },
+        },
+        [SHOT_B]: { [MIRA]: { x: -2, z: 1, facingDeg: 0, pose: 'hug' } },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const sub = scene.subject(actorOf(doc, MIRA).id, a.frame_start)!;
+    const rays = scene.solidRays(a.frame_start);
+    const hit = rays.rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 2)!;
+    // her chest a body's depth (9 % of her 1.28 m) from the post's face
+    expect(hit.distance).toBeCloseTo(0.09 * sub.height, 1);
+    expect(report.warnings.some((w) => /^Mira hugs nothing within reach in /.test(w))).toBe(true);
   });
 
   it('reports an actor sunk into a deck or standing in a rock, not one stood on a low block', () => {

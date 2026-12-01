@@ -1027,7 +1027,8 @@ function subjectsBlocked(scene: DeskScene, s: ShotData, cam: string, frames: rea
   const holds = (owner: string, actor: string) =>
     (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
   for (const id of s.subjects) {
-    if (!scene.objects.has(id)) continue;
+    // the people a shot frames (a sign or a stream it frames too stands behind what it stands behind)
+    if (!scene.objects.has(id) || !scene.isActor(id)) continue;
     const found = new Map<string, { label: string; frames: number[] }>();
     for (const f of frames) {
       if (scene.hidden(id, f)) continue;

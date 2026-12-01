@@ -33,6 +33,7 @@ import {
   v3sub,
   viewFromPose,
   type CameraView,
+  type DeskSubject,
 } from './layout';
 import {
   CRANE_M,
@@ -1137,6 +1138,23 @@ const KEEP_SHOWN: FrameBox = { x: 0.9, lo: -0.9, hi: 0.9 };
 const KEEP_HEAD: FrameBox = { x: 0.95, lo: -1, hi: 0.95 };
 const KEEP_FEET: FrameBox = { x: 0.95, lo: -0.9, hi: 1 };
 const KEEP_CUT: FrameBox = { x: 0.95, lo: -1, hi: 1 };
+/**
+ * Where a composed camera (SolveSpec.compose) keeps a person's head (its top; a close-up's may touch the
+ * frame's top, its sides keep a margin) and an arm held out.
+ */
+const COMPOSED_HEAD: FrameBox = { x: 0.95, lo: -1, hi: 0.94 };
+const COMPOSED_CLOSE_HEAD: FrameBox = { x: 0.92, lo: -1, hi: 1.08 };
+const COMPOSED_ARM: FrameBox = { x: 0.94, lo: -0.94, hi: 0.94 };
+/** Framings that show a person's arms (a close-up shows the face alone). */
+const ARMS_FRAMINGS: ReadonlySet<DeskFraming> = new Set([
+  'extreme_wide',
+  'wide',
+  'medium',
+  'medium_close',
+  'over_shoulder',
+]);
+/** How far beyond the chest a person's bounds reach before an arm counts as held out (m per metre of height). */
+const ARM_OUT = 0.24;
 /** Props up to this tall (m) are kept whole in a widened frame; taller ones by their middle. */
 const WHOLE_PROP_M = 3;
 /**
@@ -1205,10 +1223,33 @@ function keepPoints(
         for (const p of animalFramePoints(s, framing)) put(p, SHOWN_BOX, KEEP_SHOWN);
         continue;
       }
-      if (framing !== 'extreme_close_up' && framing !== 'insert') put(s.head, null, KEEP_HEAD);
+      if (framing !== 'extreme_close_up' && framing !== 'insert')
+        put(
+          s.head,
+          spec.compose ? (framing === 'close_up' ? COMPOSED_CLOSE_HEAD : COMPOSED_HEAD) : null,
+          KEEP_HEAD,
+        );
       if (below < 0.85) put(subjectPoint(s, below), null, below > 0 ? KEEP_CUT : KEEP_FEET);
+      // composed: an arm held out (its bounds reach well beyond the chest) stays whole in the frame
+      if (spec.compose && ARMS_FRAMINGS.has(framing))
+        for (const p of armsOut(s)) put(p, COMPOSED_ARM, KEEP_HEAD);
     }
   });
+  return out;
+}
+
+/**
+ * The tips of a person's arms held out (a point, a reach, an offered hand): where its bounds reach
+ * beyond its chest by more than ARM_OUT of its height, at the chest's height; [] for arms at its sides.
+ */
+function armsOut(s: DeskSubject): Vec3[] {
+  const reach = ARM_OUT * s.height;
+  const [cx, cy, cz] = s.chest;
+  const out: Vec3[] = [];
+  if (cx - s.bounds.min[0] > reach) out.push([s.bounds.min[0], cy, cz]);
+  if (s.bounds.max[0] - cx > reach) out.push([s.bounds.max[0], cy, cz]);
+  if (cy - s.bounds.min[1] > reach) out.push([cx, s.bounds.min[1], cz]);
+  if (s.bounds.max[1] - cy > reach) out.push([cx, s.bounds.max[1], cz]);
   return out;
 }
 

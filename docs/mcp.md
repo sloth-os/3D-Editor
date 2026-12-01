@@ -1741,16 +1741,17 @@ toward the audience, 90 to the right), with SceneBlocking's ten poses and the de
 optionally `pieces` (set pieces the story needs:
 `{id, label, model?, x, z, width, depth, height, rotationDeg}`, a built-in model by its store id,
 built as landmarks of the set) and a mark's `beats`
-(`[{atSec, pose?, facingDeg?, faceTo?, lookAt?}]`: a pose, a turn toward a cast member, a piece, an
-element of the brief or a landmark of the set (`l1`), a look at one, at a moment of the shot). The
-cast stands on those marks instead of the planned layouts' (on the flat top under one: a
-footbridge's deck) and walks where `toX` and `toZ` say (a run for `run`); every camera is still
-solved and fitted to its shot's planned layout, and turned to see past a set piece that blocks it. A
-member's opening mark is its `actors` mark, else its mark in the first shot that gives one; a member
-a shot casts without a mark there stands on its opening mark, so give every cast member a mark in
-every shot that casts it. The blocking is checked against the brief before any project is made
-(`INVALID_PARAMS`: `invalid blocking: shots.sht_1.chr_9: no cast member 'chr_9'`, the first five
-problems), and only a staging takes one: a project staged from the scene already refuses it
+(`[{atSec, pose?, facingDeg?, faceTo?, lookAt?}]`, and `arriveSec` when a walk stops before the shot
+ends: a pose, a turn toward a cast member, a piece, an element of the brief or a landmark of the set
+(`l1`), a look at one, at a moment of the shot). The cast stands on those marks instead of the
+planned layouts' (on the flat top under one: a footbridge's deck) and walks where `toX` and `toZ`
+say (a run for `run`); every camera is still solved and fitted to its shot's planned layout, and
+turned to see past a set piece that blocks it. A member's opening mark is its `actors` mark, else
+its mark in the first shot that gives one; a member a shot casts without a mark there stands on its
+opening mark, so give every cast member a mark in every shot that casts it. The blocking is checked
+against the brief before any project is made (`INVALID_PARAMS`:
+`invalid blocking: shots.sht_1.chr_9: no cast member 'chr_9'`, the first five problems), and only a
+staging takes one: a project staged from the scene already refuses it
 (`… an update takes no blocking, so stage the blocking in a new project …`). The result's `blocking`
 says what it gave, and `lineage` names the staging: every staging writes a new one (an update keeps
 it), and the project's [desk state](#desk-states) carries it.

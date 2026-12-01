@@ -549,7 +549,7 @@ BriefBlocking = {
   shots: {
     [shotId]: {
       [castId]: {
-        x, z, facingDeg = 0, pose = 'stand', toX = null, toZ = null,
+        x, z, facingDeg = 0, pose = 'stand', toX = null, toZ = null, arriveSec?,
         beats: [{ atSec, pose?, facingDeg?, faceTo?, lookAt? }] = [],
       },
     },
@@ -614,11 +614,26 @@ BriefBlocking = {
   Without it (an import of SceneBlocking), every mark is on the floor.
 - **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
-  target; or one of its subjects, every sight line to its head, chest and hips) around its target by
-  15°, 30° or 45° either way, nearest first and on its side of the line, to the first angle where
-  nothing does (`SolveOptions.clearView`); none clear keeps the first. Points of view and
-  over-the-shoulder cameras stand where their rules put them, and an import of SceneBlocking solves
-  its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
+  target; or one of its subjects: its eyes or its chest) around its target by 15°, 30° or 45° either
+  way, nearest first and on its side of the line, to the first angle where nothing does
+  (`SolveOptions.clearView`); none clear keeps the first. Points of view and over-the-shoulder
+  cameras stand where their rules put them, and an import of SceneBlocking solves its cameras as
+  rideo's solver did (the goldens of `desk-solver.test.ts`).
+- **Composition** (a host's blocking: its previz): the cameras keep each person's whole head and an
+  arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
+  inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
+  backing off within the framing's limit (`SolveSpec.compose`); a close-up's head may touch the
+  frame's top, its sides keep a margin. A wide or extreme wide shot also frames what is staged for
+  the shot's elements, after its cast: the props nobody holds (the sign at the trailhead, a
+  footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
+  establishes. A brief without a blocking is solved as it always was.
+- **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
+  reaches its end then, before the shot's last frame, and the member holds there after (stops dead
+  at the crown of a footbridge and stays).
+- **Hugs touch** (a shot mark posed `hug` that does not walk): the desk casts a ray from the
+  hugger's chest along its facing and moves it, for the whole shot, until its chest is a body's
+  depth (9 % of its height) from the first surface within 1.2 m: a pine's bark, not its box
+  (`contact.ts`). A hug of nothing is a warning.
 - **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:

@@ -365,7 +365,7 @@ export function planFit(
   scene: DeskScene,
   shot: ShotData,
   index: number,
-  o: { frame?: number; lens?: number | null; pose?: CameraPose } = {},
+  o: { frame?: number; lens?: number | null; pose?: CameraPose; compose?: boolean } = {},
 ): PlanFit | null {
   const plan = shot.layout;
   if (!plan.length) return null;
@@ -374,7 +374,9 @@ export function planFit(
     planAgreement(layoutView(scene, shot, frame, view, { subjectsOnly: true })?.subjects ?? null, plan);
   const ownView = shotCameraView(scene, shot, frame);
   const own = evaluate(ownView);
-  const base = shotSpec(scene, shot, index, o.lens);
+  const spec0 = shotSpec(scene, shot, index, o.lens);
+  // a composed staging's candidates are composed as its own camera was (SolveSpec.compose)
+  const base = o.compose ? { ...spec0, compose: true } : spec0;
   const span = { frame_start: frame, frame_end: Math.max(frame, shot.frame_end) };
   // whether the own camera keeps the subjects in frame through the shot's move
   const ownPose: CameraPose | null =

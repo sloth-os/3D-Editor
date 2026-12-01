@@ -30,6 +30,8 @@ import { BRIEF_LIMITS, BriefIdSchema, briefProblems, type SceneBrief } from './s
  *   piece, an element of the brief (the prop or the landmark staged for it) or a landmark of the
  *   staged set by its id (`l<n>`: the water its words give). A member that walks in the shot takes no
  *   turn in it (its walk faces its path).
+ * - A walk's arrival (`arriveSec`): when it reaches its end, before the shot's; the member holds there
+ *   after (stops dead at the crown of a footbridge and stays). Only for a walk, and inside its shot.
  * - Set pieces (`pieces`, at most 32): objects the host's story needs that the brief's set has not (a
  *   pine to hug, a root to trip on), landmarks of the set: the built-in model `model` names (the model
  *   store's id), else the one its label names, else a box (or a cylinder, a wall: `shape`) of its size,
@@ -88,6 +90,8 @@ export type BriefBeat = z.infer<typeof BriefBeatSchema>;
 export const BriefShotMarkSchema = BriefMarkSchema.extend({
   toX: Coord.nullable().default(null),
   toZ: Coord.nullable().default(null),
+  /** When a walk arrives (s after the shot's first frame; absent: at its last): it holds there after. */
+  arriveSec: z.number().min(0.2).max(600).optional(),
   beats: z.array(BriefBeatSchema).max(BRIEF_BLOCKING_LIMITS.beats).default([]),
 }).refine((m) => (m.toX === null) === (m.toZ === null), {
   message: 'toX and toZ go together (where the walk ends)',
@@ -184,6 +188,13 @@ function issuesWith(b: BriefBlocking, brief: SceneBrief): BlockingIssue[] {
           message: `shot '${shotId}' neither casts nor lays out '${id}' (a mark only for a member of its castIds or layout)`,
         });
       const walks = m.toX !== null && m.toZ !== null;
+      if (m.arriveSec !== undefined && (!walks || m.arriveSec >= s.durationSec))
+        out.push({
+          path: ['shots', shotId, id, 'arriveSec'],
+          message: walks
+            ? `arrives at ${m.arriveSec} s, past the shot's ${s.durationSec} s`
+            : `'${id}' does not walk in the shot: arriveSec times a walk (toX, toZ)`,
+        });
       m.beats.forEach((beat, k) => {
         const at = ['shots', shotId, id, 'beats', k];
         if (beat.atSec >= s.durationSec)
