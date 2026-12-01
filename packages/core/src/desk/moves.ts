@@ -41,6 +41,7 @@ import {
   MAX_WIDEN,
   ORBIT_DEG,
   animalFramePoints,
+  clearOf,
   effectiveFraming,
   finishCamera,
   followMap,
@@ -53,6 +54,7 @@ import {
   unframedSubjects,
   type FollowMap,
   type LinePoints,
+  type SolveOptions,
   type SolveSpec,
   type SolvedCamera,
 } from './solver';
@@ -1399,6 +1401,9 @@ function shotFrame(scene: DeskScene, spec: SolveSpec, span: ShotSpan) {
   return { frames, follow, points, views };
 }
 
+/** What a shot's fit is solved with: the scene's line, the target with no subjects, the clear view and its turn. */
+export type FitOptions = Pick<SolveOptions, 'line' | 'fallbackTarget' | 'clearView' | 'yawDeg'>;
+
 /** Whether a camera stands on the side of the scene's line it keeps to (or on the line); any without one. */
 const onLineSide =
   (line: LinePoints | null | undefined) =>
@@ -1476,7 +1481,7 @@ export function shotFitReport(
   spec: SolveSpec,
   span: ShotSpan,
   pose: CameraPose,
-  o: { line?: LinePoints | null; fallbackTarget?: Vec3 } = {},
+  o: FitOptions = {},
 ): FitReport {
   const s = { ...spec, lens_mm: pose.lens };
   const ref = solveCamera(scene, s, span.frame_start, o);
@@ -1530,7 +1535,7 @@ export function shotFitLosses(
   spec: SolveSpec,
   span: ShotSpan,
   pose: CameraPose,
-  o: { line?: LinePoints | null; fallbackTarget?: Vec3 } = {},
+  o: FitOptions = {},
 ): number {
   const s = { ...spec, lens_mm: pose.lens };
   const ref = solveCamera(scene, s, span.frame_start, o);
@@ -1845,7 +1850,25 @@ export function fitShotCamera(
   scene: DeskScene,
   spec: SolveSpec,
   span: ShotSpan,
-  o: { line?: LinePoints | null; fallbackTarget?: Vec3 } = {},
+  o: FitOptions = {},
+): SolvedCamera & FitReport {
+  // with o.clearView, a camera a solid blocks turns around its target, on its side of the line
+  return clearOf(
+    scene,
+    spec,
+    span.frame_start,
+    o,
+    (x) => fitShotCameraAt(scene, spec, span, x),
+    onLineSide(o.line),
+  );
+}
+
+/** fitShotCamera at the angle `o` turns the spec's by (o.yawDeg), with no clear-view turns of its own. */
+function fitShotCameraAt(
+  scene: DeskScene,
+  spec: SolveSpec,
+  span: ShotSpan,
+  o: FitOptions,
 ): SolvedCamera & FitReport {
   const ref = placeCamera(scene, spec, span.frame_start, o);
   let kept: { position: Vec3; target: Vec3 } = ref;

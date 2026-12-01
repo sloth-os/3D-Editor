@@ -16,6 +16,7 @@ import {
 } from './layout';
 import { crossesLine, lineOfAction, pairPoints } from './line';
 import { TURNING_MOVES, inFrameSamples, shotSamples, shotSpec, unframedSubjects } from './solver';
+import { bodyInside } from './stand';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
 import { tetherDetachments } from './physics/tether';
@@ -75,6 +76,7 @@ export const DESK_ISSUE_CODES = [
   'occluded_subject',
   'tether_detached',
   'walks_on_water',
+  'stands_inside',
   'body_in_water',
   'actors_overlap',
   'outside_set',
@@ -95,6 +97,7 @@ export const DESK_ISSUE_SEVERITY: Readonly<Record<DeskIssueCode, DeskIssueSeveri
   missing_camera: 'error',
   tether_detached: 'error',
   walks_on_water: 'error',
+  stands_inside: 'error',
   plan_mismatch: 'warning',
   screen_direction: 'warning',
   jump_cut: 'warning',
@@ -605,6 +608,8 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
       issues.push(...walksOnWater(scene, s, cam, samples, ground, still));
       if (bodies.length) issues.push(...bodiesInWater(scene, s, cam, samples, bodies));
     }
+    // actors standing inside a set piece, a landmark or a prop (sunk into a footbridge's deck)
+    issues.push(...standsInside(scene, s, cam, shotSamples(s)));
   }
 
   // between consecutive shots of the cut
@@ -958,6 +963,47 @@ function walksOnWater(
         ),
       );
     }
+  }
+  return out;
+}
+
+/**
+ * stands_inside: the actors whose body is in a landmark, a set piece or a prop in a shot's frame, by
+ * their geometry (stand.ts bodyInside: a top crossing the body, sunk into a footbridge's deck or a rock
+ * lower than them; or held all round, standing in a trunk or a wall), at frames the shot shows them
+ * (feet, chest or head in the picture). A prop the actor holds (a 'Hold …' CHILD_OF on it targets the
+ * actor) is left alone, as are a rider (her mount carries her), an actor renders do not draw and one
+ * put away by a hide key.
+ */
+function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readonly number[]): DeskIssue[] {
+  const out: DeskIssue[] = [];
+  const holds = (owner: string, actor: string) =>
+    (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
+  for (const id of scene.actorIds()) {
+    if (!rendersActor(scene, id)) continue;
+    const found = new Map<string, { label: string; frames: number[] }>();
+    for (const f of frames) {
+      if (scene.hidden(id, f) || scene.mountOf(id, f)) continue;
+      const sub = scene.subject(id, f);
+      const view = scene.camera(cam, f);
+      if (!sub || !view) continue;
+      if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) continue;
+      const hit = bodyInside(scene.solidRays(f), sub, (owner) => holds(owner, id));
+      if (!hit) continue;
+      const was = found.get(hit.owner) ?? { label: hit.label, frames: [] };
+      was.frames.push(f);
+      found.set(hit.owner, was);
+    }
+    for (const [owner, hit] of found)
+      out.push(
+        issue(
+          'stands_inside',
+          s.id,
+          [id, owner],
+          `${scene.name(id)} stands inside ${hit.label} in shot ${shotLabel(s)} (frame${hit.frames.length > 1 ? 's' : ''} ${hit.frames.join(', ')}): ` +
+            'move the mark out of it (a brief staging stands a mark on a flat top under it: a deck, a flat rock)',
+        ),
+      );
   }
   return out;
 }

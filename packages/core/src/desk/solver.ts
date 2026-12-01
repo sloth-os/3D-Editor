@@ -484,6 +484,17 @@ export interface SolveOptions {
   over?: readonly number[];
   /** How a following move carries the camera from `frame` to the others (followMap). */
   follow?: FollowMap | null;
+  /**
+   * Turns a framed camera this far (degrees, to the left of its angle) around its target (the clear
+   * view's nearby angles).
+   */
+  yawDeg?: number;
+  /**
+   * A framed camera whose start, move or view a set piece, a landmark or a prop blocks turns around
+   * its target to the nearest angle where nothing does (CLEAR_VIEW_TURNS, clearView): a brief's
+   * staging asks for it; rideo's own solver, which the goldens hold, did not.
+   */
+  clearView?: boolean;
 }
 
 /** A camera placed by the solver, before it backs out of set pieces and is rounded (editor coordinates). */
@@ -616,6 +627,7 @@ export function placeCamera(
   } else {
     dir = line ? onSide(r3(0, 0, 1), target) : r3(0, 0, 1);
   }
+  if (o.yawDeg) dir = turnLeft(dir, o.yawDeg);
 
   // across the frame, a group whose subjects move is held where it lets the camera come nearest:
   // the subject needing the most room on the left balanced against the one on the right, nearer
@@ -724,7 +736,62 @@ export function solveCamera(
   frame: number,
   o: SolveOptions = {},
 ): SolvedCamera {
-  return finishCamera(scene, spec, frame, placeCamera(scene, spec, frame, o));
+  return clearOf(scene, spec, frame, o, (x) =>
+    finishCamera(scene, spec, frame, placeCamera(scene, spec, frame, x)),
+  );
+}
+
+/**
+ * The camera `solve` gives with options `o`; with `o.clearView`, a framed one whose view or move a
+ * solid blocks is solved again turned around its target by CLEAR_VIEW_TURNS (nearest first), and the
+ * first clear one taken that `keep` accepts (the side of the line); none clear: the first.
+ */
+export function clearOf<C extends SolvedCamera>(
+  scene: DeskScene,
+  spec: SolveSpec,
+  frame: number,
+  o: SolveOptions,
+  solve: (o: SolveOptions) => C,
+  keep: (c: C) => boolean = () => true,
+): C {
+  const first = solve(o);
+  // a point of view and an over-the-shoulder stand where they must
+  if (
+    !o.clearView ||
+    spec.angle === 'pov' ||
+    spec.angle === 'over_shoulder' ||
+    clearView(scene, first, frame)
+  )
+    return first;
+  for (const turn of CLEAR_VIEW_TURNS) {
+    const c = solve({ ...o, yawDeg: (o.yawDeg ?? 0) + turn });
+    if (keep(c) && clearView(scene, c, frame)) return c;
+  }
+  return first;
+}
+
+/** The turns (degrees) solveCamera tries, nearest first, for a camera a set piece blocks. */
+export const CLEAR_VIEW_TURNS = [15, -15, 30, -30, 45, -45] as const;
+/** How much of a view's end is the subject's own room (m): what stands there does not block it. */
+const SUBJECT_M = 0.5;
+
+/**
+ * Whether a solved camera sees its target and moves without passing through a set piece (a landmark,
+ * a prop or a library set's piece, by its geometry: DeskScene.solidRays): its start and the end of its
+ * move, the path between them, and the line from each to its target but for its last half metre (the
+ * subject's own room). A camera inside a piece sees its inside first: not clear.
+ */
+export function clearView(scene: DeskScene, c: SolvedCamera, frame: number): boolean {
+  const { rc } = scene.solidRays(frame);
+  const blocked = (a: Readonly<Vec3>, b: Readonly<Vec3>, keepEnd: number): boolean => {
+    const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const far = Math.hypot(d[0], d[1], d[2]) - keepEnd;
+    return far > 1e-6 && rc.cast(a, d, far) !== null;
+  };
+  if (blocked(c.position, c.target, SUBJECT_M)) return false;
+  if (c.end && (blocked(c.position, c.end.position, 0) || blocked(c.end.position, c.end.target, SUBJECT_M)))
+    return false;
+  return true;
 }
 
 /**

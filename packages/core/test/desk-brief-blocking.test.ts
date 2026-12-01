@@ -20,6 +20,7 @@ import {
   shotResults,
   stageBrief,
   type BriefBlocking,
+  type BriefBlockingInput,
   type SceneBrief,
 } from '../src/desk/brief';
 import { planBrief } from '../src/desk/brief/plan';
@@ -45,7 +46,8 @@ const SHOT_A = 'sht_0123456789aaaa';
 const SHOT_B = 'sht_0123456789bbbb';
 
 /** A blocking of open.json: Mira and Pip on their own marks, Mira walking in shot A and sitting in B. */
-const blockingOf = (): BriefBlocking => ({
+const blockingOf = (): BriefBlocking => BriefBlockingSchema.parse(blockingInput());
+const blockingInput = (): BriefBlockingInput => ({
   actors: { [MIRA]: { x: -2, z: 0.5, facingDeg: 90, pose: 'stand' } },
   shots: {
     [SHOT_A]: {
@@ -98,10 +100,13 @@ describe('a host blocking: schema and check against the brief', () => {
       cameras: {},
     });
     expect(b).toEqual({
+      pieces: [],
       actors: { [MIRA]: { x: 1, z: 2, facingDeg: 0, pose: 'stand' } },
-      shots: { [SHOT_A]: { [PIP]: { x: 0, z: 0, facingDeg: 0, pose: 'trot', toX: null, toZ: null } } },
+      shots: {
+        [SHOT_A]: { [PIP]: { x: 0, z: 0, facingDeg: 0, pose: 'trot', toX: null, toZ: null, beats: [] } },
+      },
     });
-    expect(BriefBlockingSchema.parse({})).toEqual({ actors: {}, shots: {} });
+    expect(BriefBlockingSchema.parse({})).toEqual({ pieces: [], actors: {}, shots: {} });
     // SceneBlocking's ten first, then the desk's own: people's and animals'
     expect(BRIEF_BLOCKING_POSES.slice(0, 10)).toEqual([...RIDEO_BLOCKING_POSES]);
     expect([...BRIEF_BLOCKING_POSES]).toEqual([...ACTOR_POSES]);
@@ -163,7 +168,7 @@ describe('a host blocking: schema and check against the brief', () => {
     brief.shots[1].layout = [{ castId: PIP, side: 'right', facing: 'left' }];
     expect(
       parseBriefBlocking({ shots: { [SHOT_B]: { [PIP]: { x: 0, z: 0 } } } }, brief).shots[SHOT_B][PIP],
-    ).toEqual({ x: 0, z: 0, facingDeg: 0, pose: 'stand', toX: null, toZ: null });
+    ).toEqual({ x: 0, z: 0, facingDeg: 0, pose: 'stand', toX: null, toZ: null, beats: [] });
   });
 });
 
@@ -209,7 +214,7 @@ describe('a host blocking: the plan', () => {
         [PIP, 'stand'],
       ]),
     );
-    expect(plan.blocking).toEqual({ actors: 1, shots: 2, marks: 3, walks: 1 });
+    expect(plan.blocking).toEqual({ actors: 1, shots: 2, marks: 3, walks: 1, beats: 0, pieces: 0 });
     // the set holds every mark and walk's end
     const set = blocking.set;
     expect(set.width / 2).toBeGreaterThanOrEqual(2.5);
@@ -242,7 +247,7 @@ describe('a host blocking: the plan', () => {
 describe('a host blocking: the staging', () => {
   it('stands every actor on its mark at the first frame of each shot, facing as it says, and walks to its target by the shot end', () => {
     const { doc, report, shots } = stagedWith(blockingOf());
-    expect(report.blocking).toEqual({ actors: 1, shots: 2, marks: 3, walks: 1 });
+    expect(report.blocking).toEqual({ actors: 1, shots: 2, marks: 3, walks: 1, beats: 0, pieces: 0 });
     expect(report.lineage).toBeUndefined();
     const a = shots.get(SHOT_A)!;
     const b = shots.get(SHOT_B)!;
@@ -335,7 +340,7 @@ describe('a host blocking: the staging', () => {
 
   it('puts a pre-roll before a cut where the marks jump, and the export writes the marks back', () => {
     const b = blockingOf();
-    b.shots[SHOT_B][MIRA] = { x: -4, z: -2, facingDeg: 180, pose: 'wave', toX: null, toZ: null };
+    b.shots[SHOT_B][MIRA] = { x: -4, z: -2, facingDeg: 180, pose: 'wave', toX: null, toZ: null, beats: [] };
     const { doc, shots } = stagedWith(b);
     const shotB = shots.get(SHOT_B)!;
     expect(shotB.pre_roll).toBe(12);
@@ -365,7 +370,7 @@ describe('desk.stage_brief with a blocking', () => {
       blocking: blockingOf(),
     });
     expect(r.ok).toBe(true);
-    expect(r.result?.blocking).toEqual({ actors: 1, shots: 2, marks: 3, walks: 1 });
+    expect(r.result?.blocking).toEqual({ actors: 1, shots: 2, marks: 3, walks: 1, beats: 0, pieces: 0 });
     expect(readLineage(doc)).toMatch(/^[0-9a-f]{32}$/);
     expect(r.result?.lineage).toBe(readLineage(doc));
     // another staging gets another lineage

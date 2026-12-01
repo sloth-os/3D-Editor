@@ -217,6 +217,7 @@ describe("rideo's blockingIssues", () => {
       'camera_inside',
       'line_crossed',
       'missing_camera',
+      'stands_inside',
       'subject_out_of_frame',
       'tether_detached',
       'walks_on_water',

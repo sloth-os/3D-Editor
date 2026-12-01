@@ -31,17 +31,23 @@ export {
 } from './schema';
 export { TIME_OF_DAY_SUN } from './words';
 export {
+  BRIEF_BLOCKING_LIMITS,
   BRIEF_BLOCKING_POSES,
+  BriefBeatSchema,
   BriefBlockingSchema,
   BriefMarkSchema,
+  BriefPieceSchema,
   BriefShotMarkSchema,
   blockingCounts,
   blockingOpeningMarks,
   parseBriefBlocking,
   type BlockingCounts,
+  type BriefBeat,
   type BriefBlocking,
+  type BriefBlockingInput,
   type BriefBlockingPose,
   type BriefMark,
+  type BriefPiece,
   type BriefShotMark,
 } from './blocking';
 export { stageBrief, type BriefIssue, type StageBriefOptions, type StageBriefReport } from './stage';

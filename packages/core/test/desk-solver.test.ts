@@ -7,6 +7,7 @@ import { DeskScene, isWaterLabel, projectPoint, viewFromPose } from '../src/desk
 import {
   FRAMING_TABLE,
   cameraMoveOf,
+  clearView,
   defaultAngle,
   shotSpec,
   solveCamera,
@@ -321,6 +322,32 @@ describe('solveCamera (rideo goldens)', () => {
     expectSolved(scene, spec('wide', []), cam([0, 1.5, 1.407], [0, 1, 0], 24), 'no subjects', {
       fallbackTarget: [0, 0, 1],
     });
+  });
+
+  it('turns a camera a set piece blocks around its target to see past it, only when asked (clearView)', () => {
+    const t = single();
+    const s = spec('medium', [t.a]);
+    const open = solveCamera(t.scene, s, 1);
+    // a pillar on the line of sight, halfway between the camera and its target
+    const mid = rideo([(open.position[0] + open.target[0]) / 2, (open.position[1] + open.target[1]) / 2, 0]);
+    landmark(t.doc, 'pillar', mid[0], mid[2], 0.4, 0.4, 3);
+    const blocked = new DeskScene(t.doc);
+    // rideo's camera, as the goldens hold, does not look past it
+    const kept = solveCamera(blocked, s, 1);
+    expectNear(kept.position, open.position);
+    expect(clearView(blocked, kept, 1)).toBe(false);
+    const turned = solveCamera(blocked, s, 1, { clearView: true });
+    expect(clearView(blocked, turned, 1)).toBe(true);
+    // turned around its target: as far from it, at its height, the target kept
+    const flat = (c: typeof open) => Math.hypot(c.position[0] - c.target[0], c.position[1] - c.target[1]);
+    expect(flat(turned)).toBeCloseTo(flat(open), 1);
+    expect(turned.position[2]).toBeCloseTo(open.position[2], 2);
+    expectNear(turned.target, open.target);
+    // a pillar beside the view leaves it as it was
+    const aside = single();
+    landmark(aside.doc, 'pillar', mid[0] + 2, mid[2], 0.4, 0.4, 3);
+    const free = new DeskScene(aside.doc);
+    expectNear(solveCamera(free, spec('medium', [aside.a]), 1, { clearView: true }).position, open.position);
   });
 
   it('pushes the camera out of solid landmarks, not out of water', () => {

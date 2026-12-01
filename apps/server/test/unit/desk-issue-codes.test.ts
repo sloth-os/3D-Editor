@@ -77,6 +77,7 @@ const FEATURE_WORDS: Readonly<Record<DeskIssueCode, string>> = {
   occluded_subject: 'occluded subject',
   tether_detached: 'kite string left behind',
   walks_on_water: 'actor standing on water',
+  stands_inside: 'actor standing inside a set piece',
   body_in_water: 'body in water it does not float on',
   actors_overlap: 'actors overlapping',
   outside_set: 'outside the set',

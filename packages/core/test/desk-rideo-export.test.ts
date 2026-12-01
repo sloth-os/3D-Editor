@@ -242,6 +242,8 @@ describe('rideo export: a dialogue', () => {
       {
         id: 'l1',
         label: 'bistro table',
+        // the model it was built as: a re-import builds the same
+        model: 'round_table',
         shape: 'cylinder',
         x: 0,
         z: 0,
@@ -255,6 +257,7 @@ describe('rideo export: a dialogue', () => {
       {
         id: 'l2',
         label: 'brick wall',
+        model: 'brick_wall',
         shape: 'wall',
         x: 0,
         z: -3,

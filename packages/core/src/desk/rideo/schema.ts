@@ -151,6 +151,11 @@ export const RideoBlockingLandmarkSchema = z.object({
   rotationDeg: z.number().min(-3600).max(3600).default(0),
   color: Color.default('#8a8f98'),
   elementId: RideoIdSchema.nullable().default(null),
+  /**
+   * The built-in model it is, by the model store's id (a host's set piece: a 'log' labelled "tree root"); null: the
+   * model its label names, else the primitive.
+   */
+  model: z.string().max(80).nullable().default(null),
 });
 export type RideoBlockingLandmark = z.infer<typeof RideoBlockingLandmarkSchema>;
 

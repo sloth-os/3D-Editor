@@ -456,7 +456,7 @@ function fitWarning(shot: ShotData, spec: SolveSpec, r: SolvedShot, planAgreeing
 export function solveShotCameras(
   ctx: OperatorContext,
   ids: readonly string[],
-  o: { enforce_line: boolean; fit_plan: boolean; keep_lens: boolean },
+  o: { enforce_line: boolean; fit_plan: boolean; keep_lens: boolean; clear_view?: boolean },
 ): SolvedShot[] {
   const doc = ctx.doc;
   let shots = getShots(doc);
@@ -503,6 +503,8 @@ export function solveShotCameras(
     const { spec, solved } = fitFreeAngle(scene, s, shotSpec(scene, s, index(s.id), lens), {
       line: linePointsAt(scene, line, s.frame_start),
       fallbackTarget,
+      // a brief's staging: a camera a set piece blocks turns to see past it (solver.ts clearOf)
+      clearView: o.clear_view === true,
     });
     const pose = { position: solved.position, target: solved.target, lens: solved.lens_mm };
     poses.set(s.id, pose);
@@ -1174,7 +1176,8 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
       description:
         'Continuity checks of the shots (read-only): line_crossed, subject_out_of_frame, camera_inside, ' +
         "missing_camera, tether_detached (a kite's string left where the flight tied it), walks_on_water (an " +
-        'actor standing or walking on a lake, pond or stream in the picture) (errors); plan_mismatch, ' +
+        'actor standing or walking on a lake, pond or stream in the picture), stands_inside (an actor whose body ' +
+        "is in a set piece: sunk into a footbridge's deck, standing in a rock) (errors); plan_mismatch, " +
         'screen_direction, jump_cut, absent_in_frame, subject_hidden (a subject scaled to nothing by a hide key), ' +
         'subject_revealed (a subject a pan or a tilt brings into the frame by its last frame), occluded_subject (a ' +
         'subject behind an actor the shot does not frame), body_in_water (a physics body in water it does not ' +

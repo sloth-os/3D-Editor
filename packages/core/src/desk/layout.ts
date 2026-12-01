@@ -5,6 +5,7 @@ import { compose4, identity4, invert4, multiply4 } from '../math/mat4';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { writeChannel } from '../anim/properties';
 import { FrameState } from '../eval/frame-state';
+import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
 import { cameraFovY, orthoHalfExtents } from '../eval/camera';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { sanitizeRigidBodyWorld } from '../physics/settings';
@@ -408,6 +409,7 @@ export class DeskScene {
   private readonly views = new Map<string, CameraView | null>();
   private readonly meshBoxes = new Map<string, Box | null>();
   private readonly solidLists = new Map<number, Solid[]>();
+  private readonly rayLists = new Map<number, SolidRays>();
   /** Datablocks' own F-curves (`type:id`; null: a driver writes the datablock too). */
   private readonly curveLists = new Map<string, SortedCurve[] | null>();
   /** Objects' own F-curves by `path:index` (null: a driver writes the object), see {@link channel}. */
@@ -1193,6 +1195,46 @@ export class DeskScene {
     return out;
   }
 
+  /**
+   * The meshes of the set pieces {@link solids} boxes, at `frame`, for rays: what the clear view, the
+   * stand height and stands_inside (stand.ts) test against the geometry itself (an arched bridge's deck,
+   * not its box; the room under a tree's crown, not the crown's box).
+   */
+  solidRays(frame: number): SolidRays {
+    if (this.reading !== this) return this.reading.solidRays(frame);
+    const cached = this.rayLists.get(frame);
+    if (cached) return cached;
+    const fs = this.frameState(frame);
+    const targets: RaycastTarget[] = [];
+    const owners = new Map<string, { owner: string; label: string }>();
+    for (const o of this.objects.values()) {
+      const role = deskProp(o, DESK_PROPS.role);
+      if (role !== 'landmark' && role !== 'prop' && role !== 'set') continue;
+      if (o.hide_render || isWater(o)) continue;
+      const label = deskProp(o, DESK_PROPS.label) || o.name;
+      const visit = (id: string, root: boolean) => {
+        const x = this.objects.get(id);
+        if (!x) return;
+        if (!root && (x.type === 'CAMERA' || x.type === 'LIGHT' || deskProp(x, DESK_PROPS.role))) return;
+        if (!root && isWater(x, true)) return;
+        // planes (the ground, the walls of a room) have nothing to stand in or on, as for solids
+        const local = this.localBox(id);
+        const solid =
+          !!local && Math.min(...v3sub(local.max, local.min)) > 1e-4 && x.type === 'MESH' && !!x.data;
+        const mesh = solid ? this.doc.getMesh(x.data!) : null;
+        if (mesh) {
+          targets.push({ id, objectId: id, instancer: null, mesh, matrix: fs.world(id) ?? identity4() });
+          owners.set(id, { owner: o.id, label });
+        }
+        for (const c of this.children(id)) visit(c, false);
+      };
+      visit(o.id, true);
+    }
+    const out: SolidRays = { rc: new SceneRaycaster(targets), owners };
+    this.rayLists.set(frame, out);
+    return out;
+  }
+
   /** The solid a point stands in at `frame` (see {@link solids}), or null. */
   insideSolid(
     p: Readonly<Vec3>,
@@ -1213,6 +1255,13 @@ export class DeskScene {
     }
     return null;
   }
+}
+
+/** The meshes of a scene's solid set pieces at a frame, for rays (DeskScene.solidRays). */
+export interface SolidRays {
+  rc: SceneRaycaster;
+  /** The set piece each ray target (a mesh of it) belongs to: its id and label. */
+  owners: ReadonlyMap<string, { owner: string; label: string }>;
 }
 
 export function boxCenter(b: Box): Vec3 {

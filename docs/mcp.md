@@ -1667,11 +1667,11 @@ description), with continuity checks. Its 27 `desk.*` operators and the 3 `store
 through `run_operator` and `batch` like any other (`list_operators {category: "Director"}`, or
 `Actors`, `Model Store`), each one undo step; `desk.check`, `desk.shot_results` and
 `desk.export_rideo_blocking` change nothing. The errors `desk.check` reports are `line_crossed`,
-`subject_out_of_frame`, `camera_inside`, `missing_camera`, `tether_detached` and `walks_on_water`:
-fix them before exporting the shots. A kite is flown with `desk.tether_fly` after its anchor actor's
-moves, poses and mounts, since its string starts where the hand is then; `tether_detached` reports a
-string left behind, so fly it again. The tools below do the work that runs in the background,
-reaches other servers or takes a host's brief.
+`subject_out_of_frame`, `camera_inside`, `missing_camera`, `tether_detached`, `walks_on_water` and
+`stands_inside`: fix them before exporting the shots. A kite is flown with `desk.tether_fly` after
+its anchor actor's moves, poses and mounts, since its string starts where the hand is then;
+`tether_detached` reports a string left behind, so fly it again. The tools below do the work that
+runs in the background, reaches other servers or takes a host's brief.
 
 #### Video export
 
@@ -1737,17 +1737,23 @@ render the references with `export_video {project, preset: 'reference'}`.
 [director-desk.md](director-desk.md#a-hosts-blocking) describes it:
 `{actors: {castId: {x, z, facingDeg, pose}}, shots: {shotId: {castId: {x, z, facingDeg, pose, toX, toZ}}}}`
 in SceneBlocking coordinates (metres, y up, x to the right, z toward the audience; `facingDeg` 0
-toward the audience, 90 to the right), with SceneBlocking's ten poses and the desk's own. The cast
-stands on those marks instead of the planned layouts' and walks where `toX` and `toZ` say (a run
-for `run`); every camera is still solved and fitted to its shot's planned layout. A member's opening
-mark is its `actors` mark, else its mark in the first shot that gives one; a member a shot casts
-without a mark there stands on its opening mark, so give every cast member a mark in every shot that
-casts it. The blocking is checked against the brief before any project is made (`INVALID_PARAMS`:
+toward the audience, 90 to the right), with SceneBlocking's ten poses and the desk's own, and
+optionally `pieces` (set pieces the story needs:
+`{id, label, model?, x, z, width, depth, height, rotationDeg}`, a built-in model by its store id,
+built as landmarks of the set) and a mark's `beats`
+(`[{atSec, pose?, facingDeg?, faceTo?, lookAt?}]`: a pose, a turn toward a cast member or a piece, a
+look at one, at a moment of the shot). The cast stands on those marks instead of the planned
+layouts' (on the flat top under one: a footbridge's deck) and walks where `toX` and `toZ` say (a run
+for `run`); every camera is still solved and fitted to its shot's planned layout, and turned to see
+past a set piece that blocks it. A member's opening mark is its `actors` mark, else its mark in the
+first shot that gives one; a member a shot casts without a mark there stands on its opening mark, so
+give every cast member a mark in every shot that casts it. The blocking is checked against the brief
+before any project is made (`INVALID_PARAMS`:
 `invalid blocking: shots.sht_1.chr_9: no cast member 'chr_9'`, the first five problems), and only a
 staging takes one: a project staged from the scene already refuses it
-(`… an update takes no blocking, so stage the blocking in a new project …`). The result's
-`blocking` says what it gave, and `lineage` names the staging: every staging writes a new one (an
-update keeps it), and the project's [desk state](#desk-states) carries it.
+(`… an update takes no blocking, so stage the blocking in a new project …`). The result's `blocking`
+says what it gave, and `lineage` names the staging: every staging writes a new one (an update keeps
+it), and the project's [desk state](#desk-states) carries it.
 
 ```json
 {

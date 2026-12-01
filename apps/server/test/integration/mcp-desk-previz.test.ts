@@ -143,5 +143,53 @@ describe.skipIf(!run)(
           `(${Math.round(exportMs / 2)} ms per shot); desk state ${state.bytes} bytes`,
       );
     });
+
+    it("stages the host's set pieces and beats, and refuses a beat past its shot before making a project", async () => {
+      const blocking = {
+        pieces: [
+          {
+            id: 'bridge',
+            label: 'footbridge',
+            model: 'footbridge',
+            x: 0,
+            z: 0,
+            width: 6.12,
+            depth: 1.52,
+            height: 1.9,
+          },
+        ],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -0.5, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, faceTo: PIP, lookAt: PIP }] },
+            [PIP]: { x: 1.5, z: 0.2, facingDeg: 270, pose: 'stand' },
+          },
+          [SHOT_B]: { [MIRA]: { x: -0.5, z: 0, facingDeg: 0, pose: 'wave' } },
+        },
+      };
+      const brief = { ...smallScene(), id: 'clp_previz000000002', name: 'rideo-prj9-clip2' };
+      const staged = await ok('desk_stage_brief', { brief, blocking });
+      expect(staged).toMatchObject({
+        action: 'staged',
+        blocking: { shots: 2, marks: 3, beats: 1, pieces: 1 },
+      });
+      // both stand on the footbridge's deck: nobody is inside it
+      const results = await ok('desk_shot_results', { project: staged.project.id });
+      const issues = results.shots.flatMap((r: any) => r.issues.map((i: any) => i.code));
+      expect(issues).not.toContain('stands_inside');
+      // a beat at the shot's end (shot A lasts 1 s) is refused, and no project is left
+      const late = structuredClone(blocking);
+      late.shots[SHOT_A][MIRA].beats = [{ atSec: 1, faceTo: PIP, lookAt: PIP }];
+      const r = (await client.callTool({
+        name: 'desk_stage_brief',
+        arguments: {
+          brief: { ...brief, id: 'clp_previz000000003', name: 'rideo-prj9-clip3' },
+          blocking: late,
+        },
+      })) as ToolResult;
+      expect(r.isError).toBe(true);
+      expect(r.content.find((c) => c.type === 'text')?.text).toMatch(/at 1 s, past the shot's 1 s/);
+      const projects = await ok('list_projects', {});
+      expect(JSON.stringify(projects)).not.toContain('rideo-prj9-clip3');
+    });
   },
 );

@@ -12,6 +12,7 @@ import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
+import { applyBeats } from './beats';
 import { parseBriefBlocking, type BlockingCounts } from './blocking';
 import { planBrief, shotCast } from './plan';
 import {
@@ -493,7 +494,12 @@ export function stageBriefIn(
   // a figure or prop that does not go in is staged from the words, its slot saying why (the others
   // and the shots stage as planned)
   const failed: string[] = [];
-  const r = importRideoBlocking(briefContext(ctx, warnings), plan.input, solveShotCameras, {
+  // the cameras solved as any import's, but turned to see past a set piece that blocks one
+  const solve: typeof solveShotCameras = (c, ids, so) =>
+    solveShotCameras(c, ids, { ...so, clear_view: true });
+  const r = importRideoBlocking(briefContext(ctx, warnings), plan.input, solve, {
+    // marks and walks on the flat tops under them (a footbridge's deck): stand.ts standTop
+    standOn: true,
     ...(plan.units.set ? { marks: plan.marks } : {}),
     figure: (cid) => {
       const f = figureHook(resolved.cast.get(cid));
@@ -514,6 +520,8 @@ export function stageBriefIn(
     ...(plan.poses ? { pose: (cid: string, sid: string) => plan.poses!.get(sid)?.get(cid) } : {}),
   });
   warnings.push(...failed, ...r.warnings);
+  // a host's beats: the moments of its shots, over the marks the import keyed (beats.ts)
+  if (blocking) warnings.push(...applyBeats(doc, blocking, r));
   for (const s of plan.skipped) {
     const e = brief.elements.find((x) => x.id === s.id)!;
     warnings.push(`${e.name} ${s.why}`);

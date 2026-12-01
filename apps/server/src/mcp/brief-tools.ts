@@ -118,7 +118,7 @@ export function registerBriefTools(tool: ToolRegistrar, ctx: ToolContext): void 
         .record(z.string(), z.unknown())
         .optional()
         .describe(
-          "The host's blocking of the brief: {actors: {castId: mark}, shots: {shotId: {castId: mark with toX, toZ}}} (validated against the brief; a staging only, never an update)",
+          "The host's blocking of the brief: {pieces?: [{id, label, model?, x, z, width, depth, height, rotationDeg}], actors: {castId: mark}, shots: {shotId: {castId: mark with toX, toZ, beats?: [{atSec, pose?, facingDeg?, faceTo?, lookAt?}]}}} (validated against the brief; a staging only, never an update)",
         ),
     },
     async ({ project, brief: raw, blocking }) => {

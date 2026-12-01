@@ -2,7 +2,7 @@ import type { Mat4, Vec3 } from '../../math/types';
 import { compose4, determinant4, invert4, multiply4 } from '../../math/mat4';
 import { decomposeCompatible } from '../../generate/layout';
 import type { SceneDoc } from '../../doc/scene-doc';
-import type { DeskLayoutEntry, DeskMove, ObjectData, ShotData } from '../../doc/types';
+import type { DeskLayoutEntry, DeskMove, Keyframe, ObjectData, ShotData } from '../../doc/types';
 import { createCube, createCylinder, createPlane } from '../../mesh/primitives';
 import type { MeshData } from '../../mesh/types';
 import { srgbToLinear } from '../../render/color';
@@ -10,10 +10,12 @@ import { evaluateFCurve } from '../../anim/fcurve';
 import { FrameState } from '../../eval/frame-state';
 import { fcurveKey } from '../../doc/scene-doc';
 import { OperatorError, type OperatorContext } from '../../operators/context';
+import { getCatalogEntry } from '../../store/catalog';
 import type { CatalogEntry } from '../../store/types';
 import { DESK_PROPS } from '../props';
 import { MAX_SHOT_SUBJECTS, getShots, newShotId, setDeskSettings, setShots } from '../shots';
 import { DESK_SHAPE_PROP, DeskScene, isWaterLabel, toEditor } from '../layout';
+import { standTop } from '../stand';
 import { setInWaterSpans, type FrameSpan } from '../water';
 import { buildSet, setGround } from '../set';
 import { addDeskCamera, applyCameraMove, lookEuler, prepareDeskCamera } from '../moves';
@@ -334,6 +336,12 @@ export interface ImportUnits {
    * Undefined: the mark's own pose.
    */
   pose?(characterId: string, shotId: string): string | undefined;
+  /**
+   * Stands each mark and walk on the flat top under it (stand.ts standTop: a footbridge's deck, a pier,
+   * a flat rock; not a prop), a seated mark excepted (its pose sets its height): a brief's staging asks
+   * for it. Otherwise every mark is on the floor.
+   */
+  standOn?: boolean;
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -1366,7 +1374,7 @@ export function importRideoBlocking(
 
   // ------------------------------------------------------------ actors on their marks (phase A)
   const riding = rideSpans(plans);
-  animateActors(doc, plans, actors, riding, cast);
+  animateActors(doc, plans, actors, riding, cast, units.standOn ? groundOf(doc) : null);
 
   // ------------------------------------------------------------ riders on their mounts (phase B)
   const mountsOut: RideoImportResult['mounts'] = [];
@@ -1377,8 +1385,10 @@ export function importRideoBlocking(
     const next = plans[span.to + 1];
     mount(doc, rider.id, steed.id, { frame: first.keyFrame, dismount_frame: next?.keyFrame });
     // the rider's marks after the ride (the dismount keyed them beside the mount)
-    if (next)
-      keyMark(doc, rider, next.marks.get(span.rider)!, next.poses.get(span.rider)!, next.keyFrame, false);
+    if (next) {
+      const m = next.marks.get(span.rider)!;
+      keyMark(doc, rider, m, next.poses.get(span.rider)!, next.keyFrame, false, floor(m.x, m.z));
+    }
     mountsOut.push({
       rider: rider.name,
       mount: steed.name,
@@ -2213,9 +2223,9 @@ function keyMark(
   pose: string,
   frame: number,
   truncate: boolean,
+  target: Vec3,
 ): void {
   if (truncate) truncateMotion(doc, a.id, frame);
-  const target = floor(m.x, m.z);
   const before = [0, 1, 2].map((i) => channelAt(doc, a.id, 'location', i, frame - 1));
   const yawBefore = channelAt(doc, a.id, 'rotation_euler', 2, frame - 1);
   for (let i = 0; i < 3; i++) {
@@ -2230,8 +2240,42 @@ function keyMark(
 }
 
 /**
+ * The height an actor stands at on point (x, y) of the set (editor coordinates): the flat top of a
+ * landmark or a set piece under it (stand.ts standTop), else the floor's.
+ */
+function groundOf(doc: SceneDoc): (x: number, y: number) => number {
+  const scene = new DeskScene(doc, { physics: false });
+  const rays = scene.solidRays(doc.getScene().frame_start);
+  const prop = (owner: string) => scene.objects.get(owner)?.custom_props?.[DESK_PROPS.role] === 'prop';
+  return (x, y) => standTop(rays, x, y, prop)?.z ?? 0;
+}
+
+/**
+ * Keys a walk's height from frame `from` to `to` on the tops under it, frame by frame (LINEAR): a walk
+ * over a footbridge rises and falls with its deck (the walk's own path is the floor's: its corners are
+ * rounded, which would cut an arch). A walk on the floor all the way keeps its keys.
+ */
+function liftWalk(
+  doc: SceneDoc,
+  id: string,
+  from: number,
+  to: number,
+  ground: (x: number, y: number) => number,
+): void {
+  const keys: Keyframe[] = [];
+  let lifted = false;
+  for (let f = Math.ceil(from); f <= Math.floor(to); f++) {
+    const z = ground(channelAt(doc, id, 'location', 0, f), channelAt(doc, id, 'location', 1, f));
+    if (z !== 0) lifted = true;
+    keys.push({ frame: f, value: z, interpolation: 'LINEAR' });
+  }
+  if (lifted) replaceKeys(doc, id, 'location', 2, from, to, keys);
+}
+
+/**
  * Phase A: every actor on its mark at each shot's key frame (riders excepted while they ride) and
- * its walks; a mount carrying a rider walks to the rider's target when it has none of its own.
+ * its walks; a mount carrying a rider walks to the rider's target when it has none of its own. With
+ * `ground` (ImportUnits.standOn), marks and walks stand on the tops under them, a seated mark excepted.
  */
 function animateActors(
   doc: SceneDoc,
@@ -2239,7 +2283,15 @@ function animateActors(
   actors: ReadonlyMap<string, ActorPlan>,
   riding: readonly { rider: string; mount: string; from: number; to: number }[],
   cast: readonly string[],
+  ground: ((x: number, y: number) => number) | null = null,
 ): void {
+  const standing =
+    (pose: string) =>
+    (x: number, z: number): Vec3 => {
+      const p = floor(x, z);
+      if (ground && pose !== 'sit') p[2] = ground(p[0], p[1]);
+      return p;
+    };
   const ridesAt = (id: string, i: number) => riding.some((r) => r.rider === id && i >= r.from && i <= r.to);
   const state = new Map<
     string,
@@ -2272,14 +2324,15 @@ function animateActors(
           last.pose === pose;
         if (!same) {
           if (i === 0) {
-            for (let k = 0; k < 3; k++) setKey(doc, a.id, 'location', k, p.keyFrame, floor(m.x, m.z)[k]);
+            const at = standing(pose)(m.x, m.z);
+            for (let k = 0; k < 3; k++) setKey(doc, a.id, 'location', k, p.keyFrame, at[k]);
             setKey(doc, a.id, 'rotation_euler', 2, p.keyFrame, rad(m.facingDeg));
             applyPose(doc, a.id, pose, {
               frame: p.keyFrame,
               blend_frames: 0,
               layer: 'full',
             });
-          } else keyMark(doc, a, m, pose, p.keyFrame, true);
+          } else keyMark(doc, a, m, pose, p.keyFrame, true, standing(pose)(m.x, m.z));
         }
         // the walk: the mark's own, else (a mount carrying someone) its rider's
         let to: [number, number] | null = m.toX !== null && m.toZ !== null ? [m.toX, m.toZ] : null;
@@ -2294,12 +2347,15 @@ function animateActors(
           // a run (a gallop for an animal) for 'run', a trot for an animal's 'trot' (a brief's desk
           // pose), else the gait its speed asks for
           const run = m.pose === 'run';
-          moveAlongPath(doc, a.id, [floor(to[0], to[1])], {
+          const end = standing(pose)(to[0], to[1]);
+          const r = moveAlongPath(doc, a.id, [ground ? [end[0], end[1], 0] : end], {
             frame_start: p.frameStart,
             frame_end: p.frameEnd,
             gait: run ? (isHumanoid(a.kind) ? 'run' : 'gallop') : pose === 'trot' ? 'trot' : 'auto',
             face_path: true,
           });
+          // on the tops it crosses (a footbridge's deck), frame by frame
+          if (ground) liftWalk(doc, a.id, p.frameStart, Math.max(p.frameEnd, r.frame_end), ground);
           walked = true;
         }
         state.set(id, { mark: m, pose, walked, rode: false });
@@ -2791,13 +2847,17 @@ export function buildLandmark(
   const wet = !water && rideoWater(l, elementName);
   const color =
     l.color.toLowerCase() === '#8a8f98' && l.label ? rideoLandmarkColor(l.label, l.shape) : l.color;
+  // the model it names (a host's set piece), else the one its label names
+  const named = water || wet || !l.model ? null : getCatalogEntry(l.model);
   const found =
     water || wet
       ? null
-      : modelFor([l.label, elementName ?? ''].filter(Boolean), {
-          exclude: castNames,
-          categories: ['nature', 'architecture', 'street', 'props', 'furniture', 'vehicles', 'sports'],
-        });
+      : named && named.rig !== 'actor'
+        ? { entry: named, score: Number.POSITIVE_INFINITY, query: l.model! }
+        : modelFor([l.label, elementName ?? ''].filter(Boolean), {
+            exclude: castNames,
+            categories: ['nature', 'architecture', 'street', 'props', 'furniture', 'vehicles', 'sports'],
+          });
   const model = found?.entry.id ?? null;
   const build = JSON.stringify([
     'landmark',

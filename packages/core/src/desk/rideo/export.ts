@@ -476,6 +476,8 @@ export function exportRideoBlocking(doc: SceneDoc, o: { now?: string } = {}): Ri
     const height = shape === 'water' && Number.isFinite(stored) && stored > 0 ? stored : f.height;
     const color = prop(l, DESK_PROPS.color);
     const element = prop(l, DESK_PROPS.elementId);
+    // the built-in model it was built as (a host's set piece names one: a re-import builds the same)
+    const model = builtModel(prop(l, RIDEO_PROPS.build));
     landmarks.push({
       id: uniqueId(prop(l, RIDEO_PROPS.id), 'l', landmarkIds),
       label,
@@ -488,6 +490,7 @@ export function exportRideoBlocking(doc: SceneDoc, o: { now?: string } = {}): Ri
       rotationDeg: round(f.rotationDeg, 2),
       color: HEX.test(color) ? color.toLowerCase() : rideoLandmarkColor(label, shape),
       elementId: isRideoId(element) ? element : null,
+      model,
     });
   }
 
@@ -636,4 +639,16 @@ function cameraOf(scene: DeskScene, s: ShotData): RideoBlockingShot['camera'] | 
     if (moved || cos < Math.cos((0.5 * Math.PI) / 180)) end = placement(b, s.frame_end);
   }
   return { ...start, lensMm: round(clamp(lens, 8, 800), 2), end };
+}
+
+/** The built-in model a landmark's build record names (import.ts buildLandmark: ['landmark', shape, model, …]), else null. */
+function builtModel(build: string): string | null {
+  try {
+    const b = JSON.parse(build) as unknown[];
+    return Array.isArray(b) && b[0] === 'landmark' && typeof b[2] === 'string' && b[2] !== 'primitive'
+      ? b[2]
+      : null;
+  } catch {
+    return null;
+  }
 }

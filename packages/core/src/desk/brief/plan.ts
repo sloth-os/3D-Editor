@@ -422,6 +422,9 @@ function blockingSpots(b: BriefBlocking): { x: number; z: number }[] {
   return out;
 }
 
+/** The landmark id of a host's set piece (its own id, apart from the set's landmarks' `l<n>`). */
+export const pieceLandmarkId = (id: string): string => `p:${id}`;
+
 /** Plans a validated brief, with a host's blocking validated against it (see the module comment). */
 export function planBrief(
   brief: SceneBrief,
@@ -640,6 +643,25 @@ export function planBrief(
       x: Math.max(extent.x, Math.abs(at.x) + w / 2),
       z: Math.max(extent.z, Math.abs(at.z) + d / 2),
     };
+  }
+  // a host's set pieces (blocking.ts): landmarks of their model or shape, ids apart from the set's own
+  // (`p:<id>`), and the set grown to hold them
+  for (const p of blocking?.pieces ?? []) {
+    landmarks.push({
+      id: pieceLandmarkId(p.id),
+      label: p.label,
+      shape: p.shape,
+      x: round3(p.x),
+      z: round3(p.z),
+      width: p.width,
+      depth: p.depth,
+      height: p.height,
+      rotationDeg: p.rotationDeg,
+      elementId: null,
+      model: p.model ?? null,
+    });
+    const r = Math.hypot(p.width, p.depth) / 2;
+    extent = { x: Math.max(extent.x, Math.abs(p.x) + r), z: Math.max(extent.z, Math.abs(p.z) + r) };
   }
   // a library set's stage is its own: it does not grow
   const width = setUnit
