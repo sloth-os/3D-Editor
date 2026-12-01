@@ -13,5 +13,12 @@ export {
   type ContainerErrorCode,
   type ContainerPrefix,
 } from './framing';
-export { INFLATE_SLICE_BYTES, gunzipBounded, gzipDeterministic, normalizeGzipHeader } from './gzip';
+export {
+  INFLATE_SLICE_BYTES,
+  UNPACKS_TO_FEWER,
+  UNPACKS_TO_MORE,
+  gunzipBounded,
+  gzipDeterministic,
+  normalizeGzipHeader,
+} from './gzip';
 export { bytesToHexLower, sha256Bytes, sha256Hex, sha256HexOfText } from './digest';

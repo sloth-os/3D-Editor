@@ -18,6 +18,11 @@ import { ContainerError } from './framing';
 /** Packed bytes handed to the inflater at a time (a slice unpacks to at most ~4 MiB). */
 export const INFLATE_SLICE_BYTES = 4 * 1024;
 
+/** gunzipBounded's message when the payload unpacks to more than it says (a reader may tell it apart). */
+export const UNPACKS_TO_MORE = 'it unpacks to more than it says';
+/** gunzipBounded's message when the payload unpacks to fewer bytes than it says (cut short). */
+export const UNPACKS_TO_FEWER = 'it unpacks to fewer bytes than it says';
+
 /**
  * Writes the gzip header bytes that differ between writers as zeros and "unknown": time (4–7), level
  * hint (8), system (9). Only a header without optional fields (FLG 0) is touched. In place; returns
@@ -69,8 +74,7 @@ export function gunzipBounded(payload: Uint8Array, expectedBytes: number): Uint8
   let members = 1;
   const g = new Gunzip((chunk) => {
     if (!chunk.length) return;
-    if (total + chunk.length > expectedBytes)
-      throw new ContainerError('corrupt', 'it unpacks to more than it says');
+    if (total + chunk.length > expectedBytes) throw new ContainerError('corrupt', UNPACKS_TO_MORE);
     if (!out) {
       try {
         out = new Uint8Array(expectedBytes);
@@ -101,7 +105,7 @@ export function gunzipBounded(payload: Uint8Array, expectedBytes: number): Uint8
   const sum = (t[0] | (t[1] << 8) | (t[2] << 16) | (t[3] << 24)) >>> 0;
   const size = (t[4] | (t[5] << 8) | (t[6] << 16) | (t[7] << 24)) >>> 0;
   if (members > 1) throw new ContainerError('corrupt', 'it holds more than one gzip member');
-  if (total !== expectedBytes) throw new ContainerError('corrupt', 'it unpacks to fewer bytes than it says');
+  if (total !== expectedBytes) throw new ContainerError('corrupt', UNPACKS_TO_FEWER);
   if (size !== total >>> 0 || sum !== (crc ^ 0xffffffff) >>> 0)
     throw new ContainerError('corrupt', 'it fails its checksum');
   return out ?? new Uint8Array(0);

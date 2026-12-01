@@ -874,8 +874,9 @@ under the first.
 ### The desk state
 
 `state.data` is opaque to the host, at most 64 MiB. The desk writes a container of its own there
-(version 1, or 2 when the scene holds [library units](#library-units);
-`apps/web/src/embed/state.ts`):
+(version 1, or 2 when the scene holds [library units](#library-units)). Its layout, header, limits,
+lineage and checks are core's (`packages/core/src/desk/state.ts`), which the browser's desk
+(`apps/web/src/embed/state.ts`) and the server's state tools ([Server calls](#server-calls)) share:
 
 | Bytes   | Content                                                                                                                                  |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -910,11 +911,13 @@ Unpacking a state takes the memory its header claims and what one slice unpacks 
 4 MiB, and up to 8 MiB more for fflate's work), never the document twice.
 
 An unchanged scene gives the same bytes. The header holds no time and keeps its keys in one order,
-and the gzip header's time is 0 and its system byte 255. While the scene still holds what the
-state the host gave held (a state that replaced the local copy, or was merged into a copy that had
-nothing more), or what the last state the desk sent held, the desk sends exactly those bytes
-again, whatever another browser's gzip would make of the document. A host that compares states by
-their bytes (a digest) stores one copy of a scene that was only looked at.
+and the gzip header's time is 0 and its system byte 255. A browser gzips with `CompressionStream`
+and the server (`desk_state_export`) with fflate at level 6, so the same document may pack to other
+bytes on the server than in a browser, and every desk and server reads both. While the scene still
+holds what the state the host gave held (a state that replaced the local copy, or was merged into a
+copy that had nothing more), or what the last state the desk sent held, the desk sends exactly those
+bytes again, whatever another browser's gzip would make of the document. A host that compares states
+by their bytes (a digest) stores one copy of a scene that was only looked at.
 
 A state the desk does not read is not applied: another `format` or `version`, data that is not
 this container or is cut short, a header over 64 KiB or one claiming more than 256 MiB, another

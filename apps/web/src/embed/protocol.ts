@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { MoveSchema, SceneBriefSchema, briefProblems, type SceneBrief } from '@3d-editor/core';
+import {
+  DESK_STATE_FORMAT,
+  DESK_STATE_VERSION,
+  MAX_STATE_BYTES,
+  MoveSchema,
+  SceneBriefSchema,
+  briefProblems,
+  type SceneBrief,
+} from '@3d-editor/core';
 
 /*
  * The desk embed protocol, version 1 (docs/embedding.md: this repository owns the contract; it is
@@ -19,11 +27,11 @@ export const PROTOCOL = '3d-desk';
 export const PROTOCOL_VERSIONS = [1] as const;
 export type ProtocolVersion = (typeof PROTOCOL_VERSIONS)[number];
 
-/** The format and version of the desk state this desk writes and reads. */
-export const DESK_STATE_FORMAT = '3d-editor.desk-state';
-export const DESK_STATE_VERSION = 1;
-/** Bytes a desk state's data may have at most (64 MiB). */
-export const MAX_STATE_BYTES = 64 * 1024 * 1024;
+/**
+ * The format and version of the desk state this desk writes and reads, and the most bytes its data
+ * may have (64 MiB): core's (desk/state.ts), which the server's state tools write and read too.
+ */
+export { DESK_STATE_FORMAT, DESK_STATE_VERSION, MAX_STATE_BYTES };
 
 /** The contract's Id: 1–100 characters, a letter or digit first, then letters, digits and `_ . : -`. */
 export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/;

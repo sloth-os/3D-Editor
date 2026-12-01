@@ -935,9 +935,12 @@ telemetry, RPC, live sync, WebDAV or the server probe. The pieces, each tested o
   `controller.ts`: what the desk answers and when (states after edits, progress, Send, Done).
 - `workspace.ts`: a `ProjectSession` per host origin and scene (IndexedDB, or memory where the
   browser blocks storage), opened by the merge rule of `state.ts` (the desk state's container and
-  lineage). `staging-engine.ts` runs core's `stageBrief`, `updateFromBrief`, `shotResults` and the
-  checks on a document made from a snapshot, in `stage.worker.ts`, and answers with a Yjs diff
-  that the page applies (`staging.ts` is the worker's client).
+  lineage, which are core's `desk/state.ts`: the server's `desk_state_export` and
+  `desk_state_import` pack and unpack with it synchronously with fflate, the page with
+  `CompressionStream` and `DecompressionStream` where it has them). `staging-engine.ts` runs
+  core's `stageBrief`, `updateFromBrief`, `shotResults` and the checks on a document made from a
+  snapshot, in `stage.worker.ts`, and answers with a Yjs diff that the page applies (`staging.ts`
+  is the worker's client).
 - `export.ts`: one run of the browser export engine per shot (preset `reference`), its files
   renamed for the host and checked for the shot's frames; `guards.ts`: the operators the desk
   hides, and in a read-only open every operator that changes the scene, refused in the

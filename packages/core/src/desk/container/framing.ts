@@ -1,6 +1,6 @@
 /*
- * The desk's container framing, shared by library unit files (desk/units) and, in a later version,
- * the desk state (apps/web/src/embed/state.ts keeps its own copy of the same layout for now):
+ * The desk's container framing, shared by library unit files (desk/units) and the desk state
+ * (desk/state.ts, which the browser's desk and the server's state tools read and write):
  *
  *   bytes 0–7    magic (UNIT_MAGIC for a unit: "3DUNIT\r\n")
  *   byte  8      container version
