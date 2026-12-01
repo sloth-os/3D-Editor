@@ -173,6 +173,11 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
     lift: 0.12,
   },
   look_up: { armOut: [8, 8], elbow: [8, 8], neck: -18, head: -32, lean: -4 },
+  // both arms round something in front of the chest (a trunk, another person): the hands about a third
+  // of a metre apart at chest height, a hand's length in front of it
+  hug: { arm: [70, 70], armOut: [24, 24], armTwist: [60, 60], elbow: [70, 70], lean: 8, head: 5 },
+  // the right hand held out low in front, to take another's or to help them up; the head bent toward it
+  offer_hand: { arm: [0, 50], armOut: [8, 6], elbow: [8, 30], lean: 6, head: 8 },
   ride: {
     hip: [62, 62],
     hipAbd: [26, 26],

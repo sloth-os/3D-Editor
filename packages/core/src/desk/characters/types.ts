@@ -69,6 +69,8 @@ export const HUMAN_POSES = [
   'look_up',
   'ride',
   'sit_ground',
+  'hug',
+  'offer_hand',
 ] as const;
 export type HumanPose = (typeof HUMAN_POSES)[number];
 
@@ -97,6 +99,8 @@ export const HUMAN_GESTURES: readonly HumanPose[] = [
   'hands_on_hips',
   'carry',
   'look_up',
+  'hug',
+  'offer_hand',
 ];
 export const ANIMAL_GESTURES: readonly AnimalPose[] = ['look_up'];
 

@@ -33,7 +33,18 @@ import { MAT_LIGHT, actorParts, requireActor } from '../src/desk/characters/rig'
  */
 
 /** The humanoid gestures (types.ts HUMAN_GESTURES), listed here so the tests do not depend on it. */
-const GESTURES = ['reach', 'point', 'wave', 'talk', 'arms_crossed', 'hands_on_hips', 'carry', 'look_up'];
+const GESTURES = [
+  'reach',
+  'point',
+  'wave',
+  'talk',
+  'arms_crossed',
+  'hands_on_hips',
+  'carry',
+  'look_up',
+  'hug',
+  'offer_hand',
+];
 /** Stances a gesture is layered over without the legs moving. */
 const LOW = ['sit', 'sit_ground', 'kneel', 'crouch', 'lie'];
 const UPPER_BONES = ['spine', 'chest', 'neck', 'head'].concat(

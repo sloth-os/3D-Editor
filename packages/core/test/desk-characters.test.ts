@@ -320,6 +320,18 @@ describe('desk actors: poses', () => {
     const carry = at('carry');
     expect(carry.r_wrist[1]).toBeLessThan(-0.25);
     expect(carry.l_wrist[1]).toBeLessThan(-0.25);
+    // a hug: both hands at chest height in front, a trunk's width apart; a hand offered low in front
+    const hug = at('hug');
+    for (const w of [hug.r_wrist, hug.l_wrist]) {
+      expect(w[1]).toBeLessThan(-0.2);
+      expect(Math.abs(w[2] - hug.r_shoulder[2])).toBeLessThan(0.35);
+    }
+    expect(Math.abs(hug.r_wrist[0] - hug.l_wrist[0])).toBeGreaterThan(0.2);
+    expect(Math.abs(hug.r_wrist[0] - hug.l_wrist[0])).toBeLessThan(0.6);
+    const offer = at('offer_hand');
+    expect(offer.r_wrist[1]).toBeLessThan(stand.r_shoulder[1] - 0.3);
+    expect(offer.r_wrist[2]).toBeLessThan(offer.r_shoulder[2] - 0.2);
+    expect(offer.l_wrist[2]).toBeCloseTo(stand.l_wrist[2], 2);
     // sitting: the thighs level; a kick: the right foot up in front; looking up: the nose rises
     const sit = at('sit');
     expect(Math.abs(sit.r_hip[2] - sit.r_knee[2])).toBeLessThan(0.08);
