@@ -353,6 +353,12 @@ export interface ImportUnits {
    * frame): a host's blocking times a walk that stops dead and holds (blocking.ts arriveSec).
    */
   arrive?(characterId: string, shotId: string): number | undefined;
+  /**
+   * The landmarks (by their rideo ids: a host's set pieces `p:<id>`) a wide or extreme wide shot frames
+   * besides its elements' (with frameElements): the pieces its words name (the pine and the root a trip
+   * needs).
+   */
+  frameAlso?(shotId: string): readonly string[];
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -1336,7 +1342,12 @@ export function importRideoBlocking(
     else clearCameraAnimation(doc, camera);
     prepareDeskCamera(doc, camera, p.id);
     if (!doc.getScene().camera) doc.updateScene({ camera });
-    const subjects = shotSubjects(p, actors, props, units.frameElements ? { landmarks: landmarkOut } : null);
+    const subjects = shotSubjects(
+      p,
+      actors,
+      props,
+      units.frameElements ? { landmarks: landmarkOut, also: units.frameAlso?.(p.input.id) ?? [] } : null,
+    );
     const layout: DeskLayoutEntry[] = [];
     for (const e of p.input.layout) {
       const a = actors.get(e.characterId);
@@ -2121,7 +2132,10 @@ function shotSubjects(
   p: ShotPlan,
   actors: ReadonlyMap<string, ActorPlan>,
   props: ReadonlyMap<string, { root: string; plan: RideoBlockingProp }>,
-  establish: { landmarks: readonly { id: string; element_id: string | null }[] } | null = null,
+  establish: {
+    landmarks: readonly { id: string; rideo_id: string; element_id: string | null }[];
+    also?: readonly string[];
+  } | null = null,
 ): string[] {
   const out: string[] = [];
   for (const id of p.input.characterIds) {
@@ -2135,7 +2149,9 @@ function shotSubjects(
     for (const x of props.values())
       if (named(x.plan.elementId) && (insert || !x.plan.heldBy) && !out.includes(x.root)) out.push(x.root);
   if (establish && wide)
-    for (const l of establish.landmarks) if (named(l.element_id) && !out.includes(l.id)) out.push(l.id);
+    for (const l of establish.landmarks)
+      if ((named(l.element_id) || establish.also?.includes(l.rideo_id)) && !out.includes(l.id))
+        out.push(l.id);
   return out.slice(0, MAX_SHOT_SUBJECTS);
 }
 

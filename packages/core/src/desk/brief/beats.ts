@@ -8,6 +8,8 @@ import type { RideoImportResult } from '../rideo/import';
 import { editorPose } from '../rideo/rules';
 import type { BriefBlocking } from './blocking';
 import { pieceLandmarkId } from './plan';
+import { DESK_PROPS } from '../props';
+import { DeskScene } from '../layout';
 
 /*
  * A host's beats (blocking.ts): the moments of its shots, keyed over the marks the import keyed. Each
@@ -74,7 +76,14 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
             const target = beat.lookAt === null ? null : objectOf(beat.lookAt);
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
-            else lookAtObject(doc, actor.id, target, { frame, blend_frames: BLEND_FRAMES });
+            else if (target && isActorObject(doc, target))
+              // another actor: its head, not the feet its origin stands on
+              lookAtObject(doc, actor.id, target, { frame, blend_frames: BLEND_FRAMES, subtarget: 'head' });
+            else
+              lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), {
+                frame,
+                blend_frames: BLEND_FRAMES,
+              });
           }
         } catch (err) {
           warnings.push(
@@ -86,3 +95,35 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
   }
   return warnings;
 }
+
+/** Whether object `id` is an actor (a look tracks its head bone). */
+function isActorObject(doc: SceneDoc, id: string): boolean {
+  return doc.getObject(id)?.custom_props?.[DESK_PROPS.role] === 'actor';
+}
+
+/**
+ * What a look at a thing tracks: an empty at the middle of its bounds at `frame` (a pine's crown, a sign's
+ * board, a stream's surface), made once per thing, not its origin (a pine's base, the floor under a prop).
+ */
+function lookPoint(doc: SceneDoc, id: string, frame: number): string {
+  const made = doc
+    .listObjects()
+    .find((o) => o.custom_props?.[DESK_PROPS.role] === 'look' && o.custom_props?.[LOOK_OF] === id);
+  if (made) return made.id;
+  const b = new DeskScene(doc, { physics: false }).bounds(id, frame);
+  const at: Vec3 = b
+    ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2]
+    : (() => {
+        const m = new FrameState(doc, frame).world(id);
+        return m ? ([m[12], m[13], m[14]] as Vec3) : ([0, 0, 0] as Vec3);
+      })();
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(id)?.name ?? id}`,
+    location: at,
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: id },
+  });
+}
+
+/** The custom property naming the thing a look point stands for. */
+const LOOK_OF = 'desk_look_of';

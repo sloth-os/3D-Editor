@@ -404,6 +404,29 @@ describe('planned layouts', () => {
     expect(front.spec!.angle).toBe('front');
   });
 
+  it("keeps a composed over-the-shoulder shot (a host's previz) on its shoulders even when the front agrees", () => {
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', -0.8, 0, 0);
+    const B = standIn(doc, 'Ben', 0.8, 0, 0);
+    setShots(doc, [
+      {
+        name: 'S',
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'over_shoulder',
+        subjects: [A, B],
+        layout: [
+          { subject: A, side: 'left', facing: 'camera' },
+          { subject: B, side: 'right', facing: 'camera' },
+        ],
+      },
+    ]);
+    const shot = getShots(doc)[0];
+    expect(planFit(new DeskScene(doc), shot, 0)!.spec!.angle).toBe('front');
+    const composed = planFit(new DeskScene(doc), shot, 0, { compose: true })!;
+    expect(composed.spec?.angle ?? 'over_shoulder').toBe('over_shoulder');
+  });
+
   it('writes the refitted camera and the angle it took', () => {
     const { doc, s } = planned();
     expect(fitShotToPlan(doc, s.S1)).toMatchObject({ changed: false, agreement: { agrees: true } });

@@ -61,6 +61,9 @@ const facing = (doc: SceneDoc, id: string, frame: number) => {
   return ((deg % 360) + 360) % 360;
 };
 
+/** What a look constraint's target stands for: a look point's thing, else the target itself. */
+const lookOf = (doc: SceneDoc, id: string): string => String(prop(doc.getObject(id), 'desk_look_of') ?? id);
+
 function stagedWith(blocking: BriefBlockingInput, brief = openScene()) {
   const doc = SceneDoc.create({ empty: true });
   const report = stageBrief(doc, brief, { blocking });
@@ -247,20 +250,37 @@ describe('set pieces and beats: the plan and the staging', () => {
     // rideo's heading of (dx, dz): 0 toward the audience (+z), 90 to the right (+x)
     const toPine = (Math.atan2(3 - -1, -3 - 0) * 180) / Math.PI;
     expect(Math.abs(facing(doc, mira, at(1.6)) - ((toPine + 360) % 360))).toBeLessThan(3);
-    // her head tracks the pine from 1 s, and ahead again from 2 s
+    // her head tracks the pine's middle (a look point at the middle of its bounds) from 1 s, and ahead
+    // again from 2 s
     const look = (frame: number) => {
       const bones = new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones;
       const c = bones.head.constraints?.find(
-        (x) => x.type === 'DAMPED_TRACK' && x.target === pieceOf(doc, 'pine').id,
+        (x) => x.type === 'DAMPED_TRACK' && lookOf(doc, x.target!) === pieceOf(doc, 'pine').id,
       );
       return c?.influence ?? 0;
     };
+    const point = doc.listObjects().find((o) => prop(o, 'desk_look_of') === pieceOf(doc, 'pine').id)!;
+    expect(point.location[2]).toBeGreaterThan(2);
     expect(look(at(0.5))).toBe(0);
     expect(look(at(1.6))).toBeCloseTo(1, 5);
     expect(look(at(2.6))).toBeCloseTo(0, 5);
     // and she crouches from 2 s
     const head = (frame: number) => new DeskScene(doc).subject(mira, frame)!.head[2];
     expect(head(at(2.6))).toBeLessThan(head(at(1.6)) - 0.2);
+  });
+
+  it("looks at another person's head, not the feet their origin stands on", () => {
+    const { doc } = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, lookAt: PIP }] },
+          [PIP]: { x: 1, z: 0, facingDeg: 270 },
+        },
+      },
+    });
+    const bones = doc.getObject(actorOf(doc, MIRA).id)!.pose.bones;
+    const c = bones.head.constraints!.find((x) => x.type === 'DAMPED_TRACK')!;
+    expect([c.target, c.subtarget]).toEqual([actorOf(doc, PIP).id, 'head']);
   });
 
   it('turns and looks toward the prop of an element of the brief and a landmark of the set', () => {
@@ -288,7 +308,8 @@ describe('set pieces and beats: the plan and the staging', () => {
     const looks = (frame: number) =>
       (new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones.head.constraints ?? [])
         .filter((c) => c.type === 'DAMPED_TRACK' && (c.influence ?? 0) > 0.5)
-        .map((c) => [role(c.target!), String(prop(doc.getObject(c.target!), DESK_PROPS.label) ?? '')]);
+        .map((c) => lookOf(doc, c.target!))
+        .map((id) => [role(id), String(prop(doc.getObject(id), DESK_PROPS.label) ?? '')]);
     // the pond the set's words give is the set's landmark l1; the kite the brief's prop element
     expect(looks(at(1.2))).toEqual([['landmark', 'pond']]);
     expect(looks(at(2.2))).toEqual([['prop', expect.stringMatching(/kite/i)]]);
@@ -480,6 +501,42 @@ describe('set pieces and beats: the plan and the staging', () => {
         expect(q.y, `frame ${f}`).toBeLessThanOrEqual(0.96);
       }
     }
+  });
+
+  it("frames a host's wide shot on the set pieces its words name", () => {
+    const brief = openScene();
+    brief.shots[0].description = 'Wide: Mira runs past the tall pine toward the pond, Pip at her heels.';
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [
+          piece('pine', {
+            label: 'tall pine',
+            model: 'pine_tree',
+            x: 3,
+            z: -3,
+            width: 1.5,
+            depth: 1.5,
+            height: 8,
+          }),
+          piece('stump', {
+            label: 'old stump',
+            model: 'tree_stump',
+            x: -4,
+            z: -3,
+            width: 0.6,
+            depth: 0.6,
+            height: 0.5,
+          }),
+        ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+        },
+      },
+      brief,
+    );
+    const subjects = shots.get(SHOT_A)!.subjects;
+    expect(subjects).toContain(pieceOf(doc, 'pine').id);
+    expect(subjects).not.toContain(pieceOf(doc, 'stump').id);
   });
 
   it("frames a host's wide shot on the props its elements stage too, and a brief without a blocking as before", () => {

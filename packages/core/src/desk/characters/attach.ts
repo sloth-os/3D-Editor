@@ -80,7 +80,8 @@ export function lookAtObject(
   doc: SceneDoc,
   actorId: string,
   target: string | null,
-  o: { frame: number; blend_frames?: number },
+  /** `subtarget`: a bone of an armature target to look at (another actor's 'head'), not its origin. */
+  o: { frame: number; blend_frames?: number; subtarget?: string },
 ): { constraint: string | null } {
   const meta = requireActor(doc, actorId);
   const human = isHumanoidKind(requireBuiltKind(meta.kind));
@@ -112,13 +113,21 @@ export function lookAtObject(
     if (!pb) continue;
     const list = [...(pb.constraints ?? [])];
     for (const c of list) {
-      if (c.type !== 'DAMPED_TRACK' || !c.name.startsWith(LOOK_PREFIX) || (tgt && c.target === tgt.id))
+      if (
+        c.type !== 'DAMPED_TRACK' ||
+        !c.name.startsWith(LOOK_PREFIX) ||
+        (tgt && c.target === tgt.id && (c.subtarget ?? '') === (o.subtarget ?? ''))
+      )
         continue;
       rampInfluence(w, meta.id, boneInfluence(bone, c.name), o.frame, blend, influenceNow(bone, c), 0);
     }
     if (tgt) {
       let c = list.find(
-        (x) => x.type === 'DAMPED_TRACK' && x.name.startsWith(LOOK_PREFIX) && x.target === tgt.id,
+        (x) =>
+          x.type === 'DAMPED_TRACK' &&
+          x.name.startsWith(LOOK_PREFIX) &&
+          x.target === tgt.id &&
+          (x.subtarget ?? '') === (o.subtarget ?? ''),
       );
       if (!c) {
         c = createConstraint('DAMPED_TRACK', {
@@ -127,6 +136,7 @@ export function lookAtObject(
             list.map((x) => x.name),
           ),
           target: tgt.id,
+          ...(o.subtarget ? { subtarget: o.subtarget } : {}),
           influence: 0,
           show_expanded: false,
           params: { track_axis: axis, head_tail: 0 },

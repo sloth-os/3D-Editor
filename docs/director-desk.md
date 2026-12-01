@@ -604,7 +604,9 @@ BriefBlocking = {
   beat that cannot be keyed is a warning, never a failure of the staging. A target is another cast
   member, a set piece, an element of the brief (the prop or the landmark staged for it: the trail
   sign) or a landmark of the set by its id (`l1`: the water its words give, as
-  `desk.export_rideo_blocking` lists it).
+  `desk.export_rideo_blocking` lists it). A look at another cast member tracks its head (the look's
+  bone subtarget `head`), not the feet its origin stands on; a look at a thing tracks a look point
+  at the middle of its bounds (a pine's crown, a sign's board, a stream's surface), not its base.
 - **Standing on the set**: a brief's staging stands each mark, and each walk frame by frame, on the
   flat top under it: a footbridge's deck, a pier, a flat rock or block up to 1.4 m high (`stand.ts`
   `standTop`: the first face a ray down from 1.6 m meets, seen from above and flat, over a foot's
@@ -630,7 +632,10 @@ BriefBlocking = {
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35° or 50° either way, nearest first, to the
   first turn that is none, on its side of the line, seeing its subjects and agreeing with its plan
-  when it did.
+  when it did. The pieces a wide or extreme wide shot's words name (every word of a piece's label in
+  its description or action: "a tall pine" names the piece "tall pine") are framed with its
+  elements' (`ImportUnits.frameAlso`). An over-the-shoulder shot stays one: refitting it to its plan
+  tries its two shoulders only, never a flat two-shot, even one that agrees with the plan.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

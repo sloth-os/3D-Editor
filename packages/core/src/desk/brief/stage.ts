@@ -14,8 +14,8 @@ import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats } from './beats';
 import { closeHugs } from './contact';
-import { parseBriefBlocking, type BlockingCounts } from './blocking';
-import { planBrief, shotCast } from './plan';
+import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
+import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
   briefFrames,
   briefHash,
@@ -505,6 +505,8 @@ export function stageBriefIn(
     // a host's blocking: a wide shot frames the shot's elements too (the sign, the footbridge), the
     // place it establishes
     frameElements: !!blocking,
+    // a host's wide shot frames the set pieces its words name too (the pine and the root of a trip)
+    ...(blocking ? { frameAlso: (sid: string) => namedPieces(brief, blocking, sid) } : {}),
     // a host's walk that arrives before its shot ends (and holds there)
     ...(blocking ? { arrive: (cid: string, sid: string) => blocking.shots[sid]?.[cid]?.arriveSec } : {}),
     ...(plan.units.set ? { marks: plan.marks } : {}),
@@ -606,4 +608,21 @@ export function stageBriefIn(
  */
 export function stageBrief(doc: SceneDoc, brief: SceneBrief, opts: StageBriefOptions = {}): StageBriefReport {
   return doc.transact(() => stageBriefIn(docContext(doc), brief, opts));
+}
+
+/**
+ * The landmark ids (`p:<id>`) of a host's set pieces that shot `shotId` names in its words (its
+ * description and its action): every word of a piece's label, but numbers, is one of the shot's ("a tall
+ * pine" names the piece "tall pine").
+ */
+function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string): string[] {
+  const shot = brief.shots.find((s) => s.id === shotId);
+  if (!shot) return [];
+  const words = new Set(`${shot.description} ${shot.action}`.toLowerCase().match(/[a-z]+/g) ?? []);
+  return blocking.pieces
+    .filter((p) => {
+      const label = p.label.toLowerCase().match(/[a-z]+/g) ?? [];
+      return label.length > 0 && label.every((w) => words.has(w));
+    })
+    .map((p) => pieceLandmarkId(p.id));
 }
