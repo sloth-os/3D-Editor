@@ -626,7 +626,11 @@ BriefBlocking = {
   frame's top, its sides keep a margin. A wide or extreme wide shot also frames what is staged for
   the shot's elements, after its cast: the props nobody holds (the sign at the trailhead, a
   footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
-  establishes. A brief without a blocking is solved as it always was.
+  establishes. A brief without a blocking is solved as it always was. A cut between two shots of the
+  same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
+  size) turns the later camera round its subjects by 35° or 50° either way, nearest first, to the
+  first turn that is none, on its side of the line, seeing its subjects and agreeing with its plan
+  when it did.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

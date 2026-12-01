@@ -1305,7 +1305,8 @@ function belowGround(scene: DeskScene, p: Readonly<Vec3>): { owner: string; labe
  * camera direction to them turned less than JUMP_CUT_DEG and their screen size within
  * JUMP_CUT_SIZE_RATIO. Returns the turn in degrees, or null.
  */
-function jumpCut(scene: DeskScene, prev: ShotData, s: ShotData): number | null {
+/** The camera's turn (degrees) when the cut from `prev` to `s` is a jump cut (see the check), else null. */
+export function jumpCut(scene: DeskScene, prev: ShotData, s: ShotData): number | null {
   if (s.continuity === 'continuous' || !prev.camera || !s.camera || !s.subjects.length) return null;
   const same =
     prev.subjects.length === s.subjects.length && s.subjects.every((id) => prev.subjects.includes(id));

@@ -38,7 +38,15 @@ import {
 } from '../desk/shots';
 import { DESK_PROPS } from '../desk/props';
 import { DeskScene, deskProp } from '../desk/layout';
-import { DEFAULT_FRAMING, FRAMING_TABLE, MAX_WIDEN, shotSpec, type SolveSpec } from '../desk/solver';
+import {
+  DEFAULT_FRAMING,
+  FRAMING_TABLE,
+  MAX_WIDEN,
+  clearView,
+  lineSide,
+  shotSpec,
+  type SolveSpec,
+} from '../desk/solver';
 import { crossesLine, lineOfAction, linePointsAt, mirrorPose, pairPoints } from '../desk/line';
 import {
   addDeskCamera,
@@ -55,8 +63,8 @@ import {
   type FitReport,
   type Occlusion,
 } from '../desk/moves';
-import { planFit } from '../desk/plan';
-import { checkShots, type DeskIssue } from '../desk/checks';
+import { layoutView, planAgreement, planFit, shotCameraView } from '../desk/plan';
+import { checkShots, jumpCut, type DeskIssue } from '../desk/checks';
 import { buildSet } from '../desk/set';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
 import type { OperatorContext } from './context';
@@ -390,6 +398,71 @@ function fitFreeAngle(
   return { spec: best.spec, solved: best.solved };
 }
 
+/** The turns (degrees) tried for a camera whose cut from the shot before is a jump cut, nearest first. */
+const JUMP_TURNS = [35, -35, 50, -50] as const;
+
+/**
+ * A composed staging's cuts that would be jump cuts (the same subjects, the camera turned less than 30°
+ * and their size kept: checks.ts jumpCut), in cut order: the later camera is fitted again turned round
+ * its subjects by JUMP_TURNS and kept at the first turn that is no jump cut, stays on its side of the
+ * line, sees its subjects (solver.ts clearView) and agrees with its plan when it did; none: as it was.
+ */
+function varyJumpCuts(
+  ctx: OperatorContext,
+  ids: readonly string[],
+  st: {
+    shots: ShotData[];
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    use: Map<string, number>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+  },
+): void {
+  const byId = new Map(st.shots.map((s) => [s.id, s]));
+  for (let k = 1; k < ids.length; k++) {
+    const prev = byId.get(ids[k - 1]);
+    const cur = byId.get(ids[k]);
+    const spec = cur ? st.specs.get(cur.id) : undefined;
+    const before = cur ? st.poses.get(cur.id) : undefined;
+    if (!prev?.camera || !cur?.camera || !spec || !before) continue;
+    let scene = st.reading();
+    if (jumpCut(scene, prev, cur) === null) continue;
+    const agrees = (sc: DeskScene) =>
+      planAgreement(
+        layoutView(sc, cur, cur.frame_start, shotCameraView(sc, cur, cur.frame_start), { subjectsOnly: true })
+          ?.subjects ?? null,
+        cur.layout,
+      ).agrees;
+    const agreedBefore = cur.layout.length > 0 && agrees(scene);
+    const line = linePointsAt(
+      scene,
+      lineOfAction(
+        scene,
+        st.shots.filter((x) => x.enabled),
+      ),
+      cur.frame_start,
+    );
+    const shared = (st.use.get(cur.camera) ?? 0) > 1;
+    for (const turn of JUMP_TURNS) {
+      const c = fitShotCamera(scene, spec, cur, { line, fallbackTarget: st.fallbackTarget, yawDeg: turn });
+      if (line && lineSide(line.a, line.b, c.position) === -line.side) continue;
+      if (!clearView(scene, c, cur.frame_start, spec.subjects)) continue;
+      const pose = { position: c.position, target: c.target, lens: c.lens_mm };
+      poseShot(ctx, cur, pose, shared, null, scene);
+      scene = st.reading();
+      if (jumpCut(scene, prev, cur) === null && (!agreedBefore || agrees(scene))) {
+        st.poses.set(cur.id, pose);
+        st.info.get(cur.id)!.refit = true;
+        break;
+      }
+      poseShot(ctx, cur, before, shared, null, scene);
+      scene = st.reading();
+    }
+  }
+}
+
 /** 'an' before a framing that starts with a vowel ('an extreme wide'), else 'a'. */
 const article = (framing: string): string => (/^[aeiou]/.test(framing) ? 'an' : 'a');
 
@@ -584,6 +657,14 @@ export function solveShotCameras(
     }
     if (changed) shots = setShots(doc, shots);
   }
+  // a host's previz (composed): a cut to the same subjects that would be a jump cut (checks.ts jumpCut:
+  // the camera turned less than 30°, a similar size) turns the later camera round its subjects
+  if (o.compose)
+    varyJumpCuts(
+      ctx,
+      order.map((s) => s.id),
+      { shots, poses, specs, info, use, reading, fallbackTarget },
+    );
   // the moves, from each shot's final pose; what each camera came to, from that pose
   const scene = reading();
   const line = lineOfAction(

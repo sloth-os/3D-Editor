@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
-import type { ObjectData } from '../src/doc/types';
+import type { ObjectData, ShotData } from '../src/doc/types';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { FrameState } from '../src/eval/frame-state';
 import { DeskScene, projectPoint } from '../src/desk/layout';
@@ -10,7 +10,7 @@ import { DESK_PROPS } from '../src/desk/props';
 import { RIDEO_PROPS, modelLayout } from '../src/desk/rideo/import';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
 import { removeKeeping } from '../src/desk/units/remove';
-import { checkShots } from '../src/desk/checks';
+import { checkShots, jumpCut } from '../src/desk/checks';
 import { pointInside, standTop } from '../src/desk/stand';
 import {
   BRIEF_BLOCKING_LIMITS,
@@ -548,6 +548,25 @@ describe('set pieces and beats: the plan and the staging', () => {
     // her chest a body's depth (9 % of her 1.28 m) from the post's face
     expect(hit.distance).toBeCloseTo(0.09 * sub.height, 1);
     expect(report.warnings.some((w) => /^Mira hugs nothing within reach in /.test(w))).toBe(true);
+  });
+
+  it("turns a host's camera that would cut to its subjects at the same angle, and leaves a plain brief's", () => {
+    const brief = openScene();
+    // shot B: a second wide of the same pair, cut to from shot A
+    Object.assign(brief.shots[1], {
+      castIds: [MIRA, PIP],
+      layout: brief.shots[0].layout,
+      framing: 'wide',
+      movement: 'static',
+    });
+    const still = { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } };
+    const jumps = (doc: SceneDoc, shots: Map<string, ShotData>) =>
+      jumpCut(new DeskScene(doc), shots.get(SHOT_A)!, shots.get(SHOT_B)!);
+    const hosted = stagedWith({ shots: { [SHOT_A]: still, [SHOT_B]: still } }, brief);
+    expect(jumps(hosted.doc, hosted.shots)).toBeNull();
+    const plain = SceneDoc.create({ empty: true });
+    stageBrief(plain, brief);
+    expect(jumps(plain, hostShots(plain, brief.id))).not.toBeNull();
   });
 
   it('reports an actor sunk into a deck or standing in a rock, not one stood on a low block', () => {
