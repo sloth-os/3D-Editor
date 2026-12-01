@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type BrowserContext, type Frame, type Page, type Request } from '@playwright/test';
 import { DESK_MESSAGE_SCHEMAS } from '../../apps/web/src/embed/protocol';
 import { avcSps, mp4Info, readPng } from '../../apps/web/test/export-files';
-import { PLAIN } from './helpers';
+import { PLAIN, callJson, mcpConnect, mcpEndSession } from './helpers';
 
 /*
  * The embeddable director's desk (docs/embedding.md) end to end: the production build of the
@@ -22,6 +22,9 @@ import { PLAIN } from './helpers';
  *   and nothing goes to the network once the desk has loaded
  * - reopening: with the host's state in a browser that has no copy (source state), with no state
  *   (source local), with a changed brief (changes listed, Update shots, one undo step)
+ * - a host's server staging over MCP (desk_stage_brief with its blocking, desk_state_export): the
+ *   desk opens that very staging from its state (source state, the server's shots, the same bytes
+ *   given back), and a person's edit goes back to the server (desk_state_import, desk_shot_results)
  * - what the desk ignores or refuses: a connect from another frame, a version it does not speak,
  *   a second connect, unknown types, bad messages, export before open, a second open
  * - Close while a long brief stages: close at once, the staging stopped (no work over the closed
@@ -508,6 +511,114 @@ test.describe('the embeddable desk', () => {
     await expectValidMessages(b);
     console.log(`[desk-embed] opened from the host's state in a browser without a copy in ${fromStateMs} ms`);
     await second.close();
+  });
+
+  test("a host's server stages the scene over MCP with its blocking: the desk opens that very staging, and the person's edit goes back to the server", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    // the host's server (rideo's): a project of its own name, the brief staged with its blocking,
+    // then the desk state of that staging
+    const scene = smallBrief('clp_serverstate0001');
+    const name = `rideo-e2e-${Date.now()}`;
+    const client = await mcpConnect(PLAIN, { name: 'host-server' });
+    try {
+      await callJson(client, 'create_project', { name, empty: true });
+      const staged = await callJson(client, 'desk_stage_brief', {
+        project: name,
+        brief: scene,
+        blocking: {
+          shots: {
+            [SHOT_A]: {
+              chr_0123456789mira: { x: -1, z: 0.5, facingDeg: 90, pose: 'run', toX: 0.5, toZ: 0.5 },
+              chr_0123456789pipd: { x: 1.5, z: -0.5, facingDeg: 270, pose: 'stand' },
+            },
+            [SHOT_B]: { chr_0123456789mira: { x: 0.5, z: 0.5, facingDeg: 0, pose: 'wave' } },
+          },
+        },
+      });
+      expect(staged).toMatchObject({ action: 'staged', blocking: { shots: 2, marks: 3, walks: 1 } });
+      const exported = await callJson(client, 'desk_state_export', { project: name });
+      expect(exported).toMatchObject({ scene_id: scene.id, lineage: staged.lineage, shots: 2 });
+
+      // the host's page opens the desk with that state, in a browser without a copy of the scene
+      await openHost(page);
+      await waitFor(page, 'ready');
+      await send(page, {
+        type: 'open',
+        scene,
+        state: { format: exported.state.format, version: 1, data: { $bytes: exported.state.data } },
+        options: OPTIONS,
+      });
+      const [opened] = await waitFor(page, 'opened', 1, 60_000);
+      expect(opened).toEqual({ type: 'opened', sceneId: scene.id, source: 'state', changes: null });
+      expect(await ofType(page, 'error')).toEqual([]);
+      const frame = await deskFrame(page);
+      await expect(frame.getByTestId('desk-source')).toHaveAttribute('data-source', 'state');
+      await expect(frame.getByTestId('desk-changes')).toHaveCount(0);
+      // the server's staging: its shots, by the server's desk ids
+      const shots = await frame.evaluate(() => (window as any).__desk.shots());
+      expect(shots.map((x: any) => [x.id, x.host, x.frames])).toEqual(
+        staged.shots.map((x: any) => [x.deskShotId, x.shotId, x.frames]),
+      );
+      // nothing changed: the desk gives back the very bytes the server wrote (its lineage too)
+      await send(page, { type: 'save', id: 'save-server' });
+      await page.waitForFunction(
+        (id) =>
+          (window as any).host
+            .messages()
+            .some((r: Rec) => r.message?.type === 'state' && r.message.id === id),
+        'save-server',
+        { timeout: 30_000, polling: 100 },
+      );
+      const saved = (await ofType(page, 'state')).find((m) => m.id === 'save-server');
+      expect(saved).toMatchObject({ sceneId: scene.id, shots: 2 });
+      expect(saved.state.data.$bytes).toBe(exported.state.data);
+
+      // the person makes shot A shorter; the desk sends its state (other bytes), which the server
+      // renders from
+      const deskA = staged.shots[0].deskShotId;
+      expect(
+        await frame.evaluate(
+          (shot) => (window as any).__desk.run('desk.shot_update', { shot, duration_s: 0.25 })?.ok,
+          deskA,
+        ),
+      ).toBe(true);
+      const changed = (m: any) => m.id === undefined && m.state.data.$bytes !== exported.state.data;
+      await page.waitForFunction(
+        (data) =>
+          (window as any).host
+            .messages()
+            .some(
+              (r: Rec) =>
+                r.message?.type === 'state' &&
+                r.message.id === undefined &&
+                r.message.state.data.$bytes !== data,
+            ),
+        exported.state.data,
+        { timeout: 30_000, polling: 100 },
+      );
+      const edited = (await ofType(page, 'state')).find(changed);
+      expect(edited).toMatchObject({ sceneId: scene.id, shots: 2 });
+      const imported = await callJson(client, 'desk_state_import', {
+        project: name,
+        state: { format: edited.state.format, version: edited.state.version, data: edited.state.data.$bytes },
+      });
+      expect(imported).toMatchObject({
+        project: { name },
+        scene_id: scene.id,
+        lineage: staged.lineage,
+        replaced: true,
+      });
+      const results = await callJson(client, 'desk_shot_results', { project: imported.project.id });
+      expect(results.shots.map((x: any) => [x.shotId, x.frames])).toEqual([
+        [SHOT_A, 6],
+        [SHOT_B, 12],
+      ]);
+    } finally {
+      await mcpEndSession(client);
+    }
+    await expectValidMessages(page);
   });
 
   test("Update shots keeps the person's object on a prop built anew: the notice counts the warnings and lists them, on a desktop and a 360 px phone; Ctrl+Z of the update puts them away", async ({
