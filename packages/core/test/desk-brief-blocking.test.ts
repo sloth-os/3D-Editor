@@ -4,7 +4,7 @@ import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
 import type { ObjectData } from '../src/doc/types';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { createEditorState, type OperatorContext } from '../src/operators/context';
-import { createOperatorRegistry } from '../src/operators';
+import { createOperatorRegistry, estimateOperator } from '../src/operators';
 import { getShots } from '../src/desk/shots';
 import { DeskScene } from '../src/desk/layout';
 import { DESK_PROPS } from '../src/desk/props';
@@ -383,5 +383,40 @@ describe('desk.stage_brief with a blocking', () => {
     });
     expect(bad).toMatchObject({ ok: false, code: 'INVALID_PARAMS' });
     expect(bad.error).toBe("invalid blocking: shots.sht_nope: no shot 'sht_nope'");
+  });
+});
+
+describe('the memory estimate of a staging with a blocking', () => {
+  it("counts the blocking's marks and walks, and bounds the keys the staging adds", () => {
+    const reg = createOperatorRegistry();
+    const doc = SceneDoc.create({ empty: true });
+    const ctx: OperatorContext = {
+      doc,
+      state: createEditorState(),
+      origin: doc.origin,
+      source: 'api',
+      report: () => {},
+    };
+    const estimate = (params: Record<string, unknown>) =>
+      estimateOperator('desk.stage_brief', ctx, reg.parseParams('desk.stage_brief', params))!;
+    // three seconds of running in shot A, a mark of its own for Mira in shot B
+    const blocking = blockingOf();
+    const plain = estimate({ brief: openScene() });
+    const blocked = estimate({ brief: openScene(), blocking });
+    expect(blocked.keyframes!).toBeGreaterThan(plain.keyframes!);
+    // a mark costs less than a walk
+    const still = structuredClone(blocking);
+    still.shots[SHOT_A][MIRA] = { ...still.shots[SHOT_A][MIRA], toX: null, toZ: null };
+    const standing = estimate({ brief: openScene(), blocking: still });
+    expect(standing.keyframes!).toBeGreaterThan(plain.keyframes!);
+    expect(standing.keyframes!).toBeLessThan(blocked.keyframes!);
+    // marks of shots the brief does not have count nothing (the staging refuses them)
+    expect(
+      estimate({ brief: openScene(), blocking: { shots: { sht_nope: { [MIRA]: { x: 0, z: 0 } } } } })
+        .keyframes,
+    ).toBe(plain.keyframes);
+    stageBrief(doc, openScene(), { blocking });
+    const keys = doc.listFCurves().reduce((n, fc) => n + fc.keyframes.length, 0);
+    expect(keys).toBeLessThanOrEqual(blocked.keyframes!);
   });
 });
