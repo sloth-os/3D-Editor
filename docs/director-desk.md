@@ -988,7 +988,8 @@ Agents reach every desk operator with `run_operator` / `batch`
 (`list_operators {category: "Director"}` lists them with their JSON schemas; the groups Actors and
 Model Store narrow it), and the server adds tools for what runs in the background, talks to other
 servers or takes a host's brief: `export_video`, `export_status`, `cancel_export`, `list_exports`,
-`store_search`, `store_add`, `desk_stage_brief` and `desk_shot_results`. `render_image` and
+`store_search`, `store_add`, `desk_stage_brief` and `desk_shot_results`, and the embedded desk's
+state: `desk_state_export` and `desk_state_import`. `render_image` and
 `render_animation` take `camera: 'shots'` to look through the shot cameras.
 
 | Operator                     | Parameters (defaults)                                                                                                                                                                                                      |
@@ -1026,8 +1027,10 @@ servers or takes a host's brief: `export_video`, `export_status`, `cancel_export
 
 Objects are named by id or exact name. Operators that add things return ids and names; results
 and warnings are in each call's `result` and `reports`. An agent staging a host's brief calls
-`desk_stage_brief` and `desk_shot_results`, which run `desk.stage_brief`, `desk.update_from_brief`
-and `desk.shot_results`, then exports with `export_video {preset: 'reference'}`.
+`desk_stage_brief` (with the host's `blocking` when it has one) and `desk_shot_results`, which run
+`desk.stage_brief`, `desk.update_from_brief` and `desk.shot_results`, then exports with
+`export_video {preset: 'reference'}`, and hands the staging to the embedded desk with
+`desk_state_export` ([embedding.md](embedding.md#server-calls)).
 
 ### Worked example: a kite on a hill
 

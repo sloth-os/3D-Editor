@@ -241,6 +241,8 @@ const SECONDS_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5
 /** Long jobs (video exports): 1 s to 2 h. */
 const LONG_SECONDS_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
 const BYTES_BUCKETS = [64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216];
+/** Desk states: 64 KiB to their 64 MiB limit. */
+const STATE_BYTES_BUCKETS = [65536, 262144, 1048576, 4194304, 16777216, 33554432, 67108864];
 /** Browser telemetry histogram bounds (milliseconds) used by the web client; converted to seconds. */
 const BROWSER_MS_BOUNDS = [1, 2, 5, 10, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000];
 const msToSeconds = (b: number[]) => b.map((x) => x / 1000);
@@ -392,6 +394,8 @@ export class ServerMetrics {
   readonly storeSearches: CounterMetric<'provider' | 'status'>;
   readonly storeDownloads: CounterMetric<'provider' | 'status'>;
   readonly storeDownloadBytes: CounterMetric;
+  /** Sizes of the desk states the MCP state tools wrote (op export) and read (op import). */
+  readonly deskStateBytes: HistogramMetric<'op'>;
   readonly client: ClientMetrics;
   private readonly mirrored: Mirrorable[];
 
@@ -485,6 +489,14 @@ export class ServerMetrics {
       'store_download_bytes_total',
       'Bytes the model store downloaded',
     );
+    this.deskStateBytes = new HistogramMetric(
+      r,
+      'desk_state_bytes',
+      'Size of the desk states desk_state_export wrote and desk_state_import read',
+      STATE_BYTES_BUCKETS,
+      ['op'],
+      'By',
+    );
     this.client = new ClientMetrics(r);
     this.mirrored = [
       this.syncConnections,
@@ -506,6 +518,7 @@ export class ServerMetrics {
       this.storeSearches,
       this.storeDownloads,
       this.storeDownloadBytes,
+      this.deskStateBytes,
     ];
   }
 

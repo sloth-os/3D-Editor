@@ -2,6 +2,7 @@ import * as Y from 'yjs';
 import {
   IncompleteListingError,
   PROJECT_DELETED_CLOSE_CODE,
+  SYSTEM_ORIGIN,
   SceneDoc,
   isValidProjectId,
   newUuid,
@@ -475,7 +476,12 @@ export class RoomManager {
    * (update-size.ts yjsReadError); one that Yjs cannot read either is not loaded: an error, before
    * Yjs adds the structs it read to a document and fails on the rest.
    */
-  private checkLoad(id: string, update: Uint8Array, info: ProjectInfo | null): void {
+  private checkLoad(
+    id: string,
+    update: Uint8Array,
+    info: Pick<ProjectInfo, 'name'> | null,
+    made = false,
+  ): void {
     let size: UpdateSize;
     try {
       size = measureUpdate(update);
@@ -496,9 +502,12 @@ export class RoomManager {
       );
       return;
     }
-    const refused = loadRefusal({ id, name: info?.name ?? id }, size, this.opts.heap);
+    const refused = loadRefusal({ id, name: info?.name ?? id }, size, this.opts.heap, made);
     if (!refused) return;
-    this.opts.log.warn({ project: id, err: refused }, 'project not loaded: the server cannot hold it');
+    this.opts.log.warn(
+      { project: id, err: refused },
+      made ? 'project not made: the server cannot hold it' : 'project not loaded: the server cannot hold it',
+    );
     throw new ProjectMemoryError(refused);
   }
 
@@ -582,15 +591,39 @@ export class RoomManager {
     return !!(await read(store.loadInfo(id))) || !!(await read(store.loadDocument(id, { etag: false })));
   }
 
-  /** Creates a new project with Blender's default scene (or an empty one) and persists it. */
-  async createProject(opts: { name: string; empty?: boolean }): Promise<Room> {
+  /**
+   * Throws a {@link ProjectMemoryError} (code OUT_OF_MEMORY) when a project made from the Yjs update
+   * `update` (createProject's `update`) named `name` would not fit into the server's free heap,
+   * checked as the load of a stored project is (checkLoad): a caller that replaces a project with it
+   * asks before it deletes the one it replaces.
+   */
+  checkFits(update: Uint8Array, name: string): void {
+    this.checkLoad('(new)', update, { name }, true);
+  }
+
+  /**
+   * Creates a new project and persists it: Blender's default scene (or an empty one), or, with
+   * `update`, the document that Yjs update holds (a desk state's: MCP desk_state_import), its meta
+   * name set to `name` (the rest of the document as it came, its lineage too). A document the server
+   * cannot hold (loading it and saving it once would not fit into the free heap) is refused as the
+   * load of a stored project is (checkLoad: ProjectMemoryError, code OUT_OF_MEMORY), before any room
+   * is made.
+   */
+  async createProject(opts: { name: string; empty?: boolean; update?: Uint8Array }): Promise<Room> {
     if (this.closed) throw new Error('server is shutting down');
     const id = newUuid();
-    const scene = SceneDoc.create({
-      name: opts.name,
-      empty: opts.empty,
-      generator: `3d-editor-server/${this.opts.serverVersion}`,
-    });
+    let scene: SceneDoc;
+    if (opts.update) {
+      this.checkLoad(id, opts.update, { name: opts.name }, true);
+      scene = SceneDoc.fromUpdate(opts.update);
+      const meta = scene.map('meta');
+      if (meta.get('name') !== opts.name) scene.transact(() => meta.set('name', opts.name), SYSTEM_ORIGIN);
+    } else
+      scene = SceneDoc.create({
+        name: opts.name,
+        empty: opts.empty,
+        generator: `3d-editor-server/${this.opts.serverVersion}`,
+      });
     const ydoc = scene.ydoc;
     scene.destroy();
     const room = new Room(id, ydoc, this.roomDeps(), { persisted: false });

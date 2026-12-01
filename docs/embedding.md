@@ -592,20 +592,46 @@ the actor stays as it is, and staging the brief in a new project uses the figure
 | `unit-ack`                          | `code` 1–40 characters, `message` at most 2000                                                                                       |
 | The desk's wait for `unit-ack`      | 120 s plus 10 s per MiB of the file, counted up (440 s for 32 MiB)                                                                   |
 
-### Server calls
+## Server calls
 
-The units go from the host's server to its page and from the page to the desk in `open`, in one
-hop, and the desk calls no server. No host server calls the 3D-Editor's server either: its only
-part is serving the desk's static files, the best case for one server serving many people. A call
-from the host's server was weighed for this and left out, by measurement: staging a brief with
-core on a server takes 3.4 s and 91 MB of heap for a 60-shot brief, and 24 s and 444 MB at the
-brief's maximum (200 shots, 16 cast members), to save the person 1.7–2.5 s at the first open; and
-reference clips render only in the browser, so a state a server updates gives no new reference
-until someone opens the desk and sends again. The candidate for later is `update-units`: the
+The desk calls no server: the brief, the state and the units' files come from the host's page in
+`open`, in one hop, and the desk's results go back the same way. A host's server may still stage and
+render a scene itself, through the 3D-Editor server's MCP endpoint (`/mcp`, Streamable HTTP, with
+`AUTH_TOKEN` or `MCP_TOKEN` as a bearer token: [mcp.md](mcp.md)) of the deployment that serves the
+desk, so that the clips it renders and the scene the person later opens in the desk are one staging.
+rideo's server makes its clay previz so:
+
+1. `create_project {name, empty: true}` (rideo names its projects `rideo-<projectId>-<clipId>`),
+   then `desk_stage_brief {project, brief, blocking}`: the scene staged from the brief as the desk
+   stages it, with the cast on the marks of the host's own blocking
+   ([director-desk.md](director-desk.md#a-hosts-blocking)), every camera solved, and a new lineage.
+   `desk_shot_results {project}` says per shot where everyone stands and who walks where, and what
+   the checks found.
+2. `export_video {project, preset: 'reference', …}`, then `export_status {export, wait_s}` until
+   the export is done: a clip per shot, each file naming the host's shot in `external_shot`,
+   downloaded from its `url` with `AUTH_TOKEN` ([video-export.md](video-export.md)).
+3. `desk_state_export {project}`: the [desk state](#the-desk-state) of that staging (`format`,
+   `version`, `data` in base64), which the host stores with the clips. Its page opens the desk with
+   it (`open` with `state: {format, version, data}`, the bytes as an ArrayBuffer), and the desk
+   opens that very staging (`opened` with `source: 'state'`): it replaces a browser's copy of
+   another staging of the scene (another lineage) and merges with a copy of the same staging
+   ([the merge rule](#opening-a-scene)).
+4. The other way: when the person edits the staging in the desk, the desk sends its `state`, and
+   the host's server gives it to `desk_state_import {project, state}` (`project` a name), which
+   makes the project of that name hold exactly that document (replacing one of the same scene), to
+   render it again with `export_video`.
+
+Measured on a server with 2 cores: staging the example brief's two shots with a blocking took 0.5 s,
+a draft clay reference of them at 320 × 180 (36 frames, beauty only, clips and posters, two render
+processes) 14 s, and the state of that staging is about 90 KB. Staging a brief with core takes 3.4 s
+and 91 MB of heap for a 60-shot brief, and 24 s and 444 MB at the brief's maximum (200 shots, 16
+cast members); a host blocking adds the walks' keys. The server tools take no library units: a brief
+that pins units is staged from its words there (each pin `pending`), and the desk places the units
+the host sends when the person opens the scene. The candidate for later is `update-units`: the
 server moves a unit pin to a new version inside a stored desk state, in about 0.3 s per 60-shot
-state and 0.9 s per 200-shot state, with a cache of unit files by SHA-256, a token scope of its
-own and a pool of processes. It pays off when many stored scenes must take a new version without
-being opened, and for agents that work without a browser.
+state and 0.9 s per 200-shot state, with a cache of unit files by SHA-256, a token scope of its own
+and a pool of processes. It pays off when many stored scenes must take a new version without being
+opened.
 
 ## Hosting the desk
 

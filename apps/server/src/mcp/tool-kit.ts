@@ -23,7 +23,8 @@ import type { HistoryLimits } from './history';
  * What the MCP tools of every module share: the context they run in, the type of the registrar
  * that adds a tool (tools.ts `tool()`), the argument schemas used by many tools and the
  * annotations. tools.ts registers the editor's tools and hands its registrar to the feature
- * modules (video-tools.ts, store-tools.ts, brief-tools.ts), which register theirs with it.
+ * modules (video-tools.ts, store-tools.ts, brief-tools.ts, state-tools.ts), which register theirs
+ * with it.
  *
  * Registration must not read the context's members: a test registers every tool with a context
  * that holds only `historyLimits` (docs-history.test.ts). Handlers read `ctx` when they run.

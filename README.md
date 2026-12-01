@@ -110,14 +110,15 @@ editor can be improved from real usage.
 - **Real-time collaboration** – every change syncs to all devices with the project open (Yjs
   CRDT over WebSockets, plus BroadcastChannel between tabs); presence avatars, remote selections,
   "follow" another user's view; per-user undo.
-- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 44 tools to manage projects, inspect
+- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 46 tools to manage projects, inspect
   scenes (`get_scene`, `get_object` and `get_mesh_data` report evaluated values and evaluation
   problems, `get_instances` where scattered instances are), run any operator (`run_operator`, or
   `batch` for many in one undo step), edit meshes, set materials, modifiers, keyframes and scene
   settings, import and export files, render images or animations (`render_image`, `render_animation`
   with contact sheets, GIF and APNG), export videos (`export_video`), insert store models
   (`store_search`, `store_add`), stage a host's scene brief (`desk_stage_brief`,
-  `desk_shot_results`) and drive the live editor UI. [`scripts/mcp.mjs`](scripts/mcp.mjs) is a small
+  `desk_shot_results`) and hand the embedded desk its state (`desk_state_export`,
+  `desk_state_import`), and drive the live editor UI. [`scripts/mcp.mjs`](scripts/mcp.mjs) is a small
   CLI and module client. See [docs/mcp.md](docs/mcp.md) and the
   [guide for AI agents](docs/agent-guide.md).
 - **Observability** – browser and server OpenTelemetry traces/metrics/logs, Prometheus

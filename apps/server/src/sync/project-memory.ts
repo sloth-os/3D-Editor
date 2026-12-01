@@ -139,12 +139,14 @@ export interface HeapProbe {
  * Why the stored project `id` named `name`, of `size` (sync/update-size.ts measureUpdate of its
  * stored document), is not loaded: what loading and saving it takes ({@link loadNeed}) does not fit
  * into the free heap less the reserve (render/memory.ts serverHeapReserve), after a garbage
- * collection when one could make room. Null: it fits.
+ * collection when one could make room. Null: it fits. `made`: the project is to be made from the
+ * document (a desk state's: MCP desk_state_import), which the message says instead.
  */
 export function loadRefusal(
   project: { id: string; name: string },
   size: UpdateSize,
   probe: HeapProbe = {},
+  made = false,
 ): string | null {
   const need = loadNeed(size);
   const limit = (probe.heapLimit ?? (() => v8.getHeapStatistics().heap_size_limit))();
@@ -160,12 +162,14 @@ export function loadRefusal(
   const holds = [`${n(size.objects)} object${size.objects === 1 ? '' : 's'}`];
   if (size.keyframes > 0) holds.push(`${n(size.keyframes)} keyframes`);
   if (size.imageBytes > 0) holds.push(`${mbUp(size.imageBytes)} MB of images`);
-  return (
-    `project '${project.name}' (${project.id}) was not loaded on the server: loading it and saving it would ` +
+  const heap =
     `take about ${mbUp(need)} MB of JavaScript heap for its ${holds.join(', ')}, and the server's process has ` +
-    `${mb(free)} MB of its ${mb(limit)} MB heap free and keeps ${mb(reserve)} MB of it for its other work. Open ` +
-    'it again once the server has more heap free (a project nobody uses, no editor and no MCP session, is ' +
+    `${mb(free)} MB of its ${mb(limit)} MB heap free and keeps ${mb(reserve)} MB of it for its other work.`;
+  const later =
+    'once the server has more heap free (a project nobody uses, no editor and no MCP session, is ' +
     'unloaded after ROOM_IDLE_TTL_SECONDS, default 3600 s), or start the server with a larger heap ' +
-    '(NODE_OPTIONS=--max-old-space-size=<MB>)'
-  );
+    '(NODE_OPTIONS=--max-old-space-size=<MB>)';
+  if (made)
+    return `project '${project.name}' was not made on the server: holding its document and saving it would ${heap} Try again ${later}`;
+  return `project '${project.name}' (${project.id}) was not loaded on the server: loading it and saving it would ${heap} Open it again ${later}`;
 }

@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import {
+  OperatorError,
   SceneBriefSchema,
   briefProblems,
   briefRecord,
+  parseBriefBlocking,
+  readLineage,
   type SceneBrief,
   type ShotResultMeta,
   type StageBriefReport,
@@ -20,6 +23,13 @@ import { EDIT, READ_ONLY, projectArg, type ToolContext, type ToolRegistrar } fro
  * (preset 'reference'). Handlers read ctx when they run (registration reads nothing of it). A project
  * desk_stage_brief made for a brief that then fails to stage (refused for memory, or any other
  * failure) is deleted again, so that its name stays free for the next try.
+ *
+ * A host's server that plans the blocking itself (rideo's) passes it as `blocking` (core's
+ * BriefBlockingSchema: opening marks and marks per shot, with walks; no cameras): the cast stands and
+ * walks where it says. Only a staging takes one: a project staged from the same scene already is
+ * refused with it (stage the blocking in a new project). A staging writes a new lineage into the
+ * document (core desk/state.ts), so that the desk state desk_state_export makes of the project
+ * replaces a browser's copy of another staging (state-tools.ts).
  */
 
 /** Most characters of a project name made from a brief's name. */
@@ -30,6 +40,16 @@ function parseBrief(raw: unknown): SceneBrief {
   const r = SceneBriefSchema.safeParse(raw);
   if (!r.success) throw new ToolError(`invalid brief: ${briefProblems(r.error)}`, 'INVALID_PARAMS');
   return r.data;
+}
+
+/** A host's blocking checked against its brief before anything is made (INVALID_PARAMS naming its first problems). */
+function checkBlocking(raw: unknown, brief: SceneBrief): void {
+  try {
+    parseBriefBlocking(raw, brief);
+  } catch (err) {
+    if (err instanceof OperatorError) throw new ToolError(err.message, err.code);
+    throw err;
+  }
 }
 
 /** Runs operator `id` in project `p` as one undo step; its failure as a ToolError with the operator's code. */
@@ -84,7 +104,7 @@ export function registerBriefTools(tool: ToolRegistrar, ctx: ToolContext): void 
     {
       title: 'Stage brief',
       description:
-        "Stage a host's scene brief (desk embed protocol v1 SceneBrief: fps, size, set, cast, elements, shots) as one undo step: the set and its sun, the cast as actors, the props, a shot per brief shot (round(durationSec × fps) frames, the host's ids kept) with its camera solved from its framing and fitted to its planned layout. Without project, a new project named after the brief (deleted again when the staging fails). A project staged from the same scene is updated instead, keeping what is unchanged (cameras and actors moved by hand too); one staged from another scene, or holding shots of its own, is refused. Returns the project, the shots (host id → desk shot, frames), changes, warnings and issues; render with export_video {preset: 'reference'}.",
+        "Stage a host's scene brief (desk embed protocol v1 SceneBrief: fps, size, set, cast, elements, shots) as one undo step: the set and its sun, the cast as actors, the props, a shot per brief shot (round(durationSec × fps) frames, the host's ids kept) with its camera solved from its framing and fitted to its planned layout, and a new lineage (what desk_state_export's state names its staging by). blocking (optional) is the host's own blocking: actors {castId: {x, z, facingDeg, pose}} opening marks and shots {shotId: {castId: {x, z, facingDeg, pose, toX, toZ}}} marks per shot (toX/toZ: a walk over the shot; a run for pose 'run'), in metres with y up, x right, z toward the audience, facingDeg 0 toward the audience and 90 to the right; poses: stand walk run sit crouch kneel lie reach point wave, and the desk's own (idle talk arms_crossed hands_on_hips carry throw kick jump look_up ride sit_ground; an animal's trot gallop eat). The cast stands on those marks instead of the planned layouts' (a member's opening mark: its actors mark, else its mark in the first shot that gives one; a member a shot casts without a mark there stands on its opening mark, so give every cast member a mark in every shot it is in); no cameras are taken: every one is solved. Without project, a new project named after the brief (deleted again when the staging fails). A project staged from the same scene is updated instead, keeping what is unchanged (cameras and actors moved by hand too), and takes no blocking (stage the blocking in a new project); one staged from another scene, or holding shots of its own, is refused. Returns the project, the shots (host id → desk shot, frames), what the blocking gave (blocking), the lineage, changes, warnings and issues; render with export_video {preset: 'reference'}, hand the staging to the embedded desk with desk_state_export.",
       annotations: EDIT,
     },
     {
@@ -94,9 +114,16 @@ export function registerBriefTools(tool: ToolRegistrar, ctx: ToolContext): void 
       brief: z
         .record(z.string(), z.unknown())
         .describe("The host's SceneBrief (validated whole: the contract's limits and id pattern)"),
+      blocking: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          "The host's blocking of the brief: {actors: {castId: mark}, shots: {shotId: {castId: mark with toX, toZ}}} (validated against the brief; a staging only, never an update)",
+        ),
     },
-    async ({ project, brief: raw }) => {
+    async ({ project, brief: raw, blocking }) => {
       const brief = parseBrief(raw);
+      if (blocking) checkBlocking(blocking, brief);
       const p = project ? await ctx.agent.project(project) : await createProject(ctx, brief);
       const staged = briefRecord(p.scene);
       if (staged && staged.sceneId !== brief.id)
@@ -104,22 +131,38 @@ export function registerBriefTools(tool: ToolRegistrar, ctx: ToolContext): void 
           `project '${p.scene.name}' is staged from scene '${staged.sceneId}', not '${brief.id}': stage this brief in another project (omit project)`,
           'INVALID_PARAMS',
         );
+      if (staged && blocking)
+        throw new ToolError(
+          `project '${p.scene.name}' is staged from scene '${brief.id}' already: an update takes no blocking, so stage the blocking in a new project (omit project, or name an empty one)`,
+          'INVALID_PARAMS',
+        );
       const action = staged ? 'updated' : 'staged';
       let r: StageBriefReport;
       try {
-        r = runStep<StageBriefReport>(p, staged ? 'desk.update_from_brief' : 'desk.stage_brief', { brief });
+        r = runStep<StageBriefReport>(
+          p,
+          staged ? 'desk.update_from_brief' : 'desk.stage_brief',
+          blocking ? { brief, blocking } : { brief },
+        );
       } catch (err) {
         // a project made for this brief goes with the failure: its name stays free for a retry
         throw project ? err : await dropMadeProject(ctx, p, err);
       }
+      if (r.blocking)
+        ctx.log.info(
+          { project: p.id, scene: r.sceneId, lineage: r.lineage, ...r.blocking },
+          'brief staged with a host blocking',
+        );
       return {
         project: { id: p.id, name: p.scene.name },
         action,
         scene_id: r.sceneId,
         hash: r.hash,
+        lineage: readLineage(p.scene),
         shots: r.shots,
         cast: r.cast,
         props: r.props,
+        blocking: r.blocking ?? null,
         changes: r.changes,
         solved: r.solved,
         warnings: r.warnings,

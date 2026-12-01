@@ -638,7 +638,10 @@ host's scene brief have tools of their own. A session goes like this:
   with `export_video {project, preset: "reference"}` (draft clay clips with the beauty, depth and
   pose passes). A later brief of the same scene goes to `desk_stage_brief {project, brief}` again:
   it updates the staging and keeps what did not change
-  ([director-desk.md](director-desk.md#staging-from-a-brief)).
+  ([director-desk.md](director-desk.md#staging-from-a-brief)). A host that plans its own blocking
+  passes it to a staging as `blocking` (marks per shot and walks:
+  [director-desk.md](director-desk.md#a-hosts-blocking)), and `desk_state_export {project}` gives
+  the state the embedded desk opens that staging from ([embedding.md](embedding.md#server-calls)).
 
 ## Render budgets
 

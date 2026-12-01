@@ -1195,9 +1195,18 @@ Extraction takes 24–117 ms, decoding the dressed set 51 ms and inserting it 11
   give agents what the embedded desk does in the browser with a host's scene brief: they run the
   core operators `desk.stage_brief`, `desk.update_from_brief` and `desk.shot_results`
   (`packages/core/src/desk/brief`, pure, so the same code runs in a web worker) in the agent's
-  project, each change one undo step. The server talks to no host: a brief comes in as a tool
-  argument, and the references go out through `export_video`
+  project, each change one undo step. A host's server may pass its own blocking with the brief
+  (`desk/brief/blocking.ts`: marks per shot and walks; every camera is still solved), and a staging
+  writes a new lineage. The server talks to no host: a brief comes in as a tool argument, and the
+  references go out through `export_video`
   ([director-desk.md](director-desk.md#staging-from-a-brief), [embedding.md](embedding.md)).
+- **Desk state tools** (`apps/server/src/mcp/state-tools.ts`): `desk_state_export` packs a project
+  staged from a brief into the embedded desk's state (core's `desk/state.ts`, synchronously with
+  fflate), so that the desk opens the staging that rendered a host's clips, and
+  `desk_state_import` reads a state the desk sent and makes the project of a given name hold its
+  document, replacing one of the same scene (`RoomManager.createProject` with `update`, under the
+  project names' lock) ([embedding.md](embedding.md#server-calls)). States travel as base64, within
+  the endpoint's 100 MiB body limit.
   Upgrading from a server with the retired rideo bridge: nothing reads `DATA_DIR/rideo-previs` (its
   previs jobs) or `DATA_DIR/rideo-push` (what it pushed to each clip) any more, and both can be
   deleted by hand; the server deletes neither. Exports of that time may keep a `push` block in their

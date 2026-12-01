@@ -20,8 +20,12 @@ import { registerResources, registerTools, type ToolContext } from './tools';
 import { resolveHistoryLimits, type HistoryLimits } from './history';
 
 export const MCP_PATH = '/mcp';
-/** Large enough for base64 encoded 50 MB model imports. */
-const MCP_BODY_LIMIT = 100 * 1024 * 1024;
+/**
+ * The largest request body (100 MiB): enough for a base64 encoded 50 MB model import, and for a
+ * 64 MiB desk state in desk_state_import (state-tools.ts MAX_STATE_BASE64: 89,478,488 characters,
+ * about 15 MiB to spare for the rest of the JSON-RPC message).
+ */
+export const MCP_BODY_LIMIT = 100 * 1024 * 1024;
 
 interface McpSession {
   id: string;

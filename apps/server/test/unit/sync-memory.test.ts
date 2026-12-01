@@ -879,6 +879,39 @@ async function storedProject(fs: MemoryFileStore, count: number) {
   return { id, objectsPart: projectObjects(e.scene).bytes };
 }
 
+describe('projects made from a document (RoomManager.createProject with an update)', () => {
+  it('holds the document with the name given, and refuses one that would not fit before making a room', async () => {
+    const e = editor('Made from a state');
+    e.run('mesh.primitive_cube_add', { name: 'Cube' });
+    e.run('object.array_place', { objects: ['Cube'], linked: true, count: 100, offset: [0.1, 0, 0] });
+    const update = Y.encodeStateAsUpdate(e.scene.ydoc);
+    const fits = manager(new MemoryFileStore(), 1024 * MB);
+    managers.push(fits.rooms);
+    const room = await fits.rooms.createProject({ name: 'rideo-prj1-clip1', update });
+    expect(room.scene.name).toBe('rideo-prj1-clip1');
+    expect(room.scene.listObjects().map((o) => o.id)).toEqual(e.scene.listObjects().map((o) => o.id));
+    expect(fits.rooms.get(room.id)).toBe(room);
+    expect(() => fits.rooms.checkFits(update, 'rideo-prj1-clip1')).not.toThrow();
+    // 256 MB reserve of 1,024 MB: 2 MB free above it, less than what the document takes
+    const tight = manager(new MemoryFileStore(), 258 * MB);
+    managers.push(tight.rooms);
+    const err = await tight.rooms.createProject({ name: 'Too big', update }).then(
+      () => null,
+      (x: unknown) => x,
+    );
+    expect(err).toBeInstanceOf(ProjectMemoryError);
+    expect(isMeshMemoryError(err)).toBe(true);
+    expect((err as Error).message).toMatch(
+      /^project 'Too big' was not made on the server: holding its document and saving it would take about \d+ MB of JavaScript heap for its \d+ objects, and the server's process has 258 MB of its 1,024 MB heap free and keeps 256 MB of it for its other work\. Try again once the server has more heap free /,
+    );
+    expect(() => tight.rooms.checkFits(update, 'Too big')).toThrow(
+      /^project 'Too big' was not made on the server/,
+    );
+    expect(tight.lines).toContain('project not made: the server cannot hold it');
+    expect((await tight.rooms.listProjects()).map((p) => p.name)).toEqual([]);
+  });
+});
+
 describe('stored projects whose load would not fit (RoomManager)', () => {
   it('does not load one when loading and saving it does not fit into the free heap', async () => {
     const fs = new MemoryFileStore();

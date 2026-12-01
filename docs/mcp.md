@@ -7,7 +7,7 @@ export files, and render stills and animations on the server. Every change syncs
 editors that have the project open. The agent shows up there as a peer named "AI agent (_client
 name_)", with its own selection.
 
-This page is the reference for the endpoint, its 44 tools, the related REST endpoints and the
+This page is the reference for the endpoint, its 46 tools, the related REST endpoints and the
 `scripts/mcp.mjs` client. For a task-oriented guide (workflow, recipes, render budgets, common
 errors, the example projects) see [agent-guide.md](agent-guide.md).
 
@@ -17,7 +17,7 @@ Contents:
 - [Conventions](#conventions)
 - [Tools](#tools): projects, inspection, operators, objects, materials, modifiers, mesh editing,
   animation and settings, undo, files, rendering, live editors, the director's desk (video
-  export, model store, staging a host's brief), resources
+  export, model store, staging a host's brief, desk states), resources
 - [Errors](#errors) and [limits](#limits)
 - [REST endpoints](#rest-endpoints)
 - [`scripts/mcp.mjs`](#scriptsmcpmjs-cli-and-module)
@@ -198,12 +198,15 @@ for long renders. The server's own waits for a browser editor outside path traci
 | Video export     | `export_video`, `export_status`, `cancel_export`, `list_exports`                                     |
 | Model store      | `store_search`, `store_add`                                                                          |
 | Briefs           | `desk_stage_brief`, `desk_shot_results`                                                              |
+| Desk states      | `desk_state_export`, `desk_state_import`                                                             |
 
 Every tool that changes the document is **one undo step** (`batch` included; `delete_project`
 cannot be undone). Read-only tools (`list_*`, `get_*`, `export_scene`, `render_image`,
 `render_animation`, `export_status`, `store_search`, `desk_shot_results`) change nothing and carry
-`readOnlyHint`; `delete_project` and `delete_objects` carry `destructiveHint`, and so does
-`cancel_export`, which can delete an export's files.
+`readOnlyHint`; `delete_project` and `delete_objects` carry `destructiveHint`, and so do
+`cancel_export`, which can delete an export's files, and `desk_state_import`, which replaces a
+project of the name it is given. `desk_state_export` changes nothing but a missing lineage, which it
+writes outside any undo history.
 
 Results are JSON text, except where noted (images, embedded files). Failures are tool results with
 `isError: true`; see [Errors](#errors).
@@ -1707,10 +1710,10 @@ the download fails with `NOT_DOWNLOADABLE`, a provider without its key with `NEE
 
 #### Briefs
 
-| Tool                | Arguments                                                                                                | Returns                                                                                                                                                                                                                                                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `desk_stage_brief`  | `brief` (a host's SceneBrief, validated whole), `project` (default: a new project named after the brief) | `project {id, name}`, `action` (`staged` or `updated`), `scene_id`, `hash`, `shots` (per brief shot the desk shot, its frames and camera), `cast` (actor, kind and why), `props` (and who holds them), `changes` (an update's `BriefChanges`, else null), `solved`, `warnings`, `issues` (with the host's shot ids); one undo step |
-| `desk_shot_results` | `project`, `shots` (the host's shot ids; default every staged shot)                                      | Per shot `shotId`, `deskShotId`, `frames`, `durationSec`, `camera {lensMm, move}`, `line`, `moves`, `planAgrees`, `issues` (errors and warnings)                                                                                                                                                                                   |
+| Tool                | Arguments                                                                                                                                                  | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `desk_stage_brief`  | `brief` (a host's SceneBrief, validated whole), `project` (default: a new project named after the brief), `blocking` (the host's blocking; a staging only) | `project {id, name}`, `action` (`staged` or `updated`), `scene_id`, `hash`, `lineage` (the staging's), `shots` (per brief shot the desk shot, its frames and camera), `cast` (actor, kind and why), `props` (and who holds them), `blocking` (what the host's blocking gave: `{actors, shots, marks, walks}`, else null), `changes` (an update's `BriefChanges`, else null), `solved`, `warnings`, `issues` (with the host's shot ids); one undo step |
+| `desk_shot_results` | `project`, `shots` (the host's shot ids; default every staged shot)                                                                                        | Per shot `shotId`, `deskShotId`, `frames`, `durationSec`, `camera {lensMm, move}`, `line`, `moves`, `planAgrees`, `issues` (errors and warnings)                                                                                                                                                                                                                                                                                                      |
 
 `desk_stage_brief` stages a host's scene brief (the desk embed protocol's `SceneBrief`:
 [embedding.md](embedding.md)) in a new project, or in the one `project` names when it has no shots,
@@ -1730,6 +1733,90 @@ storage does not delete it, the error names it (pass it as `project`, or delete 
 `desk_shot_results` reports each staged shot as the contract's `ShotResult` without its files;
 render the references with `export_video {project, preset: 'reference'}`.
 
+`blocking` (optional) is the host's own blocking of the brief, as
+[director-desk.md](director-desk.md#a-hosts-blocking) describes it:
+`{actors: {castId: {x, z, facingDeg, pose}}, shots: {shotId: {castId: {x, z, facingDeg, pose, toX, toZ}}}}`
+in SceneBlocking coordinates (metres, y up, x to the right, z toward the audience; `facingDeg` 0
+toward the audience, 90 to the right), with SceneBlocking's ten poses and the desk's own. The cast
+stands on those marks instead of the planned layouts' and walks where `toX` and `toZ` say (a run
+for `run`); every camera is still solved and fitted to its shot's planned layout. A member's opening
+mark is its `actors` mark, else its mark in the first shot that gives one; a member a shot casts
+without a mark there stands on its opening mark, so give every cast member a mark in every shot that
+casts it. The blocking is checked against the brief before any project is made (`INVALID_PARAMS`:
+`invalid blocking: shots.sht_1.chr_9: no cast member 'chr_9'`, the first five problems), and only a
+staging takes one: a project staged from the scene already refuses it
+(`… an update takes no blocking, so stage the blocking in a new project …`). The result's
+`blocking` says what it gave, and `lineage` names the staging: every staging writes a new one (an
+update keeps it), and the project's [desk state](#desk-states) carries it.
+
+```json
+{
+  "project": "rideo-prj1-clip1",
+  "brief": { "id": "clp_0123456789abcdef", "…": "the rest of the SceneBrief" },
+  "blocking": {
+    "actors": { "chr_0123456789mira": { "x": -2, "z": 0.5, "facingDeg": 90 } },
+    "shots": {
+      "sht_0123456789aaaa": {
+        "chr_0123456789mira": { "x": -2, "z": 0.5, "facingDeg": 90, "pose": "run", "toX": 2.5, "toZ": 1 },
+        "chr_0123456789pipd": { "x": 1.5, "z": -1, "facingDeg": 270 }
+      },
+      "sht_0123456789bbbb": { "chr_0123456789mira": { "x": 2.5, "z": 1, "pose": "sit_ground" } }
+    }
+  }
+}
+```
+
+Its result has `"blocking": {"actors": 1, "shots": 2, "marks": 3, "walks": 1}` and
+`"solved": ["sht_0123456789aaaa", "sht_0123456789bbbb"]`, and `desk_shot_results` then says
+`"moves": "Mira walks …"` for the first shot.
+
+#### Desk states
+
+| Tool                | Arguments                                                                                           | Returns                                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `desk_state_export` | `project` (staged from a brief)                                                                     | `project {id, name}`, `scene_id`, `lineage`, `shots`, `bytes` (of the data), `state {format: '3d-editor.desk-state', version: 1, data}` (base64) |
+| `desk_state_import` | `project` (a project name), `state {format, version, data}` (`data` base64, at most 64 MiB decoded) | `project {id, name}`, `scene_id`, `lineage`, `shots`, `replaced`                                                                                 |
+
+A host's server that stages and renders a scene over MCP ([embedding.md](embedding.md#server-calls))
+hands its page the desk state of the staging that rendered the clips, and the page gives it to the
+embedded desk in `open`: the desk opens exactly that staging (`opened` with `source: 'state'`). It
+replaces a browser's copy of another staging of the scene (another lineage) and merges with a copy
+of the same staging, as the desk's [merge rule](embedding.md#opening-a-scene) has it.
+`desk_state_export` packs the project into a [desk state](embedding.md#the-desk-state): container
+version 2 when the scene holds instances of library units, else 1, `deskVersion` the server's
+version; the same document gives the same bytes (gzipped with fflate, which may differ from what a
+browser's gzip makes of it: every desk reads both). A project not staged from a brief is refused
+(`INVALID_PARAMS`); one staged before stagings wrote a lineage gets one first, outside any undo
+history. A project whose state would be over 64 MiB is refused with the state's size.
+
+`desk_state_import` reads a state as the desk reads one, the scene being the one its header names:
+its format and version, the container and its header, at most 64 MiB, unpacked at most to what its
+header says, its document a staging of that scene with the header's lineage (else
+`the desk state does not read: …`, `INVALID_PARAMS`). It then makes the project named `project`
+hold exactly the state's document (its staging, shots and lineage; the project's name is the one
+given): a project of that name staged from the same scene is replaced (deleted, then made anew from
+the state, with a new id), and one of another scene, or not staged from a brief, is refused and
+kept. Names compare as everywhere, ignoring letter case, and the call holds the server's lock on
+project names while it replaces one, so no other call takes the name meanwhile. A document the
+server cannot hold is refused with `{"code": "OUT_OF_MEMORY"}` after the message, before anything is
+deleted. Render the project with `export_video` as any other.
+
+```text
+→ desk_state_export {"project": "rideo-prj1-clip1"}
+← {"project": {"id": "…", "name": "rideo-prj1-clip1"}, "scene_id": "clp_0123456789abcdef",
+   "lineage": "3f9c…", "shots": 2, "bytes": 91538,
+   "state": {"format": "3d-editor.desk-state", "version": 1, "data": "M0RERVNLDQoBAQAA…"}}
+→ desk_state_import {"project": "rideo-prj1-clip1",
+   "state": {"format": "3d-editor.desk-state", "version": 1, "data": "M0RERVNLDQoBAQAA…"}}
+← {"project": {"id": "…", "name": "rideo-prj1-clip1"}, "scene_id": "clp_0123456789abcdef",
+   "lineage": "3f9c…", "shots": 2, "replaced": true}
+```
+
+The two-shot example brief staged with the blocking above is a state of about 90 KB; a state grows
+with the shots, the cast's keys (a walk keys every step of its gait) and the props. Each call logs a
+line (`desk state exported`, `desk state imported`) with the project, scene, lineage and bytes, and
+`desk_state_bytes{op}` counts the sizes ([observability.md](observability.md)).
+
 ### Resources
 
 `project://{id}/scene` (JSON): the same description as `get_scene`, at the agent's frame, for each
@@ -1748,7 +1835,8 @@ out-of-memory errors of `render_image`, `render_animation`, `export_scene`, `imp
 memory to decode (`get_mesh_data` …), carry `{"code": "OUT_OF_MEMORY"}` as JSON after the message
 (see [Engines and routing](#engines-and-routing) and [`import_model`](#import_model)), and so do
 those of `desk_stage_brief` and `desk_shot_results`, whose operators the server's memory check
-refuses with that code (see [Briefs](#briefs)). Errors of the tool arguments
+refuses with that code (see [Briefs](#briefs)). `desk_state_import` carries it too when the server
+cannot hold the state's document (see [Desk states](#desk-states)). Errors of the tool arguments
 (`Input validation error: …`, checked before any tool runs) and the other errors of the other tools
 are plain messages. A call that found its project by a name compared with fewer projects than all
 adds `project_note` (see [Projects](#projects)) to the JSON after its message, or as JSON of its own
@@ -1837,7 +1925,8 @@ driver) and the `problems` list of `get_scene`.
 
 | What                                       | Limit                                                                                                                                                                                                                               |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Request body                               | 100 MB (enough for a base64-encoded 50 MB import)                                                                                                                                                                                   |
+| Request body                               | 100 MiB (enough for a base64-encoded 50 MB import, and for a 64 MiB desk state in `desk_state_import`: 89,478,488 characters of base64)                                                                                             |
+| Desk states                                | 64 MiB of data (base64 in `desk_state_export` and `desk_state_import`), holding a document of at most 256 MiB                                                                                                                       |
 | Open MCP sessions                          | 1000                                                                                                                                                                                                                                |
 | Session idle timeout / avatar hidden after | 30 minutes / 5 minutes                                                                                                                                                                                                              |
 | Agent identities                           | 200, each kept 6 hours after its last session                                                                                                                                                                                       |
