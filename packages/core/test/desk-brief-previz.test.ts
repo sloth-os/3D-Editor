@@ -626,7 +626,7 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(jumps(plain, hostShots(plain, brief.id))).not.toBeNull();
   });
 
-  it('reports an actor sunk into a deck or standing in a rock, not one stood on a low block', () => {
+  it('moves a mark out of a rock it stands in, stands one on a low block, and reports one sunk into a deck', () => {
     const { doc, shots } = stagedWith({
       pieces: [
         piece('rock', { label: 'tall rock', x: -2, z: 0, width: 1.4, depth: 1.4, height: 2.2 }),
@@ -638,12 +638,17 @@ describe('set pieces and beats: the plan and the staging', () => {
       },
     });
     const a = shots.get(SHOT_A)!;
-    // Pip and then Mira stand on the block; Mira's mark in the rock leaves her in it
+    // Pip and then Mira stand on the block; Mira's mark in the rock is moved out of it, beside it
     expect(channel(doc, actorOf(doc, PIP).id, 'location', 2, a.frame_start)).toBeCloseTo(0.5, 5);
-    expect(channel(doc, actorOf(doc, MIRA).id, 'location', 2, a.frame_start)).toBe(0);
-    const inside = checkShots(doc).issues.filter((i) => i.code === 'stands_inside');
-    expect(inside.map((i) => [i.shot, i.severity])).toEqual([[a.id, 'error']]);
-    expect(inside[0].message).toMatch(/^Mira stands inside tall rock in shot /);
+    const mira = actorOf(doc, MIRA).id;
+    const [mx, my] = [
+      channel(doc, mira, 'location', 0, a.frame_start),
+      channel(doc, mira, 'location', 1, a.frame_start),
+    ];
+    // beyond the rock's face (0.7 m from its middle) by half a body's width
+    expect(Math.hypot(mx - -2, my - 0)).toBeGreaterThanOrEqual(0.9);
+    expect(Math.hypot(mx - -2, my - 0)).toBeLessThanOrEqual(1.5);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
     // sunk into a footbridge's deck: an actor keyed on the floor under its middle
     const bridge = SceneDoc.create({ empty: true });
     stageBrief(bridge, openScene(), {

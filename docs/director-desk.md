@@ -642,7 +642,12 @@ BriefBlocking = {
 - **Hugs touch** (a shot mark posed `hug` that does not walk): the desk casts a ray from the
   hugger's chest along its facing and moves it, for the whole shot, until its chest is a body's
   depth (9 % of its height) from the first surface within 1.2 m: a pine's bark, not its box
-  (`contact.ts`). A hug of nothing is a warning.
+  (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
+  stops it short); a hug of nothing is a warning.
+- **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
+  (`stands_inside`: a gravel bank, a root, a rock) moves, for the whole shot, to the nearest spot
+  round it where it is not (rings of 0.2 to 1.2 m in eight directions), half a body's width clear of
+  the piece (`contact.ts freeMarks`); none within reach is a warning.
 - **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:
