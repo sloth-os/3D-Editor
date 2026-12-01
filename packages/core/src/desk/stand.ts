@@ -16,6 +16,9 @@ import type { SolidRays } from './layout';
  *   of five upright lines through its feet (the point and four around it) between BODY_FEET_M above
  *   them and its head's height (sunk into a footbridge's deck, a table or a rock lower than it), else
  *   what holds its hips or chest all round (a trunk, a rock taller than it, a wall).
+ * - pointInside: the piece whose geometry holds a point (checks.ts camera_inside, after its box test):
+ *   the first face each of the six rays along the axes meets is that piece's, seen from inside. A camera
+ *   over a footbridge's deck between its rails, or under a tree's crown, is in the piece's box, not in it.
  */
 
 /** How high above the ground a top is looked for (m), and the highest an actor is stood on (m). */
@@ -36,6 +39,16 @@ export const BODY_FEET_M = 0.1;
 const ENCLOSE_M = 4;
 /** A face crossing the body counts as a top when its normal is at least this much up. */
 const TOP_UP = 0.3;
+/** How far the rays of pointInside look for the faces round a point (m): the largest set. */
+const POINT_REACH_M = 1000;
+const AXES: readonly (readonly [number, number, number])[] = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+  [0, 0, 1],
+  [0, 0, -1],
+];
 
 /** A top to stand on: its height (m, editor z) and the set piece it is of. */
 export interface StandTop {
@@ -146,4 +159,22 @@ export function bodyInside(
     if (all && holder) return holder;
   }
   return null;
+}
+
+/**
+ * The piece whose geometry holds point `p` (see the module comment), or null: the first face of every ray
+ * along the axes is that piece's, seen from inside.
+ */
+export function pointInside(
+  rays: SolidRays,
+  p: Readonly<Vec3>,
+  skip?: SkipPiece,
+): { owner: string; label: string } | null {
+  let holder: { owner: string; label: string } | null = null;
+  for (const d of AXES) {
+    const c = firstHit(rays, p, d, POINT_REACH_M, skip);
+    if (!c || c.hit.front || (holder && holder.owner !== c.owner)) return null;
+    holder = { owner: c.owner, label: c.label };
+  }
+  return holder;
 }

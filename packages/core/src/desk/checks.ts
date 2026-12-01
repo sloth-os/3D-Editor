@@ -16,7 +16,7 @@ import {
 } from './layout';
 import { crossesLine, lineOfAction, pairPoints } from './line';
 import { TURNING_MOVES, inFrameSamples, shotSamples, shotSpec, unframedSubjects } from './solver';
-import { bodyInside } from './stand';
+import { bodyInside, pointInside } from './stand';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
 import { tetherDetachments } from './physics/tether';
@@ -538,7 +538,9 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
     for (const f of shotSamples(s)) {
       const v = scene.camera(cam, f);
       if (!v) continue;
-      const hit = scene.insideSolid(v.position, f) ?? belowGround(scene, v.position);
+      // in a piece's box, and in its geometry (stand.ts pointInside): not over a deck or under a crown
+      const boxed = scene.insideSolid(v.position, f);
+      const hit = (boxed && pointInside(scene.solidRays(f), v.position)) ?? belowGround(scene, v.position);
       if (hit) {
         inside ??= hit;
         insideAt.push(f);

@@ -14,7 +14,7 @@ import { getCatalogEntry } from '../../store/catalog';
 import type { CatalogEntry } from '../../store/types';
 import { DESK_PROPS } from '../props';
 import { MAX_SHOT_SUBJECTS, getShots, newShotId, setDeskSettings, setShots } from '../shots';
-import { DESK_SHAPE_PROP, DeskScene, isWaterLabel, toEditor } from '../layout';
+import { DESK_SHAPE_PROP, DeskScene, STORE_PART_PROP, isWaterLabel, toEditor } from '../layout';
 import { standTop } from '../stand';
 import { setInWaterSpans, type FrameSpan } from '../water';
 import { buildSet, setGround } from '../set';
@@ -2240,14 +2240,18 @@ function keyMark(
 }
 
 /**
- * The height an actor stands at on point (x, y) of the set (editor coordinates): the flat top of a
- * landmark or a set piece under it (stand.ts standTop), else the floor's.
+ * The height an actor stands at on point (x, y) of the set (editor coordinates): the flat top under it
+ * of a landmark, a set piece or a prop nobody holds (a footbridge the brief names; stand.ts standTop),
+ * else the floor's. A held prop (a kite, a backpack: RIDEO_PROPS.heldBy) is never stood on.
  */
 function groundOf(doc: SceneDoc): (x: number, y: number) => number {
   const scene = new DeskScene(doc, { physics: false });
   const rays = scene.solidRays(doc.getScene().frame_start);
-  const prop = (owner: string) => scene.objects.get(owner)?.custom_props?.[DESK_PROPS.role] === 'prop';
-  return (x, y) => standTop(rays, x, y, prop)?.z ?? 0;
+  const held = (owner: string) => {
+    const cp = scene.objects.get(owner)?.custom_props;
+    return cp?.[DESK_PROPS.role] === 'prop' && typeof cp[RIDEO_PROPS.heldBy] === 'string';
+  };
+  return (x, y) => standTop(rays, x, y, held)?.z ?? 0;
 }
 
 /**
@@ -2823,6 +2827,34 @@ export function buildProp(
  * `held`: objects a later step of the caller may take out, whose warnings wait in `held.later`, in
  * the same words (KeptWords' `unnamed`).
  */
+/** How many times more elongated than its model a landmark's footprint is before the model is built as a row. */
+const ROW_FROM = 2;
+/** Most copies of a model a landmark's row holds. */
+const ROW_MAX = 12;
+
+/**
+ * How a model is built in a landmark's box (width × depth × height; the model's natural size `natural`):
+ * as asked (stretched to it, as a tree's tall thin box or a wall's length), unless the box's footprint is
+ * more than ROW_FROM times as elongated as the model's: then as a row of the model along the long side, as
+ * many copies as that elongation (at most ROW_MAX), each the row's share of the length (a 6.5 m fern bank
+ * of bushes, a line of pines; never one bush stretched 6.5 m long).
+ */
+export function modelLayout(
+  natural: Readonly<Vec3>,
+  box: { width: number; depth: number; height: number },
+): { copies: number; along: 0 | 1; size: Vec3 } {
+  const want: Vec3 = [box.width, box.depth, box.height];
+  const fx = box.width / Math.max(1e-6, natural[0]);
+  const fy = box.depth / Math.max(1e-6, natural[1]);
+  const along: 0 | 1 = fx >= fy ? 0 : 1;
+  const elongation = Math.max(fx, fy) / Math.max(1e-6, Math.min(fx, fy));
+  if (elongation <= ROW_FROM) return { copies: 1, along: 0, size: want };
+  const copies = Math.min(ROW_MAX, Math.round(elongation));
+  const size: Vec3 = [...want];
+  size[along] = want[along] / copies;
+  return { copies, along, size };
+}
+
 export function buildLandmark(
   doc: SceneDoc,
   l: RideoBlockingLandmark,
@@ -2859,6 +2891,9 @@ export function buildLandmark(
             categories: ['nature', 'architecture', 'street', 'props', 'furniture', 'vehicles', 'sports'],
           });
   const model = found?.entry.id ?? null;
+  // organic models (trees, bushes, rocks) stretched far out of shape are built as rows; built things
+  // (walls, fences, decks) stretch as they are asked
+  const layout = found && found.entry.category === 'nature' ? modelLayout(found.entry.dimensions_m, l) : null;
   const build = JSON.stringify([
     'landmark',
     shape,
@@ -2868,6 +2903,7 @@ export function buildLandmark(
     l.height,
     color,
     label,
+    ...(layout && layout.copies > 1 ? [`row ${layout.copies}`] : []),
   ]);
   const props = stamp({
     [DESK_PROPS.role]: 'landmark',
@@ -2890,6 +2926,27 @@ export function buildLandmark(
     id = old.id;
     created = false;
     doc.updateObject(id, { location: at, rotation_euler: rotation });
+  } else if (found && layout && layout.copies > 1) {
+    // a row of the model along the box's long side, held by an empty that is the landmark
+    id = doc.addObject({ type: 'EMPTY', name: label, location: at, rotation_euler: rotation });
+    const step = layout.size[layout.along];
+    for (let i = 0; i < layout.copies; i++) {
+      const offset = (i - (layout.copies - 1) / 2) * step;
+      const copy = found.entry.build(doc, {
+        location: [0, 0, 0],
+        width_m: layout.size[0],
+        depth_m: layout.size[1],
+        height_m: layout.size[2],
+        name: `${label} ${i + 1}`,
+      }).root;
+      // a part of the landmark's look (units/remove.ts oldLook): a rebuild takes the copies with it
+      doc.updateObject(copy, {
+        parent: id,
+        location: layout.along === 0 ? [offset, 0, 0] : [0, offset, 0],
+        rotation_euler: [0, 0, 0],
+        custom_props: { ...doc.getObject(copy)!.custom_props, [STORE_PART_PROP]: `row ${i + 1}` },
+      });
+    }
   } else if (found) {
     id = found.entry.build(doc, {
       location: at,

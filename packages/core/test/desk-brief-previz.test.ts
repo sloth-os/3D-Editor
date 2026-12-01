@@ -6,9 +6,11 @@ import { evaluateFCurve } from '../src/anim/fcurve';
 import { FrameState } from '../src/eval/frame-state';
 import { DeskScene } from '../src/desk/layout';
 import { DESK_PROPS } from '../src/desk/props';
-import { RIDEO_PROPS } from '../src/desk/rideo/import';
+import { RIDEO_PROPS, modelLayout } from '../src/desk/rideo/import';
+import { docParts, footprint } from '../src/desk/rideo/footprint';
+import { removeKeeping } from '../src/desk/units/remove';
 import { checkShots } from '../src/desk/checks';
-import { standTop } from '../src/desk/stand';
+import { pointInside, standTop } from '../src/desk/stand';
 import {
   BRIEF_BLOCKING_LIMITS,
   BriefBeatSchema,
@@ -132,9 +134,12 @@ describe('set pieces and beats: the schema and the check against the brief', () 
     // shot A lasts 3 s
     expect(refusal(beat({ atSec: 3, pose: 'wave' }))).toMatch(/beats\.0\.atSec: at 3 s, past the shot's 3 s/);
     expect(refusal(beat({ atSec: 1, lookAt: 'nobody' }))).toMatch(
-      /'nobody' is no other cast member and no set piece/,
+      /'nobody' is no other cast member, set piece, element of the brief or landmark of the set/,
     );
-    expect(refusal(beat({ atSec: 1, faceTo: MIRA }))).toMatch(/is no other cast member and no set piece/);
+    expect(refusal(beat({ atSec: 1, faceTo: MIRA }))).toMatch(/is no other cast member/);
+    // an element of the brief (the kite) and a landmark of the set by its id are targets too
+    expect(refusal(beat({ atSec: 1, lookAt: 'ele_0123456789kite' }))).toBeNull();
+    expect(refusal(beat({ atSec: 1, faceTo: 'l1' }))).toBeNull();
     // a walk faces its path: a walker looks, it does not turn
     const walk = { toX: 2, toZ: 0 };
     expect(refusal(beat({ atSec: 1, facingDeg: 90 }, walk))).toMatch(
@@ -257,6 +262,44 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(head(at(2.6))).toBeLessThan(head(at(1.6)) - 0.2);
   });
 
+  it('turns and looks toward the prop of an element of the brief and a landmark of the set', () => {
+    const { doc, report, shots } = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: {
+            x: -1,
+            z: 0,
+            facingDeg: 90,
+            beats: [
+              { atSec: 0.5, faceTo: 'l1', lookAt: 'l1' },
+              { atSec: 1.5, lookAt: 'ele_0123456789kite' },
+              { atSec: 2.5, lookAt: 'l9' },
+            ],
+          },
+          [PIP]: { x: 1, z: 0, facingDeg: 270 },
+        },
+      },
+    });
+    const mira = actorOf(doc, MIRA).id;
+    const a = shots.get(SHOT_A)!;
+    const at = (sec: number) => a.frame_start + Math.round(sec * 24);
+    const role = (id: string) => prop(doc.getObject(id), DESK_PROPS.role);
+    const looks = (frame: number) =>
+      (new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones.head.constraints ?? [])
+        .filter((c) => c.type === 'DAMPED_TRACK' && (c.influence ?? 0) > 0.5)
+        .map((c) => [role(c.target!), String(prop(doc.getObject(c.target!), DESK_PROPS.label) ?? '')]);
+    // the pond the set's words give is the set's landmark l1; the kite the brief's prop element
+    expect(looks(at(1.2))).toEqual([['landmark', 'pond']]);
+    expect(looks(at(2.2))).toEqual([['prop', expect.stringMatching(/kite/i)]]);
+    // turned toward the pond
+    const pondId = doc.listObjects().find((o) => prop(o, RIDEO_PROPS.id) === 'l1')!.id;
+    const pond = new FrameState(doc, at(1.2)).world(pondId)!;
+    const toPond = (Math.atan2(pond[12] - -1, -pond[13] - 0) * 180) / Math.PI;
+    expect(Math.abs(facing(doc, mira, at(1.2)) - ((toPond + 360) % 360))).toBeLessThan(3);
+    // a landmark id the set has not is a warning, not a failure
+    expect(report.warnings.some((w) => /nothing staged as 'l9' to look at/.test(w))).toBe(true);
+  });
+
   it('stands a mark and a walk on the deck of a footbridge piece, and the checks find nobody inside it', () => {
     const bridge = piece('bridge', {
       label: 'footbridge',
@@ -295,6 +338,110 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(standTop(rays, 0, 0)?.z).toBeCloseTo(deck(0), 1);
     expect(standTop(rays, 2.9, -0.66)).toBeNull();
     expect(standTop(rays, 0, 2)).toBeNull();
+    // over the deck between the rails is in the bridge's box, not in the bridge; in a plank is
+    const bridgeId = pieceOf(doc, 'bridge').id;
+    expect(new DeskScene(doc).insideSolid([0, 0, 1.5], a.frame_start)?.owner).toBe(bridgeId);
+    expect(pointInside(rays, [0, 0, 1.5])).toBeNull();
+    expect(pointInside(rays, [0.1, 0, deck(0.1) - 0.025])?.owner).toBe(bridgeId);
+  });
+
+  it('stands a mark on a footbridge the brief names as a prop, which nobody holds', () => {
+    const brief = openScene();
+    brief.elements.push({
+      id: 'ele_0123456789brdg',
+      name: 'Wooden footbridge',
+      description: 'An arched plank footbridge over the stream.',
+      kind: 'prop',
+    } as SceneBrief['elements'][number]);
+    const marks = {
+      [SHOT_A]: { [MIRA]: { x: -3, z: 2, facingDeg: 90 }, [PIP]: { x: 3, z: 2, facingDeg: 270 } },
+    };
+    const planned = planBrief(brief, { blocking: BriefBlockingSchema.parse({ shots: marks }) });
+    const bridge = (
+      planned.input.blocking as { props: { elementId: string; x: number; z: number }[] }
+    ).props.find((x) => x.elementId === 'ele_0123456789brdg')!;
+    // Pip's mark where the bridge was planned (it then stands a little further on: props keep clear of marks)
+    const { doc, shots } = stagedWith(
+      {
+        shots: { [SHOT_A]: { ...marks[SHOT_A], [PIP]: { x: bridge.x, z: bridge.z + 0.2, facingDeg: 270 } } },
+      },
+      brief,
+    );
+    const f = shots.get(SHOT_A)!.frame_start;
+    const pip = actorOf(doc, PIP).id;
+    const [px, py] = [channel(doc, pip, 'location', 0, f), channel(doc, pip, 'location', 1, f)];
+    const top = standTop(new DeskScene(doc).solidRays(f), px, py);
+    // on the deck (0.2 m at its ends, 0.9 m in its middle), not on the ground under it
+    expect(top?.label).toBe('Wooden footbridge');
+    expect(channel(doc, pip, 'location', 2, f)).toBeCloseTo(top!.z, 5);
+    expect(top!.z).toBeGreaterThan(0.2);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+  });
+
+  it('builds a box much longer than its model as a row of it, and stretches the model to any other', () => {
+    // a bush is about as wide as deep: a 6.5 m bank of them is a row of five; a tall thin box takes a pine
+    expect(modelLayout([1.4, 1.4, 1], { width: 6.5, depth: 1.2, height: 0.8 })).toEqual({
+      copies: 5,
+      along: 0,
+      size: [1.3, 1.2, 0.8],
+    });
+    expect(modelLayout([1.4, 1.4, 1], { width: 1.2, depth: 6.5, height: 0.8 })).toMatchObject({
+      copies: 5,
+      along: 1,
+    });
+    expect(modelLayout([2.8, 2.8, 7], { width: 1.7, depth: 1.7, height: 6 })).toEqual({
+      copies: 1,
+      along: 0,
+      size: [1.7, 1.7, 6],
+    });
+    // a wall twice its own length is stretched, not cut into two
+    expect(modelLayout([2.5, 0.25, 1.1], { width: 5, depth: 0.25, height: 3 })).toMatchObject({ copies: 1 });
+    const { doc } = stagedWith({
+      pieces: [
+        piece('ferns', {
+          label: 'fern bank',
+          model: 'bush',
+          x: 0,
+          z: -3,
+          width: 6.5,
+          depth: 1.2,
+          height: 0.8,
+        }),
+        piece('gravel', {
+          label: 'gravel bank',
+          model: 'rock',
+          x: -4,
+          z: 2,
+          width: 3.8,
+          depth: 1.4,
+          height: 0.12,
+        }),
+      ],
+      shots: { [SHOT_A]: { [MIRA]: { x: -1, z: 0 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } } },
+    });
+    const box = (id: string) => {
+      const f = footprint(doc, new FrameState(doc, 1), docParts(doc), pieceOf(doc, id).id)!;
+      return [f.width, f.depth, f.height].map((v) => Math.round(v * 10) / 10);
+    };
+    const row = pieceOf(doc, 'ferns');
+    expect(row.type).toBe('EMPTY');
+    expect(doc.listObjects().filter((o) => o.parent === row.id).length).toBeGreaterThanOrEqual(4);
+    const [w, d, h] = box('ferns');
+    expect(w).toBeGreaterThan(5.5);
+    expect(w).toBeLessThan(7);
+    expect(d).toBeLessThan(1.5);
+    expect(h).toBeLessThan(0.9);
+    // the rocks of a gravel bank stay inside the box asked for
+    expect(box('gravel').every((v, k) => v <= [3.8, 1.4, 0.12][k] + 0.05)).toBe(true);
+    // the copies are the row's own: the row's objects go with it
+    const below = (id: string): string[] =>
+      doc
+        .listObjects()
+        .filter((o) => o.parent === id)
+        .flatMap((o) => [o.id, ...below(o.id)]);
+    const rowObjects = [row.id, ...below(row.id)];
+    removeKeeping(doc, [row.id]);
+    expect(rowObjects.filter((id) => doc.getObject(id))).toEqual([]);
   });
 
   it('reports an actor sunk into a deck or standing in a rock, not one stood on a low block', () => {

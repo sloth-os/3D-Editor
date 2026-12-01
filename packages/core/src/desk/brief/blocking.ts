@@ -25,9 +25,11 @@ import { BRIEF_LIMITS, BriefIdSchema, briefProblems, type SceneBrief } from './s
  *   as the member's kind takes it (rideo/rules.ts editorPose: a person's own pose on an animal is the
  *   nearest an animal takes, an animal's own on a person the nearest a person takes).
  * - Beats (a shot mark's `beats`, at most six): moments of the shot, `atSec` after its first frame,
- *   each a new pose, a turn (`facingDeg`, or `faceTo` a cast member's or a set piece's id) or a look
- *   (`lookAt` one of them, null: ahead again), keyed after the import (beats.ts applyBeats). A member
- *   that walks in the shot takes no turn in it (its walk faces its path).
+ *   each a new pose, a turn (`facingDeg`, or `faceTo` a target) or a look (`lookAt` a target, null:
+ *   ahead again), keyed after the import (beats.ts applyBeats). A target is another cast member, a set
+ *   piece, an element of the brief (the prop or the landmark staged for it) or a landmark of the
+ *   staged set by its id (`l<n>`: the water its words give). A member that walks in the shot takes no
+ *   turn in it (its walk faces its path).
  * - Set pieces (`pieces`, at most 32): objects the host's story needs that the brief's set has not (a
  *   pine to hug, a root to trip on), landmarks of the set: the built-in model `model` names (the model
  *   store's id), else the one its label names, else a box (or a cylinder, a wall: `shape`) of its size,
@@ -53,6 +55,9 @@ export const BriefMarkSchema = z.object({
   pose: z.enum(BRIEF_BLOCKING_POSES).default('stand'),
 });
 export type BriefMark = z.infer<typeof BriefMarkSchema>;
+
+/** The id of a landmark a brief's staging makes of its set's words (plan.ts: `l1`, the water), a beat's target. */
+const SET_LANDMARK_ID = /^l\d+$/;
 
 /** Most beats a shot mark has, and set pieces a blocking. */
 export const BRIEF_BLOCKING_LIMITS = { beats: 6, pieces: 32 } as const;
@@ -159,7 +164,9 @@ function issuesWith(b: BriefBlocking, brief: SceneBrief): BlockingIssue[] {
         });
     }
   });
-  const target = (id: string) => cast.has(id) || pieces.has(id);
+  const elements = new Set(brief.elements.map((e) => e.id));
+  const target = (id: string) =>
+    cast.has(id) || pieces.has(id) || elements.has(id) || SET_LANDMARK_ID.test(id);
   for (const id of Object.keys(b.actors))
     if (!cast.has(id)) out.push({ path: ['actors', id], message: `no cast member '${id}'` });
   for (const [shotId, marks] of Object.entries(b.shots)) {
@@ -187,7 +194,10 @@ function issuesWith(b: BriefBlocking, brief: SceneBrief): BlockingIssue[] {
         for (const key of ['faceTo', 'lookAt'] as const) {
           const t = beat[key];
           if (typeof t === 'string' && (t === id || !target(t)))
-            out.push({ path: [...at, key], message: `'${t}' is no other cast member and no set piece` });
+            out.push({
+              path: [...at, key],
+              message: `'${t}' is no other cast member, set piece, element of the brief or landmark of the set`,
+            });
         }
         if (walks && (beat.faceTo !== undefined || beat.facingDeg !== undefined))
           out.push({

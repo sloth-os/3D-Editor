@@ -13,7 +13,9 @@ import { pieceLandmarkId } from './plan';
  * A host's beats (blocking.ts): the moments of its shots, keyed over the marks the import keyed. Each
  * beat is at its shot's first frame plus atSec at the scene's rate (inside the shot): its pose
  * (keyPose, the pose the member's kind takes: rideo/rules.ts editorPose), its turn (faceTo: a heading,
- * or toward where a cast member or a set piece is then) and its look (lookAtObject; null looks ahead).
+ * or toward where its target is then) and its look (lookAtObject; null looks ahead). A target is an
+ * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
+ * of the brief (its id), or a landmark of the set by its id (`l<n>`).
  * A shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. What cannot
  * be keyed is a warning, never a failure of the staging.
  */
@@ -28,9 +30,16 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
   const fps = Math.max(1, r.settings.fps);
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
-  const pieces = new Map(r.landmarks.map((l) => [l.rideo_id, l.id]));
+  const landmarks = new Map(r.landmarks.map((l) => [l.rideo_id, l.id]));
+  // an element of the brief: the prop staged for it, else its landmark
+  const elements = new Map<string, string>();
+  for (const x of [...r.props, ...r.landmarks])
+    if (x.element_id && !elements.has(x.element_id)) elements.set(x.element_id, x.id);
   const objectOf = (id: string): string | null =>
-    actors.get(id)?.id ?? pieces.get(pieceLandmarkId(id)) ?? null;
+    actors.get(id)?.id ??
+    landmarks.get(pieceLandmarkId(id)) ??
+    elements.get(id) ??
+    (/^l\d+$/.test(id) ? (landmarks.get(id) ?? null) : null);
   const placeOf = (id: string, frame: number): Vec3 | null => {
     const m = new FrameState(doc, frame).world(id);
     return m ? [m[12], m[13], m[14]] : null;

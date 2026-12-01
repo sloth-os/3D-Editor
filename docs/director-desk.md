@@ -219,11 +219,11 @@ shot also uses keeps that shot's first and last view.
 
 `desk.check {shots?}` changes nothing and returns `{issues, lines, layouts, summary}`:
 
-| Severity | Codes                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| error    | `line_crossed`, `subject_out_of_frame` (at the shot's first, middle and last frame; a pan's or tilt's first and last), `camera_inside` (water exempt), `missing_camera`, `tether_detached` (a kite's string left over 5 cm from its anchor), `walks_on_water` (an actor standing on water in the picture), `stands_inside` (an actor's body in a set piece: sunk into a footbridge's deck, standing in a rock) |
-| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                       |
-| info     | `physics_unbaked`, `shot_gap`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Severity | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| error    | `line_crossed`, `subject_out_of_frame` (at the shot's first, middle and last frame; a pan's or tilt's first and last), `camera_inside` (in a piece's geometry, not its box: over a deck or under a crown is not; water exempt), `missing_camera`, `tether_detached` (a kite's string left over 5 cm from its anchor), `walks_on_water` (an actor standing on water in the picture), `stands_inside` (an actor's body in a set piece: sunk into a footbridge's deck, standing in a rock) |
+| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                                                                |
+| info     | `physics_unbaked`, `shot_gap`                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 Objects put away by a hide key (scaled to nothing: `after: 'hide'` of `desk.tether_fly`, the actors
 and props a staging hides in the shots they are not in) are nowhere at the frames they are hidden: a
@@ -573,35 +573,42 @@ BriefBlocking = {
   whom is read from the shots' words, or from a person whose mark is within 0.6 m of a horse's or
   pony's (a ride, with a warning when the words do not say so), so a host keeps marks that are not a
   ride at least 0.6 m apart.
--  **Set pieces** (`pieces`, at most 32) are objects the host's story needs that the brief's set has
+- **Set pieces** (`pieces`, at most 32) are objects the host's story needs that the brief's set has
   not: the pine a child hugs, the root she trips on, the trail sign. Each is a landmark of the set
   (its id `p:<id>`, apart from the set's own `l<n>`): the built-in model `model` names (the model
   store's id: `pine_tree`, `log`, `footbridge`, `signpost` …), else the one its label names, else a
   box (`shape`: `box`, `cylinder` or `wall`) of its size, centred on x, z and turned `rotationDeg`.
   The set grows to hold them. They are solid as any landmark: cameras are pushed out of them and see
   past them, and the checks find an actor in them. `desk.export_rideo_blocking` writes each
-  landmark's `model`, so a re-import builds the same.
--  **Beats** (a shot mark's `beats`, at most six) are the moments of its shot, `atSec` after its
+  landmark's `model`, so a re-import builds the same. A natural model (a tree, a bush, a rock) whose
+  box is more than twice as elongated as the model's own footprint is built as a row of it along the
+  long side (a 6.5 m fern bank of bushes), never one bush stretched 6.5 m; built things (a wall, a
+  fence, a deck) stretch to their box.
+- **Beats** (a shot mark's `beats`, at most six) are the moments of its shot, `atSec` after its
   first frame and before its end: a new pose (keyed over 6 frames, the pose the member's kind
-  takes), a turn (`facingDeg`, or `faceTo` a cast member or a set piece by id: toward where it is
-  then, over 8 frames) and a look (`lookAt` one of them: the head and neck track it, over 6 frames;
-  `null` looks ahead again). A member that walks in the shot takes no turn in it (its walk faces its
-  path) but may look. The shot's next cut keys its marks again, so a beat lasts to the end of its
-  shot at most. A beat that cannot be keyed is a warning, never a failure of the staging.
--  **Standing on the set**: a brief's staging stands each mark, and each walk frame by frame, on the
+  takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)
+  and a look (`lookAt` one of them: the head and neck track it, over 6 frames; `null` looks ahead
+  again). A member that walks in the shot takes no turn in it (its walk faces its path) but may
+  look. The shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. A
+  beat that cannot be keyed is a warning, never a failure of the staging. A target is another cast
+  member, a set piece, an element of the brief (the prop or the landmark staged for it: the trail
+  sign) or a landmark of the set by its id (`l1`: the water its words give, as
+  `desk.export_rideo_blocking` lists it).
+- **Standing on the set**: a brief's staging stands each mark, and each walk frame by frame, on the
   flat top under it: a footbridge's deck, a pier, a flat rock or block up to 1.4 m high (`stand.ts`
   `standTop`: the first face a ray down from 1.6 m meets, seen from above and flat, over a foot's
   footprint, so a rail, the crown of a log or the inside of a tree's crown is not one, and the gaps
   between a deck's planks are no hole). A seated mark keeps the floor (its pose sets its height),
-  and props are never stood on. Without it (an import of SceneBlocking), every mark is on the floor.
--  **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or
-  move a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
+  and a prop someone holds is never stood on (one nobody holds is: a footbridge the brief names).
+  Without it (an import of SceneBlocking), every mark is on the floor.
+- **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
+  a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
   target) around its target by 15°, 30° or 45° either way, nearest first and on its side of the
   line, to the first angle where nothing does (`SolveOptions.clearView`); none clear keeps the
   first. Points of view and over-the-shoulder cameras stand where their rules put them, and an
   import of SceneBlocking solves its cameras as rideo's solver did (the goldens of
   `desk-solver.test.ts`).
--  **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
+- **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:
   `invalid blocking: shots.sht_1.chr_9: no cast member 'chr_9'`), and so are more than 16 opening
@@ -610,7 +617,7 @@ BriefBlocking = {
   turning a member that walks in its shot, and set pieces that share an id or take a cast member's,
   or name a model the store has not (or an animal's). Unknown fields are left out, and an opening
   mark of a member in no shot too (that member is not staged).
--  **Only a staging** takes a blocking: a project staged from the scene already (an update) refuses
+- **Only a staging** takes a blocking: a project staged from the scene already (an update) refuses
   one ("stage the blocking in a new project"). The report adds
   `blocking: {actors, shots, marks, walks, beats, pieces}`, what it gave the staging. Its warnings
   and the checks' issues (`walks_on_water`, `stands_inside`, `subject_out_of_frame`, `line_crossed`,
