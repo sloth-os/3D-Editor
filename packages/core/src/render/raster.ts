@@ -135,6 +135,11 @@ const SRGB_TO_LINEAR = new Float32Array(256).map((_, i) => {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 });
 
+/** The linear value of an sRGB byte. */
+export function srgbByteToLinear(v: number): number {
+  return SRGB_TO_LINEAR[v]!;
+}
+
 /** Light types in the packed light array. */
 export const LIGHT_POINT = 0;
 export const LIGHT_SPOT = 1;

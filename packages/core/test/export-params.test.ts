@@ -169,6 +169,8 @@ describe('export parameters', () => {
     expect(args.parse({ preset: 'reference' })).not.toHaveProperty('look');
     expect(args.parse({ preset: 'reference' })).not.toHaveProperty('passes');
     expect(params(args.parse({ preset: 'reference' }))).toMatchObject({ quality: 'draft', look: 'clay' });
+    // a previz in colour: each cast member in its own colour
+    expect(params(args.parse({ preset: 'reference', look: 'colour' }))).toMatchObject({ look: 'colour' });
     expect(params(args.parse({}))).toMatchObject({
       quality: 'standard',
       look: 'material',

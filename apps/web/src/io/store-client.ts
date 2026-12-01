@@ -254,7 +254,7 @@ export const PASS_NAMES = ['beauty', 'depth', 'normal', 'mask', 'edges', 'pose']
 export type PassName = (typeof PASS_NAMES)[number];
 
 export type ExportQuality = 'draft' | 'standard' | 'high';
-export type ExportLook = 'material' | 'clay' | 'solid';
+export type ExportLook = 'material' | 'clay' | 'colour' | 'solid';
 export type ExportCodec = 'h264' | 'vp9';
 
 /** The body of POST …/video-exports (SPEC §9; the server fills in the defaults). */

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { SceneDoc } from '../src/doc/scene-doc';
 import { defaultMaterial } from '../src/doc/defaults';
 import type { MaterialData } from '../src/doc/types';
-import { TextureCache, claySurface, clayWater } from '../src/render';
+import { defaultProcedural } from '../src/material/procedural';
+import { encodePNG } from '../src/render/png';
+import { TextureCache, claySurface, clayWater, colourSurface } from '../src/render';
 
 /*
  * The clay look (render/index.ts claySurface): every material a uniform matte light grey, glass clear,
@@ -45,5 +47,53 @@ describe('the clay look', () => {
       textures,
     );
     expect([glass.r, glass.g, glass.b]).toEqual([1, 1, 1]);
+  });
+
+  it('keeps each material in its own colour in the colour look, matte, water smoother and glass clear', () => {
+    const red = linear('#b03a2e');
+    const s = colourSurface(material({ base_color: red, roughness: 0.3, metallic: 0.8 }), textures);
+    expect([s.r, s.g, s.b]).toEqual(red.slice(0, 3));
+    expect([s.metallic, s.roughness]).toEqual([0, 0.85]);
+    const water = colourSurface(material({ base_color: linear('#3f7fc0'), roughness: 0.1 }), textures);
+    expect([water.r, water.g, water.b]).toEqual(linear('#3f7fc0').slice(0, 3));
+    expect(water.roughness).toBe(0.2);
+    const glass = colourSurface(
+      material({ base_color: linear('#3f7fc0'), roughness: 0.05, transmission: 1 }),
+      textures,
+    );
+    expect([glass.r, glass.g, glass.b]).toEqual([1, 1, 1]);
+    // without a material: the clay's grey
+    const none = colourSurface(null, textures);
+    expect([none.r, none.g, none.b]).toEqual([0.5, 0.5, 0.5]);
+  });
+
+  it("reads a textured material in the colour look by its texture's mean colour, a procedural one by its ramp's middle", () => {
+    const doc = SceneDoc.create({ empty: true });
+    // a 2×2 image: two white pixels and two black ones (sRGB), the mean linear colour half grey
+    const png = encodePNG({
+      width: 2,
+      height: 2,
+      data: new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]),
+    });
+    const image = doc.addImage({ name: 'bark', mime: 'image/png', width: 2, height: 2, data: png });
+    const cache = new TextureCache(doc);
+    const slot = { image, scale: [1, 1] as [number, number], offset: [0, 0] as [number, number] };
+    const tinted = colourSurface(
+      material({ base_color: [0.8, 0.4, 0.2, 1], textures: { base_color: slot } }),
+      cache,
+    );
+    expect([tinted.r, tinted.g, tinted.b].map((v) => +v.toFixed(3))).toEqual([0.4, 0.2, 0.1]);
+    // a brick wall's procedural ramp: its middle colour
+    const brick = {
+      image: '',
+      scale: [1, 1] as [number, number],
+      offset: [0, 0] as [number, number],
+      procedural: defaultProcedural('BRICK', { color_a: [0.2, 0.1, 0.05, 1], color_b: [0.4, 0.3, 0.15, 1] }),
+    };
+    const wall = colourSurface(
+      material({ base_color: [1, 1, 1, 1], textures: { base_color: brick } }),
+      cache,
+    );
+    expect([wall.r, wall.g, wall.b].map((v) => +v.toFixed(3))).toEqual([0.3, 0.2, 0.1]);
   });
 });

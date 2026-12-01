@@ -61,10 +61,11 @@ export const EXPORT_PRESET_PARAMS = {
 
 const QUALITY_TEXT =
   'draft: fastest (1 sample, shadows, no ambient occlusion, CRF 28); standard: 2 samples, shadows and ambient occlusion (CRF 23); high: 4 samples up to 1280×720, else 2 (CRF 18, slower encoding)';
-const LOOK_TEXT = 'material: the scene as it is; clay: grey clay; solid: flat colours';
+const LOOK_TEXT =
+  "material: the scene as it is; clay: grey clay; colour: clay in each material's own colour (a previz: each cast member in its colour); solid: flat colours";
 const PASSES_TEXT = 'Image passes, each its own video: beauty, depth, normal, mask, edges, pose';
 const qualityArg = z.enum(['draft', 'standard', 'high']);
-const lookArg = z.enum(['material', 'clay', 'solid']);
+const lookArg = z.enum(['material', 'clay', 'colour', 'solid']);
 const passesArg = z.array(z.enum(PASS_NAMES)).min(1).max(PASS_NAMES.length);
 
 export const videoExportParamsShape = {

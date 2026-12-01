@@ -185,7 +185,8 @@ export function initialSettings(ctx: ExportContext, preselect?: readonly string[
       if (Number.isFinite(kept.height)) base.height = kept.height!;
       if (kept.quality === 'draft' || kept.quality === 'standard' || kept.quality === 'high')
         base.quality = kept.quality;
-      if (kept.look === 'material' || kept.look === 'clay' || kept.look === 'solid') base.look = kept.look;
+      if (kept.look === 'material' || kept.look === 'clay' || kept.look === 'colour' || kept.look === 'solid')
+        base.look = kept.look;
       if (Array.isArray(kept.passes)) {
         const passes = PASS_NAMES.filter((p) => kept.passes!.includes(p));
         if (passes.length) base.passes = passes;
@@ -1106,6 +1107,7 @@ function SettingsForm({
           options={[
             { value: 'material', label: 'Material' },
             { value: 'clay', label: 'Clay' },
+            { value: 'colour', label: 'Colour' },
             { value: 'solid', label: 'Solid' },
           ]}
           onChange={(v) => set({ look: v })}

@@ -77,7 +77,7 @@ export type PassName = 'beauty' | 'depth' | 'normal' | 'mask' | 'edges' | 'pose'
 
 /** Director desk frame options (SPEC §9 protocol). */
 export interface DeskFrameOptions {
-  look: 'material' | 'clay' | 'solid';
+  look: 'material' | 'clay' | 'colour' | 'solid';
   shadows: boolean;
   ao: boolean;
   msaa: boolean;

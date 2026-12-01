@@ -35,6 +35,7 @@ import {
   SHADE_SOLID,
   type PixelBuffers,
   type SampledTexture,
+  srgbByteToLinear,
   type SurfaceMaterial,
   type WorldVertices,
 } from './raster';
@@ -229,8 +230,10 @@ export interface SoftwareRenderOptions {
   /**
    * RASTER: surface look. 'material' (default) renders the materials; 'clay' renders every surface
    * as the same matte mid grey under the scene's lights (no emission or textures; glass stays
-   * clear, alpha-clipped and alpha-blended surfaces keep their alpha);
-   * 'solid' is the SOLID studio shading (like `shading: 'SOLID'`).
+   * clear, alpha-clipped and alpha-blended surfaces keep their alpha); 'colour' renders them as the
+   * clay does but each in its material's own base colour (a cast member's, a pine's green, the
+   * water's blue: a previz read at a glance); 'solid' is the SOLID studio shading (like
+   * `shading: 'SOLID'`).
    */
   look?: SoftwareLook;
   /**
@@ -250,7 +253,7 @@ export interface SoftwareRenderOptions {
 /** How a RASTER render averages its samples into pixels (`SoftwareRenderOptions.resolve`). */
 export type SoftwareResolve = 'box' | 'tonemap';
 /** Surface look of a RASTER render (`SoftwareRenderOptions.look`). */
-export type SoftwareLook = 'material' | 'clay' | 'solid';
+export type SoftwareLook = 'material' | 'clay' | 'colour' | 'solid';
 /** Per-pixel passes a RASTER render can return (`SoftwareRenderOptions.aovs`). */
 export type SoftwareAovName = 'depth' | 'normal' | 'object';
 /** World-space box a sun shadow map is fitted to (`SoftwareRenderOptions.shadowFit`). */
@@ -340,6 +343,42 @@ export class TextureCache {
     }
     return t;
   }
+
+  private readonly means = new Map<string, Vec3 | null>();
+
+  /** The mean linear colour of a PNG image (every image under MEAN_SAMPLES pixels, else a grid of them), or null. */
+  mean(imageId: string | undefined): Vec3 | null {
+    if (!imageId) return null;
+    let m = this.means.get(imageId);
+    if (m === undefined) {
+      const t = this.get(imageId);
+      m = t ? meanLinearColour(t) : null;
+      this.means.set(imageId, m);
+    }
+    return m;
+  }
+}
+
+/** How many pixels of an image TextureCache.mean averages at most. */
+const MEAN_SAMPLES = 65536;
+
+/** The mean linear colour of an image's pixels, weighted by alpha (a grid of at most MEAN_SAMPLES). */
+function meanLinearColour(t: SampledTexture): Vec3 | null {
+  const step = Math.max(1, Math.ceil(Math.sqrt((t.width * t.height) / MEAN_SAMPLES)));
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let w = 0;
+  for (let y = 0; y < t.height; y += step)
+    for (let x = 0; x < t.width; x += step) {
+      const i = (y * t.width + x) * 4;
+      const a = t.data[i + 3]! / 255;
+      r += srgbByteToLinear(t.data[i]!) * a;
+      g += srgbByteToLinear(t.data[i + 1]!) * a;
+      b += srgbByteToLinear(t.data[i + 2]!) * a;
+      w += a;
+    }
+  return w > 0 ? [r / w, g / w, b / w] : null;
 }
 
 function surfaceFromMaterial(
@@ -426,6 +465,32 @@ export function claySurface(m: MaterialData | null, textures: TextureCache): Sur
     alphaOnly: true,
     procedural: s.procedural?.alpha ? alphaOnlyProcedural(s.procedural) : null,
   };
+}
+
+/**
+ * A material in the colour look: the clay's (matte, no emission, textures or vertex colours; glass
+ * clear; water smoother) in its own base colour, so each thing reads by one plain colour.
+ */
+export function colourSurface(m: MaterialData | null, textures: TextureCache): SurfaceMaterial {
+  const s = claySurface(m, textures);
+  if (!m || (s.transmission ?? 0) > 0) return s;
+  const [r, g, b] = baseColourOf(m, textures);
+  return { ...s, r, g, b };
+}
+
+/**
+ * The one colour a material reads as: its base colour, times its base colour image's mean (an imported
+ * model's texture over a white factor); a procedural base colour, its ramp's middle.
+ */
+function baseColourOf(m: MaterialData, textures: TextureCache): Vec3 {
+  const slot = m.textures.base_color;
+  const [r, g, b] = m.base_color;
+  if (slot?.procedural) {
+    const { color_a: a, color_b: c } = slot.procedural;
+    return [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+  }
+  const mean = slot?.image ? textures.mean(slot.image) : null;
+  return mean ? [r * mean[0], g * mean[1], b * mean[2]] : [r, g, b];
 }
 
 /** The alpha channel of a procedural surface alone (its other channels give way to the clay). */
@@ -614,6 +679,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const look = opts.look ?? 'material';
   const solid = opts.shading === 'SOLID' || look === 'solid';
   const clay = !solid && look === 'clay';
+  const colour = !solid && look === 'colour';
   const aovNames = new Set(opts.aovs ?? []);
   const lines = opts.lines?.length ? opts.lines : null;
   // the sample buffers are reused from render to render (buffers.ts)
@@ -716,6 +782,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     } else if (clay) {
       mats = o.materials.map((m) => claySurface(m, textures));
       fallback = claySurface(null, textures);
+    } else if (colour) {
+      mats = o.materials.map((m) => colourSurface(m, textures));
+      fallback = colourSurface(null, textures);
     } else {
       mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures));
       fallback = surfaceFromMaterial(null, hasColors);
