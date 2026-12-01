@@ -350,6 +350,21 @@ describe('solveCamera (rideo goldens)', () => {
     expectNear(solveCamera(free, spec('medium', [aside.a]), 1, { clearView: true }).position, open.position);
   });
 
+  it('turns a camera whose view of one of its subjects a set piece hides, the aim between them clear', () => {
+    const t = two();
+    const s = spec('medium', [t.a, t.b]);
+    const open = solveCamera(t.scene, s, 1);
+    // a pillar halfway between the camera and Ada (rideo x −0.8): the line to the aim between them passes it
+    const at = rideo(open.position);
+    landmark(t.doc, 'pillar', (at[0] - 0.8) / 2, at[2] / 2, 0.5, 0.5, 3);
+    const scene = new DeskScene(t.doc);
+    const kept = solveCamera(scene, s, 1);
+    expect(clearView(scene, kept, 1)).toBe(true);
+    expect(clearView(scene, kept, 1, s.subjects)).toBe(false);
+    const turned = solveCamera(scene, s, 1, { clearView: true });
+    expect(clearView(scene, turned, 1, s.subjects)).toBe(true);
+  });
+
   it('pushes the camera out of solid landmarks, not out of water', () => {
     const boxed = single();
     landmark(boxed.doc, 'hut', 0, 2.5, 2, 1.5, 2.5);

@@ -606,9 +606,9 @@ host's scene brief have tools of their own. A session goes like this:
    frame over the shot and on one side of the 180° line; `desk.shot_solve {}` solves them all again
    after the action changed.
 6. **Check**: `desk.check {}` returns the issues (errors `line_crossed`, `subject_out_of_frame`,
-   `camera_inside`, `missing_camera`, `tether_detached`, `walks_on_water`, `stands_inside`;
-   warnings such as `plan_mismatch`, `jump_cut`, `subject_revealed` and `body_in_water`) and each
-   shot's blocking line. Fix the errors, then look at the cut with
+   `camera_inside`, `missing_camera`, `tether_detached`, `walks_on_water`, `stands_inside`,
+   `subject_blocked`; warnings such as `plan_mismatch`, `jump_cut`, `subject_revealed` and
+   `body_in_water`) and each shot's blocking line. Fix the errors, then look at the cut with
    `render_animation {camera: "shots", format: "CONTACT_SHEET", frame_step: 24}`.
 7. **Export**: `export_video {project, quality: "draft"}` returns at once with an export id; call
    `export_status {export, wait_s: 50}` until `status` is `done`, then fetch the files by their

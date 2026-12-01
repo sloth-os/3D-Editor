@@ -1667,11 +1667,11 @@ description), with continuity checks. Its 27 `desk.*` operators and the 3 `store
 through `run_operator` and `batch` like any other (`list_operators {category: "Director"}`, or
 `Actors`, `Model Store`), each one undo step; `desk.check`, `desk.shot_results` and
 `desk.export_rideo_blocking` change nothing. The errors `desk.check` reports are `line_crossed`,
-`subject_out_of_frame`, `camera_inside`, `missing_camera`, `tether_detached`, `walks_on_water` and
-`stands_inside`: fix them before exporting the shots. A kite is flown with `desk.tether_fly` after
-its anchor actor's moves, poses and mounts, since its string starts where the hand is then;
-`tether_detached` reports a string left behind, so fly it again. The tools below do the work that
-runs in the background, reaches other servers or takes a host's brief.
+`subject_out_of_frame`, `camera_inside`, `missing_camera`, `tether_detached`, `walks_on_water`,
+`stands_inside` and `subject_blocked`: fix them before exporting the shots. A kite is flown with
+`desk.tether_fly` after its anchor actor's moves, poses and mounts, since its string starts where
+the hand is then; `tether_detached` reports a string left behind, so fly it again. The tools below
+do the work that runs in the background, reaches other servers or takes a host's brief.
 
 #### Video export
 

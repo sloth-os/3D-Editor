@@ -220,11 +220,11 @@ shot also uses keeps that shot's first and last view.
 
 `desk.check {shots?}` changes nothing and returns `{issues, lines, layouts, summary}`:
 
-| Severity | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| error    | `line_crossed`, `subject_out_of_frame` (at the shot's first, middle and last frame; a pan's or tilt's first and last), `camera_inside` (in a piece's geometry, not its box: over a deck or under a crown is not; water exempt), `missing_camera`, `tether_detached` (a kite's string left over 5 cm from its anchor), `walks_on_water` (an actor standing on water in the picture), `stands_inside` (an actor's body in a set piece: sunk into a footbridge's deck, standing in a rock) |
-| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                                                                |
-| info     | `physics_unbaked`, `shot_gap`                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Severity | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| error    | `line_crossed`, `subject_out_of_frame` (at the shot's first, middle and last frame; a pan's or tilt's first and last), `camera_inside` (in a piece's geometry, not its box: over a deck or under a crown is not; water exempt), `missing_camera`, `tether_detached` (a kite's string left over 5 cm from its anchor), `walks_on_water` (an actor standing on water in the picture), `stands_inside` (an actor's body in a set piece: sunk into a footbridge's deck, standing in a rock), `subject_blocked` (a subject a set piece, a landmark or a prop hides from the camera) |
+| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                                                                                                                                                       |
+| info     | `physics_unbaked`, `shot_gap`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Objects put away by a hide key (scaled to nothing: `after: 'hide'` of `desk.tether_fly`, the actors
 and props a staging hides in the shots they are not in) are nowhere at the frames they are hidden: a
@@ -236,6 +236,14 @@ frame them; one it brings into the frame by its last frame instead is `subject_r
 the frame at neither is `subject_out_of_frame`. A rider and the mount she sits on move as one: they
 are never the pair of the 180° line where she rides, and cross the frame once, as the mount
 (`screen_direction`).
+
+`subject_blocked` reads the same geometry: at a frame the shot samples where a subject is in the
+picture, every sight line from the camera to its head, chest and hips meets a set piece, a landmark
+or a prop short of the subject (but for its last quarter metre: what touches it hides nothing, and
+what it holds is left out), from a camera that is not in a piece (camera_inside reports that one). A
+pine between the camera and a child, the deck of a footbridge between a camera under it and the
+child on it; an actor in the way is occluded_subject's. A brief's staging turns its cameras until
+each subject is seen (Cameras see past set pieces).
 
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
@@ -459,8 +467,9 @@ undo step, and runs in a web worker as well as on the server:
   them), the issues with the host's shot ids, and the warnings: what the desk read differently from
   the brief, or could not stage as it says. Fix the check's errors (`line_crossed`,
   `subject_out_of_frame`, `camera_inside`, `missing_camera`, `tether_detached`, `walks_on_water`,
-  `stands_inside`) and `plan_mismatch` before a host's references are exported: the staging is the
-  desk's guess at what the words mean, and `desk_shot_results` lists what is left per shot.
+  `stands_inside`, `subject_blocked`) and `plan_mismatch` before a host's references are exported:
+  the staging is the desk's guess at what the words mean, and `desk_shot_results` lists what is left
+  per shot.
 
 | `timeOfDay`   | Sun azimuth | Sun elevation |
 | ------------- | ----------- | ------------- |
@@ -604,11 +613,11 @@ BriefBlocking = {
   Without it (an import of SceneBlocking), every mark is on the floor.
 - **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
-  target) around its target by 15°, 30° or 45° either way, nearest first and on its side of the
-  line, to the first angle where nothing does (`SolveOptions.clearView`); none clear keeps the
-  first. Points of view and over-the-shoulder cameras stand where their rules put them, and an
-  import of SceneBlocking solves its cameras as rideo's solver did (the goldens of
-  `desk-solver.test.ts`).
+  target; or one of its subjects, every sight line to its head, chest and hips) around its target by
+  15°, 30° or 45° either way, nearest first and on its side of the line, to the first angle where
+  nothing does (`SolveOptions.clearView`); none clear keeps the first. Points of view and
+  over-the-shoulder cameras stand where their rules put them, and an import of SceneBlocking solves
+  its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
 - **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:
@@ -621,9 +630,9 @@ BriefBlocking = {
 - **Only a staging** takes a blocking: a project staged from the scene already (an update) refuses
   one ("stage the blocking in a new project"). The report adds
   `blocking: {actors, shots, marks, walks, beats, pieces}`, what it gave the staging. Its warnings
-  and the checks' issues (`walks_on_water`, `stands_inside`, `subject_out_of_frame`, `line_crossed`,
-  `plan_mismatch` …) come back as with any staging, and `desk_shot_results` tells where everyone
-  stands through each camera and who walks where.
+  and the checks' issues (`walks_on_water`, `stands_inside`, `subject_blocked`,
+  `subject_out_of_frame`, `line_crossed`, `plan_mismatch` …) come back as with any staging, and
+  `desk_shot_results` tells where everyone stands through each camera and who walks where.
 
 Underneath, the import gets a SceneBlocking in state `ready`: the opening marks as its actors (the
 brief's heights and colours win over theirs), each shot's marks without a camera (`camera: null`,

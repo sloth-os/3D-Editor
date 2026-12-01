@@ -1177,7 +1177,8 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
         'Continuity checks of the shots (read-only): line_crossed, subject_out_of_frame, camera_inside, ' +
         "missing_camera, tether_detached (a kite's string left where the flight tied it), walks_on_water (an " +
         'actor standing or walking on a lake, pond or stream in the picture), stands_inside (an actor whose body ' +
-        "is in a set piece: sunk into a footbridge's deck, standing in a rock) (errors); plan_mismatch, " +
+        "is in a set piece: sunk into a footbridge's deck, standing in a rock), subject_blocked (a subject a set " +
+        'piece, a landmark or a prop hides from the camera) (errors); plan_mismatch, ' +
         'screen_direction, jump_cut, absent_in_frame, subject_hidden (a subject scaled to nothing by a hide key), ' +
         'subject_revealed (a subject a pan or a tilt brings into the frame by its last frame), occluded_subject (a ' +
         'subject behind an actor the shot does not frame), body_in_water (a physics body in water it does not ' +

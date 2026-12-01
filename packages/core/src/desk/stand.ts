@@ -178,3 +178,29 @@ export function pointInside(
   }
   return holder;
 }
+
+/** How much of a sight line's end is the subject's own room (m): what touches the subject does not hide it. */
+const SIGHT_END_M = 0.25;
+
+/**
+ * The piece that hides every point of `points` from `eye` (the first face each sight line meets short of
+ * its last SIGHT_END_M), or null when one of them is seen. `skip` leaves pieces out (a prop the subject
+ * holds).
+ */
+export function hiddenBehind(
+  rays: SolidRays,
+  eye: Readonly<Vec3>,
+  points: readonly Readonly<Vec3>[],
+  skip?: SkipPiece,
+): { owner: string; label: string } | null {
+  let first: { owner: string; label: string } | null = null;
+  for (const p of points) {
+    const d: Vec3 = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+    const far = Math.hypot(d[0], d[1], d[2]) - SIGHT_END_M;
+    if (!(far > 1e-6)) return null;
+    const c = firstHit(rays, eye, d, far, skip);
+    if (!c) return null;
+    first ??= { owner: c.owner, label: c.label };
+  }
+  return first;
+}

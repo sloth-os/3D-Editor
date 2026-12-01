@@ -218,6 +218,7 @@ describe("rideo's blockingIssues", () => {
       'line_crossed',
       'missing_camera',
       'stands_inside',
+      'subject_blocked',
       'subject_out_of_frame',
       'tether_detached',
       'walks_on_water',
@@ -377,6 +378,27 @@ describe("the desk's own checks", () => {
       ops.run('desk.camera_move', { shot: getShots(d)[0].id, move, amount: 4 });
       expect(out().length > 0, move).toBe(move === 'dolly_right');
     }
+  });
+
+  it('subject_blocked: a piece between the camera and the whole subject, not a low one or one beside the view', () => {
+    const { doc, A, cam } = alone();
+    shots(doc, [{ name: 'Shot', camera: cam, frame_start: 1, frame_end: 24, subjects: [A] }]);
+    // a wall taller than Ada halfway between her and the camera (rideo z 2.131)
+    const wall = landmark(doc, 'garden wall', 0, 1.1, 2, 0.2, 2.5);
+    const blocked = checkShots(doc).issues;
+    expect(blocked.map((i) => [i.code, i.severity, i.objects])).toEqual([
+      ['subject_blocked', 'error', [A, wall]],
+    ]);
+    expect(blocked[0].message).toMatch(
+      /^Ada is hidden behind garden wall from the camera of shot 'Shot' \(frames 1, \d+, 24\): move them out from behind it/,
+    );
+    doc.removeObjects([wall]);
+    // a low wall leaves her head and chest in sight; a wall beside the view hides nothing
+    const low = landmark(doc, 'low wall', 0, 1.1, 2, 0.2, 0.6);
+    expect(checkShots(doc).issues).toEqual([]);
+    doc.removeObjects([low]);
+    landmark(doc, 'side wall', 2.5, 1.1, 2, 0.2, 2.5);
+    expect(checkShots(doc).issues).toEqual([]);
   });
 
   it('camera_inside a landmark or under the ground, not over water or a plane', () => {

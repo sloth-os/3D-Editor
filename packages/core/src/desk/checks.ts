@@ -16,7 +16,7 @@ import {
 } from './layout';
 import { crossesLine, lineOfAction, pairPoints } from './line';
 import { TURNING_MOVES, inFrameSamples, shotSamples, shotSpec, unframedSubjects } from './solver';
-import { bodyInside, pointInside } from './stand';
+import { bodyInside, hiddenBehind, pointInside } from './stand';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
 import { tetherDetachments } from './physics/tether';
@@ -77,6 +77,7 @@ export const DESK_ISSUE_CODES = [
   'tether_detached',
   'walks_on_water',
   'stands_inside',
+  'subject_blocked',
   'body_in_water',
   'actors_overlap',
   'outside_set',
@@ -98,6 +99,7 @@ export const DESK_ISSUE_SEVERITY: Readonly<Record<DeskIssueCode, DeskIssueSeveri
   tether_detached: 'error',
   walks_on_water: 'error',
   stands_inside: 'error',
+  subject_blocked: 'error',
   plan_mismatch: 'warning',
   screen_direction: 'warning',
   jump_cut: 'warning',
@@ -612,6 +614,8 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
     }
     // actors standing inside a set piece, a landmark or a prop (sunk into a footbridge's deck)
     issues.push(...standsInside(scene, s, cam, shotSamples(s)));
+    // subjects the camera cannot see for a set piece, a landmark or a prop in the way
+    issues.push(...subjectsBlocked(scene, s, cam, shotSamples(s)));
   }
 
   // between consecutive shots of the cut
@@ -1004,6 +1008,56 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
           [id, owner],
           `${scene.name(id)} stands inside ${hit.label} in shot ${shotLabel(s)} (frame${hit.frames.length > 1 ? 's' : ''} ${hit.frames.join(', ')}): ` +
             'move the mark out of it (a brief staging stands a mark on a flat top under it: a deck, a flat rock)',
+        ),
+      );
+  }
+  return out;
+}
+
+/**
+ * subject_blocked: the shot's subjects that a set piece, a landmark or a prop hides from its camera: at
+ * a frame the shot samples where the subject is in the picture, every sight line from the camera to its
+ * head, chest and hips meets the piece's geometry short of the subject (stand.ts hiddenBehind; what the
+ * subject holds left out). A pine between the camera and a child, a footbridge's deck between a camera
+ * under it and the child on it. Actors hiding a subject are occluded_subject's, and a camera in a piece
+ * camera_inside's (that frame is left to it).
+ */
+function subjectsBlocked(scene: DeskScene, s: ShotData, cam: string, frames: readonly number[]): DeskIssue[] {
+  const out: DeskIssue[] = [];
+  const holds = (owner: string, actor: string) =>
+    (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
+  for (const id of s.subjects) {
+    if (!scene.objects.has(id)) continue;
+    const found = new Map<string, { label: string; frames: number[] }>();
+    for (const f of frames) {
+      if (scene.hidden(id, f)) continue;
+      const sub = scene.subject(id, f);
+      const view = scene.camera(cam, f);
+      if (!sub || !view) continue;
+      if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) continue;
+      // a camera in a piece is camera_inside's (by its test: in the box, and in the geometry)
+      if (scene.insideSolid(view.position, f) && pointInside(scene.solidRays(f), view.position)) continue;
+      const hips: Vec3 = [
+        (sub.feet[0] + sub.chest[0]) / 2,
+        (sub.feet[1] + sub.chest[1]) / 2,
+        (sub.feet[2] + sub.chest[2]) / 2,
+      ];
+      const hit = hiddenBehind(scene.solidRays(f), view.position, [sub.head, sub.chest, hips], (owner) =>
+        holds(owner, id),
+      );
+      if (!hit) continue;
+      const was = found.get(hit.owner) ?? { label: hit.label, frames: [] };
+      was.frames.push(f);
+      found.set(hit.owner, was);
+    }
+    for (const [owner, hit] of found)
+      out.push(
+        issue(
+          'subject_blocked',
+          s.id,
+          [id, owner],
+          `${scene.name(id)} is hidden behind ${hit.label} from the camera of shot ${shotLabel(s)} (frame${hit.frames.length > 1 ? 's' : ''} ${hit.frames.join(', ')}): ` +
+            'move them out from behind it, or film them from another side',
         ),
       );
   }
