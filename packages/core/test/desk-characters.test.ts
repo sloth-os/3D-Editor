@@ -328,6 +328,12 @@ describe('desk actors: poses', () => {
     }
     expect(Math.abs(hug.r_wrist[0] - hug.l_wrist[0])).toBeGreaterThan(0.2);
     expect(Math.abs(hug.r_wrist[0] - hug.l_wrist[0])).toBeLessThan(0.6);
+    // a stumble: the head well ahead of the hips, the trailing foot behind and off the ground
+    const trip = at('stumble');
+    expect(trip.nose[1]).toBeLessThan(stand.nose[1] - 0.25);
+    expect(trip.nose[2]).toBeLessThan(stand.nose[2] - 0.1);
+    expect(trip.r_ankle[1]).toBeGreaterThan(0.3);
+    expect(trip.r_ankle[2]).toBeGreaterThan(0.15);
     const offer = at('offer_hand');
     expect(offer.r_wrist[1]).toBeLessThan(stand.r_shoulder[1] - 0.3);
     expect(offer.r_wrist[2]).toBeLessThan(offer.r_shoulder[2] - 0.2);

@@ -74,13 +74,14 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
 - **Poses** (`desk.actor_pose {actor, pose, frame?, blend_frames=6, hold_frames?, layer='auto'}`):
   the ten of SceneBlocking v1 (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) plus `idle`, `talk`, `arms_crossed`, `hands_on_hips`, `carry`, `throw`, `kick`,
-  `jump`, `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest)
-  and `offer_hand` (the right hand held out low, to help someone up); animals `stand`, `walk`,
-  `trot`, `gallop`, `sit`, `lie`, `eat` and `look_up`. The gestures (reach, point, wave, talk,
-  arms_crossed, hands_on_hips, carry, look_up, hug, offer_hand) move only the upper body when the
-  actor sits, kneels, crouches, lies, rides or walks at that frame (`layer: 'auto'`; `'full'` always
-  keys the whole body, `'upper'` never the legs). A pose stays until the next one: `hold_frames`
-  only adds a key where the hold ends, so key `stand` or `idle` after a gesture to end it.
+  `jump`, `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest),
+  `offer_hand` (the right hand held out low, to help someone up) and `stumble` (a trip, pitched
+  forward); animals `stand`, `walk`, `trot`, `gallop`, `sit`, `lie`, `eat` and `look_up`. The
+  gestures (reach, point, wave, talk, arms_crossed, hands_on_hips, carry, look_up, hug, offer_hand)
+  move only the upper body when the actor sits, kneels, crouches, lies, rides or walks at that frame
+  (`layer: 'auto'`; `'full'` always keys the whole body, `'upper'` never the legs). A pose stays
+  until the next one: `hold_frames` only adds a key where the hold ends, so key `stand` or `idle`
+  after a gesture to end it.
 - **Walking**
   (`desk.actor_move {actor, points, frame_start, speed_mps? | frame_end?, gait='auto', face_path=true, end_pose?, in_water?}`):
   the armature object's location and heading are keyed along the path, and a gait is keyed for every
@@ -575,14 +576,14 @@ BriefBlocking = {
   happens out of the clips.
 - **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
-  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug` and `offer_hand`, an
-  animal's `trot`, `gallop`, `eat` and `look_up`. Each is keyed at its mark as a whole-body pose, as
-  the import keys SceneBlocking's; one the member's kind does not take becomes the nearest one it
-  does (a person trots as a walk, gallops as a run and eats crouching; an animal sits for
-  `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`). `ride` is
-  a pose only: who rides whom is read from the shots' words, or from a person whose mark is within
-  0.6 m of a horse's or pony's (a ride, with a warning when the words do not say so), so a host
-  keeps marks that are not a ride at least 0.6 m apart.
+  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand` and
+  `stumble`, an animal's `trot`, `gallop`, `eat` and `look_up`. Each is keyed at its mark as a
+  whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
+  the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
+  sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).
+  `ride` is a pose only: who rides whom is read from the shots' words, or from a person whose mark
+  is within 0.6 m of a horse's or pony's (a ride, with a warning when the words do not say so), so a
+  host keeps marks that are not a ride at least 0.6 m apart.
 - **Set pieces** (`pieces`, at most 32) are objects the host's story needs that the brief's set has
   not: the pine a child hugs, the root she trips on, the trail sign. Each is a landmark of the set
   (its id `p:<id>`, apart from the set's own `l<n>`): the built-in model `model` names (the model

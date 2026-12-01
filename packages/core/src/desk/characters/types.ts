@@ -71,6 +71,7 @@ export const HUMAN_POSES = [
   'sit_ground',
   'hug',
   'offer_hand',
+  'stumble',
 ] as const;
 export type HumanPose = (typeof HUMAN_POSES)[number];
 

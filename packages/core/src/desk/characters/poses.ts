@@ -178,6 +178,18 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
   hug: { arm: [70, 70], armOut: [24, 24], armTwist: [60, 60], elbow: [70, 70], lean: 8, head: 5 },
   // the right hand held out low in front, to take another's or to help them up; the head bent toward it
   offer_hand: { arm: [0, 50], armOut: [8, 6], elbow: [8, 30], lean: 6, head: 8 },
+  // a trip: pitched forward over the left foot, the right leg trailing off the ground, both hands
+  // thrown out in front to break the fall
+  stumble: {
+    hip: [55, -30],
+    knee: [45, 60],
+    ankle: [20, 20],
+    arm: [80, 65],
+    armOut: [20, 25],
+    elbow: [15, 25],
+    lean: 42,
+    head: -20,
+  },
   ride: {
     hip: [62, 62],
     hipAbd: [26, 26],
