@@ -110,7 +110,7 @@ SceneBlocking export all read it.
 ### Props and the model store
 
 `store.add {model, name?, location?, rotation_deg?, height_m? | width_m? | depth_m? | scale?, color?, params?}`
-adds one of the 171 built-in procedural models at its real size: an EMPTY root with named parts, the
+adds one of the 172 built-in procedural models at its real size: an EMPTY root with named parts, the
 origin at the base centre, the front facing −Y. People and animals in the catalog are actors.
 External models (Khronos samples, Poly Haven, Sketchfab, Poly Pizza, your own JSON catalogs) come
 through the server's `store_add` tool or the Asset Browser and are normalized the same way, with
@@ -558,17 +558,21 @@ BriefBlocking = {
     },
   },
   // where props nobody holds stand, by element id (optional per prop)
-  props: { [elementId]: { x, z } },
+  props: { [elementId]: { x, z, rotationDeg? } },
 }
 ```
 
 - **Coordinates** are SceneBlocking's ([Coordinates](#coordinates)): metres from −500 to 500, y up,
   x to the right, z toward the audience; `facingDeg` (−3600 to 3600) 0 looks at the audience, 90 to
   the right.
-- **Props** (`props`): where a prop nobody holds stands. A host that blocked round a staging of the
-  brief without its blocking (rideo's: its model saw the props there) pins each such prop where that
-  staging put it, so the prop stays under the marks blocked onto it: a footbridge's deck. A pin for
-  an element the brief does not have is refused; a held prop goes with its holder whatever its pin.
+- **Props** (`props`): where a prop nobody holds stands, and how far it is turned about its foot
+  (`rotationDeg`, as a landmark's: as a heading turns, from the front toward the right; a
+  `trail_sign`'s plank points along heading 90 + `rotationDeg`). A host that blocked round a staging
+  of the brief without its blocking (rideo's: its model saw the props there) pins each such prop
+  where that staging put it, so the prop stays under the marks blocked onto it: a footbridge's deck.
+  A pin for an element the brief does not have is refused; a held prop goes with its holder whatever
+  its pin. `desk.export_rideo_blocking` gives each prop's `rotationDeg` and the built-in `model` it
+  is (null: a box), so a host knows which way a sign points.
 - **The opening mark** of a member is its `actors` mark, else its mark in the first shot (in brief
   order) that gives one, else the one the layouts plan (as without a blocking). A member stands on
   it in the shots that do not cast it (where it is hidden) and in a shot that casts it without a

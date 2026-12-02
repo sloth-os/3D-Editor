@@ -608,6 +608,7 @@ export function planBrief(
     blockingProps.push({
       id: `p${i + 1}`,
       elementId: id,
+      ...(pin?.rotationDeg ? { rotationDeg: pin.rotationDeg } : {}),
       label: e.name.slice(0, 80),
       x: round3(at.x),
       z: round3(at.z),

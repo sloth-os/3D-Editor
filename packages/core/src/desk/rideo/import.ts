@@ -2794,6 +2794,8 @@ export function buildProp(
     ...(p.elementId ? { [DESK_PROPS.elementId]: p.elementId } : {}),
   });
   const at = floor(p.x, p.z);
+  // a standing prop turned about its foot (a held one goes with its hand)
+  const turn = p.heldBy ? 0 : rad(p.rotationDeg ?? 0);
   const model = found?.entry.id ?? null;
   const prior = old && doc.getObject(old.id) ? old.id : null;
   if (prior && !keepable(doc, old, build)) {
@@ -2817,9 +2819,9 @@ export function buildProp(
     removeAttachments(doc, root);
     const o = doc.getObject(root)!;
     doc.updateObject(root, {
-      // a library prop stands on its base (its root's height is kept)
+      // a library prop stands on its base (its root's height is kept), turned as the blocking turns it
       location: inst ? [at[0], at[1], o.location[2]] : at,
-      rotation_euler: [0, 0, 0],
+      rotation_euler: [0, 0, turn],
       custom_props: inst
         ? { ...o.custom_props, ...props, [RIDEO_PROPS.build]: prop(o, RIDEO_PROPS.build) || build }
         : { ...o.custom_props, ...props },
@@ -2835,7 +2837,7 @@ export function buildProp(
     });
     root = res.root;
     const o = doc.getObject(root)!;
-    doc.updateObject(root, { custom_props: { ...o.custom_props, ...props } });
+    doc.updateObject(root, { custom_props: { ...o.custom_props, ...props }, rotation_euler: [0, 0, turn] });
   } else {
     const mat = doc.addMaterial({ name: label, base_color: hexLinear(p.color), roughness: 0.6 });
     root = doc.addObject({
@@ -2843,6 +2845,7 @@ export function buildProp(
       name: label,
       data: doc.addMesh(label, unitMesh('box')),
       location: at,
+      rotation_euler: [0, 0, turn],
       scale: [p.size, p.size, p.size],
       material_slots: [mat],
       custom_props: props,

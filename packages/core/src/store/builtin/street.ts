@@ -590,7 +590,7 @@ const signpost = defineModel({
   name: 'Signpost',
   category: 'street',
   tags: ['signpost', 'sign', 'direction', 'fingerpost', 'trail', 'crossroads', 'path'],
-  synonyms: ['fingerpost', 'direction sign', 'guidepost', 'waymarker', 'trail sign', 'sign post'],
+  synonyms: ['fingerpost', 'direction sign', 'guidepost', 'waymarker', 'sign post'],
   description:
     'Wooden fingerpost with three pointed direction boards at different heights; the post foot is the origin.',
   dimensions_m: [1.246, 0.946, 2.42],
@@ -620,6 +620,46 @@ const signpost = defineModel({
           box(b, [0.14, s * 0.016, dz - 0.008], [0.5, s * 0.019, dz + 0.008], 2, mtx);
     }
     m.part('signpost', b, [
+      MAT.woodDark,
+      m.main(material('Sign Board Cream', '#efe6cf', 0.6)),
+      material('Sign Lettering', '#1c2b3a', 0.5),
+    ]);
+  },
+});
+
+const trailSign = defineModel({
+  id: 'trail_sign',
+  name: 'Trail Sign',
+  category: 'street',
+  tags: ['sign', 'trail', 'trailhead', 'path', 'hiking', 'arrow', 'direction'],
+  synonyms: [
+    'trail sign',
+    'trail marker',
+    'trailhead sign',
+    'path sign',
+    'hiking sign',
+    'wooden sign',
+    'arrow sign',
+  ],
+  description:
+    'Wooden trail sign: a post with one pointed plank at 1.3 m pointing along +X (turn the model to point it the way the trail goes); the post foot is the origin.',
+  dimensions_m: [0.96, 0.12, 1.5],
+  triangles: 52,
+  anchor: 'origin',
+  build(m) {
+    const b = new MeshBuilder();
+    box(b, [-0.06, -0.06, 0], [0.06, 0.06, 1.5], 0);
+    // the plank: a pointed board from the post toward +X
+    const plank: Vec2[] = [
+      [0.04, -0.1],
+      [0.76, -0.1],
+      [0.9, 0],
+      [0.76, 0.1],
+      [0.04, 0.1],
+    ];
+    extrude(b, plank, 'y', -0.02, 0.02, 1, { matrix: at(0, 0, 1.3, 0) });
+    for (const s of [-1, 1]) box(b, [0.18, s * 0.02, 1.27], [0.62, s * 0.024, 1.33], 2);
+    m.part('trail_sign', b, [
       MAT.woodDark,
       m.main(material('Sign Board Cream', '#efe6cf', 0.6)),
       material('Sign Lettering', '#1c2b3a', 0.5),
@@ -674,5 +714,6 @@ export const STREET_MODELS: CatalogEntry[] = [
   picnicTable,
   fountain,
   signpost,
+  trailSign,
   trashBin,
 ];

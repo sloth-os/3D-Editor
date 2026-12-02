@@ -48,6 +48,7 @@ const ORIGIN_ANCHORED = new Set([
   'traffic_light',
   'stop_sign',
   'signpost',
+  'trail_sign',
   'diamond_kite',
 ]);
 /** Boats float with z = 0 at their waterline: their base (the keel) lies this far below. */

@@ -36,10 +36,12 @@ import { BRIEF_LIMITS, BriefIdSchema, briefProblems, type SceneBrief } from './s
  *   pine to hug, a root to trip on), landmarks of the set: the built-in model `model` names (the model
  *   store's id), else the one its label names, else a box (or a cylinder, a wall: `shape`) of its size,
  *   centred on x, z. Solid for the checks and the cameras.
- * - Props (`props`, by element id): where a prop nobody holds stands, x and z. A host that blocked
- *   round a staging of the brief without its blocking gives each such prop where that staging put it,
- *   so the prop stays under the marks blocked onto it (a footbridge's deck); without a pin a prop
- *   stands beside its first cast member's mark in the first shot that lists it, as always.
+ * - Props (`props`, by element id): where a prop nobody holds stands, x and z, and how far it is
+ *   turned about its foot (`rotationDeg`, as a landmark's: a trail sign's plank points along heading
+ *   90 + rotationDeg). A host that blocked round a staging of the brief without its blocking gives each
+ *   such prop where that staging put it, so the prop stays under the marks blocked onto it (a
+ *   footbridge's deck); without a pin a prop stands beside its first cast member's mark in the first
+ *   shot that lists it, unturned, as always.
  *
  * Validated as a whole (BriefBlockingSchema) and against its brief (parseBriefBlocking): an unknown
  * shot or cast id, or a mark of a member the shot neither casts nor lays out, is refused with
@@ -140,9 +142,12 @@ export const BriefBlockingSchema = z.object({
     )
     .refine(...atMost(BRIEF_LIMITS.shots, 'shots'))
     .default({}),
-  /** Where props nobody holds stand, by element id (optional per prop). */
+  /** Where props nobody holds stand, by element id (optional per prop), and how far each is turned. */
   props: z
-    .record(BriefIdSchema, z.object({ x: Coord, z: Coord }))
+    .record(
+      BriefIdSchema,
+      z.object({ x: Coord, z: Coord, rotationDeg: z.number().min(-3600).max(3600).optional() }),
+    )
     .refine(...atMost(BRIEF_LIMITS.elements, 'props'))
     .default({}),
 });

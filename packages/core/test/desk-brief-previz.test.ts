@@ -11,6 +11,7 @@ import { DeskScene, projectPoint } from '../src/desk/layout';
 import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
 import { RIDEO_PROPS, modelLayout } from '../src/desk/rideo/import';
+import { exportRideoBlocking } from '../src/desk/rideo/export';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
 import { removeKeeping } from '../src/desk/units/remove';
 import { checkShots, jumpCut } from '../src/desk/checks';
@@ -389,6 +390,54 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(new DeskScene(doc).insideSolid([0, 0, 1.5], a.frame_start)?.owner).toBe(bridgeId);
     expect(pointInside(rays, [0, 0, 1.5])).toBeNull();
     expect(pointInside(rays, [0.1, 0, deck(0.1) - 0.025])?.owner).toBe(bridgeId);
+  });
+
+  it('builds a trail sign with one plank, and turns a prop as its pin says', () => {
+    const brief = openScene();
+    brief.elements.push({
+      id: 'ele_0123456789sign',
+      name: 'Wooden Trail Sign',
+      description: 'A blank plank on a post at the trailhead.',
+      kind: 'prop',
+    } as SceneBrief['elements'][number]);
+    brief.shots[0].elementIds.push('ele_0123456789sign');
+    const marks = {
+      [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 2, z: 0, facingDeg: 270 } },
+    };
+    const signOf = (doc: SceneDoc) =>
+      exportRideoBlocking(doc).blocking.props.find((p) => p.elementId === 'ele_0123456789sign')!;
+    const plankTip = (doc: SceneDoc) => {
+      const root = doc
+        .listObjects()
+        .find((o) => o.custom_props?.[DESK_PROPS.elementId] === 'ele_0123456789sign')!;
+      const fs = new FrameState(doc, 1);
+      // the tip of the plank: the point of the sign's mesh furthest from the post's axis
+      let best: number[] = [];
+      let far = -1;
+      for (const o of doc.listObjects())
+        if (o.type === 'MESH' && doc.isAncestor(root.id, o.id)) {
+          const m = doc.getMesh(o.data!)!;
+          const w = fs.world(o.id)!;
+          for (let i = 0; i < m.positions.length; i += 3) {
+            const p = transformPoint3(w, [m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!]);
+            const d = Math.hypot(p[0] - root.location[0], p[1] - root.location[1]);
+            if (d > far) [far, best] = [d, p];
+          }
+        }
+      return best;
+    };
+    // unturned, its plank points along +x (heading 90)
+    const plain = stagedWith({ shots: marks }, brief);
+    expect(signOf(plain.doc)).toMatchObject({ model: 'trail_sign', rotationDeg: 0 });
+    const at = signOf(plain.doc);
+    expect(plankTip(plain.doc)[0] - at.x).toBeGreaterThan(0.7);
+    // pinned where it stood, turned 180°: it points along −x
+    const turned = stagedWith(
+      { shots: marks, props: { ele_0123456789sign: { x: at.x, z: at.z, rotationDeg: 180 } } },
+      brief,
+    );
+    expect(signOf(turned.doc)).toMatchObject({ model: 'trail_sign', rotationDeg: 180, x: at.x, z: at.z });
+    expect(plankTip(turned.doc)[0] - at.x).toBeLessThan(-0.7);
   });
 
   it("holds a beat's pose after a walk arrives: a trip, then the fall, to the shot's end", () => {

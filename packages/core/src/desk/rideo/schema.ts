@@ -181,6 +181,13 @@ export const RideoBlockingPropSchema = z.object({
   color: Color.default('#c9a227'),
   /** A character carrying it: it is drawn at their hand. */
   heldBy: RideoIdSchema.nullable().default(null),
+  /**
+   * How far it is turned about its foot (degrees, as a landmark's: as a heading turns, from the front toward
+   * the right): a trail sign's plank points along heading 90 + rotationDeg. A held prop goes with its hand.
+   */
+  rotationDeg: z.number().min(-3600).max(3600).default(0),
+  /** The built-in model it is built as (an export says; an import picks the model its words name). */
+  model: z.string().max(80).nullable().default(null),
 });
 export type RideoBlockingProp = z.infer<typeof RideoBlockingPropSchema>;
 

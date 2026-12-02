@@ -286,6 +286,18 @@ function uniqueId(preferred: string, letter: string, taken: Set<string>): string
 }
 
 /** Exports the scene as a rideo SceneBlocking v1 (see the module comment). */
+/** Degrees in (−180, 180]. */
+function wrapDeg(d: number): number {
+  const w = ((((d + 180) % 360) + 360) % 360) - 180;
+  return w === -180 ? 180 : w;
+}
+
+/** The built-in model an object was added as (its store id, `builtin:<id>`), else null. */
+function builtinModelOf(o: { custom_props?: Record<string, unknown> }): string | null {
+  const id = o.custom_props?.store_id;
+  return typeof id === 'string' && id.startsWith('builtin:') ? id.slice('builtin:'.length) : null;
+}
+
 export function exportRideoBlocking(doc: SceneDoc, o: { now?: string } = {}): RideoExportResult {
   const warnings: string[] = [];
   const scene = new DeskScene(doc);
@@ -543,6 +555,9 @@ export function exportRideoBlocking(doc: SceneDoc, o: { now?: string } = {}): Ri
       size: round(clamp(restSize(doc, parts, p.id) || 0.4, 0.05, 20)),
       color: HEX.test(color) ? color.toLowerCase() : '#c9a227',
       heldBy: holder,
+      // turned about its foot (as a landmark's rotationDeg), and the built-in model it is
+      rotationDeg: holder ? 0 : round(wrapDeg((p.rotation_euler[2] * 180) / Math.PI)),
+      model: builtinModelOf(p),
     });
   }
 
