@@ -159,6 +159,8 @@ export interface TreeParams {
   seed: number;
   /** Vertices around the trunk (branches use fewer). */
   resolution: number;
+  /** CONIFER: where the crown's lowest tier sits, as a fraction of the height (the trunk is bare below). */
+  crown_base: number;
 }
 
 export const TREE_DEFAULTS: TreeParams = {
@@ -172,6 +174,7 @@ export const TREE_DEFAULTS: TreeParams = {
   leaf_size: 0.9,
   seed: 0,
   resolution: 8,
+  crown_base: 0.15,
 };
 
 /** Tree standing on z = 0 with the trunk on the Z axis. Slots: 0 Bark, 1 foliage. */
@@ -188,6 +191,7 @@ export function generateTree(params: Partial<TreeParams> = {}): GeneratorResult 
     leaf_size: clampNum(p.leaf_size, 0.01, 100, TREE_DEFAULTS.leaf_size),
     seed: Number.isFinite(p.seed) ? p.seed : 0,
     resolution: Math.round(clampNum(p.resolution, 3, 64, TREE_DEFAULTS.resolution)),
+    crown_base: clampNum(p.crown_base, 0.05, 0.7, TREE_DEFAULTS.crown_base),
   };
   if (q.style === 'CONIFER') return conifer(q);
   if (q.style === 'PALM') return palm(q);
@@ -305,7 +309,7 @@ function conifer(p: TreeParams): GeneratorResult {
   if (p.leaf_density > 0) {
     const tiers = p.branch_levels + 3;
     const slope0 = Math.tan(clampNum(p.branch_angle, 0.15, 1.3, 0.7));
-    const crownBase = H * 0.15;
+    const crownBase = H * p.crown_base;
     const rBottom = H * 0.24 * (0.55 + 0.45 * p.leaf_density);
     const radiusAt = (k: number) => rBottom * (1 - (0.82 * k) / Math.max(1, tiers - 1));
     const apex0 = Math.min(H, crownBase + radiusAt(0) * slope0);

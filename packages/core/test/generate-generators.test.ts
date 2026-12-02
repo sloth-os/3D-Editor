@@ -277,6 +277,30 @@ describe('generator parameters', () => {
     expect(G.generateRock({ detail: 4 }).mesh.faces).toHaveLength(1280);
   });
 
+  it("a conifer's crown starts where crown_base puts it: its trunk bare below (a tall pine to hug)", () => {
+    const lowestNeedle = (crown_base?: number) => {
+      const r = G.generateTree({
+        style: 'CONIFER',
+        height: 9,
+        ...(crown_base === undefined ? {} : { crown_base }),
+      });
+      let low = Infinity;
+      r.mesh.faces.forEach((f, i) => {
+        if (r.mesh.faceMaterials[i] !== 1) return;
+        for (const v of f) low = Math.min(low, r.mesh.positions[v * 3 + 2]!);
+      });
+      return low;
+    };
+    // the default: 15 % of the height, as every pine was
+    expect(lowestNeedle()).toBeCloseTo(lowestNeedle(0.15), 9);
+    expect(lowestNeedle()).toBeLessThan(9 * 0.2);
+    // 42 %: bare to above a grown man's head
+    expect(lowestNeedle(0.42)).toBeGreaterThan(9 * 0.36);
+    expect(lowestNeedle(0.42)).toBeGreaterThan(2.2);
+    // clamped to 0.05–0.7
+    expect(lowestNeedle(2)).toBeCloseTo(lowestNeedle(0.7), 9);
+  });
+
   it('trees: exact height, standing on z = 0 around the Z axis, wood and foliage slots', () => {
     for (const style of ['DECIDUOUS', 'CONIFER', 'PALM'] as const) {
       const r = G.generateTree({ style, height: 9, branch_levels: 2 });

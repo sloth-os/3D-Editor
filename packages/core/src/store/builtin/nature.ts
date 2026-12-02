@@ -91,6 +91,30 @@ const pineTree = defineModel({
   },
 });
 
+const tallPine = defineModel({
+  id: 'tall_pine',
+  name: 'Tall Pine',
+  category: 'nature',
+  tags: ['tree', 'conifer', 'pine', 'forest', 'trunk', 'mountain'],
+  synonyms: ['tall pine', 'old pine', 'big pine', 'pine trunk', 'tall fir'],
+  description:
+    'Tall pine, 9 m, its trunk bare to about 3.8 m under a conifer crown: a trunk someone hugs, leans on or sits against.',
+  dimensions_m: [3.945, 3.828, 9],
+  triangles: 896,
+  anchor: 'origin',
+  params: z.object({ seed: seedParam }),
+  build(m, p) {
+    treePart(m, 'tree', {
+      style: 'CONIFER',
+      height: 9,
+      trunk_radius: 0.26,
+      branch_levels: 4,
+      seed: p.seed,
+      crown_base: 0.42,
+    });
+  },
+});
+
 const palmTree = defineModel({
   id: 'palm_tree',
   name: 'Palm Tree',
@@ -612,6 +636,7 @@ const reeds = defineModel({
 export const NATURE_MODELS: CatalogEntry[] = [
   oakTree,
   pineTree,
+  tallPine,
   palmTree,
   bush,
   rock,

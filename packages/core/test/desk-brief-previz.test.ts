@@ -4,6 +4,9 @@ import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
 import type { ObjectData, ShotData } from '../src/doc/types';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { FrameState } from '../src/eval/frame-state';
+import { animatedPose } from '../src/desk/characters/keys';
+import { posedArmature } from '../src/desk/characters/poses';
+import { transformPoint3 } from '../src/math/vec3';
 import { DeskScene, projectPoint } from '../src/desk/layout';
 import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
@@ -48,6 +51,27 @@ const actorOf = (doc: SceneDoc, castId: string) =>
     .find((o) => prop(o, DESK_PROPS.role) === 'actor' && prop(o, DESK_PROPS.characterId) === castId)!;
 const pieceOf = (doc: SceneDoc, id: string) =>
   doc.listObjects().find((o) => prop(o, RIDEO_PROPS.id) === pieceLandmarkId(id))!;
+
+/** The world middle of an actor's hand at `frame`, as its keys pose it. */
+function handPoint(
+  doc: SceneDoc,
+  id: string,
+  side: 'L' | 'R',
+  frame: number,
+  fs = new FrameState(doc, frame),
+) {
+  const o = doc.getObject(id)!;
+  const arm = doc.getArmature(o.data!)!;
+  const bones = animatedPose(doc, id, frame);
+  const hand = arm.bones.find((b) => b.name === `hand.${side}`)!;
+  const mid: [number, number, number] = [
+    (hand.head[0] + hand.tail[0]) / 2,
+    (hand.head[1] + hand.tail[1]) / 2,
+    (hand.head[2] + hand.tail[2]) / 2,
+  ];
+  const delta = posedArmature(arm, bones).deltas.get(`hand.${side}`)!;
+  return transformPoint3(fs.world(id)!, transformPoint3(delta, mid));
+}
 
 /** An object channel's value at `frame` (its F-curve, else its stored value). */
 function channel(doc: SceneDoc, id: string, path: 'location' | 'rotation_euler', i: number, frame: number) {
@@ -727,6 +751,71 @@ describe('set pieces and beats: the plan and the staging', () => {
     // her chest a body's depth (9 % of her 1.28 m) from the post's face
     expect(hit.distance).toBeCloseTo(0.09 * sub.height, 1);
     expect(report.warnings.some((w) => /^Mira hugs nothing within reach in /.test(w))).toBe(true);
+  });
+
+  it('wraps a hug round the trunk it holds, one hand past each side', () => {
+    // a post 0.3 m thick a metre beyond Mira's mark, facing it
+    const { doc, shots } = stagedWith({
+      pieces: [piece('post', { label: 'old post', x: 0, z: -1, width: 0.3, depth: 0.3, height: 2.5 })],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' },
+          [PIP]: { x: 2, z: 0, facingDeg: 270 },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    for (const f of [a.frame_start, Math.round((a.frame_start + a.frame_end) / 2), a.frame_end]) {
+      const fs = new FrameState(doc, f);
+      const hands = (['L', 'R'] as const).map((side) => handPoint(doc, mira, side, f, fs));
+      // the post's axis is at editor (0, 1) (rideo z −1 is editor y +1): each hand by its side, a hand's
+      // thickness off its 0.15 m radius, at about the chest's height
+      for (const h of hands) {
+        const r = Math.hypot(h[0], h[1] - 1);
+        expect(r).toBeGreaterThan(0.12);
+        expect(r).toBeLessThan(0.3);
+      }
+      // one each side of the post (her left is editor −x as she faces −z in rideo, editor +y)
+      expect(Math.sign(hands[0]![0])).not.toBe(Math.sign(hands[1]![0]));
+      // past its front: level with its axis or beyond it
+      for (const h of hands) expect(h[1]).toBeGreaterThan(0.9);
+    }
+  });
+
+  it("joins an offered hand with the other's nearer hand, halfway between them", () => {
+    const brief = openScene();
+    // Pip a boy, sitting on the ground in front of Mira, who offers her hand
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const { doc, shots, report } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand' },
+            [PIP]: {
+              x: 0.55,
+              z: 0,
+              facingDeg: 270,
+              pose: 'sit_ground',
+              beats: [{ atSec: 1, pose: 'reach' }],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    const late = a.frame_start + 2 * 24;
+    const fs = new FrameState(doc, late);
+    const offered = handPoint(doc, mira, 'R', late, fs);
+    const taken = (['L', 'R'] as const).map((side) => handPoint(doc, pip, side, late, fs));
+    const gap = Math.min(
+      ...taken.map((h) => Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2])),
+    );
+    expect(gap).toBeLessThan(0.06);
+    expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
   it("turns a host's camera that would cut to its subjects at the same angle, and leaves a plain brief's", () => {

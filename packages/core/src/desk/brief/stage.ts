@@ -14,6 +14,7 @@ import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats } from './beats';
 import { closeHugs, freeMarks } from './contact';
+import { reachHands } from './reach';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
@@ -531,8 +532,14 @@ export function stageBriefIn(
   warnings.push(...failed, ...r.warnings);
   // a host's beats: the moments of its shots, over the marks the import keyed (beats.ts)
   if (blocking) warnings.push(...applyBeats(doc, blocking, r));
-  // a host's marks out of the pieces they stand in, then its hugs touch what they hug (contact.ts)
-  if (blocking) warnings.push(...freeMarks(doc, blocking, r), ...closeHugs(doc, blocking, r));
+  // a host's marks out of the pieces they stand in, then its hugs touch what they hug (contact.ts), and
+  // the hands of its hugs and offered hands hold on (reach.ts)
+  if (blocking)
+    warnings.push(
+      ...freeMarks(doc, blocking, r),
+      ...closeHugs(doc, blocking, r),
+      ...reachHands(doc, blocking, r),
+    );
   for (const s of plan.skipped) {
     const e = brief.elements.find((x) => x.id === s.id)!;
     warnings.push(`${e.name} ${s.why}`);

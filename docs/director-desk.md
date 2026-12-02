@@ -110,7 +110,7 @@ SceneBlocking export all read it.
 ### Props and the model store
 
 `store.add {model, name?, location?, rotation_deg?, height_m? | width_m? | depth_m? | scale?, color?, params?}`
-adds one of the 170 built-in procedural models at its real size: an EMPTY root with named parts, the
+adds one of the 171 built-in procedural models at its real size: an EMPTY root with named parts, the
 origin at the base centre, the front facing −Y. People and animals in the catalog are actors.
 External models (Khronos samples, Poly Haven, Sketchfab, Poly Pizza, your own JSON catalogs) come
 through the server's `store_add` tool or the Asset Browser and are normalized the same way, with
@@ -658,6 +658,16 @@ BriefBlocking = {
   depth (9 % of its height) from the first surface within 1.2 m: a pine's bark, not its box
   (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
   stops it short); a hug of nothing is a warning.
+- **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
+  holds, each 105° round from the front, a hand's thickness off the trunk (its width measured at the
+  chest by rays beside it) or off the chest of the cast member it hugs; an `offer_hand` toward a
+  cast member in front of it within 1.3 m is taken by that member's nearer hand while it reaches
+  (`reach`, `offer_hand`), or all along when it never does in the shot, the two hands meeting
+  halfway between where their poses hold them. Each arm is solved by forward kinematics (the upper
+  arm's three angles and the elbow's, from the pose's own) and keyed over the frames the contact
+  lasts, to the next pose's blend, else the shot's end; a hand more than 8 cm short is a warning. A
+  tree to hug, lean on or sit against is best the `tall_pine` model: a pine's crown starts at 15 %
+  of its height and hides a hug, a tall pine's trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
   (`stands_inside`: a gravel bank, a root, a rock) moves, for the whole shot, to the nearest spot
   round it where it is not (rings of 0.2 to 1.2 m in eight directions), half a body's width clear of

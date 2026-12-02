@@ -42,6 +42,7 @@ const byId = (id: string) => MINE.find((e) => e.id === id)!;
 const ORIGIN_ANCHORED = new Set([
   'oak_tree',
   'pine_tree',
+  'tall_pine',
   'palm_tree',
   'streetlight',
   'traffic_light',

@@ -1,0 +1,335 @@
+import type { SceneDoc } from '../../doc/scene-doc';
+import type { ArmatureData, PoseBone } from '../../doc/types';
+import { FrameState } from '../../eval/frame-state';
+import { invert4 } from '../../math/mat4';
+import type { Mat4, Vec3 } from '../../math/types';
+import { transformPoint3 } from '../../math/vec3';
+import { KeyWriter, animatedPose, bonePath } from '../characters/keys';
+import { posedArmature, reposeChain } from '../characters/poses';
+import { requireActor } from '../characters/rig';
+import { DeskScene } from '../layout';
+import type { RideoImportResult } from '../rideo/import';
+import type { BriefBlocking } from './blocking';
+
+/*
+ * Hands that touch what a host's blocking says they touch (blocking.ts poses; contact.ts brings a
+ * hugger and a helping hand within reach first):
+ *
+ * - A `hug` wraps both arms round what it hugs: each hand goes past its side of the trunk (or of the
+ *   chest of the cast member it hugs) at chest height, HUG_WRAP_DEG round from the front.
+ * - An `offer_hand` toward a cast member near enough takes that member's nearer hand while the member
+ *   reaches (`reach`, `offer_hand`), or all along when it never does in the shot: the two hands meet
+ *   halfway between where their poses hold them.
+ *
+ * Each arm is solved in its actor's armature space by forward kinematics (poses.ts reposeChain): the
+ * upper arm's three angles and the elbow's, from the pose's own, in ever smaller steps, so the middle
+ * of the hand comes as near its target as the arm reaches (a small pull back to the pose keeps it
+ * natural). The solved arm is keyed over the frames the contact lasts, from its pose's frame to the
+ * next pose of either member (its blend), else the shot's end; the pose's other bones stay its own.
+ * A hand that stays more than REACH_MISS_M short is a warning.
+ */
+
+/** How far round a trunk from the front each hugging hand reaches (degrees): past its side. */
+const HUG_WRAP_DEG = 105;
+/** The hand's own thickness off the surface it holds (m). */
+const HAND_OFF_M = 0.035;
+/** How far ahead of the chest a hug looks for what it holds (m), as contact.ts. */
+const HUG_REACH_M = 1.2;
+/** How far apart two people may stand for one to take the other's hand (m, chest to chest). */
+const CLASP_REACH_M = 1.3;
+/** A hand further than this from its target is a warning (m). */
+const REACH_MISS_M = 0.08;
+/** Frames a pose blends in over (beats.ts). */
+const BLEND_FRAMES = 6;
+/** The poses that hold a hand out to take another's. */
+const REACHING = new Set(['reach', 'offer_hand']);
+/** A person's chest as a hug's target: its radius per metre of height. */
+const CHEST_RADIUS = 0.1;
+
+type Side = 'L' | 'R';
+
+interface Interval {
+  from: number;
+  to: number;
+}
+
+/** Keys every hug's and every offered hand's arms of blocking `b` over import result `r` (see above); returns the warnings. */
+export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+  const warnings: string[] = [];
+  const fps = Math.max(1, r.settings.fps);
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const w = new KeyWriter();
+  for (const shot of r.shots) {
+    const marks = b.shots[shot.rideo_shot];
+    if (!marks) continue;
+    const frameOf = (sec: number) => Math.min(shot.frame_end, shot.frame_start + Math.round(sec * fps));
+    // when each member holds a pose: its mark's from the shot's start, each pose beat's from its frame
+    const posesOf = (castId: string): { pose: string; from: number; to: number }[] => {
+      const m = marks[castId];
+      if (!m) return [];
+      const changes = [
+        { pose: m.pose, at: shot.frame_start },
+        ...[...m.beats]
+          .filter((x) => x.pose)
+          .sort((x, y) => x.atSec - y.atSec)
+          .map((x) => ({ pose: x.pose!, at: frameOf(x.atSec) })),
+      ];
+      return changes.map((c, i) => ({
+        pose: c.pose,
+        from: c.at,
+        to: i + 1 < changes.length ? changes[i + 1]!.at - BLEND_FRAMES : shot.frame_end,
+      }));
+    };
+    for (const [castId, m] of Object.entries(marks)) {
+      const actor = actors.get(castId);
+      if (!actor) continue;
+      const walks = m.toX !== null && m.toZ !== null;
+      for (const p of posesOf(castId)) {
+        if (p.to < p.from) continue;
+        if (p.pose === 'hug' && !walks) {
+          const miss = hug(doc, w, actor.id, p, actors, marks, castId);
+          if (miss) warnings.push(`${actor.name}'s hug in ${shot.name} ${miss}`);
+        } else if (p.pose === 'offer_hand') {
+          // the member it faces, near enough, takes it while both hold their poses
+          const other = clasped(doc, actor.id, castId, p.from, actors, marks);
+          if (!other) continue;
+          // while the other reaches for it; one who never reaches in the shot takes it from its pose
+          const theirs = posesOf(other.castId);
+          const reaching = theirs.filter((q) => REACHING.has(q.pose));
+          for (const q of reaching.length ? reaching : theirs) {
+            const span = { from: Math.max(p.from, q.from), to: Math.min(p.to, q.to) };
+            if (span.to < span.from) continue;
+            const miss = clasp(doc, w, actor.id, other.id, span);
+            if (miss) warnings.push(`${actor.name} and ${other.name}'s hands in ${shot.name} ${miss}`);
+          }
+        }
+      }
+    }
+  }
+  w.commit(doc);
+  return warnings;
+}
+
+/** The cast member actor `id` faces and can reach at `frame`, or null. */
+function clasped(
+  doc: SceneDoc,
+  id: string,
+  castId: string,
+  frame: number,
+  actors: Map<string, { id: string; name: string }>,
+  marks: BriefBlocking['shots'][string],
+): { id: string; name: string; castId: string } | null {
+  const scene = new DeskScene(doc, { physics: false });
+  const me = scene.subject(id, frame);
+  if (!me) return null;
+  let best: { id: string; name: string; castId: string; d: number } | null = null;
+  for (const otherCast of Object.keys(marks)) {
+    if (otherCast === castId) continue;
+    const other = actors.get(otherCast);
+    const s = other ? scene.subject(other.id, frame) : null;
+    if (!other || !s || s.hidden) continue;
+    const dx = s.chest[0] - me.chest[0];
+    const dy = s.chest[1] - me.chest[1];
+    const d = Math.hypot(dx, dy);
+    // in front of it (within 60° of its facing) and within reach
+    if (d > CLASP_REACH_M || (dx * me.facing[0] + dy * me.facing[1]) / Math.max(d, 1e-6) < 0.5) continue;
+    if (!best || d < best.d) best = { id: other.id, name: other.name, castId: otherCast, d };
+  }
+  return best;
+}
+
+/** Wraps actor `id`'s arms round what is in front of its chest over `span`; a warning's words or null. */
+function hug(
+  doc: SceneDoc,
+  w: KeyWriter,
+  id: string,
+  span: Interval,
+  actors: Map<string, { id: string }>,
+  marks: BriefBlocking['shots'][string],
+  castId: string,
+): string | null {
+  const scene = new DeskScene(doc, { physics: false });
+  const sub = scene.subject(id, span.from);
+  if (!sub) return null;
+  const f: Vec3 = [sub.facing[0], sub.facing[1], 0];
+  const left: Vec3 = [-f[1], f[0], 0];
+  // another cast member in front, within reach: its chest
+  let held: { centre: Vec3; radius: number } | null = null;
+  for (const otherCast of Object.keys(marks)) {
+    const other = otherCast === castId ? undefined : actors.get(otherCast);
+    const s = other ? scene.subject(other.id, span.from) : null;
+    if (!s || s.hidden) continue;
+    const d: Vec3 = [s.chest[0] - sub.chest[0], s.chest[1] - sub.chest[1], 0];
+    const ahead = d[0] * f[0] + d[1] * f[1];
+    const across = Math.abs(d[0] * left[0] + d[1] * left[1]);
+    if (ahead > 0 && ahead < 0.8 && across < 0.3)
+      held = { centre: [s.chest[0], s.chest[1], sub.chest[2]], radius: CHEST_RADIUS * s.height };
+  }
+  if (!held) {
+    // a trunk: its front where a ray from the chest meets it, its width where rays beside it stop meeting it
+    const rays = scene.solidRays(span.from);
+    const holds = (owner: string) =>
+      (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === id);
+    const cast = (from: Vec3) =>
+      rays.rc.cast(from, f, HUG_REACH_M, {
+        skip: (t) => {
+          const own = rays.owners.get(t.id);
+          return !own || holds(own.owner);
+        },
+      });
+    const front = cast(sub.chest);
+    if (!front) return 'holds nothing within reach';
+    const owner = rays.owners.get(front.target.id)?.owner;
+    const width = (dir: 1 | -1) => {
+      let out = 0;
+      for (let k = 1; k <= 15; k++) {
+        const o = k * 0.04;
+        const hit = cast([sub.chest[0] + left[0] * o * dir, sub.chest[1] + left[1] * o * dir, sub.chest[2]]);
+        if (!hit || rays.owners.get(hit.target.id)?.owner !== owner) break;
+        out = o;
+      }
+      return out + 0.02;
+    };
+    const wl = width(1);
+    const wr = width(-1);
+    const radius = (wl + wr) / 2;
+    const off = (wl - wr) / 2;
+    const c: Vec3 = [
+      sub.chest[0] + f[0] * (front.distance + radius) + left[0] * off,
+      sub.chest[1] + f[1] * (front.distance + radius) + left[1] * off,
+      sub.chest[2],
+    ];
+    held = { centre: c, radius };
+  }
+  // each hand HUG_WRAP_DEG round from the front of what it holds, a little below the chest
+  const a = (HUG_WRAP_DEG * Math.PI) / 180;
+  const R = held.radius + HAND_OFF_M;
+  const z = sub.chest[2] - 0.04 * sub.height;
+  const around = (dir: 1 | -1): Vec3 => [
+    held!.centre[0] - f[0] * R * Math.cos(a) + left[0] * R * Math.sin(a) * dir,
+    held!.centre[1] - f[1] * R * Math.cos(a) + left[1] * R * Math.sin(a) * dir,
+    z,
+  ];
+  const missL = reachArm(doc, w, id, 'L', around(1), span);
+  const missR = reachArm(doc, w, id, 'R', around(-1), span);
+  const miss = Math.max(missL, missR);
+  return miss > REACH_MISS_M ? `falls ${Math.round(miss * 100)} cm short of wrapping round it` : null;
+}
+
+/** Joins actor `a`'s right hand and actor `b`'s nearer hand halfway between them over `span`. */
+function clasp(doc: SceneDoc, w: KeyWriter, a: string, b: string, span: Interval): string | null {
+  const ha = handWorld(doc, a, 'R', span.from);
+  const hl = handWorld(doc, b, 'L', span.from);
+  const hr = handWorld(doc, b, 'R', span.from);
+  if (!ha || !hl || !hr) return null;
+  const d = (p: Vec3) => Math.hypot(p[0] - ha[0], p[1] - ha[1], p[2] - ha[2]);
+  const side: Side = d(hl) < d(hr) ? 'L' : 'R';
+  const hb = side === 'L' ? hl : hr;
+  const meet: Vec3 = [(ha[0] + hb[0]) / 2, (ha[1] + hb[1]) / 2, (ha[2] + hb[2]) / 2];
+  const miss = Math.max(reachArm(doc, w, a, 'R', meet, span), reachArm(doc, w, b, side, meet, span));
+  return miss > REACH_MISS_M ? `stay ${Math.round(miss * 100)} cm apart` : null;
+}
+
+/** The world point of the middle of actor `id`'s `side` hand at `frame`, as its keys pose it. */
+function handWorld(doc: SceneDoc, id: string, side: Side, frame: number): Vec3 | null {
+  const arm = armatureOf(doc, id);
+  const world = new FrameState(doc, frame).world(id);
+  if (!arm || !world) return null;
+  const bones = animatedPose(doc, id, frame);
+  const hand = handRest(arm, side);
+  const delta = hand && posedArmature(arm, bones).deltas.get(`hand.${side}`);
+  return hand && delta ? transformPoint3(world, transformPoint3(delta, hand)) : null;
+}
+
+function armatureOf(doc: SceneDoc, id: string): ArmatureData | null {
+  try {
+    return doc.getArmature(requireActor(doc, id).armature);
+  } catch {
+    return null;
+  }
+}
+
+/** The rest middle of a hand bone (armature space). */
+function handRest(arm: ArmatureData, side: Side): Vec3 | null {
+  const h = arm.bones.find((x) => x.name === `hand.${side}`);
+  return h ? [(h.head[0] + h.tail[0]) / 2, (h.head[1] + h.tail[1]) / 2, (h.head[2] + h.tail[2]) / 2] : null;
+}
+
+/** The angle limits of the solved channels (radians): the upper arm's x, y, z and the elbow's x. */
+const LIMITS: readonly (readonly [number, number])[] = [
+  [-3.1, 1.0],
+  [-1.8, 1.8],
+  [-1.8, 1.8],
+  [-2.6, 0],
+];
+/** The step sizes the solve tries, largest first (radians). */
+const STEPS = [20, 10, 5, 2.5, 1.2, 0.6, 0.3].map((d) => (d * Math.PI) / 180);
+/** How strongly the solve keeps to the pose's own angles (m² per rad²). */
+const KEEP_POSE = 0.002;
+
+/**
+ * Solves actor `id`'s `side` arm so the middle of its hand is at world point `target` over `span`
+ * (its pose at `span.from` the start), and keys it there over the span; returns how far short it is.
+ */
+function reachArm(doc: SceneDoc, w: KeyWriter, id: string, side: Side, target: Vec3, span: Interval): number {
+  const arm = armatureOf(doc, id);
+  const world = new FrameState(doc, span.from).world(id);
+  const hand = arm ? handRest(arm, side) : null;
+  if (!arm || !world || !hand) return 0;
+  const goal = transformPoint3(invert4(world as Mat4), target);
+  const bones = animatedPose(doc, id, span.from);
+  const posed = posedArmature(arm, bones);
+  const upper = `upper_arm.${side}`;
+  const fore = `forearm.${side}`;
+  const chain = [upper, fore, `hand.${side}`];
+  const ub = bones[upper];
+  const fb = bones[fore];
+  if (!ub || !fb) return 0;
+  const start = [...(ub.rotation_euler as Vec3), (fb.rotation_euler as Vec3)[0]];
+  const angles = [...start];
+  const with_ = (p: readonly number[]): Record<string, PoseBone> => ({
+    ...bones,
+    [upper]: { ...ub, rotation_euler: [p[0]!, p[1]!, p[2]!] },
+    [fore]: {
+      ...fb,
+      rotation_euler: [p[3]!, (fb.rotation_euler as Vec3)[1], (fb.rotation_euler as Vec3)[2]],
+    },
+  });
+  const reach = (p: readonly number[]) => {
+    const d = reposeChain(arm, posed, with_(p), chain).get(`hand.${side}`);
+    const h = d ? transformPoint3(d, hand) : hand;
+    return Math.hypot(h[0] - goal[0], h[1] - goal[1], h[2] - goal[2]);
+  };
+  const cost = (p: readonly number[]) =>
+    reach(p) ** 2 + KEEP_POSE * p.reduce((n, v, i) => n + (v - start[i]!) ** 2, 0);
+  let best = cost(angles);
+  for (const step of STEPS)
+    for (let sweep = 0; sweep < 40; sweep++) {
+      let moved = false;
+      for (let i = 0; i < angles.length; i++)
+        for (const dir of [1, -1]) {
+          const v = angles[i]! + dir * step;
+          if (v < LIMITS[i]![0] || v > LIMITS[i]![1]) continue;
+          const old = angles[i]!;
+          angles[i] = v;
+          const c = cost(angles);
+          if (c < best - 1e-9) {
+            best = c;
+            moved = true;
+          } else angles[i] = old;
+        }
+      if (!moved) break;
+    }
+  // keyed over the span: the pose's blend ends on the solved arm, which holds to the span's end
+  const solved = with_(angles);
+  for (const name of [upper, fore]) {
+    const path = bonePath(name, 'rotation_euler');
+    const rot = solved[name]!.rotation_euler as Vec3;
+    for (let i = 0; i < 3; i++) {
+      w.clear(id, path, i, span.from, span.to);
+      w.key(id, path, i, span.from, rot[i]!);
+      w.key(id, path, i, span.to, rot[i]!);
+    }
+  }
+  return reach(angles);
+}
