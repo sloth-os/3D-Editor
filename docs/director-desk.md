@@ -649,7 +649,9 @@ BriefBlocking = {
   tries its two shoulders only, never a flat two-shot, even one that agrees with the plan. Its
   camera stands 1.05 m back and 0.65 m beside the near subject (instead of 0.55 and 0.32), so the
   near one covers about a third of the frame (nearly half before), the far one in the middle, seen
-  nearly from the front.
+  nearly from the front. When a set piece blocks it (a pine between the camera and its near
+  subject), it steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32),
+  else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

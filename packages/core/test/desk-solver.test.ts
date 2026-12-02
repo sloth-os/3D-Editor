@@ -328,6 +328,36 @@ describe('solveCamera (rideo goldens)', () => {
     expect(Math.abs(ben.x)).toBeLessThan(0.2);
   });
 
+  it('steps a composed over-the-shoulder that a piece blocks in toward the near shoulder', () => {
+    const { doc, scene: before, a, b } = two();
+    const ots = spec('over_shoulder', [a, b], { angle: 'over_shoulder', compose: true });
+    const far = rideo(solveCamera(before, ots, 1).position);
+    // a post a quarter of the way from that camera to Ada's chest
+    const ada = rideo(before.subject(a, 1)!.chest);
+    const px = far[0] + (ada[0] - far[0]) * 0.25;
+    const pz = far[2] + (ada[2] - far[2]) * 0.25;
+    landmark(doc, 'post', px, pz, 0.3, 0.3, 3);
+    const scene = new DeskScene(doc);
+    const blocked = solveCamera(scene, ots, 1);
+    expect(clearView(scene, blocked, 1, [a, b])).toBe(false);
+    const solved = solveCamera(scene, ots, 1, { clearView: true });
+    expect(clearView(scene, solved, 1, [a, b])).toBe(true);
+    // nearer Ada than the blocked one, still behind her and on Ben's eyes
+    const p = rideo(solved.position);
+    const dist = (q: number[]) => Math.hypot(q[0]! - ada[0]!, q[2]! - ada[2]!);
+    expect(dist(p)).toBeLessThan(dist(far) - 0.2);
+    expect(p[0]).toBeLessThan(-0.8);
+    expectNear(rideo(solved.target), rideo(blocked.target), 1.5e-3, 'on Ben');
+    // an uncomposed one stands where it must
+    const plain = spec('over_shoulder', [a, b], { angle: 'over_shoulder' });
+    expectNear(
+      rideo(solveCamera(scene, plain, 1, { clearView: true }).position),
+      rideo(solveCamera(scene, plain, 1).position),
+      1e-9,
+      'uncomposed',
+    );
+  });
+
   it('frames a group of three', () => {
     const doc = deskDoc();
     const ids = [

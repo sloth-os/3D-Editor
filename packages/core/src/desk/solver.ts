@@ -502,6 +502,8 @@ export interface SolveOptions {
    * staging asks for it; rideo's own solver, which the goldens hold, did not.
    */
   clearView?: boolean;
+  /** An over-the-shoulder's distances behind and beside its near subject (m per scale), for clearOf's steps in. */
+  ots?: readonly [number, number];
 }
 
 /** A camera placed by the solver, before it backs out of set pieces and is rounded (editor coordinates). */
@@ -525,6 +527,11 @@ const OTS_M: readonly [number, number] = [0.55, 0.32];
  * the far subject in the middle seen nearly from the front (14° off the pair's line).
  */
 const OTS_COMPOSED_M: readonly [number, number] = [1.05, 0.65];
+/**
+ * Where a composed over-the-shoulder that a piece blocks tries next (clearOf): in toward the near shoulder (a
+ * piece behind it), then as far back but further or less far beside it (a piece on the line to it).
+ */
+const OTS_STEPS_IN: readonly (readonly [number, number])[] = [[0.8, 0.5], OTS_M, [1.05, 0.85], [1.05, 0.45]];
 
 /**
  * Places a camera from a spec at `frame` (rideo's solveCamera), over `o.over` too when given (F3).
@@ -601,7 +608,7 @@ export function placeCamera(
     const [fg, bg] = figures as [Figure, Figure];
     const away = norm(flat(sub(fg.feet, bg.feet)));
     const side = onSide(turnLeft(away, 90), fg.feet);
-    const [back, across] = spec.compose ? OTS_COMPOSED_M : OTS_M;
+    const [back, across] = o.ots ?? (spec.compose ? OTS_COMPOSED_M : OTS_M);
     const pos = add(add(fg.feet, mul(away, back * scale)), mul(side, across * scale));
     return placed(r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z), bg.eyes, 'shoulder');
   }
@@ -775,9 +782,19 @@ export function clearOf<C extends SolvedCamera>(
   keep: (c: C) => boolean = () => true,
 ): C {
   const first = solve(o);
-  // a point of view and an over-the-shoulder stand where they must
   const clear = (c: C) => clearView(scene, c, frame, spec.subjects);
-  if (!o.clearView || spec.angle === 'pov' || spec.angle === 'over_shoulder' || clear(first)) return first;
+  if (spec.angle === 'over_shoulder') {
+    // an over-the-shoulder stands where it must; a composed one a piece blocks (a pine between the camera
+    // and its near subject) steps in toward the near shoulder, else to either side (OTS_STEPS_IN)
+    if (!o.clearView || !spec.compose || clear(first)) return first;
+    for (const ots of OTS_STEPS_IN) {
+      const c = solve({ ...o, ots });
+      if (keep(c) && clear(c)) return c;
+    }
+    return first;
+  }
+  // a point of view stands where it must
+  if (!o.clearView || spec.angle === 'pov' || clear(first)) return first;
   for (const turn of CLEAR_VIEW_TURNS) {
     const c = solve({ ...o, yawDeg: (o.yawDeg ?? 0) + turn });
     if (keep(c) && clear(c)) return c;
