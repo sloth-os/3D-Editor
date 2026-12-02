@@ -802,6 +802,56 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(report.warnings.some((w) => /^Mira hugs nothing within reach in /.test(w))).toBe(true);
   });
 
+  it("builds a host's narrow tree at its natural proportions, its trunk on the mark a hug holds", () => {
+    const { doc, report } = stagedWith({
+      pieces: [
+        piece('pine', {
+          label: 'trail pine',
+          model: 'tall_pine',
+          x: 1.5,
+          z: -1,
+          width: 0.8,
+          depth: 0.8,
+          height: 6,
+        }),
+      ],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 1.15, z: -1, facingDeg: 90, pose: 'hug' },
+          [PIP]: { x: -2, z: 1, facingDeg: 90 },
+        },
+      },
+    });
+    const pine = pieceOf(doc, 'pine');
+    // its trunk's foot on the mark: rideo (1.5, −1) is editor (1.5, 1)
+    expect(pine.location[0]).toBeCloseTo(1.5, 3);
+    expect(pine.location[1]).toBeCloseTo(1, 3);
+    // its crown as wide as a 6 m pine's (3.9 m at 9 m), not 0.8 m
+    const f = footprint(doc, new FrameState(doc, doc.getScene().frame_start), docParts(doc), pine.id)!;
+    expect(f.width).toBeGreaterThan(2.2);
+    // the hug holds it
+    expect(report.warnings.filter((w) => /nothing within reach/.test(w))).toEqual([]);
+    // a tree root's thick end on its mark too, turned as asked (90°: running away from the audience)
+    const root = stagedWith({
+      pieces: [
+        piece('root', {
+          label: 'pine root',
+          model: 'tree_root',
+          x: 1.5,
+          z: -1,
+          width: 1.6,
+          depth: 0.45,
+          height: 0.29,
+          rotationDeg: 90,
+        }),
+      ],
+      shots: { [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2, z: 1, facingDeg: 90 } } },
+    });
+    const r = pieceOf(root.doc, 'root');
+    expect([r.location[0], r.location[1]].map((v) => +v.toFixed(3))).toEqual([1.5, 1]);
+    expect(r.rotation_euler[2]).toBeCloseTo(Math.PI / 2, 5);
+  });
+
   it('wraps a hug round the trunk it holds, one hand past each side', () => {
     // a post 0.3 m thick a metre beyond Mira's mark, facing it
     const { doc, shots } = stagedWith({

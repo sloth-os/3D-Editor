@@ -60,6 +60,8 @@ export interface BuiltinBuildResult {
 export interface CatalogEntry {
   /** Unique id, lowercase words joined by underscores (store ids are 'builtin:<id>'). */
   id: string;
+  /** 'origin': built round its own origin (a trunk's foot, a pole's), not its bounds' centre. */
+  anchor?: 'origin';
   name: string;
   category: StoreCategory;
   tags: string[];

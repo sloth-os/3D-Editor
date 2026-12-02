@@ -43,6 +43,7 @@ const ORIGIN_ANCHORED = new Set([
   'oak_tree',
   'pine_tree',
   'tall_pine',
+  'tree_root',
   'palm_tree',
   'streetlight',
   'traffic_light',

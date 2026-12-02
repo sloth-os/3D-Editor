@@ -571,6 +571,48 @@ const stump = defineModel({
   },
 });
 
+const treeRoot = defineModel({
+  id: 'tree_root',
+  name: 'Tree Root',
+  category: 'nature',
+  tags: ['root', 'tree root', 'forest', 'trail', 'trip', 'wood'],
+  synonyms: ['root', 'tree root', 'exposed root', 'gnarled root', 'big root', 'thick root'],
+  description:
+    "An exposed tree root, thick where it leaves a trunk at the origin and arching out of the ground along +X for 1.6 m, up to 0.29 m high (a root to trip on); put the origin at a trunk's foot and turn it.",
+  dimensions_m: [1.606, 0.446, 0.291],
+  triangles: 92,
+  anchor: 'origin',
+  build(m) {
+    const b = new MeshBuilder();
+    // the root: out of the trunk's foot, arching up over the ground and down into it again
+    tube(
+      b,
+      [
+        [0.02, 0, 0.13],
+        [0.45, 0.02, 0.2],
+        [0.95, -0.04, 0.13],
+        [1.6, 0, 0.035],
+      ],
+      (k) => [0.13, 0.09, 0.07, 0.035][k]!,
+      8,
+      0,
+    );
+    // a rootlet off its side
+    tube(
+      b,
+      [
+        [0.5, 0.04, 0.13],
+        [0.75, 0.2, 0.06],
+        [0.95, 0.3, 0.02],
+      ],
+      (k) => [0.045, 0.035, 0.02][k]!,
+      6,
+      0,
+    );
+    m.part('root', b, [m.main(fromGenerated(MATERIALS.bark))]);
+  },
+});
+
 const reeds = defineModel({
   id: 'reeds',
   name: 'Reeds',
@@ -651,5 +693,6 @@ export const NATURE_MODELS: CatalogEntry[] = [
   sandPatch,
   log,
   stump,
+  treeRoot,
   reeds,
 ];

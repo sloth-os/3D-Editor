@@ -87,7 +87,7 @@ editor can be improved from real usage.
   exports on your device (render workers and WebCodecs in the browser, no server needed, offline
   too); the server exports with ffmpeg as background jobs (MCP, REST, and the window's second
   choice). See [docs/video-export.md](docs/video-export.md).
-- **Model store** – 172 original procedural models (furniture, props, food, nature, buildings,
+- **Model store** – 173 original procedural models (furniture, props, food, nature, buildings,
   street, sports, vehicles, people and animals) and, through the server, the Khronos glTF samples,
   Poly Haven, Sketchfab, Poly Pizza and your own JSON catalogs: searched lazily, downloaded and
   cached on insert, scaled to real size on the ground, with their licence recorded; an Asset

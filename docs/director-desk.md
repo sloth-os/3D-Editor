@@ -110,7 +110,7 @@ SceneBlocking export all read it.
 ### Props and the model store
 
 `store.add {model, name?, location?, rotation_deg?, height_m? | width_m? | depth_m? | scale?, color?, params?}`
-adds one of the 172 built-in procedural models at its real size: an EMPTY root with named parts, the
+adds one of the 173 built-in procedural models at its real size: an EMPTY root with named parts, the
 origin at the base centre, the front facing −Y. People and animals in the catalog are actors.
 External models (Khronos samples, Poly Haven, Sketchfab, Poly Pizza, your own JSON catalogs) come
 through the server's `store_add` tool or the Asset Browser and are normalized the same way, with
@@ -600,14 +600,18 @@ BriefBlocking = {
 - **Set pieces** (`pieces`, at most 32) are objects the host's story needs that the brief's set has
   not: the pine a child hugs, the root she trips on, the trail sign. Each is a landmark of the set
   (its id `p:<id>`, apart from the set's own `l<n>`): the built-in model `model` names (the model
-  store's id: `pine_tree`, `log`, `footbridge`, `signpost` …), else the one its label names, else a
-  box (`shape`: `box`, `cylinder` or `wall`) of its size, centred on x, z and turned `rotationDeg`.
-  The set grows to hold them. They are solid as any landmark: cameras are pushed out of them and see
-  past them, and the checks find an actor in them. `desk.export_rideo_blocking` writes each
-  landmark's `model`, so a re-import builds the same. A natural model (a tree, a bush, a rock) whose
-  box is more than twice as elongated as the model's own footprint is built as a row of it along the
-  long side (a 6.5 m fern bank of bushes), never one bush stretched 6.5 m; built things (a wall, a
-  fence, a deck) stretch to their box.
+  store's id: `pine_tree`, `tall_pine`, `tree_root`, `log`, `footbridge`, `signpost` …), else the
+  one its label names, else a box (`shape`: `box`, `cylinder` or `wall`) of its size, centred on x,
+  z and turned `rotationDeg`. The set grows to hold them. They are solid as any landmark: cameras
+  are pushed out of them and see past them, and the checks find an actor in them.
+  `desk.export_rideo_blocking` writes each landmark's `model`, so a re-import builds the same. A
+  natural model (a tree, a bush, a rock) whose box is more than twice as elongated as the model's
+  own footprint is built as a row of it along the long side (a 6.5 m fern bank of bushes), never one
+  bush stretched 6.5 m; built things (a wall, a fence, a deck) stretch to their box. A tree squeezed
+  narrower than its kind grows at its height (a pine 0.8 m wide and 6 m tall) is built at its
+  natural proportions for that height, and a model built round its own origin (a tree's trunk, a
+  tree root's thick end, a post's foot) stands with that origin on the piece's mark rather than its
+  footprint's centre, so a hug or a look aimed at the mark finds the trunk.
 - **Beats** (a shot mark's `beats`, at most six) are the moments of its shot, `atSec` after its
   first frame and before its end: a new pose (keyed over 6 frames, the pose the member's kind
   takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)

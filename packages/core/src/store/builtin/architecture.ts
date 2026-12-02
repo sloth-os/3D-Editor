@@ -449,6 +449,7 @@ export function defineModel<S extends z.ZodRawShape = Record<never, never>>(
     dimensions_m: spec.dimensions_m,
     triangles: spec.triangles,
     rig: spec.rig ?? null,
+    ...(spec.anchor === 'origin' ? { anchor: 'origin' as const } : {}),
     ...(spec.params ? { params: spec.params as unknown as z.ZodObject<z.ZodRawShape> } : {}),
     build(doc: SceneDoc, o: BuiltinBuildOptions): BuiltModel {
       checkOptions(spec.id, o);

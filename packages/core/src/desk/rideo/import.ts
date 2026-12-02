@@ -2943,6 +2943,18 @@ export function buildLandmark(
   // organic models (trees, bushes, rocks) stretched far out of shape are built as rows; built things
   // (walls, fences, decks) stretch as they are asked
   const layout = found && found.entry.category === 'nature' ? modelLayout(found.entry.dimensions_m, l) : null;
+  // a host's set piece (blocking.ts) of a tree squeezed narrower than its kind grows at that height is
+  // built at its natural proportions: a pine 0.8 m wide and 6 m tall would be a stick with no trunk to hug
+  const piece = l.id.startsWith('p:');
+  const grown = { width: l.width, depth: l.depth };
+  if (piece && found && found.entry.tags.includes('tree') && !(layout && layout.copies > 1)) {
+    const [nw, nd, nh] = found.entry.dimensions_m;
+    const k = l.height / Math.max(1e-6, nh);
+    if (l.width < nw * k * 0.8 || l.depth < nd * k * 0.8) {
+      grown.width = nw * k;
+      grown.depth = nd * k;
+    }
+  }
   const build = JSON.stringify([
     'landmark',
     shape,
@@ -3000,8 +3012,8 @@ export function buildLandmark(
     id = found.entry.build(doc, {
       location: at,
       rotation_deg: l.rotationDeg,
-      width_m: l.width,
-      depth_m: l.depth,
+      width_m: grown.width,
+      depth_m: grown.depth,
       height_m: l.height,
       name: label,
     }).root;
@@ -3030,9 +3042,10 @@ export function buildLandmark(
   }
   const o = doc.getObject(id)!;
   let location = o.location;
-  if (model) {
+  if (model && !(piece && found?.entry.anchor === 'origin')) {
     // rideo's landmark is a box centred on its mark: the model's footprint is, too (a tree's crown
-    // leans off its trunk), measured as the export reads it back
+    // leans off its trunk), measured as the export reads it back; a host's set piece of a model built
+    // round its origin stands on it instead (a tree's trunk on the mark a hug aims at)
     const f = footprint(doc, new FrameState(doc, doc.getScene().frame_start), docParts(doc), id);
     if (f) location = [o.location[0] + at[0] - f.x, o.location[1] + at[1] + f.z, o.location[2]];
   }
