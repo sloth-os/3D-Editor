@@ -367,6 +367,38 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(pointInside(rays, [0.1, 0, deck(0.1) - 0.025])?.owner).toBe(bridgeId);
   });
 
+  it("holds a beat's pose after a walk arrives: a trip, then the fall, to the shot's end", () => {
+    const { doc, shots } = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: {
+            x: -1,
+            z: 0,
+            facingDeg: 90,
+            pose: 'walk',
+            toX: 0,
+            toZ: 0,
+            arriveSec: 1,
+            beats: [
+              { atSec: 1, pose: 'stumble' },
+              { atSec: 2, pose: 'sit_ground' },
+            ],
+          },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc, { physics: false });
+    const at = (sec: number) => a.frame_start + Math.round(sec * 24);
+    const headZ = (sec: number) => scene.subject(mira, at(sec))!.head[2];
+    const standing = headZ(0.5);
+    // pitched forward once the walk has stopped (its settling steps no longer stand it up again)
+    expect(headZ(1.4)).toBeLessThan(standing - 0.12);
+    // on the ground from the fall to the shot's end
+    for (const sec of [2.2, 2.6, 2.95]) expect(headZ(sec)).toBeLessThan(standing * 0.7);
+  });
+
   it('keeps a prop where the blocking pins it: the marks blocked onto it hold', () => {
     const brief = openScene();
     brief.elements.push({

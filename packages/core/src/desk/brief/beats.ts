@@ -18,8 +18,10 @@ import { DeskScene } from '../layout';
  * or toward where its target is then) and its look (lookAtObject; null looks ahead). A target is an
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
- * A shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. What cannot
- * be keyed is a warning, never a failure of the staging.
+ * A beat's pose holds to the next pose's blend, else to its shot's end (keyPose hold_frames: what was
+ * keyed there, a walk's settling steps after it arrives, gives way). A shot's next cut keys its marks
+ * again, so a beat lasts to the end of its shot at most. What cannot be keyed is a warning, never a
+ * failure of the staging.
  */
 
 /** Frames a beat's pose blends in over, and a turn takes. */
@@ -52,13 +54,22 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
     for (const [castId, m] of Object.entries(marks)) {
       const actor = actors.get(castId);
       if (!actor || !m.beats.length) continue;
-      for (const beat of [...m.beats].sort((x, y) => x.atSec - y.atSec)) {
-        const frame = Math.min(shot.frame_end, shot.frame_start + Math.round(beat.atSec * fps));
+      const sorted = [...m.beats].sort((x, y) => x.atSec - y.atSec);
+      const frameOf = (beat: { atSec: number }) =>
+        Math.min(shot.frame_end, shot.frame_start + Math.round(beat.atSec * fps));
+      for (const beat of sorted) {
+        const frame = frameOf(beat);
         try {
           if (beat.pose) {
+            // held to the next pose's blend, else to the shot's end: what was keyed there (a walk's
+            // settling steps after it arrives) gives way, so a trip after a walk stays a trip
+            const next = sorted.find((x) => x.atSec > beat.atSec && x.pose);
+            const until = next ? frameOf(next) - BLEND_FRAMES : shot.frame_end;
+            const hold = Math.max(0, until - frame);
             const r2 = keyPose(doc, actor.id, editorPose(beat.pose, actor.kind), {
               frame,
               blend_frames: BLEND_FRAMES,
+              ...(hold ? { hold_frames: hold } : {}),
             });
             refreshAttached(doc, actor.id);
             if (r2.warning) warnings.push(`${actor.name} in ${shot.name}: ${r2.warning}`);

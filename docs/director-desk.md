@@ -609,8 +609,10 @@ BriefBlocking = {
   takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)
   and a look (`lookAt` one of them: the head and neck track it, over 6 frames; `null` looks ahead
   again). A member that walks in the shot takes no turn in it (its walk faces its path) but may
-  look. The shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. A
-  beat that cannot be keyed is a warning, never a failure of the staging. A target is another cast
+  look. A pose holds to the next pose's blend, else to the shot's end: what was keyed there gives
+  way (a walk's settling steps after it arrives would stand a stumble or a fall up again). The
+  shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. A beat that
+  cannot be keyed is a warning, never a failure of the staging. A target is another cast
   member, a set piece, an element of the brief (the prop or the landmark staged for it: the trail
   sign) or a landmark of the set by its id (`l1`: the water its words give, as
   `desk.export_rideo_blocking` lists it). A look at another cast member tracks its head (the look's
