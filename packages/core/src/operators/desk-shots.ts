@@ -47,7 +47,14 @@ import {
   shotSpec,
   type SolveSpec,
 } from '../desk/solver';
-import { crossesLine, lineOfAction, linePointsAt, mirrorPose, pairPoints } from '../desk/line';
+import {
+  crossesLine,
+  lineOfAction,
+  linePointsAt,
+  mirrorPose,
+  pairPoints,
+  type LineOfAction,
+} from '../desk/line';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -513,6 +520,12 @@ function fitWarning(shot: ShotData, spec: SolveSpec, r: SolvedShot, planAgreeing
     : null;
 }
 
+/** Whether one of the line's pair is put away at `frame` (a shot that does not cast it hides it). */
+function pairHidden(scene: DeskScene, line: LineOfAction | null, frame: number): boolean {
+  if (!line) return false;
+  return [line.a, line.b].some((id) => scene.subject(id, frame)?.hidden ?? true);
+}
+
 /**
  * Solves the cameras of the shots `ids` (rideo's flow): each in cut order from its framing, angle,
  * height, subjects and lens, on the side of the line set by the cameras placed before it (cameras for
@@ -535,6 +548,8 @@ export function solveShotCameras(
     keep_lens: boolean;
     clear_view?: boolean;
     compose?: boolean;
+    /** Shots whose camera keeps its own angle: not mirrored to the line nor refitted to the plan (a host's hug filmed from its side). */
+    keep_angle?: readonly string[];
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -582,7 +597,9 @@ export function solveShotCameras(
     // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
     const own = shotSpec(scene, s, index(s.id), lens);
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
-      line: linePointsAt(scene, line, s.frame_start),
+      // a host's previz: no line through one of the pair the shot hides (it stands off the set)
+      line:
+        o.compose && pairHidden(scene, line, s.frame_start) ? null : linePointsAt(scene, line, s.frame_start),
       fallbackTarget,
       // a brief's staging: a camera a set piece blocks turns to see past it (solver.ts clearOf)
       clearView: o.clear_view === true,
@@ -607,6 +624,9 @@ export function solveShotCameras(
       keyframes: 0,
     });
   }
+  // shots whose camera keeps its own angle (a host's hug from the audience's side): neither mirrored to
+  // the line nor refitted to the plan
+  const kept = new Set(o.keep_angle ?? []);
   // the 180° line: cuts on the wrong side mirrored back (orbits cross it by design)
   if (o.enforce_line) {
     const scene = reading();
@@ -616,7 +636,12 @@ export function solveShotCameras(
     );
     if (line)
       for (const s of order) {
-        if (!crossesLine(scene, line, s)) continue;
+        if (
+          kept.has(s.id) ||
+          (o.compose && pairHidden(scene, line, s.frame_start)) ||
+          !crossesLine(scene, line, s)
+        )
+          continue;
         const pts = pairPoints(scene, [line.a, line.b], s.frame_start)!;
         // its subjects kept in frame from the mirrored side too (staying on it)
         const pose = keepShotInFrame(scene, specs.get(s.id)!, s, mirrorPose(pts.a, pts.b, poses.get(s.id)!), {
@@ -633,7 +658,7 @@ export function solveShotCameras(
   if (o.fit_plan) {
     let changed = false;
     for (const s of order) {
-      if (!s.layout.length) continue;
+      if (!s.layout.length || kept.has(s.id)) continue;
       const scene = reading();
       const fit = planFit(scene, s, index(s.id), {
         lens: o.keep_lens && s.lens_mm === null ? poses.get(s.id)?.lens : null,

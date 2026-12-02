@@ -504,6 +504,11 @@ export interface SolveOptions {
   clearView?: boolean;
   /** An over-the-shoulder's distances behind and beside its near subject (m per scale), for clearOf's steps in. */
   ots?: readonly [number, number];
+  /**
+   * Where the shot's subjects travel over it (rideo x, z, metres; moves.ts travelOf): a composed camera
+   * films a walk of at least TRAVEL_ACROSS_M across its path, so the walkers cross the frame.
+   */
+  travel?: readonly [number, number];
 }
 
 /** A camera placed by the solver, before it backs out of set pieces and is rounded (editor coordinates). */
@@ -516,6 +521,47 @@ export interface PlacedCamera {
    */
   rule: 'framed' | 'pov' | 'shoulder';
 }
+
+/** The least share of the frame's width a composed over-the-shoulder's near subject covers. */
+const OTS_MIN_COVER = 0.22;
+/** How far into the frame (of its half-width) the far subject's eyes may be turned off its middle. */
+const OTS_FAR_MAX_X = 0.6;
+
+/**
+ * Where a composed over-the-shoulder camera at `eye` looks: the far subject's eyes, turned toward the near
+ * subject in 2° steps (at most 16°) while the near one covers less than OTS_MIN_COVER of the frame's width
+ * (the body's width at its chest, its head's at its eyes), the far one's eyes kept within OTS_FAR_MAX_X:
+ * the near shoulder stays a third-ish of the frame, never a sliver at its edge.
+ */
+function shoulderIn(eye: RVec, fg: Figure, bg: Figure, tanH: number): RVec {
+  const at = (target: RVec) => {
+    const fwd = norm(sub(target, eye));
+    const right = norm(cross(fwd, UP));
+    const x = (p: RVec) => dot(sub(p, eye), right) / Math.max(1e-6, dot(sub(p, eye), fwd) * tanH);
+    const chest = fg.body?.chest ?? r3(fg.feet.x, fg.feet.y + fg.height * 0.72, fg.feet.z);
+    const w = 0.13 * fg.height;
+    const xs = [x(add(chest, mul(right, -w))), x(add(chest, mul(right, w))), x(fg.eyes)];
+    const cover = Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2;
+    return { cover, near: x(chest), far: x(bg.eyes) };
+  };
+  const first = at(bg.eyes);
+  if (first.cover >= OTS_MIN_COVER) return bg.eyes;
+  const d = sub(bg.eyes, eye);
+  // the turn either way that brings the near subject furthest in, the least that is enough
+  let best = { target: bg.eyes, cover: first.cover };
+  for (const towards of [1, -1])
+    for (let deg = 2; deg <= 16; deg += 2) {
+      const target = add(eye, turnLeft(d, towards * deg));
+      const v = at(target);
+      if (Math.abs(v.far) > OTS_FAR_MAX_X) break;
+      if (v.cover > best.cover + 1e-6) best = { target, cover: v.cover };
+      if (v.cover >= OTS_MIN_COVER) break;
+    }
+  return best.target;
+}
+
+/** How far a composed shot's subjects travel before its camera films them across their path (m). */
+export const TRAVEL_ACROSS_M = 1.2;
 
 /** How far behind (along the pair's line) and beside the near subject an over-the-shoulder camera stands (m, per scale). */
 const OTS_M: readonly [number, number] = [0.55, 0.32];
@@ -610,7 +656,8 @@ export function placeCamera(
     const side = onSide(turnLeft(away, 90), fg.feet);
     const [back, across] = o.ots ?? (spec.compose ? OTS_COMPOSED_M : OTS_M);
     const pos = add(add(fg.feet, mul(away, back * scale)), mul(side, across * scale));
-    return placed(r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z), bg.eyes, 'shoulder');
+    const eye = r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z);
+    return placed(eye, spec.compose ? shoulderIn(eye, fg, bg, tanH) : bg.eyes, 'shoulder');
   }
 
   // the target: the subjects' centre at the height the framing looks at (the prop of an insert); a
@@ -643,7 +690,24 @@ export function placeCamera(
   const angle = spec.angle === 'over_shoulder' || spec.angle === 'pov' ? 'three_quarter_left' : spec.angle;
   const turn = ANGLE_DEG[angle] ?? 0;
   let dir: RVec;
-  if (figures.length >= 2) {
+  const travel =
+    spec.compose &&
+    o.travel &&
+    Math.hypot(o.travel[0], o.travel[1]) >= TRAVEL_ACROSS_M &&
+    spec.angle !== 'back'
+      ? r3(o.travel[0], 0, o.travel[1])
+      : null;
+  if (travel && figures.length) {
+    // a composed shot whose subjects travel is filmed across their path, so they cross the frame (a
+    // profile pass), not walking into the lens or away from it: on the scene's side of the line, unless
+    // the path runs along the line (two walking abreast), else on the side the audience sees the set from
+    let n = turnLeft(norm(travel), 90);
+    const along = line ? norm(flat(sub(line.b, line.a))) : null;
+    if (line && along && Math.abs(dot(n, along)) < Math.cos(Math.PI / 6)) {
+      if (sideOf(line.a, line.b, add(target, mul(n, 3))) !== line.side) n = mul(n, -1);
+    } else if (n.z < 0 || (Math.abs(n.z) < 1e-6 && n.x < 0)) n = mul(n, -1);
+    dir = turnLeft(n, turn);
+  } else if (figures.length >= 2) {
     let n = turnLeft(norm(flat(sub(figures[1].feet, figures[0].feet))), 90);
     if (line) {
       if (sideOf(line.a, line.b, add(target, mul(n, 3))) !== line.side) n = mul(n, -1);

@@ -4,9 +4,10 @@ import { createEditorState, OperatorError, type OperatorContext } from '../../op
 import { solveShotCameras } from '../../operators/desk-shots';
 import type { ActorKind } from '../characters/types';
 import type { DeskIssue, DeskIssueSeverity } from '../checks';
-import { getShots } from '../shots';
+import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
+import { DeskScene } from '../layout';
 import { RIDEO_PROPS, importRideoBlocking, type StagedFigure, type StagedProp } from '../rideo/import';
 import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
@@ -499,7 +500,13 @@ export function stageBriefIn(
   // the cameras solved as any import's, but turned to see past a set piece that blocks one; and, for a
   // host's blocking (its previz), composed: heads and arms held out whole in the frame
   const solve: typeof solveShotCameras = (c, ids, so) =>
-    solveShotCameras(c, ids, { ...so, clear_view: true, compose: !!blocking });
+    solveShotCameras(c, ids, {
+      ...so,
+      clear_view: true,
+      compose: !!blocking,
+      // a host's hug is filmed from its side, the audience's: from its front what it hugs hides it
+      ...(blocking ? { keep_angle: hugsFromTheSide(c.doc, blocking, brief.id) } : {}),
+    });
   const r = importRideoBlocking(briefContext(ctx, warnings), plan.input, solve, {
     // marks and walks on the flat tops under them (a footbridge's deck): stand.ts standTop
     standOn: true,
@@ -632,4 +639,49 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
       return label.length > 0 && label.every((w) => words.has(w));
     })
     .map((p) => pieceLandmarkId(p.id));
+}
+
+/**
+ * The shots of a host's blocking `b` where someone hugs (a shot mark posed `hug` that does not walk),
+ * each given the profile angle that films the hugger from the side the audience sees the set from
+ * (`profile_right` when it faces +x, `profile_left` when it faces −x) unless it names an angle: from its
+ * front, the trunk it hugs hides it. Returns their ids, whose cameras keep that angle (solveShotCameras
+ * keep_angle), those an earlier solve of the staging gave their side too (the import solves more than once).
+ */
+function hugsFromTheSide(doc: SceneDoc, b: BriefBlocking, briefId: string): string[] {
+  const byHost = hostShots(doc, briefId);
+  const actorOf = (castId: string) =>
+    doc
+      .listObjects()
+      .find(
+        (o) =>
+          o.custom_props?.[DESK_PROPS.role] === 'actor' &&
+          o.custom_props?.[DESK_PROPS.characterId] === castId,
+      );
+  const scene = new DeskScene(doc, { physics: false });
+  const shots = getShots(doc);
+  const ids: string[] = [];
+  let changed = false;
+  for (const [hostId, marks] of Object.entries(b.shots)) {
+    const shot = byHost.get(hostId);
+    const hugger = Object.entries(marks).find(
+      ([, m]) => m.pose === 'hug' && (m.toX === null || m.toZ === null),
+    );
+    if (!shot || !hugger) continue;
+    if (shot.angle === 'profile_left' || shot.angle === 'profile_right') {
+      ids.push(shot.id);
+      continue;
+    }
+    if (shot.angle !== null) continue;
+    const actor = actorOf(hugger[0]);
+    const facing = actor ? scene.subject(actor.id, shot.frame_start)?.facing : undefined;
+    const i = shots.findIndex((s) => s.id === shot.id);
+    if (!facing || i < 0) continue;
+    // a lone hugger's profile: for one facing +x (editor) its right side is the audience's (editor −y)
+    shots[i] = { ...shots[i]!, angle: facing[0] < 0 ? 'profile_left' : 'profile_right' };
+    ids.push(shot.id);
+    changed = true;
+  }
+  if (changed) setShots(doc, shots);
+  return ids;
 }

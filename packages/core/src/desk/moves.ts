@@ -58,6 +58,7 @@ import {
   type SolveOptions,
   type SolveSpec,
   type SolvedCamera,
+  clearView,
 } from './solver';
 
 /*
@@ -1443,7 +1444,7 @@ function shotFrame(scene: DeskScene, spec: SolveSpec, span: ShotSpan) {
 }
 
 /** What a shot's fit is solved with: the scene's line, the target with no subjects, the clear view and its turn. */
-export type FitOptions = Pick<SolveOptions, 'line' | 'fallbackTarget' | 'clearView' | 'yawDeg'>;
+export type FitOptions = Pick<SolveOptions, 'line' | 'fallbackTarget' | 'clearView' | 'yawDeg' | 'travel'>;
 
 /** Whether a camera stands on the side of the scene's line it keeps to (or on the line); any without one. */
 const onLineSide =
@@ -1904,13 +1905,95 @@ export function fitShotCamera(
   );
 }
 
+/**
+ * Where a shot's actor subjects travel over its span, on average (rideo x, z, metres: editor x and −y),
+ * from where each stands at its first frame to where it is at its last; undefined with none in view.
+ */
+export function travelOf(scene: DeskScene, spec: SolveSpec, span: ShotSpan): [number, number] | undefined {
+  let dx = 0;
+  let dz = 0;
+  let n = 0;
+  for (const id of spec.subjects) {
+    if (!scene.isActor(id)) continue;
+    const a = scene.subject(id, span.frame_start);
+    const b = scene.subject(id, span.frame_end);
+    if (!a || !b || a.hidden || b.hidden) continue;
+    dx += b.feet[0] - a.feet[0];
+    dz += -(b.feet[1] - a.feet[1]);
+    n++;
+  }
+  return n ? [dx / n, dz / n] : undefined;
+}
+
+/** How far behind a head a set piece reads as standing out of it (m): a post, a trunk, a sign close behind. */
+const BEHIND_HEAD_M = 4;
+/** The sideways steps (m) a camera tries to take a piece out from behind a head, nearest first. */
+const HEAD_STEPS_M = [0.3, -0.3, 0.6, -0.6] as const;
+
+/** Whether a set piece stands within BEHIND_HEAD_M right behind one of the spec's actors' heads, seen from `position`. */
+function pieceBehindAHead(scene: DeskScene, spec: SolveSpec, frame: number, position: Vec3): boolean {
+  const rays = scene.solidRays(frame);
+  for (const id of spec.subjects) {
+    if (!scene.isActor(id)) continue;
+    const s = scene.subject(id, frame);
+    if (!s || s.hidden) continue;
+    const d = v3norm(v3sub(s.eyes, position));
+    const side = v3norm(v3cross(d, [0, 0, 1]));
+    const half = 0.06 * s.height;
+    // through the middle of the head and either side of it, from just behind it
+    for (const k of [0, -1, 1]) {
+      const through = v3add(s.eyes, v3mul(side, k * half));
+      const dir = v3norm(v3sub(through, position));
+      if (rays.rc.cast(v3add(through, v3mul(dir, 0.15 * s.height)), dir, BEHIND_HEAD_M)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A composed camera with a set piece right behind a subject's head (pieceBehindAHead: the trail sign's
+ * post out of Rosie's head) steps sideways (HEAD_STEPS_M, keeping its target) to the first place where
+ * none is, that still sees its subjects (solver.ts clearView) and keeps its side of the line; none: as it was.
+ */
+function clearOfHeads<P extends { position: Vec3; target: Vec3 }>(
+  scene: DeskScene,
+  spec: SolveSpec,
+  frame: number,
+  pose: P,
+  keep: (p: { position: Vec3 }) => boolean,
+): P {
+  if (!pieceBehindAHead(scene, spec, frame, pose.position)) return pose;
+  const d = v3norm(v3flat(v3sub(pose.target, pose.position)));
+  const side = v3norm(v3cross(d, [0, 0, 1]));
+  for (const m of HEAD_STEPS_M) {
+    const position = v3add(pose.position, v3mul(side, m));
+    const moved = { ...pose, position };
+    if (!keep(moved) || pieceBehindAHead(scene, spec, frame, position)) continue;
+    const lens = (pose as { lens_mm?: number }).lens_mm ?? spec.lens_mm;
+    if (
+      !clearView(
+        scene,
+        { position, target: pose.target, lens_mm: lens, end: null } as never,
+        frame,
+        spec.subjects,
+      )
+    )
+      continue;
+    return moved;
+  }
+  return pose;
+}
+
 /** fitShotCamera at the angle `o` turns the spec's by (o.yawDeg), with no clear-view turns of its own. */
 function fitShotCameraAt(
   scene: DeskScene,
   spec: SolveSpec,
   span: ShotSpan,
-  o: FitOptions,
+  given: FitOptions,
 ): SolvedCamera & FitReport {
+  // a composed shot is placed knowing where its subjects travel (solver.ts SolveOptions.travel)
+  const o: FitOptions =
+    spec.compose && !given.travel ? { ...given, travel: travelOf(scene, spec, span) } : given;
   const ref = placeCamera(scene, spec, span.frame_start, o);
   let kept: { position: Vec3; target: Vec3 } = ref;
   if (ref.rule === 'framed') {
@@ -1936,6 +2019,8 @@ function fitShotCameraAt(
       ) ?? ref;
     // a step aside or up when a bystander hides a subject from there
     kept = unblocked(scene, spec, span, f, kept, onLineSide(o.line));
+    // a host's previz: a step aside when a set piece stands right behind a head (a post out of it)
+    if (spec.compose) kept = clearOfHeads(scene, spec, span.frame_start, kept, onLineSide(o.line));
   }
   const done = finishCamera(scene, spec, span.frame_start, kept);
   return {

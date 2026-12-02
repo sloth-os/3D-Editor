@@ -328,6 +328,40 @@ describe('solveCamera (rideo goldens)', () => {
     expect(Math.abs(ben.x)).toBeLessThan(0.2);
   });
 
+  it('turns a composed over-the-shoulder toward a near subject it would leave a sliver of', () => {
+    const { scene, a, b } = two();
+    const cover = (c: { position: number[] | Readonly<number[]>; target: unknown; lens_mm: number }) => {
+      const view = viewFromPose(
+        c.position as [number, number, number],
+        c.target as [number, number, number],
+        c.lens_mm,
+        scene.aspect,
+      );
+      const { min, max } = scene.subject(a, 1)!.bounds;
+      const xs: number[] = [];
+      for (const x of [min[0], max[0]])
+        for (const y of [min[1], max[1]])
+          for (const z of [min[2], max[2]]) {
+            const p = projectPoint(view, [x, y, z]);
+            if (Number.isFinite(p.x)) xs.push(p.x);
+          }
+      return Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2;
+    };
+    // far out beside Ada: aimed at Ben's eyes, she is a sliver at the frame's edge
+    const ots = spec('over_shoulder', [a, b], { angle: 'over_shoulder' });
+    const wide = { ots: [1.05, 1.6] as const };
+    const plain = solveCamera(scene, ots, 1, wide);
+    expect(cover(plain)).toBeLessThan(0.15);
+    // composed, the camera turns toward her until she covers a fifth of the frame, Ben still well in it
+    const composed = solveCamera(scene, { ...ots, compose: true }, 1, wide);
+    expect(cover(composed)).toBeGreaterThan(0.2);
+    const ben = projectPoint(
+      viewFromPose(composed.position, composed.target, composed.lens_mm, scene.aspect),
+      scene.subject(b, 1)!.eyes,
+    );
+    expect(Math.abs(ben.x)).toBeLessThan(0.65);
+  });
+
   it('steps a composed over-the-shoulder that a piece blocks in toward the near shoulder', () => {
     const { doc, scene: before, a, b } = two();
     const ots = spec('over_shoulder', [a, b], { angle: 'over_shoulder', compose: true });

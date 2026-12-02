@@ -802,6 +802,79 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(report.warnings.some((w) => /^Mira hugs nothing within reach in /.test(w))).toBe(true);
   });
 
+  it("films a host's walk across its path, and a hug from the audience's side", () => {
+    const cameraAt = (doc: SceneDoc, shot: ShotData) => {
+      const m = new FrameState(doc, shot.frame_start).world(shot.camera!)!;
+      return [m[12], m[13], m[14]] as const;
+    };
+    // Mira walks 4 m to the right (rideo +x) across shot A: the camera stands in front of the set
+    // (editor −y), looking across her path, not along it
+    const walk = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -2, z: 0, facingDeg: 90, pose: 'walk', toX: 2, toZ: 0 },
+          [PIP]: { x: 0, z: -1.5, facingDeg: 90 },
+        },
+      },
+    });
+    const a = walk.shots.get(SHOT_A)!;
+    const c = cameraAt(walk.doc, a);
+    const mira = actorOf(walk.doc, MIRA).id;
+    const mid = new DeskScene(walk.doc).subject(mira, Math.round((a.frame_start + a.frame_end) / 2))!.feet;
+    expect(c[1]).toBeLessThan(mid[1] - 2);
+    expect(Math.abs(c[0] - mid[0])).toBeLessThan(Math.abs(c[1] - mid[1]));
+    // Mira, alone in shot B, hugs a post to her right (she faces rideo +x): the camera stands at her side
+    // the audience sees (editor −y), across from her, not beyond the post
+    const hug = stagedWith({
+      pieces: [piece('post', { label: 'old post', x: 0.45, z: 0, width: 0.3, depth: 0.3, height: 2.5 })],
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: -2, z: 1, facingDeg: 90 }, [PIP]: { x: -1, z: 1, facingDeg: 270 } },
+        [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'hug' } },
+      },
+    });
+    const h = hug.shots.get(SHOT_B)!;
+    expect(h.angle).toBe('profile_right');
+    const hc = cameraAt(hug.doc, h);
+    const at = new DeskScene(hug.doc).subject(actorOf(hug.doc, MIRA).id, h.frame_start)!.feet;
+    expect(hc[1]).toBeLessThan(at[1] - 1);
+    expect(Math.abs(hc[0] - at[0])).toBeLessThan(Math.abs(hc[1] - at[1]));
+  });
+
+  it('steps a camera aside so a post does not stand right behind a head', () => {
+    const shotsOf = (pieces: BriefBlockingInput['pieces']) =>
+      stagedWith({
+        pieces,
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -2, z: 1, facingDeg: 90 }, [PIP]: { x: -1, z: 1, facingDeg: 270 } },
+          [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0 } },
+        },
+      });
+    const look = (doc: SceneDoc, shot: ShotData) => {
+      const m = new FrameState(doc, shot.frame_start).world(shot.camera!)!;
+      const scene = new DeskScene(doc);
+      const eyes = scene.subject(actorOf(doc, MIRA).id, shot.frame_start)!.eyes;
+      const d = [eyes[0] - m[12], eyes[1] - m[13], eyes[2] - m[14]];
+      const n = Math.hypot(d[0]!, d[1]!, d[2]!);
+      return { scene, eyes, dir: d.map((v) => v / n) as [number, number, number] };
+    };
+    // where shot B's camera looks at Mira without the post
+    const plain = shotsOf([]);
+    const { eyes, dir } = look(plain.doc, plain.shots.get(SHOT_B)!);
+    // a post 1.5 m right behind her head from there (rideo z is editor −y)
+    const at = [eyes[0] + dir[0] * 1.5, eyes[1] + dir[1] * 1.5];
+    const withPost = shotsOf([
+      piece('post', { label: 'sign post', x: at[0], z: -at[1]!, width: 0.15, depth: 0.15, height: 3 }),
+    ]);
+    const b = withPost.shots.get(SHOT_B)!;
+    const seen = look(withPost.doc, b);
+    const from: [number, number, number] = [
+      seen.eyes[0] + seen.dir[0] * 0.2,
+      seen.eyes[1] + seen.dir[1] * 0.2,
+      seen.eyes[2] + seen.dir[2] * 0.2,
+    ];
+    expect(seen.scene.solidRays(b.frame_start).rc.cast(from, seen.dir, 4)).toBeNull();
+  });
+
   it("builds a host's narrow tree at its natural proportions, its trunk on the mark a hug holds", () => {
     const { doc, report } = stagedWith({
       pieces: [
