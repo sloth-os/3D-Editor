@@ -644,7 +644,10 @@ BriefBlocking = {
   when it did. The pieces a wide or extreme wide shot's words name (every word of a piece's label in
   its description or action: "a tall pine" names the piece "tall pine") are framed with its
   elements' (`ImportUnits.frameAlso`). An over-the-shoulder shot stays one: refitting it to its plan
-  tries its two shoulders only, never a flat two-shot, even one that agrees with the plan.
+  tries its two shoulders only, never a flat two-shot, even one that agrees with the plan. Its
+  camera stands 1.05 m back and 0.65 m beside the near subject (instead of 0.55 and 0.32), so the
+  near one covers about a third of the frame (nearly half before), the far one in the middle, seen
+  nearly from the front.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

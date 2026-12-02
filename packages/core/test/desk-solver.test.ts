@@ -13,6 +13,7 @@ import {
   solveCamera,
   type LinePoints,
   type SolveSpec,
+  DESK_SENSOR_WIDTH_MM,
 } from '../src/desk/solver';
 import { lineOfAction, linePointsAt, mainPair, mainPairOf } from '../src/desk/line';
 import { setShots } from '../src/desk/shots';
@@ -278,6 +279,53 @@ describe('solveCamera (rideo goldens)', () => {
       cam([0, 1.674, 2.246], [0, 1.296, 0], 35),
       '9:16',
     );
+  });
+
+  it("stands a composed over-the-shoulder back, so the near shoulder edges the frame (a host's blocking)", () => {
+    const { scene, a, b } = two();
+    const plain = solveCamera(scene, spec('over_shoulder', [a, b], { angle: 'over_shoulder' }), 1);
+    const composed = solveCamera(
+      scene,
+      spec('over_shoulder', [a, b], { angle: 'over_shoulder', compose: true }),
+      1,
+    );
+    // Ada at x -0.8 facing Ben at 0.8: the camera behind her, a metre and more back, still on Ben's eyes
+    const [cx, , cz] = rideo(composed.position);
+    expect(-0.8 - cx).toBeGreaterThan(1);
+    expect(cz).toBeGreaterThan(0);
+    expectNear(rideo(composed.target), rideo(plain.target), 1.5e-3, 'on Ben');
+    expect(composed.lens_mm).toBe(plain.lens_mm);
+    // how much of the frame's width Ada covers (her bounds projected, clipped to the frame): nearly half
+    // before, about a third now, Ben in the middle beside her
+    const cover = (c: {
+      position: Readonly<[number, number, number]> | number[];
+      target: unknown;
+      lens_mm: number;
+    }) => {
+      const view = viewFromPose(
+        c.position as [number, number, number],
+        c.target as [number, number, number],
+        c.lens_mm,
+        scene.aspect,
+      );
+      const { min, max } = scene.subject(a, 1)!.bounds;
+      const xs: number[] = [];
+      for (const x of [min[0], max[0]])
+        for (const y of [min[1], max[1]])
+          for (const z of [min[2], max[2]]) {
+            const p = projectPoint(view, [x, y, z]);
+            if (Number.isFinite(p.x)) xs.push(p.x);
+          }
+      return Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2;
+    };
+    expect(cover(plain)).toBeGreaterThan(0.42);
+    expect(cover(composed)).toBeGreaterThan(0.2);
+    expect(cover(composed)).toBeLessThan(0.38);
+    const ben = projectPoint(
+      viewFromPose(composed.position, composed.target, composed.lens_mm, scene.aspect),
+      scene.subject(b, 1)!.eyes,
+    );
+    expect(Math.abs(ben.x)).toBeLessThan(0.2);
   });
 
   it('frames a group of three', () => {

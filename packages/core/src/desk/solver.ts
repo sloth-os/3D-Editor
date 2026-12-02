@@ -515,6 +515,17 @@ export interface PlacedCamera {
   rule: 'framed' | 'pov' | 'shoulder';
 }
 
+/** How far behind (along the pair's line) and beside the near subject an over-the-shoulder camera stands (m, per scale). */
+const OTS_M: readonly [number, number] = [0.55, 0.32];
+/**
+ * The same for a composed one (a host's blocking). The camera looks at the far subject's eyes, so what the near one
+ * covers is set by how far beside it the camera stands for how far back: at 0.32 beside 0.55 back its inner edge is a
+ * few degrees off the frame's middle and it covers nearly half the frame (the hiking film's review: "the
+ * over-shoulder foreground swallows the frame"); at 0.65 beside 1.05 back, about 8° off at 50 mm, a third of the frame,
+ * the far subject in the middle seen nearly from the front (14° off the pair's line).
+ */
+const OTS_COMPOSED_M: readonly [number, number] = [1.05, 0.65];
+
 /**
  * Places a camera from a spec at `frame` (rideo's solveCamera), over `o.over` too when given (F3).
  * With `o.line`, a camera that would stand on the other side of the scene's line is turned back to
@@ -584,12 +595,14 @@ export function placeCamera(
     const target = figures[1] ? figures[1].eyes : add(eyes, mul(s.facing, 4));
     return placed(eyes, target, 'pov');
   }
-  // over the shoulder: behind the first subject's shoulder on the scene's side, at the second subject
+  // over the shoulder: behind the first subject's shoulder on the scene's side, at the second subject; a
+  // composed one stands back further (OTS_COMPOSED_M), so the near shoulder is the frame's edge, not most of it
   if (spec.angle === 'over_shoulder' && figures.length >= 2) {
     const [fg, bg] = figures as [Figure, Figure];
     const away = norm(flat(sub(fg.feet, bg.feet)));
     const side = onSide(turnLeft(away, 90), fg.feet);
-    const pos = add(add(fg.feet, mul(away, 0.55 * scale)), mul(side, 0.32 * scale));
+    const [back, across] = spec.compose ? OTS_COMPOSED_M : OTS_M;
+    const pos = add(add(fg.feet, mul(away, back * scale)), mul(side, across * scale));
     return placed(r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z), bg.eyes, 'shoulder');
   }
 
