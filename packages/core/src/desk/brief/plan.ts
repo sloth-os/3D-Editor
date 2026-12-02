@@ -58,15 +58,18 @@ import {
  * - The set: interior from the brief, else from the words; its ground from the places' words; the
  *   sun from the time of day; a pond, a lake, a river or the sea named by the set or a location is a
  *   water landmark on the side the words give it (behind the cast when they give none), clear of the
- *   cast; the set grows to hold the cast, the props and the water.
+ *   cast; a stream, a creek or a river with a footbridge among the standing props runs under it
+ *   instead, across its span (along z), where along the span it keeps clearest of whoever does not
+ *   stand on the deck; the set grows to hold the cast, the props and the water.
  *
  * A host's blocking (`blocking`, blocking.ts): the cast's opening marks are its own (its `actors`', else
  * a member's mark in the first shot that gives one; the layouts' for the others), the import gets its
  * marks per shot and walks (state 'ready', no cameras: every camera is solved and fitted to the planned
  * layout as without it), and the desk pose of every member's mark per shot (`poses`: the import keys
- * the desk's own poses its JSON cannot carry). A prop stands beside its first cast member where that
- * member stands in the first shot that lists it, and the set grows to hold every mark and every
- * walk's end too. Without one the plan is what it always was.
+ * the desk's own poses its JSON cannot carry). A prop stands where the blocking pins it (`props`: where
+ * the host saw it), else beside its first cast member where that member stands in the first shot that
+ * lists it, and the set grows to hold every mark and every walk's end too. Without one the plan is what
+ * it always was.
  *
  * Library units (`units`, brief/units.ts: what the scene will hold after staging): a set unit gives
  * the stage (its size), the interior and the ground, no water and no landmarks from the words, the
@@ -379,6 +382,38 @@ function kindOfAnimal(
     : { kind: animal.kind, reason: `a ${what} staged as a ${animal.kind} (no ${what} figure)` };
 }
 
+/** How far a stream under a footbridge keeps from the bridge's ends (m): its banks hold the bridge. */
+const BRIDGE_BANK_M = 0.6;
+
+/**
+ * Where along a footbridge's span (x) a stream of width `w` runs under it: the spot within its banks
+ * (BRIDGE_BANK_M from each end) farthest from every spot of `reach` that is not on the deck (people on a
+ * bank are not in the water), the middle of the span when nothing is near.
+ */
+function waterUnder(
+  b: { x: number; z: number; span: number; width: number },
+  w: number,
+  reach: readonly { x: number; z: number }[],
+): number {
+  const lo = b.x - b.span / 2 + BRIDGE_BANK_M + w / 2;
+  const hi = b.x + b.span / 2 - BRIDGE_BANK_M - w / 2;
+  if (hi <= lo) return b.x;
+  const off = reach.filter((p) => !(Math.abs(p.x - b.x) <= b.span / 2 && Math.abs(p.z - b.z) <= b.width / 2));
+  let best = b.x;
+  let room = -Infinity;
+  for (let k = 0; k <= 20; k++) {
+    const x = lo + ((hi - lo) * k) / 20;
+    const near = Math.min(Infinity, ...off.map((p) => Math.abs(p.x - x) - w / 2));
+    // the farthest from whoever stands off the deck, the middle of the span on a tie
+    const score = Math.min(near, 3) - Math.abs(x - b.x) * 1e-3;
+    if (score > room) {
+      room = score;
+      best = x;
+    }
+  }
+  return round3(best);
+}
+
 /** A spot beside `mark` at distance `d` on the side `k` tries (right, left, behind, front), and the next ring out. */
 function besideSpots(mark: RideoBlockingMark): { x: number; z: number }[] {
   const f = (mark.facingDeg * Math.PI) / 180;
@@ -532,6 +567,8 @@ export function planBrief(
   // ------------------------------------------------------------ where the props stand
   const taken: { x: number; z: number }[] = [...marks.values()].map((m) => ({ x: m.x, z: m.z }));
   const blockingProps: z.input<typeof RideoBlockingPropSchema>[] = [];
+  /** The first standing footbridge: a stream runs under it (the set, below). */
+  let bridge: { x: number; z: number; span: number; width: number } | null = null;
   props.forEach((id, i) => {
     const e = elementById.get(id)!;
     const holder = holders.get(id) ?? null;
@@ -546,9 +583,14 @@ export function planBrief(
         ? Math.max(...found.entry.dimensions_m)
         : 0.4;
     let at: { x: number; z: number };
+    const pin = holder ? undefined : blocking?.props[id];
     if (holder) {
       const m = marks.get(holder)!;
       at = { x: m.x, z: m.z };
+    } else if (pin) {
+      // where the host saw it, so the marks it blocked onto it hold
+      at = { x: pin.x, z: pin.z };
+      taken.push(at);
     } else {
       const first = brief.shots.find((s) => s.elementIds.includes(id));
       const owner = first ? shotCast(first).find((c) => marks.has(c)) : undefined;
@@ -561,6 +603,8 @@ export function planBrief(
       at = besideSpots(anchor).find(free) ?? { x: anchor.x + PROP_OFFSET_M * (i + 1), z: anchor.z };
       taken.push(at);
     }
+    if (!holder && !bridge && found?.entry.tags.includes('bridge'))
+      bridge = { x: at.x, z: at.z, span: found.entry.dimensions_m[0], width: found.entry.dimensions_m[1] };
     blockingProps.push({
       id: `p${i + 1}`,
       elementId: id,
@@ -614,14 +658,19 @@ export function planBrief(
   if (water) {
     const size = WATER_SIZES[water.noun] ?? WATER_SIZES.pond;
     const side = water.side ?? 'behind';
-    // a strip (a river, the sea) runs across the view behind or in front, along it on a side
-    const along = size.strip && (side === 'left' || side === 'right');
+    // a strip under a footbridge runs across its span (along z); else a strip (a river, the sea) runs
+    // across the view behind or in front, along it on a side
+    // (set in the props' forEach above, which the compiler does not follow)
+    const standing = bridge as { x: number; z: number; span: number; width: number } | null;
+    const under = size.strip && standing && size.depth < standing.span ? standing : null;
+    const along = !!under || (size.strip && (side === 'left' || side === 'right'));
     const w = along ? size.depth : size.width;
     const d = along ? size.width : size.depth;
     const cx = (minX + maxX) / 2;
     const cz = (minZ + maxZ) / 2;
-    const at =
-      side === 'left'
+    const at = under
+      ? { x: waterUnder(under, w, reach), z: under.z }
+      : side === 'left'
         ? { x: minX - WATER_CLEARANCE_M - w / 2, z: cz }
         : side === 'right'
           ? { x: maxX + WATER_CLEARANCE_M + w / 2, z: cz }

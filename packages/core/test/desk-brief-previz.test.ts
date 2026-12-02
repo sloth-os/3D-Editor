@@ -367,6 +367,96 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(pointInside(rays, [0.1, 0, deck(0.1) - 0.025])?.owner).toBe(bridgeId);
   });
 
+  it('keeps a prop where the blocking pins it: the marks blocked onto it hold', () => {
+    const brief = openScene();
+    brief.elements.push({
+      id: 'ele_0123456789brdg',
+      name: 'Wooden footbridge',
+      description: 'An arched plank footbridge.',
+      kind: 'prop',
+    } as SceneBrief['elements'][number]);
+    brief.shots[0].elementIds.push('ele_0123456789brdg');
+    const bridgeOf = (input: unknown) =>
+      (input as { props: { elementId: string; x: number; z: number }[] }).props.find(
+        (x) => x.elementId === 'ele_0123456789brdg',
+      )!;
+    // where a staging without the blocking puts it (what the host blocked round)
+    const seen = bridgeOf(planBrief(brief).input.blocking);
+    const marks = {
+      [SHOT_A]: {
+        [MIRA]: { x: seen.x - 4, z: seen.z + 1.5, facingDeg: 90 },
+        [PIP]: { x: seen.x, z: seen.z, facingDeg: 90 },
+      },
+    };
+    // unpinned, it moves beside the blocked marks; pinned, it stays where the host saw it
+    const moved = bridgeOf(
+      planBrief(brief, { blocking: BriefBlockingSchema.parse({ shots: marks }) }).input.blocking,
+    );
+    expect([moved.x, moved.z]).not.toEqual([seen.x, seen.z]);
+    const pinned = BriefBlockingSchema.parse({
+      shots: marks,
+      props: { ele_0123456789brdg: { x: seen.x, z: seen.z } },
+    });
+    const kept = bridgeOf(planBrief(brief, { blocking: pinned }).input.blocking);
+    expect([kept.x, kept.z]).toEqual([seen.x, seen.z]);
+    // Pip stands on its deck
+    const { doc, shots } = stagedWith(pinned, brief);
+    const f = shots.get(SHOT_A)!.frame_start;
+    const pip = actorOf(doc, PIP).id;
+    const top = standTop(
+      new DeskScene(doc).solidRays(f),
+      channel(doc, pip, 'location', 0, f),
+      channel(doc, pip, 'location', 1, f),
+    );
+    expect(top?.label).toBe('Wooden footbridge');
+    // a pin of an element the brief does not have is refused
+    expect(() => stagedWith({ shots: marks, props: { ele_nobody: { x: 0, z: 0 } } }, brief)).toThrow(
+      /props\.ele_nobody: no element 'ele_nobody'/,
+    );
+  });
+
+  it('runs a stream under a footbridge, across its span and clear of the banks; without one, behind the cast', () => {
+    const brief = openScene();
+    brief.set.description = 'A forest trail where a stream cuts across the path.';
+    const streamOf = (b: SceneBrief) => planBrief(b).set.landmarks.find((l) => l.shape === 'water')!;
+    // no bridge: the strip runs across the view behind the cast
+    const behind = streamOf(brief);
+    expect([behind.width, behind.depth]).toEqual([16, 1.5]);
+    expect(behind.z).toBeLessThan(0);
+    brief.elements.push({
+      id: 'ele_0123456789brdg',
+      name: 'Wooden footbridge',
+      description: 'An arched plank footbridge over the stream.',
+      kind: 'prop',
+    } as SceneBrief['elements'][number]);
+    brief.shots[0].elementIds.push('ele_0123456789brdg');
+    const planned = planBrief(brief);
+    const bridge = (
+      planned.input.blocking as { props: { elementId: string; x: number; z: number }[] }
+    ).props.find((x) => x.elementId === 'ele_0123456789brdg')!;
+    const under = planned.set.landmarks.find((l) => l.shape === 'water')!;
+    // along z, through the bridge, within its span (0.6 m banks at each end of its 6.12 m)
+    expect([under.width, under.depth]).toEqual([1.5, 16]);
+    expect(under.z).toBeCloseTo(bridge.z, 3);
+    expect(Math.abs(under.x - bridge.x)).toBeLessThanOrEqual(6.12 / 2 - 0.6 - 0.75 + 1e-6);
+    // someone on a bank beside the bridge (off its deck): the stream keeps clear of them, within the span
+    const pinned = planBrief(brief, {
+      blocking: BriefBlockingSchema.parse({
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: bridge.x - 1, z: bridge.z + 1.5, facingDeg: 90 },
+            [PIP]: { x: bridge.x + 4, z: bridge.z + 1.5, facingDeg: 270 },
+          },
+        },
+        props: { ele_0123456789brdg: { x: bridge.x, z: bridge.z } },
+      }),
+    });
+    const clear = pinned.set.landmarks.find((l) => l.shape === 'water')!;
+    expect(Math.abs(clear.x - (bridge.x - 1))).toBeGreaterThan(0.75 + 0.5);
+    expect(Math.abs(clear.x - bridge.x)).toBeLessThanOrEqual(6.12 / 2 - 0.6 - 0.75 + 1e-6);
+    expect(clear.z).toBeCloseTo(bridge.z, 3);
+  });
+
   it('stands a mark on a footbridge the brief names as a prop, which nobody holds', () => {
     const brief = openScene();
     brief.elements.push({

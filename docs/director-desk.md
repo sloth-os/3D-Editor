@@ -454,8 +454,10 @@ undo step, and runs in a web worker as well as on the server:
   landmark of its size (a pond 5 × 4 m, a lake 20 × 10 m, a river a strip 30 m long and 6 m wide,
   the sea one 80 × 30 m) on the side its clause gives it (on the left, on the right, in front,
   behind), behind the cast when it gives none, and 1.5 m clear of the cast and the standing props,
-  so nobody starts out on it. The set is at least 12 × 10 m and grows to hold everything with a 2 m
-  margin (at most 200 m).
+  so nobody starts out on it. A stream, a creek or a river with a footbridge among the standing
+  props runs under the bridge instead, across its span (along z, through its middle), where along
+  the span it keeps clearest of whoever stands off the deck, 0.6 m in from each end (its banks). The
+  set is at least 12 × 10 m and grows to hold everything with a 2 m margin (at most 200 m).
 - **Cameras**: the brief's framing, else the one its description's first sentence (else its
   action's) names ("close-up", "wide shot", "over the shoulder" …), else `medium`; the brief's
   `move`, else the one its movement words amount to (`dolly_in` a `push_in`, `tracking` a
@@ -535,9 +537,10 @@ gives it with the brief: `stageBrief(doc, brief, {blocking})`, `desk.stage_brief
 or `desk_stage_brief {brief, blocking}` over MCP. The cast then stands on the host's marks instead
 of the opening marks planned from the layouts, and walks where they say. Nothing else changes: the
 kinds, heights and colours are the brief's, the props and the set are planned as without it (a prop
-stands beside its first cast member where that member stands in the first shot that lists it, and
-the set grows to hold every mark and every walk's end, up to 200 m a side), and every camera is
-solved from its shot's framing and fitted to its planned layout: a blocking names no camera.
+stands where the blocking pins it, else beside its first cast member where that member stands in the
+first shot that lists it, and the set grows to hold every mark and every walk's end, up to 200 m a
+side), and every camera is solved from its shot's framing and fitted to its planned layout: a
+blocking names no camera.
 
 ```ts
 BriefBlocking = {
@@ -554,12 +557,18 @@ BriefBlocking = {
       },
     },
   },
+  // where props nobody holds stand, by element id (optional per prop)
+  props: { [elementId]: { x, z } },
 }
 ```
 
 - **Coordinates** are SceneBlocking's ([Coordinates](#coordinates)): metres from −500 to 500, y up,
   x to the right, z toward the audience; `facingDeg` (−3600 to 3600) 0 looks at the audience, 90 to
   the right.
+- **Props** (`props`): where a prop nobody holds stands. A host that blocked round a staging of the
+  brief without its blocking (rideo's: its model saw the props there) pins each such prop where that
+  staging put it, so the prop stays under the marks blocked onto it: a footbridge's deck. A pin for
+  an element the brief does not have is refused; a held prop goes with its holder whatever its pin.
 - **The opening mark** of a member is its `actors` mark, else its mark in the first shot (in brief
   order) that gives one, else the one the layouts plan (as without a blocking). A member stands on
   it in the shots that do not cast it (where it is hidden) and in a shot that casts it without a

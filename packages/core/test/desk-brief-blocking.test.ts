@@ -105,8 +105,9 @@ describe('a host blocking: schema and check against the brief', () => {
       shots: {
         [SHOT_A]: { [PIP]: { x: 0, z: 0, facingDeg: 0, pose: 'trot', toX: null, toZ: null, beats: [] } },
       },
+      props: {},
     });
-    expect(BriefBlockingSchema.parse({})).toEqual({ pieces: [], actors: {}, shots: {} });
+    expect(BriefBlockingSchema.parse({})).toEqual({ pieces: [], actors: {}, shots: {}, props: {} });
     // SceneBlocking's ten first, then the desk's own: people's and animals'
     expect(BRIEF_BLOCKING_POSES.slice(0, 10)).toEqual([...RIDEO_BLOCKING_POSES]);
     expect([...BRIEF_BLOCKING_POSES]).toEqual([...ACTOR_POSES]);

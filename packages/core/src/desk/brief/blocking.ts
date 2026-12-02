@@ -36,6 +36,10 @@ import { BRIEF_LIMITS, BriefIdSchema, briefProblems, type SceneBrief } from './s
  *   pine to hug, a root to trip on), landmarks of the set: the built-in model `model` names (the model
  *   store's id), else the one its label names, else a box (or a cylinder, a wall: `shape`) of its size,
  *   centred on x, z. Solid for the checks and the cameras.
+ * - Props (`props`, by element id): where a prop nobody holds stands, x and z. A host that blocked
+ *   round a staging of the brief without its blocking gives each such prop where that staging put it,
+ *   so the prop stays under the marks blocked onto it (a footbridge's deck); without a pin a prop
+ *   stands beside its first cast member's mark in the first shot that lists it, as always.
  *
  * Validated as a whole (BriefBlockingSchema) and against its brief (parseBriefBlocking): an unknown
  * shot or cast id, or a mark of a member the shot neither casts nor lays out, is refused with
@@ -136,6 +140,11 @@ export const BriefBlockingSchema = z.object({
     )
     .refine(...atMost(BRIEF_LIMITS.shots, 'shots'))
     .default({}),
+  /** Where props nobody holds stand, by element id (optional per prop). */
+  props: z
+    .record(BriefIdSchema, z.object({ x: Coord, z: Coord }))
+    .refine(...atMost(BRIEF_LIMITS.elements, 'props'))
+    .default({}),
 });
 export type BriefBlocking = z.infer<typeof BriefBlockingSchema>;
 /** A host's blocking as a host writes it (defaults left out). */
@@ -173,6 +182,8 @@ function issuesWith(b: BriefBlocking, brief: SceneBrief): BlockingIssue[] {
     cast.has(id) || pieces.has(id) || elements.has(id) || SET_LANDMARK_ID.test(id);
   for (const id of Object.keys(b.actors))
     if (!cast.has(id)) out.push({ path: ['actors', id], message: `no cast member '${id}'` });
+  for (const id of Object.keys(b.props))
+    if (!elements.has(id)) out.push({ path: ['props', id], message: `no element '${id}'` });
   for (const [shotId, marks] of Object.entries(b.shots)) {
     const s = shots.get(shotId);
     if (!s) {
