@@ -23,7 +23,7 @@ import {
 /*
  * Segmented mannequins (spec §8): the humanoid kinds as one parametric body. Every bone gets one
  * smooth low-poly part in the actor colour, with darker balls at the joints and a light visor
- * (plus a small nose) where the face is, so the facing reads at a glance. Proportions are
+ * (plus a dark nose) where the face is, so the facing reads at a glance, in profile too. Proportions are
  * fractions of the standing height h: an adult's head is h/7.5, a child's h/5.5, a toddler's
  * h/4.4. Man and woman differ in silhouette (shoulders, hips, waist, a hair bun); the elder
  * stoops slightly (a posture added to every pose, poses.ts).
@@ -311,7 +311,8 @@ export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
       oz: u < 0.3 ? 0.04 * headH * (1 - u / 0.3) : -0.03 * headH * ((u - 0.3) / 0.7),
     }));
     loft(b, f, secs, 14, MAT_BODY);
-    // visor across the eyes and a small nose under it
+    // visor across the eyes and a dark nose under it, out far enough that the head's facing reads in profile
+    // (a previz's reviewer read a profile turned to the left as facing right)
     ellipsoid(
       b,
       v(0, headFront + 0.2 * P.headD * hh, eyeZ + 0.02 * headH),
@@ -322,10 +323,10 @@ export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
     capsule(
       b,
       v(0, headFront + 0.05 * headH, eyeZ - 0.13 * headH),
-      v(0, headFront - 0.07 * headH, eyeZ - 0.21 * headH),
-      0.07 * headH,
-      0.045 * headH,
-      MAT_BODY,
+      v(0, headFront - 0.14 * headH, eyeZ - 0.21 * headH),
+      0.08 * headH,
+      0.055 * headH,
+      MAT_DARK,
       { segs: 8, rings: 1 },
     );
     if (P.bun) ball(b, v(0, headCy + 1.02 * P.headD * hh, h - 0.38 * headH), 0.27 * headH, MAT_DARK, 2);

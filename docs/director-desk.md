@@ -56,7 +56,9 @@ or a label whose head noun is lake, sea, river …).
 
 `desk.actor_add {kind, name?, color?, height_m?, location?, facing_deg?, pose?, in_water?}` adds a
 rigged mannequin: an ARMATURE with fixed bone names and one low-poly mesh part per bone in the
-actor's colour, with darker joints and a nose so the facing reads in every frame. `in_water: true`
+actor's colour, with darker joints, a light visor and a dark nose that stands out from the face, so the
+facing reads in every frame, in profile too (a previz's reviewer read a profile turned left as facing
+right). `in_water: true`
 makes it a swimmer or a wader: it belongs in the water at every frame (see the checks).
 
 | Kind                             | Default height                      | Notes                                                                                                                                                                       |
