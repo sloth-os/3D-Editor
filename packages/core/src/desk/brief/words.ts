@@ -307,6 +307,8 @@ export function framingFromWords(description: string, action = ''): DeskFraming 
 /** Words asking for a shot's feet inside its frame ("from the dirt below her boots", "both pairs of boots inside frame"). */
 const FEET_IN_FRAME = [
   /\bbelow (?:(?:his|her|their|its|both|the|all)\s+)*(?:[\w-]+\s+)?(?:boots|feet|shoes|soles|hooves)\b/,
+  // "framed from boots to a head's width above the heads" (the hiking film's round 18)
+  /\bfrom (?:(?:his|her|their|its|both|the|all)\s+)*(?:boots|feet|shoes|soles|hooves|toes)\b(?: up)? to\b/,
   /\b(?:boots|feet|shoes|soles|hooves)\b[^.;:]{0,60}\b(?:in(?:side)? (?:the )?(?:frame|shot|view)|in frame|in shot)\b/,
 ];
 

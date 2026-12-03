@@ -677,6 +677,15 @@ describe("a shot's framing words", () => {
       shotFraming('medium', 'Two-shot, camera low enough that both pairs of boots are inside frame.'),
     ).toBe('full');
     expect(shotFraming('medium', 'Medium on Rosie, her paws low at her sides.')).toBe('medium');
+    // round 18: "framed from boots to a head's width above the heads"
+    expect(
+      shotFraming(
+        'medium',
+        "Medium two-shot from the fern-bank side, framed from boots to a head's width above the heads.",
+      ),
+    ).toBe('full');
+    expect(shotFraming('medium', 'Medium of the pair from their feet up to their shoulders.')).toBe('full');
+    expect(shotFraming('medium', 'Medium of Sammy walking from the bridge to the bank.')).toBe('medium');
     expect(shotFraming('close_up', 'Close-up on the boots in frame.')).toBe('close_up');
   });
 });

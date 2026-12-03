@@ -472,7 +472,8 @@ undo step, and runs in a web worker as well as on the server:
   action's) names first ("Wide establishing frame" a `wide`, "close-up", "over the shoulder" …; not
   one it says the shot is not, "not a wide"), else `medium`; a `medium` whose words name a full shot
   ("Medium full at eye height", "full-figure medium") or ask for the feet inside the frame ("from
-  the dirt below her boots", "both pairs of boots inside frame") is a `full` (rideo's framings stop
+  the dirt below her boots", "framed from boots to a head's width above", "both pairs of boots inside
+  frame") is a `full` (rideo's framings stop
   at `wide`). The brief's `move`, else the one its movement words amount to (`dolly_in` a `push_in`,
   `tracking` a `tracking_follow`, a `pan` or an `orbit` the way its words turn, `steadicam` a
   `steadicam_walk` …; words the desk does not know are a locked-off camera, with a warning); its
@@ -680,7 +681,8 @@ BriefBlocking = {
   first turn that is none, on its side of the line, seeing its subjects and agreeing with its plan
   when it did. The pieces a wide or extreme wide shot's words name (every word of a piece's label in
   its description or action: "a tall pine" names the piece "tall pine") are framed with its
-  elements' (`ImportUnits.frameAlso`). An over-the-shoulder shot stays one: refitting it to its plan
+  elements' (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera
+  (what follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An over-the-shoulder shot stays one: refitting it to its plan
   tries its two shoulders only, never a flat two-shot, even one that agrees with the plan. Its
   camera stands 1.05 m back and 0.65 m beside the near subject (instead of 0.55 and 0.32), so the
   near one covers about a third of the frame (nearly half before), the far one in the middle, seen

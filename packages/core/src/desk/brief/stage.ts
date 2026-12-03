@@ -625,14 +625,29 @@ export function stageBrief(doc: SceneDoc, brief: SceneBrief, opts: StageBriefOpt
 }
 
 /**
+ * A shot description without where its first clause stands the camera: what follows "from" in it ("Wide
+ * at panda eye height from the fern bank, uphill frame right" stands the camera on the fern bank: the
+ * bank is not what the wide frames; the hiking film's round 18 framed it too, an extreme wide where the
+ * trip was a few pixels).
+ */
+function withoutCameraPlace(description: string): string {
+  const end = description.search(/[,.;:]/);
+  const first = end < 0 ? description : description.slice(0, end);
+  const from = first.search(/\bfrom\b/i);
+  return from < 0 ? description : description.slice(0, from) + description.slice(first.length);
+}
+
+/**
  * The landmark ids (`p:<id>`) of a host's set pieces that shot `shotId` names in its words (its
  * description and its action): every word of a piece's label, but numbers, is one of the shot's ("a tall
- * pine" names the piece "tall pine").
+ * pine" names the piece "tall pine"), but for where its first clause stands the camera (withoutCameraPlace).
  */
 function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string): string[] {
   const shot = brief.shots.find((s) => s.id === shotId);
   if (!shot) return [];
-  const words = new Set(`${shot.description} ${shot.action}`.toLowerCase().match(/[a-z]+/g) ?? []);
+  const words = new Set(
+    `${withoutCameraPlace(shot.description)} ${shot.action}`.toLowerCase().match(/[a-z]+/g) ?? [],
+  );
   return blocking.pieces
     .filter((p) => {
       const label = p.label.toLowerCase().match(/[a-z]+/g) ?? [];

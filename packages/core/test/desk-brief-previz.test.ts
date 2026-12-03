@@ -732,6 +732,42 @@ describe('set pieces and beats: the plan and the staging', () => {
     const subjects = shots.get(SHOT_A)!.subjects;
     expect(subjects).toContain(pieceOf(doc, 'pine').id);
     expect(subjects).not.toContain(pieceOf(doc, 'stump').id);
+    // where its first clause stands the camera is not what it frames (round 18: "Wide at panda eye height
+    // from the fern bank" framed the bank too); a piece named after it still is
+    const placed = openScene();
+    placed.shots[0].description =
+      'Wide at eye height from the old stump, uphill frame right: Mira runs past the tall pine toward the pond.';
+    const from = stagedWith(
+      {
+        pieces: [
+          piece('pine', {
+            label: 'tall pine',
+            model: 'pine_tree',
+            x: 3,
+            z: -3,
+            width: 1.5,
+            depth: 1.5,
+            height: 8,
+          }),
+          piece('stump', {
+            label: 'old stump',
+            model: 'tree_stump',
+            x: -4,
+            z: -3,
+            width: 0.6,
+            depth: 0.6,
+            height: 0.5,
+          }),
+        ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+        },
+      },
+      placed,
+    );
+    const framed = from.shots.get(SHOT_A)!.subjects;
+    expect(framed).toContain(pieceOf(from.doc, 'pine').id);
+    expect(framed).not.toContain(pieceOf(from.doc, 'stump').id);
   });
 
   it("frames a host's wide shot on the props its elements stage too, and a brief without a blocking as before", () => {
