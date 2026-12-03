@@ -23,8 +23,10 @@ import { DeskScene } from '../layout';
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
  * A beat's pose holds to the next pose's blend, else to its shot's end (keyPose hold_frames: what was
  * keyed there, a walk's settling steps after it arrives, gives way). A shot's next cut keys its marks
- * again, so a beat lasts to the end of its shot at most. What cannot be keyed is a warning, never a
- * failure of the staging.
+ * again, so a beat lasts to the end of its shot at most; a look ends at the next shot's first frame
+ * unless that shot's first look is at the same target. A target put away at the beat's frame (no shot
+ * casts it then) is where it was last seen. What cannot be keyed is a warning, never a failure of the
+ * staging.
  */
 
 /** Frames a beat's pose blends in over, and a turn takes. */
@@ -56,7 +58,6 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
-  const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
   const landmarks = new Map(r.landmarks.map((l) => [l.rideo_id, l.id]));
   // an element of the brief: the prop staged for it, else its landmark
   const elements = new Map<string, string>();
@@ -71,9 +72,60 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
     const m = new FrameState(doc, frame).world(id);
     return m ? [m[12], m[13], m[14]] : null;
   };
-  for (const [shotId, marks] of Object.entries(b.shots)) {
-    const shot = shots.get(shotId);
-    if (!shot) continue;
+  // the shots in the cut's order: where a look ends, and where one put away was last seen, are read along it
+  const timeline = [...r.shots].sort((x, y) => x.frame_start - y.frame_start);
+  // an actor a beat at `frame` aims at, put away then (no shot casts it: the import parks it on its opening
+  // mark, shrunk to a point): where it was last seen, at the end of the latest earlier shot that shows it,
+  // else at the start of the next that does; null when it is in the picture (or never is)
+  const lastSeen = (id: string, frame: number): Seen | null => {
+    if (!isActorObject(doc, id)) return null;
+    const scene = new DeskScene(doc, { physics: false });
+    const now = scene.subject(id, frame);
+    if (!now?.hidden) return null;
+    const seenAt = (f: number): Seen | null => {
+      const s = scene.subject(id, f);
+      return s && !s.hidden ? { frame: f, feet: s.feet, eyes: s.eyes } : null;
+    };
+    for (const s of [...timeline].reverse()) {
+      const x = s.frame_end < frame ? seenAt(s.frame_end) : null;
+      if (x) return x;
+    }
+    for (const s of timeline) {
+      const x = s.frame_start > frame ? seenAt(s.frame_start) : null;
+      if (x) return x;
+    }
+    return null;
+  };
+  // where a turn to a target faces: where it is, or where one put away was last seen
+  const turnPlace = (id: string, frame: number): Vec3 | null =>
+    lastSeen(id, frame)?.feet ?? placeOf(id, frame);
+  // what a look tracks: its target, or where one put away was last seen (the frame it was seen at)
+  const lookKey = (target: string, seen: Seen | null): string => (seen ? `${target}@${seen.frame}` : target);
+  // the look each actor holds after the shots keyed so far (lookKey)
+  const looking = new Map<string, string>();
+  for (const shot of timeline) {
+    const marks = b.shots[shot.rideo_shot] ?? {};
+    // a look ends at the cut (the shot's first frame: the head ahead again), unless the shot's first look
+    // tracks the same, held through the cut (not one who is put away from this cut on: its head is a point
+    // on the floor)
+    for (const a of r.actors) {
+      const on = looking.get(a.id);
+      if (on === undefined) continue;
+      const first = [...(marks[a.character_id]?.beats ?? [])]
+        .sort((x, y) => x.atSec - y.atSec)
+        .find((x) => x.lookAt !== undefined);
+      const target = first?.lookAt ? objectOf(first.lookAt) : null;
+      const at = first ? Math.min(shot.frame_end, shot.frame_start + Math.round(first.atSec * fps)) : 0;
+      if (target && lookKey(target, lastSeen(target, at)) === on) continue;
+      looking.delete(a.id);
+      try {
+        lookAtObject(doc, a.id, null, { frame: shot.frame_start, blend_frames: 0 });
+      } catch (err) {
+        warnings.push(
+          `${a.name} in ${shot.name}: the look was not ended at the cut (${(err as Error).message})`,
+        );
+      }
+    }
     for (const [castId, m] of Object.entries(marks)) {
       const actor = actors.get(castId);
       if (!actor || !m.beats.length) continue;
@@ -108,7 +160,7 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
             holdTurn(doc, actor.id, frame, shot.frame_end);
           } else if (beat.faceTo) {
             const target = objectOf(beat.faceTo);
-            const at = target ? placeOf(target, frame) : null;
+            const at = target ? turnPlace(target, frame) : null;
             if (at) {
               faceTo(doc, actor.id, { target: at, frame, turn_frames: TURN_FRAMES });
               holdTurn(doc, actor.id, frame, shot.frame_end);
@@ -117,8 +169,15 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           }
           if (beat.lookAt !== undefined) {
             const target = beat.lookAt === null ? null : objectOf(beat.lookAt);
+            const seen = target ? lastSeen(target, frame) : null;
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
+            else if (seen && target)
+              // one put away: its eyes where it was last seen, not the point it is shrunk to on the floor
+              lookAtObject(doc, actor.id, seenPoint(doc, target, seen), {
+                frame,
+                blend_frames: BLEND_FRAMES,
+              });
             else if (target && isActorObject(doc, target))
               // another actor: its head, not the feet its origin stands on
               lookAtObject(doc, actor.id, target, { frame, blend_frames: BLEND_FRAMES, subtarget: 'head' });
@@ -127,6 +186,8 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
                 frame,
                 blend_frames: BLEND_FRAMES,
               });
+            if (beat.lookAt === null) looking.delete(actor.id);
+            else if (target) looking.set(actor.id, lookKey(target, seen));
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way
             if (
               target &&
@@ -135,7 +196,7 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
               !walking(beat) &&
               LOOK_TURN_POSES.has(poseAt(beat))
             ) {
-              const at = placeOf(target, frame);
+              const at = seen?.feet ?? placeOf(target, frame);
               const self = new FrameState(doc, frame).world(actor.id);
               if (at && self && lookBehind(self, at)) {
                 const end = Math.min(shot.frame_end, frame + TURN_FRAMES);
@@ -247,3 +308,28 @@ function lookPoint(doc: SceneDoc, id: string, frame: number): string {
 
 /** The custom property naming the thing a look point stands for. */
 const LOOK_OF = 'desk_look_of';
+
+/** Where an actor put away at a beat's frame was last seen: the frame, its mark and its eyes then. */
+interface Seen {
+  frame: number;
+  feet: Vec3;
+  eyes: Vec3;
+}
+
+/**
+ * What a look at an actor put away at its frame tracks: an empty at its eyes where it was last seen (`seen`),
+ * made once per actor and frame seen.
+ */
+function seenPoint(doc: SceneDoc, id: string, seen: Seen): string {
+  const key = `${id}@${seen.frame}`;
+  const made = doc
+    .listObjects()
+    .find((o) => o.custom_props?.[DESK_PROPS.role] === 'look' && o.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(id)?.name ?? id}, last seen`,
+    location: [seen.eyes[0], seen.eyes[1], seen.eyes[2]],
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+  });
+}

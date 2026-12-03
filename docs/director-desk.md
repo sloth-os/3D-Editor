@@ -56,10 +56,10 @@ or a label whose head noun is lake, sea, river …).
 
 `desk.actor_add {kind, name?, color?, height_m?, location?, facing_deg?, pose?, in_water?}` adds a
 rigged mannequin: an ARMATURE with fixed bone names and one low-poly mesh part per bone in the
-actor's colour, with darker joints, a light visor and a dark nose that stands out from the face, so the
-facing reads in every frame, in profile too (a previz's reviewer read a profile turned left as facing
-right). `in_water: true`
-makes it a swimmer or a wader: it belongs in the water at every frame (see the checks).
+actor's colour, with darker joints, a light visor and a dark nose that stands out from the face, so
+the facing reads in every frame, in profile too (a previz's reviewer read a profile turned left as
+facing right). `in_water: true` makes it a swimmer or a wader: it belongs in the water at every
+frame (see the checks).
 
 | Kind                             | Default height                      | Notes                                                                                                                                                                       |
 | -------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,11 +181,11 @@ when it would lose a subject during the shot.
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
   shoulders); `plan_mismatch` when none agrees. The plan wins over the line (but in a host's
   previz, below).
-- **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side
-  (orbits are exempt). A pair that swap sides within a shot, as its camera stood at its start (one
-  walks past the other), move the line with them: the cuts after it keep the side they ended on
-  (`line.ts lineCarried`), and `line_crossed` checks each cut against that side. A camera that crosses
-  on its own (an orbit, a crossed cut) carries nothing over.
+- **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side (orbits
+  are exempt). A pair that swap sides within a shot, as its camera stood at its start (one walks
+  past the other), move the line with them: the cuts after it keep the side they ended on
+  (`line.ts lineCarried`), and `line_crossed` checks each cut against that side. A camera that
+  crosses on its own (an orbit, a crossed cut) carries nothing over.
 - **In frame over the whole shot**: a camera is fitted over the shot's frames, not only its first,
   standing back at most about one framing step (twice its framing's distance, 2.4 times for `wide`,
   4 times for `extreme_wide`, never for `over_shoulder` and `pov`); a shot that names no angle may
@@ -476,14 +476,13 @@ undo step, and runs in a web worker as well as on the server:
   action's) names first ("Wide establishing frame" a `wide`, "close-up", "over the shoulder" …; not
   one it says the shot is not, "not a wide"), else `medium`; a `medium` whose words name a full shot
   ("Medium full at eye height", "full-figure medium") or ask for the feet inside the frame ("from
-  the dirt below her boots", "framed from boots to a head's width above", "both pairs of boots inside
-  frame") is a `full` (rideo's framings stop
-  at `wide`). The brief's `move`, else the one its movement words amount to (`dolly_in` a `push_in`,
-  `tracking` a `tracking_follow`, a `pan` or an `orbit` the way its words turn, `steadicam` a
-  `steadicam_walk` …; words the desk does not know are a locked-off camera, with a warning); its
-  `lensMm`, else the framing's. Every camera is solved from them and fitted to the shot's planned
-  layout without enforcing the line, as [the agreement principle](#the-agreement-principle) has it:
-  the plan wins.
+  the dirt below her boots", "framed from boots to a head's width above", "both pairs of boots
+  inside frame") is a `full` (rideo's framings stop at `wide`). The brief's `move`, else the one its
+  movement words amount to (`dolly_in` a `push_in`, `tracking` a `tracking_follow`, a `pan` or an
+  `orbit` the way its words turn, `steadicam` a `steadicam_walk` …; words the desk does not know are
+  a locked-off camera, with a warning); its `lensMm`, else the framing's. Every camera is solved
+  from them and fitted to the shot's planned layout without enforcing the line, as [the agreement
+  principle](#the-agreement-principle) has it: the plan wins.
 - **Checks**: `desk.check` runs on the staged shots. The report gives, per brief shot, the desk
   shot, its frames and camera, the cast staged (with the kind and why), the props (with who holds
   them), the issues with the host's shot ids, and the warnings: what the desk read differently from
@@ -645,15 +644,24 @@ BriefBlocking = {
   80° looks with the head), when its beat turns it no other way and it is on its feet and free (a
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
   arrives; not seated, holding on or hugging). A turn holds to the shot's end (the next shot's marks
-  would turn it back before the cut). A pose holds to the next pose's blend, else to the shot's end: what was keyed there gives
-  way (a walk's settling steps after it arrives would stand a stumble or a fall up again). The
-  shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. A beat that
-  cannot be keyed is a warning, never a failure of the staging. A target is another cast
-  member, a set piece, an element of the brief (the prop or the landmark staged for it: the trail
-  sign) or a landmark of the set by its id (`l1`: the water its words give, as
-  `desk.export_rideo_blocking` lists it). A look at another cast member tracks its head (the look's
-  bone subtarget `head`), not the feet its origin stands on; a look at a thing tracks a look point
-  at the middle of its bounds (a pine's crown, a sign's board, a stream's surface), not its base.
+  would turn it back before the cut). A pose holds to the next pose's blend, else to the shot's end:
+  what was keyed there gives way (a walk's settling steps after it arrives would stand a stumble or
+  a fall up again). The shot's next cut keys its marks again, so a beat lasts to the end of its shot
+  at most; a look too: it ends at the next shot's first frame, the head ahead again, unless that
+  shot's first look is at the same target, held through the cut (Sammy, who looked up at the trail
+  sign in the first shot, still had his head turned back to it over his shoulder three shots on). A
+  target no shot casts at the beat's frame (put away: rideo draws a shot with its own cast only, and
+  the import parks the others on their opening marks, shrunk to a point) is where it was last seen:
+  where it stood at the end of the latest earlier shot that shows it, else at the start of the next;
+  a look at it tracks a look point at its eyes there and a turn faces there (Rosie, calling after
+  Sammy who had walked off, turned round to where he stood at the scene's start; a look at one put
+  away bowed the head to the floor). A beat that cannot be keyed is a warning, never a failure of
+  the staging. A target is another cast member, a set piece, an element of the brief (the prop or
+  the landmark staged for it: the trail sign) or a landmark of the set by its id (`l1`: the water
+  its words give, as `desk.export_rideo_blocking` lists it). A look at another cast member tracks
+  its head (the look's bone subtarget `head`), not the feet its origin stands on; a look at a thing
+  tracks a look point at the middle of its bounds (a pine's crown, a sign's board, a stream's
+  surface), not its base.
 - **Standing on the set**: a brief's staging stands each mark, and each walk frame by frame, on the
   flat top under it: a footbridge's deck, a pier, a flat rock or block up to 1.4 m high (`stand.ts`
   `standTop`: the first face a ray down from 1.6 m meets, seen from above and flat, over a foot's
@@ -665,17 +673,23 @@ BriefBlocking = {
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
   target; or one of its subjects: its eyes, its chest or the body between them, by 8 sight lines
   evenly from chest to eyes, so a handrail too thin for one line to meet counts; in a host's previz
-  also a medium's body down to the hips and a full figure's or a wider shot's down to the knees, by 6
-  more, and its shoulders either side of the chest: a footbridge's rail across the belly or a post
-  beside the chest blocks too, turned or raised first to a place that sees its bodies so, else to one
-  that sees their faces and chests) around its target
-  by 15°, 30° or 45° either way, nearest first and on its side of the line, to the first angle where
-  nothing does (`SolveOptions.clearView`); none clear (a long straight piece across the view, a
-  fence's top rail across the body, that no turn sees past), it rises 0.4, 0.8 or 1.2 m at its own
-  angle, its target kept, looking down over it (`SolveOptions.rise`); none clear keeps the first. An
-  arched footbridge's handrail is turned from: toward an end of the bridge it runs lower. Points of
-  view and over-the-shoulder cameras stand where their rules put them, and an import of
-  SceneBlocking solves its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
+  also a medium's body down to the hips and a full figure's or a wider shot's down to the knees, by
+  6 more, and its shoulders either side of the chest: a footbridge's rail across the belly or a post
+  beside the chest blocks too, turned or raised first to a place that sees its bodies so, else to
+  one that sees their faces and chests) around its target by 15°, 30° or 45° either way, nearest
+  first and on its side of the line, to the first angle where nothing does
+  (`SolveOptions.clearView`); none clear (a long straight piece across the view, a fence's top rail
+  across the body, that no turn sees past), it rises 0.4, 0.8 or 1.2 m at its own angle, its target
+  kept, looking down over it (`SolveOptions.rise`); none clear keeps the first. An arched
+  footbridge's handrail is turned from: toward an end of the bridge it runs lower. Points of view
+  and over-the-shoulder cameras stand where their rules put them, and an import of SceneBlocking
+  solves its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
+- **Solved after the beats** (a host's blocking): its cameras are solved as the import solves them,
+  quietly, then again once its beats, its marks freed from the pieces they stand in and its hugs'
+  and hands' contacts are keyed, so that a camera frames what those do (a sit, a trip, an arm held
+  out, a turn round, a hug's step to its trunk), not where a body stood before them (round 20: an
+  over-the-shoulder aimed where Sammy stood hugging the pine, in the shot he sits down in); the
+  staging's checks are the second's, and its warnings.
 - **Composition** (a host's blocking: its previz): the cameras keep each person's whole head and an
   arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
@@ -685,49 +699,61 @@ BriefBlocking = {
   footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
   establishes. A brief without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
-  size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to the
-  first turn that is none, on its side of the line, seeing its subjects (as whole as the camera did)
-  and agreeing with its plan when it did; else to the first such turn that keeps the planned subjects in the frame in the plan's
-  order across it, their facings turned with the camera (a jump cut reads worse than a facing a little
-  off the plan). The pieces a wide or extreme wide shot's words name (every word of a piece's label in
-  its description or action: "a tall pine" names the piece "tall pine") are framed with its
-  elements' (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera
-  (what follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An over-the-shoulder shot stays one: refitting it to its plan
-  tries its two shoulders only, never a flat two-shot, even one that agrees with the plan. Its
-  camera stands 1.05 m back and 0.65 m beside the near subject (instead of 0.55 and 0.32), so the
-  near one covers about a third of the frame (nearly half before), the far one in the middle, seen
-  nearly from the front; from there it steps back the way it stands from the near subject, 0.1 m at
-  a time up to 1.5 m, while the near one covers more than 34 % of the frame's width (a long lens, a
-  short far subject), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head,
-  in the frame's width, stands above 88 % of the frame's half-height (one standing over one seated:
-  her head was cut off). When a set piece blocks it (a pine between the camera and its near
-  subject), it steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32),
-  else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Refitted to its plan,
-  a host's previz camera stays on its side of the line (the line the cut into the shot keeps): a
-  single whose plan faces it the way only the far side shows (she faces left as she walks right) is
-  left disagreeing rather than mirroring the scene; nor does it take a camera that sees its subjects
-  less well than its own (their faces and chests past every set piece, and their bodies whole when its
-  own sees them so: a refit to the plan's facing behind a footbridge's rail reads worse than a facing
-  a little off it). Its cameras follow a previz's grammar too: a
-  shot whose subjects travel at least 0.9 m (on average over those who move, from its first frame
-  to its last: one walking past another who waits travels the walk's way) is filmed across their
-  path, whatever angle it names but its back (across the path is the side of one who faces where it
-  walks), so they cross the frame at one size rather than walk into the lens or away from it, on the
-  scene's side of the line unless the path crosses the line (two walking abreast), else the side the
-  audience sees the set from; two walking abreast that a following camera (`tracking_follow`,
-  `steadicam_walk`) films are led instead, from ahead of them and 25° round to that side, side by
-  side at the size the camera keeps (from beside them one hides the other); a shot where someone hugs (a mark posed `hug` that does not walk) takes the profile
-  angle on the audience's side, the hugger whole against what it hugs and its near arm round it
-  (from its front the trunk hides the hugger, even turned until its head shows past it; from behind,
-  the arms read as hanging), and keeps that angle, not turned to the line's side, mirrored to it,
-  refitted to its plan nor turned off a jump cut; a shot where one of the line's pair is put away
-  keeps the line through where that one last stood on the set (the end of the latest earlier shot
-  that shows it, else where it first stands after: line.ts keptLinePoints), so one alone on the far
-  bank keeps the side the scene's two-shots set; a camera with a set piece standing within 4 m right
-  behind a subject's head (the trail sign's post out of it) steps 0.3 or 0.6 m sideways, keeping its
-  target, to the first place clear of it that still sees its subjects; and an over-the-shoulder
-  whose near subject covers less than 22 % of the frame turns toward it, 2° at a time up to 16°,
-  while the far subject's eyes stay within 0.6 of the frame's half-width.
+  size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
+  the first turn that is none, on its side of the line, seeing its subjects (as whole as the camera
+  did) and agreeing with its plan when it did; else to the first such turn that keeps the planned
+  subjects in the frame in the plan's order across it, their facings turned with the camera (a jump
+  cut reads worse than a facing a little off the plan). The pieces a wide or extreme wide shot's
+  words name (every word of a piece's label in its description or action: "a tall pine" names the
+  piece "tall pine") are framed with its elements' (`ImportUnits.frameAlso`), but for where its
+  description's first clause stands the camera (what follows "from" in it: "Wide at eye height from
+  the fern bank, …" frames no fern bank). An over-the-shoulder shot stays one: refitting it to its
+  plan tries its two shoulders only, never a flat two-shot, even one that agrees with the plan; and
+  a shot framed over the shoulder with two actors is one whatever angle it names (a review's fix
+  that named it a right profile had put the camera straight behind the near one's head, the far one
+  hidden). Its camera stands 1.05 m back and 0.65 m beside the near subject (instead of 0.55 and
+  0.32), so the near one covers about a third of the frame (nearly half before), the far one in the
+  middle, seen nearly from the front, looking at the far one where it is on average over the shot
+  (its first, middle and last frames: one who sits down in it is not left at the bottom of the
+  frame); at a lens longer than 50 mm that much further back and beside, by the lens over 50 mm (up
+  to 2.5 times), so the near one is the same share of the frame (at 85 mm from 1.05 m back the frame
+  held a corner of its shoulder, its chest below the frame and its head beside it); from there it
+  steps back the way it stands from the near subject, 0.1 m at a time up to 1.5 m, while the near
+  one covers more than 34 % of the frame's width (a long lens, a short far subject), then rises 0.1
+  m at a time up to 0.6 m while the top of the near one's head, in the frame's width, stands above
+  88 % of the frame's half-height (one standing over one seated: her head was cut off). When a set
+  piece blocks it (a pine between the camera and its near subject), it steps in toward the near
+  shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32), else stands as far back, 0.85 or 0.45
+  m beside; when none is clear it stays. Refitted to its plan, a host's previz camera stays on its
+  side of the line (the line the cut into the shot keeps): a single whose plan faces it the way only
+  the far side shows (she faces left as she walks right) is left disagreeing rather than mirroring
+  the scene; nor does it take a camera that sees its subjects less well than its own (their faces
+  and chests past every set piece, and their bodies whole when its own sees them so: a refit to the
+  plan's facing behind a footbridge's rail reads worse than a facing a little off it); nor one at
+  its subjects' backs, unless the shot names that angle or its plan faces one of them away (round
+  20: "never her back to camera"); and a shot whose subjects travel (below) keeps the camera across
+  their path unless a refit agrees with its plan outright (one who walked off a footbridge and
+  turned back at its end was refitted to a view down the deck, her back to it). Its cameras follow a
+  previz's grammar too: a shot whose subjects travel at least 0.9 m (on average over those who move,
+  from its first frame to its last: one walking past another who waits travels the walk's way) is
+  filmed across their path, whatever angle it names but its back (across the path is the side of one
+  who faces where it walks), so they cross the frame at one size rather than walk into the lens or
+  away from it, on the scene's side of the line unless the path crosses the line (two walking
+  abreast), else the side the audience sees the set from; two walking abreast that a following
+  camera (`tracking_follow`, `steadicam_walk`) films are led instead, from ahead of them and 25°
+  round to that side, side by side at the size the camera keeps (from beside them one hides the
+  other); a shot where someone hugs (a mark posed `hug` that does not walk) takes the profile angle
+  on the audience's side, the hugger whole against what it hugs and its near arm round it (from its
+  front the trunk hides the hugger, even turned until its head shows past it; from behind, the arms
+  read as hanging), and keeps that angle, not turned to the line's side, mirrored to it, refitted to
+  its plan nor turned off a jump cut; a shot where one of the line's pair is put away keeps the line
+  through where that one last stood on the set (the end of the latest earlier shot that shows it,
+  else where it first stands after: line.ts keptLinePoints), so one alone on the far bank keeps the
+  side the scene's two-shots set; a camera with a set piece standing within 4 m right behind a
+  subject's head (the trail sign's post out of it) steps 0.3 or 0.6 m sideways, keeping its target,
+  to the first place clear of it that still sees its subjects; and an over-the-shoulder whose near
+  subject covers less than 22 % of the frame turns toward it, 2° at a time up to 16°, while the far
+  subject's eyes stay within 0.6 of the frame's half-width.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

@@ -3,12 +3,18 @@ import type { ObjectData, ShotData } from '../../doc/types';
 import { createEditorState, OperatorError, type OperatorContext } from '../../operators/context';
 import { solveShotCameras } from '../../operators/desk-shots';
 import type { ActorKind } from '../characters/types';
-import type { DeskIssue, DeskIssueSeverity } from '../checks';
+import { checkShots, type DeskIssue, type DeskIssueSeverity } from '../checks';
 import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
-import { RIDEO_PROPS, importRideoBlocking, type StagedFigure, type StagedProp } from '../rideo/import';
+import {
+  RIDEO_PROPS,
+  importRideoBlocking,
+  recordMotionOf,
+  type StagedFigure,
+  type StagedProp,
+} from '../rideo/import';
 import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
@@ -499,7 +505,7 @@ export function stageBriefIn(
   const failed: string[] = [];
   // the cameras solved as any import's, but turned to see past a set piece that blocks one; and, for a
   // host's blocking (its previz), composed: heads and arms held out whole in the frame
-  const solve: typeof solveShotCameras = (c, ids, so) =>
+  const solveWith: typeof solveShotCameras = (c, ids, so) =>
     solveShotCameras(c, ids, {
       ...so,
       clear_view: true,
@@ -507,6 +513,14 @@ export function stageBriefIn(
       // a host's hug is filmed from its side, the audience's: the hugger whole against what it hugs
       ...(blocking ? hugsKept(hugsFromTheSide(c.doc, blocking, brief.id)) : {}),
     });
+  // a host's blocking: the import's solve is a first pass that reports nothing; the cameras are solved again
+  // once the beats and contacts are keyed (below)
+  let firstPass: { ids: string[]; so: Parameters<typeof solveShotCameras>[2] } | null = null;
+  const solve: typeof solveShotCameras = (c, ids, so) => {
+    if (!blocking) return solveWith(c, ids, so);
+    firstPass = { ids: [...ids], so };
+    return solveWith({ ...c, report: () => {} }, ids, so);
+  };
   const r = importRideoBlocking(briefContext(ctx, warnings), plan.input, solve, {
     // marks and walks on the flat tops under them (a footbridge's deck): stand.ts standTop
     standOn: true,
@@ -547,6 +561,17 @@ export function stageBriefIn(
       ...closeHugs(doc, blocking, r),
       ...reachHands(doc, blocking, r),
     );
+  // then its cameras solved again, seeing what the beats and contacts did (a sit, a trip, an arm held out, a
+  // turn round, a hug's step to its trunk): solved before them, a camera framed where a body no longer was (the
+  // hiking film's round 20: an over-the-shoulder aimed where Sammy stood hugging the pine, in a shot he sits down
+  // in); and the shots checked again
+  let issues = r.issues;
+  const again = firstPass as { ids: string[]; so: Parameters<typeof solveShotCameras>[2] } | null;
+  if (blocking && again) {
+    solveWith(briefContext(ctx, warnings), again.ids, again.so);
+    for (const s of getShots(doc)) if (again.ids.includes(s.id) && s.camera) recordMotionOf(doc, s.camera);
+    issues = checkShots(doc, { shots: r.shots.map((s) => s.id) }).issues;
+  }
   for (const s of plan.skipped) {
     const e = brief.elements.find((x) => x.id === s.id)!;
     warnings.push(`${e.name} ${s.why}`);
@@ -604,7 +629,7 @@ export function stageBriefIn(
     ...(plan.blocking ? { blocking: plan.blocking } : {}),
     ...(opts.lineage ? { lineage: opts.lineage } : {}),
     warnings,
-    issues: briefIssues(r.issues, hostOf),
+    issues: briefIssues(issues, hostOf),
   };
 }
 

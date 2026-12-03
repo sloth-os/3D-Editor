@@ -660,7 +660,7 @@ export function solveShotCameras(
     const lens = o.keep_lens && s.lens_mm === null ? scene.camera(s.camera!, s.frame_start)?.lens : null;
     // fitted to where its subjects go over the shot and kept in frame through its move (F3)
     // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
-    const own = shotSpec(scene, s, index(s.id), lens);
+    const own = shotSpec(scene, s, index(s.id), lens, o.compose === true);
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where
       // it last stood (line.ts keptLinePoints); a shot that keeps its angle is not turned to the line's

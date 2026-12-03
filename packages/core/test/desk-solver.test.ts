@@ -420,6 +420,48 @@ describe('solveCamera (rideo goldens)', () => {
     expect(Math.abs(eyes.y)).toBeLessThan(0.8);
   });
 
+  it("solves a host's shot framed over the shoulder as one, whatever angle it names", () => {
+    const { scene, a, b } = two();
+    const shot = {
+      framing: 'over_shoulder' as const,
+      angle: 'profile_right' as const,
+      height: null,
+      move: null,
+      lens_mm: null,
+      subjects: [a, b],
+    };
+    // rideo's solver takes the angle a shot names; a host's previz (composed) the framing's
+    expect(shotSpec(scene, shot, 0).angle).toBe('profile_right');
+    expect(shotSpec(scene, shot, 0, null, true).angle).toBe('over_shoulder');
+    // one actor has no shoulder to stand behind
+    expect(shotSpec(scene, { ...shot, subjects: [a] }, 0, null, true).angle).toBe('profile_right');
+  });
+
+  it('stands a composed over-the-shoulder at a long lens as much further back, the near one in the frame', () => {
+    const { scene, a, b } = two();
+    const placed = (lens_mm: number) => {
+      const c = solveCamera(
+        scene,
+        spec('over_shoulder', [a, b], { angle: 'over_shoulder', compose: true, lens_mm }),
+        1,
+      );
+      const view = viewFromPose(c.position, c.target, c.lens_mm, scene.aspect);
+      const s = scene.subject(a, 1)!;
+      return {
+        from: Math.hypot(c.position[0] - s.feet[0], c.position[1] - s.feet[1]),
+        head: projectPoint(view, s.eyes),
+      };
+    };
+    const normal = placed(50);
+    const long = placed(85);
+    // 1.7 times as far from Ada, her head in the frame (at 85 mm from where a 50 mm stands, it was beside the
+    // frame: a corner of her shoulder was all of her)
+    expect(long.from / normal.from).toBeGreaterThan(1.5);
+    expect(long.from / normal.from).toBeLessThan(1.9);
+    expect(Math.abs(long.head.x)).toBeLessThan(1);
+    expect(Math.abs(long.head.y)).toBeLessThan(1);
+  });
+
   it('films a composed walk across its path at any angle it names, and leads two abreast it follows', () => {
     const across = (c: ReturnType<typeof solveCamera>) => {
       const p = rideo(c.position);

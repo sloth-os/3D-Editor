@@ -265,12 +265,20 @@ export function shotSpec(
   shot: Pick<ShotData, 'framing' | 'angle' | 'height' | 'move' | 'lens_mm' | 'subjects'>,
   index: number,
   lens?: number | null,
+  /**
+   * A composed staging's (a host's previz): a shot framed over the shoulder with two actors is one whatever angle
+   * it names (a review's fix naming it a right profile had put the camera straight behind the near one's head).
+   */
+  compose = false,
 ): SolveSpec {
   const framing = shot.framing ?? DEFAULT_FRAMING;
   const actors = shot.subjects.filter((id) => scene.isActor(id)).length;
   return {
     framing,
-    angle: shot.angle ?? defaultAngle(framing, actors, index),
+    angle:
+      compose && framing === 'over_shoulder' && actors >= 2
+        ? 'over_shoulder'
+        : (shot.angle ?? defaultAngle(framing, actors, index)),
     height: shot.height ?? 'eye',
     move: shot.move,
     lens_mm: shot.lens_mm ?? lens ?? FRAMING_TABLE[framing].lens_mm,
@@ -386,6 +394,18 @@ interface Figure {
   animal: { front: RVec; back: RVec; middle: RVec; chest: RVec } | null;
   /** A flying prop: the camera takes its height from the subjects on the floor while there are some. */
   airborne: boolean;
+}
+
+/** Figure `f` where it is on average over the frames `sets` see it at (its mark, eyes and head). */
+function figureOver(f: Figure, sets: readonly { figures: readonly Figure[] }[]): Figure {
+  const seen = sets.flatMap((s) => s.figures.filter((x) => x.id === f.id));
+  if (seen.length < 2) return f;
+  const mean = (pick: (x: Figure) => RVec) =>
+    mul(
+      seen.reduce((a, x) => add(a, pick(x)), r3(0, 0, 0)),
+      1 / seen.length,
+    );
+  return { ...f, feet: mean((x) => x.feet), eyes: mean((x) => x.eyes), head: mean((x) => x.head) };
 }
 
 /** A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given. */
@@ -645,6 +665,13 @@ const OTS_M: readonly [number, number] = [0.55, 0.32];
  */
 const OTS_COMPOSED_M: readonly [number, number] = [1.05, 0.65];
 /**
+ * The lens (mm) OTS_COMPOSED_M is for: at a longer one a composed over-the-shoulder stands that many times further
+ * back and beside (at most OTS_MAX_REACH times), so the near subject is the same share of the frame (the hiking
+ * film's round 20: at 85 mm from 1.05 m back, a corner of Sammy's shoulder, his chest below the frame).
+ */
+const OTS_LENS_MM = 50;
+const OTS_MAX_REACH = 2.5;
+/**
  * Where a composed over-the-shoulder that a piece blocks tries next (clearOf): in toward the near shoulder (a
  * piece behind it), then as far back but further or less far beside it (a piece on the line to it).
  */
@@ -722,11 +749,16 @@ export function placeCamera(
   // over the shoulder: behind the first subject's shoulder on the scene's side, at the second subject; a
   // composed one stands back further (OTS_COMPOSED_M), so the near shoulder is the frame's edge, not most of it
   if (spec.angle === 'over_shoulder' && figures.length >= 2) {
-    const [fg, bg] = figures as [Figure, Figure];
+    const [fg, first] = figures as [Figure, Figure];
+    // a composed one looks at the far one where it is over the shot (o.over): one who sits down in it is not
+    // left at the bottom of the frame, looked at where it stood at the first frame
+    const bg = spec.compose ? figureOver(first, sets) : first;
     const away = norm(flat(sub(fg.feet, bg.feet)));
     const side = onSide(turnLeft(away, 90), fg.feet);
     const [back, across] = o.ots ?? (spec.compose ? OTS_COMPOSED_M : OTS_M);
-    const pos = add(add(fg.feet, mul(away, back * scale)), mul(side, across * scale));
+    // a composed one at a longer lens stands as much further back and beside: the near one the same share of the frame
+    const reach = spec.compose ? clamp(lensMm / OTS_LENS_MM, 1, OTS_MAX_REACH) : 1;
+    const pos = add(add(fg.feet, mul(away, back * scale * reach)), mul(side, across * scale * reach));
     const eye = r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z);
     if (!spec.compose) return placed(eye, bg.eyes, 'shoulder');
     // (a step clearOf takes to see past a piece, o.ots, is kept where it is: only raised)

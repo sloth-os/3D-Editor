@@ -14,6 +14,7 @@ import {
   type CameraView,
 } from './layout';
 import {
+  TRAVEL_ACROSS_M,
   bodySeen,
   clearView,
   lineSide,
@@ -29,6 +30,7 @@ import {
   fitShotCamera,
   fitShotCameraKeeping,
   shotFitReport,
+  travelOf,
   viewTarget,
   type CameraPose,
   type FitReport,
@@ -393,7 +395,7 @@ export function planFit(
     planAgreement(layoutView(scene, shot, frame, view, { subjectsOnly: true })?.subjects ?? null, plan);
   const ownView = shotCameraView(scene, shot, frame);
   const own = evaluate(ownView);
-  const spec0 = shotSpec(scene, shot, index, o.lens);
+  const spec0 = shotSpec(scene, shot, index, o.lens, o.compose === true);
   // a composed staging's candidates are composed as its own camera was (SolveSpec.compose)
   const base = o.compose ? { ...spec0, compose: true } : spec0;
   const span = { frame_start: frame, frame_end: Math.max(frame, shot.frame_end) };
@@ -425,9 +427,13 @@ export function planFit(
   if (shoulderShot) for (const spec of shoulders()) specs.push({ spec, onlyIfAgrees: false });
   // an over-the-shoulder shot stays one: another angle only when it agrees with the plan outright, and
   // in a composed staging (a host's previz) never: its two shoulders are its only candidates
+  // (a composed staging's shot is refitted to its subjects' backs only when it names that angle or its plan faces one
+  // of them away: a back to the lens nobody asked for is a face lost, the hiking film's "never her back to camera")
+  const backAsked = shot.angle === 'back' || plan.some((l) => l.facing === 'away');
   if (!shoulderShot || !o.compose)
     for (const angle of FIT_ANGLES)
-      specs.push({ spec: { ...base, angle, subjects: [...base.subjects] }, onlyIfAgrees: shoulderShot });
+      if (!o.compose || angle !== 'back' || backAsked)
+        specs.push({ spec: { ...base, angle, subjects: [...base.subjects] }, onlyIfAgrees: shoulderShot });
   if (!shoulderShot) for (const spec of shoulders()) specs.push({ spec, onlyIfAgrees: true });
   // the camera kept: in frame first, then agreeing, then by rideo's points (the own camera on a tie)
   const rank = (f: PlanFit): number[] => [f.in_frame ? 1 : 0, f.agreement.agrees ? 1 : 0, f.agreement.score];
@@ -460,7 +466,13 @@ export function planFit(
       seen,
     );
   const seen: BodySeen = body && ownPose && sees(ownPose, body) ? body : null;
-  for (const { spec, onlyIfAgrees } of specs) {
+  // a composed shot whose subjects travel is filmed across their path (solver.ts TRAVEL_ACROSS_M): it gives that
+  // up only for a camera that agrees with the plan outright, never for one that agrees more and still not (one who
+  // walks off a footbridge and turns round at its end, refitted to a back view down the deck: "Rosie faces away")
+  const travel = o.compose ? travelOf(scene, base, span) : undefined;
+  const travels = !!travel && Math.hypot(travel[0], travel[1]) >= TRAVEL_ACROSS_M;
+  for (const { spec, onlyIfAgrees: only } of specs) {
+    const onlyIfAgrees = only || travels;
     const options: (SolvedCamera & FitReport)[] = [fitShotCamera(scene, spec, span)];
     for (let i = 0; i < options.length; i++) {
       const solved = options[i];

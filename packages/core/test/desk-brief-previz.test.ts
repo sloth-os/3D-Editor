@@ -27,6 +27,7 @@ import {
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
 import { hostShots } from '../src/desk/brief/stage';
+import { expectNear } from './desk-fixtures';
 
 /*
  * What a host's previz needs of a brief staging (desk/brief/blocking.ts, beats.ts, stand.ts): set
@@ -1472,5 +1473,167 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     expect(hit.distance).toBeLessThan(0.09 * sub.height + 0.06);
     // both hands on it: no hug that falls short
     expect(report.warnings.filter((w) => /falls \d+ cm short/.test(w))).toEqual([]);
+  });
+});
+
+describe("a host's previz: what round 20 of the hiking film showed", () => {
+  /** The influence at `frame` of an actor's head look at what `of` is (an object, or what a look point stands for). */
+  const lookAt = (doc: SceneDoc, actor: string, of: (target: string) => boolean, frame: number) => {
+    const bones = new FrameState(doc, frame).get<ObjectData>('object', actor)!.pose.bones;
+    const c = bones.head.constraints?.find((x) => x.type === 'DAMPED_TRACK' && of(x.target!));
+    return c?.influence ?? 0;
+  };
+  const toward = (h: number, deg: number) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg));
+  const asChild = (brief: SceneBrief) =>
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 8.' });
+
+  it("ends a look at the next shot's cut, unless that shot's first look is at the same", () => {
+    const staged = (beats: { atSec: number; lookAt: string }[]) =>
+      stagedWith({
+        pieces: [piece('pine', { label: 'tall pine', model: 'pine_tree', x: 3, z: -3, height: 7 })],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, lookAt: 'pine' }] },
+            [PIP]: { x: 1, z: 0, facingDeg: 270 },
+          },
+          [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, beats } },
+        },
+      });
+    const atPine = (doc: SceneDoc) => (t: string) => lookOf(doc, t) === pieceOf(doc, 'pine').id;
+    // a shot that looks at nothing: the head ahead from its first frame (round 20: Sammy's head still turned
+    // back to the trail sign he had looked up at three shots before)
+    const ahead = staged([]);
+    const mira = actorOf(ahead.doc, MIRA).id;
+    const a = ahead.shots.get(SHOT_A)!;
+    const b = ahead.shots.get(SHOT_B)!;
+    expect(lookAt(ahead.doc, mira, atPine(ahead.doc), a.frame_end)).toBeCloseTo(1, 5);
+    expect(lookAt(ahead.doc, mira, atPine(ahead.doc), b.frame_start)).toBe(0);
+    // one that looks at the pine again: held through the cut
+    const held = staged([{ atSec: 1, lookAt: 'pine' }]);
+    const heldMira = actorOf(held.doc, MIRA).id;
+    expect(lookAt(held.doc, heldMira, atPine(held.doc), b.frame_start + 2)).toBeCloseTo(1, 5);
+  });
+
+  it('looks at one put away where it was last seen, at its eyes, and turns round to it there', () => {
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [] });
+    asChild(brief);
+    // Pip walks off to the right in shot A; shot B is Mira's alone, facing left, and she looks after him: put
+    // away, he is parked on his opening mark at the left
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0, z: 1, facingDeg: 0 },
+            [PIP]: { x: -2, z: 0, facingDeg: 90, pose: 'walk', toX: 2, toZ: 0 },
+          },
+          [SHOT_B]: { [MIRA]: { x: 0, z: 1, facingDeg: 270, beats: [{ atSec: 0.5, lookAt: PIP }] } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    const scene = new DeskScene(doc);
+    expect(scene.subject(pip, b.frame_end)!.hidden).toBe(true);
+    const seen = scene.subject(pip, a.frame_end)!.eyes;
+    // her head tracks a point at his eyes where shot A left him, not the point he is shrunk to on the floor
+    const point = doc
+      .listObjects()
+      .find((o) => prop(o, DESK_PROPS.role) === 'look' && String(prop(o, 'desk_look_of')).startsWith(pip))!;
+    expectNear([...point.location], [...seen], 1e-6, 'last seen');
+    expect(lookAt(doc, mira, (t) => t === point.id, b.frame_end)).toBeCloseTo(1, 5);
+    // and she turns round to him there (rideo heading from (0, 1) to (2, 0)), not to his opening mark
+    const heading = (Math.atan2(2 - 0, 0 - 1) * 180) / Math.PI;
+    expect(toward(facing(doc, mira, b.frame_end), heading)).toBeLessThan(5);
+  });
+
+  it('solves the cameras after the beats: an over-the-shoulder looks at one who sits down where he mostly is', () => {
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 40, layout: [] });
+    asChild(brief);
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -0.9, z: 0, facingDeg: 90 },
+            [PIP]: { x: 0.9, z: 0, facingDeg: 270, beats: [{ atSec: 0.3, pose: 'sit_ground' }] },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const pip = actorOf(doc, PIP).id;
+    const standing = scene.subject(pip, a.frame_start)!.eyes[2];
+    const seated = scene.subject(pip, a.frame_end)!.eyes[2];
+    expect(seated).toBeLessThan(standing - 0.3);
+    // the height the camera's aim passes him at: below his standing eyes, toward where he sits (solved before
+    // the beats, it looked where he stood at the first frame, and he sat down out of the bottom of the frame)
+    const m = new FrameState(doc, a.frame_start).world(a.camera!)!;
+    const feet = scene.subject(pip, a.frame_start)!.feet;
+    const along = Math.hypot(feet[0] - m[12]!, feet[1] - m[13]!);
+    const aim = m[14]! + (-m[10]! / Math.hypot(m[8]!, m[9]!)) * along;
+    expect(aim).toBeLessThan(standing - 0.1);
+    expect(aim).toBeGreaterThan(seated - 0.1);
+  });
+
+  it("never refits a host's shot to a back nobody asked for, and keeps a walk filmed across its path", () => {
+    // Mira alone in shot B, planned at the right facing left, at every heading: no refit to her back
+    for (const facingDeg of [0, 90, 180, 270]) {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        layout: [{ castId: MIRA, side: 'right', facing: 'left' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg } },
+          },
+        },
+        brief,
+      );
+      expect(shots.get(SHOT_B)!.angle, `facing ${facingDeg}`).not.toBe('back');
+      void doc;
+    }
+    // she walks off to the right and turns round at the end to look back at Pip (put away, last seen at the
+    // left): filmed across her walk, as one who walks off a footbridge and turns back (round 20's "Rosie faces
+    // away" when it was refitted to a view down the deck)
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'medium',
+      move: null,
+      layout: [{ castId: MIRA, side: 'right', facing: 'left' }],
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -3, z: 0, facingDeg: 90 } },
+          [SHOT_B]: {
+            [MIRA]: {
+              x: -1,
+              z: 0,
+              facingDeg: 90,
+              pose: 'walk',
+              toX: 0.4,
+              toZ: 0,
+              arriveSec: 1.2,
+              beats: [{ atSec: 1.5, pose: 'stand', lookAt: PIP }],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const m = new FrameState(doc, b.frame_start).world(b.camera!)!;
+    // looking across the path (editor +y), not along it
+    expect(Math.abs(m[8]!)).toBeLessThan(0.3 * Math.abs(m[9]!));
   });
 });

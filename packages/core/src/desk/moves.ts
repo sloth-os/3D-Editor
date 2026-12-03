@@ -50,6 +50,7 @@ import {
   lineSide,
   moveEnd,
   placeCamera,
+  shotSamples,
   solveCamera,
   subjectPoint,
   unframedSubjects,
@@ -2048,7 +2049,13 @@ function fitShotCameraAt(
   // a composed shot is placed knowing where its subjects travel (solver.ts SolveOptions.travel)
   const o: FitOptions =
     spec.compose && !given.travel ? { ...given, travel: travelOf(scene, spec, span) } : given;
-  const ref = placeCamera(scene, spec, span.frame_start, o);
+  // a composed over-the-shoulder looks at its far subject where it is over the shot (one who sits down in it)
+  const ref = placeCamera(
+    scene,
+    spec,
+    span.frame_start,
+    spec.compose && spec.angle === 'over_shoulder' ? { ...o, over: shotSamples(span) } : o,
+  );
   let kept: { position: Vec3; target: Vec3 } = ref;
   if (ref.rule === 'framed') {
     const f = shotFrame(scene, spec, span);
