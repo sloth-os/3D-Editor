@@ -13,7 +13,16 @@ import {
   viewFromPose,
   type CameraView,
 } from './layout';
-import { lineSide, shotSpec, type LinePoints, type SolveSpec, type SolvedCamera } from './solver';
+import {
+  bodySeen,
+  clearView,
+  lineSide,
+  shotSpec,
+  type BodySeen,
+  type LinePoints,
+  type SolveSpec,
+  type SolvedCamera,
+} from './solver';
 import {
   applyCameraMove,
   cameraHolds,
@@ -438,11 +447,29 @@ export function planFit(
     agreeing: false,
   };
   let agreeing = false;
+  // a composed staging's candidates see their subjects as well as the own camera does: their faces and chests
+  // past every set piece, and their bodies whole when it sees them so (solver.ts clearView, bodySeen): a refit
+  // to the plan's facing behind a footbridge's rail reads worse than a facing a little off it
+  const body = o.compose ? bodySeen(base) : null;
+  const sees = (c: { position: Vec3; target: Vec3; lens: number }, seen: BodySeen) =>
+    clearView(
+      scene,
+      { position: c.position, target: c.target, lens_mm: c.lens, end: null } as never,
+      frame,
+      base.subjects,
+      seen,
+    );
+  const seen: BodySeen = body && ownPose && sees(ownPose, body) ? body : null;
   for (const { spec, onlyIfAgrees } of specs) {
     const options: (SolvedCamera & FitReport)[] = [fitShotCamera(scene, spec, span)];
     for (let i = 0; i < options.length; i++) {
       const solved = options[i];
       if (o.line && lineSide(o.line.a, o.line.b, solved.position) === -o.line.side) continue;
+      if (
+        o.compose &&
+        !sees({ position: solved.position, target: solved.target, lens: solved.lens_mm }, seen)
+      )
+        continue;
       const agreement = evaluate(viewFromPose(solved.position, solved.target, solved.lens_mm, scene.aspect));
       const fit: PlanFit = {
         agreement,

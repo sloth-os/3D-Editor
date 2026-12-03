@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { SceneDoc } from '../src/doc/scene-doc';
 import type { DeskAngle, ShotData } from '../src/doc/types';
 import { DeskScene, viewFromPose, type CameraView } from '../src/desk/layout';
-import { lineSide, solveCamera } from '../src/desk/solver';
+import { clearView, lineSide, solveCamera } from '../src/desk/solver';
 import { getShots, setShots } from '../src/desk/shots';
 import { crossesLine, enforceLine, lineCarried, lineOfAction, mirrorPose } from '../src/desk/line';
 import { fitShotToPlan, layoutView, planAgreement, planFit, shotLayout } from '../src/desk/plan';
 import { checkShots } from '../src/desk/checks';
 import { createFCurve, insertKeyframe } from '../src/anim/fcurve';
+import { createCube } from '../src/mesh/primitives';
+import { DESK_PROPS } from '../src/desk/props';
 import { deskDoc, ed, expectNear, rideo, rideoCamera, standIn } from './desk-fixtures';
 
 /*
@@ -481,5 +483,42 @@ describe('planned layouts', () => {
     const all = getShots(orbit.doc);
     const at = new DeskScene(orbit.doc);
     expect(lineCarried(at, lineOfAction(at), all, orbit.s.S4.frame_start)).toEqual(lineOfAction(at));
+  });
+});
+
+describe("a host's previz: the plan's refit sees as well as the shot's own camera", () => {
+  it('keeps the own camera that sees her whole over a refit to the planned facing past a fence', () => {
+    // Ada faces the audience; the plan has her face right, which only a camera to her side gives; a board fence
+    // runs either side of her from her knees to her hips, so from her side her face and chest show, her legs not
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', 0, 0, 0);
+    for (const x of [-0.9, 0.9])
+      doc.addObject({
+        type: 'MESH',
+        name: `fence ${x}`,
+        data: doc.addMesh(`fence ${x}`, createCube({ size: 1 })),
+        location: ed(x, 0.675, 0),
+        scale: [0.05, 6, 0.75],
+        custom_props: { [DESK_PROPS.role]: 'landmark', [DESK_PROPS.label]: 'board fence' },
+      });
+    const s = store(doc, [
+      {
+        name: 'S1',
+        camera: rideoCamera(doc, 'C1', [0, 1.5, 4.5], [0, 0.9, 0], 35),
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'full',
+        subjects: [A],
+        layout: [{ subject: A, side: 'centre', facing: 'right' }],
+      },
+    ]);
+    const scene = new DeskScene(doc);
+    // a plain refit turns to her side, past the fence to her legs; a host's previz keeps the camera that sees
+    // her whole
+    const plain = planFit(scene, s.S1, 0)!;
+    expect(plain.spec).not.toBeNull();
+    expect(clearView(scene, plain.solved!, 1, [A], 'knees')).toBe(false);
+    expect(clearView(scene, plain.solved!, 1, [A])).toBe(true);
+    expect(planFit(scene, s.S1, 0, { compose: true })!.spec).toBeNull();
   });
 });

@@ -660,7 +660,11 @@ BriefBlocking = {
 - **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
   target; or one of its subjects: its eyes, its chest or the body between them, by 8 sight lines
-  evenly from chest to eyes, so a handrail too thin for one line to meet counts) around its target
+  evenly from chest to eyes, so a handrail too thin for one line to meet counts; in a host's previz
+  also a medium's body down to the hips and a full figure's or a wider shot's down to the knees, by 6
+  more, and its shoulders either side of the chest: a footbridge's rail across the belly or a post
+  beside the chest blocks too, turned or raised first to a place that sees its bodies so, else to one
+  that sees their faces and chests) around its target
   by 15°, 30° or 45° either way, nearest first and on its side of the line, to the first angle where
   nothing does (`SolveOptions.clearView`); none clear (a long straight piece across the view, a
   fence's top rail across the body, that no turn sees past), it rises 0.4, 0.8 or 1.2 m at its own
@@ -678,8 +682,8 @@ BriefBlocking = {
   establishes. A brief without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to the
-  first turn that is none, on its side of the line, seeing its subjects and agreeing with its plan
-  when it did; else to the first such turn that keeps the planned subjects in the frame in the plan's
+  first turn that is none, on its side of the line, seeing its subjects (as whole as the camera did)
+  and agreeing with its plan when it did; else to the first such turn that keeps the planned subjects in the frame in the plan's
   order across it, their facings turned with the camera (a jump cut reads worse than a facing a little
   off the plan). The pieces a wide or extreme wide shot's words name (every word of a piece's label in
   its description or action: "a tall pine" names the piece "tall pine") are framed with its
@@ -697,7 +701,10 @@ BriefBlocking = {
   else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Refitted to its plan,
   a host's previz camera stays on its side of the line (the line the cut into the shot keeps): a
   single whose plan faces it the way only the far side shows (she faces left as she walks right) is
-  left disagreeing rather than mirroring the scene. Its cameras follow a previz's grammar too: a
+  left disagreeing rather than mirroring the scene; nor does it take a camera that sees its subjects
+  less well than its own (their faces and chests past every set piece, and their bodies whole when its
+  own sees them so: a refit to the plan's facing behind a footbridge's rail reads worse than a facing
+  a little off it). Its cameras follow a previz's grammar too: a
   shot whose subjects travel at least 0.9 m (on average over those who move, from its first frame
   to its last: one walking past another who waits travels the walk's way) is filmed across their
   path, whatever angle it names but its back (across the path is the side of one who faces where it

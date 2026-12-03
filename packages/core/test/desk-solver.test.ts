@@ -6,6 +6,7 @@ import { createActor } from '../src/desk/characters';
 import { DeskScene, isWaterLabel, projectPoint, viewFromPose } from '../src/desk/layout';
 import {
   FRAMING_TABLE,
+  bodySeen,
   cameraMoveOf,
   clearView,
   defaultAngle,
@@ -567,6 +568,35 @@ describe('solveCamera (rideo goldens)', () => {
     const railed = new DeskScene(t.doc);
     expect(clearView(railed, open, 1, s.subjects)).toBe(false);
     expect(clearView(railed, solveCamera(railed, s, 1, { clearView: true }), 1, s.subjects)).toBe(true);
+  });
+
+  it("counts a rail across a composed full figure's legs as blocking it, and a close-up's face and chest alone", () => {
+    const t = single();
+    const full = spec('full', [t.a], { compose: true });
+    const open = solveCamera(t.scene, full, 1);
+    expect(bodySeen(full)).toBe('knees');
+    expect(clearView(t.scene, open, 1, full.subjects, bodySeen(full))).toBe(true);
+    // a thin rail halfway along the view, on the line to Ada's thighs (below the camera's aim, above her knees)
+    const at = rideo(open.position);
+    const s = t.scene.subject(t.a, 1)!;
+    const thighs = rideo([s.feet[0], s.feet[1], s.feet[2] + (s.chest[2] - s.feet[2]) * (0.3 + 0.7 / 6)]);
+    const mid = [0, 1, 2].map((i) => (at[i]! + thighs[i]!) / 2);
+    t.doc.addObject({
+      type: 'MESH',
+      name: 'rail',
+      data: t.doc.addMesh('rail', createCube({ size: 1 })),
+      location: ed(mid[0]!, mid[1]!, mid[2]!),
+      scale: [2, 0.05, 0.05],
+      custom_props: { [DESK_PROPS.role]: 'landmark', [DESK_PROPS.label]: 'rail' },
+    });
+    const railed = new DeskScene(t.doc);
+    // the face, the chest and the camera's aim are seen past it; the legs are not
+    expect(clearView(railed, open, 1, full.subjects)).toBe(true);
+    expect(clearView(railed, open, 1, full.subjects, bodySeen(full))).toBe(false);
+    // a close-up, and a plain brief's camera, look at no more than the face and chest
+    expect(bodySeen(spec('close_up', [t.a], { compose: true }))).toBeNull();
+    expect(bodySeen(spec('full', [t.a]))).toBeNull();
+    expect(bodySeen(spec('medium', [t.a], { compose: true }))).toBe('hips');
   });
 
   it('pushes the camera out of solid landmarks, not out of water', () => {

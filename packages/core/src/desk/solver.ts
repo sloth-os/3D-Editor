@@ -943,14 +943,22 @@ export function clearOf<C extends SolvedCamera>(
     return first;
   }
   // a point of view stands where it must
-  if (!o.clearView || spec.angle === 'pov' || clear(first)) return first;
-  for (const turn of CLEAR_VIEW_TURNS) {
-    const c = solve({ ...o, yawDeg: (o.yawDeg ?? 0) + turn });
-    if (keep(c) && clear(c)) return c;
-  }
-  for (const rise of CLEAR_VIEW_RISES) {
-    const c = solve({ ...o, rise: (o.rise ?? 0) + rise });
-    if (keep(c) && clear(c)) return c;
+  if (!o.clearView || spec.angle === 'pov') return first;
+  // a composed medium or wider sees its bodies whole when a turn or a rise does (bodySeen), else its faces
+  // and chests as any camera does
+  const body = bodySeen(spec);
+  const passes = body ? [body, null] : [null];
+  for (const seen of passes) {
+    const sees = (c: C) => clearView(scene, c, frame, spec.subjects, seen);
+    if (sees(first)) return first;
+    for (const turn of CLEAR_VIEW_TURNS) {
+      const c = solve({ ...o, yawDeg: (o.yawDeg ?? 0) + turn });
+      if (keep(c) && sees(c)) return c;
+    }
+    for (const rise of CLEAR_VIEW_RISES) {
+      const c = solve({ ...o, rise: (o.rise ?? 0) + rise });
+      if (keep(c) && sees(c)) return c;
+    }
   }
   return first;
 }
@@ -976,6 +984,7 @@ export function clearView(
   c: SolvedCamera,
   frame: number,
   subjects: readonly string[] = [],
+  body: BodySeen = null,
 ): boolean {
   const rays = scene.solidRays(frame);
   const { rc } = rays;
@@ -1001,9 +1010,47 @@ export function clearView(
       ];
       if (hiddenBehind(rays, c.position, [p])) return false;
     }
+    if (!body) continue;
+    // a composed medium or wider: the body below the chest (to the hips, a full figure's to the knees) and
+    // its shoulders' width either side, so a rail across the belly or a post beside the chest blocks too
+    const low = BODY_SEEN_SHARE[body];
+    const along = (share: number): Vec3 => [
+      sub.feet[0] + (sub.chest[0] - sub.feet[0]) * share,
+      sub.feet[1] + (sub.chest[1] - sub.feet[1]) * share,
+      sub.feet[2] + (sub.chest[2] - sub.feet[2]) * share,
+    ];
+    for (let k = 0; k < LOWER_BODY_SIGHTS; k++) {
+      const share = low + ((1 - low) * k) / LOWER_BODY_SIGHTS;
+      if (hiddenBehind(rays, c.position, [along(share)])) return false;
+    }
+    const to: Vec3 = [sub.chest[0] - c.position[0], sub.chest[1] - c.position[1], 0];
+    const n = Math.hypot(to[0], to[1]);
+    if (n < 1e-6) continue;
+    const w = SHOULDER_SHARE * sub.height;
+    for (const k of [-1, 1]) {
+      const p: Vec3 = [sub.chest[0] - (to[1] / n) * w * k, sub.chest[1] + (to[0] / n) * w * k, sub.chest[2]];
+      if (hiddenBehind(rays, c.position, [p])) return false;
+    }
   }
   return true;
 }
+
+/**
+ * How much of a composed shot's bodies a clear view sees besides the face and chest (clearView): a medium's
+ * to the hips, a full figure's or a wider shot's to the knees; null for tighter shots and uncomposed ones.
+ */
+export type BodySeen = 'hips' | 'knees' | null;
+export function bodySeen(spec: Pick<SolveSpec, 'compose' | 'framing'>): BodySeen {
+  if (!spec.compose) return null;
+  if (spec.framing === 'medium') return 'hips';
+  if (spec.framing === 'full' || spec.framing === 'wide' || spec.framing === 'extreme_wide') return 'knees';
+  return null;
+}
+/** Where a body seen to the hips or knees starts, as a share of the way from its feet to its chest. */
+const BODY_SEEN_SHARE: Readonly<Record<'hips' | 'knees', number>> = { hips: 0.55, knees: 0.3 };
+/** Sight lines from there up to the chest, and how far either side of the chest the shoulders are (share of height). */
+const LOWER_BODY_SIGHTS = 6;
+const SHOULDER_SHARE = 0.11;
 
 /**
  * Where a camera move of rideo's library ends (rideo's moveEnd, plus crane_down and dolly_zoom's push),

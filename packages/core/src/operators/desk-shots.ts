@@ -42,6 +42,7 @@ import {
   DEFAULT_FRAMING,
   FRAMING_TABLE,
   MAX_WIDEN,
+  bodySeen,
   clearView,
   lineSide,
   shotSpec,
@@ -486,24 +487,39 @@ function varyJumpCuts(
     // the first turn that is no jump cut and keeps the plan's thirds, should none keep its facings too
     let fallback: CameraPose | null = null;
     let taken = false;
-    for (const turn of JUMP_TURNS) {
-      const c = fitShotCamera(scene, spec, cur, { line, fallbackTarget: st.fallbackTarget, yawDeg: turn });
-      if (line && lineSide(line.a, line.b, c.position) === -line.side) continue;
-      if (!clearView(scene, c, cur.frame_start, spec.subjects)) continue;
-      const pose = { position: c.position, target: c.target, lens: c.lens_mm };
-      poseShot(ctx, cur, pose, shared, null, scene);
-      scene = st.reading();
-      if (jumpCut(scene, prev, cur) === null) {
-        if (!agreedBefore || agrees(scene)) {
-          st.poses.set(cur.id, pose);
-          st.info.get(cur.id)!.refit = true;
-          taken = true;
-          break;
+    // a turn sees as much as the camera does: its bodies whole when it does (solver.ts bodySeen: no rail across
+    // them; a jump cut reads better than the freeze through the footbridge's bars), else its faces and chests
+    const body = bodySeen(spec);
+    const whole =
+      !!body &&
+      clearView(
+        scene,
+        { position: before.position, target: before.target, lens_mm: before.lens, end: null } as never,
+        cur.frame_start,
+        spec.subjects,
+        body,
+      );
+    for (const seen of whole ? [body] : [null]) {
+      for (const turn of JUMP_TURNS) {
+        const c = fitShotCamera(scene, spec, cur, { line, fallbackTarget: st.fallbackTarget, yawDeg: turn });
+        if (line && lineSide(line.a, line.b, c.position) === -line.side) continue;
+        if (!clearView(scene, c, cur.frame_start, spec.subjects, seen)) continue;
+        const pose = { position: c.position, target: c.target, lens: c.lens_mm };
+        poseShot(ctx, cur, pose, shared, null, scene);
+        scene = st.reading();
+        if (jumpCut(scene, prev, cur) === null) {
+          if (!agreedBefore || agrees(scene)) {
+            st.poses.set(cur.id, pose);
+            st.info.get(cur.id)!.refit = true;
+            taken = true;
+            break;
+          }
+          if (!fallback && sidesKept(scene)) fallback = pose;
         }
-        if (!fallback && sidesKept(scene)) fallback = pose;
+        poseShot(ctx, cur, before, shared, null, scene);
+        scene = st.reading();
       }
-      poseShot(ctx, cur, before, shared, null, scene);
-      scene = st.reading();
+      if (taken) break;
     }
     if (!taken && fallback) {
       poseShot(ctx, cur, fallback, shared, null, scene);

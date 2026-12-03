@@ -58,6 +58,8 @@ import {
   type SolveOptions,
   type SolveSpec,
   type SolvedCamera,
+  type BodySeen,
+  bodySeen,
   clearView,
 } from './solver';
 
@@ -2013,20 +2015,24 @@ function clearOfHeads<P extends { position: Vec3; target: Vec3 }>(
   if (!pieceBehindAHead(scene, spec, frame, pose.position)) return pose;
   const d = v3norm(v3flat(v3sub(pose.target, pose.position)));
   const side = v3norm(v3cross(d, [0, 0, 1]));
+  const lens = (pose as { lens_mm?: number }).lens_mm ?? spec.lens_mm;
+  const sees = (position: Vec3, seen: BodySeen) =>
+    clearView(
+      scene,
+      { position, target: pose.target, lens_mm: lens, end: null } as never,
+      frame,
+      spec.subjects,
+      seen,
+    );
+  // a step sees as much as the pose does: its bodies whole when the pose does (solver.ts bodySeen), so it
+  // never steps behind a rail across a body to take a post out from behind a head
+  const body = bodySeen(spec);
+  const seen = body && sees(pose.position, body) ? body : null;
   for (const m of HEAD_STEPS_M) {
     const position = v3add(pose.position, v3mul(side, m));
     const moved = { ...pose, position };
     if (!keep(moved) || pieceBehindAHead(scene, spec, frame, position)) continue;
-    const lens = (pose as { lens_mm?: number }).lens_mm ?? spec.lens_mm;
-    if (
-      !clearView(
-        scene,
-        { position, target: pose.target, lens_mm: lens, end: null } as never,
-        frame,
-        spec.subjects,
-      )
-    )
-      continue;
+    if (!sees(position, seen)) continue;
     return moved;
   }
   return pose;
