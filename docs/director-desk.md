@@ -668,10 +668,8 @@ BriefBlocking = {
   arched footbridge's handrail is turned from: toward an end of the bridge it runs lower. Points of
   view and over-the-shoulder cameras stand where their rules put them, and an import of
   SceneBlocking solves its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
-- **Composition** (a host's blocking: its previz): a three-quarter angle turns 45° from its subjects'
-  front (rideo's 35° is the very edge of facing the camera: a single the plan has face a side read as
-  facing the lens, and the refit to the plan took her profile, the face gone); the cameras keep each
-  person's whole head and an arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
+- **Composition** (a host's blocking: its previz): the cameras keep each person's whole head and an
+  arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
   backing off within the framing's limit (`SolveSpec.compose`); a close-up's head may touch the
   frame's top, its sides keep a margin. A wide or extreme wide shot also frames what is staged for

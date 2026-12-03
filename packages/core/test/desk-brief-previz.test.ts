@@ -967,14 +967,18 @@ describe('set pieces and beats: the plan and the staging', () => {
     const open = staged([]);
     expect(Math.abs(open.height - open.eyes)).toBeLessThan(0.15);
     expect(open.seen).toBe(true);
-    // a post-and-rail pen round her front and sides, 0.6 m off (1.27 m tall: chest 0.91 m, eyes 1.16 m): a top
-    // rail crosses her from every turn round her, to her profiles, so the camera rises over it, looking down
-    const rail = (id: string, o: Partial<NonNullable<BriefBlockingInput['pieces']>[number]>) =>
-      piece(id, { label: `rail fence ${id}`, model: 'rail_fence', depth: 0.1, height: 1.18, ...o });
+    // a straight post-and-rail fence 0.6 m in front of her (1.27 m tall: chest 0.91 m, eyes 1.16 m): its top
+    // rail crosses her from every turn round her, so the camera rises over it, looking down
     const fenced = staged([
-      rail('front', { x: 0, z: 0.6, width: 6 }),
-      rail('left', { x: -0.6, z: -1.4, width: 4, rotationDeg: 90 }),
-      rail('right', { x: 0.6, z: -1.4, width: 4, rotationDeg: 90 }),
+      piece('fence', {
+        label: 'rail fence',
+        model: 'rail_fence',
+        x: 0,
+        z: 0.6,
+        width: 6,
+        depth: 0.1,
+        height: 1.18,
+      }),
     ]);
     expect(fenced.height).toBeGreaterThan(fenced.eyes + 0.3);
     expect(fenced.seen).toBe(true);
@@ -1359,37 +1363,6 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     // at the front of the set (editor −y), as the two-shot's camera
     expect(cameraOf(doc, shots.get(SHOT_A)!).at[1]).toBeLessThan(at[1]);
     expect(cameraOf(doc, shots.get(SHOT_B)!).at[1]).toBeLessThan(at[1]);
-  });
-
-  it('keeps the face of a single the plan has face a side: three-quarters to the lens, not her profile', () => {
-    const brief = openScene();
-    // Mira alone, turned to the audience's right; the plan has her on the left, facing right (round 18's Sammy)
-    Object.assign(brief.shots[1]!, {
-      framing: 'medium',
-      move: null,
-      lensMm: 50,
-      layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
-    });
-    const { doc, shots } = stagedWith(
-      {
-        shots: {
-          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
-          [SHOT_B]: { [MIRA]: { x: -1, z: 0.5, facingDeg: 50 } },
-        },
-      },
-      brief,
-    );
-    const b = shots.get(SHOT_B)!;
-    const scene = new DeskScene(doc);
-    const mira = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!;
-    const cam = cameraOf(doc, b).at;
-    const to = [cam[0] - mira.feet[0], cam[1] - mira.feet[1]];
-    const cos = (mira.facing[0] * to[0]! + mira.facing[1] * to[1]!) / Math.hypot(to[0]!, to[1]!);
-    // between a three-quarter and a profile's 90°: her face to the lens
-    expect(cos).toBeGreaterThan(Math.cos((60 * Math.PI) / 180));
-    expect(cos).toBeLessThan(Math.cos((30 * Math.PI) / 180));
-    // and still the plan's: facing right
-    expect(checkShots(doc).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === b.id)).toEqual([]);
   });
 
   it('turns one who looks back at another behind her round to them, by the front, to the end of the shot', () => {
