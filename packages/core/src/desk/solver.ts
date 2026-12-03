@@ -46,6 +46,9 @@ export interface FramingSpec {
 export const FRAMING_TABLE: Readonly<Record<DeskFraming, FramingSpec>> = {
   extreme_wide: { coverage_m: 10, lens_mm: 18, look: 0.5 },
   wide: { coverage_m: 4.2, lens_mm: 24, look: 0.5 },
+  // the whole figure: 1.2 times its height, aimed a little above its middle (0.14 m under the feet and
+  // 0.2 m over the head of a 1.7 m figure)
+  full: { coverage_m: 2.05, lens_mm: 35, look: 0.52 },
   medium: { coverage_m: 1.25, lens_mm: 35, look: 0.72 },
   medium_close: { coverage_m: 0.85, lens_mm: 50, look: 0.8 },
   close_up: { coverage_m: 0.45, lens_mm: 85, look: 0.92 },
@@ -83,6 +86,7 @@ export const DEFAULT_FRAMING: DeskFraming = 'medium';
 export const MAX_WIDEN: Readonly<Record<DeskFraming, number>> = {
   extreme_wide: 4,
   wide: 2.4,
+  full: 2,
   medium: 2,
   medium_close: 2,
   close_up: 2,
@@ -92,7 +96,11 @@ export const MAX_WIDEN: Readonly<Record<DeskFraming, number>> = {
   insert: 2,
 };
 
-/** The framings by how much of a figure they show, from the closest to the widest. */
+/**
+ * The framings by how much of a figure they show, from the closest to the widest. Not `full`: a medium
+ * camera that stands back reads as a medium until it reads as a wide, as it did before the desk had a
+ * full framing (a full shot reads as itself until it reads as a wide).
+ */
 const SIZE_FRAMINGS: readonly DeskFraming[] = [
   'extreme_close_up',
   'close_up',

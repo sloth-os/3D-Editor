@@ -301,6 +301,8 @@ export function rideoMarkFor(
 export const RIDEO_FRAMINGS = [
   'extreme_wide',
   'wide',
+  // the desk's own, from a brief's words ("medium full", "full figure"): rideo's framings stop at wide
+  'full',
   'medium',
   'medium_close',
   'close_up',

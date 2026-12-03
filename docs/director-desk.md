@@ -156,6 +156,7 @@ when it would lose a subject during the shot.
 | ------------------ | ------------ | ----------------- | -------------- |
 | `extreme_wide`     | 10           | 18                | 0.5            |
 | `wide`             | 4.2          | 24                | 0.5            |
+| `full`             | 2.05         | 35                | 0.52           |
 | `medium`           | 1.25         | 35                | 0.72           |
 | `medium_close`     | 0.85         | 50                | 0.8            |
 | `close_up`         | 0.45         | 85                | 0.92           |
@@ -164,6 +165,9 @@ when it would lose a subject during the shot.
 | `pov`              | 2.5          | 28                | 0.9            |
 | `insert`           | 0.35         | 85                | 0.55           |
 
+- **Full**: the desk's own framing (rideo's stop at `wide`): the whole figure, about 0.2 m under
+  its feet and over its head; a brief's words name it. A camera that stands back from a `full`
+  shot reads as one until it reads as a `wide`, and a `medium` one as a `medium` until then.
 - **Lens and sensor**: a 36 mm wide sensor (`sensor_fit: HORIZONTAL`); `lens_mm` 8–800 overrides
   the framing's lens.
 - **Angle** around the subjects: `front`, `three_quarter_left` / `three_quarter_right` (±35°),
@@ -459,12 +463,16 @@ undo step, and runs in a web worker as well as on the server:
   the span it keeps clearest of whoever stands off the deck, 0.6 m in from each end (its banks). The
   set is at least 12 × 10 m and grows to hold everything with a 2 m margin (at most 200 m).
 - **Cameras**: the brief's framing, else the one its description's first sentence (else its
-  action's) names ("close-up", "wide shot", "over the shoulder" …), else `medium`; the brief's
-  `move`, else the one its movement words amount to (`dolly_in` a `push_in`, `tracking` a
-  `tracking_follow`, a `pan` or an `orbit` the way its words turn, `steadicam` a `steadicam_walk` …;
-  words the desk does not know are a locked-off camera, with a warning); its `lensMm`, else the
-  framing's. Every camera is solved from them and fitted to the shot's planned layout without
-  enforcing the line, as [the agreement principle](#the-agreement-principle) has it: the plan wins.
+  action's) names first ("Wide establishing frame" a `wide`, "close-up", "over the shoulder" …; not
+  one it says the shot is not, "not a wide"), else `medium`; a `medium` whose words name a full shot
+  ("Medium full at eye height", "full-figure medium") or ask for the feet inside the frame ("from
+  the dirt below her boots", "both pairs of boots inside frame") is a `full` (rideo's framings stop
+  at `wide`). The brief's `move`, else the one its movement words amount to (`dolly_in` a `push_in`,
+  `tracking` a `tracking_follow`, a `pan` or an `orbit` the way its words turn, `steadicam` a
+  `steadicam_walk` …; words the desk does not know are a locked-off camera, with a warning); its
+  `lensMm`, else the framing's. Every camera is solved from them and fitted to the shot's planned
+  layout without enforcing the line, as [the agreement principle](#the-agreement-principle) has it:
+  the plan wins.
 - **Checks**: `desk.check` runs on the staged shots. The report gives, per brief shot, the desk
   shot, its frames and camera, the cast staged (with the kind and why), the props (with who holds
   them), the issues with the host's shot ids, and the warnings: what the desk read differently from

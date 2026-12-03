@@ -380,6 +380,10 @@ describe('shot inspector', () => {
       framing: 'close_up',
     });
     expect(shotById(id).framing).toBe('close_up');
+    // the whole figure, head to toe (the desk's own framing)
+    choose('shot-framing', 'full');
+    expect(shotById(id).framing).toBe('full');
+    expect([...(q('shot-framing') as HTMLSelectElement).options].map((o) => o.textContent)).toContain('Full');
     choose('shot-framing', '');
     expect(shotById(id).framing).toBeNull();
     choose('shot-angle', 'profile_left');

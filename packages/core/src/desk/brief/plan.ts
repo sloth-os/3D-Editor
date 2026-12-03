@@ -29,7 +29,7 @@ import {
   WATER_SIZES,
   animalOf,
   castWords,
-  framingFromWords,
+  shotFraming,
   groundFromWords,
   interiorFromWords,
   movementOf,
@@ -726,7 +726,9 @@ export function planBrief(
     const m = movementOf(s.movement);
     if (!m.known)
       warnings.push(`shot ${s.id}: movement '${s.movement}' is not one the desk knows: read as static`);
-    const framing = s.framing ?? framingFromWords(s.description, s.action) ?? 'medium';
+    // its own framing, else the one its words name; a medium they ask the whole figure of a full shot
+    // (desk/brief words.ts shotFraming)
+    const framing = shotFraming(s.framing, s.description, s.action);
     return {
       id: s.id,
       index: s.index,

@@ -262,7 +262,7 @@ export function waterFromWords(
 
 // ---------------------------------------------------------------- shots
 
-/** Framing words, the more precise first. */
+/** Framing words, the more precise first (of two named at one place, the earlier here). */
 const FRAMING_WORDS: readonly (readonly [RegExp, DeskFraming])[] = [
   [/\b(?:extreme close[- ]?up|extreme closeup|ecu|macro)\b/, 'extreme_close_up'],
   [/\b(?:medium close[- ]?up|medium closeup|mcu)\b/, 'medium_close'],
@@ -271,17 +271,56 @@ const FRAMING_WORDS: readonly (readonly [RegExp, DeskFraming])[] = [
   [/\b(?:over[- ]the[- ]shoulder|ots)\b/, 'over_shoulder'],
   [/\b(?:pov|point[- ]of[- ]view)\b/, 'pov'],
   [/\b(?:insert(?: shot)?|cutaway)\b/, 'insert'],
-  [/\b(?:wide(?: shot)?|long shot|full shot|ws|ls)\b/, 'wide'],
+  [
+    /\b(?:full[- ](?:shot|figure|body|length)|medium[- ](?:full|wide)|medium long shot|head[- ]to[- ](?:toe|foot)|whole figure)\b/,
+    'full',
+  ],
+  [/\b(?:wide(?: shot)?|long shot|ws|ls)\b/, 'wide'],
   [/\b(?:medium(?: shot)?|mid[- ]shot|ms|cowboy shot)\b/, 'medium'],
 ];
 
-/** The framing a shot's words name (its description's first sentence, else its action's), or null. */
+/** Words before a framing that say the shot is not it ("not a wide", "instead of a close-up"). */
+const NOT_THIS = /\b(?:not|no|never|instead of|rather than)\s+(?:an?\s+|the\s+)?$/;
+
+/**
+ * The framing a shot's words name (its description's first sentence, else its action's), or null: the
+ * one named first in it ("Wide establishing frame" is a wide; "Medium full at eye height" a full shot),
+ * not one it says the shot is not.
+ */
 export function framingFromWords(description: string, action = ''): DeskFraming | null {
   for (const text of [description, action]) {
-    const first = plainText(text).split(/[.!?\n]+/)[0] ?? '';
-    for (const [re, framing] of FRAMING_WORDS) if (re.test(first)) return framing;
+    const first = (plainText(text).split(/[.!?\n]+/)[0] ?? '').toLowerCase();
+    let best: { at: number; framing: DeskFraming } | null = null;
+    for (const [re, framing] of FRAMING_WORDS) {
+      const all = new RegExp(re.source, 'g');
+      for (let m = all.exec(first); m; m = all.exec(first)) {
+        if (NOT_THIS.test(first.slice(Math.max(0, m.index - 24), m.index))) continue;
+        if (!best || m.index < best.at) best = { at: m.index, framing };
+        break;
+      }
+    }
+    if (best) return best.framing;
   }
   return null;
+}
+
+/** Words asking for a shot's feet inside its frame ("from the dirt below her boots", "both pairs of boots inside frame"). */
+const FEET_IN_FRAME = [
+  /\bbelow (?:(?:his|her|their|its|both|the|all)\s+)*(?:[\w-]+\s+)?(?:boots|feet|shoes|soles|hooves)\b/,
+  /\b(?:boots|feet|shoes|soles|hooves)\b[^.;:]{0,60}\b(?:in(?:side)? (?:the )?(?:frame|shot|view)|in frame|in shot)\b/,
+];
+
+/**
+ * The framing of a brief's shot: its own (a host's camera choice wins over its words), else the one its
+ * words name, else a medium; a medium whose words name a full shot ("Medium full at eye height") or ask
+ * for the feet inside the frame is a full shot (rideo's framings stop at wide).
+ */
+export function shotFraming(own: DeskFraming | null, description: string, action = ''): DeskFraming {
+  const named = framingFromWords(description, action);
+  const framing = own ?? named ?? 'medium';
+  if (framing !== 'medium') return framing;
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return named === 'full' || FEET_IN_FRAME.some((re) => re.test(words)) ? 'full' : 'medium';
 }
 
 /** Movement words a host may use, read as the desk's movement (the import's) or as a named move. */

@@ -138,8 +138,8 @@ type SceneBrief = {
     action: string;          // ≤ 4000
     castIds: Id[];           // ⊆ cast ids
     elementIds: Id[];        // ⊆ element ids
-    framing: 'extreme_wide' | 'wide' | 'medium' | 'medium_close' | 'close_up' | 'extreme_close_up'
-           | 'over_shoulder' | 'pov' | 'insert' | null;
+    framing: 'extreme_wide' | 'wide' | 'full' | 'medium' | 'medium_close' | 'close_up'
+           | 'extreme_close_up' | 'over_shoulder' | 'pov' | 'insert' | null;
     movement: string | null; // ≤ 60, the host's words for the camera movement ("dolly_in", "tracking")
     move: Move | null;       // a named move the shot must have
     lensMm: number | null;   // integer 8–800

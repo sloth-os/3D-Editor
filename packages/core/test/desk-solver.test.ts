@@ -89,6 +89,7 @@ describe('solveCamera (rideo goldens)', () => {
     const golden: Record<DeskFraming, Golden> = {
       extreme_wide: cam([0, 1.581, 8.859], [0, 0.85, 0], 18),
       wide: cam([0, 1.581, 4.924], [0, 0.85, 0], 24),
+      full: cam([0, 1.581, 3.474], [0, 0.884, 0], 35),
       medium: cam([0, 1.581, 2.131], [0, 1.224, 0], 35),
       medium_close: cam([0, 1.581, 2.087], [0, 1.36, 0], 50),
       close_up: cam([0, 1.581, 1.889], [0, 1.564, 0], 85),

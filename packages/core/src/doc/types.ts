@@ -517,6 +517,8 @@ export interface SceneSettings {
 export const DESK_FRAMINGS = [
   'extreme_wide',
   'wide',
+  // the whole figure, head to toe with a margin under the feet (a "full shot", "medium full")
+  'full',
   'medium',
   'medium_close',
   'close_up',

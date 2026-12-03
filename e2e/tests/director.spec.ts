@@ -83,6 +83,10 @@ test.describe('Director workspace', () => {
     // a wide first shot, a close-up last: each edit solves its shot's camera again
     await page.getByTestId('shot-row-Shot 1').click();
     await page.getByTestId('shot-framing').selectOption('wide');
+    // the middle one the whole figure, head to toe
+    await page.getByTestId('shot-row-Shot 2').click();
+    await page.getByTestId('shot-framing').selectOption('full');
+    await expect(page.getByTestId('shot-row-Shot 2')).toContainText('Full');
     await page.getByTestId('shot-row-Shot 3').click();
     await page.getByTestId('shot-framing').selectOption('close_up');
     await page.getByTestId('shot-angle').selectOption('three_quarter_left');

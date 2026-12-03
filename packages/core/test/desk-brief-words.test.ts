@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isHumanoid } from '../src/desk/rideo/rules';
 import { castKinds, planBrief } from '../src/desk/brief/plan';
-import { animalOf, interiorFromWords } from '../src/desk/brief/words';
+import { animalOf, framingFromWords, interiorFromWords, shotFraming } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
 /*
@@ -641,6 +641,43 @@ describe("a shot's sentences", () => {
     });
     // a dog that holds a prop in its own sentence is a person
     expect(kiteShot('Wide: Pip bounds in and grabs the kite.', '')).toEqual({ holder: 'pip', pip: 'adult' });
+  });
+});
+
+describe("a shot's framing words", () => {
+  it('name the framing named first in the first sentence, not one the shot is said not to be', () => {
+    expect(framingFromWords('Wide establishing frame from downstream, 24 mm.')).toBe('wide');
+    expect(framingFromWords('Establishing aerial of the valley.')).toBe('extreme_wide');
+    expect(framingFromWords('Medium full at panda eye height from the fern bank.')).toBe('full');
+    expect(framingFromWords('Full-figure medium from the fern-bank side, 32 mm.')).toBe('full');
+    expect(framingFromWords('Medium close-up on Rosie.')).toBe('medium_close');
+    expect(
+      framingFromWords('Locked-off 35 mm medium of Sammy frozen at the crown, the wide river behind.'),
+    ).toBe('medium');
+    expect(framingFromWords('Not a wide: a medium of the two at the sign.')).toBe('medium');
+    expect(framingFromWords('Sammy reaches the sign. Wide.')).toBeNull();
+    expect(framingFromWords('', 'A full shot of the pair.')).toBe('full');
+  });
+
+  it('frame a shot by its own camera before its words, and a medium they ask the whole figure of full', () => {
+    // the host's camera choice wins over its words
+    expect(shotFraming('wide', 'Locked-off medium of the freeze at the crown.')).toBe('wide');
+    expect(shotFraming(null, 'Locked-off medium of the freeze at the crown.')).toBe('medium');
+    expect(shotFraming(null, 'Sammy and Rosie at the sign.')).toBe('medium');
+    expect(shotFraming('medium', 'Medium full at panda eye height from the fern bank.')).toBe('full');
+    expect(shotFraming(null, 'Full-figure medium from the fern-bank side.')).toBe('full');
+    expect(shotFraming('medium_close', 'Medium full of the pair.')).toBe('medium_close');
+    expect(
+      shotFraming(
+        'medium',
+        'Medium at eye height, framed from the sunlit dirt below her boots to above her head.',
+      ),
+    ).toBe('full');
+    expect(
+      shotFraming('medium', 'Two-shot, camera low enough that both pairs of boots are inside frame.'),
+    ).toBe('full');
+    expect(shotFraming('medium', 'Medium on Rosie, her paws low at her sides.')).toBe('medium');
+    expect(shotFraming('close_up', 'Close-up on the boots in frame.')).toBe('close_up');
   });
 });
 

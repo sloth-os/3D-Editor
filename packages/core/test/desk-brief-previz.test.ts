@@ -859,6 +859,38 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(off(facingUs)).toBeLessThan(60);
   });
 
+  it('frames a medium whose words ask for a full figure head to toe, its feet inside the frame', () => {
+    const framedFeet = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, { framing: 'medium', movement: 'static', move: null, description });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -2, z: 1, facingDeg: 90 }, [PIP]: { x: -1, z: 1, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0 } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const view = shotCameraView(scene, b, b.frame_start)!;
+      const mira = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!;
+      return {
+        framing: b.framing,
+        feet: projectPoint(view, mira.feet).y,
+        eyes: projectPoint(view, mira.eyes).y,
+      };
+    };
+    // "medium full": the feet in, with room under them, and the eyes in
+    const full = framedFeet('Medium full of Mira at the gate, framed from the grass below her boots.');
+    expect(full.framing).toBe('full');
+    expect(full.feet).toBeGreaterThan(-0.95);
+    expect(full.eyes).toBeLessThan(0.95);
+    // a plain medium cuts her above the feet
+    expect(framedFeet('Medium of Mira at the gate.').feet).toBeLessThan(-1);
+  });
+
   it('steps a camera aside so a post does not stand right behind a head', () => {
     const shotsOf = (pieces: BriefBlockingInput['pieces']) =>
       stagedWith({
