@@ -1444,7 +1444,10 @@ function shotFrame(scene: DeskScene, spec: SolveSpec, span: ShotSpan) {
 }
 
 /** What a shot's fit is solved with: the scene's line, the target with no subjects, the clear view and its turn. */
-export type FitOptions = Pick<SolveOptions, 'line' | 'fallbackTarget' | 'clearView' | 'yawDeg' | 'travel'>;
+export type FitOptions = Pick<
+  SolveOptions,
+  'line' | 'fallbackTarget' | 'clearView' | 'yawDeg' | 'travel' | 'rise'
+>;
 
 /** Whether a camera stands on the side of the scene's line it keeps to (or on the line); any without one. */
 const onLineSide =

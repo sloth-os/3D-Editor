@@ -517,6 +517,11 @@ export interface SolveOptions {
    * films a walk of at least TRAVEL_ACROSS_M across its path, so the walkers cross the frame.
    */
   travel?: readonly [number, number];
+  /**
+   * How far a framed camera stands above the height its framing and height give it (m), its target kept:
+   * looking down over a long piece across its view (a footbridge's rail; clearOf's last resort).
+   */
+  rise?: number;
 }
 
 /** A camera placed by the solver, before it backs out of set pieces and is rounded (editor coordinates). */
@@ -792,10 +797,10 @@ export function placeCamera(
           : framing === 'wide' || framing === 'extreme_wide'
             ? Math.max(eyes, floor + 1.5)
             : Math.max(floor + 0.3, eyes);
-  const rise = y - target.y;
+  const rise = y + (o.rise ?? 0) - target.y;
   const along = Math.sqrt(Math.max(distance * distance - rise * rise, (0.3 * distance) ** 2));
   const pos = add(flat(target), mul(dir, along));
-  return placed(r3(pos.x, y, pos.z), target, 'framed');
+  return placed(r3(pos.x, y + (o.rise ?? 0), pos.z), target, 'framed');
 }
 
 /**
@@ -843,7 +848,9 @@ export function solveCamera(
 /**
  * The camera `solve` gives with options `o`; with `o.clearView`, a framed one whose view or move a
  * solid blocks is solved again turned around its target by CLEAR_VIEW_TURNS (nearest first), and the
- * first clear one taken that `keep` accepts (the side of the line); none clear: the first.
+ * first clear one taken that `keep` accepts (the side of the line); none clear (a long piece across the
+ * view, a footbridge's rail across the body, that no turn sees past), raised over it by CLEAR_VIEW_RISES at
+ * its own angle, looking down; none clear: the first.
  */
 export function clearOf<C extends SolvedCamera>(
   scene: DeskScene,
@@ -871,20 +878,28 @@ export function clearOf<C extends SolvedCamera>(
     const c = solve({ ...o, yawDeg: (o.yawDeg ?? 0) + turn });
     if (keep(c) && clear(c)) return c;
   }
+  for (const rise of CLEAR_VIEW_RISES) {
+    const c = solve({ ...o, rise: (o.rise ?? 0) + rise });
+    if (keep(c) && clear(c)) return c;
+  }
   return first;
 }
 
 /** The turns (degrees) solveCamera tries, nearest first, for a camera a set piece blocks. */
 export const CLEAR_VIEW_TURNS = [15, -15, 30, -30, 45, -45] as const;
+/** How far (m) a camera no turn clears rises, lowest first, to look down over what blocks it. */
+export const CLEAR_VIEW_RISES = [0.4, 0.8, 1.2] as const;
 /** How much of a view's end is the subject's own room (m): what stands there does not block it. */
 const SUBJECT_M = 0.5;
+/** Sight lines from a camera to a subject's body, evenly from its chest to its eyes (clearView). */
+const UPPER_BODY_SIGHTS = 8;
 
 /**
  * Whether a solved camera sees its target and moves without passing through a set piece (a landmark,
  * a prop or a library set's piece, by its geometry: DeskScene.solidRays): its start and the end of its
  * move, the path between them, and the line from each to its target but for its last half metre (the
- * subject's own room); and from its start, each of `subjects` at `frame` (its eyes and its chest both
- * seen: stand.ts hiddenBehind). A camera inside a piece sees its inside first: not clear.
+ * subject's own room); and from its start, each of `subjects` at `frame` (its eyes, its chest and the
+ * body between them seen, UPPER_BODY_SIGHTS lines: stand.ts hiddenBehind). A camera inside a piece sees its inside first: not clear.
  */
 export function clearView(
   scene: DeskScene,
@@ -905,9 +920,17 @@ export function clearView(
   for (const id of subjects) {
     const sub = scene.isActor(id) ? scene.subject(id, frame) : null;
     if (!sub) continue;
-    // the face and the body both seen: a post through the chest or a rail across the eyes blocks
-    if (hiddenBehind(rays, c.position, [sub.eyes]) || hiddenBehind(rays, c.position, [sub.chest]))
-      return false;
+    // the face and the body both seen: a post through the chest or a rail across the eyes blocks, and a bar
+    // across the body between them (a footbridge's handrail, too thin for one sight line to meet)
+    for (let k = 0; k < UPPER_BODY_SIGHTS; k++) {
+      const t = k / (UPPER_BODY_SIGHTS - 1);
+      const p: Vec3 = [
+        sub.chest[0] + (sub.eyes[0] - sub.chest[0]) * t,
+        sub.chest[1] + (sub.eyes[1] - sub.chest[1]) * t,
+        sub.chest[2] + (sub.eyes[2] - sub.chest[2]) * t,
+      ];
+      if (hiddenBehind(rays, c.position, [p])) return false;
+    }
   }
   return true;
 }

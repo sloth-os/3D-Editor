@@ -646,11 +646,15 @@ BriefBlocking = {
   Without it (an import of SceneBlocking), every mark is on the floor.
 - **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
-  target; or one of its subjects: its eyes or its chest) around its target by 15°, 30° or 45° either
-  way, nearest first and on its side of the line, to the first angle where nothing does
-  (`SolveOptions.clearView`); none clear keeps the first. Points of view and over-the-shoulder
-  cameras stand where their rules put them, and an import of SceneBlocking solves its cameras as
-  rideo's solver did (the goldens of `desk-solver.test.ts`).
+  target; or one of its subjects: its eyes, its chest or the body between them, by 8 sight lines
+  evenly from chest to eyes, so a handrail too thin for one line to meet counts) around its target
+  by 15°, 30° or 45° either way, nearest first and on its side of the line, to the first angle where
+  nothing does (`SolveOptions.clearView`); none clear (a long straight piece across the view, a
+  fence's top rail across the body, that no turn sees past), it rises 0.4, 0.8 or 1.2 m at its own
+  angle, its target kept, looking down over it (`SolveOptions.rise`); none clear keeps the first. An
+  arched footbridge's handrail is turned from: toward an end of the bridge it runs lower. Points of
+  view and over-the-shoulder cameras stand where their rules put them, and an import of
+  SceneBlocking solves its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
 - **Composition** (a host's blocking: its previz): the cameras keep each person's whole head and an
   arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,

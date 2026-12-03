@@ -15,7 +15,7 @@ import { exportRideoBlocking } from '../src/desk/rideo/export';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
 import { removeKeeping } from '../src/desk/units/remove';
 import { checkShots, jumpCut } from '../src/desk/checks';
-import { pointInside, standTop } from '../src/desk/stand';
+import { hiddenBehind, pointInside, standTop } from '../src/desk/stand';
 import {
   BRIEF_BLOCKING_LIMITS,
   BriefBeatSchema,
@@ -889,6 +889,72 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(full.eyes).toBeLessThan(0.95);
     // a plain medium cuts her above the feet
     expect(framedFeet('Medium of Mira at the gate.').feet).toBeLessThan(-1);
+  });
+
+  it('films a body a rail crosses from where no bar does: turned round it, else raised, looking down', () => {
+    const staged = (pieces: BriefBlockingInput['pieces']) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, { framing: 'medium', movement: 'static', move: null });
+      const { doc, shots } = stagedWith(
+        {
+          pieces,
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -2, z: -2, facingDeg: 90 }, [PIP]: { x: -1, z: -2, facingDeg: 270 } },
+            // Mira faces the audience (rideo +z), alone in shot B
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0 } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const m = new FrameState(doc, b.frame_start).world(b.camera!)!;
+      const cam: [number, number, number] = [m[12]!, m[13]!, m[14]!];
+      const scene = new DeskScene(doc);
+      const mira = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!;
+      const rays = scene.solidRays(b.frame_start);
+      // her body from her chest to her eyes, every 2 cm
+      let seen = true;
+      for (let t = 0; t <= 1.0001; t += 0.02 / (mira.eyes[2] - mira.chest[2])) {
+        const p: [number, number, number] = [0, 1, 2].map(
+          (i) => mira.chest[i]! + (mira.eyes[i]! - mira.chest[i]!) * Math.min(1, t),
+        ) as [number, number, number];
+        if (hiddenBehind(rays, cam, [p])) seen = false;
+      }
+      return { height: cam[2], eyes: mira.eyes[2], seen };
+    };
+    // at her eyes' height with nothing in the way
+    const open = staged([]);
+    expect(Math.abs(open.height - open.eyes)).toBeLessThan(0.15);
+    expect(open.seen).toBe(true);
+    // a straight post-and-rail fence 0.6 m in front of her (1.27 m tall: chest 0.91 m, eyes 1.16 m): its top
+    // rail crosses her from every turn round her, so the camera rises over it, looking down
+    const fenced = staged([
+      piece('fence', {
+        label: 'rail fence',
+        model: 'rail_fence',
+        x: 0,
+        z: 0.6,
+        width: 6,
+        depth: 0.1,
+        height: 1.18,
+      }),
+    ]);
+    expect(fenced.height).toBeGreaterThan(fenced.eyes + 0.3);
+    expect(fenced.seen).toBe(true);
+    // on the crown of an arched footbridge, facing the audience: its handrail across her; the camera turns
+    // toward an end of the bridge, where the rail runs lower
+    const bridged = staged([
+      piece('bridge', {
+        label: 'wooden footbridge',
+        model: 'footbridge',
+        x: 0,
+        z: 0,
+        width: 6,
+        depth: 1.4,
+        height: 2,
+      }),
+    ]);
+    expect(bridged.seen).toBe(true);
   });
 
   it('steps a camera aside so a post does not stand right behind a head', () => {
