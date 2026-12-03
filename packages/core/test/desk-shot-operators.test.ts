@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { SceneDoc } from '../src/doc/scene-doc';
 import type { ShotData } from '../src/doc/types';
 import { estimateOperator } from '../src/operators';
-import { DeskScene, type CameraView } from '../src/desk/layout';
-import { getShots } from '../src/desk/shots';
+import { DeskScene, projectPoint, type CameraView } from '../src/desk/layout';
+import { getShots, setShots } from '../src/desk/shots';
+import { jumpCut } from '../src/desk/checks';
+import { solveShotCameras } from '../src/operators/desk-shots';
 import { lineSide } from '../src/desk/solver';
 import { viewRoll } from '../src/desk/moves';
 import { deskDoc, deskOperators, ed, expectNear, rideo, rideoCamera, standIn } from './desk-fixtures';
@@ -623,5 +625,45 @@ describe('estimates of the shot operators', () => {
       expect(e.objects, JSON.stringify(params)).toBe(objects);
       expect(d.listObjects().length - n, JSON.stringify(params)).toBe(objects);
     }
+  });
+});
+
+describe("a host's previz: a jump cut turned off its plan's facings", () => {
+  it('takes a turn that keeps the planned order across the frame when none keeps the facings too', () => {
+    // Ada and Ben side by side, both turned away from the audience; two cuts of them at one framing: the
+    // second's plan has them face away, which no turn far enough off the first keeps
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', -0.6, 0, 180);
+    const B = standIn(doc, 'Ben', 0.6, 0, 180);
+    const { ctx } = deskOperators(doc);
+    setShots(doc, [
+      { name: 'S1', frame_start: 1, frame_end: 24, framing: 'medium', subjects: [A, B] },
+      {
+        name: 'S2',
+        frame_start: 25,
+        frame_end: 48,
+        framing: 'medium',
+        subjects: [A, B],
+        layout: [
+          { subject: A, side: 'left', facing: 'away' },
+          { subject: B, side: 'right', facing: 'away' },
+        ],
+      },
+    ]);
+    const ids = getShots(doc).map((s) => s.id);
+    solveShotCameras(ctx, ids, {
+      enforce_line: false,
+      fit_plan: false,
+      keep_lens: false,
+      compose: true,
+      clear_view: true,
+    });
+    const scene = new DeskScene(doc);
+    const [s1, s2] = getShots(doc);
+    expect(jumpCut(scene, s1!, s2!)).toBeNull();
+    // Ada still left of Ben
+    const view = scene.camera(s2!.camera!, s2!.frame_start)!;
+    const x = (id: string) => projectPoint(view, scene.subject(id, s2!.frame_start)!.chest).x;
+    expect(x(A)).toBeLessThan(x(B));
   });
 });

@@ -679,9 +679,11 @@ BriefBlocking = {
   footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
   establishes. A brief without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
-  size) turns the later camera round its subjects by 35° or 50° either way, nearest first, to the
+  size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to the
   first turn that is none, on its side of the line, seeing its subjects and agreeing with its plan
-  when it did. The pieces a wide or extreme wide shot's words name (every word of a piece's label in
+  when it did; else to the first such turn that keeps the planned subjects in the frame in the plan's
+  order across it, their facings turned with the camera (a jump cut reads worse than a facing a little
+  off the plan). The pieces a wide or extreme wide shot's words name (every word of a piece's label in
   its description or action: "a tall pine" names the piece "tall pine") are framed with its
   elements' (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera
   (what follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An over-the-shoulder shot stays one: refitting it to its plan

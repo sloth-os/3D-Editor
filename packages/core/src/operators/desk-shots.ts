@@ -407,14 +407,21 @@ function fitFreeAngle(
   return { spec: best.spec, solved: best.solved };
 }
 
-/** The turns (degrees) tried for a camera whose cut from the shot before is a jump cut, nearest first. */
-const JUMP_TURNS = [35, -35, 50, -50] as const;
+/**
+ * The turns (degrees) tried for a camera whose cut from the shot before is a jump cut, nearest first: to
+ * 65° each way, as a camera 21° to one side of the shot before whose turns that way a set piece blocks
+ * comes back past it by 35° or 50° the other (round 18's S5 to S6 at the hero pine: 14°, then 29°).
+ */
+const JUMP_TURNS = [35, -35, 50, -50, 65, -65] as const;
 
 /**
  * A composed staging's cuts that would be jump cuts (the same subjects, the camera turned less than 30°
  * and their size kept: checks.ts jumpCut), in cut order: the later camera is fitted again turned round
  * its subjects by JUMP_TURNS and kept at the first turn that is no jump cut, stays on its side of the
- * line, sees its subjects (solver.ts clearView) and agrees with its plan when it did; none: as it was.
+ * line, sees its subjects (solver.ts clearView) and agrees with its plan when it did; else at the first
+ * such turn that keeps the planned subjects in the frame in the plan's order across it, their facings
+ * turned with the camera (a jump cut reads worse than a facing a little off the plan: round 18's S5 to
+ * S6); none: as it was.
  */
 function varyJumpCuts(
   ctx: OperatorContext,
@@ -440,12 +447,26 @@ function varyJumpCuts(
     if (!prev?.camera || !cur?.camera || !spec || !before || st.kept.has(cur.id)) continue;
     let scene = st.reading();
     if (jumpCut(scene, prev, cur) === null) continue;
-    const agrees = (sc: DeskScene) =>
-      planAgreement(
-        layoutView(sc, cur, cur.frame_start, shotCameraView(sc, cur, cur.frame_start), { subjectsOnly: true })
-          ?.subjects ?? null,
-        cur.layout,
-      ).agrees;
+    const shown = (sc: DeskScene) =>
+      layoutView(sc, cur, cur.frame_start, shotCameraView(sc, cur, cur.frame_start), { subjectsOnly: true })
+        ?.subjects ?? null;
+    const agrees = (sc: DeskScene) => planAgreement(shown(sc), cur.layout).agrees;
+    // the planned subjects in the plan's order across the frame, left to right (their facings may turn
+    // with the camera)
+    const RANK = { left: 0, centre: 1, right: 2 } as const;
+    const sidesKept = (sc: DeskScene) => {
+      const on = shown(sc);
+      if (!on) return false;
+      const at = (id: string) => on.find((x) => x.subject === id);
+      return cur.layout.every((p) =>
+        cur.layout.every((q) => {
+          const a = at(p.subject);
+          const b = at(q.subject);
+          if (!a || !b || !a.in_frame || !b.in_frame) return false;
+          return RANK[p.side] < RANK[q.side] ? a.x < b.x : true;
+        }),
+      );
+    };
     const agreedBefore = cur.layout.length > 0 && agrees(scene);
     // with the side the cut into it keeps (line.ts lineCarried)
     const line = linePointsAt(
@@ -462,6 +483,9 @@ function varyJumpCuts(
       cur.frame_start,
     );
     const shared = (st.use.get(cur.camera) ?? 0) > 1;
+    // the first turn that is no jump cut and keeps the plan's thirds, should none keep its facings too
+    let fallback: CameraPose | null = null;
+    let taken = false;
     for (const turn of JUMP_TURNS) {
       const c = fitShotCamera(scene, spec, cur, { line, fallbackTarget: st.fallbackTarget, yawDeg: turn });
       if (line && lineSide(line.a, line.b, c.position) === -line.side) continue;
@@ -469,13 +493,22 @@ function varyJumpCuts(
       const pose = { position: c.position, target: c.target, lens: c.lens_mm };
       poseShot(ctx, cur, pose, shared, null, scene);
       scene = st.reading();
-      if (jumpCut(scene, prev, cur) === null && (!agreedBefore || agrees(scene))) {
-        st.poses.set(cur.id, pose);
-        st.info.get(cur.id)!.refit = true;
-        break;
+      if (jumpCut(scene, prev, cur) === null) {
+        if (!agreedBefore || agrees(scene)) {
+          st.poses.set(cur.id, pose);
+          st.info.get(cur.id)!.refit = true;
+          taken = true;
+          break;
+        }
+        if (!fallback && sidesKept(scene)) fallback = pose;
       }
       poseShot(ctx, cur, before, shared, null, scene);
       scene = st.reading();
+    }
+    if (!taken && fallback) {
+      poseShot(ctx, cur, fallback, shared, null, scene);
+      st.poses.set(cur.id, fallback);
+      st.info.get(cur.id)!.refit = true;
     }
   }
 }
