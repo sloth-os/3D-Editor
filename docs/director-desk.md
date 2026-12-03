@@ -175,9 +175,13 @@ when it would lose a subject during the shot.
   `low`, `high` (1.2 m above the head), `overhead` (4 m above the head).
 - **The plan** (`layout`): the solver keeps the camera whose view puts each subject on its planned
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
-  shoulders); `plan_mismatch` when none agrees. The plan wins over the line.
+  shoulders); `plan_mismatch` when none agrees. The plan wins over the line (but in a host's
+  previz, below).
 - **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side
-  (orbits are exempt).
+  (orbits are exempt). A pair that swap sides within a shot, as its camera stood at its start (one
+  walks past the other), move the line with them: the cuts after it keep the side they ended on
+  (`line.ts lineCarried`), and `line_crossed` checks each cut against that side. A camera that crosses
+  on its own (an orbit, a crossed cut) carries nothing over.
 - **In frame over the whole shot**: a camera is fitted over the shot's frames, not only its first,
   standing back at most about one framing step (twice its framing's distance, 2.4 times for `wide`,
   4 times for `extreme_wide`, never for `over_shoulder` and `pov`); a shot that names no angle may
@@ -187,7 +191,9 @@ when it would lose a subject during the shot.
   (`widened`, `effective_framing`), loses a subject (`out_of_frame`) or gives up its plan
   (`gave_up`).
 - **Seeing past bystanders**: a camera through which an actor the shot does not frame hides a
-  subject (its eyes, or its body below them) steps up to 20° aside or 1 m up to see past them.
+  subject (its eyes, or its body below them) steps up to 20° aside or 1 m up to see past them. In a
+  host's previz the shot's own actors count too: one whose eyes another of them hides at the first,
+  middle or last frame (one walking up in front of another).
   Subjects still hidden are listed in the result (`occluded`, with the frames and who hides them),
   and a warning (`occluded_subject`) suggests restaging, adding the bystander to the subjects or
   another angle or height; `desk.check` runs the same test through the camera as keyed. A rider's
@@ -628,7 +634,13 @@ BriefBlocking = {
   takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)
   and a look (`lookAt` one of them: the head and neck track it, over 6 frames; `null` looks ahead
   again). A member that walks in the shot takes no turn in it (its walk faces its path) but may
-  look. A pose holds to the next pose's blend, else to the shot's end: what was keyed there gives
+  look. A look at a target more than 100° round from where the member faces turns its body to the
+  target too, over 8 frames, by the side facing the audience when it turns round (past 150°): one
+  called from behind turns round, not her head alone (a look that turns no further than the head's
+  80° looks with the head), when its beat turns it no other way and it is on its feet and free (a
+  stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
+  arrives; not seated, holding on or hugging). A turn holds to the shot's end (the next shot's marks
+  would turn it back before the cut). A pose holds to the next pose's blend, else to the shot's end: what was keyed there gives
   way (a walk's settling steps after it arrives would stand a stumble or a fall up again). The
   shot's next cut keys its marks again, so a beat lasts to the end of its shot at most. A beat that
   cannot be keyed is a warning, never a failure of the staging. A target is another cast
@@ -672,14 +684,24 @@ BriefBlocking = {
   tries its two shoulders only, never a flat two-shot, even one that agrees with the plan. Its
   camera stands 1.05 m back and 0.65 m beside the near subject (instead of 0.55 and 0.32), so the
   near one covers about a third of the frame (nearly half before), the far one in the middle, seen
-  nearly from the front. When a set piece blocks it (a pine between the camera and its near
+  nearly from the front; from there it steps back the way it stands from the near subject, 0.1 m at
+  a time up to 1.5 m, while the near one covers more than 34 % of the frame's width (a long lens, a
+  short far subject), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head,
+  in the frame's width, stands above 88 % of the frame's half-height (one standing over one seated:
+  her head was cut off). When a set piece blocks it (a pine between the camera and its near
   subject), it steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32),
-  else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Its cameras follow a
-  previz's grammar too: a shot whose subjects travel at least 1.2 m (on average over those who move,
-  from its first frame to its last: one walking past another who waits travels the walk's way) is
-  filmed across their path, so they cross the frame rather than walk into the lens or away from it,
-  on the scene's side of the line unless the path runs along it, else the side the audience sees the
-  set from; a shot where someone hugs (a mark posed `hug` that does not walk) takes the profile
+  else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Refitted to its plan,
+  a host's previz camera stays on its side of the line (the line the cut into the shot keeps): a
+  single whose plan faces it the way only the far side shows (she faces left as she walks right) is
+  left disagreeing rather than mirroring the scene. Its cameras follow a previz's grammar too: a
+  shot whose subjects travel at least 0.9 m (on average over those who move, from its first frame
+  to its last: one walking past another who waits travels the walk's way) is filmed across their
+  path, whatever angle it names but its back (across the path is the side of one who faces where it
+  walks), so they cross the frame at one size rather than walk into the lens or away from it, on the
+  scene's side of the line unless the path crosses the line (two walking abreast), else the side the
+  audience sees the set from; two walking abreast that a following camera (`tracking_follow`,
+  `steadicam_walk`) films are led instead, from ahead of them and 25° round to that side, side by
+  side at the size the camera keeps (from beside them one hides the other); a shot where someone hugs (a mark posed `hug` that does not walk) takes the profile
   angle on the audience's side, the hugger whole against what it hugs and its near arm round it
   (from its front the trunk hides the hugger, even turned until its head shows past it; from behind,
   the arms read as hanging), and keeps that angle, not turned to the line's side, mirrored to it,
@@ -698,9 +720,12 @@ BriefBlocking = {
   hugger's chest along its facing and moves it, for the whole shot, until its chest is a body's
   depth (9 % of its height) from the first surface within 1.2 m: a pine's bark, not its box
   (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
-  stops it short); a hug of nothing is a warning.
+  stops it short): what it is stopped short of it leans in from its feet for the shot (about its own
+  left–right axis, at most 20°), its chest at the bark; a hug of nothing is a warning.
 - **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
-  holds, each 105° round from the front, a little above the chest (the arms near level, the elbows
+  holds, each 105° round from the front, else as far round as both arms reach (in 15° steps, 45° at
+  least: a trunk wider than a child's arms take is held round its front, elbows bent, not arms held
+  straight out at it), a little above the chest (the arms near level, the elbows
   out), a hand's thickness off the trunk (its width measured at the chest by rays beside it) or off
   the chest of the cast member it hugs; an `offer_hand` toward a cast member in front of it within
   1.3 m is taken by that member's nearer hand while it reaches (`reach`, `offer_hand`), or all along

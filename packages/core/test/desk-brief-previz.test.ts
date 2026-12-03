@@ -1276,3 +1276,162 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(sunk.some((i) => i.message.startsWith('Mira stands inside footbridge'))).toBe(true);
   });
 });
+
+describe("a host's previz: what round 18 of the hiking film showed", () => {
+  const cameraOf = (doc: SceneDoc, shot: ShotData, frame = shot.frame_start) => {
+    const m = new FrameState(doc, frame).world(shot.camera!)!;
+    return { at: [m[12]!, m[13]!, m[14]!] as const, forward: [-m[8]!, -m[9]!, -m[10]!] as const };
+  };
+
+  it('films a medium of one walking past another who waits across the walk, not turned into it', () => {
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, { framing: 'medium', move: 'dolly_right', lensMm: 35, layout: [] });
+    // Pip a child as tall as Mira: round 18's Sammy and Rosie
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 8.' });
+    // Mira walks 1.5 m to the right a body's depth in front of Pip, who waits turned to her
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -0.3, z: 1.8, facingDeg: 90, pose: 'walk', toX: 1.2, toZ: 1.8 },
+            [PIP]: { x: 0, z: 0.9, facingDeg: -18 },
+          },
+        },
+      },
+      brief,
+    );
+    const f = cameraOf(doc, shots.get(SHOT_A)!).forward;
+    // looking across the path (editor +y), not three-quarters along it
+    expect(Math.abs(f[0])).toBeLessThan(0.25 * Math.abs(f[1]));
+    expect(f[1]).toBeGreaterThan(0);
+  });
+
+  it("keeps a single on the line's side though its plan faces it the other way", () => {
+    const brief = openScene();
+    // Mira alone faces right, as she walked; the plan has her face left, which only the far side gives
+    Object.assign(brief.shots[1]!, {
+      framing: 'medium',
+      move: null,
+      layout: [{ castId: MIRA, side: 'right', facing: 'left' }],
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 } },
+        },
+      },
+      brief,
+    );
+    const at = new DeskScene(doc).subject(actorOf(doc, MIRA).id, shots.get(SHOT_B)!.frame_start)!.feet;
+    // at the front of the set (editor −y), as the two-shot's camera
+    expect(cameraOf(doc, shots.get(SHOT_A)!).at[1]).toBeLessThan(at[1]);
+    expect(cameraOf(doc, shots.get(SHOT_B)!).at[1]).toBeLessThan(at[1]);
+  });
+
+  it('turns one who looks back at another behind her round to them, by the front, to the end of the shot', () => {
+    const withBeat = (pose: 'walk' | 'sit') => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [] });
+      const walks = pose === 'walk';
+      return stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 270 }, [PIP]: { x: -3, z: 0, facingDeg: 90 } },
+            [SHOT_B]: {
+              [MIRA]: walks
+                ? {
+                    x: 0,
+                    z: 0,
+                    facingDeg: 90,
+                    pose: 'walk',
+                    toX: 1,
+                    toZ: 0,
+                    arriveSec: 1,
+                    beats: [{ atSec: 1.2, pose: 'stand', lookAt: PIP }],
+                  }
+                : { x: 0, z: 0, facingDeg: 90, pose: 'sit', beats: [{ atSec: 1.2, lookAt: PIP }] },
+            },
+          },
+        },
+        brief,
+      );
+    };
+    const { doc, shots } = withBeat('walk');
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const beat = b.frame_start + Math.round(1.2 * 24);
+    // facing right when she looks, toward Pip (rideo 270°) four frames on and at the shot's end
+    expect(facing(doc, mira, beat)).toBeCloseTo(90, 0);
+    const toward = (h: number, deg: number) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg));
+    expect(toward(facing(doc, mira, beat + 8), 270)).toBeLessThan(5);
+    expect(toward(facing(doc, mira, b.frame_end), 270)).toBeLessThan(5);
+    // halfway round she faces the audience (rideo 0°), not the back of the set
+    expect(toward(facing(doc, mira, beat + 4), 0)).toBeLessThan(30);
+    // seated, she looks with her head alone
+    const sat = withBeat('sit');
+    const sb = sat.shots.get(SHOT_B)!;
+    expect(facing(sat.doc, actorOf(sat.doc, MIRA).id, sb.frame_end)).toBeCloseTo(90, 0);
+  });
+
+  it('sees past one who walks up in front of another, to his face', () => {
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, { framing: 'medium', move: null, layout: [] });
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 8.' });
+    // Mira walks up to stand a metre in front of Pip, between him and the front of the set
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -1.2, z: 1, facingDeg: 90, pose: 'walk', toX: 0, toZ: 1, arriveSec: 2 },
+            [PIP]: { x: 0, z: 0, facingDeg: 0 },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const view = shotCameraView(scene, a, a.frame_end)!;
+    const mira = scene.subject(actorOf(doc, MIRA).id, a.frame_end)!;
+    const pip = scene.subject(actorOf(doc, PIP).id, a.frame_end)!;
+    const eyes = projectPoint(view, pip.eyes);
+    const chest = projectPoint(view, mira.chest);
+    const head = projectPoint(view, mira.head);
+    // his eyes in the picture, beside her body or above her head
+    expect(Math.abs(eyes.x)).toBeLessThan(1);
+    const behind = Math.abs(eyes.x - chest.x) < 0.2 / (chest.depth * view.tanH) && eyes.y < head.y;
+    expect(behind).toBe(false);
+  });
+
+  it('leans a hug a root at the trunk keeps back into the trunk, its arms round as far as they reach', () => {
+    const { doc, shots, report } = stagedWith({
+      pieces: [
+        piece('trunk', { label: 'old post', x: 0, z: -1, width: 0.5, depth: 0.5, height: 2.5 }),
+        // a root at its foot, toward the hugger: knee-high, under where her feet would have to go
+        piece('root', { label: 'pine root', x: 0, z: -0.55, width: 0.7, depth: 0.45, height: 0.3 }),
+      ],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' },
+          [PIP]: { x: 2, z: 0, facingDeg: 270 },
+        },
+        [SHOT_B]: { [MIRA]: { x: -2, z: 1, facingDeg: 0 } },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const mid = Math.round((a.frame_start + a.frame_end) / 2);
+    // leaned in through the shot, upright again in the next
+    expect(channel(doc, mira, 'rotation_euler', 0, mid)).toBeGreaterThan(0.05);
+    expect(channel(doc, mira, 'rotation_euler', 0, b.frame_start + 2)).toBeCloseTo(0, 6);
+    // her chest at the bark
+    const scene = new DeskScene(doc);
+    const sub = scene.subject(mira, mid)!;
+    const hit = scene.solidRays(mid).rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 2)!;
+    expect(hit.distance).toBeLessThan(0.09 * sub.height + 0.06);
+    // both hands on it: no hug that falls short
+    expect(report.warnings.filter((w) => /falls \d+ cm short/.test(w))).toEqual([]);
+  });
+});

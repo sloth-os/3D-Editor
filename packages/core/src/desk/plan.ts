@@ -13,7 +13,7 @@ import {
   viewFromPose,
   type CameraView,
 } from './layout';
-import { shotSpec, type SolveSpec, type SolvedCamera } from './solver';
+import { lineSide, shotSpec, type LinePoints, type SolveSpec, type SolvedCamera } from './solver';
 import {
   applyCameraMove,
   cameraHolds,
@@ -359,14 +359,23 @@ export interface PlanFit {
  * over-the-shoulder shot takes another angle only when that one agrees outright (rideo's refit), and in a
  * composed staging (`compose`: a host's previz) never: its two shoulders are its only candidates, so it
  * is never a flat two-shot (its framing says what it is; a host's review reads it). Solved without the
- * line. `pose`: the own camera's start (default: where it stands at `frame`, looking at its subjects).
- * Null without a plan.
+ * line; with `line` (a composed staging's: the plan does not win over it there), a candidate on its
+ * other side is not taken: a single fitted to a facing its plan gives (Rosie "facing left" while she
+ * walks right) from across the line mirrors the scene's geography (the hiking film's round 18: "S3 is
+ * mirrored — Rosie exits to frame left and the axis flips"). `pose`: the own camera's start (default:
+ * where it stands at `frame`, looking at its subjects). Null without a plan.
  */
 export function planFit(
   scene: DeskScene,
   shot: ShotData,
   index: number,
-  o: { frame?: number; lens?: number | null; pose?: CameraPose; compose?: boolean } = {},
+  o: {
+    frame?: number;
+    lens?: number | null;
+    pose?: CameraPose;
+    compose?: boolean;
+    line?: LinePoints | null;
+  } = {},
 ): PlanFit | null {
   const plan = shot.layout;
   if (!plan.length) return null;
@@ -433,6 +442,7 @@ export function planFit(
     const options: (SolvedCamera & FitReport)[] = [fitShotCamera(scene, spec, span)];
     for (let i = 0; i < options.length; i++) {
       const solved = options[i];
+      if (o.line && lineSide(o.line.a, o.line.b, solved.position) === -o.line.side) continue;
       const agreement = evaluate(viewFromPose(solved.position, solved.target, solved.lens_mm, scene.aspect));
       const fit: PlanFit = {
         agreement,

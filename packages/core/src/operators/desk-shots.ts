@@ -50,6 +50,7 @@ import {
 import {
   crossesLine,
   keptLinePoints,
+  lineCarried,
   lineOfAction,
   linePointsAt,
   mirrorPose,
@@ -446,11 +447,17 @@ function varyJumpCuts(
         cur.layout,
       ).agrees;
     const agreedBefore = cur.layout.length > 0 && agrees(scene);
+    // with the side the cut into it keeps (line.ts lineCarried)
     const line = linePointsAt(
       scene,
-      lineOfAction(
+      lineCarried(
         scene,
-        st.shots.filter((x) => x.enabled),
+        lineOfAction(
+          scene,
+          st.shots.filter((x) => x.enabled),
+        ),
+        st.shots,
+        cur.frame_start,
       ),
       cur.frame_start,
     );
@@ -598,7 +605,9 @@ export function solveShotCameras(
     const placed = shots
       .filter((x) => (x.enabled && x.camera && !pending.has(x.id)) || x.id === s.id)
       .map((x) => (x.id === s.id ? { ...x, camera: null } : x));
-    const line = lineOfAction(scene, placed);
+    // a host's previz: with the side the cut into it keeps (line.ts lineCarried)
+    const ofPlaced = lineOfAction(scene, placed);
+    const line = o.compose ? lineCarried(scene, ofPlaced, placed, s.frame_start) : ofPlaced;
     const lens = o.keep_lens && s.lens_mm === null ? scene.camera(s.camera!, s.frame_start)?.lens : null;
     // fitted to where its subjects go over the shot and kept in frame through its move (F3)
     // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
@@ -648,26 +657,35 @@ export function solveShotCameras(
     );
     if (line)
       for (const s of order) {
-        // a host's previz: the line through where one of the pair the shot hides last stood
+        // a host's previz: the line through where one of the pair the shot hides last stood, on the side
+        // the cut into the shot keeps (line.ts lineCarried)
+        const at = o.compose ? lineCarried(scene, line, shots, s.frame_start)! : line;
         const pts =
-          o.compose && pairHidden(scene, line, s.frame_start)
-            ? keptLinePoints(scene, line, s.frame_start, shots)
-            : pairPoints(scene, [line.a, line.b], s.frame_start);
-        if (kept.has(s.id) || !pts || !crossesLine(scene, line, s, pts)) continue;
+          o.compose && pairHidden(scene, at, s.frame_start)
+            ? keptLinePoints(scene, at, s.frame_start, shots)
+            : pairPoints(scene, [at.a, at.b], s.frame_start);
+        if (kept.has(s.id) || !pts || !crossesLine(scene, at, s, pts)) continue;
         // its subjects kept in frame from the mirrored side too (staying on it)
         const pose = keepShotInFrame(scene, specs.get(s.id)!, s, mirrorPose(pts.a, pts.b, poses.get(s.id)!), {
           ...pts,
-          side: line.side,
+          side: at.side,
         });
         poses.set(s.id, pose);
         poseShot(ctx, s, pose, (use.get(s.camera!) ?? 0) > 1, null, scene);
         info.get(s.id)!.mirrored = true;
       }
   }
-  // the plan wins over the line
+  // the plan wins over the line (but in a host's previz)
   const agreeing = new Map<string, boolean>();
   if (o.fit_plan) {
     let changed = false;
+    // a host's previz (composed): the plan does not win over the line there (plan.ts planFit)
+    const planLine = o.compose
+      ? lineOfAction(
+          reading(),
+          shots.filter((x) => x.enabled),
+        )
+      : null;
     for (const s of order) {
       if (!s.layout.length || kept.has(s.id)) continue;
       const scene = reading();
@@ -675,6 +693,16 @@ export function solveShotCameras(
         lens: o.keep_lens && s.lens_mm === null ? poses.get(s.id)?.lens : null,
         pose: poses.get(s.id),
         compose: o.compose === true,
+        ...(planLine
+          ? {
+              line: keptLinePoints(
+                scene,
+                lineCarried(scene, planLine, shots, s.frame_start),
+                s.frame_start,
+                shots,
+              ),
+            }
+          : {}),
       });
       if (!fit) continue;
       const entry = info.get(s.id)!;

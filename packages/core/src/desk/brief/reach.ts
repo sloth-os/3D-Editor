@@ -19,7 +19,8 @@ import type { BriefBlocking } from './blocking';
  * hugger and a helping hand within reach first):
  *
  * - A `hug` wraps both arms round what it hugs: each hand goes past its side of the trunk (or of the
- *   chest of the cast member it hugs) at chest height, HUG_WRAP_DEG round from the front.
+ *   chest of the cast member it hugs) at chest height, HUG_WRAP_DEG round from the front, or as far round
+ *   as both arms reach (a trunk wider than they take: HUG_WRAP_MIN_DEG at least).
  * - An `offer_hand` toward a cast member near enough takes that member's nearer hand while the member
  *   reaches (`reach`, `offer_hand`), or all along when it never does in the shot: the two hands meet
  *   halfway between where their poses hold them, followed every few frames when either moves.
@@ -34,6 +35,9 @@ import type { BriefBlocking } from './blocking';
 
 /** How far round a trunk from the front each hugging hand reaches (degrees): past its side. */
 const HUG_WRAP_DEG = 105;
+/** The least a hug's hands go round what it holds, and the steps down to it, when its arms do not reach further (degrees). */
+const HUG_WRAP_MIN_DEG = 45;
+const HUG_WRAP_STEP_DEG = 15;
 /** The hand's own thickness off the surface it holds (m). */
 const HAND_OFF_M = 0.035;
 /** How far ahead of the chest a hug looks for what it holds (m), as contact.ts. */
@@ -239,17 +243,28 @@ function hug(
     held = { centre: c, radius };
   }
   // each hand HUG_WRAP_DEG round from the front of what it holds, a little above the chest: the arms near
-  // level round it, the elbows out (lower, they read as hanging)
-  const a = (HUG_WRAP_DEG * Math.PI) / 180;
+  // level round it, the elbows out (lower, they read as hanging); round a trunk wider than the arms take,
+  // as far round as both reach (HUG_WRAP_MIN_DEG at least): elbows bent on its bark, not arms held
+  // straight out at it (the hiking film's round 18)
   const R = held.radius + HAND_OFF_M;
   const z = sub.chest[2] + 0.03 * sub.height;
-  const around = (dir: 1 | -1): Vec3 => [
-    held!.centre[0] - f[0] * R * Math.cos(a) + left[0] * R * Math.sin(a) * dir,
-    held!.centre[1] - f[1] * R * Math.cos(a) + left[1] * R * Math.sin(a) * dir,
-    z,
-  ];
-  const missL = reachArm(doc, w, id, 'L', around(1), span);
-  const missR = reachArm(doc, w, id, 'R', around(-1), span);
+  const around = (deg: number, dir: 1 | -1): Vec3 => {
+    const a = (deg * Math.PI) / 180;
+    return [
+      held!.centre[0] - f[0] * R * Math.cos(a) + left[0] * R * Math.sin(a) * dir,
+      held!.centre[1] - f[1] * R * Math.cos(a) + left[1] * R * Math.sin(a) * dir,
+      z,
+    ];
+  };
+  let wrap = HUG_WRAP_DEG;
+  for (let deg = HUG_WRAP_DEG; deg >= HUG_WRAP_MIN_DEG; deg -= HUG_WRAP_STEP_DEG) {
+    wrap = deg;
+    const l = solveArm(doc, id, 'L', around(deg, 1), span.from);
+    const r = solveArm(doc, id, 'R', around(deg, -1), span.from);
+    if (!l || !r || Math.max(l.miss, r.miss) <= REACH_MISS_M / 2) break;
+  }
+  const missL = reachArm(doc, w, id, 'L', around(wrap, 1), span);
+  const missR = reachArm(doc, w, id, 'R', around(wrap, -1), span);
   const miss = Math.max(missL, missR);
   return miss > REACH_MISS_M ? `falls ${Math.round(miss * 100)} cm short of wrapping round it` : null;
 }

@@ -1817,6 +1817,44 @@ export function occlusionsThrough(
   });
 }
 
+/**
+ * How many times, at the frames desk.check samples, a composed shot's actor shows its eyes to a camera at
+ * `pose` only through another of the shot's actors (its posed body parts; a rider and its mount hide
+ * neither): one walking up in front of another hides her (the hiking film's round 18: "Rosie is swallowed
+ * behind Sammy"). Eyes out of the frame do not count.
+ */
+function subjectsHidden(
+  scene: DeskScene,
+  spec: SolveSpec,
+  f: ReturnType<typeof shotFrame>,
+  pose: { position: Vec3; target: Vec3 },
+): number {
+  const actors = spec.subjects.filter((id) => scene.isActor(id));
+  if (actors.length < 2) return 0;
+  const views = f.views(pose.position, pose.target);
+  let n = 0;
+  f.frames.forEach((frame, sample) => {
+    const view = views[sample];
+    if (!view) return;
+    const mapped = sample > 0 && f.follow ? f.follow : null;
+    const map = mapped
+      ? (p: Readonly<Vec3>) => mapped(p, frame)
+      : (p: Readonly<Vec3>): Vec3 => [p[0], p[1], p[2]];
+    for (const id of actors) {
+      const s = scene.subject(id, frame);
+      if (!s || s.hidden) continue;
+      const q = map(s.eyes);
+      if (excess(view, q, CHECKED_FRAME) > 1) continue;
+      const others = actors.filter(
+        (x) => x !== id && scene.mountOf(x, frame) !== id && scene.mountOf(id, frame) !== x,
+      );
+      const bodies = occluders(scene, others, frame, mapped ? affineOf(map) : null);
+      if (bodies.some((b) => sightBlocked(view.position, q, b))) n++;
+    }
+  });
+  return n;
+}
+
 /** Turns about its aim (degrees, each side in turn) a camera a bystander blocks tries, then rises (m). */
 const UNBLOCK_TURNS_DEG = [10, -10, 20, -20] as const;
 const UNBLOCK_RISES_M = [0.5, 1] as const;
@@ -1826,8 +1864,9 @@ const occlusionWeight = (os: readonly Occlusion[]): number =>
   os.reduce((n, o) => n + 2 * o.frames.length + o.body_frames.length, 0);
 
 /**
- * A camera at `pose` that sees past the actors the shot does not frame (shotOcclusions): the pose
- * itself when none of them hides a subject, else the first of a few small changes that hides less
+ * A camera at `pose` that sees past the actors the shot does not frame (shotOcclusions), and in a composed
+ * shot past its own actors too (subjectsHidden): the pose itself when none of them hides a subject, else the
+ * first of a few small changes that hides less
  * (none, if one does) and keeps desk.check's points in frame as well as the pose (and `accept`
  * takes: its side of the line): turned about its aim by UNBLOCK_TURNS_DEG (a step aside), then raised
  * by UNBLOCK_RISES_M (looking over them). The pose when none does better (the solve then warns).
@@ -1841,8 +1880,10 @@ function unblocked(
   accept: (p: { position: Vec3; target: Vec3 }) => boolean,
 ): { position: Vec3; target: Vec3 } {
   const lens = Math.min(800, Math.max(8, Math.round(spec.lens_mm)));
+  // a composed shot's subjects count too: one whose eyes another of them hides (subjectsHidden)
   const weigh = (p: { position: Vec3; target: Vec3 }) =>
-    occlusionWeight(shotOcclusions(scene, spec, span, { position: p.position, target: p.target, lens }));
+    occlusionWeight(shotOcclusions(scene, spec, span, { position: p.position, target: p.target, lens })) +
+    (spec.compose ? 2 * subjectsHidden(scene, spec, f, p) : 0);
   let best = { pose, weight: weigh(pose) };
   if (!best.weight) return pose;
   const misses = (p: { position: Vec3; target: Vec3 }) => {

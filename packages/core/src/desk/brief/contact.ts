@@ -1,6 +1,9 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { fcurveKey } from '../../doc/scene-doc';
+import type { ObjectData } from '../../doc/types';
+import { FrameState } from '../../eval/frame-state';
 import type { Vec3 } from '../../math/types';
+import { KeyWriter } from '../characters/keys';
 import { DeskScene, type DeskSubject } from '../layout';
 import { bodyInside } from '../stand';
 import type { RideoImportResult } from '../rideo/import';
@@ -12,8 +15,9 @@ import type { BriefBlocking } from './blocking';
  * the hugger's chest along its facing finds the first surface within HUG_REACH_M, and the actor is
  * moved along its facing, for the whole shot (its keys from the shot's pre-roll to its end), until its
  * chest is a body's depth (CHEST_DEPTH of its height) from that surface, no further than its body stays
- * out of every piece (a root at the trunk's foot stops it short). Nothing within reach is a warning; a
- * hug that walks is left alone.
+ * out of every piece (a root at the trunk's foot stops it short); what it is stopped short of it leans in
+ * from its feet for the shot (at most HUG_LEAN_MAX_DEG: the hiking film's round 18, "no trunk hug — straight
+ * arms and a clear gap to the bark"). Nothing within reach is a warning; a hug that walks is left alone.
  *
  * freeMarks: an actor whose body is in a piece at a shot's first frame (stand.ts bodyInside: a mark in a
  * gravel bank, a root, a rock) moves to the nearest spot where it is not, FREE_RINGS_M round its mark
@@ -26,6 +30,10 @@ const CHEST_DEPTH = 0.09;
 const HUG_REACH_M = 1.2;
 /** A hug this close to its contact already (m) is not moved. */
 const CONTACT_TOLERANCE_M = 0.02;
+/** The most a hugger its feet cannot bring to what it hugs leans in from them (degrees). */
+const HUG_LEAN_MAX_DEG = 20;
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** Moves each `hug` mark of blocking `b` to touch what is in front of it (see above); returns the warnings. */
 export function closeHugs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
@@ -58,21 +66,47 @@ export function closeHugs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
         warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
         continue;
       }
-      let move = hit.distance - CHEST_DEPTH * sub.height;
+      const want = hit.distance - CHEST_DEPTH * sub.height;
+      let move = want;
       // no further than its body stays out of every piece (a root at the trunk's foot)
       while (
         move > CONTACT_TOLERANCE_M &&
         bodyInside(rays, shifted(sub, dir[0] * move, dir[1] * move), holds)
       )
         move -= 0.05;
-      if (Math.abs(move) <= CONTACT_TOLERANCE_M) continue;
-      shiftLocation(doc, actor.id, shot.frame_start - shot.pre_roll, shot.frame_end, [
-        dir[0] * move,
-        dir[1] * move,
-      ]);
+      const from = shot.frame_start - shot.pre_roll;
+      if (Math.abs(move) > CONTACT_TOLERANCE_M)
+        shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * move, dir[1] * move]);
+      // what its feet could not step it leans in from them (HUG_LEAN_MAX_DEG at most)
+      const short = want - Math.max(0, move);
+      const up = sub.chest[2] - sub.feet[2];
+      if (short > CONTACT_TOLERANCE_M && up > 0.1)
+        leanIn(
+          doc,
+          actor.id,
+          from,
+          shot.frame_end,
+          Math.min(rad(HUG_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up))),
+        );
     }
   }
   return warnings;
+}
+
+/**
+ * Leans actor `id` forward by `lean` (radians, about its feet: its own left–right axis, rotation_euler x) over
+ * frames [from, to], as it stands outside them.
+ */
+function leanIn(doc: SceneDoc, id: string, from: number, to: number, lean: number): void {
+  const at = (f: number) => new FrameState(doc, f).get<ObjectData>('object', id)?.rotation_euler[0] ?? 0;
+  const before = at(from - 1);
+  const after = at(to + 1);
+  const w = new KeyWriter();
+  w.key(id, 'rotation_euler', 0, from - 1, before, 'CONSTANT');
+  w.key(id, 'rotation_euler', 0, from, before + lean, 'CONSTANT');
+  w.key(id, 'rotation_euler', 0, to, before + lean, 'CONSTANT');
+  w.key(id, 'rotation_euler', 0, to + 1, after, 'CONSTANT');
+  w.commit(doc);
 }
 
 /** Moves an object's location keys in [from, to] (and its stored location without keys) by (dx, dy). */

@@ -4,9 +4,10 @@ import type { DeskAngle, ShotData } from '../src/doc/types';
 import { DeskScene, viewFromPose, type CameraView } from '../src/desk/layout';
 import { lineSide, solveCamera } from '../src/desk/solver';
 import { getShots, setShots } from '../src/desk/shots';
-import { crossesLine, enforceLine, lineOfAction, mirrorPose } from '../src/desk/line';
+import { crossesLine, enforceLine, lineCarried, lineOfAction, mirrorPose } from '../src/desk/line';
 import { fitShotToPlan, layoutView, planAgreement, planFit, shotLayout } from '../src/desk/plan';
 import { checkShots } from '../src/desk/checks';
+import { createFCurve, insertKeyframe } from '../src/anim/fcurve';
 import { deskDoc, ed, expectNear, rideo, rideoCamera, standIn } from './desk-fixtures';
 
 /*
@@ -85,6 +86,15 @@ function crossed() {
     },
   ]);
   return { doc, A, B, s };
+}
+
+/** Keys an object's location through rideo points (x, y, z) at frames (linear between them). */
+function keyPath(doc: SceneDoc, id: string, keys: [number, number, number, number][]): void {
+  for (let i = 0; i < 3; i++) {
+    let fc = createFCurve({ target_type: 'object', target_id: id, path: 'location', index: i });
+    for (const [f, x, y, z] of keys) fc = insertKeyframe(fc, f, ed(x, y, z)[i], 'LINEAR');
+    doc.setFCurve(fc);
+  }
 }
 
 describe('the 180° line', () => {
@@ -439,5 +449,37 @@ describe('planned layouts', () => {
       .map((i) => i.shot);
     expect(mismatches).not.toContain(s.S2.id);
     expect(mismatches).toEqual(expect.arrayContaining([s.S4.id, s.S5.id]));
+  });
+
+  it('moves with a pair that swap sides in a shot, and not with a camera that crosses on its own', () => {
+    const { doc, A, B } = pair();
+    // S1: Ada walks from Ben's left past his front to his right, the camera still at the front of the set;
+    // S2: the pair from the same place; S3: Ada alone from there
+    keyPath(doc, A, [
+      [1, -0.8, 0, 0],
+      [24, 1.6, 0, 1.2],
+    ]);
+    const front = (name: string) => rideoCamera(doc, name, [0.4, 1.674, 5.2], [0.4, 0.9, 0.4], 35);
+    const s = store(doc, [
+      { name: 'S1', camera: front('C1'), frame_start: 1, frame_end: 24, framing: 'wide', subjects: [A, B] },
+      { name: 'S2', camera: front('C2'), frame_start: 25, frame_end: 48, framing: 'wide', subjects: [A, B] },
+      { name: 'S3', camera: front('C3'), frame_start: 49, frame_end: 72, framing: 'medium', subjects: [A] },
+    ]);
+    const scene = new DeskScene(doc);
+    const line = lineOfAction(scene)!;
+    expect(line.side).toBe(1);
+    // the cut out of S1 keeps the side they ended on, turned over
+    const carried = lineCarried(scene, line, getShots(doc), s.S2.frame_start)!;
+    expect(carried.side).toBe(-1);
+    expect(lineCarried(scene, line, getShots(doc), s.S1.frame_start)).toBe(line);
+    // the same camera after the swap crosses the scene's first side, not the one carried
+    expect(crossesLine(scene, line, s.S2)).toBe(true);
+    expect(crossesLine(scene, carried, s.S2)).toBe(false);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'line_crossed')).toEqual([]);
+    // an orbit that crosses on its own carries nothing over (the crossed blocking: S4 is still flagged)
+    const orbit = crossed();
+    const all = getShots(orbit.doc);
+    const at = new DeskScene(orbit.doc);
+    expect(lineCarried(at, lineOfAction(at), all, orbit.s.S4.frame_start)).toEqual(lineOfAction(at));
   });
 });

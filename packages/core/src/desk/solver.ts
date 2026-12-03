@@ -573,8 +573,66 @@ function shoulderIn(eye: RVec, fg: Figure, bg: Figure, tanH: number): RVec {
   return best.target;
 }
 
-/** How far a composed shot's subjects travel before its camera films them across their path (m). */
-export const TRAVEL_ACROSS_M = 1.2;
+/** The most of the frame's width a composed over-the-shoulder's near subject covers (shoulderKept). */
+const OTS_MAX_COVER = 0.34;
+/** How far above the frame's middle (of its half-height) the top of the near subject's head may be (shoulderKept). */
+const OTS_HEAD_ROOM = 0.88;
+/** The steps (m) a composed over-the-shoulder camera takes back, and up, to keep the near subject so (shoulderKept). */
+const OTS_STEP_M = 0.1;
+const OTS_MAX_BACK_M = 1.5;
+const OTS_MAX_RISE_M = 0.6;
+
+/**
+ * Where a composed over-the-shoulder camera stands, from `eye` (behind and beside the near subject at its
+ * shoulders' height): with `back`, stepped back from the near subject the way `eye` stands from it (as far beside it for as
+ * far back: the shoulder stays at the frame's edge, not its whole back in the middle) while it covers more than
+ * OTS_MAX_COVER of the frame's width, then up while the top of its head, in the frame's width, stands above
+ * OTS_HEAD_ROOM of the frame's half-height, looking at the far subject's eyes. A near subject that stands over a seated far one is otherwise
+ * most of the frame with its head cut off (the hiking film's round 18: "Rosie's head is cropped and she fills
+ * far more than the left quarter").
+ */
+function shoulderKept(eye: RVec, fg: Figure, bg: Figure, tanH: number, tanV: number, back: boolean): RVec {
+  const away = norm(flat(sub(eye, fg.feet)));
+  const view = (at: RVec) => {
+    const fwd = norm(sub(bg.eyes, at));
+    const right = norm(cross(fwd, UP));
+    const up = cross(right, fwd);
+    const depth = (p: RVec) => Math.max(1e-6, dot(sub(p, at), fwd));
+    const x = (p: RVec) => dot(sub(p, at), right) / (depth(p) * tanH);
+    const y = (p: RVec) => dot(sub(p, at), up) / (depth(p) * tanV);
+    const chest = fg.body?.chest ?? r3(fg.feet.x, fg.feet.y + fg.height * 0.72, fg.feet.z);
+    const w = 0.13 * fg.height;
+    const xs = [x(add(chest, mul(right, -w))), x(add(chest, mul(right, w))), x(fg.eyes)];
+    const cover = Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2;
+    const top = r3(fg.eyes.x, fg.feet.y + fg.height, fg.eyes.z);
+    return { cover, head: y(top), headX: x(top) };
+  };
+  let at = eye;
+  for (
+    let m = OTS_STEP_M;
+    back && m <= OTS_MAX_BACK_M + 1e-9 && view(at).cover > OTS_MAX_COVER;
+    m += OTS_STEP_M
+  )
+    at = add(eye, mul(away, m));
+  // (a head beside the frame, in a long lens's tight over-the-shoulder, is not raised for: its shoulder would go)
+  const base = at;
+  for (
+    let m = OTS_STEP_M;
+    m <= OTS_MAX_RISE_M + 1e-9 && view(at).head > OTS_HEAD_ROOM && Math.abs(view(at).headX) <= 1;
+    m += OTS_STEP_M
+  )
+    at = add(base, r3(0, m, 0));
+  return at;
+}
+
+/**
+ * How far a composed shot's subjects travel before its camera films them across their path (m): a
+ * stride and a half (the hiking film's round 18: Rosie's metre off the footbridge, filmed from in front of
+ * her, walked into the lens).
+ */
+export const TRAVEL_ACROSS_M = 0.9;
+/** How far round from straight ahead of two walking abreast a camera that follows them leads them from (degrees). */
+const LEAD_DEG = 25;
 
 /** How far behind (along the pair's line) and beside the near subject an over-the-shoulder camera stands (m, per scale). */
 const OTS_M: readonly [number, number] = [0.55, 0.32];
@@ -670,7 +728,10 @@ export function placeCamera(
     const [back, across] = o.ots ?? (spec.compose ? OTS_COMPOSED_M : OTS_M);
     const pos = add(add(fg.feet, mul(away, back * scale)), mul(side, across * scale));
     const eye = r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z);
-    return placed(eye, spec.compose ? shoulderIn(eye, fg, bg, tanH) : bg.eyes, 'shoulder');
+    if (!spec.compose) return placed(eye, bg.eyes, 'shoulder');
+    // (a step clearOf takes to see past a piece, o.ots, is kept where it is: only raised)
+    const kept = shoulderKept(eye, fg, bg, tanH, tanV, !o.ots);
+    return placed(kept, shoulderIn(kept, fg, bg, tanH), 'shoulder');
   }
 
   // the target: the subjects' centre at the height the framing looks at (the prop of an insert); a
@@ -711,15 +772,24 @@ export function placeCamera(
       ? r3(o.travel[0], 0, o.travel[1])
       : null;
   if (travel && figures.length) {
-    // a composed shot whose subjects travel is filmed across their path, so they cross the frame (a
-    // profile pass), not walking into the lens or away from it: on the scene's side of the line, unless
-    // the path runs along the line (two walking abreast), else on the side the audience sees the set from
+    // a composed shot whose subjects travel is filmed across their path, so they cross the frame at one
+    // size (a profile pass), not walking into the lens or away from it, whatever angle it names but its
+    // back (across the path is the side of one who faces where it walks; its front or three-quarters walk
+    // it into the lens): on the scene's side of the line; when the path crosses the line (two walking
+    // abreast), on the side the audience sees the set from, and a camera that follows them
+    // (FOLLOW_MOVES) leads them instead, from ahead and LEAD_DEG round to that side: from beside them
+    // one hides the other (the hiking film's round 18: "depth-staggered"), from ahead they walk side by
+    // side at the size the camera keeps
     let n = turnLeft(norm(travel), 90);
     const along = line ? norm(flat(sub(line.b, line.a))) : null;
     if (line && along && Math.abs(dot(n, along)) < Math.cos(Math.PI / 6)) {
       if (sideOf(line.a, line.b, add(target, mul(n, 3))) !== line.side) n = mul(n, -1);
-    } else if (n.z < 0 || (Math.abs(n.z) < 1e-6 && n.x < 0)) n = mul(n, -1);
-    dir = turnLeft(n, turn);
+      dir = n;
+    } else {
+      if (n.z < 0 || (Math.abs(n.z) < 1e-6 && n.x < 0)) n = mul(n, -1);
+      const lead = figures.length >= 2 && !!spec.move && FOLLOW_MOVES.has(spec.move);
+      dir = lead ? norm(add(mul(norm(travel), Math.cos(rad(LEAD_DEG))), mul(n, Math.sin(rad(LEAD_DEG))))) : n;
+    }
   } else if (figures.length >= 2) {
     let n = turnLeft(norm(flat(sub(figures[1].feet, figures[0].feet))), 90);
     if (line) {

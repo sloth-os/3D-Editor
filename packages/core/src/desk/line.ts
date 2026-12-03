@@ -137,6 +137,48 @@ export function lineOfAction(scene: DeskScene, shots?: readonly ShotData[]): Lin
 }
 
 /**
+ * The scene's line with the side a cut into `frame` keeps (a host's previz, and desk.check's
+ * line_crossed): the line's own side, turned over for each earlier shot that frames the pair both (apart,
+ * neither put away) in which they swap sides as its camera stood at its start: one walking past the other
+ * moves the line with them (the audience saw them swap: the hiking film's round 18, Sammy passing Rosie on
+ * the trail), so the next cut keeps the side they ended on. A camera that crosses on its own (an orbit, a
+ * crossed cut) turns nothing over. Shots that end at `frame` or after do not count.
+ */
+export function lineCarried(
+  scene: DeskScene,
+  line: LineOfAction | null,
+  shots: readonly ShotData[],
+  frame: number,
+): LineOfAction | null {
+  if (!line) return null;
+  const before = shots
+    .filter(
+      (s) =>
+        s.enabled &&
+        s.camera &&
+        s.frame_end < frame &&
+        s.subjects.includes(line.a) &&
+        s.subjects.includes(line.b),
+    )
+    .sort((x, y) => x.frame_start - y.frame_start);
+  let side = line.side;
+  for (const s of before) {
+    const view = scene.camera(s.camera!, s.frame_start);
+    if (!view) continue;
+    const sideAt = (f: number): number => {
+      if (scene.rideTogether(line.a, line.b, f)) return 0;
+      const a = scene.subject(line.a, f);
+      const b = scene.subject(line.b, f);
+      return a && b && !a.hidden && !b.hidden ? lineSide(a.feet, b.feet, view.position) : 0;
+    };
+    const was = sideAt(s.frame_start);
+    const now = sideAt(s.frame_end);
+    if (was !== 0 && now !== 0 && was !== now) side = side === 1 ? -1 : 1;
+  }
+  return side === line.side ? line : { ...line, side };
+}
+
+/**
  * The line's floor points at `frame` with its side, for the solver; null when the pair is gone, or
  * one of them rides the other then (no line between them).
  */

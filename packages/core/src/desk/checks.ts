@@ -14,7 +14,7 @@ import {
   v3sub,
   type CameraView,
 } from './layout';
-import { crossesLine, lineOfAction, pairPoints } from './line';
+import { crossesLine, keptLinePoints, lineCarried, lineOfAction, pairPoints } from './line';
 import { TURNING_MOVES, inFrameSamples, shotSamples, shotSpec, unframedSubjects } from './solver';
 import { bodyInside, hiddenBehind, pointInside } from './stand';
 import { occlusionsThrough } from './moves';
@@ -458,13 +458,16 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
       shot: s.id,
       line: describeView(shown && { ...shown, subjects: alignLayoutToPlan(shown.subjects, s.layout) }),
     });
-    if (line && crossesLine(scene, line, s))
+    // the side the cut into the shot keeps: what the shot before that frames the pair ended on, through
+    // where one of the pair the shot puts away last stood (line.ts lineCarried, keptLinePoints)
+    const carried = lineCarried(scene, line, cut, s.frame_start);
+    if (carried && crossesLine(scene, carried, s, keptLinePoints(scene, carried, s.frame_start, cut)))
       issues.push(
         issue(
           'line_crossed',
           s.id,
-          [cam, line.a, line.b],
-          `The camera of shot ${shotLabel(s)} crossed the line between ${name(line.a)} and ${name(line.b)}: they swap sides on the cut`,
+          [cam, carried.a, carried.b],
+          `The camera of shot ${shotLabel(s)} crossed the line between ${name(carried.a)} and ${name(carried.b)}: they swap sides on the cut`,
         ),
       );
     // subjects a shot leaves out of its frame by design (by the angle and framing the solver frames

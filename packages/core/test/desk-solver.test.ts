@@ -393,6 +393,73 @@ describe('solveCamera (rideo goldens)', () => {
     );
   });
 
+  it("keeps a composed over-the-shoulder's near subject to a third of the frame, its head in it, over one seated", () => {
+    // the hiking film's round 18: Rosie (1.1 m) standing over Sammy sat on a root (0.84 m as posed), a 40 mm
+    // over her shoulder; rideo's camera stood so near her that she filled 40 % of the frame, her head cut off
+    const doc = deskDoc();
+    const near = standIn(doc, 'Rosie', 0.85, 0.25, 135, 1.1);
+    const far = standIn(doc, 'Sammy', 1.9, -0.8, 315, 0.84);
+    const scene = new DeskScene(doc);
+    const ots = spec('over_shoulder', [near, far], { angle: 'over_shoulder', compose: true, lens_mm: 40 });
+    const c = solveCamera(scene, ots, 1);
+    const view = viewFromPose(c.position, c.target, c.lens_mm, scene.aspect);
+    const s = scene.subject(near, 1)!;
+    // the top of her head inside the frame
+    expect(projectPoint(view, s.head).y).toBeLessThan(1);
+    // her body at the chest, a shoulder's width either side: at most about a third of the frame
+    const xs = [-1, 1].map(
+      (k) => projectPoint(view, [s.chest[0] + k * 0.13 * s.height, s.chest[1], s.chest[2]]).x,
+    );
+    const cover = (Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2;
+    expect(cover).toBeLessThan(0.4);
+    expect(cover).toBeGreaterThan(0.15);
+    // Sammy's eyes in the frame
+    const eyes = projectPoint(view, scene.subject(far, 1)!.eyes);
+    expect(Math.abs(eyes.x)).toBeLessThan(0.8);
+    expect(Math.abs(eyes.y)).toBeLessThan(0.8);
+  });
+
+  it('films a composed walk across its path at any angle it names, and leads two abreast it follows', () => {
+    const across = (c: ReturnType<typeof solveCamera>) => {
+      const p = rideo(c.position);
+      const t = rideo(c.target);
+      return { x: p[0]! - t[0]!, z: p[2]! - t[2]! };
+    };
+    // Ada walks a metre to the right (rideo +x): from in front of her path at a profile angle, as from its front
+    const { scene, a } = single();
+    for (const angle of ['profile_left', 'three_quarter_right', 'front'] as const) {
+      const d = across(
+        solveCamera(scene, spec('medium', [a], { angle, compose: true }), 1, { travel: [1, 0] }),
+      );
+      expect(Math.abs(d.x), angle).toBeLessThan(0.15 * Math.abs(d.z));
+      expect(d.z, angle).toBeGreaterThan(0);
+    }
+    // under a stride and a half, by its angle
+    const short = across(
+      solveCamera(scene, spec('medium', [a], { angle: 'profile_left', compose: true }), 1, {
+        travel: [0.6, 0],
+      }),
+    );
+    expect(Math.abs(short.x)).toBeGreaterThan(Math.abs(short.z));
+    // two walking abreast to the right: a camera that follows them leads them, from ahead and round to the
+    // audience's side; one that does not films them across their path (from the audience's side)
+    const doc = deskDoc();
+    const left = standIn(doc, 'Ada', 0, 0.4, 90);
+    const right = standIn(doc, 'Ben', 0, -0.4, 90);
+    const pair = new DeskScene(doc);
+    const lead = across(
+      solveCamera(pair, spec('medium', [left, right], { compose: true, move: 'tracking_follow' }), 1, {
+        travel: [1.5, 0],
+      }),
+    );
+    expect(lead.x).toBeGreaterThan(1.5 * Math.abs(lead.z));
+    expect(lead.z).toBeGreaterThan(0);
+    const still = across(
+      solveCamera(pair, spec('medium', [left, right], { compose: true }), 1, { travel: [1.5, 0] }),
+    );
+    expect(Math.abs(still.x)).toBeLessThan(0.15 * still.z);
+  });
+
   it('frames a group of three', () => {
     const doc = deskDoc();
     const ids = [
