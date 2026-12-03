@@ -230,7 +230,7 @@ export interface SoftwareRenderOptions {
   /**
    * RASTER: surface look. 'material' (default) renders the materials; 'clay' renders every surface
    * as the same matte mid grey under the scene's lights (no emission or textures; glass stays
-   * clear, alpha-clipped and alpha-blended surfaces keep their alpha); 'colour' renders them as the
+   * clear, alpha-clipped and alpha-blended surfaces keep their alpha; the sky without its sun's disc); 'colour' renders them as the
    * clay does but each in its material's own base colour (a cast member's, a pine's green, the
    * water's blue: a previz read at a glance); 'solid' is the SOLID studio shading (like
    * `shading: 'SOLID'`).
@@ -932,7 +932,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     if (!skyBg) return;
     if (sky) {
       const d = skyBg.dir(x, y);
-      sampleSkyPixel(sky.model, d[0], d[1], d[2], skyBg.pixelRadius, skyPx);
+      // a previz's look (clay, colour) draws the sky without its sun's disc: a blazing blob in the frame
+      // reads as a light in the scene ("the sun is in frame")
+      if (clay || colour) sampleSkyModel(sky.model, d[0], d[1], d[2], false, skyPx);
+      else sampleSkyPixel(sky.model, d[0], d[1], d[2], skyBg.pixelRadius, skyPx);
       bg[0] = skyPx[0] * sky.scale;
       bg[1] = skyPx[1] * sky.scale;
       bg[2] = skyPx[2] * sky.scale;

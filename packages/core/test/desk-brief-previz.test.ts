@@ -875,6 +875,40 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(seen.scene.solidRays(b.frame_start).rc.cast(from, seen.dir, 4)).toBeNull();
   });
 
+  it("sinks a host's flat natural piece into the ground, its top where asked", () => {
+    const { doc } = stagedWith({
+      pieces: [
+        piece('bank', {
+          label: 'far gravel bank',
+          model: 'rock',
+          x: 2,
+          z: 0.7,
+          width: 2.7,
+          depth: 2,
+          height: 0.18,
+        }),
+      ],
+      shots: { [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: -1, z: 1, facingDeg: 90 } } },
+    });
+    const bank = pieceOf(doc, 'bank');
+    const fs = new FrameState(doc, doc.getScene().frame_start);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const o of doc.listObjects())
+      if (o.type === 'MESH' && (o.id === bank.id || doc.isAncestor(bank.id, o.id))) {
+        const m = doc.getMesh(o.data!)!;
+        const w = fs.world(o.id)!;
+        for (let i = 0; i < m.positions.length; i += 3) {
+          const z = transformPoint3(w, [m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!])[2];
+          min = Math.min(min, z);
+          max = Math.max(max, z);
+        }
+      }
+    // its top as asked, its lower half under the ground: an outcrop, not a slab laid on it
+    expect(max).toBeCloseTo(0.18, 2);
+    expect(min).toBeLessThan(-0.1);
+  });
+
   it("builds a host's narrow tree at its natural proportions, its trunk on the mark a hug holds", () => {
     const { doc, report } = stagedWith({
       pieces: [
@@ -953,6 +987,39 @@ describe('set pieces and beats: the plan and the staging', () => {
       // past its front: level with its axis or beyond it
       for (const h of hands) expect(h[1]).toBeGreaterThan(0.9);
     }
+  });
+
+  it('keeps an offered hand joined while the one who took it moves', () => {
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    // the boy takes Mira's hand and steps 0.5 m beside her as she leads him (shot A, 3 s)
+    const { doc, shots, report } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand' },
+            [PIP]: { x: 0.6, z: 0.1, facingDeg: 270, pose: 'reach', toX: 0.6, toZ: 0.6 },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    for (const sec of [0.5, 1.5, 2.5]) {
+      const f = a.frame_start + Math.round(sec * 24);
+      const fs = new FrameState(doc, f);
+      const offered = handPoint(doc, mira, 'R', f, fs);
+      const gap = Math.min(
+        ...(['L', 'R'] as const).map((side) => {
+          const h = handPoint(doc, pip, side, f, fs);
+          return Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2]);
+        }),
+      );
+      expect(gap, `${sec} s`).toBeLessThan(0.1);
+    }
+    expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
   it("joins an offered hand with the other's nearer hand, halfway between them", () => {

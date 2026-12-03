@@ -2946,7 +2946,19 @@ export function buildLandmark(
   // a host's set piece (blocking.ts) of a tree squeezed narrower than its kind grows at that height is
   // built at its natural proportions: a pine 0.8 m wide and 6 m tall would be a stick with no trunk to hug
   const piece = l.id.startsWith('p:');
-  const grown = { width: l.width, depth: l.depth };
+  const grown = { width: l.width, depth: l.depth, height: l.height };
+  // a host's flat natural piece (a gravel bank: a rock a few centimetres high and metres wide) is built
+  // twice as high and sunk by its height into the ground, its top where asked: on the ground it reads as
+  // a slab laid there
+  const sunk =
+    piece &&
+    !!found &&
+    found.entry.category === 'nature' &&
+    l.height < 0.35 &&
+    Math.min(l.width, l.depth) > 3 * l.height
+      ? l.height
+      : 0;
+  if (sunk) grown.height = 2 * l.height;
   if (piece && found && found.entry.tags.includes('tree') && !(layout && layout.copies > 1)) {
     const [nw, nd, nh] = found.entry.dimensions_m;
     const k = l.height / Math.max(1e-6, nh);
@@ -3014,7 +3026,7 @@ export function buildLandmark(
       rotation_deg: l.rotationDeg,
       width_m: grown.width,
       depth_m: grown.depth,
-      height_m: l.height,
+      height_m: grown.height,
       name: label,
     }).root;
   } else {
@@ -3049,6 +3061,7 @@ export function buildLandmark(
     const f = footprint(doc, new FrameState(doc, doc.getScene().frame_start), docParts(doc), id);
     if (f) location = [o.location[0] + at[0] - f.x, o.location[1] + at[1] + f.z, o.location[2]];
   }
+  if (sunk) location = [location[0], location[1], location[2] - sunk];
   doc.updateObject(id, { location, custom_props: { ...o.custom_props, ...props } });
   const warnings = kept
     ? hangKept(doc, id, kept, {

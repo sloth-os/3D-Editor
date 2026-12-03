@@ -611,7 +611,10 @@ BriefBlocking = {
   narrower than its kind grows at its height (a pine 0.8 m wide and 6 m tall) is built at its
   natural proportions for that height, and a model built round its own origin (a tree's trunk, a
   tree root's thick end, a post's foot) stands with that origin on the piece's mark rather than its
-  footprint's centre, so a hug or a look aimed at the mark finds the trunk.
+  footprint's centre, so a hug or a look aimed at the mark finds the trunk. A flat natural piece (a
+  gravel bank: a rock under 0.35 m high and more than three times as wide) is built twice as high
+  and sunk by its height into the ground, its top where asked: an outcrop, not a slab laid on the
+  ground.
 - **Beats** (a shot mark's `beats`, at most six) are the moments of its shot, `atSec` after its
   first frame and before its end: a new pose (keyed over 6 frames, the pose the member's kind
   takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)
@@ -684,12 +687,14 @@ BriefBlocking = {
   holds, each 105° round from the front, a hand's thickness off the trunk (its width measured at the
   chest by rays beside it) or off the chest of the cast member it hugs; an `offer_hand` toward a
   cast member in front of it within 1.3 m is taken by that member's nearer hand while it reaches
-  (`reach`, `offer_hand`), or all along when it never does in the shot, the two hands meeting
-  halfway between where their poses hold them. Each arm is solved by forward kinematics (the upper
-  arm's three angles and the elbow's, from the pose's own) and keyed over the frames the contact
-  lasts, to the next pose's blend, else the shot's end; a hand more than 8 cm short is a warning. A
-  tree to hug, lean on or sit against is best the `tall_pine` model: a pine's crown starts at 15 %
-  of its height and hides a hug, a tall pine's trunk is bare to 42 % of it.
+  (`reach`, `offer_hand`), or all along when it never does in the shot, each reaching in turn for
+  where the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), and
+  solved again every 4 frames when either of them moves more than 5 cm in the contact (one helped up
+  rises and steps, the hands held). Each arm is solved by forward kinematics (the upper arm's three
+  angles and the elbow's, from the pose's own) and keyed over the frames the contact lasts, to the
+  next pose's blend, else the shot's end; a hand more than 8 cm short is a warning. A tree to hug,
+  lean on or sit against is best the `tall_pine` model: a pine's crown starts at 15 % of its height
+  and hides a hug, a tall pine's trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
   (`stands_inside`: a gravel bank, a root, a rock) moves, for the whole shot, to the nearest spot
   round it where it is not (rings of 0.2 to 1.2 m in eight directions), half a body's width clear of

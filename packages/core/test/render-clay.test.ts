@@ -4,7 +4,8 @@ import { defaultMaterial } from '../src/doc/defaults';
 import type { MaterialData } from '../src/doc/types';
 import { defaultProcedural } from '../src/material/procedural';
 import { encodePNG } from '../src/render/png';
-import { TextureCache, claySurface, clayWater, colourSurface } from '../src/render';
+import { TextureCache, claySurface, clayWater, colourSurface, renderSceneSoftware } from '../src/render';
+import { skySun } from '../src/render/sky';
 
 /*
  * The clay look (render/index.ts claySurface): every material a uniform matte light grey, glass clear,
@@ -95,5 +96,31 @@ describe('the clay look', () => {
       cache,
     );
     expect([wall.r, wall.g, wall.b].map((v) => +v.toFixed(3))).toEqual([0.3, 0.2, 0.1]);
+  });
+
+  it('draws the sky without its sun disc in a previz look, looking straight at the sun', () => {
+    const doc = SceneDoc.create({ empty: true });
+    doc.updateWorld({
+      environment: 'SKY',
+      sun_elevation: (20 * Math.PI) / 180,
+      show_environment_background: true,
+    });
+    const d = skySun(doc.getWorld()).direction;
+    const view = {
+      position: [0, 0, 1.5] as [number, number, number],
+      target: [d[0] * 10, d[1] * 10, 1.5 + d[2] * 10] as [number, number, number],
+      fovY: 0.5,
+    };
+    const brightest = (look: 'material' | 'colour' | 'clay') => {
+      const img = renderSceneSoftware(doc, { width: 64, height: 36, view, look } as never);
+      let max = 0;
+      for (let i = 0; i < img.data.length; i += 4)
+        max = Math.max(max, img.data[i]! + img.data[i + 1]! + img.data[i + 2]!);
+      return max;
+    };
+    // the material look shows the disc as a blazing white spot; the previz looks only the sky's glow
+    expect(brightest('material')).toBeGreaterThan(740);
+    expect(brightest('colour')).toBeLessThan(brightest('material') - 60);
+    expect(brightest('clay')).toBeLessThan(brightest('material') - 60);
   });
 });
