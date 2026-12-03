@@ -466,8 +466,11 @@ describe('set pieces and beats: the plan and the staging', () => {
     const at = (sec: number) => a.frame_start + Math.round(sec * 24);
     const headZ = (sec: number) => scene.subject(mira, at(sec))!.head[2];
     const standing = headZ(0.5);
-    // pitched forward once the walk has stopped (its settling steps no longer stand it up again)
-    expect(headZ(1.4)).toBeLessThan(standing - 0.12);
+    // pitched forward once the walk has stopped (its settling steps no longer stand it up again): the head
+    // well ahead of the feet (she faces rideo +x), and lower
+    const tripped = scene.subject(mira, at(1.4))!;
+    expect(tripped.head[0] - tripped.feet[0]).toBeGreaterThan(0.2);
+    expect(headZ(1.4)).toBeLessThan(standing - 0.03);
     // on the ground from the fall to the shot's end
     for (const sec of [2.2, 2.6, 2.95]) expect(headZ(sec)).toBeLessThan(standing * 0.7);
   });

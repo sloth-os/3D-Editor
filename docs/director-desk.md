@@ -77,8 +77,10 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   the ten of SceneBlocking v1 (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) plus `idle`, `talk`, `arms_crossed`, `hands_on_hips`, `carry`, `throw`, `kick`,
   `jump`, `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest),
-  `offer_hand` (the right hand held out low, to help someone up) and `stumble` (a trip, pitched
-  forward); animals `stand`, `walk`, `trot`, `gallop`, `sit`, `lie`, `eat` and `look_up`. The
+  `offer_hand` (the right hand held out low, to help someone up) and `stumble` (a trip caught off
+  balance: pitched forward over a near-straight leading leg, the hips near standing height, the
+  trailing foot lifted behind, the arms thrown out in front; a fall is its own `sit_ground` or
+  `kneel`); animals `stand`, `walk`, `trot`, `gallop`, `sit`, `lie`, `eat` and `look_up`. The
   gestures (reach, point, wave, talk, arms_crossed, hands_on_hips, carry, look_up, hug, offer_hand)
   move only the upper body when the actor sits, kneels, crouches, lies, rides or walks at that frame
   (`layer: 'auto'`; `'full'` always keys the whole body, `'upper'` never the legs). A pose stays
