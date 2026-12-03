@@ -1135,6 +1135,11 @@ describe('set pieces and beats: the plan and the staging', () => {
         }),
       );
       expect(gap, `${sec} s`).toBeLessThan(0.1);
+      // he takes her right hand with his left (the nearer); the right his reach holds out hangs at his side
+      const free = handPoint(doc, pip, 'R', f, fs);
+      const sub = new DeskScene(doc).subject(pip, f)!;
+      expect(free[2], `${sec} s`).toBeLessThan(sub.chest[2] - 0.15);
+      expect(Math.hypot(free[0] - sub.chest[0], free[1] - sub.chest[1]), `${sec} s`).toBeLessThan(0.35);
     }
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });

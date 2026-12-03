@@ -5,7 +5,10 @@ import { invert4 } from '../../math/mat4';
 import type { Mat4, Vec3 } from '../../math/types';
 import { transformPoint3 } from '../../math/vec3';
 import { KeyWriter, animatedPose, bonePath } from '../characters/keys';
-import { posedArmature, reposeChain } from '../characters/poses';
+import { humanoidStoop, type HumanoidKind } from '../characters/mannequin';
+import { HUMAN_POSE_SPECS, humanRotations, posedArmature, reposeChain } from '../characters/poses';
+import { HUMANOID_KINDS } from '../characters/types';
+import { DESK_PROPS } from '../props';
 import { requireActor } from '../characters/rig';
 import { DeskScene } from '../layout';
 import type { RideoImportResult } from '../rideo/import';
@@ -41,6 +44,34 @@ const CLASP_REACH_M = 1.3;
 const REACH_MISS_M = 0.08;
 /** Frames a pose blends in over (beats.ts). */
 const BLEND_FRAMES = 6;
+/** How far forward (degrees) a pose holds an arm out that counts as raised (a reach's 85°, an offer's 50°). */
+const RAISED_ARM_DEG = 30;
+
+/** Whether pose `pose` holds the `side` arm out (HUMAN_POSE_SPECS arm, [left, right]). */
+function raisedArm(pose: string, side: Side): boolean {
+  const arm = HUMAN_POSE_SPECS[pose]?.arm;
+  return !!arm && arm[side === 'L' ? 0 : 1] >= RAISED_ARM_DEG;
+}
+
+/** Keys actor `id`'s `side` arm over `span` as it hangs standing (its kind's stoop: an elder's). */
+function hangArm(doc: SceneDoc, w: KeyWriter, id: string, side: Side, span: Interval): void {
+  const kind = doc.getObject(id)?.custom_props?.[DESK_PROPS.kind];
+  const stoop =
+    typeof kind === 'string' && (HUMANOID_KINDS as readonly string[]).includes(kind)
+      ? humanoidStoop(kind as HumanoidKind)
+      : 0;
+  const { rot } = humanRotations(HUMAN_POSE_SPECS.stand!, stoop);
+  for (const name of [`upper_arm.${side}`, `forearm.${side}`]) {
+    const path = bonePath(name, 'rotation_euler');
+    const v = rot[name] ?? [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      w.clear(id, path, i, span.from, span.to);
+      w.key(id, path, i, span.from, v[i]!);
+      w.key(id, path, i, span.to, v[i]!);
+    }
+  }
+}
+
 /** How many times the two arms of a clasp reach for each other's hand. */
 const CLASP_TURNS = 4;
 /** A clasp of someone who moves is solved again this many frames apart. */
@@ -105,7 +136,7 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           for (const q of reaching.length ? reaching : theirs) {
             const span = { from: Math.max(p.from, q.from), to: Math.min(p.to, q.to) };
             if (span.to < span.from) continue;
-            const miss = clasp(doc, w, actor.id, other.id, span);
+            const miss = clasp(doc, w, actor.id, other.id, span, q.pose);
             if (miss) warnings.push(`${actor.name} and ${other.name}'s hands in ${shot.name} ${miss}`);
           }
         }
@@ -230,7 +261,14 @@ function hug(
  * the span's start, or every CLASP_STEP frames when either moves in it (one helped up rises and steps,
  * the hands held).
  */
-function clasp(doc: SceneDoc, w: KeyWriter, a: string, b: string, span: Interval): string | null {
+function clasp(
+  doc: SceneDoc,
+  w: KeyWriter,
+  a: string,
+  b: string,
+  span: Interval,
+  pose: string | null = null,
+): string | null {
   const ha = handWorld(doc, a, 'R', span.from);
   const hl = handWorld(doc, b, 'L', span.from);
   const hr = handWorld(doc, b, 'R', span.from);
@@ -271,6 +309,10 @@ function clasp(doc: SceneDoc, w: KeyWriter, a: string, b: string, span: Interval
   }
   keyArm(w, a, 'R', solvesA, span);
   keyArm(w, b, side, solvesB, span);
+  // the hand the taker's pose holds out that does not take the other (it takes it with its nearer one)
+  // hangs at its side, not flung forward
+  const free: Side = side === 'L' ? 'R' : 'L';
+  if (pose && raisedArm(pose, free)) hangArm(doc, w, b, free, span);
   return gap > REACH_MISS_M ? `stay ${Math.round(gap * 100)} cm apart` : null;
 }
 
