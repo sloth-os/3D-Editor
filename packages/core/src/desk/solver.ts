@@ -71,6 +71,14 @@ export const ANGLE_DEG: Readonly<Partial<Record<DeskAngle, number>>> = {
   back: 180,
 };
 
+/**
+ * How far round a composed three-quarter (a host's previz) turns from its subjects' front (degrees): rideo's
+ * 35° is the very edge of facing the camera (plan.ts FACING_COS_TOWARD), so a single the plan has face right
+ * read as facing the camera, and the plan's refit took her profile, the face gone (the hiking film's round 18:
+ * "Sammy's grin is invisible"); at 45° she faces the planned side three-quarters to the lens.
+ */
+const COMPOSED_THREE_QUARTER_DEG = 45;
+
 /** Framing a shot without one is solved with. */
 export const DEFAULT_FRAMING: DeskFraming = 'medium';
 
@@ -762,7 +770,11 @@ export function placeCamera(
 
   // the direction from the target to the camera
   const angle = spec.angle === 'over_shoulder' || spec.angle === 'pov' ? 'three_quarter_left' : spec.angle;
-  const turn = ANGLE_DEG[angle] ?? 0;
+  // a composed three-quarter turns COMPOSED_THREE_QUARTER_DEG, not rideo's 35°
+  const turn =
+    spec.compose && (angle === 'three_quarter_left' || angle === 'three_quarter_right')
+      ? Math.sign(ANGLE_DEG[angle]!) * COMPOSED_THREE_QUARTER_DEG
+      : (ANGLE_DEG[angle] ?? 0);
   let dir: RVec;
   const travel =
     spec.compose &&
