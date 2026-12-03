@@ -504,8 +504,8 @@ export function stageBriefIn(
       ...so,
       clear_view: true,
       compose: !!blocking,
-      // a host's hug is filmed where both arms read round what it hugs (from its front, turned)
-      ...(blocking ? hugsKept(hugsFromTheFront(c.doc, blocking, brief.id)) : {}),
+      // a host's hug is filmed from its side, the audience's: the hugger whole against what it hugs
+      ...(blocking ? hugsKept(hugsFromTheSide(c.doc, blocking, brief.id)) : {}),
     });
   const r = importRideoBlocking(briefContext(ctx, warnings), plan.input, solve, {
     // marks and walks on the flat tops under them (a footbridge's deck): stand.ts standTop
@@ -641,27 +641,22 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
     .map((p) => pieceLandmarkId(p.id));
 }
 
-/** solveShotCameras' options for the hug shots hugsFromTheFront found. */
+/** solveShotCameras' options for the hug shots hugsFromTheSide found. */
 const hugsKept = (h: { keep: string[]; turns: Record<string, number> }) => ({
   keep_angle: h.keep,
   turn_deg: h.turns,
 });
 
-/** How far a hug's camera turns from the hugger's front toward the audience (degrees). */
-const HUG_TURN_DEG = 20;
-
 /**
  * The shots of a host's blocking `b` where someone hugs (a shot mark posed `hug` that does not walk),
- * each filmed from the hugger's front, beyond what it hugs, turned HUG_TURN_DEG toward the audience
- * (editor −y): both arms read round it, the near one across it and the far hand round its other edge, and
- * the hugger's head and side show past it. In profile only the near arm shows, laid across the trunk ("one
- * straight arm"); straight on, the trunk hides the hugger; from behind, its arms read as hanging at its
- * sides. A hugger facing the audience (the blocking puts it on the trunk's far side) is filmed from the
- * front of the set. The brief names no angles, so a hug shot's angle is always the desk's: an earlier
+ * each given the profile angle that films the hugger from the side the audience sees the set from
+ * (`profile_right` when it faces +x, `profile_left` when it faces −x): the hugger whole against what it
+ * hugs, the near arm round it. From its front (round 17) what it hugs hides the hugger; from behind, its
+ * arms read as hanging. The brief names no angles, so a hug shot's angle is always the desk's: an earlier
  * solve's (the import solves more than once) or an earlier staging's. Returns their ids, whose cameras keep
- * that angle (solveShotCameras keep_angle: not turned to the line's side), and their turns (turn_deg).
+ * that angle (solveShotCameras keep_angle: not turned to the line's side), and no turns (turn_deg).
  */
-function hugsFromTheFront(
+function hugsFromTheSide(
   doc: SceneDoc,
   b: BriefBlocking,
   briefId: string,
@@ -678,7 +673,6 @@ function hugsFromTheFront(
   const scene = new DeskScene(doc, { physics: false });
   const shots = getShots(doc);
   const keep: string[] = [];
-  const turns: Record<string, number> = {};
   let changed = false;
   for (const [hostId, marks] of Object.entries(b.shots)) {
     const shot = byHost.get(hostId);
@@ -690,15 +684,14 @@ function hugsFromTheFront(
     const facing = actor ? scene.subject(actor.id, shot.frame_start)?.facing : undefined;
     const i = shots.findIndex((s) => s.id === shot.id);
     if (!facing || i < 0) continue;
-    // turned toward the audience: a hugger facing editor +x turns its camera right (solver.ts turnLeft,
-    // rideo z = −editor y)
-    turns[shot.id] = facing[0] > 0 ? -HUG_TURN_DEG : HUG_TURN_DEG;
-    if (shot.angle !== 'front') {
-      shots[i] = { ...shots[i]!, angle: 'front' };
+    // a lone hugger's profile: for one facing +x (editor) its right side is the audience's (editor −y)
+    const angle = facing[0] < 0 ? 'profile_left' : 'profile_right';
+    if (shot.angle !== angle) {
+      shots[i] = { ...shots[i]!, angle };
       changed = true;
     }
     keep.push(shot.id);
   }
   if (changed) setShots(doc, shots);
-  return { keep, turns };
+  return { keep, turns: {} };
 }

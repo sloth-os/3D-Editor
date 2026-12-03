@@ -802,7 +802,7 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(report.warnings.some((w) => /^Mira hugs nothing within reach in /.test(w))).toBe(true);
   });
 
-  it("films a host's walk across its path, and a hug from beyond what it hugs, turned toward the audience", () => {
+  it("films a host's walk across its path, and a hug from the audience's side", () => {
     const cameraAt = (doc: SceneDoc, shot: ShotData) => {
       const m = new FrameState(doc, shot.frame_start).world(shot.camera!)!;
       return [m[12], m[13], m[14]] as const;
@@ -846,40 +846,21 @@ describe('set pieces and beats: the plan and the staging', () => {
     )!.feet;
     expect(pc[1]).toBeLessThan(pm[1] - 1.5);
     expect(Math.abs(pc[0] - pm[0])).toBeLessThan(Math.abs(pc[1] - pm[1]));
-    // Mira, alone in shot B, hugs a post to her right (she faces rideo +x): the camera stands beyond the
-    // post, at her front, turned toward the audience (editor −y): both arms read round it, her head past it
-    const hugAt = (x: number, z: number, facingDeg: number, post: { x: number; z: number }) => {
-      const staged = stagedWith({
-        pieces: [piece('post', { label: 'old post', ...post, width: 0.3, depth: 0.3, height: 2.5 })],
-        shots: {
-          [SHOT_A]: { [MIRA]: { x: -2, z: 1, facingDeg: 90 }, [PIP]: { x: -1, z: 1, facingDeg: 270 } },
-          [SHOT_B]: { [MIRA]: { x, z, facingDeg, pose: 'hug' } },
-        },
-      });
-      const h = staged.shots.get(SHOT_B)!;
-      const subject = new DeskScene(staged.doc).subject(actorOf(staged.doc, MIRA).id, h.frame_start)!;
-      return { h, c: cameraAt(staged.doc, h), at: subject.feet, facing: subject.facing };
-    };
-    const side = hugAt(0, 0, 90, { x: 0.45, z: 0 });
-    expect(side.h.angle).toBe('front');
-    // beyond the post (editor +x), toward the audience (editor −y), turned off her front from 20° until her
-    // head shows past the post (solver.ts clearOf), short of her profile
-    expect(side.c[0]).toBeGreaterThan(side.at[0] + 1);
-    expect(side.c[1]).toBeLessThan(side.at[1] - 0.2);
-    const off = (r: { c: readonly number[]; at: readonly number[]; facing: readonly number[] }) =>
-      (Math.acos(
-        ((r.c[0]! - r.at[0]!) * r.facing[0]! + (r.c[1]! - r.at[1]!) * r.facing[1]!) /
-          Math.hypot(r.c[0]! - r.at[0]!, r.c[1]! - r.at[1]!),
-      ) *
-        180) /
-      Math.PI;
-    expect(off(side)).toBeGreaterThan(15);
-    expect(off(side)).toBeLessThan(60);
-    // one facing the audience (rideo +z) from the post's far side: from the front of the set
-    const facingUs = hugAt(0, -0.45, 0, { x: 0, z: 0 });
-    expect(facingUs.h.angle).toBe('front');
-    expect(facingUs.c[1]).toBeLessThan(facingUs.at[1] - 1);
-    expect(off(facingUs)).toBeLessThan(60);
+    // Mira, alone in shot B, hugs a post to her right (she faces rideo +x): the camera stands at her side
+    // the audience sees (editor −y), across from her, not beyond the post (which hides her) nor behind her
+    const hug = stagedWith({
+      pieces: [piece('post', { label: 'old post', x: 0.45, z: 0, width: 0.3, depth: 0.3, height: 2.5 })],
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: -2, z: 1, facingDeg: 90 }, [PIP]: { x: -1, z: 1, facingDeg: 270 } },
+        [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'hug' } },
+      },
+    });
+    const h = hug.shots.get(SHOT_B)!;
+    expect(h.angle).toBe('profile_right');
+    const hc = cameraAt(hug.doc, h);
+    const at = new DeskScene(hug.doc).subject(actorOf(hug.doc, MIRA).id, h.frame_start)!.feet;
+    expect(hc[1]).toBeLessThan(at[1] - 1);
+    expect(Math.abs(hc[0] - at[0])).toBeLessThan(Math.abs(hc[1] - at[1]));
   });
 
   it('frames a medium whose words ask for a full figure head to toe, its feet inside the frame', () => {
