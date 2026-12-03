@@ -207,10 +207,11 @@ function hug(
     ];
     held = { centre: c, radius };
   }
-  // each hand HUG_WRAP_DEG round from the front of what it holds, a little below the chest
+  // each hand HUG_WRAP_DEG round from the front of what it holds, a little above the chest: the arms near
+  // level round it, the elbows out (lower, they read as hanging)
   const a = (HUG_WRAP_DEG * Math.PI) / 180;
   const R = held.radius + HAND_OFF_M;
-  const z = sub.chest[2] - 0.04 * sub.height;
+  const z = sub.chest[2] + 0.03 * sub.height;
   const around = (dir: 1 | -1): Vec3 => [
     held!.centre[0] - f[0] * R * Math.cos(a) + left[0] * R * Math.sin(a) * dir,
     held!.centre[1] - f[1] * R * Math.cos(a) + left[1] * R * Math.sin(a) * dir,

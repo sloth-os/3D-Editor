@@ -425,6 +425,8 @@ function varyJumpCuts(
     use: Map<string, number>;
     reading: () => DeskScene;
     fallbackTarget: Vec3;
+    /** Shots whose camera keeps its own angle: left as they are. */
+    kept: ReadonlySet<string>;
   },
 ): void {
   const byId = new Map(st.shots.map((s) => [s.id, s]));
@@ -433,7 +435,7 @@ function varyJumpCuts(
     const cur = byId.get(ids[k]);
     const spec = cur ? st.specs.get(cur.id) : undefined;
     const before = cur ? st.poses.get(cur.id) : undefined;
-    if (!prev?.camera || !cur?.camera || !spec || !before) continue;
+    if (!prev?.camera || !cur?.camera || !spec || !before || st.kept.has(cur.id)) continue;
     let scene = st.reading();
     if (jumpCut(scene, prev, cur) === null) continue;
     const agrees = (sc: DeskScene) =>
@@ -548,8 +550,10 @@ export function solveShotCameras(
     keep_lens: boolean;
     clear_view?: boolean;
     compose?: boolean;
-    /** Shots whose camera keeps its own angle: not mirrored to the line nor refitted to the plan (a host's hug filmed from its side). */
+    /** Shots whose camera keeps its own angle: not turned to the line's side, mirrored to it nor refitted to the plan, nor turned off a jump cut (a host's hug filmed from its front). */
     keep_angle?: readonly string[];
+    /** Kept shots' cameras turned this many degrees further round their subjects than their angle (positive: to the subject's left; a hug turned toward the audience). */
+    turn_deg?: Readonly<Record<string, number>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -583,6 +587,8 @@ export function solveShotCameras(
   // are measured once and each new reading takes just the cameras afresh
   const first = new DeskScene(doc);
   const measured = first.camerasLeadNothing() ? first : null;
+  // shots whose camera keeps its own angle (a host's hug from its front, toward the audience)
+  const kept = new Set(o.keep_angle ?? []);
   const reading = () => (measured ? new DeskScene(doc, { subjects: measured }) : new DeskScene(doc));
   for (const s of order) {
     const scene = reading();
@@ -597,12 +603,17 @@ export function solveShotCameras(
     // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
     const own = shotSpec(scene, s, index(s.id), lens);
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
-      // a host's previz: no line through one of the pair the shot hides (it stands off the set)
+      // a host's previz: no line through one of the pair the shot hides (it stands off the set); a shot
+      // that keeps its angle is not turned to the line's side either (its angle chose the side)
       line:
-        o.compose && pairHidden(scene, line, s.frame_start) ? null : linePointsAt(scene, line, s.frame_start),
+        kept.has(s.id) || (o.compose && pairHidden(scene, line, s.frame_start))
+          ? null
+          : linePointsAt(scene, line, s.frame_start),
       fallbackTarget,
-      // a brief's staging: a camera a set piece blocks turns to see past it (solver.ts clearOf)
+      // a brief's staging: a camera a set piece blocks turns to see past it (solver.ts clearOf): a hug's,
+      // from its turn on until the hugger's head shows past what it hugs
       clearView: o.clear_view === true,
+      ...(kept.has(s.id) && o.turn_deg?.[s.id] ? { yawDeg: o.turn_deg[s.id] } : {}),
     });
     const pose = { position: solved.position, target: solved.target, lens: solved.lens_mm };
     poses.set(s.id, pose);
@@ -624,9 +635,7 @@ export function solveShotCameras(
       keyframes: 0,
     });
   }
-  // shots whose camera keeps its own angle (a host's hug from the audience's side): neither mirrored to
-  // the line nor refitted to the plan
-  const kept = new Set(o.keep_angle ?? []);
+  // shots whose camera keeps its own angle: neither mirrored to the line nor refitted to the plan
   // the 180° line: cuts on the wrong side mirrored back (orbits cross it by design)
   if (o.enforce_line) {
     const scene = reading();
@@ -688,7 +697,7 @@ export function solveShotCameras(
     varyJumpCuts(
       ctx,
       order.map((s) => s.id),
-      { shots, poses, specs, info, use, reading, fallbackTarget },
+      { shots, poses, specs, info, use, reading, fallbackTarget, kept },
     );
   // the moves, from each shot's final pose; what each camera came to, from that pose
   const scene = reading();

@@ -667,14 +667,17 @@ BriefBlocking = {
   frame to its last) is filmed across their path, so they cross the frame rather than walk into the
   lens or away from it, on the scene's side of the line unless the path runs along it, else the side
   the audience sees the set from; a shot where someone hugs (a mark posed `hug` that does not walk)
-  takes the profile angle on the audience's side (its trunk hides a hug from the front) and keeps
-  it, neither mirrored to the line nor refitted to its plan; a shot where one of the line's pair is
-  put away has no line (a line through a member the shot hides means nothing there); a camera with a
-  set piece standing within 4 m right behind a subject's head (the trail sign's post out of it)
-  steps 0.3 or 0.6 m sideways, keeping its target, to the first place clear of it that still sees
-  its subjects; and an over-the-shoulder whose near subject covers less than 22 % of the frame turns
-  toward it, 2° at a time up to 16°, while the far subject's eyes stay within 0.6 of the frame's
-  half-width.
+  is filmed from the hugger's front, beyond what it hugs, turned 20° toward the audience and on
+  until the hugger's head shows past it (the clear-view turn), so both arms read round it, the near
+  one across it and the far hand round its other edge (in profile only the near arm shows, laid
+  across the trunk; straight on, the trunk hides the hugger; from behind, the arms read as hanging),
+  and keeps that angle, not turned to the line's side, mirrored to it, refitted to its plan nor
+  turned off a jump cut; a shot where one of the line's pair is put away has no line (a line through
+  a member the shot hides means nothing there); a camera with a set piece standing within 4 m right
+  behind a subject's head (the trail sign's post out of it) steps 0.3 or 0.6 m sideways, keeping its
+  target, to the first place clear of it that still sees its subjects; and an over-the-shoulder
+  whose near subject covers less than 22 % of the frame turns toward it, 2° at a time up to 16°,
+  while the far subject's eyes stay within 0.6 of the frame's half-width.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).
@@ -684,17 +687,18 @@ BriefBlocking = {
   (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
   stops it short); a hug of nothing is a warning.
 - **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
-  holds, each 105° round from the front, a hand's thickness off the trunk (its width measured at the
-  chest by rays beside it) or off the chest of the cast member it hugs; an `offer_hand` toward a
-  cast member in front of it within 1.3 m is taken by that member's nearer hand while it reaches
-  (`reach`, `offer_hand`), or all along when it never does in the shot, each reaching in turn for
-  where the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), and
-  solved again every 4 frames when either of them moves more than 5 cm in the contact (one helped up
-  rises and steps, the hands held). Each arm is solved by forward kinematics (the upper arm's three
-  angles and the elbow's, from the pose's own) and keyed over the frames the contact lasts, to the
-  next pose's blend, else the shot's end; a hand more than 8 cm short is a warning. A tree to hug,
-  lean on or sit against is best the `tall_pine` model: a pine's crown starts at 15 % of its height
-  and hides a hug, a tall pine's trunk is bare to 42 % of it.
+  holds, each 105° round from the front, a little above the chest (the arms near level, the elbows
+  out), a hand's thickness off the trunk (its width measured at the chest by rays beside it) or off
+  the chest of the cast member it hugs; an `offer_hand` toward a cast member in front of it within
+  1.3 m is taken by that member's nearer hand while it reaches (`reach`, `offer_hand`), or all along
+  when it never does in the shot, each reaching in turn for where the other's hand got, so the hands
+  meet wherever both arms reach (a child's is shorter), and solved again every 4 frames when either
+  of them moves more than 5 cm in the contact (one helped up rises and steps, the hands held). Each
+  arm is solved by forward kinematics (the upper arm's three angles and the elbow's, from the pose's
+  own) and keyed over the frames the contact lasts, to the next pose's blend, else the shot's end; a
+  hand more than 8 cm short is a warning. A tree to hug, lean on or sit against is best the
+  `tall_pine` model: a pine's crown starts at 15 % of its height and hides a hug, a tall pine's
+  trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
   (`stands_inside`: a gravel bank, a root, a rock) moves, for the whole shot, to the nearest spot
   round it where it is not (rings of 0.2 to 1.2 m in eight directions), half a body's width clear of
