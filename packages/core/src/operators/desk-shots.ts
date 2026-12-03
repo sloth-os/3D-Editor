@@ -49,6 +49,7 @@ import {
 } from '../desk/solver';
 import {
   crossesLine,
+  keptLinePoints,
   lineOfAction,
   linePointsAt,
   mirrorPose,
@@ -603,11 +604,13 @@ export function solveShotCameras(
     // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
     const own = shotSpec(scene, s, index(s.id), lens);
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
-      // a host's previz: no line through one of the pair the shot hides (it stands off the set); a shot
-      // that keeps its angle is not turned to the line's side either (its angle chose the side)
-      line:
-        kept.has(s.id) || (o.compose && pairHidden(scene, line, s.frame_start))
-          ? null
+      // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where
+      // it last stood (line.ts keptLinePoints); a shot that keeps its angle is not turned to the line's
+      // side (its angle chose the side)
+      line: kept.has(s.id)
+        ? null
+        : o.compose
+          ? keptLinePoints(scene, line, s.frame_start, shots)
           : linePointsAt(scene, line, s.frame_start),
       fallbackTarget,
       // a brief's staging: a camera a set piece blocks turns to see past it (solver.ts clearOf): a hug's,
@@ -645,13 +648,12 @@ export function solveShotCameras(
     );
     if (line)
       for (const s of order) {
-        if (
-          kept.has(s.id) ||
-          (o.compose && pairHidden(scene, line, s.frame_start)) ||
-          !crossesLine(scene, line, s)
-        )
-          continue;
-        const pts = pairPoints(scene, [line.a, line.b], s.frame_start)!;
+        // a host's previz: the line through where one of the pair the shot hides last stood
+        const pts =
+          o.compose && pairHidden(scene, line, s.frame_start)
+            ? keptLinePoints(scene, line, s.frame_start, shots)
+            : pairPoints(scene, [line.a, line.b], s.frame_start);
+        if (kept.has(s.id) || !pts || !crossesLine(scene, line, s, pts)) continue;
         // its subjects kept in frame from the mirrored side too (staying on it)
         const pose = keepShotInFrame(scene, specs.get(s.id)!, s, mirrorPose(pts.a, pts.b, poses.get(s.id)!), {
           ...pts,

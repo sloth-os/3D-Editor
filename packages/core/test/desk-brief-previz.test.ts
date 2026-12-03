@@ -922,8 +922,9 @@ describe('set pieces and beats: the plan and the staging', () => {
         {
           pieces,
           shots: {
-            [SHOT_A]: { [MIRA]: { x: -2, z: -2, facingDeg: 90 }, [PIP]: { x: -1, z: -2, facingDeg: 270 } },
-            // Mira faces the audience (rideo +z), alone in shot B
+            [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: 2, z: 0, facingDeg: 270 } },
+            // the two-shot's line runs along rideo x, its camera at the front; Mira faces the audience
+            // (rideo +z), alone in shot B
             [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0 } },
           },
         },
@@ -978,6 +979,31 @@ describe('set pieces and beats: the plan and the staging', () => {
       }),
     ]);
     expect(bridged.seen).toBe(true);
+  });
+
+  it('keeps the line through where one of the pair last stood in a shot that puts it away', () => {
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, { framing: 'medium', movement: 'static', move: null, layout: [] });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          // the two-shot: the line along rideo x through z 0, its camera at the front of the set
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          // Mira alone (Pip put away), facing upstage: her front three-quarter would stand behind the set
+          [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 180 } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const b = shots.get(SHOT_B)!;
+    const scene = new DeskScene(doc);
+    expect(scene.subject(actorOf(doc, PIP).id, b.frame_start)!.hidden).toBe(true);
+    const camY = (shot: ShotData) => new FrameState(doc, shot.frame_start).world(shot.camera!)![13]!;
+    const at = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!.feet;
+    // both cameras at the front of the set (editor −y), on the line's one side
+    expect(camY(a)).toBeLessThan(at[1] - 0.5);
+    expect(camY(b)).toBeLessThan(at[1] - 0.5);
   });
 
   it('steps a camera aside so a post does not stand right behind a head', () => {

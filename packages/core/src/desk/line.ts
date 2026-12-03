@@ -147,15 +147,57 @@ export function linePointsAt(scene: DeskScene, line: LineOfAction | null, frame:
 }
 
 /**
+ * The line's points at `frame` (linePointsAt), and when one of the pair is put away there (it stands off
+ * the set): through where it last stood on the set before `frame` (the end of the latest earlier shot
+ * that shows it), else where it first stands after; null when it never does or both are away. The line
+ * holds through a single: one alone on the far bank keeps the side the scene's two-shots set.
+ */
+export function keptLinePoints(
+  scene: DeskScene,
+  line: LineOfAction | null,
+  frame: number,
+  shots: readonly ShotData[],
+): LinePoints | null {
+  if (!line) return null;
+  const sa = scene.subject(line.a, frame);
+  const sb = scene.subject(line.b, frame);
+  if (!sa || !sb || (sa.hidden && sb.hidden)) return null;
+  if (!sa.hidden && !sb.hidden) return linePointsAt(scene, line, frame);
+  const away = sa.hidden ? line.a : line.b;
+  const before = shots
+    .filter((s) => s.enabled && s.frame_end < frame)
+    .map((s) => s.frame_end)
+    .sort((x, y) => y - x);
+  const after = shots
+    .filter((s) => s.enabled && s.frame_start > frame)
+    .map((s) => s.frame_start)
+    .sort((x, y) => x - y);
+  for (const f of [...before, ...after]) {
+    const there = scene.subject(away, f);
+    if (!there || there.hidden) continue;
+    const a = sa.hidden ? there.feet : sa.feet;
+    const b = sb.hidden ? there.feet : sb.feet;
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3) return null;
+    return { a, b, side: line.side };
+  }
+  return null;
+}
+
+/**
  * Whether the camera of `shot` stands on the wrong side of the line at its first frame (rideo's
  * line_crossed): a cut (not an orbit) framing one of the pair, its camera off the line on the other
  * side. Never while one of the pair rides the other (no line between them).
  */
-export function crossesLine(scene: DeskScene, line: LineOfAction | null, shot: ShotData): boolean {
+export function crossesLine(
+  scene: DeskScene,
+  line: LineOfAction | null,
+  shot: ShotData,
+  at?: { a: Vec3; b: Vec3 } | null,
+): boolean {
   if (!line || !shot.camera || crossesByDesign(shot)) return false;
   if (!shot.subjects.includes(line.a) && !shot.subjects.includes(line.b)) return false;
   if (scene.rideTogether(line.a, line.b, shot.frame_start)) return false;
-  const pts = pairPoints(scene, [line.a, line.b], shot.frame_start);
+  const pts = at ?? pairPoints(scene, [line.a, line.b], shot.frame_start);
   const view = scene.camera(shot.camera, shot.frame_start);
   if (!pts || !view) return false;
   const side = lineSide(pts.a, pts.b, view.position);
