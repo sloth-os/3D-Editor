@@ -1908,24 +1908,28 @@ export function fitShotCamera(
   );
 }
 
+/** How far (m) a subject moves over a shot to count among those who travel in it. */
+const TRAVEL_STILL_M = 0.3;
+
 /**
- * Where a shot's actor subjects travel over its span, on average (rideo x, z, metres: editor x and −y),
- * from where each stands at its first frame to where it is at its last; undefined with none in view.
+ * Where a shot's actor subjects travel over its span (rideo x, z, metres: editor x and −y), from where
+ * each stands at its first frame to where it is at its last: on average over those who move at least
+ * TRAVEL_STILL_M (one walking past another who waits travels the walk's way, not half of it), else over
+ * all; undefined with none in view.
  */
 export function travelOf(scene: DeskScene, spec: SolveSpec, span: ShotSpan): [number, number] | undefined {
-  let dx = 0;
-  let dz = 0;
-  let n = 0;
+  const moves: [number, number][] = [];
   for (const id of spec.subjects) {
     if (!scene.isActor(id)) continue;
     const a = scene.subject(id, span.frame_start);
     const b = scene.subject(id, span.frame_end);
     if (!a || !b || a.hidden || b.hidden) continue;
-    dx += b.feet[0] - a.feet[0];
-    dz += -(b.feet[1] - a.feet[1]);
-    n++;
+    moves.push([b.feet[0] - a.feet[0], -(b.feet[1] - a.feet[1])]);
   }
-  return n ? [dx / n, dz / n] : undefined;
+  if (!moves.length) return undefined;
+  const movers = moves.filter(([x, z]) => Math.hypot(x, z) >= TRAVEL_STILL_M);
+  const of = movers.length ? movers : moves;
+  return [of.reduce((n, m) => n + m[0], 0) / of.length, of.reduce((n, m) => n + m[1], 0) / of.length];
 }
 
 /** How far behind a head a set piece reads as standing out of it (m): a post, a trunk, a sign close behind. */

@@ -675,21 +675,22 @@ BriefBlocking = {
   nearly from the front. When a set piece blocks it (a pine between the camera and its near
   subject), it steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32),
   else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Its cameras follow a
-  previz's grammar too: a shot whose subjects travel at least 1.2 m (on average, from its first
-  frame to its last) is filmed across their path, so they cross the frame rather than walk into the
-  lens or away from it, on the scene's side of the line unless the path runs along it, else the side
-  the audience sees the set from; a shot where someone hugs (a mark posed `hug` that does not walk)
-  is filmed from the hugger's front, beyond what it hugs, turned 20° toward the audience and on
-  until the hugger's head shows past it (the clear-view turn), so both arms read round it, the near
-  one across it and the far hand round its other edge (in profile only the near arm shows, laid
-  across the trunk; straight on, the trunk hides the hugger; from behind, the arms read as hanging),
-  and keeps that angle, not turned to the line's side, mirrored to it, refitted to its plan nor
-  turned off a jump cut; a shot where one of the line's pair is put away has no line (a line through
-  a member the shot hides means nothing there); a camera with a set piece standing within 4 m right
-  behind a subject's head (the trail sign's post out of it) steps 0.3 or 0.6 m sideways, keeping its
-  target, to the first place clear of it that still sees its subjects; and an over-the-shoulder
-  whose near subject covers less than 22 % of the frame turns toward it, 2° at a time up to 16°,
-  while the far subject's eyes stay within 0.6 of the frame's half-width.
+  previz's grammar too: a shot whose subjects travel at least 1.2 m (on average over those who move,
+  from its first frame to its last: one walking past another who waits travels the walk's way) is
+  filmed across their path, so they cross the frame rather than walk into the lens or away from it,
+  on the scene's side of the line unless the path runs along it, else the side the audience sees the
+  set from; a shot where someone hugs (a mark posed `hug` that does not walk) is filmed from the
+  hugger's front, beyond what it hugs, turned 20° toward the audience and on until the hugger's head
+  shows past it (the clear-view turn), so both arms read round it, the near one across it and the
+  far hand round its other edge (in profile only the near arm shows, laid across the trunk; straight
+  on, the trunk hides the hugger; from behind, the arms read as hanging), and keeps that angle, not
+  turned to the line's side, mirrored to it, refitted to its plan nor turned off a jump cut; a shot
+  where one of the line's pair is put away has no line (a line through a member the shot hides means
+  nothing there); a camera with a set piece standing within 4 m right behind a subject's head (the
+  trail sign's post out of it) steps 0.3 or 0.6 m sideways, keeping its target, to the first place
+  clear of it that still sees its subjects; and an over-the-shoulder whose near subject covers less
+  than 22 % of the frame turns toward it, 2° at a time up to 16°, while the far subject's eyes stay
+  within 0.6 of the frame's half-width.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

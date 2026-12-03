@@ -823,6 +823,29 @@ describe('set pieces and beats: the plan and the staging', () => {
     const mid = new DeskScene(walk.doc).subject(mira, Math.round((a.frame_start + a.frame_end) / 2))!.feet;
     expect(c[1]).toBeLessThan(mid[1] - 2);
     expect(Math.abs(c[0] - mid[0])).toBeLessThan(Math.abs(c[1] - mid[1]));
+    // Mira walks 2 m past Pip, who waits upstage: the walk's way, not half of it (he does not travel); a
+    // shot with no planned layout, so its camera is the travel's alone
+    const unplanned = openScene();
+    unplanned.shots[0]!.layout = [];
+    const past = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -1, z: 0, facingDeg: 90, pose: 'walk', toX: 1, toZ: 0 },
+            [PIP]: { x: 0, z: -1.5, facingDeg: 180 },
+          },
+        },
+      },
+      unplanned,
+    );
+    const pa = past.shots.get(SHOT_A)!;
+    const pc = cameraAt(past.doc, pa);
+    const pm = new DeskScene(past.doc).subject(
+      actorOf(past.doc, MIRA).id,
+      Math.round((pa.frame_start + pa.frame_end) / 2),
+    )!.feet;
+    expect(pc[1]).toBeLessThan(pm[1] - 1.5);
+    expect(Math.abs(pc[0] - pm[0])).toBeLessThan(Math.abs(pc[1] - pm[1]));
     // Mira, alone in shot B, hugs a post to her right (she faces rideo +x): the camera stands beyond the
     // post, at her front, turned toward the audience (editor −y): both arms read round it, her head past it
     const hugAt = (x: number, z: number, facingDeg: number, post: { x: number; z: number }) => {
