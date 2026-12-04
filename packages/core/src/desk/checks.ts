@@ -596,6 +596,25 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
         );
         break;
       }
+    // the set pieces its words put behind its subjects shown behind them: a camera looking off the set loses the place
+    // (backgroundsMissing)
+    if (view && s.notes) {
+      const missing = backgroundsMissing(scene, view, frame, s.notes, shown?.subjects ?? []);
+      if (missing.length)
+        issues.push(
+          issue(
+            'plan_mismatch',
+            s.id,
+            [],
+            `The camera of shot ${shotLabel(s)} disagrees with its plan: ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not behind ${
+              s.subjects
+                .filter((id) => scene.isActor(id))
+                .map(name)
+                .join(' and ') || 'its subjects'
+            }`,
+          ),
+        );
+    }
     if (view)
       for (const id of actors) {
         if (s.subjects.includes(id)) continue;
@@ -1379,4 +1398,58 @@ export function shotLinePoints(doc: SceneDoc, shot: ShotData): { a: Vec3; b: Vec
   const scene = new DeskScene(doc);
   const line = lineOfAction(scene);
   return line ? pairPoints(scene, [line.a, line.b], shot.frame_start) : null;
+}
+
+/**
+ * Whether words put the set piece labelled `label` behind a shot's subjects: it fills, forms or is in the background
+ * or backdrop ("Pine wall and open sky fill the background"), stands behind them ("Fern bank and dark trunks behind
+ * her"), or the background shows it; not one the words stand the camera at ("from the fern-bank side").
+ */
+export function backgroundNamed(words: string, label: string): boolean {
+  const parts = label.toLowerCase().match(/[a-z]+/g);
+  if (!parts?.length) return false;
+  const text = words.toLowerCase();
+  const name = `${parts.join('[\\s-]+')}s?`;
+  if (new RegExp(`\\bfrom (?:the )?${name}\\b|\\b${name}[\\s-]+side\\b`).test(text)) return false;
+  return [
+    new RegExp(
+      `\\b${name}\\b[^.;:,]{0,40}\\b(?:fills?|filling|forms?|forming|makes?|is in|are in|in|across) (?:the |a )?(?:whole |entire )?(?:background|backdrop)\\b`,
+    ),
+    new RegExp(`\\b${name}\\b(?: and [a-z -]{0,30})? behind (?:him|her|them|it|both|the (?:pair|two))\\b`),
+    new RegExp(`\\b(?:background|backdrop) (?:of|is|shows?|holds?)\\b[^.;:]{0,30}\\b${name}\\b`),
+  ].some((re) => re.test(text));
+}
+
+/** Points sampled across a piece's bounds at its middle height (a wall seen in part is seen). */
+const BACKGROUND_SAMPLES = 9;
+
+/**
+ * The labels of the set pieces `words` put behind a shot's subjects (backgroundNamed) that show nowhere behind them
+ * through `view` at `frame`: none of BACKGROUND_SAMPLES points across the piece, at its middle height up to a metre
+ * up, in the picture and half a metre beyond the furthest subject it frames (the hiking film's round 26, C1·S4:
+ * "Pine wall and open sky fill the background", filmed looking out over the meadow, "S4 has no pine wall").
+ */
+export function backgroundsMissing(
+  scene: DeskScene,
+  view: CameraView,
+  frame: number,
+  words: string,
+  shown: readonly ShotLayoutEntry[],
+): string[] {
+  const far = Math.max(0, ...shown.filter((c) => c.in_frame).map((c) => c.depth));
+  const out: string[] = [];
+  for (const l of scene.landmarks(frame)) {
+    if (!l.label || out.includes(l.label) || !backgroundNamed(words, l.label)) continue;
+    const { min, max } = l.bounds;
+    const z = min[2] + Math.min(max[2] - min[2], 2) / 2;
+    const across = max[0] - min[0] >= max[1] - min[1] ? 0 : 1;
+    const seen = Array.from({ length: BACKGROUND_SAMPLES }, (_, k) => {
+      const t = k / (BACKGROUND_SAMPLES - 1);
+      const p: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, z];
+      p[across] = min[across] + t * (max[across] - min[across]);
+      return projectPoint(view, p);
+    }).some((p) => inPicture(p, 1) && p.depth > far + 0.5);
+    if (!seen) out.push(l.label);
+  }
+  return out;
 }

@@ -187,8 +187,13 @@ when it would lose a subject during the shot.
   by where the faces look (a head turned with a look: from between its ears to its nose), and when
   one it puts left or right of frame stands on the other side at the shot's first frame or its last
   though the plan agrees at the other: it crosses the frame (the hiking film's round 26: Rosie,
-  planned at the right "from the first frame", walked in from the left to her mark there). The plan
-  wins over the line (but in a host's previz, below).
+  planned at the right "from the first frame", walked in from the left to her mark there); and
+  when a set piece its words (the shot's notes) put behind its subjects (it fills or is in the
+  background or backdrop, "Pine wall and open sky fill the background"; it stands behind them; the
+  background shows it; not one they stand the camera at, "from the fern-bank side") shows nowhere
+  behind them at its first frame (`checks.ts backgroundsMissing`): the camera looks off the set
+  (round 26: "S4 has no pine wall and no trail to point at"). The plan wins over the line (but in a
+  host's previz, below).
 - **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side (orbits
   are exempt). A pair that swap sides within a shot, as its camera stood at its start (one walks
   past the other), move the line with them: the cuts after it keep the side they ended on

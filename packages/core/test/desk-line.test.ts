@@ -14,11 +14,11 @@ import {
   shotLayout,
   type ShotLayoutEntry,
 } from '../src/desk/plan';
-import { checkShots } from '../src/desk/checks';
+import { backgroundNamed, checkShots } from '../src/desk/checks';
 import { createFCurve, insertKeyframe } from '../src/anim/fcurve';
 import { createCube } from '../src/mesh/primitives';
 import { DESK_PROPS } from '../src/desk/props';
-import { deskDoc, ed, expectNear, rideo, rideoCamera, standIn } from './desk-fixtures';
+import { deskDoc, ed, expectNear, landmark, rideo, rideoCamera, standIn } from './desk-fixtures';
 
 /*
  * The 180° line and planned layouts against rideo's enforceLine and fitBlockingToPlan (values frozen
@@ -530,6 +530,42 @@ describe('planned layouts', () => {
         .issues.filter((i) => i.code === 'line_crossed')
         .map((i) => i.shot),
     ).toEqual([s.S2.id]);
+  });
+
+  it('flags a set piece its words put behind its subjects that shows nowhere behind them', () => {
+    // round 26, C1·S4: "Pine wall and open sky fill the background", filmed looking out over the meadow
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', 0, 1, 90);
+    landmark(doc, 'pine wall', 0, -2, 11, 1.2, 4.8);
+    const notes = 'Medium of Ada pointing up the trail. Pine wall and open sky fill the background.';
+    const shot = (camera: string) =>
+      store(doc, [
+        { name: 'S1', camera, frame_start: 1, frame_end: 24, framing: 'medium', subjects: [A], notes },
+      ]).S1;
+    const messages = () =>
+      checkShots(doc)
+        .issues.filter((i) => i.code === 'plan_mismatch')
+        .map((i) => i.message);
+    // from the meadow, looking at the pines: the wall behind her
+    shot(rideoCamera(doc, 'C1', [0, 1.6, 5], [0, 1, 1], 50));
+    expect(messages()).toEqual([]);
+    // from the pines' side, looking out over the meadow: no wall behind her
+    shot(rideoCamera(doc, 'C2', [0.5, 1.6, -1], [0, 1, 1], 50));
+    expect(messages()).toEqual([
+      "The camera of shot 'S1' disagrees with its plan: pine wall is not behind Ada",
+    ]);
+  });
+
+  it.each([
+    ['Pine wall and open sky fill the background.', true],
+    ['Dense pine wall fills the whole background.', true],
+    ['The background shows the pine wall and the trail.', true],
+    ['Fern bank and dark trunks behind her.', false],
+    // where the camera stands, and what is behind something else
+    ['Medium full from the pine-wall side, 50 mm. Pine wall behind her.', false],
+    ["Swung along the pine wall so the trunk reads behind Sammy's shoulder.", false],
+  ])('reads the set pieces words put behind the subjects: %s', (words, named) => {
+    expect(backgroundNamed(words, 'pine wall')).toBe(named);
   });
 
   it('flags one planned on one side who stands on the other at the first frame or the last: crossing the frame', () => {
