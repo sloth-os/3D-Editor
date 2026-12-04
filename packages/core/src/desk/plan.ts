@@ -264,7 +264,7 @@ const FACING_AGREES: Readonly<Record<DeskFacing, readonly ViewFacing[]>> = {
   away: ['away'],
 };
 const SIDE_RANK: Readonly<Record<DeskSide, number>> = { left: 0, centre: 1, right: 2 };
-const SAID_SIDE: Readonly<Record<DeskSide, string>> = {
+export const SAID_SIDE: Readonly<Record<DeskSide, string>> = {
   left: 'left of frame',
   centre: 'in the centre',
   right: 'right of frame',
@@ -327,6 +327,24 @@ export function planAgreement(
         mismatched.add(b.p.subject);
       }
   return { agrees: misses.length === 0, score, misses, mismatched: [...mismatched], facings };
+}
+
+/**
+ * The planned subjects a layout shows on the other side of the frame than planned (left for right, right for left;
+ * the centre is neither side): at a frame of a shot whose plan agrees at another, one who crosses the frame (the
+ * hiking film's round 26: Rosie, planned at the right "from the first frame", walked in from the left to her mark
+ * there).
+ */
+export function oppositeSides(
+  layout: readonly ShotLayoutEntry[] | null,
+  planned: readonly DeskLayoutEntry[],
+): DeskLayoutEntry[] {
+  if (!layout) return [];
+  return planned.filter((p) => {
+    if (p.side === 'centre') return false;
+    const c = layout.find((x) => x.subject === p.subject);
+    return !!c?.in_frame && c.side !== 'centre' && c.side !== p.side;
+  });
 }
 
 /**

@@ -184,7 +184,10 @@ when it would lose a subject during the shot.
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
   shoulders), at the shot's first frame or at its last (a plan says how a shot looks once its moves
   are done as often as how it starts); `plan_mismatch` when none agrees, by the bodies' facings nor
-  by where the faces look (a head turned with a look: from between its ears to its nose). The plan
+  by where the faces look (a head turned with a look: from between its ears to its nose), and when
+  one it puts left or right of frame stands on the other side at the shot's first frame or its last
+  though the plan agrees at the other: it crosses the frame (the hiking film's round 26: Rosie,
+  planned at the right "from the first frame", walked in from the left to her mark there). The plan
   wins over the line (but in a host's previz, below).
 - **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side (orbits
   are exempt). A pair that swap sides within a shot, as its camera stood at its start (one walks

@@ -531,6 +531,41 @@ describe('planned layouts', () => {
         .map((i) => i.shot),
     ).toEqual([s.S2.id]);
   });
+
+  it('flags one planned on one side who stands on the other at the first frame or the last: crossing the frame', () => {
+    // Ada walks across a locked-off wide from its left to its right; her plan has her right of frame, as its last
+    // frame shows her (the hiking film's round 26: Rosie walked in from the left to her mark at the right)
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', -2.5, 0, 90);
+    keyPath(doc, A, [
+      [1, -2.5, 0, 0],
+      [24, 2.5, 0, 0],
+    ]);
+    store(doc, [
+      {
+        name: 'S1',
+        camera: rideoCamera(doc, 'C1', [0, 1.674, 6], [0, 0.9, 0], 24),
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'wide',
+        subjects: [A],
+        layout: [{ subject: A, side: 'right', facing: 'right' }],
+      },
+    ]);
+    const mismatches = () => checkShots(doc).issues.filter((i) => i.code === 'plan_mismatch');
+    expect(mismatches().map((i) => [i.message, i.objects])).toEqual([
+      [
+        "The camera of shot 'S1' disagrees with its plan: Ada is left of frame at its first frame, not right of frame (crossing the frame)",
+        [A],
+      ],
+    ]);
+    // she starts on the right of frame and steps on along it: agreeing throughout
+    keyPath(doc, A, [
+      [1, 1.8, 0, 0],
+      [24, 2.5, 0, 0],
+    ]);
+    expect(mismatches()).toEqual([]);
+  });
 });
 
 describe("a host's previz: the plan's refit sees as well as the shot's own camera", () => {

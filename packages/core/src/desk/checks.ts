@@ -38,7 +38,9 @@ import {
 import {
   alignLayoutToPlan,
   layoutView,
+  oppositeSides,
   planCheckOver,
+  SAID_SIDE,
   shotCameraView,
   type ShotLayoutEntry,
   type ShotView,
@@ -573,6 +575,27 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
           `The camera of shot ${shotLabel(s)} disagrees with its plan: ${plan.misses.slice(0, 2).join('; ')}`,
         ),
       );
+    // nor one it puts left or right of frame on the other side at its first frame or its last: crossing the frame
+    // (plan.ts oppositeSides)
+    else
+      for (const at of s.frame_end > frame ? [frame, s.frame_end] : [frame]) {
+        const seen = layoutView(scene, s, at, at === frame ? view : scene.camera(cam, at), {
+          subjectsOnly: true,
+        });
+        const crossing = oppositeSides(seen?.subjects ?? null, s.layout);
+        if (!crossing.length) continue;
+        const said = (p: (typeof crossing)[number]) =>
+          `${name(p.subject)} is ${SAID_SIDE[p.side === 'left' ? 'right' : 'left']} at its ${at === frame ? 'first' : 'last'} frame, not ${SAID_SIDE[p.side]} (crossing the frame)`;
+        issues.push(
+          issue(
+            'plan_mismatch',
+            s.id,
+            crossing.map((p) => p.subject),
+            `The camera of shot ${shotLabel(s)} disagrees with its plan: ${crossing.slice(0, 2).map(said).join('; ')}`,
+          ),
+        );
+        break;
+      }
     if (view)
       for (const id of actors) {
         if (s.subjects.includes(id)) continue;

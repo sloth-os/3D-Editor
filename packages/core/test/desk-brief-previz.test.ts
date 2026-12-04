@@ -2025,7 +2025,15 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     // her face to the lens as the shot ends, not the back of her head
     const late = Math.round(b.frame_start + 0.85 * (b.frame_end - b.frame_start));
     expect(faceTurn(doc, b, mira, late)).toBeLessThan(100);
-    expect(checkShots(doc).issues.filter((i) => i.shot === b.id && i.code === 'plan_mismatch')).toEqual([]);
+    // her facing agrees with the plan where the review reads it; what is left is her walk across the frame from its
+    // left to her mark at its right (round 26's C3·S3: "the notes explicitly required her to start at frame RIGHT")
+    expect(
+      checkShots(doc)
+        .issues.filter((i) => i.shot === b.id && i.code === 'plan_mismatch')
+        .map((i) => i.message),
+    ).toEqual([
+      "The camera of shot 'Shot 2' disagrees with its plan: Mira is left of frame at its first frame, not right of frame (crossing the frame)",
+    ]);
   });
 
   it("judges a host's plan by where the face looks: one looking down to his right at the water shows his face", () => {
