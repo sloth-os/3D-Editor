@@ -881,9 +881,12 @@ BriefBlocking = {
   other rather than three-quarter open to camera").
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
-  and motionless at his sides"; not "arms still wrapped"), a mark posed `talk` stands and a beat's
-  `talk` is left out, the beat kept for its turn or look, so no forearm rises as it speaks (round
-  23: Sammy, his paws to hang still, "grips the rail post" with his talking hand); and in one whose
+  and motionless at his sides"; not "arms still wrapped") and lift none (a forearm lifting, a paw
+  or hand raised, a palm up or open, none the words refuse: round 26's Rosie "starts with both paws
+  low" and then "only her forearm lifting, paw open palm-up at chest height" kept her talk), a mark
+  posed `talk` stands and a beat's `talk` is left out, the beat kept for its turn or look, so no
+  forearm rises as it speaks (round 23: Sammy, his paws to hang still, "grips the rail post" with
+  his talking hand); and in one whose
   words raise its point (an arm, a paw or a point rising, upward, overhead or above the shoulder or
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
   a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail").

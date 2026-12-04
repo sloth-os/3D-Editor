@@ -521,10 +521,32 @@ export function askedWhole(name: string, description: string, action = ''): bool
   ).test(words);
 }
 
-/** Whether a shot's words keep its hands down (HANDS_DOWN): a talk in it gestures with neither (hands.ts). */
+/**
+ * Words lifting a hand for a gesture: a forearm lifting or raised, one who lifts or raises a paw, a hand or a forearm,
+ * a palm up, out or open ("only her forearm lifting, paw open palm-up at chest height": the hiking film's round 26).
+ */
+const HANDS_LIFTED = [
+  /\bforearms?\b[^.;:]{0,20}?\b(?:lifts?|lifting|lifted|rises?|rising|raises?|raising|raised)\b/,
+  /\b(?:lifts?|lifting|lifted|raises?|raising|raised)\b (?:(?:his|her|their|its|the|one|a|an|right|left|free|open|near) )*(?:paws?|hands?|forearms?)\b/,
+  /\b(?:palms?[- ](?:up|out|open)|open[- ]palm(?:ed)?)\b/,
+];
+
+/** Words before a lifted hand that refuse it ("no arm raise", "never lifting a paw"). */
+const LIFT_REFUSED = /\b(?:never|not|no|nor|without)\b[^.;:,]{0,16}$/;
+
+/**
+ * Whether a shot's words keep its hands down (HANDS_DOWN) and lift none (HANDS_LIFTED, but one they refuse): a talk in
+ * it gestures with neither (hands.ts). Words that keep them down at first and then lift one for a gesture keep the
+ * talk's (the hiking film's round 26, C1·S6: "Rosie starts with both paws low" … "only her forearm lifting, paw open
+ * palm-up at chest height", her "slow down" gesture left out: "Both arms hang straight down at her sides").
+ */
 export function handsDown(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();
-  return HANDS_DOWN.some((re) => re.test(words));
+  if (!HANDS_DOWN.some((re) => re.test(words))) return false;
+  for (const re of HANDS_LIFTED)
+    for (const m of words.matchAll(new RegExp(re.source, 'g')))
+      if (!LIFT_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) return false;
+  return true;
 }
 
 /**

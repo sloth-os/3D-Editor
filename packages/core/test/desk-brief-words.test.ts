@@ -862,6 +862,18 @@ describe("a shot's words keeping its hands down (handsDown: its talk gestures wi
     ['His near paw comes off his knee and rests visibly inside her open palm.', false],
     ['Both walk with paws empty and swinging.', false],
     ['He points up the trail with his right paw.', false],
+    // down at first, then lifted for a gesture: the talk's (round 26, C1·S6)
+    [
+      "Rosie starts with both paws low, chin lifted; on her line she calls 'slow down', only her forearm lifting, paw open palm-up at chest height.",
+      false,
+    ],
+    ['She says it with paws at her sides, then raises her right paw to him.', false],
+    // a lift the words refuse keeps them down (round 26, C1·S1)
+    [
+      'Sammy stands upright, both paws hanging low and empty at his sides in EVERY frame, no arm raise, no gesture.',
+      true,
+    ],
+    ['Both paws hang low at her sides, never raising a paw as she speaks.', true],
   ])('%s', (words, down) => {
     expect(handsDown(words)).toBe(down);
     expect(handsDown('A medium of the pair.', words)).toBe(down);
