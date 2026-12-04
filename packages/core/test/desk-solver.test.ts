@@ -782,6 +782,38 @@ describe("a host's previz cameras (composed)", () => {
     const medium = feetY('medium');
     expect(medium.after).toBeCloseTo(medium.before, 5);
   });
+  it('keep a prop they frame whole: its corners inside the frame, a band over its top', () => {
+    // round 24: "the post runs off the top edge of all three frames", "the post is clipped by the left border"
+    const doc = deskDoc();
+    const a = standIn(doc, 'Ada', 0, 0, 0, 1.7);
+    const sign = prop(doc, 'trail sign', 1.2, 0, 1.6);
+    const scene = new DeskScene(doc);
+    const span = { frame_start: 1, frame_end: 1 };
+    const s = spec('wide', [a, sign], { compose: true });
+    const c = solveCamera(scene, s, 1);
+    // half as far, aimed at Ada's feet: the sign's top out of the frame
+    const pose = {
+      position: [
+        (c.position[0] + c.target[0]) / 2,
+        (c.position[1] + c.target[1]) / 2,
+        (c.position[2] + c.target[2]) / 2,
+      ] as [number, number, number],
+      target: [c.target[0], c.target[1], 0] as [number, number, number],
+      lens: c.lens_mm,
+    };
+    const b = scene.bounds(sign, 1);
+    const top = (p: typeof pose) =>
+      Math.max(
+        ...[b.min[0], b.max[0]].flatMap((x) =>
+          [b.min[1], b.max[1]].map(
+            (y) => projectPoint(viewFromPose(p.position, p.target, p.lens, scene.aspect), [x, y, b.max[2]]).y,
+          ),
+        ),
+      );
+    expect(top(pose)).toBeGreaterThan(1);
+    const kept = keepShotInFrame(scene, s, span, pose);
+    expect(top(kept)).toBeLessThanOrEqual(0.901);
+  });
 });
 
 describe('actors CHARACTERS measures (their posed bodies)', () => {

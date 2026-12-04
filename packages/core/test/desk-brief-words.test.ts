@@ -10,6 +10,7 @@ import {
   profileAsked,
   shotFraming,
   cameraTilt,
+  askedWhole,
   headLowered,
   TILT_HIGH_ANGLE_DEG,
   TILT_SLIGHT_DEG,
@@ -961,5 +962,25 @@ describe("a shot's words lowering its heads (headLowered: a look at a thing bows
   ])('%s', (words, lowered) => {
     expect(headLowered(words)).toBe(lowered);
     expect(headLowered('A medium of Sammy.', words)).toBe(lowered);
+  });
+});
+
+describe("a shot's words asking a prop whole (askedWhole: the shot frames it whole)", () => {
+  // the hiking film's round 24, C1·S1: "the post runs off the top edge of all three frames"
+  it.each([
+    [
+      'Medium-WIDE two-shot, raised so the ENTIRE sign — post top and blank plank — sits at frame centre.',
+      true,
+    ],
+    [
+      'Tilted up enough that the whole Wooden Trail Sign including the top of its post sits at frame CENTRE.',
+      true,
+    ],
+    ['The complete signpost? no: the full sign at frame left.', true],
+    ['Sammy one full step LEFT of the post on the left third.', false],
+    ['The dirt trail runs the whole width of the frame.', false],
+    ['Sign at frame left, plank pointing right.', false],
+  ])('%s', (words, whole) => {
+    expect(askedWhole('Wooden Trail Sign', words)).toBe(whole);
   });
 });

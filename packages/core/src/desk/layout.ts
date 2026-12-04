@@ -819,6 +819,11 @@ export class DeskScene {
     return deskProp(this.objects.get(id), DESK_PROPS.role) === 'actor';
   }
 
+  /** Whether object `id` is a prop (desk_role 'prop': a sign, a footbridge; not a landmark of the set). */
+  isProp(id: string): boolean {
+    return deskProp(this.objects.get(id), DESK_PROPS.role) === 'prop';
+  }
+
   /** The scene's actors (desk_role 'actor'), in the document's order. */
   actorIds(): string[] {
     return [...this.objects.values()]

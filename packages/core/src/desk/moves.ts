@@ -1151,6 +1151,8 @@ const COMPOSED_CLOSE_HEAD: FrameBox = { x: 0.92, lo: -1, hi: 1.08 };
 const COMPOSED_ARM: FrameBox = { x: 0.94, lo: -0.94, hi: 0.94 };
 /** Where a composed camera keeps the feet of a person its framing shows whole (full, wide): over the frame's bottom. */
 const COMPOSED_FEET: FrameBox = { x: 0.95, lo: -0.92, hi: 1 };
+/** Where a composed camera keeps the corners of a prop it frames (up to WHOLE_PROP_M tall): the whole of it inside. */
+const COMPOSED_PROP: FrameBox = { x: 0.95, lo: -0.95, hi: 0.9 };
 /** Framings that show a person's arms (a close-up shows the face alone). */
 const ARMS_FRAMINGS: ReadonlySet<DeskFraming> = new Set([
   'extreme_wide',
@@ -1221,6 +1223,12 @@ function keepPoints(
         if (s.bounds.max[2] - s.bounds.min[2] <= WHOLE_PROP_M) {
           put([s.center[0], s.center[1], s.bounds.max[2]], null, KEEP_SHOWN);
           put([s.center[0], s.center[1], s.bounds.min[2]], null, KEEP_SHOWN);
+          // composed: the whole of it in the frame, its bounds' corners (the hiking film's round 24: "the post
+          // runs off the top edge of all three frames", "the post is clipped by the left border")
+          if (spec.compose && scene.isProp(id))
+            for (const x of [s.bounds.min[0], s.bounds.max[0]])
+              for (const y of [s.bounds.min[1], s.bounds.max[1]])
+                for (const z of [s.bounds.min[2], s.bounds.max[2]]) put([x, y, z], COMPOSED_PROP, KEEP_SHOWN);
         }
         continue;
       }

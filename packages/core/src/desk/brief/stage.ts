@@ -24,7 +24,7 @@ import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
 import { openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
-import { cameraTilt, headLowered, profileAsked, shotFraming, type CameraTilt } from './words';
+import { askedWhole, cameraTilt, headLowered, profileAsked, shotFraming, type CameraTilt } from './words';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
@@ -545,6 +545,8 @@ export function stageBriefIn(
     frameElements: !!blocking,
     // a host's wide shot frames the set pieces its words name too (the pine and the root of a trip)
     ...(blocking ? { frameAlso: (sid: string) => namedPieces(brief, blocking, sid) } : {}),
+    // and a host's shot of any framing the props its words ask for whole ("the ENTIRE sign")
+    ...(blocking ? { frameWhole: (sid: string) => wholeProps(brief, sid) } : {}),
     // a host's walk that arrives before its shot ends (and holds there)
     ...(blocking ? { arrive: (cid: string, sid: string) => blocking.shots[sid]?.[cid]?.arriveSec } : {}),
     ...(plan.units.set ? { marks: plan.marks } : {}),
@@ -705,6 +707,15 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
       return label.length > 0 && label.every((w) => words.has(w));
     })
     .map((p) => pieceLandmarkId(p.id));
+}
+
+/** The elements of shot `shotId` of `brief` whose words ask for them whole (words.ts askedWhole): props it frames. */
+function wholeProps(brief: SceneBrief, shotId: string): string[] {
+  const shot = brief.shots.find((s) => s.id === shotId);
+  if (!shot) return [];
+  return brief.elements
+    .filter((e) => shot.elementIds.includes(e.id) && askedWhole(e.name, shot.description, shot.action))
+    .map((e) => e.id);
 }
 
 /** The tilts a brief's shots' words give their cameras (words.ts cameraTilt), by the desk's shot id. */

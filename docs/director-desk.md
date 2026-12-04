@@ -719,10 +719,15 @@ BriefBlocking = {
   frame's top, its sides keep a margin; a framing that shows the whole figure (full, wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the
   frame's height above its bottom (round 24: "boots cropped at the bottom border", "the plan asked
-  for a hand's width of dirt below both boots"). A wide or extreme wide shot also frames what is staged for
+  for a hand's width of dirt below both boots"); and a prop it frames, up to 3 m tall, whole: the
+  corners of its bounds 5 % inside the frame's sides and top and 2.5 % above its bottom (round 24:
+  "the post runs off the top edge of all three frames", "the post is clipped by the left border"). A wide or extreme wide shot also frames what is staged for
   the shot's elements, after its cast: the props nobody holds (the sign at the trailhead, a
   footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
-  establishes. A brief without a blocking is solved as it always was. A cut between two shots of the
+  establishes; so does a shot of any framing whose words ask for one of its elements' props whole
+  (`words.ts askedWhole`: "the ENTIRE sign — post top and blank plank — sits at frame centre", "the
+  whole Wooden Trail Sign": its name's last word after entire, whole, full or complete). A brief
+  without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
   the first turn that is none, on its side of the line, seeing its subjects (as whole as the camera

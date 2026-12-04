@@ -455,6 +455,23 @@ export function headLowered(description: string, action = ''): boolean {
   return false;
 }
 
+/**
+ * Whether a shot's words ask for the thing named `name` whole: its name's last word (its head noun: "Wooden
+ * Trail Sign" is a sign) within three words after entire, whole, full or complete ("the ENTIRE sign — post top
+ * and blank plank — sits at frame centre", "the whole Wooden Trail Sign"; the hiking film's round 24: "the
+ * post runs off the top edge of all three frames").
+ */
+export function askedWhole(name: string, description: string, action = ''): boolean {
+  const head = plainText(name)
+    .match(/[a-z]+/g)
+    ?.pop();
+  if (!head) return false;
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return new RegExp(
+    String.raw`\b(?:entire|whole|full|complete)\b(?:\W+[a-z]+){0,2}?\W+${escapeRe(head)}s?\b`,
+  ).test(words);
+}
+
 /** Whether a shot's words keep its hands down (HANDS_DOWN): a talk in it gestures with neither (hands.ts). */
 export function handsDown(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();

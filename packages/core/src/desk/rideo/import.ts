@@ -359,6 +359,11 @@ export interface ImportUnits {
    * needs).
    */
   frameAlso?(shotId: string): readonly string[];
+  /**
+   * The elements whose props shot `shotId` frames whole whatever its framing (with frameElements): a host's
+   * words that ask for one whole ("the ENTIRE sign — post top and blank plank — sits at frame centre").
+   */
+  frameWhole?(shotId: string): readonly string[];
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -1346,7 +1351,13 @@ export function importRideoBlocking(
       p,
       actors,
       props,
-      units.frameElements ? { landmarks: landmarkOut, also: units.frameAlso?.(p.input.id) ?? [] } : null,
+      units.frameElements
+        ? {
+            landmarks: landmarkOut,
+            also: units.frameAlso?.(p.input.id) ?? [],
+            whole: units.frameWhole?.(p.input.id) ?? [],
+          }
+        : null,
     );
     const layout: DeskLayoutEntry[] = [];
     for (const e of p.input.layout) {
@@ -2126,7 +2137,8 @@ const ESTABLISHING: ReadonlySet<string> = new Set(['wide', 'extreme_wide']);
  * The shot's subjects: its cast's actors (rideo's spec subjects first); an insert's prop too. With
  * `establish` (ImportUnits.frameElements), a wide or extreme wide shot also frames what is staged for its
  * elements, after its cast: the props nobody holds (a sign, a footbridge), then the landmarks (the stream
- * an element names).
+ * an element names); and a shot of any framing the props of the elements its words ask for whole
+ * (`establish.whole`).
  */
 function shotSubjects(
   p: ShotPlan,
@@ -2135,6 +2147,7 @@ function shotSubjects(
   establish: {
     landmarks: readonly { id: string; rideo_id: string; element_id: string | null }[];
     also?: readonly string[];
+    whole?: readonly string[];
   } | null = null,
 ): string[] {
   const out: string[] = [];
@@ -2145,9 +2158,14 @@ function shotSubjects(
   const named = (elementId: string | null) => !!elementId && p.input.elementIds.includes(elementId);
   const insert = p.input.camera.framing === 'insert';
   const wide = !!establish && ESTABLISHING.has(p.input.camera.framing);
-  if (insert || wide)
-    for (const x of props.values())
-      if (named(x.plan.elementId) && (insert || !x.plan.heldBy) && !out.includes(x.root)) out.push(x.root);
+  const whole = (elementId: string | null) => !!elementId && !!establish?.whole?.includes(elementId);
+  for (const x of props.values())
+    if (
+      named(x.plan.elementId) &&
+      (insert || ((wide || whole(x.plan.elementId)) && !x.plan.heldBy)) &&
+      !out.includes(x.root)
+    )
+      out.push(x.root);
   if (establish && wide)
     for (const l of establish.landmarks)
       if ((named(l.element_id) || establish.also?.includes(l.rideo_id)) && !out.includes(l.id))
