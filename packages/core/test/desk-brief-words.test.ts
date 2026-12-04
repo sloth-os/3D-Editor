@@ -7,6 +7,7 @@ import {
   handsDown,
   interiorFromWords,
   pointRaised,
+  profileAsked,
   shotFraming,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
@@ -874,5 +875,21 @@ describe("a shot's words raising its point (pointRaised: its point is a point_up
   ])('%s', (words, up) => {
     expect(pointRaised(words)).toBe(up);
     expect(pointRaised('A medium of Sammy.', words)).toBe(up);
+  });
+});
+
+describe("a shot's words asking a profile (profileAsked: filmed side-on)", () => {
+  // the hiking film's round 23: "Rosie is frontal to camera, not in right profile"
+  it.each([
+    ['Rosie left of centre in clean profile from her RIGHT side, mid-stride toward frame right.', true],
+    ['Rosie planted in the LEFT third in TRUE RIGHT profile.', true],
+    ['She walks up the trail in clean right-side profile.', true],
+    ['Starting on the last boards in three-quarter profile facing frame right.', false],
+    ['Sammy is in near-pure profile facing right.', false],
+    ['She stays planted, never profile-to-right, never back to camera.', false],
+    ['Both faces readable to camera, angled three-quarters.', false],
+  ])('%s', (words, asked) => {
+    expect(profileAsked(words)).toBe(asked);
+    expect(profileAsked('A medium of Rosie.', words)).toBe(asked);
   });
 });

@@ -24,6 +24,7 @@ import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
 import { openPairs } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
+import { profileAsked, shotFraming } from './words';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
@@ -516,8 +517,14 @@ export function stageBriefIn(
       ...so,
       clear_view: true,
       compose: !!blocking,
-      // a host's hug is filmed from its side, the audience's: the hugger whole against what it hugs
-      ...(blocking ? hugsKept(hugsFromTheSide(c.doc, blocking, brief.id, brief.fps)) : {}),
+      // a host's hug is filmed from its side, the audience's: the hugger whole against what it hugs; and a
+      // profile its words ask for, from the same side
+      ...(blocking
+        ? hugsKept(
+            hugsFromTheSide(c.doc, blocking, brief.id, brief.fps),
+            profilesFromWords(c.doc, blocking, brief),
+          )
+        : {}),
     });
   // a host's blocking: the import's solve is a first pass that reports nothing; the cameras are solved again
   // once the beats and contacts are keyed (below)
@@ -690,11 +697,59 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
     .map((p) => pieceLandmarkId(p.id));
 }
 
-/** solveShotCameras' options for the hug shots hugsFromTheSide found. */
-const hugsKept = (h: { keep: string[]; turns: Record<string, number> }) => ({
-  keep_angle: h.keep,
+/** solveShotCameras' options for the hug shots hugsFromTheSide found, and the profile shots profilesFromWords did. */
+const hugsKept = (
+  h: { keep: string[]; turns: Record<string, number> },
+  profiles: readonly string[] = [],
+) => ({
+  keep_angle: [...h.keep, ...profiles.filter((id) => !h.keep.includes(id))],
   turn_deg: h.turns,
 });
+
+/**
+ * The shots of a host's blocking `b` whose words ask for a profile of their subjects (words.ts profileAsked: "in
+ * clean profile from her RIGHT side"), not framed over a shoulder, whose marked subjects all face across the set
+ * one way at the shot's first frame: each given the profile angle from the side the audience sees the set from,
+ * as a hug's (`profile_right` for those facing +x, `profile_left` for −x), and kept at it (the hiking film's
+ * round 23: Rosie, asked "in clean right-side profile", refitted to a three-quarter front by her plan's sides:
+ * "Rosie is frontal to camera, not in right profile"). Returns their ids.
+ */
+function profilesFromWords(doc: SceneDoc, b: BriefBlocking, brief: SceneBrief): string[] {
+  const byHost = hostShots(doc, brief.id);
+  const actors = new Map(
+    doc
+      .listObjects()
+      .filter((o) => o.custom_props?.[DESK_PROPS.role] === 'actor')
+      .map((o) => [String(o.custom_props?.[DESK_PROPS.characterId]), o.id]),
+  );
+  const scene = new DeskScene(doc, { physics: false });
+  const shots = getShots(doc);
+  const keep: string[] = [];
+  let changed = false;
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    const marks = Object.keys(b.shots[s.id] ?? {});
+    if (!shot || !marks.length || !profileAsked(s.description, s.action)) continue;
+    if (shotFraming(s.framing, s.description, s.action) === 'over_shoulder') continue;
+    // which way across the set each faces at the shot's first frame (editor x), 60° of it at most
+    const across = marks.map((cid) => {
+      const id = actors.get(cid);
+      const f = id ? scene.subject(id, shot.frame_start)?.facing : undefined;
+      return f && Math.abs(f[0]) >= 0.5 ? Math.sign(f[0]) : 0;
+    });
+    if (across.some((x) => x === 0) || new Set(across).size !== 1) continue;
+    const angle = across[0]! < 0 ? 'profile_left' : 'profile_right';
+    const i = shots.findIndex((x) => x.id === shot.id);
+    if (i < 0) continue;
+    if (shots[i]!.angle !== angle) {
+      shots[i] = { ...shots[i]!, angle };
+      changed = true;
+    }
+    keep.push(shot.id);
+  }
+  if (changed) setShots(doc, shots);
+  return keep;
+}
 
 /**
  * The shots of a host's blocking `b` where someone hugs (a shot mark posed `hug` that does not walk, or one a

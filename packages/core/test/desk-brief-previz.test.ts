@@ -10,6 +10,7 @@ import { transformPoint3 } from '../src/math/vec3';
 import { DeskScene, projectPoint } from '../src/desk/layout';
 import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
+import { getShots } from '../src/desk/shots';
 import { RIDEO_PROPS, modelLayout } from '../src/desk/rideo/import';
 import { exportRideoBlocking } from '../src/desk/rideo/export';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
@@ -2218,6 +2219,48 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       }
     }
   });
+  it("films a lone subject its words ask in profile side-on, from the audience's side, and keeps that angle", () => {
+    // round 23: Rosie, asked "in clean right-side profile", refitted to a three-quarter front by her plan's sides
+    const staged = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+        action,
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const sub = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!;
+      const cam = scene.camera(b.camera!, b.frame_start)!;
+      const to = [cam.position[0] - sub.feet[0], cam.position[1] - sub.feet[1]];
+      const cos = (sub.facing[0] * to[0] + sub.facing[1] * to[1]) / Math.hypot(to[0]!, to[1]!);
+      return {
+        angle: getShots(doc).find((s) => s.id === b.id)!.angle,
+        deg: (Math.acos(cos) * 180) / Math.PI,
+        front: cam.position[1] < sub.feet[1],
+      };
+    };
+    const profile = staged('Mira stands in clean profile from her right side, looking at the kite.');
+    expect(profile.angle).toBe('profile_right');
+    expect(Math.abs(profile.deg - 90)).toBeLessThan(5);
+    expect(profile.front).toBe(true);
+    // words that ask none: the desk's own three-quarter
+    const own = staged('Mira stands looking at the kite.');
+    expect(own.angle).not.toBe('profile_right');
+    expect(own.deg).toBeLessThan(70);
+  });
+
   it('seats one who sits beside a seat on it, and one who sits down from a beat as the sit comes in', () => {
     const block = piece('block', {
       label: 'stone block',

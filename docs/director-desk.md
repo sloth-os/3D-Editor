@@ -800,9 +800,14 @@ BriefBlocking = {
   the hugger turns by then) takes the profile angle on the audience's side, the hugger whole against
   what it hugs and its near arm round it (from its front the trunk hides the hugger, even turned
   until its head shows past it; from behind, the arms read as hanging), and keeps that angle, not
-  turned to the line's side, mirrored to it, refitted to its plan nor turned off a jump cut; a shot
-  where one of the line's pair is put away keeps the line through where that one last stood on the
-  set (the end of the latest earlier shot that shows it, else where it first stands after: line.ts
+  turned to the line's side, mirrored to it, refitted to its plan nor turned off a jump cut; so does
+  a shot whose words ask for a profile of its subjects (`words.ts profileAsked`: "in clean profile
+  from her RIGHT side", "TRUE RIGHT profile"; not a three-quarter, near or half profile, nor one the
+  words refuse), not framed over a shoulder, whose marked subjects all face across the set one way
+  at its first frame: the audience's side's profile of them (round 23: Rosie, asked in clean right
+  profile, refitted to a three-quarter front by her plan's sides, "frontal to camera"); a shot where
+  one of the line's pair is put away keeps the line through where that one last stood on the set
+  (the end of the latest earlier shot that shows it, else where it first stands after: line.ts
   keptLinePoints), so one alone on the far bank keeps the side the scene's two-shots set; a camera
   with a set piece standing within 4 m right behind a subject's head (the trail sign's post out of
   it) steps 0.3 or 0.6 m sideways, keeping its target, to the first place clear of it that still

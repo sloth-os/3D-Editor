@@ -362,6 +362,23 @@ export function handsDown(description: string, action = ''): boolean {
   return HANDS_DOWN.some((re) => re.test(words));
 }
 
+/**
+ * Whether a shot's words ask for a profile of its subjects ("in clean profile from her RIGHT side", "TRUE RIGHT
+ * profile"): filmed side-on, not three-quarters (the hiking film's round 23: "Rosie is frontal to camera, not in
+ * right profile"). A three-quarter, near or half profile is not one, nor a profile the words refuse ("never
+ * profile-to-right").
+ */
+export function profileAsked(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(/\bprofile\b/g)) {
+    const before = words.slice(Math.max(0, m.index - 40), m.index);
+    if (/(?:three[- ]quarters?|3\/4|near|half)[- ]?(?:[a-z]+ )?$/.test(before)) continue;
+    if (/\b(?:not|never|no)\b[^.;:,]{0,24}$/.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
 /** Movement words a host may use, read as the desk's movement (the import's) or as a named move. */
 const MOVEMENT_SYNONYMS: Readonly<Record<string, RideoMovement | DeskMove>> = {
   locked: 'static',
