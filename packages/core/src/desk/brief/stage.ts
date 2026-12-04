@@ -21,7 +21,7 @@ import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats } from './beats';
 import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
-import { openPairs } from './open';
+import { openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
 import { cameraTilt, headLowered, profileAsked, shotFraming, type CameraTilt } from './words';
@@ -452,10 +452,11 @@ export function stageBriefIn(
   const brief = parseBrief(raw);
   // a host's two who face each other opened to the audience (open.ts), and its talk with the hands its words keep
   // down left out (hands.ts)
-  const blocking =
-    opts.blocking === undefined || opts.blocking === null
-      ? null
-      : quietHands(openPairs(parseBriefBlocking(opts.blocking, brief), brief), brief);
+  const parsed =
+    opts.blocking === undefined || opts.blocking === null ? null : parseBriefBlocking(opts.blocking, brief);
+  const blocking = parsed ? quietHands(openPairs(parsed, brief), brief) : null;
+  // the pairs opened so: their looks at each other open too (beats.ts)
+  const opened = parsed ? openedMarks(parsed, brief) : new Map<string, Set<string>>();
   const pre = opts.preRollFrames;
   if (pre !== undefined && !(Number.isInteger(pre) && pre >= 0 && pre <= MAX_BRIEF_PRE_ROLL))
     throw new OperatorError(
@@ -572,6 +573,7 @@ export function stageBriefIn(
       ...applyBeats(doc, blocking, r, {
         // the shots whose words lower the head: a look at a thing bows it (beats.ts lowLookPoint)
         headDown: new Set(brief.shots.filter((s) => headLowered(s.description, s.action)).map((s) => s.id)),
+        opened,
       }),
     );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what

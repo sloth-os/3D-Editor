@@ -89,7 +89,7 @@ export function applyBeats(
   doc: SceneDoc,
   b: BriefBlocking,
   r: RideoImportResult,
-  o: { headDown?: ReadonlySet<string> } = {},
+  o: { headDown?: ReadonlySet<string>; opened?: ReadonlyMap<string, ReadonlySet<string>> } = {},
 ): string[] {
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
@@ -252,10 +252,18 @@ export function applyBeats(
             else if (seen && target)
               // one put away: its eyes where it was last seen, not the point it is shrunk to on the floor
               lookAtObject(doc, actor.id, seenPoint(doc, target, seen), { frame, blend_frames });
-            else if (target && isActorObject(doc, target))
+            else if (target && isActorObject(doc, target)) {
+              // two opened to the audience (open.ts): the face opened with the body, three-quarters
+              const open = o.opened?.get(shot.rideo_shot);
+              const other = r.actors.find((x) => x.id === target)?.character_id;
+              const cheat =
+                open?.has(castId) && other && open.has(other)
+                  ? openLookPoint(doc, actor.id, target, frame)
+                  : null;
+              if (cheat) lookAtObject(doc, actor.id, cheat, { frame, blend_frames });
               // another actor: its head, not the feet its origin stands on
-              lookAtObject(doc, actor.id, target, { frame, blend_frames, subtarget: 'head' });
-            else if (target && o.headDown?.has(shot.rideo_shot))
+              else lookAtObject(doc, actor.id, target, { frame, blend_frames, subtarget: 'head' });
+            } else if (target && o.headDown?.has(shot.rideo_shot))
               // a thing, in a shot whose words lower the head: the floor ahead toward it, when it is far off
               lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target, frame), {
                 frame,
@@ -267,7 +275,16 @@ export function applyBeats(
             else if (target)
               looking.set(
                 actor.id,
-                lookKey(target, seen) + (!seen && o.headDown?.has(shot.rideo_shot) ? '~down' : ''),
+                lookKey(target, seen) +
+                  (seen
+                    ? ''
+                    : isActorObject(doc, target)
+                      ? o.opened?.get(shot.rideo_shot)?.has(castId)
+                        ? '~open'
+                        : ''
+                      : o.headDown?.has(shot.rideo_shot)
+                        ? '~down'
+                        : ''),
               );
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way
             if (
@@ -420,6 +437,49 @@ function lookPoint(doc: SceneDoc, id: string, frame: number): string {
     name: `Look point: ${doc.getObject(id)?.name ?? id}`,
     location: at,
     custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: id },
+  });
+}
+
+/** How far round from the other's eyes toward the audience one of a pair opened to it looks (degrees). */
+export const OPEN_LOOK_DEG = 40;
+
+/**
+ * What a look at the other of a pair opened to the audience tracks (open.ts openedMarks): a point OPEN_LOOK_DEG
+ * round from the other's eyes toward the audience (rideo's heading 0, the editor's −Y) about the looker's eyes,
+ * at the other's eye height, so the face turns as the body did, three-quarters to a camera from the audience's
+ * side, not back to a profile (the hiking film's round 24, C3·S8: the bodies opened, the heads on each other,
+ * "both figures are near-profile facing each other rather than three-quarter open to camera"): an empty made
+ * once per looker, other and frame; null when either is not where it can be measured.
+ */
+function openLookPoint(doc: SceneDoc, actorId: string, otherId: string, frame: number): string | null {
+  const scene = new DeskScene(doc, { physics: false });
+  const me = scene.subject(actorId, frame);
+  const other = scene.subject(otherId, frame);
+  if (!me || !other || other.hidden) return null;
+  const vx = other.eyes[0] - me.eyes[0];
+  const vy = other.eyes[1] - me.eyes[1];
+  if (Math.hypot(vx, vy) < 1e-6) return null;
+  const turned = (deg: number): Vec3 => {
+    const a = (deg * Math.PI) / 180;
+    return [
+      me.eyes[0] + vx * Math.cos(a) - vy * Math.sin(a),
+      me.eyes[1] + vx * Math.sin(a) + vy * Math.cos(a),
+      other.eyes[2],
+    ];
+  };
+  // the way round that comes toward the audience (−Y)
+  const [p, q] = [turned(OPEN_LOOK_DEG), turned(-OPEN_LOOK_DEG)];
+  const at = p[1] <= q[1] ? p : q;
+  const key = `${otherId}~open~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(otherId)?.name ?? otherId}, opened`,
+    location: at,
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
   });
 }
 

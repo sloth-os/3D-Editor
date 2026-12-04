@@ -846,7 +846,11 @@ BriefBlocking = {
   beat that turns one standing to another of the cast across the set (`faceTo`), or a look that
   turns one round to one behind it there (past 100°), turns it so opened too (round 23: Rosie,
   turned round on the far bank to Sammy in profile, "ends S3 facing away from Sammy"). Still facing
-  each other's way, they agree with a plan that faces them left and right.
+  each other's way, they agree with a plan that faces them left and right. Their looks at each
+  other open with them: each head tracks a point 40° round from the other's eyes toward the
+  audience, so the faces read three-quarters rather than turning back to two profiles (round 24,
+  C3·S8: the bodies opened, the heads on each other, "both figures are near-profile facing each
+  other rather than three-quarter open to camera").
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
   and motionless at his sides"; not "arms still wrapped"), a mark posed `talk` stands and a beat's

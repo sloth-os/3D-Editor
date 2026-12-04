@@ -5,6 +5,8 @@ import { evaluateFCurve } from '../src/anim/fcurve';
 import { parseBriefBlocking, stageBrief, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
 import { OPEN_DEG, acrossTheSet, headingTo, openPairs, openedHeading } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
+import { OPEN_LOOK_DEG } from '../src/desk/brief/beats';
+import { DeskScene } from '../src/desk/layout';
 import { DESK_PROPS } from '../src/desk/props';
 
 /*
@@ -123,5 +125,46 @@ describe("a host's two who face each other", () => {
     expect(heading(actor(MIRA).id, a.frame_start)).toBeCloseTo(90, 0);
     // Pip, turned to her: 25° short of her, toward the audience
     expect(heading(actor(PIP).id, a.frame_end)).toBeCloseTo(270 + OPEN_DEG, 0);
+  });
+
+  it('look at each other opened too: their faces three-quarters to the audience, not back to profiles', () => {
+    // round 24, C3·S8: the bodies opened, the heads on each other: "both figures are near-profile facing each other"
+    const faces = (pip: Record<string, unknown>) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      const doc = SceneDoc.create({ empty: true });
+      stageBrief(doc, brief, {
+        blocking: {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.5, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: { x: 0.5, z: 0, facingDeg: 270, beats: [{ atSec: 0, lookAt: MIRA }], ...pip },
+            },
+          },
+        },
+      });
+      const a = hostShots(doc, brief.id).get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const id = (cid: string) =>
+        doc
+          .listObjects()
+          .find(
+            (o) =>
+              o.custom_props?.[DESK_PROPS.characterId] === cid &&
+              o.custom_props?.[DESK_PROPS.role] === 'actor',
+          )!.id;
+      // degrees each face turns from the line between them toward the audience (the editor's −Y)
+      const toward = (cid: string) => {
+        const f = scene.subject(id(cid), a.frame_end - 2)!.face!;
+        return (Math.atan2(-f[1], Math.abs(f[0])) * 180) / Math.PI;
+      };
+      return { mira: toward(MIRA), pip: toward(PIP) };
+    };
+    const opened = faces({});
+    expect(Math.abs(opened.mira - OPEN_LOOK_DEG)).toBeLessThan(6);
+    expect(Math.abs(opened.pip - OPEN_LOOK_DEG)).toBeLessThan(6);
+    // Pip walking toward her: no pair opens, and their looks stay on each other
+    const plain = faces({ pose: 'walk', toX: 0.2, toZ: 0 });
+    expect(Math.abs(plain.mira)).toBeLessThan(8);
   });
 });

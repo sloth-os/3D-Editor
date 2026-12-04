@@ -299,11 +299,12 @@ describe('set pieces and beats: the plan and the staging', () => {
   });
 
   it("looks at another person's head, not the feet their origin stands on", () => {
+    // Pip faces the audience: no pair opens (open.ts), whose looks at each other track a point opened from the head
     const { doc } = stagedWith({
       shots: {
         [SHOT_A]: {
           [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, lookAt: PIP }] },
-          [PIP]: { x: 1, z: 0, facingDeg: 270 },
+          [PIP]: { x: 1, z: 0, facingDeg: 0 },
         },
       },
     });

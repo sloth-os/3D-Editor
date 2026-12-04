@@ -63,31 +63,46 @@ export const acrossTheSet = (x0: number, z0: number, x1: number, z1: number) =>
 
 /** The marks of blocking `b` turned as above (the shots of `brief` framed over a shoulder left alone). */
 export function openPairs(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const opened = openedMarks(b, brief);
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const open = opened.get(shotId);
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) =>
+        open?.has(id) ? [id, { ...m, facingDeg: openedHeading(m.facingDeg) }] : [id, m],
+      ),
+    );
+  }
+  return { ...b, shots };
+}
+
+/**
+ * The marks of blocking `b` that open to the audience (see above; openPairs turns them): by shot id, the cast ids
+ * of each pair that faces each other there. Their looks at each other open too (beats.ts openLookPoint).
+ */
+export function openedMarks(b: BriefBlocking, brief: SceneBrief): Map<string, Set<string>> {
   const overShoulder = new Set(
     brief.shots
       .filter((s) => shotFraming(s.framing, s.description, s.action) === 'over_shoulder')
       .map((s) => s.id),
   );
-  const shots: BriefBlocking['shots'] = {};
+  const out = new Map<string, Set<string>>();
   for (const [shotId, marks] of Object.entries(b.shots)) {
+    if (overShoulder.has(shotId)) continue;
     const free = (m: BriefShotMark) =>
       m.toX === null && OPEN_POSES.has(m.pose) && !m.beats.some((x) => x.pose === 'hug');
     const ids = Object.keys(marks).filter((id) => free(marks[id]!));
-    const opened = new Map<string, number>();
-    if (!overShoulder.has(shotId))
-      for (const a of ids)
-        for (const c of ids) {
-          if (a >= c) continue;
-          const [ma, mc] = [marks[a]!, marks[c]!];
-          if (!acrossTheSet(ma.x, ma.z, mc.x, mc.z)) continue;
-          if (apart(ma.facingDeg, headingTo(ma.x, ma.z, mc.x, mc.z)) > OPEN_FACING_DEG) continue;
-          if (apart(mc.facingDeg, headingTo(mc.x, mc.z, ma.x, ma.z)) > OPEN_FACING_DEG) continue;
-          opened.set(a, openedHeading(ma.facingDeg));
-          opened.set(c, openedHeading(mc.facingDeg));
-        }
-    shots[shotId] = Object.fromEntries(
-      Object.entries(marks).map(([id, m]) => [id, opened.has(id) ? { ...m, facingDeg: opened.get(id)! } : m]),
-    );
+    for (const a of ids)
+      for (const c of ids) {
+        if (a >= c) continue;
+        const [ma, mc] = [marks[a]!, marks[c]!];
+        if (!acrossTheSet(ma.x, ma.z, mc.x, mc.z)) continue;
+        if (apart(ma.facingDeg, headingTo(ma.x, ma.z, mc.x, mc.z)) > OPEN_FACING_DEG) continue;
+        if (apart(mc.facingDeg, headingTo(mc.x, mc.z, ma.x, ma.z)) > OPEN_FACING_DEG) continue;
+        const set = out.get(shotId) ?? new Set<string>();
+        set.add(a).add(c);
+        out.set(shotId, set);
+      }
   }
-  return { ...b, shots };
+  return out;
 }
