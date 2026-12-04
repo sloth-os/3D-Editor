@@ -401,6 +401,8 @@ interface Figure {
   animal: { front: RVec; back: RVec; middle: RVec; chest: RVec } | null;
   /** A flying prop: the camera takes its height from the subjects on the floor while there are some. */
   airborne: boolean;
+  /** A composed over-the-shoulder's far subject who settles in it: its lowest feet and highest head (shoulderAim). */
+  span?: readonly [number, number];
 }
 
 /** Figure `f` where it is on average over the frames `sets` see it at (its mark, eyes and head). */
@@ -441,7 +443,7 @@ function shoulderAim(f: Figure, sets: readonly { figures: readonly Figure[] }[])
   // height below it)
   const low = Math.min(...seen.map((x) => x.feet.y)) - SETTLE_FEET_SHARE * f.height;
   const high = Math.max(...seen.map((x) => x.head.y));
-  return { ...over, eyes: r3(over.eyes.x, (low + high) / 2, over.eyes.z) };
+  return { ...over, eyes: r3(over.eyes.x, (low + high) / 2, over.eyes.z), span: [low, high] };
 }
 
 /** A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given. */
@@ -633,6 +635,8 @@ function shoulderIn(eye: RVec, fg: Figure, bg: Figure, tanH: number): RVec {
 const OTS_MAX_COVER = 0.34;
 /** How far above the frame's middle (of its half-height) the top of the near subject's head may be (shoulderKept). */
 const OTS_HEAD_ROOM = 0.88;
+/** How far from the frame's middle (of its half-height) a settling far subject's feet and head may be (shoulderKept). */
+const OTS_FAR_SPAN = 0.94;
 /** The steps (m) a composed over-the-shoulder camera takes back, and up, to keep the near subject so (shoulderKept). */
 const OTS_STEP_M = 0.1;
 const OTS_MAX_BACK_M = 1.5;
@@ -642,7 +646,10 @@ const OTS_MAX_RISE_M = 0.6;
  * Where a composed over-the-shoulder camera stands, from `eye` (behind and beside the near subject at its
  * shoulders' height): with `back`, stepped back from the near subject the way `eye` stands from it (as far beside it for as
  * far back: the shoulder stays at the frame's edge, not its whole back in the middle) while it covers more than
- * OTS_MAX_COVER of the frame's width, then up while the top of its head, in the frame's width, stands above
+ * OTS_MAX_COVER of the frame's width or a far subject that settles in the shot (shoulderAim's span) reaches past
+ * OTS_FAR_SPAN of the frame's half-height (the hiking film's round 24: Sammy standing at the trunk at the first
+ * frame, seated on its root from the middle, his head above the frame and "the seated figure's boots cut off"),
+ * then up while the top of its head, in the frame's width, stands above
  * OTS_HEAD_ROOM of the frame's half-height, looking at the far subject's eyes. A near subject that stands over a seated far one is otherwise
  * most of the frame with its head cut off (the hiking film's round 18: "Rosie's head is cropped and she fills
  * far more than the left quarter").
@@ -661,12 +668,14 @@ function shoulderKept(eye: RVec, fg: Figure, bg: Figure, tanH: number, tanV: num
     const xs = [x(add(chest, mul(right, -w))), x(add(chest, mul(right, w))), x(fg.eyes)];
     const cover = Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2;
     const top = r3(fg.eyes.x, fg.feet.y + fg.height, fg.eyes.z);
-    return { cover, head: y(top), headX: x(top) };
+    // a settling far subject's lowest feet and highest head (shoulderAim), from the frame's middle
+    const far = bg.span ? Math.max(...bg.span.map((h) => Math.abs(y(r3(bg.eyes.x, h, bg.eyes.z))))) : 0;
+    return { cover, head: y(top), headX: x(top), far };
   };
   let at = eye;
   for (
     let m = OTS_STEP_M;
-    back && m <= OTS_MAX_BACK_M + 1e-9 && view(at).cover > OTS_MAX_COVER;
+    back && m <= OTS_MAX_BACK_M + 1e-9 && (view(at).cover > OTS_MAX_COVER || view(at).far > OTS_FAR_SPAN);
     m += OTS_STEP_M
   )
     at = add(eye, mul(away, m));

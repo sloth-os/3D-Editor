@@ -1710,6 +1710,14 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
       const q = projectPoint(view, p);
       expect(Math.abs(q.y)).toBeLessThan(1);
     }
+    // and standing at the first frame, his head in it too: the camera steps back until his whole settle fits
+    // (round 24: Sammy's head above the frame at the first, "the seated figure's boots cut off" at the others)
+    const first = projectPoint(
+      shotCameraView(scene, a, a.frame_start)!,
+      scene.subject(pip, a.frame_start)!.head,
+    );
+    expect(first.y).toBeLessThan(0.95);
+    expect(projectPoint(view, end.feet).y).toBeGreaterThan(-0.95);
   });
 
   it("never refits a host's shot to a back nobody asked for, and keeps a walk filmed across its path", () => {

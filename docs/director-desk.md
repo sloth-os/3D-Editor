@@ -763,7 +763,10 @@ BriefBlocking = {
   1.05 m back the frame held a corner of its shoulder, its chest below the frame and its head beside
   it); from there it steps back the way it stands from the near subject, 0.1 m at a time up to 1.5
   m, while the near one covers more than 34 % of the frame's width (a long lens, a short far
-  subject), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head, in the
+  subject) or the far one's settle, from its lowest feet to its highest head, reaches past 94 % of
+  the frame's half-height (round 24: Sammy, standing at the trunk at the first frame and seated on
+  the root by the middle, his head above the frame at the first and "the seated figure's boots cut
+  off" at the others), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head, in the
   frame's width, stands above 88 % of the frame's half-height (one standing over one seated: her
   head was cut off). When a set piece blocks it (a pine between the camera and its near subject), it
   steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32), else stands
