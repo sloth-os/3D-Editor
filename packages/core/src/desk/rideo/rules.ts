@@ -949,6 +949,7 @@ export function rideoPose(pose: string): RideoBlockingPose {
     case 'offer_hand':
       return 'reach';
     case 'point':
+    case 'point_up':
       return 'point';
     case 'wave':
       return 'wave';

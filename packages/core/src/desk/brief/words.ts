@@ -340,6 +340,22 @@ const HANDS_DOWN = [
   /\b(?:paws?|hands?|arms?) (?:down|low|motionless)\b/,
 ];
 
+/**
+ * Words raising a shot's point above the shoulder line: an arm, a paw or a point that rises, goes up or above the
+ * shoulder ("raises his right arm into a rising diagonal about 30 degrees ABOVE the shoulder line": the hiking
+ * film's round 23, where the point read "flat, lands on the sign"), or one pointing up at, to or toward something.
+ */
+const POINT_UP = [
+  /\b(?:arms?|paws?|hands?|points?|pointing)\b[^.;:]{0,60}?\b(?:rising|upward|upwards|skyward|overhead|above (?:the |his |her |their )?(?:shoulder|head))/,
+  /\bpoint(?:s|ing)? up\b/,
+];
+
+/** Whether a shot's words raise its point (POINT_UP): a point in it is a point_up (hands.ts). */
+export function pointRaised(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return POINT_UP.some((re) => re.test(words));
+}
+
 /** Whether a shot's words keep its hands down (HANDS_DOWN): a talk in it gestures with neither (hands.ts). */
 export function handsDown(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();

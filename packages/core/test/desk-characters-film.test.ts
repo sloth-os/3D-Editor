@@ -44,6 +44,7 @@ const GESTURES = [
   'look_up',
   'hug',
   'offer_hand',
+  'point_up',
 ];
 /** Stances a gesture is layered over without the legs moving. */
 const LOW = ['sit', 'sit_ground', 'kneel', 'crouch', 'lie'];

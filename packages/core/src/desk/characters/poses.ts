@@ -102,6 +102,8 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
   lie: { pelvis: 90, armOut: [12, 12], elbow: [5, 5], ankle: [20, 20] },
   reach: { arm: [0, 85], armOut: [8, 4], elbow: [8, 5], lean: 6, shrug: [0, 6] },
   point: { arm: [0, 80], armOut: [8, 18], elbow: [8, 0], wrist: [0, -5], headTurn: -12 },
+  // the point raised 30° above the shoulder line, the chin lifted with it (up the trail, to the top)
+  point_up: { arm: [0, 120], armOut: [8, 18], elbow: [8, 0], wrist: [0, -5], headTurn: -12, head: -8 },
   wave: { arm: [0, 20], armOut: [8, 125], armTwist: [0, -40], elbow: [8, 45], headTilt: 4 },
   idle: {
     hip: [3, -2],

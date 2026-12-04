@@ -27,6 +27,7 @@ export const OPEN_POSES: ReadonlySet<string> = new Set([
   'wave',
   'reach',
   'offer_hand',
+  'point_up',
   'arms_crossed',
   'hands_on_hips',
   'carry',

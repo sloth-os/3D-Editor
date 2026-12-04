@@ -78,15 +78,16 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   `point`, `wave`) plus `idle`, `talk`, `arms_crossed`, `hands_on_hips`, `carry`, `throw`, `kick`,
   `jump` (a hop: the knees tucked, the arms low and bent at the sides, a bounce rather than a
   cheer), `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest),
-  `offer_hand` (the right hand held out low, to help someone up) and `stumble` (a trip caught off
+  `offer_hand` (the right hand held out low, to help someone up), `stumble` (a trip caught off
   balance: pitched forward over a near-straight leading leg, the hips near standing height, the
   trailing foot lifted behind, the arms thrown out in front; a fall is its own `sit_ground` or
-  `kneel`); animals `stand`, `walk`, `trot`, `gallop`, `sit`, `lie`, `eat` and `look_up`. The
-  gestures (reach, point, wave, talk, arms_crossed, hands_on_hips, carry, look_up, hug, offer_hand)
-  move only the upper body when the actor sits, kneels, crouches, lies, rides or walks at that frame
-  (`layer: 'auto'`; `'full'` always keys the whole body, `'upper'` never the legs). A pose stays
-  until the next one: `hold_frames` only adds a key where the hold ends, so key `stand` or `idle`
-  after a gesture to end it.
+  `kneel`) and `point_up` (a point raised 30° above the shoulder line, the chin lifted with it: up a
+  trail, at a summit; rideo's `point`); animals `stand`, `walk`, `trot`, `gallop`, `sit`, `lie`,
+  `eat` and `look_up`. The gestures (reach, point, wave, talk, arms_crossed, hands_on_hips, carry,
+  look_up, hug, offer_hand, point_up) move only the upper body when the actor sits, kneels,
+  crouches, lies, rides or walks at that frame (`layer: 'auto'`; `'full'` always keys the whole
+  body, `'upper'` never the legs). A pose stays until the next one: `hold_frames` only adds a key
+  where the hold ends, so key `stand` or `idle` after a gesture to end it.
 - **Walking**
   (`desk.actor_move {actor, points, frame_start, speed_mps? | frame_end?, gait='auto', face_path=true, end_pose?, in_water?}`):
   the armature object's location and heading are keyed along the path, and a gait is keyed for every
@@ -614,8 +615,8 @@ BriefBlocking = {
   happens out of the clips.
 - **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
-  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand` and
-  `stumble`, an animal's `trot`, `gallop`, `eat` and `look_up`. Each is keyed at its mark as a
+  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`
+  and `point_up`, an animal's `trot`, `gallop`, `eat` and `look_up`. Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
   sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).
@@ -832,7 +833,10 @@ BriefBlocking = {
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
   and motionless at his sides"; not "arms still wrapped"), a mark posed `talk` stands and a beat's
   `talk` is left out, the beat kept for its turn or look, so no forearm rises as it speaks (round
-  23: Sammy, his paws to hang still, "grips the rail post" with his talking hand).
+  23: Sammy, his paws to hang still, "grips the rail post" with his talking hand); and in one whose
+  words raise its point (an arm, a paw or a point rising, upward, overhead or above the shoulder or
+  head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
+  a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail").
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

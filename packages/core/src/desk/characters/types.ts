@@ -72,6 +72,8 @@ export const HUMAN_POSES = [
   'hug',
   'offer_hand',
   'stumble',
+  // a point raised above the shoulder line (a host's words that raise it: brief/hands.ts)
+  'point_up',
 ] as const;
 export type HumanPose = (typeof HUMAN_POSES)[number];
 
@@ -102,6 +104,7 @@ export const HUMAN_GESTURES: readonly HumanPose[] = [
   'look_up',
   'hug',
   'offer_hand',
+  'point_up',
 ];
 export const ANIMAL_GESTURES: readonly AnimalPose[] = ['look_up'];
 

@@ -6,6 +6,7 @@ import {
   framingFromWords,
   handsDown,
   interiorFromWords,
+  pointRaised,
   shotFraming,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
@@ -854,5 +855,24 @@ describe("a shot's words keeping its hands down (handsDown: its talk gestures wi
   ])('%s', (words, down) => {
     expect(handsDown(words)).toBe(down);
     expect(handsDown('A medium of the pair.', words)).toBe(down);
+  });
+});
+
+describe("a shot's words raising its point (pointRaised: its point is a point_up)", () => {
+  // the hiking film's round 23: "Point is flat and lands on the sign instead of up the trail"
+  it.each([
+    [
+      'Sammy raises his right arm into a rising diagonal about 30 degrees ABOVE the shoulder line, aimed off frame RIGHT.',
+      true,
+    ],
+    ['He points up the trail toward the top.', true],
+    ['Her paw lifts overhead, pointing at the summit.', true],
+    ['His arm held above his head.', true],
+    ['He points at the sign at his shoulder.', false],
+    ['Both paws hanging low at his sides; he points ahead.', false],
+    ['Her chin lifts toward the canopy, rising light behind her.', false],
+  ])('%s', (words, up) => {
+    expect(pointRaised(words)).toBe(up);
+    expect(pointRaised('A medium of Sammy.', words)).toBe(up);
   });
 });
