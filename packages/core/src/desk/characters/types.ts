@@ -202,6 +202,11 @@ export interface ActorInfo {
   chest: Vec3;
   /** Unit vector the actor faces (horizontal). */
   facing: Vec3;
+  /**
+   * Unit vector its face looks along (horizontal): from between its ears (else its eyes) to its nose, the head
+   * turned with a look; absent without those landmarks, or for a face turned straight up or down.
+   */
+  face?: Vec3;
   /** World bounds of the actor's parts. */
   bounds: { min: Vec3; max: Vec3 };
 }

@@ -2,7 +2,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
 import { blockingLine, blockingMoves, checkShots } from '../checks';
 import { DeskScene } from '../layout';
-import { layoutView, planAgreement } from '../plan';
+import { planCheckOver, shotCameraView } from '../plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
 import type { Move } from './schema';
@@ -106,8 +106,9 @@ export function shotResultsOf(
       camera: { lensMm: clampLens(view?.lens ?? s.lens_mm ?? 50), move: s.move },
       line: blockingLine(doc, s, s.frame_start, scene),
       moves: moves || null,
+      // over the shot, its first frame and its last, by its bodies or its faces (plan.ts planCheckOver)
       planAgrees: s.layout.length
-        ? planAgreement(layoutView(scene, s, s.frame_start, view)?.subjects ?? null, s.layout).agrees
+        ? planCheckOver(scene, s, (f) => (f === s.frame_start ? view : shotCameraView(scene, s, f))).agrees
         : null,
       issues: issues
         .filter((i) => i.shot === s.id && i.severity !== 'info')

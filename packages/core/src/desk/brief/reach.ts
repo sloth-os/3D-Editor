@@ -22,8 +22,11 @@ import type { BriefBlocking } from './blocking';
  *   chest of the cast member it hugs) at chest height, HUG_WRAP_DEG round from the front, or as far round
  *   as both arms reach (a trunk wider than they take: HUG_WRAP_MIN_DEG at least).
  * - An `offer_hand` toward a cast member near enough takes that member's nearer hand while the member
- *   reaches (`reach`, `offer_hand`), or all along when it never does in the shot: the two hands meet
- *   halfway between where their poses hold them, followed every few frames when either moves.
+ *   reaches (`reach`, `offer_hand`) and as it rises holding on after (a `stand` or `idle` right after its
+ *   reach: one helped up; the hiking film's round 20, "the clasp breaks on the rise"), or all along when
+ *   it never does in the shot: the two hands meet halfway between where their poses hold them, followed
+ *   every few frames when either moves or its pose moves the hand (a rise). Poses held one after another
+ *   (a reach, then a reach again with a turn) are one hold, not let go between them.
  *
  * Each arm is solved in its actor's armature space by forward kinematics (poses.ts reposeChain): the
  * upper arm's three angles and the elbow's, from the pose's own, in ever smaller steps, so the middle
@@ -84,6 +87,8 @@ const CLASP_STEP = 4;
 const CLASP_STILL_M = 0.05;
 /** The poses that hold a hand out to take another's. */
 const REACHING = new Set(['reach', 'offer_hand']);
+/** The poses one who took a hand rises into holding on, right after its reach (one helped up). */
+const RISING = new Set(['stand', 'idle']);
 /** A person's chest as a hug's target: its radius per metre of height. */
 const CHEST_RADIUS = 0.1;
 
@@ -125,7 +130,12 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
       const actor = actors.get(castId);
       if (!actor) continue;
       const walks = m.toX !== null && m.toZ !== null;
-      for (const p of posesOf(castId)) {
+      // an offered hand held out again (a turn on the last beat) is one offer, not let go between
+      const own = posesOf(castId);
+      for (const p of [
+        ...own.filter((x) => x.pose !== 'offer_hand'),
+        ...holdingRuns(own, (pose) => pose === 'offer_hand'),
+      ]) {
         if (p.to < p.from) continue;
         if (p.pose === 'hug' && !walks) {
           const miss = hug(doc, w, actor.id, p, actors, marks, castId);
@@ -134,9 +144,13 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           // the member it faces, near enough, takes it while both hold their poses
           const other = clasped(doc, actor.id, castId, p.from, actors, marks);
           if (!other) continue;
-          // while the other reaches for it; one who never reaches in the shot takes it from its pose
+          // while the other reaches for it, and rises holding on after; one who never reaches in the shot
+          // takes it from its pose
           const theirs = posesOf(other.castId);
-          const reaching = theirs.filter((q) => REACHING.has(q.pose));
+          const reaching = holdingRuns(
+            theirs,
+            (pose, held) => REACHING.has(pose) || (held && RISING.has(pose)),
+          );
           for (const q of reaching.length ? reaching : theirs) {
             const span = { from: Math.max(p.from, q.from), to: Math.min(p.to, q.to) };
             if (span.to < span.from) continue;
@@ -149,6 +163,29 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
   }
   w.commit(doc);
   return warnings;
+}
+
+/**
+ * The runs of `poses` (in order) that hold on: each pose `holds` takes, joined to the one before it when that one
+ * held too (`held`), from the first one's frame to the last one's end.
+ */
+function holdingRuns<P extends { pose: string; from: number; to: number }>(
+  poses: readonly P[],
+  holds: (pose: string, held: boolean) => boolean,
+): P[] {
+  const runs: P[] = [];
+  let held = false;
+  for (const q of poses) {
+    if (!holds(q.pose, held)) {
+      held = false;
+      continue;
+    }
+    const last = runs.at(-1);
+    if (held && last) last.to = q.to;
+    else runs.push({ ...q });
+    held = true;
+  }
+  return runs;
 }
 
 /** The cast member actor `id` faces and can reach at `frame`, or null. */
@@ -273,8 +310,8 @@ function hug(
  * Joins actor `a`'s right hand and actor `b`'s nearer hand over `span`: each reaches for the other in
  * turn (`a` for the point halfway between where their poses hold them, `b` for where `a`'s hand got,
  * and so on, CLASP_TURNS times), so the hands meet wherever both arms reach (a child's is shorter); at
- * the span's start, or every CLASP_STEP frames when either moves in it (one helped up rises and steps,
- * the hands held).
+ * the span's start, or every CLASP_STEP frames when either moves in it or its pose moves the hand (one
+ * helped up rises and steps, the hands held).
  */
 function clasp(
   doc: SceneDoc,
@@ -295,8 +332,15 @@ function clasp(
     const q = new FrameState(doc, span.to).world(id);
     return !!p && !!q && Math.hypot(q[12]! - p[12]!, q[13]! - p[13]!) > CLASP_STILL_M;
   };
+  // a hand its pose moves (one helped up rising into a stand) is followed too
+  const handMoves = (id: string, s: Side) => {
+    const p = handWorld(doc, id, s, span.from);
+    const q = handWorld(doc, id, s, span.to);
+    return !!p && !!q && d(p, q) > CLASP_STILL_M;
+  };
   const frames: number[] = [span.from];
-  if (moves(a) || moves(b)) for (let f = span.from + CLASP_STEP; f < span.to; f += CLASP_STEP) frames.push(f);
+  if (moves(a) || moves(b) || handMoves(a, 'R') || handMoves(b, side))
+    for (let f = span.from + CLASP_STEP; f < span.to; f += CLASP_STEP) frames.push(f);
   const solvesA: SolvedArm[] = [];
   const solvesB: SolvedArm[] = [];
   let gap = 0;

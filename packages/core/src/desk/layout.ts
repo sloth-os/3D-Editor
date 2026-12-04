@@ -293,6 +293,8 @@ export interface DeskSubject {
   posed: boolean;
   /** Unit horizontal direction it faces (front = the object's −Y). */
   facing: Vec3;
+  /** Unit horizontal direction its face looks (an actor's head turned with a look: ActorInfo face); absent: its facing. */
+  face?: Vec3;
   /** World bounds of its geometry. */
   bounds: Box;
   center: Vec3;
@@ -1010,6 +1012,7 @@ export class DeskScene {
         if (Number.isFinite(height) && height > 0) {
           const bounds: Box = { min: [...info.bounds.min], max: [...info.bounds.max] };
           const facing = v3norm(v3flat(info.facing), this.facing(id, frame));
+          const face = info.face ? v3norm(v3flat(info.face), facing) : facing;
           const animal = isAnimalKind(info.kind);
           return {
             id,
@@ -1022,6 +1025,7 @@ export class DeskScene {
             height,
             posed: true,
             facing,
+            face,
             bounds,
             center: boxCenter(bounds),
             animal,

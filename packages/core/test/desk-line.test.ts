@@ -487,7 +487,7 @@ describe('planned layouts', () => {
 });
 
 describe("a host's previz: the plan's refit sees as well as the shot's own camera", () => {
-  it('keeps the own camera that sees her whole over a refit to the planned facing past a fence', () => {
+  it('raises a refit to the planned facing over a fence that hides her legs from it, so it sees her whole', () => {
     // Ada faces the audience; the plan has her face right, which only a camera to her side gives; a board fence
     // runs either side of her from her knees to her hips, so from her side her face and chest show, her legs not
     const doc = deskDoc();
@@ -513,12 +513,17 @@ describe("a host's previz: the plan's refit sees as well as the shot's own camer
       },
     ]);
     const scene = new DeskScene(doc);
-    // a plain refit turns to her side, past the fence to her legs; a host's previz keeps the camera that sees
-    // her whole
+    // a plain refit turns to her side, past the fence to her legs; a host's previz raises that view over the
+    // fence, looking down, and sees her whole (the hiking film's round 21: a side view over a footbridge's near
+    // rail, not one down its deck)
     const plain = planFit(scene, s.S1, 0)!;
     expect(plain.spec).not.toBeNull();
     expect(clearView(scene, plain.solved!, 1, [A], 'knees')).toBe(false);
     expect(clearView(scene, plain.solved!, 1, [A])).toBe(true);
-    expect(planFit(scene, s.S1, 0, { compose: true })!.spec).toBeNull();
+    const raised = planFit(scene, s.S1, 0, { compose: true })!;
+    expect(raised.spec).not.toBeNull();
+    expect(raised.agreement.agrees).toBe(true);
+    expect(raised.solved!.position[2]).toBeGreaterThan(plain.solved!.position[2] + 0.3);
+    expect(clearView(scene, raised.solved!, 1, [A], 'knees')).toBe(true);
   });
 });

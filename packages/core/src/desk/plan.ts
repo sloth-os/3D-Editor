@@ -14,6 +14,7 @@ import {
   type CameraView,
 } from './layout';
 import {
+  CLEAR_VIEW_RISES,
   TRAVEL_ACROSS_M,
   bodySeen,
   clearView,
@@ -50,6 +51,12 @@ export const LAYOUT_THIRD = 0.33;
 /** Facing thresholds (cosines of the angle to the camera): within 35° faces the camera, beyond 70° faces a side. */
 export const FACING_COS_TOWARD = Math.cos((35 * Math.PI) / 180);
 export const FACING_COS_SIDE = Math.cos((70 * Math.PI) / 180);
+/**
+ * A host's previz (layoutView `faces`): a side facing seen from further round than 110° from the lens is away,
+ * its face lost (a back three-quarter: the hiking film's round 21, Rosie "in three-quarter back view" counted as
+ * facing left).
+ */
+export const FACE_LOST_COS = Math.cos((110 * Math.PI) / 180);
 
 /** rideo's six facings on screen (the plan's four plus the three-quarter turns). */
 export type ViewFacing = 'camera' | 'away' | 'left' | 'right' | 'camera_left' | 'camera_right';
@@ -112,14 +119,16 @@ const thirdOf = (x: number): DeskSide => (x < -LAYOUT_THIRD ? 'left' : x > LAYOU
  * What camera `view` shows of shot `shot` at `frame` (rideo's shotLayout). Moves are measured to the
  * shot's last frame through the same view. A subject put away by a hide key at `frame` (hidden) is
  * out of frame, and says nothing of where it goes. Null without a view. `subjectsOnly`: the subjects
- * alone (no landmarks behind them, no light), all a plan is judged on.
+ * alone (no landmarks behind them, no light), all a plan is judged on. `faces` (a host's previz): a
+ * subject faces where its face looks (its head turned with a look: DeskSubject face), and a side facing
+ * seen from behind its profile, further round than FACE_LOST_COS, faces away.
  */
 export function layoutView(
   scene: DeskScene,
   shot: ShotData,
   frame: number,
   view: CameraView | null,
-  o: { subjectsOnly?: boolean } = {},
+  o: { subjectsOnly?: boolean; faces?: boolean } = {},
 ): ShotView | null {
   if (!view) return null;
   const end = Math.max(frame, shot.frame_end);
@@ -134,8 +143,10 @@ export function layoutView(
     const eyes = projectPoint(view, s.eyes);
     const p = inPicture(chest, 1.05) || !inPicture(eyes, 1.05) ? chest : eyes;
     const toCam = v3norm(v3flat(v3sub(view.position, s.feet)));
-    const c = v3dot(s.facing, toCam);
-    const sideFacing: 'left' | 'right' = v3dot(s.facing, view.right) >= 0 ? 'right' : 'left';
+    // a host's previz (faces): where the face looks, a head turned with a look
+    const dir = o.faces ? (s.face ?? s.facing) : s.facing;
+    const c = v3dot(dir, toCam);
+    const sideFacing: 'left' | 'right' = v3dot(dir, view.right) >= 0 ? 'right' : 'left';
     let facing: DeskFacing;
     let turn: 'left' | 'right' | null = null;
     if (c > FACING_COS_TOWARD) facing = 'camera';
@@ -143,7 +154,8 @@ export function layoutView(
     else if (c > FACING_COS_SIDE) {
       facing = 'camera';
       turn = sideFacing;
-    } else facing = sideFacing;
+    } else if (o.faces && c < FACE_LOST_COS) facing = 'away';
+    else facing = sideFacing;
     let to: ShotLayoutEntry['to'] = null;
     if (end > frame && !s.hidden) {
       const later = scene.subject(id, end);
@@ -309,6 +321,63 @@ export function planAgreement(
 }
 
 /**
+ * Where a host's previz is judged (planFit with `compose`): at these shares of its shot, the first and last frames
+ * its review reads (rideo's JUDGE_SAMPLE_FRACTIONS, 0.15, 0.5 and 0.85), past a look still turning at its first
+ * frame and a turn still to come at its last.
+ */
+export const REVIEW_SHARES = [0.15, 0.85] as const;
+
+/** The frames of shot `shot` from frame `from` at REVIEW_SHARES. */
+export function reviewFrames(shot: ShotData, from = shot.frame_start): number[] {
+  const end = Math.max(from, shot.frame_end);
+  return [...new Set(REVIEW_SHARES.map((k) => Math.round(from + k * (end - from))))];
+}
+
+/**
+ * How the camera a shot is seen through (`viewAt`: its view at a frame) agrees with the shot's plan over the shot:
+ * at frames `at` (default: frame `from`, its first, and its last), agreeing at any of them, else the best by points.
+ * A plan says how a shot looks once its moves are done as often as how it starts (the hiking film's round 21: Rosie
+ * steps off the footbridge and turns back to Sammy, planned at the right facing left, walking right at the shot's
+ * first frame). `faces`: layoutView's.
+ */
+export function planAgreementOver(
+  scene: DeskScene,
+  shot: ShotData,
+  viewAt: (frame: number) => CameraView | null,
+  o: { from?: number; faces?: boolean; at?: readonly number[] } = {},
+): PlanAgreement {
+  const from = o.from ?? shot.frame_start;
+  const frames = o.at ?? (shot.frame_end > from ? [from, shot.frame_end] : [from]);
+  let best: PlanAgreement | null = null;
+  for (const frame of frames) {
+    const a = planAgreement(
+      layoutView(scene, shot, frame, viewAt(frame), { subjectsOnly: true, faces: o.faces === true })
+        ?.subjects ?? null,
+      shot.layout,
+    );
+    if (a.agrees) return a;
+    if (!best || a.score > best.score) best = a;
+  }
+  return best ?? planAgreement(null, shot.layout);
+}
+
+/**
+ * planAgreementOver as the checks read it: agreeing by the bodies' facings or by where the faces look (one whose
+ * head is turned to what it looks at: a host's previz, judged so: planFit), else the bodies' misses.
+ */
+export function planCheckOver(
+  scene: DeskScene,
+  shot: ShotData,
+  viewAt: (frame: number) => CameraView | null,
+  o: { from?: number } = {},
+): PlanAgreement {
+  const body = planAgreementOver(scene, shot, viewAt, o);
+  if (body.agrees) return body;
+  const face = planAgreementOver(scene, shot, viewAt, { ...o, faces: true });
+  return face.agrees ? face : body;
+}
+
+/**
  * A layout in the plan's words where the camera agrees with it (rideo's alignLayoutToPlan): a subject
  * a little off centre on the side the plan puts it is said to be on that side.
  */
@@ -391,8 +460,11 @@ export function planFit(
   const plan = shot.layout;
   if (!plan.length) return null;
   const frame = o.frame ?? shot.frame_start;
+  // over the shot (planAgreementOver): its first frame and its last; a host's previz where its review reads it
+  // (reviewFrames), by its faces
+  const judged = o.compose ? reviewFrames(shot, frame) : [frame, shot.frame_end];
   const evaluate = (view: CameraView | null) =>
-    planAgreement(layoutView(scene, shot, frame, view, { subjectsOnly: true })?.subjects ?? null, plan);
+    planAgreementOver(scene, shot, () => view, { at: judged, faces: o.compose === true });
   const ownView = shotCameraView(scene, shot, frame);
   const own = evaluate(ownView);
   const spec0 = shotSpec(scene, shot, index, o.lens, o.compose === true);
@@ -457,13 +529,17 @@ export function planFit(
   // past every set piece, and their bodies whole when it sees them so (solver.ts clearView, bodySeen): a refit
   // to the plan's facing behind a footbridge's rail reads worse than a facing a little off it
   const body = o.compose ? bodySeen(base) : null;
+  // at a frame its plan is judged at (planAgreementOver): one who walks off a footbridge seen past its rail
+  // once she is off it
   const sees = (c: { position: Vec3; target: Vec3; lens: number }, seen: BodySeen) =>
-    clearView(
-      scene,
-      { position: c.position, target: c.target, lens_mm: c.lens, end: null } as never,
-      frame,
-      base.subjects,
-      seen,
+    judged.some((at) =>
+      clearView(
+        scene,
+        { position: c.position, target: c.target, lens_mm: c.lens, end: null } as never,
+        at,
+        base.subjects,
+        seen,
+      ),
     );
   const seen: BodySeen = body && ownPose && sees(ownPose, body) ? body : null;
   // a composed shot whose subjects travel is filmed across their path (solver.ts TRAVEL_ACROSS_M): it gives that
@@ -480,8 +556,21 @@ export function planFit(
       if (
         o.compose &&
         !sees({ position: solved.position, target: solved.target, lens: solved.lens_mm }, seen)
-      )
+      ) {
+        // raised over what blocks it, looking down, as a solve raises a camera no turn clears (solver.ts clearOf):
+        // the hiking film's round 21, a side view of Sammy on its footbridge's deck "raised well above the near
+        // handrail", given up for one down the deck the rails do not cross; an over-the-shoulder stands where it
+        // must
+        if (i === 0 && spec.angle !== 'over_shoulder')
+          for (const rise of CLEAR_VIEW_RISES) {
+            const up = fitShotCamera(scene, spec, span, { rise });
+            if (sees({ position: up.position, target: up.target, lens: up.lens_mm }, seen)) {
+              options.push(up);
+              break;
+            }
+          }
         continue;
+      }
       const agreement = evaluate(viewFromPose(solved.position, solved.target, solved.lens_mm, scene.aspect));
       const fit: PlanFit = {
         agreement,

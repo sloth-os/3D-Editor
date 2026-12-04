@@ -38,7 +38,7 @@ import {
 import {
   alignLayoutToPlan,
   layoutView,
-  planAgreement,
+  planCheckOver,
   shotCameraView,
   type ShotLayoutEntry,
   type ShotView,
@@ -560,7 +560,10 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
           `The camera of shot ${shotLabel(s)} stands inside ${inside.label} (frame${insideAt.length > 1 ? 's' : ''} ${insideAt.join(', ')})`,
         ),
       );
-    const plan = planAgreement(shown?.subjects ?? null, s.layout);
+    // over the shot, its first frame and its last, by its bodies or its faces (plan.ts planCheckOver)
+    const plan = planCheckOver(scene, s, (f) => (f === frame ? view : scene.camera(cam, f)), {
+      from: frame,
+    });
     if (!plan.agrees)
       issues.push(
         issue(

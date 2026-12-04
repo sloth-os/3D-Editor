@@ -179,11 +179,13 @@ class Measured {
 }
 
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+/** The least the nose stands out from between the ears along the floor for a face to have a direction (m). */
+const FACE_MIN_M = 0.01;
 
 /**
  * The actor measured at the frame `fs` evaluates (world space): its feet (the middle of its feet,
- * at the lowest sole or hoof), eyes, the top of its head, chest, horizontal facing and the bounds of
- * its parts. height_m is its built height (people: to the top of the head; animals: at the withers)
+ * at the lowest sole or hoof), eyes, the top of its head, chest, horizontal facing, the way its face
+ * looks (a head turned with a look) and the bounds of its parts. height_m is its built height (people: to the top of the head; animals: at the withers)
  * times the object's scale.
  */
 export function measureActor(fs: FrameState, doc: SceneDoc, actorId: string): ActorInfo {
@@ -219,6 +221,16 @@ export function measureActor(fs: FrameState, doc: SceneDoc, actorId: string): Ac
   }
   const fl = Math.hypot(fx, fy) || 1;
   const facing: Vec3 = Math.hypot(fx, fy) < 1e-9 ? [0, -1, 0] : [fx / fl, fy / fl, 0];
+  // the face: from between its ears (else its eyes) to its nose, made horizontal
+  const nose = m.source({ landmark: 'nose' });
+  const earL = m.source({ landmark: 'earL' });
+  const earR = m.source({ landmark: 'earR' });
+  const back = earL && earR ? mid(earL, earR) : eyeL && eyeR ? mid(eyeL, eyeR) : null;
+  const along = nose && back ? Math.hypot(nose[0] - back[0], nose[1] - back[1]) : 0;
+  const face: Vec3 | undefined =
+    nose && back && along > FACE_MIN_M
+      ? [(nose[0] - back[0]) / along, (nose[1] - back[1]) / along, 0]
+      : undefined;
   // bounds of the parts: their vertices placed by their world matrices (a few thousand)
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -265,6 +277,7 @@ export function measureActor(fs: FrameState, doc: SceneDoc, actorId: string): Ac
     head_top: headTop,
     chest,
     facing,
+    ...(face ? { face } : {}),
     bounds: { min, max },
   };
 }

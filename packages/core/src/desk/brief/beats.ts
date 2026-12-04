@@ -22,7 +22,11 @@ import { DeskScene } from '../layout';
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
  * A beat's pose holds to the next pose's blend, else to its shot's end (keyPose hold_frames: what was
- * keyed there, a walk's settling steps after it arrives, gives way). A shot's next cut keys its marks
+ * keyed there, a walk's settling steps after it arrives, gives way), a frame at least: a pose keyed with
+ * no hold takes over the next key that held the pose before it, however far on (the hiking film's round
+ * 21: a stand 3 frames after a jump, and Sammy's arms rising through the next two shots to the jump's).
+ * A pose blends in over BLEND_FRAMES, never back past the pose before it; one at its shot's last frame
+ * is never seen, and not keyed. A shot's next cut keys its marks
  * again, so a beat lasts to the end of its shot at most; a look ends at the next shot's first frame
  * unless that shot's first look is at the same target. A target put away at the beat's frame (no shot
  * casts it then) is where it was last seen. What cannot be keyed is a warning, never a failure of the
@@ -138,22 +142,37 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
         beat.pose ?? [...sorted].reverse().find((x) => x.atSec < beat.atSec && x.pose)?.pose ?? m.pose;
       const walking = (beat: { atSec: number }) =>
         m.toX !== null && m.toZ !== null && (m.arriveSec === undefined || beat.atSec < m.arriveSec);
+      // its poses in order, and each one's blend: never back past the pose before it (a stand blended
+      // over 6 frames, 3 after a jump, would clear the jump's key before it peaked)
+      const poses = sorted.filter((x) => x.pose);
+      const blendOf = (beat: (typeof sorted)[number]) => {
+        const k = poses.indexOf(beat);
+        if (k < 1) return BLEND_FRAMES;
+        return Math.max(0, Math.min(BLEND_FRAMES, frameOf(beat) - frameOf(poses[k - 1]!) - 1));
+      };
       for (const beat of sorted) {
         const frame = frameOf(beat);
         try {
           if (beat.pose) {
             // held to the next pose's blend, else to the shot's end: what was keyed there (a walk's
-            // settling steps after it arrives) gives way, so a trip after a walk stays a trip
-            const next = sorted.find((x) => x.atSec > beat.atSec && x.pose);
-            const until = next ? frameOf(next) - BLEND_FRAMES : shot.frame_end;
-            const hold = Math.max(0, until - frame);
-            const r2 = keyPose(doc, actor.id, editorPose(beat.pose, actor.kind), {
-              frame,
-              blend_frames: BLEND_FRAMES,
-              ...(hold ? { hold_frames: hold } : {}),
-            });
-            refreshAttached(doc, actor.id);
-            if (r2.warning) warnings.push(`${actor.name} in ${shot.name}: ${r2.warning}`);
+            // settling steps after it arrives) gives way, so a trip after a walk stays a trip; and held a
+            // frame at least, inside the shot (see the module comment)
+            const next = poses[poses.indexOf(beat) + 1];
+            const until = next ? frameOf(next) - blendOf(next) : shot.frame_end;
+            const hold = Math.min(Math.max(1, until - frame), shot.frame_end - frame);
+            if (hold < 1)
+              warnings.push(
+                `${actor.name} in ${shot.name}: the ${beat.pose} at ${beat.atSec} s is at the shot's last frame, never seen; not keyed`,
+              );
+            else {
+              const r2 = keyPose(doc, actor.id, editorPose(beat.pose, actor.kind), {
+                frame,
+                blend_frames: blendOf(beat),
+                hold_frames: hold,
+              });
+              refreshAttached(doc, actor.id);
+              if (r2.warning) warnings.push(`${actor.name} in ${shot.name}: ${r2.warning}`);
+            }
           }
           if (beat.facingDeg !== undefined) {
             faceTo(doc, actor.id, { facing_deg: beat.facingDeg, frame, turn_frames: TURN_FRAMES });

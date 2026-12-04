@@ -161,13 +161,15 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
     elbow: [20, 25],
     lean: -12,
   },
+  // a hop: the knees tucked, the arms low and bent at the sides (a bounce, not a cheer: the hiking film's
+  // round 21, "both arms come up during the bounce")
   jump: {
     hip: [35, 35],
     knee: [65, 65],
     ankle: [35, 35],
-    arm: [150, 150],
-    armOut: [18, 18],
-    elbow: [12, 12],
+    arm: [20, 20],
+    armOut: [16, 16],
+    elbow: [45, 45],
     lean: 4,
     head: -10,
     lift: 0.12,

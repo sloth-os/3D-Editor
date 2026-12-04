@@ -11,7 +11,11 @@ import type { SolidRays } from './layout';
  *   deck's planks run across it), the first face a ray down from STAND_PROBE_M meets, seen from above
  *   and flat, at four of the five points within STAND_EVEN_M of each other, between STAND_MIN_M and
  *   STAND_MAX_M high: a footbridge's deck, a pier, a flat rock; not a rail, the crown of a log, or the
- *   inside of a tree's crown. None: the ground.
+ *   inside of a tree's crown. None: the ground. A footprint that meets a top but not four even ones (two
+ *   of its points in a gap between planks, or on a plank's edge: they share a line across the deck) looks
+ *   again STAND_NUDGE_M over, each way along the floor (the hiking film's round 21: one spot in five on
+ *   its footbridge's deck read as the ground, and Sammy, stood on the floor inside the deck, was moved
+ *   off the bridge into the stream).
  * - bodyInside: what an actor's body is in (checks.ts stands_inside): a top crossing at least three
  *   of five upright lines through its feet (the point and four around it) between BODY_FEET_M above
  *   them and its head's height (sunk into a footbridge's deck, a table or a rock lower than it), else
@@ -29,6 +33,14 @@ const STAND_MIN_M = 0.03;
 /** How far around a point (each way, diagonally) a top must also hold (m), and how much its height may differ there (m). */
 const STAND_FOOT_M = 0.12;
 const STAND_EVEN_M = 0.1;
+/** How far over (m) a footprint a gap between planks splits looks again, each way along the floor. */
+const STAND_NUDGE_M = 0.04;
+const NUDGES: readonly (readonly [number, number])[] = [
+  [STAND_NUDGE_M, 0],
+  [-STAND_NUDGE_M, 0],
+  [0, STAND_NUDGE_M],
+  [0, -STAND_NUDGE_M],
+];
 /** How far around its feet (each way, diagonally) a body is tested (m). */
 const BODY_FOOT_M = 0.08;
 /** How flat a top is: the up share of its normal. */
@@ -95,16 +107,34 @@ const footprint = (x: number, y: number, d: number): [number, number][] => [
 
 /**
  * The top an actor stands on at (x, y) of the set (editor coordinates), or null for the ground (see the
- * module comment): the centre's height when it is one of the even four, else their middle one's.
+ * module comment): the centre's height when it is one of the even four, else their middle one's; a
+ * footprint that meets a top but not four even ones looks again STAND_NUDGE_M over.
  */
 export function standTop(rays: SolidRays, x: number, y: number, skip?: SkipPiece): StandTop | null {
+  const here = topOver(rays, x, y, skip);
+  if (here !== 'met') return here;
+  for (const [dx, dy] of NUDGES) {
+    const there = topOver(rays, x + dx, y + dy, skip);
+    if (there && there !== 'met') return there;
+  }
+  return null;
+}
+
+/**
+ * standTop over the footprint at (x, y) alone: the top, else 'met' when one of its points met a top it
+ * would stand on (a footprint a gap between planks splits), else null.
+ */
+function topOver(rays: SolidRays, x: number, y: number, skip?: SkipPiece): StandTop | 'met' | null {
   const tops = footprint(x, y, STAND_FOOT_M).map(([px, py]) => flatTopAt(rays, px, py, skip));
   const found = tops.filter((t): t is NonNullable<typeof t> => !!t);
-  if (found.length < 4) return null;
+  const met = found.some((t) => t.hit.point[2] >= STAND_MIN_M && t.hit.point[2] <= STAND_MAX_M)
+    ? 'met'
+    : null;
+  if (found.length < 4) return met;
   const heights = found.map((t) => t.hit.point[2]).sort((a, b) => a - b);
   const middle = heights[Math.floor(heights.length / 2)];
   const even = found.filter((t) => Math.abs(t.hit.point[2] - middle) <= STAND_EVEN_M);
-  if (even.length < 4 || middle < STAND_MIN_M || middle > STAND_MAX_M) return null;
+  if (even.length < 4 || middle < STAND_MIN_M || middle > STAND_MAX_M) return met;
   const centre = tops[0] && even.includes(tops[0]) ? tops[0] : null;
   const own = centre ?? even[0];
   return { z: centre ? centre.hit.point[2] : middle, owner: own.owner, label: own.label };

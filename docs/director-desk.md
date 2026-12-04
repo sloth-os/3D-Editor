@@ -76,7 +76,8 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
 - **Poses** (`desk.actor_pose {actor, pose, frame?, blend_frames=6, hold_frames?, layer='auto'}`):
   the ten of SceneBlocking v1 (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) plus `idle`, `talk`, `arms_crossed`, `hands_on_hips`, `carry`, `throw`, `kick`,
-  `jump`, `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest),
+  `jump` (a hop: the knees tucked, the arms low and bent at the sides, a bounce rather than a
+  cheer), `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest),
   `offer_hand` (the right hand held out low, to help someone up) and `stumble` (a trip caught off
   balance: pitched forward over a near-straight leading leg, the hips near standing height, the
   trailing foot lifted behind, the arms thrown out in front; a fall is its own `sit_ground` or
@@ -179,8 +180,10 @@ when it would lose a subject during the shot.
   `low`, `high` (1.2 m above the head), `overhead` (4 m above the head).
 - **The plan** (`layout`): the solver keeps the camera whose view puts each subject on its planned
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
-  shoulders); `plan_mismatch` when none agrees. The plan wins over the line (but in a host's
-  previz, below).
+  shoulders), at the shot's first frame or at its last (a plan says how a shot looks once its moves
+  are done as often as how it starts); `plan_mismatch` when none agrees, by the bodies' facings nor
+  by where the faces look (a head turned with a look: from between its ears to its nose). The plan
+  wins over the line (but in a host's previz, below).
 - **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side (orbits
   are exempt). A pair that swap sides within a shot, as its camera stood at its start (one walks
   past the other), move the line with them: the cuts after it keep the side they ended on
@@ -646,29 +649,35 @@ BriefBlocking = {
   arrives; not seated, holding on or hugging). A turn holds to the shot's end (the next shot's marks
   would turn it back before the cut). A pose holds to the next pose's blend, else to the shot's end:
   what was keyed there gives way (a walk's settling steps after it arrives would stand a stumble or
-  a fall up again). The shot's next cut keys its marks again, so a beat lasts to the end of its shot
-  at most; a look too: it ends at the next shot's first frame, the head ahead again, unless that
-  shot's first look is at the same target, held through the cut (Sammy, who looked up at the trail
-  sign in the first shot, still had his head turned back to it over his shoulder three shots on). A
-  target no shot casts at the beat's frame (put away: rideo draws a shot with its own cast only, and
-  the import parks the others on their opening marks, shrunk to a point) is where it was last seen:
-  where it stood at the end of the latest earlier shot that shows it, else at the start of the next;
-  a look at it tracks a look point at its eyes there and a turn faces there (Rosie, calling after
-  Sammy who had walked off, turned round to where he stood at the scene's start; a look at one put
-  away bowed the head to the floor). A beat that cannot be keyed is a warning, never a failure of
-  the staging. A target is another cast member, a set piece, an element of the brief (the prop or
-  the landmark staged for it: the trail sign) or a landmark of the set by its id (`l1`: the water
-  its words give, as `desk.export_rideo_blocking` lists it). A look at another cast member tracks
-  its head (the look's bone subtarget `head`), not the feet its origin stands on; a look at a thing
-  tracks a look point at the middle of its bounds (a pine's crown, a sign's board, a stream's
-  surface), not its base.
+  a fall up again); held a frame at least, its blend never reaching back past the pose before it (a
+  pose keyed with no hold takes over the next key that held the pose before it, however far on: a
+  stand 3 frames after a jump, and Sammy's arms rose through the next two shots to the jump's); one
+  at the shot's last frame is never seen, and not keyed. The shot's next cut keys its marks again,
+  so a beat lasts to the end of its shot at most; a look too: it ends at the next shot's first
+  frame, the head ahead again, unless that shot's first look is at the same target, held through the
+  cut (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to
+  it over his shoulder three shots on). A target no shot casts at the beat's frame (put away: rideo
+  draws a shot with its own cast only, and the import parks the others on their opening marks,
+  shrunk to a point) is where it was last seen: where it stood at the end of the latest earlier shot
+  that shows it, else at the start of the next; a look at it tracks a look point at its eyes there
+  and a turn faces there (Rosie, calling after Sammy who had walked off, turned round to where he
+  stood at the scene's start; a look at one put away bowed the head to the floor). A beat that
+  cannot be keyed is a warning, never a failure of the staging. A target is another cast member, a
+  set piece, an element of the brief (the prop or the landmark staged for it: the trail sign) or a
+  landmark of the set by its id (`l1`: the water its words give, as `desk.export_rideo_blocking`
+  lists it). A look at another cast member tracks its head (the look's bone subtarget `head`), not
+  the feet its origin stands on; a look at a thing tracks a look point at the middle of its bounds
+  (a pine's crown, a sign's board, a stream's surface), not its base.
 - **Standing on the set**: a brief's staging stands each mark, and each walk frame by frame, on the
   flat top under it: a footbridge's deck, a pier, a flat rock or block up to 1.4 m high (`stand.ts`
   `standTop`: the first face a ray down from 1.6 m meets, seen from above and flat, over a foot's
   footprint, so a rail, the crown of a log or the inside of a tree's crown is not one, and the gaps
-  between a deck's planks are no hole). A seated mark keeps the floor (its pose sets its height),
-  and a prop someone holds is never stood on (one nobody holds is: a footbridge the brief names).
-  Without it (an import of SceneBlocking), every mark is on the floor.
+  between a deck's planks are no hole: a footprint two of whose points fall in one, or on a plank's
+  edge, looks again 4 cm over each way; one spot in five on the hiking film's footbridge read as the
+  floor, and Sammy, stood inside the deck, was moved off the bridge into the stream). A seated mark
+  keeps the floor (its pose sets its height), and a prop someone holds is never stood on (one nobody
+  holds is: a footbridge the brief names). Without it (an import of SceneBlocking), every mark is on
+  the floor.
 - **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
   target; or one of its subjects: its eyes, its chest or the body between them, by 8 sight lines
@@ -729,31 +738,39 @@ BriefBlocking = {
   the far side shows (she faces left as she walks right) is left disagreeing rather than mirroring
   the scene; nor does it take a camera that sees its subjects less well than its own (their faces
   and chests past every set piece, and their bodies whole when its own sees them so: a refit to the
-  plan's facing behind a footbridge's rail reads worse than a facing a little off it); nor one at
-  its subjects' backs, unless the shot names that angle or its plan faces one of them away (round
-  20: "never her back to camera"); and a shot whose subjects travel (below) keeps the camera across
-  their path unless a refit agrees with its plan outright (one who walked off a footbridge and
-  turned back at its end was refitted to a view down the deck, her back to it). Its cameras follow a
-  previz's grammar too: a shot whose subjects travel at least 0.9 m (on average over those who move,
-  from its first frame to its last: one walking past another who waits travels the walk's way) is
-  filmed across their path, whatever angle it names but its back (across the path is the side of one
-  who faces where it walks), so they cross the frame at one size rather than walk into the lens or
-  away from it, on the scene's side of the line unless the path crosses the line (two walking
-  abreast), else the side the audience sees the set from; two walking abreast that a following
-  camera (`tracking_follow`, `steadicam_walk`) films are led instead, from ahead of them and 25°
-  round to that side, side by side at the size the camera keeps (from beside them one hides the
-  other); a shot where someone hugs (a mark posed `hug` that does not walk) takes the profile angle
-  on the audience's side, the hugger whole against what it hugs and its near arm round it (from its
-  front the trunk hides the hugger, even turned until its head shows past it; from behind, the arms
-  read as hanging), and keeps that angle, not turned to the line's side, mirrored to it, refitted to
-  its plan nor turned off a jump cut; a shot where one of the line's pair is put away keeps the line
-  through where that one last stood on the set (the end of the latest earlier shot that shows it,
-  else where it first stands after: line.ts keptLinePoints), so one alone on the far bank keeps the
-  side the scene's two-shots set; a camera with a set piece standing within 4 m right behind a
-  subject's head (the trail sign's post out of it) steps 0.3 or 0.6 m sideways, keeping its target,
-  to the first place clear of it that still sees its subjects; and an over-the-shoulder whose near
-  subject covers less than 22 % of the frame turns toward it, 2° at a time up to 16°, while the far
-  subject's eyes stay within 0.6 of the frame's half-width.
+  plan's facing behind a footbridge's rail reads worse than a facing a little off it, but one a set
+  piece blocks is raised over it 0.4, 0.8 or 1.2 m, looking down, when that sees them (but an
+  over-the-shoulder): a side view of one on a footbridge's deck over its near rail, not one down the
+  deck); nor one at its subjects' backs, unless the shot names that angle or its plan faces one of
+  them away (round 20: "never her back to camera"); and a shot whose subjects travel (below) keeps
+  the camera across their path unless a refit agrees with its plan outright (one who walked off a
+  footbridge and turned back at its end was refitted to a view down the deck, her back to it). A
+  host's previz is judged where its review reads it, at 15 % and 85 % of the shot (a look still
+  turning at its first frame, a turn still to come at its last; and seen past its set pieces at
+  either: one who walks off a footbridge, once off it), by where the faces look, one turned more
+  than 110° from the lens facing away (a back three-quarter): Sammy, three-quarters to the lens and
+  looking down at the stream to his right, was filmed in profile, the back of his head to the lens,
+  and Rosie, turned back to Sammy at the end of her walk, in a back three-quarter that counted as
+  facing left. Its cameras follow a previz's grammar too: a shot whose subjects travel at least 0.9
+  m (on average over those who move, from its first frame to its last: one walking past another who
+  waits travels the walk's way) is filmed across their path, whatever angle it names but its back
+  (across the path is the side of one who faces where it walks), so they cross the frame at one size
+  rather than walk into the lens or away from it, on the scene's side of the line unless the path
+  crosses the line (two walking abreast), else the side the audience sees the set from; two walking
+  abreast that a following camera (`tracking_follow`, `steadicam_walk`) films are led instead, from
+  ahead of them and 25° round to that side, side by side at the size the camera keeps (from beside
+  them one hides the other); a shot where someone hugs (a mark posed `hug` that does not walk) takes
+  the profile angle on the audience's side, the hugger whole against what it hugs and its near arm
+  round it (from its front the trunk hides the hugger, even turned until its head shows past it;
+  from behind, the arms read as hanging), and keeps that angle, not turned to the line's side,
+  mirrored to it, refitted to its plan nor turned off a jump cut; a shot where one of the line's
+  pair is put away keeps the line through where that one last stood on the set (the end of the
+  latest earlier shot that shows it, else where it first stands after: line.ts keptLinePoints), so
+  one alone on the far bank keeps the side the scene's two-shots set; a camera with a set piece
+  standing within 4 m right behind a subject's head (the trail sign's post out of it) steps 0.3 or
+  0.6 m sideways, keeping its target, to the first place clear of it that still sees its subjects;
+  and an over-the-shoulder whose near subject covers less than 22 % of the frame turns toward it, 2°
+  at a time up to 16°, while the far subject's eyes stay within 0.6 of the frame's half-width.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).
@@ -769,10 +786,13 @@ BriefBlocking = {
   straight out at it), a little above the chest (the arms near level, the elbows
   out), a hand's thickness off the trunk (its width measured at the chest by rays beside it) or off
   the chest of the cast member it hugs; an `offer_hand` toward a cast member in front of it within
-  1.3 m is taken by that member's nearer hand while it reaches (`reach`, `offer_hand`), or all along
-  when it never does in the shot, each reaching in turn for where the other's hand got, so the hands
-  meet wherever both arms reach (a child's is shorter), and solved again every 4 frames when either
-  of them moves more than 5 cm in the contact (one helped up rises and steps, the hands held); the
+  1.3 m is taken by that member's nearer hand while it reaches (`reach`, `offer_hand`) and as it
+  rises holding on after (a `stand` or `idle` right after its reach: one helped up stands, the hands
+  held; they parted on the rise), or all along when it never does in the shot, poses held one after
+  another being one hold (a reach, then a reach again with a turn), each reaching in turn for where
+  the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), and
+  solved again every 4 frames when either of them moves more than 5 cm in the contact or its pose
+  moves the hand that far (one helped up rises and steps, the hands held); the
   arm the taker's pose holds out (a `reach`, an `offer_hand`) that does not take the hand, since it
   takes it with its nearer one, hangs at its side as it stands. Each arm is solved by forward
   kinematics (the upper arm's three angles and the elbow's, from the pose's own) and keyed over the
