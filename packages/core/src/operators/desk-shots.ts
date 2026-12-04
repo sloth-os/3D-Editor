@@ -65,6 +65,7 @@ import {
   cameraHolds,
   fitShotCamera,
   keepShotInFrame,
+  pushRoom,
   prepareDeskCamera,
   retimeCameraRange,
   shotFitLosses,
@@ -303,11 +304,13 @@ function poseShot(
   shared: boolean,
   move: DeskMove | null,
   scene?: DeskScene,
+  amount?: number,
 ) {
   prepareDeskCamera(ctx.doc, shot.camera!, shot.id);
   return applyCameraMove(ctx.doc, shot.camera!, move, {
     frame_start: shot.frame_start,
     frame_end: shot.frame_end,
+    amount,
     seed: shot.id,
     subjects: shot.subjects,
     start: pose ?? undefined,
@@ -957,10 +960,13 @@ export function solveShotCameras(
   for (const s of order) {
     const current = shots[index(s.id)];
     const pose = poses.get(s.id)!;
-    const r = poseShot(ctx, current, pose, (use.get(s.camera!) ?? 0) > 1, current.move, scene);
+    const spec = { ...specs.get(s.id)!, subjects: [...current.subjects] };
+    // a composed push-in no further than its subjects keep their room (moves.ts pushRoom)
+    const amount =
+      spec.compose && current.move === 'push_in' ? pushRoom(scene, spec, current, pose) : undefined;
+    const r = poseShot(ctx, current, pose, (use.get(s.camera!) ?? 0) > 1, current.move, scene, amount);
     const entry = info.get(s.id)!;
     entry.keyframes = r.keyframes;
-    const spec = { ...specs.get(s.id)!, subjects: [...current.subjects] };
     Object.assign(
       entry,
       shotFitReport(scene, spec, current, pose, {

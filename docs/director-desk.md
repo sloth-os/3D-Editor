@@ -726,7 +726,12 @@ BriefBlocking = {
   footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
   establishes; so does a shot of any framing whose words ask for one of its elements' props whole
   (`words.ts askedWhole`: "the ENTIRE sign — post top and blank plank — sits at frame centre", "the
-  whole Wooden Trail Sign": its name's last word after entire, whole, full or complete). A brief
+  whole Wooden Trail Sign": its name's last word after entire, whole, full or complete). A push-in
+  pushes no further than its people keep their room (`moves.ts pushRoom`): of 100, 80, 60, 45 or
+  30 % of the push, the most that keeps each one's top (the head, or an arm raised over it) under
+  88 % of the frame's half-height and the shoulders within 92 % of its half-width at the shot's
+  middle and last frames, when its first frame keeps them so (round 25: "the push eats the
+  margins", "his raised paw … within a hair of the top border"). A brief
   without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to

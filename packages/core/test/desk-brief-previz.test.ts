@@ -1634,6 +1634,50 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(level.down).toBeLessThan(25);
   });
 
+  it('pushes a composed push-in no further than its subjects keep their room', () => {
+    // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
+    // Sammy's head and his raised paw are both within a hair of the top border"
+    const brief = openScene();
+    asChild(brief);
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium_close',
+      move: 'push_in',
+      layout: [],
+      description: 'Medium close two-shot, the camera pushing in on them.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -0.4, z: 0, facingDeg: 30 }, [PIP]: { x: 0.4, z: 0, facingDeg: 330 } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const cam = scene.camera(a.camera!, a.frame_end)!;
+    for (const id of [actorOf(doc, MIRA).id, actorOf(doc, PIP).id]) {
+      const s = scene.subject(id, a.frame_end)!;
+      const top = projectPoint(cam, [
+        s.chest[0],
+        s.chest[1],
+        Math.max(s.head[2], scene.bounds(id, a.frame_end).max[2]),
+      ]);
+      expect(top.y).toBeLessThan(0.9);
+      for (const k of [1, -1]) {
+        const side = [s.facing[1] * k * 0.11 * s.height, -s.facing[0] * k * 0.11 * s.height];
+        const p = projectPoint(cam, [s.chest[0] + side[0]!, s.chest[1] + side[1]!, s.chest[2]]);
+        expect(Math.abs(p.x)).toBeLessThan(0.94);
+      }
+    }
+    // still a push: the end is nearer than the start
+    const from = scene.camera(a.camera!, a.frame_start)!.position;
+    const target = scene.subject(actorOf(doc, MIRA).id, a.frame_start)!.chest;
+    expect(Math.hypot(...cam.position.map((x, i) => x - target[i]!))).toBeLessThan(
+      Math.hypot(...from.map((x, i) => x - target[i]!)) - 0.05,
+    );
+  });
+
   it('lifts the chin of a look_up beat looking at one level with it, there or put away', () => {
     // round 25, C2·S3: Rosie, "her chin lifts a clear 20 degrees and her eyes angle up toward frame right at
     // Sammy", her look_up at him level: "her head is level and her gaze is straight ahead"

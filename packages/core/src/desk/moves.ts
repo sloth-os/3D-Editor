@@ -2175,3 +2175,61 @@ export function keepShotInFrame(
   const done = finishCamera(scene, s, span.frame_start, kept);
   return { position: done.position, target: done.target, lens: pose.lens };
 }
+
+/** The push-in amounts pushRoom tries, strongest first (1: the move library's push). */
+const PUSH_AMOUNTS = [1, 0.8, 0.6, 0.45, 0.3] as const;
+/** How far up the frame (its half-height) a pushed-in figure's top may come, and out to its sides its shoulders. */
+const PUSH_ROOM_TOP = 0.88;
+const PUSH_ROOM_SIDE = 0.92;
+/** How far either side of the chest (share of the height) a figure's shoulders are, as solver.ts sees them. */
+const PUSH_SHOULDER_SHARE = 0.11;
+
+/**
+ * How far (an amount of the move library's push: PUSH_AMOUNTS) a composed push-in from `pose` goes into its shot:
+ * the strongest that keeps each actor's top (its head, or an arm raised over it) under PUSH_ROOM_TOP of the frame's
+ * half-height and its shoulders within PUSH_ROOM_SIDE of its half-width, at the shot's middle and last frames,
+ * where the shot's first frame keeps them so; 1 otherwise (the hiking film's round 25: C3·S8, "the push eats the
+ * margins … Sammy's head has almost no headroom"; C1·S4, "the top of Sammy's head and his raised paw are both
+ * within a hair of the top border").
+ */
+export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose: CameraPose): number {
+  const actors = spec.subjects.filter((id) => scene.isActor(id));
+  if (!actors.length || span.frame_end <= span.frame_start) return 1;
+  const length = span.frame_end - span.frame_start;
+  // an actor's top and shoulders at a frame
+  const points = (f: number): Vec3[] =>
+    actors.flatMap((id) => {
+      const s = scene.subject(id, f);
+      if (!s || s.hidden) return [];
+      const top = Math.max(s.head[2], scene.bounds(id, f).max[2]);
+      const side: Vec3 = [s.facing[1], -s.facing[0], 0];
+      const reach = PUSH_SHOULDER_SHARE * s.height;
+      return [
+        [s.chest[0], s.chest[1], top] as Vec3,
+        v3add(s.chest, v3mul(side, reach)),
+        v3add(s.chest, v3mul(side, -reach)),
+      ];
+    });
+  const roomy = (view: CameraView, pts: readonly Vec3[]) =>
+    pts.every((p, i) => {
+      const q = projectPoint(view, p);
+      if (!Number.isFinite(q.x)) return false;
+      return i % 3 === 0
+        ? q.y <= PUSH_ROOM_TOP && Math.abs(q.x) <= PUSH_ROOM_SIDE
+        : Math.abs(q.x) <= PUSH_ROOM_SIDE;
+    });
+  if (!roomy(viewFromPose(pose.position, pose.target, pose.lens, scene.aspect), points(span.frame_start)))
+    return 1;
+  const checks = [Math.round(span.frame_start + length / 2), span.frame_end].map((f) => ({
+    f,
+    pts: points(f),
+  }));
+  for (const amount of PUSH_AMOUNTS) {
+    const fits = checks.every(({ f, pts }) => {
+      const at = movePoseAt(pose, 'push_in', (f - span.frame_start) / length, scene.aspect, amount);
+      return roomy(viewFromPose(at.position, at.target, at.lens, scene.aspect), pts);
+    });
+    if (fits) return amount;
+  }
+  return PUSH_AMOUNTS[PUSH_AMOUNTS.length - 1];
+}
