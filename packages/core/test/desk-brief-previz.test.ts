@@ -1601,13 +1601,23 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const seated = scene.subject(pip, a.frame_end)!.eyes[2];
     expect(seated).toBeLessThan(standing - 0.3);
     // the height the camera's aim passes him at: below his standing eyes, toward where he sits (solved before
-    // the beats, it looked where he stood at the first frame, and he sat down out of the bottom of the frame)
+    // the beats, it looked where he stood at the first frame, and he sat down out of the bottom of the frame),
+    // above the floor
     const m = new FrameState(doc, a.frame_start).world(a.camera!)!;
     const feet = scene.subject(pip, a.frame_start)!.feet;
     const along = Math.hypot(feet[0] - m[12]!, feet[1] - m[13]!);
     const aim = m[14]! + (-m[10]! / Math.hypot(m[8]!, m[9]!)) * along;
     expect(aim).toBeLessThan(standing - 0.1);
-    expect(aim).toBeGreaterThan(seated - 0.1);
+    expect(aim).toBeGreaterThan(0);
+    expect(seated).toBeGreaterThan(0);
+    // seated, whole in the frame: from his feet to the top of his head (round 22: "the settle onto the root is
+    // entirely out of frame", looked at by his eyes over the shot)
+    const view = shotCameraView(scene, a, a.frame_end)!;
+    const end = scene.subject(pip, a.frame_end)!;
+    for (const p of [end.feet, end.head]) {
+      const q = projectPoint(view, p);
+      expect(Math.abs(q.y)).toBeLessThan(1);
+    }
   });
 
   it("never refits a host's shot to a back nobody asked for, and keeps a walk filmed across its path", () => {
@@ -2166,5 +2176,63 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
         expect(bodyTurn(doc, s, mira, f), `${id} ${share}`).toBeGreaterThan(25);
       }
     }
+  });
+  it('seats one who sits beside a seat on it, and one who sits down from a beat as the sit comes in', () => {
+    const block = piece('block', {
+      label: 'stone block',
+      x: 0.45,
+      z: 0,
+      width: 0.5,
+      depth: 0.5,
+      height: 0.4,
+    });
+    /** Where the hips of `id` are at `frame` (world) and what top stands under them. */
+    const seated = (doc: SceneDoc, id: string, frame: number) => {
+      const hips = new FrameState(doc, frame).boneMatrix(id, 'hips')!.matrix;
+      return { x: hips[12]!, y: hips[13]!, z: hips[14]! };
+    };
+    // a third of a metre beside the block, her back to it (Sammy beside the pine's root in round 22's C2·S5)
+    const sat = stagedWith({
+      pieces: [block],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 270, pose: 'sit' },
+          [PIP]: { x: -2.5, z: 1, facingDeg: 90 },
+        },
+      },
+    });
+    const a = sat.shots.get(SHOT_A)!;
+    const mira = actorOf(sat.doc, MIRA).id;
+    const end = seated(sat.doc, mira, a.frame_end);
+    // over the block (rideo x 0.2 to 0.7 is editor x), resting on its top (0.4 m)
+    expect(end.x).toBeGreaterThan(0.2);
+    expect(end.x).toBeLessThan(0.7);
+    expect(end.z).toBeGreaterThan(0.4);
+    expect(end.z).toBeLessThan(0.65);
+    expect(sat.report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
+    // standing first, sitting down at 1 s: on her mark until then, on the block after
+    const down = stagedWith({
+      pieces: [block],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 270, beats: [{ atSec: 1, pose: 'sit' }] },
+          [PIP]: { x: -2.5, z: 1, facingDeg: 90 },
+        },
+      },
+    });
+    const b = down.shots.get(SHOT_A)!;
+    const m2 = actorOf(down.doc, MIRA).id;
+    expect(Math.abs(seated(down.doc, m2, b.frame_start + 12).x)).toBeLessThan(0.05);
+    expect(seated(down.doc, m2, b.frame_end).x).toBeGreaterThan(0.2);
+    // nothing to sit on near her: a warning
+    const none = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 270, pose: 'sit' },
+          [PIP]: { x: -2.5, z: 1, facingDeg: 90 },
+        },
+      },
+    });
+    expect(none.report.warnings.some((w) => /^Mira sits on nothing in /.test(w))).toBe(true);
   });
 });

@@ -408,6 +408,35 @@ function figureOver(f: Figure, sets: readonly { figures: readonly Figure[] }[]):
   return { ...f, feet: mean((x) => x.feet), eyes: mean((x) => x.eyes), head: mean((x) => x.head) };
 }
 
+/**
+ * How much of its height a composed over-the-shoulder's far subject lowers by over the shot (its eyes over its mark
+ * at their lowest below their highest) for it to be seen settling (shoulderAim): one who sits, kneels or crouches in
+ * it (Sammy on the pine's root, 0.43 m up: his eyes 0.2 m lower over his mark).
+ */
+const SETTLE_SHARE = 0.15;
+/** How far below its mark (per metre of its height) a settling far subject's feet are framed down to. */
+const SETTLE_FEET_SHARE = 0.1;
+
+/**
+ * Where a composed over-the-shoulder looks at its far subject `f` (over its frames, figureOver), at the height of
+ * its eyes; one who settles in the shot (lower by SETTLE_SHARE of its height at some frame) is looked at halfway
+ * between its lowest feet and its highest head over the shot, its settle in the frame (the hiking film's round 22:
+ * Sammy's hips sliding onto the pine's root, "the settle onto the root is entirely out of frame").
+ */
+function shoulderAim(f: Figure, sets: readonly { figures: readonly Figure[] }[]): Figure {
+  const over = figureOver(f, sets);
+  const seen = sets.flatMap((s) => s.figures.filter((x) => x.id === f.id));
+  if (seen.length < 2) return over;
+  // its eyes over its own mark: one raised onto a seat (contact.ts closeSits) settles as much
+  const eyes = seen.map((x) => x.eyes.y - x.feet.y);
+  if (Math.max(...eyes) - Math.min(...eyes) < SETTLE_SHARE * f.height) return over;
+  // (a seated one's feet are ahead of its mark, nearer the lens and lower in the frame than it: a tenth of its
+  // height below it)
+  const low = Math.min(...seen.map((x) => x.feet.y)) - SETTLE_FEET_SHARE * f.height;
+  const high = Math.max(...seen.map((x) => x.head.y));
+  return { ...over, eyes: r3(over.eyes.x, (low + high) / 2, over.eyes.z) };
+}
+
 /** A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given. */
 function figureOf(s: DeskSubject, map: ((p: Readonly<Vec3>) => Vec3) | null): Figure {
   const at = (p: Readonly<Vec3>) => toRideo(map ? map(p) : p);
@@ -751,8 +780,9 @@ export function placeCamera(
   if (spec.angle === 'over_shoulder' && figures.length >= 2) {
     const [fg, first] = figures as [Figure, Figure];
     // a composed one looks at the far one where it is over the shot (o.over): one who sits down in it is not
-    // left at the bottom of the frame, looked at where it stood at the first frame
-    const bg = spec.compose ? figureOver(first, sets) : first;
+    // left at the bottom of the frame, looked at where it stood at the first frame, but seen settling whole
+    // (shoulderAim)
+    const bg = spec.compose ? shoulderAim(first, sets) : first;
     const away = norm(flat(sub(fg.feet, bg.feet)));
     const side = onSide(turnLeft(away, 90), fg.feet);
     const [back, across] = o.ots ?? (spec.compose ? OTS_COMPOSED_M : OTS_M);

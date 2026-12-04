@@ -20,7 +20,7 @@ import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats } from './beats';
-import { closeHugs, closeTrips, freeMarks } from './contact';
+import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
 import { reachHands } from './reach';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
@@ -553,14 +553,15 @@ export function stageBriefIn(
   warnings.push(...failed, ...r.warnings);
   // a host's beats: the moments of its shots, over the marks the import keyed (beats.ts)
   if (blocking) warnings.push(...applyBeats(doc, blocking, r));
-  // a host's marks out of the pieces they stand in, then its hugs touch what they hug and its trips land on what
-  // they fall against (contact.ts), and
+  // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what
+  // they fall against and its sits rest on a seat (contact.ts), and
   // the hands of its hugs and offered hands hold on (reach.ts)
   if (blocking)
     warnings.push(
       ...freeMarks(doc, blocking, r),
       ...closeHugs(doc, blocking, r),
       ...closeTrips(doc, blocking, r),
+      ...closeSits(doc, blocking, r),
       ...reachHands(doc, blocking, r),
     );
   // then its cameras solved again, seeing what the beats and contacts did (a sit, a trip, an arm held out, a
