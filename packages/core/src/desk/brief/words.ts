@@ -522,6 +522,33 @@ export function headKeptDown(description: string, action = ''): boolean {
   return false;
 }
 
+/** How far a lean the words name without a number leans in (degrees). */
+export const LEANED_IN_DEG = 15;
+/**
+ * Words that lean a body in against what it holds: "torso leaned in about 20 degrees", "leaning into the bark",
+ * "his weight leaned against the trunk" (not "leaned back", "leaning away").
+ */
+const LEANED_IN =
+  /\b(?:lean(?:s|ed|ing)?|leant)(?:\s+(?:(?:all|well|right|hard|heavily|fully|bodily) |(?:his|her|their|its) (?:whole )?(?:weight|body|torso|chest) )?(?:in(?:to)?|forward|against|onto)\b)/;
+/** A number of degrees after a lean's words, within the clause (`about 20 degrees`, `20°`). */
+const LEAN_DEGREES = /^[^.;]{0,30}?\b(\d{1,2})\s*(?:°|-?\s*deg(?:rees?)?\b)/;
+
+/**
+ * How far a shot's words lean a body in against what it holds (degrees: the number they give, else LEANED_IN_DEG),
+ * or null when they lean nothing in (or refuse it: "no lean", "never leaning in"). A hug leans in so from its feet,
+ * its chest still on what it holds (contact.ts closeHugs; the hiking film's round 29, C2·S2: "torso leaned in about
+ * 20 degrees", staged upright, "No cheek on the bark, no arms wrapped, … no 20-degree lean").
+ */
+export function leanedIn(description: string, action = ''): number | null {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(new RegExp(LEANED_IN.source, 'g'))) {
+    if (HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) continue;
+    const deg = LEAN_DEGREES.exec(words.slice(m.index + m[0].length));
+    return deg ? Number(deg[1]) : LEANED_IN_DEG;
+  }
+  return null;
+}
+
 /**
  * Whether a shot's words ask for the thing named `name` whole: its name's last word (its head noun: "Wooden
  * Trail Sign" is a sign) within three words after entire, whole, full or complete ("the ENTIRE sign — post top

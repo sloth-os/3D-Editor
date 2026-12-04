@@ -78,8 +78,16 @@ const HUG_LEAN_MAX_DEG = 20;
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
-/** Moves each `hug` mark of blocking `b` to touch what is in front of it (see above); returns the warnings. */
-export function closeHugs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+/**
+ * Moves each `hug` mark of blocking `b` to touch what is in front of it (see above); returns the warnings. `o.lean`: the
+ * shots whose words lean the hug in (degrees, words.ts leanedIn).
+ */
+export function closeHugs(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  o: { lean?: ReadonlyMap<string, number> } = {},
+): string[] {
   const warnings: string[] = [];
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
@@ -117,7 +125,10 @@ export function closeHugs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
         warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
         continue;
       }
-      const want = hit.distance - CHEST_DEPTH * sub.height;
+      // a lean its words ask for brings the chest forward from the feet: they stand back as far
+      const up = sub.chest[2] - sub.feet[2];
+      const asked = up > 0.1 ? rad(Math.min(HUG_LEAN_MAX_DEG, o.lean?.get(shotId) ?? 0)) : 0;
+      const want = hit.distance - CHEST_DEPTH * sub.height - up * Math.sin(asked);
       let move = want;
       // no further than its body stays out of every piece (a root at the trunk's foot)
       while (
@@ -128,16 +139,16 @@ export function closeHugs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
       const from = shot.frame_start - shot.pre_roll;
       if (Math.abs(move) > CONTACT_TOLERANCE_M)
         shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * move, dir[1] * move]);
-      // what its feet could not step it leans in from them (HUG_LEAN_MAX_DEG at most)
-      const short = want - Math.max(0, move);
-      const up = sub.chest[2] - sub.feet[2];
-      if (short > CONTACT_TOLERANCE_M && up > 0.1)
+      // what its feet could not step it leans in from them, on top of the lean asked (HUG_LEAN_MAX_DEG at most)
+      const short = want - (move > 0 || asked ? move : 0);
+      const reach = Math.sin(asked) + Math.max(0, short) / Math.max(up, 1e-6);
+      if ((asked || short > CONTACT_TOLERANCE_M) && up > 0.1)
         leanIn(
           doc,
           actor.id,
           from,
           shot.frame_end,
-          Math.min(rad(HUG_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up))),
+          Math.min(rad(HUG_LEAN_MAX_DEG), Math.asin(Math.min(1, reach))),
         );
     }
   }

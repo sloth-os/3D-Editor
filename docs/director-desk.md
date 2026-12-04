@@ -897,7 +897,11 @@ BriefBlocking = {
   depth (9 % of its height) from the first surface within 1.2 m: a pine's bark, not its box
   (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
   stops it short): what it is stopped short of it leans in from its feet for the shot (about its own
-  left–right axis, at most 20°), its chest at the bark; a hug of nothing is a warning.
+  left–right axis, at most 20°), its chest at the bark; a hug of nothing is a warning. A hug whose
+  shot's words lean it in (`words.ts leanedIn`: "torso leaned in about 20 degrees", "leaning into
+  the bark"; a lean without a number 15°; not "leans back", "never leaning in") leans in so from
+  its feet (at most 20°), its feet stood back as far as the lean brings its chest forward, its
+  chest still at the bark (round 29's C2·S2: staged upright, "no 20-degree lean").
 - **Two who face each other open to the audience** (`open.ts`, the stage's cheat): in a shot not
   over a shoulder, two marks that neither walk nor hug, on their feet (standing, or a gesture over
   it), side by side as the audience sees them (their line within 45° of across the set) and each

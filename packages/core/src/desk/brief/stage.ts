@@ -32,6 +32,7 @@ import {
   chestUp,
   headKeptDown,
   headLowered,
+  leanedIn,
   profileAsked,
   shotFraming,
   type CameraTilt,
@@ -604,7 +605,15 @@ export function stageBriefIn(
   if (blocking)
     warnings.push(
       ...freeMarks(doc, blocking, r),
-      ...closeHugs(doc, blocking, r),
+      ...closeHugs(doc, blocking, r, {
+        // the shots whose words lean a hug in (words.ts leanedIn)
+        lean: new Map(
+          brief.shots.flatMap((s) => {
+            const deg = leanedIn(s.description, s.action);
+            return deg === null ? [] : [[s.id, deg] as const];
+          }),
+        ),
+      }),
       ...closeTrips(doc, blocking, r),
       ...closeSits(doc, blocking, r),
       ...freeLegs(doc, blocking, r),

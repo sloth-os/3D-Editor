@@ -1530,6 +1530,44 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     // both hands on it: no hug that falls short
     expect(report.warnings.filter((w) => /falls \d+ cm short/.test(w))).toEqual([]);
   });
+
+  it('leans a hug its words lean in, its feet stood back so its chest stays at the bark', () => {
+    // the hiking film's round 29, C2·S2: "torso leaned in about 20 degrees", staged upright against the pine
+    const hugged = (action: string) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      const { doc, shots, report } = stagedWith(
+        {
+          pieces: [piece('trunk', { label: 'old post', x: 0, z: -1, width: 0.5, depth: 0.5, height: 2.5 })],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' } },
+            [SHOT_B]: { [MIRA]: { x: -2, z: 1, facingDeg: 0 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const mid = Math.round((a.frame_start + a.frame_end) / 2);
+      const sub = new DeskScene(doc).subject(mira, mid)!;
+      const hit = new DeskScene(doc).solidRays(mid).rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 2)!;
+      return {
+        lean: channel(doc, mira, 'rotation_euler', 0, mid),
+        feet: Math.hypot(sub.feet[0], sub.feet[1] - 1),
+        chest: hit.distance - 0.09 * sub.height,
+        report,
+      };
+    };
+    const upright = hugged('Mira hugs the old post.');
+    const leant = hugged('Mira hugs the old post, her torso leaned in about 20 degrees, cheek on the wood.');
+    expect(upright.lean).toBeCloseTo(0, 6);
+    expect(leant.lean).toBeCloseTo((20 * Math.PI) / 180, 3);
+    // her feet stood back from the post, her chest on it as upright
+    expect(leant.feet).toBeGreaterThan(upright.feet + 0.2);
+    expect(Math.abs(leant.chest)).toBeLessThan(0.05);
+    expect(Math.abs(upright.chest)).toBeLessThan(0.05);
+    expect(leant.report.warnings.filter((w) => /falls \d+ cm short|hugs nothing/.test(w))).toEqual([]);
+  });
 });
 
 describe("a host's previz: what round 20 of the hiking film showed", () => {

@@ -15,6 +15,8 @@ import {
   chestUp,
   headKeptDown,
   headLowered,
+  leanedIn,
+  LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
   TILT_PLAIN_DEG,
   TILT_SLIGHT_DEG,
@@ -1006,6 +1008,25 @@ describe("a shot's words keeping its heads down through a look (headKeptDown: a 
   ])('%s', (words, kept) => {
     expect(headKeptDown(words)).toBe(kept);
     expect(headKeptDown('A medium of Sammy.', words)).toBe(kept);
+  });
+});
+
+describe("a shot's words leaning a body in against what it holds (leanedIn: a hug leans so)", () => {
+  // the hiking film's round 29, C2·S2: "torso leaned in about 20 degrees", staged upright against the pine
+  it.each([
+    [
+      'Open with chest and left cheek flat on the bark, torso leaned in about 20 degrees, leading boot on the root.',
+      20,
+    ],
+    ['He hugs the trunk, leaning into the bark at 12°.', 12],
+    ['She leans her whole weight against the post.', LEANED_IN_DEG],
+    ['Sammy leans in to the trunk and hugs it hard.', LEANED_IN_DEG],
+    ['He leans back from the trunk, arms still round it.', null],
+    ['He hugs the trunk upright, never leaning in.', null],
+    ['Medium of Sammy hugging the pine, 20 degrees off the lens.', null],
+  ])('%s', (words, deg) => {
+    expect(leanedIn(words)).toBe(deg);
+    expect(leanedIn('A medium of Sammy.', words)).toBe(deg);
   });
 });
 
