@@ -870,7 +870,10 @@ BriefBlocking = {
   down no more than 15°" at most so) is moved on the vertical arc round its target, at its distance
   and azimuth, to look down so (−30° to 60°, at least 0.3 m above its subjects' floor), kept only
   while every subject it framed stays in frame and, solved for a clear view, it still sees them;
-  over a shoulder or a point of view it stands where it must (round 24, scene 3: "above rail height,
+  else, looking further down, it is tilted where it stands (its aim lowered, so what it sees past
+  is kept) as far as keeps each head and foot it framed in the frame (round 27: C3·S1's establisher
+  kept its sky band, raising it put the footbridge's near rail across Rosie); over a shoulder or a
+  point of view it stands where it must (round 24, scene 3: "above rail height,
   tilted down 15° so no sky band", staged at eye level: "S4 is at eye level, not raised and tilted
   down", "Establisher keeps a sky band").
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk

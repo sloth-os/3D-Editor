@@ -869,9 +869,44 @@ function tiltShots(
       );
     const before = lost(pose);
     const seen = st.clear && sees(pose);
-    for (const deg of [want, (now + want) / 2]) {
-      const p = at(deg);
-      if (lost(p) > before || (seen && !sees(p))) continue;
+    // tilted where it stands, its aim lowered (its position, so what it sees past, kept): when moving it up the arc
+    // puts a rail across its subjects (the hiking film's round 27, C3·S1: the establisher, "keeps the sky band it was
+    // told to kill", its tilt refused for the footbridge's near rail across Rosie)
+    const inPlace = (deg: number): CameraPose => {
+      const lookAcross = Math.cos(deg * DEG) * dist;
+      return {
+        position: [pose.position[0], pose.position[1], pose.position[2]],
+        target: [
+          pose.position[0] - (to[0] / across) * lookAcross,
+          pose.position[1] - (to[1] / across) * lookAcross,
+          pose.position[2] - Math.sin(deg * DEG) * dist,
+        ],
+        lens: pose.lens,
+      };
+    };
+    // where it stands, only further down, and only while each head and foot it framed stays framed (its subjects move
+    // up the frame as it tilts down; tilted up where it stands, they sink out of its bottom)
+    const ends = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return spec.subjects
+        .filter((id) => scene.isActor(id))
+        .flatMap((id) => [s.frame_start, s.frame_end].map((f) => scene.subject(id, f)))
+        .flatMap((x) => (x && !x.hidden ? [x.head, x.feet] : []))
+        .map((q) => {
+          const r = projectPoint(view, q);
+          return Number.isFinite(r.x) && Math.abs(r.x) <= 0.95 && Math.abs(r.y) <= 0.95;
+        });
+    };
+    const framed = ends(pose);
+    const keeps = (p: CameraPose) => ends(p).every((ok, i) => ok || !framed[i]);
+    const tries: [number, CameraPose, boolean][] = [
+      ...[want, (now + want) / 2].map((deg): [number, CameraPose, boolean] => [deg, at(deg), true]),
+      ...(want > now
+        ? [want, (now + want) / 2].map((deg): [number, CameraPose, boolean] => [deg, inPlace(deg), false])
+        : []),
+    ];
+    for (const [deg, p, moved] of tries) {
+      if (lost(p) > before || (moved && seen && !sees(p)) || (!moved && !keeps(p))) continue;
       st.poses.set(s.id, p);
       st.info.get(s.id)!.tilted = Math.round(deg * 10) / 10;
       break;

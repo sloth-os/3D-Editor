@@ -9,6 +9,8 @@ import { lineSide } from '../src/desk/solver';
 import { viewRoll } from '../src/desk/moves';
 import { checkShots, jumpCut } from '../src/desk/checks';
 import { createFCurve, insertKeyframe } from '../src/anim/fcurve';
+import { createCube } from '../src/mesh/primitives';
+import { DESK_PROPS } from '../src/desk/props';
 import { deskDoc, deskOperators, ed, expectNear, rideo, rideoCamera, standIn } from './desk-fixtures';
 
 /*
@@ -716,5 +718,75 @@ describe("a host's previz: the cuts after a walk filmed across the line", () => 
         .issues.filter((i) => i.code === 'line_crossed')
         .map((i) => i.shot),
     ).toEqual([s2!.id]);
+  });
+});
+
+describe("a host's previz: a tilt its words ask for that a piece blocks up the arc", () => {
+  it('tilts the camera where it stands, its subjects framed, when raising it would put a piece across them', () => {
+    // round 27, C3·S1: the establisher "keeps the sky band it was told to kill", its tilt refused for the
+    // footbridge's near rail across Rosie from the raised camera
+    const solve = (block: boolean) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Ada', 0, 0, 0);
+      const { ctx } = deskOperators(doc);
+      setShots(doc, [{ name: 'S1', frame_start: 1, frame_end: 24, framing: 'wide', subjects: [A] }]);
+      const id = getShots(doc)[0]!.id;
+      const so = {
+        enforce_line: false,
+        fit_plan: false,
+        keep_lens: false,
+        compose: true,
+        clear_view: true,
+      } as const;
+      solveShotCameras(ctx, [id], so);
+      const v = new DeskScene(doc).camera(getShots(doc)[0]!.camera!, 1)!;
+      if (block) {
+        // a block floating across the sight lines from the camera raised up its arc (to the horizon past the frame's
+        // top, or halfway there) to her chest, two thirds of the way out, over the one from where it stands
+        const chest = new DeskScene(doc).subject(A, 1)!.chest;
+        const to = v.position.map((x, i) => x - chest[i]!);
+        const d = Math.hypot(...to);
+        const across = Math.hypot(to[0]!, to[1]!);
+        const now = Math.atan2(to[2]!, across);
+        const want = Math.atan(v.tanV) + (2 * Math.PI) / 180;
+        const rise = (a: number) => 0.66 * d * Math.sin(a);
+        const [lo, hi] = [rise((now + want) / 2) - 0.1, rise(want) + 0.15];
+        expect(lo).toBeGreaterThan(rise(now) + 0.1);
+        doc.addObject({
+          type: 'MESH',
+          name: 'beam',
+          data: doc.addMesh('beam', createCube({ size: 1 })),
+          location: [
+            chest[0]! + (to[0]! / across) * 0.66 * d * Math.cos(now),
+            chest[1]! + (to[1]! / across) * 0.66 * d * Math.cos(now),
+            chest[2]! + (lo + hi) / 2,
+          ],
+          scale: [1.5, 1.5, hi - lo],
+          custom_props: { [DESK_PROPS.role]: 'landmark', [DESK_PROPS.label]: 'beam' },
+        });
+      }
+      solveShotCameras(ctx, [id], {
+        ...so,
+        tilt: { [id]: { deg: null, exact: false, most: null, horizon: true } },
+      });
+      const w = new DeskScene(doc).camera(getShots(doc)[0]!.camera!, 1)!;
+      const q = projectPoint(w, new DeskScene(doc).subject(A, 1)!.chest);
+      return {
+        down: (-Math.asin(w.forward[2]!) * 180) / Math.PI,
+        half: (Math.atan(w.tanV) * 180) / Math.PI,
+        moved: Math.hypot(...w.position.map((x, i) => x - v.position[i]!)),
+        framed: Math.abs(q.x) < 1 && Math.abs(q.y) < 1,
+      };
+    };
+    // free: raised up its arc
+    const free = solve(false);
+    expect(free.down).toBeGreaterThan(12);
+    expect(free.moved).toBeGreaterThan(0.3);
+    // a block across that arc: tilted where it stands instead, as far as keeps her head and feet framed (halfway
+    // here: the whole way would take her head out of the top)
+    const blocked = solve(true);
+    expect(blocked.down).toBeGreaterThan(12);
+    expect(blocked.moved).toBeLessThan(1e-6);
+    expect(blocked.framed).toBe(true);
   });
 });
