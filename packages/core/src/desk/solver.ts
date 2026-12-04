@@ -71,6 +71,13 @@ export const ANGLE_DEG: Readonly<Partial<Record<DeskAngle, number>>> = {
   back: 180,
 };
 
+/**
+ * How far round from a lone subject's front a composed camera (a host's previz) at a three-quarter angle stands
+ * (degrees): rideo's 35° read as front-on (the hiking film's round 22: "front-on to lens, not in right profile",
+ * "faces camera" for a three-quarter its plan asked; its words, "camera swung 50° off the deck axis").
+ */
+export const COMPOSED_THREE_QUARTER_DEG = 50;
+
 /** Framing a shot without one is solved with. */
 export const DEFAULT_FRAMING: DeskFraming = 'medium';
 
@@ -859,7 +866,12 @@ export function placeCamera(
     } else if (n.z < 0 || (Math.abs(n.z) < 1e-6 && n.x < 0)) n = mul(n, -1);
     dir = turnLeft(n, turn);
   } else if (figures.length === 1) {
-    dir = onSide(turnLeft(figures[0].facing, turn), target);
+    // a composed single's three-quarter further round (COMPOSED_THREE_QUARTER_DEG)
+    const quarter = spec.compose && (angle === 'three_quarter_left' || angle === 'three_quarter_right');
+    dir = onSide(
+      turnLeft(figures[0].facing, quarter ? Math.sign(turn) * COMPOSED_THREE_QUARTER_DEG : turn),
+      target,
+    );
   } else {
     dir = line ? onSide(r3(0, 0, 1), target) : r3(0, 0, 1);
   }

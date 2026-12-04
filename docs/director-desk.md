@@ -175,9 +175,10 @@ when it would lose a subject during the shot.
   shot reads as one until it reads as a `wide`, and a `medium` one as a `medium` until then.
 - **Lens and sensor**: a 36 mm wide sensor (`sensor_fit: HORIZONTAL`); `lens_mm` 8–800 overrides
   the framing's lens.
-- **Angle** around the subjects: `front`, `three_quarter_left` / `three_quarter_right` (±35°),
-  `profile_left` / `profile_right` (±90°), `back`, `over_shoulder`, `pov`. **Height**: `eye`,
-  `low`, `high` (1.2 m above the head), `overhead` (4 m above the head).
+- **Angle** around the subjects: `front`, `three_quarter_left` / `three_quarter_right` (±35°; ±50°
+  for a lone subject in a host's previz: at 35° the hiking film's review read a three-quarter as
+  "front-on to lens"), `profile_left` / `profile_right` (±90°), `back`, `over_shoulder`, `pov`.
+  **Height**: `eye`, `low`, `high` (1.2 m above the head), `overhead` (4 m above the head).
 - **The plan** (`layout`): the solver keeps the camera whose view puts each subject on its planned
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
   shoulders), at the shot's first frame or at its last (a plan says how a shot looks once its moves

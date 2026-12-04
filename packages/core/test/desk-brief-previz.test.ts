@@ -971,8 +971,9 @@ describe('set pieces and beats: the plan and the staging', () => {
     const open = staged([]);
     expect(Math.abs(open.height - open.eyes)).toBeLessThan(0.15);
     expect(open.seen).toBe(true);
-    // a straight post-and-rail fence 0.6 m in front of her (1.27 m tall: chest 0.91 m, eyes 1.16 m): its top
-    // rail crosses her from every turn round her, so the camera rises over it, looking down
+    // a straight post-and-rail fence 0.6 m in front of her (1.27 m tall: chest 0.91 m, eyes 1.16 m): seen whole
+    // past it (from rideo's 35° three-quarter its top rail crossed her from every turn round her, and the camera
+    // rose over it; from a host's 50° it runs under her chest; the rise over a rail: the footbridge's deck below)
     const fenced = staged([
       piece('fence', {
         label: 'rail fence',
@@ -984,7 +985,6 @@ describe('set pieces and beats: the plan and the staging', () => {
         height: 1.18,
       }),
     ]);
-    expect(fenced.height).toBeGreaterThan(fenced.eyes + 0.3);
     expect(fenced.seen).toBe(true);
     // on the crown of an arched footbridge, facing the audience: its handrail across her; the camera turns
     // toward an end of the bridge, where the rail runs lower
@@ -1794,8 +1794,9 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     );
     const b = shots.get(SHOT_B)!;
     const cam = new DeskScene(doc).camera(b.camera!, b.frame_start)!;
-    // across the deck (editor y), not along it
-    expect(Math.abs(cam.forward[1])).toBeGreaterThan(2 * Math.abs(cam.forward[0]));
+    // across the deck (editor y) more than along it: from its side, a three-quarter at most (a host's lone
+    // subject's three-quarter is 50° round from its front)
+    expect(Math.abs(cam.forward[1])).toBeGreaterThan(Math.abs(cam.forward[0]));
     // over the near rail, looking down: the deck there 0.9 m up, its rail about 0.6 m above it
     expect(cam.position[2]).toBeGreaterThan(1.9);
     expect(cam.forward[2]).toBeLessThan(-0.15);

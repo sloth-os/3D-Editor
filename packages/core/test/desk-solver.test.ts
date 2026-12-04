@@ -729,6 +729,27 @@ describe('solveCamera (rideo goldens)', () => {
   });
 });
 
+describe("a host's previz cameras (composed)", () => {
+  it("stand a lone subject's three-quarter 50° round from its front, rideo's own 35°", () => {
+    const doc = deskDoc();
+    const a = standIn(doc, 'Ada', 0, 0, 90, 1.7);
+    const scene = new DeskScene(doc);
+    // the camera's way round from where she faces (rideo 90°: +x), on the floor
+    const round = (s: SolveSpec) => {
+      const c = solveCamera(scene, s, 1);
+      const [x, , z] = rideo(c.position);
+      return (Math.acos(x / Math.hypot(x, z)) * 180) / Math.PI;
+    };
+    for (const angle of ['three_quarter_left', 'three_quarter_right'] as const) {
+      expect(round(spec('medium', [a], { angle })), angle).toBeCloseTo(35, 0);
+      expect(round(spec('medium', [a], { angle, compose: true })), `${angle} composed`).toBeCloseTo(50, 0);
+    }
+    // a front and a profile as rideo's
+    expect(round(spec('medium', [a], { angle: 'profile_left', compose: true }))).toBeCloseTo(90, 0);
+    expect(round(spec('medium', [a], { compose: true }))).toBeCloseTo(0, 0);
+  });
+});
+
 describe('actors CHARACTERS measures (their posed bodies)', () => {
   /** An adult built by CHARACTERS at the origin facing the audience, in `pose`. */
   function actor(pose: string, kind: 'adult' | 'horse' = 'adult') {
