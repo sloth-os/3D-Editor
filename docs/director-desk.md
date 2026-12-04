@@ -904,6 +904,14 @@ BriefBlocking = {
   point) tracks a point straight above that target at 20° up instead (`beats.ts upLookPoint`), so
   the chin lifts toward it (round 25: Rosie's look up at Sammy at the trunk, "her head is level
   and her gaze is straight ahead"). A target that high already is looked at as it is.
+- **An over-the-shoulder eyeline is cheated off the lens** (`beats.ts cheatShoulderLooks`, once
+  the cameras are solved again): in a shot framed over the shoulder with two of the cast, the far
+  one's look at the near one's head is moved, over the shot's frames, to a point beside that head
+  25° round from it about the far one's eyes, on the side away from the camera, so the far face
+  turns three-quarters past the near shoulder rather than into the lens (round 26: "Sammy looks
+  straight down the lens", "Rosie addresses the lens, not Sammy's near eye"; the camera behind the
+  near shoulder stands only about 14° off that eyeline). Its other looks, and the shots before and
+  after it, are as they were.
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

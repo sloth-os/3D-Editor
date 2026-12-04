@@ -1798,6 +1798,47 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(toward(facing(doc, mira, b.frame_end), openedHeading(heading))).toBeLessThan(5);
   });
 
+  it("cheats an over-the-shoulder's far eyeline off the lens: the far face three-quarters past the near shoulder", () => {
+    // round 26: C2·S4 "Sammy looks straight down the lens", C1·S3 "Rosie addresses the lens, not Sammy's near eye"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 50, layout: [] });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -0.6, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] },
+            [PIP]: { x: 0.6, z: 0, facingDeg: 270, beats: [{ atSec: 0, lookAt: MIRA }] },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const mid = Math.round((a.frame_start + a.frame_end) / 2);
+    const cam = scene.camera(a.camera!, mid)!;
+    const dist = (id: string) => {
+      const c = scene.subject(id, mid)!.chest;
+      return Math.hypot(c[0] - cam.position[0], c[1] - cam.position[1]);
+    };
+    const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    const far = dist(mira) > dist(pip) ? mira : pip;
+    // how far (degrees) the far face turns from the lens
+    const faceTurn = (frame: number) => {
+      const sub = scene.subject(far, frame)!;
+      const at = scene.camera(a.camera!, frame)!.position;
+      const to = [at[0] - sub.eyes[0], at[1] - sub.eyes[1]];
+      const face = sub.face ?? sub.facing;
+      const cos =
+        (face[0] * to[0] + face[1] * to[1]) / Math.hypot(to[0]!, to[1]!) / Math.hypot(face[0], face[1]);
+      return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+    };
+    // the far face turned past the near shoulder, well off the lens (its eyeline to the near head, with the camera
+    // behind that shoulder, is under 20° off it), all through the shot
+    for (const f of [a.frame_start + 2, mid, a.frame_end - 1])
+      expect(faceTurn(f), `${f}`).toBeGreaterThan(30);
+  });
+
   it('solves the cameras after the beats: an over-the-shoulder looks at one who sits down where he mostly is', () => {
     const brief = openScene();
     Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 40, layout: [] });

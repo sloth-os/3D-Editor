@@ -1,11 +1,11 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { fcurveKey } from '../../doc/scene-doc';
-import type { ObjectData } from '../../doc/types';
+import type { ObjectData, ShotData } from '../../doc/types';
 import { FrameState } from '../../eval/frame-state';
 import type { Vec3 } from '../../math/types';
 import { faceTo, refreshAttached } from '../characters';
 import { keyPose } from '../characters/actor';
-import { lookAtObject } from '../characters/attach';
+import { lookAtObject, redirectLook } from '../characters/attach';
 import { KeyWriter } from '../characters/keys';
 import type { RideoImportResult } from '../rideo/import';
 import { editorPose } from '../rideo/rules';
@@ -503,6 +503,65 @@ function openLookPoint(doc: SceneDoc, actorId: string, otherId: string, frame: n
     location: at,
     custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
   });
+}
+
+/** How far round (degrees) from the near one's head, about the far one's eyes, an over-the-shoulder's far look goes. */
+export const SHOULDER_CHEAT_DEG = 25;
+
+/**
+ * Cheats the eyelines of a host's over-the-shoulder shots off the lens, once their cameras are solved: in each of
+ * `shots` framed over the shoulder with two of the cast, the far one's look at the near one's head (the one nearer
+ * the camera) moves, over the shot's frames, to a point beside that head SHOULDER_CHEAT_DEG round about the far
+ * one's eyes, on the side away from the camera (characters/attach.ts redirectLook), so the far face turns
+ * three-quarters past the near shoulder rather than into the lens (the hiking film's round 26: "Sammy looks
+ * straight down the lens", "Rosie addresses the lens, not Sammy's near eye"; behind the near shoulder the camera
+ * stands only about 14° off that eyeline). An empty made once per pair and shot. Returns the shots cheated.
+ */
+export function cheatShoulderLooks(doc: SceneDoc, shots: readonly ShotData[]): string[] {
+  const out: string[] = [];
+  for (const s of shots) {
+    if (s.framing !== 'over_shoulder' || !s.camera) continue;
+    const scene = new DeskScene(doc, { physics: false });
+    const mid = Math.round((s.frame_start + s.frame_end) / 2);
+    const cam = scene.camera(s.camera, mid);
+    const cast = s.subjects
+      .filter((id) => scene.isActor(id))
+      .map((id) => ({ id, sub: scene.subject(id, mid) }))
+      .filter((x) => x.sub && !x.sub.hidden);
+    if (!cam || cast.length < 2) continue;
+    const off = (p: Readonly<Vec3>) => Math.hypot(p[0] - cam.position[0], p[1] - cam.position[1]);
+    const [near, far] = cast.slice(0, 2).sort((x, y) => off(x.sub!.chest) - off(y.sub!.chest));
+    const m = new FrameState(doc, mid).boneMatrix(near!.id, 'head')?.matrix;
+    if (!m) continue;
+    const head: Vec3 = [m[12]!, m[13]!, m[14]!];
+    const eyes = far!.sub!.eyes;
+    const dx = head[0] - eyes[0];
+    const dy = head[1] - eyes[1];
+    const d = Math.hypot(dx, dy);
+    if (d < 0.2) continue;
+    // across the eyeline, away from the camera
+    let [lx, ly] = [-dy / d, dx / d];
+    if ((cam.position[0] - head[0]) * lx + (cam.position[1] - head[1]) * ly > 0) [lx, ly] = [-lx, -ly];
+    const by = Math.tan((SHOULDER_CHEAT_DEG * Math.PI) / 180) * d;
+    const key = `${near!.id}~ots~${far!.id}@${s.id}`;
+    const made = doc
+      .listObjects()
+      .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+    const point =
+      made?.id ??
+      doc.addObject({
+        type: 'EMPTY',
+        name: `Look point: ${doc.getObject(near!.id)?.name ?? near!.id}, cheated off the lens`,
+        location: [head[0] + lx * by, head[1] + ly * by, head[2]],
+        custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+      });
+    if (
+      redirectLook(doc, far!.id, { target: near!.id, subtarget: 'head' }, point, s.frame_start, s.frame_end)
+    )
+      out.push(s.id);
+    else if (!made) doc.removeObject(point);
+  }
+  return out;
 }
 
 /** How far above the eyes' level (degrees) a `look_up` beat's look rises at least: its chin lifted. */

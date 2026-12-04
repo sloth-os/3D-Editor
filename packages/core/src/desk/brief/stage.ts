@@ -20,7 +20,7 @@ import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
-import { applyBeats } from './beats';
+import { applyBeats, cheatShoulderLooks } from './beats';
 import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks } from './contact';
 import { openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
@@ -611,6 +611,11 @@ export function stageBriefIn(
   const again = firstPass as { ids: string[]; so: Parameters<typeof solveShotCameras>[2] } | null;
   if (blocking && again) {
     solveWith(briefContext(ctx, warnings), again.ids, again.so);
+    // with its cameras where they stand: the far one's look in an over-the-shoulder cheated off the lens (beats.ts)
+    cheatShoulderLooks(
+      doc,
+      getShots(doc).filter((s) => again.ids.includes(s.id)),
+    );
     for (const s of getShots(doc)) if (again.ids.includes(s.id) && s.camera) recordMotionOf(doc, s.camera);
     issues = checkShots(doc, { shots: r.shots.map((s) => s.id) }).issues;
   }

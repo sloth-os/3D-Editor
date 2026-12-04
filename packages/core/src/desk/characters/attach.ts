@@ -3,6 +3,7 @@ import { compose4, identity4, invert4, multiply4 } from '../../math/mat4';
 import { normalize3, sub3, transformDirection3, transformPoint3 } from '../../math/vec3';
 import type { ArmatureData, ConstraintData, Keyframe, ObjectData, PoseBone } from '../../doc/types';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
+import { evaluateFCurve } from '../../anim/fcurve';
 import { computePose } from '../../armature/pose';
 import { createConstraint } from '../../constraints/catalogue';
 import { axisLengths, matrixToCompatibleEuler, normalizedAxes } from '../../constraints/math';
@@ -172,6 +173,97 @@ export function lookAtObject(
   doc.updateObject(meta.id, { pose: { ...obj.pose, bones } });
   w.commit(doc);
   return { constraint: made };
+}
+
+/** The bones a look turns (lookAtObject's rig), the head last. */
+const LOOK_BONES = ['neck', 'head'] as const;
+
+/**
+ * Moves actor `actorId`'s look at `from` (another's bone, or an object) over frames [a, b] onto object `to`: the
+ * influence its look at `from` has there is keyed on a look at `to` instead, and the look at `from` keyed off there;
+ * before and after those frames both are as they were (a cheated eyeline: beats.ts cheatShoulderLooks). False, and
+ * nothing written, when it does not look at `from` over those frames (its head's look under half on at `a` and at
+ * every key in them).
+ */
+export function redirectLook(
+  doc: SceneDoc,
+  actorId: string,
+  from: { target: string; subtarget?: string },
+  to: string,
+  a: number,
+  b: number,
+): boolean {
+  const meta = requireActor(doc, actorId);
+  const obj = doc.getObject(meta.id)!;
+  const tgt = requireObject(doc, to, 'Look target');
+  const looksAt = (c: ConstraintData, id: string, sub?: string) =>
+    c.type === 'DAMPED_TRACK' &&
+    c.name.startsWith(LOOK_PREFIX) &&
+    c.target === id &&
+    (c.subtarget ?? '') === (sub ?? '');
+  const curve = (bone: string, c: ConstraintData) =>
+    doc.getFCurve(
+      fcurveKey({ target_type: 'object', target_id: meta.id, path: boneInfluence(bone, c.name), index: 0 }),
+    );
+  const valueAt = (bone: string, c: ConstraintData, f: number) => {
+    const fc = curve(bone, c);
+    return fc ? (evaluateFCurve(fc, f) ?? c.influence) : c.influence;
+  };
+  const head = obj.pose.bones.head?.constraints?.find((c) => looksAt(c, from.target, from.subtarget));
+  if (!head) return false;
+  const on = (f: number) => valueAt('head', head, f) >= 0.5;
+  if (
+    !on(a) &&
+    !(curve('head', head)?.keyframes ?? []).some((k) => k.frame > a && k.frame <= b && k.value >= 0.5)
+  )
+    return false;
+  const bones: Record<string, PoseBone> = { ...obj.pose.bones };
+  const w = new KeyWriter();
+  for (const bone of LOOK_BONES) {
+    const pb = bones[bone];
+    const c = pb?.constraints?.find((x) => looksAt(x, from.target, from.subtarget));
+    if (!pb || !c) continue;
+    const list = [...(pb.constraints ?? [])];
+    let d = list.find((x) => looksAt(x, tgt.id));
+    if (!d) {
+      d = createConstraint('DAMPED_TRACK', {
+        name: uniqueName(
+          `${LOOK_PREFIX}${tgt.name}`,
+          list.map((x) => x.name),
+        ),
+        target: tgt.id,
+        influence: 0,
+        show_expanded: false,
+        params: { ...c.params },
+      });
+      const limit = list.findIndex((x) => x.name === LOOK_LIMIT);
+      list.splice(limit >= 0 ? limit : list.length, 0, d);
+    }
+    const pFrom = boneInfluence(bone, c.name);
+    const pTo = boneInfluence(bone, d.name);
+    const before = valueAt(bone, c, a - 1);
+    const after = valueAt(bone, c, b + 1);
+    const atA = valueAt(bone, c, a);
+    const atB = valueAt(bone, c, b);
+    const inside = (curve(bone, c)?.keyframes ?? []).filter((k) => k.frame > a && k.frame < b);
+    // the look at `to` takes the look at `from`'s influence over [a, b], off on either side
+    w.clear(meta.id, pTo, 0, a - 2, b + 1);
+    w.key(meta.id, pTo, 0, a - 1, 0, 'CONSTANT');
+    w.key(meta.id, pTo, 0, a, atA, 'LINEAR');
+    for (const k of inside) w.key(meta.id, pTo, 0, k.frame, k.value, k.interpolation ?? 'LINEAR');
+    w.key(meta.id, pTo, 0, b, atB, 'CONSTANT');
+    w.key(meta.id, pTo, 0, b + 1, 0, 'CONSTANT');
+    // the look at `from` off over [a, b], as it was on either side
+    w.clear(meta.id, pFrom, 0, a - 2, b + 1);
+    w.key(meta.id, pFrom, 0, a - 1, before, 'CONSTANT');
+    w.key(meta.id, pFrom, 0, a, 0, 'CONSTANT');
+    w.key(meta.id, pFrom, 0, b, 0, 'CONSTANT');
+    w.key(meta.id, pFrom, 0, b + 1, after, 'LINEAR');
+    bones[bone] = { ...pb, constraints: list };
+  }
+  doc.updateObject(meta.id, { pose: { ...obj.pose, bones } });
+  w.commit(doc);
+  return true;
 }
 
 // ---------------------------------------------------------------- holds and rides as spans
