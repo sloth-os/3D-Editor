@@ -17,6 +17,7 @@ import {
   DESK_SENSOR_WIDTH_MM,
 } from '../src/desk/solver';
 import { lineOfAction, linePointsAt, mainPair, mainPairOf } from '../src/desk/line';
+import { keepShotInFrame } from '../src/desk/moves';
 import { setShots } from '../src/desk/shots';
 import { DESK_PROPS } from '../src/desk/props';
 import { deskDoc, ed, expectNear, landmark, prop, rideo, rideoCamera, standIn } from './desk-fixtures';
@@ -747,6 +748,39 @@ describe("a host's previz cameras (composed)", () => {
     // a front and a profile as rideo's
     expect(round(spec('medium', [a], { angle: 'profile_left', compose: true }))).toBeCloseTo(90, 0);
     expect(round(spec('medium', [a], { compose: true }))).toBeCloseTo(0, 0);
+  });
+  it("keep a whole figure's feet in the frame, over its bottom: a full shot or a wider one, not a medium", () => {
+    // round 24: "boots cropped at the bottom border", "a hand's width of dirt below both boots"
+    const doc = deskDoc();
+    const a = standIn(doc, 'Ada', 0, 0, 0, 1.7);
+    const scene = new DeskScene(doc);
+    const span = { frame_start: 1, frame_end: 1 };
+    const feetY = (framing: DeskFraming) => {
+      const s = spec(framing, [a], { compose: true });
+      const c = solveCamera(scene, s, 1);
+      // aimed at the head's height from where it stands: the eyes and the head in frame, the feet below it
+      const sub = scene.subject(a, 1)!;
+      const pose = {
+        position: c.position,
+        target: [c.target[0], c.target[1], sub.eyes[2]] as [number, number, number],
+        lens: c.lens_mm,
+      };
+      const before = projectPoint(
+        viewFromPose(pose.position, pose.target, pose.lens, scene.aspect),
+        sub.feet,
+      ).y;
+      const kept = keepShotInFrame(scene, s, span, pose);
+      return {
+        before,
+        after: projectPoint(viewFromPose(kept.position, kept.target, kept.lens, scene.aspect), sub.feet).y,
+      };
+    };
+    const full = feetY('full');
+    expect(full.before).toBeLessThan(-1);
+    expect(full.after).toBeGreaterThanOrEqual(-0.921);
+    // a medium cuts the figure at the thighs: its feet are not its to keep
+    const medium = feetY('medium');
+    expect(medium.after).toBeCloseTo(medium.before, 5);
   });
 });
 

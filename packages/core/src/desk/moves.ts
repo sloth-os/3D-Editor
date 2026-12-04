@@ -1149,6 +1149,8 @@ const KEEP_CUT: FrameBox = { x: 0.95, lo: -1, hi: 1 };
 const COMPOSED_HEAD: FrameBox = { x: 0.95, lo: -1, hi: 0.94 };
 const COMPOSED_CLOSE_HEAD: FrameBox = { x: 0.92, lo: -1, hi: 1.08 };
 const COMPOSED_ARM: FrameBox = { x: 0.94, lo: -0.94, hi: 0.94 };
+/** Where a composed camera keeps the feet of a person its framing shows whole (full, wide): over the frame's bottom. */
+const COMPOSED_FEET: FrameBox = { x: 0.95, lo: -0.92, hi: 1 };
 /** Framings that show a person's arms (a close-up shows the face alone). */
 const ARMS_FRAMINGS: ReadonlySet<DeskFraming> = new Set([
   'extreme_wide',
@@ -1233,7 +1235,14 @@ function keepPoints(
           spec.compose ? (framing === 'close_up' ? COMPOSED_CLOSE_HEAD : COMPOSED_HEAD) : null,
           KEEP_HEAD,
         );
-      if (below < 0.85) put(subjectPoint(s, below), null, below > 0 ? KEEP_CUT : KEEP_FEET);
+      // composed: a framing that shows the whole figure (full, wide) keeps its feet in the frame, over its
+      // bottom (the hiking film's round 24: "boots cropped at the bottom border")
+      if (below < 0.85)
+        put(
+          subjectPoint(s, below),
+          spec.compose && below === 0 ? COMPOSED_FEET : null,
+          below > 0 ? KEEP_CUT : KEEP_FEET,
+        );
       // composed: an arm held out (its bounds reach well beyond the chest) stays whole in the frame
       if (spec.compose && ARMS_FRAMINGS.has(framing))
         for (const p of armsOut(s)) put(p, COMPOSED_ARM, KEEP_HEAD);

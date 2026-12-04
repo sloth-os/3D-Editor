@@ -716,7 +716,10 @@ BriefBlocking = {
   arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
   backing off within the framing's limit (`SolveSpec.compose`); a close-up's head may touch the
-  frame's top, its sides keep a margin. A wide or extreme wide shot also frames what is staged for
+  frame's top, its sides keep a margin; a framing that shows the whole figure (full, wide, extreme
+  wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the
+  frame's height above its bottom (round 24: "boots cropped at the bottom border", "the plan asked
+  for a hand's width of dirt below both boots"). A wide or extreme wide shot also frames what is staged for
   the shot's elements, after its cast: the props nobody holds (the sign at the trailhead, a
   footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
   establishes. A brief without a blocking is solved as it always was. A cut between two shots of the
