@@ -22,7 +22,8 @@ import { isGesture } from '../characters/layers';
  * beat is at its shot's first frame plus atSec at the scene's rate (inside the shot): its pose
  * (keyPose, the pose the member's kind takes: rideo/rules.ts editorPose), its turn (faceTo: a heading,
  * or toward where its target is then: another of the cast across the set from it opened to the audience, open.ts)
- * and its look (lookAtObject; null looks ahead; a look behind a
+ * and its look (lookAtObject; null looks ahead; a `look_up` beat's at what is less than LOOK_UP_DEG above its
+ * eyes looks that far up toward it: upLookPoint; a look behind a
  * member on its feet and free turns it round to its target too: LOOK_TURN_DEG). A target is an
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
@@ -247,8 +248,14 @@ export function applyBeats(
             // review reads first: round 23's Rosie, her look at Sammy blending in after the cut, "starts in
             // profile facing frame RIGHT"); a later one blends in from its beat
             const blend_frames = frame <= shot.frame_start ? 0 : BLEND_FRAMES;
+            // looking up at it: its chin lifted, LOOK_UP_DEG at least
+            const up =
+              target && poseAt(beat) === 'look_up'
+                ? upLookPoint(doc, actor.id, target, frame, seen?.eyes)
+                : null;
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
+            else if (up) lookAtObject(doc, actor.id, up, { frame, blend_frames });
             else if (seen && target)
               // one put away: its eyes where it was last seen, not the point it is shrunk to on the floor
               lookAtObject(doc, actor.id, seenPoint(doc, target, seen), { frame, blend_frames });
@@ -276,15 +283,17 @@ export function applyBeats(
               looking.set(
                 actor.id,
                 lookKey(target, seen) +
-                  (seen
-                    ? ''
-                    : isActorObject(doc, target)
-                      ? o.opened?.get(shot.rideo_shot)?.has(castId)
-                        ? '~open'
-                        : ''
-                      : o.headDown?.has(shot.rideo_shot)
-                        ? '~down'
-                        : ''),
+                  (up
+                    ? '~up'
+                    : seen
+                      ? ''
+                      : isActorObject(doc, target)
+                        ? o.opened?.get(shot.rideo_shot)?.has(castId)
+                          ? '~open'
+                          : ''
+                        : o.headDown?.has(shot.rideo_shot)
+                          ? '~down'
+                          : ''),
               );
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way
             if (
@@ -479,6 +488,51 @@ function openLookPoint(doc: SceneDoc, actorId: string, otherId: string, frame: n
     type: 'EMPTY',
     name: `Look point: ${doc.getObject(otherId)?.name ?? otherId}, opened`,
     location: at,
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+  });
+}
+
+/** How far above the eyes' level (degrees) a `look_up` beat's look rises at least: its chin lifted. */
+const LOOK_UP_DEG = 20;
+
+/**
+ * What a `look_up` beat's look at `id` tracks when that is less than LOOK_UP_DEG above the looker's eyes at
+ * `frame` (another's eyes, `seen` when it is put away then, a thing's look point): a point straight above it at that rise, an empty made once per
+ * target, looker and frame; null when it looks up that far already (the hiking film's round 25: Rosie, "her chin
+ * lifts a clear 20 degrees and her eyes angle up toward frame right at Sammy", her look at him at the trunk
+ * level: "her head is level and her gaze is straight ahead").
+ */
+function upLookPoint(
+  doc: SceneDoc,
+  actorId: string,
+  id: string,
+  frame: number,
+  seen?: Readonly<Vec3>,
+): string | null {
+  const scene = new DeskScene(doc, { physics: false });
+  const sub = scene.subject(actorId, frame);
+  if (!sub) return null;
+  // one put away: where its eyes were last seen
+  let aim: readonly number[] | null = seen ?? null;
+  if (!aim && isActorObject(doc, id)) aim = scene.subject(id, frame)?.eyes ?? null;
+  else if (!aim) {
+    const m = new FrameState(doc, frame).world(lookPoint(doc, id, frame));
+    aim = m ? [m[12]!, m[13]!, m[14]!] : null;
+  }
+  if (!aim) return null;
+  const d = Math.hypot(aim[0]! - sub.eyes[0], aim[1]! - sub.eyes[1]);
+  if (d < 1e-6) return null;
+  const rise = Math.tan((LOOK_UP_DEG * Math.PI) / 180) * d;
+  if (aim[2]! - sub.eyes[2] >= rise) return null;
+  const key = `${id}~up~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(id)?.name ?? id}, looked up at`,
+    location: [aim[0]!, aim[1]!, sub.eyes[2] + rise],
     custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
   });
 }

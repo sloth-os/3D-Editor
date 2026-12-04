@@ -875,6 +875,11 @@ BriefBlocking = {
   (round 24: Sammy, "head clearly lowered to the water", looking at the stream's middle four
   metres off, "his chin is level and his snout points horizontally"). A look at one of the cast
   stays: "only his eyes lift toward off-screen right".
+- **A look up lifts the chin**: a beat posed `look_up` whose look is less than 20° above the
+  looker's eyes (one of the cast level with it, there or where it was last seen; a thing's look
+  point) tracks a point straight above that target at 20° up instead (`beats.ts upLookPoint`), so
+  the chin lifts toward it (round 25: Rosie's look up at Sammy at the trunk, "her head is level
+  and her gaze is straight ahead"). A target that high already is looked at as it is.
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

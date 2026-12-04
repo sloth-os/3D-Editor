@@ -1634,6 +1634,50 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(level.down).toBeLessThan(25);
   });
 
+  it('lifts the chin of a look_up beat looking at one level with it, there or put away', () => {
+    // round 25, C2·S3: Rosie, "her chin lifts a clear 20 degrees and her eyes angle up toward frame right at
+    // Sammy", her look_up at him level: "her head is level and her gaze is straight ahead"
+    const staged = (pose: 'look_up' | 'talk') => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [] });
+      asChild(brief);
+      return stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 1, lookAt: PIP, pose }] },
+              [PIP]: { x: 1, z: 0, facingDeg: 270 },
+            },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 1, lookAt: PIP, pose }] } },
+          },
+        },
+        brief,
+      );
+    };
+    // how far up from her eyes (degrees) the head's full look goes at `frame`, and toward whom
+    const up = (doc: SceneDoc, frame: number) => {
+      const mira = actorOf(doc, MIRA).id;
+      const bones = new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones;
+      const c = bones.head.constraints?.find((x) => x.type === 'DAMPED_TRACK' && (x.influence ?? 0) > 0.99);
+      const at = new FrameState(doc, frame).world(c!.target!)!;
+      const sub = new DeskScene(doc).subject(mira, frame)!;
+      const d = Math.hypot(at[12]! - sub.eyes[0], at[13]! - sub.eyes[1]);
+      return { deg: (Math.atan2(at[14]! - sub.eyes[2], d) * 180) / Math.PI, of: lookOf(doc, c!.target!) };
+    };
+    const lifted = staged('look_up');
+    const a = lifted.shots.get(SHOT_A)!;
+    const b = lifted.shots.get(SHOT_B)!;
+    const pip = actorOf(lifted.doc, PIP).id;
+    for (const f of [a.frame_start + 40, b.frame_start + 40]) {
+      const u = up(lifted.doc, f);
+      expect(u.deg).toBeGreaterThan(19);
+      expect(u.of).toMatch(pip);
+    }
+    // a talk to him looks at him, level
+    const level = staged('talk');
+    expect(Math.abs(up(level.doc, a.frame_start + 40).deg)).toBeLessThan(10);
+  });
+
   it('looks at one put away where it was last seen, at its eyes, and turns round to it there', () => {
     const brief = openScene();
     Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [] });
