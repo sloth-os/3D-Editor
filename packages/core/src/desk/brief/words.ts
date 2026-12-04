@@ -356,6 +356,81 @@ export function pointRaised(description: string, action = ''): boolean {
   return POINT_UP.some((re) => re.test(words));
 }
 
+/** How a shot's words tilt its camera (cameraTilt). */
+export interface CameraTilt {
+  /** Degrees below the horizontal its camera looks (negative: above it); null for none they give. */
+  deg: number | null;
+  /** Whether `deg` is the words' own number ("tilted down 15°"), not read from a word ("slightly"). */
+  exact: boolean;
+  /** At most this far down ("tilted down no more than 15°"); null for no limit. */
+  most: number | null;
+  /** The horizon kept above the frame's top ("no sky band"). */
+  horizon: boolean;
+}
+
+/** Degrees down a slight tilt, a high angle and a steep tilt look (cameraTilt). */
+export const TILT_SLIGHT_DEG = 6;
+export const TILT_HIGH_ANGLE_DEG = 20;
+export const TILT_STEEP_DEG = 25;
+
+const TILT = String.raw`\btilt(?:ed|s|ing)?`;
+const DEGREES = String.raw`(\d{1,2}(?:\.\d)?) ?(?:°|º|degrees?\b|deg\b)`;
+const TILT_MOST = new RegExp(
+  String.raw`${TILT} down (?:by )?(?:no more than|at most|not more than) ${DEGREES}`,
+);
+const TILT_DOWN = [
+  new RegExp(String.raw`${TILT} down (?:by )?(?:about |around |roughly |some |at least |a full )?${DEGREES}`),
+  new RegExp(String.raw`${TILT} ${DEGREES} down`),
+];
+const TILT_UP = [
+  new RegExp(String.raw`${TILT} up (?:by )?(?:about |around |roughly |some )?${DEGREES}`),
+  new RegExp(String.raw`${TILT} ${DEGREES} up`),
+];
+const TILT_SLIGHTLY = new RegExp(
+  String.raw`${TILT} (?:down (?:slightly|a little|a touch|gently)|(?:slightly|a little|a touch|gently) down)\b`,
+);
+const TILT_STEEPLY = new RegExp(
+  String.raw`${TILT} (?:down (?:steeply|sharply|hard|well|far enough|far)|(?:steeply|sharply|well|far) down)\b`,
+);
+const HIGH_ANGLE = /\bhigh[- ]angle\b/;
+/** Words that keep the sky out of the frame ("no sky band", "with no empty sky"). */
+const NO_SKY = /\b(?:no |without (?:a |an |any )?)(?:empty )?sky\b/;
+/** Words that stand the camera at a body's height ("at panda eye height", "at seated chest height"). */
+const BODY_HEIGHT = /\b(?:eye|chest|shoulder|hip|waist|knee)[- ](?:height|level)\b/;
+
+/**
+ * How a shot's words tilt its camera (its description: its camera's words): down so many degrees
+ * ("tilted down 15°", "tilted 10° down"), up so many (negative: "tilted up 10°"), slightly
+ * (TILT_SLIGHT_DEG), from a high angle (TILT_HIGH_ANGLE_DEG) or steeply ("tilted down far enough that
+ * the arched deck spans the frame": TILT_STEEP_DEG); at most so far down ("tilted down no more than
+ * 15°"); and the horizon kept above the frame's top ("no sky band"), unless the words stand the camera
+ * at a body's height (an eye or chest height) and tilt it no way. Null when they do none of these.
+ * The hiking film's round 24, scene 3: "camera 40° off the deck axis and above rail height, tilted
+ * down 15° so no sky band", staged at eye level ("S4 is at eye level, not raised and tilted down").
+ */
+export function cameraTilt(description: string): CameraTilt | null {
+  const words = plainText(description);
+  const most = TILT_MOST.exec(words);
+  const down = most ? null : TILT_DOWN.map((re) => re.exec(words)).find((m) => m);
+  const up = TILT_UP.map((re) => re.exec(words)).find((m) => m);
+  const exact = down ? Number(down[1]) : up ? -Number(up[1]) : null;
+  const vague =
+    exact !== null
+      ? null
+      : TILT_STEEPLY.test(words)
+        ? TILT_STEEP_DEG
+        : HIGH_ANGLE.test(words)
+          ? TILT_HIGH_ANGLE_DEG
+          : TILT_SLIGHTLY.test(words)
+            ? TILT_SLIGHT_DEG
+            : null;
+  const deg = exact ?? vague;
+  const tilted = deg !== null || !!most;
+  const horizon = NO_SKY.test(words) && (tilted || !BODY_HEIGHT.test(words));
+  if (deg === null && !most && !horizon) return null;
+  return { deg, exact: exact !== null, most: most ? Number(most[1]) : null, horizon };
+}
+
 /** Whether a shot's words keep its hands down (HANDS_DOWN): a talk in it gestures with neither (hands.ts). */
 export function handsDown(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();

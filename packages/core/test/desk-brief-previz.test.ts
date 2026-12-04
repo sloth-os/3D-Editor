@@ -2261,6 +2261,45 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(own.deg).toBeLessThan(70);
   });
 
+  it('tilts a camera its words tilt so many degrees down, and one that keeps the sky out past the horizon', () => {
+    // round 24, scene 3: "above rail height, tilted down 15° so no sky band", staged at eye level
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [], description });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const cam = scene.camera(b.camera!, b.frame_start)!;
+      const eyes = projectPoint(cam, scene.subject(actorOf(doc, MIRA).id, b.frame_start)!.eyes);
+      return {
+        // degrees below the horizontal it looks
+        down: (-Math.asin(cam.forward[2]) * 180) / Math.PI,
+        half: (Math.atan(cam.tanV) * 180) / Math.PI,
+        framed: Math.abs(eyes.x) < 1 && Math.abs(eyes.y) < 1,
+      };
+    };
+    const own = staged('Medium of Mira by the kite.');
+    expect(own.down).toBeLessThan(10);
+    const down = staged('Medium of Mira by the kite, camera raised, tilted down 25°.');
+    expect(Math.abs(down.down - 25)).toBeLessThan(1.5);
+    expect(down.framed).toBe(true);
+    // no sky band: the horizon above the frame's top, half the frame's height and 2° more
+    const sky = staged('Medium of Mira by the kite with no sky band.');
+    expect(sky.down).toBeGreaterThan(sky.half + 1);
+    expect(sky.framed).toBe(true);
+    // at an eye height, words that tilt no way keep it there
+    expect(staged('Medium of Mira at eye height with no sky band.').down).toBeLessThan(10);
+  });
+
   it('seats one who sits beside a seat on it, and one who sits down from a beat as the sit comes in', () => {
     const block = piece('block', {
       label: 'stone block',

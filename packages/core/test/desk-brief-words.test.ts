@@ -9,6 +9,10 @@ import {
   pointRaised,
   profileAsked,
   shotFraming,
+  cameraTilt,
+  TILT_HIGH_ANGLE_DEG,
+  TILT_SLIGHT_DEG,
+  TILT_STEEP_DEG,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -891,5 +895,52 @@ describe("a shot's words asking a profile (profileAsked: filmed side-on)", () =>
   ])('%s', (words, asked) => {
     expect(profileAsked(words)).toBe(asked);
     expect(profileAsked('A medium of Rosie.', words)).toBe(asked);
+  });
+});
+
+describe("a shot's words tilting its camera (cameraTilt: tiltShots tilts it so)", () => {
+  // the hiking film's round 24, scene 3: words that tilt the camera, staged at eye level
+  it.each([
+    [
+      'Medium full-figure from downstream, 40 mm, camera 40° off the deck axis and above rail height, tilted down 15° so no sky band.',
+      { deg: 15, exact: true, most: null, horizon: true },
+    ],
+    [
+      'Medium full-figure, 35 mm, camera raised well ABOVE the near handrail, tilted down 25°: Sammy at frame centre-left.',
+      { deg: 25, exact: true, most: null, horizon: false },
+    ],
+    [
+      'A wide, camera tilted 10 degrees down over the stream.',
+      { deg: 10, exact: true, most: null, horizon: false },
+    ],
+    ['A low wide, tilted up 12° to the canopy.', { deg: -12, exact: true, most: null, horizon: false }],
+    [
+      'Medium full-figure, LOCKED OFF, tilted down no more than 15°: Sammy alone at frame centre, no sky band.',
+      { deg: null, exact: false, most: 15, horizon: true },
+    ],
+    [
+      'Wide, camera at panda eye height, tilted down slightly so pines fill the background with no sky band.',
+      { deg: TILT_SLIGHT_DEG, exact: false, most: null, horizon: true },
+    ],
+    [
+      'Wide from the downstream bank, tilted down far enough that the arched deck spans frame left to right.',
+      { deg: TILT_STEEP_DEG, exact: false, most: null, horizon: false },
+    ],
+    [
+      'A high-angle medium of the two on the deck.',
+      { deg: TILT_HIGH_ANGLE_DEG, exact: false, most: null, horizon: false },
+    ],
+    [
+      'Locked wide with no empty sky band above the pines.',
+      { deg: null, exact: false, most: null, horizon: true },
+    ],
+    // a camera the words stand at a body's height and tilt no way keeps it: the sky is the set's to hide
+    ['Medium two-shot at panda eye height from the fern-bank side with no sky band.', null],
+    ['Medium, camera at panda chest height and above rail height, no empty sky band.', null],
+    ['Medium of Rosie, panda eye height, three-quarters to frame right.', null],
+    // a look that tilts is the cast's, not the camera's
+    ['Sammy tilts his head down toward the water.', null],
+  ])('%s', (words, tilt) => {
+    expect(cameraTilt(words)).toEqual(tilt);
   });
 });

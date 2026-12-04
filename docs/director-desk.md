@@ -813,7 +813,16 @@ BriefBlocking = {
   it) steps 0.3 or 0.6 m sideways, keeping its target, to the first place clear of it that still
   sees its subjects; and an over-the-shoulder whose near subject covers less than 22 % of the frame
   turns toward it, 2° at a time up to 16°, while the far subject's eyes stay within 0.6 of the
-  frame's half-width.
+  frame's half-width; and a shot whose words tilt its camera (`words.ts cameraTilt`: "tilted down
+  15°", "tilted down slightly" 6°, "a high angle" 20°, "tilted down far enough" or "steeply" 25°,
+  "tilted up 10°"; "no sky band", unless the words stand the camera at an eye or chest height and
+  tilt it no way, the horizon above the frame's top: half the frame's height and 2° more; "tilted
+  down no more than 15°" at most so) is moved on the vertical arc round its target, at its distance
+  and azimuth, to look down so (−30° to 60°, at least 0.3 m above its subjects' floor), kept only
+  while every subject it framed stays in frame and, solved for a clear view, it still sees them;
+  over a shoulder or a point of view it stands where it must (round 24, scene 3: "above rail
+  height, tilted down 15° so no sky band", staged at eye level: "S4 is at eye level, not raised and
+  tilted down", "Establisher keeps a sky band").
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

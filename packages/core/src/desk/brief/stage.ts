@@ -24,7 +24,7 @@ import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
 import { openPairs } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
-import { profileAsked, shotFraming } from './words';
+import { cameraTilt, profileAsked, shotFraming, type CameraTilt } from './words';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
@@ -525,6 +525,8 @@ export function stageBriefIn(
             profilesFromWords(c.doc, blocking, brief),
           )
         : {}),
+      // a host's camera tilted as its words tilt it ("tilted down 15° so no sky band")
+      ...(blocking ? { tilt: tiltsFromWords(c.doc, brief) } : {}),
     });
   // a host's blocking: the import's solve is a first pass that reports nothing; the cameras are solved again
   // once the beats and contacts are keyed (below)
@@ -695,6 +697,18 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
       return label.length > 0 && label.every((w) => words.has(w));
     })
     .map((p) => pieceLandmarkId(p.id));
+}
+
+/** The tilts a brief's shots' words give their cameras (words.ts cameraTilt), by the desk's shot id. */
+function tiltsFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, CameraTilt> {
+  const byHost = hostShots(doc, brief.id);
+  const out: Record<string, CameraTilt> = {};
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    const tilt = shot ? cameraTilt(s.description) : null;
+    if (shot && tilt) out[shot.id] = tilt;
+  }
+  return out;
 }
 
 /** solveShotCameras' options for the hug shots hugsFromTheSide found, and the profile shots profilesFromWords did. */

@@ -37,7 +37,8 @@ import {
   setShots,
 } from '../desk/shots';
 import { DESK_PROPS } from '../desk/props';
-import { DeskScene, deskProp } from '../desk/layout';
+import { DeskScene, deskProp, lensTangents } from '../desk/layout';
+import type { CameraTilt } from '../desk/brief/words';
 import {
   DEFAULT_FRAMING,
   FRAMING_TABLE,
@@ -332,6 +333,8 @@ export interface SolvedShot extends FitReport {
   agrees: boolean;
   /** How far it was pulled back off a jump cut no turn escapes (JUMP_RESIZE: the cut changes size); absent else. */
   resized?: number;
+  /** The degrees down its words' tilt (tiltShots) turned it to look; absent else. */
+  tilted?: number;
   /**
    * What the solve gave up for the shot: its planned layout ('plan': the camera disagrees with it at
    * the shot's first frame, plan_mismatch) or keeping its subjects in frame ('in_frame': out_of_frame
@@ -584,6 +587,105 @@ function varyJumpCuts(
 /** 'an' before a framing that starts with a vowel ('an extreme wide'), else 'a'. */
 const article = (framing: string): string => (/^[aeiou]/.test(framing) ? 'an' : 'a');
 
+/** How far above its subjects' floor a tilted camera stands at least (m): tiltShots. */
+const TILT_FLOOR_M = 0.3;
+/** Degrees past half the frame's height a camera keeping the horizon above the frame's top looks down. */
+const TILT_HORIZON_MARGIN_DEG = 2;
+/** The degrees down (negative: up) a tilt keeps to. */
+const TILT_RANGE_DEG = [-30, 60] as const;
+
+/**
+ * Tilts the cameras of the shots whose words tilt them (`tilts`, words.ts cameraTilt): each moved on the
+ * vertical arc round its target, at its distance and azimuth, to look down the words' degrees (one they
+ * give by a word, "slightly", at least far enough to keep the horizon above the frame's top when they
+ * also keep the sky out; the sky kept out alone, at least that far), at most their limit, within
+ * TILT_RANGE_DEG and TILT_FLOOR_M above its subjects' floor. Kept only when it loses no subject its
+ * camera framed (moves.ts shotFitReport) and, solved for a clear view, still sees them as the solve does
+ * (solver.ts clearView, bodySeen); else halfway there, on the same terms; else not tilted. Over-the-shoulder and point-of-view
+ * shots stand where they must. The hiking film's round 24, scene 3: "above rail height, tilted down 15°
+ * so no sky band", staged at eye level ("S4 is at eye level, not raised and tilted down").
+ */
+function tiltShots(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+    tilts: Readonly<Record<string, CameraTilt>>;
+    clear: boolean;
+  },
+): void {
+  const DEG = Math.PI / 180;
+  for (const s of order) {
+    const tilt = st.tilts[s.id];
+    const pose = st.poses.get(s.id);
+    const spec = st.specs.get(s.id);
+    if (!tilt || !pose || !spec || spec.angle === 'over_shoulder' || spec.angle === 'pov') continue;
+    const scene = st.reading();
+    const to: Vec3 = [
+      pose.position[0] - pose.target[0],
+      pose.position[1] - pose.target[1],
+      pose.position[2] - pose.target[2],
+    ];
+    const dist = Math.hypot(to[0], to[1], to[2]);
+    const across = Math.hypot(to[0], to[1]);
+    if (dist < 1e-6 || across < 1e-6) continue;
+    const now = Math.atan2(to[2], across) / DEG;
+    const horizon = Math.atan(lensTangents(pose.lens, scene.aspect).tanV) / DEG + TILT_HORIZON_MARGIN_DEG;
+    let want =
+      tilt.deg === null
+        ? tilt.horizon
+          ? Math.max(now, horizon)
+          : now
+        : tilt.exact || !tilt.horizon
+          ? tilt.deg
+          : Math.max(tilt.deg, horizon);
+    if (tilt.most !== null) want = Math.min(want, tilt.most);
+    want = Math.min(TILT_RANGE_DEG[1], Math.max(TILT_RANGE_DEG[0], want));
+    // no lower than TILT_FLOOR_M above the floor its subjects stand on
+    const feet = spec.subjects
+      .map((id) => (scene.isActor(id) ? scene.subject(id, s.frame_start)?.feet[2] : undefined))
+      .filter((z): z is number => z !== undefined);
+    const floor = feet.length ? Math.min(...feet) : 0;
+    const lowest = (floor + TILT_FLOOR_M - pose.target[2]) / dist;
+    if (lowest > 1) continue;
+    if (lowest >= -1) want = Math.max(want, Math.asin(lowest) / DEG);
+    if (Math.abs(want - now) < 0.5) continue;
+    const at = (deg: number): CameraPose => ({
+      position: [
+        pose.target[0] + (to[0] / across) * dist * Math.cos(deg * DEG),
+        pose.target[1] + (to[1] / across) * dist * Math.cos(deg * DEG),
+        pose.target[2] + dist * Math.sin(deg * DEG),
+      ],
+      target: [pose.target[0], pose.target[1], pose.target[2]],
+      lens: pose.lens,
+    });
+    const lost = (p: CameraPose) =>
+      shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
+    // as the solve sees them: a composed medium or wider, the body below the chest too (a rail across the
+    // knees: solver.ts bodySeen)
+    const sees = (p: CameraPose) =>
+      clearView(
+        scene,
+        { position: p.position, target: p.target, lens_mm: p.lens, end: null },
+        s.frame_start,
+        spec.subjects,
+        bodySeen(spec),
+      );
+    const before = lost(pose);
+    const seen = st.clear && sees(pose);
+    for (const deg of [want, (now + want) / 2]) {
+      const p = at(deg);
+      if (lost(p) > before || (seen && !sees(p))) continue;
+      st.poses.set(s.id, p);
+      st.info.get(s.id)!.tilted = Math.round(deg * 10) / 10;
+      break;
+    }
+  }
+}
+
 /** The warning a shot's solve reports (null when it kept its framing, its plan and its subjects). */
 function fitWarning(shot: ShotData, spec: SolveSpec, r: SolvedShot, planAgreeing: boolean): string | null {
   const parts: string[] = [];
@@ -666,6 +768,8 @@ export function solveShotCameras(
     keep_angle?: readonly string[];
     /** Kept shots' cameras turned this many degrees further round their subjects than their angle (positive: to the subject's left; a hug turned toward the audience). */
     turn_deg?: Readonly<Record<string, number>>;
+    /** Shots whose cameras their words tilt (words.ts cameraTilt), by shot id: tiltShots. */
+    tilt?: Readonly<Record<string, CameraTilt>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -833,6 +937,17 @@ export function solveShotCameras(
       order.map((s) => s.id),
       { shots, poses, specs, info, use, reading, fallbackTarget, kept },
     );
+  // a camera its words tilt, tilted so (once its angle and its turn off a jump cut are settled)
+  if (o.tilt)
+    tiltShots(order, {
+      poses,
+      specs,
+      info,
+      reading,
+      fallbackTarget,
+      tilts: o.tilt,
+      clear: o.clear_view === true,
+    });
   // the moves, from each shot's final pose; what each camera came to, from that pose
   const scene = reading();
   const line = lineOfAction(
