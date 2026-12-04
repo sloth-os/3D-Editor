@@ -90,7 +90,11 @@ export function applyBeats(
   doc: SceneDoc,
   b: BriefBlocking,
   r: RideoImportResult,
-  o: { headDown?: ReadonlySet<string>; opened?: ReadonlyMap<string, ReadonlySet<string>> } = {},
+  o: {
+    headDown?: ReadonlySet<string>;
+    headKept?: ReadonlySet<string>;
+    opened?: ReadonlyMap<string, ReadonlySet<string>>;
+  } = {},
 ): string[] {
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
@@ -253,9 +257,16 @@ export function applyBeats(
               target && poseAt(beat) === 'look_up'
                 ? upLookPoint(doc, actor.id, target, frame, seen?.eyes)
                 : null;
+            // one of the cast looked at where the words keep the head down through it: low too, toward it
+            const kept = !up && !!target && isActorObject(doc, target) && !!o.headKept?.has(shot.rideo_shot);
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
             else if (up) lookAtObject(doc, actor.id, up, { frame, blend_frames });
+            else if (kept)
+              lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target!, frame, seen?.eyes), {
+                frame,
+                blend_frames,
+              });
             else if (seen && target)
               // one put away: its eyes where it was last seen, not the point it is shrunk to on the floor
               lookAtObject(doc, actor.id, seenPoint(doc, target, seen), { frame, blend_frames });
@@ -285,15 +296,17 @@ export function applyBeats(
                 lookKey(target, seen) +
                   (up
                     ? '~up'
-                    : seen
-                      ? ''
-                      : isActorObject(doc, target)
-                        ? o.opened?.get(shot.rideo_shot)?.has(castId)
-                          ? '~open'
-                          : ''
-                        : o.headDown?.has(shot.rideo_shot)
-                          ? '~down'
-                          : ''),
+                    : kept
+                      ? '~down'
+                      : seen
+                        ? ''
+                        : isActorObject(doc, target)
+                          ? o.opened?.get(shot.rideo_shot)?.has(castId)
+                            ? '~open'
+                            : ''
+                          : o.headDown?.has(shot.rideo_shot)
+                            ? '~down'
+                            : ''),
               );
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way
             if (
@@ -541,21 +554,30 @@ function upLookPoint(
 const HEAD_DOWN_REACH = 1;
 
 /**
- * What a look at a thing tracks in a shot whose words lower the head (words.ts headLowered): its look point
- * (lookPoint) when the head dips at least 45° to it (the water under a footbridge's deck); else the floor
- * HEAD_DOWN_REACH eye heights ahead of the looker's feet at `frame`, toward the thing, an empty made once
- * per thing, looker and frame (the hiking film's round 24: Sammy, "head clearly lowered to the water",
- * looking at the stream's middle four metres off: "his chin is level and his snout points horizontally").
+ * What a look at a thing tracks in a shot whose words lower the head (words.ts headLowered), or at one of the cast
+ * where they keep it down through the look (words.ts headKeptDown): its look point (lookPoint) when the head dips
+ * at least 45° to it (the water under a footbridge's deck); else the floor HEAD_DOWN_REACH eye heights ahead of
+ * the looker's feet at `frame`, toward the thing (toward `at` when given: where one put away was last seen), an
+ * empty made once per thing, looker and frame (the hiking film's round 24: Sammy, "head clearly lowered to the
+ * water", looking at the stream's middle four metres off: "his chin is level and his snout points horizontally";
+ * round 26: "only his eyes lift toward off-screen right while the head stays down", his head raised to Rosie).
  */
-function lowLookPoint(doc: SceneDoc, actorId: string, id: string, frame: number): string {
+function lowLookPoint(
+  doc: SceneDoc,
+  actorId: string,
+  id: string,
+  frame: number,
+  at?: Readonly<Vec3>,
+): string {
   const thing = lookPoint(doc, id, frame);
   const sub = new DeskScene(doc, { physics: false }).subject(actorId, frame);
   const m = new FrameState(doc, frame).world(thing);
-  if (!sub || !m) return thing;
-  const dx = m[12]! - sub.feet[0];
-  const dy = m[13]! - sub.feet[1];
+  const p = at ?? (m ? [m[12]!, m[13]!, m[14]!] : null);
+  if (!sub || !p) return thing;
+  const dx = p[0]! - sub.feet[0];
+  const dy = p[1]! - sub.feet[1];
   const d = Math.hypot(dx, dy);
-  if (d < 1e-6 || sub.eyes[2] - m[14]! >= d) return thing;
+  if (d < 1e-6 || sub.eyes[2] - p[2]! >= d) return thing;
   const key = `${id}~down~${actorId}@${frame}`;
   const made = doc
     .listObjects()

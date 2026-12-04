@@ -1625,8 +1625,20 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const low = look(bowed.doc, b.frame_start + 2);
     expect(low.down).toBeGreaterThan(40);
     expect(low.d).toBeLessThan(1.3);
-    // a look at one of the cast stays his: her eyes lift to Pip
-    expect(lookOf(bowed.doc, look(bowed.doc, b.frame_end).target)).toMatch(actorOf(bowed.doc, PIP).id);
+    // a look at one of the cast lifts the head to it: her eyes lift to Pip
+    const lifted = look(bowed.doc, b.frame_end);
+    expect(lookOf(bowed.doc, lifted.target)).toMatch(actorOf(bowed.doc, PIP).id);
+    expect(lifted.down).toBeLessThan(25);
+    // words that keep the head down through it: low, toward where Pip was last seen (round 26: "only his eyes lift
+    // toward off-screen right while the head stays down")
+    const kept = staged(
+      'Mira waits with her head lowered to the pond; only her eyes lift toward Pip, her head staying down.',
+    );
+    const toPip = look(kept.doc, b.frame_end);
+    expect(lookOf(kept.doc, toPip.target)).toMatch(actorOf(kept.doc, PIP).id);
+    expect(toPip.down).toBeGreaterThan(40);
+    const mira = new DeskScene(kept.doc).subject(actorOf(kept.doc, MIRA).id, b.frame_end)!;
+    expect(kept.doc.getObject(toPip.target)!.location[0] - mira.feet[0]).toBeGreaterThan(0.5);
     // words that lower no head: the pond's middle, far off
     const plain = staged('Mira waits by the pond, then looks at Pip.');
     const level = look(plain.doc, b.frame_start + 2);

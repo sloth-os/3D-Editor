@@ -888,7 +888,11 @@ BriefBlocking = {
   the floor one eye height ahead of the looker's feet toward the thing instead, so the head bows
   (round 24: Sammy, "head clearly lowered to the water", looking at the stream's middle four
   metres off, "his chin is level and his snout points horizontally"). A look at one of the cast
-  stays: "only his eyes lift toward off-screen right".
+  lifts the head to it ("then looks up at Pip"), unless the words keep the head down through it (a
+  head or chin that stays, is kept or held down, only the eyes lifting or moving, no lifting of the
+  head: `words.ts headKeptDown`): then it too tracks the floor ahead toward that one, there or
+  where it was last seen (round 26: Sammy, "only his eyes lift toward off-screen right while the
+  head stays down", his head raised level at the cut, "the fear silhouette is lost").
 - **A look up lifts the chin**: a beat posed `look_up` whose look is less than 20° above the
   looker's eyes (one of the cast level with it, there or where it was last seen; a thing's look
   point) tracks a point straight above that target at 20° up instead (`beats.ts upLookPoint`), so

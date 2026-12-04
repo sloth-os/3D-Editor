@@ -456,6 +456,31 @@ export function headLowered(description: string, action = ''): boolean {
 }
 
 /**
+ * Words keeping a shot's heads down through what they look at: a head or chin that stays, is kept or held down
+ * (lowered, bowed, tucked, low), one who keeps the head down, only the eyes lifting, rising, moving or glancing, or
+ * no lifting of the head. The hiking film's round 26, C3·S2: "in the last half-second only his eyes lift toward
+ * off-screen right while the head stays down".
+ */
+const HEAD_KEPT_DOWN = [
+  /\b(?:heads?|chins?) (?:(?:still|always|firmly|hard) )?(?:stays?|staying|stayed|is kept|kept|keeps?|keeping|held|holds?|holding|remains?|remaining|remained) (?:(?:still|firmly|clearly|hard) )?(?:down|lowered|bowed|tucked|low|dropped)\b/,
+  /\bkeeps? (?:his|her|their|its|the) (?:heads?|chins?) (?:down|lowered|bowed|tucked|low)\b/,
+  /\bonly (?:his|her|their|its|the) eyes? (?:lifts?|lifting|rises?|rising|moves?|moving|flicks?|flicking|glances?|glancing|turns?|turning|shifts?|shifting)\b/,
+  /\bwithout (?:lifting|raising) (?:his|her|their|its|the) (?:heads?|chins?)\b/,
+];
+
+/**
+ * Whether a shot's words keep its heads down through its looks (HEAD_KEPT_DOWN): a look at one of the cast stays
+ * low too (beats.ts), as one at a thing does where the words lower the head (headLowered).
+ */
+export function headKeptDown(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const re of HEAD_KEPT_DOWN)
+    for (const m of words.matchAll(new RegExp(re.source, 'g')))
+      if (!HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) return true;
+  return false;
+}
+
+/**
  * Whether a shot's words ask for the thing named `name` whole: its name's last word (its head noun: "Wooden
  * Trail Sign" is a sign) within three words after entire, whole, full or complete ("the ENTIRE sign — post top
  * and blank plank — sits at frame centre", "the whole Wooden Trail Sign"; the hiking film's round 24: "the

@@ -11,6 +11,7 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  headKeptDown,
   headLowered,
   TILT_HIGH_ANGLE_DEG,
   TILT_SLIGHT_DEG,
@@ -962,6 +963,24 @@ describe("a shot's words lowering its heads (headLowered: a look at a thing bows
   ])('%s', (words, lowered) => {
     expect(headLowered(words)).toBe(lowered);
     expect(headLowered('A medium of Sammy.', words)).toBe(lowered);
+  });
+});
+
+describe("a shot's words keeping its heads down through a look (headKeptDown: a look at the cast stays low)", () => {
+  // the hiking film's round 26, C3·S2: "Freeze breaks: head lifts fully at the end"
+  it.each([
+    ['In the last half-second only his eyes lift toward off-screen right while the head stays down.', true],
+    ['She keeps her head down as she glances at him.', true],
+    ['His chin stays tucked hard as Rosie calls to him.', true],
+    ['Without lifting his head, he glances toward Rosie.', true],
+    ['Head held low, he listens.', true],
+    ['Mira waits with her head lowered to the pond, then looks up at Pip.', false],
+    ['His head lifts to meet her eyes.', false],
+    ['Her chin lifts and her eyes angle up toward frame right.', false],
+    ['His head never stays down for long: he looks up at once.', false],
+  ])('%s', (words, kept) => {
+    expect(headKeptDown(words)).toBe(kept);
+    expect(headKeptDown('A medium of Sammy.', words)).toBe(kept);
   });
 });
 

@@ -24,7 +24,15 @@ import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks } from './contact
 import { openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
-import { askedWhole, cameraTilt, headLowered, profileAsked, shotFraming, type CameraTilt } from './words';
+import {
+  askedWhole,
+  cameraTilt,
+  headKeptDown,
+  headLowered,
+  profileAsked,
+  shotFraming,
+  type CameraTilt,
+} from './words';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
@@ -573,8 +581,10 @@ export function stageBriefIn(
   if (blocking)
     warnings.push(
       ...applyBeats(doc, blocking, r, {
-        // the shots whose words lower the head: a look at a thing bows it (beats.ts lowLookPoint)
+        // the shots whose words lower the head: a look at a thing bows it (beats.ts lowLookPoint); and those that
+        // keep it down through a look: one at the cast bows it too
         headDown: new Set(brief.shots.filter((s) => headLowered(s.description, s.action)).map((s) => s.id)),
+        headKept: new Set(brief.shots.filter((s) => headKeptDown(s.description, s.action)).map((s) => s.id)),
         opened,
       }),
     );
