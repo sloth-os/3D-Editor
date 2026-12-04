@@ -789,7 +789,7 @@ BriefBlocking = {
   actors is one whatever angle it names (a review's fix that named it a right profile had put the
   camera straight behind the near one's head, the far one hidden). Its camera stands 1.05 m back and
   0.65 m beside the near subject (instead of 0.55 and 0.32), so the near one covers about a third of
-  the frame (nearly half before), the far one in the middle, seen nearly from the front, looking at
+  the frame (nearly half before), the far one in the middle (then on its third, below), looking at
   the far one where it is on average over the shot (its first, middle and last frames: one who sits
   down in it is not left at the bottom of the frame), and at one who settles in it (its eyes over
   its mark 15 % of its height lower at one of them: one who sits, kneels or crouches) halfway
@@ -805,9 +805,20 @@ BriefBlocking = {
   the root by the middle, his head above the frame at the first and "the seated figure's boots cut
   off" at the others), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head,
   in the frame's width, stands above 88 % of the frame's half-height (one standing over one seated:
-  her head was cut off). When a set piece blocks it (a pine between the camera and its near
-  subject), it steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32),
-  else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Refitted to its plan,
+  her head was cut off). Then, unless its turn toward a near one that would be a sliver (below) has
+  put it there already, it puts the far one on the third away from the near shoulder (the classic
+  over-the-shoulder, and rideo's plans for one: round 29's C2·S4, "Sammy at frame RIGHT", looked at
+  in the middle, "Sammy sits centre, not frame right"): turned toward the near one until the far
+  one's chest stands at 40 % of the frame's half-width (past rideo's third), and on as that turn
+  below brings in more of a near one that would be a sliver, from where it stands or, as the turn
+  brings the near one into the frame, stepped in behind the near one (to 90, 80, 70 or 60 % of how
+  far behind it it stands) and further beside it (0.1 m at a time up to 0.6 m): of the places where
+  the near one covers at most 34 % of the frame's width, the top of its head and a settling far
+  one's span no further out than from where it stood, the one where the near one covers most, then
+  the least step; with none, it looks at the far one's eyes as above. When a set piece blocks it
+  (a pine between the camera and its near subject), it steps in toward the near shoulder (0.8 m
+  back and 0.5 m beside, then 0.55 and 0.32), else stands as far back, 0.85 or 0.45 m beside, there
+  only turned to the third; when none is clear it stays. Refitted to its plan,
   a host's previz camera stays on its side of the line (the line the cut into the shot keeps): a
   single whose plan faces it the way only the far side shows (she faces left as she walks right) is
   left disagreeing rather than mirroring the scene; nor does it take a camera that sees its subjects

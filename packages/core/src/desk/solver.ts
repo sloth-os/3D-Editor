@@ -648,6 +648,124 @@ function shoulderIn(eye: RVec, fg: Figure, bg: Figure, tanH: number): RVec {
   return best.target;
 }
 
+/** Where across a composed over-the-shoulder's frame (of its half-width) the far one's chest stands: past the third. */
+const OTS_FAR_THIRD_X = 0.4;
+/** How much further (m) a composed over-the-shoulder steps beside the near one, at most, for the far one's third. */
+const OTS_MAX_ACROSS_M = 0.6;
+/** The shares of its distance behind the near subject a composed over-the-shoulder may step in to, for the same. */
+const OTS_THIRD_BACKS = [1, 0.9, 0.8, 0.7, 0.6] as const;
+/** The most a composed over-the-shoulder turns off the far subject's eyes (degrees) to put it on its third. */
+const OTS_THIRD_TURN_DEG = 30;
+
+/**
+ * A composed over-the-shoulder from `eye`, the far subject on the third away from the near shoulder: its chest at
+ * OTS_FAR_THIRD_X of the frame's half-width, the camera turned toward the near subject for it (and on, while that
+ * brings in more of a near one that covers less than OTS_MIN_COVER of the frame's width, the far one within
+ * OTS_FAR_MAX_X: shoulderIn). Turned so from where it stands, the near one comes into the middle of the frame; so the
+ * camera may also step in behind the near one (OTS_THIRD_BACKS of how far behind it it stands) and further beside it
+ * (along `beside`, OTS_STEP_M at a time, OTS_MAX_ACROSS_M at most), and takes, of the places where the near one covers
+ * at most OTS_MAX_COVER, the top of its head no higher in the frame than at `eye` looking at the far one's eyes (over
+ * OTS_HEAD_ROOM) and a far one that settles in the shot no further from the frame's middle (over OTS_FAR_SPAN:
+ * shoulderKept), the one where the near one covers most (its shoulder the frame's edge, the over-the-shoulder kept),
+ * then the least step. The classic over-the-shoulder, and rideo's plans for one (the hiking film's round 29, C2·S4:
+ * "Sammy at frame RIGHT … rotated toward frame left", the far one in the middle of the frame: "Sammy sits centre, not
+ * frame right"). Null when no place gives it (it looks at the far one's eyes then: shoulderIn). Without `steps` (a step
+ * clearOf took to see past a piece), turned where it stands.
+ */
+function shoulderThird(
+  eye: RVec,
+  beside: RVec,
+  fg: Figure,
+  bg: Figure,
+  tanH: number,
+  tanV: number,
+  steps: boolean,
+): { at: RVec; target: RVec } | null {
+  const chestOf = (f: Figure) => f.body?.chest ?? r3(f.feet.x, f.feet.y + f.height * 0.72, f.feet.z);
+  const near = chestOf(fg);
+  const far = chestOf(bg);
+  const top = r3(fg.eyes.x, fg.feet.y + fg.height, fg.eyes.z);
+  const view = (at: RVec, target: RVec) => {
+    const fwd = norm(sub(target, at));
+    const right = norm(cross(fwd, UP));
+    const up = cross(right, fwd);
+    const depth = (p: RVec) => Math.max(1e-6, dot(sub(p, at), fwd));
+    const x = (p: RVec) => dot(sub(p, at), right) / (depth(p) * tanH);
+    const y = (p: RVec) => dot(sub(p, at), up) / (depth(p) * tanV);
+    const w = 0.13 * fg.height;
+    const xs = [x(add(near, mul(right, -w))), x(add(near, mul(right, w))), x(fg.eyes)];
+    return {
+      cover: Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2,
+      far: x(far),
+      side: x(far) - x(near),
+      head: y(top),
+      span: bg.span ? Math.max(...bg.span.map((h) => Math.abs(y(r3(bg.eyes.x, h, bg.eyes.z))))) : 0,
+    };
+  };
+  const from = view(eye, bg.eyes);
+  const room = Math.max(OTS_HEAD_ROOM, from.head);
+  const farRoom = Math.max(OTS_FAR_SPAN, from.span);
+  const step = norm(flat(beside));
+  // where it stands behind the near one (along the floor): behind it and beside it, and its height
+  const behind = flat(sub(eye, fg.feet));
+  const across = dot(behind, step);
+  const along = sub(behind, mul(step, across));
+  let best: { at: RVec; target: RVec; cover: number; moved: number } | null = null;
+  for (const k of steps ? OTS_THIRD_BACKS : [1])
+    for (let m = 0; m <= (steps ? OTS_MAX_ACROSS_M : 0) + 1e-9; m += OTS_STEP_M) {
+      const at = add(add(fg.feet, add(mul(along, k), mul(step, across + m))), r3(0, eye.y - fg.feet.y, 0));
+      const d = sub(bg.eyes, at);
+      const dist = len(d);
+      // toward the near subject: the far one moves away from it, across the frame
+      const s = view(at, bg.eyes).side >= 0 ? 1 : -1;
+      const aim = (deg: number) => add(at, mul(turnLeft(d, s * deg), dist));
+      // the least turn that takes `ok` (it takes the most turn), by halves
+      const turn = (ok: (deg: number) => boolean): number => {
+        let lo = 0;
+        let hi = OTS_THIRD_TURN_DEG;
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2;
+          if (ok(mid)) hi = mid;
+          else lo = mid;
+        }
+        return hi;
+      };
+      if (s * view(at, aim(OTS_THIRD_TURN_DEG)).far < OTS_FAR_THIRD_X) continue;
+      let deg = turn((x) => s * view(at, aim(x)).far >= OTS_FAR_THIRD_X);
+      // a near one that would be a sliver at the frame's edge brought in further, the far one within OTS_FAR_MAX_X
+      // (shoulderIn): by the turn that brings it furthest in, the least that is enough
+      let cover = view(at, aim(deg)).cover;
+      for (let more = deg + 1; cover < OTS_MIN_COVER && more <= OTS_THIRD_TURN_DEG; more += 1) {
+        const v = view(at, aim(more));
+        if (s * v.far > OTS_FAR_MAX_X) break;
+        if (v.cover > cover + 1e-6) {
+          deg = more;
+          cover = v.cover;
+        }
+      }
+      const target = aim(deg);
+      const v = view(at, target);
+      if (v.cover > OTS_MAX_COVER || v.head > room + 1e-6 || v.span > farRoom + 1e-6) continue;
+      const moved = 1 - k + m;
+      if (!best || v.cover > best.cover + 0.02 || (v.cover > best.cover - 0.02 && moved < best.moved))
+        best = { at, target, cover: v.cover, moved };
+    }
+  return best && { at: best.at, target: best.target };
+}
+
+/**
+ * Whether a composed over-the-shoulder at `eye` looking at `target` has the far subject's chest at OTS_FAR_THIRD_X of
+ * the frame's half-width or further, on the side away from the near one's.
+ */
+function onItsThird(eye: RVec, target: RVec, fg: Figure, bg: Figure, tanH: number): boolean {
+  const fwd = norm(sub(target, eye));
+  const right = norm(cross(fwd, UP));
+  const x = (p: RVec) => dot(sub(p, eye), right) / (Math.max(1e-6, dot(sub(p, eye), fwd)) * tanH);
+  const chestOf = (f: Figure) => f.body?.chest ?? r3(f.feet.x, f.feet.y + f.height * 0.72, f.feet.z);
+  const far = x(chestOf(bg));
+  return Math.abs(far) >= OTS_FAR_THIRD_X && Math.sign(far) === Math.sign(far - x(chestOf(fg)));
+}
+
 /** The most of the frame's width a composed over-the-shoulder's near subject covers (shoulderKept). */
 const OTS_MAX_COVER = 0.34;
 /** How far above the frame's middle (of its half-height) the top of the near subject's head may be (shoulderKept). */
@@ -826,7 +944,12 @@ export function placeCamera(
     if (!spec.compose) return placed(eye, bg.eyes, 'shoulder');
     // (a step clearOf takes to see past a piece, o.ots, is kept where it is: only raised)
     const kept = shoulderKept(eye, fg, bg, tanH, tanV, !o.ots);
-    return placed(kept, shoulderIn(kept, fg, bg, tanH), 'shoulder');
+    // the far one on its third, away from the near shoulder (as it is already when a sliver of a near one is turned
+    // toward), else looked at in the middle
+    const aim = shoulderIn(kept, fg, bg, tanH);
+    if (onItsThird(kept, aim, fg, bg, tanH)) return placed(kept, aim, 'shoulder');
+    const third = shoulderThird(kept, side, fg, bg, tanH, tanV, !o.ots);
+    return third ? placed(third.at, third.target, 'shoulder') : placed(kept, aim, 'shoulder');
   }
 
   // the target: the subjects' centre at the height the framing looks at (the prop of an insert); a

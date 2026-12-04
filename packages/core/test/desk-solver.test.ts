@@ -18,6 +18,7 @@ import {
 } from '../src/desk/solver';
 import { lineOfAction, linePointsAt, mainPair, mainPairOf } from '../src/desk/line';
 import { keepShotInFrame } from '../src/desk/moves';
+import { LAYOUT_THIRD } from '../src/desk/plan';
 import { setShots } from '../src/desk/shots';
 import { DESK_PROPS } from '../src/desk/props';
 import { deskDoc, ed, expectNear, landmark, prop, rideo, rideoCamera, standIn } from './desk-fixtures';
@@ -292,14 +293,14 @@ describe('solveCamera (rideo goldens)', () => {
       spec('over_shoulder', [a, b], { angle: 'over_shoulder', compose: true }),
       1,
     );
-    // Ada at x -0.8 facing Ben at 0.8: the camera behind her, a metre and more back, still on Ben's eyes
+    // Ada at x -0.8 facing Ben at 0.8: the camera behind her, further back than rideo's
     const [cx, , cz] = rideo(composed.position);
-    expect(-0.8 - cx).toBeGreaterThan(1);
+    const [px] = rideo(plain.position);
+    expect(-0.8 - cx).toBeGreaterThan(-0.8 - px + 0.2);
     expect(cz).toBeGreaterThan(0);
-    expectNear(rideo(composed.target), rideo(plain.target), 1.5e-3, 'on Ben');
     expect(composed.lens_mm).toBe(plain.lens_mm);
     // how much of the frame's width Ada covers (her bounds projected, clipped to the frame): nearly half
-    // before, about a third now, Ben in the middle beside her
+    // before, about a third now, Ben on the third beside her
     const cover = (c: {
       position: Readonly<[number, number, number]> | number[];
       target: unknown;
@@ -323,12 +324,37 @@ describe('solveCamera (rideo goldens)', () => {
     };
     expect(cover(plain)).toBeGreaterThan(0.42);
     expect(cover(composed)).toBeGreaterThan(0.2);
-    expect(cover(composed)).toBeLessThan(0.38);
-    const ben = projectPoint(
-      viewFromPose(composed.position, composed.target, composed.lens_mm, scene.aspect),
-      scene.subject(b, 1)!.eyes,
-    );
-    expect(Math.abs(ben.x)).toBeLessThan(0.2);
+    expect(cover(composed)).toBeLessThan(0.4);
+  });
+
+  it("puts a composed over-the-shoulder's far subject on the third away from the near shoulder", () => {
+    // the hiking film's round 29, C2·S4: planned "Sammy at frame RIGHT", the camera looked at his eyes in the middle of
+    // the frame ("Sammy sits centre, not frame right")
+    const { scene, a, b } = two();
+    const sides = (near: string, far: string, compose: boolean) => {
+      const c = solveCamera(
+        scene,
+        spec('over_shoulder', [near, far], { angle: 'over_shoulder', compose }),
+        1,
+      );
+      const view = viewFromPose(c.position, c.target, c.lens_mm, scene.aspect);
+      const x = (id: string) => projectPoint(view, scene.subject(id, 1)!.chest).x;
+      return { near: x(near), far: x(far) };
+    };
+    // rideo's: the far one in the middle
+    expect(Math.abs(sides(a, b, false).far)).toBeLessThan(0.1);
+    // composed, over either one's shoulder: the far one past the third (rideo's plan thirds), on the side away from the
+    // near one
+    for (const [near, far] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const s = sides(near, far, true);
+      expect(Math.abs(s.far)).toBeGreaterThan(LAYOUT_THIRD);
+      expect(Math.abs(s.far)).toBeLessThan(0.5);
+      expect(Math.abs(s.near)).toBeGreaterThan(LAYOUT_THIRD);
+      expect(Math.sign(s.near)).toBe(-Math.sign(s.far));
+    }
   });
 
   it('turns a composed over-the-shoulder toward a near subject it would leave a sliver of', () => {
@@ -384,7 +410,12 @@ describe('solveCamera (rideo goldens)', () => {
     const dist = (q: number[]) => Math.hypot(q[0]! - ada[0]!, q[2]! - ada[2]!);
     expect(dist(p)).toBeLessThan(dist(far) - 0.2);
     expect(p[0]).toBeLessThan(-0.8);
-    expectNear(rideo(solved.target), rideo(blocked.target), 1.5e-3, 'on Ben');
+    // Ben in the frame (where it stepped to see past the post, turned to his third only when Ada stays a third of it)
+    const ben = projectPoint(
+      viewFromPose(solved.position, solved.target, solved.lens_mm, scene.aspect),
+      scene.subject(b, 1)!.chest,
+    );
+    expect(Math.abs(ben.x)).toBeLessThan(0.5);
     // an uncomposed one stands where it must
     const plain = spec('over_shoulder', [a, b], { angle: 'over_shoulder' });
     expectNear(
