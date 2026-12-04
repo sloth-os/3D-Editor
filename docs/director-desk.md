@@ -663,18 +663,21 @@ BriefBlocking = {
   called from behind turns round, not her head alone (a look that turns no further than the head's
   80° looks with the head), when its beat turns it no other way and it is on its feet and free (a
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
-  arrives; not seated, holding on or hugging). A turn holds to the shot's end (the next shot's marks
-  would turn it back before the cut), over the settling steps a walk is keyed with after it arrives
-  too (round 22: turned as she arrived, back on her path a few frames on). A beat posed as the pose
-  before it keeps that one on: it is not keyed again, only turned and looked with (round 22: Sammy's
-  hug, held into a look back, keyed again over his arms alone, his legs back in the stumble the
-  cut's key held). A pose holds to the next pose's blend, else to the shot's end: what was keyed
-  there gives way (a walk's settling steps after it arrives would stand a stumble or a fall up
-  again); held a frame at least, its blend never reaching back past the pose before it (a pose keyed
-  with no hold takes over the next key that held the pose before it, however far on: a stand 3
-  frames after a jump, and Sammy's arms rose through the next two shots to the jump's); one at the
-  shot's last frame is never seen, and not keyed. The shot's next cut keys its marks again, so a
-  beat lasts to the end of its shot at most; a look too: it ends at the next shot's first frame, the
+  arrives; not seated, holding on or hugging), and the look holds: a glance that a look elsewhere
+  (or ahead) ends within 0.6 s turns the head alone (round 29's C3·S8: Rosie's 0.15 s glance at the
+  pines behind her turned her round, "Rosie ends turned away"). A turn holds to the shot's end (the
+  next shot's marks would turn it back before the cut), over the settling steps a walk is keyed with
+  after it arrives too (round 22: turned as she arrived, back on her path a few frames on). A beat
+  posed as the pose before it keeps that one on: it is not keyed again, only turned and looked with
+  (round 22: Sammy's hug, held into a look back, keyed again over his arms alone, his legs back in
+  the stumble the cut's key held). A pose holds to the next pose's blend, else to the shot's end:
+  what was keyed there gives way (a walk's settling steps after it arrives would stand a stumble or
+  a fall up again); held a frame at least, its blend never reaching back past the pose before it (a
+  pose keyed with no hold takes over the next key that held the pose before it, however far on: a
+  stand 3 frames after a jump, and Sammy's arms rose through the next two shots to the jump's); one
+  at the shot's last frame is never seen, and not keyed. The shot's next cut keys its marks again,
+  so a beat lasts to the end of its shot at most; a look too: it ends at the next shot's first
+  frame, the
   head ahead again, unless that shot's first look is at the same target, held through the cut
   (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to it
   over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a

@@ -51,9 +51,15 @@ const TURN_FRAMES = 8;
  * actor turns to it: past the head's turn (its look limit's 80°) and its neck's share, a look behind
  * turns the body, as one called from behind turns round (the hiking film's round 18: Rosie looking back
  * at Sammy with her head alone, "her skull is rotated backward"). Only on its feet and free: a pose of
- * LOOK_TURN_POSES, not walking, seated, holding on or hugging.
+ * LOOK_TURN_POSES, not walking, seated, holding on or hugging; and only for a look that holds (LOOK_TURN_MIN_SEC).
  */
 const LOOK_TURN_DEG = 100;
+/**
+ * The least a look behind holds (s) before the next look ends it for the body to turn to it: a glance shorter turns
+ * the head alone (the hiking film's round 29, C3·S8: Rosie's 0.15 s glance at the pines behind her turned her round,
+ * and she stayed turned: "Rosie ends turned away").
+ */
+const LOOK_TURN_MIN_SEC = 0.6;
 const LOOK_TURN_POSES: ReadonlySet<string> = new Set([
   'stand',
   'idle',
@@ -308,13 +314,18 @@ export function applyBeats(
                             ? '~down'
                             : ''),
               );
-            // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way
+            // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way and
+            // the look holds (a glance a look elsewhere ends within LOOK_TURN_MIN_SEC turns the head alone)
+            const glance = sorted.find(
+              (x) => x.atSec > beat.atSec && x.lookAt !== undefined && x.lookAt !== beat.lookAt,
+            );
             if (
               target &&
               beat.facingDeg === undefined &&
               !beat.faceTo &&
               !walking(beat) &&
-              LOOK_TURN_POSES.has(poseAt(beat))
+              LOOK_TURN_POSES.has(poseAt(beat)) &&
+              !(glance && glance.atSec - beat.atSec < LOOK_TURN_MIN_SEC)
             ) {
               const at = seen?.feet ?? placeOf(target, frame);
               const self = new FrameState(doc, frame).world(actor.id);

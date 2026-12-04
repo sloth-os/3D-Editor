@@ -2606,6 +2606,43 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     for (let f = a.frame_start + Math.round(1.25 * 24) + 8; f <= a.frame_end; f += 2)
       expect(Math.abs(facing(doc, mira, f) - (270 + OPEN_DEG)), `${f}`).toBeLessThan(10);
   });
+
+  it('turns the head alone for a glance behind that a look elsewhere ends at once', () => {
+    // round 29, C3·S8: Rosie's 0.15 s glance at the pines behind her turned her round, and she stayed turned,
+    // "Rosie ends turned away" from Sammy
+    const glancing = (back: number) => {
+      const { doc, shots } = stagedWith({
+        pieces: [piece('pines', { label: 'far pines', x: -3, z: 0, width: 1, depth: 1, height: 3 })],
+        shots: {
+          [SHOT_A]: {
+            // facing Pip ahead of her (rideo +x), the pines behind her
+            [MIRA]: {
+              x: 0,
+              z: 0,
+              facingDeg: 90,
+              pose: 'stand',
+              beats: [
+                { atSec: 0, lookAt: PIP },
+                { atSec: 1, lookAt: 'pines' },
+                // looking ahead again (as round 29's Rosie did)
+                { atSec: 1 + back, lookAt: null },
+              ],
+            },
+            [PIP]: { x: 1.5, z: 0, facingDeg: 270 },
+          },
+        },
+      });
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      // how far round from how she faced before the glance she faces half a second into it
+      const [h0, h1] = [facing(doc, mira, a.frame_start + 12), facing(doc, mira, a.frame_start + 36)];
+      return Math.min(Math.abs(h1 - h0), 360 - Math.abs(h1 - h0));
+    };
+    // a glance of a sixth of a second: still facing Pip after it
+    expect(glancing(0.15)).toBeLessThan(5);
+    // a look of a second and more turns her round to the pines
+    expect(glancing(1.2)).toBeGreaterThan(60);
+  });
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();
     brief.shots[0]!.castIds = [MIRA];
