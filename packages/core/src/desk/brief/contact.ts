@@ -43,7 +43,14 @@ import type { ActorKind } from '../characters/types';
  * pine's root, its top 0.43 m up a third of a metre off), it moves to the nearest spot round them, SEAT_RINGS_M,
  * where a top stands under them from SEAT_SINK_MAX_M below where the body rests to SEAT_RAISE_MAX_M above it
  * (raised onto it, its feet off the ground, never sunk into it), for the whole shot, or, sitting down from a
- * beat, sliding there as the sit comes in. None within reach is a warning.
+ * beat, sliding there as the sit comes in; its seated feet clear of the set (FEET_BONES: no top over them from
+ * FOOT_CLEAR_M above their soles up to the hips) and its seated body in nothing (stand.ts bodyInside). With none
+ * near as it faces, it looks further (SEAT_FAR_RINGS_M) and turns (SEAT_TURNS_DEG) for the seat least moved and
+ * turned to: on a root's ridge it sits across it, its feet beside it (the hiking film's round 25: Sammy
+ * two-thirds of a metre in front of the pine's root, "the seat reads as air"). That seat is its sit's alone: a
+ * beat standing it up stands it over its seated feet, as its blocking faces it; the shot's others facing where it
+ * sat (FOLLOW_DEG) face it there and where it stands up. Seated on into the next shot from the same mark, it keeps
+ * its seat and how it faced on it. None within reach is a warning.
  *
  * freeMarks: an actor whose body is in a piece at a shot's first frame (stand.ts bodyInside: a mark in a
  * gravel bank, a root, a rock) moves to the nearest spot where it is not, FREE_RINGS_M round its mark
@@ -334,12 +341,30 @@ const SEAT_ON_M = 0.1;
 const SIT_IN_FRAMES = 6;
 /** Frames between the looks closeSits takes for where a sitter's hips come lowest. */
 const SIT_STEP = 3;
+/** How far round a sitter's hips (m) it looks for a seat further off, or turned to, when none is near as it faces. */
+const SEAT_FAR_RINGS_M = [0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
+/** The turns (degrees, about its mark) a sitter takes to sit on a seat with its feet clear. */
+const SEAT_TURNS_DEG = [0, 30, -30, 60, -60, 90, -90] as const;
+/** What a turn to a seat costs, per right angle, in metres moved to one. */
+const SEAT_TURN_COST_M = 0.3;
+/** What facing away from the audience on a seat costs, in metres moved to one: a tie goes to the audience's side. */
+const SEAT_AWAY_COST_M = 0.05;
+/** How fast (m/s) a sitter steps over to a seat further off as it sits down from a beat. */
+const SIT_STEP_SPEED_MS = 1;
+/** A seated body's feet, kept out of the pieces round its seat. */
+const FEET_BONES = ['foot.L', 'foot.R', 'toe.L', 'toe.R'] as const;
+/** How far over its sole (m) a top puts a seated foot in what it is under. */
+const FOOT_CLEAR_M = 0.05;
+/** A face over a seated foot counts as a top when its normal is at least this much up. */
+const FOOT_TOP_UP = 0.3;
 
 /**
  * Seats each `sit` of blocking `b` on what is under it (see the module comment: closeSits); returns the warnings.
  */
 export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
   const warnings: string[] = [];
+  // where each sits at the end of the shot it sat to the end of, and faces there: the next shot's seat if it sits on
+  const kept = new Map<string, { hips: [number, number]; heading: number; end: number }>();
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
   const fps = Math.max(1, r.settings.fps);
@@ -393,45 +418,248 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
       };
       const seat = (t: number | null): t is number =>
         t !== null && t - floor >= SEAT_MIN_M && t >= rest - SEAT_SINK_MAX_M && t <= rest + SEAT_RAISE_MAX_M;
-      let found: [number, number, number] | null = null;
-      const here = top(hips[12]!, hips[13]!);
-      if (seat(here)) found = [0, 0, Math.max(0, here - rest)];
-      // a seat that runs on past where the hips come to (SEAT_ON_M from its near edge), the hips halfway along
-      // it, not on its edge
-      for (const ring of found ? [] : SEAT_RINGS_M) {
-        for (let k = 0; k < 16; k++) {
-          const a = (k * Math.PI) / 8;
-          const off = (d: number): [number, number] => [d * Math.cos(a), d * Math.sin(a)];
-          const topAt = (d: number) => top(hips[12]! + off(d)[0], hips[13]! + off(d)[1]);
-          const [dx, dy] = off(ring + SEAT_ON_M / 2);
-          const t = topAt(ring + SEAT_ON_M / 2);
-          if (
-            seat(t) &&
-            seat(topAt(ring)) &&
-            seat(topAt(ring + SEAT_ON_M)) &&
-            (!found || Math.max(0, t - rest) < found[2])
-          )
-            found = [dx, dy, Math.max(0, t - rest)];
+      // the seated feet (FEET_BONES) from the mark, and the hips: turned about the mark, moved, raised onto a seat
+      const mark: Vec3 = [world[12]!, world[13]!, world[14]!];
+      const feet = FEET_BONES.flatMap((n) => {
+        const f = fs.boneMatrix(actor.id, n)?.matrix;
+        return f ? [[f[12]! - mark[0], f[13]! - mark[1], f[14]!] as const] : [];
+      });
+      const hx = hips[12]! - mark[0];
+      const hy = hips[13]! - mark[1];
+      const turned = (x: number, y: number, turn: number): [number, number] => [
+        x * Math.cos(turn) - y * Math.sin(turn),
+        x * Math.sin(turn) + y * Math.cos(turn),
+      ];
+      // no foot under a top between a hand's breadth over its sole and the hips: in a root's ridge, a rock
+      const feetClear = (dx: number, dy: number, raise: number, turn: number) =>
+        feet.every(([fx, fy, fz]) => {
+          const [x, y] = turned(fx, fy, turn);
+          const high = hips[14]! + raise;
+          const low = fz + raise + FOOT_CLEAR_M;
+          if (high <= low) return true;
+          return !rays.rc
+            .castAll([mark[0] + x + dx, mark[1] + y + dy, high], [0, 0, -1], high - low, 8, {
+              skip: (t) => {
+                const own = rays.owners.get(t.id);
+                return !own || holds(own.owner);
+              },
+            })
+            .some((h) => h.front && h.normal[2] >= FOOT_TOP_UP);
+        });
+      // the hips moved `off` along the floor onto a seat, turned `turn` about the mark: the move, its raise, or null.
+      // `along` (a ring out from the hips at an angle): one that runs on past where they come to, SEAT_ON_M from its
+      // near edge, the hips halfway along it, not on its edge
+      const seatAt = (
+        off: readonly [number, number],
+        turn: number,
+        along?: { ring: number; a: number },
+      ): [number, number, number] | null => {
+        const t = top(hips[12]! + off[0], hips[13]! + off[1]);
+        if (!seat(t)) return null;
+        if (along) {
+          const by = (k: number) => top(hips[12]! + k * Math.cos(along.a), hips[13]! + k * Math.sin(along.a));
+          if (!seat(by(along.ring)) || !seat(by(along.ring + SEAT_ON_M))) return null;
+        }
+        // the hips, turned about the mark, brought back over the seat
+        const [ox, oy] = turned(hx, hy, turn);
+        const d: [number, number, number] = [off[0] + hx - ox, off[1] + hy - oy, Math.max(0, t - rest)];
+        if (!feetClear(d[0], d[1], d[2], turn)) return null;
+        // the body seated there in nothing (a root's top inside the trunk it leaves: stand.ts bodyInside)
+        const moved = (p: Readonly<Vec3>): Vec3 => {
+          const [x, y] = turned(p[0] - mark[0], p[1] - mark[1], turn);
+          return [mark[0] + x + d[0], mark[1] + y + d[1], p[2] + d[2]];
+        };
+        const body = { feet: moved(sub.feet), chest: moved(sub.chest), head: moved(sub.head) };
+        const there: Vec3 = [hips[12]! + off[0], hips[13]! + off[1], hips[14]! + d[2]];
+        return bodyInside(rays, body, holds, { hips: there, height: sub.height }) ? null : d;
+      };
+      const onSeat = (ring: number, a: number, turn: number) => {
+        const to = ring > 0 ? ring + SEAT_ON_M / 2 : 0;
+        return seatAt([to * Math.cos(a), to * Math.sin(a)], turn, ring > 0 ? { ring, a } : undefined);
+      };
+      const heading = Math.atan2(sub.facing[1], sub.facing[0]);
+      let found: { d: [number, number, number]; turn: number } | null = null;
+      // seated on from the shot before (sitting from its first frame), on the seat it sat on there, as it faced
+      const before = kept.get(actor.id);
+      if (m.pose === 'sit' && before && before.end + 1 >= shot.frame_start - shot.pre_roll) {
+        const turn = Math.atan2(Math.sin(before.heading - heading), Math.cos(before.heading - heading));
+        const d = seatAt([before.hips[0] - hips[12]!, before.hips[1] - hips[13]!], turn);
+        if (d) found = { d, turn };
+      }
+      // as it faces, the nearest seat, least raised; else, further off or turned (SEAT_FAR_RINGS_M, SEAT_TURNS_DEG),
+      // the one least moved and turned, turned toward the audience on a tie
+      for (const ring of found ? [] : [0, ...SEAT_RINGS_M]) {
+        for (let k = 0; k < (ring > 0 ? 16 : 1); k++) {
+          const d = onSeat(ring, (k * Math.PI) / 8, 0);
+          if (d && (!found || d[2] < found.d[2])) found = { d, turn: 0 };
         }
         if (found) break;
       }
       if (!found) {
+        let cost = Infinity;
+        for (const deg of SEAT_TURNS_DEG)
+          for (const ring of [0, ...SEAT_RINGS_M, ...SEAT_FAR_RINGS_M])
+            for (let k = 0; k < (ring > 0 ? 16 : 1); k++) {
+              const turn = rad(deg);
+              const d = onSeat(ring, (k * Math.PI) / 8, turn);
+              if (!d) continue;
+              const [, fy] = turned(sub.facing[0], sub.facing[1], turn);
+              const c =
+                Math.hypot(d[0], d[1]) +
+                (SEAT_TURN_COST_M * Math.abs(deg)) / 90 +
+                (SEAT_AWAY_COST_M * (1 + fy)) / 2;
+              if (c < cost - 1e-9) [cost, found] = [c, { d, turn }];
+            }
+      }
+      kept.delete(actor.id);
+      if (!found) {
         warnings.push(`${actor.name} sits on nothing in ${shot.name}: no seat within reach of its mark`);
         continue;
       }
-      if (Math.hypot(found[0], found[1], found[2]) <= CONTACT_TOLERANCE_M) continue;
-      if (m.pose === 'sit')
-        shiftLocation(doc, actor.id, shot.frame_start - shot.pre_roll, shot.frame_end, found);
-      else {
-        // sitting down from a beat: onto the seat as the sit comes in
-        const from = Math.max(shot.frame_start, frame - SIT_IN_FRAMES);
-        const full = Math.max(from + 1, at);
-        keyLocationAt(doc, actor.id, [from, full]);
-        shiftLocation(doc, actor.id, from, shot.frame_end, found, full);
+      const { d, turn } = found;
+      const [ox, oy] = turned(hx, hy, turn);
+      const seated: [number, number] = [mark[0] + ox + d[0], mark[1] + oy + d[1]];
+      if (!up) kept.set(actor.id, { hips: seated, heading: heading + turn, end: shot.frame_end });
+      if (!turn && Math.hypot(d[0], d[1], d[2]) <= CONTACT_TOLERANCE_M) continue;
+      // a seat further off or turned to is the sit's alone: rising from it, it stands up over its feet (where they
+      // rested, clear of what it sat on), facing as its blocking has it
+      const far = !!turn || Math.hypot(d[0], d[1]) > SEAT_RINGS_M[SEAT_RINGS_M.length - 1] + SEAT_ON_M;
+      const rises = far && !!up;
+      const end = rises ? until : shot.frame_end;
+      const back = rises ? Math.min(shot.frame_end, frameOf(up!.atSec) + SIT_IN_FRAMES) : shot.frame_end;
+      const soles = feet.map(([fx, fy]) => turned(fx, fy, turn));
+      const rise: [number, number] = soles.length
+        ? [
+            soles.reduce((t, p) => t + p[0], 0) / soles.length + d[0],
+            soles.reduce((t, p) => t + p[1], 0) / soles.length + d[1],
+          ]
+        : [d[0], d[1]];
+      let from = shot.frame_start - shot.pre_roll;
+      let full: number | undefined;
+      if (m.pose !== 'sit') {
+        // sitting down from a beat: onto the seat as the sit comes in, a step over to one further off
+        const steps = Math.round((Math.hypot(d[0], d[1]) / SIT_STEP_SPEED_MS) * fps);
+        from = Math.max(shot.frame_start, frame - Math.max(SIT_IN_FRAMES, far ? steps : 0));
+        full = Math.max(from + 1, at);
       }
+      // its move and turn at a frame: growing in as it sits (from `from` to `full`), held while seated (to `end`),
+      // then, rising, over to where it stands up (by `back`), turned back as its blocking faces it
+      const grow = (f: number) =>
+        full === undefined || f >= full ? 1 : Math.max(0, (f - from) / Math.max(1, full - from));
+      const leave = (f: number) =>
+        !rises || f <= end ? 0 : f >= back ? 1 : (f - end) / Math.max(1, back - end);
+      const last = rises ? shot.frame_end : end;
+      // keys where they start, come in and end, so they grow between them and stop there; not a shot's first frame
+      // it carries on from the shot before into (no pre-roll: its keys there are that shot's)
+      const keys = [
+        ...(from > shot.frame_start || shot.pre_roll > 0 ? [from] : []),
+        ...(full === undefined ? [] : [full]),
+        end,
+        ...(rises ? [back] : []),
+      ];
+      // the shot's others facing where its hips were (FOLLOW_DEG) face where they come to, and where it stands up
+      // after (an offered hand still toward it: the hiking film's round 25, Rosie's held out 60° wide of Sammy)
+      const followers = far ? standing(marks, castId, actors) : [];
+      keyLocationAt(doc, actor.id, keys);
+      if (turn) keyRotationAt(doc, actor.id, keys);
+      for (const f of followers) keyRotationAt(doc, f, keys);
+      const was: [number, number] = [hips[12]!, hips[13]!];
+      const risen: [number, number] = [mark[0] + rise[0], mark[1] + rise[1]];
+      for (const f of followers)
+        follow(doc, f, from, last, was, (fr) => {
+          const g = grow(fr);
+          const l = leave(fr);
+          return [
+            (was[0] + (seated[0] - was[0]) * g) * (1 - l) + risen[0] * l,
+            (was[1] + (seated[1] - was[1]) * g) * (1 - l) + risen[1] * l,
+          ];
+        });
+      for (const i of [0, 1, 2] as const)
+        shiftKeys(doc, actor.id, 'location', i, from, last, (f) => {
+          const l = leave(f);
+          return d[i] * grow(f) * (1 - l) + (i === 2 ? 0 : rise[i]) * l;
+        });
+      if (turn)
+        shiftKeys(doc, actor.id, 'rotation_euler', 2, from, last, (f) => turn * grow(f) * (1 - leave(f)));
     }
   }
   return warnings;
+}
+
+/** Adds `by(frame)` to the keys of object `id`'s `path`[`index`] over frames [from, to]. */
+function shiftKeys(
+  doc: SceneDoc,
+  id: string,
+  path: 'location' | 'rotation_euler',
+  index: number,
+  from: number,
+  to: number,
+  by: (frame: number) => number,
+): void {
+  const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: id, path, index }));
+  if (!fc) return;
+  doc.setFCurve({
+    ...fc,
+    keyframes: fc.keyframes.map((k) =>
+      k.frame >= from - 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: k.value + by(k.frame) } : k,
+    ),
+  });
+}
+
+/** How far off its facing (degrees) a sitter's hips may be for another to face them (closeSits' followers). */
+const FOLLOW_DEG = 25;
+
+/** The actors of the cast of `marks` but `castId` that do not walk in its shot. */
+function standing(
+  marks: BriefBlocking['shots'][string],
+  castId: string,
+  actors: Map<string, { id: string }>,
+): string[] {
+  return Object.entries(marks).flatMap(([other, om]) => {
+    const a = actors.get(other);
+    return other !== castId && !(om.toX !== null && om.toZ !== null) && a ? [a.id] : [];
+  });
+}
+
+/**
+ * Turns actor `id`'s headings keyed over frames [from, to] that face `was` (within FOLLOW_DEG, from where it is
+ * then) to face where `now` has it at their frame instead.
+ */
+function follow(
+  doc: SceneDoc,
+  id: string,
+  from: number,
+  to: number,
+  was: readonly [number, number],
+  now: (frame: number) => readonly [number, number],
+): void {
+  const key = fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 });
+  const fc = doc.getFCurve(key);
+  if (!fc) return;
+  const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
+  doc.setFCurve({
+    ...fc,
+    keyframes: fc.keyframes.map((k) => {
+      if (k.frame < from - 1e-6 || k.frame > to + 1e-6) return k;
+      const o = new FrameState(doc, k.frame).get<ObjectData>('object', id);
+      if (!o) return k;
+      const toward = (p: readonly [number, number]) =>
+        Math.atan2(p[1] - o.location[1]!, p[0] - o.location[0]!);
+      // its front is its −Y: it faces k.value − 90°
+      if (Math.abs(wrap(toward(was) - (k.value - Math.PI / 2))) > rad(FOLLOW_DEG)) return k;
+      return { ...k, value: k.value + wrap(toward(now(k.frame)) - toward(was)) };
+    }),
+  });
+}
+
+/** Keys object `id`'s heading (rotation_euler z) where it is at each of `frames` (so a later turn can grow between them). */
+function keyRotationAt(doc: SceneDoc, id: string, frames: readonly number[]): void {
+  const w = new KeyWriter();
+  for (const f of frames) {
+    const o = new FrameState(doc, f).get<ObjectData>('object', id);
+    if (o) w.key(id, 'rotation_euler', 2, f, o.rotation_euler[2]!);
+  }
+  w.commit(doc);
 }
 
 /** A subject's body points moved by (dx, dy) on the floor. */

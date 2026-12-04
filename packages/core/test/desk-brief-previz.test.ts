@@ -2430,4 +2430,99 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     });
     expect(none.report.warnings.some((w) => /^Mira sits on nothing in /.test(w))).toBe(true);
   });
+
+  it('turns one who sits a seat away from a root onto it, its feet clear, and stands it up over its feet', () => {
+    // the hiking film's round 25, C2·S4–S6: Sammy two-thirds of a metre in front of the pine's root ("the seat
+    // reads as air"), the one offering him a hand facing where he sat
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const pieces = [
+      piece('pine', {
+        label: 'trail pine',
+        model: 'tall_pine',
+        x: 2,
+        z: 0.35,
+        width: 0.6,
+        depth: 0.6,
+        height: 5.5,
+      }),
+      piece('root', {
+        label: 'pine root',
+        model: 'tree_root',
+        x: 2,
+        z: 0.35,
+        width: 1.6,
+        depth: 0.5,
+        height: 0.45,
+        rotationDeg: 180,
+      }),
+    ];
+    const sitter = { x: 1.85, z: 1, facingDeg: 270, pose: 'sit' as const };
+    const helper = { x: 1.3, z: 1.2, facingDeg: 90, pose: 'offer_hand' as const };
+    const { doc, report, shots } = stagedWith(
+      {
+        pieces,
+        shots: { [SHOT_A]: { [MIRA]: { ...sitter, beats: [{ atSec: 2.2, pose: 'stand' }] }, [PIP]: helper } },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    expect(report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
+    const scene = new DeskScene(doc);
+    const bone = (id: string, name: string, frame: number) => {
+      const m = new FrameState(doc, frame).boneMatrix(id, name)!.matrix;
+      return [m[12]!, m[13]!, m[14]!] as const;
+    };
+    // what of the root stands over a point between two heights
+    const rootOver = (x: number, y: number, high: number, low: number) => {
+      const rays = scene.solidRays(a.frame_start);
+      const root = pieceOf(doc, 'root').id;
+      return rays.rc
+        .castAll([x, y, high], [0, 0, -1], high - low, 8, {
+          skip: (t) => rays.owners.get(t.id)?.owner !== root,
+        })
+        .some((h) => h.front && h.normal[2] >= 0.3);
+    };
+    // seated a second in: on the root's top, its feet on the ground beside it, not under it
+    const mid = a.frame_start + 24;
+    const hips = bone(mira, 'hips', mid);
+    expect(rootOver(hips[0], hips[1], hips[2], 0)).toBe(true);
+    expect(scene.seat(mira, mid)).not.toBeNull();
+    const feet = ['foot.L', 'foot.R', 'toe.L', 'toe.R'].map((n) => bone(mira, n, mid));
+    for (const f of feet) expect(rootOver(f[0], f[1], hips[2], f[2] + 0.05)).toBe(false);
+    // the hand held out to her held out to where she sits (in front of him, within 60°)
+    const toHer = Math.atan2(hips[1] - bone(pip, 'hips', mid)[1], hips[0] - bone(pip, 'hips', mid)[0]);
+    const pipFacing = scene.subject(pip, mid)!.facing;
+    const off = Math.atan2(
+      Math.sin(toHer - Math.atan2(pipFacing[1], pipFacing[0])),
+      Math.cos(toHer - Math.atan2(pipFacing[1], pipFacing[0])),
+    );
+    expect(Math.abs(off)).toBeLessThan(Math.PI / 6);
+    // risen by the shot's end: over where her feet were, on the ground, in nothing
+    const up = scene.subject(mira, a.frame_end)!;
+    const sole = [feet.reduce((t, f) => t + f[0], 0) / 4, feet.reduce((t, f) => t + f[1], 0) / 4];
+    expect(Math.hypot(up.feet[0] - sole[0], up.feet[1] - sole[1])).toBeLessThan(0.12);
+    expect(up.feet[2]).toBeLessThan(0.02);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+    // seated on into the next shot from the same mark: on the same seat all through it, not moved off it twice
+    const on = stagedWith(
+      { pieces, shots: { [SHOT_A]: { [MIRA]: sitter, [PIP]: helper }, [SHOT_B]: { [MIRA]: sitter } } },
+      brief,
+    );
+    const sat = actorOf(on.doc, MIRA).id;
+    const hipsAt = (frame: number) => {
+      const m = new FrameState(on.doc, frame).boneMatrix(sat, 'hips')!.matrix;
+      return [m[12]!, m[13]!] as const;
+    };
+    const a2 = on.shots.get(SHOT_A)!;
+    const b2 = on.shots.get(SHOT_B)!;
+    const seatA = hipsAt(a2.frame_end);
+    for (const f of [b2.frame_start, Math.round((b2.frame_start + b2.frame_end) / 2), b2.frame_end]) {
+      const h = hipsAt(f);
+      expect(Math.hypot(h[0] - seatA[0], h[1] - seatA[1])).toBeLessThan(0.03);
+    }
+    expect(on.report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
+  });
 });

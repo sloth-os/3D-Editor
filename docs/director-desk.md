@@ -882,8 +882,19 @@ BriefBlocking = {
   16 directions) where a top stands under them that runs on 0.1 m past it, from 5 cm below where the
   body rests (7 % of its height under its hips) to 0.2 m above it, raised onto it (its feet off the
   ground, never sunk into it), the hips halfway along that 0.1 m: for the whole shot, or, sitting
-  down from a beat, sliding there as the sit comes in (`contact.ts closeSits`). None within reach is
-  a warning.
+  down from a beat, sliding there as the sit comes in (`contact.ts closeSits`). Its seated feet
+  stay out of the set: no top over a foot from 5 cm above its sole up to the hips (a root's ridge
+  under the legs), and its body seated there is in nothing (`stand.ts bodyInside`: not a root's top
+  inside the trunk it leaves). With no such seat near as it faces, it looks further (0.5 to 1 m) and
+  turns (30°, 60° or 90° either way) for the seat least moved to and turned to (a right angle costs
+  as much as 0.3 m, facing away from the audience 5 cm more): on a root's ridge it sits across it,
+  its feet on the ground beside it, not along it (round 25: Sammy two-thirds of a metre in front
+  of the pine's root, "the seat reads as air"). That seat is its sit's alone: a beat that stands it
+  up stands it over its seated feet, in front of the seat, facing as its blocking has it; the
+  others of the shot facing where it sat turn to face it there, and where it stands up (an offered
+  hand still toward it). One seated on into the next shot from the same mark keeps the seat it sat
+  on, facing as it did (the shot's own search could find another down the root). None within reach
+  is a warning.
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought
