@@ -717,22 +717,22 @@ BriefBlocking = {
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
   backing off within the framing's limit (`SolveSpec.compose`); a close-up's head may touch the
   frame's top, its sides keep a margin; a framing that shows the whole figure (full, wide, extreme
-  wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the
-  frame's height above its bottom (round 24: "boots cropped at the bottom border", "the plan asked
-  for a hand's width of dirt below both boots"); and a prop it frames, up to 3 m tall, whole: the
-  corners of its bounds 5 % inside the frame's sides and top and 2.5 % above its bottom (round 24:
-  "the post runs off the top edge of all three frames", "the post is clipped by the left border"). A wide or extreme wide shot also frames what is staged for
-  the shot's elements, after its cast: the props nobody holds (the sign at the trailhead, a
-  footbridge), then the landmarks an element names (`ImportUnits.frameElements`): the place it
-  establishes; so does a shot of any framing whose words ask for one of its elements' props whole
-  (`words.ts askedWhole`: "the ENTIRE sign — post top and blank plank — sits at frame centre", "the
-  whole Wooden Trail Sign": its name's last word after entire, whole, full or complete). A push-in
-  pushes no further than its people keep their room (`moves.ts pushRoom`): of 100, 80, 60, 45 or
-  30 % of the push, the most that keeps each one's top (the head, or an arm raised over it) under
-  88 % of the frame's half-height and the shoulders within 92 % of its half-width at the shot's
-  middle and last frames, when its first frame keeps them so (round 25: "the push eats the
-  margins", "his raised paw … within a hair of the top border"). A brief
-  without a blocking is solved as it always was. A cut between two shots of the
+  wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's
+  height above its bottom (round 24: "boots cropped at the bottom border", "the plan asked for a
+  hand's width of dirt below both boots"); and a prop it frames, up to 3 m tall, whole: the corners
+  of its bounds 5 % inside the frame's sides and top and 2.5 % above its bottom (round 24: "the post
+  runs off the top edge of all three frames", "the post is clipped by the left border"). A wide or
+  extreme wide shot also frames what is staged for the shot's elements, after its cast: the props
+  nobody holds (the sign at the trailhead, a footbridge), then the landmarks an element names
+  (`ImportUnits.frameElements`): the place it establishes; so does a shot of any framing whose words
+  ask for one of its elements' props whole (`words.ts askedWhole`: "the ENTIRE sign — post top and
+  blank plank — sits at frame centre", "the whole Wooden Trail Sign": its name's last word after
+  entire, whole, full or complete). A push-in pushes no further than its people keep their room
+  (`moves.ts pushRoom`): of 100, 80, 60, 45 or 30 % of the push, the most that keeps each one's top
+  (the head, or an arm raised over it) under 88 % of the frame's half-height and the shoulders
+  within 92 % of its half-width at the shot's middle and last frames, when its first frame keeps
+  them so (round 25: "the push eats the margins", "his raised paw … within a hair of the top
+  border"). A brief without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
   the first turn that is none, on its side of the line, seeing its subjects (as whole as the camera
@@ -771,16 +771,16 @@ BriefBlocking = {
   subject) or the far one's settle, from its lowest feet to its highest head, reaches past 94 % of
   the frame's half-height (round 24: Sammy, standing at the trunk at the first frame and seated on
   the root by the middle, his head above the frame at the first and "the seated figure's boots cut
-  off" at the others), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head, in the
-  frame's width, stands above 88 % of the frame's half-height (one standing over one seated: her
-  head was cut off). When a set piece blocks it (a pine between the camera and its near subject), it
-  steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32), else stands
-  as far back, 0.85 or 0.45 m beside; when none is clear it stays. Refitted to its plan, a host's
-  previz camera stays on its side of the line (the line the cut into the shot keeps): a single whose
-  plan faces it the way only the far side shows (she faces left as she walks right) is left
-  disagreeing rather than mirroring the scene; nor does it take a camera that sees its subjects less
-  well than its own (their faces and chests past every set piece, and their bodies whole when its
-  own sees them so: a refit to the plan's facing behind a footbridge's rail reads worse than a
+  off" at the others), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head,
+  in the frame's width, stands above 88 % of the frame's half-height (one standing over one seated:
+  her head was cut off). When a set piece blocks it (a pine between the camera and its near
+  subject), it steps in toward the near shoulder (0.8 m back and 0.5 m beside, then 0.55 and 0.32),
+  else stands as far back, 0.85 or 0.45 m beside; when none is clear it stays. Refitted to its plan,
+  a host's previz camera stays on its side of the line (the line the cut into the shot keeps): a
+  single whose plan faces it the way only the far side shows (she faces left as she walks right) is
+  left disagreeing rather than mirroring the scene; nor does it take a camera that sees its subjects
+  less well than its own (their faces and chests past every set piece, and their bodies whole when
+  its own sees them so: a refit to the plan's facing behind a footbridge's rail reads worse than a
   facing a little off it, but one a set piece blocks is raised over it 0.4, 0.8 or 1.2 m, looking
   down, when that sees them (but an over-the-shoulder): a side view of one on a footbridge's deck
   over its near rail, not one down the deck); nor one at its subjects' backs, unless the shot names
@@ -836,9 +836,9 @@ BriefBlocking = {
   down no more than 15°" at most so) is moved on the vertical arc round its target, at its distance
   and azimuth, to look down so (−30° to 60°, at least 0.3 m above its subjects' floor), kept only
   while every subject it framed stays in frame and, solved for a clear view, it still sees them;
-  over a shoulder or a point of view it stands where it must (round 24, scene 3: "above rail
-  height, tilted down 15° so no sky band", staged at eye level: "S4 is at eye level, not raised and
-  tilted down", "Establisher keeps a sky band").
+  over a shoulder or a point of view it stands where it must (round 24, scene 3: "above rail height,
+  tilted down 15° so no sky band", staged at eye level: "S4 is at eye level, not raised and tilted
+  down", "Establisher keeps a sky band").
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).
