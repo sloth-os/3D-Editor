@@ -2938,54 +2938,6 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       });
     };
     expect(legsIn(close.doc, m3, cMid, 'pine')).toBe(false);
-    // a trip carried into a hug on the root's ridge, its legs in the root (round 26's C2·S2): no swing round the
-    // trunk clears them, so it steps out from the trunk as little as clears them and swings round it, still facing it
-    // and within a hug's reach of it (in round 26, moved 0.3 m aside facing past it: "holds nothing within reach")
-    const ridge = stagedWith({
-      pieces,
-      shots: {
-        [SHOT_A]: {
-          [MIRA]: {
-            x: 0.6,
-            z: 0.49,
-            facingDeg: 90,
-            pose: 'walk',
-            toX: 1.45,
-            toZ: 0.49,
-            arriveSec: 1.5,
-            beats: [{ atSec: 1.5, pose: 'stumble', lookAt: 'pine' }],
-          },
-          [PIP]: { x: -1, z: 1, facingDeg: 90 },
-        },
-        [SHOT_B]: {
-          [MIRA]: {
-            x: 1.68,
-            z: 0.49,
-            facingDeg: 113.6,
-            pose: 'stumble',
-            beats: [
-              { atSec: 0, lookAt: 'pine' },
-              { atSec: 0.45, pose: 'hug', faceTo: 'pine', lookAt: 'pine' },
-            ],
-          },
-        },
-      },
-    });
-    const m4 = actorOf(ridge.doc, MIRA).id;
-    const rb = ridge.shots.get(SHOT_B)!;
-    const rMid = Math.round((rb.frame_start + rb.frame_end) / 2);
-    expect(ridge.report.warnings.filter((w) => /legs are in/.test(w))).toEqual([]);
-    expect(legsIn(ridge.doc, m4, rMid, 'pine') || legsIn(ridge.doc, m4, rMid, 'root')).toBe(false);
-    const rSub = new DeskScene(ridge.doc).subject(m4, rMid)!;
-    const rBox = new DeskScene(ridge.doc).bounds(pieceOf(ridge.doc, 'pine').id, rMid);
-    const rTo = [
-      (rBox.min[0] + rBox.max[0]) / 2 - rSub.chest[0],
-      (rBox.min[1] + rBox.max[1]) / 2 - rSub.chest[1],
-    ] as const;
-    const rFar = Math.hypot(rTo[0], rTo[1]);
-    expect(rFar).toBeLessThan(0.6);
-    expect((rTo[0] * rSub.facing[0] + rTo[1] * rSub.facing[1]) / rFar).toBeGreaterThan(0.95);
-    expect(ridge.report.warnings.filter((w) => /holds nothing|short of/.test(w))).toEqual([]);
     // standing on the ridge with nothing to hold: moved off it, half a metre at most
     const stand = stagedWith({ pieces, shots: { [SHOT_A]: { [MIRA]: { x: 1, z: 0.35, facingDeg: 0 } } } });
     const s = stand.shots.get(SHOT_A)!;

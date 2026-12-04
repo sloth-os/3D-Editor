@@ -756,13 +756,6 @@ const LEG_FLOOR_M = 0.03;
 const LEGS_SWING_DEG = [10, 20, 30, 40, 50, 60] as const;
 /** How far (m) freeLegs moves one in contact with nothing, nearest first, in 16 directions. */
 const LEGS_RINGS_M = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5] as const;
-/**
- * How far (m) freeLegs steps one out from what it holds or falls against, swung round it as well, when no swing alone
- * clears its legs (they are in that thing itself): the least first, still facing it, so a hug still reaches it.
- */
-const LEGS_OUT_M = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5] as const;
-/** What a swing costs a step out (LEGS_OUT_M), per right angle, in metres stepped: as closeSits' seat turns. */
-const LEGS_TURN_COST_M = 0.3;
 /** How far ahead of its chest (m) freeLegs looks for what one holds or falls against: a trip's reach. */
 const LEGS_CONTACT_M = 1.5;
 /** Frames after its beat a pose is in (beats.ts BLEND_FRAMES). */
@@ -813,12 +806,8 @@ function legsCross(
   return null;
 }
 
-/**
- * A move freeLegs makes: swung `turn` (radians) round `center`, then stepped `away` (along the floor, from the centre),
- * or moved `by` along the floor.
- */
-type LegsMove =
-  { center: [number, number]; turn: number; away?: [number, number] } | { by: [number, number] };
+/** A move freeLegs makes: swung `turn` (radians) round `center`, or moved `by` along the floor. */
+type LegsMove = { center: [number, number]; turn: number } | { by: [number, number] };
 
 /** Point `p` moved by `mv`, a share `s` of it. */
 function movedBy(p: Readonly<Vec3>, mv: LegsMove, s: number): Vec3 {
@@ -827,8 +816,8 @@ function movedBy(p: Readonly<Vec3>, mv: LegsMove, s: number): Vec3 {
   const x = p[0] - mv.center[0];
   const y = p[1] - mv.center[1];
   return [
-    mv.center[0] + x * Math.cos(t) - y * Math.sin(t) + (mv.away?.[0] ?? 0) * s,
-    mv.center[1] + x * Math.sin(t) + y * Math.cos(t) + (mv.away?.[1] ?? 0) * s,
+    mv.center[0] + x * Math.cos(t) - y * Math.sin(t),
+    mv.center[1] + x * Math.sin(t) + y * Math.cos(t),
     p[2],
   ];
 }
@@ -974,24 +963,6 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
               cost: Math.abs(turn),
             }))
           : [];
-        // stepped out from it (LEGS_OUT_M, the least first) and swung, still facing it: a hug that stood too close (its
-        // legs in the trunk it hugs) still reaches it (the hiking film's round 26: Sammy moved 0.3 m aside off the pine,
-        // facing past it, his hug "holds nothing within reach")
-        const out = (step: number): Way[] =>
-          center
-            ? [0, ...LEGS_SWING_DEG.flatMap((deg) => [rad(deg), -rad(deg)])].map((turn) => {
-                const x = at.sub.feet[0] - center![0];
-                const y = at.sub.feet[1] - center![1];
-                const r = Math.max(1e-6, Math.hypot(x, y));
-                const ux = (x * Math.cos(turn) - y * Math.sin(turn)) / r;
-                const uy = (x * Math.sin(turn) + y * Math.cos(turn)) / r;
-                return {
-                  mv: { center: center!, turn, away: [ux * step, uy * step] },
-                  share,
-                  cost: step + (LEGS_TURN_COST_M * Math.abs(turn)) / (Math.PI / 2),
-                };
-              })
-            : [];
         const moves: Way[] = LEGS_RINGS_M.flatMap((ring) =>
           Array.from({ length: 16 }, (_, k) => ({
             mv: {
@@ -1001,26 +972,18 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
             cost: ring,
           })),
         );
-        // swung first; stepped out and swung when no swing clears (legs in what it holds itself: it stands too close);
-        // moved when none of those clears. Of a tier's ways that clear: the one whose legs the camera sees most, then
-        // the least; stepped out, the least stepped and swung first (a right angle as 0.3 m: straight back off what it
-        // holds, facing as its blocking has it, before a small step and a wide swing: the hiking film's round 22, a
-        // trip at the trunk kept in profile), then the one seen most
-        const stepped = LEGS_OUT_M.flatMap(out);
-        for (const ways of [swings, stepped, moves]) {
-          const turnFirst = ways === stepped;
+        // swung first; moved when no swing clears (legs in what it holds itself: it stands too close)
+        for (const ways of [swings, moves]) {
           let best: { n: number; cost: number; y: number } | null = null;
           for (const w of ways) {
             if (!clears(w.mv, w.share)) continue;
             const n = hidden(w.mv, w.share);
             const y = movedBy(at.sub.feet, w.mv, 1)[1];
-            const [first, then] = turnFirst ? [w.cost, n] : [n, w.cost];
-            const [bFirst, bThen] = best ? (turnFirst ? [best.cost, best.n] : [best.n, best.cost]) : [0, 0];
             if (
               !best ||
-              first < bFirst - 1e-9 ||
-              (Math.abs(first - bFirst) < 1e-9 &&
-                (then < bThen - 1e-9 || (Math.abs(then - bThen) < 1e-9 && y < best.y)))
+              n < best.n ||
+              (n === best.n &&
+                (w.cost < best.cost - 1e-9 || (Math.abs(w.cost - best.cost) < 1e-9 && y < best.y)))
             ) {
               best = { n, cost: w.cost, y };
               found = { mv: w.mv, share: w.share };
@@ -1049,10 +1012,6 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
         keyRotationAt(doc, actor.id, keys);
         swingKeys(doc, actor.id, from, shot.frame_end, mv.center, (f) => mv.turn * share(f));
         shiftKeys(doc, actor.id, 'rotation_euler', 2, from, shot.frame_end, (f) => mv.turn * share(f));
-        const away = mv.away;
-        if (away)
-          for (const i of [0, 1] as const)
-            shiftKeys(doc, actor.id, 'location', i, from, shot.frame_end, (f) => away[i] * share(f));
       } else
         for (const i of [0, 1] as const)
           shiftKeys(doc, actor.id, 'location', i, from, shot.frame_end, (f) => mv.by[i] * share(f));

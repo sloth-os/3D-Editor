@@ -979,12 +979,8 @@ BriefBlocking = {
   shot's first, middle or last frame or a beat's once in (not seated: the seat has its feet; not the
   deck it or a foot stands on), moves off it: one holding or falling against something (a hug, a
   trip) swung round it, still facing it (10° to 60° either way), a walk to it bending over its last
-  half second before its legs first cross; when no swing clears them (its legs in what it holds
-  itself: it stands too close), stepped out from it (0.05 to 0.5 m) and swung or not, still facing
-  it, so a hug still reaches it: the least stepped and swung, a right angle as 0.3 m, so straight
-  back before a short step and a wide swing (round 26: Sammy moved 0.3 m aside off the pine, facing
-  past it, his hug "holds nothing within reach"; round 22: a trip kept in profile); else, or one in
-  contact with nothing, moved along the floor (0.1 to 0.5 m, 16 directions). Of the
+  half second before its legs first cross; else, or when no swing clears them (its legs in what it
+  holds itself: it stands too close), moved along the floor (0.1 to 0.5 m, 16 directions). Of the
   moves that clear its legs and keep its body out of every piece, the one whose knees, ankles and
   toes the shot's camera sees most, then the least, then to the audience's side (round 25: Sammy
   hugging the pine on its root's ridge, "his boots are buried in the root"; swung the other way, the
