@@ -2248,8 +2248,9 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const mira = actorOf(doc, MIRA).id;
     const scene = new DeskScene(doc);
     const end = scene.subject(mira, b.frame_end)!;
-    // her chest a body's depth from the bark, not 0.9 m from the trunk's middle
-    expect(fromTrunk(doc, end.chest)).toBeLessThan(0.45);
+    // her chest a body's depth from the bark, not 0.9 m from the trunk's middle (a hand's breadth more when her
+    // legs, leaning in, would stand in the trunk's foot: contact.ts freeLegs steps her back off it)
+    expect(fromTrunk(doc, end.chest)).toBeLessThan(0.5);
     // her hands round it
     for (const side of ['L', 'R'] as const)
       expect(fromTrunk(doc, handPoint(doc, mira, side, b.frame_end)), side).toBeLessThan(0.4);
@@ -2680,6 +2681,49 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(far).toBeLessThan(0.45);
     expect((to[0]! * sub.facing[0] + to[1]! * sub.facing[1]) / far).toBeGreaterThan(0.9);
     expect(hug.report.warnings.filter((w) => /hugs nothing|legs are in/.test(w))).toEqual([]);
+    // a trip with its legs in the trunk's foot: no swing round the trunk clears them, so it steps back off it
+    const pine = pieces.slice(0, 1);
+    const close = stagedWith({
+      pieces: pine,
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: {
+            x: 1.7,
+            z: 0.35,
+            facingDeg: 90,
+            beats: [{ atSec: 0.5, lookAt: 'pine', pose: 'stumble' }],
+          },
+        },
+      },
+    });
+    const c = close.shots.get(SHOT_A)!;
+    const m3 = actorOf(close.doc, MIRA).id;
+    expect(close.report.warnings.filter((w) => /legs are in/.test(w))).toEqual([]);
+    const cMid = Math.round((c.frame_start + c.frame_end) / 2);
+    const legsIn = (doc: SceneDoc, id: string, frame: number, label: string) => {
+      const scene = new DeskScene(doc);
+      const fs = new FrameState(doc, frame);
+      const rays = scene.solidRays(frame);
+      const owner = pieceOf(doc, label).id;
+      const at = (n: string) => {
+        const m = fs.boneMatrix(id, n)!.matrix;
+        return [m[12]!, m[13]!, m[14]!] as [number, number, number];
+      };
+      return (['L', 'R'] as const).some((side) => {
+        const pts = ['thigh', 'shin', 'foot', 'toe'].map((n) => at(`${n}.${side}`));
+        return pts.slice(1).some((b, i) => {
+          const a = pts[i]!;
+          const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as [number, number, number];
+          const len = Math.hypot(...d);
+          return rays.rc
+            .castAll(a, [d[0] / len, d[1] / len, d[2] / len], len, 4, {
+              skip: (t) => rays.owners.get(t.id)?.owner !== owner,
+            })
+            .some((h) => h.point[2] > 0.03);
+        });
+      });
+    };
+    expect(legsIn(close.doc, m3, cMid, 'pine')).toBe(false);
     // standing on the ridge with nothing to hold: moved off it, half a metre at most
     const stand = stagedWith({ pieces, shots: { [SHOT_A]: { [MIRA]: { x: 1, z: 0.35, facingDeg: 0 } } } });
     const s = stand.shots.get(SHOT_A)!;

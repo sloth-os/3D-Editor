@@ -56,7 +56,8 @@ import type { ActorKind } from '../characters/types';
  * freeLegs: one whose legs (LEG_CHAINS) cross a piece's surface over the floor it stands on where it stands in its
  * shot (its first, middle and last frames, each beat's once in; not seated, not the deck under it) moves off it:
  * holding or falling against something, swung round it facing it still (LEGS_SWING_DEG; a walk to it bending over
- * LEGS_BEND_FRAMES to where its legs first cross), else moved along the floor (LEGS_RINGS_M). Of the moves that clear
+ * LEGS_BEND_FRAMES to where its legs first cross), else (or when no swing clears them: its legs in what it
+ * holds) moved along the floor (LEGS_RINGS_M). Of the moves that clear
  * its legs and body, the one whose knees, ankles and toes its shot's camera sees most, then the least (the hiking
  * film's round 25: Sammy hugging the pine on its root's ridge, "his boots are buried in the root"). Carried on into
  * the next shot from the same mark, it keeps its move. None that clears is a warning.
@@ -944,35 +945,41 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
             const pts = l.legs.flatMap((pts) => pts.slice(1)).map((p) => movedBy(p, mv, sh(l.f)));
             return n + pts.filter((p) => hiddenBehind(rays, cam.position, [p], l.skip)).length;
           }, 0);
-        const ways: { mv: LegsMove; share: (f: number) => number; cost: number }[] = center
+        type Way = { mv: LegsMove; share: (f: number) => number; cost: number };
+        const swings: Way[] = center
           ? LEGS_SWING_DEG.flatMap((deg) => [rad(deg), -rad(deg)]).map((turn) => ({
               mv: { center: center!, turn },
               share,
               cost: Math.abs(turn),
             }))
-          : LEGS_RINGS_M.flatMap((ring) =>
-              Array.from({ length: 16 }, (_, k) => ({
-                mv: {
-                  by: [ring * Math.cos((k * Math.PI) / 8), ring * Math.sin((k * Math.PI) / 8)],
-                } as LegsMove,
-                share: whole,
-                cost: ring,
-              })),
-            );
-        let best: { n: number; cost: number; y: number } | null = null;
-        for (const w of ways) {
-          if (!clears(w.mv, w.share)) continue;
-          const n = hidden(w.mv, w.share);
-          const y = movedBy(at.sub.feet, w.mv, 1)[1];
-          if (
-            !best ||
-            n < best.n ||
-            (n === best.n &&
-              (w.cost < best.cost - 1e-9 || (Math.abs(w.cost - best.cost) < 1e-9 && y < best.y)))
-          ) {
-            best = { n, cost: w.cost, y };
-            found = { mv: w.mv, share: w.share };
+          : [];
+        const moves: Way[] = LEGS_RINGS_M.flatMap((ring) =>
+          Array.from({ length: 16 }, (_, k) => ({
+            mv: {
+              by: [ring * Math.cos((k * Math.PI) / 8), ring * Math.sin((k * Math.PI) / 8)],
+            } as LegsMove,
+            share: whole,
+            cost: ring,
+          })),
+        );
+        // swung first; moved when no swing clears (legs in what it holds itself: it stands too close)
+        for (const ways of [swings, moves]) {
+          let best: { n: number; cost: number; y: number } | null = null;
+          for (const w of ways) {
+            if (!clears(w.mv, w.share)) continue;
+            const n = hidden(w.mv, w.share);
+            const y = movedBy(at.sub.feet, w.mv, 1)[1];
+            if (
+              !best ||
+              n < best.n ||
+              (n === best.n &&
+                (w.cost < best.cost - 1e-9 || (Math.abs(w.cost - best.cost) < 1e-9 && y < best.y)))
+            ) {
+              best = { n, cost: w.cost, y };
+              found = { mv: w.mv, share: w.share };
+            }
           }
+          if (found) break;
         }
       }
       if (!found) {
