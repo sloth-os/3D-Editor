@@ -13,12 +13,16 @@ import type { BriefBlocking } from './blocking';
 import { pieceLandmarkId } from './plan';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
+import { getShots } from '../shots';
+import { OPEN_POSES, OPEN_STANCES, acrossTheSet, headingTo, openedHeading } from './open';
+import { isGesture } from '../characters/layers';
 
 /*
  * A host's beats (blocking.ts): the moments of its shots, keyed over the marks the import keyed. Each
  * beat is at its shot's first frame plus atSec at the scene's rate (inside the shot): its pose
  * (keyPose, the pose the member's kind takes: rideo/rules.ts editorPose), its turn (faceTo: a heading,
- * or toward where its target is then) and its look (lookAtObject; null looks ahead; a look behind a
+ * or toward where its target is then: another of the cast across the set from it opened to the audience, open.ts)
+ * and its look (lookAtObject; null looks ahead; a look behind a
  * member on its feet and free turns it round to its target too: LOOK_TURN_DEG). A target is an
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
@@ -83,6 +87,11 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
   const fps = Math.max(1, r.settings.fps);
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const objectOf = beatTargets(r);
+  const overShoulder = new Set(
+    getShots(doc)
+      .filter((s) => s.framing === 'over_shoulder')
+      .map((s) => s.id),
+  );
   const placeOf = (id: string, frame: number): Vec3 | null => {
     const m = new FrameState(doc, frame).world(id);
     return m ? [m[12], m[13], m[14]] : null;
@@ -151,6 +160,12 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
       // whether it still walks then (a walk without an arrival walks the whole shot)
       const poseAt = (beat: (typeof sorted)[number]) =>
         beat.pose ?? [...sorted].reverse().find((x) => x.atSec < beat.atSec && x.pose)?.pose ?? m.pose;
+      // the stance it holds at a beat: the last pose before it that is no gesture over another, else its mark's (a
+      // reach from a seat is seated)
+      const gesture = (pose: string) => isGesture(actor.kind, pose);
+      const stanceAt = (beat: (typeof sorted)[number]) =>
+        [...sorted].reverse().find((x) => x.atSec <= beat.atSec && x.pose && !gesture(x.pose))?.pose ??
+        (gesture(m.pose) ? 'stand' : m.pose);
       const walking = (beat: { atSec: number }) =>
         m.toX !== null && m.toZ !== null && (m.arriveSec === undefined || beat.atSec < m.arriveSec);
       // its poses in order, and each one's blend: never back past the pose before it (a stand blended
@@ -195,7 +210,23 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           } else if (beat.faceTo) {
             const target = objectOf(beat.faceTo);
             const at = target ? turnPlace(target, frame) : null;
-            if (at) {
+            const self = at ? new FrameState(doc, frame).world(actor.id) : null;
+            // to another of the cast across the set from it, on its feet, in a shot not over a shoulder: opened
+            // to the audience (open.ts)
+            const opens =
+              !!at &&
+              !!self &&
+              !!target &&
+              isActorObject(doc, target) &&
+              !overShoulder.has(shot.id) &&
+              OPEN_POSES.has(poseAt(beat)) &&
+              OPEN_STANCES.has(stanceAt(beat)) &&
+              acrossTheSet(self[12]!, -self[13]!, at[0], -at[1]);
+            if (at && opens) {
+              const heading = headingTo(self![12]!, -self![13]!, at[0], -at[1]);
+              faceTo(doc, actor.id, { facing_deg: openedHeading(heading), frame, turn_frames: TURN_FRAMES });
+              holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
+            } else if (at) {
               faceTo(doc, actor.id, { target: at, frame, turn_frames: TURN_FRAMES });
               holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
             } else

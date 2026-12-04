@@ -1,0 +1,92 @@
+import type { BriefBlocking, BriefShotMark } from './blocking';
+import type { SceneBrief } from './schema';
+import { shotFraming } from './words';
+
+/*
+ * A host's two who face each other open to the audience (the stage's cheat): in a shot that is not over a
+ * shoulder, two marks that neither walk nor hug, posed on their feet (OPEN_POSES), side by side as the audience
+ * sees them (their line within 45° of across the set) and each facing the other within OPEN_FACING_DEG, are
+ * each turned OPEN_DEG toward the audience (rideo's heading 0), so a camera from the audience's side sees both
+ * faces three-quarters, not two profiles nose to nose (the hiking film's round 22: "the figures are in pure
+ * profile nose-to-nose, so neither face reads to camera"). Still facing each other's way, they agree with a plan
+ * that faces them left and right. A beat that turns one of them to the other by `faceTo` turns it so opened too
+ * (beats.ts).
+ */
+
+/** How far each of two who face each other turns toward the audience (degrees). */
+export const OPEN_DEG = 25;
+/** How near each must face the other (degrees) for the pair to open. */
+const OPEN_FACING_DEG = 30;
+/** Poses two may open in: on their feet, free (not seated, kneeling, lying, hugging or walking). */
+export const OPEN_POSES: ReadonlySet<string> = new Set([
+  'stand',
+  'idle',
+  'talk',
+  'look_up',
+  'point',
+  'wave',
+  'reach',
+  'offer_hand',
+  'arms_crossed',
+  'hands_on_hips',
+  'carry',
+]);
+
+/** The stances two may open in, under a gesture (a reach from a seat stays as it is). */
+export const OPEN_STANCES: ReadonlySet<string> = new Set(['stand', 'idle']);
+
+/** A heading (rideo degrees: 0 faces the audience, 90 faces +x) in [0, 360). */
+const norm360 = (deg: number) => ((deg % 360) + 360) % 360;
+/** The least turn (degrees, 0–180) between two headings. */
+const apart = (a: number, b: number) => {
+  const d = Math.abs(norm360(a) - norm360(b));
+  return Math.min(d, 360 - d);
+};
+/** The heading from (x0, z0) to (x1, z1). */
+export const headingTo = (x0: number, z0: number, x1: number, z1: number) =>
+  norm360((Math.atan2(x1 - x0, z1 - z0) * 180) / Math.PI);
+
+/**
+ * Heading `deg` turned `by` degrees toward the audience (rideo 0), no further than it: a profile to the right (90)
+ * opened 25° is 65, one to the left (270) is 295.
+ */
+export const openedHeading = (deg: number, by = OPEN_DEG): number => {
+  const h = norm360(deg);
+  if (h === 0 || h === 180) return h;
+  return h < 180 ? Math.max(0, h - by) : Math.min(360, h + by) % 360;
+};
+
+/** Whether a pair's line (from one at (x0, z0) to one at (x1, z1)) runs across the set as the audience sees it. */
+export const acrossTheSet = (x0: number, z0: number, x1: number, z1: number) =>
+  Math.abs(x1 - x0) > Math.abs(z1 - z0);
+
+/** The marks of blocking `b` turned as above (the shots of `brief` framed over a shoulder left alone). */
+export function openPairs(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const overShoulder = new Set(
+    brief.shots
+      .filter((s) => shotFraming(s.framing, s.description, s.action) === 'over_shoulder')
+      .map((s) => s.id),
+  );
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const free = (m: BriefShotMark) =>
+      m.toX === null && OPEN_POSES.has(m.pose) && !m.beats.some((x) => x.pose === 'hug');
+    const ids = Object.keys(marks).filter((id) => free(marks[id]!));
+    const opened = new Map<string, number>();
+    if (!overShoulder.has(shotId))
+      for (const a of ids)
+        for (const c of ids) {
+          if (a >= c) continue;
+          const [ma, mc] = [marks[a]!, marks[c]!];
+          if (!acrossTheSet(ma.x, ma.z, mc.x, mc.z)) continue;
+          if (apart(ma.facingDeg, headingTo(ma.x, ma.z, mc.x, mc.z)) > OPEN_FACING_DEG) continue;
+          if (apart(mc.facingDeg, headingTo(mc.x, mc.z, ma.x, ma.z)) > OPEN_FACING_DEG) continue;
+          opened.set(a, openedHeading(ma.facingDeg));
+          opened.set(c, openedHeading(mc.facingDeg));
+        }
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => [id, opened.has(id) ? { ...m, facingDeg: opened.get(id)! } : m]),
+    );
+  }
+  return { ...b, shots };
+}

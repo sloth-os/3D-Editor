@@ -26,6 +26,7 @@ import {
   type SceneBrief,
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
+import { OPEN_DEG } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
 import { expectNear } from './desk-fixtures';
 
@@ -271,8 +272,9 @@ describe('set pieces and beats: the plan and the staging', () => {
     const mira = actorOf(doc, MIRA).id;
     const a = shots.get(SHOT_A)!;
     const at = (sec: number) => a.frame_start + Math.round(sec * 24);
-    // she faces right until 1 s, then turns toward the pine (rideo (3, −3) from (−1, 0))
-    expect(facing(doc, mira, at(0.5))).toBeCloseTo(90, 0);
+    // she faces right (Pip, facing her: the pair opened to the audience, open.ts) until 1 s, then turns toward the
+    // pine (rideo (3, −3) from (−1, 0))
+    expect(facing(doc, mira, at(0.5))).toBeCloseTo(90 - OPEN_DEG, 0);
     // rideo's heading of (dx, dz): 0 toward the audience (+z), 90 to the right (+x)
     const toPine = (Math.atan2(3 - -1, -3 - 0) * 180) / Math.PI;
     expect(Math.abs(facing(doc, mira, at(1.6)) - ((toPine + 360) % 360))).toBeLessThan(3);

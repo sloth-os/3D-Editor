@@ -1,0 +1,127 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
+import { evaluateFCurve } from '../src/anim/fcurve';
+import { parseBriefBlocking, stageBrief, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
+import { OPEN_DEG, acrossTheSet, headingTo, openPairs, openedHeading } from '../src/desk/brief/open';
+import { hostShots } from '../src/desk/brief/stage';
+import { DESK_PROPS } from '../src/desk/props';
+
+/*
+ * A host's two who face each other open to the audience (open.ts): the stage's cheat, so a two-shot from the
+ * audience's side reads both faces, not two profiles nose to nose (the hiking film's round 22).
+ */
+
+const FIXTURES = new URL('./fixtures/desk-embed/', import.meta.url);
+const openScene = (): SceneBrief =>
+  structuredClone(JSON.parse(readFileSync(new URL('open.json', FIXTURES), 'utf8')).scene);
+const MIRA = 'chr_0123456789mira';
+const PIP = 'chr_0123456789pipd';
+/** Shot A: 3 s, Mira and Pip (a wide); shot B: 2.5 s, Mira alone. */
+const SHOT_A = 'sht_0123456789aaaa';
+
+/** The headings openPairs gives shot A's marks of `input`, by cast id. */
+const opened = (input: BriefBlockingInput, brief = openScene()) => {
+  const b = openPairs(parseBriefBlocking(input, brief), brief);
+  return Object.fromEntries(Object.entries(b.shots[SHOT_A] ?? {}).map(([id, m]) => [id, m.facingDeg]));
+};
+
+describe("a host's two who face each other", () => {
+  it('turn toward the audience no further than it, by their side', () => {
+    expect(openedHeading(90)).toBe(90 - OPEN_DEG);
+    expect(openedHeading(270)).toBe(270 + OPEN_DEG);
+    expect(openedHeading(-90)).toBe(270 + OPEN_DEG);
+    expect(openedHeading(10)).toBe(0);
+    expect(openedHeading(350)).toBe(0);
+    expect(openedHeading(0)).toBe(0);
+    expect(openedHeading(180)).toBe(180);
+    expect(headingTo(0, 0, 1, 0)).toBeCloseTo(90, 9);
+    expect(headingTo(0, 0, 0, 1)).toBeCloseTo(0, 9);
+    expect(acrossTheSet(0, 0, 2, 0.5)).toBe(true);
+    expect(acrossTheSet(0, 0, 0.5, 2)).toBe(false);
+  });
+
+  it('open in a two-shot; not when one walks, sits, stands behind the other, or the shot is over a shoulder', () => {
+    // face to face across the set: both opened
+    expect(
+      opened({
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+        },
+      }),
+    ).toEqual({ [MIRA]: 90 - OPEN_DEG, [PIP]: 270 + OPEN_DEG });
+    // nearly face to face (20° off): opened from where they face
+    expect(
+      opened({
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 110 }, [PIP]: { x: 1, z: 0, facingDeg: 250 } },
+        },
+      }),
+    ).toEqual({ [MIRA]: 110 - OPEN_DEG, [PIP]: 250 + OPEN_DEG });
+    // one walking, one seated, one facing away: left as they are
+    for (const pip of [
+      { x: 1, z: 0, facingDeg: 270, pose: 'walk' as const, toX: 2, toZ: 0 },
+      { x: 1, z: 0, facingDeg: 270, pose: 'sit' as const },
+      { x: 1, z: 0, facingDeg: 90 },
+    ])
+      expect(
+        opened({ shots: { [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: pip } } })[PIP],
+      ).toBe(pip.facingDeg);
+    // one behind the other as the audience sees them: left as they are
+    expect(
+      opened({
+        shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 1, facingDeg: 180 }, [PIP]: { x: 0, z: -1, facingDeg: 0 } } },
+      }),
+    ).toEqual({ [MIRA]: 180, [PIP]: 0 });
+    // an over-the-shoulder: left as they are
+    const ots = openScene();
+    Object.assign(ots.shots[0]!, { framing: 'over_shoulder' });
+    expect(
+      opened(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          },
+        },
+        ots,
+      ),
+    ).toEqual({ [MIRA]: 90, [PIP]: 270 });
+  });
+
+  it('are staged opened, and one who turns to the other by a beat turns opened', () => {
+    const brief = openScene();
+    // Pip a child, a person (the fixture's Pip is a dog)
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        shots: {
+          [SHOT_A]: {
+            // Pip faces the audience, then turns to Mira at 1 s
+            [MIRA]: { x: -1, z: 0, facingDeg: 90 },
+            [PIP]: { x: 1, z: 0, facingDeg: 0, beats: [{ atSec: 1, faceTo: MIRA }] },
+          },
+        },
+      },
+    });
+    const a = hostShots(doc, brief.id).get(SHOT_A)!;
+    const actor = (cid: string) =>
+      doc
+        .listObjects()
+        .find(
+          (o) =>
+            o.custom_props?.[DESK_PROPS.characterId] === cid && o.custom_props?.[DESK_PROPS.role] === 'actor',
+        )!;
+    const heading = (id: string, frame: number) => {
+      const fc = doc.getFCurve(
+        fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 }),
+      );
+      const yaw = (fc ? evaluateFCurve(fc, frame) : undefined) ?? doc.getObject(id)!.rotation_euler[2];
+      return ((((yaw * 180) / Math.PI) % 360) + 360) % 360;
+    };
+    // Mira faces Pip at the start (Pip faces the audience): not a pair, as she is
+    expect(heading(actor(MIRA).id, a.frame_start)).toBeCloseTo(90, 0);
+    // Pip, turned to her: 25° short of her, toward the audience
+    expect(heading(actor(PIP).id, a.frame_end)).toBeCloseTo(270 + OPEN_DEG, 0);
+  });
+});

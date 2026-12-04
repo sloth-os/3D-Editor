@@ -807,6 +807,14 @@ BriefBlocking = {
   (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
   stops it short): what it is stopped short of it leans in from its feet for the shot (about its own
   left–right axis, at most 20°), its chest at the bark; a hug of nothing is a warning.
+- **Two who face each other open to the audience** (`open.ts`, the stage's cheat): in a shot not
+  over a shoulder, two marks that neither walk nor hug, on their feet (standing, or a gesture over
+  it), side by side as the audience sees them (their line within 45° of across the set) and each
+  facing the other within 30°, are each turned 25° toward the audience (rideo's heading 0), so a
+  camera from the audience's side sees both faces three-quarters, not two profiles nose to nose
+  (round 22: "the figures are in pure profile nose-to-nose, so neither face reads to camera"); a
+  beat that turns one standing to another of the cast across the set (`faceTo`) turns it so opened
+  too. Still facing each other's way, they agree with a plan that faces them left and right.
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its
