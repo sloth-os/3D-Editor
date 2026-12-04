@@ -646,11 +646,11 @@ function shoulderKept(eye: RVec, fg: Figure, bg: Figure, tanH: number, tanV: num
 }
 
 /**
- * How far a composed shot's subjects travel before its camera films them across their path (m): a
- * stride and a half (the hiking film's round 18: Rosie's metre off the footbridge, filmed from in front of
- * her, walked into the lens).
+ * How far a composed shot's subjects travel before its camera films them across their path (m): a stride
+ * (the hiking film's round 18: Rosie's metre off the footbridge, filmed from in front of her, walked into the
+ * lens; round 21 restaged: her two steps up the trail, half a metre, walked at it too, her boots behind a root).
  */
-export const TRAVEL_ACROSS_M = 0.9;
+export const TRAVEL_ACROSS_M = 0.45;
 /** How far round from straight ahead of two walking abreast a camera that follows them leads them from (degrees). */
 const LEAD_DEG = 25;
 

@@ -107,6 +107,8 @@ export interface PlanAgreement {
   misses: string[];
   /** Subjects whose side, facing or order differs from the plan. */
   mismatched: string[];
+  /** How many planned subjects in frame face otherwise than planned (planAgreement sets it). */
+  facings?: number;
 }
 
 /** rideo's six-valued facing of a layout entry. */
@@ -274,7 +276,7 @@ export function planAgreement(
   planned: readonly DeskLayoutEntry[],
   names: Readonly<Record<string, string>> = {},
 ): PlanAgreement {
-  if (!planned.length) return { agrees: true, score: 0, misses: [], mismatched: [] };
+  if (!planned.length) return { agrees: true, score: 0, misses: [], mismatched: [], facings: 0 };
   if (!layout)
     return {
       agrees: false,
@@ -284,6 +286,7 @@ export function planAgreement(
     };
   const name = (id: string) => names[id] ?? layout.find((c) => c.subject === id)?.name ?? 'A subject';
   let score = 0;
+  let facings = 0;
   const misses: string[] = [];
   const mismatched = new Set<string>();
   const placed: { p: DeskLayoutEntry; c: ShotLayoutEntry }[] = [];
@@ -307,6 +310,7 @@ export function planAgreement(
     else {
       misses.push(`${name(p.subject)} faces ${f.replace('_', ' ')}, not ${p.facing}`);
       mismatched.add(p.subject);
+      facings++;
     }
   }
   for (const a of placed)
@@ -317,7 +321,7 @@ export function planAgreement(
         mismatched.add(a.p.subject);
         mismatched.add(b.p.subject);
       }
-  return { agrees: misses.length === 0, score, misses, mismatched: [...mismatched] };
+  return { agrees: misses.length === 0, score, misses, mismatched: [...mismatched], facings };
 }
 
 /**
@@ -424,6 +428,19 @@ export interface PlanFit {
 }
 
 /**
+ * How planFit ranks a camera, element by element, the higher first: in frame, agreeing with the plan, then rideo's
+ * points; a host's previz (`compose`) by how many of its subjects face otherwise than planned before the points, a
+ * face turned as planned reading before a third (the hiking film's round 21 restaged: Rosie, two steps up the trail
+ * in profile and held centred by a following camera though her plan has her left, was refitted to a front view she
+ * walked at, which put her on her third).
+ */
+export function planFitRank(f: Pick<PlanFit, 'in_frame' | 'agreement'>, compose: boolean): number[] {
+  return compose
+    ? [f.in_frame ? 1 : 0, f.agreement.agrees ? 1 : 0, -(f.agreement.facings ?? 0), f.agreement.score]
+    : [f.in_frame ? 1 : 0, f.agreement.agrees ? 1 : 0, f.agreement.score];
+}
+
+/**
  * Fits a shot's camera to its plan at `frame` (rideo's fitCameraToPlan), without writing anything:
  * the own camera when it agrees, else the first candidate that agrees and keeps the shot's subjects
  * in frame, else the one that keeps them in frame (the in-frame fit wins over the plan: a subject out
@@ -507,8 +524,8 @@ export function planFit(
       if (!o.compose || angle !== 'back' || backAsked)
         specs.push({ spec: { ...base, angle, subjects: [...base.subjects] }, onlyIfAgrees: shoulderShot });
   if (!shoulderShot) for (const spec of shoulders()) specs.push({ spec, onlyIfAgrees: true });
-  // the camera kept: in frame first, then agreeing, then by rideo's points (the own camera on a tie)
-  const rank = (f: PlanFit): number[] => [f.in_frame ? 1 : 0, f.agreement.agrees ? 1 : 0, f.agreement.score];
+  // the camera kept: planFitRank's best (the own camera on a tie)
+  const rank = (f: PlanFit): number[] => planFitRank(f, o.compose === true);
   const better = (a: PlanFit, b: PlanFit): boolean => {
     const ra = rank(a);
     const rb = rank(b);

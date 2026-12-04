@@ -477,12 +477,18 @@ describe('solveCamera (rideo goldens)', () => {
       expect(Math.abs(d.x), angle).toBeLessThan(0.15 * Math.abs(d.z));
       expect(d.z, angle).toBeGreaterThan(0);
     }
-    // under a stride and a half, by its angle
+    // under a stride, by its angle (half a metre, two steps, is a walk: TRAVEL_ACROSS_M)
     const short = across(
       solveCamera(scene, spec('medium', [a], { angle: 'profile_left', compose: true }), 1, {
-        travel: [0.6, 0],
+        travel: [0.3, 0],
       }),
     );
+    const steps = across(
+      solveCamera(scene, spec('medium', [a], { angle: 'profile_left', compose: true }), 1, {
+        travel: [0.5, 0],
+      }),
+    );
+    expect(Math.abs(steps.x)).toBeLessThan(0.15 * Math.abs(steps.z));
     expect(Math.abs(short.x)).toBeGreaterThan(Math.abs(short.z));
     // two walking abreast to the right: a camera that follows them leads them, from ahead and round to the
     // audience's side; one that does not films them across their path (from the audience's side)

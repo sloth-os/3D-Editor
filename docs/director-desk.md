@@ -751,26 +751,31 @@ BriefBlocking = {
   than 110° from the lens facing away (a back three-quarter): Sammy, three-quarters to the lens and
   looking down at the stream to his right, was filmed in profile, the back of his head to the lens,
   and Rosie, turned back to Sammy at the end of her walk, in a back three-quarter that counted as
-  facing left. Its cameras follow a previz's grammar too: a shot whose subjects travel at least 0.9
-  m (on average over those who move, from its first frame to its last: one walking past another who
-  waits travels the walk's way) is filmed across their path, whatever angle it names but its back
-  (across the path is the side of one who faces where it walks), so they cross the frame at one size
-  rather than walk into the lens or away from it, on the scene's side of the line unless the path
-  crosses the line (two walking abreast), else the side the audience sees the set from; two walking
-  abreast that a following camera (`tracking_follow`, `steadicam_walk`) films are led instead, from
-  ahead of them and 25° round to that side, side by side at the size the camera keeps (from beside
-  them one hides the other); a shot where someone hugs (a mark posed `hug` that does not walk) takes
-  the profile angle on the audience's side, the hugger whole against what it hugs and its near arm
-  round it (from its front the trunk hides the hugger, even turned until its head shows past it;
-  from behind, the arms read as hanging), and keeps that angle, not turned to the line's side,
-  mirrored to it, refitted to its plan nor turned off a jump cut; a shot where one of the line's
-  pair is put away keeps the line through where that one last stood on the set (the end of the
-  latest earlier shot that shows it, else where it first stands after: line.ts keptLinePoints), so
-  one alone on the far bank keeps the side the scene's two-shots set; a camera with a set piece
-  standing within 4 m right behind a subject's head (the trail sign's post out of it) steps 0.3 or
-  0.6 m sideways, keeping its target, to the first place clear of it that still sees its subjects;
-  and an over-the-shoulder whose near subject covers less than 22 % of the frame turns toward it, 2°
-  at a time up to 16°, while the far subject's eyes stay within 0.6 of the frame's half-width.
+  facing left. It ranks its cameras by their subjects' facings before their sides, so a refit that
+  still disagrees with the plan replaces the shot's own camera only when fewer of its subjects face
+  otherwise than planned (Rosie, two steps up the trail in profile, held centred by a following
+  camera though her plan has her left, was refitted to a front view she walked at, which put her on
+  her third). Its cameras follow a previz's grammar too: a shot whose subjects travel at least 0.45
+  m, a stride (on average over those who move, from its first frame to its last: one walking past
+  another who waits travels the walk's way) is filmed across their path, whatever angle it names but
+  its back (across the path is the side of one who faces where it walks), so they cross the frame at
+  one size rather than walk into the lens or away from it, on the scene's side of the line unless
+  the path crosses the line (two walking abreast), else the side the audience sees the set from; two
+  walking abreast that a following camera (`tracking_follow`, `steadicam_walk`) films are led
+  instead, from ahead of them and 25° round to that side, side by side at the size the camera keeps
+  (from beside them one hides the other); a shot where someone hugs (a mark posed `hug` that does
+  not walk) takes the profile angle on the audience's side, the hugger whole against what it hugs
+  and its near arm round it (from its front the trunk hides the hugger, even turned until its head
+  shows past it; from behind, the arms read as hanging), and keeps that angle, not turned to the
+  line's side, mirrored to it, refitted to its plan nor turned off a jump cut; a shot where one of
+  the line's pair is put away keeps the line through where that one last stood on the set (the end
+  of the latest earlier shot that shows it, else where it first stands after: line.ts
+  keptLinePoints), so one alone on the far bank keeps the side the scene's two-shots set; a camera
+  with a set piece standing within 4 m right behind a subject's head (the trail sign's post out of
+  it) steps 0.3 or 0.6 m sideways, keeping its target, to the first place clear of it that still
+  sees its subjects; and an over-the-shoulder whose near subject covers less than 22 % of the frame
+  turns toward it, 2° at a time up to 16°, while the far subject's eyes stay within 0.6 of the
+  frame's half-width.
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

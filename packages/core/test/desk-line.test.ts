@@ -5,7 +5,15 @@ import { DeskScene, viewFromPose, type CameraView } from '../src/desk/layout';
 import { clearView, lineSide, solveCamera } from '../src/desk/solver';
 import { getShots, setShots } from '../src/desk/shots';
 import { crossesLine, enforceLine, lineCarried, lineOfAction, mirrorPose } from '../src/desk/line';
-import { fitShotToPlan, layoutView, planAgreement, planFit, shotLayout } from '../src/desk/plan';
+import {
+  fitShotToPlan,
+  layoutView,
+  planAgreement,
+  planFit,
+  planFitRank,
+  shotLayout,
+  type ShotLayoutEntry,
+} from '../src/desk/plan';
 import { checkShots } from '../src/desk/checks';
 import { createFCurve, insertKeyframe } from '../src/anim/fcurve';
 import { createCube } from '../src/mesh/primitives';
@@ -274,7 +282,7 @@ describe('planned layouts', () => {
       agrees: false,
       misses: ['the shot has no camera'],
     });
-    expect(planAgreement([], [])).toEqual({ agrees: true, score: 0, misses: [], mismatched: [] });
+    expect(planAgreement([], [])).toEqual({ agrees: true, score: 0, misses: [], mismatched: [], facings: 0 });
   });
 
   it("refits the cameras that disagree to the direction rideo's fitBlockingToPlan picks", () => {
@@ -487,6 +495,47 @@ describe('planned layouts', () => {
 });
 
 describe("a host's previz: the plan's refit sees as well as the shot's own camera", () => {
+  it("ranks a host's refits by their facings before their sides, a plain one by rideo's points", () => {
+    // Ada planned left of frame facing right: her own camera sees her in profile but centred (a following camera
+    // holds her so), a front view puts her on her third facing the lens
+    const at = (
+      side: ShotLayoutEntry['side'],
+      facing: ShotLayoutEntry['facing'],
+      x: number,
+    ): ShotLayoutEntry => ({
+      subject: 'ada',
+      name: 'Ada',
+      actor: true,
+      x,
+      y: 0,
+      depth: 4,
+      in_frame: true,
+      side,
+      facing,
+      turn: null,
+      depth_label: null,
+      edge: null,
+      to: null,
+    });
+    const plan = [{ subject: 'ada', side: 'left' as const, facing: 'right' as const }];
+    const own = { in_frame: true, agreement: planAgreement([at('centre', 'right', 0.1)], plan) };
+    const front = { in_frame: true, agreement: planAgreement([at('left', 'camera', -0.5)], plan) };
+    expect([own.agreement.facings, front.agreement.facings]).toEqual([0, 1]);
+    const ahead = (a: typeof own, b: typeof own, compose: boolean) => {
+      const ra = planFitRank(a, compose);
+      const rb = planFitRank(b, compose);
+      const i = ra.findIndex((x, k) => x !== rb[k]);
+      return i >= 0 && ra[i]! > rb[i]!;
+    };
+    // rideo's points take the third (2) over the facing (1); a host's previz keeps the face turned as planned
+    expect(ahead(front, own, false)).toBe(true);
+    expect(ahead(own, front, true)).toBe(true);
+    // agreeing outright and in frame still come first
+    const agrees = { in_frame: true, agreement: planAgreement([at('left', 'right', -0.5)], plan) };
+    expect(ahead(agrees, own, true)).toBe(true);
+    expect(ahead(own, { ...agrees, in_frame: false }, true)).toBe(true);
+  });
+
   it('raises a refit to the planned facing over a fence that hides her legs from it, so it sees her whole', () => {
     // Ada faces the audience; the plan has her face right, which only a camera to her side gives; a board fence
     // runs either side of her from her knees to her hips, so from her side her face and chest show, her legs not

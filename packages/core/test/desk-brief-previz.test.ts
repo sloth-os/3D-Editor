@@ -1836,6 +1836,30 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     }
   });
 
+  it("films a host's walk of a stride across its path: two steps are a profile, not a walk at the lens", () => {
+    // no planned layout: the camera is the walk's alone
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, { framing: 'full', move: null, layout: [] });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1.3, z: 0, facingDeg: 270 } },
+          // two steps up the trail, half a metre (Rosie in round 21's C2·S3)
+          [SHOT_B]: {
+            [MIRA]: { x: -0.5, z: 0, facingDeg: 90, pose: 'walk', toX: 0, toZ: 0, arriveSec: 1.5 },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    // from across her steps (editor y), she in profile
+    const cam = new DeskScene(doc).camera(b.camera!, b.frame_start)!;
+    expect(Math.abs(cam.forward[1])).toBeGreaterThan(2 * Math.abs(cam.forward[0]));
+    expect(faceTurn(doc, b, mira, Math.round((b.frame_start + b.frame_end) / 2))).toBeGreaterThan(60);
+  });
+
   it('keeps an offered hand joined as the one it helps up rises into a stand', () => {
     const brief = openScene();
     Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
