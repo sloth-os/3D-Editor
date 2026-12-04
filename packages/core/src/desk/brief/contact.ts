@@ -1,11 +1,12 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { fcurveKey } from '../../doc/scene-doc';
 import type { ObjectData } from '../../doc/types';
+import { evaluateFCurve } from '../../anim/fcurve';
 import { FrameState } from '../../eval/frame-state';
 import type { Vec3 } from '../../math/types';
 import { KeyWriter } from '../characters/keys';
-import { DeskScene, type DeskSubject } from '../layout';
-import { bodyInside } from '../stand';
+import { DeskScene, type DeskSubject, type SolidRays } from '../layout';
+import { bodyInside, hiddenBehind, standTop } from '../stand';
 import type { RideoImportResult } from '../rideo/import';
 import type { BriefBlocking } from './blocking';
 import { beatTargets } from './beats';
@@ -51,6 +52,14 @@ import type { ActorKind } from '../characters/types';
  * beat standing it up stands it over its seated feet, as its blocking faces it; the shot's others facing where it
  * sat (FOLLOW_DEG) face it there and where it stands up. Seated on into the next shot from the same mark, it keeps
  * its seat and how it faced on it. None within reach is a warning.
+ *
+ * freeLegs: one whose legs (LEG_CHAINS) cross a piece's surface over the floor it stands on where it stands in its
+ * shot (its first, middle and last frames, each beat's once in; not seated, not the deck under it) moves off it:
+ * holding or falling against something, swung round it facing it still (LEGS_SWING_DEG; a walk to it bending over
+ * LEGS_BEND_FRAMES to where its legs first cross), else moved along the floor (LEGS_RINGS_M). Of the moves that clear
+ * its legs and body, the one whose knees, ankles and toes its shot's camera sees most, then the least (the hiking
+ * film's round 25: Sammy hugging the pine on its root's ridge, "his boots are buried in the root"). Carried on into
+ * the next shot from the same mark, it keeps its move. None that clears is a warning.
  *
  * freeMarks: an actor whose body is in a piece at a shot's first frame (stand.ts bodyInside: a mark in a
  * gravel bank, a root, a rock) moves to the nearest spot where it is not, FREE_RINGS_M round its mark
@@ -723,4 +732,306 @@ export function freeMarks(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
     }
   }
   return warnings;
+}
+
+/** A humanoid's legs, hip to toe, each side: each bone's head to the next's (freeLegs' segments). */
+const LEG_CHAINS = [
+  ['thigh.L', 'shin.L', 'foot.L', 'toe.L'],
+  ['thigh.R', 'shin.R', 'foot.R', 'toe.R'],
+] as const;
+/** How far over the floor it stands on (m) a face a leg crosses counts: lower, it is that floor. */
+const LEG_FLOOR_M = 0.03;
+/** The turns (degrees) round what it holds or falls against freeLegs swings one in contact with it, least first. */
+const LEGS_SWING_DEG = [10, 20, 30, 40, 50, 60] as const;
+/** How far (m) freeLegs moves one in contact with nothing, nearest first, in 16 directions. */
+const LEGS_RINGS_M = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5] as const;
+/** How far ahead of its chest (m) freeLegs looks for what one holds or falls against: a trip's reach. */
+const LEGS_CONTACT_M = 1.5;
+/** Frames after its beat a pose is in (beats.ts BLEND_FRAMES). */
+const LEGS_IN_FRAMES = 6;
+/** Frames over which a walk swung round what it falls against bends to the swing, up to where its legs first cross. */
+const LEGS_BEND_FRAMES = 12;
+
+/** The world points of actor `id`'s legs at a frame (LEG_CHAINS), or null: not a humanoid's. */
+function legPoints(fs: FrameState, id: string): Vec3[][] | null {
+  const out: Vec3[][] = [];
+  for (const chain of LEG_CHAINS) {
+    const pts: Vec3[] = [];
+    for (const n of chain) {
+      const m = fs.boneMatrix(id, n)?.matrix;
+      if (!m) return null;
+      pts.push([m[12]!, m[13]!, m[14]!]);
+    }
+    out.push(pts);
+  }
+  return out;
+}
+
+/** The piece whose surface legs (legPoints) cross over `floor` (LEG_FLOOR_M), or null: a root's ridge through the shins. */
+function legsCross(
+  rays: SolidRays,
+  legs: readonly (readonly Readonly<Vec3>[])[],
+  floor: number,
+  skip: (owner: string) => boolean,
+): { owner: string; label: string } | null {
+  for (const pts of legs)
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const len = Math.hypot(d[0], d[1], d[2]);
+      if (len < 1e-6) continue;
+      const hit = rays.rc
+        .castAll([a[0], a[1], a[2]], [d[0] / len, d[1] / len, d[2] / len], len, 4, {
+          skip: (t) => {
+            const own = rays.owners.get(t.id);
+            return !own || skip(own.owner);
+          },
+        })
+        .find((h) => h.point[2] > floor + LEG_FLOOR_M);
+      const own = hit && rays.owners.get(hit.target.id);
+      if (own) return own;
+    }
+  return null;
+}
+
+/** A move freeLegs makes: swung `turn` (radians) round `center`, or moved `by` along the floor. */
+type LegsMove = { center: [number, number]; turn: number } | { by: [number, number] };
+
+/** Point `p` moved by `mv`, a share `s` of it. */
+function movedBy(p: Readonly<Vec3>, mv: LegsMove, s: number): Vec3 {
+  if ('by' in mv) return [p[0] + mv.by[0] * s, p[1] + mv.by[1] * s, p[2]];
+  const t = mv.turn * s;
+  const x = p[0] - mv.center[0];
+  const y = p[1] - mv.center[1];
+  return [
+    mv.center[0] + x * Math.cos(t) - y * Math.sin(t),
+    mv.center[1] + x * Math.sin(t) + y * Math.cos(t),
+    p[2],
+  ];
+}
+
+/** Whether mark `m` holds or falls against something (a hug; a stumble, its last pose, at a thing: closeTrips). */
+function inContact(
+  m: BriefBlocking['shots'][string][string],
+  marks: BriefBlocking['shots'][string],
+  actors: ReadonlyMap<string, unknown>,
+): boolean {
+  const posed = [...m.beats].filter((x) => x.pose).sort((x, y) => x.atSec - y.atSec);
+  const last = posed.at(-1);
+  const looks = last?.faceTo ?? last?.lookAt;
+  return (
+    m.pose === 'hug' ||
+    posed.some((x) => x.pose === 'hug') ||
+    (m.pose === 'stumble' && !last) ||
+    (last?.pose === 'stumble' && !!looks && !marks[looks] && !actors.has(looks))
+  );
+}
+
+/**
+ * Moves each actor of blocking `b` whose legs cross a piece where it stands in its shot off it (see the module
+ * comment: freeLegs); returns the warnings.
+ */
+export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+  const warnings: string[] = [];
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
+  const fps = Math.max(1, r.settings.fps);
+  // how each was moved, to the end of its shot, from its mark there: the next shot's move from the same mark
+  const kept = new Map<string, { mv: LegsMove; end: number; mark: [number, number] }>();
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const shot = shots.get(shotId);
+    if (!shot) continue;
+    for (const [castId, m] of Object.entries(marks)) {
+      const actor = actors.get(castId);
+      if (!actor) continue;
+      const before = kept.get(actor.id);
+      kept.delete(actor.id);
+      // a sit's feet are its seat's (closeSits)
+      if (m.pose === 'sit' || m.beats.some((x) => x.pose === 'sit')) continue;
+      const carried =
+        !!before &&
+        before.end + 1 >= shot.frame_start - shot.pre_roll &&
+        Math.hypot(before.mark[0] - m.x, before.mark[1] - m.z) < 0.05;
+      const scene = new DeskScene(doc, { physics: false });
+      const holds = (owner: string) =>
+        (scene.objects.get(owner)?.constraints ?? []).some(
+          (c) => c.type === 'CHILD_OF' && c.target === actor.id,
+        );
+      // where it stands in the shot: its first, middle and last frames and each beat's once in, not seated
+      const last = shot.frame_end - 1;
+      const frames = [
+        ...new Set([
+          shot.frame_start,
+          Math.round((shot.frame_start + shot.frame_end) / 2),
+          last,
+          ...m.beats.map((x) =>
+            Math.min(last, shot.frame_start + Math.round(x.atSec * fps) + LEGS_IN_FRAMES),
+          ),
+        ]),
+      ]
+        .filter((f) => f >= shot.frame_start && f <= last)
+        .sort((x, y) => x - y);
+      const looks = frames.flatMap((f) => {
+        if (scene.seat(actor.id, f)) return [];
+        const fs = new FrameState(doc, f);
+        const legs = legPoints(fs, actor.id);
+        const sub = scene.subject(actor.id, f);
+        const world = fs.world(actor.id);
+        if (!legs || !sub || !world) return [];
+        // what it or a foot stands on (a footbridge's deck: stand.ts standTop) is no piece its legs are in
+        const rays = scene.solidRays(f);
+        const on = new Set<string>();
+        for (const p of [sub.feet, ...legs.map((pts) => pts[2]!)]) {
+          const t = standTop(rays, p[0], p[1], holds);
+          if (t) on.add(t.owner);
+        }
+        const skip = (owner: string) => holds(owner) || on.has(owner);
+        return [{ f, legs, sub, floor: world[14]!, skip }];
+      });
+      if (!looks.length) continue;
+      const crossed = looks.flatMap((l) => {
+        const own = legsCross(scene.solidRays(l.f), l.legs, l.floor, l.skip);
+        return own ? [{ ...l, own }] : [];
+      });
+      if (!crossed.length && !carried) continue;
+      // a walk swung round what it falls against bends toward it by a share growing to where its legs first cross
+      const from = shot.frame_start - shot.pre_roll;
+      const walks = m.toX !== null && m.toZ !== null;
+      const first = crossed[0]?.f ?? shot.frame_start;
+      const clears = (mv: LegsMove, share: (f: number) => number) =>
+        looks.every((l) => {
+          const s = share(l.f);
+          const rays = scene.solidRays(l.f);
+          const legs = l.legs.map((pts) => pts.map((p) => movedBy(p, mv, s)));
+          const body = {
+            feet: movedBy(l.sub.feet, mv, s),
+            chest: movedBy(l.sub.chest, mv, s),
+            head: movedBy(l.sub.head, mv, s),
+          };
+          return !legsCross(rays, legs, l.floor, l.skip) && !bodyInside(rays, body, holds);
+        });
+      const whole = () => 1;
+      const bend = Math.max(from, first - LEGS_BEND_FRAMES);
+      const growing = (f: number) => Math.min(1, Math.max(0, (f - bend) / Math.max(1, first - bend)));
+      let found: { mv: LegsMove; share: (f: number) => number } | null = null;
+      // carried on from the shot before from the same mark: as it was moved there
+      if (carried && clears(before!.mv, whole)) found = { mv: before!.mv, share: whole };
+      if (!found && crossed.length) {
+        // holding or falling against a thing: swung round it, facing it still (the least swing; to the audience's side
+        // on a tie); else moved along the floor (the nearest, to the audience's side)
+        const at = crossed[crossed.length - 1]!;
+        let center: [number, number] | null = null;
+        if (inContact(m, marks, actors)) {
+          const rays = scene.solidRays(at.f);
+          const hit = rays.rc.cast(at.sub.chest, [at.sub.facing[0], at.sub.facing[1], 0], LEGS_CONTACT_M, {
+            skip: (t) => {
+              const own = rays.owners.get(t.id);
+              return !own || holds(own.owner);
+            },
+          });
+          const own = hit && rays.owners.get(hit.target.id);
+          const box = own ? scene.bounds(own.owner, at.f) : null;
+          if (box) center = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2];
+        }
+        const share = walks ? growing : whole;
+        // the knees, ankles and toes its shot's camera does not see (behind the root it stood in): fewest first
+        const hidden = (mv: LegsMove, sh: (f: number) => number) =>
+          looks.reduce((n, l) => {
+            const cam = scene.camera(shot.camera, l.f);
+            if (!cam) return n;
+            const rays = scene.solidRays(l.f);
+            const pts = l.legs.flatMap((pts) => pts.slice(1)).map((p) => movedBy(p, mv, sh(l.f)));
+            return n + pts.filter((p) => hiddenBehind(rays, cam.position, [p], l.skip)).length;
+          }, 0);
+        const ways: { mv: LegsMove; share: (f: number) => number; cost: number }[] = center
+          ? LEGS_SWING_DEG.flatMap((deg) => [rad(deg), -rad(deg)]).map((turn) => ({
+              mv: { center: center!, turn },
+              share,
+              cost: Math.abs(turn),
+            }))
+          : LEGS_RINGS_M.flatMap((ring) =>
+              Array.from({ length: 16 }, (_, k) => ({
+                mv: {
+                  by: [ring * Math.cos((k * Math.PI) / 8), ring * Math.sin((k * Math.PI) / 8)],
+                } as LegsMove,
+                share: whole,
+                cost: ring,
+              })),
+            );
+        let best: { n: number; cost: number; y: number } | null = null;
+        for (const w of ways) {
+          if (!clears(w.mv, w.share)) continue;
+          const n = hidden(w.mv, w.share);
+          const y = movedBy(at.sub.feet, w.mv, 1)[1];
+          if (
+            !best ||
+            n < best.n ||
+            (n === best.n &&
+              (w.cost < best.cost - 1e-9 || (Math.abs(w.cost - best.cost) < 1e-9 && y < best.y)))
+          ) {
+            best = { n, cost: w.cost, y };
+            found = { mv: w.mv, share: w.share };
+          }
+        }
+      }
+      if (!found) {
+        if (crossed.length)
+          warnings.push(
+            `${actor.name}'s legs are in ${crossed[0]!.own.label} in ${shot.name}, with no free spot near`,
+          );
+        continue;
+      }
+      const { mv, share } = found;
+      // keys where it starts and comes in, so the move grows between them; not a shot's first frame it carries on
+      // from the shot before into (no pre-roll: its keys there are that shot's)
+      const keys = [
+        ...(from > shot.frame_start || shot.pre_roll > 0 ? [from] : []),
+        ...(share === growing ? [bend, first] : []),
+        shot.frame_end,
+      ];
+      keyLocationAt(doc, actor.id, keys);
+      if ('center' in mv) {
+        keyRotationAt(doc, actor.id, keys);
+        swingKeys(doc, actor.id, from, shot.frame_end, mv.center, (f) => mv.turn * share(f));
+        shiftKeys(doc, actor.id, 'rotation_euler', 2, from, shot.frame_end, (f) => mv.turn * share(f));
+      } else
+        for (const i of [0, 1] as const)
+          shiftKeys(doc, actor.id, 'location', i, from, shot.frame_end, (f) => mv.by[i] * share(f));
+      const end = m.toX !== null && m.toZ !== null ? [m.toX, m.toZ] : [m.x, m.z];
+      kept.set(actor.id, { mv, end: shot.frame_end, mark: [end[0]!, end[1]!] });
+    }
+  }
+  return warnings;
+}
+
+/** Swings object `id`'s location keys over frames [from, to] round `center` by `turn(frame)` (radians). */
+function swingKeys(
+  doc: SceneDoc,
+  id: string,
+  from: number,
+  to: number,
+  center: readonly [number, number],
+  turn: (frame: number) => number,
+): void {
+  const key = (index: number) => fcurveKey({ target_type: 'object', target_id: id, path: 'location', index });
+  const fx = doc.getFCurve(key(0));
+  const fy = doc.getFCurve(key(1));
+  if (!fx || !fy) return;
+  const at = (fc: NonNullable<typeof fx>, f: number) => evaluateFCurve(fc, f) ?? 0;
+  const swung = (x: number, y: number, f: number): [number, number] => {
+    const t = turn(f);
+    const dx = x - center[0];
+    const dy = y - center[1];
+    return [center[0] + dx * Math.cos(t) - dy * Math.sin(t), center[1] + dx * Math.sin(t) + dy * Math.cos(t)];
+  };
+  const inside = (f: number) => f >= from - 1e-6 && f <= to + 1e-6;
+  const nx = fx.keyframes.map((k) =>
+    inside(k.frame) ? { ...k, value: swung(k.value, at(fy, k.frame), k.frame)[0] } : k,
+  );
+  const ny = fy.keyframes.map((k) =>
+    inside(k.frame) ? { ...k, value: swung(at(fx, k.frame), k.value, k.frame)[1] } : k,
+  );
+  doc.setFCurve({ ...fx, keyframes: nx });
+  doc.setFCurve({ ...fy, keyframes: ny });
 }

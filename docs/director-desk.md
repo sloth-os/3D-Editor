@@ -910,6 +910,17 @@ BriefBlocking = {
   slamming into it"). Its hands brace on it (`reach.ts`): each on the first surface ahead of its
   shoulder, a little below it, a hand's thickness off, the elbows bent. Nothing within reach is a
   warning.
+- **Legs stand clear of the set** (`contact.ts freeLegs`, after the sits): one whose legs (hip to
+  knee to ankle to toe) cross a piece's surface more than 3 cm over the floor it stands on, at the
+  shot's first, middle or last frame or a beat's once in (not seated: the seat has its feet; not
+  the deck it or a foot stands on), moves off it: one holding or falling against something (a hug,
+  a trip) swung round it, still facing it (10° to 60° either way), a walk to it bending over its
+  last half second before its legs first cross; else moved along the floor (0.1 to 0.5 m, 16
+  directions). Of the moves that clear its legs and keep its body out of every piece, the one whose
+  knees, ankles and toes the shot's camera sees most, then the least, then to the audience's side
+  (round 25: Sammy hugging the pine on its root's ridge, "his boots are buried in the root"; swung
+  the other way, the root hid them). One that carries on into the next shot from the same mark
+  keeps its move. None that clears is a warning.
 - **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
   holds, each 105° round from the front, else as far round as both arms reach (in 15° steps, 45° at
   least: a trunk wider than a child's arms take is held round its front, elbows bent, not arms held

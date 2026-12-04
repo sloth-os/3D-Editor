@@ -2525,4 +2525,80 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     }
     expect(on.report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
   });
+
+  it("takes legs out of a root's ridge: a hug swung round its trunk, a stand moved off it", () => {
+    // the hiking film's round 25, C2·S2: Sammy hugging the pine on its root's ridge, "his boots are buried in the
+    // root", the root crossing his hips and thighs
+    const pieces = [
+      piece('pine', {
+        label: 'trail pine',
+        model: 'tall_pine',
+        x: 2,
+        z: 0.35,
+        width: 0.6,
+        depth: 0.6,
+        height: 5.5,
+      }),
+      piece('root', {
+        label: 'pine root',
+        model: 'tree_root',
+        x: 2,
+        z: 0.35,
+        width: 1.6,
+        depth: 0.5,
+        height: 0.45,
+        rotationDeg: 180,
+      }),
+    ];
+    /** Whether actor `id`'s legs (hip to knee to ankle to toe, each side) cross the root at `frame`. */
+    const inRoot = (doc: SceneDoc, id: string, frame: number) => {
+      const scene = new DeskScene(doc);
+      const fs = new FrameState(doc, frame);
+      const rays = scene.solidRays(frame);
+      const root = pieceOf(doc, 'root').id;
+      const at = (n: string) => {
+        const m = fs.boneMatrix(id, n)!.matrix;
+        return [m[12]!, m[13]!, m[14]!] as [number, number, number];
+      };
+      return (['L', 'R'] as const).some((side) => {
+        const pts = ['thigh', 'shin', 'foot', 'toe'].map((n) => at(`${n}.${side}`));
+        return pts.slice(1).some((b, i) => {
+          const a = pts[i]!;
+          const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as [number, number, number];
+          const len = Math.hypot(...d);
+          return rays.rc
+            .castAll(a, [d[0] / len, d[1] / len, d[2] / len], len, 4, {
+              skip: (t) => rays.owners.get(t.id)?.owner !== root,
+            })
+            .some((h) => h.point[2] > 0.03);
+        });
+      });
+    };
+    const hug = stagedWith({
+      pieces,
+      shots: { [SHOT_A]: { [MIRA]: { x: 1.4, z: 0.35, facingDeg: 90, pose: 'hug' } } },
+    });
+    const a = hug.shots.get(SHOT_A)!;
+    const mira = actorOf(hug.doc, MIRA).id;
+    const mid = Math.round((a.frame_start + a.frame_end) / 2);
+    expect(inRoot(hug.doc, mira, mid)).toBe(false);
+    // still at the trunk, facing it: its chest within a body's depth or so of the bark (the trunk 0.16 m round)
+    const sub = new DeskScene(hug.doc).subject(mira, mid)!;
+    const trunk = pieceOf(hug.doc, 'pine');
+    const box = new DeskScene(hug.doc).bounds(trunk.id, mid);
+    const axis = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2];
+    const to = [axis[0]! - sub.chest[0], axis[1]! - sub.chest[1]];
+    const far = Math.hypot(to[0]!, to[1]!);
+    expect(far).toBeLessThan(0.45);
+    expect((to[0]! * sub.facing[0] + to[1]! * sub.facing[1]) / far).toBeGreaterThan(0.9);
+    expect(hug.report.warnings.filter((w) => /hugs nothing|legs are in/.test(w))).toEqual([]);
+    // standing on the ridge with nothing to hold: moved off it, half a metre at most
+    const stand = stagedWith({ pieces, shots: { [SHOT_A]: { [MIRA]: { x: 1, z: 0.35, facingDeg: 0 } } } });
+    const s = stand.shots.get(SHOT_A)!;
+    const m2 = actorOf(stand.doc, MIRA).id;
+    const sMid = Math.round((s.frame_start + s.frame_end) / 2);
+    expect(inRoot(stand.doc, m2, sMid)).toBe(false);
+    const feet = new DeskScene(stand.doc).subject(m2, sMid)!.feet;
+    expect(Math.hypot(feet[0] - 1, feet[1] + 0.35)).toBeLessThan(0.55);
+  });
 });
