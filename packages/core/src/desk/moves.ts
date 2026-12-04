@@ -1,4 +1,5 @@
 import type { Mat4, Vec3 } from '../math/types';
+import { FrameState } from '../eval/frame-state';
 import type { SceneDoc } from '../doc/scene-doc';
 import { fcurveKey } from '../doc/scene-doc';
 import type {
@@ -1142,6 +1143,8 @@ const KEEP_SHOWN: FrameBox = { x: 0.9, lo: -0.9, hi: 0.9 };
 const KEEP_HEAD: FrameBox = { x: 0.95, lo: -1, hi: 0.95 };
 const KEEP_FEET: FrameBox = { x: 0.95, lo: -0.9, hi: 1 };
 const KEEP_CUT: FrameBox = { x: 0.95, lo: -1, hi: 1 };
+/** Where a widened composed camera keeps a hand held out or raised for a gesture: off the frame's edges, its bottom too. */
+const KEEP_HAND: FrameBox = { x: 0.95, lo: -0.95, hi: 0.95 };
 /**
  * Where a composed camera (SolveSpec.compose) keeps a person's head (its top; a close-up's may touch the
  * frame's top, its sides keep a margin) and an arm held out.
@@ -1163,6 +1166,10 @@ const ARMS_FRAMINGS: ReadonlySet<DeskFraming> = new Set([
 ]);
 /** How far beyond the chest a person's bounds reach before an arm counts as held out (m per metre of height). */
 const ARM_OUT = 0.24;
+/** How high over its feet (share of its height) a person's hand is raised for a gesture: over its waist. */
+const HAND_RAISED = 0.55;
+/** How far from its chest along the floor (share of its height) a person's hand is held out for a gesture. */
+const HAND_OUT = 0.2;
 /** Props up to this tall (m) are kept whole in a widened frame; taller ones by their middle. */
 const WHOLE_PROP_M = 3;
 /**
@@ -1251,9 +1258,12 @@ function keepPoints(
           spec.compose && below === 0 ? COMPOSED_FEET : null,
           below > 0 ? KEEP_CUT : KEEP_FEET,
         );
-      // composed: an arm held out (its bounds reach well beyond the chest) stays whole in the frame
-      if (spec.compose && ARMS_FRAMINGS.has(framing))
+      // composed: an arm held out (its bounds reach well beyond the chest) stays whole in the frame, and a hand
+      // raised for a gesture (the hiking film's round 27, C1·S6: "The 'slow down' gesture is cropped out of frame")
+      if (spec.compose && ARMS_FRAMINGS.has(framing)) {
         for (const p of armsOut(s)) put(p, COMPOSED_ARM, KEEP_HEAD);
+        for (const p of handsShown(scene, id, frame, s)) put(p, COMPOSED_ARM, KEEP_HAND);
+      }
     }
   });
   return out;
@@ -1272,6 +1282,31 @@ function armsOut(s: DeskSubject): Vec3[] {
   if (cy - s.bounds.min[1] > reach) out.push([cx, s.bounds.min[1], cz]);
   if (s.bounds.max[1] - cy > reach) out.push([cx, s.bounds.max[1], cz]);
   return out;
+}
+
+/** How long a person's hand is from its wrist to its fingertips (share of its height). */
+const HAND_LENGTH = 0.1;
+
+/**
+ * The fingertips of a person's hands in a gesture at `frame` (its wrist on along its forearm by HAND_LENGTH): a hand
+ * raised over HAND_RAISED of its height above its feet (a talk's open palm), or held out over HAND_OUT of it from its
+ * chest along the floor (an offered hand, held low); not one at its side.
+ */
+function handsShown(scene: DeskScene, id: string, frame: number, s: DeskSubject): Vec3[] {
+  if (!s.actor || s.animal) return [];
+  const fs = new FrameState(scene.doc, frame);
+  return (['L', 'R'] as const).flatMap((side) => {
+    const w = fs.boneMatrix(id, `hand.${side}`)?.matrix;
+    const e = fs.boneMatrix(id, `forearm.${side}`)?.matrix;
+    if (!w || !e) return [];
+    const wrist: Vec3 = [w[12]!, w[13]!, w[14]!];
+    const raised = wrist[2] - s.feet[2] > HAND_RAISED * s.height;
+    const out = Math.hypot(wrist[0] - s.chest[0], wrist[1] - s.chest[1]) > HAND_OUT * s.height;
+    if (!raised && !out) return [];
+    const d: Vec3 = [wrist[0] - e[12]!, wrist[1] - e[13]!, wrist[2] - e[14]!];
+    const k = (HAND_LENGTH * s.height) / Math.max(1e-6, Math.hypot(d[0], d[1], d[2]));
+    return [[wrist[0] + d[0] * k, wrist[1] + d[1] * k, wrist[2] + d[2] * k] as Vec3];
+  });
 }
 
 /** How far a projected point is outside a box: at most 1 inside it, beyond 1 outside (Infinity behind). */

@@ -724,8 +724,11 @@ BriefBlocking = {
   out, a turn round, a hug's step to its trunk), not where a body stood before them (round 20: an
   over-the-shoulder aimed where Sammy stood hugging the pine, in the shot he sits down in); the
   staging's checks are the second's, and its warnings.
-- **Composition** (a host's blocking: its previz): the cameras keep each person's whole head and an
+- **Composition** (a host's blocking: its previz): the cameras keep each person's whole head, an
   arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
+  and a hand, to its fingertips, raised over 55 % of its height or held out a fifth of it from the
+  chest (a talk's open palm, an offered hand held low: round 27, "The 'slow down' gesture is cropped
+  out of frame")
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
   backing off within the framing's limit (`SolveSpec.compose`); a medium, medium close or close-up
   whose description frames it chest-up ("Chest-up medium close": `words.ts chestUp`) covers 0.62 m

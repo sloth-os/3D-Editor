@@ -1673,6 +1673,49 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(chest / waist).toBeLessThan(0.8);
   });
 
+  it('keeps a hand held out for a gesture inside a composed frame: its fingertips, not only its wrist', () => {
+    // round 27, C1·S6: Rosie's offered paw for "slow down", "The 'slow down' gesture is cropped out of frame"
+    const brief = openScene();
+    asChild(brief);
+    Object.assign(brief.shots[1]!, {
+      framing: 'medium_close',
+      move: null,
+      lensMm: 80,
+      layout: [],
+      description: 'Locked medium close of Mira at eye height, three-quarters to frame right.',
+      action: 'Mira calls after him, her paw held out open toward him.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 55, beats: [{ atSec: 1, pose: 'offer_hand' }] } },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const scene = new DeskScene(doc);
+    const mira = actorOf(doc, MIRA).id;
+    const f = b.frame_end - 1;
+    const view = scene.camera(b.camera!, f)!;
+    const sub = scene.subject(mira, f)!;
+    const fs = new FrameState(doc, f);
+    const at = (bone: string) => {
+      const m = fs.boneMatrix(mira, bone)!.matrix;
+      return [m[12]!, m[13]!, m[14]!] as const;
+    };
+    // the offered (right) hand's fingertips: on from its wrist along its forearm by a tenth of her height
+    const wrist = at('hand.R');
+    const elbow = at('forearm.R');
+    const d = wrist.map((v, i) => v - elbow[i]!);
+    const k = (0.1 * sub.height) / Math.hypot(...d);
+    const tip = wrist.map((v, i) => v + d[i]! * k) as [number, number, number];
+    const q = projectPoint(view, tip);
+    expect(Math.abs(q.x)).toBeLessThan(1);
+    expect(Math.abs(q.y)).toBeLessThan(1);
+  });
+
   it('pushes a composed push-in no further than its subjects keep their room', () => {
     // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
     // Sammy's head and his raised paw are both within a hair of the top border"
