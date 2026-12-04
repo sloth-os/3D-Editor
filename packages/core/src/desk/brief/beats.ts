@@ -34,7 +34,8 @@ import { isGesture } from '../characters/layers';
  * A pose blends in over BLEND_FRAMES, never back past the pose before it; one at its shot's last frame
  * is never seen, and not keyed. A shot's next cut keys its marks
  * again, so a beat lasts to the end of its shot at most; a look ends at the next shot's first frame
- * unless that shot's first look is at the same target. A target put away at the beat's frame (no shot
+ * unless that shot's first look is at the same target, and a look at a shot's first frame is there at the
+ * cut (a later one blends in over BLEND_FRAMES from its beat). A target put away at the beat's frame (no shot
  * casts it then) is where it was last seen. What cannot be keyed is a warning, never a failure of the
  * staging.
  */
@@ -235,22 +236,20 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           if (beat.lookAt !== undefined) {
             const target = beat.lookAt === null ? null : objectOf(beat.lookAt);
             const seen = target ? lastSeen(target, frame) : null;
+            // a look at the shot's first frame is there at the cut, as one ended there goes (the frame its
+            // review reads first: round 23's Rosie, her look at Sammy blending in after the cut, "starts in
+            // profile facing frame RIGHT"); a later one blends in from its beat
+            const blend_frames = frame <= shot.frame_start ? 0 : BLEND_FRAMES;
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
             else if (seen && target)
               // one put away: its eyes where it was last seen, not the point it is shrunk to on the floor
-              lookAtObject(doc, actor.id, seenPoint(doc, target, seen), {
-                frame,
-                blend_frames: BLEND_FRAMES,
-              });
+              lookAtObject(doc, actor.id, seenPoint(doc, target, seen), { frame, blend_frames });
             else if (target && isActorObject(doc, target))
               // another actor: its head, not the feet its origin stands on
-              lookAtObject(doc, actor.id, target, { frame, blend_frames: BLEND_FRAMES, subtarget: 'head' });
+              lookAtObject(doc, actor.id, target, { frame, blend_frames, subtarget: 'head' });
             else
-              lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), {
-                frame,
-                blend_frames: BLEND_FRAMES,
-              });
+              lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), { frame, blend_frames });
             if (beat.lookAt === null) looking.delete(actor.id);
             else if (target) looking.set(actor.id, lookKey(target, seen));
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way

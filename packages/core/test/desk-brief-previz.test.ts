@@ -1555,6 +1555,19 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const held = staged([{ atSec: 1, lookAt: 'pine' }]);
     const heldMira = actorOf(held.doc, MIRA).id;
     expect(lookAt(held.doc, heldMira, atPine(held.doc), b.frame_start + 2)).toBeCloseTo(1, 5);
+    // one that looks at Pip from its first frame: there at the cut, the frame its review reads first (round 23:
+    // Rosie's look blending in after the cut, "starts in profile facing frame RIGHT"); a later look blends in
+    // Pip is put away in B: her head tracks where he was last seen (a look point of his)
+    const atPip = (doc: SceneDoc) => (t: string) => lookOf(doc, t).startsWith(actorOf(doc, PIP).id);
+    const first = staged([{ atSec: 0, lookAt: PIP }]);
+    const firstMira = actorOf(first.doc, MIRA).id;
+    expect(lookAt(first.doc, firstMira, atPip(first.doc), b.frame_start)).toBeCloseTo(1, 5);
+    expect(lookAt(first.doc, firstMira, atPine(first.doc), b.frame_start)).toBe(0);
+    const later = staged([{ atSec: 1, lookAt: PIP }]);
+    const laterMira = actorOf(later.doc, MIRA).id;
+    const beat = b.frame_start + 24;
+    expect(lookAt(later.doc, laterMira, atPip(later.doc), beat)).toBe(0);
+    expect(lookAt(later.doc, laterMira, atPip(later.doc), beat + 6)).toBeCloseTo(1, 5);
   });
 
   it('looks at one put away where it was last seen, at its eyes, and turns round to it there', () => {

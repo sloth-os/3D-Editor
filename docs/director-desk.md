@@ -655,27 +655,30 @@ BriefBlocking = {
   too (round 22: turned as she arrived, back on her path a few frames on). A beat posed as the pose
   before it keeps that one on: it is not keyed again, only turned and looked with (round 22: Sammy's
   hug, held into a look back, keyed again over his arms alone, his legs back in the stumble the
-  cut's key held). A pose holds to the next pose's blend, else to the shot's end:
-  what was keyed there gives way (a walk's settling steps after it arrives would stand a stumble or
-  a fall up again); held a frame at least, its blend never reaching back past the pose before it (a
-  pose keyed with no hold takes over the next key that held the pose before it, however far on: a
-  stand 3 frames after a jump, and Sammy's arms rose through the next two shots to the jump's); one
-  at the shot's last frame is never seen, and not keyed. The shot's next cut keys its marks again,
-  so a beat lasts to the end of its shot at most; a look too: it ends at the next shot's first
-  frame, the head ahead again, unless that shot's first look is at the same target, held through the
-  cut (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to
-  it over his shoulder three shots on). A target no shot casts at the beat's frame (put away: rideo
-  draws a shot with its own cast only, and the import parks the others on their opening marks,
-  shrunk to a point) is where it was last seen: where it stood at the end of the latest earlier shot
-  that shows it, else at the start of the next; a look at it tracks a look point at its eyes there
-  and a turn faces there (Rosie, calling after Sammy who had walked off, turned round to where he
-  stood at the scene's start; a look at one put away bowed the head to the floor). A beat that
-  cannot be keyed is a warning, never a failure of the staging. A target is another cast member, a
-  set piece, an element of the brief (the prop or the landmark staged for it: the trail sign) or a
-  landmark of the set by its id (`l1`: the water its words give, as `desk.export_rideo_blocking`
-  lists it). A look at another cast member tracks its head (the look's bone subtarget `head`), not
-  the feet its origin stands on; a look at a thing tracks a look point at the middle of its bounds
-  (a pine's crown, a sign's board, a stream's surface), not its base.
+  cut's key held). A pose holds to the next pose's blend, else to the shot's end: what was keyed
+  there gives way (a walk's settling steps after it arrives would stand a stumble or a fall up
+  again); held a frame at least, its blend never reaching back past the pose before it (a pose keyed
+  with no hold takes over the next key that held the pose before it, however far on: a stand 3
+  frames after a jump, and Sammy's arms rose through the next two shots to the jump's); one at the
+  shot's last frame is never seen, and not keyed. The shot's next cut keys its marks again, so a
+  beat lasts to the end of its shot at most; a look too: it ends at the next shot's first frame, the
+  head ahead again, unless that shot's first look is at the same target, held through the cut
+  (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to it
+  over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a
+  previz review reads first, where a later one blends in from its beat (round 23: Rosie's look at
+  Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). A target no shot
+  casts at the beat's frame (put away: rideo draws a shot with its own cast only, and the import
+  parks the others on their opening marks, shrunk to a point) is where it was last seen: where it
+  stood at the end of the latest earlier shot that shows it, else at the start of the next; a look
+  at it tracks a look point at its eyes there and a turn faces there (Rosie, calling after Sammy who
+  had walked off, turned round to where he stood at the scene's start; a look at one put away bowed
+  the head to the floor). A beat that cannot be keyed is a warning, never a failure of the staging.
+  A target is another cast member, a set piece, an element of the brief (the prop or the landmark
+  staged for it: the trail sign) or a landmark of the set by its id (`l1`: the water its words give,
+  as `desk.export_rideo_blocking` lists it). A look at another cast member tracks its head (the
+  look's bone subtarget `head`), not the feet its origin stands on; a look at a thing tracks a look
+  point at the middle of its bounds (a pine's crown, a sign's board, a stream's surface), not its
+  base.
 - **Standing on the set**: a brief's staging stands each mark, and each walk frame by frame, on the
   flat top under it: a footbridge's deck, a pier, a flat rock or block up to 1.4 m high (`stand.ts`
   `standTop`: the first face a ray down from 1.6 m meets, seen from above and flat, over a foot's
