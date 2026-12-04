@@ -10,6 +10,7 @@ import {
   profileAsked,
   shotFraming,
   cameraTilt,
+  headLowered,
   TILT_HIGH_ANGLE_DEG,
   TILT_SLIGHT_DEG,
   TILT_STEEP_DEG,
@@ -942,5 +943,23 @@ describe("a shot's words tilting its camera (cameraTilt: tiltShots tilts it so)"
     ['Sammy tilts his head down toward the water.', null],
   ])('%s', (words, tilt) => {
     expect(cameraTilt(words)).toEqual(tilt);
+  });
+});
+
+describe("a shot's words lowering its heads (headLowered: a look at a thing bows the head)", () => {
+  // the hiking film's round 24, C3·S1 and S2: "his chin is level and his snout points horizontally"
+  it.each([
+    ['He speaks with chin tucked and head lowered so the downward look reads in silhouette.', true],
+    ['Sammy on the near gravel top, facing frame right with head clearly lowered to the water.', true],
+    ['Rebuild S2 as the clean free-pawed head-down chest-up.', true],
+    ['She bows her head and waits.', true],
+    ['He stands looking down at the water below the deck.', true],
+    ['Eyes down, he takes the first board.', true],
+    ['Rosie walks on, looking down the trail toward the sign.', false],
+    ['Sammy, never looking down, steps onto the deck.', false],
+    ['Her chin lifts and her eyes angle up toward frame right.', false],
+  ])('%s', (words, lowered) => {
+    expect(headLowered(words)).toBe(lowered);
+    expect(headLowered('A medium of Sammy.', words)).toBe(lowered);
   });
 });

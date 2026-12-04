@@ -1582,6 +1582,57 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(lookAt(later.doc, laterMira, atPip(later.doc), beat + 6)).toBeCloseTo(1, 5);
   });
 
+  it('bows the head its shot lowers: a look at a thing far off tracks the floor ahead toward it', () => {
+    // round 24: Sammy, "head clearly lowered to the water", looking at the stream's middle four metres off
+    const staged = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [], action });
+      asChild(brief);
+      return stagedWith(
+        {
+          pieces: [piece('pond', { label: 'pond', x: 3, z: -1, width: 2, depth: 2, height: 0.2 })],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+            [SHOT_B]: {
+              [MIRA]: {
+                x: -1,
+                z: 0,
+                facingDeg: 90,
+                beats: [
+                  { atSec: 0, lookAt: 'pond' },
+                  { atSec: 1.5, lookAt: PIP },
+                ],
+              },
+            },
+          },
+        },
+        brief,
+      );
+    };
+    // where the head looks at `frame`: the target it tracks in full, and how far down from the eyes (degrees)
+    const look = (doc: SceneDoc, frame: number) => {
+      const mira = actorOf(doc, MIRA).id;
+      const bones = new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones;
+      const c = bones.head.constraints?.find((x) => x.type === 'DAMPED_TRACK' && (x.influence ?? 0) > 0.99);
+      const at = doc.getObject(c!.target!)!.location;
+      const sub = new DeskScene(doc).subject(mira, frame)!;
+      const d = Math.hypot(at[0] - sub.feet[0], at[1] - sub.feet[1]);
+      return { target: c!.target!, down: (Math.atan2(sub.eyes[2] - at[2], d) * 180) / Math.PI, d };
+    };
+    const bowed = staged('Mira waits with her head lowered to the pond, then looks up at Pip.');
+    const b = bowed.shots.get(SHOT_B)!;
+    const low = look(bowed.doc, b.frame_start + 2);
+    expect(low.down).toBeGreaterThan(40);
+    expect(low.d).toBeLessThan(1.3);
+    // a look at one of the cast stays his: her eyes lift to Pip
+    expect(lookOf(bowed.doc, look(bowed.doc, b.frame_end).target)).toMatch(actorOf(bowed.doc, PIP).id);
+    // words that lower no head: the pond's middle, far off
+    const plain = staged('Mira waits by the pond, then looks at Pip.');
+    const level = look(plain.doc, b.frame_start + 2);
+    expect(lookOf(plain.doc, level.target)).toBe(pieceOf(plain.doc, 'pond').id);
+    expect(level.down).toBeLessThan(25);
+  });
+
   it('looks at one put away where it was last seen, at its eyes, and turns round to it there', () => {
     const brief = openScene();
     Object.assign(brief.shots[1]!, { framing: 'medium', move: null, layout: [] });

@@ -855,6 +855,14 @@ BriefBlocking = {
   words raise its point (an arm, a paw or a point rising, upward, overhead or above the shoulder or
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
   a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail").
+- **Heads lowered** (`beats.ts`): in a shot whose words lower the head (a head lowered, bowed,
+  dropped or down, a chin tucked or to the chest, one who lowers or bows the head, a look or the
+  eyes down at something, not down a trail or a path; none the words refuse: "never looking
+  down"), a look at a thing, not at one of the cast, that would dip the head less than 45° tracks
+  the floor one eye height ahead of the looker's feet toward the thing instead, so the head bows
+  (round 24: Sammy, "head clearly lowered to the water", looking at the stream's middle four
+  metres off, "his chin is level and his snout points horizontally"). A look at one of the cast
+  stays: "only his eyes lift toward off-screen right".
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

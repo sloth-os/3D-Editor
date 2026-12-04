@@ -85,7 +85,12 @@ export function beatTargets(r: RideoImportResult): (id: string) => string | null
 }
 
 /** Keys every beat of blocking `b` over the staging import result `r` made in `doc`; returns the warnings. */
-export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+export function applyBeats(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  o: { headDown?: ReadonlySet<string> } = {},
+): string[] {
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
@@ -250,10 +255,20 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
             else if (target && isActorObject(doc, target))
               // another actor: its head, not the feet its origin stands on
               lookAtObject(doc, actor.id, target, { frame, blend_frames, subtarget: 'head' });
+            else if (target && o.headDown?.has(shot.rideo_shot))
+              // a thing, in a shot whose words lower the head: the floor ahead toward it, when it is far off
+              lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target, frame), {
+                frame,
+                blend_frames,
+              });
             else
               lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), { frame, blend_frames });
             if (beat.lookAt === null) looking.delete(actor.id);
-            else if (target) looking.set(actor.id, lookKey(target, seen));
+            else if (target)
+              looking.set(
+                actor.id,
+                lookKey(target, seen) + (!seen && o.headDown?.has(shot.rideo_shot) ? '~down' : ''),
+              );
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way
             if (
               target &&
@@ -405,6 +420,39 @@ function lookPoint(doc: SceneDoc, id: string, frame: number): string {
     name: `Look point: ${doc.getObject(id)?.name ?? id}`,
     location: at,
     custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: id },
+  });
+}
+
+/** How far ahead of a lowered head's feet its look meets the floor, in its eye heights: 45° down. */
+const HEAD_DOWN_REACH = 1;
+
+/**
+ * What a look at a thing tracks in a shot whose words lower the head (words.ts headLowered): its look point
+ * (lookPoint) when the head dips at least 45° to it (the water under a footbridge's deck); else the floor
+ * HEAD_DOWN_REACH eye heights ahead of the looker's feet at `frame`, toward the thing, an empty made once
+ * per thing, looker and frame (the hiking film's round 24: Sammy, "head clearly lowered to the water",
+ * looking at the stream's middle four metres off: "his chin is level and his snout points horizontally").
+ */
+function lowLookPoint(doc: SceneDoc, actorId: string, id: string, frame: number): string {
+  const thing = lookPoint(doc, id, frame);
+  const sub = new DeskScene(doc, { physics: false }).subject(actorId, frame);
+  const m = new FrameState(doc, frame).world(thing);
+  if (!sub || !m) return thing;
+  const dx = m[12]! - sub.feet[0];
+  const dy = m[13]! - sub.feet[1];
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-6 || sub.eyes[2] - m[14]! >= d) return thing;
+  const key = `${id}~down~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  const reach = HEAD_DOWN_REACH * (sub.eyes[2] - sub.feet[2]);
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(id)?.name ?? id}, head down`,
+    location: [sub.feet[0] + (dx / d) * reach, sub.feet[1] + (dy / d) * reach, sub.feet[2]],
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
   });
 }
 

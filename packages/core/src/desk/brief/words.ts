@@ -431,6 +431,30 @@ export function cameraTilt(description: string): CameraTilt | null {
   return { deg, exact: exact !== null, most: most ? Number(most[1]) : null, horizon };
 }
 
+/**
+ * Words lowering a shot's heads: a head lowered, bowed, dropped or down ("head-down"), a chin tucked or to the
+ * chest, one who lowers or bows the head, a look or the eyes down at something (not down a trail, a path or
+ * the like: along it). The hiking film's round 24: "He speaks with chin tucked and head lowered so the downward
+ * look reads in silhouette", "head clearly lowered to the water".
+ */
+const HEAD_DOWN = [
+  /\bheads?[- ](?:(?:is|are|held|kept|stays?|clearly|visibly|deeply|slightly|fully|still) )*(?:lowered|bowed|down|dropped|hung|hanging|tucked)\b/,
+  /\b(?:lowers?|lowering|lowered|bows?|bowing|bowed|drops?|dropping|dropped|hangs?|hanging|hung|ducks?|ducking|ducked) (?:his|her|their|its|the) heads?\b/,
+  /\bchins? (?:(?:is|held|kept|stays?|clearly|visibly) )*(?:tucked|down|dropped|lowered|to (?:his|her|their|its|the) chests?)\b/,
+  /\b(?:looks?|looking|gazes?|gazing|stares?|staring|peers?|peering|glances?|glancing|eyes?) (?:straight |right |far )?down\b(?! (?:the |a |an )?(?:trail|path|road|deck|bridge|line|lane|hill|slope|street|corridor|hall|valley|river|stream|track|way|aisle|row)s?\b)/,
+];
+/** Words before a lowered head that refuse it ("never looking down", "not bowed"). */
+const HEAD_DOWN_REFUSED = /\b(?:never|not|no|nor|without)\b[^.;:,]{0,16}$/;
+
+/** Whether a shot's words lower its heads (HEAD_DOWN): a look at a thing in it bows the head (beats.ts). */
+export function headLowered(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const re of HEAD_DOWN)
+    for (const m of words.matchAll(new RegExp(re.source, 'g')))
+      if (!HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) return true;
+  return false;
+}
+
 /** Whether a shot's words keep its hands down (HANDS_DOWN): a talk in it gestures with neither (hands.ts). */
 export function handsDown(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();

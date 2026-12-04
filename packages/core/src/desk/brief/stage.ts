@@ -24,7 +24,7 @@ import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
 import { openPairs } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
-import { cameraTilt, profileAsked, shotFraming, type CameraTilt } from './words';
+import { cameraTilt, headLowered, profileAsked, shotFraming, type CameraTilt } from './words';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
@@ -567,7 +567,13 @@ export function stageBriefIn(
   });
   warnings.push(...failed, ...r.warnings);
   // a host's beats: the moments of its shots, over the marks the import keyed (beats.ts)
-  if (blocking) warnings.push(...applyBeats(doc, blocking, r));
+  if (blocking)
+    warnings.push(
+      ...applyBeats(doc, blocking, r, {
+        // the shots whose words lower the head: a look at a thing bows it (beats.ts lowLookPoint)
+        headDown: new Set(brief.shots.filter((s) => headLowered(s.description, s.action)).map((s) => s.id)),
+      }),
+    );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what
   // they fall against and its sits rest on a seat (contact.ts), and
   // the hands of its hugs and offered hands hold on (reach.ts)
