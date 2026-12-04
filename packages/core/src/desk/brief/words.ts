@@ -372,6 +372,8 @@ export interface CameraTilt {
 export const TILT_SLIGHT_DEG = 6;
 export const TILT_HIGH_ANGLE_DEG = 20;
 export const TILT_STEEP_DEG = 25;
+/** Degrees down a tilt the words give no amount look ("tilted down enough that pines fill the background"). */
+export const TILT_PLAIN_DEG = 10;
 
 const TILT = String.raw`\btilt(?:ed|s|ing)?`;
 const DEGREES = String.raw`(\d{1,2}(?:\.\d)?) ?(?:°|º|degrees?\b|deg\b)`;
@@ -392,6 +394,10 @@ const TILT_SLIGHTLY = new RegExp(
 const TILT_STEEPLY = new RegExp(
   String.raw`${TILT} (?:down (?:steeply|sharply|hard|well|far enough|far)|(?:steeply|sharply|well|far) down)\b`,
 );
+/** A tilt down the words give no amount (a head's tilt is none: "his head tilted down"). */
+const TILT_PLAIN = new RegExp(
+  String.raw`(?<!\b(?:heads?|chins?|faces?|gaze|eyes|snouts?|muzzles?|noses?) )${TILT} down\b`,
+);
 const HIGH_ANGLE = /\bhigh[- ]angle\b/;
 /** Words that keep the sky out of the frame ("no sky band", "with no empty sky"). */
 const NO_SKY = /\b(?:no |without (?:a |an |any )?)(?:empty )?sky\b/;
@@ -402,7 +408,9 @@ const BODY_HEIGHT = /\b(?:eye|chest|shoulder|hip|waist|knee)[- ](?:height|level)
  * How a shot's words tilt its camera (its description: its camera's words): down so many degrees
  * ("tilted down 15°", "tilted 10° down"), up so many (negative: "tilted up 10°"), slightly
  * (TILT_SLIGHT_DEG), from a high angle (TILT_HIGH_ANGLE_DEG) or steeply ("tilted down far enough that
- * the arched deck spans the frame": TILT_STEEP_DEG); at most so far down ("tilted down no more than
+ * the arched deck spans the frame": TILT_STEEP_DEG), or down by no amount given (TILT_PLAIN_DEG: the hiking
+ * film's round 26, C3·S2's "tilted down enough that pines and bank fill the background with no sky band", left
+ * level at eye height with its sky band); at most so far down ("tilted down no more than
  * 15°"); and the horizon kept above the frame's top ("no sky band"), unless the words stand the camera
  * at a body's height (an eye or chest height) and tilt it no way. Null when they do none of these.
  * The hiking film's round 24, scene 3: "camera 40° off the deck axis and above rail height, tilted
@@ -423,7 +431,9 @@ export function cameraTilt(description: string): CameraTilt | null {
           ? TILT_HIGH_ANGLE_DEG
           : TILT_SLIGHTLY.test(words)
             ? TILT_SLIGHT_DEG
-            : null;
+            : !most && TILT_PLAIN.test(words)
+              ? TILT_PLAIN_DEG
+              : null;
   const deg = exact ?? vague;
   const tilted = deg !== null || !!most;
   const horizon = NO_SKY.test(words) && (tilted || !BODY_HEIGHT.test(words));

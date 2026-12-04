@@ -14,6 +14,7 @@ import {
   headKeptDown,
   headLowered,
   TILT_HIGH_ANGLE_DEG,
+  TILT_PLAIN_DEG,
   TILT_SLIGHT_DEG,
   TILT_STEEP_DEG,
 } from '../src/desk/brief/words';
@@ -941,8 +942,18 @@ describe("a shot's words tilting its camera (cameraTilt: tiltShots tilts it so)"
     ['Medium two-shot at panda eye height from the fern-bank side with no sky band.', null],
     ['Medium, camera at panda chest height and above rail height, no empty sky band.', null],
     ['Medium of Rosie, panda eye height, three-quarters to frame right.', null],
+    // a tilt the words give no amount, at eye height: down, so the sky band goes (round 26, C3·S2 and S8)
+    [
+      'Chest-up medium close, 50 mm, camera at panda eye height on the downstream gravel; tilted down enough that pines and bank fill the background with no sky band.',
+      { deg: TILT_PLAIN_DEG, exact: false, most: null, horizon: true },
+    ],
+    [
+      'Medium close two-shot, camera at panda eye height, tilted down so pines and trail fill behind with no sky band.',
+      { deg: TILT_PLAIN_DEG, exact: false, most: null, horizon: true },
+    ],
     // a look that tilts is the cast's, not the camera's
     ['Sammy tilts his head down toward the water.', null],
+    ['Sammy waits, his head tilted down toward the water.', null],
   ])('%s', (words, tilt) => {
     expect(cameraTilt(words)).toEqual(tilt);
   });

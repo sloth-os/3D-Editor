@@ -839,9 +839,11 @@ BriefBlocking = {
   sees its subjects; and an over-the-shoulder whose near subject covers less than 22 % of the frame
   turns toward it, 2° at a time up to 16°, while the far subject's eyes stay within 0.6 of the
   frame's half-width; and a shot whose words tilt its camera (`words.ts cameraTilt`: "tilted down
-  15°", "tilted down slightly" 6°, "a high angle" 20°, "tilted down far enough" or "steeply" 25°,
-  "tilted up 10°"; "no sky band", unless the words stand the camera at an eye or chest height and
-  tilt it no way, the horizon above the frame's top: half the frame's height and 2° more; "tilted
+  15°", "tilted down slightly" 6°, "tilted down" alone 10° ("tilted down enough that pines and bank
+  fill the background": round 26's C3·S2, its sky band kept), "a high angle" 20°, "tilted down far
+  enough" or "steeply" 25°, "tilted up 10°"; a head's tilt is none; "no sky band", unless the words
+  stand the camera at an eye or chest height and tilt it no way, the horizon above the frame's top:
+  half the frame's height and 2° more; "tilted
   down no more than 15°" at most so) is moved on the vertical arc round its target, at its distance
   and azimuth, to look down so (−30° to 60°, at least 0.3 m above its subjects' floor), kept only
   while every subject it framed stays in frame and, solved for a clear view, it still sees them;
