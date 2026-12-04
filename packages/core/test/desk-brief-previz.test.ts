@@ -2193,6 +2193,11 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       ...(['L', 'R'] as const).map((side) => fromTrunk(doc, handPoint(doc, mira, side, f))),
     );
     expect(near).toBeLessThan(0.2);
+    // braced: her chest a body's depth from the bark, not an arm's length (round 24: "a clear gap between his
+    // chest and the bark ... reaching for the tree, not slamming into it"), and both hands on it, elbows bent
+    expect(fromTrunk(doc, new DeskScene(doc).subject(mira, f)!.chest)).toBeLessThan(0.45);
+    for (const side of ['L', 'R'] as const)
+      expect(fromTrunk(doc, handPoint(doc, mira, side, f)), side).toBeLessThan(0.3);
     // still facing along her path (rideo 90°), her side to the audience
     expect(facing(doc, mira, f)).toBeCloseTo(90, 0);
     expect(report.warnings.filter((w) => /trip/.test(w))).toEqual([]);

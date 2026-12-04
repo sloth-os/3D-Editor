@@ -885,12 +885,17 @@ BriefBlocking = {
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought
   straight ahead of its chest by moving it aside (0.6 m at most; it is not turned to it, which would
-  put its back to the audience), and the actor moves along its facing, forward or back, until the
-  nearer hand is a hand's thickness from it, no further than its body stays out of every piece: a
-  walk to the trip by a share growing from the shot's start to the trip (its path bent toward what
-  it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
-  never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his
-  path). Nothing within reach is a warning.
+  put its back to the audience), and the actor moves along its facing, forward or back, until its
+  chest is a body's depth from it, as a hug's (else, the chest meeting nothing, until the nearer
+  hand is a hand's thickness from it), no further than its body stays out of every piece, what
+  that keeps it short of leant in from its feet from the trip on (15° at most): a walk to the trip
+  by a share growing from the shot's start to the trip (its path bent toward what it falls
+  against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip never
+  lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his path;
+  round 24: "a clear gap between his chest and the bark … it reads as reaching for the tree, not
+  slamming into it"). Its hands brace on it (`reach.ts`): each on the first surface ahead of its
+  shoulder, a little below it, a hand's thickness off, the elbows bent. Nothing within reach is a
+  warning.
 - **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
   holds, each 105° round from the front, else as far round as both arms reach (in 15° steps, 45° at
   least: a trunk wider than a child's arms take is held round its front, elbows bent, not arms held

@@ -21,6 +21,11 @@ import type { BriefBlocking } from './blocking';
  * - A `hug` wraps both arms round what it hugs: each hand goes past its side of the trunk (or of the
  *   chest of the cast member it hugs) at chest height, HUG_WRAP_DEG round from the front, or as far round
  *   as both arms reach (a trunk wider than they take: HUG_WRAP_MIN_DEG at least).
+ * - A trip (a `stumble`, the last pose of its shot, held to its end, looking at a thing: contact.ts closeTrips
+ *   brings its chest to it) braces both hands on what it falls against, from when the stumble is in: each on the
+ *   first surface ahead of its shoulder along its facing, BRACE_DROP of its height below the shoulder, a hand's
+ *   thickness off, the elbows bent (the hiking film's round 24: "both arms straight out and a clear gap between
+ *   his chest and the bark").
  * - An `offer_hand` toward a cast member near enough takes that member's nearer hand while the member
  *   reaches (`reach`, `offer_hand`) and as it rises holding on after (a `stand` or `idle` right after its
  *   reach: one helped up; the hiking film's round 20, "the clasp breaks on the rise"), or all along when
@@ -140,6 +145,10 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
         if (p.pose === 'hug' && !walks) {
           const miss = hug(doc, w, actor.id, p, actors, marks, castId);
           if (miss) warnings.push(`${actor.name}'s hug in ${shot.name} ${miss}`);
+        } else if (p.pose === 'stumble' && p.to >= shot.frame_end && tripsAtAThing(m, marks, actors)) {
+          // braced on what it falls against, once the stumble is in
+          const miss = brace(doc, w, actor.id, { from: Math.min(p.to, p.from + BRACE_IN_FRAMES), to: p.to });
+          if (miss) warnings.push(`${actor.name}'s trip in ${shot.name} ${miss}`);
         } else if (p.pose === 'offer_hand') {
           // the member it faces, near enough, takes it while both hold their poses
           const other = clasped(doc, actor.id, castId, p.from, actors, marks);
@@ -373,6 +382,72 @@ function clasp(
   const free: Side = side === 'L' ? 'R' : 'L';
   if (pose && raisedArm(pose, free)) hangArm(doc, w, b, free, span);
   return gap > REACH_MISS_M ? `stay ${Math.round(gap * 100)} cm apart` : null;
+}
+
+/** Frames after its beat a stumble is in, its hands thrown out (contact.ts TRIP_IN_FRAMES). */
+const BRACE_IN_FRAMES = 6;
+/** How far below its shoulder a braced hand lands on what it falls against, per metre of height. */
+const BRACE_DROP = 0.05;
+
+/**
+ * Whether mark `m`'s last pose is a stumble looking at a thing (a piece, a prop: not one of the cast), as
+ * contact.ts closeTrips lands one.
+ */
+function tripsAtAThing(
+  m: BriefBlocking['shots'][string][string],
+  marks: BriefBlocking['shots'][string],
+  actors: ReadonlyMap<string, unknown>,
+): boolean {
+  const trip = [...m.beats]
+    .filter((x) => x.pose)
+    .sort((x, y) => x.atSec - y.atSec)
+    .at(-1);
+  const looks = trip?.faceTo ?? trip?.lookAt;
+  return trip?.pose === 'stumble' && !!looks && !marks[looks] && !actors.has(looks);
+}
+
+/**
+ * Braces actor `id`'s hands on what its trip falls against over `span` (see the module comment): each on the
+ * first surface ahead of its shoulder, BRACE_DROP of its height below it, HAND_OFF_M off; a hand with nothing
+ * ahead within HUG_REACH_M keeps its pose. Returns how far short a hand falls when more than REACH_MISS_M.
+ */
+function brace(doc: SceneDoc, w: KeyWriter, id: string, span: Interval): string | null {
+  const scene = new DeskScene(doc, { physics: false });
+  const sub = scene.subject(id, span.from);
+  if (!sub) return null;
+  const f: Vec3 = [sub.facing[0], sub.facing[1], 0];
+  const rays = scene.solidRays(span.from);
+  const holds = (owner: string) =>
+    (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === id);
+  let miss = 0;
+  for (const side of ['L', 'R'] as const) {
+    const s = shoulderWorld(doc, id, side, span.from);
+    if (!s) continue;
+    const from: Vec3 = [s[0], s[1], s[2] - BRACE_DROP * sub.height];
+    const hit = rays.rc.cast(from, f, HUG_REACH_M, {
+      skip: (t) => {
+        const own = rays.owners.get(t.id);
+        return !own || holds(own.owner);
+      },
+    });
+    if (!hit) continue;
+    const d = Math.max(0, hit.distance - HAND_OFF_M);
+    miss = Math.max(
+      miss,
+      reachArm(doc, w, id, side, [from[0] + f[0] * d, from[1] + f[1] * d, from[2]], span),
+    );
+  }
+  return miss > REACH_MISS_M ? `braces ${Math.round(miss * 100)} cm short of what it falls against` : null;
+}
+
+/** The world point of actor `id`'s `side` shoulder (its upper arm's head) at `frame`, as its keys pose it. */
+function shoulderWorld(doc: SceneDoc, id: string, side: Side, frame: number): Vec3 | null {
+  const arm = armatureOf(doc, id);
+  const world = new FrameState(doc, frame).world(id);
+  const bone = arm?.bones.find((x) => x.name === `upper_arm.${side}`);
+  if (!arm || !world || !bone) return null;
+  const delta = posedArmature(arm, animatedPose(doc, id, frame)).deltas.get(`upper_arm.${side}`);
+  return delta ? transformPoint3(world, transformPoint3(delta, bone.head as Vec3)) : null;
 }
 
 /** The world point of the middle of actor `id`'s `side` hand at `frame`, as its keys pose it. */

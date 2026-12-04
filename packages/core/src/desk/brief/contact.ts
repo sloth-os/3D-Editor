@@ -30,11 +30,13 @@ import type { ActorKind } from '../characters/types';
  * poses, looking at a set piece or a prop). Its hands thrown out (TRIP_IN_FRAMES after the beat) find the first
  * surface ahead within TRIP_REACH_M (with nothing there, what it looks at brought straight ahead of its chest by
  * moving it aside, TRIP_ASIDE_MAX_M at most: it is not turned to it, its back to the audience), and the actor is
- * moved along its facing until the nearer hand meets it, no further than its body stays out of every piece: a
- * walk to the trip by a share growing from the shot's start to the trip (its path bent toward what it falls
- * against), one standing for its whole shot (the hiking film's round 22: "the trip never lands on the trunk",
- * Sammy's hands thrown out a body's width short of the pine, a quarter of a metre off his path). Nothing within
- * reach is a warning.
+ * moved along its facing until its chest is a body's depth from it, braced as a hug is (its hands on it: reach.ts;
+ * the chest meeting nothing, until the nearer hand meets it), no further than its body stays out of every piece,
+ * what that keeps it short of leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most): a walk to the
+ * trip by a share growing from the shot's start to the trip (its path bent toward what it falls against), one
+ * standing for its whole shot (the hiking film's round 22: "the trip never lands on the trunk", Sammy's hands
+ * thrown out a body's width short of the pine, a quarter of a metre off his path; round 24: "a clear gap between
+ * his chest and the bark"). Nothing within reach is a warning.
  *
  * closeSits: a host's sits rest on a seat (a mark posed `sit` that does not walk, or one whose beat poses it so,
  * where its hips come lowest before a beat stands it up): where nothing stands at seat height under its hips (round 22: Sammy "sits on air" beside the
@@ -149,6 +151,10 @@ const TRIP_HAND_OFF_M = 0.03;
 const TRIP_IN_FRAMES = 6;
 /** The furthest aside of its path (m) a trip is bent to fall against what it looks at. */
 const TRIP_ASIDE_MAX_M = 0.6;
+/** How far ahead of its chest a trip looks for what its chest falls against (m): its hands' reach and an arm's. */
+const TRIP_CHEST_REACH_M = 1.5;
+/** The most a trip its feet cannot bring to what it falls against leans in from them (degrees). */
+const TRIP_LEAN_MAX_DEG = 15;
 
 /**
  * Lands each trip of blocking `b` on what it falls against (see the module comment: closeTrips); returns the
@@ -220,10 +226,36 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
         warnings.push(`${actor.name}'s trip in ${shot.name} falls against nothing within reach`);
         continue;
       }
-      // forward to it, or back from it when the hands are past it already; no further than its body stays out
-      let move = near - TRIP_HAND_OFF_M;
+      // braced: its chest a body's depth from it, as a hug's (its hands brace on it: reach.ts), else the nearer
+      // hand on it (the hiking film's round 24: "a clear gap between his chest and the bark ... reaching for the
+      // tree, not slamming into it"); forward to it, or back from it when it is past it already; no further than
+      // its body stays out of every piece
+      const chest = rays.rc.cast(
+        [sub.chest[0] + side[0], sub.chest[1] + side[1], sub.chest[2]],
+        dir,
+        TRIP_CHEST_REACH_M,
+        {
+          skip: (t) => {
+            const own = rays.owners.get(t.id);
+            return !own || holds(own.owner);
+          },
+        },
+      );
+      const want = chest ? chest.distance - CHEST_DEPTH * sub.height : near - TRIP_HAND_OFF_M;
+      let move = want;
       const by = (k: number): [number, number] => [side[0] + dir[0] * k, side[1] + dir[1] * k];
       while (move > -TRIP_REACH_M && bodyInside(rays, shifted(sub, ...by(move)), holds)) move -= 0.05;
+      // what that keeps its chest short of, leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most)
+      const short = chest ? want - Math.max(0, move) : 0;
+      const up = sub.chest[2] - sub.feet[2];
+      if (short > CONTACT_TOLERANCE_M && up > 0.1)
+        leanIn(
+          doc,
+          actor.id,
+          frame,
+          shot.frame_end,
+          Math.min(rad(TRIP_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up))),
+        );
       if (Math.abs(move) <= CONTACT_TOLERANCE_M && side[0] === 0 && side[1] === 0) continue;
       const shift = by(move);
       // a walk to it walks the further by a share growing to all of it at the trip; one standing moves for the shot
