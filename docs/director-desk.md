@@ -76,9 +76,11 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
 - **Poses** (`desk.actor_pose {actor, pose, frame?, blend_frames=6, hold_frames?, layer='auto'}`):
   the ten of SceneBlocking v1 (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) plus `idle`, `talk`, `arms_crossed`, `hands_on_hips`, `carry`, `throw`, `kick`,
-  `jump` (a hop: the knees tucked, the arms low and bent at the sides, a bounce rather than a
-  cheer), `look_up`, `ride`, `sit_ground`, `hug` (both arms round something in front of the chest),
-  `offer_hand` (the right hand held out low, to help someone up), `stumble` (a trip caught off
+  `jump` (a hop on the spot: upright, the knees softly bent, the arms hanging at the sides, a
+  bounce rather than a cheer; round 29's C1·S2 read the knees tucked and the arms bent forward as
+  "pitched forward with one arm swung out"), `look_up`, `ride`, `sit_ground`, `hug` (both arms
+  round something in front of the chest), `offer_hand` (the right hand held out low, to help
+  someone up), `stumble` (a trip caught off
   balance: pitched forward over a near-straight leading leg, the hips near standing height, the
   trailing foot lifted behind, the arms thrown out in front; a fall is its own `sit_ground` or
   `kneel`) and `point_up` (a point raised 30° above the shoulder line, the chin lifted with it: up a
