@@ -1027,7 +1027,12 @@ BriefBlocking = {
   takes it with its nearer one, hangs at its side as it stands. Each arm is solved by forward
   kinematics (the upper arm's three angles and the elbow's, from the pose's own) and keyed over the
   frames the contact lasts, to the next pose's blend, else the shot's end; a hand more than 8 cm
-  short is a warning. A tree to hug, lean on or sit against is best the `tall_pine` model: a pine's
+  short is a warning. One on its feet holding a hand out (an `offer_hand` or a `reach`, its pose or
+  a beat's) whom its shot's words lean in by name (`words.ts leanedInBy`: the last of the cast named
+  before the lean's words in their sentence, "Rosie leans in close with bent elbow") leans in so
+  from its feet first, as a hug leans (`contact.ts leanReaches`, at most 20°), its hand reached from
+  there (round 29's C2·S5: staged bolt upright, "a long straight-armed reach"). A tree to hug, lean
+  on or sit against is best the `tall_pine` model: a pine's
   crown starts at 15 % of its height and hides a hug, a tall pine's trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
   (`stands_inside`: a gravel bank, a root, a rock; a sitter's seat is not what it is in) moves, for

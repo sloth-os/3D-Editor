@@ -16,6 +16,7 @@ import {
   headKeptDown,
   headLowered,
   leanedIn,
+  leanedInBy,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
   TILT_PLAIN_DEG,
@@ -1027,6 +1028,27 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
   ])('%s', (words, deg) => {
     expect(leanedIn(words)).toBe(deg);
     expect(leanedIn('A medium of Sammy.', words)).toBe(deg);
+  });
+});
+
+describe("a shot's words leaning one of the cast in by name (leanedInBy: a hand held out leans so)", () => {
+  // the hiking film's round 29, C2·S5: "Rosie leans in close with bent elbow and open palm at his seated chest height"
+  const names = ['Sammy', 'Rosie'];
+  it.each([
+    [
+      'Rosie leans in close with bent elbow and open palm at his seated chest height.',
+      { Rosie: LEANED_IN_DEG },
+    ],
+    [
+      'Rosie at frame left turned three-quarters right and leaned in, near shoulder almost touching his.',
+      { Rosie: LEANED_IN_DEG },
+    ],
+    ['Sammy, on the root, watches as Rosie leans in about 12 degrees.', { Rosie: 12 }],
+    ['Sammy leans into the bark; Rosie waits.', { Sammy: LEANED_IN_DEG }],
+    ['Rosie never leans in. Sammy sits back.', {}],
+    ['Rosie stands upright beside the root.', {}],
+  ])('%s', (words, who) => {
+    expect(Object.fromEntries(leanedInBy('A medium of the pair.', words, names))).toEqual(who);
   });
 });
 

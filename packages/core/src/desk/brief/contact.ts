@@ -155,6 +155,47 @@ export function closeHugs(
   return warnings;
 }
 
+/** The poses that hold a hand out to another (reach.ts clasps them): one its shot's words lean in leans so. */
+const LEAN_REACHES: ReadonlySet<string> = new Set(['offer_hand', 'reach']);
+/** The stances a lean in from the feet is for: on its feet. */
+const LEAN_STANDING: ReadonlySet<string> = new Set(['stand', 'idle', 'talk', 'offer_hand', 'reach']);
+
+/**
+ * Leans in, for its shot, each standing mark of blocking `b` that holds a hand out (LEAN_REACHES: its pose, or a beat's)
+ * and that its shot's words lean in by name (`leanOf`, words.ts leanedInBy: degrees, at most HUG_LEAN_MAX_DEG): from
+ * its feet, toward where it faces, as a hug leans (the hiking film's round 29, C2·S5: "Rosie leans in close with bent
+ * elbow", her paw held out from "bolt upright", "a long straight-armed reach"); its hands are reached after
+ * (reach.ts), from where the lean brings them.
+ */
+export function leanReaches(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  leanOf: (shotId: string, name: string) => number | null,
+): void {
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const shot = shots.get(shotId);
+    if (!shot) continue;
+    for (const [castId, m] of Object.entries(marks)) {
+      const actor = actors.get(castId);
+      if (!actor || (m.toX !== null && m.toZ !== null)) continue;
+      if (!LEAN_STANDING.has(m.pose)) continue;
+      if (!LEAN_REACHES.has(m.pose) && !m.beats.some((x) => x.pose && LEAN_REACHES.has(x.pose))) continue;
+      const deg = leanOf(shotId, actor.name);
+      if (!deg || deg <= 0) continue;
+      leanIn(
+        doc,
+        actor.id,
+        shot.frame_start - shot.pre_roll,
+        shot.frame_end,
+        rad(Math.min(HUG_LEAN_MAX_DEG, deg)),
+      );
+    }
+  }
+}
+
 /**
  * Leans actor `id` forward by `lean` (radians, about its feet: its own left–right axis, rotation_euler x) over
  * frames [from, to], as it stands outside them.

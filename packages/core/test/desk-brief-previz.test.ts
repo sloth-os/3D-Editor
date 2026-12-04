@@ -1218,6 +1218,58 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it('leans in one holding a hand out that its words lean in, by name, the hands still joined', () => {
+    // round 29, C2·S5: "Rosie leans in close with bent elbow and open palm", staged bolt upright, "No lean-in: the paw
+    // beat is a long straight-armed reach"
+    const held = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      brief.shots[0]!.action = action;
+      const { doc, shots, report } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand' },
+              [PIP]: {
+                x: 0.7,
+                z: 0,
+                facingDeg: 270,
+                pose: 'sit_ground',
+                beats: [{ atSec: 0.5, pose: 'reach' }],
+              },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const f = a.frame_start + Math.round(2 * 24);
+      const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+      const fs = new FrameState(doc, f);
+      const offered = handPoint(doc, mira, 'R', f, fs);
+      const gap = Math.min(
+        ...(['L', 'R'] as const).map((side) => {
+          const h = handPoint(doc, pip, side, f, fs);
+          return Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2]);
+        }),
+      );
+      return {
+        mira: channel(doc, mira, 'rotation_euler', 0, f),
+        pip: channel(doc, pip, 'rotation_euler', 0, f),
+        gap,
+        report,
+      };
+    };
+    const upright = held('Mira offers her hand and Pip takes it.');
+    const leant = held('Mira leans in close with a bent elbow, her palm open; Pip takes her hand.');
+    expect(upright.mira).toBeCloseTo(0, 6);
+    expect(leant.mira).toBeCloseTo((15 * Math.PI) / 180, 3);
+    // Pip, who reaches seated, is not leaned
+    expect(leant.pip).toBeCloseTo(0, 6);
+    expect(leant.gap).toBeLessThan(0.1);
+    expect(leant.report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
+  });
+
   it("joins an offered hand with the other's nearer hand, halfway between them", () => {
     const brief = openScene();
     // Pip a boy, sitting on the ground in front of Mira, who offers her hand

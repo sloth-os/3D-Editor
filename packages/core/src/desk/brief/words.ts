@@ -549,6 +549,46 @@ export function leanedIn(description: string, action = ''): number | null {
   return null;
 }
 
+/** How far before a lean's words (characters, in its sentence) the one who leans is named. */
+const LEAN_WHO_CHARS = 60;
+
+/**
+ * Who of `names` (the cast's names) a shot's words lean in, and how far (degrees, as leanedIn): the last of them
+ * named before the lean's words in their sentence, within LEAN_WHO_CHARS ("Rosie leans in close with bent elbow", "Rosie
+ * at frame left turned three-quarters right and leaned in": Rosie; the hiking film's round 29, C2·S5, her offered paw
+ * held out from "bolt upright", "No lean-in: the paw beat is a long straight-armed reach").
+ */
+export function leanedInBy(
+  description: string,
+  action: string,
+  names: readonly string[],
+): Map<string, number> {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Map<string, number>();
+  for (const m of words.matchAll(new RegExp(LEANED_IN.source, 'g'))) {
+    if (HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) continue;
+    const clause =
+      words
+        .slice(Math.max(0, m.index - LEAN_WHO_CHARS), m.index)
+        .split(/[.;\n!?]/)
+        .at(-1) ?? '';
+    let who: string | null = null;
+    let at = -1;
+    for (const name of names) {
+      const re = new RegExp(`\\b${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g');
+      for (const n of clause.matchAll(re))
+        if (n.index > at) {
+          at = n.index;
+          who = name;
+        }
+    }
+    if (who === null || out.has(who)) continue;
+    const deg = LEAN_DEGREES.exec(words.slice(m.index + m[0].length));
+    out.set(who, deg ? Number(deg[1]) : LEANED_IN_DEG);
+  }
+  return out;
+}
+
 /**
  * Whether a shot's words ask for the thing named `name` whole: its name's last word (its head noun: "Wooden
  * Trail Sign" is a sign) within three words after entire, whole, full or complete ("the ENTIRE sign — post top

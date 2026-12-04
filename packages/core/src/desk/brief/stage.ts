@@ -21,7 +21,7 @@ import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats, cheatShoulderLooks } from './beats';
-import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks } from './contact';
+import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
 import { openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
@@ -33,6 +33,7 @@ import {
   headKeptDown,
   headLowered,
   leanedIn,
+  leanedInBy,
   profileAsked,
   shotFraming,
   type CameraTilt,
@@ -602,7 +603,7 @@ export function stageBriefIn(
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what
   // they fall against, its sits rest on a seat and its legs stand clear of the set (contact.ts), and
   // the hands of its hugs and offered hands hold on (reach.ts)
-  if (blocking)
+  if (blocking) {
     warnings.push(
       ...freeMarks(doc, blocking, r),
       ...closeHugs(doc, blocking, r, {
@@ -617,8 +618,15 @@ export function stageBriefIn(
       ...closeTrips(doc, blocking, r),
       ...closeSits(doc, blocking, r),
       ...freeLegs(doc, blocking, r),
-      ...reachHands(doc, blocking, r),
     );
+    // a hand held out by one its shot's words lean in, leaned in from the feet before it reaches (contact.ts)
+    const names = r.actors.map((a) => a.name);
+    leanReaches(doc, blocking, r, (shotId, name) => {
+      const s = brief.shots.find((x) => x.id === shotId);
+      return s ? (leanedInBy(s.description, s.action, names).get(name) ?? null) : null;
+    });
+    warnings.push(...reachHands(doc, blocking, r));
+  }
   // then its cameras solved again, seeing what the beats and contacts did (a sit, a trip, an arm held out, a
   // turn round, a hug's step to its trunk): solved before them, a camera framed where a body no longer was (the
   // hiking film's round 20: an over-the-shoulder aimed where Sammy stood hugging the pine, in a shot he sits down
