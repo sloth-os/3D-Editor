@@ -762,7 +762,11 @@ BriefBlocking = {
   (the head, or an arm raised over it) under 88 % of the frame's half-height and the shoulders
   within 92 % of its half-width at the shot's middle and last frames, when its first frame keeps
   them so (round 25: "the push eats the margins", "his raised paw … within a hair of the top
-  border"). A brief without a blocking is solved as it always was. A cut between two shots of the
+  border"), tilted up as it pushes when that keeps them so: its end aimed higher by the least of 4,
+  8, 12, 16, 20 or 25 % of its tallest one's height that does, the shoulders kept above the frame's
+  bottom (round 29's C3·S2, "ends tight on the head and shoulders": straight on, the room of the
+  head let it push 7 % of the way, "S2's push-in never happens"). A brief without a blocking is
+  solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
   the first turn that is none, on the side of the line its camera stood on (a walk across the line

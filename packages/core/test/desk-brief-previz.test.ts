@@ -1872,6 +1872,43 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     );
   });
 
+  it('tilts a composed push-in up onto the head it would push out of the frame', () => {
+    // round 29, C3·S2: "The push starts upper-chest and ends tight on the head and shoulders", tilted down 20°: the
+    // room of the head let it push 7 % of the way, "S2's push-in never happens"
+    const brief = openScene();
+    asChild(brief);
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium_close',
+      move: 'push_in',
+      lensMm: 85,
+      layout: [],
+      description:
+        'Medium close of Mira, tilted down 20 degrees, the push ends tight on her head and shoulders.',
+    });
+    const { doc, shots } = stagedWith(
+      { shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 30 } } } },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const [start, end] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(a.camera!, a.frame_end)!];
+    const mira = actorOf(doc, MIRA).id;
+    const s = scene.subject(mira, a.frame_end)!;
+    const dist = (v: { position: readonly number[] }) =>
+      Math.hypot(...v.position.map((x, i) => x - s.chest[i]!));
+    // the full push, a third of the way (not the most of it the room of her head allowed straight on)
+    expect(dist(end)).toBeLessThan(dist(start) * 0.7);
+    // tilted up as it went, her head under the frame's top, her shoulders above its bottom
+    expect(end.forward[2]).toBeGreaterThan(start.forward[2] + 0.01);
+    const top = projectPoint(end, [
+      s.chest[0],
+      s.chest[1],
+      Math.max(s.head[2], scene.bounds(mira, a.frame_end).max[2]),
+    ]);
+    expect(top.y).toBeLessThan(0.9);
+    expect(projectPoint(end, s.chest).y).toBeGreaterThan(-1);
+  });
+
   it('lifts the chin of a look_up beat looking at one level with it, there or put away', () => {
     // round 25, C2·S3: Rosie, "her chin lifts a clear 20 degrees and her eyes angle up toward frame right at
     // Sammy", her look_up at him level: "her head is level and her gaze is straight ahead"

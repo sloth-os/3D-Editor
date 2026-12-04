@@ -712,6 +712,7 @@ export function movePoseAt(
   t: number,
   aspect: number,
   amount = 1,
+  lift = 0,
 ): CameraPose {
   const s = smooth(Math.min(1, Math.max(0, t)));
   switch (move) {
@@ -719,12 +720,13 @@ export function movePoseAt(
     case 'pull_out':
     case 'dolly_left':
     case 'dolly_right': {
-      // keyed at its ends, the view direction kept
+      // keyed at its ends, the view direction kept (a push's or pull's tilted up by its lift)
       const e = moveEnd(start, start.lens, aspect, move, amount);
       if (!e) return start;
+      const up = move === 'push_in' || move === 'pull_out' ? lift : 0;
       return {
         position: lerp3(start.position, e.position, s),
-        target: lerp3(start.target, e.target, s),
+        target: lerp3(start.target, [e.target[0], e.target[1], e.target[2] + up], s),
         lens: start.lens,
       };
     }
@@ -764,6 +766,11 @@ export interface CameraMoveOptions {
   frame_end: number;
   /** Strength of the move: 1 = the library's distance or angle. */
   amount?: number;
+  /**
+   * How far (m) a push-in's or pull-out's end target stands above its start target: it tilts up as it goes, onto
+   * its subjects' heads (pushRoom); 0 or absent: the view direction kept.
+   */
+  lift?: number;
   /** Seed of the handheld noise (the shot id). */
   seed?: string;
   /**
@@ -874,6 +881,14 @@ export function applyCameraMove(
     case 'dolly_left':
     case 'dolly_right': {
       const e = moveEnd(start, start.lens, aspect, m, amount)!;
+      const lift = (m === 'push_in' || m === 'pull_out') && o.lift ? o.lift : 0;
+      if (lift) {
+        // tilted up as it goes: its end looks at its end target raised by the lift
+        const target: Vec3 = [e.target[0], e.target[1], e.target[2] + lift];
+        writer.pose(fe, e.position, writer.look(e.position, target, startEuler));
+        end = { position: e.position, target, lens: start.lens };
+        break;
+      }
       writer.pose(fe, e.position, startEuler, { rotation: false });
       end = { ...e, lens: start.lens };
       break;
@@ -2218,18 +2233,33 @@ const PUSH_ROOM_TOP = 0.88;
 const PUSH_ROOM_SIDE = 0.92;
 /** How far either side of the chest (share of the height) a figure's shoulders are, as solver.ts sees them. */
 const PUSH_SHOULDER_SHARE = 0.11;
+/**
+ * How far a composed push-in's end target may stand above its start target (shares of its tallest actor's height,
+ * least first): it tilts up as it pushes, onto the heads and shoulders.
+ */
+const PUSH_LIFTS = [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.25] as const;
+
+/** How a composed push-in goes into its shot: its amount of the move library's push, and its end target's lift (m). */
+export interface PushRoom {
+  amount: number;
+  lift: number;
+}
 
 /**
- * How far (an amount of the move library's push: PUSH_AMOUNTS) a composed push-in from `pose` goes into its shot:
- * the strongest that keeps each actor's top (its head, or an arm raised over it) under PUSH_ROOM_TOP of the frame's
- * half-height and its shoulders within PUSH_ROOM_SIDE of its half-width, at the shot's middle and last frames,
- * where the shot's first frame keeps them so; 1 otherwise (the hiking film's round 25: C3·S8, "the push eats the
- * margins … Sammy's head has almost no headroom"; C1·S4, "the top of Sammy's head and his raised paw are both
- * within a hair of the top border").
+ * How far a composed push-in from `pose` goes into its shot (pushRoom): the strongest amount of the move library's
+ * push (PUSH_AMOUNTS) that keeps each actor's top (its head, or an arm raised over it) under PUSH_ROOM_TOP of the
+ * frame's half-height and its shoulders within PUSH_ROOM_SIDE of its half-width, at the shot's middle and last
+ * frames, where the shot's first frame keeps them so: tilted up as it pushes when that keeps them (its end target
+ * raised by the least of PUSH_LIFTS of its tallest actor's height, the shoulders kept above the frame's bottom), a
+ * push onto the head and shoulders (the hiking film's round 29, C3·S2: "The push starts upper-chest and ends tight
+ * on the head and shoulders", a 7 % push the room of the head allowed, "S2's push-in never happens"); the full push
+ * otherwise (the hiking film's round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom";
+ * C1·S4, "the top of Sammy's head and his raised paw are both within a hair of the top border").
  */
-export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose: CameraPose): number {
+export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose: CameraPose): PushRoom {
+  const full = { amount: 1, lift: 0 };
   const actors = spec.subjects.filter((id) => scene.isActor(id));
-  if (!actors.length || span.frame_end <= span.frame_start) return 1;
+  if (!actors.length || span.frame_end <= span.frame_start) return full;
   const length = span.frame_end - span.frame_start;
   // an actor's top and shoulders at a frame
   const points = (f: number): Vec3[] =>
@@ -2245,26 +2275,31 @@ export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose
         v3add(s.chest, v3mul(side, -reach)),
       ];
     });
-  const roomy = (view: CameraView, pts: readonly Vec3[]) =>
+  const roomy = (view: CameraView, pts: readonly Vec3[], lifted: boolean) =>
     pts.every((p, i) => {
       const q = projectPoint(view, p);
       if (!Number.isFinite(q.x)) return false;
       return i % 3 === 0
         ? q.y <= PUSH_ROOM_TOP && Math.abs(q.x) <= PUSH_ROOM_SIDE
-        : Math.abs(q.x) <= PUSH_ROOM_SIDE;
+        : Math.abs(q.x) <= PUSH_ROOM_SIDE && (!lifted || q.y >= -1);
     });
-  if (!roomy(viewFromPose(pose.position, pose.target, pose.lens, scene.aspect), points(span.frame_start)))
-    return 1;
+  if (
+    !roomy(viewFromPose(pose.position, pose.target, pose.lens, scene.aspect), points(span.frame_start), false)
+  )
+    return full;
+  const tallest = Math.max(...actors.map((id) => scene.subject(id, span.frame_start)?.height ?? 0), 0);
   const checks = [Math.round(span.frame_start + length / 2), span.frame_end].map((f) => ({
     f,
     pts: points(f),
   }));
-  for (const amount of PUSH_AMOUNTS) {
-    const fits = checks.every(({ f, pts }) => {
-      const at = movePoseAt(pose, 'push_in', (f - span.frame_start) / length, scene.aspect, amount);
-      return roomy(viewFromPose(at.position, at.target, at.lens, scene.aspect), pts);
-    });
-    if (fits) return amount;
-  }
-  return PUSH_AMOUNTS[PUSH_AMOUNTS.length - 1];
+  for (const amount of PUSH_AMOUNTS)
+    for (const share of PUSH_LIFTS) {
+      const lift = share * tallest;
+      const fits = checks.every(({ f, pts }) => {
+        const at = movePoseAt(pose, 'push_in', (f - span.frame_start) / length, scene.aspect, amount, lift);
+        return roomy(viewFromPose(at.position, at.target, at.lens, scene.aspect), pts, lift > 0);
+      });
+      if (fits) return { amount, lift };
+    }
+  return { amount: PUSH_AMOUNTS[PUSH_AMOUNTS.length - 1], lift: 0 };
 }
