@@ -479,8 +479,9 @@ undo step, and runs in a web worker as well as on the server:
   action's) names first ("Wide establishing frame" a `wide`, "close-up", "over the shoulder" …; not
   one it says the shot is not, "not a wide"), else `medium`; a `medium` whose words name a full shot
   ("Medium full at eye height", "full-figure medium") or ask for the feet inside the frame ("from
-  the dirt below her boots", "framed from boots to a head's width above", "both pairs of boots
-  inside frame") is a `full` (rideo's framings stop at `wide`). The brief's `move`, else the one its
+  the dirt below her boots", "framed from boots to a head's width above", "from both pairs of boots
+  on the dirt to a head's width above", "both pairs of boots inside frame", "clearly visible
+  footfall") is a `full` (rideo's framings stop at `wide`). The brief's `move`, else the one its
   movement words amount to (`dolly_in` a `push_in`, `tracking` a `tracking_follow`, a `pan` or an
   `orbit` the way its words turn, `steadicam` a `steadicam_walk` …; words the desk does not know are
   a locked-off camera, with a warning); its `lensMm`, else the framing's. Every camera is solved
@@ -647,7 +648,11 @@ BriefBlocking = {
   80° looks with the head), when its beat turns it no other way and it is on its feet and free (a
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
   arrives; not seated, holding on or hugging). A turn holds to the shot's end (the next shot's marks
-  would turn it back before the cut). A pose holds to the next pose's blend, else to the shot's end:
+  would turn it back before the cut), over the settling steps a walk is keyed with after it arrives
+  too (round 22: turned as she arrived, back on her path a few frames on). A beat posed as the pose
+  before it keeps that one on: it is not keyed again, only turned and looked with (round 22: Sammy's
+  hug, held into a look back, keyed again over his arms alone, his legs back in the stumble the
+  cut's key held). A pose holds to the next pose's blend, else to the shot's end:
   what was keyed there gives way (a walk's settling steps after it arrives would stand a stumble or
   a fall up again); held a frame at least, its blend never reaching back past the pose before it (a
   pose keyed with no hold takes over the next key that held the pose before it, however far on: a
@@ -710,9 +715,12 @@ BriefBlocking = {
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
   the first turn that is none, on its side of the line, seeing its subjects (as whole as the camera
-  did) and agreeing with its plan when it did; else to the first such turn that keeps the planned
-  subjects in the frame in the plan's order across it, their facings turned with the camera (a jump
-  cut reads worse than a facing a little off the plan). The pieces a wide or extreme wide shot's
+  did) and agreeing with its plan when it did (judged as its refit to the plan is: where its review
+  reads it, by the chests and faces); else to the first such turn that keeps the planned subjects in
+  the frame in the plan's order across it and, when it agreed, their planned facings (a three-quarter
+  for a profile: a jump cut reads worse than a facing a little off the plan, but not than one walked
+  straight down a footbridge's deck at the lens, round 22's Sammy on its crown, nor than a face lost:
+  two facing each other in profile keep the jump cut, every turn taking one's face from the lens). The pieces a wide or extreme wide shot's
   words name (every word of a piece's label in its description or action: "a tall pine" names the
   piece "tall pine") are framed with its elements' (`ImportUnits.frameAlso`), but for where its
   description's first clause stands the camera (what follows "from" in it: "Wide at eye height from
@@ -747,11 +755,16 @@ BriefBlocking = {
   footbridge and turned back at its end was refitted to a view down the deck, her back to it). A
   host's previz is judged where its review reads it, at 15 % and 85 % of the shot (a look still
   turning at its first frame, a turn still to come at its last; and seen past its set pieces at
-  either: one who walks off a footbridge, once off it), by where the faces look, one turned more
-  than 110° from the lens facing away (a back three-quarter): Sammy, three-quarters to the lens and
-  looking down at the stream to his right, was filmed in profile, the back of his head to the lens,
-  and Rosie, turned back to Sammy at the end of her walk, in a back three-quarter that counted as
-  facing left. It ranks its cameras by their subjects' facings before their sides, so a refit that
+  either: one who walks off a footbridge, once off it), by the chest and the face together (the
+  middle of where the body faces and where the face looks), one whose face is turned more than 110°
+  from the lens facing away (a back three-quarter): Sammy, three-quarters to the lens and looking
+  down at the stream to his right, was filmed in profile, the back of his head to the lens, and
+  Rosie, turned back to Sammy at the end of her walk, in a back three-quarter that counted as
+  facing left; by the face alone, a face turned 40° on a chest square to the lens read as a
+  three-quarter (round 22: Rosie "front-on to lens, not in right profile"). A face is read square
+  to the line between the ears, on the body's side, so a head bowed to the floor still looks ahead
+  (round 22: Sammy, his head lowered to a footbridge's boards, read as facing back down the deck,
+  and a camera from the far bank as agreeing with him). It ranks its cameras by their subjects' facings before their sides, so a refit that
   still disagrees with the plan replaces the shot's own camera only when fewer of its subjects face
   otherwise than planned (Rosie, two steps up the trail in profile, held centred by a following
   camera though her plan has her left, was refitted to a front view she walked at, which put her on
@@ -764,7 +777,9 @@ BriefBlocking = {
   walking abreast that a following camera (`tracking_follow`, `steadicam_walk`) films are led
   instead, from ahead of them and 25° round to that side, side by side at the size the camera keeps
   (from beside them one hides the other); a shot where someone hugs (a mark posed `hug` that does
-  not walk) takes the profile angle on the audience's side, the hugger whole against what it hugs
+  not walk, or one a beat poses so: its facing once that beat has turned it, the camera, solved at
+  the shot's first frame, turned round as far as the hugger turns by then) takes the profile angle
+  on the audience's side, the hugger whole against what it hugs
   and its near arm round it (from its front the trunk hides the hugger, even turned until its head
   shows past it; from behind, the arms read as hanging), and keeps that angle, not turned to the
   line's side, mirrored to it, refitted to its plan nor turned off a jump cut; a shot where one of
@@ -779,12 +794,24 @@ BriefBlocking = {
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).
-- **Hugs touch** (a shot mark posed `hug` that does not walk): the desk casts a ray from the
+- **Hugs touch** (a shot mark posed `hug` that does not walk, or one whose beat poses it so, read
+  once the beat has turned it: round 22's Sammy, braced against the pine in a stumble and hugging it
+  from a beat, half a metre short of its bark): the desk casts a ray from the
   hugger's chest along its facing and moves it, for the whole shot, until its chest is a body's
   depth (9 % of its height) from the first surface within 1.2 m: a pine's bark, not its box
   (`contact.ts`). No further than its body stays out of every piece (a root at the trunk's foot
   stops it short): what it is stopped short of it leans in from its feet for the shot (about its own
   left–right axis, at most 20°), its chest at the bark; a hug of nothing is a warning.
+- **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
+  prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
+  facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought
+  straight ahead of its chest by moving it aside (0.6 m at most; it is not turned to it, which would
+  put its back to the audience), and the actor moves along its facing, forward or back, until the
+  nearer hand is a hand's thickness from it, no further than its body stays out of every piece: a
+  walk to the trip by a share growing from the shot's start to the trip (its path bent toward what
+  it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
+  never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his
+  path). Nothing within reach is a warning.
 - **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
   holds, each 105° round from the front, else as far round as both arms reach (in 15° steps, 45° at
   least: a trunk wider than a child's arms take is held round its front, elbows bent, not arms held

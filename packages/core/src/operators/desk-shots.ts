@@ -73,7 +73,7 @@ import {
   type FitReport,
   type Occlusion,
 } from '../desk/moves';
-import { layoutView, planAgreement, planFit, shotCameraView } from '../desk/plan';
+import { layoutView, planAgreementOver, planFit, reviewFrames, shotCameraView } from '../desk/plan';
 import { checkShots, jumpCut, type DeskIssue } from '../desk/checks';
 import { buildSet } from '../desk/set';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
@@ -451,7 +451,12 @@ function varyJumpCuts(
     const shown = (sc: DeskScene) =>
       layoutView(sc, cur, cur.frame_start, shotCameraView(sc, cur, cur.frame_start), { subjectsOnly: true })
         ?.subjects ?? null;
-    const agrees = (sc: DeskScene) => planAgreement(shown(sc), cur.layout).agrees;
+    // the plan judged as the previz's refit judges it (plan.ts planFit: where its review reads it, by the faces):
+    // judged at its first frame by the bodies alone, a refit to the plan's facing read as disagreeing, and was
+    // turned off the jump cut it made down a footbridge's deck, head-on (the hiking film's round 22)
+    const judged = (sc: DeskScene) =>
+      planAgreementOver(sc, cur, (f) => shotCameraView(sc, cur, f), { at: reviewFrames(cur), faces: true });
+    const agrees = (sc: DeskScene) => judged(sc).agrees;
     // the planned subjects in the plan's order across the frame, left to right (their facings may turn
     // with the camera)
     const RANK = { left: 0, centre: 1, right: 2 } as const;
@@ -484,7 +489,8 @@ function varyJumpCuts(
       cur.frame_start,
     );
     const shared = (st.use.get(cur.camera) ?? 0) > 1;
-    // the first turn that is no jump cut and keeps the plan's thirds, should none keep its facings too
+    // the first turn that is no jump cut and keeps the plan's order across the frame and its facings (as a
+    // three-quarter may for a profile), should none keep its thirds too
     let fallback: CameraPose | null = null;
     let taken = false;
     // a turn sees as much as the camera does: its bodies whole when it does (solver.ts bodySeen: no rail across
@@ -514,7 +520,8 @@ function varyJumpCuts(
             taken = true;
             break;
           }
-          if (!fallback && sidesKept(scene)) fallback = pose;
+          if (!fallback && sidesKept(scene) && (!agreedBefore || (judged(scene).facings ?? 0) === 0))
+            fallback = pose;
         }
         poseShot(ctx, cur, before, shared, null, scene);
         scene = st.reading();

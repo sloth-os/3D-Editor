@@ -8,9 +8,14 @@ import { DeskScene, type DeskSubject } from '../layout';
 import { bodyInside } from '../stand';
 import type { RideoImportResult } from '../rideo/import';
 import type { BriefBlocking } from './blocking';
+import { beatTargets } from './beats';
+import { handWorld } from './reach';
+import { DESK_PROPS } from '../props';
 
 /*
- * A host's hugs touch what they hug (blocking.ts: a shot mark posed `hug`). The host places the mark
+ * A host's hugs touch what they hug (blocking.ts: a shot mark posed `hug`, or one whose beat poses it so, once
+ * that beat has turned it: the hiking film's round 22, Sammy braced against the pine in a stumble and hugging it
+ * from a beat, half a metre short of its bark). The host places the mark
  * by a piece's box, which says nothing of where a pine's bark is; the desk has its geometry: a ray from
  * the hugger's chest along its facing finds the first surface within HUG_REACH_M, and the actor is
  * moved along its facing, for the whole shot (its keys from the shot's pre-roll to its end), until its
@@ -18,6 +23,16 @@ import type { BriefBlocking } from './blocking';
  * out of every piece (a root at the trunk's foot stops it short); what it is stopped short of it leans in
  * from its feet for the shot (at most HUG_LEAN_MAX_DEG: the hiking film's round 18, "no trunk hug — straight
  * arms and a clear gap to the bark"). Nothing within reach is a warning; a hug that walks is left alone.
+ *
+ * closeTrips: a host's trips land on what they fall against (a beat posed `stumble`, the last of its shot's
+ * poses, looking at a set piece or a prop). Its hands thrown out (TRIP_IN_FRAMES after the beat) find the first
+ * surface ahead within TRIP_REACH_M (with nothing there, what it looks at brought straight ahead of its chest by
+ * moving it aside, TRIP_ASIDE_MAX_M at most: it is not turned to it, its back to the audience), and the actor is
+ * moved along its facing until the nearer hand meets it, no further than its body stays out of every piece: a
+ * walk to the trip by a share growing from the shot's start to the trip (its path bent toward what it falls
+ * against), one standing for its whole shot (the hiking film's round 22: "the trip never lands on the trunk",
+ * Sammy's hands thrown out a body's width short of the pine, a quarter of a metre off his path). Nothing within
+ * reach is a warning.
  *
  * freeMarks: an actor whose body is in a piece at a shot's first frame (stand.ts bodyInside: a mark in a
  * gravel bank, a root, a rock) moves to the nearest spot where it is not, FREE_RINGS_M round its mark
@@ -40,17 +55,25 @@ export function closeHugs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
   const warnings: string[] = [];
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
+  const fps = Math.max(1, r.settings.fps);
   for (const [shotId, marks] of Object.entries(b.shots)) {
     const shot = shots.get(shotId);
     if (!shot) continue;
     for (const [castId, m] of Object.entries(marks)) {
-      if (m.pose !== 'hug' || (m.toX !== null && m.toZ !== null)) continue;
+      if (m.toX !== null && m.toZ !== null) continue;
+      // when it hugs: from the shot's first frame, else from its first beat posed so (turned by then: beats.ts)
+      const beat = [...m.beats].sort((x, y) => x.atSec - y.atSec).find((x) => x.pose === 'hug');
+      if (m.pose !== 'hug' && !beat) continue;
+      const at =
+        m.pose === 'hug'
+          ? shot.frame_start
+          : Math.min(shot.frame_end, shot.frame_start + Math.round(beat!.atSec * fps));
       const actor = actors.get(castId);
       if (!actor) continue;
       const scene = new DeskScene(doc, { physics: false });
-      const sub = scene.subject(actor.id, shot.frame_start);
+      const sub = scene.subject(actor.id, at);
       if (!sub) continue;
-      const rays = scene.solidRays(shot.frame_start);
+      const rays = scene.solidRays(at);
       const holds = (owner: string) =>
         (scene.objects.get(owner)?.constraints ?? []).some(
           (c) => c.type === 'CHILD_OF' && c.target === actor.id,
@@ -109,16 +132,116 @@ function leanIn(doc: SceneDoc, id: string, from: number, to: number, lean: numbe
   w.commit(doc);
 }
 
-/** Moves an object's location keys in [from, to] (and its stored location without keys) by (dx, dy). */
+/** How far ahead of its hands a trip looks for what it falls against (m). */
+const TRIP_REACH_M = 0.9;
+/** The hands' own thickness off what they land on (m). */
+const TRIP_HAND_OFF_M = 0.03;
+/** Frames after its beat a stumble is fully in (beats.ts BLEND_FRAMES), its hands thrown out. */
+const TRIP_IN_FRAMES = 6;
+/** The furthest aside of its path (m) a trip is bent to fall against what it looks at. */
+const TRIP_ASIDE_MAX_M = 0.6;
+
+/**
+ * Lands each trip of blocking `b` on what it falls against (see the module comment: closeTrips); returns the
+ * warnings.
+ */
+export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+  const warnings: string[] = [];
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
+  const fps = Math.max(1, r.settings.fps);
+  const objectOf = beatTargets(r);
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const shot = shots.get(shotId);
+    if (!shot) continue;
+    for (const [castId, m] of Object.entries(marks)) {
+      // its last pose a stumble, held to the shot's end, looking at what is not one of the cast
+      const trip = [...m.beats]
+        .filter((x) => x.pose)
+        .sort((x, y) => x.atSec - y.atSec)
+        .at(-1);
+      const looks = trip?.faceTo ?? trip?.lookAt;
+      if (!trip || trip.pose !== 'stumble' || !looks || marks[looks] || actors.has(looks)) continue;
+      const actor = actors.get(castId);
+      const target = objectOf(looks);
+      if (!actor || !target || doc.getObject(target)?.custom_props?.[DESK_PROPS.role] === 'actor') continue;
+      const frame = Math.min(shot.frame_end, shot.frame_start + Math.round(trip.atSec * fps));
+      const at = Math.min(shot.frame_end, frame + TRIP_IN_FRAMES);
+      const scene = new DeskScene(doc, { physics: false });
+      const sub = scene.subject(actor.id, at);
+      if (!sub) continue;
+      const rays = scene.solidRays(at);
+      const holds = (owner: string) =>
+        (scene.objects.get(owner)?.constraints ?? []).some(
+          (c) => c.type === 'CHILD_OF' && c.target === actor.id,
+        );
+      const dir: Vec3 = [sub.facing[0], sub.facing[1], 0];
+      const hands = (['L', 'R'] as const)
+        .map((side) => handWorld(doc, actor.id, side, at))
+        .filter((h): h is Vec3 => !!h);
+      // the nearer hand's way along its facing to what is ahead of it (less than nothing: past it), its body moved
+      // by (ox, oy): read from the chest's depth, where the hand's line starts (the hand itself may be in it)
+      const ahead = (ox: number, oy: number): number => {
+        let near = Infinity;
+        for (const hand of hands) {
+          const reach = (hand[0] - sub.chest[0]) * dir[0] + (hand[1] - sub.chest[1]) * dir[1];
+          const from: Vec3 = [hand[0] - dir[0] * reach + ox, hand[1] - dir[1] * reach + oy, hand[2]];
+          const hit = rays.rc.cast(from, dir, Math.max(0, reach) + TRIP_REACH_M, {
+            skip: (t) => {
+              const own = rays.owners.get(t.id);
+              return !own || holds(own.owner);
+            },
+          });
+          if (hit) near = Math.min(near, hit.distance - reach);
+        }
+        return near;
+      };
+      // what it looks at, off its line: its walk bent aside until that stands straight ahead of its chest
+      let side: [number, number] = [0, 0];
+      let near = ahead(0, 0);
+      const place = new FrameState(doc, at).world(target);
+      if (!Number.isFinite(near) && place) {
+        const across = (place[12]! - sub.chest[0]) * -dir[1] + (place[13]! - sub.chest[1]) * dir[0];
+        if (Math.abs(across) <= TRIP_ASIDE_MAX_M) {
+          side = [-dir[1] * across, dir[0] * across];
+          near = ahead(side[0], side[1]);
+        }
+      }
+      if (!Number.isFinite(near)) {
+        warnings.push(`${actor.name}'s trip in ${shot.name} falls against nothing within reach`);
+        continue;
+      }
+      // forward to it, or back from it when the hands are past it already; no further than its body stays out
+      let move = near - TRIP_HAND_OFF_M;
+      const by = (k: number): [number, number] => [side[0] + dir[0] * k, side[1] + dir[1] * k];
+      while (move > -TRIP_REACH_M && bodyInside(rays, shifted(sub, ...by(move)), holds)) move -= 0.05;
+      if (Math.abs(move) <= CONTACT_TOLERANCE_M && side[0] === 0 && side[1] === 0) continue;
+      const shift = by(move);
+      // a walk to it walks the further by a share growing to all of it at the trip; one standing moves for the shot
+      if (m.toX !== null && m.toZ !== null && frame > shot.frame_start)
+        shiftLocation(doc, actor.id, shot.frame_start, shot.frame_end, shift, frame);
+      else shiftLocation(doc, actor.id, shot.frame_start - shot.pre_roll, shot.frame_end, shift);
+    }
+  }
+  return warnings;
+}
+
+/**
+ * Moves an object's location keys in [from, to] (and its stored location without keys) by (dx, dy); with `full`,
+ * by a share growing from none at `from` to all of it at `full`.
+ */
 function shiftLocation(
   doc: SceneDoc,
   id: string,
   from: number,
   to: number,
   [dx, dy]: [number, number],
+  full?: number,
 ): void {
   const o = doc.getObject(id);
   if (!o) return;
+  const share = (f: number) =>
+    full === undefined || f >= full ? 1 : Math.max(0, (f - from) / Math.max(1, full - from));
   let keyed = false;
   for (const [index, d] of [
     [0, dx],
@@ -131,7 +254,7 @@ function shiftLocation(
     doc.setFCurve({
       ...fc,
       keyframes: fc.keyframes.map((k) =>
-        k.frame >= from - 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: k.value + d } : k,
+        k.frame >= from - 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: k.value + d * share(k.frame) } : k,
       ),
     });
   }

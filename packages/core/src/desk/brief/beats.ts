@@ -1,4 +1,5 @@
 import type { SceneDoc } from '../../doc/scene-doc';
+import { fcurveKey } from '../../doc/scene-doc';
 import type { ObjectData } from '../../doc/types';
 import { FrameState } from '../../eval/frame-state';
 import type { Vec3 } from '../../math/types';
@@ -22,7 +23,8 @@ import { DeskScene } from '../layout';
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
  * A beat's pose holds to the next pose's blend, else to its shot's end (keyPose hold_frames: what was
- * keyed there, a walk's settling steps after it arrives, gives way), a frame at least: a pose keyed with
+ * keyed there, a walk's settling steps after it arrives, gives way), a frame at least; a beat posed as the
+ * pose before it keeps that one on (it is not keyed again, only turned and looked with): a pose keyed with
  * no hold takes over the next key that held the pose before it, however far on (the hiking film's round
  * 21: a stand 3 frames after a jump, and Sammy's arms rising through the next two shots to the jump's).
  * A pose blends in over BLEND_FRAMES, never back past the pose before it; one at its shot's last frame
@@ -57,21 +59,30 @@ const LOOK_TURN_POSES: ReadonlySet<string> = new Set([
   'carry',
 ]);
 
-/** Keys every beat of blocking `b` over the staging import result `r` made in `doc`; returns the warnings. */
-export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
-  const warnings: string[] = [];
-  const fps = Math.max(1, r.settings.fps);
+/**
+ * The object a beat's target names in staging import result `r` (see the module comment): an actor by its cast id,
+ * a set piece's landmark, the prop or landmark staged for an element, a landmark of the set by its id; else null.
+ */
+export function beatTargets(r: RideoImportResult): (id: string) => string | null {
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const landmarks = new Map(r.landmarks.map((l) => [l.rideo_id, l.id]));
   // an element of the brief: the prop staged for it, else its landmark
   const elements = new Map<string, string>();
   for (const x of [...r.props, ...r.landmarks])
     if (x.element_id && !elements.has(x.element_id)) elements.set(x.element_id, x.id);
-  const objectOf = (id: string): string | null =>
+  return (id) =>
     actors.get(id)?.id ??
     landmarks.get(pieceLandmarkId(id)) ??
     elements.get(id) ??
     (/^l\d+$/.test(id) ? (landmarks.get(id) ?? null) : null);
+}
+
+/** Keys every beat of blocking `b` over the staging import result `r` made in `doc`; returns the warnings. */
+export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+  const warnings: string[] = [];
+  const fps = Math.max(1, r.settings.fps);
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const objectOf = beatTargets(r);
   const placeOf = (id: string, frame: number): Vec3 | null => {
     const m = new FrameState(doc, frame).world(id);
     return m ? [m[12], m[13], m[14]] : null;
@@ -143,8 +154,12 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
       const walking = (beat: { atSec: number }) =>
         m.toX !== null && m.toZ !== null && (m.arriveSec === undefined || beat.atSec < m.arriveSec);
       // its poses in order, and each one's blend: never back past the pose before it (a stand blended
-      // over 6 frames, 3 after a jump, would clear the jump's key before it peaked)
-      const poses = sorted.filter((x) => x.pose);
+      // over 6 frames, 3 after a jump, would clear the jump's key before it peaked); a beat posed as the one
+      // before it keeps that pose on, not keyed again (the hiking film's round 22: Sammy's hug held into a
+      // look back keyed again over his arms alone, his legs back in the stumble the shot's end still held)
+      const poses = sorted.filter(
+        (x, i) => x.pose && x.pose !== [...sorted.slice(0, i)].reverse().find((y) => y.pose)?.pose,
+      );
       const blendOf = (beat: (typeof sorted)[number]) => {
         const k = poses.indexOf(beat);
         if (k < 1) return BLEND_FRAMES;
@@ -153,7 +168,7 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
       for (const beat of sorted) {
         const frame = frameOf(beat);
         try {
-          if (beat.pose) {
+          if (beat.pose && poses.includes(beat)) {
             // held to the next pose's blend, else to the shot's end: what was keyed there (a walk's
             // settling steps after it arrives) gives way, so a trip after a walk stays a trip; and held a
             // frame at least, inside the shot (see the module comment)
@@ -176,13 +191,13 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           }
           if (beat.facingDeg !== undefined) {
             faceTo(doc, actor.id, { facing_deg: beat.facingDeg, frame, turn_frames: TURN_FRAMES });
-            holdTurn(doc, actor.id, frame, shot.frame_end);
+            holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
           } else if (beat.faceTo) {
             const target = objectOf(beat.faceTo);
             const at = target ? turnPlace(target, frame) : null;
             if (at) {
               faceTo(doc, actor.id, { target: at, frame, turn_frames: TURN_FRAMES });
-              holdTurn(doc, actor.id, frame, shot.frame_end);
+              holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
             } else
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.faceTo}' to turn to`);
           }
@@ -228,7 +243,7 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
                     faceTo(doc, actor.id, { facing_deg: via, frame: mid, turn_frames: mid - frame });
                     faceTo(doc, actor.id, { target: at, frame: end, turn_frames: end - mid });
                   } else faceTo(doc, actor.id, { target: at, frame: end, turn_frames: end - frame });
-                  holdTurn(doc, actor.id, end, shot.frame_end);
+                  holdTurn(doc, actor.id, end, shot.frame_end, true);
                 }
               }
             }
@@ -269,14 +284,30 @@ function roundVia(m: ArrayLike<number>, at: Vec3): number | null {
 /**
  * Holds the heading a beat's turn ends at (`frame`) to its shot's last frame (`until`): the key after it (the
  * next shot's marks) would turn the actor back before the cut otherwise (Rosie, turned to Sammy at 2.4 s,
- * facing away again by the shot's end). A later turn of the shot takes the held key with it (turnActor).
+ * facing away again by the shot's end). `over` (one no longer walking): the keys between take it too, so the
+ * settling steps a walk is keyed with after it arrives do not turn it back to its path (the hiking film's round
+ * 22: Sammy turned to the pine he trips against, back on his path a few frames on). A later turn of the shot
+ * takes the held key with it (turnActor).
  */
-function holdTurn(doc: SceneDoc, actorId: string, frame: number, until: number): void {
+function holdTurn(doc: SceneDoc, actorId: string, frame: number, until: number, over = false): void {
   if (until <= frame) return;
   const o = new FrameState(doc, frame).get<ObjectData>('object', actorId);
   if (!o) return;
+  const held = o.rotation_euler[2];
+  const fc = over
+    ? doc.getFCurve(
+        fcurveKey({ target_type: 'object', target_id: actorId, path: 'rotation_euler', index: 2 }),
+      )
+    : null;
+  if (fc)
+    doc.setFCurve({
+      ...fc,
+      keyframes: fc.keyframes.map((k) =>
+        k.frame > frame + 1e-6 && k.frame < until - 1e-6 ? { ...k, value: held } : k,
+      ),
+    });
   const w = new KeyWriter();
-  w.key(actorId, 'rotation_euler', 2, until, o.rotation_euler[2]);
+  w.key(actorId, 'rotation_euler', 2, until, held);
   w.commit(doc);
 }
 

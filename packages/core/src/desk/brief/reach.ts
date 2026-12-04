@@ -376,7 +376,7 @@ function clasp(
 }
 
 /** The world point of the middle of actor `id`'s `side` hand at `frame`, as its keys pose it. */
-function handWorld(doc: SceneDoc, id: string, side: Side, frame: number): Vec3 | null {
+export function handWorld(doc: SceneDoc, id: string, side: Side, frame: number): Vec3 | null {
   const arm = armatureOf(doc, id);
   const world = new FrameState(doc, frame).world(id);
   if (!arm || !world) return null;

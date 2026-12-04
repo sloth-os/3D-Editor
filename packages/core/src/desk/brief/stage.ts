@@ -20,7 +20,7 @@ import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats } from './beats';
-import { closeHugs, freeMarks } from './contact';
+import { closeHugs, closeTrips, freeMarks } from './contact';
 import { reachHands } from './reach';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
@@ -511,7 +511,7 @@ export function stageBriefIn(
       clear_view: true,
       compose: !!blocking,
       // a host's hug is filmed from its side, the audience's: the hugger whole against what it hugs
-      ...(blocking ? hugsKept(hugsFromTheSide(c.doc, blocking, brief.id)) : {}),
+      ...(blocking ? hugsKept(hugsFromTheSide(c.doc, blocking, brief.id, brief.fps)) : {}),
     });
   // a host's blocking: the import's solve is a first pass that reports nothing; the cameras are solved again
   // once the beats and contacts are keyed (below)
@@ -553,12 +553,14 @@ export function stageBriefIn(
   warnings.push(...failed, ...r.warnings);
   // a host's beats: the moments of its shots, over the marks the import keyed (beats.ts)
   if (blocking) warnings.push(...applyBeats(doc, blocking, r));
-  // a host's marks out of the pieces they stand in, then its hugs touch what they hug (contact.ts), and
+  // a host's marks out of the pieces they stand in, then its hugs touch what they hug and its trips land on what
+  // they fall against (contact.ts), and
   // the hands of its hugs and offered hands hold on (reach.ts)
   if (blocking)
     warnings.push(
       ...freeMarks(doc, blocking, r),
       ...closeHugs(doc, blocking, r),
+      ...closeTrips(doc, blocking, r),
       ...reachHands(doc, blocking, r),
     );
   // then its cameras solved again, seeing what the beats and contacts did (a sit, a trip, an arm held out, a
@@ -688,18 +690,21 @@ const hugsKept = (h: { keep: string[]; turns: Record<string, number> }) => ({
 });
 
 /**
- * The shots of a host's blocking `b` where someone hugs (a shot mark posed `hug` that does not walk),
+ * The shots of a host's blocking `b` where someone hugs (a shot mark posed `hug` that does not walk, or one a
+ * beat poses so: its facing then, the hiking film's round 22's Sammy braced against the pine before he hugs it),
  * each given the profile angle that films the hugger from the side the audience sees the set from
  * (`profile_right` when it faces +x, `profile_left` when it faces −x): the hugger whole against what it
  * hugs, the near arm round it. From its front (round 17) what it hugs hides the hugger; from behind, its
  * arms read as hanging. The brief names no angles, so a hug shot's angle is always the desk's: an earlier
  * solve's (the import solves more than once) or an earlier staging's. Returns their ids, whose cameras keep
- * that angle (solveShotCameras keep_angle: not turned to the line's side), and no turns (turn_deg).
+ * that angle (solveShotCameras keep_angle: not turned to the line's side), and, for a hugger a beat turns to
+ * what it hugs, how far it turns (turn_deg: the camera is solved at the shot's first frame, before the turn).
  */
 function hugsFromTheSide(
   doc: SceneDoc,
   b: BriefBlocking,
   briefId: string,
+  fps: number,
 ): { keep: string[]; turns: Record<string, number> } {
   const byHost = hostShots(doc, briefId);
   const actorOf = (castId: string) =>
@@ -713,17 +718,25 @@ function hugsFromTheSide(
   const scene = new DeskScene(doc, { physics: false });
   const shots = getShots(doc);
   const keep: string[] = [];
+  const turns: Record<string, number> = {};
   let changed = false;
   for (const [hostId, marks] of Object.entries(b.shots)) {
     const shot = byHost.get(hostId);
-    const hugger = Object.entries(marks).find(
-      ([, m]) => m.pose === 'hug' && (m.toX === null || m.toZ === null),
-    );
+    // posed so at its mark, or by a beat: its facing once that beat has turned it (beats.ts)
+    const hugAt = (m: (typeof marks)[string]): number | null => {
+      if (m.toX !== null && m.toZ !== null) return null;
+      if (m.pose === 'hug') return 0;
+      const beat = [...m.beats].sort((x, y) => x.atSec - y.atSec).find((x) => x.pose === 'hug');
+      return beat ? beat.atSec : null;
+    };
+    const hugger = Object.entries(marks).find(([, m]) => hugAt(m) !== null);
     if (!shot || !hugger) continue;
     const actor = actorOf(hugger[0]);
-    const facing = actor ? scene.subject(actor.id, shot.frame_start)?.facing : undefined;
+    const at = Math.min(shot.frame_end, shot.frame_start + Math.round(hugAt(hugger[1])! * fps));
+    const facing = actor ? scene.subject(actor.id, at)?.facing : undefined;
+    const first = actor ? scene.subject(actor.id, shot.frame_start)?.facing : undefined;
     const i = shots.findIndex((s) => s.id === shot.id);
-    if (!facing || i < 0) continue;
+    if (!facing || !first || i < 0) continue;
     // a lone hugger's profile: for one facing +x (editor) its right side is the audience's (editor −y)
     const angle = facing[0] < 0 ? 'profile_left' : 'profile_right';
     if (shot.angle !== angle) {
@@ -731,7 +744,16 @@ function hugsFromTheSide(
       changed = true;
     }
     keep.push(shot.id);
+    // one a beat turns to what it hugs: the camera, solved at the shot's first frame, turned with it
+    const turn =
+      (Math.atan2(first[0] * facing[1] - first[1] * facing[0], first[0] * facing[0] + first[1] * facing[1]) *
+        180) /
+      Math.PI;
+    if (Math.abs(turn) > HUG_TURN_MIN_DEG) turns[shot.id] = turn;
   }
   if (changed) setShots(doc, shots);
-  return { keep, turns: {} };
+  return { keep, turns };
 }
+
+/** The least a beat turns a hugger round (degrees) for its hug's camera to be turned with it (hugsFromTheSide). */
+const HUG_TURN_MIN_DEG = 5;

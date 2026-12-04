@@ -685,6 +685,24 @@ describe("a shot's framing words", () => {
       ),
     ).toBe('full');
     expect(shotFraming('medium', 'Medium of the pair from their feet up to their shoulders.')).toBe('full');
+    // round 22: words between "from" and the boots, and between the boots and "to"; a footfall to be seen
+    expect(
+      shotFraming(
+        'medium',
+        "Medium two-shot, framed from both pairs of boots on the dirt to a head's width above both heads.",
+      ),
+    ).toBe('full');
+    expect(
+      shotFraming('medium', "Medium of Sammy, full figure from flat boots to a head's width above."),
+    ).toBe('full');
+    expect(
+      shotFraming(
+        'medium',
+        'Medium two-shot.',
+        'Both walk left to right with clearly visible footfall on the dirt.',
+      ),
+    ).toBe('full');
+    expect(shotFraming('medium', 'Medium of Rosie turning from the boots, to the trail.')).toBe('medium');
     expect(shotFraming('medium', 'Medium of Sammy walking from the bridge to the bank.')).toBe('medium');
     expect(shotFraming('close_up', 'Close-up on the boots in frame.')).toBe('close_up');
   });

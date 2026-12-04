@@ -435,6 +435,31 @@ describe('desk actors: measures and keypoints', () => {
     expect(Math.hypot(info.feet[0] - 2, info.feet[1] - 1)).toBeLessThan(0.2);
   });
 
+  it('actorInfo: the face looks where the head turns, and ahead however far the head bows', () => {
+    const posed = (rot: Record<string, Vec3>) => {
+      const { doc, actor: id } = actor('adult', { facing_deg: -90 });
+      const bones = { ...doc.getObject(id)!.pose.bones };
+      for (const [b, r] of Object.entries(rot)) bones[b] = { ...bones[b]!, rotation_euler: r };
+      doc.updateObject(id, { pose: { bones } });
+      return actorInfo(new FrameState(doc, 1), doc, id);
+    };
+    const angle = (a: readonly number[], b: readonly number[]) =>
+      (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))) * 180) / Math.PI;
+    // level: ahead
+    const level = posed({});
+    expect(angle(level.face!, level.facing)).toBeLessThan(1);
+    // turned 35° about its own axis: the face 35° round, the body still ahead
+    const turned = posed({ head: [0, 0.61, 0] });
+    expect(angle(turned.face!, turned.facing)).toBeGreaterThan(30);
+    expect(angle(turned.face!, turned.facing)).toBeLessThan(40);
+    // bowed past straight down, the nose behind the ears along the floor (the hiking film's round 22: Sammy's head
+    // lowered to a footbridge's boards read as facing back down the deck), or thrown back: still ahead
+    for (const pitch of [1.15, -1.15]) {
+      const bowed = posed({ neck: [pitch, 0, 0], head: [pitch, 0, 0] });
+      expect(angle(bowed.face!, bowed.facing), `${pitch}`).toBeLessThan(1);
+    }
+  });
+
   it('OpenPose-18 keypoints: the character’s right is its right, joints at the bones', () => {
     const { doc, actor: id } = actor('adult');
     const kp = actorKeypoints(new FrameState(doc, 1), doc, id);

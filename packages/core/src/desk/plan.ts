@@ -52,9 +52,9 @@ export const LAYOUT_THIRD = 0.33;
 export const FACING_COS_TOWARD = Math.cos((35 * Math.PI) / 180);
 export const FACING_COS_SIDE = Math.cos((70 * Math.PI) / 180);
 /**
- * A host's previz (layoutView `faces`): a side facing seen from further round than 110° from the lens is away,
- * its face lost (a back three-quarter: the hiking film's round 21, Rosie "in three-quarter back view" counted as
- * facing left).
+ * A host's previz (layoutView `faces`): one facing a side whose face is turned further round than 110° from the
+ * lens is away, its face lost (a back three-quarter: the hiking film's round 21, Rosie "in three-quarter back view"
+ * counted as facing left).
  */
 export const FACE_LOST_COS = Math.cos((110 * Math.PI) / 180);
 
@@ -122,8 +122,8 @@ const thirdOf = (x: number): DeskSide => (x < -LAYOUT_THIRD ? 'left' : x > LAYOU
  * shot's last frame through the same view. A subject put away by a hide key at `frame` (hidden) is
  * out of frame, and says nothing of where it goes. Null without a view. `subjectsOnly`: the subjects
  * alone (no landmarks behind them, no light), all a plan is judged on. `faces` (a host's previz): a
- * subject faces where its face looks (its head turned with a look: DeskSubject face), and a side facing
- * seen from behind its profile, further round than FACE_LOST_COS, faces away.
+ * subject faces between its chest and where its face looks (its head turned with a look: DeskSubject face),
+ * and one whose face is seen from behind its profile, further round than FACE_LOST_COS, faces away.
  */
 export function layoutView(
   scene: DeskScene,
@@ -145,8 +145,13 @@ export function layoutView(
     const eyes = projectPoint(view, s.eyes);
     const p = inPicture(chest, 1.05) || !inPicture(eyes, 1.05) ? chest : eyes;
     const toCam = v3norm(v3flat(v3sub(view.position, s.feet)));
-    // a host's previz (faces): where the face looks, a head turned with a look
-    const dir = o.faces ? (s.face ?? s.facing) : s.facing;
+    // a host's previz (faces): the chest and the face together, their mean (a head turned with a look; a face
+    // turned 40° on a body square to the lens reads as front-on: the hiking film's round 22, Rosie "front-on to
+    // lens, not in right profile", counted as a three-quarter to the right); and a face lost, past FACE_LOST_COS,
+    // by the face alone
+    const face = o.faces ? (s.face ?? s.facing) : s.facing;
+    const mean: Vec3 = [s.facing[0] + face[0], s.facing[1] + face[1], 0];
+    const dir = o.faces && Math.hypot(mean[0], mean[1]) > 0.2 ? v3norm(mean) : face;
     const c = v3dot(dir, toCam);
     const sideFacing: 'left' | 'right' = v3dot(dir, view.right) >= 0 ? 'right' : 'left';
     let facing: DeskFacing;
@@ -156,7 +161,7 @@ export function layoutView(
     else if (c > FACING_COS_SIDE) {
       facing = 'camera';
       turn = sideFacing;
-    } else if (o.faces && c < FACE_LOST_COS) facing = 'away';
+    } else if (o.faces && v3dot(face, toCam) < FACE_LOST_COS) facing = 'away';
     else facing = sideFacing;
     let to: ShotLayoutEntry['to'] = null;
     if (end > frame && !s.hidden) {
