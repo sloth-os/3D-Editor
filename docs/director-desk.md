@@ -189,8 +189,12 @@ when it would lose a subject during the shot.
 - **The 180° line**: cameras that crossed the line of the main pair are mirrored to its side (orbits
   are exempt). A pair that swap sides within a shot, as its camera stood at its start (one walks
   past the other), move the line with them: the cuts after it keep the side they ended on
-  (`line.ts lineCarried`), and `line_crossed` checks each cut against that side. A camera that
-  crosses on its own (an orbit, a crossed cut) carries nothing over.
+  (`line.ts lineCarried`), and `line_crossed` checks each cut against that side. A cut kept across
+  the line (its camera on the other side at its first frame: a walk across the line filmed from the
+  audience's side, a plan that wins over the line) is flagged, and shows the pair the other way
+  round all the same: the cuts after it keep the side it showed, so the cut into it is the only jump
+  (the hiking film's round 26: the shots after Sammy's walk past Rosie, seen from the meadow, turned
+  back to the first side and mirrored the trail sign). An orbit carries nothing over.
 - **In frame over the whole shot**: a camera is fitted over the shot's frames, not only its first,
   standing back at most about one framing step (twice its framing's distance, 2.4 times for `wide`,
   4 times for `extreme_wide`, never for `over_shoulder` and `pov`); a shot that names no angle may
@@ -735,9 +739,11 @@ BriefBlocking = {
   border"). A brief without a blocking is solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
-  the first turn that is none, on its side of the line, seeing its subjects (as whole as the camera
-  did) and agreeing with its plan when it did (judged as its refit to the plan is: where its review
-  reads it, by the chests and faces); else to the first such turn that keeps the planned subjects in
+  the first turn that is none, on the side of the line its camera stood on (a walk across the line
+  filmed from the audience's side stays there: the cuts after it keep that side), seeing its
+  subjects (as whole as the camera did) and agreeing with its plan when it did (judged as its refit
+  to the plan is: where its review reads it, by the chests and faces); else to the first such turn
+  that keeps the planned subjects in
   the frame in the plan's order across it and, when it agreed, their planned facings (a
   three-quarter for a profile: a jump cut reads worse than a facing a little off the plan, but not
   than one walked straight down a footbridge's deck at the lens, round 22's Sammy on its crown, nor

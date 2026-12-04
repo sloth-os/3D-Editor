@@ -492,8 +492,10 @@ function varyJumpCuts(
       );
     };
     const agreedBefore = cur.layout.length > 0 && agrees(scene);
-    // with the side the cut into it keeps (line.ts lineCarried)
-    const line = linePointsAt(
+    // turned on the side of the line its camera stands on, else on the side the cut into it keeps (line.ts
+    // lineCarried): a camera the solve kept across the line (a walk across it filmed from the audience's side)
+    // stays across it, as the cuts after it, solved already, keep the side it shows
+    const carried = linePointsAt(
       scene,
       lineCarried(
         scene,
@@ -506,6 +508,8 @@ function varyJumpCuts(
       ),
       cur.frame_start,
     );
+    const stands = carried ? lineSide(carried.a, carried.b, before.position) : 0;
+    const line = carried && stands !== 0 ? { ...carried, side: stands } : carried;
     const shared = (st.use.get(cur.camera) ?? 0) > 1;
     // the first turn that is no jump cut and keeps the plan's order across the frame and its facings (as a
     // three-quarter may for a profile), should none keep its thirds too

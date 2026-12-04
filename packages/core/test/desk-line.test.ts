@@ -492,6 +492,45 @@ describe('planned layouts', () => {
     const at = new DeskScene(orbit.doc);
     expect(lineCarried(at, lineOfAction(at), all, orbit.s.S4.frame_start)).toEqual(lineOfAction(at));
   });
+
+  it('carries on the side a cut kept across it showed, flagging only the cut into it', () => {
+    // the pair from the front of the set; then from behind it (a crossed cut kept so: a walk across the line filmed
+    // from the audience's side, a plan that wins over the line); then from behind again
+    const { doc, A, B } = pair();
+    const at = (name: string, pos: number[], lens: number) => rideoCamera(doc, name, pos, [0, 0.9, 0], lens);
+    const s = store(doc, [
+      { name: 'S1', camera: at('C1', [0, 1.674, 5.2], 35), frame_start: 1, frame_end: 24, subjects: [A, B] },
+      {
+        name: 'S2',
+        camera: at('C2', [0, 1.674, -5.2], 35),
+        frame_start: 25,
+        frame_end: 48,
+        subjects: [A, B],
+      },
+      {
+        name: 'S3',
+        camera: at('C3', [0.4, 1.674, -4.8], 50),
+        frame_start: 49,
+        frame_end: 72,
+        subjects: [A, B],
+      },
+    ]);
+    const shots = getShots(doc);
+    const scene = new DeskScene(doc);
+    const line = lineOfAction(scene)!;
+    expect(line.side).toBe(1);
+    expect(lineCarried(scene, line, shots, s.S2.frame_start)).toBe(line);
+    // the cut after the crossed one keeps the side it showed: no second jump
+    const carried = lineCarried(scene, line, shots, s.S3.frame_start)!;
+    expect(carried.side).toBe(-1);
+    expect(crossesLine(scene, line, s.S3)).toBe(true);
+    expect(crossesLine(scene, carried, s.S3)).toBe(false);
+    expect(
+      checkShots(doc)
+        .issues.filter((i) => i.code === 'line_crossed')
+        .map((i) => i.shot),
+    ).toEqual([s.S2.id]);
+  });
 });
 
 describe("a host's previz: the plan's refit sees as well as the shot's own camera", () => {

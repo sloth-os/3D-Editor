@@ -4,10 +4,11 @@ import type { ShotData } from '../src/doc/types';
 import { estimateOperator } from '../src/operators';
 import { DeskScene, projectPoint, type CameraView } from '../src/desk/layout';
 import { getShots, setShots } from '../src/desk/shots';
-import { jumpCut } from '../src/desk/checks';
 import { solveShotCameras } from '../src/operators/desk-shots';
 import { lineSide } from '../src/desk/solver';
 import { viewRoll } from '../src/desk/moves';
+import { checkShots, jumpCut } from '../src/desk/checks';
+import { createFCurve, insertKeyframe } from '../src/anim/fcurve';
 import { deskDoc, deskOperators, ed, expectNear, rideo, rideoCamera, standIn } from './desk-fixtures';
 
 /*
@@ -665,5 +666,55 @@ describe("a host's previz: a jump cut turned off its plan's facings", () => {
     const view = scene.camera(s2!.camera!, s2!.frame_start)!;
     const x = (id: string) => projectPoint(view, scene.subject(id, s2!.frame_start)!.chest).x;
     expect(x(A)).toBeLessThan(x(B));
+  });
+});
+
+describe("a host's previz: the cuts after a walk filmed across the line", () => {
+  it('keep the side the walk was seen from, so the cut into the walk is the only jump', () => {
+    // Ben at the trail sign; Ada on his left, then walking past in front of him across the line between them,
+    // filmed across her path from the audience's side (she ends on his right), then the pair again: that cut keeps
+    // the side the walk showed instead of turning back to the first (the hiking film's round 26, "S7 flips the
+    // whole geography")
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', -1.4, 0.7, 90);
+    const B = standIn(doc, 'Ben', 0, 0, 0);
+    const path: [number, number, number][] = [
+      [1, -1.4, 0.7],
+      [24, -1.4, 0.7],
+      [25, 0.5, 2],
+      [44, 2, 2],
+    ];
+    for (const i of [0, 1, 2]) {
+      let fc = createFCurve({ target_type: 'object', target_id: A, path: 'location', index: i });
+      for (const [f, x, z] of path) fc = insertKeyframe(fc, f, ed(x, 0, z)[i], 'LINEAR');
+      doc.setFCurve(fc);
+    }
+    const { ctx } = deskOperators(doc);
+    setShots(doc, [
+      { name: 'S1', frame_start: 1, frame_end: 24, framing: 'wide', subjects: [A, B] },
+      { name: 'S2', frame_start: 25, frame_end: 48, framing: 'wide', subjects: [A, B] },
+      { name: 'S3', frame_start: 49, frame_end: 72, framing: 'medium', subjects: [A, B] },
+    ]);
+    solveShotCameras(
+      ctx,
+      getShots(doc).map((s) => s.id),
+      { enforce_line: false, fit_plan: true, keep_lens: false, compose: true, clear_view: true },
+    );
+    const scene = new DeskScene(doc);
+    const [s1, s2, s3] = getShots(doc);
+    const x = (shot: ShotData, id: string, frame: number) =>
+      projectPoint(scene.camera(shot.camera!, frame)!, scene.subject(id, frame)!.chest).x;
+    // Ada left of Ben, then crossing in front of him seen from the front of the set: she ends on his right
+    expect(x(s1!, A, 12)).toBeLessThan(x(s1!, B, 12));
+    expect(rideo(scene.camera(s2!.camera!, s2!.frame_start)!.position)[2]).toBeGreaterThan(2);
+    expect(x(s2!, A, 48)).toBeGreaterThan(x(s2!, B, 48));
+    // the next cut keeps her there, from the same side: only the cut into the walk crossed the line
+    expect(rideo(scene.camera(s3!.camera!, s3!.frame_start)!.position)[2]).toBeGreaterThan(2);
+    expect(x(s3!, A, 60)).toBeGreaterThan(x(s3!, B, 60));
+    expect(
+      checkShots(doc)
+        .issues.filter((i) => i.code === 'line_crossed')
+        .map((i) => i.shot),
+    ).toEqual([s2!.id]);
   });
 });

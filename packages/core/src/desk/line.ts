@@ -141,8 +141,12 @@ export function lineOfAction(scene: DeskScene, shots?: readonly ShotData[]): Lin
  * line_crossed): the line's own side, turned over for each earlier shot that frames the pair both (apart,
  * neither put away) in which they swap sides as its camera stood at its start: one walking past the other
  * moves the line with them (the audience saw them swap: the hiking film's round 18, Sammy passing Rosie on
- * the trail), so the next cut keeps the side they ended on. A camera that crosses on its own (an orbit, a
- * crossed cut) turns nothing over. Shots that end at `frame` or after do not count.
+ * the trail), so the next cut keeps the side they ended on. A cut kept across the line (its camera on the other
+ * side at its first frame: a walk across the line filmed from the audience's side, a plan that wins over the line)
+ * shows them the other way round too, so the cuts after it keep the side it showed: the cut into it is the one jump
+ * (the hiking film's round 26: Sammy's walk past Rosie seen from the meadow, the shots after it turned back to the
+ * first side, "S7 flips the whole geography: plank points frame left"). An orbit turns nothing over. Shots that
+ * end at `frame` or after do not count.
  */
 export function lineCarried(
   scene: DeskScene,
@@ -173,6 +177,7 @@ export function lineCarried(
     };
     const was = sideAt(s.frame_start);
     const now = sideAt(s.frame_end);
+    if (was !== 0 && was !== side && !crossesByDesign(s)) side = was > 0 ? 1 : -1;
     if (was !== 0 && now !== 0 && was !== now) side = side === 1 ? -1 : 1;
   }
   return side === line.side ? line : { ...line, side };
