@@ -733,7 +733,13 @@ BriefBlocking = {
   backing off within the framing's limit (`SolveSpec.compose`); a medium, medium close or close-up
   whose description frames it chest-up ("Chest-up medium close": `words.ts chestUp`) covers 0.62 m
   of a 1.7 m figure aimed at 86 % of its height (`solver.ts CHEST_UP`; rideo's medium close, 0.85 m
-  at 80 %, reads waist-up: round 26, "framing is waist-up, not chest-up"); a close-up's head may
+  at 80 %, reads waist-up: round 26, "framing is waist-up, not chest-up"); a single (one of the cast
+  among its subjects, not over a shoulder) its plan puts left or right of frame, moving less than
+  0.4 m over the shot and short of that third where its review reads it, is panned where its camera
+  stands until its chest is 38 % out to that side, else just past the third, while every subject
+  stays in frame and seen and, where its words keep props out ("no prop anywhere in frame",
+  "outside the right and top borders"), no more of a prop it does not frame shows (`placeSingles`;
+  round 26: "Rosie holds CENTRE-RIGHT", framed in the middle); a close-up's head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's

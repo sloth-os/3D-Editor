@@ -1716,6 +1716,52 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.abs(q.y)).toBeLessThan(1);
   });
 
+  it('pans a composed single to the side its plan puts it on, but not to show a prop its words keep out', () => {
+    // round 26, C1·S6: "Rosie holds CENTRE-RIGHT", framed in the middle ("Rosie is in the centre, not right of frame")
+    const staged = (side: 'left' | 'right', description: string) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden Trail Sign',
+        description: 'A blank plank on a post at the trailhead.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      brief.shots[0].elementIds.push('ele_0123456789sign');
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        lensMm: 50,
+        layout: [{ castId: MIRA, side, facing: 'right' }],
+        description,
+      });
+      return stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: 0, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 60 } },
+          },
+          // behind her and to her side: where the frame's right edge looks once she is panned to its left
+          props: { ele_0123456789sign: { x: 1.4, z: -0.8 } },
+        },
+        brief,
+      );
+    };
+    const xOf = (r: ReturnType<typeof staged>) => {
+      const b = r.shots.get(SHOT_B)!;
+      const scene = new DeskScene(r.doc);
+      const f = Math.round((b.frame_start + b.frame_end) / 2);
+      return projectPoint(scene.camera(b.camera!, f)!, scene.subject(actorOf(r.doc, MIRA).id, f)!.chest).x;
+    };
+    expect(xOf(staged('right', 'Medium of Mira at eye height.'))).toBeGreaterThan(0.33);
+    const free = xOf(staged('left', 'Medium of Mira at eye height.'));
+    expect(free).toBeLessThan(-0.36);
+    // words that keep props out of the frame: panned no further than shows no more of the sign behind her, just past
+    // the third
+    const kept = xOf(staged('left', 'Medium of Mira at eye height, no prop anywhere in frame.'));
+    expect(kept).toBeLessThan(-0.33);
+    expect(kept).toBeGreaterThan(-0.36);
+  });
+
   it('pushes a composed push-in no further than its subjects keep their room', () => {
     // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
     // Sammy's head and his raised paw are both within a hair of the top border"

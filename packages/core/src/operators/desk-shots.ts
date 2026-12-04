@@ -37,7 +37,7 @@ import {
   setShots,
 } from '../desk/shots';
 import { DESK_PROPS } from '../desk/props';
-import { DeskScene, deskProp, lensTangents } from '../desk/layout';
+import { DeskScene, deskProp, inPicture, lensTangents, projectPoint, viewFromPose } from '../desk/layout';
 import type { CameraTilt } from '../desk/brief/words';
 import {
   DEFAULT_FRAMING,
@@ -76,7 +76,14 @@ import {
   type FitReport,
   type Occlusion,
 } from '../desk/moves';
-import { layoutView, planAgreementOver, planFit, reviewFrames, shotCameraView } from '../desk/plan';
+import {
+  LAYOUT_THIRD,
+  layoutView,
+  planAgreementOver,
+  planFit,
+  reviewFrames,
+  shotCameraView,
+} from '../desk/plan';
 import { checkShots, jumpCut, type DeskIssue } from '../desk/checks';
 import { pointInside } from '../desk/stand';
 import { buildSet } from '../desk/set';
@@ -595,6 +602,127 @@ function varyJumpCuts(
 /** 'an' before a framing that starts with a vowel ('an extreme wide'), else 'a'. */
 const article = (framing: string): string => (/^[aeiou]/.test(framing) ? 'an' : 'a');
 
+/** How far out (projected x, either way) placeSingles pans a single its plan puts left or right of frame: past a third. */
+const SINGLE_SIDE_X = 0.38;
+/** How far (m) a single may move over its shot and still be panned to its planned side: it stands, or steps. */
+const SINGLE_STILL_M = 0.4;
+/** Words keeping props out of a shot ("no prop anywhere in frame", "outside the right and top borders"): placeSingles. */
+const SINGLE_KEEP_OUT =
+  /\bno (?:props?|boards?|posts?|rails?|hardware|signs?)\b|\boutside the (?:[a-z]+ )?(?:and [a-z]+ )?borders?\b|\bout of (?:the )?frame\b/;
+
+/**
+ * Pans the composed cameras of `order`'s singles to the side of the frame their plans put them on: a shot with one
+ * actor among its subjects, planned left or right of frame, that moves less than SINGLE_STILL_M over the shot and
+ * stands short of that third (or on the other side) where its review reads it (plan.ts reviewFrames), its camera turned
+ * where it stands until the actor's chest is SINGLE_SIDE_X out to the planned side there; kept only while every subject
+ * it framed stays in frame and, solved for a clear view, it still sees them. Solved round its subjects, a single stood
+ * in the middle of the frame whatever its plan said (the hiking film's round 26: "Rosie holds CENTRE-RIGHT", framed in
+ * the middle, "Rosie is in the centre, not right of frame"). Over the shoulder or from a point of view, it stands
+ * where it must.
+ */
+function placeSingles(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+    clear: boolean;
+  },
+): void {
+  for (const s of order) {
+    const pose = st.poses.get(s.id);
+    const spec = st.specs.get(s.id);
+    if (!pose || !spec || spec.angle === 'over_shoulder' || spec.angle === 'pov') continue;
+    const scene = st.reading();
+    const actors = s.subjects.filter((id) => scene.isActor(id));
+    const plan = actors.length === 1 ? s.layout.find((l) => l.subject === actors[0]) : undefined;
+    if (!plan || plan.side === 'centre') continue;
+    const frames = reviewFrames(s);
+    const subs = frames.map((f) => scene.subject(actors[0]!, f));
+    if (subs.some((x) => !x || x.hidden)) continue;
+    const [a, b] = [subs[0]!, subs[subs.length - 1]!];
+    if (Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]) > SINGLE_STILL_M) continue;
+    const xOf = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return subs.reduce((n, x) => n + projectPoint(view, x!.chest).x, 0) / subs.length;
+    };
+    const sign = plan.side === 'right' ? 1 : -1;
+    const now = xOf(pose);
+    if (!Number.isFinite(now) || now * sign > LAYOUT_THIRD) continue;
+    const { tanH } = lensTangents(pose.lens, scene.aspect);
+    // turned about where it stands: by the angle between where the chest is and where it is to be across the frame
+    const turned = (by: number): CameraPose => {
+      const d = [pose.target[0] - pose.position[0], pose.target[1] - pose.position[1]];
+      const [c, n] = [Math.cos(by), Math.sin(by)];
+      return {
+        position: [pose.position[0], pose.position[1], pose.position[2]],
+        target: [
+          pose.position[0] + d[0]! * c - d[1]! * n,
+          pose.position[1] + d[0]! * n + d[1]! * c,
+          pose.target[2],
+        ],
+        lens: pose.lens,
+      };
+    };
+    const lost = (p: CameraPose) =>
+      shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
+    const sees = (p: CameraPose) =>
+      clearView(
+        scene,
+        { position: p.position, target: p.target, lens_mm: p.lens, end: null },
+        s.frame_start,
+        spec.subjects,
+        bodySeen(spec),
+      );
+    const before = lost(pose);
+    const seen = st.clear && sees(pose);
+    // the props it does not frame that show in it (their middles and the corners of their bounds at the shot's first
+    // frame): where its words keep props out of it (SINGLE_KEEP_OUT), a pan brings none in (the hiking film's round 27,
+    // C1·S4: the trail sign panned into a point's frame, its words "the post and plank are outside the right and top
+    // borders", "no prop anywhere in frame"); else it may (a footbridge's rail at the frame's edge, as planned)
+    const props = SINGLE_KEEP_OUT.test(s.notes.toLowerCase())
+      ? [...scene.objects.keys()].filter((id) => scene.isProp(id) && !s.subjects.includes(id))
+      : [];
+    // how much of them shows: of 27 points over each one's bounds (corners, edges' and faces' middles, its middle)
+    const shows = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      let n = 0;
+      for (const id of props) {
+        const b = scene.bounds(id, s.frame_start);
+        if (!b) continue;
+        for (const i of [0, 0.5, 1])
+          for (const j of [0, 0.5, 1])
+            for (const k of [0, 0.5, 1]) {
+              const q: Vec3 = [
+                b.min[0] + i * (b.max[0] - b.min[0]),
+                b.min[1] + j * (b.max[1] - b.min[1]),
+                b.min[2] + k * (b.max[2] - b.min[2]),
+              ];
+              if (inPicture(projectPoint(view, q), 1)) n++;
+            }
+      }
+      return n;
+    };
+    const shown = shows(pose);
+    // as far as SINGLE_SIDE_X, else just past the third; either way round, as the frame's x runs: the one that brings
+    // the chest out to the planned side
+    const turns = [SINGLE_SIDE_X, LAYOUT_THIRD + 0.01].map(
+      (x) => Math.atan(sign * x * tanH) - Math.atan(now * tanH),
+    );
+    search: for (const want of turns)
+      for (const by of [want, -want]) {
+        const p = turned(by);
+        if (xOf(p) * sign < LAYOUT_THIRD || lost(p) > before || (seen && !sees(p))) continue;
+        if (shows(p) > shown) continue;
+        st.poses.set(s.id, p);
+        st.info.get(s.id)!.refit = true;
+        break search;
+      }
+  }
+}
+
 /** How far above its subjects' floor a tilted camera stands at least (m): tiltShots. */
 const TILT_FLOOR_M = 0.3;
 /** Degrees past half the frame's height a camera keeping the horizon above the frame's top looks down. */
@@ -963,6 +1091,9 @@ export function solveShotCameras(
       tilts: o.tilt,
       clear: o.clear_view === true,
     });
+  // a composed single its plan puts left or right of frame, panned there
+  if (o.compose)
+    placeSingles(order, { poses, specs, info, reading, fallbackTarget, clear: o.clear_view === true });
   // the moves, from each shot's final pose; what each camera came to, from that pose
   const scene = reading();
   const line = lineOfAction(
