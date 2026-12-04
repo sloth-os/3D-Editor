@@ -38,7 +38,7 @@ import {
 import {
   CRANE_M,
   DESK_SENSOR_WIDTH_MM,
-  FRAMING_TABLE,
+  frameOf,
   MAX_WIDEN,
   ORBIT_DEG,
   animalFramePoints,
@@ -1204,7 +1204,7 @@ function keepPoints(
   follow: FollowMap | null,
 ): KeepPoint[] {
   const framing = spec.framing;
-  const table = FRAMING_TABLE[framing];
+  const table = frameOf(spec);
   // the share of a person's height the bottom of rideo's frame cuts at (0: below the feet)
   const below = Math.max(0, table.look - table.coverage_m / (2 * 1.7));
   const left = unframedSubjects(scene, spec.subjects, spec);

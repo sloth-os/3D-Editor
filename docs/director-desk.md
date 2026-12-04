@@ -722,8 +722,12 @@ BriefBlocking = {
 - **Composition** (a host's blocking: its previz): the cameras keep each person's whole head and an
   arm held out (a point, a reach, an offered hand: where the bounds reach well beyond the chest)
   inside the frame at the shot's first, middle and last frames, so through the end of a push-in,
-  backing off within the framing's limit (`SolveSpec.compose`); a close-up's head may touch the
-  frame's top, its sides keep a margin; a framing that shows the whole figure (full, wide, extreme
+  backing off within the framing's limit (`SolveSpec.compose`); a medium, medium close or close-up
+  whose description frames it chest-up ("Chest-up medium close": `words.ts chestUp`) covers 0.62 m
+  of a 1.7 m figure aimed at 86 % of its height (`solver.ts CHEST_UP`; rideo's medium close, 0.85 m
+  at 80 %, reads waist-up: round 26, "framing is waist-up, not chest-up"); a close-up's head may
+  touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
+  wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's
   height above its bottom (round 24: "boots cropped at the bottom border", "the plan asked for a
   hand's width of dirt below both boots"); and a prop it frames, up to 3 m tall, whole: the corners

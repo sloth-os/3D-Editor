@@ -465,6 +465,20 @@ export function headLowered(description: string, action = ''): boolean {
   return false;
 }
 
+/** Words framing a shot chest-up ("Chest-up medium close", "from the chest up"). */
+const CHEST_UP_WORDS =
+  /\b(?:chest-up|chest up (?:medium|close|single|shot|two[- ]shot|frame|framing)|from (?:the|his|her|their|its) chests? up)\b/;
+
+/**
+ * Whether a shot's words frame it chest-up (CHEST_UP_WORDS), not refused ("not chest-up"): its camera covers
+ * solver.ts CHEST_UP of its people (the hiking film's round 26: "Chest-up medium close", framed waist-up).
+ */
+export function chestUp(description: string): boolean {
+  const words = plainText(description).toLowerCase();
+  const m = CHEST_UP_WORDS.exec(words);
+  return !!m && !HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index));
+}
+
 /**
  * Words keeping a shot's heads down through what they look at: a head or chin that stays, is kept or held down
  * (lowered, bowed, tucked, low), one who keeps the head down, only the eyes lifting, rising, moving or glancing, or

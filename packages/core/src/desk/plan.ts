@@ -21,6 +21,7 @@ import {
   lineSide,
   shotSpec,
   type BodySeen,
+  type FrameSize,
   type LinePoints,
   type SolveSpec,
   type SolvedCamera,
@@ -495,6 +496,8 @@ export function planFit(
     pose?: CameraPose;
     compose?: boolean;
     line?: LinePoints | null;
+    /** The frame its words size (SolveSpec.size). */
+    size?: FrameSize;
   } = {},
 ): PlanFit | null {
   const plan = shot.layout;
@@ -507,7 +510,10 @@ export function planFit(
     planAgreementOver(scene, shot, () => view, { at: judged, faces: o.compose === true });
   const ownView = shotCameraView(scene, shot, frame);
   const own = evaluate(ownView);
-  const spec0 = shotSpec(scene, shot, index, o.lens, o.compose === true);
+  const spec0 = {
+    ...shotSpec(scene, shot, index, o.lens, o.compose === true),
+    ...(o.size ? { size: o.size } : {}),
+  };
   // a composed staging's candidates are composed as its own camera was (SolveSpec.compose)
   const base = o.compose ? { ...spec0, compose: true } : spec0;
   const span = { frame_start: frame, frame_end: Math.max(frame, shot.frame_end) };

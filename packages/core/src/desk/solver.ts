@@ -58,6 +58,21 @@ export const FRAMING_TABLE: Readonly<Record<DeskFraming, FramingSpec>> = {
   insert: { coverage_m: 0.35, lens_mm: 85, look: 0.55 },
 };
 
+/** The frame a shot covers when not its framing's (SolveSpec.size): its height (m, for a 1.7 m figure) and aim. */
+export type FrameSize = Readonly<Pick<FramingSpec, 'coverage_m' | 'look'>>;
+
+/**
+ * The frame of a shot whose words ask for it chest-up (words.ts chestUp): 0.62 m of a 1.7 m figure aimed at 86 % of
+ * its height, where rideo's medium close, 0.85 m at 80 %, reads waist-up (the hiking film's round 26, "Chest-up
+ * medium close": "framing is waist-up, not chest-up").
+ */
+export const CHEST_UP: FrameSize = { coverage_m: 0.62, look: 0.86 };
+
+/** The frame a spec covers: its framing's (rideo's table), but for the size it gives its own (SolveSpec.size). */
+export function frameOf(spec: Pick<SolveSpec, 'framing' | 'size'>): FramingSpec {
+  return spec.size ? { ...FRAMING_TABLE[spec.framing], ...spec.size } : FRAMING_TABLE[spec.framing];
+}
+
 /**
  * rideo's ANGLE_DEG: the camera's turn around the subjects from their front (degrees; positive
  * turns to the subject's left). Over-the-shoulder and POV are placed by their own rules.
@@ -177,6 +192,8 @@ export interface SolveSpec {
    * backing off within its framing's limit (moves.ts keepPoints). Rideo's own solve keeps the eyes.
    */
   compose?: boolean;
+  /** The frame it covers when not its framing's (FRAMING_TABLE): one its words ask for chest-up (CHEST_UP). */
+  size?: FrameSize;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -523,9 +540,9 @@ function middleOf(pts: readonly RVec[]): RVec {
  * (bodyPoint); on an animal the middle of what the framing shows of it; null for a figure without a
  * body (rideo aims at its mark, at the group's look height).
  */
-function aimOf(f: Figure, framing: DeskFraming): RVec | null {
+function aimOf(f: Figure, framing: DeskFraming, look = FRAMING_TABLE[framing].look): RVec | null {
   if (f.animal) return middleOf(animalShows(f, f.animal, framing));
-  return bodyPoint(f, FRAMING_TABLE[framing].look);
+  return bodyPoint(f, look);
 }
 
 /** What a framing shows of an animal subject (editor coordinates; [] for other subjects). */
@@ -817,16 +834,16 @@ export function placeCamera(
   // close-up wherever its pose puts it), an animal at the middle of what the framing shows of it.
   // Over several frames: the middle of where those targets are (exactly the one target when the
   // subjects stay put)
-  const look = FRAMING_TABLE[framing].look;
+  const look = frameOf(spec).look;
   const targetOf = (set: (typeof sets)[number]): RVec | null => {
     if (set.insert) return set.insert;
     const figs = set.figures;
     if (!figs.length) return null;
-    const aims = figs.map((s) => aimOf(s, framing) ?? s.feet);
+    const aims = figs.map((s) => aimOf(s, framing, look) ?? s.feet);
     const cx = aims.reduce((n, a) => n + a.x, 0) / figs.length;
     const cz = aims.reduce((n, a) => n + a.z, 0) / figs.length;
     const cy = figs.reduce((n, s) => n + s.feet.y, 0) / figs.length;
-    const lone = figs.length === 1 ? aimOf(figs[0], framing) : null;
+    const lone = figs.length === 1 ? aimOf(figs[0], framing, look) : null;
     return r3(cx, lone ? lone.y : cy + tallest * look, cz);
   };
   const aimed = sets.map(targetOf).filter((t): t is RVec => !!t);
@@ -936,7 +953,7 @@ export function placeCamera(
         : [],
     ),
   );
-  const coverage = FRAMING_TABLE[framing].coverage_m * scale;
+  const coverage = frameOf(spec).coverage_m * scale;
   const distance = Math.max(coverage / 2 / tanV, groupFit, animalFit, 0.3);
   const eyes = grounded.length ? Math.max(...grounded.map((s) => s.eyes.y)) : 1.5;
   const head = grounded.length ? Math.max(...grounded.map((s) => s.head.y)) : 1.7;

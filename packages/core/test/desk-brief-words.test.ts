@@ -11,6 +11,7 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  chestUp,
   headKeptDown,
   headLowered,
   TILT_HIGH_ANGLE_DEG,
@@ -992,6 +993,20 @@ describe("a shot's words keeping its heads down through a look (headKeptDown: a 
   ])('%s', (words, kept) => {
     expect(headKeptDown(words)).toBe(kept);
     expect(headKeptDown('A medium of Sammy.', words)).toBe(kept);
+  });
+});
+
+describe("a shot's words framing it chest-up (chestUp: solver.ts CHEST_UP)", () => {
+  // the hiking film's round 26, C3·S2 and C3·S8: "framing is waist-up, not chest-up"
+  it.each([
+    ['Chest-up medium close, 50 mm, camera at panda eye height on the downstream gravel.', true],
+    ['Medium close two-shot framed from the chest up, heads one head-width apart.', true],
+    ['A chest up single of Rosie.', true],
+    ['Medium close of Rosie at the post, head and torso unobstructed.', false],
+    ['Medium of Sammy, not chest-up: his raised paw in frame.', false],
+    ['She lifts her chest up toward the sky.', false],
+  ])('%s', (words, up) => {
+    expect(chestUp(words)).toBe(up);
   });
 });
 

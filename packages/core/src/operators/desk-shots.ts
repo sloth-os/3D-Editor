@@ -47,6 +47,7 @@ import {
   clearView,
   lineSide,
   shotSpec,
+  type FrameSize,
   type SolveSpec,
 } from '../desk/solver';
 import {
@@ -777,6 +778,8 @@ export function solveShotCameras(
     turn_deg?: Readonly<Record<string, number>>;
     /** Shots whose cameras their words tilt (words.ts cameraTilt), by shot id: tiltShots. */
     tilt?: Readonly<Record<string, CameraTilt>>;
+    /** Shots whose frames their words size (words.ts chestUp), by shot id: SolveSpec.size. */
+    size?: Readonly<Record<string, FrameSize>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -826,7 +829,11 @@ export function solveShotCameras(
     const lens = o.keep_lens && s.lens_mm === null ? scene.camera(s.camera!, s.frame_start)?.lens : null;
     // fitted to where its subjects go over the shot and kept in frame through its move (F3)
     // a brief's staging composes its cameras: heads and arms held out whole in the frame (SolveSpec.compose)
-    const own = shotSpec(scene, s, index(s.id), lens, o.compose === true);
+    const sized = o.size?.[s.id];
+    const own = {
+      ...shotSpec(scene, s, index(s.id), lens, o.compose === true),
+      ...(sized ? { size: sized } : {}),
+    };
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where
       // it last stood (line.ts keptLinePoints); a shot that keeps its angle is not turned to the line's
@@ -908,6 +915,7 @@ export function solveShotCameras(
         lens: o.keep_lens && s.lens_mm === null ? poses.get(s.id)?.lens : null,
         pose: poses.get(s.id),
         compose: o.compose === true,
+        size: o.size?.[s.id],
         ...(planLine
           ? {
               line: keptLinePoints(

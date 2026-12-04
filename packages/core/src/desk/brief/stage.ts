@@ -8,6 +8,7 @@ import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
+import { CHEST_UP, type FrameSize } from '../solver';
 import {
   RIDEO_PROPS,
   importRideoBlocking,
@@ -27,6 +28,7 @@ import { reachHands } from './reach';
 import {
   askedWhole,
   cameraTilt,
+  chestUp,
   headKeptDown,
   headLowered,
   profileAsked,
@@ -534,8 +536,9 @@ export function stageBriefIn(
             profilesFromWords(c.doc, blocking, brief),
           )
         : {}),
-      // a host's camera tilted as its words tilt it ("tilted down 15° so no sky band")
-      ...(blocking ? { tilt: tiltsFromWords(c.doc, brief) } : {}),
+      // a host's camera tilted as its words tilt it ("tilted down 15° so no sky band"), and framed as close as
+      // they frame it ("Chest-up medium close")
+      ...(blocking ? { tilt: tiltsFromWords(c.doc, brief), size: sizesFromWords(c.doc, brief) } : {}),
     });
   // a host's blocking: the import's solve is a first pass that reports nothing; the cameras are solved again
   // once the beats and contacts are keyed (below)
@@ -740,6 +743,24 @@ function tiltsFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, Camera
   }
   return out;
 }
+
+/**
+ * The frame sizes a brief's shots' words give (words.ts chestUp: solver.ts CHEST_UP), by desk shot id: a medium, a
+ * medium close or a close-up its description frames chest-up.
+ */
+function sizesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, FrameSize> {
+  const byHost = hostShots(doc, brief.id);
+  const out: Record<string, FrameSize> = {};
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    if (shot && CHEST_UP_FRAMINGS.has(shot.framing ?? 'medium') && chestUp(s.description))
+      out[shot.id] = CHEST_UP;
+  }
+  return out;
+}
+
+/** The framings a shot's words may frame chest-up (sizesFromWords). */
+const CHEST_UP_FRAMINGS: ReadonlySet<string> = new Set(['medium', 'medium_close', 'close_up']);
 
 /** solveShotCameras' options for the hug shots hugsFromTheSide found, and the profile shots profilesFromWords did. */
 const hugsKept = (

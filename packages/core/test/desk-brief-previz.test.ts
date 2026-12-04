@@ -1646,6 +1646,33 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(level.down).toBeLessThan(25);
   });
 
+  it('frames a medium close its words ask chest-up from the chest up, not the waist', () => {
+    // round 26, C3·S2: "Chest-up medium close", framed waist-up ("framing is waist-up, not chest-up")
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, { framing: 'medium_close', move: null, layout: [], description });
+      return stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 30 } },
+          },
+        },
+        brief,
+      );
+    };
+    const far = (r: ReturnType<typeof staged>) => {
+      const b = r.shots.get(SHOT_B)!;
+      const scene = new DeskScene(r.doc);
+      const view = scene.camera(b.camera!, b.frame_start)!;
+      const eyes = scene.subject(actorOf(r.doc, MIRA).id, b.frame_start)!.eyes;
+      return Math.hypot(...view.position.map((v, i) => v - eyes[i]!));
+    };
+    const waist = far(staged('Medium close of Mira at eye height, three-quarters to frame right.'));
+    const chest = far(staged('Chest-up medium close of Mira at eye height, three-quarters to frame right.'));
+    expect(chest / waist).toBeLessThan(0.8);
+  });
+
   it('pushes a composed push-in no further than its subjects keep their room', () => {
     // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
     // Sammy's head and his raised paw are both within a hair of the top border"
