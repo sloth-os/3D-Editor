@@ -269,9 +269,11 @@ is in a piece when one of its tops crosses most of five upright lines through th
 point and four around it) between 10 cm above them and its head's height (sunk into a footbridge's
 deck, a table or a rock lower than it), or when it holds the actor's hips or chest all round (a
 trunk, a rock taller than it, a wall); the room under a tree's crown and a footbridge's deck under
-someone stood on it are not in it. A prop the actor holds, a rider, an actor renders do not draw and
-one put away by a hide key are left alone. It looks at the shot's samples where the actor is in the
-picture.
+someone stood on it are not in it, nor is the seat of one who sits: with its hips lower over its
+soles than 42 % of its height (sitting, crouching, kneeling, lying: `DeskScene.seat`), a top from 20
+% of its height under its hips up to them is what it sits on (round 23: Sammy, seated on the pine's
+root, "stands inside" it). A prop the actor holds, a rider, an actor renders do not draw and one put
+away by a hide key are left alone. It looks at the shot's samples where the actor is in the picture.
 
 Water is the water part of a store model (the lake's, the sea's, a fountain's, a trough's, a
 well's), a mesh whose `desk_shape` is `water` (the water landmarks of a staging), and a landmark,
@@ -721,27 +723,33 @@ BriefBlocking = {
   the frame in the plan's order across it and, when it agreed, their planned facings (a
   three-quarter for a profile: a jump cut reads worse than a facing a little off the plan, but not
   than one walked straight down a footbridge's deck at the lens, round 22's Sammy on its crown, nor
-  than a face lost: two facing each other in profile keep the jump cut, every turn taking one's face
-  from the lens). The pieces a wide or extreme wide shot's words name (every word of a piece's label
-  in its description or action: "a tall pine" names the piece "tall pine") are framed with its
-  elements' (`ImportUnits.frameAlso`), but for where its description's first clause stands the
-  camera (what follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern
-  bank). An over-the-shoulder shot stays one: refitting it to its plan tries its two shoulders only,
-  never a flat two-shot, even one that agrees with the plan; and a shot framed over the shoulder
-  with two actors is one whatever angle it names (a review's fix that named it a right profile had
-  put the camera straight behind the near one's head, the far one hidden). Its camera stands 1.05 m
-  back and 0.65 m beside the near subject (instead of 0.55 and 0.32), so the near one covers about a
-  third of the frame (nearly half before), the far one in the middle, seen nearly from the front,
-  looking at the far one where it is on average over the shot (its first, middle and last frames:
-  one who sits down in it is not left at the bottom of the frame), and at one who settles in it (its
-  eyes over its mark 15 % of its height lower at one of them: one who sits, kneels or crouches)
-  halfway between its lowest feet (a tenth of its height below its mark: a seated one's feet are
-  ahead of it) and its highest head, its settle whole in the frame (round 22: "the settle onto the
-  root is entirely out of frame"); at a lens longer than 50 mm that much further back and beside, by
-  the lens over 50 mm (up to 2.5 times), so the near one is the same share of the frame (at 85 mm
-  from 1.05 m back the frame held a corner of its shoulder, its chest below the frame and its head
-  beside it); from there it steps back the way it stands from the near subject, 0.1 m at a time up
-  to 1.5 m, while the near one covers more than 34 % of the frame's width (a long lens, a short far
+  than a face lost: two facing each other in profile keep their angle, every turn taking one's face
+  from the lens); else the cut changes size, not angle: the later camera is pulled back half again
+  along its line to its target, else to its subjects' feet (the sight lines to them kept, over a
+  rail before them), no lower than it stood, when it still sees them as it did, stands in no piece,
+  keeps them in the plan's order and agrees with the plan when it did, and its warning says it was
+  pulled back off a jump cut (round 23: Sammy on the footbridge's deck twice, every turn putting a
+  rail across him or his face to the lens, "S4 to S5 is a jump cut on the same subject"). The pieces
+  a wide or extreme wide shot's words name (every word of a piece's label in its description or
+  action: "a tall pine" names the piece "tall pine") are framed with its elements'
+  (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera (what
+  follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An
+  over-the-shoulder shot stays one: refitting it to its plan tries its two shoulders only, never a
+  flat two-shot, even one that agrees with the plan; and a shot framed over the shoulder with two
+  actors is one whatever angle it names (a review's fix that named it a right profile had put the
+  camera straight behind the near one's head, the far one hidden). Its camera stands 1.05 m back and
+  0.65 m beside the near subject (instead of 0.55 and 0.32), so the near one covers about a third of
+  the frame (nearly half before), the far one in the middle, seen nearly from the front, looking at
+  the far one where it is on average over the shot (its first, middle and last frames: one who sits
+  down in it is not left at the bottom of the frame), and at one who settles in it (its eyes over
+  its mark 15 % of its height lower at one of them: one who sits, kneels or crouches) halfway
+  between its lowest feet (a tenth of its height below its mark: a seated one's feet are ahead of
+  it) and its highest head, its settle whole in the frame (round 22: "the settle onto the root is
+  entirely out of frame"); at a lens longer than 50 mm that much further back and beside, by the
+  lens over 50 mm (up to 2.5 times), so the near one is the same share of the frame (at 85 mm from
+  1.05 m back the frame held a corner of its shoulder, its chest below the frame and its head beside
+  it); from there it steps back the way it stands from the near subject, 0.1 m at a time up to 1.5
+  m, while the near one covers more than 34 % of the frame's width (a long lens, a short far
   subject), then rises 0.1 m at a time up to 0.6 m while the top of the near one's head, in the
   frame's width, stands above 88 % of the frame's half-height (one standing over one seated: her
   head was cut off). When a set piece blocks it (a pine between the camera and its near subject), it
@@ -813,8 +821,15 @@ BriefBlocking = {
   facing the other within 30°, are each turned 25° toward the audience (rideo's heading 0), so a
   camera from the audience's side sees both faces three-quarters, not two profiles nose to nose
   (round 22: "the figures are in pure profile nose-to-nose, so neither face reads to camera"); a
-  beat that turns one standing to another of the cast across the set (`faceTo`) turns it so opened
-  too. Still facing each other's way, they agree with a plan that faces them left and right.
+  beat that turns one standing to another of the cast across the set (`faceTo`), or a look that
+  turns one round to one behind it there (past 100°), turns it so opened too (round 23: Rosie,
+  turned round on the far bank to Sammy in profile, "ends S3 facing away from Sammy"). Still facing
+  each other's way, they agree with a plan that faces them left and right.
+- **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
+  or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
+  and motionless at his sides"; not "arms still wrapped"), a mark posed `talk` stands and a beat's
+  `talk` is left out, the beat kept for its turn or look, so no forearm rises as it speaks (round
+  23: Sammy, his paws to hang still, "grips the rail post" with his talking hand).
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its
@@ -854,9 +869,10 @@ BriefBlocking = {
   short is a warning. A tree to hug, lean on or sit against is best the `tall_pine` model: a pine's
   crown starts at 15 % of its height and hides a hug, a tall pine's trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
-  (`stands_inside`: a gravel bank, a root, a rock) moves, for the whole shot, to the nearest spot
-  round it where it is not (rings of 0.2 to 1.2 m in eight directions), half a body's width clear of
-  the piece (`contact.ts freeMarks`); none within reach is a warning.
+  (`stands_inside`: a gravel bank, a root, a rock; a sitter's seat is not what it is in) moves, for
+  the whole shot, to the nearest spot round it where it is not (rings of 0.2 to 1.2 m in eight
+  directions), half a body's width clear of the piece (`contact.ts freeMarks`); none within reach is
+  a warning.
 - **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:

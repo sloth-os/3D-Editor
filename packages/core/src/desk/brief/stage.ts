@@ -22,6 +22,7 @@ import { writeLineage } from '../state';
 import { applyBeats } from './beats';
 import { closeHugs, closeSits, closeTrips, freeMarks } from './contact';
 import { openPairs } from './open';
+import { quietHands } from './hands';
 import { reachHands } from './reach';
 import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
@@ -448,11 +449,12 @@ export function stageBriefIn(
   opts: StageBriefOptions = {},
 ): StageBriefReport {
   const brief = parseBrief(raw);
-  // a host's two who face each other opened to the audience (open.ts)
+  // a host's two who face each other opened to the audience (open.ts), and its talk with the hands its words keep
+  // down left out (hands.ts)
   const blocking =
     opts.blocking === undefined || opts.blocking === null
       ? null
-      : openPairs(parseBriefBlocking(opts.blocking, brief), brief);
+      : quietHands(openPairs(parseBriefBlocking(opts.blocking, brief), brief), brief);
   const pre = opts.preRollFrames;
   if (pre !== undefined && !(Number.isInteger(pre) && pre >= 0 && pre <= MAX_BRIEF_PRE_ROLL))
     throw new OperatorError(

@@ -984,8 +984,8 @@ function walksOnWater(
  * their geometry (stand.ts bodyInside: a top crossing the body, sunk into a footbridge's deck or a rock
  * lower than them; or held all round, standing in a trunk or a wall), at frames the shot shows them
  * (feet, chest or head in the picture). A prop the actor holds (a 'Hold …' CHILD_OF on it targets the
- * actor) is left alone, as are a rider (her mount carries her), an actor renders do not draw and one
- * put away by a hide key.
+ * actor) is left alone, as are a rider (her mount carries her), an actor renders do not draw, one
+ * put away by a hide key and the seat one sits on (DeskScene.seat).
  */
 function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readonly number[]): DeskIssue[] {
   const out: DeskIssue[] = [];
@@ -1000,7 +1000,7 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
       const view = scene.camera(cam, f);
       if (!sub || !view) continue;
       if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) continue;
-      const hit = bodyInside(scene.solidRays(f), sub, (owner) => holds(owner, id));
+      const hit = bodyInside(scene.solidRays(f), sub, (owner) => holds(owner, id), scene.seat(id, f));
       if (!hit) continue;
       const was = found.get(hit.owner) ?? { label: hit.label, frames: [] };
       was.frames.push(f);

@@ -75,6 +75,7 @@ import {
 } from '../desk/moves';
 import { layoutView, planAgreementOver, planFit, reviewFrames, shotCameraView } from '../desk/plan';
 import { checkShots, jumpCut, type DeskIssue } from '../desk/checks';
+import { pointInside } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
 import type { OperatorContext } from './context';
@@ -329,6 +330,8 @@ export interface SolvedShot extends FitReport {
   refit: boolean;
   /** The camera agrees with the plan (true without one). */
   agrees: boolean;
+  /** How far it was pulled back off a jump cut no turn escapes (JUMP_RESIZE: the cut changes size); absent else. */
+  resized?: number;
   /**
    * What the solve gave up for the shot: its planned layout ('plan': the camera disagrees with it at
    * the shot's first frame, plan_mismatch) or keeping its subjects in frame ('in_frame': out_of_frame
@@ -416,13 +419,22 @@ function fitFreeAngle(
 const JUMP_TURNS = [35, -35, 50, -50, 65, -65] as const;
 
 /**
+ * How far back (a share of its distance to its target) a camera whose jump cut no turn escapes is pulled, so
+ * its subjects come out two thirds of their size at the cut, below checks.ts JUMP_CUT_SIZE_RATIO.
+ */
+export const JUMP_RESIZE = 1.5;
+
+/**
  * A composed staging's cuts that would be jump cuts (the same subjects, the camera turned less than 30°
  * and their size kept: checks.ts jumpCut), in cut order: the later camera is fitted again turned round
  * its subjects by JUMP_TURNS and kept at the first turn that is no jump cut, stays on its side of the
  * line, sees its subjects (solver.ts clearView) and agrees with its plan when it did; else at the first
  * such turn that keeps the planned subjects in the frame in the plan's order across it, their facings
  * turned with the camera (a jump cut reads worse than a facing a little off the plan: round 18's S5 to
- * S6); none: as it was.
+ * S6); else pulled back JUMP_RESIZE along its line to its target, no lower than it stood, when it still
+ * sees them as it did, is in no piece, keeps them in the plan's order and agrees with the plan when it
+ * did: the cut changes size, not angle (round 23's Sammy on the footbridge's deck twice, every turn putting
+ * a rail across him or his face to the lens: "S4 to S5 is a jump cut on the same subject"); none: as it was.
  */
 function varyJumpCuts(
   ctx: OperatorContext,
@@ -532,6 +544,39 @@ function varyJumpCuts(
       poseShot(ctx, cur, fallback, shared, null, scene);
       st.poses.set(cur.id, fallback);
       st.info.get(cur.id)!.refit = true;
+      continue;
+    }
+    if (taken) continue;
+    // a change of size: pulled back along its line to its target, else to its subjects' feet (the sight lines to
+    // them kept, over the rail in front of them), no lower than it stood
+    const f0 = cur.frame_start;
+    const feet = spec.subjects.flatMap((id) => {
+      const p = scene.subject(id, f0)?.feet;
+      return p ? [p] : [];
+    });
+    const anchors: Vec3[] = [before.target];
+    if (feet.length)
+      anchors.push([0, 1, 2].map((i) => feet.reduce((t, p) => t + p[i]!, 0) / feet.length) as Vec3);
+    for (const anchor of anchors) {
+      const from = before.position;
+      const back: Vec3 = [
+        anchor[0] + (from[0] - anchor[0]) * JUMP_RESIZE,
+        anchor[1] + (from[1] - anchor[1]) * JUMP_RESIZE,
+        Math.max(from[2], anchor[2] + (from[2] - anchor[2]) * JUMP_RESIZE),
+      ];
+      const c = { position: back, target: before.target, lens_mm: before.lens, end: null } as never;
+      if (!clearView(scene, c, f0, spec.subjects, whole ? body : null)) continue;
+      if (scene.insideSolid(back, f0) && pointInside(scene.solidRays(f0), back)) continue;
+      const pose = { position: back, target: before.target, lens: before.lens };
+      poseShot(ctx, cur, pose, shared, null, scene);
+      scene = st.reading();
+      if (jumpCut(scene, prev, cur) === null && sidesKept(scene) && (!agreedBefore || agrees(scene))) {
+        st.poses.set(cur.id, pose);
+        Object.assign(st.info.get(cur.id)!, { refit: true, resized: JUMP_RESIZE });
+        break;
+      }
+      poseShot(ctx, cur, before, shared, null, scene);
+      scene = st.reading();
     }
   }
 }
@@ -557,7 +602,10 @@ function fitWarning(shot: ShotData, spec: SolveSpec, r: SolvedShot, planAgreeing
   }
   if (r.effective_framing !== spec.framing)
     parts.push(
-      `its camera stands ${r.distance_ratio.toFixed(1)} times as far back as ${article(spec.framing)} ${framing}'s, so it reads as ${article(r.effective_framing)} ${r.effective_framing.replace(/_/g, ' ')} (set framing '${r.effective_framing}' to say so, or restage)`,
+      `its camera stands ${r.distance_ratio.toFixed(1)} times as far back as ${article(spec.framing)} ${framing}'s, so it reads as ${article(r.effective_framing)} ${r.effective_framing.replace(/_/g, ' ')} ` +
+        (r.resized
+          ? `(pulled back ${r.resized} times from where it stood, so the cut into it changes size and is no jump cut)`
+          : `(set framing '${r.effective_framing}' to say so, or restage)`),
     );
   if (r.gave_up.includes('plan'))
     parts.push(

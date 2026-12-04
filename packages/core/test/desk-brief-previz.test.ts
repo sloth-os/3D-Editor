@@ -26,7 +26,7 @@ import {
   type SceneBrief,
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
-import { OPEN_DEG } from '../src/desk/brief/open';
+import { OPEN_DEG, openedHeading } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
 import { expectNear } from './desk-fixtures';
 
@@ -1297,6 +1297,17 @@ describe('set pieces and beats: the plan and the staging', () => {
       const cos = (face[0] * to[0] + face[1] * to[1]) / Math.hypot(to[0], to[1]);
       expect((Math.acos(cos) * 180) / Math.PI, id).toBeLessThan(110);
     }
+    // and the cut is none: B is pulled back along its line (JUMP_RESIZE), a change of size (round 23's footbridge
+    // deck: "S4 to S5 is a jump cut on the same subject")
+    const a = shots.get(SHOT_A)!;
+    expect(jumpCut(scene, a, b)).toBeNull();
+    const reach = (shot: typeof a, frame: number) => {
+      const cam = scene.camera(shot.camera!, frame)!;
+      const feet = [MIRA, PIP].map((id) => scene.subject(actorOf(doc, id).id, frame)!.feet);
+      const mid = [(feet[0]![0] + feet[1]![0]) / 2, (feet[0]![1] + feet[1]![1]) / 2];
+      return Math.hypot(cam.position[0] - mid[0]!, cam.position[1] - mid[1]!);
+    };
+    expect(reach(b, b.frame_start) / reach(a, a.frame_end)).toBeGreaterThan(1.3);
   });
 
   it('moves a mark out of a rock it stands in, stands one on a low block, and reports one sunk into a deck', () => {
@@ -1432,11 +1443,12 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     const b = shots.get(SHOT_B)!;
     const mira = actorOf(doc, MIRA).id;
     const beat = b.frame_start + Math.round(1.2 * 24);
-    // facing right when she looks, toward Pip (rideo 270°) four frames on and at the shot's end
+    // facing right when she looks, toward Pip (rideo 270°, across the set: opened to the audience, open.ts) eight
+    // frames on and at the shot's end
     expect(facing(doc, mira, beat)).toBeCloseTo(90, 0);
     const toward = (h: number, deg: number) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg));
-    expect(toward(facing(doc, mira, beat + 8), 270)).toBeLessThan(5);
-    expect(toward(facing(doc, mira, b.frame_end), 270)).toBeLessThan(5);
+    expect(toward(facing(doc, mira, beat + 8), 270 + OPEN_DEG)).toBeLessThan(5);
+    expect(toward(facing(doc, mira, b.frame_end), 270 + OPEN_DEG)).toBeLessThan(5);
     // halfway round she faces the audience (rideo 0°), not the back of the set
     expect(toward(facing(doc, mira, beat + 4), 0)).toBeLessThan(30);
     // seated, she looks with her head alone
@@ -1576,9 +1588,10 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
       .find((o) => prop(o, DESK_PROPS.role) === 'look' && String(prop(o, 'desk_look_of')).startsWith(pip))!;
     expectNear([...point.location], [...seen], 1e-6, 'last seen');
     expect(lookAt(doc, mira, (t) => t === point.id, b.frame_end)).toBeCloseTo(1, 5);
-    // and she turns round to him there (rideo heading from (0, 1) to (2, 0)), not to his opening mark
+    // and she turns round to him there (rideo heading from (0, 1) to (2, 0), across the set: opened to the
+    // audience, open.ts), not to his opening mark
     const heading = (Math.atan2(2 - 0, 0 - 1) * 180) / Math.PI;
-    expect(toward(facing(doc, mira, b.frame_end), heading)).toBeLessThan(5);
+    expect(toward(facing(doc, mira, b.frame_end), openedHeading(heading))).toBeLessThan(5);
   });
 
   it('solves the cameras after the beats: an over-the-shoulder looks at one who sits down where he mostly is', () => {
@@ -2129,9 +2142,10 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     });
     const a = shots.get(SHOT_A)!;
     const mira = actorOf(doc, MIRA).id;
-    // turned round to him (rideo 270°) from the turn's end to the cut, not back to her path between
+    // turned round to him (rideo 270°, opened to the audience: open.ts) from the turn's end to the cut, not back
+    // to her path between
     for (let f = a.frame_start + Math.round(1.25 * 24) + 8; f <= a.frame_end; f += 2)
-      expect(Math.abs(facing(doc, mira, f) - 270), `${f}`).toBeLessThan(10);
+      expect(Math.abs(facing(doc, mira, f) - (270 + OPEN_DEG)), `${f}`).toBeLessThan(10);
   });
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();
@@ -2213,6 +2227,10 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(end.z).toBeGreaterThan(0.4);
     expect(end.z).toBeLessThan(0.65);
     expect(sat.report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
+    // the block's top under her hips is her seat, not a top through her (stand.ts BodySeat; round 23: Sammy
+    // seated on the pine's root "stands inside" it)
+    expect(new DeskScene(sat.doc).seat(mira, a.frame_end)).not.toBeNull();
+    expect(checkShots(sat.doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
     // standing first, sitting down at 1 s: on her mark until then, on the block after
     const down = stagedWith({
       pieces: [block],
@@ -2227,6 +2245,9 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const m2 = actorOf(down.doc, MIRA).id;
     expect(Math.abs(seated(down.doc, m2, b.frame_start + 12).x)).toBeLessThan(0.05);
     expect(seated(down.doc, m2, b.frame_end).x).toBeGreaterThan(0.2);
+    // standing, she has no seat; seated, the block is hers
+    expect(new DeskScene(down.doc).seat(m2, b.frame_start + 12)).toBeNull();
+    expect(checkShots(down.doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
     // nothing to sit on near her: a warning
     const none = stagedWith({
       shots: {

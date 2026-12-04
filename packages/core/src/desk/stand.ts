@@ -19,7 +19,10 @@ import type { SolidRays } from './layout';
  * - bodyInside: what an actor's body is in (checks.ts stands_inside): a top crossing at least three
  *   of five upright lines through its feet (the point and four around it) between BODY_FEET_M above
  *   them and its head's height (sunk into a footbridge's deck, a table or a rock lower than it), else
- *   what holds its hips or chest all round (a trunk, a rock taller than it, a wall).
+ *   what holds its hips or chest all round (a trunk, a rock taller than it, a wall). A seated body's seat
+ *   is not in it (BodySeat: DeskScene.seat): a top from SEAT_UNDER_HIPS of its height under its hips up to
+ *   them is what it sits on (the hiking film's round 23: Sammy, seated on the pine's root, "stands inside"
+ *   it, the root's top crossing the lines through the feet under his hips).
  * - pointInside: the piece whose geometry holds a point (checks.ts camera_inside, after its box test):
  *   the first face each of the six rays along the axes meets is that piece's, seen from inside. A camera
  *   over a footbridge's deck between its rails, or under a tree's crown, is in the piece's box, not in it.
@@ -140,16 +143,31 @@ function topOver(rays: SolidRays, x: number, y: number, skip?: SkipPiece): Stand
   return { z: centre ? centre.hit.point[2] : middle, owner: own.owner, label: own.label };
 }
 
+/** A body sits (or crouches, kneels or lies) when its hips rest lower over its soles than this share of its height. */
+export const SEATED_HIPS = 0.42;
+/** How far under a seated body's hips (a share of its height) a top is its seat. */
+export const SEAT_UNDER_HIPS = 0.2;
+
+/** Where a seated body sits (DeskScene.seat): its hips (the 'hips' bone, world) and its built height (m). */
+export interface BodySeat {
+  hips: Readonly<Vec3>;
+  height: number;
+}
+
 /**
  * What the body of an actor (its feet, chest and head at a frame) is in, or null (see the module
- * comment). `skip` leaves pieces out (a prop it holds).
+ * comment). `skip` leaves pieces out (a prop it holds); `seat`, where it sits, leaves out the top it
+ * sits on.
  */
 export function bodyInside(
   rays: SolidRays,
   body: { feet: Readonly<Vec3>; chest: Readonly<Vec3>; head: Readonly<Vec3> },
   skip?: SkipPiece,
+  seat?: BodySeat | null,
 ): { owner: string; label: string } | null {
   const [fx, fy, fz] = body.feet;
+  const seatTop = (z: number) =>
+    !!seat && z <= seat.hips[2] + 1e-3 && z >= seat.hips[2] - SEAT_UNDER_HIPS * seat.height;
   // a top crossing most of the upright lines through the feet, from the head's height down
   const span = body.head[2] - (fz + BODY_FEET_M);
   if (span > 0) {
@@ -161,7 +179,7 @@ export function bodyInside(
           return !own || (!!skip && skip(own.owner));
         },
       });
-      const top = hits.find((h) => h.front && h.normal[2] >= TOP_UP);
+      const top = hits.find((h) => h.front && h.normal[2] >= TOP_UP && !seatTop(h.point[2]));
       const owner = top && rays.owners.get(top.target.id)?.owner;
       if (owner) crossed.set(owner, (crossed.get(owner) ?? 0) + 1);
     }

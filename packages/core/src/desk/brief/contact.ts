@@ -432,14 +432,18 @@ export function freeMarks(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
         (scene.objects.get(owner)?.constraints ?? []).some(
           (c) => c.type === 'CHILD_OF' && c.target === actor.id,
         );
-      const inside = bodyInside(rays, sub, holds);
+      // a sitter's seat is not what it is in (stand.ts BodySeat), moved with it
+      const seat = scene.seat(actor.id, shot.frame_start);
+      const seatBy = (dx: number, dy: number) =>
+        seat && { ...seat, hips: [seat.hips[0] + dx, seat.hips[1] + dy, seat.hips[2]] as Vec3 };
+      const inside = bodyInside(rays, sub, holds, seat);
       if (!inside) continue;
       let moved: [number, number] | null = null as [number, number] | null;
       for (const ring of FREE_RINGS_M) {
         for (let k = 0; k < 8 && !moved; k++) {
           const a = (k * Math.PI) / 4;
           const d: [number, number] = [Math.cos(a) * ring, Math.sin(a) * ring];
-          if (!bodyInside(rays, shifted(sub, d[0], d[1]), holds)) moved = d;
+          if (!bodyInside(rays, shifted(sub, d[0], d[1]), holds, seatBy(d[0], d[1]))) moved = d;
         }
         if (moved) break;
       }
@@ -453,7 +457,8 @@ export function freeMarks(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
         (moved[0] * (len + FREE_CLEARANCE_M)) / len,
         (moved[1] * (len + FREE_CLEARANCE_M)) / len,
       ];
-      if (!bodyInside(rays, shifted(sub, clear[0], clear[1]), holds)) moved = clear;
+      if (!bodyInside(rays, shifted(sub, clear[0], clear[1]), holds, seatBy(clear[0], clear[1])))
+        moved = clear;
       shiftLocation(doc, actor.id, shot.frame_start - shot.pre_roll, shot.frame_end, moved);
     }
   }

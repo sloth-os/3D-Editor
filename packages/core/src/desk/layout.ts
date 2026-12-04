@@ -15,6 +15,7 @@ import { RIDE_PREFIX } from './characters/rig';
 import { collapsedBox, hiddenByScale, maybeCollapsed } from './hide';
 import { DESK_PROPS } from './props';
 import { getDeskSettings } from './shots';
+import { SEATED_HIPS, type BodySeat } from './stand';
 
 /*
  * Screen-space and scene-reading helpers of the director's desk, shared by the solver, plan
@@ -986,6 +987,27 @@ export class DeskScene {
    * bounds), facing its −Y. Other subjects stand on the bottom of their bounds and are as tall as
    * them. Null when the object is gone.
    */
+  /**
+   * Where actor `id` sits at `frame` (stand.ts BodySeat): its hips (its 'hips' bone) when they rest lower over
+   * its soles than SEATED_HIPS of its built height (sitting, crouching, kneeling, lying), else null.
+   */
+  seat(id: string, frame: number): BodySeat | null {
+    const sub = this.subject(id, frame);
+    if (!sub?.actor || !isActor(this.doc, id)) return null;
+    const hips = this.frameState(frame).boneMatrix(id, 'hips')?.matrix;
+    if (!hips) return null;
+    let height: number;
+    try {
+      height = actorInfo(this.frameState(frame), this.doc, id).height_m;
+    } catch {
+      return null;
+    }
+    const at: Vec3 = [hips[12]!, hips[13]!, hips[14]!];
+    return Number.isFinite(height) && height > 0 && at[2] - sub.feet[2] < SEATED_HIPS * height
+      ? { hips: at, height }
+      : null;
+  }
+
   subject(id: string, frame: number): DeskSubject | null {
     if (this.shared(id)) return this.reading.subject(id, frame);
     const key = `${id}@${frame}`;

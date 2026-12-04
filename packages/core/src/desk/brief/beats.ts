@@ -265,6 +265,17 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
               const self = new FrameState(doc, frame).world(actor.id);
               if (at && self && lookBehind(self, at)) {
                 const end = Math.min(shot.frame_end, frame + TURN_FRAMES);
+                // to another of the cast across the set, in a shot not over a shoulder: opened to the audience
+                // as a turn to it by a beat is (open.ts; round 23's Rosie, turned round on the far bank to Sammy
+                // in profile: "ends S3 facing away from Sammy")
+                const opens =
+                  isActorObject(doc, target) &&
+                  !overShoulder.has(shot.id) &&
+                  OPEN_STANCES.has(stanceAt(beat)) &&
+                  acrossTheSet(self[12]!, -self[13]!, at[0], -at[1]);
+                const to = opens
+                  ? { facing_deg: openedHeading(headingTo(self[12]!, -self[13]!, at[0], -at[1])) }
+                  : { target: at };
                 if (end > frame) {
                   // a turn round (past ROUND_TURN_DEG) goes by the audience's side (editor −y): it faces the
                   // front of the set halfway, not its back
@@ -272,8 +283,8 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
                   const via = roundVia(self, at);
                   if (via !== null && mid > frame && mid < end) {
                     faceTo(doc, actor.id, { facing_deg: via, frame: mid, turn_frames: mid - frame });
-                    faceTo(doc, actor.id, { target: at, frame: end, turn_frames: end - mid });
-                  } else faceTo(doc, actor.id, { target: at, frame: end, turn_frames: end - frame });
+                    faceTo(doc, actor.id, { ...to, frame: end, turn_frames: end - mid });
+                  } else faceTo(doc, actor.id, { ...to, frame: end, turn_frames: end - frame });
                   holdTurn(doc, actor.id, end, shot.frame_end, true);
                 }
               }

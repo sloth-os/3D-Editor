@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { isHumanoid } from '../src/desk/rideo/rules';
 import { castKinds, planBrief } from '../src/desk/brief/plan';
-import { animalOf, framingFromWords, interiorFromWords, shotFraming } from '../src/desk/brief/words';
+import {
+  animalOf,
+  framingFromWords,
+  handsDown,
+  interiorFromWords,
+  shotFraming,
+} from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
 /*
@@ -828,5 +834,25 @@ describe('a set without `interior`', () => {
     ['Deep inside the forest, a mossy clearing.', false],
   ])('%s', (words, interior) => {
     expect(interiorFromWords(words)).toBe(interior);
+  });
+});
+
+describe("a shot's words keeping its hands down (handsDown: its talk gestures with neither)", () => {
+  // the hiking film's round 23: the shots whose talking hand the review saw raised
+  it.each([
+    ['He speaks, both paws hanging low and motionless at his sides touching nothing.', true],
+    ['He lowers the boot; upright, arms at his sides touching nothing; he says his line quietly.', true],
+    ["Rosie's shoulders drop, both paws staying low at her sides as she speaks.", true],
+    ['She answers with a warm laugh, paws down at her sides.', true],
+    ['Their joined paws hang as one shape; his free right arm stays down.', true],
+    ['Sammy stands, arms hang straight down at his sides.', true],
+    ['He speaks to the trunk, arms still wrapped around it.', false],
+    ['Rosie leans in, an open palm-up paw at his seated chest height.', false],
+    ['His near paw comes off his knee and rests visibly inside her open palm.', false],
+    ['Both walk with paws empty and swinging.', false],
+    ['He points up the trail with his right paw.', false],
+  ])('%s', (words, down) => {
+    expect(handsDown(words)).toBe(down);
+    expect(handsDown('A medium of the pair.', words)).toBe(down);
   });
 });

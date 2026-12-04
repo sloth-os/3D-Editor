@@ -328,6 +328,24 @@ export function shotFraming(own: DeskFraming | null, description: string, action
   return named === 'full' || FEET_IN_FRAME.some((re) => re.test(words)) ? 'full' : 'medium';
 }
 
+/**
+ * Words keeping a shot's hands down: its paws, hands or arms at the sides, or hanging, held or staying low, down or
+ * motionless ("both paws hanging low and motionless at his sides touching nothing", "arms at his sides touching
+ * nothing", "both paws staying low at her sides", "his free right arm stays down": the hiking film's round 23).
+ * "Arms still wrapped" keeps them where they are, not down.
+ */
+const HANDS_DOWN = [
+  /\b(?:paws?|hands?|arms?)\b[^.;:]{0,50}?\b(?:at|by) (?:his|her|their|its|the) sides?\b/,
+  /\b(?:paws?|hands?|arms?)\b(?: [a-z]+){0,3}? (?:hang(?:s|ing)?|held|kept|stay(?:s|ing)?|rest(?:s|ing)?) (?:low|down|still|motionless)\b/,
+  /\b(?:paws?|hands?|arms?) (?:down|low|motionless)\b/,
+];
+
+/** Whether a shot's words keep its hands down (HANDS_DOWN): a talk in it gestures with neither (hands.ts). */
+export function handsDown(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return HANDS_DOWN.some((re) => re.test(words));
+}
+
 /** Movement words a host may use, read as the desk's movement (the import's) or as a named move. */
 const MOVEMENT_SYNONYMS: Readonly<Record<string, RideoMovement | DeskMove>> = {
   locked: 'static',
