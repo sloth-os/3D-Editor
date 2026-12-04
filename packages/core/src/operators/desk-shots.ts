@@ -72,6 +72,7 @@ import {
   shotFitLosses,
   shotFitReport,
   shotOcclusions,
+  viewTarget,
   type CameraPose,
   type FitReport,
   type Occlusion,
@@ -723,6 +724,62 @@ function placeSingles(
   }
 }
 
+/**
+ * Stands the cameras of `order`'s shots whose words stand them where another shot's stands (`matches`: that shot's id,
+ * by shot id) there: its pose (its position, where it looks and its lens), solved in the same call or keyed at that
+ * shot's first frame, else its position and lens looking where the shot's own camera looked, kept only when every
+ * subject the shot frames stays in frame (the hiking film's round 26 and 27, C1·S7: "locked at the EXACT meadow-side
+ * position, height and lens of S2", solved afresh, "S7 is not the S2 camera").
+ */
+function matchCameras(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+    matches: Readonly<Record<string, string>>;
+  },
+): void {
+  const scene = st.reading();
+  const shots = getShots(scene.doc);
+  for (const s of order) {
+    const ref = st.matches[s.id];
+    const spec = st.specs.get(s.id);
+    if (!ref || !spec || !st.poses.has(s.id)) continue;
+    let pose = st.poses.get(ref) ?? null;
+    if (!pose) {
+      const other = shots.find((x) => x.id === ref);
+      const view = other?.camera ? scene.camera(other.camera, other.frame_start) : null;
+      pose =
+        view && other
+          ? {
+              position: view.position,
+              target: viewTarget(scene, view, other.subjects, other.frame_start),
+              lens: view.lens,
+            }
+          : null;
+    }
+    if (!pose) continue;
+    const own = st.poses.get(s.id)!;
+    const at = (target: Readonly<Vec3>): CameraPose => ({
+      position: [pose!.position[0], pose!.position[1], pose!.position[2]],
+      target: [target[0], target[1], target[2]],
+      lens: pose!.lens,
+    });
+    // where it looks too; else from there with its lens, looking where its own camera looked (one walking on past
+    // where the other shot's camera looks: the words stand the camera there, not its aim)
+    for (const p of [at(pose.target), at(own.target)]) {
+      if (shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length)
+        continue;
+      st.poses.set(s.id, p);
+      st.info.get(s.id)!.refit = true;
+      break;
+    }
+  }
+}
+
 /** How far above its subjects' floor a tilted camera stands at least (m): tiltShots. */
 const TILT_FLOOR_M = 0.3;
 /** Degrees past half the frame's height a camera keeping the horizon above the frame's top looks down. */
@@ -908,6 +965,8 @@ export function solveShotCameras(
     tilt?: Readonly<Record<string, CameraTilt>>;
     /** Shots whose frames their words size (words.ts chestUp), by shot id: SolveSpec.size. */
     size?: Readonly<Record<string, FrameSize>>;
+    /** Shots whose cameras their words stand where another shot's stands (words.ts cameraMatchOf): its id, by shot id. */
+    match?: Readonly<Record<string, string>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -1094,6 +1153,8 @@ export function solveShotCameras(
   // a composed single its plan puts left or right of frame, panned there
   if (o.compose)
     placeSingles(order, { poses, specs, info, reading, fallbackTarget, clear: o.clear_view === true });
+  // a camera its words stand where another shot's stands, there
+  if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
   // the moves, from each shot's final pose; what each camera came to, from that pose
   const scene = reading();
   const line = lineOfAction(

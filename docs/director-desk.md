@@ -739,7 +739,12 @@ BriefBlocking = {
   stands until its chest is 38 % out to that side, else just past the third, while every subject
   stays in frame and seen and, where its words keep props out ("no prop anywhere in frame",
   "outside the right and top borders"), no more of a prop it does not frame shows (`placeSingles`;
-  round 26: "Rosie holds CENTRE-RIGHT", framed in the middle); a close-up's head may
+  round 26: "Rosie holds CENTRE-RIGHT", framed in the middle); a camera its words stand where
+  another shot's stands (the exact, same or identical position, camera or set-up of shot N, not the
+  same side of the axis: `words.ts cameraMatchOf`) takes that camera's pose, else its position and
+  lens looking where its own looked, while its subjects stay in frame (`matchCameras`; rounds 26
+  and 27: "locked at the EXACT meadow-side position, height and lens of S2", "S7 is not the S2
+  camera"); a close-up's head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's

@@ -27,6 +27,7 @@ import { quietHands } from './hands';
 import { reachHands } from './reach';
 import {
   askedWhole,
+  cameraMatchOf,
   cameraTilt,
   chestUp,
   headKeptDown,
@@ -538,7 +539,13 @@ export function stageBriefIn(
         : {}),
       // a host's camera tilted as its words tilt it ("tilted down 15° so no sky band"), and framed as close as
       // they frame it ("Chest-up medium close")
-      ...(blocking ? { tilt: tiltsFromWords(c.doc, brief), size: sizesFromWords(c.doc, brief) } : {}),
+      ...(blocking
+        ? {
+            tilt: tiltsFromWords(c.doc, brief),
+            size: sizesFromWords(c.doc, brief),
+            match: matchesFromWords(c.doc, brief),
+          }
+        : {}),
     });
   // a host's blocking: the import's solve is a first pass that reports nothing; the cameras are solved again
   // once the beats and contacts are keyed (below)
@@ -760,6 +767,23 @@ function sizesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, FrameS
     const shot = byHost.get(s.id);
     if (shot && CHEST_UP_FRAMINGS.has(shot.framing ?? 'medium') && chestUp(s.description))
       out[shot.id] = CHEST_UP;
+  }
+  return out;
+}
+
+/**
+ * The cameras a brief's shots' words stand where another shot's stands (words.ts cameraMatchOf), by desk shot id: the
+ * desk id of the shot whose camera each takes.
+ */
+function matchesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, string> {
+  const byHost = hostShots(doc, brief.id);
+  const out: Record<string, string> = {};
+  for (const s of brief.shots) {
+    const n = cameraMatchOf(s.description);
+    const other = n !== null ? brief.shots[n - 1] : undefined;
+    const shot = byHost.get(s.id);
+    const ref = other && other.id !== s.id ? byHost.get(other.id) : undefined;
+    if (shot && ref) out[shot.id] = ref.id;
   }
   return out;
 }

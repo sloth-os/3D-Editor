@@ -465,6 +465,24 @@ export function headLowered(description: string, action = ''): boolean {
   return false;
 }
 
+/**
+ * Words standing a shot's camera where another shot's stands: the exact, same or identical position, camera, set-up or
+ * placement of (or as) shot N of the scene ("locked at the EXACT meadow-side position, height and lens of S2"); not
+ * the same side of the axis as it.
+ */
+const CAMERA_MATCH =
+  /\b(?:exact|same|identical)\b[^.;]{0,40}?\b(?:position|camera|set-?up|placement)\b[^.;]{0,40}?\b(?:of|as)\s+(?:c\d+\W?)?s(\d+)\b/;
+
+/**
+ * The shot (its number in the scene, from 1) whose camera a shot's words stand its camera at (CAMERA_MATCH), or null
+ * (the hiking film's round 26 and 27, C1·S7: "locked at the EXACT meadow-side position, height and lens of S2",
+ * solved afresh: "S7 is not the S2 camera").
+ */
+export function cameraMatchOf(description: string): number | null {
+  const m = CAMERA_MATCH.exec(plainText(description).toLowerCase());
+  return m ? Number(m[1]) : null;
+}
+
 /** Words framing a shot chest-up ("Chest-up medium close", "from the chest up"). */
 const CHEST_UP_WORDS =
   /\b(?:chest-up|chest up (?:medium|close|single|shot|two[- ]shot|frame|framing)|from (?:the|his|her|their|its) chests? up)\b/;

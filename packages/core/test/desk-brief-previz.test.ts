@@ -1762,6 +1762,34 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(kept).toBeGreaterThan(-0.36);
   });
 
+  it("stands a camera its words put where another shot's stands there", () => {
+    // round 26 and 27, C1·S7: "locked at the EXACT meadow-side position, height and lens of S2", "S7 is not the S2
+    // camera"
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'wide',
+      move: null,
+      lensMm: 24,
+      layout: [],
+      description:
+        'Wide, 24 mm, locked at the EXACT position, height and lens of S1, Mira alone by the kite.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -0.8, z: 0, facingDeg: 90 }, [PIP]: { x: 0.8, z: 0, facingDeg: 270 } },
+          [SHOT_B]: { [MIRA]: { x: -0.5, z: 0, facingDeg: 30 } },
+        },
+      },
+      brief,
+    );
+    const [a, b] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+    const scene = new DeskScene(doc);
+    const [va, vb] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(b.camera!, b.frame_start)!];
+    for (const i of [0, 1, 2]) expect(vb.position[i]).toBeCloseTo(va.position[i]!, 2);
+    expect(vb.lens).toBeCloseTo(va.lens, 3);
+  });
+
   it('pushes a composed push-in no further than its subjects keep their room', () => {
     // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
     // Sammy's head and his raised paw are both within a hair of the top border"

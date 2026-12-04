@@ -11,6 +11,7 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  cameraMatchOf,
   chestUp,
   headKeptDown,
   headLowered,
@@ -1005,6 +1006,22 @@ describe("a shot's words keeping its heads down through a look (headKeptDown: a 
   ])('%s', (words, kept) => {
     expect(headKeptDown(words)).toBe(kept);
     expect(headKeptDown('A medium of Sammy.', words)).toBe(kept);
+  });
+});
+
+describe("a shot's words standing its camera where another shot's stands (cameraMatchOf)", () => {
+  // the hiking film's round 26 and 27, C1·S7: "S7 is not the S2 camera"
+  it.each([
+    [
+      'Wide, 24 mm, locked at the EXACT meadow-side position, height and lens of S2 so the sign reads at the same scale.',
+      2,
+    ],
+    ['Medium from the same camera position as C1·S3, a touch tighter.', 3],
+    ['The identical set-up as S1, now empty.', 1],
+    ['Medium close, meadow-side camera on the same side of the axis as S5.', null],
+    ['Wide from the fern bank, the same pines behind them as S2.', null],
+  ])('%s', (words, n) => {
+    expect(cameraMatchOf(words)).toBe(n);
   });
 });
 
