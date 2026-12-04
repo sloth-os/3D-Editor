@@ -568,15 +568,22 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
         ...(rises ? [back] : []),
       ];
       // the shot's others facing where its hips were (FOLLOW_DEG) face where they come to, and where it stands up
-      // after (an offered hand still toward it: the hiking film's round 25, Rosie's held out 60° wide of Sammy)
+      // after (an offered hand still toward it: the hiking film's round 25, Rosie's held out 60° wide of Sammy), until
+      // a beat of theirs gives them a heading of their own (round 26: Rosie turning up the trail on the last second,
+      // the way Sammy had sat, was turned to him instead)
       const followers = far ? standing(marks, castId, actors) : [];
       keyLocationAt(doc, actor.id, keys);
       if (turn) keyRotationAt(doc, actor.id, keys);
-      for (const f of followers) keyRotationAt(doc, f, keys);
+      for (const f of followers) keyRotationAt(doc, f.id, keys);
       const was: [number, number] = [hips[12]!, hips[13]!];
       const risen: [number, number] = [mark[0] + rise[0], mark[1] + rise[1]];
-      for (const f of followers)
-        follow(doc, f, from, last, was, (fr) => {
+      for (const f of followers) {
+        const own = f.beats
+          .filter((x) => x.facingDeg !== undefined)
+          .map((x) => frameOf(x.atSec))
+          .filter((fr) => fr > from);
+        const until = own.length ? Math.min(last, Math.min(...own) - 1) : last;
+        follow(doc, f.id, from, until, was, (fr) => {
           const g = grow(fr);
           const l = leave(fr);
           return [
@@ -584,6 +591,7 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
             (was[1] + (seated[1] - was[1]) * g) * (1 - l) + risen[1] * l,
           ];
         });
+      }
       for (const i of [0, 1, 2] as const)
         shiftKeys(doc, actor.id, 'location', i, from, last, (f) => {
           const l = leave(f);
@@ -619,15 +627,17 @@ function shiftKeys(
 /** How far off its facing (degrees) a sitter's hips may be for another to face them (closeSits' followers). */
 const FOLLOW_DEG = 25;
 
-/** The actors of the cast of `marks` but `castId` that do not walk in its shot. */
+/** The actors of the cast of `marks` but `castId` that do not walk in its shot, with their beats there. */
 function standing(
   marks: BriefBlocking['shots'][string],
   castId: string,
   actors: Map<string, { id: string }>,
-): string[] {
+): { id: string; beats: BriefBlocking['shots'][string][string]['beats'] }[] {
   return Object.entries(marks).flatMap(([other, om]) => {
     const a = actors.get(other);
-    return other !== castId && !(om.toX !== null && om.toZ !== null) && a ? [a.id] : [];
+    return other !== castId && !(om.toX !== null && om.toZ !== null) && a
+      ? [{ id: a.id, beats: om.beats }]
+      : [];
   });
 }
 

@@ -2559,7 +2559,13 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const { doc, report, shots } = stagedWith(
       {
         pieces,
-        shots: { [SHOT_A]: { [MIRA]: { ...sitter, beats: [{ atSec: 2.2, pose: 'stand' }] }, [PIP]: helper } },
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { ...sitter, beats: [{ atSec: 2.2, pose: 'stand' }] },
+            // turning on the last half second the way the trail runs, which is the way Mira had sat
+            [PIP]: { ...helper, beats: [{ atSec: 2.6, facingDeg: 90 }] },
+          },
+        },
       },
       brief,
     );
@@ -2603,6 +2609,9 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(Math.hypot(up.feet[0] - sole[0], up.feet[1] - sole[1])).toBeLessThan(0.12);
     expect(up.feet[2]).toBeLessThan(0.02);
     expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+    // Pip's own turn at the end is Pip's: facing up the trail, not turned to where Mira stood up (round 26's C2·S6)
+    const ends = scene.subject(pip, a.frame_end)!.facing;
+    expect(Math.abs(Math.atan2(ends[1], ends[0]))).toBeLessThan(Math.PI / 36);
     // seated on into the next shot from the same mark: on the same seat all through it, not moved off it twice
     const on = stagedWith(
       { pieces, shots: { [SHOT_A]: { [MIRA]: sitter, [PIP]: helper }, [SHOT_B]: { [MIRA]: sitter } } },

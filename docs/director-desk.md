@@ -911,7 +911,9 @@ BriefBlocking = {
   of the pine's root, "the seat reads as air"). That seat is its sit's alone: a beat that stands it
   up stands it over its seated feet, in front of the seat, facing as its blocking has it; the
   others of the shot facing where it sat turn to face it there, and where it stands up (an offered
-  hand still toward it). One seated on into the next shot from the same mark keeps the seat it sat
+  hand still toward it), until a beat of theirs turns them a way of their own (round 26: Rosie
+  turning up the trail on the last second, the way Sammy had sat, was turned to him instead). One
+  seated on into the next shot from the same mark keeps the seat it sat
   on, facing as it did (the shot's own search could find another down the root). None within reach
   is a warning.
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
