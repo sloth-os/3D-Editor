@@ -666,7 +666,8 @@ BriefBlocking = {
   head ahead again, unless that shot's first look is at the same target, held through the cut
   (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to it
   over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a
-  previz review reads first, where a later one blends in from its beat (round 23: Rosie's look at
+  previz review reads first, and so is the turn round of a look behind there (in the shot's
+  pre-roll, else at once), where a later one blends in from its beat (round 23: Rosie's look at
   Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). A target no shot
   casts at the beat's frame (put away: rideo draws a shot with its own cast only, and the import
   parks the others on their opening marks, shrunk to a point) is where it was last seen: where it

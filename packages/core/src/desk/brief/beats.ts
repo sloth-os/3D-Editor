@@ -35,7 +35,8 @@ import { isGesture } from '../characters/layers';
  * is never seen, and not keyed. A shot's next cut keys its marks
  * again, so a beat lasts to the end of its shot at most; a look ends at the next shot's first frame
  * unless that shot's first look is at the same target, and a look at a shot's first frame is there at the
- * cut (a later one blends in over BLEND_FRAMES from its beat). A target put away at the beat's frame (no shot
+ * cut (a later one blends in over BLEND_FRAMES from its beat), as is the turn round of a look behind
+ * there (in the shot's pre-roll, else at once). A target put away at the beat's frame (no shot
  * casts it then) is where it was last seen. What cannot be keyed is a warning, never a failure of the
  * staging.
  */
@@ -276,7 +277,16 @@ export function applyBeats(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
                 const to = opens
                   ? { facing_deg: openedHeading(headingTo(self[12]!, -self[13]!, at[0], -at[1])) }
                   : { target: at };
-                if (end > frame) {
+                if (frame <= shot.frame_start) {
+                  // at the shot's first frame: turned round at the cut, in the pre-roll before it when it has
+                  // one (the frame its review reads first, where the turn after it still faced away)
+                  faceTo(doc, actor.id, {
+                    ...to,
+                    frame,
+                    turn_frames: Math.max(0, Math.min(TURN_FRAMES, shot.pre_roll)),
+                  });
+                  holdTurn(doc, actor.id, frame, shot.frame_end, true);
+                } else if (end > frame) {
                   // a turn round (past ROUND_TURN_DEG) goes by the audience's side (editor −y): it faces the
                   // front of the set halfway, not its back
                   const mid = Math.round((frame + end) / 2);

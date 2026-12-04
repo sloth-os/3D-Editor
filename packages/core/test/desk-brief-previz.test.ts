@@ -1451,6 +1451,17 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     expect(toward(facing(doc, mira, b.frame_end), 270 + OPEN_DEG)).toBeLessThan(5);
     // halfway round she faces the audience (rideo 0°), not the back of the set
     expect(toward(facing(doc, mira, beat + 4), 0)).toBeLessThan(30);
+    // a look behind at the shot's first frame: turned round at the cut, the frame a previz review reads first
+    const first = stagedWith({
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 270 }, [PIP]: { x: -3, z: 0, facingDeg: 90 } },
+        [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] } },
+      },
+    });
+    const fb = first.shots.get(SHOT_B)!;
+    const firstMira = actorOf(first.doc, MIRA).id;
+    expect(toward(facing(first.doc, firstMira, fb.frame_start), 270 + OPEN_DEG)).toBeLessThan(5);
+    expect(toward(facing(first.doc, firstMira, fb.frame_end), 270 + OPEN_DEG)).toBeLessThan(5);
     // seated, she looks with her head alone
     const sat = withBeat('sit');
     const sb = sat.shots.get(SHOT_B)!;
