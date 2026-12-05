@@ -847,8 +847,10 @@ export const OPENED_FACE_DEG = 32;
 /**
  * Opens the faces of a host's shots to their cameras, once those are solved: in each of `shots` (whose words open
  * the faces to the camera: words.ts opensToCamera) not framed over a shoulder, each of its cast whose look at a
- * thing, or at one out of the shot, turns its face more than CAMERA_LOOK_DEG (and at most CAMERA_LOOK_MOST_DEG) off the
- * lens looks, over the shot's frames, at a point turned round its head toward the lens to CAMERA_LOOK_DEG, as far
+ * thing, or at one out of the shot, turns its face more than CAMERA_LOOK_DEG (and at most CAMERA_LOOK_MOST_DEG, or
+ * further where its body faces within THREE_QUARTER_MOST_DEG of the lens on the look's side: round 36's C3·S3,
+ * Rosie's look back at Sammy 128° off the lens, "her back three-quarter to the lens") off the lens looks, over the
+ * shot's frames, at a point turned round its head toward the lens to CAMERA_LOOK_DEG, as far
  * off and as high as what it looks at (a lowered head stays lowered; characters/attach.ts redirectLook). A look at a
  * thing it frames keeps its eyeline; one at another of the cast in the shot opens further, to OPENED_FACE_DEG off the
  * lens (one of a pair opened to the audience: its opened look point, beats.ts openLookPoint, moved round). The hiking
@@ -891,7 +893,14 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
         const off = ((((toward - lens) * 180) / Math.PI + 540) % 360) - 180;
         // round toward the lens (a thing it frames keeps its eyeline), and no further below it than FACE_BELOW_LENS_DEG
         // under a camera above, though never above level for that
-        const opens = !framed && Math.abs(off) > most && Math.abs(off) <= CAMERA_LOOK_MOST_DEG;
+        // past CAMERA_LOOK_MOST_DEG, only with a body turned three-quarters to the lens on the look's side (faceThreeQuarters):
+        // the face opens with it, not back over its shoulder
+        const body = scene.subject(id, at);
+        const bodyOff = body
+          ? ((((Math.atan2(body.facing[1], body.facing[0]) - lens) * 180) / Math.PI + 540) % 360) - 180
+          : 180;
+        const withBody = Math.sign(bodyOff) === Math.sign(off) && Math.abs(bodyOff) <= THREE_QUARTER_MOST_DEG;
+        const opens = !framed && Math.abs(off) > most && (Math.abs(off) <= CAMERA_LOOK_MOST_DEG || withBody);
         const turned = opens ? lens + (Math.sign(off) * most * Math.PI) / 180 : toward;
         const above = Math.atan2(
           cam.position[2] - head[2],

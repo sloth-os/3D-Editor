@@ -353,10 +353,13 @@ describe('a turn its words make three-quarters toward a side of the frame', () =
       const to = [cam.position[0] - sub.feet[0], cam.position[1] - sub.feet[1]];
       const n = Math.hypot(to[0]!, to[1]!);
       const cos = (sub.facing[0] * to[0]! + sub.facing[1] * to[1]!) / n;
-      // degrees off the lens, and toward the frame's left (the camera's right is (−to.y, to.x))
+      // degrees off the lens, and toward the frame's left (the camera's right is (−to.y, to.x)); the face's too
+      const face = sub.face ?? sub.facing;
+      const faceCos = (face[0] * to[0]! + face[1] * to[1]!) / n / Math.hypot(face[0], face[1]);
       return {
         off: (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI,
         left: sub.facing[0] * to[1]! - sub.facing[1] * to[0]! > 0,
+        face: (Math.acos(Math.min(1, Math.max(-1, faceCos))) * 180) / Math.PI,
       };
     };
     const asked = offLens(
@@ -364,6 +367,15 @@ describe('a turn its words make three-quarters toward a side of the frame', () =
     );
     expect(Math.abs(asked.off - THREE_QUARTER_DEG)).toBeLessThan(5);
     expect(asked.left).toBe(true);
+    // her face, which the words open to the camera, opened with her body however far round Pip is (round 36's
+    // C3·S3: Rosie's look back at Sammy 128° off the lens, her body turned 45° off it, "still facing frame right ...
+    // her back three-quarter to the lens")
+    const open = offLens(
+      'Mira walks right, then rotates her whole body to three-quarter facing frame LEFT to Pip, face open to camera.',
+    );
+    expect(open.face).toBeLessThan(50);
+    // words that open no face leave it on Pip, back over her shoulder
+    expect(asked.face).toBeGreaterThan(90);
     // words that turn her no way three-quarters leave her where the opening turned her, near a profile
     const plain = offLens('Mira walks right, then looks back at Pip.');
     expect(plain.off).toBeGreaterThan(55);

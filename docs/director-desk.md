@@ -1129,7 +1129,10 @@ BriefBlocking = {
 - **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
   cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
   (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns
-  the looker's face more than 40° (and at most 110°) off the lens is moved, over the shot's frames,
+  the looker's face more than 40° (and at most 110°, or further round where the body faces within
+  55° of the lens on the look's side, so the face opens with a body turned three-quarters to it
+  rather than back over its shoulder: round 36's C3·S3, Rosie's look back at Sammy 128° off the
+  lens, "her back three-quarter to the lens") off the lens is moved, over the shot's frames,
   to a point turned round the looker's head toward the lens to 40°, as far off and as high as what
   it looks at, so the face reads three-quarters with both eyes and a lowered head stays lowered
   (round 31, C3·S2: Sammy alone, "his FACE rotated three-quarter open to camera so both eyes
