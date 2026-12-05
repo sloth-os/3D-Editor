@@ -753,6 +753,14 @@ export function cheatShoulderLooks(doc: SceneDoc, shots: readonly ShotData[]): s
 export const CAMERA_LOOK_DEG = 40;
 /** How far off the lens (degrees) a look may be for its face to open: further round, the face is turned away. */
 const CAMERA_LOOK_MOST_DEG = 110;
+/**
+ * How far off the lens (degrees) the face of one of a pair opened to the audience (open.ts openedMarks) looks at most
+ * in a shot whose words open the faces to the camera (openLooksToCamera): opened by the pair's turn, 45° to 50° off a
+ * lens square to them, the faces read as profiles (the hiking film's rounds 32 and 33, C3·S8: "both heads are in
+ * profile (eye bands pointing at each other), not three-quarter open to camera"); the bodies stay where the opening
+ * turned them, on their sides for the plan.
+ */
+export const OPENED_FACE_DEG = 32;
 
 /**
  * Opens the faces of a host's shots to their cameras, once those are solved: in each of `shots` (whose words open
@@ -760,8 +768,8 @@ const CAMERA_LOOK_MOST_DEG = 110;
  * thing, or at one out of the shot, turns its face more than CAMERA_LOOK_DEG (and at most CAMERA_LOOK_MOST_DEG) off the
  * lens looks, over the shot's frames, at a point turned round its head toward the lens to CAMERA_LOOK_DEG, as far
  * off and as high as what it looks at (a lowered head stays lowered; characters/attach.ts redirectLook). A look at
- * one of the cast in the shot, or at a thing it frames, keeps its eyeline (two who face each other open as a pair:
- * open.ts). The hiking
+ * one of the cast in the shot, or at a thing it frames, keeps its eyeline, but the look of one of a pair opened to the
+ * audience (open.ts; beats.ts openLookPoint) opens further, to OPENED_FACE_DEG off the lens. The hiking
  * film's round 31, C3·S2: "his FACE rotated three-quarter open to camera so both eyes read", his look at the
  * stream 62° off the lens, "three-quarter AWAY, not open to camera". An empty made once per look and shot.
  * Returns the shots opened.
@@ -779,9 +787,12 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
         const of = String(doc.getObject(look.target)?.custom_props?.[LOOK_OF] ?? look.target).split(
           /[~@]/,
         )[0]!;
-        // one of the cast in the shot, or a thing it frames: an eyeline the picture shows
+        // one of the cast in the shot, or a thing it frames: an eyeline the picture shows, but a pair's opened to the
+        // audience (beats.ts openLookPoint), opened further, to OPENED_FACE_DEG
         const seen = (x: string) => s.subjects.includes(x) && !scene.subject(x, at)?.hidden;
-        if (seen(of) || seen(look.target) || scene.subject(id, at)?.hidden) continue;
+        const pair = String(doc.getObject(look.target)?.custom_props?.[LOOK_OF] ?? '').includes('~open~');
+        if ((!pair && (seen(of) || seen(look.target))) || scene.subject(id, at)?.hidden) continue;
+        const most = pair ? OPENED_FACE_DEG : CAMERA_LOOK_DEG;
         const cam = scene.camera(s.camera, at);
         const fs = new FrameState(doc, at);
         const m = fs.boneMatrix(id, 'head')?.matrix;
@@ -793,8 +804,17 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
         const lens = Math.atan2(cam.position[1] - head[1], cam.position[0] - head[0]);
         const toward = Math.atan2(t[13]! - head[1], t[12]! - head[0]);
         const off = ((((toward - lens) * 180) / Math.PI + 540) % 360) - 180;
-        if (Math.abs(off) <= CAMERA_LOOK_DEG || Math.abs(off) > CAMERA_LOOK_MOST_DEG) continue;
-        const turned = lens + (Math.sign(off) * CAMERA_LOOK_DEG * Math.PI) / 180;
+        if (Math.abs(off) <= most || Math.abs(off) > CAMERA_LOOK_MOST_DEG) continue;
+        const turned = lens + (Math.sign(off) * most * Math.PI) / 180;
+        // a pair's opened look point is this look's own (one per looker and beat): moved round, as keepOpenedOffLens
+        // turns it with the body
+        if (pair) {
+          doc.updateObject(look.target, {
+            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, t[14]!],
+          });
+          out.add(s.id);
+          continue;
+        }
         const key = `${of}~camera~${id}@${s.id}~${look.target}`;
         const made = doc
           .listObjects()

@@ -1084,7 +1084,11 @@ BriefBlocking = {
   (round 31, C3·S2: Sammy alone, "his FACE rotated three-quarter open to camera so both eyes
   read", his look at the stream 62° off the lens, "three-quarter AWAY, not open to camera"). A look
   at one of the cast in the shot, or at a thing it frames, keeps its eyeline: two who face each
-  other open as a pair.
+  other open as a pair, and the look of each at the other, opened with them, opens further, to 32°
+  off the lens, the bodies left where the opening turned them, on their sides for the plan (rounds
+  32 and 33, C3·S8: faces 45° to 50° off a lens square to the pair, "both heads are in profile (eye
+  bands pointing at each other), not three-quarter open to camera"; the bodies opened 50°, 40° off
+  that lens, no camera agreed with the plan).
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

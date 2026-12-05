@@ -12,7 +12,7 @@ import {
   openedHeading,
 } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
-import { OPEN_LOOK_DEG } from '../src/desk/brief/beats';
+import { OPEN_LOOK_DEG, OPENED_FACE_DEG } from '../src/desk/brief/beats';
 import { DeskScene } from '../src/desk/layout';
 import { DESK_PROPS } from '../src/desk/props';
 
@@ -214,5 +214,53 @@ describe("a host's two who face each other", () => {
     // Pip walking toward her: no pair opens, and their looks stay on each other
     const plain = faces({ pose: 'walk', toX: 0.2, toZ: 0 });
     expect(Math.abs(plain.mira)).toBeLessThan(8);
+  });
+
+  it("open their faces further toward the lens where their shot's words open them to the camera", () => {
+    // rounds 32 and 33, C3·S8: opened 40°, the faces 45° to 50° off a lens square to the pair, "both heads are in
+    // profile (eye bands pointing at each other), not three-quarter open to camera"
+    const offLens = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, { framing: 'medium', move: null, lensMm: 50, layout: [], description });
+      const doc = SceneDoc.create({ empty: true });
+      stageBrief(doc, brief, {
+        blocking: {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.5, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: { x: 0.5, z: 0, facingDeg: 270, beats: [{ atSec: 0, lookAt: MIRA }] },
+            },
+          },
+        },
+      });
+      const a = hostShots(doc, brief.id).get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const f = a.frame_end - 2;
+      const cam = scene.camera(a.camera!, f)!;
+      // degrees off the lens each body and face is
+      const off = (cid: string, face: boolean) => {
+        const id = doc
+          .listObjects()
+          .find(
+            (o) =>
+              o.custom_props?.[DESK_PROPS.characterId] === cid &&
+              o.custom_props?.[DESK_PROPS.role] === 'actor',
+          )!.id;
+        const sub = scene.subject(id, f)!;
+        const d = face ? sub.face! : sub.facing;
+        const to = [cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]];
+        const cos = (d[0] * to[0]! + d[1] * to[1]!) / Math.hypot(d[0], d[1]) / Math.hypot(to[0]!, to[1]!);
+        return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
+      };
+      return { faces: [off(MIRA, true), off(PIP, true)], bodies: [off(MIRA, false), off(PIP, false)] };
+    };
+    const asked = offLens('Two-shot of the pair, both faces three-quarter OPEN TO CAMERA.');
+    for (const x of asked.faces) expect(Math.abs(x - OPENED_FACE_DEG)).toBeLessThan(5);
+    // the bodies where the opening turned them, on their sides for the plan
+    for (const x of asked.bodies) expect(x).toBeGreaterThan(35);
+    // words that do not ask keep the faces where the pair's opening turned them
+    const plain = offLens('Two-shot of the pair.');
+    for (const x of plain.faces) expect(x).toBeGreaterThan(OPENED_FACE_DEG + 5);
   });
 });
