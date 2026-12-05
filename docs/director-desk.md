@@ -1120,6 +1120,15 @@ BriefBlocking = {
   over its feet there whatever the shot's keys held its mark to (round 31's C2·S6: a turn keyed on
   the blocking's own mark took Sammy's rise 0.33 m past his feet toward Rosie, "he steps frame-left
   rather than rising vertically"). None within reach is a warning.
+- **Trips held to the end** (`held.ts`): one whose shot's words hold the action to its end ("HOLD
+  to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
+  the end, not one of a look, a head or a paw), in a shot whose words set nobody down (no fall,
+  sprawl, tumble, sit, kneel, crouch, nor a landing on the knees or the rump), keeps its trip on its
+  feet: a beat after its stumble that sets it down (`sit`, `sit_ground`, `kneel`, `crouch`, `lie`)
+  is left out, the beat kept for its turn or its look, so the stumble is its shot's last pose and
+  lands (below). The one is the cast member named last before the hold in its sentence, else a
+  shot's only one (rounds 34 and 35, C2·S1: the trip blocked with a sit on the ground a second after
+  it, "Trip ends in a collapse on the ground, not a standing brace").
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought

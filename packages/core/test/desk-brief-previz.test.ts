@@ -3074,6 +3074,52 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /trip/.test(w))).toEqual([]);
   });
 
+  it('keeps a trip its words hold to the end on its feet, braced on what it falls against', () => {
+    // the hiking film's rounds 34 and 35, C2·S1: "HOLD to the final frame", blocked with a sit on the ground a second
+    // after the trip, "Trip ends in a collapse on the ground, not a standing brace"
+    const tripped = (action: string) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [pine(1.6, -1.35)],
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: -0.5,
+                z: -1,
+                facingDeg: 90,
+                pose: 'walk',
+                toX: 1,
+                toZ: -1,
+                arriveSec: 1.5,
+                beats: [
+                  { atSec: 1.5, pose: 'stumble', lookAt: 'pine' },
+                  { atSec: 2.3, pose: 'sit_ground' },
+                ],
+              },
+              [PIP]: { x: -2, z: 1, facingDeg: 90 },
+            },
+          },
+        },
+        brief,
+      );
+      const mira = actorOf(doc, MIRA).id;
+      const f = shots.get(SHOT_A)!.frame_end - 2;
+      return {
+        hips: new FrameState(doc, f).boneMatrix(mira, 'hips')!.matrix[14]!,
+        hand: Math.min(...(['L', 'R'] as const).map((side) => fromTrunk(doc, handPoint(doc, mira, side, f)))),
+      };
+    };
+    const held = tripped(
+      'Mira jams a boot on the root, torso pitched into the pine; HOLD to the final frame.',
+    );
+    expect(held.hips).toBeGreaterThan(0.45);
+    expect(held.hand).toBeLessThan(0.2);
+    // words that hold nothing: down on the ground as blocked
+    expect(tripped('Mira jams a boot on the root, torso pitched into the pine.').hips).toBeLessThan(0.25);
+  });
+
   it('holds a look behind that turns one who has just walked over the steps her walk settles with', () => {
     const { doc, shots } = stagedWith({
       shots: {

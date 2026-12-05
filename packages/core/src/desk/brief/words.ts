@@ -396,6 +396,45 @@ export function forearmGesturers(description: string, action: string, names: rea
   return [...out];
 }
 
+/**
+ * Words holding a shot's action to its end: "HOLD to the final frame", "holds it to the last frame", "holding the
+ * brace until the end"; not a hold of a look, a head, a paw or a mark ("holds that eyeline to the final frame").
+ */
+const HELD_TO_THE_END =
+  /\bhold(?:s|ing)?(?: (?:it|that|this|still|(?:the|that|this|his|her|their|its) (?:pose|brace|pitch|stance|lean|freeze|position)))? (?:to|until|till|through) the (?:very )?(?:final|last|end)\b/;
+/** Words that set one down: a fall, a sit, a kneel ("sprawls", "goes down", "seated", "on his knees"). */
+const SET_DOWN =
+  /\b(?:falls?|fell|falling|sprawl(?:s|ed|ing)?|tumbl(?:e|es|ed|ing)|toppl(?:e|es|ed|ing)|collaps(?:e|es|ed|ing)|go(?:es)? down|went down|sits?|sitting|sat|seated|kneel(?:s|ing)?|knelt|crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?|lands? on|on (?:his|her|their|its) (?:knees|rump|bottom|backside|seat))\b/;
+
+/**
+ * Who of `names` (the shot's cast) a shot's words hold to its end on their feet: words that hold its action there
+ * (HELD_TO_THE_END) in a shot whose words set nobody down (SET_DOWN); the last of `names` named before the hold in
+ * its sentence, else the one when `names` has one (held.ts keeps a trip of theirs off the ground).
+ */
+export function heldOnTheirFeet(description: string, action: string, names: readonly string[]): string[] {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  if (SET_DOWN.test(words)) return [];
+  const out = new Set<string>();
+  for (const m of words.matchAll(new RegExp(HELD_TO_THE_END.source, 'g'))) {
+    const sentence =
+      words
+        .slice(0, m.index)
+        .split(/[.\n!?]/)
+        .at(-1) ?? '';
+    let who: string | null = null;
+    let at = -1;
+    for (const name of names)
+      for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+        if (n.index > at) {
+          at = n.index;
+          who = name;
+        }
+    if (who === null && names.length === 1) who = names[0]!;
+    if (who !== null) out.add(who);
+  }
+  return [...out];
+}
+
 /** How a shot's words tilt its camera (cameraTilt). */
 export interface CameraTilt {
   /** Degrees below the horizontal its camera looks (negative: above it); null for none they give. */

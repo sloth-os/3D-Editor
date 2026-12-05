@@ -4,6 +4,7 @@ import { castKinds, planBrief } from '../src/desk/brief/plan';
 import {
   animalOf,
   forearmGesturers,
+  heldOnTheirFeet,
   framingFromWords,
   handsDown,
   interiorFromWords,
@@ -940,6 +941,39 @@ describe("a shot's words lifting only a forearm (forearmGesturers: its reach or 
   ])('%s', (words, names, who) => {
     expect(forearmGesturers(words, '', names)).toEqual(who);
     expect(forearmGesturers('A medium.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words holding its action to the end on its feet (heldOnTheirFeet: a trip stays up)", () => {
+  // the hiking film's rounds 34 and 35, C2·S1: the trip blocked with a sit on the ground a second after it
+  const TRIP =
+    'Sammy takes one over-long stride; leading boot jams on the root, torso pitched until both paws meet the bark ' +
+    'flat, head up startled; HOLD to the final frame. Rosie stops mid-step one short stride behind, watching.';
+  it.each([
+    [TRIP, ['Sammy', 'Rosie'], ['Sammy']],
+    // a root at seat height seats nobody
+    [
+      `Hero pine at frame right, thick root plainly visible at seat height. ${TRIP}`,
+      ['Sammy', 'Rosie'],
+      ['Sammy'],
+    ],
+    // one alone, unnamed; a hold of the brace
+    ['Trips on the root and pitches into the trunk, holding the brace until the end.', ['Mira'], ['Mira']],
+    // a hold of a look, a head or a paw holds no stance
+    [
+      'He lifts his chin to look up-left past her shoulder and holds that eyeline to the final frame.',
+      ['Sammy'],
+      [],
+    ],
+    ['She HOLDS that bent-elbow, chest-height paw to the last frame.', ['Rosie'], []],
+    // words that set one down: the hold is of that
+    ['Sammy trips and sprawls on the dirt; HOLD to the final frame.', ['Sammy'], []],
+    ['Sammy trips; Rosie sits on the root. Hold to the end.', ['Sammy', 'Rosie'], []],
+    // nobody named: none of a pair
+    ['A stride, a jam on the root. Hold to the last frame.', ['Sammy', 'Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect(heldOnTheirFeet(words, '', names)).toEqual(who);
+    expect(heldOnTheirFeet('A wide.', words, names)).toEqual(who);
   });
 });
 
