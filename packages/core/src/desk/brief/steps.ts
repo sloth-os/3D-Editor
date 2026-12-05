@@ -61,3 +61,34 @@ function keptTo(m: BriefShotMark, steps: number, step: number, duration: number)
     arriveSec: Math.max(0.2, (m.arriveSec ?? duration) * k),
   };
 }
+
+/** The poses that walk, which a walk that has arrived stands instead of (stoppedWalks). */
+const WALKING_POSES: ReadonlySet<string> = new Set(['walk', 'run']);
+
+/**
+ * Blocking `b` with each beat at or after a walk's arrival (its mark's `arriveSec`) that poses its walker to walk or
+ * run posed to stand instead: held, a walk's pose is a stride frozen mid-step (the hiking film's round 37, C2·S1: Rosie,
+ * arrived at 1.55 s and posed to walk then, "holds a normal mid-stride walking pose in all three frames … no
+ * weighted-back stop").
+ */
+export function stoppedWalks(b: BriefBlocking): BriefBlocking {
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots))
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        const arrived = m.toX !== null && m.toZ !== null ? m.arriveSec : undefined;
+        if (
+          arrived === undefined ||
+          !m.beats.some((x) => x.atSec >= arrived && x.pose && WALKING_POSES.has(x.pose))
+        )
+          return [id, m];
+        changed = true;
+        const beats = m.beats.map((x) =>
+          x.atSec >= arrived && x.pose && WALKING_POSES.has(x.pose) ? { ...x, pose: 'stand' as const } : x,
+        );
+        return [id, { ...m, beats }];
+      }),
+    );
+  return changed ? { ...b, shots } : b;
+}

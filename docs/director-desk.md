@@ -1001,7 +1001,10 @@ BriefBlocking = {
   view; both faces are crowns").
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
-  at the crown of a footbridge and stays).
+  at the crown of a footbridge and stays). A beat at or after the arrival that poses it to walk or
+  run stands it there instead (`steps.ts stoppedWalks`): held, a walk's pose is a stride frozen
+  mid-step (round 37's C2·S1: Rosie, arrived at 1.55 s and posed to walk then, "holds a normal
+  mid-stride walking pose in all three frames … no weighted-back stop").
 - **Hugs touch** (a shot mark posed `hug` that does not walk, or one whose beat poses it so, read
   once the beat has turned it: round 22's Sammy, braced against the pine in a stumble and hugging it
   from a beat, half a metre short of its bark; one that walks, from a beat after its walk arrives):

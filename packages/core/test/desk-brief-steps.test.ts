@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseBriefBlocking, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
-import { keptSteps } from '../src/desk/brief/steps';
+import { keptSteps, stoppedWalks } from '../src/desk/brief/steps';
 import { defaultActorHeight } from '../src/desk/characters';
 
 /*
@@ -90,5 +90,45 @@ describe('a walk its words keep to a step', () => {
     const plain = openScene();
     const p = parseBriefBlocking(walking, plain);
     expect(keptSteps(p, plain)).toBe(p);
+  });
+});
+
+describe('a walk that has arrived', () => {
+  it('stands where it stopped when a beat then poses it to walk or run, its look kept', () => {
+    // the hiking film's round 37, C2·S1: Rosie, arrived at 1.55 s and posed to walk then, "holds a normal mid-stride
+    // walking pose in all three frames"
+    const brief = openScene();
+    const input: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: {
+            x: -1,
+            z: 0,
+            facingDeg: 90,
+            pose: 'walk',
+            toX: 0,
+            toZ: 0,
+            arriveSec: 1.5,
+            beats: [
+              { atSec: 1, pose: 'run' },
+              { atSec: 1.5, pose: 'walk', lookAt: PIP },
+              { atSec: 2.5, pose: 'run' },
+            ],
+          },
+          // posed to walk where it stands: no walk to have arrived
+          [PIP]: { x: 1, z: 0, facingDeg: 270, beats: [{ atSec: 1, pose: 'walk' }] },
+        },
+      },
+    };
+    const b = stoppedWalks(parseBriefBlocking(input, brief));
+    expect(b.shots[SHOT_A]![MIRA]!.beats).toEqual([
+      { atSec: 1, pose: 'run' },
+      { atSec: 1.5, pose: 'stand', lookAt: PIP },
+      { atSec: 2.5, pose: 'stand' },
+    ]);
+    expect(b.shots[SHOT_A]![PIP]!.beats).toEqual([{ atSec: 1, pose: 'walk' }]);
+    // a walk posed no further after it arrives: the blocking itself
+    const plain = parseBriefBlocking(walking, brief);
+    expect(stoppedWalks(plain)).toBe(plain);
   });
 });
