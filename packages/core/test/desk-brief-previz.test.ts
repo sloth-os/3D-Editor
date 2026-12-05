@@ -27,8 +27,8 @@ import {
   type SceneBrief,
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
-import { OPEN_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
-import { OPENED_FACE_DEG, keepOpenedOffLens } from '../src/desk/brief/beats';
+import { OPEN_DEG, THREE_QUARTER_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
+import { OPENED_FACE_DEG, faceThePlan, keepOpenedOffLens } from '../src/desk/brief/beats';
 import { applyCameraMove } from '../src/desk/moves';
 import { hostShots } from '../src/desk/brief/stage';
 import { expectNear } from './desk-fixtures';
@@ -3884,6 +3884,53 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // she, further round off the lens, as she was
     expect(offLens(mira, a.frame_start)).toBeCloseTo(miraWas, 3);
   });
+  it('turns one to its planned side no further round than side-on to the audience', () => {
+    // the hiking film's round 40, C3·S5: a camera down the footbridge's deck from its far end, Sammy asked to face frame
+    // right, turned upstream to it: "S5 reverses Sammy's facing and the camera station", "we see Sammy's back"
+    const brief = openScene();
+    brief.shots[0]!.castIds = [MIRA];
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium',
+      move: null,
+      lensMm: 50,
+      layout: [{ castId: MIRA, side: 'centre', facing: 'right' }],
+      description: 'Medium of Mira, three-quarter to frame right.',
+    });
+    const blocking: BriefBlockingInput = { shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 0 } } } };
+    const turnedFrom = (camera: [number, number, number]) => {
+      const { doc, shots } = stagedWith(blocking, brief);
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      // facing the audience as blocked, the camera put where asked
+      const fc = doc.getFCurve(
+        fcurveKey({ target_type: 'object', target_id: mira, path: 'rotation_euler', index: 2 }),
+      );
+      if (fc)
+        doc.removeFCurve(
+          fcurveKey({ target_type: 'object', target_id: mira, path: 'rotation_euler', index: 2 }),
+        );
+      doc.updateObject(mira, { rotation_euler: [0, 0, 0] });
+      applyCameraMove(doc, a.camera!, null, {
+        frame_start: a.frame_start,
+        frame_end: a.frame_end,
+        start: { position: camera, target: [0, 0, 0.9], lens: 50 },
+      });
+      const turned = faceThePlan(doc, parseBriefBlocking(blocking, brief), [a], new Map([[MIRA, mira]]));
+      return {
+        turned: turned.length > 0,
+        heading: facing(doc, mira, Math.round((a.frame_start + a.frame_end) / 2)),
+      };
+    };
+    // from the audience's side, facing the lens: turned three-quarters to frame right
+    const front = turnedFrom([0, -3, 1.2]);
+    expect(front.turned).toBe(true);
+    expect(front.heading).toBeCloseTo(THREE_QUARTER_DEG, 0);
+    // from the set's side down its line, frame right lies upstream: as blocked, facing the audience
+    const along = turnedFrom([3.3, -0.3, 1.5]);
+    expect(along.turned).toBe(false);
+    expect(along.heading).toBeCloseTo(0, 3);
+  });
+
   it('looks down ahead at what lies underfoot, never turning round to it', () => {
     // round 33, C3·S5: Sammy on the footbridge's crown looking at the stream, its middle 0.17 m behind his heels and
     // 1.9 m down, turned round to it: "the crown freeze is played with his back to camera"

@@ -1048,6 +1048,8 @@ const PLAN_TURN_WALK_M = 0.3;
 const PLAN_TURN_HELD_DEG = 20;
 /** Within how far (the cosine of 60°) of where one faces another stands for it to face that one (faceThePlan). */
 const PLAN_TURN_FACES_COS = 0.5;
+/** How far past side-on to the audience (the cosine of 100° off it) faceThePlan turns one to a side at most. */
+const PLAN_TURN_AWAY_COS = Math.cos((80 * Math.PI) / 180);
 /** Poses one stands in with its hands free, which faceThePlan turns (not one walking, seated, holding on or hugging). */
 const PLAN_TURN_POSES: ReadonlySet<string> = new Set([...OPEN_POSES].filter((x) => !HANDS_POSES.has(x)));
 
@@ -1057,7 +1059,9 @@ const PLAN_TURN_POSES: ReadonlySet<string> = new Set([...OPEN_POSES].filter((x) 
  * same turn): on the planned side ('left', 'right') square to the lens where the shot's words ask for a profile
  * (`profiled`, its rideo shot ids: words.ts profileAsked), else THREE_QUARTER_DEG off it, a three-quarter (the hiking
  * film's round 38, C3·S5: "body three-quarter to frame RIGHT … never profile", turned to a dead profile, "the explicit
- * 'never profile' is violated"); toward it ('camera') or away from
+ * 'never profile' is violated"), and no further round than PLAN_TURN_AWAY_COS past side-on to the audience (round 40's
+ * C3·S5, through a camera down the deck from its far end, turned upstream: "we see Sammy's back"); toward it ('camera')
+ * or away from
  * it ('away'), over the whole shot, its body's keys alike; kept only where the plan then agrees (plan.ts facingAgrees,
  * by the body or the face). In each of `shots` not framed over a shoulder with every planned one in frame (a camera
  * where the plan's is), each who stands with its hands free (PLAN_TURN_POSES) and is not one of a pair facing each
@@ -1136,7 +1140,16 @@ export function faceThePlan(
             : p.facing === 'camera'
               ? lens
               : [-lens[0], -lens[1]];
-      const by = turnTo(now, headingOf(to[0]!, to[1]!));
+      // a side no further round than side-on to the audience (rideo 90 or 270): through a camera down a deck from its
+      // far end, frame right lies upstream, the back to the audience (the hiking film's round 40, C3·S5: "S5 reverses
+      // Sammy's facing and the camera station", "we see Sammy's back")
+      const target = headingOf(to[0]!, to[1]!);
+      if (
+        (p.facing === 'left' || p.facing === 'right') &&
+        Math.cos((target * Math.PI) / 180) < -PLAN_TURN_AWAY_COS
+      )
+        continue;
+      const by = turnTo(now, target);
       if (Math.abs(by) < 1) continue;
       const rad = (by * Math.PI) / 180;
       turnBodyOver(doc, p.subject, s, rad);
