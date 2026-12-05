@@ -2695,6 +2695,45 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // a look of a second and more turns her round to the pines
     expect(glancing(1.2)).toBeGreaterThan(60);
   });
+  it('looks back over the shoulder on its side at one behind a hug it does not turn round from', () => {
+    // round 30, C2·S2: Sammy, leaned into the trunk he hugs, looking back at Rosie 172° round ("over his LEFT
+    // shoulder"): his head dipped toward the bark and turned 11°, "the head is still turned into the trunk"
+    const brief = openScene();
+    brief.shots[0]!.action = 'She hugs the post, torso leaned in about 20 degrees, then looks back at Pip.';
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [piece('trunk', { label: 'old post', x: 0, z: -1, width: 0.5, depth: 0.5, height: 2.5 })],
+        shots: {
+          [SHOT_A]: {
+            // hugging the post ahead of her (rideo −z), Pip behind her and 10° round on her left (−x)
+            [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug', beats: [{ atSec: 1, lookAt: PIP }] },
+            [PIP]: { x: -0.26, z: 1.48, facingDeg: 170 },
+          },
+          [SHOT_B]: { [MIRA]: { x: -2, z: 1, facingDeg: 0 } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc);
+    // how far round her face is from where her body faces (degrees, counter-clockwise from above: her left)
+    const turn = (frame: number) => {
+      const s = scene.subject(mira, frame)!;
+      const f = s.face ?? s.facing;
+      const cross = s.facing[0] * f[1] - s.facing[1] * f[0];
+      return (Math.atan2(cross, s.facing[0] * f[0] + s.facing[1] * f[1]) * 180) / Math.PI;
+    };
+    const before = a.frame_start + 12;
+    const after = a.frame_end - 2;
+    expect(Math.abs(turn(before))).toBeLessThan(10);
+    // turned to her left, toward Pip, most of a right angle; her body still at the post
+    expect(turn(after)).toBeGreaterThan(60);
+    expect(turn(after)).toBeLessThan(100);
+    expect(Math.abs(facing(doc, mira, after) - 180)).toBeLessThan(1);
+    // her head up, not dipped to the bark
+    expect(scene.subject(mira, after)!.eyes[2]).toBeGreaterThan(scene.subject(mira, before)!.eyes[2] - 0.03);
+  });
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();
     brief.shots[0]!.castIds = [MIRA];

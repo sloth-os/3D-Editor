@@ -24,7 +24,8 @@ import { isGesture } from '../characters/layers';
  * or toward where its target is then: another of the cast across the set from it opened to the audience, open.ts)
  * and its look (lookAtObject; null looks ahead; a `look_up` beat's at what is less than LOOK_UP_DEG above its
  * eyes looks that far up toward it: upLookPoint; a look behind a
- * member on its feet and free turns it round to its target too: LOOK_TURN_DEG). A target is an
+ * member on its feet and free turns it round to its target too: LOOK_TURN_DEG; one it does not turn round to
+ * goes over the shoulder: shoulderLookPoint). A target is an
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
  * A beat's pose holds to the next pose's blend, else to its shot's end (keyPose hold_frames: what was
@@ -265,8 +266,42 @@ export function applyBeats(
                 : null;
             // one of the cast looked at where the words keep the head down through it: low too, toward it
             const kept = !up && !!target && isActorObject(doc, target) && !!o.headKept?.has(shot.rideo_shot);
+            // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way and
+            // the look holds (a glance a look elsewhere ends within LOOK_TURN_MIN_SEC turns the head alone)
+            const glance = sorted.find(
+              (x) => x.atSec > beat.atSec && x.lookAt !== undefined && x.lookAt !== beat.lookAt,
+            );
+            const turns =
+              !!target &&
+              beat.facingDeg === undefined &&
+              !beat.faceTo &&
+              !walking(beat) &&
+              LOOK_TURN_POSES.has(poseAt(beat)) &&
+              !(glance && glance.atSec - beat.atSec < LOOK_TURN_MIN_SEC);
+            const at = target ? (seen?.feet ?? placeOf(target, frame)) : null;
+            // behind where it faces once the beat's own turn is done
+            const self = new FrameState(
+              doc,
+              beat.facingDeg !== undefined || beat.faceTo
+                ? Math.min(shot.frame_end, frame + TURN_FRAMES)
+                : frame,
+            ).world(actor.id);
+            const behind = !!at && !!self && lookBehind(self, at);
+            // a look behind the body does not turn to (a hugger's, a walker's, a glance): over the shoulder
+            const over =
+              behind && !turns && target
+                ? shoulderLookPoint(
+                    doc,
+                    actor.id,
+                    self!,
+                    lookedAt(doc, target, frame, seen),
+                    lookKey(target, seen),
+                    frame,
+                  )
+                : null;
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
+            else if (over) lookAtObject(doc, actor.id, over, { frame, blend_frames });
             else if (up) lookAtObject(doc, actor.id, up, { frame, blend_frames });
             else if (kept)
               lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target!, frame, seen?.eyes), {
@@ -300,68 +335,54 @@ export function applyBeats(
               looking.set(
                 actor.id,
                 lookKey(target, seen) +
-                  (up
-                    ? '~up'
-                    : kept
-                      ? '~down'
-                      : seen
-                        ? ''
-                        : isActorObject(doc, target)
-                          ? o.opened?.get(shot.rideo_shot)?.has(castId)
-                            ? '~open'
-                            : ''
-                          : o.headDown?.has(shot.rideo_shot)
-                            ? '~down'
-                            : ''),
+                  (over
+                    ? '~shoulder'
+                    : up
+                      ? '~up'
+                      : kept
+                        ? '~down'
+                        : seen
+                          ? ''
+                          : isActorObject(doc, target)
+                            ? o.opened?.get(shot.rideo_shot)?.has(castId)
+                              ? '~open'
+                              : ''
+                            : o.headDown?.has(shot.rideo_shot)
+                              ? '~down'
+                              : ''),
               );
-            // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way and
-            // the look holds (a glance a look elsewhere ends within LOOK_TURN_MIN_SEC turns the head alone)
-            const glance = sorted.find(
-              (x) => x.atSec > beat.atSec && x.lookAt !== undefined && x.lookAt !== beat.lookAt,
-            );
-            if (
-              target &&
-              beat.facingDeg === undefined &&
-              !beat.faceTo &&
-              !walking(beat) &&
-              LOOK_TURN_POSES.has(poseAt(beat)) &&
-              !(glance && glance.atSec - beat.atSec < LOOK_TURN_MIN_SEC)
-            ) {
-              const at = seen?.feet ?? placeOf(target, frame);
-              const self = new FrameState(doc, frame).world(actor.id);
-              if (at && self && lookBehind(self, at)) {
-                const end = Math.min(shot.frame_end, frame + TURN_FRAMES);
-                // to another of the cast across the set, in a shot not over a shoulder: opened to the audience
-                // as a turn to it by a beat is (open.ts; round 23's Rosie, turned round on the far bank to Sammy
-                // in profile: "ends S3 facing away from Sammy")
-                const opens =
-                  isActorObject(doc, target) &&
-                  !overShoulder.has(shot.id) &&
-                  OPEN_STANCES.has(stanceAt(beat)) &&
-                  acrossTheSet(self[12]!, -self[13]!, at[0], -at[1]);
-                const to = opens
-                  ? { facing_deg: openedHeading(headingTo(self[12]!, -self[13]!, at[0], -at[1])) }
-                  : { target: at };
-                if (frame <= shot.frame_start) {
-                  // at the shot's first frame: turned round at the cut, in the pre-roll before it when it has
-                  // one (the frame its review reads first, where the turn after it still faced away)
-                  faceTo(doc, actor.id, {
-                    ...to,
-                    frame,
-                    turn_frames: Math.max(0, Math.min(TURN_FRAMES, shot.pre_roll)),
-                  });
-                  holdTurn(doc, actor.id, frame, shot.frame_end, true);
-                } else if (end > frame) {
-                  // a turn round (past ROUND_TURN_DEG) goes by the audience's side (editor −y): it faces the
-                  // front of the set halfway, not its back
-                  const mid = Math.round((frame + end) / 2);
-                  const via = roundVia(self, at);
-                  if (via !== null && mid > frame && mid < end) {
-                    faceTo(doc, actor.id, { facing_deg: via, frame: mid, turn_frames: mid - frame });
-                    faceTo(doc, actor.id, { ...to, frame: end, turn_frames: end - mid });
-                  } else faceTo(doc, actor.id, { ...to, frame: end, turn_frames: end - frame });
-                  holdTurn(doc, actor.id, end, shot.frame_end, true);
-                }
+            if (turns && behind && target && at && self) {
+              const end = Math.min(shot.frame_end, frame + TURN_FRAMES);
+              // to another of the cast across the set, in a shot not over a shoulder: opened to the audience
+              // as a turn to it by a beat is (open.ts; round 23's Rosie, turned round on the far bank to Sammy
+              // in profile: "ends S3 facing away from Sammy")
+              const opens =
+                isActorObject(doc, target) &&
+                !overShoulder.has(shot.id) &&
+                OPEN_STANCES.has(stanceAt(beat)) &&
+                acrossTheSet(self[12]!, -self[13]!, at[0], -at[1]);
+              const to = opens
+                ? { facing_deg: openedHeading(headingTo(self[12]!, -self[13]!, at[0], -at[1])) }
+                : { target: at };
+              if (frame <= shot.frame_start) {
+                // at the shot's first frame: turned round at the cut, in the pre-roll before it when it has
+                // one (the frame its review reads first, where the turn after it still faced away)
+                faceTo(doc, actor.id, {
+                  ...to,
+                  frame,
+                  turn_frames: Math.max(0, Math.min(TURN_FRAMES, shot.pre_roll)),
+                });
+                holdTurn(doc, actor.id, frame, shot.frame_end, true);
+              } else if (end > frame) {
+                // a turn round (past ROUND_TURN_DEG) goes by the audience's side (editor −y): it faces the
+                // front of the set halfway, not its back
+                const mid = Math.round((frame + end) / 2);
+                const via = roundVia(self, at);
+                if (via !== null && mid > frame && mid < end) {
+                  faceTo(doc, actor.id, { facing_deg: via, frame: mid, turn_frames: mid - frame });
+                  faceTo(doc, actor.id, { ...to, frame: end, turn_frames: end - mid });
+                } else faceTo(doc, actor.id, { ...to, frame: end, turn_frames: end - frame });
+                holdTurn(doc, actor.id, end, shot.frame_end, true);
               }
             }
           }
@@ -442,6 +463,85 @@ function lookBehind(m: ArrayLike<number>, at: Vec3): boolean {
   if (f < 1e-6 || d < 1e-6) return false;
   const cos = (fx * dx + fy * dy) / (f * d);
   return cos < Math.cos((LOOK_TURN_DEG * Math.PI) / 180);
+}
+
+/**
+ * How far round from where an actor faces (degrees) a look behind it that it does not turn to goes: over the
+ * shoulder, its head and neck turned about as far as they go (characters/attach.ts LOOK_LIMIT).
+ */
+const SHOULDER_LOOK_DEG = 90;
+/** How near straight behind (degrees) a look's target stands for the look to go over the audience's shoulder. */
+const STRAIGHT_BEHIND_DEG = 3;
+
+/**
+ * Where a look behind an actor that does not turn round to it goes (a hugger's back at the one it hugged for, a
+ * walker's, a glance): an empty SHOULDER_LOOK_DEG round from where the actor whose world matrix is `m` faces, on
+ * the side its target `at` stands (one straight behind, STRAIGHT_BEHIND_DEG: the audience's side, editor −y), as
+ * far off as the target and at its height, made once per look (`key`) and beat. The head tracking the target
+ * itself, behind, turns the shortest way round, about whatever axis that is: the hiking film's round 30, C2·S2,
+ * Sammy leaned into the trunk he hugs and looking back at Rosie 172° round, his head dipped toward the bark
+ * and turned 11° ("in the end frame the head is still turned into the trunk"). Null when the actor or its
+ * facing cannot be read.
+ */
+function shoulderLookPoint(
+  doc: SceneDoc,
+  actorId: string,
+  m: ArrayLike<number>,
+  at: Vec3,
+  key: string,
+  frame: number,
+): string | null {
+  const me = new DeskScene(doc, { physics: false }).subject(actorId, frame);
+  const fx = -m[4]!;
+  const fy = -m[5]!;
+  const f = Math.hypot(fx, fy);
+  if (!me || f < 1e-6) return null;
+  const dx = at[0] - me.eyes[0];
+  const dy = at[1] - me.eyes[1];
+  const d = Math.max(0.5, Math.hypot(dx, dy));
+  const turned = (deg: number): Vec3 => {
+    const a = (deg * Math.PI) / 180;
+    return [
+      me.eyes[0] + ((fx * Math.cos(a) - fy * Math.sin(a)) / f) * d,
+      me.eyes[1] + ((fx * Math.sin(a) + fy * Math.cos(a)) / f) * d,
+      at[2],
+    ];
+  };
+  // its left is round counter-clockwise from above (+z); straight behind, the side toward the audience
+  const left = turned(SHOULDER_LOOK_DEG);
+  const right = turned(-SHOULDER_LOOK_DEG);
+  const side = (fx * dy - fy * dx) / (f * Math.max(1e-6, Math.hypot(dx, dy)));
+  const p =
+    Math.abs(side) < Math.sin((STRAIGHT_BEHIND_DEG * Math.PI) / 180)
+      ? left[1] <= right[1]
+        ? left
+        : right
+      : side > 0
+        ? left
+        : right;
+  const id = `${key}~shoulder~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === id);
+  if (made) return made.id;
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(actorId)?.name ?? actorId}, over the shoulder`,
+    location: p,
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: id },
+  });
+}
+
+/**
+ * Where a look at `id` at `frame` aims: another of the cast's eyes (where one put away was last seen: `seen`), a
+ * thing's look point (lookPoint).
+ */
+function lookedAt(doc: SceneDoc, id: string, frame: number, seen: Seen | null): Vec3 {
+  if (seen) return seen.eyes;
+  const s = isActorObject(doc, id) ? new DeskScene(doc, { physics: false }).subject(id, frame) : null;
+  if (s) return s.eyes;
+  const m = new FrameState(doc, frame).world(lookPoint(doc, id, frame));
+  return m ? [m[12]!, m[13]!, m[14]!] : [0, 0, 0];
 }
 
 /** Whether object `id` is an actor (a look tracks its head bone). */

@@ -667,9 +667,16 @@ BriefBlocking = {
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
   arrives; not seated, holding on or hugging), and the look holds: a glance that a look elsewhere
   (or ahead) ends within 0.6 s turns the head alone (round 29's C3·S8: Rosie's 0.15 s glance at the
-  pines behind her turned her round, "Rosie ends turned away"). A turn holds to the shot's end (the
-  next shot's marks would turn it back before the cut), over the settling steps a walk is keyed with
-  after it arrives too (round 22: turned as she arrived, back on her path a few frames on). A beat
+  pines behind her turned her round, "Rosie ends turned away"). A look behind that the body does not
+  turn to (a hugger's, a walker's, one seated or holding on, a glance, or one whose beat turns it
+  another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
+  where the member faces, as far off as the target and at its height (one straight behind, within
+  3°: over the shoulder on the audience's side), not the target itself, which turned the head the
+  shortest way round about whatever axis that was (round 30's C2·S2: Sammy, leaned into the pine he
+  hugs and looking back at Rosie 172° round, dipped his head toward the bark and turned it 11°, "the
+  head is still turned into the trunk"). A turn holds to the shot's end (the next shot's marks would
+  turn it back before the cut), over the settling steps a walk is keyed with after it arrives too
+  (round 22: turned as she arrived, back on her path a few frames on). A beat
   posed as the pose before it keeps that one on: it is not keyed again, only turned and looked with
   (round 22: Sammy's hug, held into a look back, keyed again over his arms alone, his legs back in
   the stumble the cut's key held). A pose holds to the next pose's blend, else to the shot's end:
