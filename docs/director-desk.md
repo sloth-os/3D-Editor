@@ -1057,10 +1057,13 @@ BriefBlocking = {
   cast who keeps its mark and its heading through its shot (within 0.3 m and 20°), stands with its
   hands free (no `reach` or `offer_hand`; not walking, seated, kneeling, lying or hugging) and is
   not one of a pair facing each other, but faces otherwise than the shot's plan through its camera
-  at its first frame, turns over the whole shot to face as planned: square to the lens on the
-  planned side for `left` and `right` (a profile), toward it for `camera`, away for `away`; kept
-  only where the plan then agrees, by the body or by the face, in a shot not framed over a
-  shoulder with every planned one in frame. `plan_mismatch` tells the blocking the same turn, and
+  at its first frame, turns over the whole shot to face as planned: on the planned side for `left`
+  and `right`, square to the lens where the shot's words ask for a profile
+  (`words.ts profileAsked`), else 45° off it, a three-quarter (round 38's C3·S5: "body
+  three-quarter to frame RIGHT … never profile", turned to a dead profile, "the explicit 'never
+  profile' is violated"), toward it for `camera`, away for `away`; kept only where the plan then
+  agrees, by the body or by the face, in a shot not framed over a shoulder with every planned one
+  in frame. `plan_mismatch` tells the blocking the same turn, and
   through eight rounds it did not take it (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE
   RIGHT profile", her heading between −59° and 26°; round 33, "her chest and both shoulders are
   square to the lens"); her looks stay on whom she looks at.

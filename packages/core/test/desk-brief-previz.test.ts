@@ -3820,6 +3820,62 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(issues.map((i) => i.message).join(' ')).not.toMatch(/Mira faces/);
   });
 
+  it('turns one facing otherwise than its plan to a three-quarter on its side, where its words ask no profile', () => {
+    // the hiking film's round 38, C3·S5: "body three-quarter to frame RIGHT with his FACE three-quarter OPEN to the
+    // downstream camera … never profile", blocked facing the lens, turned to a dead profile: "the explicit 'never
+    // profile' is violated"
+    const turned = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        move: null,
+        lensMm: 35,
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'right' },
+          { castId: PIP, side: 'right', facing: 'right' },
+        ],
+        description,
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1, z: 0, facingDeg: 0, beats: [{ atSec: 0.5, lookAt: PIP }] },
+              [PIP]: { x: 0.2, z: 0.3, facingDeg: 90, pose: 'walk', toX: 1.4, toZ: 0.3 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const mira = actorOf(doc, MIRA).id;
+      const cam = scene.camera(a.camera!, a.frame_start)!;
+      const sub = scene.subject(mira, a.frame_start)!;
+      const right = Math.hypot(cam.right[0], cam.right[1]);
+      const lens = [cam.position[0] - sub.feet[0], cam.position[1] - sub.feet[1]];
+      const far = Math.hypot(lens[0]!, lens[1]!);
+      const issues = checkShots(doc, { shots: [a.id] }).issues.filter((i) => i.code === 'plan_mismatch');
+      return {
+        right: (sub.facing[0] * cam.right[0] + sub.facing[1] * cam.right[1]) / right,
+        lens: (sub.facing[0] * lens[0]! + sub.facing[1] * lens[1]!) / far,
+        issues: issues.map((i) => i.message).join(' '),
+      };
+    };
+    // a three-quarter to frame right, her face open to the lens (45° off it), and the plan agrees
+    const open = turned(
+      'Medium of the two, Mira three-quarter to frame right watching Pip walk off, never profile.',
+    );
+    expect(open.right).toBeGreaterThan(0.6);
+    expect(open.right).toBeLessThan(0.8);
+    expect(open.lens).toBeGreaterThan(0.6);
+    expect(open.issues).not.toMatch(/Mira faces/);
+    // words that ask for a profile: square to the lens
+    const side = turned('Medium of the two, Mira in right profile watching Pip walk off to the right.');
+    expect(side.right).toBeGreaterThan(0.9);
+    expect(side.issues).not.toMatch(/Mira faces/);
+  });
+
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();
     brief.shots[0]!.castIds = [MIRA];

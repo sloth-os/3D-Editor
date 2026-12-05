@@ -692,12 +692,14 @@ export function stageBriefIn(
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
-    // and those who stand where they are facing otherwise than their shot's plan, turned as it faces them
+    // and those who stand where they are facing otherwise than their shot's plan, turned as it faces them (in profile
+    // where the shot's words ask for one)
     faceThePlan(
       doc,
       parsed!,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
+      new Set(brief.shots.filter((s) => profileAsked(s.description, s.action)).map((s) => s.id)),
     );
     // the one an over-the-shoulder looks at, square to its lens, turned three-quarters to its planned side
     faceOverShoulder(

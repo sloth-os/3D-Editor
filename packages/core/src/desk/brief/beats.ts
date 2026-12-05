@@ -1054,7 +1054,10 @@ const PLAN_TURN_POSES: ReadonlySet<string> = new Set([...OPEN_POSES].filter((x) 
 /**
  * Turns those of a host's shots' planned cast who keep their mark and heading through the shot but face otherwise
  * than its plan through its camera at its first frame to face as planned (checks.ts facingTurns tells a blocking the
- * same turn): square to the lens on the planned side ('left', 'right': a profile), toward it ('camera') or away from
+ * same turn): on the planned side ('left', 'right') square to the lens where the shot's words ask for a profile
+ * (`profiled`, its rideo shot ids: words.ts profileAsked), else THREE_QUARTER_DEG off it, a three-quarter (the hiking
+ * film's round 38, C3·S5: "body three-quarter to frame RIGHT … never profile", turned to a dead profile, "the explicit
+ * 'never profile' is violated"); toward it ('camera') or away from
  * it ('away'), over the whole shot, its body's keys alike; kept only where the plan then agrees (plan.ts facingAgrees,
  * by the body or the face). In each of `shots` not framed over a shoulder with every planned one in frame (a camera
  * where the plan's is), each who stands with its hands free (PLAN_TURN_POSES) and is not one of a pair facing each
@@ -1068,6 +1071,7 @@ export function faceThePlan(
   b: BriefBlocking,
   shots: readonly ShotData[],
   actors: ReadonlyMap<string, string>,
+  profiled: ReadonlySet<string> = new Set(),
 ): string[] {
   const out = new Set<string>();
   const castOf = new Map([...actors].map(([castId, id]) => [id, castId]));
@@ -1118,11 +1122,17 @@ export function faceThePlan(
       if (paired) continue;
       const right = unit(view.right[0], view.right[1]);
       const lens = unit(view.position[0] - sub.feet[0], view.position[1] - sub.feet[1]);
+      // a side asked in profile square to the lens, else a three-quarter
+      const a = ((profiled.has(s.external.shot ?? '') ? 90 : THREE_QUARTER_DEG) * Math.PI) / 180;
+      const side = (k: 1 | -1) => [
+        Math.cos(a) * lens[0] + k * Math.sin(a) * right[0],
+        Math.cos(a) * lens[1] + k * Math.sin(a) * right[1],
+      ];
       const to =
         p.facing === 'right'
-          ? right
+          ? side(1)
           : p.facing === 'left'
-            ? [-right[0], -right[1]]
+            ? side(-1)
             : p.facing === 'camera'
               ? lens
               : [-lens[0], -lens[1]];
