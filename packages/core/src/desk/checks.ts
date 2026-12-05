@@ -1113,6 +1113,8 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
 /** How far (m) one's feet go, or (degrees) it turns, over its shot for facingTurns to leave it to its blocking. */
 const HEADING_WALK_M = 0.3;
 const HEADING_TURN_DEG = 20;
+/** Within how far (the cosine of 60°) of where one faces another stands for it to face that one (facingTurns). */
+const HEADING_FACES_COS = 0.5;
 
 /** A floor direction's heading (degrees, counter-clockwise from above: rideo's facingDeg grows so). */
 const headingOf = (d: Readonly<Vec3>): number => (Math.atan2(d[0], -d[1]) * 180) / Math.PI;
@@ -1125,9 +1127,11 @@ const turnTo = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360)
  * shot (HEADING_TURN_DEG, HEADING_WALK_M: a walk faces its path, a beat's turn its own), the turn of its facingDeg
  * (rideo's heading) that squares it to the lens on the planned side ('left', 'right': a profile), toward the lens
  * ('camera') or away from it ('away'): a turn, not a heading, so it holds whatever the desk turned the mark by
- * (open.ts); for a host's shot (its blocking model reads it; rideo's own sentences stay rideo's), null when there
- * is none (at most two), in a shot over a shoulder (its camera stands by the pair) or with a planned one out of
- * frame (a camera not where the plan's is). Told only "Rosie faces camera left, not right", a
+ * (open.ts); for a host's shot (its blocking model reads it; rideo's own sentences stay rideo's), none for one of a
+ * pair facing each other (within 60°: their eyeline the camera keeps, the desk opening them to the audience; the
+ * hiking film's round 31, C3·S1: Rosie opened toward a wide's lens, told to turn 75° away from Sammy), null when
+ * there is none (at most two), in a shot over a shoulder (its camera stands by the pair) or with a planned one out
+ * of frame (a camera not where the plan's is). Told only "Rosie faces camera left, not right", a
  * blocking turned her no nearer through two passes (the hiking film's round 31, C1·S5: "Rosie planted ... in TRUE
  * RIGHT profile", her heading −21°, toward where Sammy's walk starts).
  */
@@ -1145,6 +1149,18 @@ function facingTurns(scene: DeskScene, s: ShotData, view: CameraView | null, fra
     const now = headingOf(sub.facing);
     if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > HEADING_WALK_M) continue;
     if (Math.abs(turnTo(now, headingOf(end.facing))) > HEADING_TURN_DEG) continue;
+    // one of a pair facing each other keeps the pair's eyeline (open.ts opens such a pair to the audience)
+    const faces = (a: typeof sub, b: typeof sub) => {
+      const dx = b.feet[0] - a.feet[0];
+      const dy = b.feet[1] - a.feet[1];
+      const d = Math.hypot(dx, dy);
+      return d > 1e-6 && (a.facing[0] * dx + a.facing[1] * dy) / d > HEADING_FACES_COS;
+    };
+    const paired = s.subjects.some((id) => {
+      const o = id !== p.subject && scene.isActor(id) ? scene.subject(id, frame) : null;
+      return !!o && !o.hidden && faces(sub, o) && faces(o, sub);
+    });
+    if (paired) continue;
     const right = v3norm(v3flat(view.right));
     const lens = v3norm(v3flat(v3sub(view.position, sub.feet)));
     const to =

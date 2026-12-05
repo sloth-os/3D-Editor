@@ -354,6 +354,30 @@ describe("the desk's own checks", () => {
     expect(facing(-21, 'medium', false).map((i) => i.message)).toEqual([
       "The camera of shot 'S1' disagrees with its plan: Rosie faces camera, not right",
     ]);
+    // two who face each other, filmed from a side: their eyeline kept, no turn told (round 31, C3·S1: Rosie, opened
+    // toward a wide's lens, would have been turned 75° away from Sammy)
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', 0, 0, 90, 1.1);
+    const B = standIn(doc, 'Ben', 1.2, 0, 270, 1.1);
+    const s = shots(doc, [
+      {
+        name: 'S1',
+        camera: rideoCamera(doc, 'C1', [3.5, 0.9, 1.2], [0.6, 0.8, 0], 35),
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'medium',
+        subjects: [A, B],
+        layout: [
+          { subject: A, side: 'left', facing: 'right' },
+          { subject: B, side: 'right', facing: 'left' },
+        ],
+        external: { source: 'host', project: null, clip: 'scene', shot: 'shot', index: 0 },
+      },
+    ]);
+    const paired = checkShots(doc).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === s.S1.id);
+    expect(paired).toHaveLength(1);
+    expect(paired[0]!.message).toMatch(/faces .*, not (left|right)/);
+    expect(paired[0]!.message).not.toContain('facingDeg');
   });
 
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */

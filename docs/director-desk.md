@@ -295,8 +295,10 @@ its heading (within 20°) and its mark (within 0.3 m) over the shot: the turn of
 squares it to the lens on the planned side (left, right: a profile), toward the lens (camera) or
 away from it ("Rosie faces right through it with Rosie's facingDeg about 121° higher"). A turn, not
 a heading, so it holds whatever the desk turned the mark by (two who face each other open to the
-audience). None in a shot over a shoulder (its camera stands by the pair), or with a planned one out
-of frame (a camera not where the plan's is). Round 31's C1·S5: Rosie, planned "in TRUE RIGHT
+audience). None for one of two who face each other (within 60°: the camera keeps their eyeline;
+round 31's C3·S1, Rosie, opened toward a wide's lens, would have been turned 75° away from Sammy),
+in a shot over a shoulder (its camera stands by the pair), or with a planned one out of frame (a
+camera not where the plan's is). Round 31's C1·S5: Rosie, planned "in TRUE RIGHT
 profile", blocked at −21° toward where Sammy's walk starts, told only "Rosie faces camera left, not
 right" through two re-blockings, and kept there.
 
