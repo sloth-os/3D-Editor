@@ -793,12 +793,15 @@ BriefBlocking = {
   at 80 %, reads waist-up: round 26, "framing is waist-up, not chest-up"); a single (one of the cast
   among its subjects, not over a shoulder) whose words keep props out of the frame ("no prop
   anywhere in frame", "outside the right and top borders", "outside every border") and whose camera
-  stays still is first swung round where it looks, at its height and distance, 15°, 30°, 45° or 60°
-  either way, nearest first, to where none of the props it does not frame shows (their middles and
-  the corners of their bounds at its first frame), its subjects still in frame and seen past every
-  set piece, its plan agreeing still where it agreed, else left where it was solved (`orbitSingles`;
+  stays still is, once panned to its planned side (below), swung round where it looks, at its
+  height and distance, 15°, 30°, 45° or 60° either way, nearest first, to where none of the props
+  it does not frame shows (no sight line over the part of the frame a prop's bounds cover, 8 by 8,
+  meets it first at its first frame: a sliver of a post at the frame's edge shows, the corners of a
+  footbridge's bounds in the air beside it do not), its subjects still in frame and seen past every
+  set piece, its plan agreeing still where it agreed, else left where it stood (`orbitSingles`;
   rounds 27, 37 and 38's C1·S4, "post, plank and trail pad are outside every border", the trail
-  sign's post filling the right of frame); a single its plan puts left or right of frame, moving
+  sign's post filling the right of frame; round 40's, panned to its third, "a brown vertical post
+  edge is visible at the right border"); a single its plan puts left or right of frame, moving
   less than
   0.4 m over the shot and short of that third where its review reads it (or one its camera follows,
   `tracking_follow` or `steadicam_walk`, short of it at the first frame, which the follow keeps:

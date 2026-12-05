@@ -620,36 +620,67 @@ const SINGLE_KEEP_OUT =
 /** How far round its subject (degrees, nearest first) orbitSingles swings a single's camera to keep props out of it. */
 const SINGLE_ORBIT_DEG = [15, -15, 30, -30, 45, -45, 60, -60] as const;
 
-/** How much of `props` shows through camera pose `p` at `frame`: of 27 points over each one's bounds, those in the picture. */
+/** The sight lines (across, up) propsShown casts over the part of the frame a prop's bounds cover. */
+const SHOWN_GRID = 8;
+/** How far (m) propsShown's sight lines reach. */
+const SHOWN_REACH_M = 60;
+
+/**
+ * How much of `props` shows through camera pose `p` at `frame`: for each, SHOWN_GRID² sight lines over the part of the
+ * frame its bounds cover (all of it when a corner of them is behind the lens), those whose first hit among the set's
+ * solid pieces is it. A sliver of a post at the frame's edge is seen (the hiking film's round 40, C1·S4: "a brown
+ * vertical post edge is visible at the right border", the corners of its bounds all outside the frame); the corners
+ * of a footbridge's bounds, in the air beside it, are not.
+ */
 function propsShown(scene: DeskScene, props: readonly string[], p: CameraPose, frame: number): number {
   const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+  const rays = scene.solidRays(frame);
   let n = 0;
   for (const id of props) {
     const b = scene.bounds(id, frame);
     if (!b) continue;
-    for (const i of [0, 0.5, 1])
-      for (const j of [0, 0.5, 1])
-        for (const k of [0, 0.5, 1]) {
-          const q: Vec3 = [
-            b.min[0] + i * (b.max[0] - b.min[0]),
-            b.min[1] + j * (b.max[1] - b.min[1]),
-            b.min[2] + k * (b.max[2] - b.min[2]),
-          ];
-          if (inPicture(projectPoint(view, q), 1)) n++;
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    let behind = false;
+    for (const i of [0, 1])
+      for (const j of [0, 1])
+        for (const k of [0, 1]) {
+          const r = projectPoint(view, [
+            i ? b.max[0] : b.min[0],
+            j ? b.max[1] : b.min[1],
+            k ? b.max[2] : b.min[2],
+          ]);
+          if (!Number.isFinite(r.x) || !Number.isFinite(r.y)) behind = true;
+          else
+            [x0, x1, y0, y1] = [Math.min(x0, r.x), Math.max(x1, r.x), Math.min(y0, r.y), Math.max(y1, r.y)];
         }
+    if (behind) [x0, x1, y0, y1] = [-1, 1, -1, 1];
+    [x0, x1, y0, y1] = [Math.max(-1, x0), Math.min(1, x1), Math.max(-1, y0), Math.min(1, y1)];
+    if (x0 >= x1 || y0 >= y1) continue;
+    for (let i = 0; i < SHOWN_GRID; i++)
+      for (let j = 0; j < SHOWN_GRID; j++) {
+        const x = x0 + ((x1 - x0) * (i + 0.5)) / SHOWN_GRID;
+        const y = y0 + ((y1 - y0) * (j + 0.5)) / SHOWN_GRID;
+        const d = [0, 1, 2].map(
+          (k) => view.forward[k]! + view.right[k]! * x * view.tanH + view.up[k]! * y * view.tanV,
+        );
+        const len = Math.hypot(d[0]!, d[1]!, d[2]!);
+        const hit = rays.rc.cast(view.position, [d[0]! / len, d[1]! / len, d[2]! / len], SHOWN_REACH_M);
+        if (hit && rays.owners.get(hit.target.id)?.owner === id) n++;
+      }
   }
   return n;
 }
 
 /**
- * Swings the still composed cameras of `order`'s singles whose words keep props out of them (SINGLE_KEEP_OUT) round
- * where they look, at their height and distance, nearest first (SINGLE_ORBIT_DEG), to where none of the props they do
- * not frame shows (its middle and the corners of its bounds at the shot's first frame), every subject they framed still
- * in frame and seen past every set piece, and their plan agreeing still where it agreed: solved round its subject, a
- * single saw a prop close beside it whatever its words said, and a pan (placeSingles) can only keep more from showing
- * (the hiking film's rounds 27, 37 and 38, C1·S4: "swung far enough toward Sammy's front-right that post, plank and
- * trail pad are outside every border", the trail sign's post filling the right of frame, "Post and plank still in
- * S4"). With none, it stands where it was solved.
+ * Swings the still composed cameras of `order`'s singles whose words keep props out of them (SINGLE_KEEP_OUT), once
+ * panned to their planned side (placeSingles), round where they look, at their height and distance, nearest first
+ * (SINGLE_ORBIT_DEG), to where none of the props they do not frame shows (propsShown, at the shot's first frame), every
+ * subject they framed still in frame and seen past every set piece, and their plan agreeing still where it agreed:
+ * solved round its subject, a single saw a prop close beside it whatever its words said, and a pan can only keep more
+ * of one from showing, by its bounds (the hiking film's rounds 27, 37 and 38, C1·S4: "swung far enough toward Sammy's
+ * front-right that post, plank and trail pad are outside every border", the trail sign's post filling the right of
+ * frame, "Post and plank still in S4"; round 40's, panned to its third, "a brown vertical post edge is visible at the
+ * right border"). With none, it stands where it stood.
  */
 function orbitSingles(
   order: readonly ShotData[],
@@ -1371,10 +1402,10 @@ export function solveShotCameras(
       feet: o.feet ?? [],
       clear: o.clear_view === true,
     });
-  // a composed single whose words keep props out of it, swung round its subject to where none shows; and one its plan
-  // puts left or right of frame, panned there
-  if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
+  // a composed single its plan puts left or right of frame, panned there; and one whose words keep props out of it,
+  // swung round where it looks to where none shows (a pan to its side may bring a sliver of one in)
   if (o.compose) placeSingles(order, { poses, specs, info, reading, fallbackTarget });
+  if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
   // the moves, from each shot's final pose; what each camera came to, from that pose
