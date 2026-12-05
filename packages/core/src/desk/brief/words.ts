@@ -510,6 +510,25 @@ const HEAD_KEPT_DOWN = [
   /\bwithout (?:lifting|raising) (?:his|her|their|its|the) (?:heads?|chins?)\b/,
 ];
 
+/** The share of the move library's push or pull a shallow one takes (moveAmount), and a very shallow one. */
+export const MOVE_SHALLOW_AMOUNT = 0.5;
+export const MOVE_VERY_SHALLOW_AMOUNT = 0.25;
+/** A shallow push or pull ("a shallow push", "the very shallow pull-out", "a slight push-in"). */
+const SHALLOW_MOVE =
+  /\b(very |extremely )?(?:shallow|slight|subtle|gentle|small|minimal|tiny)\s+(?:push|pull|dolly[- ]?(?:in|out)\b|creep)/;
+
+/**
+ * How far a shot's words take its push or pull, as a share of the move library's: a shallow, slight, subtle, gentle or
+ * small one MOVE_SHALLOW_AMOUNT, a very (or extremely) shallow one MOVE_VERY_SHALLOW_AMOUNT; null for words that size
+ * none (a slow dolly is slow, not short). The hiking film's round 30, C2·S6: "The very shallow pull-out keeps both
+ * figures at least half the frame height in the last frame", pulled out the library's full move on top of a jump
+ * cut's pull-back, "Pull-out goes too far".
+ */
+export function moveAmount(description: string, action = ''): number | null {
+  const m = SHALLOW_MOVE.exec(plainText(`${description}\n${action}`).toLowerCase());
+  return m ? (m[1] ? MOVE_VERY_SHALLOW_AMOUNT : MOVE_SHALLOW_AMOUNT) : null;
+}
+
 /**
  * Words opening a shot's faces to its camera: "her face three-quarter OPEN TO CAMERA", "cheated open to the lens",
  * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT").

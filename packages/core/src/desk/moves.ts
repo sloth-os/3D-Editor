@@ -2254,10 +2254,17 @@ export interface PushRoom {
  * push onto the head and shoulders (the hiking film's round 29, C3·S2: "The push starts upper-chest and ends tight
  * on the head and shoulders", a 7 % push the room of the head allowed, "S2's push-in never happens"); the full push
  * otherwise (the hiking film's round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom";
- * C1·S4, "the top of Sammy's head and his raised paw are both within a hair of the top border").
+ * C1·S4, "the top of Sammy's head and his raised paw are both within a hair of the top border"). `most`: the share of
+ * the library's push its words ask at most (words.ts moveAmount), the amounts tried scaled to it.
  */
-export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose: CameraPose): PushRoom {
-  const full = { amount: 1, lift: 0 };
+export function pushRoom(
+  scene: DeskScene,
+  spec: SolveSpec,
+  span: ShotSpan,
+  pose: CameraPose,
+  most = 1,
+): PushRoom {
+  const full = { amount: most, lift: 0 };
   const actors = spec.subjects.filter((id) => scene.isActor(id));
   if (!actors.length || span.frame_end <= span.frame_start) return full;
   const length = span.frame_end - span.frame_start;
@@ -2292,7 +2299,7 @@ export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose
     f,
     pts: points(f),
   }));
-  for (const amount of PUSH_AMOUNTS)
+  for (const amount of PUSH_AMOUNTS.map((a) => a * most))
     for (const share of PUSH_LIFTS) {
       const lift = share * tallest;
       const fits = checks.every(({ f, pts }) => {
@@ -2301,5 +2308,5 @@ export function pushRoom(scene: DeskScene, spec: SolveSpec, span: ShotSpan, pose
       });
       if (fits) return { amount, lift };
     }
-  return { amount: PUSH_AMOUNTS[PUSH_AMOUNTS.length - 1], lift: 0 };
+  return { amount: PUSH_AMOUNTS[PUSH_AMOUNTS.length - 1] * most, lift: 0 };
 }

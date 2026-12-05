@@ -34,6 +34,7 @@ import {
   headLowered,
   leanedIn,
   leanedInBy,
+  moveAmount,
   profileAsked,
   shotFraming,
   type CameraTilt,
@@ -546,6 +547,7 @@ export function stageBriefIn(
             tilt: tiltsFromWords(c.doc, brief),
             size: sizesFromWords(c.doc, brief),
             match: matchesFromWords(c.doc, brief),
+            amount: amountsFromWords(c.doc, brief),
           }
         : {}),
     });
@@ -802,6 +804,18 @@ function matchesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, stri
     const shot = byHost.get(s.id);
     const ref = other && other.id !== s.id ? byHost.get(other.id) : undefined;
     if (shot && ref) out[shot.id] = ref.id;
+  }
+  return out;
+}
+
+/** The shares of the move library's push or pull a brief's shots' words ask (words.ts moveAmount), by desk shot id. */
+function amountsFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, number> {
+  const byHost = hostShots(doc, brief.id);
+  const out: Record<string, number> = {};
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    const amount = shot ? moveAmount(s.description, s.action) : null;
+    if (shot && amount !== null) out[shot.id] = amount;
   }
   return out;
 }

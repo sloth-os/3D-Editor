@@ -17,6 +17,9 @@ import {
   headLowered,
   leanedIn,
   leanedInBy,
+  MOVE_SHALLOW_AMOUNT,
+  MOVE_VERY_SHALLOW_AMOUNT,
+  moveAmount,
   opensToCamera,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
@@ -1036,6 +1039,25 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
   ])('%s', (words, deg) => {
     expect(leanedIn(words)).toBe(deg);
     expect(leanedIn('A medium of Sammy.', words)).toBe(deg);
+  });
+});
+
+describe("a shot's words making its push or pull shallow (moveAmount)", () => {
+  // the hiking film's round 30, C2·S6: "The very shallow pull-out keeps both figures at least half the frame height"
+  it.each([
+    [
+      'The very shallow pull-out keeps both figures at least half the frame height.',
+      MOVE_VERY_SHALLOW_AMOUNT,
+    ],
+    ['Head and both boots inside frame throughout a shallow push.', MOVE_SHALLOW_AMOUNT],
+    ['A slight push-in on her face.', MOVE_SHALLOW_AMOUNT],
+    ['An extremely subtle dolly-in.', MOVE_VERY_SHALLOW_AMOUNT],
+    ['A slow dolly right keeps pace with him.', null],
+    ['The camera pushes in to a close-up.', null],
+    ['A shallow stream runs behind them.', null],
+  ])('%s', (words, amount) => {
+    expect(moveAmount(words)).toBe(amount);
+    expect(moveAmount('A medium of Sammy.', words)).toBe(amount);
   });
 });
 

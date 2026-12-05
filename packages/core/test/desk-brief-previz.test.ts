@@ -2040,6 +2040,36 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(projectPoint(end, s.chest).y).toBeGreaterThan(-1);
   });
 
+  it('pulls out and pushes in as little as its words make the move shallow', () => {
+    // round 30, C2·S6: "The very shallow pull-out keeps both figures at least half the frame height in the last
+    // frame", pulled out the library's full move on top of a jump cut's pull-back: "Pull-out goes too far"
+    const moved = (move: 'pull_out' | 'push_in', words: string) => {
+      const brief = openScene();
+      asChild(brief);
+      Object.assign(brief.shots[0]!, { framing: 'medium', move, layout: [], description: words });
+      const { doc, shots } = stagedWith(
+        { shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 30 } } } },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const [start, end] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(a.camera!, a.frame_end)!];
+      const chest = scene.subject(actorOf(doc, MIRA).id, a.frame_end)!.chest;
+      const dist = (v: { position: readonly number[] }) =>
+        Math.hypot(...v.position.map((x, i) => x - chest[i]!));
+      return dist(end) / dist(start);
+    };
+    // the library's pull-out: a third further; a very shallow one a twelfth
+    expect(moved('pull_out', 'Medium of Mira, the camera pulls out.')).toBeGreaterThan(1.25);
+    const shallow = moved('pull_out', 'Medium of Mira; the very shallow pull-out keeps her large in frame.');
+    expect(shallow).toBeGreaterThan(1.03);
+    expect(shallow).toBeLessThan(1.15);
+    // a shallow push-in half the library's
+    const push = moved('push_in', 'Medium of Mira, a shallow push toward her.');
+    expect(push).toBeGreaterThan(0.75);
+    expect(push).toBeLessThan(0.95);
+  });
+
   it('lifts the chin of a look_up beat looking at one level with it, there or put away', () => {
     // round 25, C2·S3: Rosie, "her chin lifts a clear 20 degrees and her eyes angle up toward frame right at
     // Sammy", her look_up at him level: "her head is level and her gaze is straight ahead"
