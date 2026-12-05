@@ -2522,6 +2522,61 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.abs((((farTurn(PLAN, turn, 1).heading - -120) % 360) + 540) % 360) - 180).toBeLessThan(3);
   });
 
+  it("turns an over-the-shoulder's far one who sits down there three-quarters to its side, seated so", () => {
+    // round 37, C2·S4: Sammy, blocked facing Rosie and sitting down on the root at 1.65 s, left square to the lens
+    // (turned through the solved camera, a seated body would leave its seat), "Sammy faces the lens"
+    const seat = piece('block', { label: 'stone block', x: 1.05, z: 0, width: 0.5, depth: 0.5, height: 0.4 });
+    const sits = (layout: SceneBrief['shots'][number]['layout']) => {
+      const brief = openScene();
+      asChild(brief);
+      Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 50, layout });
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [seat],
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.6, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: {
+                x: 0.6,
+                z: 0,
+                facingDeg: 270,
+                beats: [
+                  { atSec: 0, lookAt: MIRA },
+                  { atSec: 1, pose: 'sit', lookAt: MIRA },
+                ],
+              },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const end = a.frame_end - 1;
+      const view = scene.camera(a.camera!, end)!;
+      const sub = scene.subject(actorOf(doc, PIP).id, end)!;
+      const to = [view.position[0] - sub.feet[0], view.position[1] - sub.feet[1]];
+      const cos = (sub.facing[0] * to[0]! + sub.facing[1] * to[1]!) / Math.hypot(to[0]!, to[1]!);
+      const hips = new FrameState(doc, end).boneMatrix(actorOf(doc, PIP).id, 'hips')!.matrix;
+      return {
+        off: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI,
+        left: sub.facing[0] * view.right[0] + sub.facing[1] * view.right[1] < 0,
+        // over the block, above its top
+        seated: Math.abs(hips[12]! - 1.05) < 0.3 && Math.abs(hips[13]!) < 0.3 && hips[14]! > 0.4,
+      };
+    };
+    const planned = sits([
+      { castId: MIRA, side: 'left', facing: 'away' },
+      { castId: PIP, side: 'right', facing: 'left' },
+    ]);
+    expect(planned.off).toBeGreaterThan(35);
+    expect(planned.off).toBeLessThan(70);
+    expect(planned.left).toBe(true);
+    expect(planned.seated).toBe(true);
+    // without a plan facing it to a side, square to the lens as blocked
+    expect(sits([]).off).toBeLessThan(35);
+  });
+
   it('solves the cameras after the beats: an over-the-shoulder looks at one who sits down where he mostly is', () => {
     const brief = openScene();
     Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 40, layout: [] });

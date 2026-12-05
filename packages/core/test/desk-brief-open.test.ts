@@ -11,6 +11,7 @@ import {
   headingTo,
   openPairs,
   openedHeading,
+  seatedOverShoulder,
   threeQuarterBeats,
 } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
@@ -380,5 +381,52 @@ describe('a turn its words make three-quarters toward a side of the frame', () =
     const plain = offLens('Mira walks right, then looks back at Pip.');
     expect(plain.off).toBeGreaterThan(55);
     expect(plain.left).toBe(true);
+  });
+});
+
+describe('the one an over-the-shoulder looks at, who sits there', () => {
+  // the hiking film's round 37, C2·S4: Sammy, blocked facing Rosie and sitting down at 1.65 s, left square to the lens
+  // (the turn through the solved camera turns no one seated), "Sammy faces the lens; spine not against the bark"
+  const shoulder = (facing: 'left' | 'right', framing = 'over_shoulder') => {
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing,
+      layout: [
+        { castId: PIP, side: 'left', facing: 'away' },
+        { castId: MIRA, side: 'right', facing },
+      ],
+    });
+    return brief;
+  };
+  // Pip's shoulder toward the audience, Mira up the set facing him: the lens behind Pip looks up the set (its frame's
+  // right, +x)
+  type Mark = NonNullable<BriefBlockingInput['shots']>[string][string];
+  const sitting = (mira: Partial<Mark> = {}): BriefBlockingInput => ({
+    shots: {
+      [SHOT_A]: {
+        [PIP]: { x: 0, z: 2, facingDeg: 180 },
+        [MIRA]: { x: 0, z: 0, facingDeg: 10, beats: [{ atSec: 1, pose: 'sit', lookAt: PIP }], ...mira },
+      },
+    },
+  });
+  const heading = (input: BriefBlockingInput, brief = shoulder('left')) =>
+    seatedOverShoulder(parseBriefBlocking(input, brief), brief).shots[SHOT_A]![MIRA]!.facingDeg;
+
+  it('turns three-quarters off the line to the near one, toward its planned side, before its seat is found', () => {
+    expect(heading(sitting())).toBeCloseTo(360 - THREE_QUARTER_DEG, 6);
+    expect(heading(sitting(), shoulder('right'))).toBeCloseTo(THREE_QUARTER_DEG, 6);
+    // seated from the start too
+    expect(heading(sitting({ pose: 'sit', beats: [] }))).toBeCloseTo(360 - THREE_QUARTER_DEG, 6);
+  });
+
+  it('leaves one standing (turned through its camera), walking, turned by a beat, or facing off the near one', () => {
+    expect(heading(sitting({ beats: [{ atSec: 1, pose: 'talk' }] }))).toBe(10);
+    expect(heading(sitting({ toX: 1, toZ: 0 }))).toBe(10);
+    expect(heading(sitting({ beats: [{ atSec: 1, pose: 'sit', facingDeg: 30 }] }))).toBe(10);
+    expect(heading(sitting({ facingDeg: 60 }))).toBe(60);
+    // nor in a shot not over a shoulder
+    const brief = shoulder('left', 'medium');
+    const plain = parseBriefBlocking(sitting(), brief);
+    expect(seatedOverShoulder(plain, brief)).toBe(plain);
   });
 });

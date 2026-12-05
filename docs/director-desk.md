@@ -1062,7 +1062,15 @@ BriefBlocking = {
   Rosie, blocked facing Sammy 14° off the lens behind his shoulder, asked "three-quarters toward
   lens-LEFT and Sammy's near eye — never chest to lens": "Her shoulders and hips read
   chest-to-camera with only the head turned left"). Facing the plan (above) leaves an
-  over-the-shoulder alone: its pair faces each other.
+  over-the-shoulder alone: its pair faces each other. One that sits in the shot (its mark or a beat
+  posed `sit`), keeps its mark and is turned by no beat, facing within 35° of the near one (the
+  near one's plan facing away), is turned so in the blocking, before the staging (`open.ts
+  seatedOverShoulder`): 45° off the line to the near one, the lens taken to stand behind that
+  one's shoulder, toward its planned side of a frame looking from the near one to it. Its seat is
+  then found for the body turned and kept so into a next shot it sits on in; turned through the
+  solved camera, a seated body would leave its seat (round 37's C2·S4: Sammy, blocked facing
+  Rosie and sitting down on the root at 1.65 s, left square to the lens, "Sammy faces the lens;
+  spine not against the bark").
 - **Three-quarter turns** (`open.ts threeQuarterBeats`, `beats.ts faceThreeQuarters`): one whose
   shot's words turn it three-quarters toward a side of the frame (a rotation, turn, pivot or swivel
   then three-quarter or three-quarters, then frame left or right: "both rotate three-quarters to

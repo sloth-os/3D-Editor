@@ -159,6 +159,56 @@ export function threeQuarterBeats(b: BriefBlocking, brief: SceneBrief): BriefBlo
 }
 
 /**
+ * How near (degrees) the one an over-the-shoulder looks at faces the near one for seatedOverShoulder to turn it:
+ * square to a lens behind the near one's shoulder (beats.ts OPENED_LENS_MIN_DEG).
+ */
+const SHOULDER_SQUARE_DEG = 35;
+
+/**
+ * Blocking `b` with the one each over-the-shoulder shot of `brief` looks at past the near one's shoulder (its planned
+ * subject facing left or right; the near one's planned facing away) turned three-quarters to its planned side when it
+ * sits in the shot (its mark or a beat posed `sit`), keeps its mark, turns no way (no beat with facingDeg or faceTo)
+ * and faces the near one within SHOULDER_SQUARE_DEG: its heading THREE_QUARTER_DEG off the line to the near one (the
+ * lens stands behind that one's shoulder) toward that side of a frame looking from the near one to it. Turned before
+ * the staging, its seat is found for the body turned (contact.ts closeSits) and kept so into a next shot it sits on
+ * in; one standing is turned through the solved camera (beats.ts faceOverShoulder). The hiking film's round 37,
+ * C2·S4: Sammy, blocked facing Rosie and sitting down at 1.65 s, left square to the lens, "Sammy faces the lens;
+ * spine not against the bark".
+ */
+export function seatedOverShoulder(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    shots[shotId] = marks;
+    const s = brief.shots.find((x) => x.id === shotId);
+    if (!s || shotFraming(s.framing, s.description, s.action) !== 'over_shoulder') continue;
+    const nearId = s.layout.find((p) => p.facing === 'away')?.castId;
+    const near = nearId ? marks[nearId] : undefined;
+    if (!near) continue;
+    for (const p of s.layout) {
+      const m = marks[p.castId];
+      if ((p.facing !== 'left' && p.facing !== 'right') || !m || m.toX !== null) continue;
+      if (m.pose !== 'sit' && !m.beats.some((x) => x.pose === 'sit')) continue;
+      if (m.beats.some((x) => x.facingDeg !== undefined || x.faceTo !== undefined)) continue;
+      if (apart(m.facingDeg, headingTo(m.x, m.z, near.x, near.z)) > SHOULDER_SQUARE_DEG) continue;
+      // looking from the near one to it (x, z); the frame's right a right angle clockwise from it, seen from above
+      // (rideo: from the audience, looking up the set, +x)
+      const d = Math.hypot(m.x - near.x, m.z - near.z);
+      if (d < 1e-6) continue;
+      const look = [(m.x - near.x) / d, (m.z - near.z) / d] as const;
+      const side = p.facing === 'right' ? 1 : -1;
+      const a = (THREE_QUARTER_DEG * Math.PI) / 180;
+      const fx = -Math.cos(a) * look[0] - side * Math.sin(a) * look[1];
+      const fz = -Math.cos(a) * look[1] + side * Math.sin(a) * look[0];
+      const facingDeg = norm360((Math.atan2(fx, fz) * 180) / Math.PI);
+      shots[shotId] = { ...shots[shotId], [p.castId]: { ...m, facingDeg } };
+      changed = true;
+    }
+  }
+  return changed ? { ...b, shots } : b;
+}
+
+/**
  * By shot id of `brief`, the side of the frame its words turn each cast id three-quarters toward (words.ts
  * threeQuarterTurns).
  */
