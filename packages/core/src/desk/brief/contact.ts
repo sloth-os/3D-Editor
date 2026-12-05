@@ -37,12 +37,14 @@ import type { ActorKind } from '../characters/types';
  * surface ahead within TRIP_REACH_M (with nothing there, what it looks at brought straight ahead of its chest by
  * moving it aside, TRIP_ASIDE_MAX_M at most: it is not turned to it, its back to the audience), and the actor is
  * moved along its facing until its chest is a body's depth from it, braced as a hug is (its hands on it: reach.ts;
- * the chest meeting nothing, until the nearer hand meets it), no further than its body stays out of every piece,
- * what that keeps it short of leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most): a walk to the
- * trip by a share growing from the shot's start to the trip (its path bent toward what it falls against), one
- * standing for its whole shot (the hiking film's round 22: "the trip never lands on the trunk", Sammy's hands
- * thrown out a body's width short of the pine, a quarter of a metre off his path; round 24: "a clear gap between
- * his chest and the bark"). Nothing within reach is a warning.
+ * the chest meeting nothing, until the nearer hand meets it), no further than its body stays out of every piece and
+ * its legs, as the stumble holds them and leant in so, cross none (as freeLegs reads them, which would back it off
+ * what it falls against: the hiking film's round 38, C2·S1, the leading boot in the pine's foot), what that keeps it
+ * short of leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most): a walk to the trip by a share
+ * growing from the shot's start to the trip (its path bent toward what it falls against), one standing for its whole
+ * shot (the hiking film's round 22: "the trip never lands on the trunk", Sammy's hands thrown out a body's width
+ * short of the pine, a quarter of a metre off his path; round 24: "a clear gap between his chest and the bark").
+ * Nothing within reach is a warning.
  *
  * closeSits: a host's sits rest on a seat (a mark posed `sit` that does not walk, or one whose beat poses it so,
  * where its hips come lowest before a beat stands it up): where nothing stands at seat height under its hips (round 22: Sammy "sits on air" beside the
@@ -357,20 +359,32 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
         },
       );
       const want = chest ? chest.distance - CHEST_DEPTH * sub.height : near - TRIP_HAND_OFF_M;
-      let move = want;
       const by = (k: number): [number, number] => [side[0] + dir[0] * k, side[1] + dir[1] * k];
-      while (move > -TRIP_REACH_M && bodyInside(rays, shifted(sub, ...by(move)), holds)) move -= 0.05;
-      // what that keeps its chest short of, leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most)
-      const short = chest ? want - Math.max(0, move) : 0;
+      // what a move keeps its chest short of, leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most)
       const up = sub.chest[2] - sub.feet[2];
-      if (short > CONTACT_TOLERANCE_M && up > 0.1)
-        leanIn(
-          doc,
-          actor.id,
-          frame,
-          shot.frame_end,
-          Math.min(rad(TRIP_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up))),
+      const leanOf = (k: number) => {
+        const short = chest ? want - k : 0;
+        return short > CONTACT_TOLERANCE_M && up > 0.1
+          ? Math.min(rad(TRIP_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up)))
+          : 0;
+      };
+      // no further than its body stays out of every piece, and its legs as the stumble holds them, leant in so (else
+      // freeLegs backs it off what it falls against, its chest left short: the hiking film's round 38, C2·S1, the
+      // leading boot in the pine's foot)
+      const legs = legsAt(doc, scene, actor.id, at, holds);
+      const legsIn = (k: number) =>
+        !!legs &&
+        !!legsCross(
+          rays,
+          legs.legs.map((pts) => pts.map((p) => leant(p, legs.pivot, dir, leanOf(k), by(k)))),
+          legs.floor,
+          legs.skip,
         );
+      let move = want;
+      while (move > -TRIP_REACH_M && (bodyInside(rays, shifted(sub, ...by(move)), holds) || legsIn(move)))
+        move -= 0.05;
+      const lean = leanOf(move);
+      if (lean > 0) leanIn(doc, actor.id, frame, shot.frame_end, lean);
       if (Math.abs(move) <= CONTACT_TOLERANCE_M && side[0] === 0 && side[1] === 0) continue;
       const shift = by(move);
       // a walk to it walks the further by a share growing to all of it at the trip; one standing moves for the shot
@@ -1030,6 +1044,46 @@ function legPoints(fs: FrameState, id: string): Vec3[][] | null {
   return out;
 }
 
+/**
+ * Actor `id`'s legs at frame `f` as freeLegs reads them (legPoints), over the floor it stands on (its origin's height,
+ * its `pivot`), what they may cross left out (`holds`, and what it or a foot stands on: a footbridge's deck, stand.ts
+ * standTop), or null: not a humanoid's.
+ */
+function legsAt(doc: SceneDoc, scene: DeskScene, id: string, f: number, holds: (owner: string) => boolean) {
+  const fs = new FrameState(doc, f);
+  const legs = legPoints(fs, id);
+  const sub = scene.subject(id, f);
+  const world = fs.world(id);
+  if (!legs || !sub || !world) return null;
+  const rays = scene.solidRays(f);
+  const on = new Set<string>();
+  for (const p of [sub.feet, ...legs.map((pts) => pts[2]!)]) {
+    const t = standTop(rays, p[0], p[1], holds);
+    if (t) on.add(t.owner);
+  }
+  const pivot: Vec3 = [world[12]!, world[13]!, world[14]!];
+  return { legs, sub, floor: world[14]!, pivot, skip: (owner: string) => holds(owner) || on.has(owner) };
+}
+
+/**
+ * Point `p` of a body standing on `pivot`, leant forward `lean` (radians) toward floor direction `dir` about it (as
+ * leanIn leans it), then moved `by` along the floor.
+ */
+function leant(
+  p: Readonly<Vec3>,
+  pivot: Readonly<Vec3>,
+  dir: Readonly<Vec3>,
+  lean: number,
+  by: readonly [number, number],
+): Vec3 {
+  const r: Vec3 = [p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]];
+  const a = r[0] * dir[0] + r[1] * dir[1];
+  const u = r[2];
+  const a2 = a * Math.cos(lean) + u * Math.sin(lean);
+  const u2 = u * Math.cos(lean) - a * Math.sin(lean);
+  return [p[0] + dir[0] * (a2 - a) + by[0], p[1] + dir[1] * (a2 - a) + by[1], pivot[2] + u2];
+}
+
 /** The piece whose surface legs (legPoints) cross over `floor` (LEG_FLOOR_M), or null: a root's ridge through the shins. */
 function legsCross(
   rays: SolidRays,
@@ -1136,21 +1190,8 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
         .filter((f) => f >= shot.frame_start && f <= last)
         .sort((x, y) => x - y);
       const looks = frames.flatMap((f) => {
-        if (scene.seat(actor.id, f)) return [];
-        const fs = new FrameState(doc, f);
-        const legs = legPoints(fs, actor.id);
-        const sub = scene.subject(actor.id, f);
-        const world = fs.world(actor.id);
-        if (!legs || !sub || !world) return [];
-        // what it or a foot stands on (a footbridge's deck: stand.ts standTop) is no piece its legs are in
-        const rays = scene.solidRays(f);
-        const on = new Set<string>();
-        for (const p of [sub.feet, ...legs.map((pts) => pts[2]!)]) {
-          const t = standTop(rays, p[0], p[1], holds);
-          if (t) on.add(t.owner);
-        }
-        const skip = (owner: string) => holds(owner) || on.has(owner);
-        return [{ f, legs, sub, floor: world[14]!, skip }];
+        const l = scene.seat(actor.id, f) ? null : legsAt(doc, scene, actor.id, f, holds);
+        return l ? [{ f, ...l }] : [];
       });
       if (!looks.length) continue;
       const crossed = looks.flatMap((l) => {

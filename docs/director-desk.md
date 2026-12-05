@@ -1220,15 +1220,20 @@ BriefBlocking = {
   straight ahead of its chest by moving it aside (0.6 m at most; it is not turned to it, which would
   put its back to the audience), and the actor moves along its facing, forward or back, until its
   chest is a body's depth from it, as a hug's (else, the chest meeting nothing, until the nearer
-  hand is a hand's thickness from it), no further than its body stays out of every piece, what
-  that keeps it short of leant in from its feet from the trip on (15° at most): a walk to the trip
-  by a share growing from the shot's start to the trip (its path bent toward what it falls
-  against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip never
-  lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his path;
-  round 24: "a clear gap between his chest and the bark … it reads as reaching for the tree, not
-  slamming into it"). Its hands brace on it (`reach.ts`): each on the first surface ahead of its
-  shoulder, a little below it, a hand's thickness off, the elbows bent. Nothing within reach is a
-  warning.
+  hand is a hand's thickness from it), no further than its body stays out of every piece and its
+  legs, as the stumble holds them and leant in as below, cross none (as freeLegs reads them: else
+  freeLegs backs it off what it falls against, its chest left short; round 38's C2·S1, the leading
+  boot in the pine's foot, Sammy moved 0.2 m back, "still visible air between chest/paws and the
+  trunk"), what that keeps it short of leant in from its feet from the trip on (15° at most): a
+  walk to the trip by a share growing from the shot's start to the trip (its path bent toward what
+  it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
+  never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his
+  path; round 24: "a clear gap between his chest and the bark … it reads as reaching for the tree,
+  not slamming into it"). Its hands brace on it (`reach.ts`): each on the first surface ahead of
+  its shoulder, a little below it, a hand's thickness off, the elbows bent. Nothing within reach is
+  a warning. A shot that opens on a stumble (a trip carried over its cut) braces, from its first
+  frame, the hands its pose throws into what is ahead, on it (round 38's C2·S2, opening "pitched
+  into the trunk exactly as C2·S1 ended" with its hands through the pine).
 - **Legs stand clear of the set** (`contact.ts freeLegs`, after the sits): one whose legs (hip to
   knee to ankle to toe) cross a piece's surface more than 3 cm over the floor it stands on, at the
   shot's first, middle or last frame or a beat's once in (not seated: the seat has its feet; not the

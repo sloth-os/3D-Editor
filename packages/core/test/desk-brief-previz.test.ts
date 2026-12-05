@@ -3316,6 +3316,76 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(tripped('Mira jams a boot on the root, torso pitched into the pine.').hips).toBeLessThan(0.25);
   });
 
+  it('lands a trip into a trunk on its path chest to the bark, its legs out of it, the rest leant in', () => {
+    // the hiking film's round 38, C2·S1: the stumble's leading boot in the pine's foot, its legs moved back off it and
+    // the chest left short, "still visible air between chest/paws and the trunk"; and C2·S2, opening "pitched into
+    // the trunk exactly as C2·S1 ended", its hands thrown through the pine
+    const brief = openScene();
+    const { doc, shots, report } = stagedWith(
+      {
+        pieces: [pine(2.4, 0.75)],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: 1.2,
+              z: 0.75,
+              facingDeg: 90,
+              pose: 'walk',
+              toX: 2,
+              toZ: 0.75,
+              arriveSec: 1.25,
+              beats: [{ atSec: 1.25, pose: 'stumble', lookAt: 'pine' }],
+            },
+            [PIP]: { x: -2, z: 1, facingDeg: 90 },
+          },
+          [SHOT_B]: {
+            [MIRA]: {
+              x: 2,
+              z: 0.75,
+              facingDeg: 90,
+              pose: 'stumble',
+              beats: [{ atSec: 0.35, pose: 'hug', faceTo: 'pine', lookAt: 'pine' }],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc, { physics: false });
+    const trunk = new FrameState(doc, 0).world(pieceOf(doc, 'pine').id)!;
+    /** How far point `p` stands past the middle of the trunk along her facing (less than nothing: short of it). */
+    const past = (p: readonly number[], f: number) => {
+      const d = scene.subject(mira, f)!.facing;
+      return (p[0]! - trunk[12]!) * d[0] + (p[1]! - trunk[13]!) * d[1];
+    };
+    const f = a.frame_end - 2;
+    const sub = scene.subject(mira, f)!;
+    const rays = scene.solidRays(f);
+    // her chest a body's depth from the bark (a hand's breadth at most), not 17 cm short of it
+    const bark = rays.rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 1.5)!;
+    expect(bark.distance - 0.09 * sub.height).toBeLessThan(0.06);
+    // her legs out of the trunk: each joint short of its middle and in no piece
+    const fs = new FrameState(doc, f);
+    for (const bone of ['thigh', 'shin', 'foot', 'toe'].flatMap((n) => [`${n}.L`, `${n}.R`])) {
+      const m = fs.boneMatrix(mira, bone)!.matrix;
+      const p = [m[12]!, m[13]!, m[14]!] as const;
+      expect(pointInside(rays, p), bone).toBeNull();
+      expect(past(p, f), bone).toBeLessThan(0);
+    }
+    // both hands braced on its near side
+    for (const side of ['L', 'R'] as const) {
+      expect(fromTrunk(doc, handPoint(doc, mira, side, f)), side).toBeLessThan(0.3);
+      expect(past(handPoint(doc, mira, side, f), f), side).toBeLessThan(0);
+    }
+    expect(report.warnings.filter((w) => /trip|legs/.test(w))).toEqual([]);
+    // the shot after opens on the stumble with its hands on the bark, not through the trunk
+    const b = shots.get(SHOT_B)!;
+    for (const side of ['L', 'R'] as const)
+      expect(past(handPoint(doc, mira, side, b.frame_start), b.frame_start), side).toBeLessThan(0);
+  });
+
   it('holds a look behind that turns one who has just walked over the steps her walk settles with', () => {
     const { doc, shots } = stagedWith({
       shots: {

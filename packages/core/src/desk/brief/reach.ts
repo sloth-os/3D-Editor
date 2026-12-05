@@ -25,7 +25,9 @@ import type { BriefBlocking } from './blocking';
  *   brings its chest to it) braces both hands on what it falls against, from when the stumble is in: each on the
  *   first surface ahead of its shoulder along its facing, BRACE_DROP of its height below the shoulder, a hand's
  *   thickness off, the elbows bent (the hiking film's round 24: "both arms straight out and a clear gap between
- *   his chest and the bark").
+ *   his chest and the bark"). A shot opening on a stumble (a trip carried over its cut) braces the hands its pose
+ *   throws into what is ahead so from its first frame (round 38, C2·S2: opening "pitched into the trunk exactly as
+ *   C2·S1 ended", its hands through the pine).
  * - An `offer_hand` toward a cast member near enough takes that member's nearer hand while the member
  *   reaches (`reach`, `offer_hand`) and as it rises holding on after (a `stand` or `idle` right after its
  *   reach: one helped up; the hiking film's round 20, "the clasp breaks on the rise"), or all along when
@@ -154,6 +156,10 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           // braced on what it falls against, once the stumble is in
           const miss = brace(doc, w, actor.id, { from: Math.min(p.to, p.from + BRACE_IN_FRAMES), to: p.to });
           if (miss) warnings.push(`${actor.name}'s trip in ${shot.name} ${miss}`);
+        } else if (p.pose === 'stumble' && p.from === shot.frame_start) {
+          // a shot opening on a stumble (a trip carried over its cut) braces the hands its pose throws into what is
+          // ahead on it, from its first frame
+          brace(doc, w, actor.id, p, true);
         } else if (p.pose === 'offer_hand') {
           // the member it faces, near enough, takes it while both hold their poses
           const other = clasped(doc, actor.id, castId, p.from, actors, marks);
@@ -435,9 +441,10 @@ function tripsAtAThing(
 /**
  * Braces actor `id`'s hands on what its trip falls against over `span` (see the module comment): each on the
  * first surface ahead of its shoulder, BRACE_DROP of its height below it, HAND_OFF_M off; a hand with nothing
- * ahead within HUG_REACH_M keeps its pose. Returns how far short a hand falls when more than REACH_MISS_M.
+ * ahead within HUG_REACH_M keeps its pose, and with `into`, one its pose holds short of the surface too (only the
+ * hands it throws into it are braced). Returns how far short a hand falls when more than REACH_MISS_M.
  */
-function brace(doc: SceneDoc, w: KeyWriter, id: string, span: Interval): string | null {
+function brace(doc: SceneDoc, w: KeyWriter, id: string, span: Interval, into = false): string | null {
   const scene = new DeskScene(doc, { physics: false });
   const sub = scene.subject(id, span.from);
   if (!sub) return null;
@@ -458,6 +465,8 @@ function brace(doc: SceneDoc, w: KeyWriter, id: string, span: Interval): string 
     });
     if (!hit) continue;
     const d = Math.max(0, hit.distance - HAND_OFF_M);
+    const hand = into ? handWorld(doc, id, side, span.from) : null;
+    if (into && (!hand || (hand[0] - from[0]) * f[0] + (hand[1] - from[1]) * f[1] <= d)) continue;
     miss = Math.max(
       miss,
       reachArm(doc, w, id, side, [from[0] + f[0] * d, from[1] + f[1] * d, from[2]], span),
