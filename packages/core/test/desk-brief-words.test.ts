@@ -1022,6 +1022,13 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
     ['He hugs the trunk, leaning into the bark at 12°.', 12],
     ['She leans her whole weight against the post.', LEANED_IN_DEG],
     ['Sammy leans in to the trunk and hugs it hard.', LEANED_IN_DEG],
+    // round 30, C2·S1: a trip into a hug
+    [
+      'His leading boot jams on the root, torso pitched forward until chest and BOTH paws meet the bark flat.',
+      LEANED_IN_DEG,
+    ],
+    ['He pitches into the trunk at 25 degrees and holds on.', 25],
+    ['The camera pitched down 10 degrees over the pair.', null],
     ['He leans back from the trunk, arms still round it.', null],
     ['He hugs the trunk upright, never leaning in.', null],
     ['Medium of Sammy hugging the pine, 20 degrees off the lens.', null],

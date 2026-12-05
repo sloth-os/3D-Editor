@@ -1620,6 +1620,85 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     expect(Math.abs(upright.chest)).toBeLessThan(0.05);
     expect(leant.report.warnings.filter((w) => /falls \d+ cm short|hugs nothing/.test(w))).toEqual([]);
   });
+
+  it('closes a hug that ends a walk on the piece it looks at, turned to it and leaned in as its words ask', () => {
+    // the hiking film's round 30, C2·S1: Sammy walks to the pine, stumbles and hugs it as he arrives, "torso pitched
+    // forward until chest and BOTH flung-forward paws meet the bark": staged upright, a hand out to the bark
+    const brief = openScene();
+    brief.shots[0]!.action =
+      'Mira stumbles into the old post, torso pitched forward until her chest meets it.';
+    const { doc, shots, report } = stagedWith(
+      {
+        // the post ahead of where she arrives, 27° to her right of her path (rideo +x)
+        pieces: [piece('trunk', { label: 'old post', x: 0, z: -0.3, width: 0.5, depth: 0.5, height: 2.5 })],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: -1.5,
+              z: 0,
+              facingDeg: 90,
+              pose: 'walk',
+              toX: -0.6,
+              toZ: 0,
+              arriveSec: 1,
+              beats: [
+                { atSec: 1, pose: 'stumble' },
+                { atSec: 1.2, pose: 'hug', lookAt: 'trunk' },
+              ],
+            },
+            [PIP]: { x: -3, z: 1, facingDeg: 90 },
+          },
+          [SHOT_B]: { [MIRA]: { x: -2, z: 1, facingDeg: 0 } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const end = a.frame_end - 2;
+    // turned to the post as she hugs it, leaned in, upright while she walked
+    expect(Math.abs(facing(doc, mira, end) - 116.6)).toBeLessThan(5);
+    expect(channel(doc, mira, 'rotation_euler', 0, end)).toBeGreaterThan(0.2);
+    expect(channel(doc, mira, 'rotation_euler', 0, a.frame_start + 12)).toBeCloseTo(0, 6);
+    // her chest at the post
+    const scene = new DeskScene(doc);
+    const sub = scene.subject(mira, end)!;
+    const hit = scene.solidRays(end).rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 2)!;
+    expect(hit.distance - 0.09 * sub.height).toBeLessThan(0.08);
+    expect(report.warnings.filter((w) => /hugs nothing/.test(w))).toEqual([]);
+  });
+
+  it("leans each shot's hug from upright, not on top of the lean the shot before left", () => {
+    // the hiking film's round 30, C2·S1 into C2·S2: the second hug leant 20° on top of the first's 15°, its hands off
+    // the bark
+    const brief = openScene();
+    brief.shots[0]!.action = 'Mira hugs the old post, torso leaned in about 15 degrees.';
+    brief.shots[1]!.action = 'Mira hugs the old post, torso leaned in about 20 degrees.';
+    const post = piece('trunk', { label: 'old post', x: 0, z: -1, width: 0.5, depth: 0.5, height: 2.5 });
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [post],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' },
+            [PIP]: { x: 2, z: 0, facingDeg: 270 },
+          },
+          [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' } },
+        },
+      },
+      brief,
+    );
+    const mira = actorOf(doc, MIRA).id;
+    const mid = (s: ShotData) => Math.round((s.frame_start + s.frame_end) / 2);
+    expect(channel(doc, mira, 'rotation_euler', 0, mid(shots.get(SHOT_A)!))).toBeCloseTo(
+      (15 * Math.PI) / 180,
+      3,
+    );
+    expect(channel(doc, mira, 'rotation_euler', 0, mid(shots.get(SHOT_B)!))).toBeCloseTo(
+      (20 * Math.PI) / 180,
+      3,
+    );
+  });
 });
 
 describe("a host's previz: what round 20 of the hiking film showed", () => {

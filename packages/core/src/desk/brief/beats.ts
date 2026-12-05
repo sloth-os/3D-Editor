@@ -427,7 +427,7 @@ function roundVia(m: ArrayLike<number>, at: Vec3): number | null {
  * 22: Sammy turned to the pine he trips against, back on his path a few frames on). A later turn of the shot
  * takes the held key with it (turnActor).
  */
-function holdTurn(doc: SceneDoc, actorId: string, frame: number, until: number, over = false): void {
+export function holdTurn(doc: SceneDoc, actorId: string, frame: number, until: number, over = false): void {
   if (until <= frame) return;
   const o = new FrameState(doc, frame).get<ObjectData>('object', actorId);
   if (!o) return;

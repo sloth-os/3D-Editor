@@ -9,7 +9,8 @@ import { DeskScene, type DeskSubject, type SolidRays } from '../layout';
 import { bodyInside, hiddenBehind, standTop } from '../stand';
 import type { RideoImportResult } from '../rideo/import';
 import type { BriefBlocking } from './blocking';
-import { beatTargets } from './beats';
+import { beatTargets, holdTurn } from './beats';
+import { faceTo } from '../characters';
 import { handWorld } from './reach';
 import { DESK_PROPS } from '../props';
 import { isGesture } from '../characters/layers';
@@ -25,7 +26,11 @@ import type { ActorKind } from '../characters/types';
  * chest is a body's depth (CHEST_DEPTH of its height) from that surface, no further than its body stays
  * out of every piece (a root at the trunk's foot stops it short); what it is stopped short of it leans in
  * from its feet for the shot (at most HUG_LEAN_MAX_DEG: the hiking film's round 18, "no trunk hug — straight
- * arms and a clear gap to the bark"). Nothing within reach is a warning; a hug that walks is left alone.
+ * arms and a clear gap to the bark"). Nothing within reach is a warning. A hug that walks is left alone, but for
+ * one whose beat hugs once its walk arrives: its walk stretched by a share growing to the move at the hug, leant from
+ * the hug on, and turned (over HUG_TURN_FRAMES to it) to face the piece its hug looks at when that stands within
+ * HUG_TURN_MAX_DEG of its path (the hiking film's round 30, C2·S1: a walk to the pine, a stumble and a hug as he
+ * arrived, staged upright with a hand to the bark, "the trip never happens").
  *
  * closeTrips: a host's trips land on what they fall against (a beat posed `stumble`, the last of its shot's
  * poses, looking at a set piece or a prop). Its hands thrown out (TRIP_IN_FRAMES after the beat) find the first
@@ -75,8 +80,13 @@ const HUG_REACH_M = 1.2;
 const CONTACT_TOLERANCE_M = 0.02;
 /** The most a hugger its feet cannot bring to what it hugs leans in from them (degrees). */
 const HUG_LEAN_MAX_DEG = 20;
+/** The furthest off its path (degrees) one that walks to a hug turns to face the piece the hug looks at. */
+const HUG_TURN_MAX_DEG = 60;
+/** The frames that turn takes, ending as the hug comes in. */
+const HUG_TURN_FRAMES = 8;
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
+const isActor = (doc: SceneDoc, id: string) => doc.getObject(id)?.custom_props?.[DESK_PROPS.role] === 'actor';
 
 /**
  * Moves each `hug` mark of blocking `b` to touch what is in front of it (see above); returns the warnings. `o.lean`: the
@@ -92,13 +102,18 @@ export function closeHugs(
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
   const fps = Math.max(1, r.settings.fps);
+  const objectOf = beatTargets(r);
   for (const [shotId, marks] of Object.entries(b.shots)) {
     const shot = shots.get(shotId);
     if (!shot) continue;
     for (const [castId, m] of Object.entries(marks)) {
-      if (m.toX !== null && m.toZ !== null) continue;
-      // when it hugs: from the shot's first frame, else from its first beat posed so (turned by then: beats.ts)
+      // when it hugs: from the shot's first frame, else from its first beat posed so (turned by then: beats.ts); one
+      // that walks, once it has arrived (the hiking film's round 30, C2·S1: Sammy's walk to the pine, a stumble and
+      // a hug as he arrives, staged upright with a hand on the bark, "the trip never happens")
       const beat = [...m.beats].sort((x, y) => x.atSec - y.atSec).find((x) => x.pose === 'hug');
+      const walks = m.toX !== null && m.toZ !== null;
+      if (walks && !(m.pose !== 'hug' && beat && m.arriveSec !== undefined && beat.atSec >= m.arriveSec))
+        continue;
       if (m.pose !== 'hug' && !beat) continue;
       const at =
         m.pose === 'hug'
@@ -114,8 +129,32 @@ export function closeHugs(
         (scene.objects.get(owner)?.constraints ?? []).some(
           (c) => c.type === 'CHILD_OF' && c.target === actor.id,
         );
-      const dir: Vec3 = [sub.facing[0], sub.facing[1], 0];
-      const hit = rays.rc.cast(sub.chest, dir, HUG_REACH_M, {
+      let dir: Vec3 = [sub.facing[0], sub.facing[1], 0];
+      let chest = sub.chest;
+      // one that walks to it turns as it arrives to face the piece its hug looks at (its walk faces its path), when that
+      // stands within HUG_TURN_MAX_DEG of it; turned by the hug's beat, it faces it already
+      const looked = walks && !beat!.faceTo && beat!.facingDeg === undefined ? beat!.lookAt : null;
+      const piece = looked && !actors.has(looked) ? objectOf(looked) : null;
+      const place = piece && !isActor(doc, piece) ? new FrameState(doc, at).world(piece) : null;
+      const toward = place ? [place[12]! - sub.feet[0], place[13]! - sub.feet[1]] : null;
+      const far = toward ? Math.hypot(toward[0]!, toward[1]!) : 0;
+      if (
+        toward &&
+        far > 1e-6 &&
+        (toward[0]! * dir[0] + toward[1]! * dir[1]) / far >= Math.cos(rad(HUG_TURN_MAX_DEG))
+      ) {
+        // its chest as far ahead of its feet, the way it turns to
+        const ahead = (sub.chest[0] - sub.feet[0]) * dir[0] + (sub.chest[1] - sub.feet[1]) * dir[1];
+        dir = [toward[0]! / far, toward[1]! / far, 0];
+        chest = [sub.feet[0] + dir[0] * ahead, sub.feet[1] + dir[1] * ahead, sub.chest[2]];
+        faceTo(doc, actor.id, {
+          target: [place![12]!, place![13]!, 0],
+          frame: at,
+          turn_frames: HUG_TURN_FRAMES,
+        });
+        holdTurn(doc, actor.id, at, shot.frame_end, true);
+      }
+      const hit = rays.rc.cast(chest, dir, HUG_REACH_M, {
         skip: (t) => {
           const own = rays.owners.get(t.id);
           return !own || holds(own.owner);
@@ -136,9 +175,13 @@ export function closeHugs(
         bodyInside(rays, shifted(sub, dir[0] * move, dir[1] * move), holds)
       )
         move -= 0.05;
-      const from = shot.frame_start - shot.pre_roll;
+      // a walk to it walks the further by a share growing to all of it at the hug (as a trip's: closeTrips), and leans
+      // from the hug on; one standing, for the shot
+      const from = walks ? at : shot.frame_start - shot.pre_roll;
       if (Math.abs(move) > CONTACT_TOLERANCE_M)
-        shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * move, dir[1] * move]);
+        if (walks)
+          shiftLocation(doc, actor.id, shot.frame_start, shot.frame_end, [dir[0] * move, dir[1] * move], at);
+        else shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * move, dir[1] * move]);
       // what its feet could not step it leans in from them, on top of the lean asked (HUG_LEAN_MAX_DEG at most)
       const short = want - (move > 0 || asked ? move : 0);
       const reach = Math.sin(asked) + Math.max(0, short) / Math.max(up, 1e-6);
@@ -197,17 +240,20 @@ export function leanReaches(
 }
 
 /**
- * Leans actor `id` forward by `lean` (radians, about its feet: its own left–right axis, rotation_euler x) over
- * frames [from, to], as it stands outside them.
+ * Leans actor `id` forward by `lean` (radians, about its feet: its own left–right axis, rotation_euler x) from upright
+ * (its stored rotation) over frames [from, to], as it stands outside them: not from how a lean before them left it
+ * (the hiking film's round 30, C2·S1 into C2·S2: a hug leant in to the frame before the next shot's pre-roll, and that
+ * shot's hug, leant in again on top of it, 35° over with its hands off the bark).
  */
 function leanIn(doc: SceneDoc, id: string, from: number, to: number, lean: number): void {
   const at = (f: number) => new FrameState(doc, f).get<ObjectData>('object', id)?.rotation_euler[0] ?? 0;
+  const upright = doc.getObject(id)?.rotation_euler[0] ?? 0;
   const before = at(from - 1);
   const after = at(to + 1);
   const w = new KeyWriter();
   w.key(id, 'rotation_euler', 0, from - 1, before, 'CONSTANT');
-  w.key(id, 'rotation_euler', 0, from, before + lean, 'CONSTANT');
-  w.key(id, 'rotation_euler', 0, to, before + lean, 'CONSTANT');
+  w.key(id, 'rotation_euler', 0, from, upright + lean, 'CONSTANT');
+  w.key(id, 'rotation_euler', 0, to, upright + lean, 'CONSTANT');
   w.key(id, 'rotation_euler', 0, to + 1, after, 'CONSTANT');
   w.commit(doc);
 }

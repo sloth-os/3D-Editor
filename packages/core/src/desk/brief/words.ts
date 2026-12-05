@@ -526,10 +526,11 @@ export function headKeptDown(description: string, action = ''): boolean {
 export const LEANED_IN_DEG = 15;
 /**
  * Words that lean a body in against what it holds: "torso leaned in about 20 degrees", "leaning into the bark",
- * "his weight leaned against the trunk" (not "leaned back", "leaning away").
+ * "his weight leaned against the trunk", "torso pitched forward until chest and BOTH flung-forward paws meet the
+ * bark" (the hiking film's round 30, C2·S1: a trip into a hug, staged upright; not "leaned back", "leaning away").
  */
 const LEANED_IN =
-  /\b(?:lean(?:s|ed|ing)?|leant)(?:\s+(?:(?:all|well|right|hard|heavily|fully|bodily) |(?:his|her|their|its) (?:whole )?(?:weight|body|torso|chest) )?(?:in(?:to)?|forward|against|onto)\b)/;
+  /\b(?:lean(?:s|ed|ing)?|leant|pitch(?:es|ed|ing)?)(?:\s+(?:(?:all|well|right|hard|heavily|fully|bodily) |(?:his|her|their|its) (?:whole )?(?:weight|body|torso|chest) )?(?:in(?:to)?|forward|against|onto)\b)/;
 /** A number of degrees after a lean's words, within the clause (`about 20 degrees`, `20°`). */
 const LEAN_DEGREES = /^[^.;]{0,30}?\b(\d{1,2})\s*(?:°|-?\s*deg(?:rees?)?\b)/;
 
