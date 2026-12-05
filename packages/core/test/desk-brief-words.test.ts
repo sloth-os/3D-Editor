@@ -1053,7 +1053,13 @@ describe("a shot's words making its push or pull shallow (moveAmount)", () => {
     ['Head and both boots inside frame throughout a shallow push.', MOVE_SHALLOW_AMOUNT],
     ['A slight push-in on her face.', MOVE_SHALLOW_AMOUNT],
     ['An extremely subtle dolly-in.', MOVE_VERY_SHALLOW_AMOUNT],
+    [
+      'The pull-out is very shallow: both figures remain at least half the frame height.',
+      MOVE_VERY_SHALLOW_AMOUNT,
+    ],
+    ['The push-in stays slight.', MOVE_SHALLOW_AMOUNT],
     ['A slow dolly right keeps pace with him.', null],
+    ['The pull-out is long and slow.', null],
     ['The camera pushes in to a close-up.', null],
     ['A shallow stream runs behind them.', null],
   ])('%s', (words, amount) => {
