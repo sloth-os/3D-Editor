@@ -3240,6 +3240,72 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(on.report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
   });
 
+  it('stands one seated on into a shot up over its feet there, though a later turn keys its mark', () => {
+    // round 31, C2·S6: Sammy seated on the pine's root from C2·S5, standing up at 1.2 s and turning on the last
+    // second; his rise, measured from where his seat and the turn's keys met, was added to the mark the turn's keys
+    // held, and stood him 0.33 m past his feet toward Rosie: "he steps frame-left rather than rising vertically"
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const pieces = [
+      piece('pine', {
+        label: 'trail pine',
+        model: 'tall_pine',
+        x: 2,
+        z: 0.35,
+        width: 0.6,
+        depth: 0.6,
+        height: 5.5,
+      }),
+      piece('root', {
+        label: 'pine root',
+        model: 'tree_root',
+        x: 2,
+        z: 0.35,
+        width: 1.6,
+        depth: 0.5,
+        height: 0.45,
+        rotationDeg: 180,
+      }),
+    ];
+    const sitter = { x: 1.85, z: 1, facingDeg: 270, pose: 'sit' as const };
+    const { doc, shots } = stagedWith(
+      {
+        pieces,
+        shots: {
+          [SHOT_A]: { [MIRA]: sitter, [PIP]: { x: 1.3, z: 1.2, facingDeg: 90, pose: 'offer_hand' } },
+          [SHOT_B]: {
+            [MIRA]: {
+              ...sitter,
+              beats: [
+                { atSec: 1, pose: 'stand' },
+                { atSec: 2, facingDeg: 90 },
+              ],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    // seated on from shot A, its feet on the ground beside the root
+    const seated = b.frame_start + 6;
+    const feet = ['foot.L', 'foot.R', 'toe.L', 'toe.R'].map((n) => {
+      const m = new FrameState(doc, seated).boneMatrix(mira, n)!.matrix;
+      return [m[12]!, m[13]!] as const;
+    });
+    const sole = [feet.reduce((t, f) => t + f[0], 0) / 4, feet.reduce((t, f) => t + f[1], 0) / 4];
+    expect(new DeskScene(doc).seat(mira, seated)).not.toBeNull();
+    // risen over them, and still there once turned up the trail
+    for (const f of [b.frame_start + 40, b.frame_end]) {
+      const up = new DeskScene(doc).subject(mira, f)!;
+      expect(
+        Math.hypot(up.feet[0] - sole[0], up.feet[1] - sole[1]),
+        `frame ${f - b.frame_start}`,
+      ).toBeLessThan(0.15);
+    }
+  });
+
   it("takes legs out of a root's ridge: a hug swung round its trunk, a stand moved off it", () => {
     // the hiking film's round 25, C2·S2: Sammy hugging the pine on its root's ridge, "his boots are buried in the
     // root", the root crossing his hips and thighs

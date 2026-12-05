@@ -690,10 +690,15 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
           ];
         });
       }
+      // seated on its seat and risen over its feet where the keys there stood elsewhere too: a seat kept from the
+      // shot before, a turn keyed on the blocking's own mark (the hiking film's round 31, C2·S6: measured from where
+      // the two met, his rise added to the mark the turn's keys held, 0.33 m past his feet toward Rosie)
       for (const i of [0, 1, 2] as const)
-        shiftKeys(doc, actor.id, 'location', i, from, last, (f) => {
+        moveKeys(doc, actor.id, 'location', i, from, last, (f, was) => {
           const l = leave(f);
-          return d[i] * grow(f) * (1 - l) + (i === 2 ? 0 : rise[i]) * l;
+          const g = grow(f) * (1 - l);
+          if (i === 2) return was + d[2] * g;
+          return was + (mark[i]! + d[i]! - was) * g + (mark[i]! + rise[i]! - was) * l;
         });
       if (turn)
         shiftKeys(doc, actor.id, 'rotation_euler', 2, from, last, (f) => turn * grow(f) * (1 - leave(f)));
@@ -718,6 +723,29 @@ function shiftKeys(
     ...fc,
     keyframes: fc.keyframes.map((k) =>
       k.frame >= from - 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: k.value + by(k.frame) } : k,
+    ),
+  });
+}
+
+/**
+ * Sets object `id`'s keys of channel `path`[`index`] over frames [from, to] to what `value` gives for each from its frame
+ * and the value it held.
+ */
+function moveKeys(
+  doc: SceneDoc,
+  id: string,
+  path: 'location' | 'rotation_euler',
+  index: number,
+  from: number,
+  to: number,
+  value: (frame: number, was: number) => number,
+): void {
+  const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: id, path, index }));
+  if (!fc) return;
+  doc.setFCurve({
+    ...fc,
+    keyframes: fc.keyframes.map((k) =>
+      k.frame >= from - 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: value(k.frame, k.value) } : k,
     ),
   });
 }

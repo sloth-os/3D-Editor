@@ -1052,8 +1052,10 @@ BriefBlocking = {
   hand still toward it), until a beat of theirs turns them a way of their own (round 26: Rosie
   turning up the trail on the last second, the way Sammy had sat, was turned to him instead). One
   seated on into the next shot from the same mark keeps the seat it sat
-  on, facing as it did (the shot's own search could find another down the root). None within reach
-  is a warning.
+  on, facing as it did (the shot's own search could find another down the root), and stands up
+  over its feet there whatever the shot's keys held its mark to (round 31's C2·S6: a turn keyed on
+  the blocking's own mark took Sammy's rise 0.33 m past his feet toward Rosie, "he steps frame-left
+  rather than rising vertically"). None within reach is a warning.
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought
