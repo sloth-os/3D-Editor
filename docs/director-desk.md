@@ -288,6 +288,18 @@ stepped in past it loses the near one: round 30's C1·S3, the trail sign's post 
 Rosie, "no shoulder-owner: Sammy's head is out of frame", which the blocking, told only that Sammy
 was out of frame, kept.
 
+A host's shot's `plan_mismatch` (a brief's staging, read by its blocking model; rideo's own
+blocking keeps rideo's sentences) also says how far to turn each of its planned cast (two at most)
+whose body faces otherwise than planned through its camera at the shot's first frame and who holds
+its heading (within 20°) and its mark (within 0.3 m) over the shot: the turn of its `facingDeg` that
+squares it to the lens on the planned side (left, right: a profile), toward the lens (camera) or
+away from it ("Rosie faces right through it with Rosie's facingDeg about 121° higher"). A turn, not
+a heading, so it holds whatever the desk turned the mark by (two who face each other open to the
+audience). None in a shot over a shoulder (its camera stands by the pair), or with a planned one out
+of frame (a camera not where the plan's is). Round 31's C1·S5: Rosie, planned "in TRUE RIGHT
+profile", blocked at −21° toward where Sammy's walk starts, told only "Rosie faces camera left, not
+right" through two re-blockings, and kept there.
+
 A shot whose words keep one of its cast to a step or on its mark (`checks.ts stepsKept`: "one step
 only", "one step, no travel across frame", "no travel", "stays planted", "both boots planted",
 "neither figure changes position"; kept on it "for the rest of the shot", after a step; the one of

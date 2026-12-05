@@ -315,6 +315,47 @@ describe("the desk's own checks", () => {
     expect(clear[0]!.message).not.toContain('stands between');
   });
 
+  it('says how far to turn one its plan faces another way through its camera', () => {
+    // the hiking film's round 31, C1·S5: Rosie planned "in TRUE RIGHT profile", blocked at −21° (toward where Sammy's
+    // walk starts), told only "Rosie faces camera left, not right" through two re-blockings, and kept there
+    const facing = (deg: number, framing: ShotData['framing'] = 'medium', host = true) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Rosie', 0, 0, deg, 1.1);
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          camera: rideoCamera(doc, 'C1', [0, 0.8, 4], [0, 0.7, 0], 35),
+          frame_start: 1,
+          frame_end: 24,
+          framing,
+          subjects: [A],
+          layout: [{ subject: A, side: 'centre', facing: 'right' }],
+          // a host's shot (a brief's staging): rideo's own blocking keeps rideo's sentences
+          external: host ? { source: 'host', project: null, clip: 'scene', shot: 'shot', index: 0 } : null,
+        },
+      ]);
+      return checkShots(doc).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === s.S1.id);
+    };
+    // a camera square to the audience: right is rideo's 90°, 111° round from her −21°
+    const turned = facing(-21);
+    expect(turned).toHaveLength(1);
+    expect(turned[0]!.message).toContain('Rosie faces camera, not right');
+    expect(turned[0]!.message).toContain(
+      "Rosie faces right through it with Rosie's facingDeg about 111° higher",
+    );
+    // facing so already: agreed; over a shoulder: no turn told
+    expect(facing(80)).toEqual([]);
+    expect(
+      facing(-21, 'over_shoulder')
+        .map((i) => i.message)
+        .join(),
+    ).not.toContain('facingDeg');
+    // rideo's own blocking: rideo's sentence alone
+    expect(facing(-21, 'medium', false).map((i) => i.message)).toEqual([
+      "The camera of shot 'S1' disagrees with its plan: Rosie faces camera, not right",
+    ]);
+  });
+
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */
   function alone() {
     const doc = deskDoc();

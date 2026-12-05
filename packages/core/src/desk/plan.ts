@@ -264,6 +264,9 @@ const FACING_AGREES: Readonly<Record<DeskFacing, readonly ViewFacing[]>> = {
   camera: ['camera', 'camera_left', 'camera_right'],
   away: ['away'],
 };
+/** Whether `seen` (a subject as a camera shows it) faces as planned (`planned`): a three-quarter on its side does. */
+export const facingAgrees = (planned: DeskFacing, seen: Pick<ShotLayoutEntry, 'facing' | 'turn'>): boolean =>
+  FACING_AGREES[planned].includes(viewFacing(seen));
 const SIDE_RANK: Readonly<Record<DeskSide, number>> = { left: 0, centre: 1, right: 2 };
 export const SAID_SIDE: Readonly<Record<DeskSide, string>> = {
   left: 'left of frame',

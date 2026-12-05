@@ -11,6 +11,9 @@ import {
   deskProp,
   inPicture,
   projectPoint,
+  v3flat,
+  v3mul,
+  v3norm,
   v3sub,
   type CameraView,
 } from './layout';
@@ -46,6 +49,7 @@ import {
 } from './water';
 import {
   alignLayoutToPlan,
+  facingAgrees,
   layoutView,
   oppositeSides,
   planCheckOver,
@@ -576,14 +580,16 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
       from: frame,
     });
     if (!plan.agrees) {
-      // over a shoulder, what stands in the way of the camera there, for the blocking to move (shoulderBlocker)
+      // over a shoulder, what stands in the way of the camera there, for the blocking to move (shoulderBlocker);
+      // and the turns that face its cast as planned through it (facingTurns)
       const between = s.framing === 'over_shoulder' ? shoulderBlocker(scene, s, cam, frame) : null;
+      const turns = facingTurns(scene, s, view, frame);
       issues.push(
         issue(
           'plan_mismatch',
           s.id,
           plan.mismatched,
-          `The camera of shot ${shotLabel(s)} disagrees with its plan: ${[...plan.misses.slice(0, 2), ...(between ? [between] : [])].join('; ')}`,
+          `The camera of shot ${shotLabel(s)} disagrees with its plan: ${[...plan.misses.slice(0, 2), ...(between ? [between] : []), ...(turns ? [turns] : [])].join('; ')}`,
         ),
       );
     }
@@ -1102,6 +1108,61 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
       );
   }
   return out;
+}
+
+/** How far (m) one's feet go, or (degrees) it turns, over its shot for facingTurns to leave it to its blocking. */
+const HEADING_WALK_M = 0.3;
+const HEADING_TURN_DEG = 20;
+
+/** A floor direction's heading (degrees, counter-clockwise from above: rideo's facingDeg grows so). */
+const headingOf = (d: Readonly<Vec3>): number => (Math.atan2(d[0], -d[1]) * 180) / Math.PI;
+/** The least turn (degrees, −180 to 180) from heading `a` to heading `b`, positive to the left. */
+const turnTo = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
+
+/**
+ * How far to turn those of a shot's cast whose bodies face otherwise than its plan does through its camera at
+ * `frame`, in words for its plan_mismatch: for each planned one in frame that holds its heading and its mark over the
+ * shot (HEADING_TURN_DEG, HEADING_WALK_M: a walk faces its path, a beat's turn its own), the turn of its facingDeg
+ * (rideo's heading) that squares it to the lens on the planned side ('left', 'right': a profile), toward the lens
+ * ('camera') or away from it ('away'): a turn, not a heading, so it holds whatever the desk turned the mark by
+ * (open.ts); for a host's shot (its blocking model reads it; rideo's own sentences stay rideo's), null when there
+ * is none (at most two), in a shot over a shoulder (its camera stands by the pair) or with a planned one out of
+ * frame (a camera not where the plan's is). Told only "Rosie faces camera left, not right", a
+ * blocking turned her no nearer through two passes (the hiking film's round 31, C1·S5: "Rosie planted ... in TRUE
+ * RIGHT profile", her heading −21°, toward where Sammy's walk starts).
+ */
+function facingTurns(scene: DeskScene, s: ShotData, view: CameraView | null, frame: number): string | null {
+  if (s.external?.source !== 'host' || !view || !s.layout.length || s.framing === 'over_shoulder')
+    return null;
+  const seen = layoutView(scene, s, frame, view, { subjectsOnly: true })?.subjects ?? [];
+  if (s.layout.some((p) => !seen.find((x) => x.subject === p.subject)?.in_frame)) return null;
+  const out: string[] = [];
+  for (const p of s.layout) {
+    const c = seen.find((x) => x.subject === p.subject)!;
+    const sub = scene.subject(p.subject, frame);
+    const end = scene.subject(p.subject, s.frame_end);
+    if (!sub || !end || sub.hidden || !scene.isActor(p.subject) || facingAgrees(p.facing, c)) continue;
+    const now = headingOf(sub.facing);
+    if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > HEADING_WALK_M) continue;
+    if (Math.abs(turnTo(now, headingOf(end.facing))) > HEADING_TURN_DEG) continue;
+    const right = v3norm(v3flat(view.right));
+    const lens = v3norm(v3flat(v3sub(view.position, sub.feet)));
+    const to =
+      p.facing === 'right'
+        ? right
+        : p.facing === 'left'
+          ? v3mul(right, -1)
+          : p.facing === 'camera'
+            ? lens
+            : v3mul(lens, -1);
+    const by = Math.round(turnTo(now, headingOf(to)));
+    const name = scene.name(p.subject);
+    out.push(
+      `${name} faces ${p.facing === 'camera' ? 'the camera' : p.facing} through it with ${name}'s facingDeg about ` +
+        `${Math.abs(by)}° ${by > 0 ? 'higher' : 'lower'}`,
+    );
+  }
+  return out.length ? out.slice(0, 2).join('; ') : null;
 }
 
 /**
