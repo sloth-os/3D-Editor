@@ -833,10 +833,12 @@ BriefBlocking = {
   "Head size is essentially unchanged"). A push or pull its words make
   shallow (`words.ts moveAmount`: a shallow, slight, subtle, gentle or small push, pull or dolly in
   or out half the move library's, a very or extremely shallow one a quarter, or one said to be so,
-  "the pull-out is very shallow"; not a slow dolly, which is slow, not short) goes that far, a
+  "the pull-out is very shallow", or one that barely, hardly or scarcely moves, "the pull-out is
+  barely a move"; not a slow dolly, which is slow, not short) goes that far, a
   push-in's amounts above scaled to it (round 30's C2·S6: "the very shallow pull-out keeps both
   figures at least half the frame height", pulled out the library's third on top of a jump cut's
-  pull-back, "Pull-out goes too far"). A dolly left or right goes no further than keeps its people
+  pull-back, "Pull-out goes too far"; round 33's, "barely a move", pulled out in full). A dolly
+  left or right goes no further than keeps its people
   in frame and no faster than one who walks its way (`moves.ts dollyRoom`): of 100, 80, 60, 45, 30
   or 15 % of the move library's 1.5 m, the most that keeps each one's chest and shoulders within
   92 % of the frame's half-width at the shot's middle and last frames, when its first frame keeps
