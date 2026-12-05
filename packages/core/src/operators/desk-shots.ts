@@ -719,12 +719,17 @@ function placeSingles(
   }
 }
 
+/** How far from where the other shot's camera looks toward where a matched shot's own looked it looks: matchCameras. */
+const MATCH_AIMS = [0, 0.25, 0.5, 0.75, 1] as const;
+
 /**
  * Stands the cameras of `order`'s shots whose words stand them where another shot's stands (`matches`: that shot's id,
  * by shot id) there: its pose (its position, where it looks and its lens), solved in the same call or keyed at that
- * shot's first frame, else its position and lens looking where the shot's own camera looked, kept only when every
- * subject the shot frames stays in frame (the hiking film's round 26 and 27, C1·S7: "locked at the EXACT meadow-side
- * position, height and lens of S2", solved afresh, "S7 is not the S2 camera").
+ * shot's first frame, else its position and lens looking as near where it looks as keeps every subject the shot frames
+ * in frame (MATCH_AIMS of the way to where the shot's own camera looked), else not stood there (the hiking film's round
+ * 26 and 27, C1·S7: "locked at the EXACT meadow-side position, height and lens of S2", solved afresh, "S7 is not the
+ * S2 camera"; round 32's, looking where its own camera looked when Sammy walked out of S2's frame: "In S2 the post sits
+ * at ~0.55 frame width; in S7 it sits at ~0.32").
  */
 function matchCameras(
   order: readonly ShotData[],
@@ -763,9 +768,11 @@ function matchCameras(
       target: [target[0], target[1], target[2]],
       lens: pose!.lens,
     });
-    // where it looks too; else from there with its lens, looking where its own camera looked (one walking on past
-    // where the other shot's camera looks: the words stand the camera there, not its aim)
-    for (const p of [at(pose.target), at(own.target)]) {
+    // where it looks too; else from there with its lens, looking as near there as keeps its subjects in frame (one
+    // walking on past where the other shot's camera looks: the words stand the camera there, and its frame as near the
+    // other's as they let it be)
+    for (const k of MATCH_AIMS) {
+      const p = at([0, 1, 2].map((i) => pose.target[i]! + (own.target[i]! - pose.target[i]!) * k) as Vec3);
       if (shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length)
         continue;
       st.poses.set(s.id, p);

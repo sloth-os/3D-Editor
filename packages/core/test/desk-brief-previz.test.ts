@@ -2007,6 +2007,42 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(vb.lens).toBeCloseTo(va.lens, 3);
   });
 
+  it("looks from where its words stand it as near where the other shot's camera looks as keeps its subject", () => {
+    // round 32, C1·S7: S2's aim lost Sammy, who walks on to the right third, and S7 looked where its own camera looked:
+    // "In S2 the post sits at ~0.55 frame width; in S7 it sits at ~0.32"
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'wide',
+      move: null,
+      lensMm: 24,
+      layout: [],
+      description:
+        'Wide, 24 mm, locked at the EXACT position, height and lens of S1, Mira alone by the kite.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -0.8, z: 0, facingDeg: 90 }, [PIP]: { x: 0.8, z: 0, facingDeg: 270 } },
+          // out past the edge of shot A's frame
+          [SHOT_B]: { [MIRA]: { x: 2.8, z: 0, facingDeg: 30 } },
+        },
+      },
+      brief,
+    );
+    const [a, b] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+    const scene = new DeskScene(doc);
+    const [va, vb] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(b.camera!, b.frame_start)!];
+    const chest = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!.chest;
+    for (const i of [0, 1, 2]) expect(vb.position[i]).toBeCloseTo(va.position[i]!, 2);
+    // she is in its frame, which turned from shot A's less than the way to her
+    expect(Math.abs(projectPoint(vb, chest).x)).toBeLessThan(1);
+    const yaw = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!);
+    const apart = (x: number, y: number) => Math.abs(((x - y + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+    const toHer = yaw([chest[0] - va.position[0]!, chest[1] - va.position[1]!]);
+    // looking straight at her: 38° round from shot A's aim; as near it as keeps her, 11°
+    expect(apart(yaw(vb.forward), yaw(va.forward))).toBeLessThan(apart(toHer, yaw(va.forward)) / 2);
+  });
+
   it('pushes a composed push-in no further than its subjects keep their room', () => {
     // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
     // Sammy's head and his raised paw are both within a hair of the top border"

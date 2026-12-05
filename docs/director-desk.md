@@ -794,9 +794,11 @@ BriefBlocking = {
   handrail, which the words put at frame left); a camera its words stand where another shot's
   stands (the exact, same or identical position, camera or set-up of shot N, not the same side of
   the axis: `words.ts cameraMatchOf`) takes that camera's pose, else its position and lens looking
-  where its own looked, while its subjects stay in frame (`matchCameras`; rounds 26 and 27:
-  "locked at the EXACT meadow-side position, height and lens of S2", "S7 is not the S2 camera"); a
-  close-up's head may
+  as near where it looks as keeps its subjects in frame: a quarter, half, three quarters or all the
+  way to where its own looked (`matchCameras`; rounds 26 and 27: "locked at the EXACT meadow-side
+  position, height and lens of S2", "S7 is not the S2 camera"; round 32, looking where its own
+  looked once Sammy walked out of S2's frame: "In S2 the post sits at ~0.55 frame width; in S7 it
+  sits at ~0.32"); a close-up's head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's
