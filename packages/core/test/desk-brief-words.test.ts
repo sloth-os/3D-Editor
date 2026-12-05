@@ -14,6 +14,7 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  cheekLaid,
   placedInFrame,
   cameraMatchOf,
   chestUp,
@@ -1309,6 +1310,22 @@ describe("a shot's words placing a prop at a side of the frame (placedInFrame: a
   ])('%s', (words, placed) => {
     expect(placedInFrame('Wooden Trail Sign', words)).toBe(placed);
     expect(placedInFrame('Wooden Trail Sign', 'A medium.', words)).toBe(placed);
+  });
+});
+
+describe("a shot's words laying a cheek on what one holds (cheekLaid: a hug's head on its side)", () => {
+  // the hiking film's round 35, C2·S2: "chest and LEFT CHEEK flat on the bark"
+  it.each([
+    ['Sammy centre-right with chest and LEFT CHEEK flat on the body-width trunk.', 'left'],
+    ['Her right cheek pressed against the post, eyes closed.', 'right'],
+    ['He hugs the pine, cheek to the bark.', 'either'],
+    // refused, or lifted off it
+    ['Staged upright: No cheek on the bark, no arms wrapped.', null],
+    ['On the last third his cheek lifts off the bark and his head turns.', null],
+    ['Rosie smiles, her cheeks round.', null],
+  ])('%s', (words, cheek) => {
+    expect(cheekLaid(words)).toBe(cheek);
+    expect(cheekLaid('A medium.', words)).toBe(cheek);
   });
 });
 

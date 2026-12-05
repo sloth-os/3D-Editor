@@ -112,6 +112,8 @@ export function applyBeats(
     opened?: ReadonlyMap<string, ReadonlySet<string>>;
     /** How far each shot's turns to another open (open.ts openDegOf; OPEN_DEG for one not given). */
     openBy?: ReadonlyMap<string, number>;
+    /** The cheek each shot's words lay on what one holds (words.ts cheekLaid), by shot id. */
+    cheek?: ReadonlyMap<string, 'left' | 'right' | 'either'>;
   } = {},
 ): string[] {
   const warnings: string[] = [];
@@ -301,6 +303,8 @@ export function applyBeats(
                 ? Math.min(shot.frame_end, frame + TURN_FRAMES)
                 : frame,
             ).world(actor.id);
+            // a thing it hugs (no one of the cast: a look at another's head stays one)
+            const hugs = !!target && !seen && !isActorObject(doc, target) && poseAt(beat) === 'hug';
             // a thing underfoot is looked down at ahead, never turned round to
             const under =
               !!target && !seen && !isActorObject(doc, target) && underfoot(doc, actor.id, target, frame);
@@ -345,6 +349,17 @@ export function applyBeats(
                 frame,
                 blend_frames,
               });
+            else if (target && hugs)
+              // what it hugs: level into it, not up at its crown; on the cheek the words lay on it
+              lookAtObject(
+                doc,
+                actor.id,
+                cheekLookPoint(doc, actor.id, target, frame, o.cheek?.get(shot.rideo_shot)),
+                {
+                  frame,
+                  blend_frames,
+                },
+              );
             else if (target && o.headDown?.has(shot.rideo_shot))
               // a thing, in a shot whose words lower the head: the floor ahead toward it, when it is far off
               lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target, frame), {
@@ -370,11 +385,13 @@ export function applyBeats(
                             ? o.opened?.get(shot.rideo_shot)?.has(castId)
                               ? '~open'
                               : ''
-                            : under
-                              ? '~ahead'
-                              : o.headDown?.has(shot.rideo_shot)
-                                ? '~down'
-                                : ''),
+                            : hugs
+                              ? '~cheek'
+                              : under
+                                ? '~ahead'
+                                : o.headDown?.has(shot.rideo_shot)
+                                  ? '~down'
+                                  : ''),
               );
             if (turns && behind && target && at && self) {
               const end = Math.min(shot.frame_end, frame + TURN_FRAMES);
@@ -540,6 +557,54 @@ function aheadLookPoint(doc: SceneDoc, actorId: string, id: string, frame: numbe
     type: 'EMPTY',
     name: `Look point: ${doc.getObject(id)?.name ?? id}, looked down at ahead`,
     location: [sub.feet[0] + (sub.facing[0] / f) * reach, sub.feet[1] + (sub.facing[1] / f) * reach, p[2]],
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+  });
+}
+
+/** How far round from what it hugs (degrees) a hugger's face turns to lay a cheek on it: the head on its side. */
+const CHEEK_TURN_DEG = 45;
+
+/**
+ * What a hugger's look at thing `id` it hugs tracks (actor `actorId` at `frame`): a point at its eyes' height, not
+ * the middle of the thing's bounds (a pine's crown, 2.75 m up: the head thrown back, its cheek off the bark), straight
+ * into the thing, or, with a cheek its shot's words lay on it (`cheek`, words.ts cheekLaid), turned CHEEK_TURN_DEG
+ * away from that cheek (the left cheek on it: the face to its right), the audience's way (editor −y) for 'either'; an
+ * empty made once per thing, hugger and frame. The hiking film's round 35, C2·S2: Sammy hugging the pine, "chest and
+ * LEFT CHEEK flat on the bark", looking at the pine: "The chest and cheek are held off the wood by a visible gap".
+ */
+function cheekLookPoint(
+  doc: SceneDoc,
+  actorId: string,
+  id: string,
+  frame: number,
+  cheek?: 'left' | 'right' | 'either',
+): string {
+  const sub = new DeskScene(doc, { physics: false }).subject(actorId, frame);
+  const p = thingPoint(doc, id, frame);
+  if (!sub) return lookPoint(doc, id, frame);
+  const key = `${id}~cheek~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  // into the thing from the eyes, else where it faces
+  const far = Math.hypot(p[0] - sub.eyes[0], p[1] - sub.eyes[1]);
+  const into: [number, number] =
+    far > 0.05 ? [(p[0] - sub.eyes[0]) / far, (p[1] - sub.eyes[1]) / far] : [sub.facing[0], sub.facing[1]];
+  // its right, as it faces the thing (z up)
+  const right: [number, number] = [into[1], -into[0]];
+  const side =
+    cheek === 'left' ? 1 : cheek === 'right' ? -1 : cheek === 'either' ? (right[1] < 0 ? 1 : -1) : 0;
+  const a = (side * CHEEK_TURN_DEG * Math.PI) / 180;
+  const dir = [
+    Math.cos(a) * into[0] + Math.sin(a) * right[0],
+    Math.cos(a) * into[1] + Math.sin(a) * right[1],
+  ];
+  const d = Math.max(0.5, far);
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(id)?.name ?? id}, hugged`,
+    location: [sub.eyes[0] + dir[0]! * d, sub.eyes[1] + dir[1]! * d, sub.eyes[2]],
     custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
   });
 }

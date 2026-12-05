@@ -3120,6 +3120,49 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(turn).toBeLessThan(120);
   });
 
+  it('looks level into what it hugs, and lays the head on the cheek its words lay on it', () => {
+    // round 35, C2·S2: Sammy hugging the pine, "chest and LEFT CHEEK flat on the bark", his look at the pine aimed
+    // at its crown 2.75 m up, his head thrown back: "The chest and cheek are held off the wood by a visible gap"
+    const face = (action: string) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [pine(1.6, -1)],
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 1.2, z: -1, facingDeg: 90, pose: 'hug', beats: [{ atSec: 0, lookAt: 'pine' }] },
+              [PIP]: { x: -2, z: 1, facingDeg: 90 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mid = Math.round((a.frame_start + a.frame_end) / 2);
+      const mira = actorOf(doc, MIRA).id;
+      // the face: the head's +z; how far up it looks, and how far round from the trunk, toward her right
+      const m = new FrameState(doc, mid).boneMatrix(mira, 'head')!.matrix;
+      const [fx, fy, fz] = [m[8]!, m[9]!, m[10]!];
+      const t = new FrameState(doc, mid).world(pieceOf(doc, 'pine').id)!;
+      const into = [t[12]! - m[12]!, t[13]! - m[13]!];
+      const flat = Math.hypot(fx, fy);
+      const round =
+        (Math.atan2(into[0]! * fy - into[1]! * fx, into[0]! * fx + into[1]! * fy) * 180) / Math.PI;
+      return { up: (Math.atan2(fz, flat) * 180) / Math.PI, round };
+    };
+    const laid = face('Mira hugs the pine, chest and LEFT CHEEK flat on the bark.');
+    expect(Math.abs(laid.up)).toBeLessThan(15);
+    // on its side, round from the trunk toward her right (clockwise from above: negative), the left cheek to the bark
+    expect(laid.round).toBeLessThan(-60);
+    expect(laid.round).toBeGreaterThan(-110);
+    // words that lay no cheek on it: level into the trunk (the hug's own head a little to one side), not up at the
+    // crown
+    const plain = face('Mira hugs the pine.');
+    expect(Math.abs(plain.up)).toBeLessThan(15);
+    expect(plain.round).toBeGreaterThan(-45);
+  });
+
   it('lands a trip on what it falls against, the walk bent toward it, not turned to it', () => {
     const { doc, shots, report } = stagedWith({
       pieces: [pine(1.6, -1.35)],

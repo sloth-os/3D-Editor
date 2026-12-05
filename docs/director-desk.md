@@ -1091,6 +1091,14 @@ BriefBlocking = {
   last before those words in their sentence, else a shot's only one (round 33's C1·S6: "right
   elbow pinned to her ribs and only her forearm lifting", her reach "a straight-arm point", the
   same as Sammy's; round 34's, blocked holding a hand out: "a straight forward reach").
+- **A hugger's look at what it hugs** (`beats.ts cheekLookPoint`): goes level into it at the
+  hugger's eye height, not to the middle of its bounds (a pine's crown 2.75 m up, the head thrown
+  back); where its shot's words lay a cheek on it (`words.ts cheekLaid`: a left or right cheek, or
+  one, on, against, to or flat on something; none the words refuse, "No cheek on the bark"; not
+  one lifted off it), turned 45° from it away from that cheek, the left cheek's to the right, the
+  audience's way for a cheek they do not name, so the head lies on its side on that cheek (round
+  35's C2·S2: Sammy hugging the pine, "chest and LEFT CHEEK flat on the bark", his head thrown back
+  at the crown: "The chest and cheek are held off the wood by a visible gap").
 - **Heads lowered** (`beats.ts`): in a shot whose words lower the head (a head lowered, bowed,
   dropped or down, a chin tucked or to the chest, one who lowers or bows the head, a look or the
   eyes down at something, not down a trail or a path; none the words refuse: "never looking

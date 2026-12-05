@@ -36,6 +36,7 @@ import { heldTrips } from './held';
 import { reachHands } from './reach';
 import {
   askedWhole,
+  cheekLaid,
   placedInFrame,
   cameraMatchOf,
   cameraTilt,
@@ -619,6 +620,13 @@ export function stageBriefIn(
         headKept: new Set(brief.shots.filter((s) => headKeptDown(s.description, s.action)).map((s) => s.id)),
         opened,
         openBy: new Map(brief.shots.map((s) => [s.id, openDegOf(s)])),
+        // the cheek the words lay on what one hugs (beats.ts cheekLookPoint)
+        cheek: new Map(
+          brief.shots.flatMap((s) => {
+            const c = cheekLaid(s.description, s.action);
+            return c ? [[s.id, c] as const] : [];
+          }),
+        ),
       }),
     );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what

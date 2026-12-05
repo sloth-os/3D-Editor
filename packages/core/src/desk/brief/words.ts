@@ -580,6 +580,27 @@ const HEAD_DOWN = [
 /** Words before a lowered head that refuse it ("never looking down", "not bowed"). */
 const HEAD_DOWN_REFUSED = /\b(?:never|not|no|nor|without)\b[^.;:,]{0,16}$/;
 
+/**
+ * Words laying a cheek on what one holds: "chest and LEFT CHEEK flat on the bark", "her cheek pressed against the
+ * trunk", "right cheek to the post"; not one lifted off it ("his cheek lifts off the bark").
+ */
+const CHEEK_LAID =
+  /\b(?:(left|right) )?cheeks?\b(?: (?:is|are|stays?|kept|held|rests?|resting|lies|lying|laid|pressed|squashed|flat|flush|firmly|tight))* (?:on|against|to|onto|into)\b/;
+
+/**
+ * The cheek a shot's words lay on what one holds (CHEEK_LAID, none they refuse: "No cheek on the bark"): 'left' or
+ * 'right' where they name it, 'either' where they do not, null for none (beats.ts cheekLookPoint: a hug's look at
+ * what it hugs lays the head on that cheek).
+ */
+export function cheekLaid(description: string, action = ''): 'left' | 'right' | 'either' | null {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(new RegExp(CHEEK_LAID.source, 'g'))) {
+    if (HEAD_DOWN_REFUSED.test(words.slice(0, m.index))) continue;
+    return (m[1] as 'left' | 'right' | undefined) ?? 'either';
+  }
+  return null;
+}
+
 /** Whether a shot's words lower its heads (HEAD_DOWN): a look at a thing in it bows the head (beats.ts). */
 export function headLowered(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();
