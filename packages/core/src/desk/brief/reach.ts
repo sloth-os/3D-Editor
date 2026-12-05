@@ -7,7 +7,7 @@ import { transformPoint3 } from '../../math/vec3';
 import { KeyWriter, animatedPose, bonePath } from '../characters/keys';
 import { humanoidStoop, type HumanoidKind } from '../characters/mannequin';
 import { HUMAN_POSE_SPECS, humanRotations, posedArmature, reposeChain } from '../characters/poses';
-import { HUMANOID_KINDS } from '../characters/types';
+import { HUMANOID_KINDS, HUMAN_GESTURES } from '../characters/types';
 import { DESK_PROPS } from '../props';
 import { requireActor } from '../characters/rig';
 import { DeskScene } from '../layout';
@@ -95,6 +95,10 @@ const CLASP_STILL_M = 0.05;
 const REACHING = new Set(['reach', 'offer_hand']);
 /** The poses one who took a hand rises into holding on, right after its reach (one helped up). */
 const RISING = new Set(['stand', 'idle']);
+/** Stances that seat or lower one, below whom an offered hand is held at the chest (clasp). */
+const LOWERED = new Set(['sit', 'sit_ground', 'kneel', 'crouch']);
+/** Poses that move the upper body alone, over a stance (a reach from a seat). */
+const GESTURES: ReadonlySet<string> = new Set(HUMAN_GESTURES);
 /** A person's chest as a hug's target: its radius per metre of height. */
 const CHEST_RADIUS = 0.1;
 
@@ -171,7 +175,10 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
             if (span.to < span.from) continue;
             // held before the reach, solved again as the reach blends in too
             const also = span.from < q.from ? [q.from, q.from + BLEND_FRAMES / 2, q.from + BLEND_FRAMES] : [];
-            const miss = clasp(doc, w, actor.id, other.id, span, q.pose, also);
+            // the taker's stance at a frame: the last of its poses then that is not a gesture (a reach from a seat)
+            const lowered = (frame: number) =>
+              LOWERED.has(theirs.filter((x) => x.from <= frame && !GESTURES.has(x.pose)).at(-1)?.pose ?? '');
+            const miss = clasp(doc, w, actor.id, other.id, span, q.pose, also, lowered);
             if (miss) warnings.push(`${actor.name} and ${other.name}'s hands in ${shot.name} ${miss}`);
           }
         }
@@ -329,6 +336,10 @@ function hug(
  * and so on, CLASP_TURNS times), so the hands meet wherever both arms reach (a child's is shorter); at
  * the span's start, or every CLASP_STEP frames when either moves in it or its pose moves the hand (one
  * helped up rises and steps, the hands held), and at the frames `also` (a reach blending in after it).
+ * While `b` sits, kneels or crouches (`lowered`), they meet no lower than its chest: a hand offered to one
+ * seated is held at the chest, its own hand lifted off the knee to it (the hiking film's round 33, C2·S5:
+ * "open palm-up paw at his seated CHEST height", the hands met halfway to his paw on his knee, "the joined
+ * paws sit at Sammy's knee/thigh level").
  */
 function clasp(
   doc: SceneDoc,
@@ -338,6 +349,7 @@ function clasp(
   span: Interval,
   pose: string | null = null,
   also: readonly number[] = [],
+  lowered: (frame: number) => boolean = () => false,
 ): string | null {
   const ha = handWorld(doc, a, 'R', span.from);
   const hl = handWorld(doc, b, 'L', span.from);
@@ -368,11 +380,14 @@ function clasp(
     const pa = handWorld(doc, a, 'R', frame);
     const pb = handWorld(doc, b, side, frame);
     if (!pa || !pb) continue;
+    const chest = lowered(frame)
+      ? new DeskScene(doc, { physics: false }).subject(b, frame)?.chest[2]
+      : undefined;
     let ra = solveArm(
       doc,
       a,
       'R',
-      [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2],
+      [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, Math.max((pa[2] + pb[2]) / 2, chest ?? -Infinity)],
       frame,
       solvesA.at(-1)?.angles ?? null,
     );

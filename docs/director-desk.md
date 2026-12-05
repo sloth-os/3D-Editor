@@ -1153,8 +1153,11 @@ BriefBlocking = {
   rises holding on after (a `stand` or `idle` right after its reach: one helped up stands, the hands
   held; they parted on the rise), or all along when it never does in the shot, poses held one after
   another being one hold (a reach, then a reach again with a turn), each reaching in turn for where
-  the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), and
-  solved again every 4 frames when either of them moves more than 5 cm in the contact or its pose
+  the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), no
+  lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach: round
+  33's C2·S5, "open palm-up paw at his seated CHEST height", met halfway to his paw on his knee,
+  "the joined paws sit at Sammy's knee/thigh level"), and solved again every 4 frames when either
+  of them moves more than 5 cm in the contact or its pose
   moves the hand that far (one helped up rises and steps, the hands held). A reach within 6 frames
   of its shot's first frame holds from that frame, solved again as it blends in, so hands held over
   a cut stay held (round 31's C2·S6: Sammy's reach at 0.1 s, the hands joined at C2·S5's end 16 cm

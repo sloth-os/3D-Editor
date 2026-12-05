@@ -2775,6 +2775,49 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it('holds a hand offered to one seated at the chest of the one who takes it, not at the knee', () => {
+    // round 33, C2·S5: "open palm-up paw at his seated CHEST height", Sammy's paw lifting off his knee into it; the
+    // hands met halfway to where his paw rested, "the joined paws sit at Sammy's knee/thigh level" (two of a height,
+    // the offered hand held low)
+    const brief = openScene();
+    Object.assign(brief.cast[0]!, { kind: 'child', heightM: 1.1, description: 'A girl of 6.' });
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const { doc, shots, report } = stagedWith(
+      {
+        pieces: [piece('stump', { label: 'stump', x: 0.75, z: 0, width: 0.4, depth: 0.4, height: 0.4 })],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand' },
+            // taking it from his pose, his paw on his knee
+            [PIP]: { x: 0.75, z: 0, facingDeg: 270, pose: 'sit' },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    const scene = new DeskScene(doc);
+    for (const sec of [1, 2, 2.9]) {
+      const f = a.frame_start + Math.round(sec * 24);
+      const fs = new FrameState(doc, f);
+      const offered = handPoint(doc, mira, 'R', f, fs);
+      // joined, at his seated chest
+      const taken = (['L', 'R'] as const)
+        .map((side) => handPoint(doc, pip, side, f, fs))
+        .sort(
+          (x, y) =>
+            Math.hypot(x[0] - offered[0], x[1] - offered[1], x[2] - offered[2]) -
+            Math.hypot(y[0] - offered[0], y[1] - offered[1], y[2] - offered[2]),
+        )[0]!;
+      expect(Math.hypot(taken[0] - offered[0], taken[1] - offered[1], taken[2] - offered[2])).toBeLessThan(
+        0.1,
+      );
+      expect(offered[2], `${sec} s`).toBeGreaterThan(scene.subject(pip, f)!.chest[2] - 0.02);
+    }
+    expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
+  });
+
   it('holds an offered hand from the first frame of a shot that opens on the reach for it', () => {
     // round 31, C2·S6: Sammy's reach for Rosie's hand at 0.1 s, the hands joined at C2·S5's end (Rosie leaned in
     // there, upright after) 16 cm apart at C2·S6's first frame, "the clasp is also not joined at the first frame"
