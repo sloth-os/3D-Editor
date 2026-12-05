@@ -322,13 +322,34 @@ function centroid(scene: DeskScene, subjects: readonly string[], frame: number):
   return c;
 }
 
-/** The direction (+1 right, −1 left, 0 none) an actor crosses the frame during a shot, through its first frame's camera. */
+/** Frames between the looks crossing takes for when one seated at a shot's start stands, or at its end sits. */
+const CROSSING_SEAT_STEP = 2;
+/** Frames a rise from a seat (or a sit down onto one) takes to come in, its body moved over its feet (beats.ts
+ * BLEND_FRAMES, contact.ts closeSits). */
+const CROSSING_RISE_FRAMES = 6;
+
+/**
+ * The direction (+1 right, −1 left, 0 none) an actor crosses the frame during a shot, through its first frame's camera:
+ * on its feet, from when it has stood up to when it sits down (a rise moves the chest from over the seat to over the
+ * feet: the hiking film's round 37, C2·S6, Sammy helped up off the pine's root a third of a metre toward Rosie).
+ */
 function crossing(scene: DeskScene, shot: ShotData, id: string): -1 | 0 | 1 {
   if (!shot.camera) return 0;
   const view = scene.camera(shot.camera, shot.frame_start);
-  const a = scene.subject(id, shot.frame_start);
-  const b = scene.subject(id, shot.frame_end);
-  if (!view || !a || !b || a.hidden || b.hidden || shot.frame_end === shot.frame_start) return 0;
+  let first = shot.frame_start;
+  if (scene.seat(id, first)) {
+    while (first < shot.frame_end && scene.seat(id, first))
+      first = Math.min(shot.frame_end, first + CROSSING_SEAT_STEP);
+    first = Math.min(shot.frame_end, first + CROSSING_RISE_FRAMES);
+  }
+  let last = shot.frame_end;
+  if (scene.seat(id, last)) {
+    while (last > first && scene.seat(id, last)) last = Math.max(first, last - CROSSING_SEAT_STEP);
+    last = Math.max(first, last - CROSSING_RISE_FRAMES);
+  }
+  const a = scene.subject(id, first);
+  const b = scene.subject(id, last);
+  if (!view || !a || !b || a.hidden || b.hidden || last === first) return 0;
   const pa = projectPoint(view, a.chest);
   const pb = projectPoint(view, b.chest);
   return Number.isFinite(pa.x) && Number.isFinite(pb.x) && Math.abs(pb.x - pa.x) > 0.15

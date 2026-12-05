@@ -18,6 +18,7 @@ import {
   type DeskIssue,
 } from '../src/desk/checks';
 import { buildSet, skySunRotation } from '../src/desk/set';
+import { applyPose, createActor } from '../src/desk/characters';
 import {
   deskDoc,
   deskOperators,
@@ -610,6 +611,47 @@ describe("the desk's own checks", () => {
       },
     ]);
     expect(checkShots(doc).issues.filter((i) => i.code === 'screen_direction')).toEqual([]);
+  });
+
+  it("screen_direction takes one seated at a shot's start or end across the frame only on its feet", () => {
+    // the hiking film's round 37, C2·S6: Sammy helped up off the pine's root, stood up over his feet a third of a metre
+    // toward Rosie (contact.ts closeSits), then walking on the other way in C2·S7
+    const doc = deskDoc();
+    const { actor: ben } = createActor(doc, {
+      kind: 'adult',
+      name: 'Ben',
+      location: ed(0.4, 0, 0),
+      facing_deg: -90,
+    });
+    const front = rideoCamera(doc, 'Front', [0, 1, 3], [0, 0.8, 0], 50);
+    // seated on a seat, standing up at frame 20 over his feet 0.4 m to the left, moved there from 6 frames before the
+    // stand to 6 after it as closeSits moves a rise; after the cut, a walk to the right
+    applyPose(doc, ben, 'sit', { frame: 1, blend_frames: 1 });
+    applyPose(doc, ben, 'stand', { frame: 20, blend_frames: 6 });
+    const keys: [number, number, number][] = [
+      [1, 0.4, 0],
+      [14, 0.4, 0],
+      [26, 0, 0],
+      [49, 0, 0],
+      [96, 1.5, 0],
+    ];
+    walk(doc, ben, keys);
+    const scene = new DeskScene(doc);
+    expect(scene.seat(ben, 1)).not.toBeNull();
+    expect(scene.seat(ben, 40)).toBeNull();
+    const cut = (first: number) =>
+      shots(doc, [
+        { name: 'Up', camera: front, frame_start: first, frame_end: 48, subjects: [ben] },
+        { name: 'On', camera: front, frame_start: 49, frame_end: 96, subjects: [ben], continuity: 'cut' },
+      ]);
+    const dir = () => checkShots(doc).issues.filter((i) => i.code === 'screen_direction');
+    // seated at the start: on his feet from frame 20 or so, he hardly moves
+    cut(1);
+    expect(dir()).toEqual([]);
+    // on his feet at both ends of a shot, the same move to the left is a crossing, then the other way
+    applyPose(doc, ben, 'stand', { frame: 1, blend_frames: 1 });
+    cut(1);
+    expect(dir().map((i) => i.objects)).toEqual([[ben]]);
   });
 
   it('jump_cut between near-identical setups of the same subjects, not after a real change of angle', () => {

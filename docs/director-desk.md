@@ -269,7 +269,10 @@ shown at each frame. `occluded_subject` is a subject hidden behind an actor the 
 frame them; one it brings into the frame by its last frame instead is `subject_revealed`, and one in
 the frame at neither is `subject_out_of_frame`. A rider and the mount she sits on move as one: they
 are never the pair of the 180° line where she rides, and cross the frame once, as the mount
-(`screen_direction`).
+(`screen_direction`). One seated at a shot's start or end crosses the frame only on its feet, from
+the first frame it stands to the last: a rise moves the chest from over the seat to over the feet
+(round 37's C2·S6: Sammy, helped up off the pine's root, a third of a metre toward Rosie, "crosses
+the frame the other way" than his walk on in C2·S7).
 
 `subject_blocked` reads the same geometry: at a frame the shot samples where a subject is in the
 picture, every sight line from the camera to its head, chest and hips meets a set piece, a landmark
