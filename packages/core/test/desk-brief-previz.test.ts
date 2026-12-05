@@ -3501,6 +3501,64 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       expect(past(handPoint(doc, mira, side, b.frame_start), b.frame_start), side).toBeLessThan(0);
   });
 
+  it('lands a trip along a root that runs down its path no further back than its body keeps it', () => {
+    // the hiking film's round 39, C2·S1: the pine's root along Sammy's path, his stumbling legs across it wherever he
+    // stood; kept out of it, the trip backed 0.9 m off the pine, behind Rosie, and the line turned over for the scene
+    const brief = openScene();
+    Object.assign(brief.cast[0]!, { heightM: 1.2 });
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [
+          piece('pine', {
+            label: 'trail pine',
+            model: 'tall_pine',
+            x: 2.4,
+            z: 0.75,
+            width: 0.6,
+            depth: 0.6,
+            height: 5.5,
+          }),
+          piece('root', {
+            label: 'pine root',
+            model: 'tree_root',
+            x: 2.4,
+            z: 0.75,
+            width: 1.6,
+            depth: 0.4,
+            height: 0.45,
+            rotationDeg: 180,
+          }),
+        ],
+        shots: {
+          [SHOT_A]: {
+            // beside the root's line, a quarter of a metre off it
+            [MIRA]: {
+              x: 1.55,
+              z: 1,
+              facingDeg: 90,
+              pose: 'walk',
+              toX: 2,
+              toZ: 1,
+              arriveSec: 1.6,
+              beats: [{ atSec: 1.6, pose: 'stumble', lookAt: 'pine' }],
+            },
+            [PIP]: { x: 0.95, z: 1, facingDeg: 90, pose: 'walk', toX: 1.35, toZ: 1, arriveSec: 1.65 },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const f = a.frame_end - 2;
+    const mira = scene.subject(actorOf(doc, MIRA).id, f)!;
+    const pip = scene.subject(actorOf(doc, PIP).id, f)!;
+    // at the pine, no further back than her walk's end (2 m) though her legs cross the root there, still ahead of Pip
+    expect(fromTrunk(doc, mira.chest)).toBeLessThan(0.6);
+    expect(mira.feet[0]).toBeGreaterThan(1.95);
+    expect(mira.feet[0]).toBeGreaterThan(pip.feet[0] + 0.5);
+  });
+
   it('holds a look behind that turns one who has just walked over the steps her walk settles with', () => {
     const { doc, shots } = stagedWith({
       shots: {

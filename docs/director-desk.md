@@ -1248,10 +1248,13 @@ BriefBlocking = {
   put its back to the audience), and the actor moves along its facing, forward or back, until its
   chest is a body's depth from it, as a hug's (else, the chest meeting nothing, until the nearer
   hand is a hand's thickness from it), no further than its body stays out of every piece and its
-  legs, as the stumble holds them and leant in as below, cross none (as freeLegs reads them: else
-  freeLegs backs it off what it falls against, its chest left short; round 38's C2·S1, the leading
-  boot in the pine's foot, Sammy moved 0.2 m back, "still visible air between chest/paws and the
-  trunk"), what that keeps it short of leant in from its feet from the trip on (15° at most): a
+  legs, as the stumble holds them and leant in as below, cross none where they come clear within
+  0.3 m of that (as freeLegs reads them: else freeLegs backs it off what it falls against, its
+  chest left short; round 38's C2·S1, the leading boot in the pine's foot, Sammy moved 0.2 m back,
+  "still visible air between chest/paws and the trunk"); legs that cross a piece all that way (a
+  root along its path) are left to freeLegs, it kept at its body's bound (round 39's C2·S1: backed
+  0.9 m off the pine, behind Rosie, the scene's line turned over), what that keeps it short of
+  leant in from its feet from the trip on (15° at most): a
   walk to the trip by a share growing from the shot's start to the trip (its path bent toward what
   it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
   never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his

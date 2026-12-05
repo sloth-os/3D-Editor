@@ -38,13 +38,13 @@ import type { ActorKind } from '../characters/types';
  * moving it aside, TRIP_ASIDE_MAX_M at most: it is not turned to it, its back to the audience), and the actor is
  * moved along its facing until its chest is a body's depth from it, braced as a hug is (its hands on it: reach.ts;
  * the chest meeting nothing, until the nearer hand meets it), no further than its body stays out of every piece and
- * its legs, as the stumble holds them and leant in so, cross none (as freeLegs reads them, which would back it off
- * what it falls against: the hiking film's round 38, C2·S1, the leading boot in the pine's foot), what that keeps it
- * short of leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most): a walk to the trip by a share
- * growing from the shot's start to the trip (its path bent toward what it falls against), one standing for its whole
- * shot (the hiking film's round 22: "the trip never lands on the trunk", Sammy's hands thrown out a body's width
- * short of the pine, a quarter of a metre off his path; round 24: "a clear gap between his chest and the bark").
- * Nothing within reach is a warning.
+ * its legs, as the stumble holds them and leant in so, cross none where they come clear within TRIP_LEGS_BACK_M of
+ * that (as freeLegs reads them, which would back it off what it falls against: the hiking film's round 38, C2·S1, the
+ * leading boot in the pine's foot; else they are left to freeLegs), what that keeps it short of leant in from its
+ * feet from the trip on (TRIP_LEAN_MAX_DEG at most): a walk to the trip by a share growing from the shot's start to
+ * the trip (its path bent toward what it falls against), one standing for its whole shot (the hiking film's round 22:
+ * "the trip never lands on the trunk", Sammy's hands thrown out a body's width short of the pine, a quarter of a
+ * metre off his path; round 24: "a clear gap between his chest and the bark"). Nothing within reach is a warning.
  *
  * closeSits: a host's sits rest on a seat (a mark posed `sit` that does not walk, or one whose beat poses it so,
  * where its hips come lowest before a beat stands it up): where nothing stands at seat height under its hips (round 22: Sammy "sits on air" beside the
@@ -272,6 +272,8 @@ const TRIP_ASIDE_MAX_M = 0.6;
 const TRIP_CHEST_REACH_M = 1.5;
 /** The most a trip its feet cannot bring to what it falls against leans in from them (degrees). */
 const TRIP_LEAN_MAX_DEG = 15;
+/** How much further back (m) than its body's bound a trip stands for its legs to come clear of what they cross. */
+const TRIP_LEGS_BACK_M = 0.3;
 
 /**
  * Lands each trip of blocking `b` on what it falls against (see the module comment: closeTrips); returns the
@@ -368,9 +370,11 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           ? Math.min(rad(TRIP_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up)))
           : 0;
       };
-      // no further than its body stays out of every piece, and its legs as the stumble holds them, leant in so (else
-      // freeLegs backs it off what it falls against, its chest left short: the hiking film's round 38, C2·S1, the
-      // leading boot in the pine's foot)
+      // no further than its body stays out of every piece, and its legs as the stumble holds them, leant in so, where
+      // they come clear within TRIP_LEGS_BACK_M of that (else freeLegs backs it off what it falls against, its chest
+      // left short: the hiking film's round 38, C2·S1, the leading boot in the pine's foot); legs that cross a piece all
+      // that way (a root along its path) are left to freeLegs, it kept at its body's bound (round 39's C2·S1: backed
+      // 0.9 m off the pine, behind Rosie, the line turned over for the rest of the scene)
       const legs = legsAt(doc, scene, actor.id, at, holds);
       const legsIn = (k: number) =>
         !!legs &&
@@ -381,8 +385,12 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           legs.skip,
         );
       let move = want;
-      while (move > -TRIP_REACH_M && (bodyInside(rays, shifted(sub, ...by(move)), holds) || legsIn(move)))
-        move -= 0.05;
+      while (move > -TRIP_REACH_M && bodyInside(rays, shifted(sub, ...by(move)), holds)) move -= 0.05;
+      for (let k = move; k >= move - TRIP_LEGS_BACK_M - 1e-9 && k > -TRIP_REACH_M; k -= 0.05)
+        if (!legsIn(k) && !bodyInside(rays, shifted(sub, ...by(k)), holds)) {
+          move = k;
+          break;
+        }
       const lean = leanOf(move);
       if (lean > 0) leanIn(doc, actor.id, frame, shot.frame_end, lean);
       if (Math.abs(move) <= CONTACT_TOLERANCE_M && side[0] === 0 && side[1] === 0) continue;
