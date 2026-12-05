@@ -2,6 +2,7 @@ import type { BriefBlocking, BriefShotMark } from './blocking';
 import type { SceneBrief } from './schema';
 import { STEP_SHARE, STEP_SLACK, stepsKept } from '../checks';
 import { defaultActorHeight } from '../characters';
+import { HUMAN_GESTURES } from '../characters/types';
 
 /*
  * A walk a host's shot's words keep to a step stays one: one whose shot's words keep it to a step or on its mark
@@ -128,5 +129,60 @@ export function stoppedWalks(b: BriefBlocking): BriefBlocking {
         return [id, { ...m, beats }];
       }),
     );
+  return changed ? { ...b, shots } : b;
+}
+
+/** The gestures (upper body alone: characters HUMAN_GESTURES) a mark carried on from a lowered stance keeps it in. */
+const GESTURES: ReadonlySet<string> = new Set(HUMAN_GESTURES);
+/** The stances that lower one (seated, kneeling, crouched), which a gesture on the same mark after a cut keeps. */
+const LOWERED: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch']);
+/** How near (m) a mark stands to where its cast member ended the shot before for it to carry on from there. */
+const SAME_MARK_M = 0.05;
+
+/**
+ * Blocking `b` with each mark of a shot of `brief` posed a gesture (a reach, an offered hand: characters HUMAN_GESTURES)
+ * where its cast member ended the shot before lowered (its last stance there, after its walk: sit, sit_ground, kneel,
+ * crouch) on the same mark (within SAME_MARK_M) posed that stance, the gesture over it from the shot's first moment.
+ * Keyed as the whole body (a mark's pose is never layered over the one before: rideo/import.ts), such a gesture stood
+ * one lowered up across the cut (the hiking film's round 40, C2·S6: Sammy seated on the root at C2·S5's end and Rosie
+ * crouched by him, posed to reach and to offer a hand at C2·S6's start, both standing at its first frame: "S6 opens
+ * standing — the rise never happens").
+ */
+export function carriedStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  let changed = false;
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  for (let i = 1; i < brief.shots.length; i++) {
+    const before = b.shots[brief.shots[i - 1]!.id];
+    const shotId = brief.shots[i]!.id;
+    const marks = b.shots[shotId];
+    if (!before || !marks) continue;
+    let any = false;
+    const out = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        const was = before[id];
+        if (!was || !GESTURES.has(m.pose)) return [id, m];
+        const end = was.toX !== null && was.toZ !== null ? [was.toX, was.toZ] : [was.x, was.z];
+        if (Math.hypot(end[0]! - m.x, end[1]! - m.z) > SAME_MARK_M) return [id, m];
+        const stance = [was.pose, ...[...was.beats].sort((x, y) => x.atSec - y.atSec).map((x) => x.pose)]
+          .filter((p): p is BriefShotMark['pose'] => !!p && !GESTURES.has(p))
+          .at(-1);
+        if (!stance || !LOWERED.has(stance)) return [id, m];
+        // the gesture from the first moment: on a beat there of no pose of its own, else one of its own
+        const first = m.beats.findIndex((x) => x.atSec <= 1e-6);
+        const beats =
+          first < 0
+            ? [{ atSec: 0, pose: m.pose }, ...m.beats]
+            : m.beats[first]!.pose
+              ? m.beats
+              : m.beats.map((x, j) => (j === first ? { ...x, pose: m.pose } : x));
+        any = true;
+        return [id, { ...m, pose: stance, beats }];
+      }),
+    );
+    if (any) {
+      shots[shotId] = out;
+      changed = true;
+    }
+  }
   return changed ? { ...b, shots } : b;
 }

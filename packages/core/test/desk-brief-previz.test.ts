@@ -3074,6 +3074,33 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
   });
 
+  it('keeps one seated across the cut whose next shot poses a gesture on the same mark, rising when it stands', () => {
+    // the hiking film's round 40, C2·S6: Sammy seated on the root at C2·S5's end, posed to reach at C2·S6's start,
+    // keyed standing: "S6 opens standing — the rise never happens"
+    const brief = openScene();
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [piece('stump', { label: 'stump', x: 0.75, z: 0, width: 0.4, depth: 0.4, height: 0.4 })],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0.75, z: 0, facingDeg: 270, pose: 'sit' },
+            [PIP]: { x: -1, z: 0, facingDeg: 90 },
+          },
+          [SHOT_B]: {
+            [MIRA]: { x: 0.75, z: 0, facingDeg: 270, pose: 'reach', beats: [{ atSec: 1.2, pose: 'stand' }] },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const hips = (f: number) => new FrameState(doc, f).boneMatrix(mira, 'hips')!.matrix[14]!;
+    // seated at the cut, as the shot before left her; on her feet once she stands
+    expect(hips(b.frame_start)).toBeLessThan(0.62);
+    expect(hips(b.frame_end - 1)).toBeGreaterThan(0.62);
+  });
+
   it('holds a hand offered to one seated at the chest of the one who takes it, not at the knee', () => {
     // round 33, C2·S5: "open palm-up paw at his seated CHEST height", Sammy's paw lifting off his knee into it; the
     // hands met halfway to where his paw rested, "the joined paws sit at Sammy's knee/thigh level" (two of a height,

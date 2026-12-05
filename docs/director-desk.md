@@ -1234,6 +1234,14 @@ BriefBlocking = {
   lands (below). The one is the cast member named last before the hold in its sentence, else a
   shot's only one (rounds 34 and 35, C2·S1: the trip blocked with a sit on the ground a second after
   it, "Trip ends in a collapse on the ground, not a standing brace").
+- **Gestures carried on lowered** (`steps.ts carriedStances`, as the blocking is read): a mark
+  posed a gesture (a reach, an offered hand, a point: the upper body alone) where its cast member
+  ended the shot before lowered (its last stance there, after its walk: `sit`, `sit_ground`,
+  `kneel`, `crouch`) on the same mark (within 5 cm) is posed that stance, the gesture over it from
+  the shot's first moment. A mark's pose is its whole body (never layered over the one before), so
+  such a gesture stood one lowered up across the cut (round 40's C2·S6: Sammy seated on the root
+  and Rosie crouched by him at C2·S5's end, posed to reach and to offer a hand at C2·S6's start,
+  "S6 opens standing — the rise never happens").
 - **Walks kept to a step** (`steps.ts`): one whose shot's words keep it to a step or on its mark
   (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that
   check lets it (a step, 40 % of its height, for each step it may take and one and a half more;

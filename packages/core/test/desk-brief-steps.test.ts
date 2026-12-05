@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseBriefBlocking, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
-import { keptSteps, stoppedWalks, travelKept } from '../src/desk/brief/steps';
+import { carriedStances, keptSteps, stoppedWalks, travelKept } from '../src/desk/brief/steps';
 import { defaultActorHeight } from '../src/desk/characters';
 
 /*
@@ -159,5 +159,81 @@ describe('a walk that has arrived', () => {
     // a walk posed no further after it arrives: the blocking itself
     const plain = parseBriefBlocking(walking, brief);
     expect(stoppedWalks(plain)).toBe(plain);
+  });
+});
+
+describe('a gesture carried on from a lowered stance', () => {
+  it('keeps the stance its cast member ended the shot before in on the same mark, the gesture over it', () => {
+    // the hiking film's round 40, C2·S6: Sammy seated on the root at C2·S5's end and Rosie crouched by him, posed to
+    // reach and to offer a hand at C2·S6's start, keyed standing: "S6 opens standing — the rise never happens"
+    const brief = openScene();
+    brief.shots[1]!.castIds = [MIRA, PIP];
+    const input: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'sit', beats: [{ atSec: 1, pose: 'reach' }] },
+          [PIP]: {
+            x: -0.6,
+            z: 0,
+            facingDeg: 90,
+            pose: 'crouch',
+            beats: [{ atSec: 0.5, pose: 'offer_hand' }],
+          },
+        },
+        [SHOT_B]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'reach', beats: [{ atSec: 1, pose: 'stand' }] },
+          [PIP]: {
+            x: -0.6,
+            z: 0,
+            facingDeg: 90,
+            pose: 'offer_hand',
+            beats: [
+              { atSec: 0, lookAt: MIRA },
+              { atSec: 1, pose: 'stand' },
+            ],
+          },
+        },
+      },
+    };
+    const b = carriedStances(parseBriefBlocking(input, brief), brief);
+    const mira = b.shots[SHOT_B]![MIRA]!;
+    expect(mira.pose).toBe('sit');
+    expect(mira.beats).toEqual([
+      { atSec: 0, pose: 'reach' },
+      { atSec: 1, pose: 'stand' },
+    ]);
+    const pip = b.shots[SHOT_B]![PIP]!;
+    expect(pip.pose).toBe('crouch');
+    expect(pip.beats).toEqual([
+      { atSec: 0, pose: 'offer_hand', lookAt: MIRA },
+      { atSec: 1, pose: 'stand' },
+    ]);
+  });
+
+  it('leaves a gesture on another mark, after one standing, or in a shot first of its cast as blocked', () => {
+    const brief = openScene();
+    const moved: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'sit' } },
+        [SHOT_B]: { [MIRA]: { x: 0.5, z: 0, facingDeg: 90, pose: 'reach' } },
+      },
+    };
+    const m = parseBriefBlocking(moved, brief);
+    expect(carriedStances(m, brief)).toBe(m);
+    const standing: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'sit', beats: [{ atSec: 1, pose: 'stand' }] },
+        },
+        [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'reach' } },
+      },
+    };
+    const s = parseBriefBlocking(standing, brief);
+    expect(carriedStances(s, brief)).toBe(s);
+    const first: BriefBlockingInput = {
+      shots: { [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'reach' } } },
+    };
+    const f = parseBriefBlocking(first, brief);
+    expect(carriedStances(f, brief)).toBe(f);
   });
 });
