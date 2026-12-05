@@ -1231,7 +1231,11 @@ BriefBlocking = {
   was going, at its pace, arriving as much sooner; kept on its mark, it stands there, the walk left
   out (round 37's C3·S3: "one step, no more than half a body width of screen travel", blocked as a
   1.3 m walk across the deck through three re-blockings, "S3 is still a walk, not a step-off and
-  turn").
+  turn"). Words that cap the travel too ("no more than half a body width of screen travel", "no
+  more than one boot length of travel": `steps.ts travelKept`; a body's width 22 % of its height, a
+  boot's length 15 %, a head's width 13 %, a stride or step 40 %) keep that walk to the cap where it
+  is shorter (round 39's C3·S3: kept to a 0.44 m stride, "she travels roughly two body widths (well
+  past the half-body-width limit)").
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought

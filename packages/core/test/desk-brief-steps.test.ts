@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseBriefBlocking, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
-import { keptSteps, stoppedWalks } from '../src/desk/brief/steps';
+import { keptSteps, stoppedWalks, travelKept } from '../src/desk/brief/steps';
 import { defaultActorHeight } from '../src/desk/characters';
 
 /*
@@ -45,8 +45,7 @@ const walking: BriefBlockingInput = {
 describe('a walk its words keep to a step', () => {
   it('walks one step from where it starts, at its pace, the one the words name alone', () => {
     const brief = openScene();
-    brief.shots[0]!.action =
-      'Mira takes one step, no more than half a body width of screen travel. Pip crosses.';
+    brief.shots[0]!.action = 'Mira takes one step only. Pip crosses.';
     const b = keptSteps(parseBriefBlocking(walking, brief), brief);
     const m = b.shots[SHOT_A]![MIRA]!;
     expect(m.x).toBe(-1);
@@ -90,6 +89,36 @@ describe('a walk its words keep to a step', () => {
     const plain = openScene();
     const p = parseBriefBlocking(walking, plain);
     expect(keptSteps(p, plain)).toBe(p);
+  });
+});
+
+describe('a walk its words cap the travel of', () => {
+  it('reads the cap by the measure its words name, per metre of height', () => {
+    expect(travelKept('One step only, no more than half a body width of screen travel.')).toBeCloseTo(
+      0.11,
+      6,
+    );
+    expect(travelKept('One step only, no more than one boot length of travel.')).toBeCloseTo(0.15, 6);
+    expect(travelKept('No more than two strides of travel.')).toBeCloseTo(0.8, 6);
+    expect(travelKept('One step only.')).toBeNull();
+  });
+
+  it('keeps a walk its words keep to a step within the travel they cap, at its pace', () => {
+    // the hiking film's round 39, C3·S3: "One step only … no more than half a body width of screen travel", kept to a
+    // stride of 0.44 m, "she travels roughly two body widths (well past the half-body-width limit)"
+    const brief = openScene();
+    brief.shots[0]!.action =
+      'Mira takes one step only, no more than half a body width of screen travel. Pip crosses.';
+    const m = keptSteps(parseBriefBlocking(walking, brief), brief).shots[SHOT_A]![MIRA]!;
+    expect(m.toX).toBeCloseTo(-1 + 0.11 * 1.28, 6);
+    // 2 m in 2 s: its 0.14 m as much sooner, no sooner than 0.2 s
+    expect(m.arriveSec).toBeCloseTo(0.2, 6);
+    // a walk inside the cap is the blocking's own
+    const short = parseBriefBlocking(
+      { shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'walk', toX: 0.1, toZ: 0 } } } },
+      brief,
+    );
+    expect(keptSteps(short, brief)).toBe(short);
   });
 });
 

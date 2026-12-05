@@ -11,7 +11,8 @@ import { defaultActorHeight } from '../characters';
  * its pace, arriving as much sooner; kept on its mark, it stands there, the walk left out. Its height is its brief's,
  * else an adult's. The hiking film's round 37, C3·S3: "one step, no more than half a body width of screen travel",
  * blocked as a 1.3 m walk across the deck through three re-blockings the desk's check told of it, "S3 is still a
- * walk, not a step-off and turn".
+ * walk, not a step-off and turn". Words capping its travel too (travelKept: "no more than half a body width of screen
+ * travel") keep it to that, where it is shorter than the step.
  */
 
 /** Blocking `b` with the walks the words of the shots of `brief` keep to a step (or none) kept so. */
@@ -32,7 +33,10 @@ export function keptSteps(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
         const c = cast.get(id);
         const kept = c ? stepsKept(words, c.name, names) : null;
         const h = c?.heightM && c.heightM > 0 ? c.heightM : defaultActorHeight('adult');
-        const k = kept ? keptTo(m, kept.steps, STEP_SHARE * h, shot.durationSec) : m;
+        const most = travelKept(words);
+        const k = kept
+          ? keptTo(m, kept.steps, STEP_SHARE * h, shot.durationSec, most === null ? undefined : most * h)
+          : m;
         if (k !== m) changed = true;
         return [id, k];
       }),
@@ -42,18 +46,52 @@ export function keptSteps(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
 }
 
 /**
- * Mark `m`'s walk kept to `steps` steps of `step` metres (see above): `m` itself when it walks no further than the
- * check lets it. `duration`: its shot's (s), when the walk takes it all.
+ * Words capping how far one travels in a shot, by the measure they name: "no more than half a body width of screen
+ * travel", "no more than one boot length of travel" (travelKept).
  */
-function keptTo(m: BriefShotMark, steps: number, step: number, duration: number): BriefShotMark {
+const TRAVEL_MOST =
+  /\bno more than (half an?|an?|one|two) (body[- ]widths?|boot[- ]lengths?|head[- ]widths?|strides?|steps?) of (?:screen |on-screen )?travel\b/;
+/** The measures TRAVEL_MOST names, per metre of the walker's height (a body's width: plan.ts's shoulders). */
+const TRAVEL_UNITS: Readonly<Record<string, number>> = {
+  body: 0.22,
+  boot: 0.15,
+  head: 0.13,
+  stride: 0.4,
+  step: 0.4,
+};
+
+/**
+ * How far a shot's words let one travel (TRAVEL_MOST), per metre of its height, or null: half a body's width (0.11),
+ * a boot's length (0.15). The hiking film's round 39, C3·S3: "One step only … no more than half a body width of screen
+ * travel", kept to a stride of 0.44 m, "she travels roughly two body widths (well past the half-body-width limit)".
+ */
+export function travelKept(words: string): number | null {
+  const m = TRAVEL_MOST.exec(words.toLowerCase());
+  if (!m) return null;
+  const many = m[1]!.startsWith('half') ? 0.5 : m[1] === 'two' ? 2 : 1;
+  return many * (TRAVEL_UNITS[m[2]!.split(/[- ]/)[0]!.replace(/s$/, '')] ?? STEP_SHARE);
+}
+
+/**
+ * Mark `m`'s walk kept to `steps` steps of `step` metres, and to `most` metres where its words cap its travel (see
+ * above): `m` itself when it walks no further than the check and the cap let it. `duration`: its shot's (s), when the
+ * walk takes it all.
+ */
+function keptTo(
+  m: BriefShotMark,
+  steps: number,
+  step: number,
+  duration: number,
+  most = Infinity,
+): BriefShotMark {
   if (m.toX === null || m.toZ === null) return m;
   const far = Math.hypot(m.toX - m.x, m.toZ - m.z);
-  if (far <= (steps + STEP_SLACK) * step) return m;
+  if (far <= Math.min((steps + STEP_SLACK) * step, most)) return m;
   if (steps === 0) {
     const { arriveSec: _arrive, ...rest } = m;
     return { ...rest, toX: null, toZ: null, pose: m.pose === 'walk' || m.pose === 'run' ? 'stand' : m.pose };
   }
-  const k = (steps * step) / far;
+  const k = Math.min(steps * step, most) / far;
   return {
     ...m,
     toX: m.x + (m.toX - m.x) * k,
