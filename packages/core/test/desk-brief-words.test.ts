@@ -1157,6 +1157,12 @@ describe("a shot's words making its push or pull shallow (moveAmount)", () => {
       MOVE_VERY_SHALLOW_AMOUNT,
     ],
     ['The push hardly moves, a breath closer.', MOVE_VERY_SHALLOW_AMOUNT],
+    // round 35, C2·S6: "locked or barely pulling", pulled out 1.5 times to a wide
+    [
+      'Full-figure medium, 32 mm, locked or barely pulling: both figures at least half the frame height.',
+      MOVE_VERY_SHALLOW_AMOUNT,
+    ],
+    ['The camera, hardly pushing in, holds his face.', MOVE_VERY_SHALLOW_AMOUNT],
     ['He barely moves as the camera pulls out.', null],
     ['A slow dolly right keeps pace with him.', null],
     ['The pull-out is long and slow.', null],

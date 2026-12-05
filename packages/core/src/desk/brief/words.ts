@@ -636,9 +636,14 @@ const SHALLOW_MOVE =
   /\b(very |extremely )?(?:shallow|slight|subtle|gentle|small|minimal|tiny)\s+(?:push|pull|dolly[- ]?(?:in|out)\b|creep)/;
 const SHALLOW_MOVE_SAID =
   /\b(?:push|pull|dolly)(?:[- ]?(?:in|out|back))?\s+(?:is|stays|remains|is kept|kept)\s+(very |extremely )?(?:shallow|slight|subtle|gentle|small|minimal|tiny)\b/;
-/** A push or pull said to barely move ("The pull-out is barely a move", "the push hardly moves"): a very shallow one. */
-const BARELY_MOVES =
-  /\b(?:push|pull|dolly)(?:[- ]?(?:in|out|back))?\s+(?:(?:is|stays|remains)\s+)?(?:barely|hardly|scarcely)\b/;
+/**
+ * A push or pull said to barely move ("The pull-out is barely a move", "the push hardly moves", "locked or barely
+ * pulling"): a very shallow one.
+ */
+const BARELY_MOVES = [
+  /\b(?:push|pull|dolly)(?:[- ]?(?:in|out|back))?\s+(?:(?:is|stays|remains)\s+)?(?:barely|hardly|scarcely)\b/,
+  /\b(?:barely|hardly|scarcely)\s+(?:push|pull|dolly)(?:es|s|ing|ed|ies|ied|ying)?\b/,
+];
 
 /**
  * How far a shot's words take its push or pull, as a share of the move library's: a shallow, slight, subtle, gentle or
@@ -650,7 +655,7 @@ const BARELY_MOVES =
  */
 export function moveAmount(description: string, action = ''): number | null {
   const words = plainText(`${description}\n${action}`).toLowerCase();
-  if (BARELY_MOVES.test(words)) return MOVE_VERY_SHALLOW_AMOUNT;
+  if (BARELY_MOVES.some((re) => re.test(words))) return MOVE_VERY_SHALLOW_AMOUNT;
   const m = SHALLOW_MOVE.exec(words) ?? SHALLOW_MOVE_SAID.exec(words);
   return m ? (m[1] ? MOVE_VERY_SHALLOW_AMOUNT : MOVE_SHALLOW_AMOUNT) : null;
 }

@@ -837,10 +837,12 @@ BriefBlocking = {
   shallow (`words.ts moveAmount`: a shallow, slight, subtle, gentle or small push, pull or dolly in
   or out half the move library's, a very or extremely shallow one a quarter, or one said to be so,
   "the pull-out is very shallow", or one that barely, hardly or scarcely moves, "the pull-out is
-  barely a move"; not a slow dolly, which is slow, not short) goes that far, a
+  barely a move", or that barely pushes or pulls, "locked or barely pulling"; not a slow dolly,
+  which is slow, not short) goes that far, a
   push-in's amounts above scaled to it (round 30's C2·S6: "the very shallow pull-out keeps both
   figures at least half the frame height", pulled out the library's third on top of a jump cut's
-  pull-back, "Pull-out goes too far"; round 33's, "barely a move", pulled out in full). A dolly
+  pull-back, "Pull-out goes too far"; round 33's, "barely a move", pulled out in full; round 35's,
+  "locked or barely pulling", pulled out 1.5 times to a wide). A dolly
   left or right goes no further than keeps its people
   in frame and no faster than one who walks its way (`moves.ts dollyRoom`): of 100, 80, 60, 45, 30
   or 15 % of the move library's 1.5 m, the most that keeps each one's chest and shoulders within
