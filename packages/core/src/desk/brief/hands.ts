@@ -12,7 +12,8 @@ import { forearmGesturers, handsDown, pointRaised } from './words';
  * the shoulder line (round 23: "Point is flat and lands on the sign instead of up the trail"). One whose words lift
  * only its forearm, the elbow kept at its ribs (words.ts forearmGesturers), gestures with it: its `reach` or `point`
  * is a `talk`, the forearm raised and the paw open palm-up at chest height (round 33, C1·S6: "right elbow pinned to
- * her ribs and only her forearm lifting", her reach "a straight-arm point", the same as Sammy's).
+ * her ribs and only her forearm lifting", her reach "a straight-arm point", the same as Sammy's), and so is its
+ * `offer_hand` when nobody else stands in the shot to take it (round 34's: "a straight forward reach").
  */
 
 /**
@@ -43,7 +44,9 @@ export function quietHands(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
             Object.entries(marks).map(([id, m]) => {
               const hushedM = quiet.has(shotId) ? hushed(m) : m;
               const raisedM = up.has(shotId) ? raised(hushedM) : hushedM;
-              return [id, forearms.get(shotId)?.has(id) ? forearmed(raisedM) : raisedM];
+              // a hand offered with nobody else in the shot to take it is a gesture too
+              const alone = Object.keys(marks).length === 1;
+              return [id, forearms.get(shotId)?.has(id) ? forearmed(raisedM, alone) : raisedM];
             }),
           )
         : marks;
@@ -53,12 +56,13 @@ export function quietHands(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
 /** The poses one whose words lift only its forearm gestures with it instead (a talk's forearm). */
 const FOREARMED: ReadonlySet<string> = new Set(['reach', 'point', 'point_up']);
 
-/** Mark `m` gesturing with its forearm: posed or beat `reach` or `point`, a `talk`. */
-function forearmed(m: BriefShotMark): BriefShotMark {
+/** Mark `m` gesturing with its forearm: posed or beat `reach` or `point` (and `offer_hand` when `alone`), a `talk`. */
+function forearmed(m: BriefShotMark, alone: boolean): BriefShotMark {
+  const turned = (pose: string) => FOREARMED.has(pose) || (alone && pose === 'offer_hand');
   return {
     ...m,
-    pose: FOREARMED.has(m.pose) ? 'talk' : m.pose,
-    beats: m.beats.map((x) => (x.pose && FOREARMED.has(x.pose) ? { ...x, pose: 'talk' as const } : x)),
+    pose: turned(m.pose) ? 'talk' : m.pose,
+    beats: m.beats.map((x) => (x.pose && turned(x.pose) ? { ...x, pose: 'talk' as const } : x)),
   };
 }
 

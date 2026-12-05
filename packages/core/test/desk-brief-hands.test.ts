@@ -124,6 +124,33 @@ describe("a host's shot whose words say what its hands do", () => {
     expect(b.shots[SHOT_B]![MIRA]!.pose).toBe('reach');
   });
 
+  it('gestures with the forearm a hand held out to nobody, and keeps one held out to another', () => {
+    // round 34, C1·S6: "her right elbow stays pinned to her ribs and ONLY her forearm lifts", Rosie alone, blocked
+    // holding a hand out (offer_hand): "a straight forward reach"
+    const brief = openScene();
+    brief.shots[0]!.action = 'Mira holds her hand out, elbow pinned to her ribs, palm up.';
+    brief.shots[1]!.action = 'Mira calls after him, elbow pinned to her ribs, palm up.';
+    const b = quietHands(
+      parseBriefBlocking(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1, z: 0, facingDeg: 90, pose: 'offer_hand' },
+              [PIP]: { x: 0, z: 0, facingDeg: 270, pose: 'reach' },
+            },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 1, pose: 'offer_hand' }] } },
+          },
+        },
+        brief,
+      ),
+      brief,
+    );
+    // to Pip, who takes it: held out
+    expect(b.shots[SHOT_A]![MIRA]!.pose).toBe('offer_hand');
+    // alone: a gesture
+    expect(b.shots[SHOT_B]![MIRA]!.beats).toEqual([{ atSec: 1, pose: 'talk' }]);
+  });
+
   it('is staged with the raised point above the shoulder', () => {
     /** Mira's highest hand over her eyes at the end of shot A, staged with the action `action`. */
     const handOverEyes = (action: string) => {
