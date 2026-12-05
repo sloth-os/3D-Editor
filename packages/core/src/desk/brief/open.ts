@@ -134,8 +134,9 @@ const THREE_QUARTER_PROFILE_DEG = 30;
  * beat of the one turned that faces it (facingDeg) within THREE_QUARTER_PROFILE_DEG of a profile to that side (rideo
  * 90: frame right; 270: frame left) faces THREE_QUARTER_DEG nearer the audience (openedHeading). A profile to that
  * side reads as no turn to it (the hiking film's round 35, C2·S6: the pair turned from each other to profiles up the
- * trail, hands joined, "in the last frame the pair are still square to each other"). Opened before the staging, so
- * what the hands do is reached from the bodies turned (reach.ts).
+ * trail, hands joined, "in the last frame the pair are still square to each other"); one its blocking turns nowhere is
+ * given the turn (turnedAtLast). Opened before the staging, so what the hands do is reached from the bodies turned
+ * (reach.ts).
  */
 export function threeQuarterBeats(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   const turned = threeQuarterSides(brief);
@@ -146,7 +147,16 @@ export function threeQuarterBeats(b: BriefBlocking, brief: SceneBrief): BriefBlo
       Object.entries(marks).map(([id, m]) => {
         const side = turned.get(shotId)?.get(id);
         const last = m.beats.findLastIndex((x) => x.facingDeg !== undefined);
-        if (!side || last < 0) return [id, m];
+        if (!side) return [id, m];
+        if (last < 0)
+          return [
+            id,
+            turnedAtLast(
+              m,
+              side,
+              brief.shots.find((s) => s.id === shotId),
+            ),
+          ];
         const h = m.beats[last]!.facingDeg!;
         if (apart(h, side === 'right' ? 90 : 270) > THREE_QUARTER_PROFILE_DEG) return [id, m];
         const beats = m.beats.map((x, i) =>
@@ -156,6 +166,41 @@ export function threeQuarterBeats(b: BriefBlocking, brief: SceneBrief): BriefBlo
       }),
     );
   return { ...b, shots };
+}
+
+/** The least time (s) before its shot's end a turn the words make and the blocking left out is given to come in. */
+const TURN_ROOM_SEC = 0.4;
+
+/**
+ * Mark `m`, given the turn three-quarters toward `side` its shot's words make and its blocking left out (no beat of it
+ * faces, turns to or looks at anything: threeQuarterBeats): at its last beat, or as its walk arrives when that is later (no earlier than
+ * TURN_ROOM_SEC before its shot's end), facing THREE_QUARTER_DEG off a profile to that side toward the audience;
+ * left as it is when its walk or its mark faces within THREE_QUARTER_PROFILE_DEG of that already. The hiking film's
+ * round 39, C3·S3: "She then pivots her whole body to three-quarter facing frame LEFT", blocked with no turn, "in the
+ * end frame her face marker still points frame RIGHT — the pivot to three-quarter frame left never happens".
+ */
+function turnedAtLast(
+  m: BriefShotMark,
+  side: 'left' | 'right',
+  shot: SceneBrief['shots'][number] | undefined,
+): BriefShotMark {
+  // a look or a turn to something turns it already (beats.ts faceThreeQuarters takes that turn on through its camera)
+  if (!shot || m.beats.some((x) => x.lookAt || x.faceTo)) return m;
+  const want = openedHeading(side === 'right' ? 90 : 270, THREE_QUARTER_DEG);
+  const walks = m.toX !== null && m.toZ !== null;
+  const ends = walks ? headingTo(m.x, m.z, m.toX!, m.toZ!) : m.facingDeg;
+  if (apart(ends, want) <= THREE_QUARTER_PROFILE_DEG) return m;
+  const at = Math.min(
+    shot.durationSec - TURN_ROOM_SEC,
+    Math.max(walks ? (m.arriveSec ?? shot.durationSec) : 0, m.beats.at(-1)?.atSec ?? 0),
+  );
+  if (at <= 0) return m;
+  const i = m.beats.findIndex((x) => Math.abs(x.atSec - at) < 1e-6);
+  const beats =
+    i >= 0
+      ? m.beats.map((x, j) => (j === i ? { ...x, facingDeg: want } : x))
+      : [...m.beats, { atSec: at, facingDeg: want }].sort((x, y) => x.atSec - y.atSec);
+  return { ...m, beats };
 }
 
 /**

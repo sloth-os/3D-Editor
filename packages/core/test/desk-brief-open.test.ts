@@ -308,6 +308,53 @@ describe('a turn its words make three-quarters toward a side of the frame', () =
     expect(threeQuarterBeats(plain, brief)).toBe(plain);
   });
 
+  it('gives the turn to one its blocking turns nowhere: at its last beat, or as its walk arrives', () => {
+    // the hiking film's round 39, C3·S3: "She then pivots her whole body to three-quarter facing frame LEFT", blocked
+    // with no turn, "the pivot to three-quarter frame left never happens"
+    const PIVOT = 'Mira takes one step, then pivots her whole body to three-quarter facing frame LEFT.';
+    const after = (input: BriefBlockingInput, action = PIVOT) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      return threeQuarterBeats(parseBriefBlocking(input, brief), brief).shots[SHOT_A]![MIRA]!;
+    };
+    const left = 270 + THREE_QUARTER_DEG;
+    // standing: at its last beat, its pose and look kept
+    const still = after({
+      shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 1.5, pose: 'stand' }] } } },
+    });
+    expect(still.beats).toEqual([{ atSec: 1.5, pose: 'stand', facingDeg: left }]);
+    // walking: as it arrives, after a beat before that
+    const walk = {
+      x: 0,
+      z: 0,
+      facingDeg: 90,
+      pose: 'walk' as const,
+      toX: 0.4,
+      toZ: 0,
+      arriveSec: 1.2,
+      beats: [{ atSec: 0.5, pose: 'walk' as const }],
+    };
+    const walking = after({ shots: { [SHOT_A]: { [MIRA]: walk } } });
+    expect(walking.beats).toEqual([
+      { atSec: 0.5, pose: 'walk' },
+      { atSec: 1.2, facingDeg: left },
+    ]);
+    // one a look turns already (round 35's C3·S3, a look back at Pip behind her) as blocked: its camera turns it on
+    const looking = { ...walk, beats: [{ atSec: 1.5, pose: 'stand' as const, lookAt: PIP }] };
+    expect(after({ shots: { [SHOT_A]: { [MIRA]: looking } } }).beats).toEqual(looking.beats);
+    // no later than its room before the shot's end (3 s); none when its walk already faces so, or its words turn none
+    const late = after({
+      shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 2.9, pose: 'stand' }] } } },
+    });
+    expect(late.beats.map((x) => x.atSec)).toEqual([2.6, 2.9]);
+    expect(late.beats[0]!.facingDeg).toBe(left);
+    const facing: BriefBlockingInput = {
+      shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 300, beats: [{ atSec: 1, pose: 'stand' }] } } },
+    };
+    expect(after(facing).beats).toEqual([{ atSec: 1, pose: 'stand' }]);
+    expect(after(facing, 'Mira takes one step.').beats).toEqual([{ atSec: 1, pose: 'stand' }]);
+  });
+
   it('turns one turned round to another behind to a three-quarter through its camera', () => {
     const offLens = (action: string) => {
       const brief = openScene();

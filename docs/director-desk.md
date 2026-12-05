@@ -1103,7 +1103,12 @@ BriefBlocking = {
   three-quarters right") ends the turn three-quarters to the camera. Its last beat facing within
   30° of a profile to that side opens 45° toward the audience before the staging, so what its hands
   hold is reached from the body turned (round 35's C2·S6: the pair, hands joined, turned to
-  profiles up the trail, "the pair are still square to each other"). Once the cameras are solved,
+  profiles up the trail, "the pair are still square to each other"); one its blocking turns
+  nowhere (no beat faces, turns to or looks at anything) is given the turn at its last beat, or as
+  its walk arrives when that is later (0.4 s before its shot's end at the latest), unless its walk
+  or its mark faces within 30° of it already (round 39's C3·S3: "She then pivots her whole body to
+  three-quarter facing frame LEFT", blocked with no turn, "the pivot to three-quarter frame left
+  never happens"). Once the cameras are solved,
   one that ends the shot facing that side more than 55° off the lens, its hands free (its last pose
   no `reach` or `offer_hand`), turns from the start of its last turn in the shot to the cut until
   it faces 45° off the lens on that side: a turn round to one behind is opened toward the audience,
