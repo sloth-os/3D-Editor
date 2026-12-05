@@ -818,6 +818,31 @@ export function askedWhole(name: string, description: string, action = ''): bool
   ).test(words);
 }
 
+/** Words placing a thing at a side of the frame: its border, edge, side or third, or frame left or right. */
+const AT_A_SIDE =
+  /(?:\b(?:at|inside|on|in|along|against|by|near|to|within)\s+(?:the\s+)?(?:frame[- ])?(?:left|right)(?:[- ](?:hand\s+)?(?:border|edge|side|third))\b|\bframe[- ](?:left|right)\b|\b(?:left|right) of (?:the )?frame\b)/;
+
+/**
+ * Whether a shot's words place the thing named `name` at a side of the frame (AT_A_SIDE: "The signpost holds a fixed
+ * position at the left border", "the sign at frame left"): its name's head noun, or a word it begins ("signpost"),
+ * then within eight words of its sentence, before a full stop, such a place (the hiking film's rounds 26 to 35, C1·S5:
+ * a medium-wide asking the signpost at its left border, framed on the cast alone: "Signpost missing from S5
+ * entirely").
+ */
+export function placedInFrame(name: string, description: string, action = ''): boolean {
+  const head = plainText(name)
+    .match(/[a-z]+/g)
+    ?.pop();
+  if (!head) return false;
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(new RegExp(String.raw`\b${escapeRe(head)}[a-z]*\b`, 'g'))) {
+    const after = words.slice(m.index + m[0].length).split(/[.;!?\n]/)[0]!;
+    const near = after.split(/\s+/).filter(Boolean).slice(0, 9).join(' ');
+    if (AT_A_SIDE.test(` ${near}`)) return true;
+  }
+  return false;
+}
+
 /**
  * Words lifting a hand for a gesture: a forearm lifting or raised, one who lifts or raises a paw, a hand or a forearm,
  * a palm up, out or open ("only her forearm lifting, paw open palm-up at chest height": the hiking film's round 26).

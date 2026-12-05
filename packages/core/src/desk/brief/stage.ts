@@ -35,6 +35,7 @@ import { heldTrips } from './held';
 import { reachHands } from './reach';
 import {
   askedWhole,
+  placedInFrame,
   cameraMatchOf,
   cameraTilt,
   chestUp,
@@ -803,12 +804,24 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
     .map((p) => pieceLandmarkId(p.id));
 }
 
-/** The elements of shot `shotId` of `brief` whose words ask for them whole (words.ts askedWhole): props it frames. */
+/** Framings whose words placing a prop at a side of the frame frame it whole: the whole figure, or wider. */
+const PLACED_FRAMINGS: ReadonlySet<string> = new Set(['full', 'wide', 'extreme_wide']);
+
+/**
+ * The elements of shot `shotId` of `brief` whose words ask for them whole (words.ts askedWhole), or, in a shot framed
+ * whole figure or wider (PLACED_FRAMINGS), place them at a side of the frame (words.ts placedInFrame): props it frames.
+ */
 function wholeProps(brief: SceneBrief, shotId: string): string[] {
   const shot = brief.shots.find((s) => s.id === shotId);
   if (!shot) return [];
+  const placed = PLACED_FRAMINGS.has(shotFraming(shot.framing, shot.description, shot.action));
   return brief.elements
-    .filter((e) => shot.elementIds.includes(e.id) && askedWhole(e.name, shot.description, shot.action))
+    .filter(
+      (e) =>
+        shot.elementIds.includes(e.id) &&
+        (askedWhole(e.name, shot.description, shot.action) ||
+          (placed && placedInFrame(e.name, shot.description, shot.action))),
+    )
     .map((e) => e.id);
 }
 

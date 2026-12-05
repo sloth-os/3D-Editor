@@ -806,6 +806,50 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(hostShots(plain, brief.id).get(SHOT_A)!.subjects).not.toContain(sign(plain));
   });
 
+  it("frames a prop its full shot's words place at a side of the frame, not a medium's", () => {
+    // the hiking film's rounds 26 to 35, C1·S5: a medium-wide, "The signpost holds a fixed position at the left
+    // border", framed on the cast alone: "Signpost missing from S5 entirely"
+    const framed = (framing: 'full' | 'medium', description: string) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden trail sign',
+        description: 'A plank on a post at the trailhead.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      Object.assign(brief.shots[0]!, {
+        framing,
+        description,
+        elementIds: [...brief.shots[0]!.elementIds, 'ele_0123456789sign'],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          },
+          props: { ele_0123456789sign: { x: -2.4, z: 0.3 } },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const sign = doc.listObjects().find((o) => prop(o, DESK_PROPS.elementId) === 'ele_0123456789sign')!.id;
+      const view = shotCameraView(new DeskScene(doc), a, a.frame_start)!;
+      return {
+        subject: a.subjects.includes(sign),
+        x: projectPoint(view, new DeskScene(doc).subject(sign, a.frame_start)!.center).x,
+      };
+    };
+    const PLACED = 'Full shot of the two; the signpost holds a fixed position at the left border.';
+    const placed = framed('full', PLACED);
+    expect(placed.subject).toBe(true);
+    expect(placed.x).toBeGreaterThan(-1);
+    expect(placed.x).toBeLessThan(0);
+    // a medium's words place what it frames in part ("the post's upper section inside the LEFT border"), and words
+    // that place it nowhere frame the cast alone
+    expect(framed('medium', PLACED.replace('Full shot', 'Medium')).subject).toBe(false);
+    expect(framed('full', 'Full shot of the two by the signpost.').subject).toBe(false);
+  });
+
   it('times a walk to arrive before its shot ends and hold there, and refuses an arrival without a walk', () => {
     const walk = { x: -3, z: 0, facingDeg: 90, pose: 'walk', toX: 0, toZ: 0 } as const;
     const { doc, shots } = stagedWith({

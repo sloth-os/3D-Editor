@@ -14,6 +14,7 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  placedInFrame,
   cameraMatchOf,
   chestUp,
   headKeptDown,
@@ -1286,6 +1287,28 @@ describe("a shot's words framing it chest-up (chestUp: solver.ts CHEST_UP)", () 
     ['She lifts her chest up toward the sky.', false],
   ])('%s', (words, up) => {
     expect(chestUp(words)).toBe(up);
+  });
+});
+
+describe("a shot's words placing a prop at a side of the frame (placedInFrame: a full shot frames it)", () => {
+  // the hiking film's rounds 26 to 35, C1·S5: "The signpost holds a fixed position at the left border"
+  it.each([
+    [
+      'The signpost holds a fixed position at the left border with its blank plank pointing frame right.',
+      true,
+    ],
+    ['Sign at frame left, plank pointing right.', true],
+    ['The sign stands to the right of frame, behind Rosie.', true],
+    // another sentence's side, a side nowhere, a side too far on
+    ['Rosie walks past the sign. She stops at the left border.', false],
+    ['Rosie stands by the sign, looking up at the pines.', false],
+    [
+      'The sign, its post weathered and grey and its plank blank and pointing up the trail, at frame left.',
+      false,
+    ],
+  ])('%s', (words, placed) => {
+    expect(placedInFrame('Wooden Trail Sign', words)).toBe(placed);
+    expect(placedInFrame('Wooden Trail Sign', 'A medium.', words)).toBe(placed);
   });
 });
 
