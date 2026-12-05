@@ -1188,6 +1188,14 @@ BriefBlocking = {
   lands (below). The one is the cast member named last before the hold in its sentence, else a
   shot's only one (rounds 34 and 35, C2·S1: the trip blocked with a sit on the ground a second after
   it, "Trip ends in a collapse on the ground, not a standing brace").
+- **Walks kept to a step** (`steps.ts`): one whose shot's words keep it to a step or on its mark
+  (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that
+  check lets it (a step, 40 % of its height, for each step it may take and one and a half more;
+  its height its brief's, else an adult's) walks one step from where it starts toward where it
+  was going, at its pace, arriving as much sooner; kept on its mark, it stands there, the walk left
+  out (round 37's C3·S3: "one step, no more than half a body width of screen travel", blocked as a
+  1.3 m walk across the deck through three re-blockings, "S3 is still a walk, not a step-off and
+  turn").
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought

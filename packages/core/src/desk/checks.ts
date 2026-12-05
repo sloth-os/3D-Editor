@@ -1581,8 +1581,8 @@ const AFTER_A_STEP = /\b(?:for|through) the rest of the shot\b|\bfrom then on\b/
  * A step (m per metre of the walker's height), and the steps a walk kept to some may take besides them (a seated one
  * stood up stands half a metre off where it sat).
  */
-const STEP_SHARE = 0.4;
-const STEP_SLACK = 1.5;
+export const STEP_SHARE = 0.4;
+export const STEP_SLACK = 1.5;
 
 /**
  * Whether a shot's words (its notes) keep the one of its cast named `name` (of the shot's cast, `names`) to a step

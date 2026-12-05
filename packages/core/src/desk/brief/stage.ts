@@ -33,6 +33,7 @@ import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } fr
 import { openDegOf, openPairs, openedMarks, threeQuarterBeats, threeQuarterSides } from './open';
 import { quietHands } from './hands';
 import { heldTrips } from './held';
+import { keptSteps } from './steps';
 import { reachHands } from './reach';
 import {
   askedWhole,
@@ -479,12 +480,15 @@ export function stageBriefIn(
 ): StageBriefReport {
   const brief = parseBrief(raw);
   // a host's two who face each other opened to the audience (open.ts), as its turns its words make three-quarters
-  // are, its talk with the hands its words keep down left out (hands.ts), and its trips its words hold to the end
-  // kept on their feet (held.ts)
+  // are, its talk with the hands its words keep down left out (hands.ts), its trips its words hold to the end
+  // kept on their feet (held.ts), and its walks its words keep to a step kept to one (steps.ts)
   const parsed =
     opts.blocking === undefined || opts.blocking === null ? null : parseBriefBlocking(opts.blocking, brief);
   const blocking = parsed
-    ? heldTrips(quietHands(threeQuarterBeats(openPairs(parsed, brief), brief), brief), brief)
+    ? keptSteps(
+        heldTrips(quietHands(threeQuarterBeats(openPairs(parsed, brief), brief), brief), brief),
+        brief,
+      )
     : null;
   // the pairs opened so: their looks at each other open too (beats.ts)
   const opened = parsed ? openedMarks(parsed, brief) : new Map<string, Set<string>>();
