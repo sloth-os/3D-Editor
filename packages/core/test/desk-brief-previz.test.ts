@@ -3197,6 +3197,58 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(staged('Medium of Mira at eye height with no sky band.').down).toBeLessThan(10);
   });
 
+  it('tilts a camera its words keep a rail below the feet of further down than they say, until no rail hides them', () => {
+    // round 32, C3·S5: "tilted down 35° so the entire near rail projects below Sammy's boots", staged at 35°: "the near
+    // rail's top bar runs straight across Sammy's shins"; a fence rail at a handrail's height before her, long enough
+    // that no camera turned off it sees past its ends
+    const rail = piece('rail', { label: 'fence rail', x: 0, z: 0.75, width: 8, depth: 0.1, height: 0.9 });
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        lensMm: 50,
+        layout: [{ castId: MIRA, side: 'centre', facing: 'right' }],
+        description,
+      });
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [rail],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: -3, z: 0, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const cam = scene.camera(b.camera!, b.frame_start)!;
+      const sub = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!;
+      const rays = scene.solidRays(b.frame_start);
+      // her foot, ankle and shin: a fiftieth, a tenth and a fifth of the way up to her chest
+      const hidden = [0.02, 0.1, 0.2].filter((k) =>
+        hiddenBehind(rays, cam.position, [
+          [0, 1, 2].map((i) => sub.feet[i]! + (sub.chest[i]! - sub.feet[i]!) * k) as [number, number, number],
+        ]),
+      ).length;
+      const chest = projectPoint(cam, sub.chest);
+      return {
+        down: (-Math.asin(cam.forward[2]) * 180) / Math.PI,
+        hidden,
+        seen: Math.abs(chest.x) < 1 && Math.abs(chest.y) < 1,
+      };
+    };
+    const asked = 'Medium full-figure, 50 mm, camera raised above the fence rail, tilted down 25°';
+    // at the words' tilt the rail hides her foot; told to keep it below her boots, tilted further, 32°, it hides none
+    const plain = staged(`${asked}.`);
+    expect(plain.hidden).toBeGreaterThan(0);
+    const kept = staged(`${asked} so the rail sits below her boots.`);
+    expect(kept.hidden).toBe(0);
+    expect(kept.down).toBeGreaterThan(plain.down + 4);
+    expect(kept.seen).toBe(true);
+  });
+
   it('seats one who sits beside a seat on it, and one who sits down from a beat as the sit comes in', () => {
     const block = piece('block', {
       label: 'stone block',

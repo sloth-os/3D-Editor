@@ -21,6 +21,7 @@ import {
   MOVE_VERY_SHALLOW_AMOUNT,
   moveAmount,
   opensToCamera,
+  railBelowFeet,
   sameDepthAsked,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
@@ -978,6 +979,30 @@ describe("a shot's words tilting its camera (cameraTilt: tiltShots tilts it so)"
     ['Sammy waits, his head tilted down toward the water.', null],
   ])('%s', (words, tilt) => {
     expect(cameraTilt(words)).toEqual(tilt);
+  });
+});
+
+describe("a shot's words keeping a rail below its feet (railBelowFeet: tiltShots tilts until it is)", () => {
+  // the hiking film's round 32, C3·S5 and C3·S7
+  it.each([
+    [
+      "Medium full-figure from downstream, 50 mm, camera raised THREE panda-head heights above the near handrail and tilted down 35° so the entire near rail projects below Sammy's boots and never touches his silhouette.",
+      true,
+    ],
+    [
+      "Medium-wide two-shot, 35 mm, LOCKED OFF, camera raised well above the near handrail and tilted down 25° so no sky band shows and the rail sits below both figures' boots at every frame.",
+      true,
+    ],
+    ['Raise and down-tilt every deck camera until the near rail is below the boots.', true],
+    // a rail named, not below the feet; or below something else
+    ['Medium full-figure, 35 mm, camera raised well ABOVE the near handrail, tilted down 25°.', false],
+    ['Sammy rests a paw on the rail below the sign.', false],
+    ['The rail crosses below his knees.', false],
+    ['Rosie stands below the rail. Her boots are on the gravel.', false],
+    ['The trail runs under their feet.', false],
+  ])('%s', (words, kept) => {
+    expect(railBelowFeet(words)).toBe(kept);
+    expect(railBelowFeet('A medium of Sammy.', words)).toBe(kept);
   });
 });
 

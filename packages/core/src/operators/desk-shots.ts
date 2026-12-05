@@ -88,7 +88,7 @@ import {
   shotCameraView,
 } from '../desk/plan';
 import { checkShots, jumpCut, type DeskIssue } from '../desk/checks';
-import { pointInside } from '../desk/stand';
+import { hiddenBehind, pointInside } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
 import type { OperatorContext } from './context';
@@ -782,6 +782,12 @@ function matchCameras(
   }
 }
 
+/** A tilt its words ask of no camera, for one whose words only keep a rail below the feet: tiltShots. */
+const UNTILTED: CameraTilt = { deg: null, exact: false, most: null, horizon: false };
+/** Degrees further down at a time a camera keeping a rail below the feet tilts (tiltShots). */
+const FEET_TILT_STEP_DEG = 5;
+/** The shares of the way from the feet to the chest a camera keeping a rail below the feet sees: foot, ankle, shin. */
+const FEET_SIGHT_SHARES = [0.02, 0.1, 0.2] as const;
 /** How far above its subjects' floor a tilted camera stands at least (m): tiltShots. */
 const TILT_FLOOR_M = 0.3;
 /** Degrees past half the frame's height a camera keeping the horizon above the frame's top looks down. */
@@ -809,12 +815,14 @@ function tiltShots(
     reading: () => DeskScene;
     fallbackTarget: Vec3;
     tilts: Readonly<Record<string, CameraTilt>>;
+    feet: readonly string[];
     clear: boolean;
   },
 ): void {
   const DEG = Math.PI / 180;
   for (const s of order) {
-    const tilt = st.tilts[s.id];
+    const feetKept = st.feet.includes(s.id);
+    const tilt = st.tilts[s.id] ?? (feetKept ? UNTILTED : undefined);
     const pose = st.poses.get(s.id);
     const spec = st.specs.get(s.id);
     if (!tilt || !pose || !spec || spec.angle === 'over_shoulder' || spec.angle === 'pov') continue;
@@ -847,7 +855,6 @@ function tiltShots(
     const lowest = (floor + TILT_FLOOR_M - pose.target[2]) / dist;
     if (lowest > 1) continue;
     if (lowest >= -1) want = Math.max(want, Math.asin(lowest) / DEG);
-    if (Math.abs(want - now) < 0.5) continue;
     const at = (deg: number): CameraPose => ({
       position: [
         pose.target[0] + (to[0] / across) * dist * Math.cos(deg * DEG),
@@ -857,6 +864,30 @@ function tiltShots(
       target: [pose.target[0], pose.target[1], pose.target[2]],
       lens: pose.lens,
     });
+    // words keeping a rail below the feet: each foot it frames, its ankle and its shin seen at the review's frames
+    const frames = reviewFrames(s);
+    const feetSeen = (p: CameraPose) =>
+      frames.every((f) => {
+        const rays = scene.solidRays(f);
+        return spec.subjects.every((id) => {
+          const x = scene.isActor(id) ? scene.subject(id, f) : null;
+          if (!x || x.hidden) return true;
+          return FEET_SIGHT_SHARES.every((k) => {
+            const q: Vec3 = [0, 1, 2].map((i) => x.feet[i]! + (x.chest[i]! - x.feet[i]!) * k) as Vec3;
+            return !hiddenBehind(rays, p.position, [q]);
+          });
+        });
+      });
+    // further down than the words, FEET_TILT_STEP_DEG at a time to its range (and their limit), where a piece hides
+    // one of those at their tilt
+    const steeper: number[] = [];
+    if (feetKept && !feetSeen(at(Math.max(want, now)))) {
+      const top = Math.min(TILT_RANGE_DEG[1], tilt.most ?? TILT_RANGE_DEG[1]);
+      for (let d = Math.max(want, now) + FEET_TILT_STEP_DEG; d <= top + 1e-9; d += FEET_TILT_STEP_DEG)
+        steeper.push(d);
+    }
+    const asked = Math.abs(want - now) >= 0.5;
+    if (!asked && !steeper.length) continue;
     const lost = (p: CameraPose) =>
       shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
     // as the solve sees them: a composed medium or wider, the body below the chest too (a rail across the
@@ -901,14 +932,29 @@ function tiltShots(
     };
     const framed = ends(pose);
     const keeps = (p: CameraPose) => ends(p).every((ok, i) => ok || !framed[i]);
-    const tries: [number, CameraPose, boolean][] = [
-      ...[want, (now + want) / 2].map((deg): [number, CameraPose, boolean] => [deg, at(deg), true]),
-      ...(want > now
-        ? [want, (now + want) / 2].map((deg): [number, CameraPose, boolean] => [deg, inPlace(deg), false])
+    // [degrees, pose, moved up the arc, its feet to be seen]
+    const tries: [number, CameraPose, boolean, boolean][] = [
+      ...steeper.map((deg): [number, CameraPose, boolean, boolean] => [deg, at(deg), true, true]),
+      ...(asked
+        ? [want, (now + want) / 2].map((deg): [number, CameraPose, boolean, boolean] => [
+            deg,
+            at(deg),
+            true,
+            false,
+          ])
+        : []),
+      ...(asked && want > now
+        ? [want, (now + want) / 2].map((deg): [number, CameraPose, boolean, boolean] => [
+            deg,
+            inPlace(deg),
+            false,
+            false,
+          ])
         : []),
     ];
-    for (const [deg, p, moved] of tries) {
-      if (lost(p) > before || (moved && seen && !sees(p)) || (!moved && !keeps(p))) continue;
+    for (const [deg, p, moved, feet] of tries) {
+      if (lost(p) > before || (moved && seen && !sees(p)) || (!moved && !keeps(p)) || (feet && !feetSeen(p)))
+        continue;
       st.poses.set(s.id, p);
       st.info.get(s.id)!.tilted = Math.round(deg * 10) / 10;
       break;
@@ -1008,6 +1054,8 @@ export function solveShotCameras(
     amount?: Readonly<Record<string, number>>;
     /** Shots whose words keep their pair at one depth (words.ts sameDepthAsked): SolveSpec.level. */
     level?: readonly string[];
+    /** Shots whose words keep a rail below their feet (words.ts railBelowFeet): tiltShots tilts them until it is. */
+    feet?: readonly string[];
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -1182,14 +1230,15 @@ export function solveShotCameras(
       { shots, poses, specs, info, use, reading, fallbackTarget, kept },
     );
   // a camera its words tilt, tilted so (once its angle and its turn off a jump cut are settled)
-  if (o.tilt)
+  if (o.tilt || o.feet?.length)
     tiltShots(order, {
       poses,
       specs,
       info,
       reading,
       fallbackTarget,
-      tilts: o.tilt,
+      tilts: o.tilt ?? {},
+      feet: o.feet ?? [],
       clear: o.clear_view === true,
     });
   // a composed single its plan puts left or right of frame, panned there

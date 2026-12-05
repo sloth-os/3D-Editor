@@ -530,6 +530,22 @@ export function sameDepthAsked(description: string, action = ''): boolean {
   return false;
 }
 
+/**
+ * Words keeping a rail below a shot's feet: a rail or handrail, then (in the same clause) below, beneath or under the
+ * boots or feet ("so the entire near rail projects below Sammy's boots", "the rail sits below both figures' boots").
+ */
+const RAIL_BELOW_FEET =
+  /\b(?:hand|guard)?rails?\b[^.;:!?]*?\b(?:below|beneath|under)\b[^.;:!?]*?\b(?:boots?|feet|foot|soles?)\b/;
+
+/**
+ * Whether a shot's words keep a rail below its figures' feet (RAIL_BELOW_FEET): its camera tilts further down until no
+ * piece hides them (desk-shots.ts tiltShots; the hiking film's round 32, C3·S5: tilted the 35° its words asked, "the
+ * near rail's top bar runs straight across Sammy's shins").
+ */
+export function railBelowFeet(description: string, action = ''): boolean {
+  return RAIL_BELOW_FEET.test(plainText(`${description}\n${action}`).toLowerCase());
+}
+
 /** The share of the move library's push or pull a shallow one takes (moveAmount), and a very shallow one. */
 export const MOVE_SHALLOW_AMOUNT = 0.5;
 export const MOVE_VERY_SHALLOW_AMOUNT = 0.25;

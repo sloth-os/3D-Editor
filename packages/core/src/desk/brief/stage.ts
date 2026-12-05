@@ -37,6 +37,7 @@ import {
   moveAmount,
   opensToCamera,
   profileAsked,
+  railBelowFeet,
   sameDepthAsked,
   shotFraming,
   type CameraTilt,
@@ -551,6 +552,7 @@ export function stageBriefIn(
             match: matchesFromWords(c.doc, brief),
             amount: amountsFromWords(c.doc, brief),
             level: levelsFromWords(c.doc, brief),
+            feet: feetFromWords(c.doc, brief),
           }
         : {}),
     });
@@ -826,6 +828,15 @@ function levelsFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
   return brief.shots.flatMap((s) => {
     const shot = byHost.get(s.id);
     return shot && s.castIds.length >= 2 && sameDepthAsked(s.description, s.action) ? [shot.id] : [];
+  });
+}
+
+/** The shots whose words keep a rail below their feet (words.ts railBelowFeet), by desk shot id. */
+function feetFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
+  const byHost = hostShots(doc, brief.id);
+  return brief.shots.flatMap((s) => {
+    const shot = byHost.get(s.id);
+    return shot && railBelowFeet(s.description, s.action) ? [shot.id] : [];
   });
 }
 

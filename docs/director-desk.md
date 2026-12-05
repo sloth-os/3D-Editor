@@ -956,7 +956,14 @@ BriefBlocking = {
   kept its sky band, raising it put the footbridge's near rail across Rosie); over a shoulder or a
   point of view it stands where it must (round 24, scene 3: "above rail height,
   tilted down 15° so no sky band", staged at eye level: "S4 is at eye level, not raised and tilted
-  down", "Establisher keeps a sky band").
+  down", "Establisher keeps a sky band"). A shot whose words keep a rail below its feet
+  (`words.ts railBelowFeet`: a rail or handrail below, beneath or under the boots or feet, "so the
+  entire near rail projects below Sammy's boots", "the rail sits below both figures' boots") tilts
+  further down that arc where a piece hides the foot, ankle or shin of one it frames (2, 10 and 20 %
+  of the way up to the chest) at its review's frames: 5° at a time up to 60° (and the words' limit),
+  the first that hides none of them while its subjects stay in frame and seen, else as the words
+  tilt it (round 32's C3·S5: tilted the 35° its words asked, "the near rail's top bar runs straight
+  across Sammy's shins", clear at 40°).
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).
