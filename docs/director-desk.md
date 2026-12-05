@@ -1112,7 +1112,12 @@ BriefBlocking = {
   faces 45° to 50° off a lens square to the pair, "both heads are in profile (eye bands pointing
   at each other), not three-quarter open to camera"; the bodies opened 50°, 40° off that lens, no
   camera agreed with the plan), and one who walks up to the other, never opened, has its look
-  turned (round 33's C3·S7: "both figures are in near-profile facing each other").
+  turned (round 33's C3·S7: "both figures are in near-profile facing each other"). Under a camera
+  above the head, any of its looks, at a thing the shot frames too, looks no further than 45° below
+  the lens (never above level for that): its point raised on the same bearing, so a lowered head
+  does not turn its crown to the lens (round 35, C3·S4 and S5: Sammy, "head lowered" to the
+  stream 45° below his eyes under a camera 35° to 46° above them, his face 87° to 98° off the lens,
+  "we read the top and back of his head").
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

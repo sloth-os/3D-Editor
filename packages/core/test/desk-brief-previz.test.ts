@@ -3264,6 +3264,55 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(opened).toBeGreaterThan(35);
   });
 
+  it("lifts no further than a three-quarter below a camera above the head its shot's words lower and open to it", () => {
+    // round 35, C3·S4 and S5: Sammy, "head lowered" to the stream 45° below his eyes under a camera 35° to 46° above
+    // them, "FACE three-quarter OPEN to camera (never a back view)": his face 87° to 98° off the lens, "we read the
+    // top and back of his head"
+    const faceOff = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 50,
+        description: `Medium on Mira at frame left, three-quarter to frame right${words}, her FACE three-quarter open to camera.`,
+        action: 'She looks down at the stream, head lowered.',
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [piece('stream', { label: 'stream', x: 2.5, z: -0.5, width: 1.5, depth: 6, height: 0.1 })],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: 2, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 60, beats: [{ atSec: 0, lookAt: 'stream' }] } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const mid = Math.round((b.frame_start + b.frame_end) / 2);
+      const cam = new DeskScene(doc).camera(b.camera!, mid)!;
+      // the face: the head's +z, its angle to the lens (degrees, in three dimensions)
+      const m = new FrameState(doc, mid).boneMatrix(actorOf(doc, MIRA).id, 'head')!.matrix;
+      const to = [cam.position[0] - m[12]!, cam.position[1] - m[13]!, cam.position[2] - m[14]!];
+      const cos =
+        (m[8]! * to[0]! + m[9]! * to[1]! + m[10]! * to[2]!) /
+        Math.hypot(m[8]!, m[9]!, m[10]!) /
+        Math.hypot(to[0]!, to[1]!, to[2]!);
+      return {
+        off: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI,
+        above: (Math.atan2(to[2]!, Math.hypot(to[0]!, to[1]!)) * 180) / Math.PI,
+      };
+    };
+    const high = faceOff(', camera raised high above her, tilted down 40°');
+    expect(high.above).toBeGreaterThan(25);
+    expect(high.off).toBeLessThan(65);
+    // at her eye height the head stays lowered: no camera above to lift it to
+    const level = faceOff('');
+    expect(Math.abs(level.above)).toBeLessThan(10);
+    expect(level.off).toBeGreaterThan(50);
+  });
+
   it("turns toward its camera the looks at each other of two its shot's words open to the camera, one walking up", () => {
     // round 33, C3·S7: Sammy walks off the footbridge up to Rosie, both faces asked "open to camera"; never opened as a
     // pair (he walks), they look at each other in profile: "both figures are in near-profile facing each other"

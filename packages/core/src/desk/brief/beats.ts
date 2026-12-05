@@ -762,6 +762,13 @@ export const CAMERA_LOOK_DEG = 40;
 /** How far off the lens (degrees) a look may be for its face to open: further round, the face is turned away. */
 const CAMERA_LOOK_MOST_DEG = 110;
 /**
+ * How far below the lens (degrees, from the eyes) a face its shot's words open to the camera looks at most: lowered
+ * further under a camera above it, the face turns its crown to the lens (the hiking film's round 35, C3·S4 and S5:
+ * Sammy, "head lowered" to the stream 45° below his eyes under a camera 35° to 46° above them, his face 87° to 98° off
+ * the lens, "we read the top and back of his head"). Never raised above level for it.
+ */
+export const FACE_BELOW_LENS_DEG = 45;
+/**
  * How far off the lens (degrees) the face of one who looks at another of the cast in its shot looks at most where the
  * shot's words open the faces to the camera (openLooksToCamera): one of a pair opened to the audience (open.ts
  * openedMarks), opened by the pair's turn, its face 45° to 50° off a lens square to them, read as a profile (the
@@ -781,8 +788,9 @@ export const OPENED_FACE_DEG = 32;
  * thing it frames keeps its eyeline; one at another of the cast in the shot opens further, to OPENED_FACE_DEG off the
  * lens (one of a pair opened to the audience: its opened look point, beats.ts openLookPoint, moved round). The hiking
  * film's round 31, C3·S2: "his FACE rotated three-quarter open to camera so both eyes read", his look at the
- * stream 62° off the lens, "three-quarter AWAY, not open to camera". An empty made once per look and shot.
- * Returns the shots opened.
+ * stream 62° off the lens, "three-quarter AWAY, not open to camera". Under a camera above, any of its looks, at a
+ * thing it frames too, looks no further below the lens than FACE_BELOW_LENS_DEG (never above level for that): its
+ * point raised, as far off and on the same bearing. An empty made once per look and shot. Returns the shots opened.
  */
 export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): string[] {
   const out = new Set<string>();
@@ -802,7 +810,8 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
         const seen = (x: string) => s.subjects.includes(x) && !scene.subject(x, at)?.hidden;
         const pair = String(doc.getObject(look.target)?.custom_props?.[LOOK_OF] ?? '').includes('~open~');
         const cast = pair || (scene.isActor(of) && seen(of));
-        if ((!cast && (seen(of) || seen(look.target))) || scene.subject(id, at)?.hidden) continue;
+        const framed = !cast && (seen(of) || seen(look.target));
+        if (scene.subject(id, at)?.hidden) continue;
         const most = cast ? OPENED_FACE_DEG : CAMERA_LOOK_DEG;
         const cam = scene.camera(s.camera, at);
         const fs = new FrameState(doc, at);
@@ -815,13 +824,23 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
         const lens = Math.atan2(cam.position[1] - head[1], cam.position[0] - head[0]);
         const toward = Math.atan2(t[13]! - head[1], t[12]! - head[0]);
         const off = ((((toward - lens) * 180) / Math.PI + 540) % 360) - 180;
-        if (Math.abs(off) <= most || Math.abs(off) > CAMERA_LOOK_MOST_DEG) continue;
-        const turned = lens + (Math.sign(off) * most * Math.PI) / 180;
+        // round toward the lens (a thing it frames keeps its eyeline), and no further below it than FACE_BELOW_LENS_DEG
+        // under a camera above, though never above level for that
+        const opens = !framed && Math.abs(off) > most && Math.abs(off) <= CAMERA_LOOK_MOST_DEG;
+        const turned = opens ? lens + (Math.sign(off) * most * Math.PI) / 180 : toward;
+        const above = Math.atan2(
+          cam.position[2] - head[2],
+          Math.hypot(cam.position[0] - head[0], cam.position[1] - head[1]),
+        );
+        const least = Math.min(0, above - (FACE_BELOW_LENS_DEG * Math.PI) / 180);
+        const lifts = Math.atan2(t[14]! - head[2], d) < least;
+        if (!opens && !lifts) continue;
+        const z = lifts ? head[2] + Math.tan(least) * d : t[14]!;
         // a pair's opened look point is this look's own (one per looker and beat): moved round, as keepOpenedOffLens
         // turns it with the body
         if (pair) {
           doc.updateObject(look.target, {
-            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, t[14]!],
+            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, z],
           });
           out.add(s.id);
           continue;
@@ -835,7 +854,7 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
           doc.addObject({
             type: 'EMPTY',
             name: `Look point: ${doc.getObject(id)?.name ?? id}, opened to the camera`,
-            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, t[14]!],
+            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, z],
             custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
           });
         const from = { target: look.target, ...(look.subtarget ? { subtarget: look.subtarget } : {}) };
