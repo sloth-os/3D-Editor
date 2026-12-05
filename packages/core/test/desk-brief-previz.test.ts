@@ -2575,6 +2575,64 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     }
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
+
+  it('holds an offered hand from the first frame of a shot that opens on the reach for it', () => {
+    // round 31, C2·S6: Sammy's reach for Rosie's hand at 0.1 s, the hands joined at C2·S5's end (Rosie leaned in
+    // there, upright after) 16 cm apart at C2·S6's first frame, "the clasp is also not joined at the first frame"
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    brief.shots[0]!.action = 'Mira leans in from the hips, her hand held out to Pip.';
+    brief.shots[1]!.castIds = [MIRA, PIP];
+    const helper = { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand' as const };
+    const { doc, shots, report } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: helper,
+            [PIP]: {
+              x: 0.55,
+              z: 0,
+              facingDeg: 270,
+              pose: 'sit_ground',
+              beats: [{ atSec: 0.5, pose: 'reach' }],
+            },
+          },
+          [SHOT_B]: {
+            [MIRA]: helper,
+            [PIP]: {
+              x: 0.55,
+              z: 0,
+              facingDeg: 270,
+              pose: 'sit_ground',
+              beats: [
+                { atSec: 0.1, pose: 'reach' },
+                { atSec: 1.2, pose: 'stand' },
+              ],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    const gap = (f: number) => {
+      const fs = new FrameState(doc, f);
+      const offered = handPoint(doc, mira, 'R', f, fs);
+      return Math.min(
+        ...(['L', 'R'] as const).map((side) => {
+          const h = handPoint(doc, pip, side, f, fs);
+          return Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2]);
+        }),
+      );
+    };
+    const a = shots.get(SHOT_A)!;
+    const b = shots.get(SHOT_B)!;
+    expect(gap(a.frame_end)).toBeLessThan(0.1);
+    // joined from the first frame on, through the reach blending in
+    for (const k of [0, 1, 2, 4, 8, 24]) expect(gap(b.frame_start + k), `frame ${k}`).toBeLessThan(0.1);
+    expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
+  });
 });
 
 describe("a host's previz: what round 22 of the hiking film showed", () => {

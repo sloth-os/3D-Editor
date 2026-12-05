@@ -31,7 +31,8 @@ import type { BriefBlocking } from './blocking';
  *   reach: one helped up; the hiking film's round 20, "the clasp breaks on the rise"), or all along when
  *   it never does in the shot: the two hands meet halfway between where their poses hold them, followed
  *   every few frames when either moves or its pose moves the hand (a rise). Poses held one after another
- *   (a reach, then a reach again with a turn) are one hold, not let go between them.
+ *   (a reach, then a reach again with a turn) are one hold, not let go between them. A reach within a
+ *   blend (BLEND_FRAMES) of its shot's first frame holds from that frame: hands held over a cut stay held.
  *
  * Each arm is solved in its actor's armature space by forward kinematics (poses.ts reposeChain): the
  * upper arm's three angles and the elbow's, from the pose's own, in ever smaller steps, so the middle
@@ -161,9 +162,16 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
             (pose, held) => REACHING.has(pose) || (held && RISING.has(pose)),
           );
           for (const q of reaching.length ? reaching : theirs) {
-            const span = { from: Math.max(p.from, q.from), to: Math.min(p.to, q.to) };
+            // a reach the shot opens on (within a blend of its first frame) holds from that frame: hands held
+            // over the cut from the shot before stay held (the hiking film's round 31, C2·S6: Sammy's reach at
+            // 0.1 s, the hands joined at C2·S5's end 16 cm apart at C2·S6's first, "the clasp is also not joined
+            // at the first frame")
+            const start = q.from - shot.frame_start <= BLEND_FRAMES ? shot.frame_start : q.from;
+            const span = { from: Math.max(p.from, start), to: Math.min(p.to, q.to) };
             if (span.to < span.from) continue;
-            const miss = clasp(doc, w, actor.id, other.id, span, q.pose);
+            // held before the reach, solved again as the reach blends in too
+            const also = span.from < q.from ? [q.from, q.from + BLEND_FRAMES / 2, q.from + BLEND_FRAMES] : [];
+            const miss = clasp(doc, w, actor.id, other.id, span, q.pose, also);
             if (miss) warnings.push(`${actor.name} and ${other.name}'s hands in ${shot.name} ${miss}`);
           }
         }
@@ -320,7 +328,7 @@ function hug(
  * turn (`a` for the point halfway between where their poses hold them, `b` for where `a`'s hand got,
  * and so on, CLASP_TURNS times), so the hands meet wherever both arms reach (a child's is shorter); at
  * the span's start, or every CLASP_STEP frames when either moves in it or its pose moves the hand (one
- * helped up rises and steps, the hands held).
+ * helped up rises and steps, the hands held), and at the frames `also` (a reach blending in after it).
  */
 function clasp(
   doc: SceneDoc,
@@ -329,6 +337,7 @@ function clasp(
   b: string,
   span: Interval,
   pose: string | null = null,
+  also: readonly number[] = [],
 ): string | null {
   const ha = handWorld(doc, a, 'R', span.from);
   const hl = handWorld(doc, b, 'L', span.from);
@@ -350,6 +359,8 @@ function clasp(
   const frames: number[] = [span.from];
   if (moves(a) || moves(b) || handMoves(a, 'R') || handMoves(b, side))
     for (let f = span.from + CLASP_STEP; f < span.to; f += CLASP_STEP) frames.push(f);
+  for (const f of also) if (f > span.from && f < span.to && !frames.includes(f)) frames.push(f);
+  frames.sort((x, y) => x - y);
   const solvesA: SolvedArm[] = [];
   const solvesB: SolvedArm[] = [];
   let gap = 0;

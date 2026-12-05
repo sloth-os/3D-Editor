@@ -1075,7 +1075,10 @@ BriefBlocking = {
   another being one hold (a reach, then a reach again with a turn), each reaching in turn for where
   the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), and
   solved again every 4 frames when either of them moves more than 5 cm in the contact or its pose
-  moves the hand that far (one helped up rises and steps, the hands held); the
+  moves the hand that far (one helped up rises and steps, the hands held). A reach within 6 frames
+  of its shot's first frame holds from that frame, solved again as it blends in, so hands held over
+  a cut stay held (round 31's C2·S6: Sammy's reach at 0.1 s, the hands joined at C2·S5's end 16 cm
+  apart at C2·S6's first frame, "the clasp is also not joined at the first frame"). The
   arm the taker's pose holds out (a `reach`, an `offer_hand`) that does not take the hand, since it
   takes it with its nearer one, hangs at its side as it stands. Each arm is solved by forward
   kinematics (the upper arm's three angles and the elbow's, from the pose's own) and keyed over the
