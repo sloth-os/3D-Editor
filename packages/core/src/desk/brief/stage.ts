@@ -29,7 +29,7 @@ import {
   keepOpenedOffLens,
   openLooksToCamera,
 } from './beats';
-import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
+import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches, stepToSeated } from './contact';
 import {
   openDegOf,
   openPairs,
@@ -656,8 +656,10 @@ export function stageBriefIn(
       }),
       ...closeTrips(doc, blocking, r),
       ...closeSits(doc, blocking, r),
-      ...freeLegs(doc, blocking, r),
     );
+    // a hand held out to one seated, stepped in to it once the seats are found (contact.ts)
+    stepToSeated(doc, blocking, r);
+    warnings.push(...freeLegs(doc, blocking, r));
     // a hand held out by one its shot's words lean in, leaned in from the feet before it reaches (contact.ts)
     const names = r.actors.map((a) => a.name);
     leanReaches(doc, blocking, r, (shotId, name) => {

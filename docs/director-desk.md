@@ -1258,7 +1258,17 @@ BriefBlocking = {
   a beat's) whom its shot's words lean in by name (`words.ts leanedInBy`: the last of the cast named
   before the lean's words in their sentence, "Rosie leans in close with bent elbow") leans in so
   from its feet first, as a hug leans (`contact.ts leanReaches`, at most 20°), its hand reached from
-  there (round 29's C2·S5: staged bolt upright, "a long straight-armed reach"). A tree to hug, lean
+  there (round 29's C2·S5: staged bolt upright, "a long straight-armed reach"). One standing who
+  holds a hand out (`offer_hand`, its mark's or a beat's) to one seated or lowered in front of it
+  (within 60° of its facing, chests within 1.3 m) steps in toward that one first, for the shot
+  (`contact.ts stepToSeated`, after the seats are found): until their chests are 40 % of their
+  mean height apart, its chest no nearer than that to where the seated one stands up (over its
+  seated feet), its toes a hand's breadth from that one's feet, its body in no piece. The seat a
+  sitter is moved to takes it further off than its blocking had it (round 37's C2·S5 and S6:
+  Sammy seated on the pine's root 0.55 m behind his mark and Rosie left on hers, "Hand-up played as
+  two straight arms across a wide gap"; stepped in, her chest is 0.59 m from his, 0.89 before, and
+  0.45 m when he stands). Its keys either side of the shot's edges are kept, so a shot it carries
+  on into without a key of its own steps by its own measure. A tree to hug, lean
   on or sit against is best the `tall_pine` model: a pine's
   crown starts at 15 % of its height and hides a hug, a tall pine's trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame

@@ -4072,6 +4072,80 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(on.report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
   });
 
+  it('steps one holding a hand out to one seated in, to a clasp with the elbows bent, short of where it stands up', () => {
+    // the hiking film's round 37, C2·S5 and S6: Sammy seated on the pine's root 0.55 m behind his mark, Rosie left on
+    // hers, "Hand-up played as two straight arms across a wide gap"
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const pieces = [
+      piece('pine', {
+        label: 'trail pine',
+        model: 'tall_pine',
+        x: 2,
+        z: 0.35,
+        width: 0.6,
+        depth: 0.6,
+        height: 5.5,
+      }),
+      piece('root', {
+        label: 'pine root',
+        model: 'tree_root',
+        x: 2,
+        z: 0.35,
+        width: 1.6,
+        depth: 0.5,
+        height: 0.45,
+        rotationDeg: 180,
+      }),
+    ];
+    const sitter = { x: 1.85, z: 1, facingDeg: 270, pose: 'sit' as const };
+    const helper = { x: 1.3, z: 1.2, facingDeg: 90, pose: 'offer_hand' as const };
+    const clasp = (rises: boolean) => {
+      const { doc, report, shots } = stagedWith(
+        {
+          pieces,
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                ...sitter,
+                beats: [
+                  { atSec: 0.5, pose: 'reach' },
+                  ...(rises ? [{ atSec: 1.6, pose: 'stand' as const }] : []),
+                ],
+              },
+              [PIP]: helper,
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const apart = (frame: number) => {
+        const m = scene.subject(actorOf(doc, MIRA).id, frame)!.chest;
+        const p = scene.subject(actorOf(doc, PIP).id, frame)!.chest;
+        return Math.hypot(m[0] - p[0], m[1] - p[1]);
+      };
+      return {
+        seated: apart(a.frame_start + 30),
+        end: apart(a.frame_end),
+        apart: report.warnings.filter((w) => /hands in .* stay .* apart/.test(w)),
+        inside: checkShots(doc).issues.filter((i) => i.code === 'stands_inside'),
+      };
+    };
+    // their mean height 1.24 m (Mira's 1.28, Pip's 1.2): stepped in until his chest is 0.5 m from where she stands up,
+    // over her feet; seated, her chest 0.7 m from his, 0.84 before
+    const held = clasp(false);
+    expect(held.seated).toBeLessThan(0.75);
+    expect(held.apart).toEqual([]);
+    expect(held.inside).toEqual([]);
+    // helped up, she stands over her feet that far from him, 0.63 before: hands held close, the bodies apart
+    const up = clasp(true);
+    expect(up.end).toBeGreaterThan(0.4 * 1.24 - 0.03);
+    expect(up.end).toBeLessThan(0.56);
+    expect(up.inside).toEqual([]);
+  });
+
   it('stands one seated on into a shot up over its feet there, though a later turn keys its mark', () => {
     // round 31, C2·S6: Sammy seated on the pine's root from C2·S5, standing up at 1.2 s and turning on the last
     // second; his rise, measured from where his seat and the turn's keys met, was added to the mark the turn's keys

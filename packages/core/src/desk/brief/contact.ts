@@ -752,6 +752,130 @@ function moveKeys(
   });
 }
 
+/** The stances that seat or lower one, below whom a hand held out is held at the chest (reach.ts LOWERED). */
+const LOWERED_STANCES: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch']);
+/** How far apart two stand, chest to chest per metre of their mean height, for a hand held out to be taken with
+ * elbows bent. */
+const CLASP_BENT_SHARE = 0.4;
+/** The furthest apart (m, chest to chest) one holding a hand out is from one seated for it to step in (reach.ts
+ * CLASP_REACH_M: the furthest a hand held out is taken from). */
+const CLASP_STEP_FROM_M = 1.3;
+/** The least gap (m) a step in leaves between the toes of one holding a hand out and the seated one's feet. */
+const CLASP_TOES_M = 0.1;
+/** Frames a pose takes to come in (beats.ts BLEND_FRAMES). */
+const POSE_IN_FRAMES = 6;
+
+/**
+ * Steps each standing mark of blocking `b` that holds a hand out (`offer_hand`, its mark's or a beat's) to one of its
+ * shot's cast seated or lowered in front of it (reach.ts clasps them: within 60° of its facing, chests within
+ * CLASP_STEP_FROM_M) in toward that one, for the shot, until their chests are CLASP_BENT_SHARE of their mean height
+ * apart, its chest no nearer than that to where the seated one stands up (over its seated feet: closeSits), its toes
+ * no nearer than CLASP_TOES_M to the seated one's feet, its body in no piece; its hand is then taken with the elbows
+ * bent (reach.ts). The seat a sitter is moved to (closeSits) takes it further off than its blocking had it: the hiking
+ * film's round 37, C2·S5 and S6, Sammy seated on the root 0.55 m behind his mark and Rosie left on hers, "Hand-up
+ * played as two straight arms across a wide gap", "the joined paws are still two fully extended arms across a wide
+ * gap". Keyed either side of the shot's edges first, so a shot it carries on into without a key of its own there (a
+ * cut with no pre-roll) keeps its own mark and steps by its own measure.
+ */
+export function stepToSeated(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): void {
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
+  const fps = Math.max(1, r.settings.fps);
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const shot = shots.get(shotId);
+    if (!shot) continue;
+    const frameOf = (sec: number) => Math.min(shot.frame_end, shot.frame_start + Math.round(sec * fps));
+    for (const [castId, m] of Object.entries(marks)) {
+      const actor = actors.get(castId);
+      if (!actor || (m.toX !== null && m.toZ !== null)) continue;
+      // when it holds the hand out: from the shot's start, else from its first beat posed so, once in
+      const offer =
+        m.pose === 'offer_hand'
+          ? 0
+          : [...m.beats].sort((x, y) => x.atSec - y.atSec).find((x) => x.pose === 'offer_hand')?.atSec;
+      if (offer === undefined) continue;
+      const frame = Math.min(shot.frame_end, frameOf(offer) + (offer > 0 ? POSE_IN_FRAMES : 0));
+      const scene = new DeskScene(doc, { physics: false });
+      const me = scene.subject(actor.id, frame);
+      if (!me || me.hidden) continue;
+      // the one seated or lowered in front of it then, nearest
+      let seated: { id: string; sub: DeskSubject; d: number } | null = null;
+      for (const [otherCast, o] of Object.entries(marks)) {
+        const other = actors.get(otherCast);
+        if (otherCast === castId || !other) continue;
+        const kind = (doc.getObject(other.id)?.custom_props?.[DESK_PROPS.kind] ?? 'adult') as ActorKind;
+        const stance = [
+          { pose: o.pose, at: 0 },
+          ...o.beats.flatMap((x) => (x.pose ? [{ pose: x.pose, at: x.atSec }] : [])),
+        ]
+          .filter((x) => frameOf(x.at) <= frame && !isGesture(kind, x.pose))
+          .sort((x, y) => x.at - y.at)
+          .at(-1)?.pose;
+        const sub = scene.subject(other.id, frame);
+        if (!stance || !LOWERED_STANCES.has(stance) || !sub || sub.hidden) continue;
+        const dx = sub.chest[0] - me.chest[0];
+        const dy = sub.chest[1] - me.chest[1];
+        const d = Math.hypot(dx, dy);
+        if (d > CLASP_STEP_FROM_M || (dx * me.facing[0] + dy * me.facing[1]) / Math.max(d, 1e-6) < 0.5)
+          continue;
+        if (!seated || d < seated.d) seated = { id: other.id, sub, d };
+      }
+      if (!seated) continue;
+      // their heights on their feet (a seated body's posed height is lower)
+      const tall = (id: string, sub: DeskSubject) => {
+        const h = Number(doc.getObject(id)?.custom_props?.[DESK_PROPS.heightM]);
+        return Number.isFinite(h) && h > 0 ? h : sub.height;
+      };
+      const want = (CLASP_BENT_SHARE * (tall(actor.id, me) + tall(seated.id, seated.sub))) / 2;
+      if (seated.d <= want + CONTACT_TOLERANCE_M) continue;
+      const dir: [number, number] = [
+        (seated.sub.chest[0] - me.chest[0]) / seated.d,
+        (seated.sub.chest[1] - me.chest[1]) / seated.d,
+      ];
+      // its toes no nearer the seated one's feet than CLASP_TOES_M, along the way in
+      const fs = new FrameState(doc, frame);
+      const feetOf = (id: string) =>
+        FEET_BONES.flatMap((n) => {
+          const f = fs.boneMatrix(id, n)?.matrix;
+          return f ? [[f[12]!, f[13]!] as const] : [];
+        });
+      const along = (pts: readonly (readonly [number, number])[]) =>
+        pts.map(([x, y]) => (x - me.feet[0]) * dir[0] + (y - me.feet[1]) * dir[1]);
+      const mine = along(feetOf(actor.id));
+      const feet = feetOf(seated.id);
+      const theirs = along(feet);
+      let step = seated.d - want;
+      if (mine.length && theirs.length)
+        step = Math.min(step, Math.min(...theirs) - Math.max(...mine) - CLASP_TOES_M);
+      // and its chest no nearer than that to where the seated one stands up, over its feet (contact.ts closeSits): the
+      // two then stand as far apart (the hiking film's round 37, C2·S6: Rosie stepped in to a seated Sammy, who rose
+      // a quarter of a metre from her, their bodies merged)
+      if (feet.length) {
+        const p = [
+          feet.reduce((t, q) => t + q[0], 0) / feet.length - me.chest[0],
+          feet.reduce((t, q) => t + q[1], 0) / feet.length - me.chest[1],
+        ] as const;
+        const ahead = p[0] * dir[0] + p[1] * dir[1];
+        const aside = Math.abs(p[0] * dir[1] - p[1] * dir[0]);
+        if (aside < want) step = Math.min(step, ahead - Math.sqrt(want * want - aside * aside));
+      }
+      // and its body there in nothing
+      const rays = scene.solidRays(frame);
+      const holds = (owner: string) =>
+        (scene.objects.get(owner)?.constraints ?? []).some(
+          (c) => c.type === 'CHILD_OF' && c.target === actor.id,
+        );
+      while (step > CONTACT_TOLERANCE_M && bodyInside(rays, shifted(me, dir[0] * step, dir[1] * step), holds))
+        step -= 0.05;
+      if (step <= CONTACT_TOLERANCE_M) continue;
+      // for its shot alone (see above)
+      const from = shot.frame_start - shot.pre_roll;
+      keyLocationAt(doc, actor.id, [from - 1, from, shot.frame_end, shot.frame_end + 1]);
+      shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * step, dir[1] * step]);
+    }
+  }
+}
+
 /** How far off its facing (degrees) a sitter's hips may be for another to face them (closeSits' followers). */
 const FOLLOW_DEG = 25;
 
