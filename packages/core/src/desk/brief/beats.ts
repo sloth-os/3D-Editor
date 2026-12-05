@@ -1073,6 +1073,85 @@ export function faceThePlan(
 }
 
 /**
+ * Turns the one a host's over-the-shoulder shot looks at past the near one's shoulder to a three-quarter on the side
+ * its plan faces it, once the cameras are solved: in each of `shots` framed over a shoulder whose planned far one (a
+ * planned subject facing left or right, not away) is in frame at its first frame, keeps its mark and its heading
+ * through the shot (within 0.3 m and 20°) and stands with its hands free (PLAN_TURN_POSES), but faces otherwise than
+ * planned there, square to the lens: its body turns over the whole shot to face open.ts THREE_QUARTER_DEG off the
+ * lens on the planned side, kept only where the plan then agrees, by the body or by the face; its looks stay on the
+ * near one (cheatShoulderLooks cheats them off the lens). Facing the near one, it faces a camera just past the near
+ * one's shoulder (the hiking film's round 35, C1·S3: Rosie, blocked facing Sammy 14° off the lens behind his
+ * shoulder, asked "three-quarters toward lens-LEFT and Sammy's near eye — never chest to lens": "Her shoulders and
+ * hips read chest-to-camera with only the head turned left"). `actors`: the actor of each cast id. Returns the shots
+ * turned.
+ */
+export function faceOverShoulder(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  shots: readonly ShotData[],
+  actors: ReadonlyMap<string, string>,
+): string[] {
+  const out = new Set<string>();
+  const castOf = new Map([...actors].map(([castId, id]) => [id, castId]));
+  const headingOf = (x: number, y: number) => (Math.atan2(x, -y) * 180) / Math.PI;
+  const turnTo = (a: number, c: number) => ((((c - a) % 360) + 540) % 360) - 180;
+  const unit = (x: number, y: number): [number, number] => {
+    const n = Math.hypot(x, y) || 1;
+    return [x / n, y / n];
+  };
+  for (const s of shots) {
+    const marks = s.external?.shot ? b.shots[s.external.shot] : undefined;
+    if (s.external?.source !== 'host' || !marks || !s.camera || s.framing !== 'over_shoulder') continue;
+    const scene = new DeskScene(doc, { physics: false });
+    const view = scene.camera(s.camera, s.frame_start);
+    if (!view) continue;
+    const seen = layoutView(scene, s, s.frame_start, view, { subjectsOnly: true })?.subjects ?? [];
+    for (const p of s.layout) {
+      if (p.facing !== 'left' && p.facing !== 'right') continue;
+      const castId = castOf.get(p.subject);
+      const m = castId ? marks[castId] : undefined;
+      const c = seen.find((x) => x.subject === p.subject);
+      if (!m || !c?.in_frame || facingAgrees(p.facing, c) || !PLAN_TURN_POSES.has(m.pose)) continue;
+      if (m.beats.some((x) => x.pose && !PLAN_TURN_POSES.has(x.pose))) continue;
+      const sub = scene.subject(p.subject, s.frame_start);
+      const end = scene.subject(p.subject, s.frame_end);
+      if (!sub || !end || sub.hidden) continue;
+      if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > PLAN_TURN_WALK_M) continue;
+      const now = headingOf(sub.facing[0], sub.facing[1]);
+      if (Math.abs(turnTo(now, headingOf(end.facing[0], end.facing[1]))) > PLAN_TURN_HELD_DEG) continue;
+      const lens = unit(view.position[0] - sub.feet[0], view.position[1] - sub.feet[1]);
+      // square to the lens only: one turned off it otherwise is left as blocked
+      if (sub.facing[0] * lens[0] + sub.facing[1] * lens[1] < Math.cos((OPENED_LENS_MIN_DEG * Math.PI) / 180))
+        continue;
+      const right = unit(view.right[0], view.right[1]);
+      const a = (THREE_QUARTER_DEG * Math.PI) / 180;
+      const sign = p.facing === 'right' ? 1 : -1;
+      const by = turnTo(
+        now,
+        headingOf(
+          Math.cos(a) * lens[0] + sign * Math.sin(a) * right[0],
+          Math.cos(a) * lens[1] + sign * Math.sin(a) * right[1],
+        ),
+      );
+      if (Math.abs(by) < 1) continue;
+      const rad = (by * Math.PI) / 180;
+      turnBodyOver(doc, p.subject, s, rad);
+      const after = new DeskScene(doc, { physics: false });
+      const agrees = [false, true].some((faced) => {
+        const e = layoutView(after, s, s.frame_start, view, {
+          subjectsOnly: true,
+          faces: faced,
+        })?.subjects.find((x) => x.subject === p.subject);
+        return !!e && facingAgrees(p.facing, e);
+      });
+      if (agrees) out.add(s.id);
+      else turnBodyOver(doc, p.subject, s, -rad);
+    }
+  }
+  return [...out];
+}
+
+/**
  * How far off its shot's lens (degrees) one its words turn three-quarters toward a side of the frame may end facing
  * it for faceThreeQuarters to leave it be: further round, the turn reads as a profile, or away.
  */

@@ -1047,6 +1047,17 @@ BriefBlocking = {
   through eight rounds it did not take it (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE
   RIGHT profile", her heading between −59° and 26°; round 33, "her chest and both shoulders are
   square to the lens"); her looks stay on whom she looks at.
+- **The far one over a shoulder** (`beats.ts faceOverShoulder`): once the cameras are solved, the
+  one a host's over-the-shoulder shot looks at past the near one's shoulder (a planned subject
+  facing left or right, not away), in frame at its first frame, who keeps its mark and its heading
+  through the shot (within 0.3 m and 20°) and stands with its hands free, but faces within 35° of
+  the lens, turns over the whole shot to face 45° off the lens on its planned side, kept only where
+  the plan then agrees, by the body or by the face; its looks stay on the near one. Facing the near
+  one, it faces a camera just past the near one's shoulder (round 35's C1·S3: Rosie, blocked facing
+  Sammy 14° off the lens behind his shoulder, asked "three-quarters toward lens-LEFT and Sammy's
+  near eye — never chest to lens": "Her shoulders and hips read chest-to-camera with only the head
+  turned left"). Facing the plan (above) leaves an over-the-shoulder alone: its pair faces each
+  other.
 - **Three-quarter turns** (`open.ts threeQuarterBeats`, `beats.ts faceThreeQuarters`): one whose
   shot's words turn it three-quarters toward a side of the frame (a rotation, turn, pivot or swivel
   then three-quarter or three-quarters, then frame left or right: "both rotate three-quarters to

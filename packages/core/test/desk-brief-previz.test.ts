@@ -2468,6 +2468,47 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
       expect(faceTurn(f), `${f}`).toBeGreaterThan(30);
   });
 
+  it("turns an over-the-shoulder's far one, square to the lens, three-quarters to the side its plan faces it", () => {
+    // round 35, C1·S3: Rosie, blocked facing Sammy 14° off the lens behind his shoulder, asked "three-quarters toward
+    // lens-LEFT and Sammy's near eye — never chest to lens": "Her shoulders and hips read chest-to-camera"
+    const farTurn = (layout: SceneBrief['shots'][number]['layout']) => {
+      const brief = openScene();
+      asChild(brief);
+      Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 50, layout });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.6, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: { x: 0.6, z: 0, facingDeg: 270, beats: [{ atSec: 0, lookAt: MIRA }] },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const mid = Math.round((a.frame_start + a.frame_end) / 2);
+      const view = scene.camera(a.camera!, mid)!;
+      const sub = scene.subject(actorOf(doc, PIP).id, mid)!;
+      const to = [view.position[0] - sub.feet[0], view.position[1] - sub.feet[1]];
+      const cos = (sub.facing[0] * to[0]! + sub.facing[1] * to[1]!) / Math.hypot(to[0]!, to[1]!);
+      return {
+        off: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI,
+        left: sub.facing[0] * view.right[0] + sub.facing[1] * view.right[1] < 0,
+      };
+    };
+    const planned = farTurn([
+      { castId: MIRA, side: 'left', facing: 'away' },
+      { castId: PIP, side: 'right', facing: 'left' },
+    ]);
+    expect(planned.off).toBeGreaterThan(35);
+    expect(planned.off).toBeLessThan(55);
+    expect(planned.left).toBe(true);
+    // without a plan facing it to a side, square to the lens as blocked
+    expect(farTurn([]).off).toBeLessThan(35);
+  });
+
   it('solves the cameras after the beats: an over-the-shoulder looks at one who sits down where he mostly is', () => {
     const brief = openScene();
     Object.assign(brief.shots[0]!, { framing: 'over_shoulder', move: null, lensMm: 40, layout: [] });

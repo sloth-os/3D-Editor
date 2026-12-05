@@ -23,6 +23,7 @@ import { writeLineage } from '../state';
 import {
   applyBeats,
   cheatShoulderLooks,
+  faceOverShoulder,
   faceThePlan,
   faceThreeQuarters,
   keepOpenedOffLens,
@@ -671,6 +672,13 @@ export function stageBriefIn(
     );
     // and those who stand where they are facing otherwise than their shot's plan, turned as it faces them
     faceThePlan(
+      doc,
+      parsed!,
+      getShots(doc).filter((s) => again.ids.includes(s.id)),
+      new Map(r.actors.map((a) => [a.character_id, a.id])),
+    );
+    // the one an over-the-shoulder looks at, square to its lens, turned three-quarters to its planned side
+    faceOverShoulder(
       doc,
       parsed!,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
