@@ -3215,6 +3215,30 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // she, further round off the lens, as she was
     expect(offLens(mira, a.frame_start)).toBeCloseTo(miraWas, 3);
   });
+  it('looks down ahead at what lies underfoot, never turning round to it', () => {
+    // round 33, C3·S5: Sammy on the footbridge's crown looking at the stream, its middle 0.17 m behind his heels and
+    // 1.9 m down, turned round to it: "the crown freeze is played with his back to camera"
+    const rock = piece('rock', { label: 'flat rock', x: 0, z: 0, width: 1, depth: 1, height: 1 });
+    const pool = piece('pool', { label: 'rock pool', x: -0.6, z: 0, width: 0.4, depth: 0.4, height: 0.05 });
+    const { doc, shots } = stagedWith({
+      pieces: [rock, pool],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, lookAt: 'pool' }] },
+          [PIP]: { x: 2.5, z: 0, facingDeg: 0 },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    // on the rock, the pool behind her and far below her eyes
+    expect(channel(doc, mira, 'location', 2, a.frame_end)).toBeGreaterThan(0.9);
+    // still facing where she did, her face down ahead of her, not round behind
+    expect(facing(doc, mira, a.frame_end)).toBeCloseTo(90, 0);
+    const face = new DeskScene(doc).subject(mira, a.frame_end)!.face!;
+    expect(face[0] / Math.hypot(face[0], face[1])).toBeGreaterThan(0.9);
+  });
+
   it("turns one who stands where it is facing otherwise than its shot's plan to face as planned", () => {
     // rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", blocked toward the lens through every pass
     // that told the blocking to turn her, "her chest and both shoulders are square to the lens"

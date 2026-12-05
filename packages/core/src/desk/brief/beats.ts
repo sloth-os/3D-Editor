@@ -293,7 +293,10 @@ export function applyBeats(
                 ? Math.min(shot.frame_end, frame + TURN_FRAMES)
                 : frame,
             ).world(actor.id);
-            const behind = !!at && !!self && lookBehind(self, at);
+            // a thing underfoot is looked down at ahead, never turned round to
+            const under =
+              !!target && !seen && !isActorObject(doc, target) && underfoot(doc, actor.id, target, frame);
+            const behind = !!at && !!self && !under && lookBehind(self, at);
             // a look behind the body does not turn to (a hugger's, a walker's, a glance): over the shoulder
             const over =
               behind && !turns && target
@@ -329,7 +332,12 @@ export function applyBeats(
               if (cheat) lookAtObject(doc, actor.id, cheat, { frame, blend_frames });
               // another actor: its head, not the feet its origin stands on
               else lookAtObject(doc, actor.id, target, { frame, blend_frames, subtarget: 'head' });
-            } else if (target && o.headDown?.has(shot.rideo_shot))
+            } else if (target && under)
+              lookAtObject(doc, actor.id, aheadLookPoint(doc, actor.id, target, frame), {
+                frame,
+                blend_frames,
+              });
+            else if (target && o.headDown?.has(shot.rideo_shot))
               // a thing, in a shot whose words lower the head: the floor ahead toward it, when it is far off
               lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target, frame), {
                 frame,
@@ -354,9 +362,11 @@ export function applyBeats(
                             ? o.opened?.get(shot.rideo_shot)?.has(castId)
                               ? '~open'
                               : ''
-                            : o.headDown?.has(shot.rideo_shot)
-                              ? '~down'
-                              : ''),
+                            : under
+                              ? '~ahead'
+                              : o.headDown?.has(shot.rideo_shot)
+                                ? '~down'
+                                : ''),
               );
             if (turns && behind && target && at && self) {
               const end = Math.min(shot.frame_end, frame + TURN_FRAMES);
@@ -475,6 +485,55 @@ function lookBehind(m: ArrayLike<number>, at: Vec3): boolean {
   if (f < 1e-6 || d < 1e-6) return false;
   const cos = (fx * dx + fy * dy) / (f * d);
   return cos < Math.cos((LOOK_TURN_DEG * Math.PI) / 180);
+}
+
+/**
+ * How steeply down from the eyes (degrees) what a look tracks may lie and still be behind the looker: further down,
+ * it is underfoot, looked down at with the head and never turned round to (the hiking film's round 33, C3·S5: Sammy
+ * on the footbridge's crown looking at the stream, its middle 0.17 m behind his heels and 1.9 m down, turned round
+ * to it: "the crown freeze is played with his back to camera").
+ */
+const LOOK_UNDERFOOT_DEG = 60;
+
+/** Where thing `id`'s look point (lookPoint) stands: the empty's own place (it has no parent). */
+function thingPoint(doc: SceneDoc, id: string, frame: number): Vec3 {
+  const l = doc.getObject(lookPoint(doc, id, frame))!.location;
+  return [l[0], l[1], l[2]];
+}
+
+/** Whether thing `id`'s look point (lookPoint) lies more than LOOK_UNDERFOOT_DEG below actor `actorId`'s eyes at `frame`. */
+function underfoot(doc: SceneDoc, actorId: string, id: string, frame: number): boolean {
+  const eyes = new DeskScene(doc, { physics: false }).subject(actorId, frame)?.eyes;
+  if (!eyes) return false;
+  const p = thingPoint(doc, id, frame);
+  const d = Math.hypot(p[0] - eyes[0], p[1] - eyes[1]);
+  return eyes[2] - p[2] > d * Math.tan((LOOK_UNDERFOOT_DEG * Math.PI) / 180);
+}
+
+/**
+ * What a look at thing `id` underfoot (underfoot) tracks: a point at the height of its look point, ahead of actor
+ * `actorId`'s feet where it faces at `frame` as far as that height is below its eyes (45° down: the chin lowered,
+ * not buried), an empty made once per thing, looker and frame (the hiking film's round 33, C3·S5: Sammy on the
+ * footbridge's crown, "chin lowered toward the water but not buried", his head bowed straight down at the stream's
+ * middle under him). A shot whose words open the faces turns it toward the lens (openLooksToCamera).
+ */
+function aheadLookPoint(doc: SceneDoc, actorId: string, id: string, frame: number): string {
+  const sub = new DeskScene(doc, { physics: false }).subject(actorId, frame);
+  const p = thingPoint(doc, id, frame);
+  if (!sub) return lookPoint(doc, id, frame);
+  const key = `${id}~ahead~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  const f = Math.hypot(sub.facing[0], sub.facing[1]) || 1;
+  const reach = Math.max(0.2, sub.eyes[2] - p[2]);
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(id)?.name ?? id}, looked down at ahead`,
+    location: [sub.feet[0] + (sub.facing[0] / f) * reach, sub.feet[1] + (sub.facing[1] / f) * reach, p[2]],
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+  });
 }
 
 /**

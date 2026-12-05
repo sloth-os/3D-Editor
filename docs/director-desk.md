@@ -700,7 +700,12 @@ BriefBlocking = {
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
   arrives; not seated, holding on or hugging), and the look holds: a glance that a look elsewhere
   (or ahead) ends within 0.6 s turns the head alone (round 29's C3·S8: Rosie's 0.15 s glance at the
-  pines behind her turned her round, "Rosie ends turned away"). A look behind that the body does not
+  pines behind her turned her round, "Rosie ends turned away"). A thing that lies more than 60°
+  below the eyes is underfoot, never behind: the member looks down at a point ahead of its feet, at
+  that thing's height and as far ahead as it is below the eyes (45° down: the chin lowered, not
+  buried), and does not turn (round 33's C3·S5: Sammy on the footbridge's crown, the stream's middle
+  0.17 m behind his heels and 1.9 m down, turned round to it: "the crown freeze is played with his
+  back to camera"). A look behind that the body does not
   turn to (a hugger's, a walker's, one seated or holding on, a glance, or one whose beat turns it
   another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
   where the member faces, as far off as the target and at its height (one straight behind, within
