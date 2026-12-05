@@ -617,14 +617,23 @@ export function headLowered(description: string, action = ''): boolean {
  */
 const CAMERA_MATCH =
   /\b(?:exact|same|identical)\b[^.;]{0,40}?\b(?:position|camera|set-?up|placement)\b[^.;]{0,40}?\b(?:of|as)\s+(?:c\d+\W?)?s(\d+)\b/;
+/**
+ * The same, by shot N's own: at, to or from its position, set-up, placement, slot or camera, a word or two before it
+ * ("meadow-side camera at S2's exact position and height", "Lock S7 to S2's slot"); not a possessive without such a
+ * word ("S2's camera pushes in").
+ */
+const CAMERA_MATCH_OWN =
+  /\b(?:at|to|from)\s+(?:c\d+\W?)?s(\d+)['\u2019]s\s+(?:[a-z-]+\s+){0,2}?(?:position|set-?up|placement|slot|camera)\b/;
 
 /**
- * The shot (its number in the scene, from 1) whose camera a shot's words stand its camera at (CAMERA_MATCH), or null
- * (the hiking film's round 26 and 27, C1·S7: "locked at the EXACT meadow-side position, height and lens of S2",
- * solved afresh: "S7 is not the S2 camera").
+ * The shot (its number in the scene, from 1) whose camera a shot's words stand its camera at (CAMERA_MATCH,
+ * CAMERA_MATCH_OWN), or null (the hiking film's round 26 and 27, C1·S7: "locked at the EXACT meadow-side position,
+ * height and lens of S2", solved afresh: "S7 is not the S2 camera"; round 37, C1·S5: "at S2's exact position and
+ * height", "S5 is not at S2's camera slot").
  */
 export function cameraMatchOf(description: string): number | null {
-  const m = CAMERA_MATCH.exec(plainText(description).toLowerCase());
+  const text = plainText(description).toLowerCase();
+  const m = CAMERA_MATCH.exec(text) ?? CAMERA_MATCH_OWN.exec(text);
   return m ? Number(m[1]) : null;
 }
 

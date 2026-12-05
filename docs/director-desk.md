@@ -803,10 +803,14 @@ BriefBlocking = {
   as it did, and the line of its aim, at nobody, may meet a set piece (round 32's C3·S6, "Rosie
   sits centre, not in the right third": her pan was refused for its aim meeting the footbridge's
   handrail, which the words put at frame left); a camera its words stand where another shot's
-  stands (the exact, same or identical position, camera or set-up of shot N, not the same side of
-  the axis: `words.ts cameraMatchOf`) takes that camera's pose, else its position and lens looking
-  as near where it looks as keeps its subjects in frame: a quarter, half, three quarters or all the
-  way to where its own looked (`matchCameras`; rounds 26 and 27: "locked at the EXACT meadow-side
+  stands (the exact, same or identical position, camera or set-up of shot N, or at, to or from shot
+  N's position, set-up, placement, slot or camera, a word or two before it, "at S2's exact position
+  and height", "Lock S7 to S2's slot"; not the same side of the axis, nor a possessive without
+  such a word: `words.ts cameraMatchOf`; round 37's C1·S5, "at S2's exact position and height",
+  solved afresh, "S5 is not at S2's camera slot") takes that camera's pose, else its position and
+  lens looking as near where it looks as keeps its subjects in frame: a quarter, half, three
+  quarters or all the way to where its own looked (`matchCameras`; rounds 26 and 27: "locked at
+  the EXACT meadow-side
   position, height and lens of S2", "S7 is not the S2 camera"; round 32, looking where its own
   looked once Sammy walked out of S2's frame: "In S2 the post sits at ~0.55 frame width; in S7 it
   sits at ~0.32"); of those aims, a still one takes the nearest that holds its cast's chests

@@ -1272,6 +1272,12 @@ describe("a shot's words standing its camera where another shot's stands (camera
     ['The identical set-up as S1, now empty.', 1],
     ['Medium close, meadow-side camera on the same side of the axis as S5.', null],
     ['Wide from the fern bank, the same pines behind them as S2.', null],
+    // round 37, C1·S5: "S5 is not at S2's camera slot"
+    ["Locked medium-wide, 35 mm, panda eye height, meadow-side camera at S2's exact position and height.", 2],
+    ['Lock S7 to S2\u2019s slot so the three wides cut as one.', 2],
+    ["Tighter, from C1·S3's camera position.", 3],
+    ["S2's camera pushes in; this one holds.", null],
+    ["Rosie stands at S2's left mark, facing frame right.", null],
   ])('%s', (words, n) => {
     expect(cameraMatchOf(words)).toBe(n);
   });
