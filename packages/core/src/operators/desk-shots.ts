@@ -64,6 +64,7 @@ import {
   addDeskCamera,
   applyCameraMove,
   cameraHolds,
+  dollyRoom,
   fitShotCamera,
   keepShotInFrame,
   pushRoom,
@@ -1208,15 +1209,18 @@ export function solveShotCameras(
     const pose = poses.get(s.id)!;
     const spec = { ...specs.get(s.id)!, subjects: [...current.subjects] };
     // a composed push-in no further than its subjects keep their room, tilted up onto them (moves.ts pushRoom); a
-    // push or a pull its words make shallow, as far as they ask
+    // composed lateral dolly no further than keeps them in frame and no faster than one who walks its way
+    // (dollyRoom); a push or a pull its words make shallow, as far as they ask
     const asked =
       current.move === 'push_in' || current.move === 'pull_out' ? o.amount?.[current.id] : undefined;
     const room =
       spec.compose && current.move === 'push_in'
         ? pushRoom(scene, spec, current, pose, asked ?? 1)
-        : asked !== undefined
-          ? { amount: asked, lift: 0 }
-          : undefined;
+        : spec.compose && (current.move === 'dolly_left' || current.move === 'dolly_right')
+          ? dollyRoom(scene, spec, current, pose, current.move)
+          : asked !== undefined
+            ? { amount: asked, lift: 0 }
+            : undefined;
     const r = poseShot(ctx, current, pose, (use.get(s.camera!) ?? 0) > 1, current.move, scene, room);
     const entry = info.get(s.id)!;
     entry.keyframes = r.keyframes;

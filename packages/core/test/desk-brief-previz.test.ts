@@ -2070,6 +2070,49 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(push).toBeLessThan(0.95);
   });
 
+  it('dollies a composed lateral dolly no faster than one who walks its way, never past those in frame', () => {
+    // round 32, C1·S5: "ends on an empty frame — both pandas walk out of the shot … The dolly right plus Sammy's
+    // three strides outrun the frame", the library's 1.5 m dolly past a 0.7 m walk and one who stood
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium',
+      move: 'dolly_right',
+      lensMm: 35,
+      layout: [],
+      description: 'Medium tracking, 35 mm, one slow dolly right as Mira walks on past Pip.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -0.8, z: 0.45, facingDeg: 90, pose: 'walk', toX: -0.1, toZ: 0.45, arriveSec: 2 },
+            [PIP]: { x: -0.75, z: -0.3, facingDeg: 90 },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const [start, end] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(a.camera!, a.frame_end)!];
+    const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    const x = (view: typeof start, id: string, f: number) =>
+      projectPoint(view, scene.subject(id, f)!.chest).x;
+    // the walker no further back in the frame at its end than she started (the library's dolly: 0.64 further), both
+    // still in it
+    expect(x(end, mira, a.frame_end)).toBeGreaterThan(x(start, mira, a.frame_start) - 0.1);
+    for (const id of [mira, pip]) expect(Math.abs(x(end, id, a.frame_end))).toBeLessThan(0.92);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'subject_out_of_frame')).toEqual([]);
+    // still a dolly right, less far than the library's 1.5 m
+    const right = [start.forward[1], -start.forward[0]];
+    const moved =
+      (end.position[0] - start.position[0]) * right[0]! + (end.position[1] - start.position[1]) * right[1]!;
+    expect(moved / Math.hypot(right[0]!, right[1]!)).toBeGreaterThan(0.2);
+    expect(Math.hypot(end.position[0] - start.position[0], end.position[1] - start.position[1])).toBeLessThan(
+      1.2,
+    );
+  });
+
   it('lifts the chin of a look_up beat looking at one level with it, there or put away', () => {
     // round 25, C2·S3: Rosie, "her chin lifts a clear 20 degrees and her eyes angle up toward frame right at
     // Sammy", her look_up at him level: "her head is level and her gaze is straight ahead"

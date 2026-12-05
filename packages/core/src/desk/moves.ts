@@ -2310,3 +2310,79 @@ export function pushRoom(
     }
   return { amount: PUSH_AMOUNTS[PUSH_AMOUNTS.length - 1] * most, lift: 0 };
 }
+
+/** The lateral dolly amounts dollyRoom tries, strongest first (1: the move library's dolly, solver.ts DOLLY_M). */
+const DOLLY_AMOUNTS = [1, 0.8, 0.6, 0.45, 0.3, 0.15] as const;
+/** How far (m) an actor's chest goes the dolly's way across its shot for the dolly to keep pace with it, no faster. */
+const DOLLY_WALK_M = 0.3;
+/** How far back (a share of the frame's half-width) a walker the dolly keeps pace with may fall in its frame. */
+const DOLLY_LAG = 0.1;
+
+/**
+ * How far a composed lateral dolly from `pose` goes (dollyRoom): the strongest amount of the move library's dolly
+ * (DOLLY_AMOUNTS) that keeps each actor's chest and shoulders within PUSH_ROOM_SIDE of the frame's half-width at
+ * the shot's middle and last frames, where its first frame keeps them so, and never outruns an actor who walks its
+ * way (DOLLY_WALK_M or more), who falls back in the frame no more than DOLLY_LAG: a dolly alongside a walk keeps
+ * pace with it, one past those who stand slides them across the frame, never out of it (the hiking film's round
+ * 32, C1·S5: "ends on an empty frame — both pandas walk out of the shot … The dolly right plus Sammy's three
+ * strides outrun the frame", the library's 1.5 m dolly past a 0.7 m walk and one who stood); the full dolly
+ * otherwise.
+ */
+export function dollyRoom(
+  scene: DeskScene,
+  spec: SolveSpec,
+  span: ShotSpan,
+  pose: CameraPose,
+  move: 'dolly_left' | 'dolly_right',
+): PushRoom {
+  const full = { amount: 1, lift: 0 };
+  const actors = spec.subjects.filter((id) => scene.isActor(id));
+  if (!actors.length || span.frame_end <= span.frame_start) return full;
+  const length = span.frame_end - span.frame_start;
+  // an actor's chest and shoulders at a frame
+  const points = (id: string, f: number): Vec3[] => {
+    const s = scene.subject(id, f);
+    if (!s || s.hidden) return [];
+    const side: Vec3 = [s.facing[1], -s.facing[0], 0];
+    const reach = PUSH_SHOULDER_SHARE * s.height;
+    return [s.chest, v3add(s.chest, v3mul(side, reach)), v3add(s.chest, v3mul(side, -reach))];
+  };
+  const inFrame = (view: CameraView, pts: readonly Vec3[]) =>
+    pts.every((p) => {
+      const q = projectPoint(view, p);
+      return Number.isFinite(q.x) && q.depth > 0 && Math.abs(q.x) <= PUSH_ROOM_SIDE;
+    });
+  const view0 = viewFromPose(pose.position, pose.target, pose.lens, scene.aspect);
+  if (!actors.every((id) => inFrame(view0, points(id, span.frame_start)))) return full;
+  // the dolly's way over the ground, and its way across the frame (a dolly right slides what stands leftward)
+  const end = movePoseAt(pose, move, 1, scene.aspect, 1).position;
+  const d: Vec3 = [end[0] - pose.position[0], end[1] - pose.position[1], 0];
+  const travel = Math.hypot(d[0], d[1]);
+  if (travel < 1e-6) return full;
+  const way = move === 'dolly_right' ? 1 : -1;
+  // who walks the dolly's way, and where each of them starts in the frame
+  const walkers = actors.flatMap((id) => {
+    const a = scene.subject(id, span.frame_start);
+    const b = scene.subject(id, span.frame_end);
+    if (!a || !b || a.hidden) return [];
+    const along = ((b.chest[0] - a.chest[0]) * d[0] + (b.chest[1] - a.chest[1]) * d[1]) / travel;
+    return along >= DOLLY_WALK_M ? [{ id, x: projectPoint(view0, a.chest).x }] : [];
+  });
+  const checks = [Math.round(span.frame_start + length / 2), span.frame_end].map((f) => ({
+    f,
+    pts: actors.flatMap((id) => points(id, f)),
+    chests: walkers.map((w) => ({ ...w, chest: scene.subject(w.id, f)?.chest ?? null })),
+  }));
+  for (const amount of DOLLY_AMOUNTS) {
+    const fits = checks.every(({ f, pts, chests }) => {
+      const at = movePoseAt(pose, move, (f - span.frame_start) / length, scene.aspect, amount);
+      const view = viewFromPose(at.position, at.target, at.lens, scene.aspect);
+      return (
+        inFrame(view, pts) &&
+        chests.every((w) => !w.chest || way * (projectPoint(view, w.chest).x - w.x) >= -DOLLY_LAG)
+      );
+    });
+    if (fits) return { amount, lift: 0 };
+  }
+  return { amount: DOLLY_AMOUNTS[DOLLY_AMOUNTS.length - 1], lift: 0 };
+}

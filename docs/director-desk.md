@@ -820,7 +820,13 @@ BriefBlocking = {
   "the pull-out is very shallow"; not a slow dolly, which is slow, not short) goes that far, a
   push-in's amounts above scaled to it (round 30's C2·S6: "the very shallow pull-out keeps both
   figures at least half the frame height", pulled out the library's third on top of a jump cut's
-  pull-back, "Pull-out goes too far"). A brief without a blocking is
+  pull-back, "Pull-out goes too far"). A dolly left or right goes no further than keeps its people
+  in frame and no faster than one who walks its way (`moves.ts dollyRoom`): of 100, 80, 60, 45, 30
+  or 15 % of the move library's 1.5 m, the most that keeps each one's chest and shoulders within
+  92 % of the frame's half-width at the shot's middle and last frames, when its first frame keeps
+  them so, with nobody whose chest goes 0.3 m or more its way fallen back in the frame by more
+  than 10 % of its half-width (round 32's C1·S5, "ends on an empty frame — both pandas walk out of
+  the shot": the full dolly past a 0.7 m walk and one who stood). A brief without a blocking is
   solved as it always was. A cut between two shots of the
   same subjects that would be a jump cut (`jump_cut`: the camera turned less than 30°, a similar
   size) turns the later camera round its subjects by 35°, 50° or 65° either way, nearest first, to
