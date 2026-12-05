@@ -7,7 +7,7 @@ import { FrameState } from '../src/eval/frame-state';
 import { animatedPose } from '../src/desk/characters/keys';
 import { posedArmature } from '../src/desk/characters/poses';
 import { transformPoint3 } from '../src/math/vec3';
-import { DeskScene, projectPoint } from '../src/desk/layout';
+import { DeskScene, inPicture, projectPoint } from '../src/desk/layout';
 import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
 import { getShots } from '../src/desk/shots';
@@ -1975,6 +1975,74 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const kept = xOf(staged('left', 'Medium of Mira at eye height, no prop anywhere in frame.'));
     expect(kept).toBeLessThan(-0.33);
     expect(kept).toBeGreaterThan(-0.36);
+  });
+
+  it('swings a still single round its subject to where no prop its words keep out of the frame shows', () => {
+    // the hiking film's rounds 27, 37 and 38, C1·S4: "swung far enough toward Sammy's front-right that post, plank and
+    // trail pad are outside every border", solved with the trail sign's post filling the right of frame
+    const staged = (description: string) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden Trail Sign',
+        description: 'A blank plank on a post at the trailhead.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      brief.shots[0].elementIds.push('ele_0123456789sign');
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: 'locked_off',
+        lensMm: 50,
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+        description,
+      });
+      const r = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: 0, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
+          },
+          // beside her, a little toward the audience: in the frame a camera solved round her sees
+          props: { ele_0123456789sign: { x: 0.9, z: 0.4 } },
+        },
+        brief,
+      );
+      const b = r.shots.get(SHOT_B)!;
+      const scene = new DeskScene(r.doc);
+      const sign = r.doc.listObjects().find((o) => o.name === 'Wooden Trail Sign')!.id;
+      // how much of the sign shows where the review reads the shot: of 27 points over its bounds, those in the picture
+      let shows = 0;
+      for (const f of [b.frame_start, Math.round((b.frame_start + b.frame_end) / 2), b.frame_end - 1]) {
+        const view = scene.camera(b.camera!, f)!;
+        const box = scene.bounds(sign, f)!;
+        for (const i of [0, 0.5, 1])
+          for (const j of [0, 0.5, 1])
+            for (const k of [0, 0.5, 1])
+              if (
+                inPicture(
+                  projectPoint(view, [
+                    box.min[0] + i * (box.max[0] - box.min[0]),
+                    box.min[1] + j * (box.max[1] - box.min[1]),
+                    box.min[2] + k * (box.max[2] - box.min[2]),
+                  ]),
+                  1,
+                )
+              )
+                shows++;
+      }
+      const mira = scene.subject(actorOf(r.doc, MIRA).id, b.frame_start)!;
+      const eyes = projectPoint(scene.camera(b.camera!, b.frame_start)!, mira.eyes);
+      return { shows, eyes };
+    };
+    // solved round her, the sign shows beside her
+    expect(staged('Medium of Mira at eye height, pine wall behind her.').shows).toBeGreaterThan(0);
+    // its words keep it out of every border: swung round her to where none of it shows, she still in the frame
+    const out = staged(
+      'Medium of Mira at eye height; the sign is outside every border, only pine wall behind her.',
+    );
+    expect(out.shows).toBe(0);
+    expect(Math.abs(out.eyes.x)).toBeLessThan(0.9);
+    expect(Math.abs(out.eyes.y)).toBeLessThan(0.9);
   });
 
   it('pans a camera that follows a walking single to the side its plan puts it on', () => {

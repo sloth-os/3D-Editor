@@ -611,9 +611,105 @@ const article = (framing: string): string => (/^[aeiou]/.test(framing) ? 'an' : 
 const SINGLE_SIDE_X = 0.38;
 /** How far (m) a single may move over its shot and still be panned to its planned side: it stands, or steps. */
 const SINGLE_STILL_M = 0.4;
-/** Words keeping props out of a shot ("no prop anywhere in frame", "outside the right and top borders"): placeSingles. */
+/**
+ * Words keeping props out of a shot ("no prop anywhere in frame", "outside the right and top borders", "outside every
+ * border"): placeSingles, orbitSingles.
+ */
 const SINGLE_KEEP_OUT =
-  /\bno (?:props?|boards?|posts?|rails?|hardware|signs?)\b|\boutside the (?:[a-z]+ )?(?:and [a-z]+ )?borders?\b|\bout of (?:the )?frame\b/;
+  /\bno (?:props?|boards?|posts?|rails?|hardware|signs?)\b|\boutside (?:the (?:[a-z]+ )?(?:and [a-z]+ )?|every |each |all (?:the )?)borders?\b|\bout of (?:the )?frame\b/;
+/** How far round its subject (degrees, nearest first) orbitSingles swings a single's camera to keep props out of it. */
+const SINGLE_ORBIT_DEG = [15, -15, 30, -30, 45, -45, 60, -60] as const;
+
+/** How much of `props` shows through camera pose `p` at `frame`: of 27 points over each one's bounds, those in the picture. */
+function propsShown(scene: DeskScene, props: readonly string[], p: CameraPose, frame: number): number {
+  const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+  let n = 0;
+  for (const id of props) {
+    const b = scene.bounds(id, frame);
+    if (!b) continue;
+    for (const i of [0, 0.5, 1])
+      for (const j of [0, 0.5, 1])
+        for (const k of [0, 0.5, 1]) {
+          const q: Vec3 = [
+            b.min[0] + i * (b.max[0] - b.min[0]),
+            b.min[1] + j * (b.max[1] - b.min[1]),
+            b.min[2] + k * (b.max[2] - b.min[2]),
+          ];
+          if (inPicture(projectPoint(view, q), 1)) n++;
+        }
+  }
+  return n;
+}
+
+/**
+ * Swings the still composed cameras of `order`'s singles whose words keep props out of them (SINGLE_KEEP_OUT) round
+ * where they look, at their height and distance, nearest first (SINGLE_ORBIT_DEG), to where none of the props they do
+ * not frame shows (its middle and the corners of its bounds at the shot's first frame), every subject they framed still
+ * in frame and seen past every set piece, and their plan agreeing still where it agreed: solved round its subject, a
+ * single saw a prop close beside it whatever its words said, and a pan (placeSingles) can only keep more from showing
+ * (the hiking film's rounds 27, 37 and 38, C1·S4: "swung far enough toward Sammy's front-right that post, plank and
+ * trail pad are outside every border", the trail sign's post filling the right of frame, "Post and plank still in
+ * S4"). With none, it stands where it was solved.
+ */
+function orbitSingles(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+  },
+): void {
+  for (const s of order) {
+    const pose = st.poses.get(s.id);
+    const spec = st.specs.get(s.id);
+    if (!pose || !spec || spec.angle === 'over_shoulder' || spec.angle === 'pov') continue;
+    if ((spec.move && spec.move !== 'locked_off') || !SINGLE_KEEP_OUT.test(s.notes.toLowerCase())) continue;
+    const scene = st.reading();
+    const actors = s.subjects.filter((id) => scene.isActor(id));
+    if (actors.length !== 1) continue;
+    const props = [...scene.objects.keys()].filter((id) => scene.isProp(id) && !s.subjects.includes(id));
+    if (!props.length || propsShown(scene, props, pose, s.frame_start) === 0) continue;
+    const lost = (p: CameraPose) =>
+      shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
+    const agrees = (p: CameraPose) =>
+      planAgreementOver(scene, s, () => viewFromPose(p.position, p.target, p.lens, scene.aspect), {
+        at: reviewFrames(s),
+        faces: true,
+      }).agrees;
+    const before = lost(pose);
+    const agreed = agrees(pose);
+    for (const deg of SINGLE_ORBIT_DEG) {
+      const a = (deg * Math.PI) / 180;
+      const dx = pose.position[0] - pose.target[0];
+      const dy = pose.position[1] - pose.target[1];
+      const p: CameraPose = {
+        position: [
+          pose.target[0] + dx * Math.cos(a) - dy * Math.sin(a),
+          pose.target[1] + dx * Math.sin(a) + dy * Math.cos(a),
+          pose.position[2],
+        ],
+        target: [pose.target[0], pose.target[1], pose.target[2]],
+        lens: pose.lens,
+      };
+      if (propsShown(scene, props, p, s.frame_start) > 0 || lost(p) > before) continue;
+      if (
+        !clearView(
+          scene,
+          { position: p.position, target: p.target, lens_mm: p.lens, end: null },
+          s.frame_start,
+          actors,
+        )
+      )
+        continue;
+      if (agreed && !agrees(p)) continue;
+      st.poses.set(s.id, p);
+      st.info.get(s.id)!.refit = true;
+      break;
+    }
+  }
+}
 
 /**
  * Pans the composed cameras of `order`'s singles to the side of the frame their plans put them on: a shot with one
@@ -1275,7 +1371,9 @@ export function solveShotCameras(
       feet: o.feet ?? [],
       clear: o.clear_view === true,
     });
-  // a composed single its plan puts left or right of frame, panned there
+  // a composed single whose words keep props out of it, swung round its subject to where none shows; and one its plan
+  // puts left or right of frame, panned there
+  if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   if (o.compose) placeSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });

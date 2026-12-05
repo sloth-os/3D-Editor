@@ -791,7 +791,15 @@ BriefBlocking = {
   whose description frames it chest-up ("Chest-up medium close": `words.ts chestUp`) covers 0.62 m
   of a 1.7 m figure aimed at 86 % of its height (`solver.ts CHEST_UP`; rideo's medium close, 0.85 m
   at 80 %, reads waist-up: round 26, "framing is waist-up, not chest-up"); a single (one of the cast
-  among its subjects, not over a shoulder) its plan puts left or right of frame, moving less than
+  among its subjects, not over a shoulder) whose words keep props out of the frame ("no prop
+  anywhere in frame", "outside the right and top borders", "outside every border") and whose camera
+  stays still is first swung round where it looks, at its height and distance, 15°, 30°, 45° or 60°
+  either way, nearest first, to where none of the props it does not frame shows (their middles and
+  the corners of their bounds at its first frame), its subjects still in frame and seen past every
+  set piece, its plan agreeing still where it agreed, else left where it was solved (`orbitSingles`;
+  rounds 27, 37 and 38's C1·S4, "post, plank and trail pad are outside every border", the trail
+  sign's post filling the right of frame); a single its plan puts left or right of frame, moving
+  less than
   0.4 m over the shot and short of that third where its review reads it (or one its camera follows,
   `tracking_follow` or `steadicam_walk`, short of it at the first frame, which the follow keeps:
   rounds 30 to 33's C2·S3, Rosie's tracked steps, "ends LEFT OF CENTRE … with generous look room",
