@@ -2961,6 +2961,51 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it("seats one at a trunk's foot on the root there, not on the trunk's flared foot", () => {
+    // the hiking film's round 38, C2·S4: Sammy sitting down at the pine, seated on the slope of its foot, his hips at the
+    // bark with the root beside him, "Sammy sits on air, not on the root"
+    const { doc, shots, report } = stagedWith({
+      pieces: [
+        piece('pine', {
+          label: 'trail pine',
+          model: 'tall_pine',
+          x: 2.4,
+          z: 0.75,
+          width: 0.6,
+          depth: 0.6,
+          height: 5.5,
+        }),
+        piece('root', {
+          label: 'pine root',
+          model: 'tree_root',
+          x: 2.4,
+          z: 0.75,
+          width: 1.6,
+          depth: 0.4,
+          height: 0.45,
+          rotationDeg: -90,
+        }),
+      ],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 2, z: 0.75, facingDeg: 321, beats: [{ atSec: 1.2, pose: 'sit' }] },
+          [PIP]: { x: -2, z: 1, facingDeg: 90 },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc);
+    const f = a.frame_end - 2;
+    const hips = new FrameState(doc, f).boneMatrix(mira, 'hips')!.matrix;
+    // straight under her hips, the root's top
+    const rays = scene.solidRays(f);
+    const hit = rays.rc.cast([hips[12]!, hips[13]!, hips[14]!], [0, 0, -1], 1)!;
+    expect(rays.owners.get(hit.target.id)?.owner).toBe(pieceOf(doc, 'root').id);
+    expect(hips[14]! - hit.point[2]).toBeLessThan(0.15);
+    expect(report.warnings.filter((w) => /sits on nothing/.test(w))).toEqual([]);
+  });
+
   it('holds a hand offered to one seated at the chest of the one who takes it, not at the knee', () => {
     // round 33, C2·S5: "open palm-up paw at his seated CHEST height", Sammy's paw lifting off his knee into it; the
     // hands met halfway to where his paw rested, "the joined paws sit at Sammy's knee/thigh level" (two of a height,
@@ -2999,7 +3044,9 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
       expect(Math.hypot(taken[0] - offered[0], taken[1] - offered[1], taken[2] - offered[2])).toBeLessThan(
         0.1,
       );
-      expect(offered[2], `${sec} s`).toBeGreaterThan(scene.subject(pip, f)!.chest[2] - 0.02);
+      // (within 3 cm of it: seated on the stump's top turned 30° toward her, not 60° on a seat its upright side made,
+      // he sits a little further off than her arm takes to his chest)
+      expect(offered[2], `${sec} s`).toBeGreaterThan(scene.subject(pip, f)!.chest[2] - 0.03);
     }
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });

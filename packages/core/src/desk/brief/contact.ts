@@ -457,6 +457,8 @@ const SEAT_SINK_MAX_M = 0.05;
 const SEAT_BELOW_HIPS = 0.07;
 /** What stands less than this above the floor (m) is the floor, no seat. */
 const SEAT_MIN_M = 0.15;
+/** A seat's top is a face whose normal is at least this much up: not a near-upright one (a trunk's side). */
+const SEAT_TOP_UP = 0.15;
 /** How far a seat runs on past its near edge (m) for the hips to come to rest halfway along it. */
 const SEAT_ON_M = 0.1;
 /** Frames a pose takes to come in (beats.ts BLEND_FRAMES). */
@@ -528,7 +530,9 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
         (scene.objects.get(owner)?.constraints ?? []).some(
           (c) => c.type === 'CHILD_OF' && c.target === actor.id,
         );
-      // the top of what is under (x, y), from a metre over where the body rests
+      // the top of what is under (x, y), from a metre over where the body rests: no near-upright face (SEAT_TOP_UP), as
+      // a trunk's side or its flared foot is (the hiking film's round 38, C2·S4: Sammy seated on the pine's foot, his
+      // hips at the bark, "Sammy sits on air, not on the root")
       const top = (x: number, y: number): number | null => {
         const hit = rays.rc.cast([x, y, rest + 1], [0, 0, -1], 1 + SEAT_RAISE_MAX_M + rest - floor, {
           skip: (t) => {
@@ -536,7 +540,7 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
             return !own || holds(own.owner);
           },
         });
-        return hit ? rest + 1 - hit.distance : null;
+        return hit && hit.normal[2] >= SEAT_TOP_UP ? rest + 1 - hit.distance : null;
       };
       const seat = (t: number | null): t is number =>
         t !== null && t - floor >= SEAT_MIN_M && t >= rest - SEAT_SINK_MAX_M && t <= rest + SEAT_RAISE_MAX_M;

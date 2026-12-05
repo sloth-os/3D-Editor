@@ -1180,7 +1180,10 @@ BriefBlocking = {
   top 0.43 m up a third of a metre off), it moves to the nearest spot round them (0.1 to 0.4 m, in
   16 directions) where a top stands under them that runs on 0.1 m past it, from 5 cm below where the
   body rests (7 % of its height under its hips) to 0.2 m above it, raised onto it (its feet off the
-  ground, never sunk into it), the hips halfway along that 0.1 m: for the whole shot, or, sitting
+  ground, never sunk into it), the hips halfway along that 0.1 m; a top is no near-upright face (its
+  normal at least 0.15 up), as a trunk's side or its flared foot is (round 38's C2·S4: Sammy seated
+  on the pine's foot, his hips at the bark beside its root, "Sammy sits on air, not on the root"):
+  for the whole shot, or, sitting
   down from a beat, sliding there as the sit comes in (`contact.ts closeSits`). Its seated feet
   stay out of the set: no top over a foot from 5 cm above its sole up to the hips (a root's ridge
   under the legs), and its body seated there is in nothing (`stand.ts bodyInside`: not a root's top
