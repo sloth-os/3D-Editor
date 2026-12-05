@@ -27,7 +27,9 @@ import {
   type SceneBrief,
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
-import { OPEN_DEG, openedHeading } from '../src/desk/brief/open';
+import { OPEN_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
+import { keepOpenedOffLens } from '../src/desk/brief/beats';
+import { applyCameraMove } from '../src/desk/moves';
 import { hostShots } from '../src/desk/brief/stage';
 import { expectNear } from './desk-fixtures';
 
@@ -3068,6 +3070,80 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const opened = offLens(', her face three-quarter open to camera');
     expect(opened).toBeLessThan(45);
     expect(opened).toBeGreaterThan(35);
+  });
+
+  it('turns back toward the other one of a pair opened to the audience that a camera to its side sees front-on', () => {
+    // round 32, C3·S1: Rosie, blocked 36° off a wide's lens looking at Sammy, opened 40° toward the audience to 5°
+    // off it: "Rosie faces camera rather than back over her shoulder at Sammy"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'wide',
+      move: null,
+      lensMm: 24,
+      layout: [
+        { castId: MIRA, side: 'left', facing: 'right' },
+        { castId: PIP, side: 'right', facing: 'left' },
+      ],
+      description: 'Wide of the two by the kite, both faces three-quarter open to camera.',
+    });
+    const blocking: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -1, z: 0, facingDeg: 90 },
+          [PIP]: { x: 1, z: 0, facingDeg: 270, beats: [{ atSec: 0.2, lookAt: MIRA }] },
+        },
+      },
+    };
+    const { doc, shots } = stagedWith(blocking, brief);
+    const a = shots.get(SHOT_A)!;
+    const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    // the camera stood where Pip, opened 40° toward the audience, faces it: off to his side of the set
+    const at = (deg: number): [number, number, number] => [
+      1 + Math.sin((deg * Math.PI) / 180) * 5,
+      -Math.cos((deg * Math.PI) / 180) * 5,
+      1.6,
+    ];
+    applyCameraMove(doc, a.camera!, null, {
+      frame_start: a.frame_start,
+      frame_end: a.frame_end,
+      start: { position: at(-50), target: [0, 0, 1.2], lens: 24 },
+    });
+    const mid = Math.round((a.frame_start + a.frame_end) / 2);
+    // degrees off the lens a body (or a face) is
+    const offLens = (id: string, f: number, face = false) => {
+      const scene = new DeskScene(doc);
+      const sub = scene.subject(id, f)!;
+      const cam = scene.camera(a.camera!, f)!;
+      const dir = face ? (sub.face ?? sub.facing) : sub.facing;
+      const to = [cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]];
+      const cos =
+        (dir[0] * to[0]! + dir[1] * to[1]!) / Math.hypot(dir[0], dir[1]) / Math.hypot(to[0]!, to[1]!);
+      return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
+    };
+    expect(offLens(pip, a.frame_start)).toBeLessThan(10);
+    const miraWas = offLens(mira, a.frame_start);
+    const parsed = parseBriefBlocking(blocking, brief);
+    const turned = keepOpenedOffLens(
+      doc,
+      parsed,
+      openedMarks(parsed, brief),
+      [a],
+      new Map([
+        [MIRA, mira],
+        [PIP, pip],
+      ]),
+    );
+    expect(turned).toEqual([a.id]);
+    // a three-quarter to the lens on Mira's side, no further round than he was blocked (facing her), his face with him
+    for (const f of [a.frame_start, mid, a.frame_end]) {
+      expect(offLens(pip, f)).toBeGreaterThan(35);
+      expect(offLens(pip, f)).toBeLessThan(45);
+      expect(offLens(pip, f, true)).toBeGreaterThan(30);
+    }
+    const toward = (h: number, deg: number) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg));
+    expect(toward(facing(doc, pip, mid), 270)).toBeLessThan(toward(facing(doc, pip, mid), 270 + OPEN_DEG));
+    // she, further round off the lens, as she was
+    expect(offLens(mira, a.frame_start)).toBeCloseTo(miraWas, 3);
   });
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();

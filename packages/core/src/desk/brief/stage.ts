@@ -20,7 +20,7 @@ import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
-import { applyBeats, cheatShoulderLooks, openLooksToCamera } from './beats';
+import { applyBeats, cheatShoulderLooks, keepOpenedOffLens, openLooksToCamera } from './beats';
 import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
 import { openDegOf, openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
@@ -648,6 +648,14 @@ export function stageBriefIn(
     cheatShoulderLooks(
       doc,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
+    );
+    // the members of pairs opened to the audience whom the opening turned onto a lens to their side, turned back
+    keepOpenedOffLens(
+      doc,
+      parsed!,
+      opened,
+      getShots(doc).filter((s) => again.ids.includes(s.id)),
+      new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
     const byHost = hostShots(doc, brief.id);
     const opens = new Set(

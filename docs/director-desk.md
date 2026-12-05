@@ -1004,7 +1004,13 @@ BriefBlocking = {
   tracks a point 40° round from the other's eyes toward the audience, so the faces read
   three-quarters rather than turning back to two profiles (round 24, C3·S8: the bodies opened, the
   heads on each other, "both figures are near-profile facing each other rather than three-quarter
-  open to camera").
+  open to camera"). Once the cameras are solved, one of the two whose hands reach for nothing
+  (no `reach` or `offer_hand`) that the opening brought within 35° of its shot's lens (a camera
+  off to its side of the set: it reads front-on, not on its side) turns back, over the whole shot,
+  toward the heading its blocking gave it, to 40° off the lens and no further than that heading,
+  its body and its opened looks alike (`beats.ts keepOpenedOffLens`; round 32's C3·S1: Rosie,
+  blocked 36° off a wide's lens looking at Sammy, opened to 5° off it: "Rosie faces camera rather
+  than back over her shoulder at Sammy").
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
   and motionless at his sides"; not "arms still wrapped") and lift none (a forearm lifting, a paw

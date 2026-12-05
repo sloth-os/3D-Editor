@@ -755,6 +755,102 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
   return [...out];
 }
 
+/** How near its shot's lens (degrees) a face opened to the audience may come: nearer reads front-on (plan.ts 35°). */
+const OPENED_LENS_MIN_DEG = 35;
+/** How far off its shot's lens (degrees) an opened face too near it turns back to: a three-quarter on its side. */
+export const OPENED_LENS_DEG = 40;
+/** Poses whose hands hold or reach for something: a body turned under them would leave their hands behind. */
+const HANDS_POSES: ReadonlySet<string> = new Set(['reach', 'offer_hand']);
+
+/**
+ * Turns back toward each other the members of a host's pairs opened to the audience (open.ts openedMarks) that the
+ * opening brought nearer their shot's lens than OPENED_LENS_MIN_DEG, once the cameras are solved: in each of `shots`
+ * not framed over a shoulder, each opened member of the pair whose hands reach for nothing there (HANDS_POSES) and
+ * whose body faces that near the lens at the shot's first frame turns, over the whole shot, back toward the heading
+ * blocking `b` (as blocked, before the opening) gave it, until it faces OPENED_LENS_DEG off the lens on that side, no
+ * further than that heading: its body's keys and its opened looks at the other (openLookPoint) alike. The opening
+ * turns toward the audience, and a camera off to one side looks straight at one of the two (the hiking film's round
+ * 32, C3·S1: Rosie, blocked 36° off a wide's lens looking at Sammy, opened 40° to 5° off it, "Rosie faces camera
+ * rather than back over her shoulder at Sammy, so no eyeline connects the two figures"). `actors`: the actor of each
+ * cast id. Returns the shots turned back.
+ */
+export function keepOpenedOffLens(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  opened: ReadonlyMap<string, ReadonlySet<string>>,
+  shots: readonly ShotData[],
+  actors: ReadonlyMap<string, string>,
+): string[] {
+  const out = new Set<string>();
+  // rideo headings (degrees: 0 faces the audience, 90 faces +x) of an editor direction, and the turn from one to another
+  const headingOf = (x: number, y: number) => (Math.atan2(x, -y) * 180) / Math.PI;
+  const turnTo = (a: number, c: number) => ((((c - a) % 360) + 540) % 360) - 180;
+  for (const s of shots) {
+    const rideo = s.external?.shot;
+    const open = rideo ? opened.get(rideo) : undefined;
+    const marks = rideo ? b.shots[rideo] : undefined;
+    if (!open || !marks || !s.camera || s.framing === 'over_shoulder') continue;
+    for (const castId of open) {
+      const id = actors.get(castId);
+      const m = marks[castId];
+      if (!id || !m || HANDS_POSES.has(m.pose) || m.beats.some((x) => x.pose && HANDS_POSES.has(x.pose)))
+        continue;
+      const scene = new DeskScene(doc, { physics: false });
+      const sub = scene.subject(id, s.frame_start);
+      const cam = scene.camera(s.camera, s.frame_start);
+      if (!sub || sub.hidden || !cam) continue;
+      const heading = headingOf(sub.facing[0], sub.facing[1]);
+      const lens = headingOf(cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]);
+      if (Math.abs(turnTo(lens, heading)) >= OPENED_LENS_MIN_DEG) continue;
+      // back toward the blocked heading's side of the lens, to OPENED_LENS_DEG off it, no further than that heading
+      const side = Math.sign(turnTo(lens, m.facingDeg)) || 1;
+      const back = turnTo(heading, m.facingDeg);
+      const want = turnTo(heading, lens + side * OPENED_LENS_DEG);
+      if (Math.sign(want) !== Math.sign(back)) continue;
+      const by = Math.sign(want) * Math.min(Math.abs(want), Math.abs(back));
+      if (Math.abs(by) < 1) continue;
+      const rad = (by * Math.PI) / 180;
+      // the body: keyed where the shot starts and ends, then every key over it turned
+      const from = s.frame_start - s.pre_roll;
+      const w = new KeyWriter();
+      for (const f of [from, s.frame_end]) {
+        const o = new FrameState(doc, f).get<ObjectData>('object', id);
+        if (o) w.key(id, 'rotation_euler', 2, f, o.rotation_euler[2]!);
+      }
+      w.commit(doc);
+      const fc = doc.getFCurve(
+        fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 }),
+      );
+      if (fc)
+        doc.setFCurve({
+          ...fc,
+          keyframes: fc.keyframes.map((k) =>
+            k.frame >= from - 1e-6 && k.frame <= s.frame_end + 1e-6 ? { ...k, value: k.value + rad } : k,
+          ),
+        });
+      // its opened looks at the other over the shot: their points turned as far round its eyes
+      for (const o of doc.listObjects()) {
+        const key = String(o.custom_props?.[LOOK_OF] ?? '');
+        const at = key.match(new RegExp(`~open~${id}@(\\d+)$`));
+        if (o.custom_props?.[DESK_PROPS.role] !== 'look' || !at) continue;
+        const f = Number(at[1]);
+        if (f < from || f > s.frame_end) continue;
+        const eyes = scene.subject(id, f)?.eyes ?? sub.eyes;
+        const [dx, dy] = [o.location[0] - eyes[0], o.location[1] - eyes[1]];
+        doc.updateObject(o.id, {
+          location: [
+            eyes[0] + dx * Math.cos(rad) - dy * Math.sin(rad),
+            eyes[1] + dx * Math.sin(rad) + dy * Math.cos(rad),
+            o.location[2],
+          ],
+        });
+      }
+      out.add(s.id);
+    }
+  }
+  return [...out];
+}
+
 /** How far above the eyes' level (degrees) a `look_up` beat's look rises at least: its chin lifted. */
 const LOOK_UP_DEG = 20;
 
