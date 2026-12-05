@@ -2233,6 +2233,8 @@ const PUSH_ROOM_TOP = 0.88;
 const PUSH_ROOM_SIDE = 0.92;
 /** How far either side of the chest (share of the height) a figure's shoulders are, as solver.ts sees them. */
 const PUSH_SHOULDER_SHARE = 0.11;
+/** How far above the chest (share of the height) the shoulders' joints are: the mannequins' upper arms, 0.08. */
+const PUSH_SHOULDER_RISE = 0.08;
 /**
  * How far a composed push-in's end target may stand above its start target (shares of its tallest actor's height,
  * least first): it tilts up as it pushes, onto the heads and shoulders.
@@ -2250,9 +2252,11 @@ export interface PushRoom {
  * push (PUSH_AMOUNTS) that keeps each actor's top (its head, or an arm raised over it) under PUSH_ROOM_TOP of the
  * frame's half-height and its shoulders within PUSH_ROOM_SIDE of its half-width, at the shot's middle and last
  * frames, where the shot's first frame keeps them so: tilted up as it pushes when that keeps them (its end target
- * raised by the least of PUSH_LIFTS of its tallest actor's height, the shoulders kept above the frame's bottom), a
- * push onto the head and shoulders (the hiking film's round 29, C3·S2: "The push starts upper-chest and ends tight
- * on the head and shoulders", a 7 % push the room of the head allowed, "S2's push-in never happens"); the full push
+ * raised by the least of PUSH_LIFTS of its tallest actor's height, the shoulders' joints, PUSH_SHOULDER_RISE above
+ * the chest, kept above the frame's bottom), a push onto the head and shoulders (the hiking film's round 29, C3·S2:
+ * "The push starts upper-chest and ends tight on the head and shoulders", a 7 % push the room of the head allowed,
+ * "S2's push-in never happens"; round 32's, the mid-chest kept in frame stopping it 60 % of the way, "Head size is
+ * essentially unchanged"); the full push
  * otherwise (the hiking film's round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom";
  * C1·S4, "the top of Sammy's head and his raised paw are both within a hair of the top border"). `most`: the share of
  * the library's push its words ask at most (words.ts moveAmount), the amounts tried scaled to it.
@@ -2276,10 +2280,12 @@ export function pushRoom(
       const top = Math.max(s.head[2], scene.bounds(id, f).max[2]);
       const side: Vec3 = [s.facing[1], -s.facing[0], 0];
       const reach = PUSH_SHOULDER_SHARE * s.height;
+      // the shoulders where their joints are, above the chest: a push tight on the head and shoulders keeps those
+      const shoulders: Vec3 = [s.chest[0], s.chest[1], s.chest[2] + PUSH_SHOULDER_RISE * s.height];
       return [
         [s.chest[0], s.chest[1], top] as Vec3,
-        v3add(s.chest, v3mul(side, reach)),
-        v3add(s.chest, v3mul(side, -reach)),
+        v3add(shoulders, v3mul(side, reach)),
+        v3add(shoulders, v3mul(side, -reach)),
       ];
     });
   const roomy = (view: CameraView, pts: readonly Vec3[], lifted: boolean) =>

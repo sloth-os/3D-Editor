@@ -2126,6 +2126,45 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(projectPoint(end, s.chest).y).toBeGreaterThan(-1);
   });
 
+  it('pushes a composed push-in onto a lowered head as far as the joints of the shoulders stay in frame', () => {
+    // round 32, C3·S2: "The push starts on a loose upper-chest crop and ends visibly tight on head and shoulders", his
+    // chin tucked: the mid-chest held in frame stopped it 60 % of the way, "Head size is essentially unchanged"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium_close',
+      move: 'push_in',
+      lensMm: 85,
+      layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      description:
+        'Chest-up medium close of Mira, tilted down 20°, head lowered to the stone, the push starts on a loose ' +
+        'upper-chest crop and ends tight on head and shoulders.',
+    });
+    brief.shots[0]!.castIds = [MIRA];
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [piece('stone', { label: 'stone', x: 1.2, z: 1.2, width: 0.4, depth: 0.4, height: 0.15 })],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 60, beats: [{ atSec: 0, lookAt: 'stone' }] } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const [start, end] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(a.camera!, a.frame_end)!];
+    const mira = actorOf(doc, MIRA).id;
+    const [s0, s1] = [scene.subject(mira, a.frame_start)!, scene.subject(mira, a.frame_end)!];
+    const dist = (v: { position: readonly number[] }, c: readonly number[]) =>
+      Math.hypot(...v.position.map((x, i) => x - c[i]!));
+    // pushed in more than a fifth of the way (its mid-chest kept in frame: 15 %)
+    expect(dist(end, s1.chest) / dist(start, s0.chest)).toBeLessThan(0.8);
+    // her head under the frame's top, the joints of her shoulders above its bottom
+    expect(projectPoint(end, s1.head).y).toBeLessThan(0.9);
+    expect(projectPoint(end, [s1.chest[0], s1.chest[1], s1.chest[2] + 0.08 * s1.height]).y).toBeGreaterThan(
+      -1,
+    );
+  });
+
   it('pulls out and pushes in as little as its words make the move shallow', () => {
     // round 30, C2·S6: "The very shallow pull-out keeps both figures at least half the frame height in the last
     // frame", pulled out the library's full move on top of a jump cut's pull-back: "Pull-out goes too far"

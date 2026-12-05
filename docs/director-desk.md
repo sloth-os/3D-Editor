@@ -817,9 +817,11 @@ BriefBlocking = {
   within 92 % of its half-width at the shot's middle and last frames, when its first frame keeps
   them so (round 25: "the push eats the margins", "his raised paw … within a hair of the top
   border"), tilted up as it pushes when that keeps them so: its end aimed higher by the least of 4,
-  8, 12, 16, 20 or 25 % of its tallest one's height that does, the shoulders kept above the frame's
-  bottom (round 29's C3·S2, "ends tight on the head and shoulders": straight on, the room of the
-  head let it push 7 % of the way, "S2's push-in never happens"). A push or pull its words make
+  8, 12, 16, 20 or 25 % of its tallest one's height that does, the shoulders' joints (8 % of the
+  height above the chest) kept above the frame's bottom (round 29's C3·S2, "ends tight on the head
+  and shoulders": straight on, the room of the head let it push 7 % of the way, "S2's push-in never
+  happens"; round 32's, its chin tucked: the mid-chest kept in frame stopped it 60 % of the way,
+  "Head size is essentially unchanged"). A push or pull its words make
   shallow (`words.ts moveAmount`: a shallow, slight, subtle, gentle or small push, pull or dolly in
   or out half the move library's, a very or extremely shallow one a quarter, or one said to be so,
   "the pull-out is very shallow"; not a slow dolly, which is slow, not short) goes that far, a
