@@ -20,7 +20,7 @@ import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
-import { applyBeats, cheatShoulderLooks } from './beats';
+import { applyBeats, cheatShoulderLooks, openLooksToCamera } from './beats';
 import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
 import { openDegOf, openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
@@ -35,6 +35,7 @@ import {
   leanedIn,
   leanedInBy,
   moveAmount,
+  opensToCamera,
   profileAsked,
   shotFraming,
   type CameraTilt,
@@ -638,10 +639,19 @@ export function stageBriefIn(
   const again = firstPass as { ids: string[]; so: Parameters<typeof solveShotCameras>[2] } | null;
   if (blocking && again) {
     solveWith(briefContext(ctx, warnings), again.ids, again.so);
-    // with its cameras where they stand: the far one's look in an over-the-shoulder cheated off the lens (beats.ts)
+    // with its cameras where they stand: the far one's look in an over-the-shoulder cheated off the lens, and the
+    // looks in shots whose words open the faces to the camera turned toward it (beats.ts)
     cheatShoulderLooks(
       doc,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
+    );
+    const byHost = hostShots(doc, brief.id);
+    const opens = new Set(
+      brief.shots.filter((s) => opensToCamera(s.description, s.action)).map((s) => byHost.get(s.id)?.id),
+    );
+    openLooksToCamera(
+      doc,
+      getShots(doc).filter((s) => again.ids.includes(s.id) && opens.has(s.id)),
     );
     for (const s of getShots(doc)) if (again.ids.includes(s.id) && s.camera) recordMotionOf(doc, s.camera);
     issues = checkShots(doc, { shots: r.shots.map((s) => s.id) }).issues;

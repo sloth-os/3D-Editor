@@ -2843,6 +2843,47 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // her head up, not dipped to the bark
     expect(scene.subject(mira, after)!.eyes[2]).toBeGreaterThan(scene.subject(mira, before)!.eyes[2] - 0.03);
   });
+  it("turns toward its camera the look of one alone whose shot's words open the face to the camera", () => {
+    // round 31, C3·S2: Sammy alone, three-quarter to frame right, "his FACE rotated three-quarter open to camera
+    // so both eyes read", looking at the stream on his right: his face 62° off the lens, "three-quarter AWAY"
+    const offLens = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 50,
+        description: `Medium on Mira at frame left, three-quarter to frame right${words}.`,
+        action: 'She looks off at the stream, chin level.',
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [piece('stream', { label: 'stream', x: 4, z: -0.5, width: 1.5, depth: 6, height: 0.3 })],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: 2, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 60, beats: [{ atSec: 0, lookAt: 'stream' }] } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const mid = Math.round((b.frame_start + b.frame_end) / 2);
+      const s = scene.subject(actorOf(doc, MIRA).id, mid)!;
+      const cam = scene.camera(b.camera!, mid)!;
+      const f = s.face ?? s.facing;
+      const [cx, cy] = [cam.position[0] - s.eyes[0], cam.position[1] - s.eyes[1]];
+      return (
+        (Math.acos((f[0] * cx + f[1] * cy) / Math.hypot(f[0], f[1]) / Math.hypot(cx, cy)) * 180) / Math.PI
+      );
+    };
+    expect(offLens('')).toBeGreaterThan(55);
+    // a three-quarter to the lens, still to her right
+    const opened = offLens(', her face three-quarter open to camera');
+    expect(opened).toBeLessThan(45);
+    expect(opened).toBeGreaterThan(35);
+  });
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();
     brief.shots[0]!.castIds = [MIRA];

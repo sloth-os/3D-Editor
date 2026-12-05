@@ -1004,6 +1004,16 @@ BriefBlocking = {
   straight down the lens", "Rosie addresses the lens, not Sammy's near eye"; the camera behind the
   near shoulder stands only about 14° off that eyeline). Its other looks, and the shots before and
   after it, are as they were.
+- **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
+  cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
+  (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns
+  the looker's face more than 40° (and at most 110°) off the lens is moved, over the shot's frames,
+  to a point turned round the looker's head toward the lens to 40°, as far off and as high as what
+  it looks at, so the face reads three-quarters with both eyes and a lowered head stays lowered
+  (round 31, C3·S2: Sammy alone, "his FACE rotated three-quarter open to camera so both eyes
+  read", his look at the stream 62° off the lens, "three-quarter AWAY, not open to camera"). A look
+  at one of the cast in the shot, or at a thing it frames, keeps its eyeline: two who face each
+  other open as a pair.
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

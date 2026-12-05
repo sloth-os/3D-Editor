@@ -5,7 +5,7 @@ import { FrameState } from '../../eval/frame-state';
 import type { Vec3 } from '../../math/types';
 import { faceTo, refreshAttached } from '../characters';
 import { keyPose } from '../characters/actor';
-import { lookAtObject, redirectLook } from '../characters/attach';
+import { lookAtObject, looksOver, redirectLook } from '../characters/attach';
 import { KeyWriter } from '../characters/keys';
 import type { RideoImportResult } from '../rideo/import';
 import { editorPose } from '../rideo/rules';
@@ -684,6 +684,75 @@ export function cheatShoulderLooks(doc: SceneDoc, shots: readonly ShotData[]): s
     else if (!made) doc.removeObject(point);
   }
   return out;
+}
+
+/**
+ * How far off the lens (degrees) a face its shot's words open to the camera looks at most (openLooksToCamera): a
+ * three-quarter, both eyes seen, still on its side for the plan (plan.ts FACING_COS_TOWARD: 35°).
+ */
+export const CAMERA_LOOK_DEG = 40;
+/** How far off the lens (degrees) a look may be for its face to open: further round, the face is turned away. */
+const CAMERA_LOOK_MOST_DEG = 110;
+
+/**
+ * Opens the faces of a host's shots to their cameras, once those are solved: in each of `shots` (whose words open
+ * the faces to the camera: words.ts opensToCamera) not framed over a shoulder, each of its cast whose look at a
+ * thing, or at one out of the shot, turns its face more than CAMERA_LOOK_DEG (and at most CAMERA_LOOK_MOST_DEG) off the
+ * lens looks, over the shot's frames, at a point turned round its head toward the lens to CAMERA_LOOK_DEG, as far
+ * off and as high as what it looks at (a lowered head stays lowered; characters/attach.ts redirectLook). A look at
+ * one of the cast in the shot, or at a thing it frames, keeps its eyeline (two who face each other open as a pair:
+ * open.ts). The hiking
+ * film's round 31, C3·S2: "his FACE rotated three-quarter open to camera so both eyes read", his look at the
+ * stream 62° off the lens, "three-quarter AWAY, not open to camera". An empty made once per look and shot.
+ * Returns the shots opened.
+ */
+export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): string[] {
+  const out = new Set<string>();
+  for (const s of shots) {
+    if (s.framing === 'over_shoulder' || !s.camera) continue;
+    const scene = new DeskScene(doc, { physics: false });
+    const cast = s.subjects.filter((id) => scene.isActor(id));
+    for (const id of cast)
+      for (const look of looksOver(doc, id, s.frame_start, s.frame_end)) {
+        const at = Math.round((look.from + look.to) / 2);
+        // what the look stands for: a look point's thing (its key starts with that thing's id)
+        const of = String(doc.getObject(look.target)?.custom_props?.[LOOK_OF] ?? look.target).split(
+          /[~@]/,
+        )[0]!;
+        // one of the cast in the shot, or a thing it frames: an eyeline the picture shows
+        const seen = (x: string) => s.subjects.includes(x) && !scene.subject(x, at)?.hidden;
+        if (seen(of) || seen(look.target) || scene.subject(id, at)?.hidden) continue;
+        const cam = scene.camera(s.camera, at);
+        const fs = new FrameState(doc, at);
+        const m = fs.boneMatrix(id, 'head')?.matrix;
+        const t = look.subtarget ? fs.boneMatrix(look.target, look.subtarget)?.matrix : fs.world(look.target);
+        if (!cam || !m || !t) continue;
+        const head: Vec3 = [m[12]!, m[13]!, m[14]!];
+        const d = Math.hypot(t[12]! - head[0], t[13]! - head[1]);
+        if (d < 0.2) continue;
+        const lens = Math.atan2(cam.position[1] - head[1], cam.position[0] - head[0]);
+        const toward = Math.atan2(t[13]! - head[1], t[12]! - head[0]);
+        const off = ((((toward - lens) * 180) / Math.PI + 540) % 360) - 180;
+        if (Math.abs(off) <= CAMERA_LOOK_DEG || Math.abs(off) > CAMERA_LOOK_MOST_DEG) continue;
+        const turned = lens + (Math.sign(off) * CAMERA_LOOK_DEG * Math.PI) / 180;
+        const key = `${of}~camera~${id}@${s.id}~${look.target}`;
+        const made = doc
+          .listObjects()
+          .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+        const point =
+          made?.id ??
+          doc.addObject({
+            type: 'EMPTY',
+            name: `Look point: ${doc.getObject(id)?.name ?? id}, opened to the camera`,
+            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, t[14]!],
+            custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+          });
+        const from = { target: look.target, ...(look.subtarget ? { subtarget: look.subtarget } : {}) };
+        if (redirectLook(doc, id, from, point, s.frame_start, s.frame_end)) out.add(s.id);
+        else if (!made) doc.removeObject(point);
+      }
+  }
+  return [...out];
 }
 
 /** How far above the eyes' level (degrees) a `look_up` beat's look rises at least: its chin lifted. */

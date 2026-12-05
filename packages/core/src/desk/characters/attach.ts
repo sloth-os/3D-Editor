@@ -178,6 +178,41 @@ export function lookAtObject(
 /** The bones a look turns (lookAtObject's rig), the head last. */
 const LOOK_BONES = ['neck', 'head'] as const;
 
+/** A look an actor's head holds over some frames (looksOver). */
+export interface HeldLook {
+  /** The object looked at, and its bone (another actor's 'head') when it is one. */
+  target: string;
+  subtarget?: string;
+  /** The first and the last frame sampled at which it is half on or more. */
+  from: number;
+  to: number;
+}
+
+/**
+ * The looks actor `actorId`'s head holds over frames [a, b]: each of its looks (lookAtObject) on at half its
+ * influence or more at some frame of them, sampled every `step` frames and at `b`, in the head's order.
+ */
+export function looksOver(doc: SceneDoc, actorId: string, a: number, b: number, step = 2): HeldLook[] {
+  const meta = requireActor(doc, actorId);
+  const out: HeldLook[] = [];
+  for (const c of doc.getObject(meta.id)?.pose.bones.head?.constraints ?? []) {
+    if (c.type !== 'DAMPED_TRACK' || !c.name.startsWith(LOOK_PREFIX) || !c.target) continue;
+    const fc = doc.getFCurve(
+      fcurveKey({ target_type: 'object', target_id: meta.id, path: boneInfluence('head', c.name), index: 0 }),
+    );
+    let from = Number.NaN;
+    let to = Number.NaN;
+    for (let f = a; f <= b; f = f < b ? Math.min(b, f + Math.max(1, step)) : b + 1)
+      if ((fc ? (evaluateFCurve(fc, f) ?? c.influence) : c.influence) >= 0.5) {
+        if (Number.isNaN(from)) from = f;
+        to = f;
+      }
+    if (!Number.isNaN(from))
+      out.push({ target: c.target, ...(c.subtarget ? { subtarget: c.subtarget } : {}), from, to });
+  }
+  return out;
+}
+
 /**
  * Moves actor `actorId`'s look at `from` (another's bone, or an object) over frames [a, b] onto object `to`: the
  * influence its look at `from` has there is keyed on a look at `to` instead, and the look at `from` keyed off there;
