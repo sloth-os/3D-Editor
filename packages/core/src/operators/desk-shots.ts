@@ -721,6 +721,11 @@ function placeSingles(
 
 /** How far from where the other shot's camera looks toward where a matched shot's own looked it looks: matchCameras. */
 const MATCH_AIMS = [0, 0.25, 0.5, 0.75, 1] as const;
+/**
+ * How far out (projected x, either way) a still matched camera holds its cast's chests where its review reads them
+ * (plan.ts reviewFrames): a wide's figure a body width inside the frame's edge (matchCameras).
+ */
+const MATCH_HELD_X = 0.75;
 
 /**
  * Stands the cameras of `order`'s shots whose words stand them where another shot's stands (`matches`: that shot's id,
@@ -729,7 +734,10 @@ const MATCH_AIMS = [0, 0.25, 0.5, 0.75, 1] as const;
  * in frame (MATCH_AIMS of the way to where the shot's own camera looked), else not stood there (the hiking film's round
  * 26 and 27, C1·S7: "locked at the EXACT meadow-side position, height and lens of S2", solved afresh, "S7 is not the
  * S2 camera"; round 32's, looking where its own camera looked when Sammy walked out of S2's frame: "In S2 the post sits
- * at ~0.55 frame width; in S7 it sits at ~0.32").
+ * at ~0.55 frame width; in S7 it sits at ~0.32"). Of those aims, a still camera takes the nearest that holds its cast's
+ * chests within MATCH_HELD_X where the review reads them, else the one that holds them nearest the middle: one kept
+ * in frame by a hair is not framed (round 33's C1·S7, Sammy's chest at 0.91 of the half-width: "ends with Sammy
+ * clipped at the right border").
  */
 function matchCameras(
   order: readonly ShotData[],
@@ -771,14 +779,28 @@ function matchCameras(
     // where it looks too; else from there with its lens, looking as near there as keeps its subjects in frame (one
     // walking on past where the other shot's camera looks: the words stand the camera there, and its frame as near the
     // other's as they let it be)
-    for (const k of MATCH_AIMS) {
-      const p = at([0, 1, 2].map((i) => pose.target[i]! + (own.target[i]! - pose.target[i]!) * k) as Vec3);
-      if (shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length)
-        continue;
-      st.poses.set(s.id, p);
-      st.info.get(s.id)!.refit = true;
-      break;
-    }
+    const kept = MATCH_AIMS.map((k) =>
+      at([0, 1, 2].map((i) => pose.target[i]! + (own.target[i]! - pose.target[i]!) * k) as Vec3),
+    ).filter(
+      (p) => !shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length,
+    );
+    if (!kept.length) continue;
+    // a still one: the farthest out its cast's chests are where the review reads them (a moving one's: none)
+    const still = !spec.move || spec.move === 'locked_off';
+    const cast = s.subjects.filter((id) => scene.isActor(id));
+    const reviewed = reviewFrames(s).flatMap((f) =>
+      cast.map((id) => scene.subject(id, f)).filter((x) => !!x && !x.hidden),
+    );
+    const widest = (p: CameraPose) => {
+      if (!still) return 0;
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return Math.max(0, ...reviewed.map((x) => Math.abs(projectPoint(view, x!.chest).x)));
+    };
+    const held =
+      kept.find((p) => widest(p) <= MATCH_HELD_X) ??
+      kept.reduce((best, p) => (widest(p) < widest(best) ? p : best));
+    st.poses.set(s.id, held);
+    st.info.get(s.id)!.refit = true;
   }
 }
 

@@ -2045,6 +2045,37 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(apart(yaw(vb.forward), yaw(va.forward))).toBeLessThan(apart(toHer, yaw(va.forward)) / 2);
   });
 
+  it("holds one walked on near the edge of the other shot's frame a body width inside its own", () => {
+    // round 33, C1·S7: S2's aim kept Sammy in frame by a hair, his chest at 0.91 of the half-width: "ends with Sammy
+    // clipped at the right border", its words "a full body width of margin inside the right border"
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'wide',
+      move: null,
+      lensMm: 24,
+      layout: [],
+      description:
+        'Wide, 24 mm, locked at the EXACT position, height and lens of S1, Mira alone by the kite.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -0.8, z: 0, facingDeg: 90 }, [PIP]: { x: 0.8, z: 0, facingDeg: 270 } },
+          // inside the edge of shot A's frame: 0.9 of the half-width from its middle
+          [SHOT_B]: { [MIRA]: { x: 2.5, z: 0, facingDeg: 30 } },
+        },
+      },
+      brief,
+    );
+    const [a, b] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+    const scene = new DeskScene(doc);
+    const [va, vb] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(b.camera!, b.frame_start)!];
+    for (const i of [0, 1, 2]) expect(vb.position[i]).toBeCloseTo(va.position[i]!, 2);
+    const chest = scene.subject(actorOf(doc, MIRA).id, b.frame_start)!.chest;
+    expect(Math.abs(projectPoint(va, chest).x)).toBeGreaterThan(0.85);
+    expect(Math.abs(projectPoint(vb, chest).x)).toBeLessThan(0.75);
+  });
+
   it('pushes a composed push-in no further than its subjects keep their room', () => {
     // round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom"; C1·S4, "the top of
     // Sammy's head and his raised paw are both within a hair of the top border"

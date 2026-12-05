@@ -798,7 +798,11 @@ BriefBlocking = {
   way to where its own looked (`matchCameras`; rounds 26 and 27: "locked at the EXACT meadow-side
   position, height and lens of S2", "S7 is not the S2 camera"; round 32, looking where its own
   looked once Sammy walked out of S2's frame: "In S2 the post sits at ~0.55 frame width; in S7 it
-  sits at ~0.32"); a close-up's head may
+  sits at ~0.32"); of those aims, a still one takes the nearest that holds its cast's chests
+  within 0.75 of the half-width where the review reads them, a wide's figure a body width inside
+  the edge, else the one that holds them nearest the middle (round 33's C1·S7: Sammy kept in S2's
+  frame by a hair, his chest at 0.91, "ends with Sammy clipped at the right border"); a close-up's
+  head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's
