@@ -6,10 +6,12 @@ import { parseBriefBlocking, stageBrief, type BriefBlockingInput, type SceneBrie
 import {
   OPEN_ASKED_DEG,
   OPEN_DEG,
+  THREE_QUARTER_DEG,
   acrossTheSet,
   headingTo,
   openPairs,
   openedHeading,
+  threeQuarterBeats,
 } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
 import { OPEN_LOOK_DEG, OPENED_FACE_DEG } from '../src/desk/brief/beats';
@@ -28,6 +30,7 @@ const MIRA = 'chr_0123456789mira';
 const PIP = 'chr_0123456789pipd';
 /** Shot A: 3 s, Mira and Pip (a wide); shot B: 2.5 s, Mira alone. */
 const SHOT_A = 'sht_0123456789aaaa';
+const SHOT_B = 'sht_0123456789bbbb';
 
 /** The headings openPairs gives shot A's marks of `input`, by cast id. */
 const opened = (input: BriefBlockingInput, brief = openScene()) => {
@@ -262,5 +265,108 @@ describe("a host's two who face each other", () => {
     // words that do not ask keep the faces where the pair's opening turned them
     const plain = offLens('Two-shot of the pair.');
     for (const x of plain.faces) expect(x).toBeGreaterThan(OPENED_FACE_DEG + 5);
+  });
+});
+
+describe('a turn its words make three-quarters toward a side of the frame', () => {
+  // the hiking film's round 35: C2·S6's pair, hands joined, turned to profiles up the trail ("the pair are still
+  // square to each other"); C3·S3's Rosie, turned round to Sammy behind her 67° off the lens ("she ends facing out of
+  // the scene")
+  const TURN = 'On the last second both rotate three-quarters to face up-trail frame right, and hold.';
+  const turning: BriefBlockingInput = {
+    shots: {
+      [SHOT_A]: {
+        [MIRA]: { x: -0.5, z: 0, facingDeg: 90, beats: [{ atSec: 2, facingDeg: 90 }] },
+        [PIP]: { x: 0.5, z: 0, facingDeg: 270, beats: [{ atSec: 2, facingDeg: 80, lookAt: MIRA }] },
+      },
+    },
+  };
+  const turned = (action: string, input = turning) => {
+    const brief = openScene();
+    brief.shots[0]!.action = action;
+    const b = threeQuarterBeats(parseBriefBlocking(input, brief), brief);
+    return Object.fromEntries(
+      Object.entries(b.shots[SHOT_A]!).map(([id, m]) => [id, m.beats.at(-1)!.facingDeg]),
+    );
+  };
+
+  it('opens its beat from a profile to that side toward the audience, half way round', () => {
+    expect(turned(TURN)).toEqual({ [MIRA]: 90 - THREE_QUARTER_DEG, [PIP]: 80 - THREE_QUARTER_DEG });
+    // to the other side, or not near a profile to it, as blocked
+    expect(turned(TURN.replace('frame right', 'frame left'))).toEqual({ [MIRA]: 90, [PIP]: 80 });
+    expect(
+      turned(TURN, {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -0.5, z: 0, facingDeg: 90, beats: [{ atSec: 2, facingDeg: 20 }] } },
+        },
+      }),
+    ).toEqual({ [MIRA]: 20 });
+    // words that turn nobody three-quarters leave the blocking as it is
+    const brief = openScene();
+    const plain = parseBriefBlocking(turning, brief);
+    expect(threeQuarterBeats(plain, brief)).toBe(plain);
+  });
+
+  it('turns one turned round to another behind to a three-quarter through its camera', () => {
+    const offLens = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[1]!, { framing: 'full', move: null, layout: [], action });
+      const doc = SceneDoc.create({ empty: true });
+      stageBrief(doc, brief, {
+        blocking: {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1, z: 0, facingDeg: 90 },
+              [PIP]: { x: -2.5, z: -1.5, facingDeg: 90 },
+            },
+            // alone, walks right, and on arriving looks back at Pip behind her, out of the shot: she turns round
+            // to where he was last seen, opened (round 35's C3·S3: Rosie on the far bank, Sammy at the bridge's
+            // other end)
+            [SHOT_B]: {
+              [MIRA]: {
+                x: -1,
+                z: 0,
+                facingDeg: 90,
+                pose: 'walk',
+                toX: 0.5,
+                toZ: 0,
+                arriveSec: 1.2,
+                beats: [{ atSec: 1.5, pose: 'stand', lookAt: PIP }],
+              },
+            },
+          },
+        },
+      });
+      const a = hostShots(doc, brief.id).get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const f = a.frame_end - 1;
+      const cam = scene.camera(a.camera!, f)!;
+      const id = doc
+        .listObjects()
+        .find(
+          (o) =>
+            o.custom_props?.[DESK_PROPS.characterId] === MIRA &&
+            o.custom_props?.[DESK_PROPS.role] === 'actor',
+        )!.id;
+      const sub = scene.subject(id, f)!;
+      const to = [cam.position[0] - sub.feet[0], cam.position[1] - sub.feet[1]];
+      const n = Math.hypot(to[0]!, to[1]!);
+      const cos = (sub.facing[0] * to[0]! + sub.facing[1] * to[1]!) / n;
+      // degrees off the lens, and toward the frame's left (the camera's right is (−to.y, to.x))
+      return {
+        off: (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI,
+        left: sub.facing[0] * to[1]! - sub.facing[1] * to[0]! > 0,
+      };
+    };
+    const asked = offLens(
+      'Mira walks right, then rotates her whole body to three-quarter facing frame LEFT to Pip.',
+    );
+    expect(Math.abs(asked.off - THREE_QUARTER_DEG)).toBeLessThan(5);
+    expect(asked.left).toBe(true);
+    // words that turn her no way three-quarters leave her where the opening turned her, near a profile
+    const plain = offLens('Mira walks right, then looks back at Pip.');
+    expect(plain.off).toBeGreaterThan(55);
+    expect(plain.left).toBe(true);
   });
 });

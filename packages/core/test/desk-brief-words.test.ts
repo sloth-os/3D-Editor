@@ -5,6 +5,7 @@ import {
   animalOf,
   forearmGesturers,
   heldOnTheirFeet,
+  threeQuarterTurns,
   framingFromWords,
   handsDown,
   interiorFromWords,
@@ -974,6 +975,35 @@ describe("a shot's words holding its action to the end on its feet (heldOnTheirF
   ])('%s', (words, names, who) => {
     expect(heldOnTheirFeet(words, '', names)).toEqual(who);
     expect(heldOnTheirFeet('A wide.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words turning one three-quarters toward a side of the frame (threeQuarterTurns)", () => {
+  // the hiking film's round 35: C2·S6's pair turned in profile, "The turn up-trail never happens"; C3·S3's Rosie
+  // turned 67° off the lens, "she ends facing out of the scene"
+  it.each([
+    [
+      'On the last second both rotate three-quarters to face up-trail frame right, shoulders level, and hold.',
+      ['Rosie', 'Sammy'],
+      { Rosie: 'right', Sammy: 'right' },
+    ],
+    [
+      'In the first second she steps onto the gravel, then rotates her whole body to three-quarter facing frame LEFT, face open to camera.',
+      ['Rosie'],
+      { Rosie: 'left' },
+    ],
+    [
+      'Rosie waits. Sammy turns three-quarters toward frame left to her.',
+      ['Rosie', 'Sammy'],
+      { Sammy: 'left' },
+    ],
+    // a stance, a side the audience does not see, one not named of a pair: no turn
+    ['Sammy at frame centre-left, body three-quarter to frame RIGHT, face open.', ['Sammy'], {}],
+    ['Rosie at frame left turned three-quarters right and leaned in.', ['Rosie'], {}],
+    ['A turn three-quarters to frame left.', ['Rosie', 'Sammy'], {}],
+  ])('%s', (words, names, sides) => {
+    expect(Object.fromEntries(threeQuarterTurns(words, '', names))).toEqual(sides);
+    expect(Object.fromEntries(threeQuarterTurns('A medium.', words, names))).toEqual(sides);
   });
 });
 

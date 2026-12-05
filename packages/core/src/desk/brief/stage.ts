@@ -20,9 +20,16 @@ import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
-import { applyBeats, cheatShoulderLooks, faceThePlan, keepOpenedOffLens, openLooksToCamera } from './beats';
+import {
+  applyBeats,
+  cheatShoulderLooks,
+  faceThePlan,
+  faceThreeQuarters,
+  keepOpenedOffLens,
+  openLooksToCamera,
+} from './beats';
 import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
-import { openDegOf, openPairs, openedMarks } from './open';
+import { openDegOf, openPairs, openedMarks, threeQuarterBeats, threeQuarterSides } from './open';
 import { quietHands } from './hands';
 import { heldTrips } from './held';
 import { reachHands } from './reach';
@@ -468,11 +475,14 @@ export function stageBriefIn(
   opts: StageBriefOptions = {},
 ): StageBriefReport {
   const brief = parseBrief(raw);
-  // a host's two who face each other opened to the audience (open.ts), its talk with the hands its words keep
-  // down left out (hands.ts), and its trips its words hold to the end kept on their feet (held.ts)
+  // a host's two who face each other opened to the audience (open.ts), as its turns its words make three-quarters
+  // are, its talk with the hands its words keep down left out (hands.ts), and its trips its words hold to the end
+  // kept on their feet (held.ts)
   const parsed =
     opts.blocking === undefined || opts.blocking === null ? null : parseBriefBlocking(opts.blocking, brief);
-  const blocking = parsed ? heldTrips(quietHands(openPairs(parsed, brief), brief), brief) : null;
+  const blocking = parsed
+    ? heldTrips(quietHands(threeQuarterBeats(openPairs(parsed, brief), brief), brief), brief)
+    : null;
   // the pairs opened so: their looks at each other open too (beats.ts)
   const opened = parsed ? openedMarks(parsed, brief) : new Map<string, Set<string>>();
   const pre = opts.preRollFrames;
@@ -662,6 +672,14 @@ export function stageBriefIn(
     faceThePlan(
       doc,
       parsed!,
+      getShots(doc).filter((s) => again.ids.includes(s.id)),
+      new Map(r.actors.map((a) => [a.character_id, a.id])),
+    );
+    // and those its words turn three-quarters toward a side of the frame, turned so through their cameras
+    faceThreeQuarters(
+      doc,
+      parsed!,
+      threeQuarterSides(brief),
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );

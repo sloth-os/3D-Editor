@@ -435,6 +435,51 @@ export function heldOnTheirFeet(description: string, action: string, names: read
   return [...out];
 }
 
+/**
+ * Words turning one three-quarters toward a side of the frame: "both rotate three-quarters to face up-trail frame
+ * right", "then rotates her whole body to three-quarter facing frame LEFT"; not a stance ("body three-quarter to
+ * frame RIGHT"), nor a turn to a side the audience does not see ("turned three-quarters right").
+ */
+const THREE_QUARTER_TURN =
+  /\b(?:rotat(?:e|es|ed|ing)|turn(?:s|ed|ing)?|pivot(?:s|ed|ing)?|swivel(?:s|led|ling)?)\b[^.;!?\n]{0,40}?\bthree[- ]quarters?\b[^.;!?\n]{0,40}?\bframe[- ](left|right)\b/g;
+/** Words naming all of a shot's cast at once ("both rotate", "the two turn"). */
+const ALL_OF_THEM = /\b(?:both|the two|the pair|they|together)\b/;
+
+/**
+ * The side of the frame a shot's words turn each of `names` (the shot's cast) three-quarters toward
+ * (THREE_QUARTER_TURN), by name: the last of `names` named before the turn in its sentence, all of them where the
+ * sentence names them together ("both"), else the one when `names` has one (beats.ts faceThreeQuarters, open.ts
+ * threeQuarterBeats).
+ */
+export function threeQuarterTurns(
+  description: string,
+  action: string,
+  names: readonly string[],
+): Map<string, 'left' | 'right'> {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Map<string, 'left' | 'right'>();
+  for (const m of words.matchAll(THREE_QUARTER_TURN)) {
+    const side = m[1] as 'left' | 'right';
+    const sentence =
+      words
+        .slice(0, m.index)
+        .split(/[.\n!?;]/)
+        .at(-1) ?? '';
+    let who: string | null = null;
+    let at = -1;
+    for (const name of names)
+      for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+        if (n.index > at) {
+          at = n.index;
+          who = name;
+        }
+    if (ALL_OF_THEM.test(sentence.slice(Math.max(0, at)))) for (const name of names) out.set(name, side);
+    else if (who !== null) out.set(who, side);
+    else if (names.length === 1) out.set(names[0]!, side);
+  }
+  return out;
+}
+
 /** How a shot's words tilt its camera (cameraTilt). */
 export interface CameraTilt {
   /** Degrees below the horizontal its camera looks (negative: above it); null for none they give. */

@@ -1,6 +1,6 @@
 import type { BriefBlocking, BriefShotMark } from './blocking';
 import type { SceneBrief } from './schema';
-import { opensToCamera, shotFraming } from './words';
+import { opensToCamera, shotFraming, threeQuarterTurns } from './words';
 
 /*
  * A host's two who face each other open to the audience (the stage's cheat): in a shot that is not over a
@@ -116,6 +116,68 @@ export function openedMarks(b: BriefBlocking, brief: SceneBrief): Map<string, Se
         set.add(a).add(c);
         out.set(shotId, set);
       }
+  }
+  return out;
+}
+
+/**
+ * How far a turn its shot's words make three-quarters toward a side of the frame opens from a profile toward the
+ * audience (threeQuarterBeats): half way round, a three-quarter to a lens square to the set.
+ */
+export const THREE_QUARTER_DEG = 45;
+/** How near a profile (degrees off rideo 90 or 270) a turn faces for threeQuarterBeats to open it. */
+const THREE_QUARTER_PROFILE_DEG = 30;
+
+/**
+ * Blocking `b` with each turn the words of a shot of `brief` make three-quarters toward a side of the frame (words.ts
+ * threeQuarterTurns: "both rotate three-quarters to face up-trail frame right") opened toward the audience: the last
+ * beat of the one turned that faces it (facingDeg) within THREE_QUARTER_PROFILE_DEG of a profile to that side (rideo
+ * 90: frame right; 270: frame left) faces THREE_QUARTER_DEG nearer the audience (openedHeading). A profile to that
+ * side reads as no turn to it (the hiking film's round 35, C2·S6: the pair turned from each other to profiles up the
+ * trail, hands joined, "in the last frame the pair are still square to each other"). Opened before the staging, so
+ * what the hands do is reached from the bodies turned (reach.ts).
+ */
+export function threeQuarterBeats(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const turned = threeQuarterSides(brief);
+  if (!turned.size) return b;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots))
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        const side = turned.get(shotId)?.get(id);
+        const last = m.beats.findLastIndex((x) => x.facingDeg !== undefined);
+        if (!side || last < 0) return [id, m];
+        const h = m.beats[last]!.facingDeg!;
+        if (apart(h, side === 'right' ? 90 : 270) > THREE_QUARTER_PROFILE_DEG) return [id, m];
+        const beats = m.beats.map((x, i) =>
+          i === last ? { ...x, facingDeg: openedHeading(h, THREE_QUARTER_DEG) } : x,
+        );
+        return [id, { ...m, beats }];
+      }),
+    );
+  return { ...b, shots };
+}
+
+/**
+ * By shot id of `brief`, the side of the frame its words turn each cast id three-quarters toward (words.ts
+ * threeQuarterTurns).
+ */
+export function threeQuarterSides(brief: SceneBrief): Map<string, Map<string, 'left' | 'right'>> {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  const out = new Map<string, Map<string, 'left' | 'right'>>();
+  for (const s of brief.shots) {
+    const cast = s.castIds.filter((id) => names.has(id));
+    const sides = threeQuarterTurns(
+      s.description,
+      s.action,
+      cast.map((id) => names.get(id)!),
+    );
+    const ids = new Map<string, 'left' | 'right'>();
+    for (const id of cast) {
+      const side = sides.get(names.get(id)!);
+      if (side) ids.set(id, side);
+    }
+    if (ids.size) out.set(s.id, ids);
   }
   return out;
 }

@@ -14,7 +14,15 @@ import { pieceLandmarkId } from './plan';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
 import { getShots } from '../shots';
-import { OPEN_DEG, OPEN_POSES, OPEN_STANCES, acrossTheSet, headingTo, openedHeading } from './open';
+import {
+  OPEN_DEG,
+  OPEN_POSES,
+  OPEN_STANCES,
+  THREE_QUARTER_DEG,
+  acrossTheSet,
+  headingTo,
+  openedHeading,
+} from './open';
 import { facingAgrees, layoutView } from '../plan';
 import { isGesture } from '../characters/layers';
 
@@ -1043,6 +1051,112 @@ export function faceThePlan(
     }
   }
   return [...out];
+}
+
+/**
+ * How far off its shot's lens (degrees) one its words turn three-quarters toward a side of the frame may end facing
+ * it for faceThreeQuarters to leave it be: further round, the turn reads as a profile, or away.
+ */
+const THREE_QUARTER_MOST_DEG = 55;
+/** How near (degrees) one's heading stays to where a turn ends, or to the frame before, to be done turning, or still. */
+const TURN_DONE_DEG = 2;
+const TURN_STILL_DEG = 0.2;
+
+/**
+ * Turns those a host's shots' words turn three-quarters toward a side of the frame (open.ts threeQuarterSides) to a
+ * three-quarter through the camera, once the cameras are solved: in each of `shots` not framed over a shoulder, each
+ * so turned that ends the shot facing that side of the frame more than THREE_QUARTER_MOST_DEG off the lens, its hands
+ * free (its last pose not HANDS_POSES: a body turned under them would leave them behind), turns from the start of its
+ * last turn in the shot to the cut until it faces open.ts THREE_QUARTER_DEG off the lens on that side, its body's
+ * keys alike. A turn round to one behind is opened toward the audience, and a camera off to one side sees it near a
+ * profile (the hiking film's round 35, C3·S3: Rosie, her body 67° off the lens toward frame left and her face
+ * opened to 40°, "she ends facing out of the scene"). `turned`: by the host's shot id, the side each cast id is
+ * turned toward; `actors`: the actor of each cast id. Returns the shots turned.
+ */
+export function faceThreeQuarters(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  turned: ReadonlyMap<string, ReadonlyMap<string, 'left' | 'right'>>,
+  shots: readonly ShotData[],
+  actors: ReadonlyMap<string, string>,
+): string[] {
+  const out = new Set<string>();
+  const unit = (x: number, y: number): [number, number] => {
+    const n = Math.hypot(x, y) || 1;
+    return [x / n, y / n];
+  };
+  // the angle (degrees, −180 to 180) from one editor direction to another, counter-clockwise from above
+  const angleOf = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI;
+  const turnTo = (a: number, c: number) => ((((c - a) % 360) + 540) % 360) - 180;
+  for (const s of shots) {
+    const rideo = s.external?.shot;
+    const sides = rideo ? turned.get(rideo) : undefined;
+    const marks = rideo ? b.shots[rideo] : undefined;
+    if (!sides || !marks || !s.camera || s.framing === 'over_shoulder') continue;
+    for (const [castId, side] of sides) {
+      const id = actors.get(castId);
+      const m = marks[castId];
+      const last = m ? (m.beats.findLast((x) => x.pose)?.pose ?? m.pose) : undefined;
+      if (!id || !last || HANDS_POSES.has(last)) continue;
+      const scene = new DeskScene(doc, { physics: false });
+      const end = scene.subject(id, s.frame_end);
+      const cam = scene.camera(s.camera, s.frame_end);
+      if (!end || end.hidden || !cam) continue;
+      const lens = unit(cam.position[0] - end.feet[0], cam.position[1] - end.feet[1]);
+      // the camera's right as it looks at the one turned
+      const right: [number, number] = [-lens[1], lens[0]];
+      const toward = end.facing[0] * right[0] + end.facing[1] * right[1];
+      const off = Math.acos(Math.max(-1, Math.min(1, end.facing[0] * lens[0] + end.facing[1] * lens[1])));
+      if ((side === 'right' ? toward <= 0 : toward >= 0) || (off * 180) / Math.PI <= THREE_QUARTER_MOST_DEG)
+        continue;
+      // the start of its last turn: back from the cut past where it is done turning, to where it was still
+      const heading = (f: number) => {
+        const x = scene.subject(id, f);
+        return x ? angleOf(x.facing[0], x.facing[1]) : null;
+      };
+      const ends = angleOf(end.facing[0], end.facing[1]);
+      let f = s.frame_end;
+      while (f > s.frame_start && Math.abs(turnTo(heading(f - 1) ?? ends, ends)) <= TURN_DONE_DEG) f--;
+      if (f <= s.frame_start) continue;
+      while (
+        f > s.frame_start &&
+        Math.abs(turnTo(heading(f - 1) ?? ends, heading(f) ?? ends)) > TURN_STILL_DEG
+      )
+        f--;
+      const a = (THREE_QUARTER_DEG * Math.PI) / 180;
+      const sign = side === 'right' ? 1 : -1;
+      const to = angleOf(
+        Math.cos(a) * lens[0] + sign * Math.sin(a) * right[0],
+        Math.cos(a) * lens[1] + sign * Math.sin(a) * right[1],
+      );
+      turnBodyFrom(doc, id, f, s.frame_end, (turnTo(ends, to) * Math.PI) / 180);
+      out.add(s.id);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * Turns actor `id`'s body `rad` round (counter-clockwise from above) from after frame `from` to frame `to`: keyed where
+ * they are, then every key after `from` to `to` turned.
+ */
+function turnBodyFrom(doc: SceneDoc, id: string, from: number, to: number, rad: number): void {
+  const w = new KeyWriter();
+  for (const f of [from, to]) {
+    const o = new FrameState(doc, f).get<ObjectData>('object', id);
+    if (o) w.key(id, 'rotation_euler', 2, f, o.rotation_euler[2]!);
+  }
+  w.commit(doc);
+  const fc = doc.getFCurve(
+    fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 }),
+  );
+  if (fc)
+    doc.setFCurve({
+      ...fc,
+      keyframes: fc.keyframes.map((k) =>
+        k.frame > from + 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: k.value + rad } : k,
+      ),
+    });
 }
 
 /** How far above the eyes' level (degrees) a `look_up` beat's look rises at least: its chin lifted. */

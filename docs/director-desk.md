@@ -1040,6 +1040,21 @@ BriefBlocking = {
   through eight rounds it did not take it (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE
   RIGHT profile", her heading between −59° and 26°; round 33, "her chest and both shoulders are
   square to the lens"); her looks stay on whom she looks at.
+- **Three-quarter turns** (`open.ts threeQuarterBeats`, `beats.ts faceThreeQuarters`): one whose
+  shot's words turn it three-quarters toward a side of the frame (a rotation, turn, pivot or swivel
+  then three-quarter or three-quarters, then frame left or right: "both rotate three-quarters to
+  face up-trail frame right"; not a stance, "body three-quarter to frame RIGHT", nor "turned
+  three-quarters right") ends the turn three-quarters to the camera. Its last beat facing within
+  30° of a profile to that side opens 45° toward the audience before the staging, so what its hands
+  hold is reached from the body turned (round 35's C2·S6: the pair, hands joined, turned to
+  profiles up the trail, "the pair are still square to each other"). Once the cameras are solved,
+  one that ends the shot facing that side more than 55° off the lens, its hands free (its last pose
+  no `reach` or `offer_hand`), turns from the start of its last turn in the shot to the cut until
+  it faces 45° off the lens on that side: a turn round to one behind is opened toward the audience,
+  and a camera off to one side sees it near a profile (round 35's C3·S3: Rosie, turned round to
+  Sammy out of the shot, her body 67° off the lens, her face opened to 40°, "she ends facing out of
+  the scene"). The one is the cast member named last before the turn in its sentence, all of them
+  where the sentence names them together ("both"), else a shot's only one.
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
   and motionless at his sides"; not "arms still wrapped") and lift none (a forearm lifting, a paw
