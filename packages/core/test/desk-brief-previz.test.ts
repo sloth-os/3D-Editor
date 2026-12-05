@@ -28,7 +28,7 @@ import {
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
 import { OPEN_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
-import { keepOpenedOffLens } from '../src/desk/brief/beats';
+import { OPENED_FACE_DEG, keepOpenedOffLens } from '../src/desk/brief/beats';
 import { applyCameraMove } from '../src/desk/moves';
 import { hostShots } from '../src/desk/brief/stage';
 import { expectNear } from './desk-fixtures';
@@ -3140,6 +3140,65 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const opened = offLens(', her face three-quarter open to camera');
     expect(opened).toBeLessThan(45);
     expect(opened).toBeGreaterThan(35);
+  });
+
+  it("turns toward its camera the looks at each other of two its shot's words open to the camera, one walking up", () => {
+    // round 33, C3·S7: Sammy walks off the footbridge up to Rosie, both faces asked "open to camera"; never opened as a
+    // pair (he walks), they look at each other in profile: "both figures are in near-profile facing each other"
+    const offLens = (words: string) => {
+      const brief = openScene();
+      // Pip a child, a person (the fixture's Pip is a dog)
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 35,
+        description: `Medium two-shot, Mira walking up to Pip${words}.`,
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'right' },
+          { castId: PIP, side: 'right', facing: 'left' },
+        ],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: -1.5,
+                z: 0,
+                facingDeg: 90,
+                pose: 'walk',
+                toX: -0.5,
+                toZ: 0,
+                arriveSec: 1.5,
+                beats: [{ atSec: 1.5, lookAt: PIP, pose: 'stand' }],
+              },
+              [PIP]: { x: 0.5, z: 0, facingDeg: 270, beats: [{ atSec: 0, lookAt: MIRA }] },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const f = a.frame_end - 2;
+      const cam = scene.camera(a.camera!, f)!;
+      return [MIRA, PIP].map((cid) => {
+        const s = scene.subject(actorOf(doc, cid).id, f)!;
+        const d = s.face ?? s.facing;
+        const [cx, cy] = [cam.position[0] - s.eyes[0], cam.position[1] - s.eyes[1]];
+        return (
+          (Math.acos((d[0] * cx + d[1] * cy) / Math.hypot(d[0], d[1]) / Math.hypot(cx, cy)) * 180) / Math.PI
+        );
+      });
+    };
+    for (const x of offLens('')) expect(x).toBeGreaterThan(55);
+    // three-quarters to the lens, each still on its side
+    for (const x of offLens(', both faces open to camera')) {
+      expect(x).toBeLessThan(OPENED_FACE_DEG + 5);
+      expect(x).toBeGreaterThan(OPENED_FACE_DEG - 5);
+    }
   });
 
   it('turns back toward the other one of a pair opened to the audience that a camera to its side sees front-on', () => {
