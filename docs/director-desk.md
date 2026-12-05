@@ -789,8 +789,11 @@ BriefBlocking = {
   of a 1.7 m figure aimed at 86 % of its height (`solver.ts CHEST_UP`; rideo's medium close, 0.85 m
   at 80 %, reads waist-up: round 26, "framing is waist-up, not chest-up"); a single (one of the cast
   among its subjects, not over a shoulder) its plan puts left or right of frame, moving less than
-  0.4 m over the shot and short of that third where its review reads it, is panned where its camera
-  stands until its chest is 38 % out to that side, else just past the third, while every subject
+  0.4 m over the shot and short of that third where its review reads it (or one its camera follows,
+  `tracking_follow` or `steadicam_walk`, short of it at the first frame, which the follow keeps:
+  rounds 30 to 33's C2·S3, Rosie's tracked steps, "ends LEFT OF CENTRE … with generous look room",
+  held in the middle), is panned where its camera stands until its chest is 38 % out to that side,
+  else just past the third, while every subject
   stays in frame and, where its words keep props out ("no prop anywhere in frame", "outside the
   right and top borders"), no more of a prop it does not frame shows (`placeSingles`; round 26:
   "Rosie holds CENTRE-RIGHT", framed in the middle); turned where it stands, it sees its subjects

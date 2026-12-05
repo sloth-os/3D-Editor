@@ -41,6 +41,7 @@ import { DeskScene, deskProp, inPicture, lensTangents, projectPoint, viewFromPos
 import type { CameraTilt } from '../desk/brief/words';
 import {
   DEFAULT_FRAMING,
+  FOLLOW_MOVES,
   FRAMING_TABLE,
   MAX_WIDEN,
   bodySeen,
@@ -616,8 +617,11 @@ const SINGLE_KEEP_OUT =
 
 /**
  * Pans the composed cameras of `order`'s singles to the side of the frame their plans put them on: a shot with one
- * actor among its subjects, planned left or right of frame, that moves less than SINGLE_STILL_M over the shot and
- * stands short of that third (or on the other side) where its review reads it (plan.ts reviewFrames), its camera turned
+ * actor among its subjects, planned left or right of frame, that moves less than SINGLE_STILL_M over the shot (or
+ * that its camera follows, FOLLOW_MOVES: kept where the first frame shows it, its walk or not; the hiking film's
+ * rounds 30 to 33, C2·S3, Rosie's tracked steps up the trail, "ends LEFT OF CENTRE … with generous look room to her
+ * right", held in the middle) and stands short of that third (or on the other side) where its review reads it
+ * (plan.ts reviewFrames; a followed one, at its first frame), its camera turned
  * where it stands until the actor's chest is SINGLE_SIDE_X out to the planned side there; kept only while every subject
  * it framed stays in frame. Solved round its subjects, a single stood in the middle of the frame whatever its plan said
  * (the hiking film's round 26: "Rosie holds CENTRE-RIGHT", framed in the middle, "Rosie is in the centre, not right of
@@ -644,7 +648,9 @@ function placeSingles(
     const actors = s.subjects.filter((id) => scene.isActor(id));
     const plan = actors.length === 1 ? s.layout.find((l) => l.subject === actors[0]) : undefined;
     if (!plan || plan.side === 'centre') continue;
-    const frames = reviewFrames(s);
+    // a camera that follows its single keeps it where its first frame shows it, however far it walks: there
+    const follows = !!spec.move && FOLLOW_MOVES.has(spec.move);
+    const frames = follows ? [s.frame_start] : reviewFrames(s);
     const subs = frames.map((f) => scene.subject(actors[0]!, f));
     if (subs.some((x) => !x || x.hidden)) continue;
     const [a, b] = [subs[0]!, subs[subs.length - 1]!];

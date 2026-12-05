@@ -1933,6 +1933,39 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(kept).toBeGreaterThan(-0.36);
   });
 
+  it('pans a camera that follows a walking single to the side its plan puts it on', () => {
+    // rounds 30 to 33, C2·S3: Rosie's tracked steps up the trail, "ends LEFT OF CENTRE … with generous look room to
+    // her right", held in the middle of the frame: "She ends right of centre with no lead room"
+    const xs = () => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: 'tracking_follow',
+        lensMm: 50,
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+        description: 'Medium of Mira walking up the trail, look room to her right.',
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: 0, facingDeg: 90 } },
+            [SHOT_B]: {
+              [MIRA]: { x: -0.6, z: 0, facingDeg: 90, pose: 'walk', toX: 0.6, toZ: 0, arriveSec: 1.8 },
+            },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      return [b.frame_start, b.frame_end].map(
+        (f) => projectPoint(scene.camera(b.camera!, f)!, scene.subject(actorOf(doc, MIRA).id, f)!.chest).x,
+      );
+    };
+    // followed, on the left third from its first frame to its last
+    for (const x of xs()) expect(x).toBeLessThan(-0.33);
+  });
+
   it('pans a composed single where it stands though its aim, at nobody, then meets a set piece', () => {
     // round 32, C3·S6: "Rosie sits centre, not in the right third", her pan refused because the line of its aim met the
     // footbridge's handrail, which hid nothing of her (the words put it at frame left)
