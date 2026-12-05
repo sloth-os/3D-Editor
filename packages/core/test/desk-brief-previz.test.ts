@@ -1931,6 +1931,54 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(kept).toBeGreaterThan(-0.36);
   });
 
+  it('pans a composed single where it stands though its aim, at nobody, then meets a set piece', () => {
+    // round 32, C3·S6: "Rosie sits centre, not in the right third", her pan refused because the line of its aim met the
+    // footbridge's handrail, which hid nothing of her (the words put it at frame left)
+    const staged = (pieces: NonNullable<BriefBlockingInput['pieces']>) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        lensMm: 50,
+        layout: [{ castId: MIRA, side: 'right', facing: 'right' }],
+        description: 'Medium of Mira at eye height.',
+      });
+      return stagedWith(
+        {
+          pieces,
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: 0, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 60 } },
+          },
+        },
+        brief,
+      );
+    };
+    const seen = (r: ReturnType<typeof staged>) => {
+      const b = r.shots.get(SHOT_B)!;
+      const scene = new DeskScene(r.doc);
+      const f = Math.round((b.frame_start + b.frame_end) / 2);
+      const cam = scene.camera(b.camera!, f)!;
+      const chest = scene.subject(actorOf(r.doc, MIRA).id, f)!.chest;
+      return { cam, chest, x: projectPoint(cam, chest).x };
+    };
+    // panned out to the right third with nothing in the way
+    const free = seen(staged([]));
+    expect(free.x).toBeGreaterThan(0.33);
+    // a thin post standing on the line of that aim halfway to her, clear of the lines to her body
+    const half = Math.hypot(...free.chest.map((c, i) => c - free.cam.position[i]!)) / 2;
+    const at = free.cam.position.map((c, i) => c + free.cam.forward[i]! * half);
+    const post = piece('post', {
+      label: 'old post',
+      x: at[0]!,
+      z: -at[1]!,
+      width: 0.08,
+      depth: 0.08,
+      height: at[2]! + 0.2,
+    });
+    expect(seen(staged([post])).x).toBeGreaterThan(0.33);
+  });
+
   it("stands a camera its words put where another shot's stands there", () => {
     // round 26 and 27, C1·S7: "locked at the EXACT meadow-side position, height and lens of S2", "S7 is not the S2
     // camera"

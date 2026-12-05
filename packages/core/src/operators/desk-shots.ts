@@ -619,10 +619,12 @@ const SINGLE_KEEP_OUT =
  * actor among its subjects, planned left or right of frame, that moves less than SINGLE_STILL_M over the shot and
  * stands short of that third (or on the other side) where its review reads it (plan.ts reviewFrames), its camera turned
  * where it stands until the actor's chest is SINGLE_SIDE_X out to the planned side there; kept only while every subject
- * it framed stays in frame and, solved for a clear view, it still sees them. Solved round its subjects, a single stood
- * in the middle of the frame whatever its plan said (the hiking film's round 26: "Rosie holds CENTRE-RIGHT", framed in
- * the middle, "Rosie is in the centre, not right of frame"). Over the shoulder or from a point of view, it stands
- * where it must.
+ * it framed stays in frame. Solved round its subjects, a single stood in the middle of the frame whatever its plan said
+ * (the hiking film's round 26: "Rosie holds CENTRE-RIGHT", framed in the middle, "Rosie is in the centre, not right of
+ * frame"). Turned where it stands, a camera sees its subjects as it did: the line of its aim, at nobody, may meet a set
+ * piece (round 32's C3·S6, "Rosie sits centre, not in the right third": her pan refused, its aim meeting the
+ * footbridge's handrail the words put at frame left). Over the shoulder or from a point of view, it stands where it
+ * must.
  */
 function placeSingles(
   order: readonly ShotData[],
@@ -632,7 +634,6 @@ function placeSingles(
     info: Map<string, SolvedShot>;
     reading: () => DeskScene;
     fallbackTarget: Vec3;
-    clear: boolean;
   },
 ): void {
   for (const s of order) {
@@ -672,16 +673,7 @@ function placeSingles(
     };
     const lost = (p: CameraPose) =>
       shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
-    const sees = (p: CameraPose) =>
-      clearView(
-        scene,
-        { position: p.position, target: p.target, lens_mm: p.lens, end: null },
-        s.frame_start,
-        spec.subjects,
-        bodySeen(spec),
-      );
     const before = lost(pose);
-    const seen = st.clear && sees(pose);
     // the props it does not frame that show in it (their middles and the corners of their bounds at the shot's first
     // frame): where its words keep props out of it (SINGLE_KEEP_OUT), a pan brings none in (the hiking film's round 27,
     // C1·S4: the trail sign panned into a point's frame, its words "the post and plank are outside the right and top
@@ -718,7 +710,7 @@ function placeSingles(
     search: for (const want of turns)
       for (const by of [want, -want]) {
         const p = turned(by);
-        if (xOf(p) * sign < LAYOUT_THIRD || lost(p) > before || (seen && !sees(p))) continue;
+        if (xOf(p) * sign < LAYOUT_THIRD || lost(p) > before) continue;
         if (shows(p) > shown) continue;
         st.poses.set(s.id, p);
         st.info.get(s.id)!.refit = true;
@@ -1194,8 +1186,7 @@ export function solveShotCameras(
       clear: o.clear_view === true,
     });
   // a composed single its plan puts left or right of frame, panned there
-  if (o.compose)
-    placeSingles(order, { poses, specs, info, reading, fallbackTarget, clear: o.clear_view === true });
+  if (o.compose) placeSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
   // the moves, from each shot's final pose; what each camera came to, from that pose

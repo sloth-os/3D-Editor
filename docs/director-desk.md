@@ -786,14 +786,17 @@ BriefBlocking = {
   among its subjects, not over a shoulder) its plan puts left or right of frame, moving less than
   0.4 m over the shot and short of that third where its review reads it, is panned where its camera
   stands until its chest is 38 % out to that side, else just past the third, while every subject
-  stays in frame and seen and, where its words keep props out ("no prop anywhere in frame",
-  "outside the right and top borders"), no more of a prop it does not frame shows (`placeSingles`;
-  round 26: "Rosie holds CENTRE-RIGHT", framed in the middle); a camera its words stand where
-  another shot's stands (the exact, same or identical position, camera or set-up of shot N, not the
-  same side of the axis: `words.ts cameraMatchOf`) takes that camera's pose, else its position and
-  lens looking where its own looked, while its subjects stay in frame (`matchCameras`; rounds 26
-  and 27: "locked at the EXACT meadow-side position, height and lens of S2", "S7 is not the S2
-  camera"); a close-up's head may
+  stays in frame and, where its words keep props out ("no prop anywhere in frame", "outside the
+  right and top borders"), no more of a prop it does not frame shows (`placeSingles`; round 26:
+  "Rosie holds CENTRE-RIGHT", framed in the middle); turned where it stands, it sees its subjects
+  as it did, and the line of its aim, at nobody, may meet a set piece (round 32's C3·S6, "Rosie
+  sits centre, not in the right third": her pan was refused for its aim meeting the footbridge's
+  handrail, which the words put at frame left); a camera its words stand where another shot's
+  stands (the exact, same or identical position, camera or set-up of shot N, not the same side of
+  the axis: `words.ts cameraMatchOf`) takes that camera's pose, else its position and lens looking
+  where its own looked, while its subjects stay in frame (`matchCameras`; rounds 26 and 27:
+  "locked at the EXACT meadow-side position, height and lens of S2", "S7 is not the S2 camera"); a
+  close-up's head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme
   wide; a medium whose words ask for the feet is a full shot) keeps the feet too, 4 % of the frame's
