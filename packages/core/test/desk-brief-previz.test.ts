@@ -4064,6 +4064,52 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     }
   });
 
+  it('stands one up over its feet from a seat its mark is on, not in the seat', () => {
+    // round 36, C2·S6: Sammy's mark on the pine's root, seated there and standing up at 1.4 s: stood up at the mark,
+    // "his standing shins and boots occupy the same space as the diagonal root"
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const { doc, shots, report } = stagedWith(
+      {
+        pieces: [
+          piece('pine', {
+            label: 'trail pine',
+            model: 'tall_pine',
+            x: 2.4,
+            z: 0.75,
+            width: 0.6,
+            depth: 0.6,
+            height: 5.5,
+          }),
+          piece('root', {
+            label: 'pine root',
+            model: 'tree_root',
+            x: 2.4,
+            z: 0.75,
+            width: 1.6,
+            depth: 0.4,
+            height: 0.45,
+            rotationDeg: -90,
+          }),
+        ],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 2.25, z: 1.2, facingDeg: -90, pose: 'sit', beats: [{ atSec: 1.4, pose: 'stand' }] },
+            [PIP]: { x: 1.65, z: 1.2, facingDeg: 90 },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    expect(new DeskScene(doc).seat(mira, a.frame_start + 6)).not.toBeNull();
+    // standing, in front of the root (its near face 0.2 m from its middle, at rideo x 2.2), not in it
+    const up = new DeskScene(doc).subject(mira, a.frame_end - 1)!;
+    expect(up.feet[0]).toBeLessThan(2.2);
+    expect(report.issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+  });
+
   it("takes legs out of a root's ridge: a hug swung round its trunk, a stand moved off it", () => {
     // the hiking film's round 25, C2·S2: Sammy hugging the pine on its root's ridge, "his boots are buried in the
     // root", the root crossing his hips and thighs

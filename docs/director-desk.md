@@ -1169,7 +1169,10 @@ BriefBlocking = {
   on, facing as it did (the shot's own search could find another down the root), and stands up
   over its feet there whatever the shot's keys held its mark to (round 31's C2·S6: a turn keyed on
   the blocking's own mark took Sammy's rise 0.33 m past his feet toward Rosie, "he steps frame-left
-  rather than rising vertically"). None within reach is a warning.
+  rather than rising vertically"). One whose mark is on its seat stands up over its feet too, not
+  at the mark with its legs in the seat (round 36's C2·S6: Sammy risen inside the pine's root, "his
+  standing shins and boots occupy the same space as the diagonal root"). None within reach is a
+  warning.
 - **Trips held to the end** (`held.ts`): one whose shot's words hold the action to its end ("HOLD
   to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
   the end, not one of a look, a head or a paw), in a shot whose words set nobody down (no fall,

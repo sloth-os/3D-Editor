@@ -628,11 +628,13 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
       const [ox, oy] = turned(hx, hy, turn);
       const seated: [number, number] = [mark[0] + ox + d[0], mark[1] + oy + d[1]];
       if (!up) kept.set(actor.id, { hips: seated, heading: heading + turn, end: shot.frame_end });
-      if (!turn && Math.hypot(d[0], d[1], d[2]) <= CONTACT_TOLERANCE_M) continue;
-      // a seat further off or turned to is the sit's alone: rising from it, it stands up over its feet (where they
-      // rested, clear of what it sat on), facing as its blocking has it
+      if (!turn && Math.hypot(d[0], d[1], d[2]) <= CONTACT_TOLERANCE_M && !up) continue;
+      // rising from a seat, it stands up over its feet (where they rested, clear of what it sat on), facing as its
+      // blocking has it, the seat further off or turned to the sit's alone; one its mark sits on, at the mark, stood up
+      // there with its legs in the seat (the hiking film's round 36, C2·S6: Sammy risen from the root inside it, "his
+      // standing shins and boots occupy the same space as the diagonal root")
       const far = !!turn || Math.hypot(d[0], d[1]) > SEAT_RINGS_M[SEAT_RINGS_M.length - 1] + SEAT_ON_M;
-      const rises = far && !!up;
+      const rises = !!up;
       const end = rises ? until : shot.frame_end;
       const back = rises ? Math.min(shot.frame_end, frameOf(up!.atSec) + SIT_IN_FRAMES) : shot.frame_end;
       const soles = feet.map(([fx, fy]) => turned(fx, fy, turn));
