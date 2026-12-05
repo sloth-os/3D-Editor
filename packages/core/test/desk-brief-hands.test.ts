@@ -12,7 +12,8 @@ import { DeskScene } from '../src/desk/layout';
 /*
  * A host's shot whose words keep the hands down talks with them down (hands.ts): its `talk` left out, so the
  * forearm a talk raises stays at the side (the hiking film's round 23: Sammy, his paws to hang still, "grips the
- * rail post" with his talking hand); one whose words raise its point points up (`point_up`).
+ * rail post" with his talking hand); one whose words raise its point points up (`point_up`), and one whose words lift
+ * only its forearm gestures with it (`talk`: round 33's C1·S6, "only her forearm lifting", staged a straight-arm reach).
  */
 
 const FIXTURES = new URL('./fixtures/desk-embed/', import.meta.url);
@@ -86,6 +87,41 @@ describe("a host's shot whose words say what its hands do", () => {
     expect(b.shots[SHOT_A]![PIP]!.beats).toEqual([{ atSec: 1, pose: 'wave' }]);
     // a shot whose words do not raise it points level
     expect(b.shots[SHOT_B]![MIRA]!.pose).toBe('point');
+  });
+
+  it('gestures with the forearm where its words lift only that: a talk, for the one they name', () => {
+    const brief = openScene();
+    brief.shots[0]!.action = 'Pip watches. Mira calls out, her right elbow pinned to her ribs, palm up.';
+    const b = quietHands(
+      parseBriefBlocking(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: -1,
+                z: 0,
+                facingDeg: 90,
+                beats: [
+                  { atSec: 1, pose: 'talk' },
+                  { atSec: 1.2, pose: 'reach' },
+                ],
+              },
+              [PIP]: { x: 1, z: 0, facingDeg: 270, pose: 'reach' },
+            },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 0, pose: 'reach' } },
+          },
+        },
+        brief,
+      ),
+      brief,
+    );
+    expect(b.shots[SHOT_A]![MIRA]!.beats).toEqual([
+      { atSec: 1, pose: 'talk' },
+      { atSec: 1.2, pose: 'talk' },
+    ]);
+    // the other one's reach, and a shot whose words do not, reach
+    expect(b.shots[SHOT_A]![PIP]!.pose).toBe('reach');
+    expect(b.shots[SHOT_B]![MIRA]!.pose).toBe('reach');
   });
 
   it('is staged with the raised point above the shoulder', () => {

@@ -3,6 +3,7 @@ import { isHumanoid } from '../src/desk/rideo/rules';
 import { castKinds, planBrief } from '../src/desk/brief/plan';
 import {
   animalOf,
+  forearmGesturers,
   framingFromWords,
   handsDown,
   interiorFromWords,
@@ -906,6 +907,39 @@ describe("a shot's words raising its point (pointRaised: its point is a point_up
   ])('%s', (words, up) => {
     expect(pointRaised(words)).toBe(up);
     expect(pointRaised('A medium of Sammy.', words)).toBe(up);
+  });
+});
+
+describe("a shot's words lifting only a forearm (forearmGesturers: its reach or point gestures with it)", () => {
+  // the hiking film's round 33, C1·S6: "right elbow pinned to her ribs and only her forearm lifting", staged as a
+  // straight-armed reach
+  it.each([
+    [
+      "By the middle of the shot she calls 'slow down', right elbow pinned to her ribs and only her forearm lifting so the open palm-up paw is at chest height.",
+      ['Rosie'],
+      ['Rosie'],
+    ],
+    // round 23's: the elbow that stays bent
+    [
+      "Rosie holds her head angle; she calls 'slow down' as her right elbow stays bent against her ribs.",
+      ['Rosie'],
+      ['Rosie'],
+    ],
+    // of a pair, the one named before the words in their sentence (round 20, C2·S5)
+    [
+      'Sammy sits on the root. Rosie stands close at frame left, right elbow bent with an open palm-up paw.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    ['Sammy waves her on, only his forearm lifting.', ['Sammy', 'Rosie'], ['Sammy']],
+    // nobody named: none of a pair
+    ['The elbow stays bent through the line.', ['Sammy', 'Rosie'], []],
+    // elbows out round a trunk, and a straight arm, lift no forearm alone
+    ['Sammy hugs the trunk, elbows out, torso leaned in.', ['Sammy'], []],
+    ['Rosie reaches her right arm out toward him.', ['Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect(forearmGesturers(words, '', names)).toEqual(who);
+    expect(forearmGesturers('A medium.', words, names)).toEqual(who);
   });
 });
 

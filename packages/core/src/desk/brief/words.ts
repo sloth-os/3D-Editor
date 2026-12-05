@@ -356,6 +356,46 @@ export function pointRaised(description: string, action = ''): boolean {
   return POINT_UP.some((re) => re.test(words));
 }
 
+/**
+ * Words lifting only a forearm for a gesture, the elbow kept at the body: an elbow pinned, tucked, kept or held, or
+ * one that stays bent, or only a forearm ("right elbow pinned to her ribs and only her forearm lifting so the open
+ * palm-up paw is at chest height": the hiking film's round 33, C1·S6; round 23's "her right elbow stays bent against
+ * her ribs and only her forearm lifts"). "Elbows out" keeps them out.
+ */
+const FOREARM_ONLY = [
+  /\belbows?\b(?: (?:stays?|stayed|is|are|kept|held))? (?:pinned|tucked|bent|kept|held)\b/,
+  /\bonly (?:(?:his|her|their|its|the|one|right|left) )*forearms?\b/,
+];
+
+/**
+ * Who of `names` (the shot's cast) a shot's words lift only a forearm of (FOREARM_ONLY): the last of them named
+ * before those words in their sentence, else the one when `names` has one (hands.ts gestures with that forearm what
+ * the blocking has reach or point).
+ */
+export function forearmGesturers(description: string, action: string, names: readonly string[]): string[] {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Set<string>();
+  for (const re of FOREARM_ONLY)
+    for (const m of words.matchAll(new RegExp(re.source, 'g'))) {
+      const sentence =
+        words
+          .slice(0, m.index)
+          .split(/[.;\n!?]/)
+          .at(-1) ?? '';
+      let who: string | null = null;
+      let at = -1;
+      for (const name of names)
+        for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+          if (n.index > at) {
+            at = n.index;
+            who = name;
+          }
+      if (who === null && names.length === 1) who = names[0]!;
+      if (who !== null) out.add(who);
+    }
+  return [...out];
+}
+
 /** How a shot's words tilt its camera (cameraTilt). */
 export interface CameraTilt {
   /** Degrees below the horizontal its camera looks (negative: above it); null for none they give. */

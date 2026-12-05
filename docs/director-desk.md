@@ -1027,7 +1027,13 @@ BriefBlocking = {
   his talking hand); and in one whose
   words raise its point (an arm, a paw or a point rising, upward, overhead or above the shoulder or
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
-  a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail").
+  a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail"); and one
+  whose words lift only its forearm, the elbow kept at the body (an elbow pinned, tucked, kept,
+  held or that stays bent, only a forearm; not "elbows out"), gestures with it: its `reach` or
+  `point` is a `talk`, the forearm raised and the paw open palm-up at chest height. The one is the
+  cast member named last before those words in their sentence, else a shot's only one (round 33's
+  C1·S6: "right elbow pinned to her ribs and only her forearm lifting", her reach "a straight-arm
+  point", the same as Sammy's).
 - **Heads lowered** (`beats.ts`): in a shot whose words lower the head (a head lowered, bowed,
   dropped or down, a chin tucked or to the chest, one who lowers or bows the head, a look or the
   eyes down at something, not down a trail or a path; none the words refuse: "never looking
