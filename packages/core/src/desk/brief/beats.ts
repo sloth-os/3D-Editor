@@ -1140,11 +1140,13 @@ export function faceThePlan(
 /**
  * Turns the one a host's over-the-shoulder shot looks at past the near one's shoulder to a three-quarter on the side
  * its plan faces it, once the cameras are solved: in each of `shots` framed over a shoulder whose planned far one (a
- * planned subject facing left or right, not away) is in frame at its first frame, keeps its mark and its heading
- * through the shot (within 0.3 m and 20°) and stands with its hands free (PLAN_TURN_POSES), but faces otherwise than
- * planned there, square to the lens: its body turns over the whole shot to face open.ts THREE_QUARTER_DEG off the
- * lens on the planned side, kept only where the plan then agrees, by the body or by the face; its looks stay on the
- * near one (cheatShoulderLooks cheats them off the lens). Facing the near one, it faces a camera just past the near
+ * planned subject facing left or right, not away) is in frame at its first frame, keeps its mark until its first
+ * turn in the shot (within 0.3 m; its heading within TURN_DONE_DEG) and stands with its hands free until then
+ * (PLAN_TURN_POSES), but faces otherwise than planned there, square to the lens: its body turns until that turn,
+ * else over the whole shot, to face open.ts THREE_QUARTER_DEG off the lens on the planned side (a beat's later turn
+ * kept as blocked: round 35's C2·S4, Sammy facing the lens until he turns to sit at 1.4 s), kept only where the plan
+ * then agrees, by the body or by the face; its looks stay on the near one (cheatShoulderLooks cheats them off the
+ * lens). Facing the near one, it faces a camera just past the near
  * one's shoulder (the hiking film's round 35, C1·S3: Rosie, blocked facing Sammy 14° off the lens behind his
  * shoulder, asked "three-quarters toward lens-LEFT and Sammy's near eye — never chest to lens": "Her shoulders and
  * hips read chest-to-camera with only the head turned left"). `actors`: the actor of each cast id. Returns the shots
@@ -1164,6 +1166,7 @@ export function faceOverShoulder(
     const n = Math.hypot(x, y) || 1;
     return [x / n, y / n];
   };
+  const fps = doc.getScene().fps > 0 ? doc.getScene().fps : 24;
   for (const s of shots) {
     const marks = s.external?.shot ? b.shots[s.external.shot] : undefined;
     if (s.external?.source !== 'host' || !marks || !s.camera || s.framing !== 'over_shoulder') continue;
@@ -1177,13 +1180,23 @@ export function faceOverShoulder(
       const m = castId ? marks[castId] : undefined;
       const c = seen.find((x) => x.subject === p.subject);
       if (!m || !c?.in_frame || facingAgrees(p.facing, c) || !PLAN_TURN_POSES.has(m.pose)) continue;
-      if (m.beats.some((x) => x.pose && !PLAN_TURN_POSES.has(x.pose))) continue;
       const sub = scene.subject(p.subject, s.frame_start);
-      const end = scene.subject(p.subject, s.frame_end);
-      if (!sub || !end || sub.hidden) continue;
-      if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > PLAN_TURN_WALK_M) continue;
+      if (!sub || sub.hidden) continue;
       const now = headingOf(sub.facing[0], sub.facing[1]);
-      if (Math.abs(turnTo(now, headingOf(end.facing[0], end.facing[1]))) > PLAN_TURN_HELD_DEG) continue;
+      // to the start of its first turn in the shot (a beat's: kept as blocked), else to its end
+      const headingAt = (f: number) => {
+        const x = scene.subject(p.subject, f);
+        return x ? headingOf(x.facing[0], x.facing[1]) : now;
+      };
+      let until = s.frame_start;
+      while (until < s.frame_end && Math.abs(turnTo(now, headingAt(until + 1))) <= TURN_DONE_DEG) until++;
+      const end = scene.subject(p.subject, until);
+      if (!end) continue;
+      if (
+        m.beats.some((x) => x.pose && !PLAN_TURN_POSES.has(x.pose) && s.frame_start + x.atSec * fps <= until)
+      )
+        continue;
+      if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > PLAN_TURN_WALK_M) continue;
       const lens = unit(view.position[0] - sub.feet[0], view.position[1] - sub.feet[1]);
       // square to the lens only: one turned off it otherwise is left as blocked
       if (sub.facing[0] * lens[0] + sub.facing[1] * lens[1] < Math.cos((OPENED_LENS_MIN_DEG * Math.PI) / 180))
@@ -1200,7 +1213,8 @@ export function faceOverShoulder(
       );
       if (Math.abs(by) < 1) continue;
       const rad = (by * Math.PI) / 180;
-      turnBodyOver(doc, p.subject, s, rad);
+      const from = s.frame_start - s.pre_roll;
+      turnBodyBetween(doc, p.subject, from, until, rad);
       const after = new DeskScene(doc, { physics: false });
       const agrees = [false, true].some((faced) => {
         const e = layoutView(after, s, s.frame_start, view, {
@@ -1210,10 +1224,33 @@ export function faceOverShoulder(
         return !!e && facingAgrees(p.facing, e);
       });
       if (agrees) out.add(s.id);
-      else turnBodyOver(doc, p.subject, s, -rad);
+      else turnBodyBetween(doc, p.subject, from, until, -rad);
     }
   }
   return [...out];
+}
+
+/**
+ * Turns actor `id`'s body `rad` round (counter-clockwise from above) from frame `from` to frame `to`: keyed where they
+ * are, then every key between turned (a turn keyed after `to` turns from where this one leaves the body).
+ */
+function turnBodyBetween(doc: SceneDoc, id: string, from: number, to: number, rad: number): void {
+  const w = new KeyWriter();
+  for (const f of [from, to]) {
+    const o = new FrameState(doc, f).get<ObjectData>('object', id);
+    if (o) w.key(id, 'rotation_euler', 2, f, o.rotation_euler[2]!);
+  }
+  w.commit(doc);
+  const fc = doc.getFCurve(
+    fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 }),
+  );
+  if (fc)
+    doc.setFCurve({
+      ...fc,
+      keyframes: fc.keyframes.map((k) =>
+        k.frame >= from - 1e-6 && k.frame <= to + 1e-6 ? { ...k, value: k.value + rad } : k,
+      ),
+    });
 }
 
 /**
