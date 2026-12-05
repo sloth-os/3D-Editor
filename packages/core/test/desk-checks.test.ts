@@ -231,6 +231,42 @@ describe("rideo's blockingIssues", () => {
 });
 
 describe("the desk's own checks", () => {
+  it('names the piece in the way of an over-the-shoulder its camera disagrees with its plan for', () => {
+    // the hiking film's round 30, C1·S3: the trail sign's post between Sammy and Rosie, on the camera's side; the
+    // camera, stepped in past it, lost Sammy ("no shoulder-owner"), and the blocking, told only that, kept the post
+    const shoulder = (post: boolean) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Ada', -2.1, 0.8, 111.8, 1.2);
+      const B = standIn(doc, 'Ben', -0.6, 0.2, 291.8, 1.1);
+      if (post) landmark(doc, 'post', -1.2, 0.7, 0.12, 0.12, 1.5);
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          // where the composed over-the-shoulder stepped in to, 0.66 m behind her
+          camera: rideoCamera(doc, 'C1', [-2.57, 1.03, 1.4], [-0.76, 1.02, 0.08], 85),
+          frame_start: 1,
+          frame_end: 24,
+          framing: 'over_shoulder',
+          subjects: [A, B],
+          layout: [
+            { subject: A, side: 'left', facing: 'away' },
+            { subject: B, side: 'right', facing: 'left' },
+          ],
+        },
+      ]);
+      return checkShots(doc).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === s.S1.id);
+    };
+    const blocked = shoulder(true);
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]!.message).toContain(
+      "the post stands between Ada and Ben, in the way of a camera over Ada's shoulder",
+    );
+    // nothing between them: the plan's misses alone
+    const clear = shoulder(false);
+    expect(clear).toHaveLength(1);
+    expect(clear[0]!.message).not.toContain('stands between');
+  });
+
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */
   function alone() {
     const doc = deskDoc();

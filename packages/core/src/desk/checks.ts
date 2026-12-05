@@ -15,7 +15,16 @@ import {
   type CameraView,
 } from './layout';
 import { crossesLine, keptLinePoints, lineCarried, lineOfAction, pairPoints } from './line';
-import { TURNING_MOVES, inFrameSamples, shotSamples, shotSpec, unframedSubjects } from './solver';
+import {
+  TURNING_MOVES,
+  finishCamera,
+  inFrameSamples,
+  lineSide,
+  placeCamera,
+  shotSamples,
+  shotSpec,
+  unframedSubjects,
+} from './solver';
 import { bodyInside, hiddenBehind, pointInside } from './stand';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
@@ -566,15 +575,18 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
     const plan = planCheckOver(scene, s, (f) => (f === frame ? view : scene.camera(cam, f)), {
       from: frame,
     });
-    if (!plan.agrees)
+    if (!plan.agrees) {
+      // over a shoulder, what stands in the way of the camera there, for the blocking to move (shoulderBlocker)
+      const between = s.framing === 'over_shoulder' ? shoulderBlocker(scene, s, cam, frame) : null;
       issues.push(
         issue(
           'plan_mismatch',
           s.id,
           plan.mismatched,
-          `The camera of shot ${shotLabel(s)} disagrees with its plan: ${plan.misses.slice(0, 2).join('; ')}`,
+          `The camera of shot ${shotLabel(s)} disagrees with its plan: ${[...plan.misses.slice(0, 2), ...(between ? [between] : [])].join('; ')}`,
         ),
       );
+    }
     // nor one it puts left or right of frame on the other side at its first frame or its last: crossing the frame
     // (plan.ts oppositeSides)
     else
@@ -1060,6 +1072,37 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
       );
   }
   return out;
+}
+
+/**
+ * What stands in the way of an over-the-shoulder shot's camera, in words for its plan_mismatch: the set piece hiding
+ * its far subject (else its near one) from where a composed over-the-shoulder stands behind its near one (solver.ts
+ * placeCamera: OTS_COMPOSED_M, on the side of the pair the shot's camera stands); null when that spot sees them both,
+ * or the shot frames fewer than two of the cast. A camera stepped in past it loses the near one (solver.ts clearOf):
+ * the hiking film's round 30, C1·S3, the trail sign's post between Sammy and Rosie, "no shoulder-owner: Sammy's head
+ * is out of frame", which the blocking, told only that Sammy was out of frame, kept.
+ */
+function shoulderBlocker(scene: DeskScene, s: ShotData, cam: string, frame: number): string | null {
+  const view = scene.camera(cam, frame);
+  const ids = s.subjects.filter((id) => scene.isActor(id) && !scene.hidden(id, frame));
+  const near = ids[0] ? scene.subject(ids[0], frame) : null;
+  const far = ids[1] ? scene.subject(ids[1], frame) : null;
+  if (!view || !near || !far) return null;
+  const spec = { ...shotSpec(scene, s, 0, null, true), compose: true };
+  if (spec.angle !== 'over_shoulder') return null;
+  const side = lineSide(near.feet, far.feet, view.position);
+  const placed = placeCamera(scene, spec, frame, side ? { line: { a: near.feet, b: far.feet, side } } : {});
+  const c = finishCamera(scene, spec, frame, placed);
+  const rays = scene.solidRays(frame);
+  for (const sub of [far, near]) {
+    const hit = hiddenBehind(rays, c.position, [sub.chest, sub.eyes]);
+    if (hit)
+      return (
+        `the ${hit.label} stands between ${scene.name(ids[0]!)} and ${scene.name(ids[1]!)}, in the way of a ` +
+        `camera over ${scene.name(ids[0]!)}'s shoulder (move it, or them, so nothing stands between them)`
+      );
+  }
+  return null;
 }
 
 /**

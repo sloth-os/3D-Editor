@@ -279,6 +279,15 @@ pine between the camera and a child, the deck of a footbridge between a camera u
 child on it; an actor in the way is occluded_subject's. A brief's staging turns its cameras until
 each subject is seen (Cameras see past set pieces).
 
+An over-the-shoulder whose camera disagrees with its plan says what stands in the way of a camera
+over the near one's shoulder, in its `plan_mismatch`: the set piece hiding the far one (else the
+near one) from where a composed over-the-shoulder stands behind the near one, on the side of the
+pair the shot's camera stands ("the Wooden Trail Sign stands between Sammy and Rosie, in the way of
+a camera over Sammy's shoulder (move it, or them, so nothing stands between them)"). A camera
+stepped in past it loses the near one: round 30's C1·S3, the trail sign's post between Sammy and
+Rosie, "no shoulder-owner: Sammy's head is out of frame", which the blocking, told only that Sammy
+was out of frame, kept.
+
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
 point and four around it) between 10 cm above them and its head's height (sunk into a footbridge's
