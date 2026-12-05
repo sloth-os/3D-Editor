@@ -15,6 +15,7 @@ import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
 import { getShots } from '../shots';
 import { OPEN_DEG, OPEN_POSES, OPEN_STANCES, acrossTheSet, headingTo, openedHeading } from './open';
+import { facingAgrees, layoutView } from '../plan';
 import { isGesture } from '../characters/layers';
 
 /*
@@ -810,24 +811,8 @@ export function keepOpenedOffLens(
       const by = Math.sign(want) * Math.min(Math.abs(want), Math.abs(back));
       if (Math.abs(by) < 1) continue;
       const rad = (by * Math.PI) / 180;
-      // the body: keyed where the shot starts and ends, then every key over it turned
       const from = s.frame_start - s.pre_roll;
-      const w = new KeyWriter();
-      for (const f of [from, s.frame_end]) {
-        const o = new FrameState(doc, f).get<ObjectData>('object', id);
-        if (o) w.key(id, 'rotation_euler', 2, f, o.rotation_euler[2]!);
-      }
-      w.commit(doc);
-      const fc = doc.getFCurve(
-        fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 }),
-      );
-      if (fc)
-        doc.setFCurve({
-          ...fc,
-          keyframes: fc.keyframes.map((k) =>
-            k.frame >= from - 1e-6 && k.frame <= s.frame_end + 1e-6 ? { ...k, value: k.value + rad } : k,
-          ),
-        });
+      turnBodyOver(doc, id, s, rad);
       // its opened looks at the other over the shot: their points turned as far round its eyes
       for (const o of doc.listObjects()) {
         const key = String(o.custom_props?.[LOOK_OF] ?? '');
@@ -846,6 +831,133 @@ export function keepOpenedOffLens(
         });
       }
       out.add(s.id);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * Turns actor `id`'s body `rad` round (counter-clockwise from above: its heading higher) over shot `s` and its pre-roll:
+ * keyed where they start and where the shot ends, then every key between turned.
+ */
+function turnBodyOver(doc: SceneDoc, id: string, s: ShotData, rad: number): void {
+  const from = s.frame_start - s.pre_roll;
+  const w = new KeyWriter();
+  for (const f of [from, s.frame_end]) {
+    const o = new FrameState(doc, f).get<ObjectData>('object', id);
+    if (o) w.key(id, 'rotation_euler', 2, f, o.rotation_euler[2]!);
+  }
+  w.commit(doc);
+  const fc = doc.getFCurve(
+    fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 }),
+  );
+  if (fc)
+    doc.setFCurve({
+      ...fc,
+      keyframes: fc.keyframes.map((k) =>
+        k.frame >= from - 1e-6 && k.frame <= s.frame_end + 1e-6 ? { ...k, value: k.value + rad } : k,
+      ),
+    });
+}
+
+/** How far (m) one's feet go, or (degrees) it turns, over its shot for faceThePlan to leave it to its blocking. */
+const PLAN_TURN_WALK_M = 0.3;
+const PLAN_TURN_HELD_DEG = 20;
+/** Within how far (the cosine of 60°) of where one faces another stands for it to face that one (faceThePlan). */
+const PLAN_TURN_FACES_COS = 0.5;
+/** Poses one stands in with its hands free, which faceThePlan turns (not one walking, seated, holding on or hugging). */
+const PLAN_TURN_POSES: ReadonlySet<string> = new Set([...OPEN_POSES].filter((x) => !HANDS_POSES.has(x)));
+
+/**
+ * Turns those of a host's shots' planned cast who keep their mark and heading through the shot but face otherwise
+ * than its plan through its camera at its first frame to face as planned (checks.ts facingTurns tells a blocking the
+ * same turn): square to the lens on the planned side ('left', 'right': a profile), toward it ('camera') or away from
+ * it ('away'), over the whole shot, its body's keys alike; kept only where the plan then agrees (plan.ts facingAgrees,
+ * by the body or the face). In each of `shots` not framed over a shoulder with every planned one in frame (a camera
+ * where the plan's is), each who stands with its hands free (PLAN_TURN_POSES) and is not one of a pair facing each
+ * other (open.ts opens those to the audience). Told the turn, a blocking did not take it through eight rounds (the
+ * hiking film's rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", her heading between −59° and 26°;
+ * round 33: "her chest and both shoulders are square to the lens"). `actors`: the actor of each cast id. Returns the
+ * shots turned.
+ */
+export function faceThePlan(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  shots: readonly ShotData[],
+  actors: ReadonlyMap<string, string>,
+): string[] {
+  const out = new Set<string>();
+  const castOf = new Map([...actors].map(([castId, id]) => [id, castId]));
+  const headingOf = (x: number, y: number) => (Math.atan2(x, -y) * 180) / Math.PI;
+  const turnTo = (a: number, c: number) => ((((c - a) % 360) + 540) % 360) - 180;
+  const unit = (x: number, y: number): [number, number] => {
+    const n = Math.hypot(x, y) || 1;
+    return [x / n, y / n];
+  };
+  for (const s of shots) {
+    const marks = s.external?.shot ? b.shots[s.external.shot] : undefined;
+    if (
+      s.external?.source !== 'host' ||
+      !marks ||
+      !s.camera ||
+      !s.layout.length ||
+      s.framing === 'over_shoulder'
+    )
+      continue;
+    const scene = new DeskScene(doc, { physics: false });
+    const view = scene.camera(s.camera, s.frame_start);
+    const seen = view
+      ? (layoutView(scene, s, s.frame_start, view, { subjectsOnly: true })?.subjects ?? [])
+      : [];
+    if (!view || s.layout.some((p) => !seen.find((x) => x.subject === p.subject)?.in_frame)) continue;
+    for (const p of s.layout) {
+      const castId = castOf.get(p.subject);
+      const m = castId ? marks[castId] : undefined;
+      const c = seen.find((x) => x.subject === p.subject)!;
+      if (!m || facingAgrees(p.facing, c) || !PLAN_TURN_POSES.has(m.pose)) continue;
+      if (m.beats.some((x) => x.pose && !PLAN_TURN_POSES.has(x.pose))) continue;
+      const sub = scene.subject(p.subject, s.frame_start);
+      const end = scene.subject(p.subject, s.frame_end);
+      if (!sub || !end || sub.hidden) continue;
+      // it keeps its mark and its heading (a walk faces its path, a beat's turn its own)
+      if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > PLAN_TURN_WALK_M) continue;
+      const now = headingOf(sub.facing[0], sub.facing[1]);
+      if (Math.abs(turnTo(now, headingOf(end.facing[0], end.facing[1]))) > PLAN_TURN_HELD_DEG) continue;
+      // one of a pair facing each other keeps the pair's eyeline
+      const faces = (a: typeof sub, o: typeof sub) => {
+        const [dx, dy] = unit(o.feet[0] - a.feet[0], o.feet[1] - a.feet[1]);
+        return a.facing[0] * dx + a.facing[1] * dy > PLAN_TURN_FACES_COS;
+      };
+      const paired = s.subjects.some((id) => {
+        const o = id !== p.subject && scene.isActor(id) ? scene.subject(id, s.frame_start) : null;
+        return !!o && !o.hidden && faces(sub, o) && faces(o, sub);
+      });
+      if (paired) continue;
+      const right = unit(view.right[0], view.right[1]);
+      const lens = unit(view.position[0] - sub.feet[0], view.position[1] - sub.feet[1]);
+      const to =
+        p.facing === 'right'
+          ? right
+          : p.facing === 'left'
+            ? [-right[0], -right[1]]
+            : p.facing === 'camera'
+              ? lens
+              : [-lens[0], -lens[1]];
+      const by = turnTo(now, headingOf(to[0]!, to[1]!));
+      if (Math.abs(by) < 1) continue;
+      const rad = (by * Math.PI) / 180;
+      turnBodyOver(doc, p.subject, s, rad);
+      // kept where the plan agrees now, by the body or by the face
+      const after = new DeskScene(doc, { physics: false });
+      const agrees = [false, true].some((faced) => {
+        const e = layoutView(after, s, s.frame_start, view, {
+          subjectsOnly: true,
+          faces: faced,
+        })?.subjects.find((x) => x.subject === p.subject);
+        return !!e && facingAgrees(p.facing, e);
+      });
+      if (agrees) out.add(s.id);
+      else turnBodyOver(doc, p.subject, s, -rad);
     }
   }
   return [...out];

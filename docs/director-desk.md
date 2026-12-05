@@ -1017,6 +1017,17 @@ BriefBlocking = {
   its body and its opened looks alike (`beats.ts keepOpenedOffLens`; round 32's C3·S1: Rosie,
   blocked 36° off a wide's lens looking at Sammy, opened to 5° off it: "Rosie faces camera rather
   than back over her shoulder at Sammy").
+- **Facing the plan** (`beats.ts faceThePlan`): once the cameras are solved, one of a host's planned
+  cast who keeps its mark and its heading through its shot (within 0.3 m and 20°), stands with its
+  hands free (no `reach` or `offer_hand`; not walking, seated, kneeling, lying or hugging) and is
+  not one of a pair facing each other, but faces otherwise than the shot's plan through its camera
+  at its first frame, turns over the whole shot to face as planned: square to the lens on the
+  planned side for `left` and `right` (a profile), toward it for `camera`, away for `away`; kept
+  only where the plan then agrees, by the body or by the face, in a shot not framed over a
+  shoulder with every planned one in frame. `plan_mismatch` tells the blocking the same turn, and
+  through eight rounds it did not take it (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE
+  RIGHT profile", her heading between −59° and 26°; round 33, "her chest and both shoulders are
+  square to the lens"); her looks stay on whom she looks at.
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
   and motionless at his sides"; not "arms still wrapped") and lift none (a forearm lifting, a paw

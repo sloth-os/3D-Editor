@@ -3215,6 +3215,44 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // she, further round off the lens, as she was
     expect(offLens(mira, a.frame_start)).toBeCloseTo(miraWas, 3);
   });
+  it("turns one who stands where it is facing otherwise than its shot's plan to face as planned", () => {
+    // rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", blocked toward the lens through every pass
+    // that told the blocking to turn her, "her chest and both shoulders are square to the lens"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium',
+      move: null,
+      lensMm: 35,
+      layout: [
+        { castId: MIRA, side: 'left', facing: 'right' },
+        { castId: PIP, side: 'right', facing: 'right' },
+      ],
+      description: 'Medium of the two, Mira in right profile watching Pip walk off to the right.',
+    });
+    const blocking: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -1, z: 0, facingDeg: 0, beats: [{ atSec: 0.5, lookAt: PIP }] },
+          [PIP]: { x: 0.2, z: 0.3, facingDeg: 90, pose: 'walk', toX: 1.4, toZ: 0.3 },
+        },
+      },
+    };
+    const { doc, shots } = stagedWith(blocking, brief);
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const mira = actorOf(doc, MIRA).id;
+    // her body square to the lens on its right through the shot, where it faced the lens
+    for (const f of [a.frame_start, Math.round((a.frame_start + a.frame_end) / 2), a.frame_end]) {
+      const cam = scene.camera(a.camera!, f)!;
+      const sub = scene.subject(mira, f)!;
+      const right = Math.hypot(cam.right[0], cam.right[1]);
+      expect((sub.facing[0] * cam.right[0] + sub.facing[1] * cam.right[1]) / right).toBeGreaterThan(0.9);
+    }
+    // and the shot agrees with its plan
+    const issues = checkShots(doc, { shots: [a.id] }).issues.filter((i) => i.code === 'plan_mismatch');
+    expect(issues.map((i) => i.message).join(' ')).not.toMatch(/Mira faces/);
+  });
+
   it("keeps a host's planned facing when it turns a camera off a jump cut, a step along a footbridge's deck", () => {
     const brief = openScene();
     brief.shots[0]!.castIds = [MIRA];

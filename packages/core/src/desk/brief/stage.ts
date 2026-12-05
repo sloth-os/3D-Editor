@@ -20,7 +20,7 @@ import { insertUnit } from '../units/insert';
 import { oldLook, type LaterWarning } from '../units/remove';
 import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
-import { applyBeats, cheatShoulderLooks, keepOpenedOffLens, openLooksToCamera } from './beats';
+import { applyBeats, cheatShoulderLooks, faceThePlan, keepOpenedOffLens, openLooksToCamera } from './beats';
 import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
 import { openDegOf, openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
@@ -654,6 +654,13 @@ export function stageBriefIn(
       doc,
       parsed!,
       opened,
+      getShots(doc).filter((s) => again.ids.includes(s.id)),
+      new Map(r.actors.map((a) => [a.character_id, a.id])),
+    );
+    // and those who stand where they are facing otherwise than their shot's plan, turned as it faces them
+    faceThePlan(
+      doc,
+      parsed!,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
