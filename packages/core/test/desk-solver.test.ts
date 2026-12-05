@@ -452,6 +452,32 @@ describe('solveCamera (rideo goldens)', () => {
     expect(Math.abs(eyes.y)).toBeLessThan(0.8);
   });
 
+  it("raises a long lens's composed over-the-shoulder that turns the near head into the frame, for room above it", () => {
+    // the hiking film's round 38, C1·S3: a 70 mm over Sammy's shoulder (1.2 m) at Rosie (1.1 m) 1.7 m beyond him,
+    // looking at her his head beside the frame; turned to put her on her third it came in, "Sammy's back of head is cut
+    // by the top border … no margin above the ear"
+    const doc = deskDoc();
+    const near = standIn(doc, 'Sammy', -2, 0.35, 136.17, 1.2);
+    const far = standIn(doc, 'Rosie', -0.8, -0.9, 316.17, 1.1);
+    const scene = new DeskScene(doc);
+    const c = solveCamera(
+      scene,
+      spec('over_shoulder', [near, far], { angle: 'over_shoulder', compose: true, lens_mm: 70 }),
+      1,
+    );
+    const view = viewFromPose(c.position, c.target, c.lens_mm, scene.aspect);
+    const s = scene.subject(near, 1)!;
+    const head = projectPoint(view, s.head);
+    // the top of his head in the frame, under its top by an eighth of the half-height or so
+    expect(Math.abs(head.x)).toBeLessThan(1);
+    expect(head.y).toBeLessThan(0.9);
+    // Rosie still in the frame, on the side away from his shoulder, her eyes about as high as his
+    const eyes = projectPoint(view, scene.subject(far, 1)!.eyes);
+    expect(eyes.x).toBeGreaterThan(0.2);
+    expect(eyes.x).toBeLessThan(0.8);
+    expect(Math.abs(eyes.y - projectPoint(view, s.eyes).y)).toBeLessThan(0.35);
+  });
+
   it("solves a host's shot framed over the shoulder as one, whatever angle it names", () => {
     const { scene, a, b } = two();
     const shot = {

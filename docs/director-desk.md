@@ -914,10 +914,14 @@ BriefBlocking = {
   one's chest stands at 40 % of the frame's half-width (past rideo's third), and on as that turn
   below brings in more of a near one that would be a sliver, from where it stands or, as the turn
   brings the near one into the frame, stepped in behind the near one (to 90, 80, 70 or 60 % of how
-  far behind it it stands) and further beside it (0.1 m at a time up to 0.6 m): of the places where
-  the near one covers at most 34 % of the frame's width, the top of its head and a settling far
-  one's span no further out than from where it stood, the one where the near one covers most, then
-  the least step; with none, it looks at the far one's eyes as above. When a set piece blocks it
+  far behind it it stands) and further beside it (0.1 m at a time up to 0.6 m), each place raised
+  0.1 m at a time up to 0.6 m for the near one's head: of the places where the near one covers at
+  most 34 % of the frame's width, the top of its head and a settling far one's span no further out
+  than from where it stood (its head under 88 % of the frame's half-height all the same when it
+  stood beside the frame there: turned in, it comes into the frame; round 38's C1·S3, a 70 mm over
+  Sammy's shoulder, "Sammy's back of head is cut by the top border … no margin above the ear"), the
+  one where the near one covers most, then the least step and rise; with none, it looks at the far
+  one's eyes as above. When a set piece blocks it
   (a pine between the camera and its near subject), it steps in toward the near shoulder (0.8 m
   back and 0.5 m beside, then 0.55 and 0.32), else stands as far back, 0.85 or 0.45 m beside, there
   only turned to the third; when none is clear it stays. Refitted to its plan,
