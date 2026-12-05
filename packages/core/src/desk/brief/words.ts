@@ -511,6 +511,22 @@ const HEAD_KEPT_DOWN = [
 ];
 
 /**
+ * Words opening a shot's faces to its camera: "her face three-quarter OPEN TO CAMERA", "cheated open to the lens",
+ * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT").
+ */
+const OPEN_TO_CAMERA =
+  /\b(?:open(?:ed)?|cheat(?:s|ed)?(?: open)?|three[- ]quarters?(?: open)?) (?:to|toward|towards) (?:the )?(?:camera|lens)\b(?![- ](?:left|right)\b)/;
+
+/**
+ * Whether a shot's words open its faces to the camera (OPEN_TO_CAMERA): two who face each other there open further
+ * (open.ts OPEN_ASKED_DEG; the hiking film's round 30, C3·S8: "his face three-quarter OPEN TO CAMERA", opened 25°,
+ * "two profiles … both faces three-quarter OPEN TO CAMERA" asked).
+ */
+export function opensToCamera(description: string, action = ''): boolean {
+  return OPEN_TO_CAMERA.test(plainText(`${description}\n${action}`).toLowerCase());
+}
+
+/**
  * Whether a shot's words keep its heads down through its looks (HEAD_KEPT_DOWN): a look at one of the cast stays
  * low too (beats.ts), as one at a thing does where the words lower the head (headLowered).
  */

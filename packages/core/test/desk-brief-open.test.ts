@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { parseBriefBlocking, stageBrief, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
-import { OPEN_DEG, acrossTheSet, headingTo, openPairs, openedHeading } from '../src/desk/brief/open';
+import {
+  OPEN_ASKED_DEG,
+  OPEN_DEG,
+  acrossTheSet,
+  headingTo,
+  openPairs,
+  openedHeading,
+} from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
 import { OPEN_LOOK_DEG } from '../src/desk/brief/beats';
 import { DeskScene } from '../src/desk/layout';
@@ -88,6 +95,47 @@ describe("a host's two who face each other", () => {
         ots,
       ),
     ).toEqual({ [MIRA]: 90, [PIP]: 270 });
+  });
+
+  it("open further where their shot's words open the faces to the camera", () => {
+    // the hiking film's round 30, C3·S8: "his face three-quarter OPEN TO CAMERA", opened 25°: "two profiles"
+    const pair = {
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+      },
+    };
+    const asked = openScene();
+    asked.shots[0]!.description = 'Two-shot, Mira frame left, her face three-quarter OPEN TO CAMERA.';
+    expect(OPEN_ASKED_DEG).toBeGreaterThan(OPEN_DEG);
+    expect(opened(pair, asked)).toEqual({ [MIRA]: 90 - OPEN_ASKED_DEG, [PIP]: 270 + OPEN_ASKED_DEG });
+    // a side of the lens is not the lens
+    const side = openScene();
+    side.shots[0]!.description = 'Two-shot, Mira three-quarters toward lens-LEFT.';
+    expect(opened(pair, side)).toEqual({ [MIRA]: 90 - OPEN_DEG, [PIP]: 270 + OPEN_DEG });
+    // one who turns to the other by a beat turns as far
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, asked, {
+      blocking: {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -1, z: 0, facingDeg: 90 },
+            [PIP]: { x: 1, z: 0, facingDeg: 0, beats: [{ atSec: 1, faceTo: MIRA }] },
+          },
+        },
+      },
+    });
+    const a = hostShots(doc, asked.id).get(SHOT_A)!;
+    const pip = doc
+      .listObjects()
+      .find(
+        (o) =>
+          o.custom_props?.[DESK_PROPS.characterId] === PIP && o.custom_props?.[DESK_PROPS.role] === 'actor',
+      )!;
+    const fc = doc.getFCurve(
+      fcurveKey({ target_type: 'object', target_id: pip.id, path: 'rotation_euler', index: 2 }),
+    )!;
+    const deg = ((((evaluateFCurve(fc, a.frame_end)! * 180) / Math.PI) % 360) + 360) % 360;
+    expect(deg).toBeCloseTo(270 + OPEN_ASKED_DEG, 0);
   });
 
   it('are staged opened, and one who turns to the other by a beat turns opened', () => {

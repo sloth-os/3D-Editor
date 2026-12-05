@@ -22,7 +22,7 @@ import { setUnitRoot } from '../set';
 import { writeLineage } from '../state';
 import { applyBeats, cheatShoulderLooks } from './beats';
 import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches } from './contact';
-import { openPairs, openedMarks } from './open';
+import { openDegOf, openPairs, openedMarks } from './open';
 import { quietHands } from './hands';
 import { reachHands } from './reach';
 import {
@@ -598,6 +598,7 @@ export function stageBriefIn(
         headDown: new Set(brief.shots.filter((s) => headLowered(s.description, s.action)).map((s) => s.id)),
         headKept: new Set(brief.shots.filter((s) => headKeptDown(s.description, s.action)).map((s) => s.id)),
         opened,
+        openBy: new Map(brief.shots.map((s) => [s.id, openDegOf(s)])),
       }),
     );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what

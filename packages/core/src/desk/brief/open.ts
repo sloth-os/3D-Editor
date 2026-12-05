@@ -1,20 +1,31 @@
 import type { BriefBlocking, BriefShotMark } from './blocking';
 import type { SceneBrief } from './schema';
-import { shotFraming } from './words';
+import { opensToCamera, shotFraming } from './words';
 
 /*
  * A host's two who face each other open to the audience (the stage's cheat): in a shot that is not over a
  * shoulder, two marks that neither walk nor hug, posed on their feet (OPEN_POSES), side by side as the audience
  * sees them (their line within 45° of across the set) and each facing the other within OPEN_FACING_DEG, are
- * each turned OPEN_DEG toward the audience (rideo's heading 0), so a camera from the audience's side sees both
- * faces three-quarters, not two profiles nose to nose (the hiking film's round 22: "the figures are in pure
- * profile nose-to-nose, so neither face reads to camera"). Still facing each other's way, they agree with a plan
+ * each turned OPEN_DEG toward the audience (rideo's heading 0; OPEN_ASKED_DEG where the shot's words open the faces
+ * to the camera), so a camera from the audience's side sees both faces three-quarters, not two profiles nose to
+ * nose (the hiking film's round 22: "the figures are in pure profile nose-to-nose, so neither face reads to
+ * camera"). Still facing each other's way, they agree with a plan
  * that faces them left and right. A beat that turns one of them to the other by `faceTo` turns it so opened too
  * (beats.ts).
  */
 
 /** How far each of two who face each other turns toward the audience (degrees). */
 export const OPEN_DEG = 25;
+/**
+ * How far, in a shot whose words open the faces to the camera (words.ts opensToCamera): each face then 50° off a lens
+ * square to the pair, a three-quarter still on its side for the plan (plan.ts FACING_COS_TOWARD: 35°).
+ */
+export const OPEN_ASKED_DEG = 40;
+
+/** How far two who face each other in `shot` open (OPEN_ASKED_DEG when its words ask, else OPEN_DEG). */
+export function openDegOf(shot: Pick<SceneBrief['shots'][number], 'description' | 'action'>): number {
+  return opensToCamera(shot.description, shot.action) ? OPEN_ASKED_DEG : OPEN_DEG;
+}
 /** How near each must face the other (degrees) for the pair to open. */
 const OPEN_FACING_DEG = 30;
 /** Poses two may open in: on their feet, free (not seated, kneeling, lying, hugging or walking). */
@@ -67,9 +78,11 @@ export function openPairs(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   const shots: BriefBlocking['shots'] = {};
   for (const [shotId, marks] of Object.entries(b.shots)) {
     const open = opened.get(shotId);
+    const shot = brief.shots.find((s) => s.id === shotId);
+    const by = shot ? openDegOf(shot) : OPEN_DEG;
     shots[shotId] = Object.fromEntries(
       Object.entries(marks).map(([id, m]) =>
-        open?.has(id) ? [id, { ...m, facingDeg: openedHeading(m.facingDeg) }] : [id, m],
+        open?.has(id) ? [id, { ...m, facingDeg: openedHeading(m.facingDeg, by) }] : [id, m],
       ),
     );
   }

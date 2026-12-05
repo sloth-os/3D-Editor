@@ -17,6 +17,7 @@ import {
   headLowered,
   leanedIn,
   leanedInBy,
+  opensToCamera,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
   TILT_PLAIN_DEG,
@@ -1035,6 +1036,22 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
   ])('%s', (words, deg) => {
     expect(leanedIn(words)).toBe(deg);
     expect(leanedIn('A medium of Sammy.', words)).toBe(deg);
+  });
+});
+
+describe("a shot's words opening its faces to the camera (opensToCamera: a pair opens further)", () => {
+  // the hiking film's round 30, C3·S8: "his face three-quarter OPEN TO CAMERA"
+  it.each([
+    ['Sammy frame left with his face three-quarter OPEN TO CAMERA, paws low.', true],
+    ['Both faces cheated open to the lens.', true],
+    ['Rosie turns three-quarters to camera.', true],
+    ['Her face opened toward the camera as she speaks.', true],
+    ['Rosie, body and face three-quarters toward lens-LEFT and Sammy.', false],
+    ['The lens opens on the far bank.', false],
+    ['Two profiles nose to nose.', false],
+  ])('%s', (words, open) => {
+    expect(opensToCamera(words)).toBe(open);
+    expect(opensToCamera('A two-shot.', words)).toBe(open);
   });
 });
 

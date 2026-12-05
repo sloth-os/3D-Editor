@@ -14,7 +14,7 @@ import { pieceLandmarkId } from './plan';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
 import { getShots } from '../shots';
-import { OPEN_POSES, OPEN_STANCES, acrossTheSet, headingTo, openedHeading } from './open';
+import { OPEN_DEG, OPEN_POSES, OPEN_STANCES, acrossTheSet, headingTo, openedHeading } from './open';
 import { isGesture } from '../characters/layers';
 
 /*
@@ -101,6 +101,8 @@ export function applyBeats(
     headDown?: ReadonlySet<string>;
     headKept?: ReadonlySet<string>;
     opened?: ReadonlyMap<string, ReadonlySet<string>>;
+    /** How far each shot's turns to another open (open.ts openDegOf; OPEN_DEG for one not given). */
+    openBy?: ReadonlyMap<string, number>;
   } = {},
 ): string[] {
   const warnings: string[] = [];
@@ -244,7 +246,11 @@ export function applyBeats(
               acrossTheSet(self[12]!, -self[13]!, at[0], -at[1]);
             if (at && opens) {
               const heading = headingTo(self![12]!, -self![13]!, at[0], -at[1]);
-              faceTo(doc, actor.id, { facing_deg: openedHeading(heading), frame, turn_frames: TURN_FRAMES });
+              faceTo(doc, actor.id, {
+                facing_deg: openedHeading(heading, o.openBy?.get(shot.rideo_shot) ?? OPEN_DEG),
+                frame,
+                turn_frames: TURN_FRAMES,
+              });
               holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
             } else if (at) {
               faceTo(doc, actor.id, { target: at, frame, turn_frames: TURN_FRAMES });
@@ -362,7 +368,12 @@ export function applyBeats(
                 OPEN_STANCES.has(stanceAt(beat)) &&
                 acrossTheSet(self[12]!, -self[13]!, at[0], -at[1]);
               const to = opens
-                ? { facing_deg: openedHeading(headingTo(self[12]!, -self[13]!, at[0], -at[1])) }
+                ? {
+                    facing_deg: openedHeading(
+                      headingTo(self[12]!, -self[13]!, at[0], -at[1]),
+                      o.openBy?.get(shot.rideo_shot) ?? OPEN_DEG,
+                    ),
+                  }
                 : { target: at };
               if (frame <= shot.frame_start) {
                 // at the shot's first frame: turned round at the cut, in the pre-roll before it when it has
