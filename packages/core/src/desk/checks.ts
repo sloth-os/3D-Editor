@@ -627,6 +627,36 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
           ),
         );
     }
+    // one its words keep to a step, or on its mark, that walks further over the shot (stepsKept)
+    if (s.notes) {
+      const cast = s.subjects.filter((id) => scene.isActor(id));
+      for (const id of cast) {
+        const kept = stepsKept(s.notes, name(id), cast.map(name));
+        const start = kept ? scene.subject(id, frame) : null;
+        if (!kept || !start || start.hidden) continue;
+        // how far its feet go from where they start, and its height on its feet (one seated at the start sits lower)
+        let far = 0;
+        let tall = start.height;
+        for (let f = frame; f <= s.frame_end; f = f < s.frame_end ? Math.min(s.frame_end, f + 4) : f + 1) {
+          const at = scene.subject(id, f);
+          if (!at || at.hidden) continue;
+          far = Math.max(far, Math.hypot(at.feet[0] - start.feet[0], at.feet[1] - start.feet[1]));
+          tall = Math.max(tall, at.height);
+        }
+        if (far > (kept.steps + STEP_SLACK) * STEP_SHARE * tall)
+          issues.push(
+            issue(
+              'plan_mismatch',
+              s.id,
+              [id],
+              `${name(id)} travels ${far.toFixed(1)} m in shot ${shotLabel(s)}, though its words keep ${name(id)} to ` +
+                (kept.steps
+                  ? `one step ("${kept.said}"): end the walk within a step of where it starts`
+                  : `the mark ("${kept.said}"): take out the walk`),
+            ),
+          );
+      }
+    }
     if (view)
       for (const id of actors) {
         if (s.subjects.includes(id)) continue;
@@ -1461,6 +1491,66 @@ export function backgroundNamed(words: string, label: string): boolean {
     new RegExp(`\\b${name}\\b(?: and [a-z -]{0,30})? behind (?:him|her|them|it|both|the (?:pair|two))\\b`),
     new RegExp(`\\b(?:background|backdrop) (?:of|is|shows?|holds?)\\b[^.;:]{0,30}\\b${name}\\b`),
   ].some((re) => re.test(text));
+}
+
+/** Words keeping one on its mark through its shot ("no travel across frame", "stays planted", "both boots planted"). */
+const NO_TRAVEL =
+  /\b(?:no (?:travel|walking|steps?|walk(?: across)?)\b|without (?:travell?ing|walking|moving|a step)\b|(?:does not|doesn't|never) (?:travels?|walks?|moves?|steps?)\b|stays? planted\b|(?:feet|boots) (?:stay |kept |remain )?planted\b|neither (?:figure|of them) (?:changes position|moves)\b)/g;
+/** Words keeping one to a step ("one step only", "one step, no travel across frame"). */
+const ONE_STEP = /\b(?:one|a single) step\b(?=\s*(?:only\b|[,;.\u2014\u2013-]|$))/g;
+/** Words putting a step before one is kept on its mark ("she stays planted … for the rest of the shot"). */
+const AFTER_A_STEP = /\b(?:for|through) the rest of the shot\b|\bfrom then on\b/;
+/**
+ * A step (m per metre of the walker's height), and the steps a walk kept to some may take besides them (a seated one
+ * stood up stands half a metre off where it sat).
+ */
+const STEP_SHARE = 0.4;
+const STEP_SLACK = 1.5;
+
+/**
+ * Whether a shot's words (its notes) keep the one of its cast named `name` (of the shot's cast, `names`) to a step
+ * (ONE_STEP) or on its mark (NO_TRAVEL): words whose sentence names it last of `names` before them, or names none of
+ * them; the most steps any such words allow (1 for one step, else 0) and the words. Null when none keep it. The
+ * hiking film's rounds 29 and 30, C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across it and
+ * kept through every re-blocking, the desk's checks saying nothing of it ("Rosie walks 1.5 m against 'one step'").
+ */
+export function stepsKept(
+  words: string,
+  name: string,
+  names: readonly string[],
+): { steps: number; said: string } | null {
+  const text = words.toLowerCase();
+  const me = name.toLowerCase();
+  let found: { steps: number; said: string } | null = null;
+  for (const [re, steps] of [
+    [NO_TRAVEL, 0],
+    [ONE_STEP, 1],
+  ] as const)
+    for (const m of text.matchAll(re)) {
+      const from = Math.max(...['.', '!', '?', ';', '\n'].map((c) => text.lastIndexOf(c, m.index - 1))) + 1;
+      const clause = text.slice(from, m.index);
+      // the last of the cast named before the words in their sentence
+      let who: string | null = null;
+      let at = -1;
+      for (const n of names) {
+        const i = clause.lastIndexOf(n.toLowerCase());
+        if (i > at) [who, at] = [n.toLowerCase(), i];
+      }
+      if (who !== null && who !== me) continue;
+      const end = text.slice(m.index).search(/[.;!?\n]/);
+      const rest = text.slice(m.index, end < 0 ? undefined : m.index + end);
+      // kept on its mark for the rest of the shot: after a step
+      const allowed = steps || AFTER_A_STEP.test(rest) ? 1 : 0;
+      if (!found || allowed > found.steps)
+        found = {
+          steps: allowed,
+          said: words
+            .slice(m.index, m.index + rest.length)
+            .trim()
+            .slice(0, 60),
+        };
+    }
+  return found;
 }
 
 /** Points sampled across a piece's bounds at its middle height (a wall seen in part is seen). */

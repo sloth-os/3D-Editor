@@ -14,6 +14,7 @@ import {
   blockingLine,
   blockingMoves,
   checkShots,
+  stepsKept,
   type DeskIssue,
 } from '../src/desk/checks';
 import { buildSet, skySunRotation } from '../src/desk/set';
@@ -231,6 +232,53 @@ describe("rideo's blockingIssues", () => {
 });
 
 describe("the desk's own checks", () => {
+  it.each([
+    ['She sets her boot onto the gravel — one step, no travel across frame — then turns.', 'Rosie', 1],
+    ['Both boots planted, neither figure changes position.', 'Sammy', 0],
+    ['Sammy stays planted while Rosie walks to him.', 'Sammy', 0],
+    ['Sammy stays planted while Rosie walks to him.', 'Rosie', null],
+    ['She steps off, then stays planted on that one mark for the rest of the shot.', 'Rosie', 1],
+    ['Rosie one short stride behind him, watching.', 'Rosie', null],
+    ['He walks to the pine and hugs it.', 'Sammy', null],
+  ])('keeps one its words keep on its mark to a step or none: %s (%s)', (words, who, steps) => {
+    expect(stepsKept(words, who, ['Sammy', 'Rosie'])?.steps ?? null).toBe(steps);
+  });
+
+  it('warns of one who walks further than its words keep it to', () => {
+    // the hiking film's rounds 28 to 30, C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across it
+    // and kept through every re-blocking, the checks saying nothing of it
+    const walked = (to: number) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Rosie', 0, 0, 90, 1.1);
+      walk(doc, A, [
+        [1, 0, 0],
+        [24, to, 0],
+      ]);
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          camera: rideoCamera(doc, 'C1', [1, 1.2, 5], [1, 0.8, 0], 35),
+          frame_start: 1,
+          frame_end: 24,
+          framing: 'full',
+          subjects: [A],
+          notes:
+            'Rosie sets her leading boot onto the gravel — one step, no travel across frame — then turns left.',
+        },
+      ]);
+      return checkShots(doc).issues.filter((i) => i.shot === s.S1.id && /travels/.test(i.message));
+    };
+    expect(walked(1.5).map((i) => [i.code, i.message])).toEqual([
+      [
+        'plan_mismatch',
+        "Rosie travels 1.5 m in shot 'S1', though its words keep Rosie to one step (\"one step, no travel across frame — " +
+          'then turns left"): end the walk within a step of where it starts',
+      ],
+    ]);
+    // a step is one
+    expect(walked(0.4)).toEqual([]);
+  });
+
   it('names the piece in the way of an over-the-shoulder its camera disagrees with its plan for', () => {
     // the hiking film's round 30, C1·S3: the trail sign's post between Sammy and Rosie, on the camera's side; the
     // camera, stepped in past it, lost Sammy ("no shoulder-owner"), and the blocking, told only that, kept the post

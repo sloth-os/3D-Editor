@@ -288,6 +288,16 @@ stepped in past it loses the near one: round 30's C1·S3, the trail sign's post 
 Rosie, "no shoulder-owner: Sammy's head is out of frame", which the blocking, told only that Sammy
 was out of frame, kept.
 
+A shot whose words keep one of its cast to a step or on its mark (`checks.ts stepsKept`: "one step
+only", "one step, no travel across frame", "no travel", "stays planted", "both boots planted",
+"neither figure changes position"; kept on it "for the rest of the shot", after a step; the one of
+its cast the words' sentence names last before them, else all of them) has a `plan_mismatch` when
+that one's feet go further from where they start, over the shot, than a step (40 % of its height on
+its feet) for each step it may take and one and a half more: "Rosie travels 1.5 m in shot 'Shot 3',
+though its words keep Rosie to one step (…): end the walk within a step of where it starts" (rounds
+28 to 30's C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across the frame and
+kept through every re-blocking, the checks saying nothing of it).
+
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
 point and four around it) between 10 cm above them and its head's height (sunk into a footbridge's
