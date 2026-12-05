@@ -1006,6 +1006,8 @@ export function solveShotCameras(
     match?: Readonly<Record<string, string>>;
     /** Shots whose push or pull their words make shallow (words.ts moveAmount): its share of the library's, by shot id. */
     amount?: Readonly<Record<string, number>>;
+    /** Shots whose words keep their pair at one depth (words.ts sameDepthAsked): SolveSpec.level. */
+    level?: readonly string[];
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -1059,6 +1061,7 @@ export function solveShotCameras(
     const own = {
       ...shotSpec(scene, s, index(s.id), lens, o.compose === true),
       ...(sized ? { size: sized } : {}),
+      ...(o.level?.includes(s.id) ? { level: true } : {}),
     };
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where

@@ -21,6 +21,7 @@ import {
   MOVE_VERY_SHALLOW_AMOUNT,
   moveAmount,
   opensToCamera,
+  sameDepthAsked,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
   TILT_PLAIN_DEG,
@@ -1058,6 +1059,24 @@ describe("a shot's words making its push or pull shallow (moveAmount)", () => {
   ])('%s', (words, amount) => {
     expect(moveAmount(words)).toBe(amount);
     expect(moveAmount('A medium of Sammy.', words)).toBe(amount);
+  });
+});
+
+describe("a shot's words keeping its pair at one depth (sameDepthAsked)", () => {
+  // the hiking film's round 31, C2·S7 and C3·S7: "at EXACTLY the same distance from the lens", "at the SAME depth
+  // and scale"
+  it.each([
+    ['Rosie frame left and Sammy frame right at EXACTLY the same distance from the lens.', true],
+    ['Rosie planted on that same far gravel at frame right at the SAME depth and scale.', true],
+    ['The planned same-depth, same-size two-shot.', true],
+    ['Identical figure height, boot lines at the same frame height.', true],
+    ['Both at an equal distance to the camera.', true],
+    ['They are not the same depth: Rosie stands well behind him.', false],
+    ['Sammy walks the same path as before.', false],
+    ['A two-shot of the pair.', false],
+  ])('%s', (words, asked) => {
+    expect(sameDepthAsked(words)).toBe(asked);
+    expect(sameDepthAsked('A medium two-shot.', words)).toBe(asked);
   });
 });
 

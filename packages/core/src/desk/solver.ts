@@ -194,6 +194,11 @@ export interface SolveSpec {
   compose?: boolean;
   /** The frame it covers when not its framing's (FRAMING_TABLE): one its words ask for chest-up (CHEST_UP). */
   size?: FrameSize;
+  /**
+   * Its words keep its pair at one depth (words.ts sameDepthAsked): a set piece in its way is looked over (a rise)
+   * before it is turned from (clearOf), a turn putting one of them nearer the lens.
+   */
+  level?: boolean;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -1143,7 +1148,8 @@ export function solveCamera(
  * solid blocks is solved again turned around its target by CLEAR_VIEW_TURNS (nearest first), and the
  * first clear one taken that `keep` accepts (the side of the line); none clear (a long piece across the
  * view, a footbridge's rail across the body, that no turn sees past), raised over it by CLEAR_VIEW_RISES at
- * its own angle, looking down; none clear: the first.
+ * its own angle, looking down; one whose pair its words keep at one depth (SolveSpec.level) raised before it
+ * is turned; none clear: the first.
  */
 export function clearOf<C extends SolvedCamera>(
   scene: DeskScene,
@@ -1171,15 +1177,17 @@ export function clearOf<C extends SolvedCamera>(
   // and chests as any camera does
   const body = bodySeen(spec);
   const passes = body ? [body, null] : [null];
+  // turned round its target, else raised over what is in its way; a pair kept at one depth (spec.level) raised first,
+  // a turn putting one of them nearer the lens (the hiking film's round 31, C3·S7: turned 30° off the footbridge's
+  // near rail, "he is clearly smaller/deeper than Rosie")
+  const turns = CLEAR_VIEW_TURNS.map((turn) => ({ ...o, yawDeg: (o.yawDeg ?? 0) + turn }));
+  const rises = CLEAR_VIEW_RISES.map((rise) => ({ ...o, rise: (o.rise ?? 0) + rise }));
+  const tries = spec.level ? [...rises, ...turns] : [...turns, ...rises];
   for (const seen of passes) {
     const sees = (c: C) => clearView(scene, c, frame, spec.subjects, seen);
     if (sees(first)) return first;
-    for (const turn of CLEAR_VIEW_TURNS) {
-      const c = solve({ ...o, yawDeg: (o.yawDeg ?? 0) + turn });
-      if (keep(c) && sees(c)) return c;
-    }
-    for (const rise of CLEAR_VIEW_RISES) {
-      const c = solve({ ...o, rise: (o.rise ?? 0) + rise });
+    for (const t of tries) {
+      const c = solve(t);
       if (keep(c) && sees(c)) return c;
     }
   }

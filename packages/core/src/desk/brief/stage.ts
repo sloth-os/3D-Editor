@@ -37,6 +37,7 @@ import {
   moveAmount,
   opensToCamera,
   profileAsked,
+  sameDepthAsked,
   shotFraming,
   type CameraTilt,
 } from './words';
@@ -549,6 +550,7 @@ export function stageBriefIn(
             size: sizesFromWords(c.doc, brief),
             match: matchesFromWords(c.doc, brief),
             amount: amountsFromWords(c.doc, brief),
+            level: levelsFromWords(c.doc, brief),
           }
         : {}),
     });
@@ -816,6 +818,15 @@ function matchesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, stri
     if (shot && ref) out[shot.id] = ref.id;
   }
   return out;
+}
+
+/** The desk shots of a brief's shots whose words keep their pair at one depth (words.ts sameDepthAsked). */
+function levelsFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
+  const byHost = hostShots(doc, brief.id);
+  return brief.shots.flatMap((s) => {
+    const shot = byHost.get(s.id);
+    return shot && s.castIds.length >= 2 && sameDepthAsked(s.description, s.action) ? [shot.id] : [];
+  });
 }
 
 /** The shares of the move library's push or pull a brief's shots' words ask (words.ts moveAmount), by desk shot id. */

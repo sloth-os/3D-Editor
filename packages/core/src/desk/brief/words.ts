@@ -510,6 +510,26 @@ const HEAD_KEPT_DOWN = [
   /\bwithout (?:lifting|raising) (?:his|her|their|its|the) (?:heads?|chins?)\b/,
 ];
 
+/**
+ * Words keeping a shot's pair at one depth: the same (equal, identical, matching) distance from the lens or camera,
+ * depth, scale, size or figure height ("Rosie frame left and Sammy frame right at EXACTLY the same distance from the
+ * lens", "planted ... at the SAME depth and scale").
+ */
+const SAME_DEPTH =
+  /\b(?:same|equal|identical|matching|matched)[- ](?:distance (?:from|to) (?:the )?(?:lens|camera)|depth|scale|size|figure height)\b/;
+
+/**
+ * Whether a shot's words keep its pair at one depth (SAME_DEPTH, none they refuse: "not the same depth"): its camera
+ * looks over what is in its way before it turns from it (solver.ts SolveSpec.level; the hiking film's round 31,
+ * C3·S7: turned 30° off the footbridge's near rail, "he is clearly smaller/deeper than Rosie").
+ */
+export function sameDepthAsked(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(new RegExp(SAME_DEPTH.source, 'g')))
+    if (!HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) return true;
+  return false;
+}
+
 /** The share of the move library's push or pull a shallow one takes (moveAmount), and a very shallow one. */
 export const MOVE_SHALLOW_AMOUNT = 0.5;
 export const MOVE_VERY_SHALLOW_AMOUNT = 0.25;

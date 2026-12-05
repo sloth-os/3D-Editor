@@ -627,6 +627,37 @@ describe('solveCamera (rideo goldens)', () => {
     expect(clearView(scene, turned, 1, s.subjects)).toBe(true);
   });
 
+  it('raises, not turns, a camera a set piece blocks where its words keep its pair at one depth (level)', () => {
+    // the hiking film's round 31, C3·S7: "at the SAME depth and scale", turned 30° off a footbridge's near rail, "he is
+    // clearly smaller/deeper than Rosie"
+    const t = two();
+    const s = spec('medium', [t.a, t.b]);
+    const open = solveCamera(t.scene, s, 1);
+    // a post 1.5 m tall halfway between the camera and Ada: her chest hidden, her eyes over it
+    const at = rideo(open.position);
+    landmark(t.doc, 'post', (at[0] - 0.8) / 2, at[2] / 2, 0.5, 0.5, 1.5);
+    const scene = new DeskScene(t.doc);
+    // how much further from the lens one of the pair stands than the other
+    const ratio = (c: typeof open) => {
+      const f = [0, 1, 2].map((i) => c.target[i]! - c.position[i]!);
+      const n = Math.hypot(f[0]!, f[1]!, f[2]!);
+      const d = [t.a, t.b].map((id) => {
+        const p = scene.subject(id, 1)!.chest;
+        return [0, 1, 2].reduce((sum, i) => sum + (p[i]! - c.position[i]!) * f[i]!, 0) / n;
+      });
+      return Math.max(...d) / Math.min(...d);
+    };
+    expect(ratio(open)).toBeLessThan(1.02);
+    const turned = solveCamera(scene, s, 1, { clearView: true });
+    expect(clearView(scene, turned, 1, s.subjects)).toBe(true);
+    expect(ratio(turned)).toBeGreaterThan(1.05);
+    // kept at one depth: raised over it, looking down, square to the pair still
+    const level = solveCamera(scene, { ...s, level: true }, 1, { clearView: true });
+    expect(clearView(scene, level, 1, s.subjects)).toBe(true);
+    expect(ratio(level)).toBeLessThan(1.02);
+    expect(level.position[2]).toBeGreaterThan(open.position[2] + 0.3);
+  });
+
   it('counts a view whose eyes a beam crosses as blocked, though the chest is seen', () => {
     const t = single();
     const s = spec('medium', [t.a]);

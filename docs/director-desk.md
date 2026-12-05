@@ -757,7 +757,11 @@ BriefBlocking = {
   first and on its side of the line, to the first angle where nothing does
   (`SolveOptions.clearView`); none clear (a long straight piece across the view, a fence's top rail
   across the body, that no turn sees past), it rises 0.4, 0.8 or 1.2 m at its own angle, its target
-  kept, looking down over it (`SolveOptions.rise`); none clear keeps the first. An arched
+  kept, looking down over it (`SolveOptions.rise`); none clear keeps the first. A shot whose words
+  keep its pair at one depth (`words.ts sameDepthAsked`: the same distance from the lens, depth,
+  scale, size or figure height; `SolveSpec.level`) rises first and turns after, as a turn puts one
+  of them nearer the lens (round 31's C3·S7: "at the SAME depth and scale", turned 30° off the
+  footbridge's near rail, "he is clearly smaller/deeper than Rosie"). An arched
   footbridge's handrail is turned from: toward an end of the bridge it runs lower. Points of view
   and over-the-shoulder cameras stand where their rules put them, and an import of SceneBlocking
   solves its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
