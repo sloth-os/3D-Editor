@@ -814,6 +814,12 @@ function matchCameras(
 const UNTILTED: CameraTilt = { deg: null, exact: false, most: null, horizon: false };
 /** Degrees further down at a time a camera keeping a rail below the feet tilts (tiltShots). */
 const FEET_TILT_STEP_DEG = 5;
+/**
+ * Degrees past its words' tilt a camera keeping a rail below the feet tilts at most (tiltShots): further down, its
+ * figures are seen from above (the hiking film's round 37, C3·S7: 15° asked, solved at 41° for a clear view over the
+ * near rail and tilted on to 51° to clear it of the lifted boot, "a near top-down view; both faces are crowns").
+ */
+const FEET_TILT_PAST_DEG = 10;
 /** The shares of the way from the feet to the chest a camera keeping a rail below the feet sees: foot, ankle, shin. */
 const FEET_SIGHT_SHARES = [0.02, 0.1, 0.2] as const;
 /** How far above its subjects' floor a tilted camera stands at least (m): tiltShots. */
@@ -906,11 +912,11 @@ function tiltShots(
           });
         });
       });
-    // further down than the words, FEET_TILT_STEP_DEG at a time to its range (and their limit), where a piece hides
-    // one of those at their tilt
+    // further down than the words, FEET_TILT_STEP_DEG at a time to FEET_TILT_PAST_DEG past them (within its range and
+    // their limit), where a piece hides one of those at their tilt
     const steeper: number[] = [];
     if (feetKept && !feetSeen(at(Math.max(want, now)))) {
-      const top = Math.min(TILT_RANGE_DEG[1], tilt.most ?? TILT_RANGE_DEG[1]);
+      const top = Math.min(want + FEET_TILT_PAST_DEG, TILT_RANGE_DEG[1], tilt.most ?? TILT_RANGE_DEG[1]);
       for (let d = Math.max(want, now) + FEET_TILT_STEP_DEG; d <= top + 1e-9; d += FEET_TILT_STEP_DEG)
         steeper.push(d);
     }

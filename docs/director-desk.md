@@ -985,10 +985,13 @@ BriefBlocking = {
   (`words.ts railBelowFeet`: a rail or handrail below, beneath or under the boots or feet, "so the
   entire near rail projects below Sammy's boots", "the rail sits below both figures' boots") tilts
   further down that arc where a piece hides the foot, ankle or shin of one it frames (2, 10 and 20 %
-  of the way up to the chest) at its review's frames: 5° at a time up to 60° (and the words' limit),
-  the first that hides none of them while its subjects stay in frame and seen, else as the words
-  tilt it (round 32's C3·S5: tilted the 35° its words asked, "the near rail's top bar runs straight
-  across Sammy's shins", clear at 40°).
+  of the way up to the chest) at its review's frames: 5° at a time, no more than 10° past the
+  words' tilt (and up to 60° and the words' limit), the first that hides none of them while its
+  subjects stay in frame and seen, else as the words tilt it (round 32's C3·S5: tilted the 35° its
+  words asked, "the near rail's top bar runs straight across Sammy's shins", clear at 40°). Further
+  down, its figures are seen from above (round 37's C3·S7: 15° asked, solved at 41° for a clear
+  view over the near rail and tilted on to 51° to clear it of the lifted boot, "a near top-down
+  view; both faces are crowns").
 - **A walk's arrival** (`arriveSec`, a shot mark's, only with a walk and inside its shot): the walk
   reaches its end then, before the shot's last frame, and the member holds there after (stops dead
   at the crown of a footbridge and stays).

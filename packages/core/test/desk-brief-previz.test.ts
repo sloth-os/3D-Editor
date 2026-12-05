@@ -3776,12 +3776,12 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(staged('Medium of Mira at eye height with no sky band.').down).toBeLessThan(10);
   });
 
-  it('tilts a camera its words keep a rail below the feet of further down than they say, until no rail hides them', () => {
+  it('tilts a camera its words keep a rail below the feet of further down than they say, until no rail hides them, to 10° past them', () => {
     // round 32, C3·S5: "tilted down 35° so the entire near rail projects below Sammy's boots", staged at 35°: "the near
     // rail's top bar runs straight across Sammy's shins"; a fence rail at a handrail's height before her, long enough
     // that no camera turned off it sees past its ends
     const rail = piece('rail', { label: 'fence rail', x: 0, z: 0.75, width: 8, depth: 0.1, height: 0.9 });
-    const staged = (description: string) => {
+    const staged = (description: string, pieces = [rail]) => {
       const brief = openScene();
       Object.assign(brief.shots[1]!, {
         framing: 'medium',
@@ -3792,7 +3792,7 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       });
       const { doc, shots } = stagedWith(
         {
-          pieces: [rail],
+          pieces,
           shots: {
             [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: -3, z: 0, facingDeg: 90 } },
             [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
@@ -3826,6 +3826,25 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(kept.hidden).toBe(0);
     expect(kept.down).toBeGreaterThan(plain.down + 4);
     expect(kept.seen).toBe(true);
+    // round 37, C3·S7: "tilted down 15° so … the rail sits below both figures' boots", tilted to 51° to clear the near
+    // rail, "a near top-down view; both faces are crowns": no more than 10° past the words, the rail left across her
+    // feet where only a steeper camera clears it (rails round her, a footbridge's deck between them: 50° without)
+    const pen = (['front', 'back', 'left', 'right'] as const).map((side, i) =>
+      piece(`rail-${side}`, {
+        label: `${side} rail`,
+        x: [0, 0, -0.6, 0.6][i]!,
+        z: [0.6, -0.6, 0, 0][i]!,
+        width: i < 2 ? 1.3 : 0.1,
+        depth: i < 2 ? 0.1 : 1.3,
+        height: 1,
+      }),
+    );
+    const low = staged(`${asked}.`, pen);
+    const held = staged(`${asked} so the rail sits below her boots.`, pen);
+    expect(low.hidden).toBeGreaterThan(0);
+    expect(held.down).toBeLessThan(low.down + 10.5);
+    expect(held.hidden).toBeGreaterThan(0);
+    expect(held.seen).toBe(true);
   });
 
   it('seats one who sits beside a seat on it, and one who sits down from a beat as the sit comes in', () => {
