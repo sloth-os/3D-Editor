@@ -489,6 +489,49 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(plankTip(turned.doc)[0] - at.x).toBeLessThan(-0.7);
   });
 
+  it("frames a wide's figures as large as its words size them, the set pieces it names not whole", () => {
+    // round 43, C2·S1: "Tight wide …, both figures at least two-thirds of frame height …, no sky band. Hero pine frame
+    // right": framed whole, the pine pulled the camera back, the figures at 40 to 45 % under a band of sky
+    const tallest = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, {
+        framing: 'wide',
+        move: null,
+        movement: 'static',
+        lensMm: 24,
+        description: `Wide of Mira and Pip by the old pine${words}.`,
+        // no kite flown over them to frame
+        elementIds: brief.shots[0]!.elementIds.filter((e) => e !== 'ele_0123456789kite'),
+      });
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [piece('pine', { label: 'old pine', x: 1.5, z: -1, width: 0.6, depth: 0.6, height: 6 })],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -0.5, z: 0, facingDeg: 90 }, [PIP]: { x: 0.5, z: 0, facingDeg: 270 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const view = scene.camera(a.camera!, a.frame_start)!;
+      // the taller figure's height through the camera, a share of the frame's
+      return Math.max(
+        ...[MIRA, PIP].map((cid) => {
+          const sub = scene.subject(actorOf(doc, cid).id, a.frame_start)!;
+          const top = projectPoint(view, [sub.feet[0], sub.feet[1], sub.head[2]]);
+          const foot = projectPoint(view, sub.feet);
+          return (top.y - foot.y) / 2;
+        }),
+      );
+    };
+    const loose = tallest('');
+    const sized = tallest(', both figures at least two-thirds of frame height');
+    expect(loose).toBeLessThan(0.5);
+    expect(sized).toBeGreaterThan(0.55);
+  });
+
   it('tells of a prop that shows in a shot whose words keep props out, where it and the camera stand', () => {
     // round 43, C1·S3: an over-the-shoulder behind Sammy, its words "No post or trunk in any border", the trail sign
     // between him and Rosie: "S3 is framed through the signpost, not over Sammy's shoulder"

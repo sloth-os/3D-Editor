@@ -68,6 +68,18 @@ export type FrameSize = Readonly<Pick<FramingSpec, 'coverage_m' | 'look'>>;
  */
 export const CHEST_UP: FrameSize = { coverage_m: 0.62, look: 0.86 };
 
+/** The height (m) of the figure a frame's coverage is given for (FRAMING_TABLE, FrameSize). */
+export const COVERAGE_FIGURE_M = 1.7;
+
+/**
+ * The frame of a shot whose words give its figures `share` of the frame's height (words.ts figureShare): that much more
+ * than a 1.7 m figure, centred on it.
+ */
+export const figureShareSize = (share: number): FrameSize => ({
+  coverage_m: COVERAGE_FIGURE_M / share,
+  look: 0.5,
+});
+
 /** The frame a spec covers: its framing's (rideo's table), but for the size it gives its own (SolveSpec.size). */
 export function frameOf(spec: Pick<SolveSpec, 'framing' | 'size'>): FramingSpec {
   return spec.size ? { ...FRAMING_TABLE[spec.framing], ...spec.size } : FRAMING_TABLE[spec.framing];

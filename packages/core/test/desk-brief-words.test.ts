@@ -24,6 +24,7 @@ import {
   leanedIn,
   frameShareOf,
   frameSharesOf,
+  figureShare,
   halfCrouched,
   leanedInBy,
   MOVE_SHALLOW_AMOUNT,
@@ -1231,6 +1232,29 @@ describe("a shot's words putting one of its cast at a share of the frame's width
       frameShareOf('Sammy', 'Sammy starts fully inside the left border at 0.28 and settles at 0.68.'),
     ).toBe(0.28);
     expect(frameShareOf('Rosie', 'ROSIE at 0.7.')).toBe(0.7);
+  });
+});
+
+describe("the share of the frame's height a shot's words give its figures (figureShare)", () => {
+  // the hiking film's round 43, C2·S1: "both figures at least two-thirds of frame height", framed at 40 to 45 %
+  it.each([
+    [
+      'Tight wide at panda eye height, both figures at least two-thirds of frame height from the first frame.',
+      2 / 3,
+    ],
+    ['Locked wide, pushed in so both pandas read at about half frame height in the lower two-thirds.', 1 / 2],
+    ['Sammy whole-figure at frame LEFT occupying at least HALF of frame height.', 1 / 2],
+    ['Both fully inside frame head to boots at roughly two-thirds frame height.', 2 / 3],
+    ['The pair at three-quarters of the frame height.', 3 / 4],
+    ['Both figures at 0.6 of frame height.', 0.6],
+    // said of no figure, or of no height
+    ['The post reaches half frame height.', null],
+    ['Both figures in the lower two-thirds of the frame.', null],
+    ['Wide of the meadow.', null],
+  ])('%s', (words, share) => {
+    const got = figureShare(words, ['Sammy', 'Rosie']);
+    if (share === null) expect(got).toBeNull();
+    else expect(got).toBeCloseTo(share, 6);
   });
 });
 

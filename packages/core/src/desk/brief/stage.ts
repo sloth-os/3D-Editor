@@ -8,7 +8,7 @@ import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
-import { CHEST_UP, type FrameSize } from '../solver';
+import { CHEST_UP, FRAMING_TABLE, figureShareSize, type FrameSize } from '../solver';
 import {
   RIDEO_PROPS,
   importRideoBlocking,
@@ -61,6 +61,7 @@ import {
   cameraTilt,
   frameShareOf,
   frameSharesOf,
+  figureShare,
   halfCrouched,
   forearmPinned,
   chestUp,
@@ -881,7 +882,8 @@ function withoutCameraPlace(description: string): string {
  */
 function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string): string[] {
   const shot = brief.shots.find((s) => s.id === shotId);
-  if (!shot) return [];
+  // none where the words size the figures in the frame: a tree's crown pulled the camera back (sizesFromWords)
+  if (!shot || (shot.framing && wordsSize(brief, shot, shot.framing) !== null)) return [];
   const words = new Set(
     `${withoutCameraPlace(shot.description)} ${shot.action}`.toLowerCase().match(/[a-z]+/g) ?? [],
   );
@@ -963,10 +965,39 @@ function sizesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, FrameS
   const out: Record<string, FrameSize> = {};
   for (const s of brief.shots) {
     const shot = byHost.get(s.id);
-    if (shot && CHEST_UP_FRAMINGS.has(shot.framing ?? 'medium') && chestUp(s.description))
-      out[shot.id] = CHEST_UP;
+    if (!shot) continue;
+    if (CHEST_UP_FRAMINGS.has(shot.framing ?? 'medium') && chestUp(s.description)) out[shot.id] = CHEST_UP;
+    else {
+      const size = wordsSize(brief, s, shot.framing ?? 'medium');
+      if (size) out[shot.id] = size;
+    }
   }
   return out;
+}
+
+/** Framings whose words giving the figures a share of the frame's height size the frame (figureShare). */
+const SHARE_FRAMINGS: ReadonlySet<string> = new Set(['medium', 'full', 'wide', 'extreme_wide']);
+/**
+ * How much tighter than its framing's (a share of its coverage) the frame a shot's words size must be to be taken: a
+ * little tighter is what the framing's word means already (round 43's C1·S2, a wide "at about half frame height",
+ * sized so, was solved from another side, the sign's plank end-on and the walks at its camera coming at the lens); a
+ * frame wider than its framing's is taken (a medium "head to boots at roughly two-thirds frame height").
+ */
+const SHARE_TIGHTER = 0.7;
+
+/**
+ * The frame brief shot `s` (framed `framing`) is sized to by the share of the frame's height its words give its figures
+ * (words.ts figureShare, solver.ts figureShareSize), where taken (SHARE_FRAMINGS, SHARE_TIGHTER); else null.
+ */
+function wordsSize(brief: SceneBrief, s: SceneBrief['shots'][number], framing: string): FrameSize | null {
+  if (!SHARE_FRAMINGS.has(framing)) return null;
+  const share = figureShare(
+    s.description,
+    brief.cast.map((c) => c.name),
+  );
+  const size = share === null ? null : figureShareSize(share);
+  const ratio = size ? size.coverage_m / FRAMING_TABLE[framing as keyof typeof FRAMING_TABLE].coverage_m : 1;
+  return size && (ratio <= SHARE_TIGHTER || ratio >= 1) ? size : null;
 }
 
 /**

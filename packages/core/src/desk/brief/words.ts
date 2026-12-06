@@ -637,6 +637,40 @@ export function cameraMatchOf(description: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Shares of the frame's height in words (figureShare). */
+const FRAME_HEIGHT_SHARES: Readonly<Record<string, number>> = {
+  half: 1 / 2,
+  'two thirds': 2 / 3,
+  'a third': 1 / 3,
+  'one third': 1 / 3,
+  'three quarters': 3 / 4,
+  'a quarter': 1 / 4,
+};
+
+/**
+ * The share of the frame's height a shot's words give its figures ("both figures at least two-thirds of frame
+ * height", "both pandas read at about half frame height", "Sammy … occupying at least HALF of frame height": said
+ * of the figures, the cast or one of `names`, within 60 characters before it), or null. The hiking film's round 43,
+ * C2·S1: "both figures at least two-thirds of frame height … no sky band", framed at 40 to 45 %.
+ */
+export function figureShare(description: string, names: readonly string[] = []): number | null {
+  const who = [
+    'figures?',
+    'pandas?',
+    'bodies',
+    'both',
+    'pair',
+    'mannequins?',
+    ...names.map((n) => plainText(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  ].join('|');
+  const m = new RegExp(
+    String.raw`\b(?:${who})\b[^.;!?\n]{0,60}?\b(half|two[- ]thirds|a third|one[- ]third|three[- ]quarters|a quarter|0?\.\d{1,2})\s+(?:of\s+)?(?:the\s+)?frame(?:'s)?\s+height\b`,
+  ).exec(plainText(description));
+  if (!m) return null;
+  const share = FRAME_HEIGHT_SHARES[m[1]!.replace('-', ' ')] ?? Number(m[1]);
+  return share > 0.1 && share <= 1 ? share : null;
+}
+
 /** Words framing a shot chest-up ("Chest-up medium close", "from the chest up"). */
 const CHEST_UP_WORDS =
   /\b(?:chest-up|chest up (?:medium|close|single|shot|two[- ]shot|frame|framing)|from (?:the|his|her|their|its) chests? up)\b/;
