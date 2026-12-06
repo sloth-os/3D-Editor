@@ -47,7 +47,11 @@ import { isGesture } from '../characters/layers';
  * again, so a beat lasts to the end of its shot at most; a look ends at the next shot's first frame
  * unless that shot's first look is at the same target, and a look at a shot's first frame is there at the
  * cut (a later one blends in over BLEND_FRAMES from its beat), as is the turn round of a look behind
- * there (in the shot's pre-roll, else at once). A target put away at the beat's frame (no shot
+ * there (in the shot's pre-roll, else at once). A beat's turn ends at its beat and never starts before
+ * its shot's key frame: one at or near its first frame turns in its pre-roll, else on the cut, never over
+ * the shot before's last frames (the hiking film's round 45, C2·S3: Rosie, held in profile to the cut,
+ * turned to C2·S4's first facing over its last 8 frames, "ends with her back to the lens"). A target put
+ * away at the beat's frame (no shot
  * casts it then) is where it was last seen. What cannot be keyed is a warning, never a failure of the
  * staging.
  */
@@ -215,6 +219,9 @@ export function applyBeats(
         if (k < 1) return BLEND_FRAMES;
         return Math.max(0, Math.min(BLEND_FRAMES, frameOf(beat) - frameOf(poses[k - 1]!) - 1));
       };
+      // a turn's frames, never back past the shot's key frame (its pre-roll's start, else its first frame)
+      const turnFrames = (frame: number) =>
+        Math.max(0, Math.min(TURN_FRAMES, frame - (shot.frame_start - shot.pre_roll)));
       for (const beat of sorted) {
         const frame = frameOf(beat);
         try {
@@ -240,7 +247,7 @@ export function applyBeats(
             }
           }
           if (beat.facingDeg !== undefined) {
-            faceTo(doc, actor.id, { facing_deg: beat.facingDeg, frame, turn_frames: TURN_FRAMES });
+            faceTo(doc, actor.id, { facing_deg: beat.facingDeg, frame, turn_frames: turnFrames(frame) });
             holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
           } else if (beat.faceTo) {
             const target = objectOf(beat.faceTo);
@@ -262,11 +269,11 @@ export function applyBeats(
               faceTo(doc, actor.id, {
                 facing_deg: openedHeading(heading, o.openBy?.get(shot.rideo_shot) ?? OPEN_DEG),
                 frame,
-                turn_frames: TURN_FRAMES,
+                turn_frames: turnFrames(frame),
               });
               holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
             } else if (at) {
-              faceTo(doc, actor.id, { target: at, frame, turn_frames: TURN_FRAMES });
+              faceTo(doc, actor.id, { target: at, frame, turn_frames: turnFrames(frame) });
               holdTurn(doc, actor.id, frame, shot.frame_end, !walking(beat));
             } else
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.faceTo}' to turn to`);

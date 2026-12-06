@@ -349,6 +349,36 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(head(at(2.6))).toBeLessThan(head(at(1.6)) - 0.2);
   });
 
+  it('turns at a cut on the cut, or in its pre-roll, never over the last frames of the shot before', () => {
+    // the hiking film's round 45, C2·S3: Rosie, held in profile to the cut, turned to C2·S4's first facing over
+    // C2·S3's last 8 frames, "ends with her back to the lens"
+    const turned = (x: number, z: number) => {
+      const { doc, shots } = stagedWith({
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1.5, z: -1, facingDeg: 0 } },
+          [SHOT_B]: { [MIRA]: { x, z, facingDeg: 90, beats: [{ atSec: 0, facingDeg: 130 }] } },
+        },
+      });
+      const mira = actorOf(doc, MIRA).id;
+      const b = shots.get(SHOT_B)!;
+      return {
+        pre: b.pre_roll,
+        last: facing(doc, mira, shots.get(SHOT_A)!.frame_end),
+        first: facing(doc, mira, b.frame_start),
+      };
+    };
+    // on her mark across the cut (no pre-roll): turned on the cut, in profile to the last frame before it
+    const cut = turned(-1, 0);
+    expect(cut.pre).toBe(0);
+    expect(cut.last).toBeCloseTo(90, 0);
+    expect(cut.first).toBeCloseTo(130, 0);
+    // her mark moved: turned in the pre-roll
+    const rolled = turned(-0.4, 0.5);
+    expect(rolled.pre).toBeGreaterThan(0);
+    expect(rolled.last).toBeCloseTo(90, 0);
+    expect(rolled.first).toBeCloseTo(130, 0);
+  });
+
   it("looks at another person's head, not the feet their origin stands on", () => {
     // Pip faces the audience: no pair opens (open.ts), whose looks at each other track a point opened from the head
     const { doc } = stagedWith({
