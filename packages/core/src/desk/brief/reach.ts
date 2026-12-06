@@ -111,8 +111,17 @@ interface Interval {
   to: number;
 }
 
-/** Keys every hug's and every offered hand's arms of blocking `b` over import result `r` (see above); returns the warnings. */
-export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+/**
+ * Keys every hug's and every offered hand's arms of blocking `b` over import result `r` (see above); returns the
+ * warnings. `pinned`: the rideo shots whose words keep a hand held out close in (words.ts forearmPinned), where a talk's
+ * and an offered one nobody takes are pinned (pinArm).
+ */
+export function reachHands(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  pinned: ReadonlySet<string> = new Set(),
+): string[] {
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
@@ -160,10 +169,17 @@ export function reachHands(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           // a shot opening on a stumble (a trip carried over its cut) braces the hands its pose throws into what is
           // ahead on it, from its first frame
           brace(doc, w, actor.id, p, true);
+        } else if (p.pose === 'talk' && pinned.has(shot.rideo_shot)) {
+          // a talk its words keep close in ("she calls 'slow down' … elbow pinned"): its hand there
+          pinArm(doc, w, actor.id, p);
         } else if (p.pose === 'offer_hand') {
           // the member it faces, near enough, takes it while both hold their poses
           const other = clasped(doc, actor.id, castId, p.from, actors, marks);
-          if (!other) continue;
+          if (!other) {
+            // nobody to take it, the words keeping it close in: the elbow at the side, the forearm up
+            if (pinned.has(shot.rideo_shot)) pinArm(doc, w, actor.id, p);
+            continue;
+          }
           // while the other reaches for it, and rises holding on after; one who never reaches in the shot
           // takes it from its pose
           const theirs = posesOf(other.castId);
@@ -414,6 +430,53 @@ function clasp(
   const free: Side = side === 'L' ? 'R' : 'L';
   if (pose && raisedArm(pose, free)) hangArm(doc, w, b, free, span);
   return gap > REACH_MISS_M ? `stay ${Math.round(gap * 100)} cm apart` : null;
+}
+
+/**
+ * How a hand held out close in holds its arm (pinArm; degrees, as poses.ts reads them): the upper arm near hanging,
+ * a little forward and out, the elbow bent past a right angle so the forearm rises to the chest, the palm turned up.
+ */
+const PINNED_ARM = { arm: 10, armOut: 10, elbow: 115, armTwist: 30 } as const;
+
+/**
+ * Keys actor `id`'s right arm over `span` to hold its hand close in, as its words keep it: the upper arm at its side,
+ * the elbow bent, only the forearm raised, the open hand up at its chest (PINNED_ARM), its other bones as they are. An
+ * offered hand nobody takes, or a talk's, reached forward, away from the ribs (the hiking film's rounds 37 to 40, C1·S6:
+ * Rosie's "slow down", "elbow pinned … ONLY the forearm rotating up so the open palm-up paw stops at chest height within
+ * a hand-width of her ribs", "it reads as an offering/reaching gesture"). Posed, not reached for: a hand reached for
+ * beside the ribs came with the elbow out sideways, the forearm across the chest.
+ */
+function pinArm(doc: SceneDoc, w: KeyWriter, id: string, span: Interval): void {
+  if (span.to < span.from) return;
+  const kind = doc.getObject(id)?.custom_props?.[DESK_PROPS.kind];
+  const stoop =
+    typeof kind === 'string' && (HUMANOID_KINDS as readonly string[]).includes(kind)
+      ? humanoidStoop(kind as HumanoidKind)
+      : 0;
+  const stand = HUMAN_POSE_SPECS.stand!;
+  const pair = (key: 'arm' | 'armOut' | 'elbow' | 'armTwist', v: number): [number, number] => [
+    stand[key]?.[0] ?? 0,
+    v,
+  ];
+  const { rot } = humanRotations(
+    {
+      ...stand,
+      arm: pair('arm', PINNED_ARM.arm),
+      armOut: pair('armOut', PINNED_ARM.armOut),
+      elbow: pair('elbow', PINNED_ARM.elbow),
+      armTwist: pair('armTwist', PINNED_ARM.armTwist),
+    },
+    stoop,
+  );
+  for (const name of ['upper_arm.R', 'forearm.R']) {
+    const path = bonePath(name, 'rotation_euler');
+    const v = rot[name] ?? [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      w.clear(id, path, i, span.from, span.to);
+      w.key(id, path, i, span.from, v[i]!);
+      w.key(id, path, i, span.to, v[i]!);
+    }
+  }
 }
 
 /** Frames after its beat a stumble is in, its hands thrown out (contact.ts TRIP_IN_FRAMES). */

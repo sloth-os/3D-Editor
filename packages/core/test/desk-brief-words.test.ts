@@ -11,6 +11,7 @@ import {
   interiorFromWords,
   pointRaised,
   profileAsked,
+  forearmPinned,
   shotFraming,
   cameraTilt,
   askedWhole,
@@ -1006,6 +1007,22 @@ describe("a shot's words turning one three-quarters toward a side of the frame (
   ])('%s', (words, names, sides) => {
     expect(Object.fromEntries(threeQuarterTurns(words, '', names))).toEqual(sides);
     expect(Object.fromEntries(threeQuarterTurns('A medium.', words, names))).toEqual(sides);
+  });
+});
+
+describe("a shot's words keeping a hand close in (forearmPinned: the elbow at the side)", () => {
+  it('reads a pinned elbow, an upper arm against the ribs, a hand a hand-width from them, the forearm alone', () => {
+    // the hiking film's rounds 37 to 40, C1·S6: Rosie's "slow down"
+    expect(
+      forearmPinned(
+        '',
+        "She calls 'slow down': right upper arm vertical against her ribs, elbow pinned and bent at a right angle, ONLY the forearm rotating up.",
+      ),
+    ).toBe(true);
+    expect(forearmPinned('Medium of Pip, his elbows tucked in, a shrug.')).toBe(true);
+    expect(forearmPinned('', 'The paw stops at chest height within a hand-width of her ribs.')).toBe(true);
+    // a hand held out, not kept in
+    expect(forearmPinned('Medium of Mira.', 'Mira holds her hand out to Pip, palm up.')).toBe(false);
   });
 });
 

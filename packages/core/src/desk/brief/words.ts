@@ -902,6 +902,29 @@ export function handsDown(description: string, action = ''): boolean {
 }
 
 /**
+ * Words keeping a hand held out close in, its elbow at the side: "elbow pinned", "upper arm vertical against her ribs",
+ * "within a hand-width of her ribs", "only the forearm rotating up" (forearmPinned).
+ */
+const FOREARM_PINNED = [
+  /\belbows? (?:pinned|tucked|clamped|kept in)\b/,
+  /\bupper arms? (?:vertical|pinned|tucked|kept|held)\b[^.;:]{0,30}\b(?:ribs|side|body)\b/,
+  /\bwithin a hand(?:'s)?[- ]width of (?:her|his|their|its) ribs\b/,
+  /\bonly the forearm\b|\bforearm only\b/,
+];
+
+/**
+ * Whether a shot's words keep a hand its cast hold out close in, the elbow at the side and only the forearm raised
+ * (FOREARM_PINNED; reach.ts pins an offered hand nobody takes so). The hiking film's rounds 37 to 40, C1·S6: Rosie's
+ * "slow down", "right upper arm vertical against her ribs, elbow pinned and bent at a right angle, ONLY the forearm
+ * rotating up", posed to offer a hand, "reads as an offering/reaching gesture, not the elbow-pinned, forearm-only
+ * 'slow down' beat".
+ */
+export function forearmPinned(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return FOREARM_PINNED.some((re) => re.test(words));
+}
+
+/**
  * Whether a shot's words ask for a profile of its subjects ("in clean profile from her RIGHT side", "TRUE RIGHT
  * profile"): filmed side-on, not three-quarters (the hiking film's round 23: "Rosie is frontal to camera, not in
  * right profile"). A three-quarter, near or half profile is not one, nor a profile the words refuse ("never

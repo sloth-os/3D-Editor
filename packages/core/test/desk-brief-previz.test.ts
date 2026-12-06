@@ -3101,6 +3101,44 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(hips(b.frame_end - 1)).toBeGreaterThan(0.62);
   });
 
+  it("keeps a talk's hand its words pin close in at the side, the forearm alone raised", () => {
+    // the hiking film's rounds 37 to 40, C1·S6: Rosie's "slow down", "elbow pinned … ONLY the forearm rotating up so the
+    // open palm-up paw stops at chest height within a hand-width of her ribs", posed to talk, her hand thrown forward
+    const held = (action: string) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 1, pose: 'talk' }] },
+              [PIP]: { x: -2.5, z: 1, facingDeg: 90 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const f = a.frame_end - 2;
+      const sub = new DeskScene(doc).subject(mira, f)!;
+      const fs = new FrameState(doc, f);
+      const at = (bone: string) => fs.boneMatrix(mira, bone)!.matrix;
+      const hand = at('hand.R');
+      return {
+        // how far before her chest along her facing, and how high her elbow (the forearm's head) to her chest
+        ahead: (hand[12]! - sub.chest[0]) * sub.facing[0] + (hand[13]! - sub.chest[1]) * sub.facing[1],
+        elbow: at('forearm.R')[14]! - sub.chest[2],
+      };
+    };
+    const pinned = held("Mira calls 'slow down': elbow pinned at her side, only the forearm rotating up.");
+    expect(pinned.ahead).toBeLessThan(0.2);
+    expect(pinned.elbow).toBeLessThan(-0.05);
+    // words that keep nothing in: the talk's own hand, further out
+    const free = held("Mira calls 'slow down' to Pip.");
+    expect(free.ahead).toBeGreaterThan(pinned.ahead + 0.05);
+  });
+
   it('holds a hand offered to one seated at the chest of the one who takes it, not at the knee', () => {
     // round 33, C2·S5: "open palm-up paw at his seated CHEST height", Sammy's paw lifting off his knee into it; the
     // hands met halfway to where his paw rested, "the joined paws sit at Sammy's knee/thigh level" (two of a height,

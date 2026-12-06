@@ -48,6 +48,7 @@ import {
   placedInFrame,
   cameraMatchOf,
   cameraTilt,
+  forearmPinned,
   chestUp,
   headKeptDown,
   headLowered,
@@ -671,7 +672,14 @@ export function stageBriefIn(
       const s = brief.shots.find((x) => x.id === shotId);
       return s ? (leanedInBy(s.description, s.action, names).get(name) ?? null) : null;
     });
-    warnings.push(...reachHands(doc, blocking, r));
+    warnings.push(
+      ...reachHands(
+        doc,
+        blocking,
+        r,
+        new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
+      ),
+    );
   }
   // then its cameras solved again, seeing what the beats and contacts did (a sit, a trip, an arm held out, a
   // turn round, a hug's step to its trunk): solved before them, a camera framed where a body no longer was (the

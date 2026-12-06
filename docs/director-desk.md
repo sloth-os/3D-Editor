@@ -1326,9 +1326,16 @@ BriefBlocking = {
   Sammy seated on the pine's root 0.55 m behind his mark and Rosie left on hers, "Hand-up played as
   two straight arms across a wide gap"; stepped in, her chest is 0.59 m from his, 0.89 before, and
   0.45 m when he stands). Its keys either side of the shot's edges are kept, so a shot it carries
-  on into without a key of its own steps by its own measure. A tree to hug, lean
-  on or sit against is best the `tall_pine` model: a pine's
-  crown starts at 15 % of its height and hides a hug, a tall pine's trunk is bare to 42 % of it.
+  on into without a key of its own steps by its own measure. In a shot whose words keep a hand
+  close in (an elbow pinned or tucked, an upper arm against the ribs or side, a hand within a
+  hand-width of the ribs, only the forearm raised: `words.ts forearmPinned`), a `talk` and an
+  `offer_hand` nobody takes hold the right arm so, posed (not reached for: a hand reached for
+  beside the ribs came with the elbow out sideways): the upper arm at the side, 10° forward and
+  out, the elbow bent 115°, the forearm up to the chest, the palm turned up (rounds 37 to 40's
+  C1·S6, Rosie's "slow down", "elbow pinned … ONLY the forearm rotating up", posed to talk, "it
+  reads as an offering/reaching gesture"). A tree to hug, lean on or sit against is best the
+  `tall_pine` model: a pine's crown starts at 15 % of its height and hides a hug, a tall pine's
+  trunk is bare to 42 % of it.
 - **Out of what they stand in**: a host's mark whose body is in a piece at its shot's first frame
   (`stands_inside`: a gravel bank, a root, a rock; a sitter's seat is not what it is in) moves, for
   the whole shot, to the nearest spot round it where it is not (rings of 0.2 to 1.2 m in eight
