@@ -782,14 +782,32 @@ export function stageBriefIn(
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
-    // and those its words turn three-quarters toward a side of the frame, turned so through their cameras
-    faceThreeQuarters(
+    // and those its words turn three-quarters toward a side of the frame, turned so through their cameras, their
+    // hands held on through the turn reached again from the bodies turned (reach.ts)
+    const quartered = faceThreeQuarters(
       doc,
       parsed!,
       threeQuarterSides(brief),
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
+    const requartered = new Set(
+      getShots(doc)
+        .filter((s) => quartered.includes(s.id))
+        .map((s) => s.external?.shot),
+    );
+    if (requartered.size)
+      warnings.push(
+        ...reachHands(
+          doc,
+          {
+            ...blocking,
+            shots: Object.fromEntries(Object.entries(blocking.shots).filter(([id]) => requartered.has(id))),
+          },
+          r,
+          new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
+        ),
+      );
     // a look back over the shoulder at one nearly straight behind, round the shoulder its camera sees
     turnShoulderLooksToLens(
       doc,

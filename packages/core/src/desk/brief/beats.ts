@@ -1435,6 +1435,11 @@ function turnBodyBetween(doc: SceneDoc, id: string, from: number, to: number, ra
  * it for faceThreeQuarters to leave it be: further round, the turn reads as a profile, or away.
  */
 const THREE_QUARTER_MOST_DEG = 55;
+/**
+ * How near its shot's lens (degrees) one its words turn three-quarters toward a side of the frame may end facing it
+ * for faceThreeQuarters to turn it out: nearer, it reads square to the lens.
+ */
+const THREE_QUARTER_LEAST_DEG = 25;
 /** How near (degrees) one's heading stays to where a turn ends, or to the frame before, to be done turning, or still. */
 const TURN_DONE_DEG = 2;
 const TURN_STILL_DEG = 0.2;
@@ -1442,13 +1447,17 @@ const TURN_STILL_DEG = 0.2;
 /**
  * Turns those a host's shots' words turn three-quarters toward a side of the frame (open.ts threeQuarterSides) to a
  * three-quarter through the camera, once the cameras are solved: in each of `shots` not framed over a shoulder, each
- * so turned that ends the shot facing that side of the frame more than THREE_QUARTER_MOST_DEG off the lens, its hands
- * free (its last pose not HANDS_POSES: a body turned under them would leave them behind), turns from the start of its
- * last turn in the shot to the cut until it faces open.ts THREE_QUARTER_DEG off the lens on that side, its body's
- * keys alike. A turn round to one behind is opened toward the audience, and a camera off to one side sees it near a
- * profile (the hiking film's round 35, C3·S3: Rosie, her body 67° off the lens toward frame left and her face
- * opened to 40°, "she ends facing out of the scene"). `turned`: by the host's shot id, the side each cast id is
- * turned toward; `actors`: the actor of each cast id. Returns the shots turned.
+ * so turned that ends the shot facing that side of the frame more than THREE_QUARTER_MOST_DEG off the lens, or within
+ * THREE_QUARTER_LEAST_DEG of the lens, or facing the other side not away from the lens, its hands free (its last pose
+ * not HANDS_POSES: a body turned under them would leave them behind; a hand held on through a later pose is reached
+ * again once turned: stage.ts), turns from the start of its last turn in the shot to the cut until it faces open.ts
+ * THREE_QUARTER_DEG off the lens on that side, its body's keys alike. A turn round to one behind is opened toward the
+ * audience, and a camera off to one side sees it near a profile (the hiking film's round 35, C3·S3: Rosie, her body
+ * 67° off the lens toward frame left and her face opened to 40°, "she ends facing out of the scene"); a turn up the
+ * trail opened toward a lens square to the set, by one off to the other side, ends near it (round 45's C2·S6: "both
+ * rotate three-quarters to face up-trail frame RIGHT", opened to 45° and ended 18° off the lens toward frame left,
+ * "The turn up-trail ends front-on to the lens"). `turned`: by the host's shot id, the side each cast id is turned
+ * toward; `actors`: the actor of each cast id. Returns the shots turned.
  */
 export function faceThreeQuarters(
   doc: SceneDoc,
@@ -1484,7 +1493,10 @@ export function faceThreeQuarters(
       const right: [number, number] = [-lens[1], lens[0]];
       const toward = end.facing[0] * right[0] + end.facing[1] * right[1];
       const off = Math.acos(Math.max(-1, Math.min(1, end.facing[0] * lens[0] + end.facing[1] * lens[1])));
-      if ((side === 'right' ? toward <= 0 : toward >= 0) || (off * 180) / Math.PI <= THREE_QUARTER_MOST_DEG)
+      const offDeg = (off * 180) / Math.PI;
+      const onItsSide = side === 'right' ? toward > 0 : toward < 0;
+      // a three-quarter on its side already, or facing away on the other
+      if (onItsSide ? offDeg > THREE_QUARTER_LEAST_DEG && offDeg <= THREE_QUARTER_MOST_DEG : offDeg > 90)
         continue;
       // the start of its last turn: back from the cut past where it is done turning, to where it was still
       const heading = (f: number) => {

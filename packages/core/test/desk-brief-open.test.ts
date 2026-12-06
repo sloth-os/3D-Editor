@@ -16,6 +16,7 @@ import {
 } from '../src/desk/brief/open';
 import { hostShots } from '../src/desk/brief/stage';
 import { OPEN_LOOK_DEG, OPENED_FACE_DEG } from '../src/desk/brief/beats';
+import { handWorld } from '../src/desk/brief/reach';
 import { DeskScene } from '../src/desk/layout';
 import { DESK_PROPS } from '../src/desk/props';
 
@@ -428,6 +429,107 @@ describe('a turn its words make three-quarters toward a side of the frame', () =
     const plain = offLens('Mira walks right, then looks back at Pip.');
     expect(plain.off).toBeGreaterThan(55);
     expect(plain.left).toBe(true);
+  });
+});
+
+describe('a turn its words make three-quarters that ends square to its camera, or on its other side', () => {
+  // the hiking film's round 45, C2·S6: "both rotate three-quarters to face up-trail frame RIGHT", opened toward a lens
+  // square to the set, by a camera off to the other side ended 18° off it toward frame left: "The turn up-trail ends
+  // front-on to the lens"
+  const WORDS = 'On the last second they rotate three-quarters to face up-trail frame RIGHT.';
+  /** Shot B (full, unplanned) staged with `marks`; how far off its lens (degrees) and on which side each ends. */
+  const staged = (marks: NonNullable<BriefBlockingInput['shots']>[string], cast: string[]) => {
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    Object.assign(brief.shots[1]!, { framing: 'full', move: null, layout: [], action: WORDS, castIds: cast });
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: -1.5, facingDeg: 90 } },
+          [SHOT_B]: marks,
+        },
+      },
+    });
+    const b = hostShots(doc, brief.id).get(SHOT_B)!;
+    const scene = new DeskScene(doc);
+    const f = b.frame_end - 1;
+    const cam = scene.camera(b.camera!, f)!;
+    const actor = (cid: string) =>
+      doc
+        .listObjects()
+        .find(
+          (o) =>
+            o.custom_props?.[DESK_PROPS.characterId] === cid && o.custom_props?.[DESK_PROPS.role] === 'actor',
+        )!.id;
+    const of = (cid: string) => {
+      const sub = scene.subject(actor(cid), f)!;
+      const to = [cam.position[0] - sub.feet[0], cam.position[1] - sub.feet[1]];
+      const n = Math.hypot(to[0]!, to[1]!);
+      const cos = (sub.facing[0] * to[0]! + sub.facing[1] * to[1]!) / n;
+      return {
+        off: (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI,
+        // toward the frame's right (the camera's right is (−to.y, to.x)), and rideo's heading of the lens from it
+        right: sub.facing[0] * to[1]! - sub.facing[1] * to[0]! < 0,
+        lens: (Math.atan2(to[0]!, -to[1]!) * 180) / Math.PI,
+      };
+    };
+    return { doc, b, of, actor };
+  };
+  const turnTo = (deg: number) => ({
+    x: -1,
+    z: 0,
+    facingDeg: 270,
+    beats: [{ atSec: 1.5, pose: 'stand' as const, facingDeg: ((deg % 360) + 360) % 360 }],
+  });
+
+  it('turns one ending square to the lens or on its other side three-quarters to the side its words ask', () => {
+    const lens = staged({ [MIRA]: turnTo(90) }, [MIRA]).of(MIRA).lens;
+    for (const by of [0, -20, 20]) {
+      const end = staged({ [MIRA]: turnTo(lens + by) }, [MIRA]).of(MIRA);
+      expect(Math.abs(end.off - THREE_QUARTER_DEG), `${by}`).toBeLessThan(5);
+      expect(end.right, `${by}`).toBe(true);
+    }
+    // a three-quarter on its side already is left so
+    const kept = staged({ [MIRA]: turnTo(lens + 30) }, [MIRA]).of(MIRA);
+    expect(kept.right).toBe(true);
+    expect(Math.abs(kept.off - 30)).toBeLessThan(5);
+  });
+
+  it('turns a pair holding hands so, the hands still joined', () => {
+    // C2·S6: Sammy and Rosie risen holding hands, turned up the trail on the last second
+    const pair = (deg: number) => ({
+      [MIRA]: {
+        x: -1,
+        z: 0,
+        facingDeg: 90,
+        pose: 'offer_hand' as const,
+        beats: [{ atSec: 1.5, pose: 'stand' as const, facingDeg: ((deg % 360) + 360) % 360 }],
+      },
+      [PIP]: {
+        x: -0.45,
+        z: 0,
+        facingDeg: 270,
+        pose: 'reach' as const,
+        beats: [{ atSec: 1.5, pose: 'stand' as const, facingDeg: ((deg % 360) + 360) % 360 }],
+      },
+    });
+    const first = staged(pair(90), [MIRA, PIP]);
+    const lens = first.of(MIRA).lens;
+    const { doc, b, of, actor } = staged(pair(lens), [MIRA, PIP]);
+    for (const cid of [MIRA, PIP]) {
+      expect(Math.abs(of(cid).off - THREE_QUARTER_DEG), cid).toBeLessThan(8);
+      expect(of(cid).right, cid).toBe(true);
+    }
+    // the offered hand and the one it holds, together at the cut
+    const hands = (cid: string) =>
+      (['L', 'R'] as const)
+        .map((side) => handWorld(doc, actor(cid), side, b.frame_end - 1))
+        .filter((h): h is NonNullable<typeof h> => !!h);
+    const gap = Math.min(
+      ...hands(MIRA).flatMap((h) => hands(PIP).map((k) => Math.hypot(h[0] - k[0], h[1] - k[1], h[2] - k[2]))),
+    );
+    expect(gap).toBeLessThan(0.1);
   });
 });
 

@@ -1215,13 +1215,18 @@ BriefBlocking = {
   or its mark faces within 30° of it already (round 39's C3·S3: "She then pivots her whole body to
   three-quarter facing frame LEFT", blocked with no turn, "the pivot to three-quarter frame left
   never happens"). Once the cameras are solved,
-  one that ends the shot facing that side more than 55° off the lens, its hands free (its last pose
-  no `reach` or `offer_hand`), turns from the start of its last turn in the shot to the cut until
-  it faces 45° off the lens on that side: a turn round to one behind is opened toward the audience,
-  and a camera off to one side sees it near a profile (round 35's C3·S3: Rosie, turned round to
-  Sammy out of the shot, her body 67° off the lens, her face opened to 40°, "she ends facing out of
-  the scene"). The one is the cast member named last before the turn in its sentence, all of them
-  where the sentence names them together ("both"), else a shot's only one.
+  one that ends the shot facing that side more than 55° off the lens, or within 25° of the lens, or
+  facing the other side but not away from the lens (90° off it at most), its hands free (its last
+  pose no `reach` or `offer_hand`), turns from the start of its last turn in the shot to the cut
+  until it faces 45° off the lens on that side: a turn round to one behind is opened toward the
+  audience, and a camera off to one side sees it near a profile (round 35's C3·S3: Rosie, turned
+  round to Sammy out of the shot, her body 67° off the lens, her face opened to 40°, "she ends
+  facing out of the scene"); a turn opened toward a lens square to the set, seen by one off to its
+  other side, ends near that one (round 45's C2·S6: the pair opened to 45°, 18° off the lens toward
+  frame left, "The turn up-trail ends front-on to the lens"). A hand held on through the turn (an
+  offered hand held through the rise after it) is reached again from the bodies turned. The one is
+  the cast member named last before the turn in its sentence, all of them where the sentence names
+  them together ("both"), else a shot's only one.
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
   or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
   and motionless at his sides"; not "arms still wrapped") and lift none (a forearm lifting, a paw
