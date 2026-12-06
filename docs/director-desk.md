@@ -1287,11 +1287,13 @@ BriefBlocking = {
   each other), not three-quarter open to camera"; the bodies opened 50°, 40° off that lens, no
   camera agreed with the plan), and one who walks up to the other, never opened, has its look turned
   (round 33's C3·S7: "both figures are in near-profile facing each other"). Under a camera above the
-  head, any of its looks, at a thing the shot frames too, looks no further than 45° below the lens
+  head, any of its looks, at a thing the shot frames too, looks no further than 30° below the lens
   (never above level for that): its point raised on the same bearing, so a lowered head does not
   turn its crown to the lens (round 35, C3·S4 and S5: Sammy, "head lowered" to the stream 45° below
   his eyes under a camera 35° to 46° above them, his face 87° to 98° off the lens, "we read the top
-  and back of his head"). In such a shot (not over a shoulder) a beat that gives a look up
+  and back of his head"), and a head that low still turns far enough to open (round 44's C3·S4 and
+  S5: lowered 45° below it, the head turned no nearer the lens than 41° to 44°, "a closed profile";
+  30° below, 31° to 34°). In such a shot (not over a shoulder) a beat that gives a look up
   (`lookAt: null`) looks at a point 10 m straight ahead of where the member then faces, at its eyes'
   height (`beats.ts facedLookPoint`), held to the next look or the next cut, so the face opens with
   the rest: looking ahead, the head went where the body faced (round 43's C3·S8: both faces "rotated

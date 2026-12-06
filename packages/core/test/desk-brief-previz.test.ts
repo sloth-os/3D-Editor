@@ -4350,11 +4350,14 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     };
     const high = faceOff(', camera raised high above her, tilted down 40°');
     expect(high.above).toBeGreaterThan(25);
-    expect(high.off).toBeLessThan(65);
+    // lowered at most 30° below the lens, the head turns as far as its words open it (round 44: 45° below it, the
+    // turn stopped short, "a closed profile")
+    expect(high.off).toBeLessThan(45);
     // at her eye height the head stays lowered: no camera above to lift it to
     const level = faceOff('');
     expect(Math.abs(level.above)).toBeLessThan(10);
-    expect(level.off).toBeGreaterThan(CAMERA_LOOK_DEG + 15);
+    // (lowered at most 30° below the lens: opened 25° across it, still well down, not lifted to the lens)
+    expect(level.off).toBeGreaterThan(CAMERA_LOOK_DEG + 5);
   });
 
   it("turns toward its camera the looks at each other of two its shot's words open to the camera, one walking up", () => {

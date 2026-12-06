@@ -958,9 +958,10 @@ const LENS_NEAR_DEG = 10;
  * How far below the lens (degrees, from the eyes) a face its shot's words open to the camera looks at most: lowered
  * further under a camera above it, the face turns its crown to the lens (the hiking film's round 35, C3·S4 and S5:
  * Sammy, "head lowered" to the stream 45° below his eyes under a camera 35° to 46° above them, his face 87° to 98° off
- * the lens, "we read the top and back of his head"). Never raised above level for it.
+ * the lens, "we read the top and back of his head"; round 44's, lowered 45° below the lens, turned no nearer it than
+ * 41° to 44°, the head's turn limited as far down, "a closed profile"). Never raised above level for it.
  */
-export const FACE_BELOW_LENS_DEG = 45;
+export const FACE_BELOW_LENS_DEG = 30;
 /**
  * How far off the lens (degrees) the face of one who looks at another of the cast in its shot looks at most where the
  * shot's words open the faces to the camera (openLooksToCamera): one of a pair opened to the audience (open.ts
