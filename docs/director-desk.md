@@ -329,8 +329,11 @@ profile", blocked at −21° toward where Sammy's walk starts, told only "Rosie 
 right" through two re-blockings, and kept there.
 
 A shot whose words keep one of its cast to a step or on its mark (`checks.ts stepsKept`: "one step
-only", "one step, no travel across frame", "no travel", "stays planted", "both boots planted",
-"neither figure changes position"; kept on it "for the rest of the shot", after a step; the one of
+only", "one step, no travel across frame", "One clear step: leading boot lands …" (a step of one of
+a few kinds: clear, small, careful, …, ending its words or followed by "only" or a stop, a colon
+too; round 49's C3·S3, "One clear step: …", blocked as a 1.9 m walk toward the lens the check never
+read), "no travel", "stays planted", "both boots planted", "neither figure changes position"; kept
+on it "for the rest of the shot", after a step; the one of
 its cast the words' sentence names last before them, else all of them) has a `plan_mismatch` when
 that one's feet go further from where they start, over the shot, than a step (40 % of its height on
 its feet) for each step it may take and one and a half more: "Rosie travels 1.5 m in shot 'Shot 3',

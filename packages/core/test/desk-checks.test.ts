@@ -235,6 +235,10 @@ describe("rideo's blockingIssues", () => {
 describe("the desk's own checks", () => {
   it.each([
     ['She sets her boot onto the gravel — one step, no travel across frame — then turns.', 'Rosie', 1],
+    // the hiking film's round 49, C3·S3: a step of a kind, then a colon
+    ['One clear step: leading boot lands on the flush far gravel, no further travel.', 'Rosie', 1],
+    ['Rosie takes a single small step.', 'Rosie', 1],
+    ['Rosie stands one clear step behind him.', 'Rosie', null],
     ['Both boots planted, neither figure changes position.', 'Sammy', 0],
     ['Sammy stays planted while Rosie walks to him.', 'Sammy', 0],
     ['Sammy stays planted while Rosie walks to him.', 'Rosie', null],

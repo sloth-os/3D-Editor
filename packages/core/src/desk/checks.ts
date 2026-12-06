@@ -1759,8 +1759,14 @@ export function backgroundNamed(words: string, label: string): boolean {
 /** Words keeping one on its mark through its shot ("no travel across frame", "stays planted", "both boots planted"). */
 const NO_TRAVEL =
   /\b(?:no (?:travel|walking|steps?|walk(?: across)?)\b|without (?:travell?ing|walking|moving|a step)\b|(?:does not|doesn't|never) (?:travels?|walks?|moves?|steps?)\b|stays? planted\b|(?:feet|boots) (?:stay |kept |remain )?planted\b|neither (?:figure|of them) (?:changes position|moves)\b)/g;
-/** Words keeping one to a step ("one step only", "one step, no travel across frame"). */
-const ONE_STEP = /\b(?:one|a single) step\b(?=\s*(?:only\b|[,;.\u2014\u2013-]|$))/g;
+/**
+ * Words keeping one to a step ("one step only", "one step, no travel across frame", "One clear step: leading boot
+ * lands …"): one step, or a single, of one of a few kinds (clear, small, careful, …), ending its words or followed by
+ * "only" or a stop. The hiking film's round 49, C3·S3: "One clear step: leading boot lands on the flush far gravel …
+ * no further travel", blocked as a 1.9 m walk the step check never read, "Rosie walks the deck toward the lens".
+ */
+const ONE_STEP =
+  /\b(?:one|a single) (?:(?:clear|small|short|careful|quick|firm|deliberate|tentative|hesitant|single|big|long|full|decisive|slow|light|tiny|clean|sure) )?step\b(?=\s*(?:only\b|[,:;.\u2014\u2013-]|$))/g;
 /** Words putting a step before one is kept on its mark ("she stays planted … for the rest of the shot"). */
 const AFTER_A_STEP = /\b(?:for|through) the rest of the shot\b|\bfrom then on\b/;
 /**
