@@ -1130,7 +1130,11 @@ BriefBlocking = {
   round 41's C2·S1, staged upright, "No pitched torso"; a lean without a number 15°; not "leans
   back", "never leaning in")
   leans in so from its feet (at most 20°), its feet stood back as far as the lean brings its chest
-  forward, its chest still at the bark (round 29's C2·S2: staged upright, "no 20-degree lean"). One
+  forward, its chest still at the bark (round 29's C2·S2: staged upright, "no 20-degree lean"). A
+  hug from a shot's first frame on the mark its cast member hugged the same piece from to end its
+  last shot (within 5 cm, whatever shots without it came between) leans in at least as far as it
+  ended there (round 45's C2·S4: Sammy's hug on from C2·S2's, leant 15° there by its words and 8°
+  here by the root, "C2·S4 opens upright, not in the pose C2·S2 ended on"). One
   that walks to its hug walks the further by a share growing to all of the move at the hug, and
   leans from the hug on; its walk faces its path, so, its hug looking at a piece (not turned by its
   beat) within 60° of that, it turns to face the piece over the 8 frames to the hug and holds it to

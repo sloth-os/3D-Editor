@@ -146,9 +146,16 @@ const HUG_TURN_FRAMES = 8;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const isActor = (doc: SceneDoc, id: string) => doc.getObject(id)?.custom_props?.[DESK_PROPS.role] === 'actor';
 
+/** How near (m) a hug's mark stands to the one its cast member hugged from to end its last shot, to carry its lean. */
+const HUG_SAME_MARK_M = 0.05;
+
 /**
  * Moves each `hug` mark of blocking `b` to touch what is in front of it (see above); returns the warnings. `o.lean`: the
- * shots whose words lean the hug in (degrees, words.ts leanedIn).
+ * shots whose words lean the hug in (degrees, words.ts leanedIn). A hug from a shot's first frame on the mark its cast
+ * member hugged the same piece from to end its last shot (within HUG_SAME_MARK_M, whatever shots without it came
+ * between) leans in at least as far as it ended there: the hiking film's round 45, C2·S4 opening on Sammy's hug of the
+ * pine from C2·S2, leant in 15° there by its words and 8° here by the root that stopped him short, "C2·S4 opens
+ * upright, not in the pose C2·S2 ended on".
  */
 export function closeHugs(
   doc: SceneDoc,
@@ -161,10 +168,17 @@ export function closeHugs(
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
   const fps = Math.max(1, r.settings.fps);
   const objectOf = beatTargets(r);
-  for (const [shotId, marks] of Object.entries(b.shots)) {
-    const shot = shots.get(shotId);
-    if (!shot) continue;
+  // by cast id, the hug that ended its last shot: its mark, what it hugged and how far it leant in
+  const ended = new Map<string, { x: number; z: number; owner: string; lean: number }>();
+  const order = Object.keys(b.shots)
+    .filter((id) => shots.has(id))
+    .sort((x, y) => shots.get(x)!.frame_start - shots.get(y)!.frame_start);
+  for (const shotId of order) {
+    const marks = b.shots[shotId]!;
+    const shot = shots.get(shotId)!;
     for (const [castId, m] of Object.entries(marks)) {
+      const carried = ended.get(castId);
+      ended.delete(castId);
       // when it hugs: from the shot's first frame, else from its first beat posed so (turned by then: beats.ts); one
       // that walks, once it has arrived (the hiking film's round 30, C2·S1: Sammy's walk to the pine, a stumble and
       // a hug as he arrives, staged upright with a hand on the bark, "the trip never happens")
@@ -263,9 +277,19 @@ export function closeHugs(
         } else warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
         continue;
       }
-      // a lean its words ask for brings the chest forward from the feet: they stand back as far
+      // a lean its words ask for brings the chest forward from the feet: they stand back as far; one carried on from
+      // its last shot's end on the same mark, of the same piece, as far as it leant there
       const up = sub.chest[2] - sub.feet[2];
-      const asked = up > 0.1 ? rad(Math.min(HUG_LEAN_MAX_DEG, o.lean?.get(shotId) ?? 0)) : 0;
+      const hugged = rays.owners.get(hit.target.id)?.owner;
+      const kept =
+        carried &&
+        m.pose === 'hug' &&
+        !walks &&
+        hugged === carried.owner &&
+        Math.hypot(m.x - carried.x, m.z - carried.z) <= HUG_SAME_MARK_M
+          ? carried.lean
+          : 0;
+      const asked = up > 0.1 ? Math.max(rad(Math.min(HUG_LEAN_MAX_DEG, o.lean?.get(shotId) ?? 0)), kept) : 0;
       const want = hit.distance - CHEST_DEPTH * sub.height - up * Math.sin(asked);
       let move = want;
       // no further than its body stays out of every piece (a root at the trunk's foot)
@@ -312,14 +336,18 @@ export function closeHugs(
       // what its feet could not step it leans in from them, on top of the lean asked (HUG_LEAN_MAX_DEG at most)
       const short = want - (move > 0 || asked ? move : 0);
       const reach = Math.sin(asked) + Math.max(0, short) / Math.max(up, 1e-6);
-      if ((asked || short > CONTACT_TOLERANCE_M) && up > 0.1)
-        leanIn(
-          doc,
-          actor.id,
-          from,
-          shot.frame_end,
-          Math.min(rad(HUG_LEAN_MAX_DEG), Math.asin(Math.min(1, reach))),
-        );
+      const lean =
+        (asked || short > CONTACT_TOLERANCE_M) && up > 0.1
+          ? Math.min(rad(HUG_LEAN_MAX_DEG), Math.asin(Math.min(1, reach)))
+          : 0;
+      if (lean) leanIn(doc, actor.id, from, shot.frame_end, lean);
+      // a hug held to the shot's end, on its feet's mark: the next shot hugging on from there leans as far
+      if (
+        !walks &&
+        owner &&
+        !m.beats.some((x) => x.atSec > hugAt && x.pose !== undefined && x.pose !== 'hug')
+      )
+        ended.set(castId, { x: m.x, z: m.z, owner, lean });
     }
   }
   return warnings;

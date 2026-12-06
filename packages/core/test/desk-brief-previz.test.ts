@@ -3762,6 +3762,39 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     }
   });
 
+  it('leans a hug carried on from the shot before on the same mark as far as it leant there', () => {
+    // the hiking film's round 45, C2·S4: Sammy's hug of the pine on from C2·S2's, leant in 15° there by its words and
+    // 8° here, "C2·S4 opens upright, not in the pose C2·S2 ended on"
+    const lean = (carried: boolean) => {
+      const brief = openScene();
+      brief.shots[0]!.action = 'Mira hugs the pine, leaning into the bark.';
+      brief.shots[1]!.action = 'Mira holds on to the pine.';
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [pine(1.5, -1)],
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0.6, z: -1, facingDeg: 90, pose: 'hug' },
+              [PIP]: { x: -2.5, z: 0, facingDeg: 90 },
+            },
+            [SHOT_B]: { [MIRA]: { x: carried ? 0.6 : 0.5, z: -1, facingDeg: 90, pose: 'hug' } },
+          },
+        },
+        brief,
+      );
+      const mira = actorOf(doc, MIRA).id;
+      const at = (f: number) =>
+        (new FrameState(doc, f).get<ObjectData>('object', mira)!.rotation_euler[0] * 180) / Math.PI;
+      return { a: at(shots.get(SHOT_A)!.frame_end), b: at(shots.get(SHOT_B)!.frame_start) };
+    };
+    // on the same mark: as far as it leant at the cut
+    const on = lean(true);
+    expect(on.a).toBeGreaterThan(10);
+    expect(on.b).toBeCloseTo(on.a, 0);
+    // from another mark, a hug of its own, its words asking no lean
+    expect(lean(false).b).toBeLessThan(on.a - 5);
+  });
+
   it('closes a hug a beat poses on what it hugs, filmed from its side', () => {
     const { doc, shots, report } = stagedWith({
       pieces: [pine(1.5, -1)],
