@@ -649,6 +649,10 @@ export function stageBriefIn(
         headKept: new Set(brief.shots.filter((s) => headKeptDown(s.description, s.action)).map((s) => s.id)),
         opened,
         openBy: new Map(brief.shots.map((s) => [s.id, openDegOf(s)])),
+        // the shots whose words open the faces to the camera: a look given up looks ahead (beats.ts facedLookPoint)
+        openFaces: new Set(
+          brief.shots.filter((s) => opensToCamera(s.description, s.action)).map((s) => s.id),
+        ),
         // the cheek the words lay on what one hugs (beats.ts cheekLookPoint)
         cheek: new Map(
           brief.shots.flatMap((s) => {

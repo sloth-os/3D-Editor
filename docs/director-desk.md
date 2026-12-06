@@ -1242,7 +1242,12 @@ BriefBlocking = {
   (never above level for that): its point raised on the same bearing, so a lowered head does not
   turn its crown to the lens (round 35, C3·S4 and S5: Sammy, "head lowered" to the stream 45° below
   his eyes under a camera 35° to 46° above them, his face 87° to 98° off the lens, "we read the top
-  and back of his head").
+  and back of his head"). In such a shot (not over a shoulder) a beat that gives a look up
+  (`lookAt: null`) looks at a point 10 m straight ahead of where the member then faces, at its eyes'
+  height (`beats.ts facedLookPoint`), held to the next look or the next cut, so the face opens with
+  the rest: looking ahead, the head went where the body faced (round 43's C3·S8: both faces "rotated
+  three-quarter OPEN to the downstream camera so neither goes to profile" asked, the pair blocked
+  looking ahead, their bodies 43° off the lens, "both figures are in profile facing each other").
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its

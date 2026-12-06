@@ -114,6 +114,8 @@ export function applyBeats(
     openBy?: ReadonlyMap<string, number>;
     /** The cheek each shot's words lay on what one holds (words.ts cheekLaid), by shot id. */
     cheek?: ReadonlyMap<string, 'left' | 'right' | 'either'>;
+    /** The shots whose words open the faces to the camera (words.ts opensToCamera): a look given up looks ahead. */
+    openFaces?: ReadonlySet<string>;
   } = {},
 ): string[] {
   const warnings: string[] = [];
@@ -321,6 +323,7 @@ export function applyBeats(
                     frame,
                   )
                 : null;
+            let ahead: string | null = null;
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
             else if (over) lookAtObject(doc, actor.id, over, { frame, blend_frames });
@@ -366,9 +369,24 @@ export function applyBeats(
                 frame,
                 blend_frames,
               });
+            else if (
+              (ahead =
+                beat.lookAt === null && !!o.openFaces?.has(shot.rideo_shot) && !overShoulder.has(shot.id)
+                  ? facedLookPoint(
+                      doc,
+                      actor.id,
+                      beat.facingDeg !== undefined || beat.faceTo
+                        ? Math.min(shot.frame_end, frame + TURN_FRAMES)
+                        : frame,
+                    )
+                  : null)
+            )
+              // a look given up where the words open the faces: ahead, for openLooksToCamera to open
+              lookAtObject(doc, actor.id, ahead, { frame, blend_frames });
             else
               lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), { frame, blend_frames });
-            if (beat.lookAt === null) looking.delete(actor.id);
+            if (ahead) looking.set(actor.id, String(doc.getObject(ahead)?.custom_props?.[LOOK_OF]));
+            else if (beat.lookAt === null) looking.delete(actor.id);
             else if (target)
               looking.set(
                 actor.id,
@@ -557,6 +575,39 @@ function aheadLookPoint(doc: SceneDoc, actorId: string, id: string, frame: numbe
     type: 'EMPTY',
     name: `Look point: ${doc.getObject(id)?.name ?? id}, looked down at ahead`,
     location: [sub.feet[0] + (sub.facing[0] / f) * reach, sub.feet[1] + (sub.facing[1] / f) * reach, p[2]],
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+  });
+}
+
+/** How far ahead (m) of one whose beat gives its look up the point it looks at stands (facedLookPoint). */
+const FACED_LOOK_M = 10;
+
+/**
+ * What one whose beat gives its look up (lookAt null) looks at in a shot whose words open the faces to the camera
+ * (words.ts opensToCamera): a point FACED_LOOK_M straight ahead of where actor `actorId` faces at `frame`, at its eyes'
+ * height, an empty made once per looker and frame, which openLooksToCamera turns toward the lens with the other
+ * looks. Looking ahead, the head goes where the body faces, and a body its plan leaves on its side shows a profile:
+ * the hiking film's round 43, C3·S8, both faces "rotated three-quarter OPEN to the downstream camera so neither goes
+ * to profile" asked, the pair blocked looking ahead, their bodies 43° off the lens: "both figures are in profile
+ * facing each other". Null when the actor or its facing cannot be read.
+ */
+function facedLookPoint(doc: SceneDoc, actorId: string, frame: number): string | null {
+  const sub = new DeskScene(doc, { physics: false }).subject(actorId, frame);
+  const f = sub ? Math.hypot(sub.facing[0], sub.facing[1]) : 0;
+  if (!sub || f < 1e-6) return null;
+  const key = `ahead~${actorId}@${frame}`;
+  const made = doc
+    .listObjects()
+    .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+  if (made) return made.id;
+  return doc.addObject({
+    type: 'EMPTY',
+    name: `Look point: ${doc.getObject(actorId)?.name ?? actorId}, ahead`,
+    location: [
+      sub.eyes[0] + (sub.facing[0] / f) * FACED_LOOK_M,
+      sub.eyes[1] + (sub.facing[1] / f) * FACED_LOOK_M,
+      sub.eyes[2],
+    ],
     custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
   });
 }

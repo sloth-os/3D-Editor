@@ -4156,6 +4156,59 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       expect(turned(f)).toBeLessThan(2);
   });
 
+  it("opens to its camera the faces of two its shot's words open to the camera who look ahead", () => {
+    // round 43, C3·S8: the pair blocked looking ahead (lookAt null), turned to each other 43° off the lens, both
+    // faces "rotated three-quarter OPEN to the downstream camera" asked: "both figures are in profile facing each other"
+    const offLens = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 35,
+        description: `Medium two-shot, Mira at frame left and Pip at frame right, facing each other${words}.`,
+        action: 'Mira smiles; Pip nods.',
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'right' },
+          { castId: PIP, side: 'right', facing: 'left' },
+        ],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.4, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: null }] },
+              [PIP]: { x: 0.4, z: 0, facingDeg: 270, beats: [{ atSec: 0, lookAt: null }] },
+            },
+            // the next shot's first beat at its cut: the look before it held to its last frame
+            [SHOT_B]: { [MIRA]: { x: -0.4, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: PIP }] } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      return [a.frame_start, Math.round((a.frame_start + a.frame_end) / 2), a.frame_end - 1].flatMap((f) => {
+        const cam = scene.camera(a.camera!, f)!;
+        return [MIRA, PIP].map((cid) => {
+          const s = scene.subject(actorOf(doc, cid).id, f)!;
+          const d = s.face ?? s.facing;
+          const [cx, cy] = [cam.position[0] - s.eyes[0], cam.position[1] - s.eyes[1]];
+          return (
+            (Math.acos((d[0] * cx + d[1] * cy) / Math.hypot(d[0], d[1]) / Math.hypot(cx, cy)) * 180) / Math.PI
+          );
+        });
+      });
+    };
+    for (const x of offLens('')) expect(x).toBeGreaterThan(CAMERA_LOOK_DEG + 10);
+    // three-quarters to the lens from the first frame to the last
+    for (const x of offLens(', both faces three-quarter open to camera')) {
+      expect(x).toBeLessThan(CAMERA_LOOK_DEG + 5);
+      expect(x).toBeGreaterThan(CAMERA_LOOK_DEG - 10);
+    }
+  });
+
   it('turns back toward the other one of a pair opened to the audience that a camera to its side sees front-on', () => {
     // round 32, C3·S1: Rosie, blocked 36° off a wide's lens looking at Sammy, opened 40° toward the audience to 5°
     // off it: "Rosie faces camera rather than back over her shoulder at Sammy"
