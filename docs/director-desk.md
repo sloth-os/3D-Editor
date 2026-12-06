@@ -724,9 +724,12 @@ BriefBlocking = {
   `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
   `half_crouch` and `point_up`, an animal's `trot`, `gallop`, `eat` and `look_up`. A `crouch` in a
   shot whose words make it a half one ("drops into a half-crouch", "a half squat":
-  `words.ts halfCrouched`) is a `half_crouch`, the hips higher and the shins forward over flat feet,
-  lowered as a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded
-  half-crouch"; rideo's blocking reads it back as a `crouch`). Each is keyed at its mark as a
+  `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the thighs 50° off
+  upright, the head at nine tenths of the standing height), the shins near upright over flat feet
+  and the back leant over them, lowered as a crouch is (round 42's C2·S5: the deep crouch "reads as
+  kneeling, not a grounded half-crouch"; round 45's, its thighs then near level, "a deep squat
+  that reads as sitting on nothing rather than the planned high half-crouch with shins vertical";
+  rideo's blocking reads it back as a `crouch`). Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
   sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).

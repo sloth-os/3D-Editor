@@ -288,8 +288,8 @@ describe('desk actors: poses', () => {
     expect(share('stand')).toBeCloseTo(1, 2);
     expect(Math.abs(share('sit') - 0.72)).toBeLessThan(0.06);
     expect(Math.abs(share('crouch') - 0.62)).toBeLessThan(0.09);
-    // a half crouch higher, its words' "grounded half-crouch" (poses.ts)
-    expect(Math.abs(share('half_crouch') - 0.78)).toBeLessThan(0.05);
+    // a half crouch higher, its words' "high half-crouch … knees bent about 45 degrees, shins vertical" (poses.ts)
+    expect(Math.abs(share('half_crouch') - 0.9)).toBeLessThan(0.04);
     expect(Math.abs(share('kneel') - 0.74)).toBeLessThan(0.05);
     expect(share('lie')).toBeLessThan(0.22);
   });
