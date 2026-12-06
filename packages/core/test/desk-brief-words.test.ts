@@ -38,6 +38,7 @@ import {
   TILT_PLAIN_DEG,
   TILT_SLIGHT_DEG,
   TILT_STEEP_DEG,
+  steadyWalkAsked,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1374,6 +1375,25 @@ describe("a shot's words leaning one of the cast in by name (leanedInBy: a hand 
     ['Rosie stands upright beside the root.', {}],
   ])('%s', (words, who) => {
     expect(Object.fromEntries(leanedInBy('A medium of the pair.', words, names))).toEqual(who);
+  });
+});
+
+describe("a shot's words keeping its walks at one size in the frame (steadyWalkAsked)", () => {
+  // the hiking film's round 45, C1·S5: "three long strides in true right profile parallel to the sensor at constant
+  // scale", the walk coming 1.2 m nearer the camera
+  it.each([
+    ['Sammy takes three long strides in true right profile parallel to the sensor at constant scale.', true],
+    [
+      'Sammy takes two long strides toward frame right on the near line at constant scale, never turning back.',
+      true,
+    ],
+    ['She walks parallel to the lens.', true],
+    ['They cross the frame at a constant size.', true],
+    ['Sammy walks toward the camera, growing in the frame.', false],
+    ['The rails run parallel to the deck.', false],
+    ['The walk is not at constant scale: he comes at the lens.', false],
+  ])('%s', (words, asked) => {
+    expect(steadyWalkAsked(words)).toBe(asked);
   });
 });
 

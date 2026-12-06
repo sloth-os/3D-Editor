@@ -883,7 +883,7 @@ const MATCH_AIMS = [0, 0.25, 0.5, 0.75, 1] as const;
  * How far out (projected x, either way) a still matched camera holds its cast's chests where its review reads them
  * (plan.ts reviewFrames): a wide's figure a body width inside the frame's edge (matchCameras).
  */
-const MATCH_HELD_X = 0.75;
+export const MATCH_HELD_X = 0.75;
 
 /**
  * Stands the cameras of `order`'s shots whose words stand them where another shot's stands (`matches`: that shot's id,

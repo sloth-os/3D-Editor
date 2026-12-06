@@ -58,6 +58,7 @@ import {
   cheekLaid,
   placedInFrame,
   cameraMatchOf,
+  steadyWalkAsked,
   cameraTilt,
   frameShareOf,
   frameSharesOf,
@@ -317,6 +318,13 @@ function sharesOf(
   return Object.keys(out).length ? { shares: out } : {};
 }
 
+/** The brief's shot whose camera shot `s`'s words stand its own at (words.ts cameraMatchOf), as the record keeps it. */
+function matchOf(b: SceneBrief, s: SceneBrief['shots'][number]): { match?: string } {
+  const n = cameraMatchOf(s.description);
+  const other = n !== null ? b.shots[n - 1] : undefined;
+  return other && other.id !== s.id ? { match: other.id } : {};
+}
+
 export function recordOf(
   b: SceneBrief,
   desk: ReadonlyMap<string, ShotData>,
@@ -356,6 +364,8 @@ export function recordOf(
           move: s.move,
           ...sharesOf(b, s),
           ...figureShareOf(b, s),
+          ...(steadyWalkAsked(s.description, s.action) ? { steady: true } : {}),
+          ...matchOf(b, s),
         };
       }),
     cast: b.cast.map((c) => {

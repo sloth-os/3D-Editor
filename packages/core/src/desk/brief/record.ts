@@ -79,6 +79,16 @@ const RecordShotSchema = z.object({
    * the cast's spread against it). Absent in records written before it, and for a shot whose words give none.
    */
   figureShare: z.number().optional(),
+  /**
+   * Whether the shot's words keep its walks at one size in the frame (words.ts steadyWalkAsked; the shot results say
+   * how far one comes at the camera or goes from it). Absent in records written before it, and where they do not.
+   */
+  steady: z.boolean().optional(),
+  /**
+   * The brief's shot whose camera the shot's words stand its own at (words.ts cameraMatchOf; the shot results say who
+   * turned it from where that one looks). Absent in records written before it, and where they stand it nowhere.
+   */
+  match: z.string().optional(),
 });
 
 const RecordCastSchema = z.object({

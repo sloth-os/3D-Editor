@@ -155,3 +155,73 @@ describe('shotResults: where the words put the cast across the frame', () => {
     ).toEqual([]);
   });
 });
+
+describe('shotResults: a walk its words keep at one size, and a camera they stand where another stands', () => {
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  /** The plan mismatches of shot B, its words standing its camera at shot A's: Mira walks `from` → `to`, Pip at `pip`. */
+  const second = (words: string, from: [number, number], to: [number, number], pip: [number, number]) => {
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      description: `Wide, locked at the exact position, height and lens of S1. ${words}`,
+      framing: 'wide',
+      move: null,
+      movement: 'static',
+      castIds: [MIRA, PIP],
+    });
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          [SHOT_B]: {
+            [MIRA]: { x: from[0], z: from[1], facingDeg: 0, pose: 'walk', toX: to[0], toZ: to[1] },
+            [PIP]: { x: pip[0], z: pip[1], facingDeg: 270 },
+          },
+        },
+      },
+    });
+    return shotResults(doc)[1]!
+      .issues.filter((i) => i.code === 'plan_mismatch')
+      .map((i) => i.message);
+  };
+  const STEADY = 'Mira walks parallel to the sensor at constant scale.';
+  const steady = (m: readonly string[]) => m.filter((x) => /at one size/.test(x));
+  const matched = (m: readonly string[]) => m.filter((x) => /where the camera of shot/.test(x));
+  /** The mark a message names, rideo's (x, z). */
+  const markOf = (m: string): [number, number] => {
+    const r = m.match(/at about \(x (-?\d+\.\d\d), z (-?\d+\.\d\d)\)/)!;
+    return [Number(r[1]), Number(r[2])];
+  };
+
+  it('says how far a walk its words keep at one size comes at the camera, and where it would end as deep as it starts', () => {
+    // the hiking film's round 45, C1·S5: Sammy's strides "parallel to the sensor at constant scale" came 1.2 m nearer
+    // S2's camera, ending a hair within a tenth of the frame of its words' share
+    const at = steady(second(STEADY, [-1, -1], [0, 1.5], [1, 0]));
+    expect(at).toHaveLength(1);
+    expect(at[0]).toMatch(
+      /Mira's comes \d\.\d m nearer the camera at \(x .*\), \d\.\d to \d\.\d m deep in its frame, growing in it: end the walk at about \(x .*\), as deep as it starts/,
+    );
+    // that end on another of the cast (round 45's, on Rosie's mark): the walk's start as deep as it ends
+    const end = markOf(at[0]!);
+    const blocked = steady(second(STEADY, [-1, -1], [0, 1.5], end));
+    expect(blocked[0]).toMatch(/start the walk at about \(x .*\), as deep as it ends/);
+    const start = markOf(blocked[0]!);
+    expect(Math.hypot(start[0] - end[0], start[1] - end[1])).toBeGreaterThan(0.6);
+    // a walk across the frame, or one its words do not keep at one size: nothing
+    expect(steady(second(STEADY, [-1.5, 0], [1.5, 0], [0, -1.5]))).toEqual([]);
+    expect(steady(second('Mira walks off.', [-1, -1], [0, 1.5], [1, 0]))).toEqual([]);
+  });
+
+  it('says who turned a camera its words stand where another stands off where that one looks, and where to end', () => {
+    // round 45's C1·S7: "locked at the exact meadow-side position, height and lens of S2", Sammy's strides ending past
+    // S2's frame, the camera turned off it: "S7 … is not on S2/S5's camera"
+    const turned = matched(second('Mira walks off to the right.', [-1, 0], [3.2, 0], [0, -1.5]));
+    expect(turned).toHaveLength(1);
+    expect(turned[0]).toMatch(
+      /where the camera of shot 'Shot 1' stands, but Mira stands at 0\.9\d across that one's frame at its last frame, too far out for it to hold Mira, so the camera turned \d+° off where that one looks: end the walk at about \(x \d\.\d\d, z -?\d\.\d\d\), as far from the camera, 0\.85 across it/,
+    );
+    // a walk that frame holds: nothing
+    expect(matched(second('Mira walks off to the right.', [-1, 0], [1.6, 0], [0, -1.5]))).toEqual([]);
+  });
+});

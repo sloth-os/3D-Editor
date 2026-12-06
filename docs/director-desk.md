@@ -632,6 +632,20 @@ cast stand further apart across the frame than a frame that close shows, with a 
 side, naming how far apart they stand and within how much they would fit: no camera shows them that
 large (round 44's C3·S1: Sammy and Rosie at the two ends of the footbridge, 6.3 m apart, the words
 asking each at least half the frame's height, "Establishing is a wide, not the planned medium").
+One too for each of its cast who walks where the shot's words keep its walks at one size in the
+frame ("parallel to the sensor", "at constant scale": `words.ts steadyWalkAsked`, kept in the
+brief's record) and ends more than a sixth of its start's depth in the frame (along the camera's
+axis) nearer the camera or further from it, naming how far and the walk's end as deep as it starts,
+where it ends across the frame: the share check alone says nothing of a walk at the lens that ends
+near its share (round 45's C1·S5: Sammy's strides "parallel to the sensor at constant scale" came
+from 3.8 to 2.6 m off S2's camera, "Sammy walks toward camera … instead of parallel to the
+sensor"). And one where the shot's words stand its camera where another shot's stands
+(`words.ts cameraMatchOf`, kept in the brief's record), its camera still, and the desk turned it
+off where that one looks to keep one of its cast in frame (as it does for one further out than
+three quarters of that frame's half-width where the review reads it): who, where across that
+frame, and the mark (or the walk's end) that would hold it there, at its words' share or just
+inside, as far from the camera (round 45's C1·S7: Sammy's strides ending past S2's frame, the
+camera turned off it with the post at 0.31 for 0.43, "S7 … is not on S2/S5's camera").
 
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it

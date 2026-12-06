@@ -1,13 +1,13 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
 import { blockingLine, blockingMoves, checkShots } from '../checks';
-import { DeskScene, projectPoint } from '../layout';
+import { DeskScene, projectPoint, type CameraView } from '../layout';
 import { DESK_PROPS } from '../props';
 import type { ShotData } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import type { BriefRecord } from './record';
-import { SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-shots';
-import { planCheckOver, shotCameraView } from '../plan';
+import { MATCH_HELD_X, SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-shots';
+import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
 import type { Move } from './schema';
@@ -120,6 +120,8 @@ export function shotResultsOf(
           .filter((i) => i.shot === s.id && i.severity !== 'info')
           .map((i) => ({ code: i.code, severity: i.severity as 'error' | 'warning', message: i.message })),
         ...shareIssues(doc, scene, s, record, id),
+        ...steadyIssues(doc, scene, s, record, id),
+        ...matchIssues(doc, scene, s, record, id, desk),
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
       ],
@@ -134,6 +136,37 @@ export const SHARE_OFF = 0.1;
 const SHARE_WALK_M = 0.3;
 /** How much of its start's distance from the camera a walk may come nearer it or go from it before that is said. */
 const SHARE_DEPTH_SHARE = 0.25;
+
+/**
+ * Where on the floor (the editor's x and y) a chest `chestZ` high stands `depth` along `view`'s forward and `share` of
+ * its frame's width from the left border, or null for a view looking too near straight up or down to say.
+ */
+function markAcross(view: CameraView, chestZ: number, depth: number, share: number): [number, number] | null {
+  const level = Math.hypot(view.forward[0], view.forward[1]);
+  const side = Math.hypot(view.right[0], view.right[1]);
+  if (level <= 0.2 || side <= 0.2 || depth <= 0) return null;
+  const a = (depth - (chestZ - view.position[2]) * view.forward[2]) / level;
+  const b = (2 * share - 1) * depth * view.tanH;
+  return [
+    view.position[0] + (a * view.forward[0]) / level + (b * view.right[0]) / side,
+    view.position[1] + (a * view.forward[1]) / level + (b * view.right[1]) / side,
+  ];
+}
+
+/** How far along `view`'s forward point `p` stands. */
+const depthIn = (view: CameraView, p: Readonly<Vec3>) =>
+  (p[0] - view.position[0]) * view.forward[0] +
+  (p[1] - view.position[1]) * view.forward[1] +
+  (p[2] - view.position[2]) * view.forward[2];
+
+/** The actor staged for cast member `castId`, if any. */
+const actorOfCast = (doc: SceneDoc, castId: string) =>
+  doc
+    .listObjects()
+    .find(
+      (o) =>
+        o.custom_props?.[DESK_PROPS.role] === 'actor' && o.custom_props?.[DESK_PROPS.characterId] === castId,
+    );
 
 /**
  * Plan mismatches of host shot `id` (desk shot `s`) by the shares of the frame's width its words put its cast at (the
@@ -151,6 +184,7 @@ function shareIssues(
   id: string,
 ): { code: string; severity: 'warning'; message: string }[] {
   const shares = record.shots.find((x) => x.id === id)?.shares;
+  const steady = !!record.shots.find((x) => x.id === id)?.steady;
   if (!shares || !s.camera) return [];
   const out: { code: string; severity: 'warning'; message: string }[] = [];
   for (const [castId, want] of Object.entries(shares)) {
@@ -180,24 +214,15 @@ function shareIssues(
       const now = (p.x + 1) / 2;
       if (Math.abs(now - share) <= SHARE_OFF) continue;
       // the mark at `share` across the frame, as far from the camera
-      const depth =
-        (sub.chest[0] - view.position[0]) * view.forward[0] +
-        (sub.chest[1] - view.position[1]) * view.forward[1] +
-        (sub.chest[2] - view.position[2]) * view.forward[2];
-      const level = Math.hypot(view.forward[0], view.forward[1]);
-      const side = Math.hypot(view.right[0], view.right[1]);
-      let mark = '';
-      if (level > 0.2 && side > 0.2 && depth > 0) {
-        const a = (depth - (sub.chest[2] - view.position[2]) * view.forward[2]) / level;
-        const b = (2 * share - 1) * depth * view.tanH;
-        const x = view.position[0] + (a * view.forward[0]) / level + (b * view.right[0]) / side;
-        const y = view.position[1] + (a * view.forward[1]) / level + (b * view.right[1]) / side;
-        mark = `: ${walks ? (end ? 'end the walk' : 'start the walk') : `move ${name}'s mark`} ${walks ? 'at' : 'to'} about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)}), as far from the camera`;
-      }
-      // a walk that comes at the lens or goes from it (SHARE_DEPTH_SHARE), in metres from the camera
+      const at = markAcross(view, sub.chest[2], depthIn(view, sub.chest), share);
+      let mark = at
+        ? `: ${walks ? (end ? 'end the walk' : 'start the walk') : `move ${name}'s mark`} ${walks ? 'at' : 'to'} about (x ${at[0].toFixed(2)}, z ${(-at[1]).toFixed(2)}), as far from the camera`
+        : '';
+      // a walk that comes at the lens or goes from it (SHARE_DEPTH_SHARE), in metres from the camera; where the words
+      // keep it at one size, steadyIssues says so whatever its share
       const away = (f: { feet: Readonly<Vec3> }) =>
         Math.hypot(f.feet[0] - view.position[0], f.feet[1] - view.position[1]);
-      const nearer = end && walks && first ? away(first) - away(sub) : 0;
+      const nearer = end && walks && first && !steady ? away(first) - away(sub) : 0;
       if (first && Math.abs(nearer) > SHARE_DEPTH_SHARE * away(first))
         mark += `; the walk goes ${Math.abs(nearer).toFixed(1)} m ${nearer > 0 ? 'nearer' : 'further from'} the camera at (x ${view.position[0].toFixed(2)}, z ${(-view.position[1]).toFixed(2)}), ${away(first).toFixed(1)} to ${away(sub).toFixed(1)} m, ${nearer > 0 ? 'growing' : 'shrinking'} in the frame: as far from it at both ends, it crosses the frame`;
       out.push({
@@ -206,6 +231,172 @@ function shareIssues(
         message: `The camera of shot '${s.name}' disagrees with its plan: ${name} ${end ? 'ends' : 'stands'} at ${now.toFixed(2)} across the frame ${end ? 'at its last frame' : 'at its first frame'}, its words put ${name} at ${share}${mark}`,
       });
     }
+  }
+  return out;
+}
+
+/**
+ * How much of its start's depth in the frame a walk its shot's words keep at one size may come nearer the camera or go
+ * from it before that is said (steadyIssues): about a sixth larger or smaller in the frame.
+ */
+const STEADY_DEPTH_SHARE = 0.15;
+/** How far (m) from the rest of the cast a walk's end or start steadyIssues names stands: a body's width and more. */
+const STEADY_CLEAR_M = 0.6;
+
+/**
+ * Plan mismatches of host shot `id` (desk shot `s`) whose words keep its walks at one size in the frame (the record's
+ * `steady`, words.ts steadyWalkAsked: "parallel to the sensor at constant scale"): for each of its cast who walks
+ * there (SHARE_WALK_M) and ends more than STEADY_DEPTH_SHARE of its start's depth in the frame (along the camera's axis) nearer the
+ * camera or further from it, how far, and the walk's end as deep as it starts, where it ends across the frame (its
+ * words' end share, else where it does), or, where that stands on another of the cast (within STEADY_CLEAR_M of it),
+ * its start as deep as it ends, where it starts across the frame (round 45's walk, started on Rosie's line rather than
+ * nearer the camera than her, ended on her mark as deep as it started). The hiking film's round 45, C1·S5: Sammy's three strides "parallel to the
+ * sensor at constant scale", 3.8 to 2.6 m from S2's camera off to one side, the end a hair within SHARE_OFF of its
+ * words' share so that nothing was said: "Sammy walks toward camera … instead of parallel to the sensor".
+ */
+function steadyIssues(
+  doc: SceneDoc,
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const shot = record.shots.find((x) => x.id === id);
+  if (!shot?.steady || !s.camera) return [];
+  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  for (const castId of shot.castIds) {
+    const actor = actorOfCast(doc, castId);
+    if (!actor || !s.subjects.includes(actor.id)) continue;
+    const name = record.cast.find((c) => c.id === castId)?.name ?? actor.name;
+    const first = scene.subject(actor.id, s.frame_start);
+    const last = scene.subject(actor.id, s.frame_end);
+    const was = scene.camera(s.camera, s.frame_start);
+    const view = scene.camera(s.camera, s.frame_end);
+    if (!first || !last || first.hidden || last.hidden || !was || !view || view.ortho) continue;
+    if (Math.hypot(last.feet[0] - first.feet[0], last.feet[1] - first.feet[1]) <= SHARE_WALK_M) continue;
+    // its depth in the frame (along the camera's axis: its size there goes as one over it)
+    const from = depthIn(was, first.chest);
+    const to = depthIn(view, last.chest);
+    if (from <= 0 || to <= 0) continue;
+    const nearer = from - to;
+    if (Math.abs(nearer) <= STEADY_DEPTH_SHARE * from) continue;
+    // where it ends across the frame (its words' share there) as deep as it starts, else where it starts across it
+    // as deep as it ends: the first of them clear of the rest of the cast there (STEADY_CLEAR_M)
+    const across = (cam: CameraView, sub: { chest: Readonly<Vec3> }, said: number | null | undefined) => {
+      const q = projectPoint(cam, sub.chest);
+      return said ?? (Number.isFinite(q.x) ? (q.x + 1) / 2 : null);
+    };
+    const said = shot.shares?.[castId];
+    const clear = (at: [number, number], frame: number) =>
+      s.subjects.every((other) => {
+        if (other === actor.id || !scene.isActor(other)) return true;
+        const o = scene.subject(other, frame);
+        return !o || o.hidden || Math.hypot(o.feet[0] - at[0], o.feet[1] - at[1]) >= STEADY_CLEAR_M;
+      });
+    const endShare = across(view, last, said?.end);
+    const startShare = across(was, first, said?.start);
+    const options = [
+      {
+        at: endShare === null ? null : markAcross(view, last.chest[2], from, endShare),
+        frame: s.frame_end,
+        say: 'end the walk',
+        deep: 'as deep as it starts',
+      },
+      {
+        at: startShare === null ? null : markAcross(was, first.chest[2], to, startShare),
+        frame: s.frame_start,
+        say: 'start the walk',
+        deep: 'as deep as it ends',
+      },
+    ].filter((o): o is { at: [number, number]; frame: number; say: string; deep: string } => !!o.at);
+    const pick = options.find((o) => clear(o.at, o.frame)) ?? options[0];
+    out.push({
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words keep the walk at one size in the frame, but ${name}'s comes ${Math.abs(nearer).toFixed(1)} m ${nearer > 0 ? 'nearer the camera' : 'further from the camera'} at (x ${view.position[0].toFixed(2)}, z ${(-view.position[1]).toFixed(2)}), ${from.toFixed(1)} to ${to.toFixed(1)} m deep in its frame, ${nearer > 0 ? 'growing' : 'shrinking'} in it${pick ? `: ${pick.say} at about (x ${pick.at[0].toFixed(2)}, z ${(-pick.at[1]).toFixed(2)}), ${pick.deep}, so it crosses the frame` : ''}`,
+    });
+  }
+  return out;
+}
+
+/** Degrees a camera stood where another shot's stands may look away from where that one looks unsaid (matchIssues). */
+const MATCH_AIM_DEG = 1;
+/** How far inside MATCH_HELD_X (of the half-width) the mark matchIssues names holds one its words give no share. */
+const MATCH_INSIDE = 0.05;
+
+/**
+ * Plan mismatches of host shot `id` (desk shot `s`, its camera still) whose words stand its camera where another shot's
+ * stands (the record's `match`, words.ts cameraMatchOf) and whose camera, stood there, looks more than MATCH_AIM_DEG
+ * away from where that one looks: the desk turns it so only while one of its cast stands further out than
+ * MATCH_HELD_X of that frame's half-width where its review reads it (operators/desk-shots.ts matchCameras). For each
+ * such member, where it stands across that frame and the mark (or the walk's start or end) that would hold it at its
+ * words' share there, else just inside (MATCH_INSIDE), as far from the camera. The hiking film's round 45, C1·S7: "locked at the
+ * exact meadow-side position, height and lens of S2 and S5", Sammy's two strides ending past S2's frame, the camera
+ * turned off it with the post at 0.31 for 0.43: "S7 … is not on S2/S5's camera".
+ */
+function matchIssues(
+  doc: SceneDoc,
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+  desk: ReadonlyMap<string, ShotData>,
+): { code: string; severity: 'warning'; message: string }[] {
+  const shot = record.shots.find((x) => x.id === id);
+  const ref = shot?.match ? desk.get(shot.match) : undefined;
+  if (!shot || !ref?.camera || !s.camera || (s.move && s.move !== 'locked_off')) return [];
+  const view = scene.camera(s.camera, s.frame_start);
+  const there = scene.camera(ref.camera, ref.frame_start);
+  if (!view || !there || view.ortho || there.ortho) return [];
+  // stood where that one stands (else matchCameras stood it elsewhere: no aim held its cast in frame)
+  const apart = Math.hypot(
+    view.position[0] - there.position[0],
+    view.position[1] - there.position[1],
+    view.position[2] - there.position[2],
+  );
+  const cos =
+    view.forward[0] * there.forward[0] +
+    view.forward[1] * there.forward[1] +
+    view.forward[2] * there.forward[2];
+  const turned = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+  if (apart > 0.05 || turned <= MATCH_AIM_DEG) return [];
+  const frames = reviewFrames(s);
+  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  for (const castId of shot.castIds) {
+    const actor = actorOfCast(doc, castId);
+    if (!actor || !s.subjects.includes(actor.id)) continue;
+    const name = record.cast.find((c) => c.id === castId)?.name ?? actor.name;
+    // where its review reads it furthest out in that frame
+    let worst: { k: number; x: number; chest: Readonly<Vec3> } | null = null;
+    frames.forEach((f, k) => {
+      const sub = scene.subject(actor.id, f);
+      if (!sub || sub.hidden) return;
+      const p = projectPoint(there, sub.chest);
+      if (Number.isFinite(p.x) && (!worst || Math.abs(p.x) > Math.abs(worst.x)))
+        worst = { k, x: p.x, chest: sub.chest };
+    });
+    const w = worst as { k: number; x: number; chest: Readonly<Vec3> } | null;
+    if (!w || Math.abs(w.x) <= MATCH_HELD_X) continue;
+    const first = scene.subject(actor.id, s.frame_start);
+    const last = scene.subject(actor.id, s.frame_end);
+    const walks =
+      !!first &&
+      !!last &&
+      Math.hypot(last.feet[0] - first.feet[0], last.feet[1] - first.feet[1]) > SHARE_WALK_M;
+    const end = w.k > 0;
+    // its words' share there, while that frame holds it; else just inside
+    const said = shot.shares?.[castId]?.[end ? 'end' : 'start'] ?? null;
+    const share =
+      said !== null && Math.abs(2 * said - 1) <= MATCH_HELD_X
+        ? said
+        : (Math.sign(w.x) * (MATCH_HELD_X - MATCH_INSIDE) + 1) / 2;
+    const at = markAcross(there, w.chest[2], depthIn(there, w.chest), share);
+    const where = w.k === 0 ? 'first' : w.k === frames.length - 1 ? 'last' : 'middle';
+    out.push({
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words stand it where the camera of shot '${ref.name}' stands, but ${name} stands at ${((w.x + 1) / 2).toFixed(2)} across that one's frame at its ${where} frame, too far out for it to hold ${name}, so the camera turned ${turned.toFixed(0)}° off where that one looks${at ? `: ${walks ? (end ? 'end the walk' : 'start the walk') : `move ${name}'s mark`} ${walks ? 'at' : 'to'} about (x ${at[0].toFixed(2)}, z ${(-at[1]).toFixed(2)}), as far from the camera, ${share.toFixed(2)} across it` : ''}`,
+    });
   }
   return out;
 }

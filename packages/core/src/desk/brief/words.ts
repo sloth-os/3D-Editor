@@ -637,6 +637,26 @@ export function cameraMatchOf(description: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * Words keeping a shot's walk at one size in the frame: "parallel to the sensor", "at constant scale", "at a constant
+ * size" (the hiking film's round 45, C1·S5: "three long strides in true right profile parallel to the sensor at constant
+ * scale"); not a refusal ("not at constant scale").
+ */
+const STEADY_WALK =
+  /\b(?:(?:at|with|in) (?:a )?constant (?:scale|size)|parallel to the (?:sensor|lens|camera|frame|film plane|image plane|picture plane))\b/;
+
+/**
+ * Whether a shot's words keep its walks at one size in the frame (STEADY_WALK): the shot results say how far one comes
+ * at the camera or goes from it (results.ts).
+ */
+export function steadyWalkAsked(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(new RegExp(STEADY_WALK.source, 'g')))
+    if (!/\b(?:not|never|no)\s+(?:\w+\s+)?$/.test(words.slice(Math.max(0, m.index - 16), m.index)))
+      return true;
+  return false;
+}
+
 /** Shares of the frame's height in words (figureShare). */
 const FRAME_HEIGHT_SHARES: Readonly<Record<string, number>> = {
   half: 1 / 2,
