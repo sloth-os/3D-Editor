@@ -289,6 +289,15 @@ export function briefIssues(issues: readonly DeskIssue[], hostOf: ReadonlyMap<st
  * again). A shot's frames are the brief's (its duration at the brief's frame rate), whatever length
  * the desk gave it.
  */
+/** The share of the frame's height shot `s`'s words give its figures (words.ts figureShare), for its record. */
+function figureShareOf(b: SceneBrief, s: SceneBrief['shots'][number]): { figureShare?: number } {
+  const share = figureShare(
+    s.description,
+    b.cast.map((c) => c.name),
+  );
+  return share === null ? {} : { figureShare: share };
+}
+
 /** Where shot `s`'s words put its cast across the frame (words.ts frameSharesOf), for its record; {} for none. */
 function sharesOf(
   b: SceneBrief,
@@ -346,6 +355,7 @@ export function recordOf(
           lensMm: s.lensMm,
           move: s.move,
           ...sharesOf(b, s),
+          ...figureShareOf(b, s),
         };
       }),
     cast: b.cast.map((c) => {

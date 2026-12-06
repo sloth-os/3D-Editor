@@ -138,7 +138,7 @@ describe('shotResults: where the words put the cast across the frame', () => {
     );
     expect(off[1]!.message).toMatch(/Pip stands at 0\.\d\d .*its words put Pip at 0\.98/);
     for (const i of off)
-      expect(i.message).toMatch(/mark at about \(x -?\d+\.\d\d, z -?\d+\.\d\d\), as far from the camera/);
+      expect(i.message).toMatch(/mark to about \(x -?\d+\.\d\d, z -?\d+\.\d\d\), as far from the camera/);
   });
   it('says nothing where the words put no one, or put each where it stands', () => {
     expect(results('')).toEqual([]);

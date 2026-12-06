@@ -74,6 +74,11 @@ const RecordShotSchema = z.object({
   shares: z
     .record(z.string(), z.object({ start: z.number().nullable(), end: z.number().nullable() }))
     .optional(),
+  /**
+   * The share of the frame's height the shot's words give its figures (words.ts figureShare; the shot results check
+   * the cast's spread against it). Absent in records written before it, and for a shot whose words give none.
+   */
+  figureShare: z.number().optional(),
 });
 
 const RecordCastSchema = z.object({

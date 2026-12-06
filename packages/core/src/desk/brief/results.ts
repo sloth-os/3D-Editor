@@ -121,6 +121,7 @@ export function shotResultsOf(
           .map((i) => ({ code: i.code, severity: i.severity as 'error' | 'warning', message: i.message })),
         ...shareIssues(doc, scene, s, record, id),
         ...keptOutIssues(scene, s),
+        ...spreadIssues(scene, s, record, id),
       ],
     };
   });
@@ -191,7 +192,7 @@ function shareIssues(
         const b = (2 * share - 1) * depth * view.tanH;
         const x = view.position[0] + (a * view.forward[0]) / level + (b * view.right[0]) / side;
         const y = view.position[1] + (a * view.forward[1]) / level + (b * view.right[1]) / side;
-        mark = `: ${walks ? (end ? 'end the walk' : 'start the walk') : `move ${name}'s mark`} at about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)}), as far from the camera`;
+        mark = `: ${walks ? (end ? 'end the walk' : 'start the walk') : `move ${name}'s mark`} ${walks ? 'at' : 'to'} about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)}), as far from the camera`;
       }
       // a walk that comes at the lens or goes from it (SHARE_DEPTH_SHARE), in metres from the camera
       const away = (f: { feet: Readonly<Vec3> }) =>
@@ -207,6 +208,52 @@ function shareIssues(
     }
   }
   return out;
+}
+
+/** The room (m) kept beside each end of a pair a shot's words size, for it to fit the frame (spreadIssues). */
+const SPREAD_ROOM_M = 0.4;
+
+/**
+ * A plan mismatch of host shot `id` (desk shot `s`) whose words give its figures a share of the frame's height (the
+ * record's `figureShare`, words.ts figureShare) where two of its cast stand further apart across the frame, at its
+ * first frame, than a frame that close shows with SPREAD_ROOM_M beside each: how far apart they stand, and within how
+ * much they would fit. No camera shows them that large (the hiking film's round 44, C3·S1: Sammy and Rosie at the two
+ * ends of the footbridge, 6.3 m apart, the words asking each at least half the frame's height, "Establishing is a
+ * wide, not the planned medium").
+ */
+function spreadIssues(
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const share = record.shots.find((x) => x.id === id)?.figureShare;
+  if (share === undefined || !s.camera) return [];
+  const view = scene.camera(s.camera, s.frame_start);
+  if (!view || view.ortho) return [];
+  const cast = s.subjects
+    .filter((x) => scene.isActor(x))
+    .map((x) => ({ id: x, sub: scene.subject(x, s.frame_start) }))
+    .filter((x) => x.sub && !x.sub.hidden);
+  if (cast.length < 2) return [];
+  // across the frame (m, along its right), and the tallest figure
+  const across = (p: Readonly<Vec3>) =>
+    (p[0] - view.position[0]) * view.right[0] + (p[1] - view.position[1]) * view.right[1];
+  const sorted = [...cast].sort((a, b) => across(a.sub!.chest) - across(b.sub!.chest));
+  const [left, right] = [sorted[0]!, sorted[sorted.length - 1]!];
+  const apart = across(right.sub!.chest) - across(left.sub!.chest);
+  const tall = Math.max(...cast.map((x) => x.sub!.height));
+  // the frame's width where the figures fill `share` of its height
+  const wide = (tall / share) * (view.tanH / view.tanV);
+  const fits = wide - 2 * SPREAD_ROOM_M;
+  if (apart <= fits) return [];
+  return [
+    {
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words give the figures ${Math.round(share * 100)} % of the frame's height, but ${scene.name(left.id)} and ${scene.name(right.id)} stand ${apart.toFixed(1)} m apart across it, wider than a frame that close shows: within ${Math.max(0, fits).toFixed(1)} m of each other they would fit`,
+    },
+  ];
 }
 
 /**

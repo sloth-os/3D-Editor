@@ -626,7 +626,12 @@ where its words keep props out of the frame (as they keep them out of a single, 
 trunk in any border"), naming where the prop and the camera stand: no camera of the shot's
 framing clears a prop that stands between it and the cast (round
 43's C1·S3: an over-the-shoulder behind Sammy, the trail sign between him and Rosie, "framed
-through the signpost, not over Sammy's shoulder").
+through the signpost, not over Sammy's shoulder"). And one where the shot's words give its figures
+a share of the frame's height (`words.ts figureShare`, kept in the brief's record) but two of its
+cast stand further apart across the frame than a frame that close shows, with a body's room either
+side, naming how far apart they stand and within how much they would fit: no camera shows them that
+large (round 44's C3·S1: Sammy and Rosie at the two ends of the footbridge, 6.3 m apart, the words
+asking each at least half the frame's height, "Establishing is a wide, not the planned medium").
 
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it
@@ -696,9 +701,9 @@ BriefBlocking = {
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
   `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
   `half_crouch` and `point_up`, an animal's `trot`, `gallop`, `eat` and `look_up`. A `crouch` in a
-  shot whose words make it a half one ("drops into a half-crouch", "a half squat": `words.ts
-  halfCrouched`) is a `half_crouch`, the hips higher and the shins forward over flat feet, lowered
-  as a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded
+  shot whose words make it a half one ("drops into a half-crouch", "a half squat":
+  `words.ts halfCrouched`) is a `half_crouch`, the hips higher and the shins forward over flat feet,
+  lowered as a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded
   half-crouch"; rideo's blocking reads it back as a `crouch`). Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal

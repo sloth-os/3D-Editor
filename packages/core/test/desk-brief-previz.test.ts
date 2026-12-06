@@ -539,6 +539,45 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(sized).toBeGreaterThan(0.55);
   });
 
+  it('tells of two of the cast standing further apart than the frame its words size them in shows', () => {
+    // round 44, C3·S1: Sammy and Rosie at the two ends of the footbridge, 6.3 m apart, the words asking each at least
+    // half the frame's height: "Establishing is a wide, not the planned medium"
+    const spread = (gap: number) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 85,
+        description: 'Medium two-shot of Mira and Pip, both figures at least half of frame height.',
+        elementIds: brief.shots[0]!.elementIds.filter((e) => e !== 'ele_0123456789kite'),
+      });
+      const { doc } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -gap / 2, z: 0, facingDeg: 90 },
+              [PIP]: { x: gap / 2, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      return shotResults(doc)
+        .find((r) => r.shotId === SHOT_A)!
+        .issues.filter((i) => i.message.includes('wider than a frame that close shows'));
+    };
+    const far = spread(6);
+    expect(far).toHaveLength(1);
+    expect(far[0]!.code).toBe('plan_mismatch');
+    expect(far[0]!.message).toMatch(
+      /its words give the figures 50 % of the frame's height, but (Mira and Pip|Pip and Mira) stand [56]\.\d m apart across it, wider than a frame that close shows: within \d\.\d m of each other they would fit/,
+    );
+    // a step apart, they fit
+    expect(spread(1)).toEqual([]);
+  });
+
   it('tells of a prop that shows in a shot whose words keep props out, where it and the camera stand', () => {
     // round 43, C1·S3: an over-the-shoulder behind Sammy, its words "No post or trunk in any border", the trail sign
     // between him and Rosie: "S3 is framed through the signpost, not over Sammy's shoulder"
