@@ -316,6 +316,42 @@ describe("the desk's own checks", () => {
     expect(clear[0]!.message).not.toContain('stands between');
   });
 
+  it('says where the near one of an over-the-shoulder would stand to read as a shoulder, stood too near the far one', () => {
+    // the hiking film's round 46, C2·S4: Rosie 0.45 m in front of Sammy, who sits down in the shot, the camera 2.2 m
+    // behind her: "Not an over-shoulder — Rosie is a full figure at centre"
+    const shoulder = (near: [number, number]) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Ada', near[0], near[1], 133, 1.2);
+      const B = standIn(doc, 'Ben', 0.66, 0.22, -47, 1.25);
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          // where the composed over-the-shoulder stood back to for him, settling, to show whole
+          camera: rideoCamera(doc, 'C1', [-0.03, 1.04, 2.68], [0.66, 0.8, 0.22], 40),
+          frame_start: 1,
+          frame_end: 24,
+          framing: 'over_shoulder',
+          subjects: [A, B],
+          layout: [
+            { subject: A, side: 'left', facing: 'away' },
+            { subject: B, side: 'right', facing: 'left' },
+          ],
+        },
+      ]);
+      return checkShots(doc)
+        .issues.filter((i) => i.code === 'plan_mismatch' && i.shot === s.S1.id)
+        .map((i) => i.message);
+    };
+    const near = shoulder([0.33, 0.53]);
+    expect(near).toHaveLength(1);
+    expect(near[0]).toContain(
+      'Ada stands 0.45 m from Ben, the camera 2.2 m behind Ada, so Ada shows nearly as large as Ben, not as a ' +
+        'shoulder: stand Ada about 1.1 m from Ben toward the camera, about (x 0.35, z 1.31)',
+    );
+    // stood there, she is one: that is not said, whatever else of the plan is
+    expect(shoulder([0.35, 1.31]).join('\n')).not.toContain('not as a shoulder');
+  });
+
   it('says how far to turn one its plan faces another way through its camera', () => {
     // the hiking film's round 31, C1·S5: Rosie planned "in TRUE RIGHT profile", blocked at −21° (toward where Sammy's
     // walk starts), told only "Rosie faces camera left, not right" through two re-blockings, and kept there

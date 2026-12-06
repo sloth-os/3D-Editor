@@ -305,6 +305,14 @@ a camera over Sammy's shoulder (move it, or them, so nothing stands between them
 stepped in past it loses the near one: round 30's C1·S3, the trail sign's post between Sammy and
 Rosie, "no shoulder-owner: Sammy's head is out of frame", which the blocking, told only that Sammy
 was out of frame, kept.
+It says too where its near one stands too near its far one to read as a shoulder: the camera,
+standing back for the far one (all of one who settles in the shot: `solver.ts shoulderKept`), so far
+behind the near one that the far one stands less than 1.4 times as far from it, the two of them
+much the same size in the frame. It names how far apart they stand and where the near one would
+stand, toward the camera from the far one, for the far one to stand 1.8 times as far from it ("Rosie
+stands 0.45 m from Sammy, the camera 2.2 m behind Rosie, so Rosie shows nearly as large as Sammy,
+not as a shoulder: stand Rosie about 1.1 m from Sammy toward the camera, about (x 0.35, z 1.31)";
+round 46's C2·S4: "Not an over-shoulder — Rosie is a full figure at centre").
 
 A host's shot's `plan_mismatch` (a brief's staging, read by its blocking model; rideo's own
 blocking keeps rideo's sentences) also says how far to turn each of its planned cast (two at most)

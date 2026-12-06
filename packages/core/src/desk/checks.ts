@@ -639,13 +639,15 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
       // over a shoulder, what stands in the way of the camera there, for the blocking to move (shoulderBlocker);
       // and the turns that face its cast as planned through it (facingTurns)
       const between = s.framing === 'over_shoulder' ? shoulderBlocker(scene, s, cam, frame) : null;
+      // and its near one stood too near its far one to be a shoulder (shoulderRoom)
+      const room = s.framing === 'over_shoulder' ? shoulderRoom(scene, s, cam, frame) : null;
       const turns = facingTurns(scene, s, view, frame);
       issues.push(
         issue(
           'plan_mismatch',
           s.id,
           plan.mismatched,
-          `The camera of shot ${shotLabel(s)} disagrees with its plan: ${[...plan.misses.slice(0, 2), ...(between ? [between] : []), ...(turns ? [turns] : [])].join('; ')}`,
+          `The camera of shot ${shotLabel(s)} disagrees with its plan: ${[...plan.misses.slice(0, 2), ...(between ? [between] : []), ...(room ? [room] : []), ...(turns ? [turns] : [])].join('; ')}`,
         ),
       );
     }
@@ -1351,6 +1353,48 @@ function shoulderBlocker(scene: DeskScene, s: ShotData, cam: string, frame: numb
       );
   }
   return null;
+}
+
+/**
+ * How many times as far from an over-the-shoulder's camera as its near subject its far one stands where shoulderRoom
+ * would stand the near one: the near one that much larger in the frame, a shoulder before the far one.
+ */
+const OTS_DEPTH_RATIO = 1.8;
+/** Below this many times as far (the far one from the camera as the near one), shoulderRoom says where to stand. */
+const OTS_DEPTH_LEAST = 1.4;
+/** How far round (degrees, from the camera) the near one may stand off the far one to stand between it and the camera. */
+const OTS_BETWEEN_DEG = 35;
+
+/**
+ * Where an over-the-shoulder shot's near subject stands too near its far one for the camera to film it as a shoulder,
+ * in words for its plan_mismatch: the camera, standing back for the far one (all of one who settles in it: solver.ts
+ * shoulderKept), stands so far behind the near one that the far one stands less than OTS_DEPTH_LEAST as far from it,
+ * the two figures much the same size. Names how far apart they stand and where the near one would stand, toward the
+ * camera from the far one, for the far one to stand OTS_DEPTH_RATIO as far from it; null when it stands so already, or
+ * not between the far one and the camera. The hiking film's round 46, C2·S4: Rosie 0.45 m in front of Sammy, who sits
+ * down in the shot, the camera 2.2 m behind her: "Not an over-shoulder — Rosie is a full figure at centre".
+ */
+function shoulderRoom(scene: DeskScene, s: ShotData, cam: string, frame: number): string | null {
+  const view = scene.camera(cam, frame);
+  const ids = s.subjects.filter((id) => scene.isActor(id) && !scene.hidden(id, frame));
+  const near = ids[0] ? scene.subject(ids[0], frame) : null;
+  const far = ids[1] ? scene.subject(ids[1], frame) : null;
+  if (!view || !near || !far) return null;
+  const to = (p: Readonly<Vec3>) => [p[0] - view.position[0], p[1] - view.position[1]] as const;
+  const [n, f] = [to(near.feet), to(far.feet)];
+  const [dn, df] = [Math.hypot(n[0], n[1]), Math.hypot(f[0], f[1])];
+  if (dn < 1e-6 || df < dn * 1e-6 || df / dn >= OTS_DEPTH_LEAST) return null;
+  // between them: the near one within OTS_BETWEEN_DEG of the far one as the camera sees them
+  if ((n[0] * f[0] + n[1] * f[1]) / (dn * df) < Math.cos((OTS_BETWEEN_DEG * Math.PI) / 180)) return null;
+  const apart = Math.hypot(near.feet[0] - far.feet[0], near.feet[1] - far.feet[1]);
+  const want = df * (1 - 1 / OTS_DEPTH_RATIO);
+  const at = [far.feet[0] - (f[0] / df) * want, far.feet[1] - (f[1] / df) * want];
+  const [a, b] = [scene.name(ids[0]!), scene.name(ids[1]!)];
+  return (
+    `${a} stands ${apart.toFixed(2)} m from ${b}, the camera ${dn.toFixed(1)} m behind ${a}, so ${a} shows nearly as ` +
+    `large as ${b}, not as a shoulder: stand ${a} about ${want.toFixed(1)} m from ${b} toward the camera, about ` +
+    `(x ${at[0]!.toFixed(2)}, z ${(-at[1]!).toFixed(2)})`
+  );
 }
 
 /**
