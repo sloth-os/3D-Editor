@@ -81,6 +81,7 @@ const FEATURE_WORDS: Readonly<Record<DeskIssueCode, string>> = {
   subject_blocked: 'subject hidden behind a set piece',
   body_in_water: 'body in water it does not float on',
   actors_overlap: 'actors overlapping',
+  subjects_merged: 'figures merged in the picture',
   outside_set: 'outside the set',
   empty_shot: 'empty shot',
   duration_clamped: 'take length',

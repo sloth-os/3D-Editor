@@ -67,7 +67,8 @@ import {
  * duration_clamped, physics_unbaked, shot_gap, subject_revealed (a subject a pan or a tilt brings
  * into the frame by its last frame), subject_hidden (a subject put away by a hide key
  * where the shot should show it), occluded_subject (a subject hidden behind an actor the shot
- * does not frame, the solver's own test), tether_detached (a kite's string left behind when
+ * does not frame, the solver's own test), subjects_merged (two it frames, one in front of the
+ * other in its picture), tether_detached (a kite's string left behind when
  * its anchor moved after desk.tether_fly keyed the flight), walks_on_water (an actor standing on
  * a lake as on solid ground) and body_in_water (a prop the physics moves in water without floating:
  * water.ts finds the water). Objects put away by a hide key
@@ -95,6 +96,7 @@ export const DESK_ISSUE_CODES = [
   'subject_blocked',
   'body_in_water',
   'actors_overlap',
+  'subjects_merged',
   'outside_set',
   'empty_shot',
   'duration_clamped',
@@ -124,6 +126,7 @@ export const DESK_ISSUE_SEVERITY: Readonly<Record<DeskIssueCode, DeskIssueSeveri
   occluded_subject: 'warning',
   body_in_water: 'warning',
   actors_overlap: 'warning',
+  subjects_merged: 'warning',
   outside_set: 'warning',
   empty_shot: 'warning',
   duration_clamped: 'warning',
@@ -153,6 +156,24 @@ export interface DeskCheckResult {
 
 /** Two actors closer than this stand in the same place (rideo's OVERLAP_M). */
 export const OVERLAP_M = 0.35;
+
+/**
+ * How much of the narrower of two figures' widths across the frame, and of the shorter one's height, one covers of the
+ * other at one depth for the two to merge in the picture (subjects_merged).
+ */
+const MERGE_SHARE = 0.5;
+/** How much further from the camera (m) one figure stands than another to stand behind it (subjects_merged). */
+const MERGE_DEPTH_M = 0.5;
+/** How far either side of its chest a figure stands across the frame (share of its height): its shoulders and arms. */
+const MERGE_HALF_WIDTH = 0.13;
+/** How far over its head point a figure's crown is (share of its height). */
+const MERGE_CROWN = 0.06;
+/**
+ * The gap across the frame (share of the narrower figure's width) under which one figure behind another merges with
+ * it; and the gap a move to part two merged figures leaves.
+ */
+const MERGE_GAP_SHARE = 0.25;
+const PART_GAP_SHARE = 1;
 /** A cut between two shots of the same subjects is a jump cut when the camera turns less than this (degrees) … */
 export const JUMP_CUT_DEG = 30;
 /** … and the subjects keep their size on screen within this ratio. */
@@ -465,6 +486,20 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
             ),
           );
       }
+    for (const m of mergedFigures(scene, s)) {
+      const sign = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}`;
+      issues.push(
+        issue(
+          'subjects_merged',
+          s.id,
+          [m.near, m.far],
+          `${name(m.near)} stands in front of ${name(m.far)} through the camera of shot ${shotLabel(s)} at its ` +
+            `${m.when} frame, their figures merged in the picture: move ${name(m.near)} about ${m.metres.toFixed(1)} m ` +
+            `across the frame (x ${sign(m.dx)}, z ${sign(m.dz)}), or ${name(m.far)} as far the other way, so a gap shows ` +
+            'between them',
+        ),
+      );
+    }
     // a kite's string left behind where its anchor was when desk.tether_fly keyed the flight
     for (const d of tetherDetachments(doc, detachSamples(s, fps))) {
       const first = d.frames[0];
@@ -1141,6 +1176,91 @@ const HEADING_FACES_COS = 0.5;
 const headingOf = (d: Readonly<Vec3>): number => (Math.atan2(d[0], -d[1]) * 180) / Math.PI;
 /** The least turn (degrees, −180 to 180) from heading `a` to heading `b`, positive to the left. */
 const turnTo = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
+
+/**
+ * The pairs of a shot's cast whose figures merge in its picture (subjects_merged): at its first, middle and last frames
+ * (the frames a previz review reads), two of it on one level (not a rider and its mount), both in the frame, one
+ * MERGE_DEPTH_M or more behind the other with less than MERGE_GAP_SHARE of the narrower one's width across the frame
+ * (MERGE_HALF_WIDTH of its height either side of its chest) between them, or at one depth one covering MERGE_SHARE of
+ * it (two side by side, shoulder to shoulder, are not merged), over MERGE_SHARE of the shorter one's height; the first
+ * frame they merge at, once a pair. Not over a shoulder (its near one stands in front by design), nor two in one place
+ * (within OVERLAP_M: actors_overlap). Each with how far (m,
+ * on the ground across the camera) the nearer one moves to leave a gap of PART_GAP_SHARE of the narrower width, the
+ * way it stands off already (rideo's x and z). The hiking film's round 42, C1·S5 and S7: Sammy's walks blocked to end
+ * in front of Rosie as a camera off to one side sees them, "a visible band of grass between their silhouettes in every
+ * frame" asked.
+ */
+function mergedFigures(
+  scene: DeskScene,
+  s: ShotData,
+): { near: string; far: string; when: string; metres: number; dx: number; dz: number }[] {
+  if (!s.camera || s.framing === 'over_shoulder') return [];
+  const here = s.subjects.filter((id) => scene.isActor(id));
+  if (here.length < 2) return [];
+  const out: { near: string; far: string; when: string; metres: number; dx: number; dz: number }[] = [];
+  const done = new Set<string>();
+  const frames: [number, string][] = [
+    [s.frame_start, 'first'],
+    [Math.round((s.frame_start + s.frame_end) / 2), 'middle'],
+    [s.frame_end, 'last'],
+  ];
+  for (const [f, when] of frames) {
+    const view = scene.camera(s.camera, f);
+    if (!view) continue;
+    const across = v3norm(v3flat(view.right));
+    const box = (id: string) => {
+      const x = scene.subject(id, f);
+      if (!x || x.hidden) return null;
+      const w = MERGE_HALF_WIDTH * x.height;
+      const side = (k: number): Vec3 => [
+        x.chest[0] + across[0] * w * k,
+        x.chest[1] + across[1] * w * k,
+        x.chest[2],
+      ];
+      const [l, r, c] = [
+        projectPoint(view, side(-1)),
+        projectPoint(view, side(1)),
+        projectPoint(view, x.chest),
+      ];
+      const top = projectPoint(view, [x.head[0], x.head[1], x.head[2] + MERGE_CROWN * x.height]);
+      const bottom = projectPoint(view, x.feet);
+      if (![l, r, c, top, bottom].every((q) => Number.isFinite(q.x) && q.depth > 0)) return null;
+      if (Math.abs(c.x) > 1 || Math.abs(c.y) > 1) return null;
+      return { id, x0: Math.min(l.x, r.x), x1: Math.max(l.x, r.x), y0: bottom.y, y1: top.y, c, feet: x.feet };
+    };
+    const boxes = here.map(box);
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        if (!a || !b || Math.abs(a.feet[2] - b.feet[2]) >= 0.5 || done.has(`${a.id}~${b.id}`)) continue;
+        // two in one place are actors_overlap
+        if (Math.hypot(a.feet[0] - b.feet[0], a.feet[1] - b.feet[1]) < OVERLAP_M) continue;
+        const wide = Math.min(a.x1 - a.x0, b.x1 - b.x0);
+        const tall = Math.min(a.y1 - a.y0, b.y1 - b.y0);
+        // one behind the other: merged with less than a little gap between them; at one depth: one covering the other
+        const behind = Math.abs(a.c.depth - b.c.depth) >= MERGE_DEPTH_M;
+        const covered = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+        if (covered < (behind ? -MERGE_GAP_SHARE : MERGE_SHARE) * wide) continue;
+        if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < MERGE_SHARE * tall) continue;
+        done.add(`${a.id}~${b.id}`);
+        const [near, far] = a.c.depth <= b.c.depth ? [a, b] : [b, a];
+        // across the frame the way the nearer one stands off already (right when on one spot), clear of the other
+        const way = Math.sign(near.c.x - far.c.x) || 1;
+        const shift = (way > 0 ? far.x1 - near.x0 : near.x1 - far.x0) + PART_GAP_SHARE * wide;
+        const metres = shift * near.c.depth * view.tanH;
+        out.push({
+          near: near.id,
+          far: far.id,
+          when,
+          metres,
+          dx: across[0] * way * metres,
+          dz: -across[1] * way * metres,
+        });
+      }
+  }
+  return out;
+}
 
 /**
  * How far to turn those of a shot's cast whose bodies face otherwise than its plan does through its camera at

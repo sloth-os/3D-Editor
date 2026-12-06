@@ -257,7 +257,7 @@ shot also uses keeps that shot's first and last view.
 | Severity | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | error    | `line_crossed`, `subject_out_of_frame` (at the shot's first, middle and last frame; a pan's or tilt's first and last), `camera_inside` (in a piece's geometry, not its box: over a deck or under a crown is not; water exempt), `missing_camera`, `tether_detached` (a kite's string left over 5 cm from its anchor), `walks_on_water` (an actor standing on water in the picture), `stands_inside` (an actor's body in a set piece: sunk into a footbridge's deck, standing in a rock), `subject_blocked` (a subject a set piece, a landmark or a prop hides from the camera) |
-| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                                                                                                                                                       |
+| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `subjects_merged` (one figure in front of another in the picture), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                                                                                    |
 | info     | `physics_unbaked`, `shot_gap`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Objects put away by a hide key (scaled to nothing: `after: 'hide'` of `desk.tether_fly`, the actors
@@ -265,14 +265,22 @@ and props a staging hides in the shots they are not in) are nowhere at the frame
 subject hidden at a frame the check samples is `subject_hidden`, not `subject_out_of_frame`, a
 hidden bystander is never `absent_in_frame` and hides nobody, and the solver frames the subjects
 shown at each frame. `occluded_subject` is a subject hidden behind an actor the shot does not frame
-(see above). A pan or a tilt turns away from its subjects by design, so only its first frame must
-frame them; one it brings into the frame by its last frame instead is `subject_revealed`, and one in
-the frame at neither is `subject_out_of_frame`. A rider and the mount she sits on move as one: they
-are never the pair of the 180° line where she rides, and cross the frame once, as the mount
-(`screen_direction`). One seated at a shot's start or end crosses the frame only on its feet, from
-the first frame it stands to the last: a rise moves the chest from over the seat to over the feet
-(round 37's C2·S6: Sammy, helped up off the pine's root, a third of a metre toward Rosie, "crosses
-the frame the other way" than his walk on in C2·S7).
+(see above); `subjects_merged` is two it frames whose figures merge in its picture at its first,
+middle or last frame (the frames a previz review reads): one 0.5 m or more behind the other with
+less than a quarter of the narrower one's width across the frame between them, or at one depth one
+covering half of the other (two side by side, shoulder to shoulder, are not), not over a shoulder
+nor two in one place (`actors_overlap`);
+its message says how far to move the nearer one across the frame, in rideo's x and z, to leave a
+figure's width between them (round 42's C1·S5 and S7: Sammy's walks blocked to end in front of
+Rosie as the camera off to one side saw them, "a visible band of grass between their silhouettes
+in every frame" asked). A pan or a tilt turns away from its subjects by design, so only its first
+frame must frame them; one it brings into the frame by its last frame instead is `subject_revealed`,
+and one in the frame at neither is `subject_out_of_frame`. A rider and the mount she sits on move as
+one: they are never the pair of the 180° line where she rides, and cross the frame once, as the
+mount (`screen_direction`). One seated at a shot's start or end crosses the frame only on its feet,
+from the first frame it stands to the last: a rise moves the chest from over the seat to over the
+feet (round 37's C2·S6: Sammy, helped up off the pine's root, a third of a metre toward Rosie,
+"crosses the frame the other way" than his walk on in C2·S7).
 
 `subject_blocked` reads the same geometry: at a frame the shot samples where a subject is in the
 picture, every sight line from the camera to its head, chest and hips meets a set piece, a landmark

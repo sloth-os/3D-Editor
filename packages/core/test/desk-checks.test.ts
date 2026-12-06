@@ -389,6 +389,49 @@ describe("the desk's own checks", () => {
     return { doc, A, cam };
   }
 
+  it('subjects_merged: one figure in front of another in the picture, not two side by side or over a shoulder', () => {
+    // the hiking film's round 42, C1·S5 and S7: Sammy's walks blocked to end in front of Rosie as the camera off to one
+    // side saw them, "a visible band of grass between their silhouettes in every frame" asked
+    const merged = (x: number, z: number, framing: ShotData['framing'] = 'medium') => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Sammy', 0, 1, 0, 1.2);
+      const B = standIn(doc, 'Rosie', x, z, 0, 1.1);
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          camera: rideoCamera(doc, 'C1', [0, 1, 5], [0, 0.6, 0], 35),
+          frame_start: 1,
+          frame_end: 24,
+          framing,
+          subjects: [A, B],
+        },
+      ]);
+      return {
+        A,
+        B,
+        issues: checkShots(doc).issues.filter((i) => i.shot === s.S1.id && i.code === 'subjects_merged'),
+      };
+    };
+    // Rosie 1.5 m behind Sammy, just off his line of sight: merged, Sammy to move across the frame (along x: the
+    // camera looks down z)
+    const behind = merged(0.1, -0.5);
+    expect(behind.issues.map((i) => [i.severity, i.objects])).toEqual([['warning', [behind.A, behind.B]]]);
+    const m = /move Sammy about (\d\.\d) m across the frame \(x ([+−])(\d\.\d), z [+−](\d\.\d)\)/.exec(
+      behind.issues[0]!.message,
+    );
+    expect(behind.issues[0]!.message).toMatch(
+      /^Sammy stands in front of Rosie through the camera of shot 'S1' at its first frame, their figures merged in the picture: /,
+    );
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThan(0.2);
+    expect(m![2]).toBe('−');
+    expect(Number(m![4])).toBeLessThan(0.05);
+    // a figure's width across the frame between them, side by side at one depth, or over a shoulder: not merged
+    expect(merged(0.9, -0.5).issues).toEqual([]);
+    expect(merged(0.25, 1).issues).toEqual([]);
+    expect(merged(0.1, -0.5, 'over_shoulder').issues).toEqual([]);
+  });
+
   it('missing_camera, empty_shot and duration_clamped', () => {
     const { doc, A, cam } = alone();
     shots(doc, [

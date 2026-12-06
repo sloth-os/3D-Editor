@@ -2050,7 +2050,8 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
         'screen_direction, jump_cut, absent_in_frame, subject_hidden (a subject scaled to nothing by a hide key), ' +
         'subject_revealed (a subject a pan or a tilt brings into the frame by its last frame), occluded_subject (a ' +
         'subject behind an actor the shot does not frame), body_in_water (a physics body in water it does not ' +
-        "float on: bake with desk.physics_bake water: 'float'), actors_overlap, outside_set, empty_shot, " +
+        "float on: bake with desk.physics_bake water: 'float'), actors_overlap, subjects_merged (one it frames in " +
+        'front of another in its picture, how far to move them apart), outside_set, empty_shot, ' +
         'duration_clamped (warnings); physics_unbaked, shot_gap (info). Returns {issues, lines: [{shot, line}] ' +
         "(rideo's blocking sentence), layouts: [{shot, layout}], summary}.",
       category: 'Desk',
