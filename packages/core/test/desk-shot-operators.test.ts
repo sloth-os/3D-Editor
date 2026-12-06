@@ -721,6 +721,57 @@ describe("a host's previz: the cuts after a walk filmed across the line", () => 
   });
 });
 
+describe("a host's previz: a camera stood where another shot's stands, across the line", () => {
+  it('keeps the cuts after it on the side it carries now, a single panned again from there', () => {
+    // round 42, C1·S5 stood at S2's camera across the line from where its own solve had it, C1·S6 (Rosie's single) left
+    // on the side S5's own camera had: "crossed the line between Sammy and Rosie"
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', -0.6, 0, 90);
+    const B = standIn(doc, 'Ben', 0.6, 0, 270);
+    const { ctx } = deskOperators(doc);
+    setShots(doc, [
+      {
+        name: 'S0',
+        camera: rideoCamera(doc, 'C0', [0, 1.2, 5], [0, 1, 0], 35),
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'medium',
+        subjects: [A, B],
+      },
+      {
+        name: 'S1',
+        camera: rideoCamera(doc, 'C1', [0.5, 1.2, -5], [0, 1, 0], 35),
+        frame_start: 25,
+        frame_end: 48,
+        framing: 'medium',
+        subjects: [A, B],
+      },
+      { name: 'S2', frame_start: 49, frame_end: 72, framing: 'medium', subjects: [A, B] },
+      { name: 'S3', frame_start: 73, frame_end: 96, framing: 'medium', subjects: [A] },
+    ]);
+    const [s0, , s2, s3] = getShots(doc);
+    const so = {
+      enforce_line: true,
+      fit_plan: false,
+      keep_lens: false,
+      compose: true,
+      clear_view: true,
+    } as const;
+    // solved on the side S1 carries, then S2 stood at S0's camera, across the line
+    solveShotCameras(ctx, [s2!.id, s3!.id], { ...so, match: { [s2!.id]: s0!.id } });
+    const scene = new DeskScene(doc);
+    const [cut2, cut3] = [getShots(doc)[2]!, getShots(doc)[3]!];
+    expect(rideo(scene.camera(cut2.camera!, cut2.frame_start)!.position)[2]).toBeGreaterThan(4);
+    // S3 on that side too: the line not crossed on its cut
+    expect(rideo(scene.camera(cut3.camera!, cut3.frame_start)!.position)[2]).toBeGreaterThan(0);
+    expect(
+      checkShots(doc)
+        .issues.filter((i) => i.code === 'line_crossed')
+        .map((i) => i.shot),
+    ).not.toContain(cut3.id);
+  });
+});
+
 describe("a host's previz: a tilt its words ask for that a piece blocks up the arc", () => {
   it('tilts the camera where it stands, its subjects framed, when raising it would put a piece across them', () => {
     // round 27, C3·S1: the establisher "keeps the sky band it was told to kill", its tilt refused for the

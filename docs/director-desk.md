@@ -841,7 +841,11 @@ BriefBlocking = {
   sits at ~0.32"); of those aims, a still one takes the nearest that holds its cast's chests
   within 0.75 of the half-width where the review reads them, a wide's figure a body width inside
   the edge, else the one that holds them nearest the middle (round 33's C1·S7: Sammy kept in S2's
-  frame by a hair, his chest at 0.91, "ends with Sammy clipped at the right border"); a close-up's
+  frame by a hair, his chest at 0.91, "ends with Sammy clipped at the right border"), and the cuts
+  after it that it leaves across the line it carries now are mirrored back over it, a single
+  panned again where its words or plan put it (round 42's C1·S6: C1·S5 stood at S2's camera across
+  the line from where its own solve had it, Rosie's single left on the side S5's own camera had,
+  "crossed the line between Sammy and Rosie"); a close-up's
   head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme

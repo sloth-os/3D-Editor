@@ -1460,6 +1460,37 @@ export function solveShotCameras(
   if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
+  // a camera stood where another shot's stands may stand across the line from where its solve had it: the cuts after it
+  // keep the side it carries now, as the checks read it (the hiking film's round 42, C1·S5 stood at S2's camera across
+  // the line, C1·S6 left on the side S5's own camera had, "crossed the line between Sammy and Rosie")
+  if (o.match && o.compose && Object.keys(o.match).length) {
+    for (const s of order) poseShot(ctx, s, poses.get(s.id)!, (use.get(s.camera!) ?? 0) > 1, null, reading());
+    for (const s of order) {
+      // a matched one stands where its words stand it
+      if (kept.has(s.id) || o.match[s.id]) continue;
+      const scene = reading();
+      const line = lineOfAction(
+        scene,
+        shots.filter((x) => x.enabled),
+      );
+      const at = line ? lineCarried(scene, line, shots, s.frame_start) : null;
+      const pts = at
+        ? pairHidden(scene, at, s.frame_start)
+          ? keptLinePoints(scene, at, s.frame_start, shots)
+          : pairPoints(scene, [at.a, at.b], s.frame_start)
+        : null;
+      if (!at || !pts || !crossesLine(scene, at, s, pts)) continue;
+      const pose = keepShotInFrame(scene, specs.get(s.id)!, s, mirrorPose(pts.a, pts.b, poses.get(s.id)!), {
+        ...pts,
+        side: at.side,
+      });
+      poses.set(s.id, pose);
+      poseShot(ctx, s, pose, (use.get(s.camera!) ?? 0) > 1, null, scene);
+      info.get(s.id)!.mirrored = true;
+      // a single panned where its words or plan put it, panned there again from its side (its aim mirrored with it)
+      placeSingles([s], { poses, specs, info, reading, fallbackTarget, place: o.place ?? {} });
+    }
+  }
   // the moves, from each shot's final pose; what each camera came to, from that pose
   const scene = reading();
   const line = lineOfAction(
