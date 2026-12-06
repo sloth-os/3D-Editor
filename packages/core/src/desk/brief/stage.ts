@@ -13,6 +13,7 @@ import {
   RIDEO_PROPS,
   importRideoBlocking,
   recordMotionOf,
+  type RideoImportResult,
   type StagedFigure,
   type StagedProp,
 } from '../rideo/import';
@@ -28,7 +29,9 @@ import {
   faceThreeQuarters,
   keepOpenedOffLens,
   openLooksToCamera,
+  sideEyelines,
   turnShoulderLooksToLens,
+  type SidedLook,
 } from './beats';
 import {
   closeHugs,
@@ -69,6 +72,8 @@ import {
   halfCrouched,
   forearmPinned,
   chestUp,
+  eyelineSideOf,
+  eyelinesOf,
   tightWide,
   headKeptDown,
   headLowered,
@@ -823,6 +828,8 @@ export function stageBriefIn(
           new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
         ),
       );
+    // a look its words send off a side of the frame at one the shot does not show, turned to that side
+    sideEyelines(doc, sidedLooks(doc, brief, r, again.ids));
     // a look back over the shoulder at one nearly straight behind, round the shoulder its camera sees
     turnShoulderLooksToLens(
       doc,
@@ -1127,6 +1134,33 @@ function placesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, numbe
     if (shot && share !== null) out[shot.id] = share;
   }
   return out;
+}
+
+/**
+ * The looks the words of the shots of `brief` staged in `ids` (desk shot ids) send off a side of the frame at another of
+ * the cast (words.ts eyelinesOf, eyelineSideOf: "eyes off frame right after Sammy"), for beats.ts sideEyelines.
+ */
+function sidedLooks(
+  doc: SceneDoc,
+  brief: SceneBrief,
+  r: RideoImportResult,
+  ids: readonly string[],
+): SidedLook[] {
+  const byHost = hostShots(doc, brief.id);
+  const actor = new Map(r.actors.map((a) => [a.character_id, a.id]));
+  const castId = new Map(brief.cast.map((c) => [c.name, c.id]));
+  const names = brief.cast.map((c) => c.name);
+  return brief.shots.flatMap((s) => {
+    const shot = byHost.get(s.id);
+    if (!shot || !ids.includes(shot.id)) return [];
+    const lookers = shotCast(s).flatMap((id) => brief.cast.filter((c) => c.id === id).map((c) => c.name));
+    return [...eyelinesOf(s.description, s.action, names, lookers)].flatMap(([who, whom]) => {
+      const side = eyelineSideOf(s.description, s.action, whom);
+      const looker = actor.get(castId.get(who) ?? '');
+      const target = actor.get(castId.get(whom) ?? '');
+      return side && looker && target ? [{ shot, looker, target, side }] : [];
+    });
+  });
 }
 
 /** The shares of the move library's push or pull a brief's shots' words ask (words.ts moveAmount), by desk shot id. */

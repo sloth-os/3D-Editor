@@ -982,6 +982,70 @@ export const FACE_BELOW_LENS_DEG = 30;
  */
 export const OPENED_FACE_DEG = 20;
 
+/** A look a host's shot's words send off to a side of its frame at one of the cast it does not show (sideEyelines). */
+export interface SidedLook {
+  shot: ShotData;
+  /** The looker's actor id. */
+  looker: string;
+  /** The actor id of the one it looks at. */
+  target: string;
+  side: 'left' | 'right';
+}
+
+/**
+ * Turns each of `looks` (a look a host's shot's words send off a side of its frame at one of the cast the shot does not
+ * show: words.ts eyelineSideOf, "eyes off frame right after Sammy") to that side, once its camera is solved: each look of
+ * its looker at that one (where it was last seen) whose point stands on the other side of the looker's head across the
+ * frame (its camera's right, the middle of the look) is looked at, over the shot, mirrored across the camera's view
+ * through the head: as far off, as deep and as high, on the words' side (the hiking film's round 48, C1·S6: Rosie, "eyes
+ * off frame right after Sammy", looking at where Sammy's walk ended, on her left: "Rosie turns the wrong way"). One shown
+ * in the shot is looked at where it stands. An empty made once per look and shot. Returns the shots turned.
+ */
+export function sideEyelines(doc: SceneDoc, looks: readonly SidedLook[]): string[] {
+  const out = new Set<string>();
+  for (const { shot: s, looker, target, side } of looks) {
+    if (!s.camera) continue;
+    const scene = new DeskScene(doc, { physics: false });
+    if (s.subjects.includes(target)) continue;
+    for (const look of looksOver(doc, looker, s.frame_start, s.frame_end)) {
+      // a look at that one: its look point's (its key starts with that one's id), or that one itself
+      const of = String(doc.getObject(look.target)?.custom_props?.[LOOK_OF] ?? look.target).split(/[~@]/)[0]!;
+      if (of !== target) continue;
+      const at = Math.round((look.from + look.to) / 2);
+      if (scene.subject(looker, at)?.hidden) continue;
+      const cam = scene.camera(s.camera, at);
+      const fs = new FrameState(doc, at);
+      const m = fs.boneMatrix(looker, 'head')?.matrix;
+      const t = look.subtarget ? fs.boneMatrix(look.target, look.subtarget)?.matrix : fs.world(look.target);
+      if (!cam || !m || !t) continue;
+      const n = Math.hypot(cam.right[0], cam.right[1]);
+      if (n < 0.2) continue;
+      const right = [cam.right[0] / n, cam.right[1] / n] as const;
+      const across = (t[12]! - m[12]!) * right[0] + (t[13]! - m[13]!) * right[1];
+      if (Math.abs(across) < SIDE_LOOK_M || Math.sign(across) === (side === 'right' ? 1 : -1)) continue;
+      const key = `${target}~side~${looker}@${s.id}~${look.target}`;
+      const made = doc
+        .listObjects()
+        .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === key);
+      const point =
+        made?.id ??
+        doc.addObject({
+          type: 'EMPTY',
+          name: `Look point: ${doc.getObject(target)?.name ?? target}, off frame ${side}`,
+          location: [t[12]! - 2 * across * right[0], t[13]! - 2 * across * right[1], t[14]!],
+          custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: key },
+        });
+      const from = { target: look.target, ...(look.subtarget ? { subtarget: look.subtarget } : {}) };
+      if (redirectLook(doc, looker, from, point, s.frame_start, s.frame_end)) out.add(s.id);
+      else if (!made) doc.removeObject(point);
+    }
+  }
+  return [...out];
+}
+
+/** How far (m) across the frame from the looker's head a look's point stands for sideEyelines to say which side it is on. */
+const SIDE_LOOK_M = 0.05;
+
 /**
  * Opens the faces of a host's shots to their cameras, once those are solved: in each of `shots` (whose words open
  * the faces to the camera: words.ts opensToCamera) not framed over a shoulder, each of its cast whose look at a

@@ -723,6 +723,25 @@ export function eyelinesOf(
   return out;
 }
 
+/** A side of the frame an eyeline goes off to: "off frame right", "off-screen LEFT", "at frame left", "frame right". */
+const EYELINE_SIDE = String.raw`(?:off[- ](?:screen|frame)[- ]|(?:(?:at|to|toward|towards) )?(?:the )?frame[- ])(left|right)\b`;
+
+/**
+ * The side of the frame a shot's words send an eyeline at `target` off to: before the name ("eyes off frame right after
+ * Sammy", "eyeline off-screen left to Sammy", "her eyeline reads frame left at Sammy") or just after it ("eyeline held on
+ * Sammy at frame left"); null where they give none. The hiking film's round 48, C1·S6: "eyes off frame right after
+ * Sammy", the look at where Sammy was last seen on her other side, "Rosie turns the wrong way".
+ */
+export function eyelineSideOf(description: string, action: string, target: string): 'left' | 'right' | null {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const who = target.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const eyes = String.raw`\b(?:eyeline|eye-line|eyes|gaze)\b[^.;:!?\n]{0,60}?`;
+  const before = new RegExp(String.raw`${eyes}${EYELINE_SIDE}[^.;:!?\n]{0,30}?\b${who}\b`);
+  const after = new RegExp(String.raw`${eyes}\b${who}\b[^.;:!?\n]{0,12}?${EYELINE_SIDE}`);
+  const m = before.exec(words) ?? after.exec(words);
+  return m ? (m[1] as 'left' | 'right') : null;
+}
+
 /** A count of widths in words: "half a", "a", "one", "two", "three", "1.5". */
 const WIDTH_COUNT = String.raw`(half an?|an? half|half|an?|one|two|three|\d+(?:\.\d+)?)`;
 /**

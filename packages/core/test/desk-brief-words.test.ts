@@ -44,6 +44,7 @@ import {
   opensOnLastOf,
   tightWide,
   keptOutNames,
+  eyelineSideOf,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1523,6 +1524,22 @@ describe("a shot's words keeping things out of its frame by name (keptOutNames)"
   ])('%s', (words, names) => {
     expect(keptOutNames(words)).toEqual(names);
     expect(keptOutNames('A medium.', words)).toEqual(names);
+  });
+});
+
+describe("the side of the frame a shot's words send an eyeline off to (eyelineSideOf)", () => {
+  // the hiking film's round 48, C1·S6: "eyes off frame right after Sammy", looking where Sammy was last seen on her left
+  it.each([
+    ['Rosie three-quarters to frame right, chin lifted, eyes off frame right after Sammy.', 'right'],
+    ['Body three-quarter frame LEFT, eyeline off-screen LEFT to Sammy.', 'left'],
+    ['Her head turned back over her left shoulder, her eyeline reads frame left at Sammy.', 'left'],
+    ['Rosie holds, eyeline held on Sammy at frame left for the whole shot.', 'left'],
+    // none given, or not an eyeline's
+    ['Rosie looks at Sammy, smiling.', null],
+    ['Eyes on Sammy; the post stands at frame left.', null],
+  ])('%s', (words, side) => {
+    expect(eyelineSideOf(words, '', 'Sammy')).toBe(side);
+    expect(eyelineSideOf('A medium.', words, 'Sammy')).toBe(side);
   });
 });
 

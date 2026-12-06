@@ -1426,7 +1426,13 @@ BriefBlocking = {
   shot's first moment. One the shot does not cast is looked at where it was last seen, and a look
   the words open to the camera turns out toward the lens as any does (round 45's C3·S3 and C3·S6,
   "eyeline off-screen left to Sammy", and C1·S6, "eyes off frame right after Sammy", each blocked
-  looking ahead, the face then opened to the lens: "eyeline goes to the lens").
+  looking ahead, the face then opened to the lens: "eyeline goes to the lens"). Where the words
+  give the side of the frame the eyeline goes off to ("off frame right", "off-screen left", "frame
+  left": `words.ts eyelineSideOf`) and the one looked at, not in the shot, was last seen across the
+  frame on the other side of the looker's head, the look goes, once the camera is solved, to that
+  point mirrored across the camera's view through the head: as far off, as deep and as high, on the
+  words' side (`beats.ts sideEyelines`; round 48's C1·S6, Rosie looking at where Sammy's walk ended
+  on her left, "Rosie turns the wrong way").
 - **Trips held to the end** (`held.ts`): one whose shot's words hold the action to its end ("HOLD
   to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
   the end, not one of a look, a head or a paw), in a shot whose words set nobody down (no fall,

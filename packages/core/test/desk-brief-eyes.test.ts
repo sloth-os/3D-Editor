@@ -6,6 +6,7 @@ import { FrameState } from '../src/eval/frame-state';
 import { parseBriefBlocking, stageBrief, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
 import { eyelinesKept } from '../src/desk/brief/eyes';
 import { hostShots } from '../src/desk/brief/stage';
+import { DeskScene } from '../src/desk/layout';
 import { DESK_PROPS } from '../src/desk/props';
 
 /*
@@ -110,5 +111,39 @@ describe('a look its words aim at another of the cast', () => {
     };
     expect(tracks(WORDS)).toBeGreaterThan(0.9);
     expect(tracks('She turns to frame left.')).toBeLessThan(0.1);
+  });
+
+  it('looks off the side of the frame its words give, at one the shot does not cast last seen on the other side', () => {
+    // the hiking film's round 48, C1·S6: Rosie, "eyes off frame right after Sammy", looking at where Sammy's walk ended,
+    // on her left in her shot's frame: "Rosie turns the wrong way in S6"
+    const across = (action: string) => {
+      const brief = openScene();
+      brief.shots[1]!.action = action;
+      const doc = SceneDoc.create({ empty: true });
+      stageBrief(doc, brief, { blocking: turning });
+      const b = hostShots(doc, brief.id).get(SHOT_B)!;
+      const mira = doc
+        .listObjects()
+        .find(
+          (o) =>
+            o.custom_props?.[DESK_PROPS.characterId] === MIRA &&
+            o.custom_props?.[DESK_PROPS.role] === 'actor',
+        )!.id;
+      const f = b.frame_end - 1;
+      const fs = new FrameState(doc, f);
+      // where her head's strongest look points across her shot's frame from her head (its camera's right)
+      const look = (fs.get<ObjectData>('object', mira)!.pose.bones.head!.constraints ?? [])
+        .filter((c) => c.type === 'DAMPED_TRACK' && c.target)
+        .reduce(
+          (a, c) => ((c.influence ?? 0) > (a?.influence ?? 0) ? c : a),
+          null as null | { target?: string | null; influence?: number },
+        );
+      const t = fs.world(look!.target!)!;
+      const head = fs.boneMatrix(mira, 'head')!.matrix;
+      const right = new DeskScene(doc).camera(b.camera!, f)!.right;
+      return (t[12]! - head[12]!) * right[0] + (t[13]! - head[13]!) * right[1];
+    };
+    expect(across('She turns to frame left, eyes off frame right after Pip.')).toBeGreaterThan(0.05);
+    expect(across('She turns to frame left, eyes off frame left after Pip.')).toBeLessThan(-0.05);
   });
 });
