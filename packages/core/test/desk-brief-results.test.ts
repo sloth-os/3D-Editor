@@ -120,3 +120,38 @@ describe("shotResults: frames at the brief's frame rate, as an export plans them
     expect(outputFramesAt(7, 24, 30)).toBe(9);
   });
 });
+
+describe('shotResults: where the words put the cast across the frame', () => {
+  // the hiking film's round 43, C1·S5: Sammy's walk, 0.28 to 0.68 in the words, went from 0.25 to 0.90 of the frame
+  const results = (words: string) => {
+    const brief = openScene();
+    brief.shots[0]!.description = `Wide: Mira runs across the meadow with the kite, Pip chasing. ${words}`;
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief);
+    return shotResults(doc)[0]!.issues.filter((i) => i.message.includes('across the frame'));
+  };
+  it('says who stands further than a tenth of the frame from where the words put it, and where to stand', () => {
+    const off = results('Mira holds at 0.02 at frame left; Pip holds at 0.98 at frame right.');
+    expect(off.map((i) => i.code)).toEqual(['plan_mismatch', 'plan_mismatch']);
+    expect(off[0]!.message).toMatch(
+      /Mira stands at 0\.\d\d across the frame at its first frame, its words put Mira at 0\.02/,
+    );
+    expect(off[1]!.message).toMatch(/Pip stands at 0\.\d\d .*its words put Pip at 0\.98/);
+    for (const i of off)
+      expect(i.message).toMatch(/mark at about \(x -?\d+\.\d\d, z -?\d+\.\d\d\), as far from the camera/);
+  });
+  it('says nothing where the words put no one, or put each where it stands', () => {
+    expect(results('')).toEqual([]);
+    expect(results('The kite at 0.5 of the frame.')).toEqual([]);
+    // where they stand, as the staging measures them, give or take a twentieth
+    const off = results('Mira holds at 0.02 at frame left; Pip holds at 0.98 at frame right.');
+    const at = (who: string) =>
+      Number(off.find((i) => i.message.includes(`${who} stands`))!.message.match(/stands at (\d\.\d\d)/)![1]);
+    const [mira, pip] = [at('Mira') + 0.05, at('Pip') - 0.05];
+    expect(
+      results(
+        `Mira holds at ${mira.toFixed(2)} at frame left; Pip holds at ${pip.toFixed(2)} at frame right.`,
+      ),
+    ).toEqual([]);
+  });
+});

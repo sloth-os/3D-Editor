@@ -1,7 +1,11 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
 import { blockingLine, blockingMoves, checkShots } from '../checks';
-import { DeskScene } from '../layout';
+import { DeskScene, projectPoint } from '../layout';
+import { DESK_PROPS } from '../props';
+import type { ShotData } from '../../doc/types';
+import type { Vec3 } from '../../math/types';
+import type { BriefRecord } from './record';
 import { planCheckOver, shotCameraView } from '../plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
@@ -110,12 +114,97 @@ export function shotResultsOf(
       planAgrees: s.layout.length
         ? planCheckOver(scene, s, (f) => (f === s.frame_start ? view : shotCameraView(scene, s, f))).agrees
         : null,
-      issues: issues
-        .filter((i) => i.shot === s.id && i.severity !== 'info')
-        .map((i) => ({ code: i.code, severity: i.severity as 'error' | 'warning', message: i.message })),
+      issues: [
+        ...issues
+          .filter((i) => i.shot === s.id && i.severity !== 'info')
+          .map((i) => ({ code: i.code, severity: i.severity as 'error' | 'warning', message: i.message })),
+        ...shareIssues(doc, scene, s, record, id),
+      ],
     };
   });
   return { results, missing };
+}
+
+/** How far (a share of the frame's width) one of a shot's cast may stand from where its words put it across the frame. */
+export const SHARE_OFF = 0.1;
+/** How far (m) one moves over a shot for its end to be a walk's. */
+const SHARE_WALK_M = 0.3;
+/** How much of its start's distance from the camera a walk may come nearer it or go from it before that is said. */
+const SHARE_DEPTH_SHARE = 0.25;
+
+/**
+ * Plan mismatches of host shot `id` (desk shot `s`) by the shares of the frame's width its words put its cast at (the
+ * record's `shares`, words.ts frameSharesOf): one who stands more than SHARE_OFF across the frame from its start share
+ * at the shot's first frame, or from its end share at its last, with the mark that would put it there as far from the
+ * camera (rideo's x and z: the editor's x and −y), and for a walk that comes at the lens or goes from it by more than
+ * SHARE_DEPTH_SHARE of its start's distance, how far: a walk at a camera off to one side (the hiking film's round 43,
+ * C1·S5: Sammy, 0.28 to 0.68 in the words, went from 0.25 to 0.90 of the frame, "walks toward camera, not parallel").
+ */
+function shareIssues(
+  doc: SceneDoc,
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const shares = record.shots.find((x) => x.id === id)?.shares;
+  if (!shares || !s.camera) return [];
+  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  for (const [castId, want] of Object.entries(shares)) {
+    const actor = doc
+      .listObjects()
+      .find(
+        (o) =>
+          o.custom_props?.[DESK_PROPS.role] === 'actor' &&
+          o.custom_props?.[DESK_PROPS.characterId] === castId,
+      );
+    const name = record.cast.find((c) => c.id === castId)?.name ?? actor?.name ?? castId;
+    if (!actor || !s.subjects.includes(actor.id)) continue;
+    const first = scene.subject(actor.id, s.frame_start);
+    const last = scene.subject(actor.id, s.frame_end);
+    const walks =
+      !!first &&
+      !!last &&
+      Math.hypot(last.feet[0] - first.feet[0], last.feet[1] - first.feet[1]) > SHARE_WALK_M;
+    for (const end of [false, true]) {
+      const share = end ? want.end : want.start;
+      const frame = end ? s.frame_end : s.frame_start;
+      const sub = end ? last : first;
+      const view = scene.camera(s.camera, frame);
+      if (share === null || !sub || sub.hidden || !view || view.ortho) continue;
+      const p = projectPoint(view, sub.chest);
+      if (!Number.isFinite(p.x)) continue;
+      const now = (p.x + 1) / 2;
+      if (Math.abs(now - share) <= SHARE_OFF) continue;
+      // the mark at `share` across the frame, as far from the camera
+      const depth =
+        (sub.chest[0] - view.position[0]) * view.forward[0] +
+        (sub.chest[1] - view.position[1]) * view.forward[1] +
+        (sub.chest[2] - view.position[2]) * view.forward[2];
+      const level = Math.hypot(view.forward[0], view.forward[1]);
+      const side = Math.hypot(view.right[0], view.right[1]);
+      let mark = '';
+      if (level > 0.2 && side > 0.2 && depth > 0) {
+        const a = (depth - (sub.chest[2] - view.position[2]) * view.forward[2]) / level;
+        const b = (2 * share - 1) * depth * view.tanH;
+        const x = view.position[0] + (a * view.forward[0]) / level + (b * view.right[0]) / side;
+        const y = view.position[1] + (a * view.forward[1]) / level + (b * view.right[1]) / side;
+        mark = `: ${walks ? (end ? 'end the walk' : 'start the walk') : `move ${name}'s mark`} at about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)}), as far from the camera`;
+      }
+      // a walk that comes at the lens or goes from it (SHARE_DEPTH_SHARE), in metres from the camera
+      const away = (f: { feet: Readonly<Vec3> }) =>
+        Math.hypot(f.feet[0] - view.position[0], f.feet[1] - view.position[1]);
+      const nearer = end && walks && first ? away(first) - away(sub) : 0;
+      if (first && Math.abs(nearer) > SHARE_DEPTH_SHARE * away(first))
+        mark += `; the walk goes ${Math.abs(nearer).toFixed(1)} m ${nearer > 0 ? 'nearer' : 'further from'} the camera at (x ${view.position[0].toFixed(2)}, z ${(-view.position[1]).toFixed(2)}), ${away(first).toFixed(1)} to ${away(sub).toFixed(1)} m, ${nearer > 0 ? 'growing' : 'shrinking'} in the frame: as far from it at both ends, it crosses the frame`;
+      out.push({
+        code: 'plan_mismatch',
+        severity: 'warning',
+        message: `The camera of shot '${s.name}' disagrees with its plan: ${name} ${end ? 'ends' : 'stands'} at ${now.toFixed(2)} across the frame ${end ? 'at its last frame' : 'at its first frame'}, its words put ${name} at ${share}${mark}`,
+      });
+    }
+  }
+  return out;
 }
 
 /**

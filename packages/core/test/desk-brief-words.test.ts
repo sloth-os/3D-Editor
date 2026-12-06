@@ -23,6 +23,7 @@ import {
   headLowered,
   leanedIn,
   frameShareOf,
+  frameSharesOf,
   leanedInBy,
   MOVE_SHALLOW_AMOUNT,
   MOVE_VERY_SHALLOW_AMOUNT,
@@ -1214,6 +1215,32 @@ describe("a shot's words putting one of its cast at a share of the frame's width
       frameShareOf('Sammy', 'Sammy starts fully inside the left border at 0.28 and settles at 0.68.'),
     ).toBe(0.28);
     expect(frameShareOf('Rosie', 'ROSIE at 0.7.')).toBe(0.7);
+  });
+});
+
+describe("where a shot's words put one of its cast across the frame at its start and its end (frameSharesOf)", () => {
+  // the hiking film's round 43, C1·S5: Sammy's walk from 0.28 to 0.68 in the words went from 0.25 to 0.90 of the frame
+  const S5 =
+    'Rosie boots-planted on the far grass line at 0.60, a full body width right of the post. Sammy starts fully ' +
+    'inside the left border at 0.28 on a near line, low enough in frame that his head passes below Rosie’s boots ' +
+    'line, and settles boots-planted at 0.68 with a full body-width margin inside the right border.';
+  it('reads where one starts and where it settles, in the sentences that name it', () => {
+    expect(frameSharesOf('Sammy', S5, ['Rosie'])).toEqual({ start: 0.28, end: 0.68 });
+    // a possessive names no one: Sammy's end is not Rosie's
+    expect(frameSharesOf('Rosie', S5, ['Sammy'])).toEqual({ start: 0.6, end: null });
+  });
+  it.each([
+    ['Rosie holds centre-right at 0.62 on the far grass line.', { start: 0.62, end: null }],
+    ['Rosie walks in and stops at 0.4, a body width from the post.', { start: null, end: 0.4 }],
+    ['Rosie arrives at .7.', { start: null, end: 0.7 }],
+    ['Rosie comes to a full stop at 0.35.', { start: null, end: 0.35 }],
+    ['Rosie walks to the post at 0.5 m from it and turns at 0.4 s.', { start: null, end: null }],
+    ['Rosie waits. The post holds centre-left at 0.45.', { start: null, end: null }],
+    // another of the cast named in the sentence: its share is its own
+    ['Rosie stands left of frame; Sammy at 0.7.', { start: null, end: null }],
+    ['Rosie at 0.3 and Sammy at 0.7.', { start: 0.3, end: null }],
+  ])('%s', (words, shares) => {
+    expect(frameSharesOf('Rosie', words, ['Sammy'])).toEqual(shares);
   });
 });
 

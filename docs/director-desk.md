@@ -605,7 +605,15 @@ desk tells a host about each staged shot besides its files, in brief order: its 
 the staged camera's lens (an integer 8–800 mm) and move, the blocking line through its camera at its
 first frame, who walks where (`moves`, null when nobody moves), whether the camera shows the planned
 layout (`planAgrees`, null without a plan) and its checks (errors and warnings). An export adds the
-reference clips and stills.
+reference clips and stills. Besides `desk.check`'s, the checks hold a `plan_mismatch` for each of
+the shot's cast who stands more than a tenth of the frame's width from where the shot's words put
+it across the frame ("Rosie holds centre-right at 0.62", "settles boots-planted at 0.68": a share of
+the width from the left border, `words.ts frameSharesOf`, kept in the brief's record): at the shot's
+first frame, or at its last where the words say it ends there (it settles, stops, arrives or ends
+at it). It names the mark that would put it there as far from the camera, or for one who walks
+there the walk's end as far from the camera as the walk starts, so the walk crosses the frame
+(round 43's C1·S5: Sammy's walk, filmed from S2's camera off to one side, went from 0.25 to 0.90
+of the frame and grew as it came at the lens, "walks toward camera, not parallel").
 
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it

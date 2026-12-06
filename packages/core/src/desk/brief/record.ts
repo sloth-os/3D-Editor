@@ -66,6 +66,14 @@ const RecordShotSchema = z.object({
    */
   lensMm: z.number().nullable().optional(),
   move: z.string().nullable().optional(),
+  /**
+   * Where the shot's words put its cast across the frame, by cast id: shares of the frame's width from its left border
+   * where each stands or starts and where it ends (words.ts frameSharesOf; the shot results check them). Absent in
+   * records written before them, and for a shot whose words put no one.
+   */
+  shares: z
+    .record(z.string(), z.object({ start: z.number().nullable(), end: z.number().nullable() }))
+    .optional(),
 });
 
 const RecordCastSchema = z.object({

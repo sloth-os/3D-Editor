@@ -751,6 +751,49 @@ export function frameShareOf(name: string, description: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** A share of the frame's width in words: "at 0.68" (not a length or a time: "at 0.5 m", "at 0.4 s"). */
+const FRAME_SHARE = String.raw`\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)`;
+/** Words before a share that put one there at the shot's end: "settles boots-planted at 0.68", "stops at 0.4". */
+const ENDS_AT =
+  /\b(?:settles?|settling|ends?|ending|stops?|stopping|arrives?|arriving|lands?|landing|finishes|halts?|comes to (?:rest|a (?:full )?stop))\b/;
+
+/**
+ * Where a shot's words put one of its cast across the frame, as shares of the frame's width from its left border (0
+ * to 1): `start`, where it stands or starts ("Rosie holds centre-right at 0.62", "Sammy starts fully inside the left
+ * border at 0.28"), and `end`, where it settles, stops, arrives or ends ("… and settles boots-planted at 0.68"),
+ * read in the sentences that name it, each up to the next of `others` (the rest of the cast) it names (a possessive,
+ * "below Rosie's boots line", names no one); null where the words put none. The hiking film's round 43, C1·S5: Sammy's walk, from 0.28 to 0.68 in the words, went from 0.25 to
+ * 0.90 of the frame (shot results: results.ts).
+ */
+export function frameSharesOf(
+  name: string,
+  description: string,
+  others: readonly string[] = [],
+): { start: number | null; end: number | null } {
+  const esc = (x: string) => plainText(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const text = plainText(description);
+  // a mention that is not a possessive ("below Rosie's boots line" is no clause of Rosie's)
+  const named = (x: string) => String.raw`\b${x}\b(?!['’]s\b)`;
+  const other = others.length ? new RegExp(named(`(?:${others.map(esc).join('|')})`)) : null;
+  // from each mention of the name to its sentence's end (a stop not inside a number), or another member's name
+  const clause = new RegExp(String.raw`${named(esc(name))}(?:[^.;!?\n]|\.\d)*`, 'g');
+  let start: number | null = null;
+  let end: number | null = null;
+  for (const m of text.matchAll(clause)) {
+    let c = m[0];
+    const cut = other?.exec(c.slice(1));
+    if (cut) c = c.slice(0, cut.index + 1);
+    let from = 0;
+    for (const at of c.matchAll(new RegExp(FRAME_SHARE, 'g'))) {
+      const share = Number(at[1]);
+      if (ENDS_AT.test(c.slice(from, at.index))) end ??= share;
+      else start ??= share;
+      from = at.index + at[0].length;
+    }
+  }
+  return { start, end };
+}
+
 /**
  * Words opening a shot's faces to its camera: "her face three-quarter OPEN TO CAMERA", "cheated open to the lens",
  * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT").

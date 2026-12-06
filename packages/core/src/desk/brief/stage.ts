@@ -60,6 +60,7 @@ import {
   cameraMatchOf,
   cameraTilt,
   frameShareOf,
+  frameSharesOf,
   forearmPinned,
   chestUp,
   headKeptDown,
@@ -286,6 +287,25 @@ export function briefIssues(issues: readonly DeskIssue[], hostOf: ReadonlyMap<st
  * again). A shot's frames are the brief's (its duration at the brief's frame rate), whatever length
  * the desk gave it.
  */
+/** Where shot `s`'s words put its cast across the frame (words.ts frameSharesOf), for its record; {} for none. */
+function sharesOf(
+  b: SceneBrief,
+  s: SceneBrief['shots'][number],
+): { shares?: Record<string, { start: number | null; end: number | null }> } {
+  const names = b.cast.map((c) => c.name);
+  const out: Record<string, { start: number | null; end: number | null }> = {};
+  for (const c of b.cast) {
+    if (!shotCast(s).includes(c.id)) continue;
+    const r = frameSharesOf(
+      c.name,
+      s.description,
+      names.filter((x) => x !== c.name),
+    );
+    if (r.start !== null || r.end !== null) out[c.id] = r;
+  }
+  return Object.keys(out).length ? { shares: out } : {};
+}
+
 export function recordOf(
   b: SceneBrief,
   desk: ReadonlyMap<string, ShotData>,
@@ -323,6 +343,7 @@ export function recordOf(
           camera: shotCameraDigest(s),
           lensMm: s.lensMm,
           move: s.move,
+          ...sharesOf(b, s),
         };
       }),
     cast: b.cast.map((c) => {
