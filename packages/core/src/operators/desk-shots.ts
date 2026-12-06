@@ -615,9 +615,9 @@ const SINGLE_AT_X = 0.06;
 const SINGLE_STILL_M = 0.4;
 /**
  * Words keeping props out of a shot ("no prop anywhere in frame", "outside the right and top borders", "outside every
- * border"): placeSingles, orbitSingles.
+ * border"): placeSingles, orbitSingles, and a host's shot results (desk/brief/results.ts).
  */
-const SINGLE_KEEP_OUT =
+export const SINGLE_KEEP_OUT =
   /\bno (?:props?|boards?|posts?|rails?|hardware|signs?)\b|\boutside (?:the (?:[a-z]+ )?(?:and [a-z]+ )?|every |each |all (?:the )?)borders?\b|\bout of (?:the )?frame\b/;
 /** How far round its subject (degrees, nearest first) orbitSingles swings a single's camera to keep props out of it. */
 const SINGLE_ORBIT_DEG = [15, -15, 30, -30, 45, -45, 60, -60] as const;
@@ -634,7 +634,7 @@ const SHOWN_REACH_M = 60;
  * vertical post edge is visible at the right border", the corners of its bounds all outside the frame); the corners
  * of a footbridge's bounds, in the air beside it, are not.
  */
-function propsShown(scene: DeskScene, props: readonly string[], p: CameraPose, frame: number): number {
+export function propsShown(scene: DeskScene, props: readonly string[], p: CameraPose, frame: number): number {
   const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
   const rays = scene.solidRays(frame);
   let n = 0;

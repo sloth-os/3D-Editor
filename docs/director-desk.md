@@ -613,7 +613,13 @@ first frame, or at its last where the words say it ends there (it settles, stops
 at it). It names the mark that would put it there as far from the camera, or for one who walks
 there the walk's end as far from the camera as the walk starts, so the walk crosses the frame
 (round 43's C1·S5: Sammy's walk, filmed from S2's camera off to one side, went from 0.25 to 0.90
-of the frame and grew as it came at the lens, "walks toward camera, not parallel").
+of the frame and grew as it came at the lens, "walks toward camera, not parallel"). They hold one
+too for each prop the shot does not frame that shows in it at its first, middle or last frame
+where its words keep props out of the frame (as they keep them out of a single, below: "No post or
+trunk in any border"), naming where the prop and the camera stand: no camera of the shot's
+framing clears a prop that stands between it and the cast (round
+43's C1·S3: an over-the-shoulder behind Sammy, the trail sign between him and Rosie, "framed
+through the signpost, not over Sammy's shoulder").
 
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it

@@ -32,6 +32,7 @@ import { CAMERA_LOOK_DEG, OPENED_FACE_DEG, faceThePlan, keepOpenedOffLens } from
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
+import { shotResults } from '../src/desk/brief/results';
 import { expectNear } from './desk-fixtures';
 
 /*
@@ -486,6 +487,46 @@ describe('set pieces and beats: the plan and the staging', () => {
     );
     expect(signOf(turned.doc)).toMatchObject({ model: 'trail_sign', rotationDeg: 180, x: at.x, z: at.z });
     expect(plankTip(turned.doc)[0] - at.x).toBeLessThan(-0.7);
+  });
+
+  it('tells of a prop that shows in a shot whose words keep props out, where it and the camera stand', () => {
+    // round 43, C1·S3: an over-the-shoulder behind Sammy, its words "No post or trunk in any border", the trail sign
+    // between him and Rosie: "S3 is framed through the signpost, not over Sammy's shoulder"
+    const keptOut = (words: string, at: { x: number; z: number }) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden Trail Sign',
+        description: 'A blank plank on a post at the trailhead.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      // the sign is the close-up's, not the two-shot's
+      brief.shots[1]!.elementIds.push('ele_0123456789sign');
+      brief.shots[0]!.description = `Wide: Mira runs across the meadow with the kite, Pip chasing${words}.`;
+      const { doc } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 0 } },
+          },
+          props: { ele_0123456789sign: at },
+        },
+        brief,
+      );
+      return shotResults(doc)
+        .find((r) => r.shotId === SHOT_A)!
+        .issues.filter((i) => i.message.includes('keep props out'));
+    };
+    // between the pair and the camera
+    const shown = keptOut('. No prop anywhere in frame', { x: 0, z: 1.5 });
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.code).toBe('plan_mismatch');
+    expect(shown[0]!.message).toMatch(
+      /the Wooden Trail Sign standing at \(x -?\d+\.\d\d, z 1\.\d\d\) shows in it at its first frame, the camera at \(x -?\d+\.\d\d, z -?\d+\.\d\d\): move the cast/,
+    );
+    // words that keep nothing out say nothing of it; nor do they of one out of sight
+    expect(keptOut('', { x: 0, z: 1.5 })).toEqual([]);
+    expect(keptOut('. No prop anywhere in frame', { x: 0, z: 40 })).toEqual([]);
   });
 
   it("holds a beat's pose after a walk arrives: a trip, then the fall, to the shot's end", () => {

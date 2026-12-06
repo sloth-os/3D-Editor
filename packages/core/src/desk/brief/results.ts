@@ -6,6 +6,7 @@ import { DESK_PROPS } from '../props';
 import type { ShotData } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import type { BriefRecord } from './record';
+import { SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-shots';
 import { planCheckOver, shotCameraView } from '../plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
@@ -119,6 +120,7 @@ export function shotResultsOf(
           .filter((i) => i.shot === s.id && i.severity !== 'info')
           .map((i) => ({ code: i.code, severity: i.severity as 'error' | 'warning', message: i.message })),
         ...shareIssues(doc, scene, s, record, id),
+        ...keptOutIssues(scene, s),
       ],
     };
   });
@@ -202,6 +204,46 @@ function shareIssues(
         severity: 'warning',
         message: `The camera of shot '${s.name}' disagrees with its plan: ${name} ${end ? 'ends' : 'stands'} at ${now.toFixed(2)} across the frame ${end ? 'at its last frame' : 'at its first frame'}, its words put ${name} at ${share}${mark}`,
       });
+    }
+  }
+  return out;
+}
+
+/**
+ * Plan mismatches of desk shot `s` whose words keep props out of the frame (desk-shots.ts SINGLE_KEEP_OUT: "No post or
+ * trunk in any border"): each prop it does not frame that shows in it (propsShown's sight lines) at its first, middle
+ * or last frame, with where the prop (the middle of its bounds) and the camera stand (rideo's x and z). A prop
+ * between the camera and the cast is in any camera of the shot's framing: the cast must stand clear of it (the hiking
+ * film's round 43, C1·S3: an over-the-shoulder behind Sammy, the trail sign between him and Rosie, "framed through the
+ * signpost, not over Sammy's shoulder").
+ */
+function keptOutIssues(
+  scene: DeskScene,
+  s: ShotData,
+): { code: string; severity: 'warning'; message: string }[] {
+  if (!s.camera || !SINGLE_KEEP_OUT.test(s.notes.toLowerCase())) return [];
+  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  const frames = [s.frame_start, Math.round((s.frame_start + s.frame_end) / 2), s.frame_end];
+  const xz = (p: Readonly<Vec3>) => `(x ${p[0].toFixed(2)}, z ${(-p[1]).toFixed(2)})`;
+  for (const id of scene.objects.keys()) {
+    if (!scene.isProp(id) || s.subjects.includes(id)) continue;
+    for (const [k, f] of frames.entries()) {
+      const view = scene.camera(s.camera, f);
+      const b = scene.bounds(id, f);
+      if (!view || !b) continue;
+      const target: Vec3 = [
+        view.position[0] + view.forward[0],
+        view.position[1] + view.forward[1],
+        view.position[2] + view.forward[2],
+      ];
+      if (propsShown(scene, [id], { position: view.position, target, lens: view.lens }, f) === 0) continue;
+      const mid: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+      out.push({
+        code: 'plan_mismatch',
+        severity: 'warning',
+        message: `The camera of shot '${s.name}' disagrees with its plan: its words keep props out of the frame, and the ${scene.name(id)} standing at ${xz(mid)} shows in it at its ${['first', 'middle', 'last'][k]} frame, the camera at ${xz(view.position)}: move the cast so the camera's view of them passes clear of it`,
+      });
+      break;
     }
   }
   return out;
