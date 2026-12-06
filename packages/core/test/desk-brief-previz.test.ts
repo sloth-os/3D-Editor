@@ -3823,6 +3823,49 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(turn).toBeLessThan(120);
   });
 
+  it('films a hug its shot frames with another of the cast as its plan has them, not along their line', () => {
+    // the hiking film's round 46, C2·S1: Sammy pitched into the pine and Rosie a stride behind him, planned right and
+    // left of frame both facing right; the hug's profile angle, which the solver takes round the line between the
+    // two, filmed along it from beyond her: "Sammy stands upright, back to lens"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      description: 'Wide: Mira hugs the pine, Pip a stride behind her.',
+      action: 'Mira hugs the pine.',
+      elementIds: ['ele_0123456789mead'],
+      movement: 'static',
+      move: 'locked_off',
+      layout: [
+        { castId: MIRA, side: 'right', facing: 'right' },
+        { castId: PIP, side: 'left', facing: 'right' },
+      ],
+    });
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [pine(1.5, -1)],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 1.15, z: -1, facingDeg: 90, pose: 'hug' },
+            [PIP]: { x: -0.4, z: -0.2, facingDeg: 90 },
+          },
+          [SHOT_B]: { [MIRA]: { x: 1.15, z: -1, facingDeg: 90, pose: 'hug' } },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    // the camera in front of the set (editor −y), not out along their line beyond Pip
+    const scene = new DeskScene(doc);
+    const cam = scene.camera(a.camera!, a.frame_start)!.position;
+    expect(cam[1]).toBeLessThan(scene.subject(mira, a.frame_start)!.feet[1] - 2);
+    // her face as her plan has it, and her body not turned from the lens (her hug swung round the trunk toward the
+    // audience as far as its legs need: contact.ts)
+    expect(shotResults(doc).find((r) => r.shotId === SHOT_A)!.planAgrees).toBe(true);
+    expect(bodyTurn(doc, a, mira, a.frame_end - 2)).toBeLessThan(140);
+    // her hug alone in shot B keeps the profile from the audience's side
+    expect(shots.get(SHOT_B)!.angle).toBe('profile_right');
+  });
+
   it('looks level into what it hugs, and lays the head on the cheek its words lay on it', () => {
     // round 35, C2·S2: Sammy hugging the pine, "chest and LEFT CHEEK flat on the bark", his look at the pine aimed
     // at its crown 2.75 m up, his head thrown back: "The chest and cheek are held off the wood by a visible gap"
@@ -4190,6 +4233,11 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // shoulder"): his head dipped toward the bark and turned 11°, "the head is still turned into the trunk"
     const brief = openScene();
     brief.shots[0]!.action = 'She hugs the post, torso leaned in about 20 degrees, then looks back at Pip.';
+    // seen from her left, the side Pip stands on: both facing left of frame, as the plan has them
+    brief.shots[0]!.layout = [
+      { castId: MIRA, side: 'left', facing: 'left' },
+      { castId: PIP, side: 'right', facing: 'left' },
+    ];
     const { doc, shots } = stagedWith(
       {
         pieces: [piece('trunk', { label: 'old post', x: 0, z: -1, width: 0.5, depth: 0.5, height: 2.5 })],

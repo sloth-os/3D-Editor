@@ -1068,10 +1068,13 @@ BriefBlocking = {
   that side, side by side at the size the camera keeps (from beside them one hides the other); a
   shot where someone hugs (a mark posed `hug` that does not walk, or one a beat poses so: its facing
   once that beat has turned it, the camera, solved at the shot's first frame, turned round as far as
-  the hugger turns by then) takes the profile angle on the audience's side, the hugger whole against
-  what it hugs and its near arm round it (from its front the trunk hides the hugger, even turned
-  until its head shows past it; from behind, the arms read as hanging), and keeps that angle, not
-  turned to the line's side, mirrored to it, refitted to its plan nor turned off a jump cut; so does
+  the hugger turns by then) and that frames no other of the cast takes the profile angle on the
+  audience's side, the hugger whole against what it hugs and its near arm round it (from its front
+  the trunk hides the hugger, even turned until its head shows past it; from behind, the arms read
+  as hanging), and keeps that angle, not turned to the line's side, mirrored to it, refitted to its
+  plan nor turned off a jump cut (one that frames more of the cast is solved round the line between
+  two of them, where a profile looks along that line from behind one, so it is left to its plan:
+  round 46's C2·S1, Sammy hugging the pine a stride ahead of Rosie, "back to lens"); so does
   a shot whose words ask for a profile of its subjects (`words.ts profileAsked`: "in clean profile
   from her RIGHT side", "TRUE RIGHT profile"; not a three-quarter, near or half profile, nor one the
   words refuse), not framed over a shoulder, whose marked subjects all face across the set one way

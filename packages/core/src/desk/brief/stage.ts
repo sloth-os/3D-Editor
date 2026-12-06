@@ -1172,8 +1172,9 @@ function profilesFromWords(doc: SceneDoc, b: BriefBlocking, brief: SceneBrief): 
 
 /**
  * The shots of a host's blocking `b` where someone hugs (a shot mark posed `hug` that does not walk, or one a
- * beat poses so: its facing then, the hiking film's round 22's Sammy braced against the pine before he hugs it),
- * each given the profile angle that films the hugger from the side the audience sees the set from
+ * beat poses so: its facing then, the hiking film's round 22's Sammy braced against the pine before he hugs it)
+ * and that frame no other of the cast, each given the profile angle that films the hugger from the side the
+ * audience sees the set from
  * (`profile_right` when it faces +x, `profile_left` when it faces −x): the hugger whole against what it
  * hugs, the near arm round it. From its front (round 17) what it hugs hides the hugger; from behind, its
  * arms read as hanging. The brief names no angles, so a hug shot's angle is always the desk's: an earlier
@@ -1212,6 +1213,12 @@ function hugsFromTheSide(
     };
     const hugger = Object.entries(marks).find(([, m]) => hugAt(m) !== null);
     if (!shot || !hugger) continue;
+    // a lone hugger's: the solver turns a shot that frames more of the cast round the line between two of them
+    // (solver.ts), so a profile there looks along that line from behind one of them, and an over-the-shoulder's
+    // angle is its framing's; such a shot is left to its plan (the hiking film's round 46: C2·S1, Sammy hugging
+    // the pine a stride ahead of Rosie, filmed along their line from behind him, "back to lens"; C2·S4, an
+    // over-the-shoulder kept in profile, "not an over-shoulder")
+    if (shot.subjects.filter((id) => scene.subject(id, shot.frame_start)?.actor).length > 1) continue;
     const actor = actorOf(hugger[0]);
     const at = Math.min(shot.frame_end, shot.frame_start + Math.round(hugAt(hugger[1])! * fps));
     const facing = actor ? scene.subject(actor.id, at)?.facing : undefined;
