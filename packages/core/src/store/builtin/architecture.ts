@@ -1593,11 +1593,22 @@ const footbridge = defineModel({
   description: 'Arched wooden footbridge spanning 6 m along X, plank deck with railings on both sides.',
   dimensions_m: [6.12, 1.52, 1.9],
   triangles: 2712,
-  params: z.object({ span: sizeParam(6, 2, 20, 'Span along X in metres') }),
+  params: z.object({
+    span: sizeParam(6, 2, 20, 'Span along X in metres'),
+    rail_height: sizeParam(
+      0.95,
+      0.3,
+      1.5,
+      'Handrail height above the deck in metres (the lower rail at about half)',
+    ),
+  }),
   build(m, p) {
     const b = new MeshBuilder();
     const L = p.span;
     const rise = L * 0.12;
+    // the handrail's top, and the lower rail at about half of it (0.5 m under a 0.95 m one)
+    const top = p.rail_height;
+    const low = top * (0.5 / 0.95);
     const halfW = 0.7;
     const zAt = (x: number) => 0.2 + rise * (1 - ((2 * x) / L) ** 2);
     const n = Math.max(8, Math.round(L / 0.2));
@@ -1621,11 +1632,11 @@ const footbridge = defineModel({
     for (const y of [-halfW + 0.04, halfW - 0.04]) {
       for (let i = 0; i <= posts; i++) {
         const x = -L / 2 + 0.05 + ((L - 0.1) * i) / posts;
-        box(b, [x - 0.04, y - 0.04, zAt(x) - 0.02], [x + 0.04, y + 0.04, zAt(x) + 0.95], 1);
+        box(b, [x - 0.04, y - 0.04, zAt(x) - 0.02], [x + 0.04, y + 0.04, zAt(x) + top], 1);
       }
-      const rail = path(y, 0.95);
+      const rail = path(y, top);
       for (let i = 0; i < n; i++) beam(b, rail[i], rail[i + 1], 0.07, 0.06, 1, [0, 0, 1]);
-      const mid = path(y, 0.5);
+      const mid = path(y, low);
       for (let i = 0; i < n; i++) beam(b, mid[i], mid[i + 1], 0.04, 0.05, 1, [0, 0, 1]);
     }
     // stone footings under both ends carry the stringers to the ground

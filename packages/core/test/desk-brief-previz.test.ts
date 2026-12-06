@@ -478,6 +478,45 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(pointInside(rays, [0.1, 0, deck(0.1) - 0.025])?.owner).toBe(bridgeId);
   });
 
+  it("builds a footbridge's handrail as high on its cast as on an adult", () => {
+    // the hiking film's round 49: the footbridge's 0.95 m rail at the 1.2 m pandas' shoulders, "near handrail bars
+    // across Sammy's whole body" from every side
+    const railOver = (adult: boolean) => {
+      const brief = openScene();
+      if (adult)
+        Object.assign(
+          brief.cast.find((c) => c.id === MIRA)!,
+          { kind: 'adult', heightM: 1.75 },
+        );
+      brief.elements.push({
+        id: 'ele_0123456789brdg',
+        name: 'Wooden footbridge',
+        description: 'An arched plank footbridge with a handrail on each side.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      brief.shots[0].elementIds.push('ele_0123456789brdg');
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -5, z: 3, facingDeg: 90 }, [PIP]: { x: -4, z: 3, facingDeg: 90 } },
+          },
+          props: { ele_0123456789brdg: { x: 0, z: 0 } },
+        },
+        brief,
+      );
+      const rays = new DeskScene(doc).solidRays(shots.get(SHOT_A)!.frame_start);
+      // the deck's top at the bridge's middle, and the top of the rail over its near edge (0.66 m off its axis)
+      const deck = standTop(rays, 0, 0)!.z;
+      const hit = rays.rc.cast([0, -0.66, 5], [0, 0, -1])!;
+      return hit.point[2] - deck;
+    };
+    // Mira, a child of 1.28 m (and her dog): 0.95 m × 1.28 / 1.7
+    expect(railOver(false)).toBeCloseTo((0.95 * 1.28) / 1.7, 1);
+    expect(railOver(false)).toBeLessThan(0.75);
+    // an adult: the footbridge's own
+    expect(railOver(true)).toBeCloseTo(0.95, 1);
+  });
+
   it('builds a trail sign with one plank, and turns a prop as its pin says', () => {
     const brief = openScene();
     brief.elements.push({

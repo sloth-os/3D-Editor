@@ -59,7 +59,8 @@ with an EMPTY root and named parts, the origin at the base centre and the front 
   where `desk.tether_fly` ties the string.
 - `color` recolours a model's main material; the few models in natural colours (watermelons, the
   campfire) keep them and warn (`recolorable: false` in their search result). Some models take
-  parameters (`params`: a sofa's seats, a bed's size, a TV's inches …); their search results
+  parameters (`params`: a sofa's seats, a bed's size, a TV's inches, a footbridge's span and
+  handrail height …); their search results
   (`store_search`, `store.search`) list them as JSON schema, and `store_add` and the REST insert
   take them as `params` (e.g. `{floors: 3}` for `builtin:house`), checked by the model's schema
   before anything is inserted: `INVALID_PARAMS` says what is wrong and what the model takes. An

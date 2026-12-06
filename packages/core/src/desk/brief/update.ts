@@ -33,6 +33,7 @@ import {
   buildLandmark,
   buildProp,
   cameraOwnAsStaged,
+  castScaleOfActors,
   cameraParents,
   dropTether,
   flyProp,
@@ -879,6 +880,8 @@ export function updateFromBriefIn(
   // what the person put on a prop built anew stays on the new one: the warnings naming a string or
   // tail wait (a prop staged later in this loop may fly again and take it out)
   const propsHeld = holdBack('');
+  // a handrail as high on the cast as on an adult (import.ts railParams), from the actors as this update left them
+  const castScale = castScaleOfActors(stagedActors(doc, sceneId).values());
   for (const [eid, p] of plannedProps) {
     const e = elementById.get(eid)!;
     const old = props.get(eid);
@@ -922,10 +925,22 @@ export function updateFromBriefIn(
     let made: ReturnType<typeof buildProp>;
     const later: LaterWarning[] = [];
     try {
-      made = buildProp(doc, p, e.name, castNames, stamp, flies, move, current, unit, byHand, !alone, tether, {
-        unnamed: tethers,
-        later,
-      });
+      made = buildProp(
+        doc,
+        p,
+        e.name,
+        castNames,
+        stamp,
+        flies,
+        move,
+        current,
+        unit,
+        byHand,
+        !alone,
+        tether,
+        { unnamed: tethers, later },
+        castScale,
+      );
     } catch (err) {
       // a unit for the slot alone that does not go in (it throws before writing anything)
       if (!alone || !slot) throw err;

@@ -553,7 +553,14 @@ undo step, and runs in a web worker as well as on the server:
   words for the set. A prop a shot's words give to a cast member ("Mira runs with the kite") is in
   that member's right hand in the shots they are in, and put away in the others; a held kite or
   balloon flies on its string over those shots instead. Any other prop stands 0.7 m beside the first
-  cast member of the first shot that lists it, on a side clear of the others.
+  cast member of the first shot that lists it, on a side clear of the others. A built-in model with
+  a handrail (the footbridge's `rail_height`, 0.95 m over its deck) is built with it as high on the
+  cast as on an adult of 1.7 m: its tallest member on two legs's height over 1.7 m times the model's
+  own, never under 0.3 m, the model's own for a cast with a member 1.7 m or taller, or none on two
+  legs (`rideo/import.ts railParams`, for a brief's staging and its updates alike). Round 49's
+  footbridge rail at 0.95 m stood at the 1.2 m pandas' shoulders, "near handrail bars across Sammy's
+  whole body" from any side, and is built at 0.67 m, their hips (the element's own words: "a top
+  rail and one lower rail on short posts").
 - **The set**: an interior when the brief says so, else when the words of the set and the locations
   name a room before any outdoor place ("inside", "flat", "bar", "cafe", "factory" or "museum" with
   an outdoor place right after it says where that place is, as in "deep inside the forest" or "the

@@ -1228,6 +1228,8 @@ export function importRideoBlocking(
   >();
   const propOut: RideoImportResult['props'] = [];
   const keptProps = new Set<string>();
+  // a handrail as high on the cast as on an adult (railParams)
+  const castScale = castScaleOf([...actors.values()]);
   for (const p of blocking.props) {
     const old = oldProps.get(p.id) as ObjectData | undefined;
     const elementName = elements.get(p.elementId ?? '')?.name ?? '';
@@ -1250,6 +1252,10 @@ export function importRideoBlocking(
       old,
       unit,
       !!old && byHand.has(old.id),
+      true,
+      [],
+      {},
+      castScale,
     );
     if (unit && made.failed !== undefined) units.failed?.(unit.key, made.failed);
     for (const w of made.warnings ?? []) warnings.push(`${doc.getObject(made.root)!.name}: ${w}`);
@@ -2675,6 +2681,51 @@ const stampFacts = (
   facts: string | null,
 ): Record<string, string | number | boolean> => (facts ? { ...props, desk_unit_facts: facts } : props);
 
+/** The height (m) of the adult a built-in model's handrail is built for (a footbridge's 0.95 m rail). */
+const ADULT_HEIGHT_M = 1.7;
+/** The least height (m) a cast's handrail comes down to (the footbridge's `rail_height` least). */
+const RAIL_LEAST_M = 0.3;
+
+/**
+ * How tall the cast of a staging stands against an adult (ADULT_HEIGHT_M): its tallest member on two legs's height
+ * over an adult's, at most 1; 1 for a cast with none on two legs (a bridge a dog crosses is built for people). The
+ * hiking film's two pandas, 1.2 m and 1.1 m: 0.71.
+ */
+export function castScaleOf(cast: readonly { height: number; kind: ActorKind }[]): number {
+  const standing = cast.filter((c) => isHumanoid(c.kind) && c.height > 0).map((c) => c.height);
+  return standing.length ? Math.min(1, Math.max(...standing) / ADULT_HEIGHT_M) : 1;
+}
+
+/** castScaleOf for the actors a staging built (their kind and height as it stamped them: DESK_PROPS). */
+export function castScaleOfActors(actors: Iterable<ObjectData>): number {
+  return castScaleOf(
+    [...actors].map((o) => ({
+      height: Number(o.custom_props?.[DESK_PROPS.heightM]),
+      kind: String(o.custom_props?.[DESK_PROPS.kind] ?? '') as ActorKind,
+    })),
+  );
+}
+
+/**
+ * The parameters a built-in model `entry` with a handrail (its `rail_height` parameter: a footbridge's) is built with
+ * for a cast `castScale` as tall as an adult (castScaleOf), the model scaled `scale` as a whole: its own handrail's
+ * height times `castScale`, at least RAIL_LEAST_M, in the model's own metres; null for a model with none, and for a
+ * cast with a member an adult's height or taller (its own handrail). The hiking film's round 49: the footbridge's 0.95 m rail at the
+ * pandas' shoulders, "near handrail bars across Sammy's whole body" from every side, built at 0.67 m, their hips.
+ */
+export function railParams(
+  entry: CatalogEntry,
+  castScale: number,
+  scale: number,
+): { rail_height: number } | null {
+  if (castScale >= 1 || scale <= 0 || !entry.params || !('rail_height' in entry.params.shape)) return null;
+  const own = entry.params.safeParse({});
+  const rail = own.success ? Number((own.data as Record<string, unknown>).rail_height) : Number.NaN;
+  if (!Number.isFinite(rail)) return null;
+  const want = Math.max(RAIL_LEAST_M, rail * castScale) / scale;
+  return { rail_height: Math.round(want * 1000) / 1000 };
+}
+
 /**
  * Adds a prop: the built-in model its element or label names, fitted to `size`, else a cube of edge
  * `size`; an earlier import's prop built the same way is kept (with what was added to it since),
@@ -2700,7 +2751,9 @@ const stampFacts = (
  * `held`: objects a later step of the caller may take out (the desk's strings and tails, which an
  * update takes out once its props are staged); what the person put on the prop that goes is hung
  * like the rest, and the warnings naming them (and `unnamed`) wait in `held.later`, in the same
- * words (units/remove.ts KeptWords' `unnamed`).
+ * words (units/remove.ts KeptWords' `unnamed`). `castScale`: how tall the cast stands against an adult
+ * (castScaleOf): a built-in model with a handrail (its `rail_height`, a footbridge's) is built with it as high on
+ * them as on an adult (railParams).
  */
 export function buildProp(
   doc: SceneDoc,
@@ -2716,6 +2769,7 @@ export function buildProp(
   fallback = true,
   unnamed: readonly string[] = [],
   held: HeldBack = {},
+  castScale = 1,
 ): {
   root: string;
   baseScale: Vec3;
@@ -2769,6 +2823,7 @@ export function buildProp(
           true,
           [],
           held,
+          castScale,
         ),
         failed: err,
       };
@@ -2795,6 +2850,10 @@ export function buildProp(
   }
   const queries = flies === 'kite' ? ['kite'] : flies === 'balloon' ? ['balloon'] : [elementName, p.label];
   const found = modelFor(queries.filter(Boolean), { exclude: castNames });
+  const largest = found ? Math.max(...found.entry.dimensions_m) : 0;
+  const scale = largest > 0 ? p.size / largest : 1;
+  // a handrail as high on the cast as on an adult; its height in the build, so a cast grown or shrunk builds it again
+  const params = found ? railParams(found.entry, castScale, scale) : null;
   const build = JSON.stringify([
     'prop',
     found?.entry.id ?? 'cube',
@@ -2802,6 +2861,7 @@ export function buildProp(
     p.color.toLowerCase(),
     label,
     flies,
+    ...(params ? [params] : []),
   ]);
   const props = stamp({
     [DESK_PROPS.role]: 'prop',
@@ -2846,11 +2906,11 @@ export function buildProp(
     });
   } else if (found) {
     const entry: CatalogEntry = found.entry;
-    const largest = Math.max(...entry.dimensions_m);
     const res = entry.build(doc, {
       location: at,
       name: label,
-      scale: largest > 0 ? p.size / largest : 1,
+      scale,
+      ...(params ? { params } : {}),
       ...(p.color.toLowerCase() !== '#c9a227' && !flies ? { color: p.color } : {}),
     });
     root = res.root;

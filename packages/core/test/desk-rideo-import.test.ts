@@ -12,6 +12,8 @@ import { defaultActorHeight } from '../src/desk/characters';
 import { defaultRigidBody } from '../src/doc/defaults';
 import { RIDEO_HIDDEN_SCALE, RIDEO_PROPS, type RideoImportResult } from '../src/desk/rideo';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
+import { castScaleOf, railParams } from '../src/desk/rideo/import';
+import { getCatalogEntry } from '../src/store';
 import {
   CUP,
   DIALOGUE_SHOTS,
@@ -106,6 +108,34 @@ function expectOwnCastOnly(doc: SceneDoc, r: RideoImportResult, clip: ImportInpu
   }
   return hidden;
 }
+
+describe("rideo import: a footbridge's handrail for its cast", () => {
+  it('is as high on a cast shorter than an adult as on an adult, and its own for adults and animals', () => {
+    // the hiking film's two pandas: 1.2 m tall on two legs, 0.71 of an adult's 1.7 m
+    expect(
+      castScaleOf([
+        { height: 1.2, kind: 'child' },
+        { height: 1.1, kind: 'child' },
+      ]),
+    ).toBeCloseTo(1.2 / 1.7, 5);
+    // an adult among them, or none on two legs: as tall as an adult
+    expect(
+      castScaleOf([
+        { height: 1.2, kind: 'child' },
+        { height: 1.8, kind: 'adult' },
+      ]),
+    ).toBe(1);
+    expect(castScaleOf([{ height: 0.5, kind: 'dog' }])).toBe(1);
+    const bridge = getCatalogEntry('footbridge')!;
+    // its own 0.95 m rail times the cast's scale, in the model's metres (a footbridge built at half its size: twice)
+    expect(railParams(bridge, 1.2 / 1.7, 1)?.rail_height).toBeCloseTo(0.671, 3);
+    expect(railParams(bridge, 1.2 / 1.7, 0.5)?.rail_height).toBeCloseTo(1.341, 3);
+    // never under 0.3 m; none for an adult cast, nor for a model without a handrail
+    expect(railParams(bridge, 0.1, 1)?.rail_height).toBe(0.3);
+    expect(railParams(bridge, 1, 1)).toBeNull();
+    expect(railParams(getCatalogEntry('signpost')!, 0.7, 1)).toBeNull();
+  });
+});
 
 describe('rideo import: a dialogue in shot / reverse shot', () => {
   let doc: SceneDoc;
