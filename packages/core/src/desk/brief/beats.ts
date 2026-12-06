@@ -668,12 +668,74 @@ function shoulderLookPoint(
     .listObjects()
     .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === id);
   if (made) return made.id;
+  // how far round from where it faces its target stands (turnShoulderLooksToLens)
+  const round = (Math.atan2(fx * dy - fy * dx, fx * dx + fy * dy) * 180) / Math.PI;
   return doc.addObject({
     type: 'EMPTY',
     name: `Look point: ${doc.getObject(actorId)?.name ?? actorId}, over the shoulder`,
     location: p,
-    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: id },
+    custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: id, [LOOK_ROUND]: Math.round(round * 10) / 10 },
   });
+}
+
+/**
+ * How near straight behind one of the cast (degrees) the one it looks back at over its shoulder stands for the look to
+ * go round either shoulder: there, over the one its shot's camera sees (turnShoulderLooksToLens).
+ */
+export const BEHIND_EITHER_WAY_DEG = 30;
+
+/**
+ * Turns to the camera's side the looks over the shoulder (shoulderLookPoint) at one nearly straight behind, once the
+ * cameras are solved: in each of `shots` not framed over a shoulder, a look of one of its cast keyed in its frames (or
+ * its pre-roll) at one within BEHIND_EITHER_WAY_DEG of straight behind it, its point on the side away from the shot's
+ * camera, moves round the looker's eyes to the camera's side: SHOULDER_LOOK_DEG round from where it faces, or nearer
+ * its front where that would bring the face within CAMERA_LOOK_DEG of the lens; as far off and as high. Either way
+ * round is about as near, and only the camera's side shows the face: the hiking film's round 43, C2·S2: Sammy, pitched
+ * into the trunk with the camera 92° to his right, looked back at Rosie 167° round over his left shoulder, the back of
+ * his head to the lens ("the 90-degree head turn never happens"). Returns the shots turned.
+ */
+export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[]): string[] {
+  const out = new Set<string>();
+  const looks = doc.listObjects().filter((o) => o.custom_props?.[DESK_PROPS.role] === 'look');
+  for (const s of shots) {
+    if (s.framing === 'over_shoulder' || !s.camera) continue;
+    const scene = new DeskScene(doc, { physics: false });
+    for (const o of looks) {
+      const key = String(o.custom_props?.[LOOK_OF] ?? '').match(/~shoulder~(.+)@(\d+)$/);
+      const round = Number(o.custom_props?.[LOOK_ROUND]);
+      if (!key || !Number.isFinite(round) || 180 - Math.abs(round) > BEHIND_EITHER_WAY_DEG) continue;
+      const id = key[1]!;
+      const frame = Number(key[2]);
+      if (!s.subjects.includes(id) || frame < s.frame_start - s.pre_roll || frame > s.frame_end) continue;
+      const at = Math.min(s.frame_end, Math.max(s.frame_start, frame));
+      const sub = scene.subject(id, at);
+      const cam = scene.camera(s.camera, at);
+      const f = sub ? Math.hypot(sub.facing[0], sub.facing[1]) : 0;
+      if (!sub || sub.hidden || !cam || f < 1e-6) continue;
+      const [fx, fy] = [sub.facing[0] / f, sub.facing[1] / f];
+      // how far round from where it faces (degrees, counter-clockwise from above: its left)
+      const bearing = (x: number, y: number) =>
+        (Math.atan2(fx * y - fy * x, fx * x + fy * y) * 180) / Math.PI;
+      const lens = bearing(cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]);
+      const [dx, dy] = [o.location[0] - sub.eyes[0], o.location[1] - sub.eyes[1]];
+      if (Math.abs(lens) < 1 || Math.sign(bearing(dx, dy)) === Math.sign(lens)) continue;
+      const by =
+        Math.abs(SHOULDER_LOOK_DEG - Math.abs(lens)) >= CAMERA_LOOK_DEG
+          ? SHOULDER_LOOK_DEG
+          : Math.abs(lens) - CAMERA_LOOK_DEG;
+      const a = (Math.sign(lens) * by * Math.PI) / 180;
+      const d = Math.hypot(dx, dy);
+      doc.updateObject(o.id, {
+        location: [
+          sub.eyes[0] + (fx * Math.cos(a) - fy * Math.sin(a)) * d,
+          sub.eyes[1] + (fx * Math.sin(a) + fy * Math.cos(a)) * d,
+          o.location[2],
+        ],
+      });
+      out.add(s.id);
+    }
+  }
+  return [...out];
 }
 
 /**
@@ -1484,6 +1546,11 @@ function lowLookPoint(
 
 /** The custom property naming the thing a look point stands for. */
 const LOOK_OF = 'desk_look_of';
+/**
+ * How far round from where a looker faces (degrees, its left positive) the one it looks back at over its shoulder
+ * stood.
+ */
+const LOOK_ROUND = 'desk_look_round';
 
 /** Where an actor put away at a beat's frame was last seen: the frame, its mark and its eyes then. */
 interface Seen {

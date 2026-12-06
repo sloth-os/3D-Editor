@@ -3913,6 +3913,56 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // her head up, not dipped to the bark
     expect(scene.subject(mira, after)!.eyes[2]).toBeGreaterThan(scene.subject(mira, before)!.eyes[2] - 0.03);
   });
+  it('looks back over the shoulder its camera sees at one nearly straight behind a hug', () => {
+    // round 43, C2·S2: Sammy, pitched into the trunk with the camera 92° to his right, looking back at Rosie 167°
+    // round over his left shoulder: the back of his head to the lens, "the 90-degree head turn never happens"
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'medium',
+      move: null,
+      movement: 'static',
+      lensMm: 40,
+      description: 'Medium on Mira at frame right, hugging the old post, facing right.',
+      action: 'She hugs the post, torso leaned in about 20 degrees, then looks back at Pip.',
+      layout: [{ castId: MIRA, side: 'right', facing: 'right' }],
+    });
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [piece('trunk', { label: 'old post', x: 0.55, z: 0, width: 0.5, depth: 0.5, height: 2.5 })],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -3.5, z: -0.6, facingDeg: 90 },
+            [PIP]: { x: -1.63, z: -0.6, facingDeg: 270 },
+          },
+          // hugging the post ahead of her (+x), Pip where shot A left him: behind her, 12° round on her left (−z)
+          [SHOT_B]: {
+            [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'hug', beats: [{ atSec: 1, lookAt: PIP }] },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc);
+    const after = b.frame_end - 2;
+    const s = scene.subject(mira, after)!;
+    const cam = scene.camera(b.camera!, after)!;
+    const f = s.face ?? s.facing;
+    // how far round from where her body faces (degrees, counter-clockwise from above: her left)
+    const round = (x: number, y: number) =>
+      (Math.atan2(s.facing[0] * y - s.facing[1] * x, s.facing[0] * x + s.facing[1] * y) * 180) / Math.PI;
+    const lens = round(cam.position[0] - s.eyes[0], cam.position[1] - s.eyes[1]);
+    // the camera on her right, Pip on her left
+    expect(lens).toBeLessThan(-30);
+    // her face turned back to her right, to the camera's side, well round from the post
+    expect(round(f[0], f[1])).toBeLessThan(-40);
+    // and no nearer the lens than a three-quarter
+    const offLens = Math.abs(round(f[0], f[1]) - lens);
+    expect(offLens).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
+    // her body still at the post
+    expect(Math.abs(facing(doc, mira, after) - 90)).toBeLessThan(1);
+  });
   it("turns toward its camera the look of one alone whose shot's words open the face to the camera", () => {
     // round 31, C3·S2: Sammy alone, three-quarter to frame right, "his FACE rotated three-quarter open to camera
     // so both eyes read", looking at the stream on his right: his face 62° off the lens, "three-quarter AWAY"

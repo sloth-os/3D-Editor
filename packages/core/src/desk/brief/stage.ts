@@ -28,6 +28,7 @@ import {
   faceThreeQuarters,
   keepOpenedOffLens,
   openLooksToCamera,
+  turnShoulderLooksToLens,
 } from './beats';
 import {
   closeHugs,
@@ -740,6 +741,11 @@ export function stageBriefIn(
       threeQuarterSides(brief),
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
+    );
+    // a look back over the shoulder at one nearly straight behind, round the shoulder its camera sees
+    turnShoulderLooksToLens(
+      doc,
+      getShots(doc).filter((s) => again.ids.includes(s.id)),
     );
     const byHost = hostShots(doc, brief.id);
     const opens = new Set(

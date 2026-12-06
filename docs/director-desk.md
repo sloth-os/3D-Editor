@@ -1207,6 +1207,15 @@ BriefBlocking = {
   straight down the lens", "Rosie addresses the lens, not Sammy's near eye"; the camera behind the
   near shoulder stands only about 14° off that eyeline). Its other looks, and the shots before and
   after it, are as they were.
+- **A look back at one nearly straight behind goes over the shoulder the camera sees**
+  (`beats.ts turnShoulderLooksToLens`, once the cameras are solved again and the bodies turned for
+  their plans): in a shot not framed over a shoulder, a look over the shoulder (above) at one who
+  stands within 30° of straight behind the looker, its point on the side away from the shot's
+  camera, moves to the camera's side: 90° round, or nearer the body's front where 90° would bring
+  the face within 25° of the lens. Either way round is as near, and only the camera's side shows the
+  face (round 43's C2·S2: Sammy, pitched into the trunk with the camera 92° to his right, looked
+  back at Rosie 167° round over his left shoulder, the back of his head to the lens: "the
+  90-degree head turn never happens").
 - **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
   cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
   (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns
