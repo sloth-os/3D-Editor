@@ -951,6 +951,11 @@ const FEET_TILT_PAST_DEG = 10;
 const FEET_SIGHT_SHARES = [0.02, 0.1, 0.2] as const;
 /** How far above its subjects' floor a tilted camera stands at least (m): tiltShots. */
 const TILT_FLOOR_M = 0.3;
+/**
+ * How far up the frame (its half-height) a camera tilted where it stands may bring a crown that stood lower: the head's
+ * room, as a push-in keeps it (moves.ts PUSH_ROOM_TOP).
+ */
+const TILT_CROWN_ROOM = 0.88;
 /** Degrees past half the frame's height a camera keeping the horizon above the frame's top looks down. */
 const TILT_HORIZON_MARGIN_DEG = 2;
 /** The degrees down (negative: up) a tilt keeps to. */
@@ -1078,21 +1083,38 @@ function tiltShots(
         lens: pose.lens,
       };
     };
-    // where it stands, only further down, and only while each head and foot it framed stays framed (its subjects move
-    // up the frame as it tilts down; tilted up where it stands, they sink out of its bottom)
+    // where it stands, only further down, and only while each head and foot it framed stays framed and each crown keeps
+    // the room it had above it, TILT_CROWN_ROOM or what it stood under (its subjects move up the frame as it tilts down:
+    // the hiking film's round 41, C3·S4, a full figure tilted halfway where it stood, its crown taken from 84 % of the
+    // half-height to 95 %, "Head cropped in every frame"; tilted up where it stands, they sink out of its bottom)
+    const marks = spec.subjects
+      .filter((id) => scene.isActor(id))
+      .flatMap((id) => [s.frame_start, s.frame_end].map((f) => ({ x: scene.subject(id, f), id, f })))
+      .flatMap(({ x, id, f }) =>
+        x && !x.hidden
+          ? [
+              { q: x.head, crown: false },
+              { q: x.feet, crown: false },
+              {
+                q: [x.chest[0], x.chest[1], Math.max(x.head[2], scene.bounds(id, f).max[2])] as Vec3,
+                crown: true,
+              },
+            ]
+          : [],
+      );
     const ends = (p: CameraPose) => {
       const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
-      return spec.subjects
-        .filter((id) => scene.isActor(id))
-        .flatMap((id) => [s.frame_start, s.frame_end].map((f) => scene.subject(id, f)))
-        .flatMap((x) => (x && !x.hidden ? [x.head, x.feet] : []))
-        .map((q) => {
-          const r = projectPoint(view, q);
-          return Number.isFinite(r.x) && Math.abs(r.x) <= 0.95 && Math.abs(r.y) <= 0.95;
-        });
+      return marks.map(({ q }) => projectPoint(view, q));
     };
+    const inFrame = (r: { x: number; y: number }) =>
+      Number.isFinite(r.x) && Math.abs(r.x) <= 0.95 && Math.abs(r.y) <= 0.95;
     const framed = ends(pose);
-    const keeps = (p: CameraPose) => ends(p).every((ok, i) => ok || !framed[i]);
+    const keeps = (p: CameraPose) =>
+      ends(p).every((r, i) => {
+        const was = framed[i]!;
+        if (!inFrame(was)) return true;
+        return inFrame(r) && (!marks[i]!.crown || r.y <= Math.max(TILT_CROWN_ROOM, was.y));
+      });
     // [degrees, pose, moved up the arc, its feet to be seen]
     const tries: [number, CameraPose, boolean, boolean][] = [
       ...steeper.map((deg): [number, CameraPose, boolean, boolean] => [deg, at(deg), true, true]),

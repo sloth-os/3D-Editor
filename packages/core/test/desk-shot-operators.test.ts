@@ -789,4 +789,57 @@ describe("a host's previz: a tilt its words ask for that a piece blocks up the a
     expect(blocked.moved).toBeLessThan(1e-6);
     expect(blocked.framed).toBe(true);
   });
+
+  it('leaves a full figure untilted where it stands when the tilt would take its crown past the room it had', () => {
+    // round 41, C3·S4: a full figure tilted halfway where it stood (up the arc, the footbridge's near rail across him),
+    // its crown taken from 84 % of the frame's half-height to 95 %: "Head cropped in every frame"
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', 0, 0, 0);
+    const { ctx } = deskOperators(doc);
+    setShots(doc, [{ name: 'S1', frame_start: 1, frame_end: 24, framing: 'full', subjects: [A] }]);
+    const id = getShots(doc)[0]!.id;
+    const so = {
+      enforce_line: false,
+      fit_plan: false,
+      keep_lens: false,
+      compose: true,
+      clear_view: true,
+    } as const;
+    solveShotCameras(ctx, [id], so);
+    const v = new DeskScene(doc).camera(getShots(doc)[0]!.camera!, 1)!;
+    const crownY = (view: CameraView) => {
+      const scene = new DeskScene(doc);
+      const s = scene.subject(A, 1)!;
+      return projectPoint(view, [s.chest[0], s.chest[1], Math.max(s.head[2], scene.bounds(A, 1).max[2])]).y;
+    };
+    const before = crownY(v);
+    expect(before).toBeLessThan(0.88);
+    // the tilt half of which, where it stands, brings her crown to 93 % of the half-height
+    const half = Math.atan(0.93 * v.tanV) - Math.atan(before * v.tanV);
+    const now = -Math.asin(v.forward[2]!);
+    const deg = ((now + 2 * half) * 180) / Math.PI;
+    // a block just above the camera, a little way out toward her: across every sight line from the camera raised up
+    // its arc (to the tilt, or halfway there), over every one from where it stands
+    const chest = new DeskScene(doc).subject(A, 1)!.chest;
+    const to = v.position.map((x, i) => x - chest[i]!);
+    const across = Math.hypot(to[0]!, to[1]!);
+    const out = 0.9 * across;
+    doc.addObject({
+      type: 'MESH',
+      name: 'beam',
+      data: doc.addMesh('beam', createCube({ size: 1 })),
+      location: [
+        chest[0]! + (to[0]! / across) * out,
+        chest[1]! + (to[1]! / across) * out,
+        v.position[2]! + 0.4,
+      ],
+      scale: [1.5, 1.5, 0.6],
+      custom_props: { [DESK_PROPS.role]: 'landmark', [DESK_PROPS.label]: 'beam' },
+    });
+    solveShotCameras(ctx, [id], { ...so, tilt: { [id]: { deg, exact: true, most: null, horizon: false } } });
+    const w = new DeskScene(doc).camera(getShots(doc)[0]!.camera!, 1)!;
+    // where it stood, her crown no nearer the top than it was
+    expect(Math.hypot(...w.position.map((x, i) => x - v.position[i]!))).toBeLessThan(1e-6);
+    expect(crownY(w)).toBeLessThanOrEqual(Math.max(0.88, before) + 1e-6);
+  });
 });

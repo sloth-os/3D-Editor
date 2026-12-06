@@ -1002,8 +1002,11 @@ BriefBlocking = {
   and azimuth, to look down so (−30° to 60°, at least 0.3 m above its subjects' floor), kept only
   while every subject it framed stays in frame and, solved for a clear view, it still sees them;
   else, looking further down, it is tilted where it stands (its aim lowered, so what it sees past
-  is kept) as far as keeps each head and foot it framed in the frame (round 27: C3·S1's establisher
-  kept its sky band, raising it put the footbridge's near rail across Rosie); over a shoulder or a
+  is kept) as far as keeps each head and foot it framed in the frame and each crown with the room
+  it had above it, under 88 % of the frame's half-height or no higher than it stood (round 27:
+  C3·S1's establisher kept its sky band, raising it put the footbridge's near rail across Rosie;
+  round 41's C3·S4, a full figure tilted halfway where it stood, its crown taken from 84 % to 95 %:
+  "Head cropped in every frame"); over a shoulder or a
   point of view it stands where it must (round 24, scene 3: "above rail height,
   tilted down 15° so no sky band", staged at eye level: "S4 is at eye level, not raised and tilted
   down", "Establisher keeps a sky band"). A shot whose words keep a rail below its feet
