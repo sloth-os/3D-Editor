@@ -736,6 +736,22 @@ export function moveAmount(description: string, action = ''): number | null {
 }
 
 /**
+ * Where across the frame a shot's words put one of its cast, as a share of the frame's width from its left border
+ * (0 to 1): "at 0.62" in the clause that names it ("Rosie holds centre-right at 0.62"; not a length or a time: "at 0.5
+ * m", "at 0.4 s"), or null. The hiking film's round 42, C1·S6: "Rosie holds centre-right at 0.62", framed in the
+ * middle, its words "aimed further left so the signpost's upper section … stay clearly inside the LEFT border" leaving
+ * the post just past it.
+ */
+export function frameShareOf(name: string, description: string): number | null {
+  const who = plainText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(
+    String.raw`\b${who}\b[^.;:!?\n]{0,80}?\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)`,
+  );
+  const m = re.exec(plainText(description));
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Words opening a shot's faces to its camera: "her face three-quarter OPEN TO CAMERA", "cheated open to the lens",
  * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT").
  */

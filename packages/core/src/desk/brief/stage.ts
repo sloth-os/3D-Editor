@@ -58,6 +58,7 @@ import {
   placedInFrame,
   cameraMatchOf,
   cameraTilt,
+  frameShareOf,
   forearmPinned,
   chestUp,
   headKeptDown,
@@ -593,6 +594,7 @@ export function stageBriefIn(
             amount: amountsFromWords(c.doc, brief),
             level: levelsFromWords(c.doc, brief),
             feet: feetFromWords(c.doc, brief),
+            place: placesFromWords(c.doc, brief),
           }
         : {}),
     });
@@ -940,6 +942,22 @@ function feetFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
     const shot = byHost.get(s.id);
     return shot && railBelowFeet(s.description, s.action) ? [shot.id] : [];
   });
+}
+
+/**
+ * Where across the frame a brief's singles' words put their one cast member (words.ts frameShareOf: a share of the
+ * frame's width from its left border), by desk shot id: placeSingles pans them there.
+ */
+function placesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, number> {
+  const byHost = hostShots(doc, brief.id);
+  const out: Record<string, number> = {};
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    const who = s.castIds.length === 1 ? brief.cast.find((c) => c.id === s.castIds[0]) : undefined;
+    const share = shot && who ? frameShareOf(who.name, s.description) : null;
+    if (shot && share !== null) out[shot.id] = share;
+  }
+  return out;
 }
 
 /** The shares of the move library's push or pull a brief's shots' words ask (words.ts moveAmount), by desk shot id. */

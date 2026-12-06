@@ -2119,6 +2119,39 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     for (const x of xs()) expect(x).toBeLessThan(-0.33);
   });
 
+  it('pans a composed single to where its words put it across the frame, its plan saying the middle', () => {
+    // round 42, C1·S6: "Rosie holds centre-right at 0.62", planned in the centre and framed in the middle
+    const x = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        lensMm: 50,
+        layout: [{ castId: MIRA, side: 'centre', facing: 'right' }],
+        description,
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: 0, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 70 } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      return projectPoint(
+        scene.camera(b.camera!, b.frame_start)!,
+        scene.subject(actorOf(doc, MIRA).id, b.frame_start)!.chest,
+      ).x;
+    };
+    // solved round her, in the middle; put at 0.62 of the width, there (projected x 0.24)
+    expect(Math.abs(x('Medium of Mira, three-quarters to frame right.'))).toBeLessThan(0.08);
+    expect(
+      Math.abs(x('Medium of Mira; Mira holds centre-right at 0.62, three-quarters to frame right.') - 0.24),
+    ).toBeLessThan(0.07);
+  });
+
   it('pans a composed single where it stands though its aim, at nobody, then meets a set piece', () => {
     // round 32, C3·S6: "Rosie sits centre, not in the right third", her pan refused because the line of its aim met the
     // footbridge's handrail, which hid nothing of her (the words put it at frame left)

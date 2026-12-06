@@ -22,6 +22,7 @@ import {
   headKeptDown,
   headLowered,
   leanedIn,
+  frameShareOf,
   leanedInBy,
   MOVE_SHALLOW_AMOUNT,
   MOVE_VERY_SHALLOW_AMOUNT,
@@ -1189,6 +1190,30 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
   ])('%s', (words, deg) => {
     expect(leanedIn(words)).toBe(deg);
     expect(leanedIn('A medium of Sammy.', words)).toBe(deg);
+  });
+});
+
+describe("a shot's words putting one of its cast at a share of the frame's width (frameShareOf)", () => {
+  // the hiking film's round 42, C1·S6: "Rosie holds centre-right at 0.62", framed in the middle
+  it.each([
+    [
+      'A body width of grass between post and Rosie. Rosie holds centre-right at 0.62 on the far grass line.',
+      0.62,
+    ],
+    ['Rosie boots-planted on the far grass line at 0.60, in true right profile.', 0.6],
+    ['Sammy starts fully inside the left border at .28 and settles at 0.68.', null],
+    ['Rosie walks to the post at 0.5 m from it.', null],
+    ['Rosie turns at 0.4 s and holds.', null],
+    ['Rosie waits. The post holds centre-left at 0.45.', null],
+    ['Medium of Rosie, centre-right.', null],
+  ])('%s', (words, share) => {
+    expect(frameShareOf('Rosie', words)).toBe(share);
+  });
+  it('reads the name its own way and in its own clause', () => {
+    expect(
+      frameShareOf('Sammy', 'Sammy starts fully inside the left border at 0.28 and settles at 0.68.'),
+    ).toBe(0.28);
+    expect(frameShareOf('Rosie', 'ROSIE at 0.7.')).toBe(0.7);
   });
 });
 

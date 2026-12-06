@@ -609,6 +609,8 @@ const article = (framing: string): string => (/^[aeiou]/.test(framing) ? 'an' : 
 
 /** How far out (projected x, either way) placeSingles pans a single its plan puts left or right of frame: past a third. */
 const SINGLE_SIDE_X = 0.38;
+/** How near (projected x) a single panned to where its words put it across the frame comes to it (placeSingles). */
+const SINGLE_AT_X = 0.06;
 /** How far (m) a single may move over its shot and still be panned to its planned side: it stands, or steps. */
 const SINGLE_STILL_M = 0.4;
 /**
@@ -743,7 +745,10 @@ function orbitSingles(
 }
 
 /**
- * Pans the composed cameras of `order`'s singles to the side of the frame their plans put them on: a shot with one
+ * Pans the composed cameras of `order`'s singles to where their words put them across the frame (`place`: words.ts
+ * frameShareOf, to within SINGLE_AT_X, in the third their plans put them in; the hiking film's round 42, C1·S6, "Rosie
+ * holds centre-right at 0.62", planned in the centre and framed in the middle), else to the side of the frame
+ * their plans put them on: a shot with one
  * actor among its subjects, planned left or right of frame, that moves less than SINGLE_STILL_M over the shot (or
  * that its camera follows, FOLLOW_MOVES: kept where the first frame shows it, its walk or not; the hiking film's
  * rounds 30 to 33, C2·S3, Rosie's tracked steps up the trail, "ends LEFT OF CENTRE … with generous look room to her
@@ -765,6 +770,7 @@ function placeSingles(
     info: Map<string, SolvedShot>;
     reading: () => DeskScene;
     fallbackTarget: Vec3;
+    place: Readonly<Record<string, number>>;
   },
 ): void {
   for (const s of order) {
@@ -774,7 +780,20 @@ function placeSingles(
     const scene = st.reading();
     const actors = s.subjects.filter((id) => scene.isActor(id));
     const plan = actors.length === 1 ? s.layout.find((l) => l.subject === actors[0]) : undefined;
-    if (!plan || plan.side === 'centre') continue;
+    // where its words put it across the frame (projected x), in the third its plan does; else that side
+    const share = actors.length === 1 ? st.place[s.id] : undefined;
+    const third = LAYOUT_THIRD + 0.01;
+    const at =
+      share === undefined
+        ? null
+        : plan?.side === 'left'
+          ? Math.min(2 * share - 1, -third)
+          : plan?.side === 'right'
+            ? Math.max(2 * share - 1, third)
+            : plan?.side === 'centre'
+              ? Math.max(-LAYOUT_THIRD + 0.01, Math.min(LAYOUT_THIRD - 0.01, 2 * share - 1))
+              : 2 * share - 1;
+    if (at === null && (!plan || plan.side === 'centre')) continue;
     // a camera that follows its single keeps it where its first frame shows it, however far it walks: there
     const follows = !!spec.move && FOLLOW_MOVES.has(spec.move);
     const frames = follows ? [s.frame_start] : reviewFrames(s);
@@ -786,9 +805,13 @@ function placeSingles(
       const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
       return subs.reduce((n, x) => n + projectPoint(view, x!.chest).x, 0) / subs.length;
     };
-    const sign = plan.side === 'right' ? 1 : -1;
+    const sign = plan?.side === 'right' ? 1 : -1;
     const now = xOf(pose);
-    if (!Number.isFinite(now) || now * sign > LAYOUT_THIRD) continue;
+    if (
+      !Number.isFinite(now) ||
+      (at === null ? now * sign > LAYOUT_THIRD : Math.abs(now - at) <= SINGLE_AT_X)
+    )
+      continue;
     const { tanH } = lensTangents(pose.lens, scene.aspect);
     // turned about where it stands: by the angle between where the chest is and where it is to be across the frame
     const turned = (by: number): CameraPose => {
@@ -837,13 +860,15 @@ function placeSingles(
     const shown = shows(pose);
     // as far as SINGLE_SIDE_X, else just past the third; either way round, as the frame's x runs: the one that brings
     // the chest out to the planned side
-    const turns = [SINGLE_SIDE_X, LAYOUT_THIRD + 0.01].map(
-      (x) => Math.atan(sign * x * tanH) - Math.atan(now * tanH),
+    const turns = (at === null ? [SINGLE_SIDE_X, LAYOUT_THIRD + 0.01].map((x) => sign * x) : [at]).map(
+      (x) => Math.atan(x * tanH) - Math.atan(now * tanH),
     );
+    // there: at its words' share, within SINGLE_AT_X; else out to its plan's side past the third
+    const there = (x: number) => (at === null ? x * sign >= LAYOUT_THIRD : Math.abs(x - at) <= SINGLE_AT_X);
     search: for (const want of turns)
       for (const by of [want, -want]) {
         const p = turned(by);
-        if (xOf(p) * sign < LAYOUT_THIRD || lost(p) > before) continue;
+        if (!there(xOf(p)) || lost(p) > before) continue;
         if (shows(p) > shown) continue;
         st.poses.set(s.id, p);
         st.info.get(s.id)!.refit = true;
@@ -1239,6 +1264,11 @@ export function solveShotCameras(
     level?: readonly string[];
     /** Shots whose words keep a rail below their feet (words.ts railBelowFeet): tiltShots tilts them until it is. */
     feet?: readonly string[];
+    /**
+     * Singles whose words put their one actor at a share of the frame's width from its left border (words.ts
+     * frameShareOf), by shot id: placeSingles pans them there.
+     */
+    place?: Readonly<Record<string, number>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -1426,7 +1456,7 @@ export function solveShotCameras(
     });
   // a composed single its plan puts left or right of frame, panned there; and one whose words keep props out of it,
   // swung round where it looks to where none shows (a pan to its side may bring a sliver of one in)
-  if (o.compose) placeSingles(order, { poses, specs, info, reading, fallbackTarget });
+  if (o.compose) placeSingles(order, { poses, specs, info, reading, fallbackTarget, place: o.place ?? {} });
   if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });

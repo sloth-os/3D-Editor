@@ -820,7 +820,11 @@ BriefBlocking = {
   else just past the third, while every subject
   stays in frame and, where its words keep props out ("no prop anywhere in frame", "outside the
   right and top borders"), no more of a prop it does not frame shows (`placeSingles`; round 26:
-  "Rosie holds CENTRE-RIGHT", framed in the middle); turned where it stands, it sees its subjects
+  "Rosie holds CENTRE-RIGHT", framed in the middle); a single whose words put its one actor at a
+  share of the frame's width, from its left border, in the clause that names it ("Rosie holds
+  centre-right at 0.62"; not a length or a time: `words.ts frameShareOf`), is panned there first,
+  on the same terms, as far as the third its plan puts it in (round 42's C1·S6: planned in the
+  centre and framed in the middle); turned where it stands, it sees its subjects
   as it did, and the line of its aim, at nobody, may meet a set piece (round 32's C3·S6, "Rosie
   sits centre, not in the right third": her pan was refused for its aim meeting the footbridge's
   handrail, which the words put at frame left); a camera its words stand where another shot's
