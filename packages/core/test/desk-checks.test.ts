@@ -239,6 +239,25 @@ describe("the desk's own checks", () => {
     ['One clear step: leading boot lands on the flush far gravel, no further travel.', 'Rosie', 1],
     ['Rosie takes a single small step.', 'Rosie', 1],
     ['Rosie stands one clear step behind him.', 'Rosie', null],
+    // the hiking film's round 50, C1·S7: "she" is the sentence's Rosie, not the Sammy she tracks, and walking "to
+    // centre" is no walk at all only toward it
+    [
+      'Rosie steps a short pace, then holds, head only tracking Sammy, eyes off frame right — she never turns to camera and never walks to centre.',
+      'Sammy',
+      null,
+    ],
+    [
+      'Rosie steps a short pace, then holds, head only tracking Sammy, eyes off frame right — she never turns to camera and never walks to centre.',
+      'Rosie',
+      null,
+    ],
+    ['Rosie holds, watching Sammy — she never moves.', 'Rosie', 0],
+    ['Rosie holds, watching Sammy — she never moves.', 'Sammy', null],
+    // one the words name as an object ("watching Rosie") is not whom they keep; two named together both are
+    ['Sammy holds, watching Rosie, and never steps off his mark.', 'Sammy', 0],
+    ['Sammy holds, watching Rosie, and never steps off his mark.', 'Rosie', null],
+    ['Sammy and Rosie stay planted.', 'Sammy', 0],
+    ['Sammy and Rosie stay planted.', 'Rosie', 0],
     ['Both boots planted, neither figure changes position.', 'Sammy', 0],
     ['Sammy stays planted while Rosie walks to him.', 'Sammy', 0],
     ['Sammy stays planted while Rosie walks to him.', 'Rosie', null],

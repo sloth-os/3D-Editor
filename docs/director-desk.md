@@ -332,14 +332,17 @@ A shot whose words keep one of its cast to a step or on its mark (`checks.ts ste
 only", "one step, no travel across frame", "One clear step: leading boot lands …" (a step of one of
 a few kinds: clear, small, careful, …, ending its words or followed by "only" or a stop, a colon
 too; round 49's C3·S3, "One clear step: …", blocked as a 1.9 m walk toward the lens the check never
-read), "no travel", "stays planted", "both boots planted", "neither figure changes position"; kept
-on it "for the rest of the shot", after a step; the one of
-its cast the words' sentence names last before them, else all of them) has a `plan_mismatch` when
-that one's feet go further from where they start, over the shot, than a step (40 % of its height on
-its feet) for each step it may take and one and a half more: "Rosie travels 1.5 m in shot 'Shot 3',
-though its words keep Rosie to one step (…): end the walk within a step of where it starts" (rounds
-28 to 30's C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across the frame and
-kept through every re-blocking, the checks saying nothing of it).
+read), "no travel", "stays planted", "both boots planted", "neither figure changes position"; not
+one that never walks somewhere, "never walks to centre"; kept on it "for the rest of the shot",
+after a step; the one of its cast the words' sentence names last before them as its subject, not
+right after a word making it an object (at, to, toward, beside, watching, tracking, …), and those
+named with it, "Sammy and Rosie", else all of them; round 50's C1·S7, "head only tracking Sammy … —
+she never walks to centre", kept Sammy from his two strides) has a `plan_mismatch` when that one's
+feet go further from where they start, over the shot, than a step (40 % of its height on its feet)
+for each step it may take and one and a half more: "Rosie travels 1.5 m in shot 'Shot 3', though its
+words keep Rosie to one step (…): end the walk within a step of where it starts" (rounds 28 to 30's
+C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across the frame and kept through
+every re-blocking, the checks saying nothing of it).
 
 A shot where one of its cast hugs nothing within reach (a mark or a beat posed `hug` with nothing
 ahead of its chest within its arms' reach, nor a piece its beat turns or looks to a step or two off:

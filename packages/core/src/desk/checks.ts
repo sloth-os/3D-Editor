@@ -1756,9 +1756,45 @@ export function backgroundNamed(words: string, label: string): boolean {
   ].some((re) => re.test(text));
 }
 
-/** Words keeping one on its mark through its shot ("no travel across frame", "stays planted", "both boots planted"). */
+/**
+ * Words keeping one on its mark through its shot ("no travel across frame", "stays planted", "both boots planted"):
+ * not one that never walks somewhere ("never walks to centre": the hiking film's round 50, C1·S7, which kept Sammy
+ * from the walk that was the scene's escalation).
+ */
 const NO_TRAVEL =
-  /\b(?:no (?:travel|walking|steps?|walk(?: across)?)\b|without (?:travell?ing|walking|moving|a step)\b|(?:does not|doesn't|never) (?:travels?|walks?|moves?|steps?)\b|stays? planted\b|(?:feet|boots) (?:stay |kept |remain )?planted\b|neither (?:figure|of them) (?:changes position|moves)\b)/g;
+  /\b(?:no (?:travel|walking|steps?|walk(?: across)?)\b|without (?:travell?ing|walking|moving|a step)\b|(?:does not|doesn't|never) (?:travels?|walks?|moves?|steps?)\b(?!\s+(?:to|toward|towards|into|onto|past|across|through|over|up to)\b)|stays? planted\b|(?:feet|boots) (?:stay |kept |remain )?planted\b|neither (?:figure|of them) (?:changes position|moves)\b)/g;
+/**
+ * Words before a name that make it the object of what precedes it, not whom the words after keep ("head only tracking
+ * Sammy … she never walks", "watching Rosie"): stepsKept. Any word ending in "ing" too.
+ */
+const OBJECT_LEAD: ReadonlySet<string> = new Set([
+  'at',
+  'to',
+  'toward',
+  'towards',
+  'with',
+  'beside',
+  'behind',
+  'past',
+  'than',
+  'from',
+  'of',
+  'on',
+  'onto',
+  'into',
+  'after',
+  'before',
+  'near',
+  'by',
+  'for',
+  'over',
+  'under',
+  'follows',
+  'watches',
+  'eyes',
+  'faces',
+  'tracks',
+]);
 /**
  * Words keeping one to a step ("one step only", "one step, no travel across frame", "One clear step: leading boot
  * lands …"): one step, or a single, of one of a few kinds (clear, small, careful, …), ending its words or followed by
@@ -1778,8 +1814,11 @@ export const STEP_SLACK = 1.5;
 
 /**
  * Whether a shot's words (its notes) keep the one of its cast named `name` (of the shot's cast, `names`) to a step
- * (ONE_STEP) or on its mark (NO_TRAVEL): words whose sentence names it last of `names` before them, or names none of
- * them; the most steps any such words allow (1 for one step, else 0) and the words. Null when none keep it. The
+ * (ONE_STEP) or on its mark (NO_TRAVEL): words whose sentence names it last of `names` before them as its subject (not
+ * right after a word making it an object: OBJECT_LEAD, "watching Rosie"), or with that one ("Sammy and Rosie"), or
+ * names none of them; the most steps any such words allow (1 for one step, else 0) and the words. Null when none keep
+ * it. The hiking film's round 50, C1·S7: "head only tracking Sammy … — she never walks to centre", read as Sammy kept
+ * on his mark, his two strides the scene's escalation dropped: "the scene ends with both pandas still at the sign". The
  * hiking film's rounds 29 and 30, C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across it and
  * kept through every re-blocking, the desk's checks saying nothing of it ("Rosie walks 1.5 m against 'one step'").
  */
@@ -1798,14 +1837,27 @@ export function stepsKept(
     for (const m of text.matchAll(re)) {
       const from = Math.max(...['.', '!', '?', ';', '\n'].map((c) => text.lastIndexOf(c, m.index - 1))) + 1;
       const clause = text.slice(from, m.index);
-      // the last of the cast named before the words in their sentence
-      let who: string | null = null;
-      let at = -1;
+      // the last of the cast named before the words in their sentence as its subject (not right after a word making
+      // it an object: OBJECT_LEAD), and those named with it ("Sammy and Rosie"); none named: all of them
+      const named: { name: string; at: number; end: number }[] = [];
       for (const n of names) {
-        const i = clause.lastIndexOf(n.toLowerCase());
-        if (i > at) [who, at] = [n.toLowerCase(), i];
+        const low = n.toLowerCase();
+        for (const hit of clause.matchAll(
+          new RegExp(String.raw`\b${low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'g'),
+        )) {
+          const lead = /([a-z]+)\W*$/.exec(clause.slice(0, hit.index))?.[1] ?? '';
+          if (OBJECT_LEAD.has(lead) || /ing$/.test(lead)) continue;
+          named.push({ name: low, at: hit.index, end: hit.index + low.length });
+        }
       }
-      if (who !== null && who !== me) continue;
+      named.sort((a, b) => a.at - b.at);
+      const who = new Set<string>();
+      for (let i = named.length - 1; i >= 0; i--) {
+        const between = i < named.length - 1 ? clause.slice(named[i]!.end, named[i + 1]!.at) : '';
+        if (who.size && !/^\s*(?:,|and|&|or)\s*$/.test(between)) break;
+        who.add(named[i]!.name);
+      }
+      if (who.size && !who.has(me)) continue;
       const end = text.slice(m.index).search(/[.;!?\n]/);
       const rest = text.slice(m.index, end < 0 ? undefined : m.index + end);
       // kept on its mark for the rest of the shot: after a step
