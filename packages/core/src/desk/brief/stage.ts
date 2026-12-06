@@ -1127,8 +1127,8 @@ const hugsKept = (
 
 /**
  * The shots of a host's blocking `b` whose words ask for a profile of their subjects (words.ts profileAsked: "in
- * clean profile from her RIGHT side"), not framed over a shoulder, whose marked subjects all face across the set
- * one way at the shot's first frame: each given the profile angle from the side the audience sees the set from,
+ * clean profile from her RIGHT side"), not framed over a shoulder, that frame one of the cast, facing across the
+ * set at the shot's first frame: each given the profile angle from the side the audience sees the set from,
  * as a hug's (`profile_right` for those facing +x, `profile_left` for −x), and kept at it (the hiking film's
  * round 23: Rosie, asked "in clean right-side profile", refitted to a three-quarter front by her plan's sides:
  * "Rosie is frontal to camera, not in right profile"). Returns their ids.
@@ -1150,6 +1150,9 @@ function profilesFromWords(doc: SceneDoc, b: BriefBlocking, brief: SceneBrief): 
     const marks = Object.keys(b.shots[s.id] ?? {});
     if (!shot || !marks.length || !profileAsked(s.description, s.action)) continue;
     if (shotFraming(s.framing, s.description, s.action) === 'over_shoulder') continue;
+    // a lone subject's (as a hug's: hugsFromTheSide): a shot framing more of the cast is solved round the line between
+    // two of them, where a profile looks along that line, one hiding the other; it is left to its plan
+    if (shot.subjects.filter((id) => scene.subject(id, shot.frame_start)?.actor).length > 1) continue;
     // which way across the set each faces at the shot's first frame (editor x), 60° of it at most
     const across = marks.map((cid) => {
       const id = actors.get(cid);

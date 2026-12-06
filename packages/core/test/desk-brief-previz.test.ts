@@ -5033,6 +5033,54 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(own.deg).toBeLessThan(70);
   });
 
+  it('films two its words ask in profile as their plan has them, not along the line between them', () => {
+    // the hiking film's round 46: a kept profile, which the solver takes round the line between two of the cast, looks
+    // along it, one hiding the other (C2·S1's hug; C1·S5's "both in true right profile", matched to S2's camera)
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        description,
+        action: 'They stand and look up the trail.',
+        elementIds: ['ele_0123456789mead'],
+        movement: 'static',
+        move: 'locked_off',
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'right' },
+          { castId: PIP, side: 'right', facing: 'right' },
+        ],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: -0.3, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      return {
+        turns: [MIRA, PIP].map((id) => bodyTurn(doc, a, actorOf(doc, id).id, a.frame_end - 2)),
+        facings: [MIRA, PIP].map((id) => facing(doc, actorOf(doc, id).id, a.frame_end - 2)),
+        agrees: shotResults(doc).find((r) => r.shotId === SHOT_A)!.planAgrees,
+      };
+    };
+    // side-on to the lens both, as planned, asked in profile or not, each still facing up the trail as blocked (not
+    // turned for a camera at the end of their line)
+    for (const words of [
+      'Wide: Mira and Pip one behind the other, both in true right profile.',
+      'Wide: Mira and Pip one behind the other.',
+    ]) {
+      const { turns, facings, agrees } = staged(words);
+      expect(agrees, words).toBe(true);
+      for (const t of turns) {
+        expect(t, words).toBeGreaterThan(55);
+        expect(t, words).toBeLessThan(125);
+      }
+      for (const f of facings) expect(Math.abs(f - 90), words).toBeLessThan(10);
+    }
+  });
+
   it('tilts a camera its words tilt so many degrees down, and one that keeps the sky out past the horizon', () => {
     // round 24, scene 3: "above rail height, tilted down 15° so no sky band", staged at eye level
     const staged = (description: string) => {
