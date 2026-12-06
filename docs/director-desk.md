@@ -672,7 +672,11 @@ where its review reads them, more than half a width more or less shows (their ch
 apart across the camera's view, less a body's width, about a quarter of their height, or a head's,
 about a seventh): how many show, and how far to move the one further from the frame's middle toward
 or away from the other across the frame (round 45's C2·S7, walked 0.9 m apart, "roughly two
-body-widths of clear air", and C3·S8, its heads 2.4 widths apart, "split by dead space").
+body-widths of clear air", and C3·S8, its heads 2.4 widths apart, "split by dead space"). Toward
+the other, no nearer than 0.35 m feet to feet, with 2 cm to spare, where nearer they would stand
+in one place (`actors_overlap`), and saying so; nothing when they stand as near already (round 47's
+C3·S8: two pandas 0.6 m apart, their heads turned open to the lens 2.6 widths apart, told to close
+0.27 m, to 0.33 m).
 
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it

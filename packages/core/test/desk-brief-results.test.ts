@@ -268,6 +268,37 @@ describe('shotResults: the air its words keep between two of its cast', () => {
     // words that keep no gap: nothing
     expect(gaps('', [-1, 0], [1, 0])).toEqual([]);
   });
+
+  it('moves a pair together no nearer than two may stand, feet to feet', () => {
+    // the hiking film's round 47, C3·S8: two pandas 0.6 m apart, "ONE head-width apart", told to close 0.27 m, to
+    // 0.33 m: nearer than two may stand (actors_overlap)
+    const brief = openScene();
+    Object.assign(brief.cast[0]!, { heightM: 1.1 });
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.1, description: 'A boy of 7.' });
+    // side by side facing the lens, as their plan has them: their heads as far apart as their feet
+    Object.assign(brief.shots[0]!, {
+      description: `Wide: Mira and Pip stand by the kite. ${WORDS}`,
+      layout: [
+        { castId: MIRA, side: 'left', facing: 'camera' },
+        { castId: PIP, side: 'right', facing: 'camera' },
+      ],
+    });
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -0.3, z: 0, facingDeg: 0 }, [PIP]: { x: 0.3, z: 0, facingDeg: 0 } },
+        },
+      },
+    });
+    const said = shotResults(doc)[0]!
+      .issues.filter((i) => /of air between/.test(i.message))
+      .map((i) => i.message);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(
+      /move (Mira|Pip) about 0\.2\d m toward (Mira|Pip) across the frame \(x [+−]0\.2\d, z [+−]0\.0\d\), no nearer than 0\.35 m feet to feet \(nearer, they stand in one place\)$/,
+    );
+  });
 });
 
 describe('shotResults: a hug that holds nothing', () => {

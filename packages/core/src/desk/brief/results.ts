@@ -1,6 +1,6 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
-import { blockingLine, blockingMoves, checkShots } from '../checks';
+import { OVERLAP_M, blockingLine, blockingMoves, checkShots } from '../checks';
 import { DeskScene, projectPoint, type CameraView } from '../layout';
 import { DESK_PROPS } from '../props';
 import type { ShotData } from '../../doc/types';
@@ -437,6 +437,8 @@ const BODY_WIDTH_SHARE = 0.26;
 const HEAD_WIDTH_SHARE = 0.15;
 /** How many widths off its words' gap a pair may stand before that is said (gapIssues). */
 const GAP_SLACK = 0.5;
+/** How much further apart (m) than checks.ts OVERLAP_M gapIssues keeps a pair it moves together, feet to feet. */
+const GAP_OVERLAP_ROOM_M = 0.02;
 
 /**
  * A plan mismatch of host shot `id` (desk shot `s`) of two of the cast whose words keep a number of body or head widths
@@ -498,7 +500,24 @@ function gapIssues(
     Math.sign(
       (other.chest[0] - mover.chest[0]) * w.across[0] + (other.chest[1] - mover.chest[1]) * w.across[1],
     ) || 1;
-  const metres = (w.now - gap.count) * w.width;
+  // toward the other no nearer than OVERLAP_M feet to feet, with GAP_OVERLAP_ROOM_M to spare (two in one place:
+  // actors_overlap); none when they stand as near already (the hiking film's round 47, C3·S8: heads "ONE head-width
+  // apart" for two pandas 0.6 m apart, told to close 0.27 m, to 0.33 m)
+  let metres = (w.now - gap.count) * w.width;
+  let kept = false;
+  if (metres > 0) {
+    const [ux, uy] = [w.across[0] * toward, w.across[1] * toward];
+    const [vx, vy] = [other.feet[0] - mover.feet[0], other.feet[1] - mover.feet[1]];
+    const along = vx * ux + vy * uy;
+    const room = OVERLAP_M + GAP_OVERLAP_ROOM_M;
+    const disc = along * along - (vx * vx + vy * vy) + room * room;
+    const most = disc >= 0 ? along - Math.sqrt(disc) : Infinity;
+    if (most < metres) {
+      if (most < GAP_OVERLAP_ROOM_M) return [];
+      metres = most;
+      kept = true;
+    }
+  }
   const dx = w.across[0] * toward * metres;
   const dy = w.across[1] * toward * metres;
   const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
@@ -508,7 +527,7 @@ function gapIssues(
     {
       code: 'plan_mismatch',
       severity: 'warning',
-      message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${gap.count} ${unit} of air between ${names[0]} and ${names[1]}, but ${Math.max(0, w.now).toFixed(1)} show between them at its ${when} frame: move ${names[k]} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'toward' : 'away from'} ${names[1 - k]} across the frame (x ${signed(dx)}, z ${signed(-dy)})`,
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${gap.count} ${unit} of air between ${names[0]} and ${names[1]}, but ${Math.max(0, w.now).toFixed(1)} show between them at its ${when} frame: move ${names[k]} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'toward' : 'away from'} ${names[1 - k]} across the frame (x ${signed(dx)}, z ${signed(-dy)})${kept ? `, no nearer than ${OVERLAP_M} m feet to feet (nearer, they stand in one place)` : ''}`,
     },
   ];
 }
