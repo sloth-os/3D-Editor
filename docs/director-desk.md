@@ -1333,11 +1333,17 @@ BriefBlocking = {
   to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
   the end, not one of a look, a head or a paw), in a shot whose words set nobody down (no fall,
   sprawl, tumble, sit, kneel, crouch, nor a landing on the knees or the rump), keeps its trip on its
-  feet: a beat after its stumble that sets it down (`sit`, `sit_ground`, `kneel`, `crouch`, `lie`)
-  is left out, the beat kept for its turn or its look, so the stumble is its shot's last pose and
-  lands (below). The one is the cast member named last before the hold in its sentence, else a
-  shot's only one (rounds 34 and 35, C2·S1: the trip blocked with a sit on the ground a second after
-  it, "Trip ends in a collapse on the ground, not a standing brace").
+  feet: a beat's pose after its stumble is left out, the beat kept for its turn or its look, so the
+  stumble is its shot's last pose and lands (below). A pose that sets it down (`sit`, `sit_ground`,
+  `kneel`, `crouch`, `lie`) ends the trip in a collapse (rounds 34 and 35, C2·S1: the trip blocked
+  with a sit on the ground a second after it, "Trip ends in a collapse on the ground, not a standing
+  brace"); any other stands it up, a gesture too, keyed as the whole body on one standing still
+  (round 45's: a hug of the pine a quarter of a second after the trip, "The trip is not staged —
+  Sammy stands upright at the trunk"). It is left out as the blocking is read, before a gesture is
+  carried on lowered (below), so the next shot does not open in the stance it left out (round 45's
+  C2·S2: the hug carried on from the sit on the ground left out of C2·S1, the feet a sixth of a
+  metre in the ground). The one is the cast member named last before the hold in its sentence, else
+  a shot's only one.
 - **Gestures carried on lowered** (`steps.ts carriedStances`, as the blocking is read): a mark
   posed a gesture (a reach, an offered hand, a point: the upper body alone) where its cast member
   ended the shot before lowered (its last stance there, after its walk: `sit`, `sit_ground`,

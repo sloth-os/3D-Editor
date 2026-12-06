@@ -4,9 +4,9 @@ import { parseBriefBlocking, type BriefBlockingInput, type SceneBrief } from '..
 import { heldTrips } from '../src/desk/brief/held';
 
 /*
- * A trip a host's shot's words hold to its end stays on its feet (held.ts): a beat after the stumble that sets the
- * stumbler down is left out, its look or turn kept (the hiking film's rounds 34 and 35, C2·S1: "HOLD to the final
- * frame", blocked with a sit on the ground a second after the trip).
+ * A trip a host's shot's words hold to its end stays on its feet (held.ts): a beat's pose after the stumble is left
+ * out, its look or turn kept (the hiking film's rounds 34 and 35, C2·S1: "HOLD to the final frame", blocked with a
+ * sit on the ground a second after the trip; round 45's, with a hug of the pine a quarter of a second after it).
  */
 
 const FIXTURES = new URL('./fixtures/desk-embed/', import.meta.url);
@@ -57,6 +57,42 @@ describe('a trip its words hold to the end', () => {
     expect(b.shots[SHOT_A]![PIP]!.beats).toEqual([{ atSec: 2, pose: 'sit' }]);
     // a shot whose words hold nothing falls as it was blocked
     expect(b.shots[SHOT_B]![MIRA]!.beats).toEqual([{ atSec: 1, pose: 'sit_ground' }]);
+  });
+
+  it('keeps the stumble its last pose: a later gesture keeps only its turn and its look', () => {
+    // round 45's C2·S1: a hug of the pine after the trip, keyed as the whole body on one standing still, stood it up
+    const brief = openScene();
+    brief.shots[0]!.action = HELD;
+    const b = heldTrips(
+      parseBriefBlocking(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: 0,
+                z: 0,
+                facingDeg: 90,
+                pose: 'stumble',
+                beats: [
+                  { atSec: 0, pose: 'stumble', lookAt: PIP },
+                  { atSec: 0.25, pose: 'hug', faceTo: PIP, lookAt: PIP },
+                  { atSec: 1, pose: 'stumble', lookAt: PIP },
+                  { atSec: 2, pose: 'wave' },
+                ],
+              },
+              [PIP]: { x: 1, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      ),
+      brief,
+    );
+    expect(b.shots[SHOT_A]![MIRA]!.beats).toEqual([
+      { atSec: 0, pose: 'stumble', lookAt: PIP },
+      { atSec: 0.25, faceTo: PIP, lookAt: PIP },
+      { atSec: 1, pose: 'stumble', lookAt: PIP },
+    ]);
   });
 
   it('keeps a stumble posed from the start up, and a sit before it', () => {

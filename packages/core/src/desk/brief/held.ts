@@ -5,21 +5,15 @@ import { heldOnTheirFeet } from './words';
 /*
  * A trip a host's shot's words hold to its end stays on its feet: one whose words hold the action to the shot's end
  * on their feet (words.ts heldOnTheirFeet: "HOLD to the final frame", in a shot whose words set nobody down) keeps
- * the stumble to the cut, so a beat after it that sets them down (SET_DOWN_POSES) is left out, the beat kept for its
- * turn or its look; the stumble is then its shot's last pose and lands on what it falls against (contact.ts
- * closeTrips). The hiking film's rounds 34 and 35, C2·S1: Sammy's trip, "HOLD to the final frame", blocked with a
- * sit on the ground a second after it, "Trip ends in a collapse on the ground, not a standing brace".
+ * the stumble to the cut, so a beat's pose after it is left out, the beat kept for its turn or its look; the stumble
+ * is then its shot's last pose and lands on what it falls against (contact.ts closeTrips). A pose that sets one down
+ * ends the trip in a collapse (the hiking film's rounds 34 and 35, C2·S1: Sammy's trip, "HOLD to the final frame",
+ * blocked with a sit on the ground a second after it, "Trip ends in a collapse on the ground, not a standing
+ * brace"); any other stands it up, a gesture too, keyed as the whole body on one standing still (round 45's: a hug of
+ * the pine a quarter of a second after the trip, "The trip is not staged — Sammy stands upright at the trunk").
+ * stage.ts leaves them out as it reads the blocking, before steps.ts carriedStances, so the next shot does not open
+ * in a stance left out here (round 45's C2·S2: the hug carried on from the sit left out of C2·S1).
  */
-
-/** Poses that set one down off its feet. */
-const SET_DOWN_POSES: ReadonlySet<string> = new Set([
-  'sit',
-  'sit_ground',
-  'kneel',
-  'crouch',
-  'half_crouch',
-  'lie',
-]);
 
 /** Blocking `b` with the trips of the shots of `brief` that their words hold to the end kept on their feet. */
 export function heldTrips(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
@@ -46,13 +40,13 @@ export function heldTrips(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   return { ...b, shots };
 }
 
-/** Mark `m` kept on its feet after its stumble: a later beat's pose that sets it down left out (see above). */
+/** Mark `m` held in its stumble: a later beat's pose that would end it left out (see above). */
 function keptUp(m: BriefShotMark): BriefShotMark {
   const trip = m.pose === 'stumble' ? 0 : m.beats.find((x) => x.pose === 'stumble')?.atSec;
   if (trip === undefined) return m;
   const beats = m.beats.flatMap((x) => {
-    if (x.atSec <= trip || !x.pose || !SET_DOWN_POSES.has(x.pose)) return [x];
-    const { pose: _down, ...rest } = x;
+    if (x.atSec <= trip || !x.pose || x.pose === 'stumble') return [x];
+    const { pose: _ended, ...rest } = x;
     return rest.facingDeg !== undefined || rest.faceTo !== undefined || rest.lookAt !== undefined
       ? [rest]
       : [];

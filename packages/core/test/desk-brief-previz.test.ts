@@ -3888,6 +3888,49 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(tripped('Mira jams a boot on the root, torso pitched into the pine.').hips).toBeLessThan(0.25);
   });
 
+  it('holds a trip its words hold to the end through a later hug, the next shot opening on its feet', () => {
+    // the hiking film's round 45, C2·S1: the trip blocked with a hug of the pine a quarter of a second after it,
+    // keyed as the whole body ("Sammy stands upright at the trunk"), and a sit on the ground after that; C2·S2,
+    // posed to hug on the same mark, carried on seated from the sit C2·S1 had left out, its feet in the ground
+    const brief = openScene();
+    brief.shots[0]!.action =
+      'Mira jams a boot on the root, torso pitched into the pine; HOLD to the final frame.';
+    const hug = { pose: 'hug' as const, faceTo: 'pine', lookAt: 'pine' };
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [pine(1.6, -1.35)],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: 1,
+              z: -1,
+              facingDeg: 90,
+              pose: 'stumble',
+              beats: [
+                { atSec: 0, pose: 'stumble', faceTo: 'pine', lookAt: 'pine' },
+                { atSec: 0.25, ...hug },
+                { atSec: 1, pose: 'sit_ground' },
+              ],
+            },
+            [PIP]: { x: -2, z: 1, facingDeg: 90 },
+          },
+          [SHOT_B]: { [MIRA]: { x: 1, z: -1, facingDeg: 90, pose: 'hug', beats: [{ atSec: 0, ...hug }] } },
+        },
+      },
+      brief,
+    );
+    const mira = actorOf(doc, MIRA).id;
+    const a = shots.get(SHOT_A)!;
+    const height = (bone: string, f: number) => new FrameState(doc, f).boneMatrix(mira, bone)!.matrix[14]!;
+    // the stumble to the cut, braced: its trailing foot off the ground, a hand on the bark
+    const f = a.frame_end - 2;
+    expect(height('foot.R', f)).toBeGreaterThan(0.1);
+    const hands = (['L', 'R'] as const).map((side) => fromTrunk(doc, handPoint(doc, mira, side, f)));
+    expect(Math.min(...hands)).toBeLessThan(0.2);
+    // the next shot on its feet from its first frame
+    expect(height('hips', shots.get(SHOT_B)!.frame_start)).toBeGreaterThan(0.45);
+  });
+
   it('lands a trip into a trunk on its path chest to the bark, its legs out of it, the rest leant in', () => {
     // the hiking film's round 38, C2·S1: the stumble's leading boot in the pine's foot, its legs moved back off it and
     // the chest left short, "still visible air between chest/paws and the trunk"; and C2·S2, opening "pitched into
