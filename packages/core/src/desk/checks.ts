@@ -1383,7 +1383,8 @@ function shoulderRoom(scene: DeskScene, s: ShotData, cam: string, frame: number)
   const to = (p: Readonly<Vec3>) => [p[0] - view.position[0], p[1] - view.position[1]] as const;
   const [n, f] = [to(near.feet), to(far.feet)];
   const [dn, df] = [Math.hypot(n[0], n[1]), Math.hypot(f[0], f[1])];
-  if (dn < 1e-6 || df < dn * 1e-6 || df / dn >= OTS_DEPTH_LEAST) return null;
+  // the near one nearer the camera than the far one, by less than OTS_DEPTH_LEAST
+  if (dn < 1e-6 || df <= dn || df / dn >= OTS_DEPTH_LEAST) return null;
   // between them: the near one within OTS_BETWEEN_DEG of the far one as the camera sees them
   if ((n[0] * f[0] + n[1] * f[1]) / (dn * df) < Math.cos((OTS_BETWEEN_DEG * Math.PI) / 180)) return null;
   const apart = Math.hypot(near.feet[0] - far.feet[0], near.feet[1] - far.feet[1]);

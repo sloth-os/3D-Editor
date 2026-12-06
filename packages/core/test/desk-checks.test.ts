@@ -350,6 +350,8 @@ describe("the desk's own checks", () => {
     );
     // stood there, she is one: that is not said, whatever else of the plan is
     expect(shoulder([0.35, 1.31]).join('\n')).not.toContain('not as a shoulder');
+    // nor where she stands beyond him, the camera not behind her
+    expect(shoulder([1.0, -0.2]).join('\n')).not.toContain('not as a shoulder');
   });
 
   it('says how far to turn one its plan faces another way through its camera', () => {
