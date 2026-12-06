@@ -82,6 +82,62 @@ const HUG_REACH_M = 1.2;
 const CONTACT_TOLERANCE_M = 0.02;
 /** The most a hugger its feet cannot bring to what it hugs leans in from them (degrees). */
 const HUG_LEAN_MAX_DEG = 20;
+/**
+ * How far short of what it hugs (m) its body stops one standing, at least, for it to step round to a free side of it:
+ * further than its lean in from its feet (HUG_LEAN_MAX_DEG) closes, too.
+ */
+const HUG_SIDESTEP_SHORT_M = 0.1;
+/**
+ * How far round what it hugs (degrees, nearest first) one stopped short steps to hug it from a free side (the hiking
+ * film's round 44, C2·S2: the rock Sammy was to sit on in S4 stood between him and the pine, "a full arm's length of
+ * clear air sits between his chest and the bark").
+ */
+const HUG_SIDESTEP_DEG = [20, -20, 40, -40, 60, -60, 80, -80] as const;
+/**
+ * How far (m, to the middle of its bounds) a set piece a hug's beat turns or looks to may stand beyond the hug's reach
+ * for the hugger to step up to it (the hiking film's round 44, C2·S4: Sammy's mark 1.6 m from the pine his hug turns
+ * to, "S4 opens upright with an arm out, not in S2's end pose").
+ */
+const HUG_FETCH_M = 2.5;
+/** How far round (degrees, nearest first) the side a hugger steps up to it from a piece it fetches may be. */
+const HUG_FETCH_DEG = [0, 20, -20, 40, -40, 60, -60] as const;
+
+/**
+ * Where a hugger (`sub`, its chest `ahead` of its feet) stands to hug piece `owner` whose bounds' middle is `mid`, its
+ * chest `depth` from its surface: round its middle from where the chest is by each of `turns` (degrees, in order), the
+ * first spot its body is in nothing at (`holds`: what it holds is not in its way); its feet's move and the facing
+ * there (toward the middle), or null.
+ */
+function hugSpot(
+  rays: ReturnType<DeskScene['solidRays']>,
+  sub: NonNullable<ReturnType<DeskScene['subject']>>,
+  chest: Readonly<Vec3>,
+  mid: readonly [number, number],
+  owner: string,
+  depth: number,
+  ahead: number,
+  turns: readonly number[],
+  holds: (owner: string) => boolean,
+): { dx: number; dy: number; deg: number } | null {
+  const [vx, vy] = [chest[0] - mid[0], chest[1] - mid[1]];
+  const r0 = Math.hypot(vx, vy);
+  if (r0 < 1e-6) return null;
+  for (const deg of turns) {
+    const a = rad(deg);
+    const ox = (vx * Math.cos(a) - vy * Math.sin(a)) / r0;
+    const oy = (vx * Math.sin(a) + vy * Math.cos(a)) / r0;
+    // from out on that side, toward its middle: its surface there, the chest `depth` from it
+    const out: Vec3 = [mid[0] + ox * (r0 + 0.5), mid[1] + oy * (r0 + 0.5), chest[2]];
+    const h = rays.rc.cast(out, [-ox, -oy, 0], r0 + 1.5, {
+      skip: (t) => rays.owners.get(t.id)?.owner !== owner,
+    });
+    if (!h) continue;
+    const dx = out[0] - ox * (h.distance - depth) + ox * ahead - sub.feet[0];
+    const dy = out[1] - oy * (h.distance - depth) + oy * ahead - sub.feet[1];
+    if (!bodyInside(rays, shifted(sub, dx, dy), holds)) return { dx, dy, deg };
+  }
+  return null;
+}
 /** The furthest off its path (degrees) one that walks to a hug turns to face the piece the hug looks at. */
 const HUG_TURN_MAX_DEG = 60;
 /** The frames that turn takes, ending as the hug comes in. */
@@ -123,6 +179,24 @@ export function closeHugs(
           : Math.min(shot.frame_end, shot.frame_start + Math.round(beat!.atSec * fps));
       const actor = actors.get(castId);
       if (!actor) continue;
+      // a step to what it hugs is faced until the next beat that turns it or poses it otherwise (a sit facing another)
+      // begins its turn
+      const hugAt = m.pose === 'hug' ? 0 : beat!.atSec;
+      const next = [...m.beats]
+        .sort((x, y) => x.atSec - y.atSec)
+        .find(
+          (x) =>
+            x.atSec > hugAt &&
+            (x.facingDeg !== undefined ||
+              (x.faceTo !== undefined && x.faceTo !== beat?.faceTo) ||
+              (x.pose !== undefined && x.pose !== 'hug')),
+        );
+      const holdUntil = next
+        ? Math.max(
+            at,
+            Math.min(shot.frame_end, shot.frame_start + Math.round(next.atSec * fps) - HUG_TURN_FRAMES - 1),
+          )
+        : shot.frame_end;
       const scene = new DeskScene(doc, { physics: false });
       const sub = scene.subject(actor.id, at);
       if (!sub) continue;
@@ -163,7 +237,30 @@ export function closeHugs(
         },
       });
       if (!hit) {
-        warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
+        // a piece its hug's beat turns or looks to, a step or two off: it steps up to it (HUG_FETCH_M)
+        const named = beat ? (beat.faceTo ?? beat.lookAt ?? null) : null;
+        const piece = named && !actors.has(named) ? objectOf(named) : null;
+        const box = piece && !isActor(doc, piece) ? scene.bounds(piece, at) : null;
+        const mid = box ? ([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] as const) : null;
+        const up = sub.chest[2] - sub.feet[2];
+        const ahead = (sub.chest[0] - sub.feet[0]) * dir[0] + (sub.chest[1] - sub.feet[1]) * dir[1];
+        const spot =
+          !walks &&
+          piece &&
+          mid &&
+          up > 0.1 &&
+          Math.hypot(mid[0] - chest[0], mid[1] - chest[1]) <= HUG_FETCH_M
+            ? hugSpot(rays, sub, chest, mid, piece, CHEST_DEPTH * sub.height, ahead, HUG_FETCH_DEG, holds)
+            : null;
+        if (spot && mid) {
+          const from = shot.frame_start - shot.pre_roll;
+          shiftLocation(doc, actor.id, from, shot.frame_end, [spot.dx, spot.dy]);
+          faceTo(doc, actor.id, { target: [mid[0], mid[1], 0], frame: from, turn_frames: 0 });
+          holdTurn(doc, actor.id, from, holdUntil, true);
+          warnings.push(
+            `${actor.name} in ${shot.name} steps ${Math.hypot(spot.dx, spot.dy).toFixed(1)} m up to what its hug turns to`,
+          );
+        } else warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
         continue;
       }
       // a lean its words ask for brings the chest forward from the feet: they stand back as far
@@ -180,7 +277,35 @@ export function closeHugs(
       // a walk to it walks the further by a share growing to all of it at the hug (as a trip's: closeTrips), and leans
       // from the hug on; one standing, for the shot
       const from = walks ? at : shot.frame_start - shot.pre_roll;
-      if (Math.abs(move) > CONTACT_TOLERANCE_M)
+      // stopped well short, one standing steps round what it hugs to a free side of it (HUG_SIDESTEP_DEG)
+      const owner = rays.owners.get(hit.target.id)?.owner;
+      const box = owner ? scene.bounds(owner, at) : null;
+      let stepped = false;
+      // (what a lean in from its feet closes, a knee-high root at the trunk's foot, it leans over below)
+      const leanable = up * Math.sin(rad(HUG_LEAN_MAX_DEG)) - up * Math.sin(asked);
+      if (
+        !walks &&
+        owner &&
+        box &&
+        up > 0.1 &&
+        want - Math.max(0, move) > Math.max(HUG_SIDESTEP_SHORT_M, leanable + CONTACT_TOLERANCE_M)
+      ) {
+        const mid = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] as const;
+        const ahead = (sub.chest[0] - sub.feet[0]) * dir[0] + (sub.chest[1] - sub.feet[1]) * dir[1];
+        const depth = CHEST_DEPTH * sub.height + up * Math.sin(asked);
+        const spot = hugSpot(rays, sub, chest, mid, owner, depth, ahead, HUG_SIDESTEP_DEG, holds);
+        if (spot) {
+          shiftLocation(doc, actor.id, from, shot.frame_end, [spot.dx, spot.dy]);
+          faceTo(doc, actor.id, { target: [mid[0], mid[1], 0], frame: from, turn_frames: 0 });
+          holdTurn(doc, actor.id, from, holdUntil, true);
+          move = want;
+          stepped = true;
+          warnings.push(
+            `${actor.name} in ${shot.name} steps ${Math.abs(spot.deg)}° round what it hugs to reach it: something stood between`,
+          );
+        }
+      }
+      if (!stepped && Math.abs(move) > CONTACT_TOLERANCE_M)
         if (walks)
           shiftLocation(doc, actor.id, shot.frame_start, shot.frame_end, [dir[0] * move, dir[1] * move], at);
         else shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * move, dir[1] * move]);

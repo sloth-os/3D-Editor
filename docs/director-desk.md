@@ -1090,7 +1090,15 @@ BriefBlocking = {
   the desk casts a ray from the hugger's chest along its facing and moves it, for the whole shot,
   until its chest is a body's depth (9 % of its height) from the first surface within 1.2 m: a
   pine's bark, not its box (`contact.ts`). No further than its body stays out of every piece (a root
-  at the trunk's foot stops it short): what it is stopped short of it leans in from its feet for the
+  at the trunk's foot stops it short); stopped further short than a lean in from its feet closes
+  (and more than 0.1 m), standing, it steps round what it hugs, 20° to 80° either way (nearest
+  first), to the first spot a body's depth from its surface where its body is in nothing, facing its
+  middle until the next beat turns or poses it (round 44's C2·S2: the rock it was to sit on in S4
+  stood between Sammy and the pine, "a full arm's length of clear air sits between his chest and
+  the bark"); with nothing within reach, one whose hug's beat turns or looks to a set piece within
+  2.5 m steps up to it so (round 44's C2·S4: Sammy's mark 1.6 m from the pine, "S4 opens upright
+  with an arm out, not in S2's end pose"). Stopped short still, it leans in what is left from its
+  feet for the
   shot (about its own left–right axis, at most 20°, from upright: not on top of a lean the shot
   before left, round 30's C2·S2, leant 20° on C2·S1's 15°, its hands off the bark), its chest at the
   bark; a hug of nothing is a warning. A hug whose shot's words lean it in (`words.ts leanedIn`:

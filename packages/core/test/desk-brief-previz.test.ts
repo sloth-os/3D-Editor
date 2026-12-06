@@ -1754,6 +1754,50 @@ describe("a host's previz: what round 18 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /falls \d+ cm short/.test(w))).toEqual([]);
   });
 
+  it('steps round a rock between a hug and what it hugs, and up to a piece its hug turns to a step off', () => {
+    // round 44, C2·S2: the rock Sammy was to sit on in S4 stood between him and the pine, "a full arm's length of clear
+    // air sits between his chest and the bark"; C2·S4: his mark 1.6 m from the pine his hug turns to, "S4 opens upright
+    // with an arm out, not in S2's end pose"
+    const { doc, shots, report } = stagedWith({
+      pieces: [
+        piece('trunk', { label: 'old post', x: 0, z: -1, width: 0.5, depth: 0.5, height: 2.5 }),
+        // a rock as high as her hips between her and it
+        piece('rock', { label: 'rock', x: 0, z: -0.45, width: 0.5, depth: 0.4, height: 0.7 }),
+      ],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 180, pose: 'hug' },
+          [PIP]: { x: 2.5, z: 0, facingDeg: 270 },
+        },
+        // 1.7 m from it, turned to it by her hug's beat
+        [SHOT_B]: {
+          [MIRA]: {
+            x: -1.2,
+            z: 0.2,
+            facingDeg: 0,
+            pose: 'hug',
+            beats: [{ atSec: 0, faceTo: 'trunk', pose: 'hug' }],
+          },
+        },
+      },
+    });
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc);
+    // her chest a body's depth from the post's bark (its axis at rideo z −1, the editor's y 1; 0.5 m square): in shot A
+    // past the rock (stopped by it, 0.47 m from the axis), in shot B stepped up to it from a diagonal (its corner 0.35 m
+    // from the axis)
+    const chest = (shot: ShotData) => {
+      const sub = scene.subject(mira, Math.round((shot.frame_start + shot.frame_end) / 2))!;
+      return { off: Math.hypot(sub.chest[0], sub.chest[1] - 1), depth: 0.09 * sub.height };
+    };
+    const a = chest(shots.get(SHOT_A)!);
+    expect(a.off).toBeLessThan(0.25 / Math.cos((20 * Math.PI) / 180) + a.depth + 0.03);
+    const b = chest(shots.get(SHOT_B)!);
+    expect(b.off).toBeLessThan(0.36 + b.depth + 0.03);
+    expect(report.warnings.some((w) => /steps \d+° round what it hugs/.test(w))).toBe(true);
+    expect(report.warnings.some((w) => /steps \d\.\d m up to what its hug turns to/.test(w))).toBe(true);
+  });
+
   it('leans a hug its words lean in, its feet stood back so its chest stays at the bark', () => {
     // the hiking film's round 29, C2·S2: "torso leaned in about 20 degrees", staged upright against the pine
     const hugged = (action: string) => {
