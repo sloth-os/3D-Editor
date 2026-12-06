@@ -40,6 +40,7 @@ import {
   TILT_STEEP_DEG,
   steadyWalkAsked,
   pairGap,
+  eyelinesOf,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1376,6 +1377,35 @@ describe("a shot's words leaning one of the cast in by name (leanedInBy: a hand 
     ['Rosie stands upright beside the root.', {}],
   ])('%s', (words, who) => {
     expect(Object.fromEntries(leanedInBy('A medium of the pair.', words, names))).toEqual(who);
+  });
+});
+
+describe("a shot's words aiming one's eyes at another of the cast (eyelinesOf)", () => {
+  // the hiking film's round 45, C3·S3: "eyeline off-screen left to Sammy", blocked looking ahead, "eyeline goes to the
+  // lens"
+  const cast = ['Sammy', 'Rosie'];
+  it.each([
+    [
+      'Then rotate WHOLE body to three-quarter facing frame LEFT, chin level, eyeline off-screen left to Sammy',
+      ['Rosie'],
+      { Rosie: 'Sammy' },
+    ],
+    [
+      'Rosie holds centre-right, chin lifted, eyes off frame right after Sammy.',
+      ['Rosie'],
+      { Rosie: 'Sammy' },
+    ],
+    [
+      'Rosie freezes mid-step, chest and eyes three-quarters right at Sammy.',
+      ['Sammy', 'Rosie'],
+      { Rosie: 'Sammy' },
+    ],
+    ['Sammy answers, his eyeline held on Rosie at frame right.', ['Sammy', 'Rosie'], { Sammy: 'Rosie' }],
+    ["Rosie framed head to chest, eyes level with Sammy's near eye.", ['Sammy', 'Rosie'], {}],
+    ["Rosie looks into Sammy's near eyeline at frame left.", ['Sammy', 'Rosie'], {}],
+    ['Sammy, eyes off the lens, looks down at the water.', ['Sammy'], {}],
+  ])('%s', (words, lookers, eyes) => {
+    expect(Object.fromEntries(eyelinesOf(words, '', cast, lookers))).toEqual(eyes);
   });
 });
 

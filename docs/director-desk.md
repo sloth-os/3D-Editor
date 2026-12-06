@@ -1367,6 +1367,16 @@ BriefBlocking = {
   at the mark with its legs in the seat (round 36's C2·S6: Sammy risen inside the pine's root, "his
   standing shins and boots occupy the same space as the diagonal root"). None within reach is a
   warning.
+- **Eyelines the words aim** (`eyes.ts`, as the blocking is read): in a shot whose words aim one of
+  its cast's eyes at another by name (an eyeline, eyes or gaze to, toward, at, after or on them:
+  "eyeline off-screen left to Sammy", "eyes off frame right after Sammy"; not "eyes level with
+  Sammy's near eye"; `words.ts eyelinesOf`, the looker the last of the shot's cast named before it
+  in its sentence, else its only other one), each of the looker's beats that looks ahead (`lookAt`
+  null) looks at that one instead, and a mark of it with no look at all looks at that one from the
+  shot's first moment. One the shot does not cast is looked at where it was last seen, and a look
+  the words open to the camera turns out toward the lens as any does (round 45's C3·S3 and C3·S6,
+  "eyeline off-screen left to Sammy", and C1·S6, "eyes off frame right after Sammy", each blocked
+  looking ahead, the face then opened to the lens: "eyeline goes to the lens").
 - **Trips held to the end** (`held.ts`): one whose shot's words hold the action to its end ("HOLD
   to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
   the end, not one of a look, a head or a paw), in a shot whose words set nobody down (no fall,

@@ -657,6 +657,54 @@ export function steadyWalkAsked(description: string, action = ''): boolean {
   return false;
 }
 
+/**
+ * Who of `names` (the shot's cast) a shot's words aim another's eyes at, by the one whose they are: an eyeline, eyes or
+ * gaze to, toward, at, after or on one named ("eyeline off-screen left to Sammy", "eyes off frame right after Sammy",
+ * "eyeline held on Sammy at frame left", "chest and eyes three-quarters right at Sammy"; not "eyes level with Sammy's
+ * near eye", nor "into Sammy's near eyeline"). One of `names` may be looked at off the shot; the one whose eyes they
+ * are is the last of `lookers` (the shot's cast) but it named before them in their sentence, else the only other one. The hiking film's round 45, C3·S3: "eyeline off-screen left to
+ * Sammy", blocked with no look, the face opened to the lens: "Rosie never turns back to Sammy; eyeline goes to the
+ * lens".
+ */
+export function eyelinesOf(
+  description: string,
+  action: string,
+  names: readonly string[],
+  lookers: readonly string[] = names,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (names.length < 2) return out;
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const esc = (x: string) => x.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(
+    String.raw`\b(?:eyeline|eye-line|eyes|gaze)\b[^.;:!?\n]{0,60}?\b(?:to|toward|towards|at|after|on)\s+(?:off[- ](?:screen|frame)\s+(?:left|right)\s+(?:to\s+)?)?(${names.map(esc).join('|')})\b`,
+    'g',
+  );
+  for (const m of words.matchAll(re)) {
+    const target = names.find((x) => x.toLowerCase() === m[1]);
+    if (!target) continue;
+    const sentence =
+      words
+        .slice(0, m.index)
+        .split(/[.\n!?]/)
+        .at(-1) ?? '';
+    let who: string | null = null;
+    let at = -1;
+    for (const name of lookers) {
+      if (name === target) continue;
+      for (const n of sentence.matchAll(new RegExp(`\\b${esc(name)}\\b`, 'g')))
+        if (n.index > at) {
+          at = n.index;
+          who = name;
+        }
+    }
+    const others = lookers.filter((x) => x !== target);
+    if (who === null && others.length === 1) who = others[0]!;
+    if (who !== null && !out.has(who)) out.set(who, target);
+  }
+  return out;
+}
+
 /** A count of widths in words: "half a", "a", "one", "two", "three", "1.5". */
 const WIDTH_COUNT = String.raw`(half an?|an? half|half|an?|one|two|three|\d+(?:\.\d+)?)`;
 /**
