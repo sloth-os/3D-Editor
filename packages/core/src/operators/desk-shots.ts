@@ -477,6 +477,11 @@ function varyJumpCuts(
     const spec = cur ? st.specs.get(cur.id) : undefined;
     const before = cur ? st.poses.get(cur.id) : undefined;
     if (!prev?.camera || !cur?.camera || !spec || !before || st.kept.has(cur.id)) continue;
+    // a cut out of a push or a pull: the shot before ends where its move takes it, keyed once the cameras stand
+    // (below), not where it stands now; the cut judged here is not the one its checks judge (the hiking film's round
+    // 47, C2·S6's pull-out into C2·S7's walk, judged from where the pull starts: S7 pulled back half again to the size
+    // the pull ends at, a jump cut still, its pair small in the frame)
+    if (prev.move === 'push_in' || prev.move === 'pull_out') continue;
     let scene = st.reading();
     if (jumpCut(scene, prev, cur) === null) continue;
     const shown = (sc: DeskScene) =>

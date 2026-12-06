@@ -1014,7 +1014,11 @@ BriefBlocking = {
   last": `words.ts opensOnLastOf`) is staged continuing it (`continuity: 'continuous'`, whatever
   the brief's, `plan.ts shotContinuity`; an update that adds or replans it too), so its cut is
   neither turned nor pulled back nor reported as a jump cut (round 46's C2·S6, pulled back half
-  again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height").
+  again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height"). Nor
+  is a cut out of a push-in or a pull-out turned or pulled back: the shot before ends where its
+  move takes it, keyed once the cameras stand, so the cut judged before then is not the one the
+  checks judge (round 47's C2·S6 pull-out into C2·S7's walk: S7 pulled back half again to the size
+  the pull ends at, a jump cut still, its pair small in the frame).
   The pieces a wide or extreme wide shot's words name (every word of a piece's label in one
   sentence of its description or action: "a tall pine" names the piece "tall pine"; round 46's
   C2·S1, "uphill frame right. Hero pine frame right", named the 5.5 m "uphill pine" behind the pair

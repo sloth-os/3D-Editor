@@ -1716,6 +1716,31 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(continued.jumps).toEqual([]);
   });
 
+  it("leaves a host's cut out of a push or a pull to its checks, not varied from where the move starts", () => {
+    // the hiking film's round 47: C2·S6's pull-out into C2·S7's walk, judged from where the pull starts, S7 pulled back
+    // half again to the size the pull ends at, a jump cut still, its pair small in the frame
+    const reach = (move: 'pull_out' | 'locked_off') => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { movement: move === 'pull_out' ? 'pull out' : 'static', move });
+      Object.assign(brief.shots[1], {
+        castIds: [MIRA, PIP],
+        layout: brief.shots[0].layout,
+        framing: 'wide',
+        movement: 'static',
+        move: null,
+        lensMm: null,
+        description: 'Wide: the two of them facing each other.',
+      });
+      const still = { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } };
+      const { doc, shots } = stagedWith({ shots: { [SHOT_A]: still, [SHOT_B]: still } }, brief);
+      const b = shots.get(SHOT_B)!;
+      const cam = new DeskScene(doc).camera(b.camera!, b.frame_start)!;
+      return Math.hypot(cam.position[0], cam.position[1]);
+    };
+    // cut to from a still camera: pulled back off the jump cut; from a pull's end: as its own solve stands it
+    expect(reach('locked_off') / reach('pull_out')).toBeGreaterThan(1.3);
+  });
+
   it('moves a mark out of a rock it stands in, stands one on a low block, and reports one sunk into a deck', () => {
     const { doc, shots } = stagedWith({
       pieces: [
