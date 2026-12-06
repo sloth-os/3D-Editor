@@ -821,9 +821,11 @@ export function cheatShoulderLooks(doc: SceneDoc, shots: readonly ShotData[]): s
 
 /**
  * How far off the lens (degrees) a face its shot's words open to the camera looks at most (openLooksToCamera): a
- * three-quarter, both eyes seen, still on its side for the plan (plan.ts FACING_COS_TOWARD: 35°).
+ * three-quarter, both eyes seen, as the review's model reads one, the body left on its side for the plan. The hiking
+ * film's round 42, C3·S6: Rosie's face opened to 41°, "her head is in near-profile"; asked only which way each face
+ * points at the review's size, the model read half the faces at 40° as profiles and none at 25°.
  */
-export const CAMERA_LOOK_DEG = 40;
+export const CAMERA_LOOK_DEG = 25;
 /** How far off the lens (degrees) a look may be for its face to open: further round, the face is turned away. */
 const CAMERA_LOOK_MOST_DEG = 110;
 /**
@@ -840,9 +842,11 @@ export const FACE_BELOW_LENS_DEG = 45;
  * hiking film's rounds 32 and 33, C3·S8: "both heads are in profile (eye bands pointing at each other), not
  * three-quarter open to camera"); one who walks up to the other, never opened, in profile at the end (round 33's
  * C3·S7: "both figures are in near-profile facing each other"). The bodies stay as they were, on their sides for the
- * plan.
+ * plan. Opened to 33° in round 42's C3·S8, still "both faces are in profile toward each other": asked only which way
+ * each face points at the review's size, the review's model read a quarter of the faces at 32° as profiles, none at 20°
+ * (some at 10° as frontal).
  */
-export const OPENED_FACE_DEG = 32;
+export const OPENED_FACE_DEG = 20;
 
 /**
  * Opens the faces of a host's shots to their cameras, once those are solved: in each of `shots` (whose words open

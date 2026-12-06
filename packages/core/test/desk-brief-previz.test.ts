@@ -28,7 +28,7 @@ import {
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
 import { OPEN_DEG, THREE_QUARTER_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
-import { OPENED_FACE_DEG, faceThePlan, keepOpenedOffLens } from '../src/desk/brief/beats';
+import { CAMERA_LOOK_DEG, OPENED_FACE_DEG, faceThePlan, keepOpenedOffLens } from '../src/desk/brief/beats';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
@@ -3890,10 +3890,10 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       );
     };
     expect(offLens('')).toBeGreaterThan(55);
-    // a three-quarter to the lens, still to her right
+    // a three-quarter to the lens as the review's model reads one (round 42), still to her right
     const opened = offLens(', her face three-quarter open to camera');
-    expect(opened).toBeLessThan(45);
-    expect(opened).toBeGreaterThan(35);
+    expect(opened).toBeLessThan(CAMERA_LOOK_DEG + 5);
+    expect(opened).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
   });
 
   it("lifts no further than a three-quarter below a camera above the head its shot's words lower and open to it", () => {
@@ -3942,7 +3942,7 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // at her eye height the head stays lowered: no camera above to lift it to
     const level = faceOff('');
     expect(Math.abs(level.above)).toBeLessThan(10);
-    expect(level.off).toBeGreaterThan(50);
+    expect(level.off).toBeGreaterThan(CAMERA_LOOK_DEG + 15);
   });
 
   it("turns toward its camera the looks at each other of two its shot's words open to the camera, one walking up", () => {
@@ -4067,10 +4067,11 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     );
     expect(turned).toEqual([a.id]);
     // a three-quarter to the lens on Mira's side, no further round than he was blocked (facing her), his face with him
+    // (opened to the lens the staging had, OPENED_FACE_DEG, not left front-on to this one)
     for (const f of [a.frame_start, mid, a.frame_end]) {
       expect(offLens(pip, f)).toBeGreaterThan(35);
       expect(offLens(pip, f)).toBeLessThan(45);
-      expect(offLens(pip, f, true)).toBeGreaterThan(30);
+      expect(offLens(pip, f, true)).toBeGreaterThan(OPENED_FACE_DEG);
     }
     const toward = (h: number, deg: number) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg));
     expect(toward(facing(doc, pip, mid), 270)).toBeLessThan(toward(facing(doc, pip, mid), 270 + OPEN_DEG));

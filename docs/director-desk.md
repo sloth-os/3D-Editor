@@ -1201,26 +1201,30 @@ BriefBlocking = {
 - **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
   cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
   (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns
-  the looker's face more than 40° (and at most 110°, or further round where the body faces within
+  the looker's face more than 25° (and at most 110°, or further round where the body faces within
   55° of the lens on the look's side, so the face opens with a body turned three-quarters to it
   rather than back over its shoulder: round 36's C3·S3, Rosie's look back at Sammy 128° off the
   lens, "her back three-quarter to the lens") off the lens is moved, over the shot's frames,
-  to a point turned round the looker's head toward the lens to 40°, as far off and as high as what
+  to a point turned round the looker's head toward the lens to 25°, as far off and as high as what
   it looks at, so the face reads three-quarters with both eyes and a lowered head stays lowered
   (round 31, C3·S2: Sammy alone, "his FACE rotated three-quarter open to camera so both eyes
   read", his look at the stream 62° off the lens, "three-quarter AWAY, not open to camera"). A look
   at a thing the shot frames keeps its eyeline; one at another of the cast in the shot opens
-  further, to 32° off the lens, the bodies left as they were, on their sides for the plan: two who
-  face each other open as a pair, their opened look points moved round (rounds 32 and 33, C3·S8:
-  faces 45° to 50° off a lens square to the pair, "both heads are in profile (eye bands pointing
-  at each other), not three-quarter open to camera"; the bodies opened 50°, 40° off that lens, no
-  camera agreed with the plan), and one who walks up to the other, never opened, has its look
-  turned (round 33's C3·S7: "both figures are in near-profile facing each other"). Under a camera
-  above the head, any of its looks, at a thing the shot frames too, looks no further than 45° below
-  the lens (never above level for that): its point raised on the same bearing, so a lowered head
-  does not turn its crown to the lens (round 35, C3·S4 and S5: Sammy, "head lowered" to the
-  stream 45° below his eyes under a camera 35° to 46° above them, his face 87° to 98° off the lens,
-  "we read the top and back of his head").
+  further, to 20° off the lens, the bodies left as they were, on their sides for the plan (their
+  plan agrees by the body). Those angles are what the review's model reads as three-quarters open:
+  round 42's C3·S8 at 33° and C3·S6 at 41°, "both faces are in profile toward each other", "head in
+  near-profile"; asked only which way each face points at the review's size, it read a quarter of
+  the faces at 32° and half at 40° as profiles, none at 20° and 25°, and some at 10° as frontal: two
+  who face each other open as a pair, their opened look points moved round (rounds 32 and 33, C3·S8:
+  faces 45° to 50° off a lens square to the pair, "both heads are in profile (eye bands pointing at
+  each other), not three-quarter open to camera"; the bodies opened 50°, 40° off that lens, no
+  camera agreed with the plan), and one who walks up to the other, never opened, has its look turned
+  (round 33's C3·S7: "both figures are in near-profile facing each other"). Under a camera above the
+  head, any of its looks, at a thing the shot frames too, looks no further than 45° below the lens
+  (never above level for that): its point raised on the same bearing, so a lowered head does not
+  turn its crown to the lens (round 35, C3·S4 and S5: Sammy, "head lowered" to the stream 45° below
+  his eyes under a camera 35° to 46° above them, his face 87° to 98° off the lens, "we read the top
+  and back of his head").
 - **Sits rest on a seat** (a mark posed `sit` that does not walk, or one a beat poses so, where its
   hips come lowest before a beat stands it up: a sit blends in as a turn's steps settle): with
   nothing at seat height under its hips (round 22: Sammy "sits on air" beside the pine's root, its
