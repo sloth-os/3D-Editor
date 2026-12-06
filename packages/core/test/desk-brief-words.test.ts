@@ -43,6 +43,7 @@ import {
   eyelinesOf,
   opensOnLastOf,
   tightWide,
+  keptOutNames,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1502,6 +1503,26 @@ describe("a shot's words tightening its wide (tightWide: solver.ts TIGHT_SHARE)"
     ['Wide: they hold each other tight.', false],
   ])('%s', (words, tight) => {
     expect(tightWide(words)).toBe(tight);
+  });
+});
+
+describe("a shot's words keeping things out of its frame by name (keptOutNames)", () => {
+  // the hiking film's rounds 45 to 47, C2·S3: "Root and boulder still in Rosie's frame"
+  it.each([
+    ['Only soft background trunks behind her, no root or boulder in frame.', ['root', 'boulder']],
+    [
+      'Only soft out-of-focus background trunks behind her — no root, boulder or foreground prop anywhere in frame.',
+      ['root', 'boulder'],
+    ],
+    ['No root or trunk in frame.', ['root', 'trunk']],
+    ['Swung clear of the bridge so no board, rail or post enters frame.', ['board', 'rail', 'post']],
+    ['No stumps in the frame.', ['stump']],
+    // none named
+    ['Rosie at frame left, no props.', []],
+    ['One step only, head and shoulders never leaving frame.', []],
+  ])('%s', (words, names) => {
+    expect(keptOutNames(words)).toEqual(names);
+    expect(keptOutNames('A medium.', words)).toEqual(names);
   });
 });
 

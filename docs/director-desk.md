@@ -642,7 +642,10 @@ there the walk's end as far from the camera as the walk starts, so the walk cros
 of the frame and grew as it came at the lens, "walks toward camera, not parallel"). They hold one
 too for each prop the shot does not frame that shows in it at its first, middle or last frame
 where its words keep props out of the frame (as they keep them out of a single, below: "No post or
-trunk in any border"), naming where the prop and the camera stand: no camera of the shot's
+trunk in any border"), and for each set piece or prop they keep out by name ("no root or boulder
+in frame": `words.ts keptOutNames`, a word of its label naming it, a boulder a rock or a stone too,
+a trunk a tree or a pine; rounds 45 to 47's C2·S3, the pine's root behind Rosie, "Root and boulder
+still in Rosie's frame"), naming where the prop and the camera stand: no camera of the shot's
 framing clears a prop that stands between it and the cast (round
 43's C1·S3: an over-the-shoulder behind Sammy, the trail sign between him and Rosie, "framed
 through the signpost, not over Sammy's shoulder"). And one where the shot's words give its figures

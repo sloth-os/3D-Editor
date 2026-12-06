@@ -349,3 +349,57 @@ describe('shotResults: a hug that holds nothing', () => {
     ]);
   });
 });
+
+describe('shotResults: what its words keep out of the frame by name', () => {
+  // the hiking film's rounds 45 to 47, C2·S3: "no root or boulder in frame", the pine's root and the rock beside it
+  // filling the right of Rosie's frame, the shot results saying nothing of it
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  const kept = (words: string) => {
+    const brief = openScene();
+    brief.shots[0]!.description = `Wide: Mira and Pip stand on the meadow. ${words}`;
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        pieces: [
+          {
+            id: 'root',
+            label: 'pine root',
+            model: 'tree_root',
+            x: 0,
+            z: -1.5,
+            width: 1.6,
+            depth: 0.3,
+            height: 0.4,
+          },
+          {
+            id: 'pine',
+            label: 'background pine',
+            model: 'tall_pine',
+            x: 1,
+            z: -3,
+            width: 0.6,
+            depth: 0.6,
+            height: 5,
+          },
+        ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+        },
+      },
+    });
+    return shotResults(doc)[0]!
+      .issues.filter((i) => i.code === 'plan_mismatch' && /out of the frame/.test(i.message))
+      .map((i) => i.message);
+  };
+
+  it('names each set piece its words keep out by name that shows in the frame, and leaves the others', () => {
+    const named = kept('No root or boulder in frame.');
+    expect(named).toHaveLength(1);
+    expect(named[0]).toMatch(
+      /its words keep the root and the boulder out of the frame, and the pine root standing at \(x -?\d\.\d\d, z -?\d\.\d\d\) shows in it at its first frame, the camera at \(x -?\d+\.\d\d, z -?\d+\.\d\d\): move the cast so the camera's view of them passes clear of it$/,
+    );
+    // words that keep nothing out by name: nothing
+    expect(kept('Soft background trunks behind them.')).toEqual([]);
+  });
+});

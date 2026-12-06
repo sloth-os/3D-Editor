@@ -8,6 +8,7 @@ import type { Vec3 } from '../../math/types';
 import type { BriefRecord } from './record';
 import { MATCH_HELD_X, SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-shots';
 import { HUG_NEAR_M } from './contact';
+import { keptOutNames } from './words';
 import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
@@ -578,24 +579,57 @@ function spreadIssues(
   ];
 }
 
+/** The words of a set piece's label a thing words keep out of a frame by name stands for, beside its own (keptOutIssues). */
+const KEPT_OUT_KIN: Readonly<Record<string, readonly string[]>> = {
+  boulder: ['rock', 'stone'],
+  rock: ['boulder', 'stone'],
+  stone: ['rock', 'boulder'],
+  trunk: ['tree', 'pine'],
+  tree: ['trunk', 'pine'],
+};
+
 /**
  * Plan mismatches of desk shot `s` whose words keep props out of the frame (desk-shots.ts SINGLE_KEEP_OUT: "No post or
- * trunk in any border"): each prop it does not frame that shows in it (propsShown's sight lines) at its first, middle
- * or last frame, with where the prop (the middle of its bounds) and the camera stand (rideo's x and z). A prop
- * between the camera and the cast is in any camera of the shot's framing: the cast must stand clear of it (the hiking
- * film's round 43, C1·S3: an over-the-shoulder behind Sammy, the trail sign between him and Rosie, "framed through the
- * signpost, not over Sammy's shoulder").
+ * trunk in any border"), or things they name (words.ts keptOutNames: "no root or boulder in frame", the set's pieces
+ * and props a word of whose label names one, or its kin: KEPT_OUT_KIN): each it does not frame that shows in it
+ * (propsShown's sight lines) at its first, middle or last frame, with where it (the middle of its bounds) and the
+ * camera stand (rideo's x and z). A prop between the camera and the cast is in any camera of the shot's framing: the
+ * cast must stand clear of it (the hiking film's round 43, C1·S3: an over-the-shoulder behind Sammy, the trail sign
+ * between him and Rosie, "framed through the signpost, not over Sammy's shoulder"; rounds 45 to 47, C2·S3, "no root or
+ * boulder in frame", the pine's root and the rock beside it filling the right of Rosie's frame, its words keeping no
+ * prop out: "Root and boulder still in Rosie's frame").
  */
 function keptOutIssues(
   scene: DeskScene,
   s: ShotData,
 ): { code: string; severity: 'warning'; message: string }[] {
-  if (!s.camera || !SINGLE_KEEP_OUT.test(s.notes.toLowerCase())) return [];
+  if (!s.camera) return [];
+  const notes = s.notes.toLowerCase();
+  // every prop, else the set's pieces and props its words name (words.ts keptOutNames: "no root or boulder in frame")
+  const every = SINGLE_KEEP_OUT.test(notes);
+  const names = every ? [] : keptOutNames(notes);
+  if (!every && !names.length) return [];
+  const named = (label: string) => {
+    const words = (label.toLowerCase().match(/[a-z]+/g) ?? []).map((w) =>
+      /[^s]s$/.test(w) ? w.slice(0, -1) : w,
+    );
+    return names.some((n) => [n, ...(KEPT_OUT_KIN[n] ?? [])].some((w) => words.includes(w)));
+  };
+  const ids = every
+    ? [...scene.objects.keys()].filter((id) => scene.isProp(id))
+    : [
+        ...scene
+          .landmarks(s.frame_start)
+          .filter((l) => named(l.label))
+          .map((l) => l.id),
+        ...[...scene.objects.keys()].filter((id) => scene.isProp(id) && named(scene.name(id))),
+      ];
+  const kept = every ? 'props' : names.map((n) => `the ${n}`).join(' and ');
   const out: { code: string; severity: 'warning'; message: string }[] = [];
   const frames = [s.frame_start, Math.round((s.frame_start + s.frame_end) / 2), s.frame_end];
   const xz = (p: Readonly<Vec3>) => `(x ${p[0].toFixed(2)}, z ${(-p[1]).toFixed(2)})`;
-  for (const id of scene.objects.keys()) {
-    if (!scene.isProp(id) || s.subjects.includes(id)) continue;
+  for (const id of ids) {
+    if (s.subjects.includes(id)) continue;
     for (const [k, f] of frames.entries()) {
       const view = scene.camera(s.camera, f);
       const b = scene.bounds(id, f);
@@ -610,7 +644,7 @@ function keptOutIssues(
       out.push({
         code: 'plan_mismatch',
         severity: 'warning',
-        message: `The camera of shot '${s.name}' disagrees with its plan: its words keep props out of the frame, and the ${scene.name(id)} standing at ${xz(mid)} shows in it at its ${['first', 'middle', 'last'][k]} frame, the camera at ${xz(view.position)}: move the cast so the camera's view of them passes clear of it`,
+        message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${kept} out of the frame, and the ${scene.name(id)} standing at ${xz(mid)} shows in it at its ${['first', 'middle', 'last'][k]} frame, the camera at ${xz(view.position)}: move the cast so the camera's view of them passes clear of it`,
       });
       break;
     }

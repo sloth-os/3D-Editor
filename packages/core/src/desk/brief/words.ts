@@ -805,6 +805,40 @@ export function chestUp(description: string): boolean {
   return !!m && !HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index));
 }
 
+/**
+ * Words keeping named things out of a shot's frame: "no root or boulder in frame", "no root, boulder or foreground
+ * prop anywhere in frame", "No root or trunk in frame" (up to three words an item, the list joined by commas, "or",
+ * "nor" or "and").
+ */
+const KEPT_OUT_NAMED =
+  /\bno ((?:(?!anywhere\b)[a-z-]+ ){0,2}(?!anywhere\b)[a-z-]+(?:(?:,? or |,? nor |,? and |, )(?:(?!anywhere\b)[a-z-]+ ){0,2}(?!anywhere\b)[a-z-]+)*) (?:anywhere )?(?:in|enters?|inside|within) (?:the |any )?(?:frame|shot|picture|border)s?\b/g;
+/** Words naming no one thing a frame keeps out (keptOutNames leaves them to the words keeping every prop out). */
+const KEPT_OUT_GENERAL: ReadonlySet<string> = new Set([
+  'prop',
+  'thing',
+  'object',
+  'hardware',
+  'clutter',
+  'one',
+]);
+
+/**
+ * The things a shot's words keep out of its frame by name (KEPT_OUT_NAMED), each the last word of its item, singular:
+ * "no root, boulder or foreground prop anywhere in frame" keeps out a root and a boulder (a "prop" names no one thing:
+ * KEPT_OUT_GENERAL); [] when they name none. The hiking film's rounds 45 to 47, C2·S3: "no root or boulder in frame",
+ * the pine's root and the rock beside it filling the right of Rosie's frame, "Root and boulder still in Rosie's frame".
+ */
+export function keptOutNames(description: string, action = ''): string[] {
+  const out = new Set<string>();
+  for (const m of plainText(`${description}\n${action}`).toLowerCase().matchAll(KEPT_OUT_NAMED))
+    for (const item of m[1]!.split(/,? or |,? nor |,? and |, /)) {
+      const word = item.trim().split(' ').pop()!;
+      const one = /[^s]s$/.test(word) ? word.slice(0, -1) : word;
+      if (one && !KEPT_OUT_GENERAL.has(one)) out.add(one);
+    }
+  return [...out];
+}
+
 /** Words tightening a wide: "Tight wide at panda eye height", "a tighter extreme wide" (not a "tight shot", a close-up). */
 const TIGHT_WIDE = /\btight(?:er)?[- ](?:extreme[- ])?wide\b/;
 
