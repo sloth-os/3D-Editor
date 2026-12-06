@@ -42,6 +42,7 @@ import {
   pairGap,
   eyelinesOf,
   opensOnLastOf,
+  tightWide,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1487,6 +1488,20 @@ describe("a shot's words opening it on the last frame of another (opensOnLastOf)
   ])('%s', (words, n) => {
     expect(opensOnLastOf(words)).toBe(n);
     expect(opensOnLastOf('A medium.', words)).toBe(n);
+  });
+});
+
+describe("a shot's words tightening its wide (tightWide: solver.ts TIGHT_SHARE)", () => {
+  // the hiking film's rounds 45 and 46, C2·S1: "both figures sit small in the lower centre of a very wide frame"
+  it.each([
+    ['Tight wide at panda eye height, uphill frame right.', true],
+    ['A tighter extreme wide of the valley.', true],
+    ['TIGHT-WIDE two-shot by the pine.', true],
+    ['Wide at panda eye height, a tight cluster of pines behind.', false],
+    ['Tight shot of the kite string.', false],
+    ['Wide: they hold each other tight.', false],
+  ])('%s', (words, tight) => {
+    expect(tightWide(words)).toBe(tight);
   });
 });
 

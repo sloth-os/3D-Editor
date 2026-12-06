@@ -805,6 +805,18 @@ export function chestUp(description: string): boolean {
   return !!m && !HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index));
 }
 
+/** Words tightening a wide: "Tight wide at panda eye height", "a tighter extreme wide" (not a "tight shot", a close-up). */
+const TIGHT_WIDE = /\btight(?:er)?[- ](?:extreme[- ])?wide\b/;
+
+/**
+ * Whether a shot's words tighten its wide (TIGHT_WIDE): its camera covers solver.ts TIGHT_SHARE of the wide's frame (the
+ * hiking film's rounds 45 and 46, C2·S1: "Tight wide at panda eye height", the trip at a wide's size, "both figures sit
+ * small in the lower centre of a very wide frame").
+ */
+export function tightWide(description: string): boolean {
+  return TIGHT_WIDE.test(plainText(description).toLowerCase());
+}
+
 /**
  * Words keeping a shot's heads down through what they look at: a head or chin that stays, is kept or held down
  * (lowered, bowed, tucked, low), one who keeps the head down, only the eyes lifting, rising, moving or glancing, or

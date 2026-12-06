@@ -874,7 +874,10 @@ BriefBlocking = {
   figure, centred on it (two-thirds: 2.55 m of a 1.7 m figure), and frames whole none of the set
   pieces its words name, whose crowns pulled it back (round 43's C2·S1: "both figures at least
   two-thirds of frame height … no sky band", framed at 40 to 45 % under a broad band of sky over
-  the hero pine); a single (one of the cast
+  the hero pine); a wide or extreme wide its words tighten ("Tight wide at panda eye height":
+  `words.ts tightWide`; not a "tight shot", a close-up) covers three quarters of its framing's
+  frame (`solver.ts TIGHT_SHARE`; rounds 45 and 46's C2·S1, a wide's size, "both figures sit small
+  in the lower centre of a very wide frame"); a single (one of the cast
   among its subjects, not over a shoulder) whose words keep props out of the frame ("no prop
   anywhere in frame", "outside the right and top borders", "outside every border") and whose camera
   stays still is, once panned to its planned side (below), swung round where it looks, at its
@@ -993,8 +996,10 @@ BriefBlocking = {
   the brief's, `plan.ts shotContinuity`; an update that adds or replans it too), so its cut is
   neither turned nor pulled back nor reported as a jump cut (round 46's C2·S6, pulled back half
   again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height").
-  The pieces a wide or extreme wide shot's words name (every word of a piece's label in its
-  description or action: "a tall pine" names the piece "tall pine") are framed with its elements'
+  The pieces a wide or extreme wide shot's words name (every word of a piece's label in one
+  sentence of its description or action: "a tall pine" names the piece "tall pine"; round 46's
+  C2·S1, "uphill frame right. Hero pine frame right", named the 5.5 m "uphill pine" behind the pair
+  and framed it whole) are framed with its elements'
   (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera (what
   follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An
   over-the-shoulder shot stays one: refitting it to its plan tries its two shoulders only, never a

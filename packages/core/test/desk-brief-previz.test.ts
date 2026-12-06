@@ -981,6 +981,75 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(framed).not.toContain(pieceOf(from.doc, 'stump').id);
   });
 
+  it("frames a host's wide shot on a piece its words name in one sentence, not on words scattered over sentences", () => {
+    // the hiking film's round 46, C2·S1: "Tight wide at panda eye height, uphill frame right. Hero pine frame right
+    // with a thick root" named the 5.5 m "uphill pine" behind the pair, framed whole: "a very wide frame"
+    const brief = openScene();
+    brief.shots[0].description =
+      'Wide at eye height, uphill frame right. Mira trips on the pine root, Pip at her heels.';
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [
+          piece('uphill', {
+            label: 'uphill pine',
+            model: 'tall_pine',
+            x: 3,
+            z: -3,
+            width: 0.6,
+            depth: 0.6,
+            height: 6,
+          }),
+          piece('root', {
+            label: 'pine root',
+            model: 'tree_root',
+            x: 0,
+            z: -0.6,
+            width: 1.6,
+            depth: 0.26,
+            height: 0.3,
+          }),
+        ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2, z: 0.3, facingDeg: 90 } },
+        },
+      },
+      brief,
+    );
+    const subjects = shots.get(SHOT_A)!.subjects;
+    expect(subjects).toContain(pieceOf(doc, 'root').id);
+    expect(subjects).not.toContain(pieceOf(doc, 'uphill').id);
+  });
+
+  it("stands a host's wide its words tighten nearer, a share of a wide's frame", () => {
+    // the hiking film's rounds 45 and 46, C2·S1: "Tight wide at panda eye height", the trip at a wide's size, "both
+    // figures sit small in the lower centre of a very wide frame"
+    const reach = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        description,
+        action: '',
+        elementIds: ['ele_0123456789mead'],
+        movement: 'static',
+        move: 'locked_off',
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const cam = new DeskScene(doc).camera(a.camera!, a.frame_start)!;
+      return Math.hypot(cam.position[0], cam.position[1], cam.position[2] - 0.8);
+    };
+    const tight = reach('Tight wide at eye height: Mira and Pip face each other on the meadow.');
+    const wide = reach('Wide at eye height: Mira and Pip face each other on the meadow.');
+    expect(tight / wide).toBeGreaterThan(0.65);
+    expect(tight / wide).toBeLessThan(0.85);
+  });
+
   it("frames a host's wide shot on the props its elements stage too, and a brief without a blocking as before", () => {
     const brief = openScene();
     brief.elements.push({

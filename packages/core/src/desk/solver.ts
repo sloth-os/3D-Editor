@@ -68,6 +68,9 @@ export type FrameSize = Readonly<Pick<FramingSpec, 'coverage_m' | 'look'>>;
  */
 export const CHEST_UP: FrameSize = { coverage_m: 0.62, look: 0.86 };
 
+/** The share of its framing's coverage a frame its words tighten covers (words.ts tightWide: "Tight wide"). */
+export const TIGHT_SHARE = 0.75;
+
 /** The height (m) of the figure a frame's coverage is given for (FRAMING_TABLE, FrameSize). */
 export const COVERAGE_FIGURE_M = 1.7;
 

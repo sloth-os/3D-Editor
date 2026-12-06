@@ -8,7 +8,7 @@ import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
 import { DeskScene } from '../layout';
-import { CHEST_UP, FRAMING_TABLE, figureShareSize, type FrameSize } from '../solver';
+import { CHEST_UP, FRAMING_TABLE, TIGHT_SHARE, figureShareSize, type FrameSize } from '../solver';
 import {
   RIDEO_PROPS,
   importRideoBlocking,
@@ -68,6 +68,7 @@ import {
   halfCrouched,
   forearmPinned,
   chestUp,
+  tightWide,
   headKeptDown,
   headLowered,
   leanedIn,
@@ -927,20 +928,25 @@ function withoutCameraPlace(description: string): string {
 
 /**
  * The landmark ids (`p:<id>`) of a host's set pieces that shot `shotId` names in its words (its
- * description and its action): every word of a piece's label, but numbers, is one of the shot's ("a tall
- * pine" names the piece "tall pine"), but for where its first clause stands the camera (withoutCameraPlace).
+ * description and its action): every word of a piece's label, but numbers, is one of a sentence of the shot's
+ * ("a tall pine" names the piece "tall pine"), but for where its first clause stands the camera
+ * (withoutCameraPlace). Words scattered over sentences name nothing (the hiking film's round 46, C2·S1: "Tight
+ * wide at panda eye height, uphill frame right. Hero pine frame right with a thick root" named the 5.5 m "uphill
+ * pine" behind the pair, framed whole: "a very wide frame … the 'hero pine' reads as one more thin pole").
  */
 function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string): string[] {
   const shot = brief.shots.find((s) => s.id === shotId);
   // none where the words size the figures in the frame: a tree's crown pulled the camera back (sizesFromWords)
   if (!shot || (shot.framing && wordsSize(brief, shot, shot.framing) !== null)) return [];
-  const words = new Set(
-    `${withoutCameraPlace(shot.description)} ${shot.action}`.toLowerCase().match(/[a-z]+/g) ?? [],
-  );
+  // the words of each of its sentences (a stop before a digit is a decimal's: "at 0.45")
+  const sentences = `${withoutCameraPlace(shot.description)}\n${shot.action}`
+    .toLowerCase()
+    .split(/(?:[.;:!?](?!\d))+|\n+/)
+    .map((x) => new Set(x.match(/[a-z]+/g) ?? []));
   return blocking.pieces
     .filter((p) => {
       const label = p.label.toLowerCase().match(/[a-z]+/g) ?? [];
-      return label.length > 0 && label.every((w) => words.has(w));
+      return label.length > 0 && sentences.some((words) => label.every((w) => words.has(w)));
     })
     .map((p) => pieceLandmarkId(p.id));
 }
@@ -1008,7 +1014,9 @@ function tiltsFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, Camera
 
 /**
  * The frame sizes a brief's shots' words give (words.ts chestUp: solver.ts CHEST_UP), by desk shot id: a medium, a
- * medium close or a close-up its description frames chest-up.
+ * medium close or a close-up its description frames chest-up; else the share of the frame's height they give its
+ * figures (wordsSize); else a wide or an extreme wide they tighten (words.ts tightWide), solver.ts TIGHT_SHARE of its
+ * coverage.
  */
 function sizesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, FrameSize> {
   const byHost = hostShots(doc, brief.id);
@@ -1020,6 +1028,11 @@ function sizesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, FrameS
     else {
       const size = wordsSize(brief, s, shot.framing ?? 'medium');
       if (size) out[shot.id] = size;
+      // a wide its words tighten ("Tight wide"): TIGHT_SHARE of its coverage
+      else if ((shot.framing === 'wide' || shot.framing === 'extreme_wide') && tightWide(s.description)) {
+        const f = FRAMING_TABLE[shot.framing];
+        out[shot.id] = { coverage_m: f.coverage_m * TIGHT_SHARE, look: f.look };
+      }
     }
   }
   return out;
