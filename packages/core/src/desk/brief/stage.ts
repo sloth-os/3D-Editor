@@ -39,6 +39,7 @@ import {
   keepRisenApart,
   leanReaches,
   stepToSeated,
+  type EmptyHug,
   type Risen,
 } from './contact';
 import {
@@ -720,7 +721,8 @@ export function stageBriefIn(
     );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what
   // they fall against, its sits rest on a seat and its legs stand clear of the set (contact.ts), and
-  // the hands of its hugs and offered hands hold on (reach.ts)
+  // the hands of its hugs and offered hands hold on (reach.ts); the hugs that hold nothing, for the record
+  const emptyHugs: EmptyHug[] = [];
   if (blocking) {
     const risen: Risen[] = [];
     warnings.push(
@@ -733,6 +735,7 @@ export function stageBriefIn(
             return deg === null ? [] : [[s.id, deg] as const];
           }),
         ),
+        empty: emptyHugs,
       }),
       ...closeTrips(doc, blocking, r),
       ...closeSits(doc, blocking, r, risen),
@@ -847,10 +850,22 @@ export function stageBriefIn(
   const kinds = new Map(
     [...plan.cast].map(([cid, k]) => [cid, { kind: k.kind, actorName: actors.get(cid)?.name }]),
   );
-  writeBriefRecord(
-    doc,
-    recordOf(brief, desk, kinds, plan.holders, plan.set, new Map(), new Map(), recordPinsOf(resolved, done)),
+  const record = recordOf(
+    brief,
+    desk,
+    kinds,
+    plan.holders,
+    plan.set,
+    new Map(),
+    new Map(),
+    recordPinsOf(resolved, done),
   );
+  // the hugs its blocking closed on nothing (contact.ts closeHugs), for the shot results to say so
+  for (const shot of record.shots) {
+    const empty = emptyHugs.filter((e) => e.shotId === shot.id).map(({ castId, near }) => ({ castId, near }));
+    if (empty.length) shot.emptyHugs = empty;
+  }
+  writeBriefRecord(doc, record);
   if (opts.lineage) writeLineage(doc, opts.lineage);
   const propObjects = new Map(r.props.filter((p) => p.element_id).map((p) => [p.element_id!, p.id]));
   const objectOf = (s: SlotUnit): string | null =>

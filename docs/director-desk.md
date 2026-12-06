@@ -330,6 +330,17 @@ though its words keep Rosie to one step (…): end the walk within a step of whe
 28 to 30's C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across the frame and
 kept through every re-blocking, the checks saying nothing of it).
 
+A shot where one of its cast hugs nothing within reach (a mark or a beat posed `hug` with nothing
+ahead of its chest within its arms' reach, nor a piece its beat turns or looks to a step or two off:
+`contact.ts closeHugs`, kept in the brief's record) has a `plan_mismatch` naming the nearest set
+piece one could hold (at least 1 m high and at most 1.2 m across its narrower side, within 3 m of
+the mark) and where to stand at its bark facing it: "Sammy hugs nothing in shot 'Shot 4': its
+blocking poses Sammy hugging, but nothing stands within reach of Sammy's mark; the trail pine
+stands 1.0 m from it: stand Sammy at its bark, about (x 1.25, z -0.05), facingDeg 115, or pose
+Sammy otherwise" (round 46's C2·S4: Sammy's hug of the pine carried on from C2·S2, re-marked 1.2 m
+off it beside Rosie and staged upright hugging the air, "Opens upright, not braced", the blocking
+told only that the camera disagreed with the plan).
+
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
 point and four around it) between 10 cm above them and its head's height (sunk into a footbridge's

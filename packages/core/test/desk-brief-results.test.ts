@@ -269,3 +269,52 @@ describe('shotResults: the air its words keep between two of its cast', () => {
     expect(gaps('', [-1, 0], [1, 0])).toEqual([]);
   });
 });
+
+describe('shotResults: a hug that holds nothing', () => {
+  // the hiking film's round 46, C2·S4: Sammy's hug of the pine on from C2·S2, re-marked 1.2 m off it beside Rosie,
+  // staged upright hugging the air: "Opens upright, not braced", the blocking told only that the camera disagreed
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  const empty = (mark: { x: number; z: number; facingDeg: number }, pineX = 1.5) => {
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, openScene(), {
+      blocking: {
+        pieces: [
+          {
+            id: 'pine',
+            label: 'trail pine',
+            model: 'tall_pine',
+            x: pineX,
+            z: -1,
+            width: 0.6,
+            depth: 0.6,
+            height: 5,
+          },
+        ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2, z: 0, facingDeg: 90 } },
+          [SHOT_B]: { [MIRA]: { ...mark, pose: 'hug' } },
+        },
+      },
+    });
+    return shotResults(doc)[1]!
+      .issues.filter((i) => i.code === 'plan_mismatch' && /hugs nothing/.test(i.message))
+      .map((i) => i.message);
+  };
+
+  it('says who hugs nothing within reach, and where to stand at the nearest piece it could hold', () => {
+    // facing the audience, the pine 1.4 m behind her
+    const off = empty({ x: 0.5, z: 0, facingDeg: 0 });
+    expect(off).toHaveLength(1);
+    expect(off[0]).toMatch(
+      /^Mira hugs nothing in shot 'Shot 2': its blocking poses Mira hugging, but nothing stands within reach of Mira's mark; the trail pine stands 1\.\d m from it: stand Mira at its bark, about \(x -?\d\.\d\d, z -?\d\.\d\d\), facingDeg -?\d+, or pose Mira otherwise$/,
+    );
+    // stood there, facing it: the hug holds the pine
+    const m = off[0]!.match(/about \(x (-?\d\.\d\d), z (-?\d\.\d\d)\), facingDeg (-?\d+)/)!;
+    expect(empty({ x: Number(m[1]), z: Number(m[2]), facingDeg: Number(m[3]) })).toEqual([]);
+    // nothing to hold within 3 m: says so
+    expect(empty({ x: 0.5, z: 0, facingDeg: 0 }, 6)).toEqual([
+      "Mira hugs nothing in shot 'Shot 2': its blocking poses Mira hugging, but nothing stands within reach of Mira's mark; nothing Mira could hold stands within 3 m of it: pose Mira otherwise",
+    ]);
+  });
+});

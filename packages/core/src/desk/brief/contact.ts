@@ -150,6 +150,46 @@ const isActor = (doc: SceneDoc, id: string) => doc.getObject(id)?.custom_props?.
 const HUG_SAME_MARK_M = 0.05;
 
 /**
+ * A hug that holds nothing within reach (closeHugs), for the shot results: who, in which of the host's shots, and the
+ * nearest set piece it could hold (nearestHuggable), with where to stand at its bark facing it (rideo's x, z and
+ * facingDeg) and how far its surface stands from the mark the hug came in on; null when none stands near.
+ */
+export interface EmptyHug {
+  shotId: string;
+  castId: string;
+  near: { label: string; off: number; x: number; z: number; facingDeg: number } | null;
+}
+/** How far (m, from a hug's mark to its surface) the set piece an empty hug could hold may stand to be named. */
+export const HUG_NEAR_M = 3;
+/** The least height (m) of a set piece one hugs: a trunk, a post, a standing stone; not a root or a bank. */
+const HUGGABLE_HEIGHT_M = 1;
+/** The most (m) a set piece one hugs measures across, its narrower side: not a hill or a stand of pines. */
+const HUGGABLE_WIDTH_M = 1.2;
+/** How far (m) from a set piece's surface the mark an empty hug is told to stand at is: a step, the hug closes it. */
+const HUG_MARK_OFF_M = 0.3;
+
+/**
+ * The nearest set piece of blocking `b` one standing at (`x`, `z`) (rideo's) could hug (HUGGABLE_HEIGHT_M,
+ * HUGGABLE_WIDTH_M), within HUG_NEAR_M of its surface (half its narrower side from its middle), with the mark
+ * HUG_MARK_OFF_M from that surface toward (`x`, `z`) and the facing there toward its middle; else null.
+ */
+function nearestHuggable(b: BriefBlocking, x: number, z: number): EmptyHug['near'] {
+  let best: EmptyHug['near'] = null;
+  for (const p of b.pieces) {
+    const r = Math.min(p.width, p.depth) / 2;
+    if (p.height < HUGGABLE_HEIGHT_M || 2 * r > HUGGABLE_WIDTH_M) continue;
+    const d = Math.hypot(x - p.x, z - p.z);
+    const off = Math.max(0, d - r);
+    if (off > HUG_NEAR_M || (best && off >= best.off)) continue;
+    // from its middle toward the mark (straight in front of it, for one standing on it)
+    const [ux, uz] = d > 1e-6 ? [(x - p.x) / d, (z - p.z) / d] : [0, 1];
+    const mark = { x: p.x + ux * (r + HUG_MARK_OFF_M), z: p.z + uz * (r + HUG_MARK_OFF_M) };
+    best = { label: p.label, off, ...mark, facingDeg: (Math.atan2(-ux, -uz) * 180) / Math.PI };
+  }
+  return best;
+}
+
+/**
  * Moves each `hug` mark of blocking `b` to touch what is in front of it (see above); returns the warnings. `o.lean`: the
  * shots whose words lean the hug in (degrees, words.ts leanedIn). A hug from a shot's first frame on the mark its cast
  * member hugged the same piece from to end its last shot (within HUG_SAME_MARK_M, whatever shots without it came
@@ -161,7 +201,7 @@ export function closeHugs(
   doc: SceneDoc,
   b: BriefBlocking,
   r: RideoImportResult,
-  o: { lean?: ReadonlyMap<string, number> } = {},
+  o: { lean?: ReadonlyMap<string, number>; empty?: EmptyHug[] } = {},
 ): string[] {
   const warnings: string[] = [];
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
@@ -274,7 +314,11 @@ export function closeHugs(
           warnings.push(
             `${actor.name} in ${shot.name} steps ${Math.hypot(spot.dx, spot.dy).toFixed(1)} m up to what its hug turns to`,
           );
-        } else warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
+        } else {
+          warnings.push(`${actor.name} hugs nothing within reach in ${shot.name}`);
+          // for the shot results: the nearest piece it could hold, from where its feet stand as the hug comes in
+          o.empty?.push({ shotId, castId, near: nearestHuggable(b, sub.feet[0], -sub.feet[1]) });
+        }
         continue;
       }
       // a lean its words ask for brings the chest forward from the feet: they stand back as far; one carried on from

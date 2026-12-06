@@ -94,6 +94,27 @@ const RecordShotSchema = z.object({
    * results check the pair against it). Absent in records written before it, and where they keep none.
    */
   gap: z.object({ unit: z.enum(['body', 'head']), count: z.number() }).optional(),
+  /**
+   * The cast whose hug the staging closed on nothing within reach (contact.ts closeHugs), each with the nearest set piece
+   * it could hold and where to stand at it (rideo's x, z, facingDeg), or null; the shot results say so. Absent in records
+   * written before it, where every hug holds something, and after an update (it stages no blocking).
+   */
+  emptyHugs: z
+    .array(
+      z.object({
+        castId: z.string(),
+        near: z
+          .object({
+            label: z.string(),
+            off: z.number(),
+            x: z.number(),
+            z: z.number(),
+            facingDeg: z.number(),
+          })
+          .nullable(),
+      }),
+    )
+    .optional(),
 });
 
 const RecordCastSchema = z.object({

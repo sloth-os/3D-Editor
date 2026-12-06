@@ -7,6 +7,7 @@ import type { ShotData } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import type { BriefRecord } from './record';
 import { MATCH_HELD_X, SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-shots';
+import { HUG_NEAR_M } from './contact';
 import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
@@ -125,10 +126,38 @@ export function shotResultsOf(
         ...gapIssues(scene, s, record, id),
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
+        ...emptyHugIssues(doc, s, record, id),
       ],
     };
   });
   return { results, missing };
+}
+
+/**
+ * Plan mismatches of host shot `id` (desk shot `s`) for each of its cast whose hug its staging closed on nothing within
+ * reach (the record's `emptyHugs`, contact.ts closeHugs): its words hold on to something its mark stands off from. Each
+ * names the nearest set piece it could hold and where to stand at its bark facing it, else that none stands near. The
+ * hiking film's round 46, C2·S4: Sammy's hug of the pine on from C2·S2, re-marked 1.2 m off it beside Rosie, staged
+ * upright hugging the air, "Opens upright, not braced", the blocking told only that the camera disagreed.
+ */
+function emptyHugIssues(
+  doc: SceneDoc,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const shot = record.shots.find((x) => x.id === id);
+  return (shot?.emptyHugs ?? []).map(({ castId, near }) => {
+    const name = record.cast.find((c) => c.id === castId)?.name ?? actorOfCast(doc, castId)?.name ?? castId;
+    const where = near
+      ? `the ${near.label} stands ${near.off.toFixed(1)} m from it: stand ${name} at its bark, about (x ${near.x.toFixed(2)}, z ${near.z.toFixed(2)}), facingDeg ${Math.round(near.facingDeg)}, or pose ${name} otherwise`
+      : `nothing ${name} could hold stands within ${HUG_NEAR_M} m of it: pose ${name} otherwise`;
+    return {
+      code: 'plan_mismatch',
+      severity: 'warning' as const,
+      message: `${name} hugs nothing in shot '${s.name}': its blocking poses ${name} hugging, but nothing stands within reach of ${name}'s mark; ${where}`,
+    };
+  });
 }
 
 /** How far (a share of the frame's width) one of a shot's cast may stand from where its words put it across the frame. */
