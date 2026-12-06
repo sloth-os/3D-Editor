@@ -23,6 +23,7 @@ import {
   headLowered,
   leanedIn,
   frameShareOf,
+  thingSharesOf,
   frameSharesOf,
   figureShare,
   halfCrouched,
@@ -1215,6 +1216,26 @@ describe("a shot's words making its crouches half ones (halfCrouched)", () => {
   ])('%s', (words, half) => {
     expect(halfCrouched(words)).toBe(half);
     expect(halfCrouched('A medium of Rosie.', words)).toBe(half);
+  });
+});
+
+describe("a shot's words putting things that are none of its cast across the frame (thingSharesOf)", () => {
+  const cast = ['Sammy', 'Rosie'];
+  it('reads a share before any of the cast in its sentence, with the words before it, nearest first', () => {
+    // round 49's C1·S2, S5 and S7
+    expect(
+      thingSharesOf(
+        'Locked wide, 24 mm, at the exact position of S5 and S7: post shaft at frame 0.45, whole sign inside frame. ' +
+          'Sammy a full body width LEFT of the post at 0.30 on the near grass line; Rosie at 0.72.',
+        cast,
+      ),
+    ).toEqual([{ words: ['shaft', 'post'], share: 0.45 }]);
+    expect(
+      thingSharesOf("Medium-wide, 24 mm at S2's position, post centre-left at 0.45, plank right.", cast),
+    ).toEqual([{ words: ['left', 'centre', 'post'], share: 0.45 }]);
+    // one in a clause of the cast is that one's; a length or a time is no share
+    expect(thingSharesOf('Rosie at 0.62 with the post at 0.2.', cast)).toEqual([]);
+    expect(thingSharesOf('The camera at 0.5 m, the pine at 0.4 s.', cast)).toEqual([]);
   });
 });
 

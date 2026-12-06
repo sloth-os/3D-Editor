@@ -949,10 +949,26 @@ BriefBlocking = {
   share of the frame's width, from its left border, in the clause that names it ("Rosie holds
   centre-right at 0.62"; not a length or a time: `words.ts frameShareOf`), is panned there first,
   on the same terms, as far as the third its plan puts it in (round 42's C1·S6: planned in the
-  centre and framed in the middle); turned where it stands, it sees its subjects
-  as it did, and the line of its aim, at nobody, may meet a set piece (round 32's C3·S6, "Rosie
-  sits centre, not in the right third": her pan was refused for its aim meeting the footbridge's
-  handrail, which the words put at frame left); a camera its words stand where another shot's
+  centre and framed in the middle); turned where it stands, it sees its subjects as it did, and the
+  line of its aim, at nobody, may meet a set piece (round 32's C3·S6, "Rosie sits centre, not in the
+  right third": her pan was refused for its aim meeting the footbridge's handrail, which the words
+  put at frame left); a shot of two or more of the cast whose words put some of them at shares of
+  the frame's width (`words.ts frameSharesOf`, as the shot results read them: where one stands at
+  the first frame and ends at the last; a moving camera's first frame only), or things beside them
+  (a share before any of the cast is named in its sentence, "post shaft at frame 0.45":
+  `words.ts thingSharesOf`, the nearest word before it that names one prop or set piece, by its
+  name, its model's id or synonyms, or a part of it, a sign's post or plank, a tree's trunk, a
+  bridge's deck or rail; a prop read at its origin, a signpost's shaft), and whose chests (and
+  things) stand more than 0.1 (projected, on average) from there is panned where its camera stands,
+  at most 25°, until they miss them as far on one side as on the other, else by three quarters, half
+  or a quarter of that, kept only when that brings them 0.05 nearer on average, every subject stays
+  in frame, every chest of its cast stays within 0.8 of the middle where the review reads it (or no
+  further out than it was) and, where its words keep props out, no more of a prop shows
+  (`placeGroups`; over-the-shoulders and points of view stand where they must; round 49's C1·S1,
+  "sign centre, Sammy 0.28, Rosie 0.70", staged with Sammy at 0.18 and Rosie at 0.51, "the right
+  third of the frame is empty pine"; round 48's 24 mm master, Sammy at 0.11 for 0.30 and the trail
+  sign's post at 0.26 for 0.45, panned until they stand at 0.25 and 0.39, Rosie from 0.72 to 0.85
+  for 0.72, her mark wider of his than the words); a camera its words stand where another shot's
   stands (the exact, same or identical position, camera or set-up of shot N, or at, to or from shot
   N's position, set-up, placement, slot or camera, a word or two before it, "at S2's exact position
   and height", "Lock S7 to S2's slot"; not the same side of the axis, nor a possessive without

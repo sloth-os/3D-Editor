@@ -7,6 +7,7 @@ import { checkShots, type DeskIssue, type DeskIssueSeverity } from '../checks';
 import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
+import { getCatalogEntry } from '../../store';
 import { DeskScene } from '../layout';
 import { CHEST_UP, FRAMING_TABLE, TIGHT_SHARE, figureShareSize, type FrameSize } from '../solver';
 import {
@@ -68,6 +69,7 @@ import {
   cameraTilt,
   frameShareOf,
   frameSharesOf,
+  thingSharesOf,
   figureShare,
   halfCrouched,
   forearmPinned,
@@ -658,6 +660,7 @@ export function stageBriefIn(
             level: levelsFromWords(c.doc, brief),
             feet: feetFromWords(c.doc, brief),
             place: placesFromWords(c.doc, brief),
+            shares: sharesFromWords(c.doc, brief),
           }
         : {}),
     });
@@ -1133,6 +1136,84 @@ function placesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, numbe
     const share = shot && who ? frameShareOf(who.name, s.description) : null;
     if (shot && share !== null) out[shot.id] = share;
   }
+  return out;
+}
+
+/**
+ * Where the words of a brief's shots of two or more of the cast put some of them across the frame (words.ts
+ * frameSharesOf, as its record keeps them: sharesOf), and the things they put there that are none of the cast (words.ts
+ * thingSharesOf: "post shaft at frame 0.45", the nearest of the words before it that names one of the scene's props or
+ * set pieces, and only one: thingNames, or a part of one: THING_KIN), by desk shot id and object id: placeGroups pans
+ * them nearest there.
+ */
+function sharesFromWords(
+  doc: SceneDoc,
+  brief: SceneBrief,
+): Record<string, Record<string, { start: number | null; end: number | null }>> {
+  const byHost = hostShots(doc, brief.id);
+  const actors = stagedActors(doc, brief.id);
+  const things = [
+    ...stagedBy(doc, 'prop', brief.id, (o) => o.id).values(),
+    ...stagedBy(doc, 'landmark', brief.id, (o) => o.id).values(),
+  ].map((o) => ({ id: o.id, names: thingNames(o) }));
+  const names = brief.cast.map((c) => c.name);
+  const out: Record<string, Record<string, { start: number | null; end: number | null }>> = {};
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    if (!shot || shotCast(s).length < 2) continue;
+    const byId: Record<string, { start: number | null; end: number | null }> = {};
+    for (const [castId, want] of Object.entries(sharesOf(brief, s).shares ?? {})) {
+      const actor = actors.get(castId);
+      if (actor) byId[actor.id] = want;
+    }
+    for (const { words, share } of thingSharesOf(s.description, names)) {
+      for (const w of words.map(singular)) {
+        const named = things.filter((t) => [w, ...(THING_KIN[w] ?? [])].some((k) => t.names.has(k)));
+        if (named.length === 1) byId[named[0]!.id] ??= { start: share, end: null };
+        if (named.length) break;
+      }
+    }
+    if (Object.keys(byId).length) out[shot.id] = byId;
+  }
+  return out;
+}
+
+/**
+ * The words of a thing's names a word for a part of it stands for (sharesFromWords): a trail sign's post and plank, a
+ * tree's trunk, a footbridge's deck and rails.
+ */
+const THING_KIN: Readonly<Record<string, readonly string[]>> = {
+  post: ['sign', 'signpost'],
+  shaft: ['sign', 'signpost'],
+  plank: ['sign'],
+  trunk: ['tree', 'pine'],
+  deck: ['bridge', 'footbridge'],
+  rail: ['bridge', 'footbridge'],
+  handrail: ['bridge', 'footbridge'],
+};
+
+/** A word without a plural's s ("posts": "post"; "grass" kept). */
+const singular = (w: string): string => (/[^s]s$/.test(w) ? w.slice(0, -1) : w);
+
+/**
+ * The words a staged prop or set piece answers to in a shot's words: its name's, its built-in model's id's, and that
+ * model's synonyms' ("Wooden Trail Sign", a signpost: wooden, trail, sign, signpost, fingerpost, guidepost, post …).
+ */
+function thingNames(o: ObjectData): Set<string> {
+  const words = (x: string) => (x.toLowerCase().match(/[a-z]+/g) ?? []).map(singular);
+  const out = new Set(words(String(o.custom_props?.[DESK_PROPS.label] ?? o.name)));
+  let model: unknown = null;
+  try {
+    const build: unknown = JSON.parse(String(o.custom_props?.[RIDEO_PROPS.build] ?? 'null'));
+    model = Array.isArray(build) ? build[1] : null;
+  } catch {
+    model = null;
+  }
+  const entry = typeof model === 'string' && !model.startsWith('unit:') ? getCatalogEntry(model) : null;
+  for (const w of [model, ...(entry?.synonyms ?? [])]
+    .filter((x): x is string => typeof x === 'string')
+    .flatMap(words))
+    out.add(w);
   return out;
 }
 

@@ -1025,6 +1025,45 @@ export function frameSharesOf(
   return { start, end };
 }
 
+/** A share of the frame's width a thing stands at, "frame" allowed before it: "post shaft at frame 0.45". */
+const THING_SHARE = String.raw`\bat (?:frame )?(0?\.\d{1,3})(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)`;
+/** How many words before a thing's share thingSharesOf gives, nearest first. */
+const THING_WORDS = 3;
+
+/**
+ * Where a shot's words put things that are none of its cast across the frame: each share of the frame's width ("at
+ * 0.45", "at frame 0.45"; not a length or a time) in a sentence before any of `cast` is named in it (what follows a
+ * name is its clause: frameSharesOf), with the words just before it back to a comma, colon or bracket, nearest first
+ * (THING_WORDS at most): "post shaft at frame 0.45" gives ['shaft', 'post'], 0.45. The hiking film's round 49, C1·S2:
+ * "post shaft at frame 0.45 … Sammy a full body width LEFT of the post at 0.30", the 24 mm master putting the post at
+ * 0.18 and its words naming no one there.
+ */
+export function thingSharesOf(
+  description: string,
+  cast: readonly string[],
+): { words: string[]; share: number }[] {
+  const text = plainText(description);
+  const names = cast.map(
+    (n) => new RegExp(String.raw`\b${plainText(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`),
+  );
+  const out: { words: string[]; share: number }[] = [];
+  // its sentences (a stop not inside a number), each up to the first of the cast it names
+  for (const sentence of text.split(/(?:[.;!?](?!\d))+|\n+/)) {
+    const end = Math.min(sentence.length, ...names.map((re) => re.exec(sentence)?.index ?? sentence.length));
+    const head = sentence.slice(0, end);
+    for (const m of head.matchAll(new RegExp(THING_SHARE, 'g'))) {
+      const piece =
+        head
+          .slice(0, m.index)
+          .split(/[,:;(]/)
+          .pop() ?? '';
+      const words = (piece.match(/[a-z]+/g) ?? []).reverse().slice(0, THING_WORDS);
+      if (words.length) out.push({ words, share: Number(m[1]) });
+    }
+  }
+  return out;
+}
+
 /**
  * Words opening a shot's faces to its camera: "her face three-quarter OPEN TO CAMERA", "cheated open to the lens",
  * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT").

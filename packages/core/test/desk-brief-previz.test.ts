@@ -2525,6 +2525,83 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     ).toBeLessThan(0.07);
   });
 
+  it('pans a composed group to where its words put its cast across the frame', () => {
+    // round 49, C1·S1: "sign centre, Sammy 0.28, Rosie 0.70", staged with Sammy at 0.18 and Rosie at 0.51, "the right
+    // third of the frame is empty pine"
+    const xs = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { framing: 'wide', lensMm: 35, move: null, description });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -0.8, z: 0, facingDeg: 90 }, [PIP]: { x: 0.8, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const cam = scene.camera(a.camera!, a.frame_start)!;
+      return [MIRA, PIP].map(
+        (id) => projectPoint(cam, scene.subject(actorOf(doc, id).id, a.frame_start)!.chest).x,
+      ) as [number, number];
+    };
+    // solved round them: as far either side of the middle
+    const [m0, p0] = xs('Wide two-shot of Mira and Pip.');
+    expect(Math.abs(m0 + p0)).toBeLessThan(0.1);
+    // put at 0.15 and 0.5 of the width (projected −0.7 and 0): panned to the left, missing them as far either way
+    const [m1, p1] = xs('Wide two-shot. Mira stands at 0.15 on the left. Pip sits at 0.5.');
+    expect(m1).toBeLessThan(m0 - 0.2);
+    expect(p1).toBeLessThan(p0 - 0.2);
+    expect(Math.abs(m1 + 0.7 + p1 - 0) / 2).toBeLessThan(0.05);
+  });
+
+  it('pans a composed group to where its words put a prop beside it, by the word for a part of it', () => {
+    // round 49, C1·S2: "post shaft at frame 0.45 … Sammy a full body width LEFT of the post at 0.30", the trail sign
+    // framed at 0.18; the sign answers to "post" (a part of it), not to its own names
+    const signX = (description: string) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden Trail Sign',
+        description: 'A blank plank on a post at the trailhead.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      brief.shots[0].elementIds.push('ele_0123456789sign');
+      Object.assign(brief.shots[0]!, { framing: 'wide', lensMm: 35, move: null, description });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -0.8, z: 0, facingDeg: 90 }, [PIP]: { x: 0.8, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
+          },
+          props: { ele_0123456789sign: { x: 0, z: -1 } },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const sign = doc
+        .listObjects()
+        .find((o) => o.custom_props?.[DESK_PROPS.elementId] === 'ele_0123456789sign')!;
+      const post = scene.origin(sign.id, a.frame_start);
+      const chest = scene.subject(actorOf(doc, MIRA).id, a.frame_start)!.chest;
+      return projectPoint(scene.camera(a.camera!, a.frame_start)!, [post[0], post[1], chest[2]]).x;
+    };
+    // behind them, where the camera framing them puts it; its post put at 0.3 of the width (projected −0.4): there
+    const middle = signX('Wide two-shot of Mira and Pip.');
+    expect(Math.abs(middle + 0.4)).toBeGreaterThan(0.2);
+    expect(
+      Math.abs(signX('Wide two-shot of Mira and Pip. The post at 0.3, its plank pointing right.') + 0.4),
+    ).toBeLessThan(0.05);
+    // a share in the clause of one of the cast is that one's: "Pip at 0.5 beside the post at 0.3" puts no post there
+    expect(signX('Wide two-shot of Mira. Pip at 0.5 beside the post at 0.3.')).toBeCloseTo(
+      signX('Wide two-shot of Mira. Pip at 0.5 beside the post.'),
+      3,
+    );
+  });
+
   it('pans a composed single where it stands though its aim, at nobody, then meets a set piece', () => {
     // round 32, C3·S6: "Rosie sits centre, not in the right third", her pan refused because the line of its aim met the
     // footbridge's handrail, which hid nothing of her (the words put it at frame left)

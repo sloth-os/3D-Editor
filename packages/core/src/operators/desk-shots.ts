@@ -882,6 +882,150 @@ function placeSingles(
   }
 }
 
+/** How far (projected x, on average over the shares its words give) a group stands from them before placeGroups pans it. */
+const GROUP_AT_X = 0.1;
+/** How much nearer (projected x, on average) a pan brings a group to its words' shares for placeGroups to keep it. */
+const GROUP_GAIN_X = 0.05;
+/** How far out (projected x, either way) placeGroups holds a group's chests: a figure's width inside the frame's edge. */
+const GROUP_HELD_X = 0.8;
+/** How far (degrees, either way) placeGroups pans a group's camera at most. */
+const GROUP_MAX_PAN_DEG = 25;
+/** The shares of the pan to where a group's words put it that placeGroups tries, the whole first. */
+const GROUP_PANS = [1, 0.75, 0.5, 0.25] as const;
+
+/**
+ * Where placeGroups reads object `id` across the frame at `frame`: an actor's chest (none while hidden); a prop's origin
+ * (a signpost's shaft: its model stands on it) at the height of its bounds' middle; another's bounds' middle.
+ */
+function placedPoint(scene: DeskScene, id: string, frame: number): Vec3 | null {
+  if (scene.isActor(id)) {
+    const sub = scene.subject(id, frame);
+    return sub && !sub.hidden ? [sub.chest[0], sub.chest[1], sub.chest[2]] : null;
+  }
+  const b = scene.bounds(id, frame);
+  if (!b || !Number.isFinite(b.min[0]) || !Number.isFinite(b.max[0])) return null;
+  const mid: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+  if (!scene.isProp(id)) return mid;
+  const o = scene.origin(id, frame);
+  return [o[0], o[1], mid[2]];
+}
+
+/**
+ * Pans the cameras of `order`'s shots of two or more of the cast whose words put some of them across the frame
+ * (`shares`: words.ts frameSharesOf, by shot id and actor id: where one stands at the shot's first frame and ends at
+ * its last, a share of the frame's width from its left border; and props or set pieces they put there beside them,
+ * words.ts thingSharesOf: "post shaft at frame 0.45", read at placedPoint) round where each stands: by the pan that
+ * leaves them as far on one side of where the words put them as on the other (GROUP_MAX_PAN_DEG at most), else GROUP_PANS
+ * of it, kept only when it brings them GROUP_GAIN_X nearer on average, loses no subject the camera framed (moves.ts
+ * shotFitReport), holds every chest of the cast within GROUP_HELD_X of the middle where the review reads them (or no
+ * further out than it was), and, where its words keep props out of it (SINGLE_KEEP_OUT), shows no more of them
+ * (propsShown). A still camera's shares at both ends, a moving one's at its first frame; groups further than
+ * GROUP_AT_X from theirs only. Over-the-shoulder and point-of-view shots stand where they must, and a camera matched
+ * to another shot's takes that one's (matchCameras, after). The hiking film's round 49, C1·S1: "sign centre, Sammy
+ * 0.28, Rosie 0.70", staged with Sammy at 0.18 and Rosie at 0.51, "the right third of the frame is empty pine".
+ */
+function placeGroups(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+    shares: Readonly<Record<string, Readonly<Record<string, { start: number | null; end: number | null }>>>>;
+  },
+): void {
+  for (const s of order) {
+    const pose = st.poses.get(s.id);
+    const spec = st.specs.get(s.id);
+    const shares = st.shares[s.id];
+    if (!pose || !spec || !shares || spec.angle === 'over_shoulder' || spec.angle === 'pov') continue;
+    const scene = st.reading();
+    const actors = s.subjects.filter((id) => scene.isActor(id));
+    if (actors.length < 2) continue;
+    const still = !spec.move || spec.move === 'locked_off';
+    // each share its words give: the chest at that frame (a prop's origin, a set piece's middle, at its middle's
+    // height: placedPoint), and where across the frame (projected x) it is to be
+    const wants: { chest: Vec3; at: number }[] = [];
+    for (const [id, want] of Object.entries(shares)) {
+      const ends: [number | null, number][] = [
+        [want.start, s.frame_start],
+        [still ? want.end : null, s.frame_end],
+      ];
+      for (const [share, frame] of ends) {
+        const at = share === null ? null : placedPoint(scene, id, frame);
+        if (share !== null && at) wants.push({ chest: at, at: 2 * share - 1 });
+      }
+    }
+    if (!wants.length) continue;
+    const xs = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return wants.map((w) => projectPoint(view, w.chest).x);
+    };
+    const signed = (p: CameraPose) => xs(p).reduce((n, x, i) => n + x - wants[i]!.at, 0) / wants.length;
+    const off = (p: CameraPose) =>
+      xs(p).reduce((n, x, i) => n + Math.abs(x - wants[i]!.at), 0) / wants.length;
+    const now = off(pose);
+    if (!Number.isFinite(now) || now <= GROUP_AT_X) continue;
+    // turned about where it stands (radians, as placeSingles turns a single)
+    const turned = (by: number): CameraPose => {
+      const d = [pose.target[0] - pose.position[0], pose.target[1] - pose.position[1]];
+      const [c, n] = [Math.cos(by), Math.sin(by)];
+      return {
+        position: [pose.position[0], pose.position[1], pose.position[2]],
+        target: [
+          pose.position[0] + d[0]! * c - d[1]! * n,
+          pose.position[1] + d[0]! * n + d[1]! * c,
+          pose.target[2],
+        ],
+        lens: pose.lens,
+      };
+    };
+    // the pan leaving them as far on one side of their shares as on the other: the mean signed miss runs one way as
+    // the camera turns, so halved to where it changes sign
+    const most = (GROUP_MAX_PAN_DEG * Math.PI) / 180;
+    let [lo, hi] = [-most, most];
+    let [flo, fhi] = [signed(turned(lo)), signed(turned(hi))];
+    if (!Number.isFinite(flo) || !Number.isFinite(fhi)) continue;
+    let pan: number;
+    if (Math.sign(flo) === Math.sign(fhi)) pan = Math.abs(flo) < Math.abs(fhi) ? lo : hi;
+    else {
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        const fm = signed(turned(mid));
+        if (!Number.isFinite(fm)) break;
+        if (Math.sign(fm) === Math.sign(flo)) [lo, flo] = [mid, fm];
+        else [hi, fhi] = [mid, fm];
+      }
+      pan = (lo + hi) / 2;
+    }
+    const lost = (p: CameraPose) =>
+      shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
+    const before = lost(pose);
+    // every chest of the cast where the review reads them, held inside the frame (or no further out than it was)
+    const reviewed = reviewFrames(s).flatMap((f) =>
+      actors.map((id) => scene.subject(id, f)).filter((x) => !!x && !x.hidden),
+    );
+    const widest = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return Math.max(0, ...reviewed.map((x) => Math.abs(projectPoint(view, x!.chest).x)));
+    };
+    const held = Math.max(GROUP_HELD_X, widest(pose));
+    const props = SINGLE_KEEP_OUT.test(s.notes.toLowerCase())
+      ? [...scene.objects.keys()].filter((id) => scene.isProp(id) && !s.subjects.includes(id))
+      : [];
+    const shown = props.length ? propsShown(scene, props, pose, s.frame_start) : 0;
+    for (const k of GROUP_PANS) {
+      const p = turned(pan * k);
+      if (!(off(p) <= now - GROUP_GAIN_X) || lost(p) > before || widest(p) > held + 1e-9) continue;
+      if (props.length && propsShown(scene, props, p, s.frame_start) > shown) continue;
+      st.poses.set(s.id, p);
+      st.info.get(s.id)!.refit = true;
+      break;
+    }
+  }
+}
+
 /** How far from where the other shot's camera looks toward where a matched shot's own looked it looks: matchCameras. */
 const MATCH_AIMS = [0, 0.25, 0.5, 0.75, 1] as const;
 /**
@@ -1274,6 +1418,13 @@ export function solveShotCameras(
      * frameShareOf), by shot id: placeSingles pans them there.
      */
     place?: Readonly<Record<string, number>>;
+    /**
+     * Where the words of shots of two or more of the cast put some of them across the frame (words.ts frameSharesOf:
+     * shares of its width from its left border at the shot's first and last frames), by shot id and object id (an
+     * actor, or a prop or set piece they put there beside them: words.ts thingSharesOf): placeGroups pans them nearest
+     * there.
+     */
+    shares?: Readonly<Record<string, Readonly<Record<string, { start: number | null; end: number | null }>>>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -1462,6 +1613,9 @@ export function solveShotCameras(
   // a composed single its plan puts left or right of frame, panned there; and one whose words keep props out of it,
   // swung round where it looks to where none shows (a pan to its side may bring a sliver of one in)
   if (o.compose) placeSingles(order, { poses, specs, info, reading, fallbackTarget, place: o.place ?? {} });
+  // a composed group its words put across the frame, panned nearest there
+  if (o.compose && o.shares)
+    placeGroups(order, { poses, specs, info, reading, fallbackTarget, shares: o.shares });
   if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
