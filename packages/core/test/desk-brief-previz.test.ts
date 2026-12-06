@@ -28,7 +28,14 @@ import {
 } from '../src/desk/brief';
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
 import { OPEN_DEG, THREE_QUARTER_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
-import { CAMERA_LOOK_DEG, OPENED_FACE_DEG, faceThePlan, keepOpenedOffLens } from '../src/desk/brief/beats';
+import {
+  CAMERA_LOOK_DEG,
+  OPENED_FACE_DEG,
+  faceThePlan,
+  keepOpenedOffLens,
+  openLooksToCamera,
+} from '../src/desk/brief/beats';
+import { lookAtObject } from '../src/desk/characters/attach';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
@@ -4162,6 +4169,56 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const opened = offLens(', her face three-quarter open to camera');
     expect(opened).toBeLessThan(CAMERA_LOOK_DEG + 5);
     expect(opened).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
+  });
+
+  it('turns out of the lens, toward where the body faces, a look into it where the words open the face', () => {
+    // round 44, C3·S5: Sammy's look at Rosie off-screen 5° off the lens, his eyes into it
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'medium',
+      move: null,
+      movement: 'static',
+      lensMm: 50,
+      description:
+        'Medium on Mira at frame left, three-quarter to frame right, her face three-quarter open to camera.',
+      action: 'She looks off.',
+      layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+    });
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: 2, z: 0, facingDeg: 270 } },
+          [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 50 } },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc);
+    const mid = Math.round((b.frame_start + b.frame_end) / 2);
+    const s0 = scene.subject(mira, mid)!;
+    const cam = scene.camera(b.camera!, mid)!;
+    const [dx, dy] = [cam.position[0] - s0.eyes[0], cam.position[1] - s0.eyes[1]];
+    // a look at a point straight beyond the lens from her eyes, at their height
+    const beyond = doc.addObject({
+      type: 'EMPTY',
+      name: 'beyond the lens',
+      location: [s0.eyes[0] + 3 * dx, s0.eyes[1] + 3 * dy, s0.eyes[2]],
+    });
+    lookAtObject(doc, mira, beyond, { frame: b.frame_start, blend_frames: 0 });
+    const offLens = () => {
+      const s = new DeskScene(doc).subject(mira, mid)!;
+      const f = s.face ?? s.facing;
+      return (
+        (Math.acos((f[0] * dx + f[1] * dy) / Math.hypot(f[0], f[1]) / Math.hypot(dx, dy)) * 180) / Math.PI
+      );
+    };
+    expect(offLens()).toBeLessThan(5);
+    openLooksToCamera(doc, [b]);
+    // a three-quarter, out of it
+    expect(offLens()).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
+    expect(offLens()).toBeLessThan(CAMERA_LOOK_DEG + 5);
   });
 
   it('opens over its shoulder the face of one in profile whose look goes behind it, where its words open it', () => {

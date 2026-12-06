@@ -949,6 +949,12 @@ const CAMERA_LOOK_MOST_DEG = 110;
  */
 const OPEN_NECK_DEG = 70;
 /**
+ * How near the lens (degrees) a look in a shot whose words open the faces to the camera may turn a face before it is
+ * turned out of it, to CAMERA_LOOK_DEG toward the side the body faces: eyes into the lens are no three-quarter (the
+ * hiking film's round 44, C3·S5: Sammy's look at Rosie off-screen 5° off the lens).
+ */
+const LENS_NEAR_DEG = 10;
+/**
  * How far below the lens (degrees, from the eyes) a face its shot's words open to the camera looks at most: lowered
  * further under a camera above it, the face turns its crown to the lens (the hiking film's round 35, C3·S4 and S5:
  * Sammy, "head lowered" to the stream 45° below his eyes under a camera 35° to 46° above them, his face 87° to 98° off
@@ -1026,9 +1032,13 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
         const withBody = Math.sign(bodyOff) === Math.sign(off) && Math.abs(bodyOff) <= THREE_QUARTER_MOST_DEG;
         // or a body in profile on the look's side, the face opened over its shoulder (OPEN_NECK_DEG)
         const neck = Math.sign(bodyOff) === Math.sign(off) && Math.abs(bodyOff) - most <= OPEN_NECK_DEG;
+        // or one into the lens (LENS_NEAR_DEG), turned out of it to the side the body faces
+        const near = !framed && Math.abs(off) < LENS_NEAR_DEG && Math.abs(bodyOff) > LENS_NEAR_DEG;
         const opens =
-          !framed && Math.abs(off) > most && (Math.abs(off) <= CAMERA_LOOK_MOST_DEG || withBody || neck);
-        const turned = opens ? lens + (Math.sign(off) * most * Math.PI) / 180 : toward;
+          (!framed && Math.abs(off) > most && (Math.abs(off) <= CAMERA_LOOK_MOST_DEG || withBody || neck)) ||
+          near;
+        const side = near ? Math.sign(bodyOff) : Math.sign(off);
+        const turned = opens ? lens + (side * most * Math.PI) / 180 : toward;
         const above = Math.atan2(
           cam.position[2] - head[2],
           Math.hypot(cam.position[0] - head[0], cam.position[1] - head[1]),
