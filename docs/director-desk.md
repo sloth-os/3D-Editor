@@ -695,8 +695,10 @@ BriefBlocking = {
   first frame and before its end: a new pose (keyed over 6 frames, the pose the member's kind
   takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)
   and a look (`lookAt` one of them: the head and neck track it, over 6 frames; `null` looks ahead
-  again). A member that walks in the shot takes no turn in it (its walk faces its path) but may
-  look. A look at a target more than 100° round from where the member faces turns its body to the
+  again). A member that walks in the shot faces its path while it walks but may look; a turn comes
+  at or after its walk's arrival (`arriveSec`), one before it is refused (round 41's C3·S3: Rosie's
+  pivot after her one step, left out with every walker's turn, "Rosie never pivots to face frame
+  left"). A look at a target more than 100° round from where the member faces turns its body to the
   target too, over 8 frames, by the side facing the audience when it turns round (past 150°): one
   called from behind turns round, not her head alone (a look that turns no further than the head's
   80° looks with the head), when its beat turns it no other way and it is on its feet and free (a

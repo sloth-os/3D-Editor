@@ -28,8 +28,9 @@ import { BRIEF_LIMITS, BriefIdSchema, briefProblems, type SceneBrief } from './s
  *   each a new pose, a turn (`facingDeg`, or `faceTo` a target) or a look (`lookAt` a target, null:
  *   ahead again), keyed after the import (beats.ts applyBeats). A target is another cast member, a set
  *   piece, an element of the brief (the prop or the landmark staged for it) or a landmark of the
- *   staged set by its id (`l<n>`: the water its words give). A member that walks in the shot takes no
- *   turn in it (its walk faces its path).
+ *   staged set by its id (`l<n>`: the water its words give). A member that walks in the shot faces its
+ *   path while it walks: a turn comes at or after its walk's arrival (`arriveSec`; a walk without one
+ *   walks the whole shot).
  * - A walk's arrival (`arriveSec`): when it reaches its end, before the shot's; the member holds there
  *   after (stops dead at the crown of a footbridge and stays). Only for a walk, and inside its shot.
  * - Set pieces (`pieces`, at most 32): objects the host's story needs that the brief's set has not (a
@@ -226,10 +227,17 @@ function issuesWith(b: BriefBlocking, brief: SceneBrief): BlockingIssue[] {
               message: `'${t}' is no other cast member, set piece, element of the brief or landmark of the set`,
             });
         }
-        if (walks && (beat.faceTo !== undefined || beat.facingDeg !== undefined))
+        if (
+          walks &&
+          (m.arriveSec === undefined || beat.atSec < m.arriveSec) &&
+          (beat.faceTo !== undefined || beat.facingDeg !== undefined)
+        )
           out.push({
             path: at,
-            message: `'${id}' walks in the shot: its walk faces its path, it takes no turn`,
+            message:
+              m.arriveSec === undefined
+                ? `'${id}' walks the whole shot: its walk faces its path, it takes no turn`
+                : `'${id}' walks until ${m.arriveSec} s: its walk faces its path, a turn comes at its arrival or after`,
           });
       });
     }

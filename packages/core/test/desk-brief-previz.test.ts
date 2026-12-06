@@ -162,7 +162,7 @@ describe('set pieces and beats: the schema and the check against the brief', () 
     ]);
   });
 
-  it('refuses beats past their shot, aimed at nobody or at themselves, turns in a walk, and empty beats', () => {
+  it('refuses beats past their shot, aimed at nobody or at themselves, turns in a walk before it arrives, and empty beats', () => {
     const beat = (b: object, mark: object = {}) => ({
       shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, ...mark, beats: [b] } } },
     });
@@ -175,13 +175,20 @@ describe('set pieces and beats: the schema and the check against the brief', () 
     // an element of the brief (the kite) and a landmark of the set by its id are targets too
     expect(refusal(beat({ atSec: 1, lookAt: 'ele_0123456789kite' }))).toBeNull();
     expect(refusal(beat({ atSec: 1, faceTo: 'l1' }))).toBeNull();
-    // a walk faces its path: a walker looks, it does not turn
+    // a walk faces its path: a walker looks, and turns only once it arrives (round 41, C3·S3: Rosie's pivot after her
+    // one step, "Rosie never pivots to face frame left")
     const walk = { toX: 2, toZ: 0 };
     expect(refusal(beat({ atSec: 1, facingDeg: 90 }, walk))).toMatch(
-      /walks in the shot: its walk faces its path/,
+      /walks the whole shot: its walk faces its path/,
     );
-    expect(refusal(beat({ atSec: 1, faceTo: PIP }, walk))).toMatch(/walks in the shot/);
+    expect(refusal(beat({ atSec: 1, faceTo: PIP }, walk))).toMatch(/walks the whole shot/);
     expect(refusal(beat({ atSec: 1, lookAt: PIP }, walk))).toBeNull();
+    const arrives = { ...walk, arriveSec: 1.5 };
+    expect(refusal(beat({ atSec: 1, faceTo: PIP }, arrives))).toMatch(
+      /walks until 1\.5 s: its walk faces its path, a turn comes at its arrival or after/,
+    );
+    expect(refusal(beat({ atSec: 1.5, facingDeg: 90 }, arrives))).toBeNull();
+    expect(refusal(beat({ atSec: 2, faceTo: PIP }, arrives))).toBeNull();
     // a beat gives a pose, a turn or a look; a turn is a heading or a target
     expect(BriefBeatSchema.safeParse({ atSec: 1 }).success).toBe(false);
     expect(BriefBeatSchema.safeParse({ atSec: 1, facingDeg: 90, faceTo: PIP }).success).toBe(false);
@@ -190,6 +197,39 @@ describe('set pieces and beats: the schema and the check against the brief', () 
       pose: 'wave',
     }));
     expect(refusal({ shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, beats: many } } } })).toMatch(/beats/);
+  });
+
+  it('turns one who walks as its beat after the walk arrives turns it, where the walk ends', () => {
+    // round 41, C3·S3: Rosie's pivot after her one step, left out with every walker's turn, "Rosie never pivots to face
+    // frame left"
+    const brief = openScene();
+    brief.shots[0]!.layout = [];
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: 0,
+              z: 0,
+              facingDeg: 90,
+              pose: 'walk',
+              toX: 0.6,
+              toZ: 0,
+              arriveSec: 1,
+              beats: [{ atSec: 1.5, facingDeg: 300 }],
+            },
+            [PIP]: { x: 3, z: -2, facingDeg: 0 },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    // along its path as it walks, then turned to the beat's heading where it stopped, to the shot's end
+    expect(Math.abs(facing(doc, mira, a.frame_start + 12) - 90)).toBeLessThan(15);
+    expect(Math.abs(facing(doc, mira, a.frame_end) - 300)).toBeLessThan(10);
+    expect(Math.abs(channel(doc, mira, 'location', 0, a.frame_end) - 0.6)).toBeLessThan(0.15);
   });
 
   it('refuses pieces that share an id or take a cast member’s, unknown models and animal models', () => {
