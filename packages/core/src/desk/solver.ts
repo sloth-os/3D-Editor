@@ -214,6 +214,13 @@ export interface SolveSpec {
    * before it is turned from (clearOf), a turn putting one of them nearer the lens.
    */
   level?: boolean;
+  /**
+   * A composed over-the-shoulder whose plan puts its far subject in the centre of the frame: the camera looks at it
+   * there, not stepped round beside the near one to put it on its third (shoulderThird), which turns the near one's
+   * face toward the lens (the hiking film's rounds 46 and 47, C1·S3: "Rosie centre at 0.52", put at 0.70 from 38°
+   * off Sammy's back, "Sammy faces right, not away").
+   */
+  farCentre?: boolean;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -306,7 +313,9 @@ export function defaultAngle(framing: DeskFraming, actorCount: number, index: nu
  */
 export function shotSpec(
   scene: DeskScene,
-  shot: Pick<ShotData, 'framing' | 'angle' | 'height' | 'move' | 'lens_mm' | 'subjects'>,
+  shot: Pick<ShotData, 'framing' | 'angle' | 'height' | 'move' | 'lens_mm' | 'subjects'> & {
+    layout?: ShotData['layout'];
+  },
   index: number,
   lens?: number | null,
   /**
@@ -316,17 +325,19 @@ export function shotSpec(
   compose = false,
 ): SolveSpec {
   const framing = shot.framing ?? DEFAULT_FRAMING;
-  const actors = shot.subjects.filter((id) => scene.isActor(id)).length;
+  const cast = shot.subjects.filter((id) => scene.isActor(id));
+  const actors = cast.length;
+  const shoulder = compose && framing === 'over_shoulder' && actors >= 2;
+  // a composed over-the-shoulder whose plan puts its far one (the second of its cast) in the centre (SolveSpec.farCentre)
+  const farCentre = shoulder && shot.layout?.find((l) => l.subject === cast[1])?.side === 'centre';
   return {
     framing,
-    angle:
-      compose && framing === 'over_shoulder' && actors >= 2
-        ? 'over_shoulder'
-        : (shot.angle ?? defaultAngle(framing, actors, index)),
+    angle: shoulder ? 'over_shoulder' : (shot.angle ?? defaultAngle(framing, actors, index)),
     height: shot.height ?? 'eye',
     move: shot.move,
     lens_mm: shot.lens_mm ?? lens ?? FRAMING_TABLE[framing].lens_mm,
     subjects: [...shot.subjects],
+    ...(farCentre ? { farCentre: true } : {}),
   };
 }
 
@@ -668,6 +679,40 @@ function shoulderIn(eye: RVec, fg: Figure, bg: Figure, tanH: number): RVec {
   return best.target;
 }
 
+/** How far in from the frame's side (of its half-width) farCentreAim brings the near one's head: a hand's width in. */
+const OTS_NEAR_HEAD_X = 0.8;
+/** How far off the frame's middle (of its half-width) farCentreAim may turn the far one's chest: in the middle third. */
+const OTS_CENTRE_X = 0.25;
+
+/**
+ * Where a composed over-the-shoulder at `eye` whose plan puts its far subject in the centre (SolveSpec.farCentre) looks,
+ * from `aim` (shoulderIn's): turned toward the near subject in 2° steps (at most 16°) while its head stands beyond
+ * OTS_NEAR_HEAD_X of the frame's half-width, the far one's chest kept within OTS_CENTRE_X of the middle; the turn that
+ * brings the head in furthest, the least that is enough (the hiking film's round 47, C1·S3: "His head is sliced by the
+ * left border with no hand-width margin").
+ */
+function farCentreAim(eye: RVec, aim: RVec, fg: Figure, bg: Figure, tanH: number): RVec {
+  const x = (target: RVec, p: RVec) => {
+    const fwd = norm(sub(target, eye));
+    const right = norm(cross(fwd, UP));
+    return dot(sub(p, eye), right) / Math.max(1e-6, dot(sub(p, eye), fwd) * tanH);
+  };
+  const head = fg.body?.head ?? fg.head;
+  const chest = bg.body?.chest ?? bg.eyes;
+  let best = { target: aim, x: Math.abs(x(aim, head)) };
+  if (best.x <= OTS_NEAR_HEAD_X) return aim;
+  const d = sub(aim, eye);
+  for (const towards of [1, -1])
+    for (let deg = 2; deg <= 16; deg += 2) {
+      const target = add(eye, turnLeft(d, towards * deg));
+      if (Math.abs(x(target, chest)) > OTS_CENTRE_X) break;
+      const v = Math.abs(x(target, head));
+      if (v < best.x - 1e-6) best = { target, x: v };
+      if (v <= OTS_NEAR_HEAD_X) break;
+    }
+  return best.target;
+}
+
 /** Where across a composed over-the-shoulder's frame (of its half-width) the far one's chest stands: past the third. */
 const OTS_FAR_THIRD_X = 0.4;
 /** How much further (m) a composed over-the-shoulder steps beside the near one, at most, for the far one's third. */
@@ -979,6 +1024,8 @@ export function placeCamera(
     // the far one on its third, away from the near shoulder (as it is already when a sliver of a near one is turned
     // toward), else looked at in the middle
     const aim = shoulderIn(kept, fg, bg, tanH);
+    // a plan that puts the far one in the centre looks at it there, the near one's head brought in (farCentreAim)
+    if (spec.farCentre) return placed(kept, farCentreAim(kept, aim, fg, bg, tanH), 'shoulder');
     if (onItsThird(kept, aim, fg, bg, tanH)) return placed(kept, aim, 'shoulder');
     const third = shoulderThird(kept, side, fg, bg, tanH, tanV, !o.ots);
     return third ? placed(third.at, third.target, 'shoulder') : placed(kept, aim, 'shoulder');

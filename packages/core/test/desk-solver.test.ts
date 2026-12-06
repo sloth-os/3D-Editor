@@ -357,6 +357,58 @@ describe('solveCamera (rideo goldens)', () => {
     }
   });
 
+  it("looks at a composed over-the-shoulder's far subject in the middle where its plan puts it in the centre", () => {
+    // the hiking film's rounds 46 and 47, C1·S3: "Rosie centre at 0.52", put on her third at 0.70 from 38° off Sammy's
+    // back, "Sammy faces right, not away", his head sliced by the frame's edge
+    const { scene, a, b } = two();
+    const solved = (farCentre: boolean) => {
+      const c = solveCamera(
+        scene,
+        spec('over_shoulder', [a, b], {
+          angle: 'over_shoulder',
+          compose: true,
+          ...(farCentre ? { farCentre } : {}),
+        }),
+        1,
+      );
+      const view = viewFromPose(c.position, c.target, c.lens_mm, scene.aspect);
+      const near = scene.subject(a, 1)!;
+      const far = scene.subject(b, 1)!;
+      // how far round (degrees) from straight behind the near one the camera stands, on the floor
+      const back = [near.feet[0] - far.feet[0], near.feet[1] - far.feet[1]] as const;
+      const to = [c.position[0] - near.feet[0], c.position[1] - near.feet[1]] as const;
+      const cos = (back[0] * to[0] + back[1] * to[1]) / (Math.hypot(...back) * Math.hypot(...to));
+      return {
+        far: projectPoint(view, far.chest).x,
+        head: projectPoint(view, near.head).x,
+        off: (Math.acos(cos) * 180) / Math.PI,
+      };
+    };
+    const third = solved(false);
+    const centre = solved(true);
+    expect(Math.abs(third.far)).toBeGreaterThan(LAYOUT_THIRD);
+    expect(Math.abs(centre.far)).toBeLessThan(LAYOUT_THIRD);
+    // nearer straight behind the near one, its head in the frame
+    expect(centre.off).toBeLessThan(third.off);
+    expect(Math.abs(centre.head)).toBeLessThanOrEqual(0.85);
+    // a host's plan puts it there (shotSpec): its far one, the second of its cast, in the centre
+    const shot = (side: 'centre' | 'right') => ({
+      framing: 'over_shoulder' as const,
+      angle: null,
+      height: null,
+      move: null,
+      lens_mm: null,
+      subjects: [a, b],
+      layout: [
+        { subject: a, side: 'left' as const, facing: 'away' as const },
+        { subject: b, side, facing: 'left' as const },
+      ],
+    });
+    expect(shotSpec(scene, shot('centre'), 0, null, true).farCentre).toBe(true);
+    expect(shotSpec(scene, shot('right'), 0, null, true).farCentre).toBeUndefined();
+    expect(shotSpec(scene, shot('centre'), 0, null, false).farCentre).toBeUndefined();
+  });
+
   it('turns a composed over-the-shoulder toward a near subject it would leave a sliver of', () => {
     const { scene, a, b } = two();
     const cover = (c: { position: number[] | Readonly<number[]>; target: unknown; lens_mm: number }) => {

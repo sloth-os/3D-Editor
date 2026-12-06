@@ -1067,7 +1067,12 @@ BriefBlocking = {
   stood beside the frame there: turned in, it comes into the frame; round 38's C1·S3, a 70 mm over
   Sammy's shoulder, "Sammy's back of head is cut by the top border … no margin above the ear"), the
   one where the near one covers most, then the least step and rise; with none, it looks at the far
-  one's eyes as above. When a set piece blocks it
+  one's eyes as above. Where its plan puts the far one in the centre (`SolveSpec.farCentre`, from
+  the plan's side for the second of its cast: rounds 46 and 47's C1·S3, "Rosie centre at 0.52", put
+  at 0.70 from 38° off Sammy's back, "Sammy faces right, not away"), it looks at the far one there,
+  not stepped round to its third, turned toward the near one 2° at a time (16° at most) while the
+  near one's head stands beyond 80 % of the frame's half-width, the far one's chest within a quarter
+  of it: its back to the lens, its head a hand's width in. When a set piece blocks it
   (a pine between the camera and its near subject), it steps in toward the near shoulder (0.8 m
   back and 0.5 m beside, then 0.55 and 0.32), else stands as far back, 0.85 or 0.45 m beside, there
   only turned to the third; when none is clear it stays. Refitted to its plan,
