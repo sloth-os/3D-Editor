@@ -61,7 +61,7 @@ import { editorPose, flyerKind, isHumanoid, isRideable, ridersByText, shotText }
 import { RideoImportInputSchema, type RideoBlockingMark, type RideoBlockingProp } from '../rideo/schema';
 import { briefFrames, diffBrief, holderRuns, planWithUnits, resolveBriefUnits } from './changes';
 import { adoptLinkedPublishes } from './library';
-import { shotCast } from './plan';
+import { shotCast, shotContinuity } from './plan';
 import {
   digest,
   readBriefRecord,
@@ -648,7 +648,7 @@ export function updateFromBriefIn(
       lens_mm: p.camera.lensMm ?? null,
       subjects: subjectsOf(s, p.camera.framing, actorId, props),
       layout: layoutOf(s, actorId),
-      continuity: s.continuity,
+      continuity: shotContinuity(s),
       pre_roll: 0,
       external: { source: 'host', project: null, clip: sceneId, shot: s.id, index: s.index },
     };
@@ -701,7 +701,7 @@ export function updateFromBriefIn(
       next.framing = p.camera.framing;
       next.move = shotMove(p, null, warnings);
       next.lens_mm = p.camera.lensMm ?? null;
-      next.continuity = s.continuity;
+      next.continuity = shotContinuity(s);
     }
     if (recast) {
       // shown and hidden in the frames it alone covers: another shot's keys are its own

@@ -638,6 +638,24 @@ export function cameraMatchOf(description: string): number | null {
 }
 
 /**
+ * Words opening a shot on the frame shot N ended on: its first or opening frame identical to, the same as or matching
+ * that shot's last, final or closing one ("First frame identical to C2·S5's last"); not a pose opened as another ended
+ * ("Open exactly as C2·S2 ended", framed anew).
+ */
+const OPENS_ON_LAST =
+  /\b(?:first|opening) frame\b[^.;:]{0,20}?\b(?:identical to|(?:the )?same as|match(?:es|ing)?)\s+(?:c\d+\W?)?s(\d+)['\u2019]s\s+(?:last|final|closing|end)\b/;
+
+/**
+ * The shot (its number in the scene, from 1) on whose last frame a shot's words open it (OPENS_ON_LAST), or null (the
+ * hiking film's round 46, C2·S6: "First frame identical to C2·S5's last", its camera turned off the jump cut that made
+ * and, no turn clear of the pine, pulled back half as far again: "S6 opens much wider from a different height").
+ */
+export function opensOnLastOf(description: string, action = ''): number | null {
+  const m = OPENS_ON_LAST.exec(plainText(`${description}\n${action}`).toLowerCase());
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Words keeping a shot's walk at one size in the frame: "parallel to the sensor", "at constant scale", "at a constant
  * size" (the hiking film's round 45, C1·S5: "three long strides in true right profile parallel to the sensor at constant
  * scale"); not a refusal ("not at constant scale").

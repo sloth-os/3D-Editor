@@ -569,3 +569,54 @@ describe('riders', () => {
     );
   });
 });
+
+describe('a cut its words continue', () => {
+  it("stages a shot an update adds or replans as continuing the one before when its words open on that one's last frame", () => {
+    // the hiking film's round 46, C2·S6: "First frame identical to C2·S5's last" (plan.ts shotContinuity)
+    const brief: SceneBrief = {
+      id: 'scene-rest',
+      name: 'A rest',
+      fps: 24,
+      width: 640,
+      height: 360,
+      set: { description: 'A meadow.', interior: false, timeOfDay: null },
+      cast: [{ id: 'lily', name: 'Lily', description: 'A girl of 9.', kind: 'child', heightM: null }],
+      elements: [],
+      shots: [
+        {
+          id: 's1',
+          index: 0,
+          durationSec: 2,
+          description: 'Medium: Lily sits on the grass.',
+          action: '',
+          castIds: ['lily'],
+          elementIds: [],
+          framing: 'medium',
+          movement: 'static',
+          move: null,
+          lensMm: null,
+          continuity: 'cut',
+          layout: [],
+        },
+      ],
+    };
+    const continued = {
+      ...brief.shots[0]!,
+      id: 's2',
+      index: 1,
+      description: "Medium: first frame identical to S1's last, Lily getting up.",
+    };
+    // added by an update
+    const doc = staged(brief);
+    updateFromBrief(doc, { ...brief, shots: [...brief.shots, continued] });
+    expect(deskShot(doc, 's2').continuity).toBe('continuous');
+    // replanned by one: its framing changed with its words
+    const again = staged({
+      ...brief,
+      shots: [...brief.shots, { ...continued, description: 'Medium: Lily gets up.' }],
+    });
+    expect(deskShot(again, 's2').continuity).toBe('cut');
+    updateFromBrief(again, { ...brief, shots: [...brief.shots, { ...continued, framing: 'full' }] });
+    expect(deskShot(again, 's2').continuity).toBe('continuous');
+  });
+});

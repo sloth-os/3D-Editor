@@ -33,6 +33,7 @@ import {
   groundFromWords,
   interiorFromWords,
   movementOf,
+  opensOnLastOf,
   personKind,
   readKindHint,
   sunOf,
@@ -460,6 +461,19 @@ function blockingSpots(b: BriefBlocking): { x: number; z: number }[] {
 /** The landmark id of a host's set piece (its own id, apart from the set's landmarks' `l<n>`). */
 export const pieceLandmarkId = (id: string): string => `p:${id}`;
 
+/**
+ * A brief shot's continuity at the desk: `continuous` where its words open it on the last frame of the shot before it
+ * (words.ts opensOnLastOf: "First frame identical to C2·S5's last"), a cut they continue by design, neither turned off
+ * a jump cut nor pulled back from one nor reported as one (checks.ts jumpCut; the hiking film's round 46, C2·S6, pulled
+ * back half again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height"); else the
+ * brief's.
+ */
+export function shotContinuity(
+  s: Pick<BriefShot, 'index' | 'description' | 'action' | 'continuity'>,
+): BriefShot['continuity'] {
+  return s.index > 0 && opensOnLastOf(s.description, s.action) === s.index ? 'continuous' : s.continuity;
+}
+
 /** Plans a validated brief, with a host's blocking validated against it (see the module comment). */
 export function planBrief(
   brief: SceneBrief,
@@ -740,7 +754,7 @@ export function planBrief(
       characterIds: shotCast(s).filter((id) => castById.has(id)),
       elementIds: s.elementIds,
       layout: s.layout.map((e) => ({ characterId: e.castId, side: e.side, facing: e.facing })),
-      continuity: s.continuity,
+      continuity: shotContinuity(s),
     };
   });
   const castOverrides = Object.fromEntries(

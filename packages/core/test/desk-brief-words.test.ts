@@ -41,6 +41,7 @@ import {
   steadyWalkAsked,
   pairGap,
   eyelinesOf,
+  opensOnLastOf,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1466,6 +1467,26 @@ describe("a shot's words standing its camera where another shot's stands (camera
     ["Rosie stands at S2's left mark, facing frame right.", null],
   ])('%s', (words, n) => {
     expect(cameraMatchOf(words)).toBe(n);
+  });
+});
+
+describe("a shot's words opening it on the last frame of another (opensOnLastOf)", () => {
+  // the hiking film's round 46, C2·S6: "S6 opens much wider from a different height"
+  it.each([
+    [
+      "Full-figure medium from the fern-bank side, 32 mm, barely pulling. First frame identical to C2·S5's last: Sammy seated on the root-base block.",
+      5,
+    ],
+    ["Opening frame the same as S3's final frame, then a slow push.", 3],
+    ['First frame matches S1\u2019s closing frame exactly.', 1],
+    // a pose opened as another ended, framed anew; another frame of it; or not its last
+    ['Open exactly as C2·S2 ended: paws flat on the bark, torso pitched.', null],
+    ['First frame: Sammy seated on the root, as in S5.', null],
+    ["First frame identical to S5's first.", null],
+    ["Last frame identical to S2's last.", null],
+  ])('%s', (words, n) => {
+    expect(opensOnLastOf(words)).toBe(n);
+    expect(opensOnLastOf('A medium.', words)).toBe(n);
   });
 });
 

@@ -1611,6 +1611,42 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(reach(b, b.frame_start) / reach(a, a.frame_end)).toBeGreaterThan(1.3);
   });
 
+  it("keeps as solved a host's cut its words open on the last frame of the shot before: no jump cut to vary", () => {
+    // the hiking film's round 46, C2·S6: "First frame identical to C2·S5's last", pulled back half again off C2·S5 as
+    // no turn cleared the pine, "S6 opens much wider from a different height"
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1], {
+        castIds: [MIRA, PIP],
+        layout: brief.shots[0].layout,
+        framing: 'wide',
+        movement: 'static',
+        move: null,
+        lensMm: null,
+        description,
+      });
+      const still = { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } };
+      const { doc, shots } = stagedWith({ shots: { [SHOT_A]: still, [SHOT_B]: still } }, brief);
+      const scene = new DeskScene(doc);
+      const b = shots.get(SHOT_B)!;
+      const cam = scene.camera(b.camera!, b.frame_start)!;
+      return {
+        continuity: b.continuity,
+        // how far its camera stands from the middle of the pair (on the floor)
+        reach: Math.hypot(cam.position[0], cam.position[1]),
+        jumps: checkShots(doc).issues.filter((i) => i.code === 'jump_cut'),
+      };
+    };
+    // cut to afresh: pulled back off the jump cut (as above)
+    const cut = staged('Wide: the two of them facing each other.');
+    expect(cut.continuity).toBe('cut');
+    // its words open it on the first's last frame: where its own solve stands it, the cut not reported as a jump cut
+    const continued = staged("Wide: first frame identical to S1's last, the two of them facing each other.");
+    expect(continued.continuity).toBe('continuous');
+    expect(cut.reach / continued.reach).toBeGreaterThan(1.3);
+    expect(continued.jumps).toEqual([]);
+  });
+
   it('moves a mark out of a rock it stands in, stands one on a low block, and reports one sunk into a deck', () => {
     const { doc, shots } = stagedWith({
       pieces: [

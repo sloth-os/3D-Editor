@@ -987,9 +987,14 @@ BriefBlocking = {
   rail before them), no lower than it stood, when it still sees them as it did, stands in no piece,
   keeps them in the plan's order and agrees with the plan when it did, and its warning says it was
   pulled back off a jump cut (round 23: Sammy on the footbridge's deck twice, every turn putting a
-  rail across him or his face to the lens, "S4 to S5 is a jump cut on the same subject"). The pieces
-  a wide or extreme wide shot's words name (every word of a piece's label in its description or
-  action: "a tall pine" names the piece "tall pine") are framed with its elements'
+  rail across him or his face to the lens, "S4 to S5 is a jump cut on the same subject"). A shot
+  whose words open it on the last frame of the shot before ("First frame identical to C2·S5's
+  last": `words.ts opensOnLastOf`) is staged continuing it (`continuity: 'continuous'`, whatever
+  the brief's, `plan.ts shotContinuity`; an update that adds or replans it too), so its cut is
+  neither turned nor pulled back nor reported as a jump cut (round 46's C2·S6, pulled back half
+  again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height").
+  The pieces a wide or extreme wide shot's words name (every word of a piece's label in its
+  description or action: "a tall pine" names the piece "tall pine") are framed with its elements'
   (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera (what
   follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An
   over-the-shoulder shot stays one: refitting it to its plan tries its two shoulders only, never a
