@@ -72,6 +72,8 @@ export const HUMAN_POSES = [
   'hug',
   'offer_hand',
   'stumble',
+  // a crouch its words make a half one (brief/stage.ts halfCrouches)
+  'half_crouch',
   // a point raised above the shoulder line (a host's words that raise it: brief/hands.ts)
   'point_up',
 ] as const;
@@ -234,6 +236,8 @@ export function poseHeightShare(pose: string): number {
       return 0.72;
     case 'crouch':
       return 0.62;
+    case 'half_crouch':
+      return 0.78;
     case 'kneel':
       return 0.74;
     case 'lie':

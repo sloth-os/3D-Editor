@@ -128,9 +128,22 @@ function parts(
   gesture: Record<string, PoseBone>,
   stand: Record<string, PoseBone>,
   stance: Record<string, PoseBone>,
+  bent = false,
 ) {
   const moved = PARTS.filter((part) => part.some((b) => rotGap(gesture[b], stand[b]) > 1e-9));
-  const shows = (part: string[]) => part.every((b) => rotGap(at[b], gesture[b]) < 1e-6);
+  // over a stance bent at the back (a crouch), the posture a gesture moves is the stance's, turned as the gesture turns
+  // it from standing
+  const rot = (p: Record<string, PoseBone>, b: string) => (p[b]?.rotation_euler ?? [0, 0, 0]) as Vec3;
+  const want = (part: string[], b: string): PoseBone =>
+    bent && part === PARTS[0]
+      ? {
+          ...gesture[b]!,
+          rotation_euler: [0, 1, 2].map(
+            (i) => rot(stance, b)[i] + rot(gesture, b)[i] - rot(stand, b)[i],
+          ) as Vec3,
+        }
+      : gesture[b]!;
+  const shows = (part: string[]) => part.every((b) => rotGap(at[b], want(part, b)) < 1e-6);
   const holds = (part: string[]) => part.every((b) => rotGap(at[b], stance[b]) < 1e-6);
   return {
     moved: moved.length,
@@ -187,7 +200,7 @@ describe('desk actors: gestures layered over the legs', () => {
         // are the stance's (the earlier gesture's are gone), and so is a part it would put into
         // the ground: the left hand of a talk from a seat on the ground, the head of a lying
         // actor tipped back to look up
-        const p = parts(at, posed(doc, id, g), stand, base);
+        const p = parts(at, posed(doc, id, g), stand, base, stance === 'crouch');
         expect(p.shown, what).toBe(p.moved - (SUNK[what] ?? 0));
         expect(p.rest, what).toBe(true);
         expect(poseGap(bonesAt(doc, id, frame + 20), at, UPPER_BONES), what).toBeLessThan(1e-9);

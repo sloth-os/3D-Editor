@@ -936,6 +936,7 @@ export function rideoPose(pose: string): RideoBlockingPose {
     case 'ride':
       return 'sit';
     case 'crouch':
+    case 'half_crouch':
     case 'eat':
     case 'stumble':
       return 'crouch';

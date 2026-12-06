@@ -88,8 +88,12 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   `eat` and `look_up`. The gestures (reach, point, wave, talk, arms_crossed, hands_on_hips, carry,
   look_up, hug, offer_hand, point_up) move only the upper body when the actor sits, kneels,
   crouches, lies, rides or walks at that frame (`layer: 'auto'`; `'full'` always keys the whole
-  body, `'upper'` never the legs). A pose stays until the next one: `hold_frames` only adds a key
-  where the hold ends, so key `stand` or `idle` after a gesture to end it.
+  body, `'upper'` never the legs). A gesture that moves the back takes it over a crouch (or a
+  half-crouch) as the crouch bends it, turned as the gesture turns it from standing, so the lean
+  stays under an offered paw (round 43's C2·S5: Rosie's back upright over her crouch, read as
+  sitting on air); over the other stances it is the gesture's. A pose stays until the next one:
+  `hold_frames` only adds a key where the hold ends, so key `stand` or `idle` after a gesture to
+  end it.
 - **Walking**
   (`desk.actor_move {actor, points, frame_start, speed_mps? | frame_end?, gait='auto', face_path=true, end_pose?, in_water?}`):
   the armature object's location and heading are keyed along the path, and a gait is keyed for every
@@ -99,7 +103,10 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   walked (corners rounded). `in_water: true` marks the frames of the move as a swim or a wade (the
   actor belongs in the water from `frame_start` to its end), `false` marks them as on land again.
 - **Facing and looking**: `desk.actor_face {actor, facing_deg | target, frame, turn_frames=8}` turns
-  the body (stepping round on the spot);
+  the body (stepping round on the spot; turning whole off its feet, and over frames a pose keys its
+  legs in, such as a rise from a crouch, whose keys steps would overwrite: round 43's C2·S6, Rosie
+  turning to Sammy as she stood from a half-crouch, her hips at standing height over legs still
+  bent for two seconds);
   `desk.actor_look_at {actor, target | null, frame, blend_frames=6}` turns the head toward an
   object, `null` looks ahead again.
 - **Holding** (`desk.actor_hold {actor, prop, hand='right', frame, release_frame?}`): the prop
@@ -687,8 +694,12 @@ BriefBlocking = {
   happens out of the clips.
 - **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
-  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`
-  and `point_up`, an animal's `trot`, `gallop`, `eat` and `look_up`. Each is keyed at its mark as a
+  `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
+  `half_crouch` and `point_up`, an animal's `trot`, `gallop`, `eat` and `look_up`. A `crouch` in a
+  shot whose words make it a half one ("drops into a half-crouch", "a half squat": `words.ts
+  halfCrouched`) is a `half_crouch`, the hips higher and the shins forward over flat feet, lowered
+  as a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded
+  half-crouch"; rideo's blocking reads it back as a `crouch`). Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
   sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).

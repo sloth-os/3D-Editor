@@ -61,6 +61,7 @@ import {
   cameraTilt,
   frameShareOf,
   frameSharesOf,
+  halfCrouched,
   forearmPinned,
   chestUp,
   headKeptDown,
@@ -528,7 +529,7 @@ export function stageBriefIn(
   const parsed =
     opts.blocking === undefined || opts.blocking === null
       ? null
-      : carriedStances(parseBriefBlocking(opts.blocking, brief), brief);
+      : carriedStances(halfCrouches(parseBriefBlocking(opts.blocking, brief), brief), brief);
   const opening = parsed
     ? seatedOverShoulder(threeQuarterBeats(openPairs(parsed, brief), brief), brief)
     : null;
@@ -911,6 +912,34 @@ function wholeProps(brief: SceneBrief, shotId: string): string[] {
           (placed && placedInFrame(e.name, shot.description, shot.action))),
     )
     .map((e) => e.id);
+}
+
+/**
+ * Blocking `b` with the crouches of the shots of `brief` whose words make them half ones (words.ts halfCrouched) posed
+ * `half_crouch` (poses.ts): their marks' and their beats'. Before the stances are carried over the cuts (steps.ts
+ * carriedStances), so a half-crouch carried into the next shot stays one.
+ */
+function halfCrouches(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const half = new Set(brief.shots.filter((s) => halfCrouched(s.description, s.action)).map((s) => s.id));
+  if (!half.size) return b;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    if (!half.has(shotId)) {
+      shots[shotId] = marks;
+      continue;
+    }
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => [
+        id,
+        {
+          ...m,
+          pose: m.pose === 'crouch' ? 'half_crouch' : m.pose,
+          beats: m.beats.map((x) => (x.pose === 'crouch' ? { ...x, pose: 'half_crouch' as const } : x)),
+        },
+      ]),
+    );
+  }
+  return { ...b, shots };
 }
 
 /** The tilts a brief's shots' words give their cameras (words.ts cameraTilt), by the desk's shot id. */

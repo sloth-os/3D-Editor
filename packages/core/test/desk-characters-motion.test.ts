@@ -271,6 +271,42 @@ describe('desk actors: turns and looks', () => {
     expect(code(() => lookAt(doc, a.actor, a.actor, { frame: 40 }))).toBe('INVALID_PARAMS');
   });
 
+  it('turns whole over frames a pose keys the legs in: a rise from a half-crouch keeps its feet down', () => {
+    // the hiking film's round 43, C2·S6: Rosie turned to Sammy as she stood from a half-crouch; standing on flat feet
+    // she stepped round from the crouch, the steps keyed over her rise: hips at standing height, legs bent for 2 s
+    const doc = SceneDoc.create({ empty: true });
+    const a = createActor(doc, { kind: 'woman', location: [0, 0, 0] });
+    applyPose(doc, a.actor, 'half_crouch', { frame: 10 });
+    applyPose(doc, a.actor, 'stand', { frame: 40, blend_frames: 6, hold_frames: 40 });
+    faceTo(doc, a.actor, { facing_deg: 90, frame: 40, turn_frames: 8 });
+    expect(angleDiff(heading(doc, a.actor, 40), 90)).toBeLessThan(1);
+    // stood by the end of the rise: the feet on the floor, the hips at standing height
+    const feet = (frame: number) => {
+      const fs = new FrameState(doc, frame);
+      return Math.max(...['foot.L', 'foot.R'].map((b) => fs.boneMatrix(a.actor, b)!.matrix[14]!));
+    };
+    const standing = feet(80);
+    for (const f of [41, 50, 60]) expect(feet(f)).toBeLessThan(standing + 0.02);
+  });
+
+  it('keeps a crouch’s lean under a gesture that moves the back', () => {
+    // the hiking film's round 43, C2·S5: Rosie's offered paw over her crouch took the back from the gesture, upright:
+    // the crouch read as sitting on air
+    const doc = SceneDoc.create({ empty: true });
+    const a = createActor(doc, { kind: 'woman', location: [0, 0, 0] });
+    // how far the neck leans ahead of the hips (m, along where she faces: −y)
+    const lean = (frame: number) => {
+      const fs = new FrameState(doc, frame);
+      return fs.boneMatrix(a.actor, 'hips')!.matrix[13]! - fs.boneMatrix(a.actor, 'neck')!.matrix[13]!;
+    };
+    applyPose(doc, a.actor, 'crouch', { frame: 10 });
+    const crouched = lean(20);
+    applyPose(doc, a.actor, 'offer_hand', { frame: 30, layer: 'auto' });
+    // the legs the crouch's, the back still leaned as far, give or take what the offer turns it
+    expect(lean(40)).toBeGreaterThan(crouched - 0.05);
+    expect(crouched).toBeGreaterThan(0.1);
+  });
+
   /** The head look constraint at `target` of actor `id`, its influence at a frame. */
   const influence = (doc: SceneDoc, id: string, target: string, frame: number) => {
     const c = doc.getObject(id)!.pose.bones.head!.constraints!.find((x) => x.target === target)!;

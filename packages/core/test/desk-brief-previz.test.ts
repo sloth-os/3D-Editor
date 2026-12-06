@@ -3198,6 +3198,37 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it('poses a crouch its words make a half one higher, on flat feet', () => {
+    // round 42, C2·S5: "Rosie drops into a half-crouch on clear dirt with BOTH boots flat on the ground and weight over
+    // her feet", posed in the deep crouch: "it reads as kneeling, not a grounded half-crouch"
+    const hips = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { layout: [], description });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'crouch' },
+              [PIP]: { x: 2, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const f = a.frame_start + 24;
+      const fs = new FrameState(doc, f);
+      const toes = (['L', 'R'] as const).map((side) => fs.boneMatrix(mira, `toe.${side}`)!.matrix[14]!);
+      return { hips: fs.boneMatrix(mira, 'hips')!.matrix[14]!, toes };
+    };
+    const deep = hips('Mira crouches by the kite.');
+    const half = hips('Mira drops into a half-crouch by the kite, both boots flat.');
+    // higher by 6 cm at least (her height 1.28 m), her toes on the ground
+    expect(half.hips).toBeGreaterThan(deep.hips + 0.06);
+    for (const z of half.toes) expect(Math.abs(z)).toBeLessThan(0.08);
+  });
+
   it('keeps the hands joined as the one helping rises with the one helped', () => {
     // round 42, C2·S6: Rosie crouched with her paw out and Sammy seated holding it, blocked to stand at once, "In the
     // middle frame both stand with arms at their sides — the joined paws are gone"

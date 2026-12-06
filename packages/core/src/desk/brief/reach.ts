@@ -99,7 +99,7 @@ const REACHING = new Set(['reach', 'offer_hand']);
 /** The poses one who took a hand rises into holding on, right after its reach (one helped up). */
 const RISING = new Set(['stand', 'idle']);
 /** Stances that seat or lower one, below whom an offered hand is held at the chest (clasp). */
-const LOWERED = new Set(['sit', 'sit_ground', 'kneel', 'crouch']);
+const LOWERED = new Set(['sit', 'sit_ground', 'kneel', 'crouch', 'half_crouch']);
 /** Poses that move the upper body alone, over a stance (a reach from a seat). */
 const GESTURES: ReadonlySet<string> = new Set(HUMAN_GESTURES);
 /** A person's chest as a hug's target: its radius per metre of height. */

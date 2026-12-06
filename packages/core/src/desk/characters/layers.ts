@@ -68,9 +68,15 @@ export function requireLayer(layer: string | undefined): PoseLayer {
 
 // ---------------------------------------------------------------- stances
 
+/**
+ * The stances bent at the back whose lean a gesture that moves the back keeps (upperLayer): a crouch's back is what
+ * shows it is one (the hiking film's round 43, C2·S5: an offered paw over a crouch, upright, read as sitting on air).
+ */
+const BENT_STANCES: ReadonlySet<string> = new Set(['crouch', 'half_crouch']);
+
 /** Stances a gesture is layered over besides riding: each lowers the hips well below standing. */
 const LOW_STANCES = {
-  humanoid: ['sit', 'sit_ground', 'kneel', 'crouch', 'lie'],
+  humanoid: ['sit', 'sit_ground', 'kneel', 'crouch', 'half_crouch', 'lie'],
   quadruped: ['sit', 'lie'],
 } as const;
 
@@ -237,6 +243,22 @@ function keyedInside(
 }
 
 /**
+ * Whether a pose keys the hips or legs of actor `id` (of `kind`) inside frames (from, end], away from the values they
+ * have at `from`: a rise, a sit or a crouch blending in over them (locomotion.ts turnActor turns such an actor whole,
+ * keeping those keys).
+ */
+export function legsKeyedOver(
+  doc: SceneDoc,
+  id: string,
+  kind: ActorKind,
+  from: number,
+  end: number,
+): boolean {
+  const at = new FrameState(doc, from).get<ObjectData>('object', id)?.pose?.bones ?? {};
+  return keyedInside(doc, id, layerRig(kind), from, end + 2 * FRAME_EPS, at);
+}
+
+/**
  * What the actor's hips and legs do over frames `f`, read from the actor evaluated there (`at`) and
  * its keys: a rider rides ('ride'); legs keyed inside the frames, or posed differently at their
  * ends, move; legs held still in one of the kind's stances (stand or a low one) hold it.
@@ -337,12 +359,20 @@ export function upperLayer(
   const target: Record<string, PoseBone> = {};
   let parts: string[][] = [];
   const held: string[][] = [];
+  const [posture] = layerRig(kind).parts;
   for (const part of layerRig(kind).parts) {
     const bones = part.filter((b) => gesture[b]);
     const src = bones.some(moves) ? gesture : base;
     if (!src || !bones.length) continue;
-    for (const b of bones)
-      target[b] = { ...(current[b] ?? src[b]), rotation_euler: [...rotOf(src[b])] as Vec3 };
+    for (const b of bones) {
+      // the back a gesture moves over a stance bent at it (BENT_STANCES: a crouch's lean): the stance's, as the gesture
+      // turns it from standing
+      const r: Vec3 =
+        src === gesture && base && part === posture && stance !== null && BENT_STANCES.has(stance)
+          ? ([0, 1, 2].map((i) => rotOf(base[b])[i] + rotOf(gesture[b])[i] - rotOf(stand[b])[i]) as Vec3)
+          : ([...rotOf(src[b])] as Vec3);
+      target[b] = { ...(current[b] ?? src[b]), rotation_euler: r };
+    }
     parts.push(bones);
   }
   if (ground && parts.length) {

@@ -12,7 +12,14 @@ import { heldOnTheirFeet } from './words';
  */
 
 /** Poses that set one down off its feet. */
-const SET_DOWN_POSES: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch', 'lie']);
+const SET_DOWN_POSES: ReadonlySet<string> = new Set([
+  'sit',
+  'sit_ground',
+  'kneel',
+  'crouch',
+  'half_crouch',
+  'lie',
+]);
 
 /** Blocking `b` with the trips of the shots of `brief` that their words hold to the end kept on their feet. */
 export function heldTrips(b: BriefBlocking, brief: SceneBrief): BriefBlocking {

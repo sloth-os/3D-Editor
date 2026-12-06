@@ -24,6 +24,7 @@ import {
   leanedIn,
   frameShareOf,
   frameSharesOf,
+  halfCrouched,
   leanedInBy,
   MOVE_SHALLOW_AMOUNT,
   MOVE_VERY_SHALLOW_AMOUNT,
@@ -1191,6 +1192,21 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
   ])('%s', (words, deg) => {
     expect(leanedIn(words)).toBe(deg);
     expect(leanedIn('A medium of Sammy.', words)).toBe(deg);
+  });
+});
+
+describe("a shot's words making its crouches half ones (halfCrouched)", () => {
+  // the hiking film's round 42, C2·S5: "drops into a half-crouch … BOTH boots flat", the deep crouch "reads as kneeling"
+  it.each([
+    ['Rosie drops into a half-crouch on clear dirt with BOTH boots flat on the ground.', true],
+    ['Rosie frame left in a grounded half crouch a hand’s width from his shoulder.', true],
+    ['She sinks into a half squat to meet his eyes.', true],
+    ['Rosie half-crouched by him, paw out.', true],
+    ['Rosie crouches beside him.', false],
+    ['Half of the crouch is hidden by the root.', false],
+  ])('%s', (words, half) => {
+    expect(halfCrouched(words)).toBe(half);
+    expect(halfCrouched('A medium of Rosie.', words)).toBe(half);
   });
 });
 

@@ -135,7 +135,7 @@ export function stoppedWalks(b: BriefBlocking): BriefBlocking {
 /** The gestures (upper body alone: characters HUMAN_GESTURES) a mark carried on from a lowered stance keeps it in. */
 const GESTURES: ReadonlySet<string> = new Set(HUMAN_GESTURES);
 /** The stances that lower one (seated, kneeling, crouched), which a gesture on the same mark after a cut keeps. */
-const LOWERED: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch']);
+const LOWERED: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch', 'half_crouch']);
 /** How near (m) a mark stands to where its cast member ended the shot before for it to carry on from there. */
 const SAME_MARK_M = 0.05;
 

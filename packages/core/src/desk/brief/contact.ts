@@ -789,7 +789,7 @@ function moveKeys(
 }
 
 /** The stances that seat or lower one, below whom a hand held out is held at the chest (reach.ts LOWERED). */
-const LOWERED_STANCES: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch']);
+const LOWERED_STANCES: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'crouch', 'half_crouch']);
 /** How far apart two stand, chest to chest per metre of their mean height, for a hand held out to be taken with
  * elbows bent. */
 const CLASP_BENT_SHARE = 0.4;

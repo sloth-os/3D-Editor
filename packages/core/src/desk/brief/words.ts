@@ -735,6 +735,18 @@ export function moveAmount(description: string, action = ''): number | null {
   return m ? (m[1] ? MOVE_VERY_SHALLOW_AMOUNT : MOVE_SHALLOW_AMOUNT) : null;
 }
 
+/** Words making a crouch a half one: "drops into a half-crouch", "a grounded half crouch", "a half squat". */
+const HALF_CROUCH = /\bhalf[- ]?(?:crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?)\b/;
+
+/**
+ * Whether a shot's words make its crouches half ones (HALF_CROUCH): the hips higher, the shins forward over flat feet
+ * (poses.ts half_crouch; the hiking film's round 42, C2·S5: "drops into a half-crouch on clear dirt with BOTH boots
+ * flat on the ground and weight over her feet", the deep crouch "reads as kneeling, not a grounded half-crouch").
+ */
+export function halfCrouched(description: string, action = ''): boolean {
+  return HALF_CROUCH.test(plainText(`${description}\n${action}`));
+}
+
 /**
  * Where across the frame a shot's words put one of its cast, as a share of the frame's width from its left border
  * (0 to 1): "at 0.62" in the clause that names it ("Rosie holds centre-right at 0.62"; not a length or a time: "at 0.5

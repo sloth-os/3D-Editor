@@ -11,6 +11,7 @@ import { OperatorError } from '../../operators/context';
 import { blueprintFor, isHumanoidKind, posedBones, requireBuiltKind, requirePose } from './kinds';
 import { KeyWriter, bonePath, nextKey } from './keys';
 import { poseBones } from './poses';
+import { legsKeyedOver } from './layers';
 import {
   bezier3,
   gaitDef,
@@ -1407,6 +1408,8 @@ export function turnActor(
   const stepped =
     o.turnFrames > 0 &&
     Math.abs(target - old) > 1e-6 &&
+    // over frames a pose keys the legs in (one rising as it turns): whole, its steps would key over that pose
+    !legsKeyedOver(doc, meta.id, requireBuiltKind(meta.kind), from, o.frame) &&
     moveSegment(doc, meta.id, [], { frame_start: from, frame_end: o.frame }, target + parentYaw) !== null;
   const w = new KeyWriter();
   if (!stepped) {
