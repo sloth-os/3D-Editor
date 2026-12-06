@@ -10,6 +10,7 @@ import { MATCH_HELD_X, SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-
 import { HUG_NEAR_M } from './contact';
 import { keptOutNames } from './words';
 import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
+import { standTop } from '../stand';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
 import type { Move } from './schema';
@@ -128,6 +129,7 @@ export function shotResultsOf(
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
         ...emptyHugIssues(doc, s, record, id),
+        ...surfaceIssues(scene, s, record),
       ],
     };
   });
@@ -159,6 +161,136 @@ function emptyHugIssues(
       message: `${name} hugs nothing in shot '${s.name}': its blocking poses ${name} hugging, but nothing stands within reach of ${name}'s mark; ${where}`,
     };
   });
+}
+
+/** Words a shot's walk ends on by its surface's name: "on the far gravel", "onto the flush far gravel". */
+const ENDS_ON = /\b(?:onto|on to|on)\s+(?:the\s+)?((?:[a-z-]+\s+){0,3}[a-z-]+)/g;
+/** Words of such a name that name no thing: how its top lies, and what follows it ("the same bank top as Rosie"). */
+const SURFACE_QUALIFIERS: ReadonlySet<string> = new Set([
+  'flush',
+  'same',
+  'top',
+  'flat',
+  'open',
+  'clear',
+  'solid',
+  'firm',
+  'dry',
+  'level',
+  'as',
+]);
+/** Words that end a surface's name in ENDS_ON's words: what follows it ("on the far gravel in the first second"). */
+const SURFACE_STOPS: ReadonlySet<string> = new Set([
+  'in',
+  'at',
+  'by',
+  'and',
+  'or',
+  'with',
+  'as',
+  'the',
+  'a',
+  'an',
+  'of',
+  'to',
+  'from',
+  'for',
+  'while',
+  'until',
+  'when',
+  'then',
+  'beside',
+  'his',
+  'her',
+  'its',
+  'their',
+  'but',
+]);
+/** How far (m) one moves over a shot for surfaceIssues to read it as walking: a step, which steps.ts may keep it to. */
+const SURFACE_WALK_M = 0.1;
+/** How far on along its walk (m, at most, by SURFACE_STEP_M) surfaceIssues looks for the surface its words name. */
+const SURFACE_AHEAD_M = 2;
+const SURFACE_STEP_M = 0.05;
+
+/**
+ * A plan mismatch of desk shot `s` whose one walker ends its walk on another surface than its words set it on: "on the
+ * far gravel", "onto the flush far gravel" (ENDS_ON, in a sentence naming it or none of the cast), each word of the
+ * name but SURFACE_QUALIFIERS a word of one set piece's or prop's label, singular (one only); what it ends on, the top
+ * under its feet at the shot's last frame (stand.ts standTop), another. Says how much further along its walk that
+ * surface's top is (SURFACE_AHEAD_M at most). The hiking film's round 48, C3·S7: "One step only … Sammy sets his
+ * leading boot flat on the far gravel", his walk kept to a step (steps.ts keptSteps) 0.8 m short of the footbridge's
+ * end, on its deck: "Sammy never reaches the far bank", the blocking told nothing.
+ */
+function surfaceIssues(
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+): { code: string; severity: 'warning'; message: string }[] {
+  const walkers = s.subjects.filter((id) => {
+    if (!scene.isActor(id)) return false;
+    const a = scene.subject(id, s.frame_start);
+    const b = scene.subject(id, s.frame_end);
+    return (
+      !!a &&
+      !!b &&
+      !a.hidden &&
+      !b.hidden &&
+      Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]) > SURFACE_WALK_M
+    );
+  });
+  if (walkers.length !== 1) return [];
+  const id = walkers[0]!;
+  const name = scene.name(id);
+  const cast = record.cast.map((c) => c.name.toLowerCase());
+  const singular = (w: string) => (/[^s]s$/.test(w) ? w.slice(0, -1) : w);
+  const labels = [
+    ...scene.landmarks(s.frame_end).map((l) => l.label),
+    ...[...scene.objects.keys()].filter((x) => scene.isProp(x)).map((x) => scene.name(x)),
+  ];
+  const named = new Set<string>();
+  for (const sentence of s.notes.toLowerCase().split(/[.;!?\n]+/)) {
+    const who = cast.filter((c) =>
+      new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(sentence),
+    );
+    if (who.length && !who.includes(name.toLowerCase())) continue;
+    for (const m of sentence.matchAll(ENDS_ON)) {
+      // its name: the words up to the first that follows it (SURFACE_STOPS)
+      const all = m[1]!.split(/\s+/);
+      const stop = all.findIndex((w) => SURFACE_STOPS.has(w));
+      const words = (stop < 0 ? all : all.slice(0, stop))
+        .map(singular)
+        .filter((w) => !SURFACE_QUALIFIERS.has(w));
+      if (!words.length) continue;
+      const hits = labels.filter((l) => {
+        const lw = (l.toLowerCase().match(/[a-z]+/g) ?? []).map(singular);
+        return words.every((w) => lw.includes(w));
+      });
+      if (hits.length === 1) named.add(hits[0]!);
+    }
+  }
+  if (named.size !== 1) return [];
+  const want = [...named][0]!;
+  const a = scene.subject(id, s.frame_start)!;
+  const b = scene.subject(id, s.frame_end)!;
+  const rays = scene.solidRays(s.frame_end);
+  const on = (x: number, y: number) => standTop(rays, x, y)?.label ?? null;
+  const now = on(b.feet[0], b.feet[1]);
+  if (now === want) return [];
+  // further along the walk, the first place its top is the one its words name
+  const len = Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]);
+  const [ux, uy] = [(b.feet[0] - a.feet[0]) / len, (b.feet[1] - a.feet[1]) / len];
+  let found: [number, number, number] | null = null;
+  for (let d = SURFACE_STEP_M; d <= SURFACE_AHEAD_M + 1e-9 && !found; d += SURFACE_STEP_M) {
+    const [x, y] = [b.feet[0] + ux * d, b.feet[1] + uy * d];
+    if (on(x, y) === want) found = [d, x, y];
+  }
+  return [
+    {
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}`,
+    },
+  ];
 }
 
 /** How far (a share of the frame's width) one of a shot's cast may stand from where its words put it across the frame. */

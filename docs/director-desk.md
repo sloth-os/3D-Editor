@@ -349,6 +349,18 @@ Sammy otherwise" (round 46's C2·S4: Sammy's hug of the pine carried on from C2�
 off it beside Rosie and staged upright hugging the air, "Opens upright, not braced", the blocking
 told only that the camera disagreed with the plan).
 
+A shot whose one walker (one that moves more than 0.1 m: a step counts, which the step limit may
+keep a walk to) ends its walk on another surface than its words set it on ("on the far gravel",
+"onto the flush far gravel": the words after on or onto up to the first that follows the name, in a
+sentence naming the walker or none of the cast, each of them but a few that name no thing (flush,
+same, top, flat, open, clear, …) a word of one set piece's or prop's label) has a `plan_mismatch`
+saying what it ends on (the top under its feet at the shot's last frame, `stand.ts standTop`) and
+how much further along its walk that surface's top begins (2 m at most): "Sammy ends the walk in
+shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel bank, whose
+top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One step only …
+Sammy sets his leading boot flat on the far gravel", his walk kept to a step on the deck, "Sammy
+never reaches the far bank").
+
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
 point and four around it) between 10 cm above them and its head's height (sunk into a footbridge's

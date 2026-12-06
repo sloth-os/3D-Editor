@@ -403,3 +403,61 @@ describe('shotResults: what its words keep out of the frame by name', () => {
     expect(kept('Soft background trunks behind them.')).toEqual([]);
   });
 });
+
+describe('shotResults: the surface its words end a walk on', () => {
+  // the hiking film's round 48, C3·S7: "Sammy sets his leading boot flat on the far gravel", his walk kept to a step on
+  // the footbridge's deck: "Sammy never reaches the far bank", the blocking told nothing
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  const ends = (words: string, toX: number) => {
+    const brief = openScene();
+    brief.shots[0]!.description = `Wide: Mira crosses the footbridge. ${words}`;
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        pieces: [
+          {
+            id: 'bridge',
+            label: 'footbridge',
+            model: 'footbridge',
+            x: 0,
+            z: 0,
+            width: 6.12,
+            depth: 1.52,
+            height: 1.9,
+          },
+          {
+            id: 'bank',
+            label: 'far gravel bank',
+            model: 'rock',
+            x: 4.6,
+            z: 0,
+            width: 3,
+            depth: 2.4,
+            height: 0.3,
+          },
+        ],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 1.5, z: 0, facingDeg: 90, pose: 'walk', toX, toZ: 0 },
+            [PIP]: { x: 5, z: 1.5, facingDeg: 270 },
+          },
+        },
+      },
+    });
+    return shotResults(doc)[0]!
+      .issues.filter((i) => i.code === 'plan_mismatch' && /ends the walk/.test(i.message))
+      .map((i) => i.message);
+  };
+
+  it('says where the surface its words end a walk on begins, when it ends on another', () => {
+    const short = ends('Mira steps off the last board onto the far gravel in one stride.', 2.4);
+    expect(short).toHaveLength(1);
+    expect(short[0]).toMatch(
+      /^Mira ends the walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose top it reaches about \d\.\d\d m further on, at \(x \d\.\d\d, z -?0\.\d\d\)$/,
+    );
+    // walked on to it: nothing; words that end it on nothing named: nothing
+    expect(ends('Mira steps off the last board onto the far gravel in one stride.', 4)).toEqual([]);
+    expect(ends('Mira walks on, smiling.', 2.4)).toEqual([]);
+  });
+});
