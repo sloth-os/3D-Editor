@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SceneDoc } from '../src/doc/scene-doc';
+import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
+import { evaluateFCurve } from '../src/anim/fcurve';
 import { FrameState } from '../src/eval/frame-state';
 import { createCube } from '../src/mesh/primitives';
 import { invert4, multiply4 } from '../src/math/mat4';
@@ -20,6 +21,7 @@ import {
 } from '../src/desk/characters';
 import { blueprintFor, defaultHeight } from '../src/desk/characters/kinds';
 import { restMatrices } from '../src/desk/characters/rig';
+import { redirectLook } from '../src/desk/characters/attach';
 
 /*
  * Actors in motion (spec §8): moves along paths (arrival, facing, planted feet), turns, looks,
@@ -267,6 +269,57 @@ describe('desk actors: turns and looks', () => {
     lookAt(doc, a.actor, null, { frame: 30, blend_frames: 4 });
     expect(face(34)).toBeCloseTo(before, 1);
     expect(code(() => lookAt(doc, a.actor, a.actor, { frame: 40 }))).toBe('INVALID_PARAMS');
+  });
+
+  /** The head look constraint at `target` of actor `id`, its influence at a frame. */
+  const influence = (doc: SceneDoc, id: string, target: string, frame: number) => {
+    const c = doc.getObject(id)!.pose.bones.head!.constraints!.find((x) => x.target === target)!;
+    const fc = doc.getFCurve(
+      fcurveKey({
+        target_type: 'object',
+        target_id: id,
+        path: `pose.bones["head"].constraints[${JSON.stringify(c.name)}].influence`,
+        index: 0,
+      }),
+    );
+    return fc ? (evaluateFCurve(fc, frame) ?? c.influence) : c.influence;
+  };
+
+  it('keeps a look on to a cut where the next look switches on at once', () => {
+    // the hiking film's round 43, C2·S1 and C2·S3: a cut ended the look, and the next shot's first look, switched on at
+    // the same frame, took it off from the value the cut had given it there, keying it off on the frame before: a look
+    // blended in during the shot faded out over the rest of it
+    const doc = SceneDoc.create({ empty: true });
+    const a = createActor(doc, { kind: 'adult', location: [0, 0, 0] });
+    const left = ball(doc, 'Left', [1.2, -1.2, 1.6]);
+    const right = ball(doc, 'Right', [-1.2, -1.2, 1.6]);
+    lookAt(doc, a.actor, left, { frame: 10, blend_frames: 6 });
+    lookAt(doc, a.actor, null, { frame: 40, blend_frames: 0 });
+    lookAt(doc, a.actor, right, { frame: 40, blend_frames: 0 });
+    for (const f of [16, 28, 39]) expect(influence(doc, a.actor, left, f)).toBeCloseTo(1, 3);
+    expect(influence(doc, a.actor, left, 40)).toBeCloseTo(0, 3);
+    expect(influence(doc, a.actor, right, 40)).toBeCloseTo(1, 3);
+  });
+
+  it('redirects a look switched on at once as held, whatever its last frame has', () => {
+    // a look switched on at a cut holds (CONSTANT); moved onto another point (beats.ts openLooksToCamera) with its
+    // first key made linear, it ramped toward the value its last frame had, fading over the whole shot (round 43's C3·S7)
+    const doc = SceneDoc.create({ empty: true });
+    const a = createActor(doc, { kind: 'adult', location: [0, 0, 0] });
+    const left = ball(doc, 'Left', [1.2, -1.2, 1.6]);
+    const opened = ball(doc, 'Opened', [0.4, -1.6, 1.6]);
+    lookAt(doc, a.actor, left, { frame: 10, blend_frames: 0 });
+    // a key on the redirect's last frame, off (as the cut's switch left one)
+    const c = doc.getObject(a.actor)!.pose.bones.head!.constraints!.find((x) => x.target === left)!;
+    const path = `pose.bones["head"].constraints[${JSON.stringify(c.name)}].influence`;
+    const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: a.actor, path, index: 0 }))!;
+    doc.setFCurve({
+      ...fc,
+      keyframes: [...fc.keyframes, { frame: 40, value: 0, interpolation: 'CONSTANT' }],
+    });
+    expect(redirectLook(doc, a.actor, { target: left }, opened, 10, 40)).toBe(true);
+    for (const f of [10, 20, 30, 39]) expect(influence(doc, a.actor, opened, f)).toBeCloseTo(1, 3);
+    for (const f of [10, 39]) expect(influence(doc, a.actor, left, f)).toBeCloseTo(0, 3);
   });
 });
 

@@ -4063,6 +4063,49 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     }
   });
 
+  it("holds a look blended in during a shot to its end when the next shot's first beat looks elsewhere", () => {
+    // round 43, C2·S1 and C2·S3: a look keyed at a cut took the one before it off from the value the cut had already
+    // given it, keying it off on the frame before: Sammy's look at the pine he trips on and Rosie's held look up at him
+    // faded out over the rest of their shots
+    const { doc, shots } = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 1, lookAt: PIP }] },
+          [PIP]: { x: 1, z: 0, facingDeg: 270 },
+        },
+        [SHOT_B]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: null }] } },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc);
+    // her face, from above, and how far it turns from where it was once her look at Pip blended in (degrees)
+    const face = (frame: number) => {
+      const s = scene.subject(mira, frame)!;
+      return s.face ?? s.facing;
+    };
+    const held = face(a.frame_start + 36);
+    const turned = (frame: number) => {
+      const f = face(frame);
+      return (
+        (Math.acos(
+          Math.min(
+            1,
+            (f[0] * held[0] + f[1] * held[1]) / Math.hypot(f[0], f[1]) / Math.hypot(held[0], held[1]),
+          ),
+        ) *
+          180) /
+        Math.PI
+      );
+    };
+    // turned by the look: off where her body faces
+    const body = scene.subject(mira, a.frame_start + 36)!.facing;
+    expect(Math.abs(held[0] * body[1] - held[1] * body[0])).toBeGreaterThan(0.1);
+    // and held there to the shot's last frame
+    for (const f of [Math.round((a.frame_start + 36 + a.frame_end) / 2), a.frame_end - 1, a.frame_end])
+      expect(turned(f)).toBeLessThan(2);
+  });
+
   it('turns back toward the other one of a pair opened to the audience that a camera to its side sees front-on', () => {
     // round 32, C3·S1: Rosie, blocked 36° off a wide's lens looking at Sammy, opened 40° toward the audience to 5°
     // off it: "Rosie faces camera rather than back over her shoulder at Sammy"

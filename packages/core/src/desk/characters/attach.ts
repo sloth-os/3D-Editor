@@ -104,7 +104,11 @@ export function lookAtObject(
         { bone: 'neck', weight: 0.3, axis: 'TRACK_Y' },
         { bone: 'head', weight: 0.8, axis: 'TRACK_Y' },
       ];
-  const live = new FrameState(doc, o.frame).get<ObjectData>('object', meta.id)?.pose?.bones ?? {};
+  // the influences a switch starts from: at its frame, or for a switch at once the frame before (keyed there: a look a
+  // cut ended at this frame stays on until it, and one blended in before it does not fade out over the shot)
+  const live =
+    new FrameState(doc, blend > 0 ? o.frame : o.frame - 1).get<ObjectData>('object', meta.id)?.pose?.bones ??
+    {};
   const influenceNow = (bone: string, c: ConstraintData) =>
     live[bone]?.constraints?.find((x) => x.name === c.name)?.influence ?? c.influence;
   const w = new KeyWriter();
@@ -281,10 +285,12 @@ export function redirectLook(
     const atA = valueAt(bone, c, a);
     const atB = valueAt(bone, c, b);
     const inside = (curve(bone, c)?.keyframes ?? []).filter((k) => k.frame > a && k.frame < b);
+    // held from `a` as the look at `from` is (a switch at a cut holds: ramped to the value at `b`, it fades over the shot)
+    const fromA = curve(bone, c)?.keyframes.find((k) => k.frame === a)?.interpolation ?? 'LINEAR';
     // the look at `to` takes the look at `from`'s influence over [a, b], off on either side
     w.clear(meta.id, pTo, 0, a - 2, b + 1);
     w.key(meta.id, pTo, 0, a - 1, 0, 'CONSTANT');
-    w.key(meta.id, pTo, 0, a, atA, 'LINEAR');
+    w.key(meta.id, pTo, 0, a, atA, fromA);
     for (const k of inside) w.key(meta.id, pTo, 0, k.frame, k.value, k.interpolation ?? 'LINEAR');
     w.key(meta.id, pTo, 0, b, atB, 'CONSTANT');
     w.key(meta.id, pTo, 0, b + 1, 0, 'CONSTANT');

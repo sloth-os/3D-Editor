@@ -743,7 +743,16 @@ BriefBlocking = {
   over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a
   previz review reads first, and so is the turn round of a look behind there (in the shot's
   pre-roll, else at once), where a later one blends in from its beat (round 23: Rosie's look at
-  Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). A target no shot
+  Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). The look before
+  such a cut holds to the frame before it: a look switched at once takes the others off from their
+  values on the frame before, not from the ones the cut already gave them, which keyed the look
+  before off on that frame and faded one blended in during the shot out over the rest of it
+  (round 43's C2·S1 and C2·S3: Sammy's look at the pine he trips on and Rosie's held look up at
+  him faded out before their shots ended). A look moved onto another point over a shot's frames
+  (an eyeline cheated off the lens or opened to it, below) holds as the look it replaces did: one
+  switched on at the cut stays on, never ramped toward what that look has on the shot's last
+  frame (round 43's C3·S7: Rosie's look, off on the shot's last frame, turned her face opened to
+  the camera back to her profile across the whole shot). A target no shot
   casts at the beat's frame (put away: rideo draws a shot with its own cast only, and the import
   parks the others on their opening marks, shrunk to a point) is where it was last seen: where it
   stood at the end of the latest earlier shot that shows it, else at the start of the next; a look
