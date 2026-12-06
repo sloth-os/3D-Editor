@@ -4652,6 +4652,88 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(up.inside).toEqual([]);
   });
 
+  it('stands one helped up from a seat kept from the shot before no nearer the helper than a clasp with bent elbows', () => {
+    // round 41's blocking restaged, C2·S6: Sammy seated on the root from C2·S5, Rosie crouched with her paw out, both up
+    // at 1.4 s: he stood over his feet as they lay later in the shot than her step in measured them, 0.23 m from her,
+    // their bodies merged
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    brief.shots[1]!.castIds = [MIRA, PIP];
+    const pieces = [
+      piece('pine', {
+        label: 'trail pine',
+        model: 'tall_pine',
+        x: 2.2,
+        z: 0.75,
+        width: 0.6,
+        depth: 0.6,
+        height: 5.5,
+      }),
+      piece('root', {
+        label: 'pine root',
+        model: 'tree_root',
+        x: 2.2,
+        z: 0.75,
+        width: 1.6,
+        depth: 0.4,
+        height: 0.45,
+        rotationDeg: 180,
+      }),
+    ];
+    const { doc, shots } = stagedWith(
+      {
+        pieces,
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: 1.6,
+              z: 1,
+              facingDeg: -67.62,
+              pose: 'sit',
+              beats: [{ atSec: 0.65, faceTo: PIP, lookAt: PIP, pose: 'reach' }],
+            },
+            [PIP]: {
+              x: 1.09,
+              z: 1.21,
+              facingDeg: 112.38,
+              pose: 'crouch',
+              beats: [{ atSec: 0.3, faceTo: MIRA, lookAt: MIRA, pose: 'offer_hand' }],
+            },
+          },
+          [SHOT_B]: {
+            [MIRA]: {
+              x: 1.6,
+              z: 1,
+              facingDeg: -67.62,
+              pose: 'reach',
+              beats: [{ atSec: 1.2, faceTo: PIP, lookAt: PIP, pose: 'stand' }],
+            },
+            [PIP]: {
+              x: 1.09,
+              z: 1.21,
+              facingDeg: 112.38,
+              pose: 'offer_hand',
+              beats: [{ atSec: 1.2, faceTo: MIRA, lookAt: MIRA, pose: 'stand' }],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const scene = new DeskScene(doc);
+    const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    // seated at the cut as the shot before left her, standing by its end
+    expect(scene.subject(mira, b.frame_start)!.chest[2]).toBeLessThan(
+      scene.subject(mira, b.frame_end)!.chest[2] - 0.15,
+    );
+    // their chests at least 40 % of their mean height (1.24 m) apart once she is up, both in nothing
+    const m = scene.subject(mira, b.frame_end)!.chest;
+    const q = scene.subject(pip, b.frame_end)!.chest;
+    expect(Math.hypot(m[0] - q[0], m[1] - q[1])).toBeGreaterThan(0.4 * 1.24 - 0.03);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+  });
+
   it('stands one seated on into a shot up over its feet there, though a later turn keys its mark', () => {
     // round 31, C2·S6: Sammy seated on the pine's root from C2·S5, standing up at 1.2 s and turning on the last
     // second; his rise, measured from where his seat and the turn's keys met, was added to the mark the turn's keys

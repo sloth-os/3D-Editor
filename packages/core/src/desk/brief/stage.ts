@@ -29,7 +29,17 @@ import {
   keepOpenedOffLens,
   openLooksToCamera,
 } from './beats';
-import { closeHugs, closeSits, freeLegs, closeTrips, freeMarks, leanReaches, stepToSeated } from './contact';
+import {
+  closeHugs,
+  closeSits,
+  freeLegs,
+  closeTrips,
+  freeMarks,
+  keepRisenApart,
+  leanReaches,
+  stepToSeated,
+  type Risen,
+} from './contact';
 import {
   openDegOf,
   openPairs,
@@ -649,6 +659,7 @@ export function stageBriefIn(
   // they fall against, its sits rest on a seat and its legs stand clear of the set (contact.ts), and
   // the hands of its hugs and offered hands hold on (reach.ts)
   if (blocking) {
+    const risen: Risen[] = [];
     warnings.push(
       ...freeMarks(doc, blocking, r),
       ...closeHugs(doc, blocking, r, {
@@ -661,11 +672,12 @@ export function stageBriefIn(
         ),
       }),
       ...closeTrips(doc, blocking, r),
-      ...closeSits(doc, blocking, r),
+      ...closeSits(doc, blocking, r, risen),
     );
-    // a hand held out to one seated, stepped in to it once the seats are found (contact.ts)
+    // a hand held out to one seated, stepped in to it once the seats are found, and one helped up kept from standing
+    // into the helper (contact.ts)
     stepToSeated(doc, blocking, r);
-    warnings.push(...freeLegs(doc, blocking, r));
+    warnings.push(...keepRisenApart(doc, blocking, r, risen), ...freeLegs(doc, blocking, r));
     // a hand held out by one its shot's words lean in, leaned in from the feet before it reaches (contact.ts)
     const names = r.actors.map((a) => a.name);
     leanReaches(doc, blocking, r, (shotId, name) => {

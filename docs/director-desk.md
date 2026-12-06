@@ -1336,8 +1336,13 @@ BriefBlocking = {
   Sammy seated on the pine's root 0.55 m behind his mark and Rosie left on hers, "Hand-up played as
   two straight arms across a wide gap"; stepped in, her chest is 0.59 m from his, 0.89 before, and
   0.45 m when he stands). Its keys either side of the shot's edges are kept, so a shot it carries
-  on into without a key of its own steps by its own measure. In a shot whose words keep a hand
-  close in (an elbow pinned or tucked, an upper arm against the ribs or side, a hand within a
+  on into without a key of its own steps by its own measure. One that rises from a seat ends its
+  shot no nearer another of its cast than that, chest to chest (`contact.ts keepRisenApart`): it
+  stands up so much further back as it rises, as far as its body stays in no piece, and the other,
+  standing still in the shot, steps back the rest as it rises (round 41's blocking restaged, C2·S6:
+  Sammy seated on the root from C2·S5 stood up over his feet as they lay later in the shot than
+  Rosie's step in measured them, 0.23 m from her, their bodies merged). In a shot whose words keep
+  a hand close in (an elbow pinned or tucked, an upper arm against the ribs or side, a hand within a
   hand-width of the ribs, only the forearm raised: `words.ts forearmPinned`), a `talk` and an
   `offer_hand` nobody takes hold the right arm so, posed (not reached for: a hand reached for
   beside the ribs came with the elbow out sideways): the upper arm at the side, 10° forward and

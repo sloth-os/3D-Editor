@@ -490,10 +490,19 @@ const FOOT_CLEAR_M = 0.05;
 /** A face over a seated foot counts as a top when its normal is at least this much up. */
 const FOOT_TOP_UP = 0.3;
 
+/** One closeSits stands up from its seat: its actor, its shot (the blocking's id), and the frames it rises over. */
+export interface Risen {
+  id: string;
+  shot: string;
+  from: number;
+  to: number;
+}
+
 /**
- * Seats each `sit` of blocking `b` on what is under it (see the module comment: closeSits); returns the warnings.
+ * Seats each `sit` of blocking `b` on what is under it (see the module comment: closeSits); returns the warnings. Each
+ * it stands up from its seat is added to `stood` (keepRisenApart).
  */
-export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult, stood?: Risen[]): string[] {
   const warnings: string[] = [];
   // where each sits at the end of the shot it sat to the end of, and faces there: the next shot's seat if it sits on
   const kept = new Map<string, { hips: [number, number]; heading: number; end: number }>();
@@ -663,6 +672,7 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
       const rises = !!up;
       const end = rises ? until : shot.frame_end;
       const back = rises ? Math.min(shot.frame_end, frameOf(up!.atSec) + SIT_IN_FRAMES) : shot.frame_end;
+      if (rises) stood?.push({ id: actor.id, shot: shotId, from: end, to: back });
       const soles = feet.map(([fx, fy]) => turned(fx, fy, turn));
       const rise: [number, number] = soles.length
         ? [
@@ -900,6 +910,77 @@ export function stepToSeated(doc: SceneDoc, b: BriefBlocking, r: RideoImportResu
       shiftLocation(doc, actor.id, from, shot.frame_end, [dir[0] * step, dir[1] * step]);
     }
   }
+}
+
+/**
+ * Keeps each that rises from a seat (closeSits: `risen`) from standing up into another of its shot's cast: where its
+ * chest ends the shot nearer another's than CLASP_BENT_SHARE of their mean height (as a hand held out is taken with
+ * the elbows bent: stepToSeated), it stands up that much further back from them as it rises, as far as its body stays
+ * in no piece, and the other, standing still in the shot, steps back the rest as it rises. A step in measures where
+ * one seated stands up by its feet at the offer, and the rise stands it over them as they lie later in the shot (the
+ * hiking film's round 41's blocking restaged, C2·S6: Sammy seated on the root from C2·S5, up 0.23 m from Rosie,
+ * their bodies merged). Returns the warnings.
+ */
+export function keepRisenApart(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  risen: readonly Risen[],
+): string[] {
+  const warnings: string[] = [];
+  const actors = new Map(r.actors.map((a) => [a.character_id, a]));
+  const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
+  // their heights on their feet
+  const tall = (id: string, sub: DeskSubject) => {
+    const h = Number(doc.getObject(id)?.custom_props?.[DESK_PROPS.heightM]);
+    return Number.isFinite(h) && h > 0 ? h : sub.height;
+  };
+  for (const up of risen) {
+    const shot = shots.get(up.shot);
+    const marks = b.shots[up.shot];
+    if (!shot || !marks) continue;
+    for (const [castId, m] of Object.entries(marks)) {
+      const other = actors.get(castId);
+      if (!other || other.id === up.id) continue;
+      const scene = new DeskScene(doc, { physics: false });
+      const at = shot.frame_end;
+      const me = scene.subject(up.id, at);
+      const o = scene.subject(other.id, at);
+      if (!me || !o || me.hidden || o.hidden) continue;
+      const dx = me.chest[0] - o.chest[0];
+      const dy = me.chest[1] - o.chest[1];
+      const d = Math.hypot(dx, dy);
+      const want = (CLASP_BENT_SHARE * (tall(up.id, me) + tall(other.id, o))) / 2;
+      if (d >= want - CONTACT_TOLERANCE_M) continue;
+      // straight back from the other (as it faces, on one spot with it)
+      const dir: [number, number] = d > 1e-6 ? [dx / d, dy / d] : [-me.facing[0], -me.facing[1]];
+      const rays = scene.solidRays(at);
+      const holder = (id: string) => (owner: string) =>
+        (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === id);
+      const clearBy = (id: string, sub: DeskSubject, sign: number, most: number) => {
+        let k = most;
+        while (
+          k > CONTACT_TOLERANCE_M &&
+          bodyInside(rays, shifted(sub, sign * dir[0] * k, sign * dir[1] * k), holder(id))
+        )
+          k -= 0.05;
+        return k > CONTACT_TOLERANCE_M ? k : 0;
+      };
+      const mine = clearBy(up.id, me, 1, want - d);
+      const theirs = m.toX === null || m.toZ === null ? clearBy(other.id, o, -1, want - d - mine) : 0;
+      if (mine) shiftLocation(doc, up.id, up.from, shot.frame_end, [dir[0] * mine, dir[1] * mine], up.to);
+      if (theirs) {
+        keyLocationAt(doc, other.id, [up.from, shot.frame_end]);
+        shiftLocation(doc, other.id, up.from, shot.frame_end, [-dir[0] * theirs, -dir[1] * theirs], up.to);
+      }
+      if (want - d - mine - theirs > 0.05)
+        warnings.push(
+          `${scene.name(up.id)} stands up in ${shot.name} ${(d + mine + theirs).toFixed(2)} m from ${scene.name(other.id)}: ` +
+            'a piece keeps them closer than a clasp with bent elbows',
+        );
+    }
+  }
+  return warnings;
 }
 
 /** How far off its facing (degrees) a sitter's hips may be for another to face them (closeSits' followers). */
