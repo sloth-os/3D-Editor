@@ -942,6 +942,13 @@ export const CAMERA_LOOK_DEG = 25;
 /** How far off the lens (degrees) a look may be for its face to open: further round, the face is turned away. */
 const CAMERA_LOOK_MOST_DEG = 110;
 /**
+ * How far from where its body faces (degrees) a face its words open to the camera may be turned to open, past
+ * CAMERA_LOOK_MOST_DEG: a body in profile on the look's side opens its face to the lens over its shoulder, a turn the
+ * neck makes (the hiking film's round 44, C3·S4: Sammy side-on, his look at the stream 126° off the lens, "Sammy in
+ * pure profile … face closed to camera").
+ */
+const OPEN_NECK_DEG = 70;
+/**
  * How far below the lens (degrees, from the eyes) a face its shot's words open to the camera looks at most: lowered
  * further under a camera above it, the face turns its crown to the lens (the hiking film's round 35, C3·S4 and S5:
  * Sammy, "head lowered" to the stream 45° below his eyes under a camera 35° to 46° above them, his face 87° to 98° off
@@ -1017,7 +1024,10 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
           ? ((((Math.atan2(body.facing[1], body.facing[0]) - lens) * 180) / Math.PI + 540) % 360) - 180
           : 180;
         const withBody = Math.sign(bodyOff) === Math.sign(off) && Math.abs(bodyOff) <= THREE_QUARTER_MOST_DEG;
-        const opens = !framed && Math.abs(off) > most && (Math.abs(off) <= CAMERA_LOOK_MOST_DEG || withBody);
+        // or a body in profile on the look's side, the face opened over its shoulder (OPEN_NECK_DEG)
+        const neck = Math.sign(bodyOff) === Math.sign(off) && Math.abs(bodyOff) - most <= OPEN_NECK_DEG;
+        const opens =
+          !framed && Math.abs(off) > most && (Math.abs(off) <= CAMERA_LOOK_MOST_DEG || withBody || neck);
         const turned = opens ? lens + (Math.sign(off) * most * Math.PI) / 180 : toward;
         const above = Math.atan2(
           cam.position[2] - head[2],

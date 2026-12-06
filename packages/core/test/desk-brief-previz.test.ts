@@ -4164,6 +4164,54 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(opened).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
   });
 
+  it('opens over its shoulder the face of one in profile whose look goes behind it, where its words open it', () => {
+    // round 44, C3·S4: Sammy side-on, his look at the stream 126° off the lens, past the most a look opens from, "Sammy
+    // in pure profile … face closed to camera"
+    const offLens = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 50,
+        description: `Medium on Mira at frame left in true right profile${words}.`,
+        action: 'She looks back at the stream.',
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [
+            piece('stream', { label: 'stream', x: 2.5, z: -2.5, width: 1.5, depth: 1.5, height: 0.3 }),
+          ],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -2, z: 0, facingDeg: 90 }, [PIP]: { x: 2, z: 0, facingDeg: 270 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 0, lookAt: 'stream' }] } },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const mid = Math.round((b.frame_start + b.frame_end) / 2);
+      const s = scene.subject(actorOf(doc, MIRA).id, mid)!;
+      const cam = scene.camera(b.camera!, mid)!;
+      const angle = (d: readonly number[]) => {
+        const [cx, cy] = [cam.position[0] - s.eyes[0], cam.position[1] - s.eyes[1]];
+        return (
+          (Math.acos((d[0]! * cx + d[1]! * cy) / Math.hypot(d[0]!, d[1]!) / Math.hypot(cx, cy)) * 180) /
+          Math.PI
+        );
+      };
+      return { face: angle(s.face ?? s.facing), body: angle(s.facing) };
+    };
+    const closed = offLens('');
+    // her body in profile, her look behind it past the most a look opens from
+    expect(closed.body).toBeGreaterThan(65);
+    expect(closed.face).toBeGreaterThan(110);
+    // opened over her shoulder, a three-quarter
+    expect(offLens(', her face three-quarter open to camera').face).toBeLessThan(60);
+  });
+
   it("lifts no further than a three-quarter below a camera above the head its shot's words lower and open to it", () => {
     // round 35, C3·S4 and S5: Sammy, "head lowered" to the stream 45° below his eyes under a camera 35° to 46° above
     // them, "FACE three-quarter OPEN to camera (never a back view)": his face 87° to 98° off the lens, "we read the

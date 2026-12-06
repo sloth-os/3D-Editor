@@ -1261,7 +1261,10 @@ BriefBlocking = {
   the looker's face more than 25° (and at most 110°, or further round where the body faces within
   55° of the lens on the look's side, so the face opens with a body turned three-quarters to it
   rather than back over its shoulder: round 36's C3·S3, Rosie's look back at Sammy 128° off the
-  lens, "her back three-quarter to the lens") off the lens is moved, over the shot's frames,
+  lens, "her back three-quarter to the lens"; or where opening it turns the head no more than 70°
+  from the body on the look's side, a body in profile opening its face over its shoulder: round
+  44's C3·S4, Sammy side-on, his look at the stream 126° off the lens, "Sammy in pure profile …
+  face closed to camera") off the lens is moved, over the shot's frames,
   to a point turned round the looker's head toward the lens to 25°, as far off and as high as what
   it looks at, so the face reads three-quarters with both eyes and a lowered head stays lowered
   (round 31, C3·S2: Sammy alone, "his FACE rotated three-quarter open to camera so both eyes
