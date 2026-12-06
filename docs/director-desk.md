@@ -1327,7 +1327,10 @@ BriefBlocking = {
   the chest of the cast member it hugs; an `offer_hand` toward a cast member in front of it within
   1.3 m is taken by that member's nearer hand while it reaches (`reach`, `offer_hand`) and as it
   rises holding on after (a `stand` or `idle` right after its reach: one helped up stands, the hands
-  held; they parted on the rise), or all along when it never does in the shot, poses held one after
+  held; they parted on the rise), the one offering it holding on as it rises too (a `stand` or
+  `idle` right after its offer: round 42's C2·S6, Rosie and Sammy blocked to stand at once, "both
+  stand with arms at their sides — the joined paws are gone"), or all along when it never does in
+  the shot, poses held one after
   another being one hold (a reach, then a reach again with a turn), each reaching in turn for where
   the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), no
   lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach: round

@@ -30,7 +30,8 @@ import type { BriefBlocking } from './blocking';
  *   C2·S1 ended", its hands through the pine).
  * - An `offer_hand` toward a cast member near enough takes that member's nearer hand while the member
  *   reaches (`reach`, `offer_hand`) and as it rises holding on after (a `stand` or `idle` right after its
- *   reach: one helped up; the hiking film's round 20, "the clasp breaks on the rise"), or all along when
+ *   reach: one helped up; the hiking film's round 20, "the clasp breaks on the rise"), the offer held on to
+ *   as its own one rises too (a `stand` or `idle` right after it: round 42's C2·S6), or all along when
  *   it never does in the shot: the two hands meet halfway between where their poses hold them, followed
  *   every few frames when either moves or its pose moves the hand (a rise). Poses held one after another
  *   (a reach, then a reach again with a turn) are one hold, not let go between them. A reach within a
@@ -151,11 +152,14 @@ export function reachHands(
       const actor = actors.get(castId);
       if (!actor) continue;
       const walks = m.toX !== null && m.toZ !== null;
-      // an offered hand held out again (a turn on the last beat) is one offer, not let go between
+      // an offered hand held out again (a turn on the last beat) is one offer, not let go between; and held on to as
+      // the one offering it rises right after (a stand or an idle: the hiking film's round 42, C2·S6, the helper and
+      // the one helped blocked to stand at once, "both stand with arms at their sides — the joined paws are gone"),
+      // for as long as the other holds on too (the span below)
       const own = posesOf(castId);
       for (const p of [
         ...own.filter((x) => x.pose !== 'offer_hand'),
-        ...holdingRuns(own, (pose) => pose === 'offer_hand'),
+        ...holdingRuns(own, (pose, held) => pose === 'offer_hand' || (held && RISING.has(pose))),
       ]) {
         if (p.to < p.from) continue;
         if (p.pose === 'hug' && !walks) {

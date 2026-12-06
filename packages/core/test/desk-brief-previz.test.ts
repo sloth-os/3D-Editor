@@ -3157,6 +3157,65 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it('keeps the hands joined as the one helping rises with the one helped', () => {
+    // round 42, C2·S6: Rosie crouched with her paw out and Sammy seated holding it, blocked to stand at once, "In the
+    // middle frame both stand with arms at their sides — the joined paws are gone"
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    const { doc, shots, report } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: 0,
+              z: 0,
+              facingDeg: 90,
+              pose: 'crouch',
+              beats: [
+                { atSec: 0.3, pose: 'offer_hand' },
+                { atSec: 1.5, pose: 'stand' },
+              ],
+            },
+            [PIP]: {
+              x: 0.55,
+              z: 0,
+              facingDeg: 270,
+              pose: 'sit_ground',
+              beats: [
+                { atSec: 0.5, pose: 'reach' },
+                { atSec: 1.5, pose: 'stand' },
+              ],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    const scene = new DeskScene(doc);
+    // both up by the end
+    for (const id of [mira, pip])
+      expect(scene.subject(id, a.frame_end)!.chest[2]).toBeGreaterThan(
+        scene.subject(id, a.frame_start + 24)!.chest[2] + 0.1,
+      );
+    // holding on through the rise and after it
+    for (const sec of [1, 2, 2.5, 2.9]) {
+      const f = a.frame_start + Math.round(sec * 24);
+      const fs = new FrameState(doc, f);
+      const offered = handPoint(doc, mira, 'R', f, fs);
+      const gap = Math.min(
+        ...(['L', 'R'] as const).map((side) => {
+          const h = handPoint(doc, pip, side, f, fs);
+          return Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2]);
+        }),
+      );
+      expect(gap, `${sec} s`).toBeLessThan(0.1);
+    }
+    expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
+  });
+
   it("seats one at a trunk's foot on the root there, not on the trunk's flared foot", () => {
     // the hiking film's round 38, C2·S4: Sammy sitting down at the pine, seated on the slope of its foot, his hips at the
     // bark with the root beside him, "Sammy sits on air, not on the root"
