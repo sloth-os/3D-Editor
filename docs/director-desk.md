@@ -1034,7 +1034,9 @@ BriefBlocking = {
   before left, round 30's C2·S2, leant 20° on C2·S1's 15°, its hands off the bark), its chest at the
   bark; a hug of nothing is a warning. A hug whose shot's words lean it in (`words.ts leanedIn`:
   "torso leaned in about 20 degrees", "leaning into the bark", "torso pitched forward until chest
-  and BOTH paws meet the bark"; a lean without a number 15°; not "leans back", "never leaning in")
+  and BOTH paws meet the bark", "torso pitched until chest and BOTH paws are flat on the bark":
+  round 41's C2·S1, staged upright, "No pitched torso"; a lean without a number 15°; not "leans
+  back", "never leaning in")
   leans in so from its feet (at most 20°), its feet stood back as far as the lean brings its chest
   forward, its chest still at the bark (round 29's C2·S2: staged upright, "no 20-degree lean"). One
   that walks to its hug walks the further by a share growing to all of the move at the hug, and
