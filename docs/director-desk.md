@@ -645,7 +645,15 @@ off where that one looks to keep one of its cast in frame (as it does for one fu
 three quarters of that frame's half-width where the review reads it): who, where across that
 frame, and the mark (or the walk's end) that would hold it there, at its words' share or just
 inside, as far from the camera (round 45's C1·S7: Sammy's strides ending past S2's frame, the
-camera turned off it with the post at 0.31 for 0.43, "S7 … is not on S2/S5's camera").
+camera turned off it with the post at 0.31 for 0.43, "S7 … is not on S2/S5's camera"). And one for
+a shot of two of the cast whose words keep a number of body or head widths of air between them
+("only HALF a body-width of clear air between silhouettes", "heads exactly ONE head-width apart":
+`words.ts pairGap`, kept in the brief's record; not a margin, a headroom or a thing between) when,
+where its review reads them, more than half a width more or less shows (their chests or their heads
+apart across the camera's view, less a body's width, about a quarter of their height, or a head's,
+about a seventh): how many show, and how far to move the one further from the frame's middle toward
+or away from the other across the frame (round 45's C2·S7, walked 0.9 m apart, "roughly two
+body-widths of clear air", and C3·S8, its heads 2.4 widths apart, "split by dead space").
 
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it

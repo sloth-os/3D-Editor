@@ -39,6 +39,7 @@ import {
   TILT_SLIGHT_DEG,
   TILT_STEEP_DEG,
   steadyWalkAsked,
+  pairGap,
 } from '../src/desk/brief/words';
 import type { SceneBrief } from '../src/desk/brief';
 
@@ -1375,6 +1376,25 @@ describe("a shot's words leaning one of the cast in by name (leanedInBy: a hand 
     ['Rosie stands upright beside the root.', {}],
   ])('%s', (words, who) => {
     expect(Object.fromEntries(leanedInBy('A medium of the pair.', words, names))).toEqual(who);
+  });
+});
+
+describe("a shot's words keeping two of its cast a number of widths apart (pairGap)", () => {
+  // the hiking film's round 45: C2·S7 walked two body-widths apart, C3·S8's heads two to three head-widths
+  it.each([
+    [
+      'with only HALF a body-width of clear air between silhouettes and a body-width of margin from each frame edge',
+      { unit: 'body', count: 0.5 },
+    ],
+    ['heads exactly ONE head-width apart on the SAME horizontal level', { unit: 'head', count: 1 }],
+    ['They stand a body width of space between them.', { unit: 'body', count: 1 }],
+    ['Two head widths apart, both facing the lens.', { unit: 'head', count: 2 }],
+    ['the pair 1.5 body-widths apart', { unit: 'body', count: 1.5 }],
+    ['a body-width of margin from each frame edge', null],
+    ["a head's width of headroom above both at the tightest point", null],
+    ['with a body width of grass between post and Rosie', null],
+  ])('%s', (words, gap) => {
+    expect(pairGap(words)).toEqual(gap);
   });
 });
 

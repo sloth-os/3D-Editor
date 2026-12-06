@@ -89,6 +89,11 @@ const RecordShotSchema = z.object({
    * turned it from where that one looks). Absent in records written before it, and where they stand it nowhere.
    */
   match: z.string().optional(),
+  /**
+   * How many body or head widths of air the shot's words keep between two of its cast (words.ts pairGap; the shot
+   * results check the pair against it). Absent in records written before it, and where they keep none.
+   */
+  gap: z.object({ unit: z.enum(['body', 'head']), count: z.number() }).optional(),
 });
 
 const RecordCastSchema = z.object({

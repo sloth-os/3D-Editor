@@ -122,6 +122,7 @@ export function shotResultsOf(
         ...shareIssues(doc, scene, s, record, id),
         ...steadyIssues(doc, scene, s, record, id),
         ...matchIssues(doc, scene, s, record, id, desk),
+        ...gapIssues(scene, s, record, id),
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
       ],
@@ -399,6 +400,88 @@ function matchIssues(
     });
   }
   return out;
+}
+
+/** A body's width across the frame, per metre of its height: its shoulders and arms (checks.ts MERGE_HALF_WIDTH). */
+const BODY_WIDTH_SHARE = 0.26;
+/** A head's width, per metre of its height. */
+const HEAD_WIDTH_SHARE = 0.15;
+/** How many widths off its words' gap a pair may stand before that is said (gapIssues). */
+const GAP_SLACK = 0.5;
+
+/**
+ * A plan mismatch of host shot `id` (desk shot `s`) of two of the cast whose words keep a number of body or head widths
+ * of air between them (the record's `gap`, words.ts pairGap): where its review reads them (plan.ts reviewFrames), the
+ * frame they stand furthest from it across the frame (their chests, or their heads, apart along the camera's right,
+ * less a width: BODY_WIDTH_SHARE, HEAD_WIDTH_SHARE of their heights), when more than GAP_SLACK widths off: how many
+ * show, and how far to move the one further from the frame's middle toward or away from the other across the frame.
+ * The hiking film's round 45: C2·S7, "only HALF a body-width of clear air between silhouettes", walked 0.9 m apart,
+ * "Sammy is a full stride ahead … roughly two body-widths of clear air"; C3·S8, "heads exactly ONE head-width apart",
+ * stood 0.65 m apart, "split by dead space".
+ */
+function gapIssues(
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const gap = record.shots.find((x) => x.id === id)?.gap;
+  if (!gap || !s.camera) return [];
+  const pair = s.subjects.filter((x) => scene.isActor(x));
+  if (pair.length !== 2) return [];
+  type Seen = NonNullable<ReturnType<DeskScene['subject']>>;
+  const share = gap.unit === 'head' ? HEAD_WIDTH_SHARE : BODY_WIDTH_SHARE;
+  const frames = reviewFrames(s);
+  // where its review reads them, the frame they stand furthest from the words' gap
+  let worst: {
+    k: number;
+    now: number;
+    width: number;
+    across: [number, number];
+    view: CameraView;
+    at: [Seen, Seen];
+  } | null = null;
+  for (let k = 0; k < frames.length; k++) {
+    const view = scene.camera(s.camera, frames[k]!);
+    const a = scene.subject(pair[0]!, frames[k]!);
+    const b = scene.subject(pair[1]!, frames[k]!);
+    if (!view || view.ortho || !a || !b || a.hidden || b.hidden) continue;
+    const n = Math.hypot(view.right[0], view.right[1]);
+    if (n < 0.2) continue;
+    const across: [number, number] = [view.right[0] / n, view.right[1] / n];
+    const pa = gap.unit === 'head' ? a.eyes : a.chest;
+    const pb = gap.unit === 'head' ? b.eyes : b.chest;
+    const apart = Math.abs((pb[0] - pa[0]) * across[0] + (pb[1] - pa[1]) * across[1]);
+    const width = (share * (a.height + b.height)) / 2;
+    const now = (apart - width) / width;
+    if (!worst || Math.abs(now - gap.count) > Math.abs(worst.now - gap.count))
+      worst = { k, now, width, across, view, at: [a, b] };
+  }
+  if (!worst || Math.abs(worst.now - gap.count) <= GAP_SLACK) return [];
+  const w = worst;
+  // the one further from the frame's middle moves, toward the other to close the gap, away to open it
+  const out = (x: Seen) => Math.abs(projectPoint(w.view, x.chest).x);
+  const k = out(w.at[0]) >= out(w.at[1]) ? 0 : 1;
+  const mover = w.at[k];
+  const other = w.at[1 - k]!;
+  const names = pair.map((x) => scene.name(x));
+  const toward =
+    Math.sign(
+      (other.chest[0] - mover.chest[0]) * w.across[0] + (other.chest[1] - mover.chest[1]) * w.across[1],
+    ) || 1;
+  const metres = (w.now - gap.count) * w.width;
+  const dx = w.across[0] * toward * metres;
+  const dy = w.across[1] * toward * metres;
+  const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
+  const when = w.k === 0 ? 'first' : w.k === frames.length - 1 ? 'last' : 'middle';
+  const unit = `${gap.unit}-width${gap.count === 1 ? '' : 's'}`;
+  return [
+    {
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${gap.count} ${unit} of air between ${names[0]} and ${names[1]}, but ${Math.max(0, w.now).toFixed(1)} show between them at its ${when} frame: move ${names[k]} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'toward' : 'away from'} ${names[1 - k]} across the frame (x ${signed(dx)}, z ${signed(-dy)})`,
+    },
+  ];
 }
 
 /** The room (m) kept beside each end of a pair a shot's words size, for it to fit the frame (spreadIssues). */

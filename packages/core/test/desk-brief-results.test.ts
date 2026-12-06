@@ -225,3 +225,47 @@ describe('shotResults: a walk its words keep at one size, and a camera they stan
     expect(matched(second('Mira walks off to the right.', [-1, 0], [1.6, 0], [0, -1.5]))).toEqual([]);
   });
 });
+
+describe('shotResults: the air its words keep between two of its cast', () => {
+  // the hiking film's round 45: C2·S7, "only HALF a body-width of clear air between silhouettes", walked two apart;
+  // C3·S8, "heads exactly ONE head-width apart", two to three apart, "split by dead space"
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  const WORDS = 'Their heads exactly ONE head-width apart.';
+  const gaps = (words: string, mira: [number, number], pip: [number, number]) => {
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    brief.shots[0]!.description = `Wide: Mira and Pip stand by the kite. ${words}`;
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        shots: {
+          [SHOT_A]: {
+            // as their plan has them: Mira left facing right, Pip right facing left
+            [MIRA]: { x: mira[0], z: mira[1], facingDeg: 90 },
+            [PIP]: { x: pip[0], z: pip[1], facingDeg: 270 },
+          },
+        },
+      },
+    });
+    return shotResults(doc)[0]!
+      .issues.filter((i) => /of air between/.test(i.message))
+      .map((i) => i.message);
+  };
+
+  it('says how many widths of air show between a pair its words keep a number apart, and how far to move one', () => {
+    const far = gaps(WORDS, [-1, 0], [1, 0]);
+    expect(far).toHaveLength(1);
+    expect(far[0]).toMatch(
+      /its words keep 1 head-width of air between Mira and Pip, but \d+\.\d show between them at its \w+ frame: move (Mira|Pip) about \d\.\d\d m toward (Mira|Pip) across the frame \(x [+−]\d\.\d\d, z [+−]\d\.\d\d\)/,
+    );
+    // moved as it says: nothing more to say
+    const m = far[0]!.match(/move (Mira|Pip) about .*\(x ([+−])(\d\.\d\d), z ([+−])(\d\.\d\d)\)/)!;
+    const dx = (m[2] === '−' ? -1 : 1) * Number(m[3]);
+    const dz = (m[4] === '−' ? -1 : 1) * Number(m[5]);
+    const moved = m[1] === 'Mira' ? gaps(WORDS, [-1 + dx, dz], [1, 0]) : gaps(WORDS, [-1, 0], [1 + dx, dz]);
+    expect(moved).toEqual([]);
+    // words that keep no gap: nothing
+    expect(gaps('', [-1, 0], [1, 0])).toEqual([]);
+  });
+});

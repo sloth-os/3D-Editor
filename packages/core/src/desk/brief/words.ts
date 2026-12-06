@@ -657,6 +657,40 @@ export function steadyWalkAsked(description: string, action = ''): boolean {
   return false;
 }
 
+/** A count of widths in words: "half a", "a", "one", "two", "three", "1.5". */
+const WIDTH_COUNT = String.raw`(half an?|an? half|half|an?|one|two|three|\d+(?:\.\d+)?)`;
+/**
+ * Words keeping two of the cast a number of body or head widths apart: "with only HALF a body-width of clear air
+ * between silhouettes", "heads exactly ONE head-width apart", "a body width of space between them"; not a margin or
+ * a room ("a body-width of margin from each frame edge", "a head's width of headroom"), nor what stands between ("a
+ * body width of grass between post and Rosie").
+ */
+const PAIR_GAP = new RegExp(
+  String.raw`\b${WIDTH_COUNT}[\s-]+(body|head)['\u2019]?s?[\s-]?widths?\s+(?:of\s+(?:clear\s+|empty\s+|open\s+)?(?:air|space|gap|daylight)\s+between|apart)\b`,
+);
+
+/**
+ * The gap a shot's words keep between two of its cast (PAIR_GAP): how many body or head widths of air, or null. The
+ * hiking film's round 45: C2·S7, "only HALF a body-width of clear air between silhouettes", walked two apart ("Sammy is
+ * a full stride ahead … roughly two body-widths of clear air"); C3·S8, "heads exactly ONE head-width apart", two to
+ * three apart ("Payoff pair split by dead space").
+ */
+export function pairGap(description: string, action = ''): { unit: 'body' | 'head'; count: number } | null {
+  const m = PAIR_GAP.exec(plainText(`${description}\n${action}`).toLowerCase());
+  if (!m) return null;
+  const n = m[1]!;
+  const count = n.includes('half')
+    ? 0.5
+    : /^an?$|^one$/.test(n)
+      ? 1
+      : n === 'two'
+        ? 2
+        : n === 'three'
+          ? 3
+          : Number(n);
+  return Number.isFinite(count) && count >= 0 ? { unit: m[2] as 'body' | 'head', count } : null;
+}
+
 /** Shares of the frame's height in words (figureShare). */
 const FRAME_HEIGHT_SHARES: Readonly<Record<string, number>> = {
   half: 1 / 2,

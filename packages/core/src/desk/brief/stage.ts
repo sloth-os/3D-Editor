@@ -59,6 +59,7 @@ import {
   placedInFrame,
   cameraMatchOf,
   steadyWalkAsked,
+  pairGap,
   cameraTilt,
   frameShareOf,
   frameSharesOf,
@@ -318,6 +319,12 @@ function sharesOf(
   return Object.keys(out).length ? { shares: out } : {};
 }
 
+/** The widths of air shot `s`'s words keep between two of its cast (words.ts pairGap), as the record keeps them. */
+function gapOf(s: SceneBrief['shots'][number]): { gap?: { unit: 'body' | 'head'; count: number } } {
+  const gap = pairGap(s.description, s.action);
+  return gap ? { gap } : {};
+}
+
 /** The brief's shot whose camera shot `s`'s words stand its own at (words.ts cameraMatchOf), as the record keeps it. */
 function matchOf(b: SceneBrief, s: SceneBrief['shots'][number]): { match?: string } {
   const n = cameraMatchOf(s.description);
@@ -366,6 +373,7 @@ export function recordOf(
           ...figureShareOf(b, s),
           ...(steadyWalkAsked(s.description, s.action) ? { steady: true } : {}),
           ...matchOf(b, s),
+          ...gapOf(s),
         };
       }),
     cast: b.cast.map((c) => {
