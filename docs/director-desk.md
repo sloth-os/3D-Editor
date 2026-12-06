@@ -851,10 +851,13 @@ BriefBlocking = {
   keep their room
   (`moves.ts pushRoom`): of 100, 80, 60, 45 or 30 % of the push, the most that keeps each one's top
   (the head, or an arm raised over it) under 88 % of the frame's half-height and the shoulders
-  within 92 % of its half-width at the shot's middle and last frames, when its first frame keeps
-  them so (round 25: "the push eats the margins", "his raised paw … within a hair of the top
-  border"), tilted up as it pushes when that keeps them so: its end aimed higher by the least of 4,
-  8, 12, 16, 20 or 25 % of its tallest one's height that does, the shoulders' joints (8 % of the
+  within 92 % of its half-width at the shot's middle and last frames, or as far up and out as its
+  first frame has them where that is further: a push takes none of the room its start gave away
+  (round 25: "the push eats the margins", "his raised paw … within a hair of the top border";
+  round 41's C3·S2, its first frame's crown at 88 %, pushed the whole way untilted, "in the end
+  frame it is cut off"), tilted up as it pushes when that keeps them so: its end aimed higher by
+  the least of 4, 8, 12, 16, 20 or 25 % of its tallest one's height that does, the shoulders'
+  joints (8 % of the
   height above the chest) kept above the frame's bottom (round 29's C3·S2, "ends tight on the head
   and shoulders": straight on, the room of the head let it push 7 % of the way, "S2's push-in never
   happens"; round 32's, its chin tucked: the mid-chest kept in frame stopped it 60 % of the way,

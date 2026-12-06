@@ -7,7 +7,7 @@ import { FrameState } from '../src/eval/frame-state';
 import { animatedPose } from '../src/desk/characters/keys';
 import { posedArmature } from '../src/desk/characters/poses';
 import { transformPoint3 } from '../src/math/vec3';
-import { DeskScene, inPicture, projectPoint } from '../src/desk/layout';
+import { DeskScene, inPicture, projectPoint, viewFromPose } from '../src/desk/layout';
 import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
 import { getShots } from '../src/desk/shots';
@@ -29,7 +29,8 @@ import {
 import { pieceLandmarkId, planBrief } from '../src/desk/brief/plan';
 import { OPEN_DEG, THREE_QUARTER_DEG, openedHeading, openedMarks } from '../src/desk/brief/open';
 import { OPENED_FACE_DEG, faceThePlan, keepOpenedOffLens } from '../src/desk/brief/beats';
-import { applyCameraMove } from '../src/desk/moves';
+import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
+import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
 import { expectNear } from './desk-fixtures';
 
@@ -2339,6 +2340,60 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(projectPoint(end, [s1.chest[0], s1.chest[1], s1.chest[2] + 0.08 * s1.height]).y).toBeGreaterThan(
       -1,
     );
+  });
+
+  it('pushes a composed push-in whose first frame leaves the head little room no nearer the top', () => {
+    // round 41, C3·S2: its first frame's crown at 88 % of the half-height, pushed the whole way untilted, "By the middle
+    // frame the crown of the head is at the top edge and in the end frame it is cut off"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'medium_close',
+      move: 'push_in',
+      lensMm: 85,
+      layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      description:
+        'Chest-up medium close of Mira, tilted down 20°, the push ends tight on her head and shoulders.',
+    });
+    brief.shots[0]!.castIds = [MIRA];
+    const { doc, shots } = stagedWith(
+      { shots: { [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 45 } } } },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const mira = actorOf(doc, MIRA).id;
+    const crown = (f: number) => {
+      const s = scene.subject(mira, f)!;
+      return [s.chest[0], s.chest[1], Math.max(s.head[2], scene.bounds(mira, f).max[2])] as const;
+    };
+    // its camera aimed lower until her crown is past the room a push keeps (88 % of the half-height)
+    const cam = scene.camera(a.camera!, a.frame_start)!;
+    const aim = cam.position.map((x, i) => x + cam.forward[i]! * 2) as [number, number, number];
+    let pose = { position: [...cam.position] as [number, number, number], target: aim, lens: cam.lens! };
+    const top = (p: typeof pose, f: number, t: number, room: PushRoom = { amount: 0, lift: 0 }) => {
+      const at = movePoseAt(p, 'push_in', t, scene.aspect, room.amount, room.lift);
+      return projectPoint(viewFromPose(at.position, at.target, at.lens, scene.aspect), [...crown(f)]).y;
+    };
+    for (let drop = 0; top(pose, a.frame_start, 0) < 0.91 && drop < 1; drop += 0.005)
+      pose = { ...pose, target: [aim[0], aim[1], aim[2] - drop] };
+    const start = top(pose, a.frame_start, 0);
+    expect(start).toBeGreaterThan(0.9);
+    expect(start).toBeLessThan(0.95);
+    const spec = shotSpec(
+      scene,
+      { ...a, framing: 'medium_close', move: 'push_in', lens_mm: 85 },
+      0,
+      null,
+      true,
+    );
+    const room = pushRoom(scene, spec, a, pose);
+    // still a push, her crown at its middle and last frames no nearer the top than at its first
+    expect(room.amount).toBeGreaterThan(0);
+    const mid = Math.round((a.frame_start + a.frame_end) / 2);
+    expect(top(pose, mid, (mid - a.frame_start) / (a.frame_end - a.frame_start), room)).toBeLessThanOrEqual(
+      start + 1e-6,
+    );
+    expect(top(pose, a.frame_end, 1, room)).toBeLessThanOrEqual(start + 1e-6);
   });
 
   it('pulls out and pushes in as little as its words make the move shallow', () => {

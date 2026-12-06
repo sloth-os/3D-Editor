@@ -2251,15 +2251,19 @@ export interface PushRoom {
  * How far a composed push-in from `pose` goes into its shot (pushRoom): the strongest amount of the move library's
  * push (PUSH_AMOUNTS) that keeps each actor's top (its head, or an arm raised over it) under PUSH_ROOM_TOP of the
  * frame's half-height and its shoulders within PUSH_ROOM_SIDE of its half-width, at the shot's middle and last
- * frames, where the shot's first frame keeps them so: tilted up as it pushes when that keeps them (its end target
+ * frames, or as far up and out as the shot's first frame has them where that is further (a push takes none of the
+ * room its start gave away: the hiking film's round 41, C3·S2, its first frame's crown at PUSH_ROOM_TOP, pushed the
+ * whole way untilted, "By the middle frame the crown of the head is at the top edge and in the end frame it is cut
+ * off"): tilted up as it pushes when that keeps them (its end target
  * raised by the least of PUSH_LIFTS of its tallest actor's height, the shoulders' joints, PUSH_SHOULDER_RISE above
  * the chest, kept above the frame's bottom), a push onto the head and shoulders (the hiking film's round 29, C3·S2:
  * "The push starts upper-chest and ends tight on the head and shoulders", a 7 % push the room of the head allowed,
  * "S2's push-in never happens"; round 32's, the mid-chest kept in frame stopping it 60 % of the way, "Head size is
- * essentially unchanged"); the full push
- * otherwise (the hiking film's round 25: C3·S8, "the push eats the margins … Sammy's head has almost no headroom";
- * C1·S4, "the top of Sammy's head and his raised paw are both within a hair of the top border"). `most`: the share of
- * the library's push its words ask at most (words.ts moveAmount), the amounts tried scaled to it.
+ * essentially unchanged"). The room keeps the margins (the hiking film's round 25: C3·S8, "the push eats the margins
+ * … Sammy's head has almost no headroom"; C1·S4, "the top of Sammy's head and his raised paw are both within a hair
+ * of the top border"); no amount keeping it, the least of PUSH_AMOUNTS; the full push where the first frame has one
+ * of them behind the camera. `most`: the share of the library's push its words ask at most (words.ts moveAmount),
+ * the amounts tried scaled to it.
  */
 export function pushRoom(
   scene: DeskScene,
@@ -2288,18 +2292,22 @@ export function pushRoom(
         v3add(shoulders, v3mul(side, -reach)),
       ];
     });
+  // the room its first frame keeps them in: PUSH_ROOM_TOP and PUSH_ROOM_SIDE, or as far up and out as it has them
+  // where that is further (a push takes none of the room its start gave away)
+  const first = points(span.frame_start).map((p) =>
+    projectPoint(viewFromPose(pose.position, pose.target, pose.lens, scene.aspect), p),
+  );
+  if (first.some((q) => !Number.isFinite(q.x))) return full;
+  const top = Math.max(PUSH_ROOM_TOP, ...first.filter((_, i) => i % 3 === 0).map((q) => q.y));
+  const side = Math.max(PUSH_ROOM_SIDE, ...first.map((q) => Math.abs(q.x)));
   const roomy = (view: CameraView, pts: readonly Vec3[], lifted: boolean) =>
     pts.every((p, i) => {
       const q = projectPoint(view, p);
       if (!Number.isFinite(q.x)) return false;
       return i % 3 === 0
-        ? q.y <= PUSH_ROOM_TOP && Math.abs(q.x) <= PUSH_ROOM_SIDE
-        : Math.abs(q.x) <= PUSH_ROOM_SIDE && (!lifted || q.y >= -1);
+        ? q.y <= top && Math.abs(q.x) <= side
+        : Math.abs(q.x) <= side && (!lifted || q.y >= -1);
     });
-  if (
-    !roomy(viewFromPose(pose.position, pose.target, pose.lens, scene.aspect), points(span.frame_start), false)
-  )
-    return full;
   const tallest = Math.max(...actors.map((id) => scene.subject(id, span.frame_start)?.height ?? 0), 0);
   const checks = [Math.round(span.frame_start + length / 2), span.frame_end].map((f) => ({
     f,
