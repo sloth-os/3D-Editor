@@ -357,6 +357,39 @@ export function pointRaised(description: string, action = ''): boolean {
 }
 
 /**
+ * Words raising an arm an angle above the shoulder line ("a rising diagonal about 30 degrees ABOVE the shoulder line",
+ * "no more than 20 degrees above the shoulder line"), the angle in their first group; RISE_HELD_UNDER before them holds
+ * it under that (the hiking film's round 56, C1·S4: Sammy's reach for "one shallow rising diagonal no more than 20
+ * degrees above the shoulder line", held flat and a little down: "the point aims downward").
+ */
+const ARM_RISE = () =>
+  new RegExp(
+    String.raw`(?:about |around |roughly |some |only |just )?${DEGREES}\s+(?:above|over|higher than)\s+` +
+      String.raw`(?:the |his |her |their |its )?shoulders?(?:[- ]?(?:line|level|height))?\b`,
+    'g',
+  );
+/** Words holding an angle under the one they give: "no more than", "at most", "up to", "under", "less than". */
+const RISE_HELD_UNDER = /\b(?:no more than|not more than|at most|up to|under|less than|below|within)\s+$/;
+/** How far under an angle its words hold it under (degrees) armRiseOf takes it. */
+const RISE_UNDER_DEG = 5;
+
+/**
+ * The angle (degrees) a shot's words raise an arm above the shoulder line (ARM_RISE): the first they give,
+ * RISE_UNDER_DEG under it when they hold it under it, 5° at least; null when they give none (reach.ts holds a reach, an
+ * offer or a point that high).
+ */
+export function armRiseOf(description: string, action = ''): number | null {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(ARM_RISE())) {
+    const deg = Number(m[1]);
+    if (!(deg > 0) || deg > 80) continue;
+    const under = RISE_HELD_UNDER.test(words.slice(Math.max(0, m.index - 24), m.index));
+    return Math.max(5, under ? deg - RISE_UNDER_DEG : deg);
+  }
+  return null;
+}
+
+/**
  * Words lifting only a forearm for a gesture, the elbow kept at the body: an elbow pinned, tucked, kept or held, or
  * one that stays bent, or only a forearm ("right elbow pinned to her ribs and only her forearm lifting so the open
  * palm-up paw is at chest height": the hiking film's round 33, C1·S6; round 23's "her right elbow stays bent against

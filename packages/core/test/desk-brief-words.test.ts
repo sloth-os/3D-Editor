@@ -35,6 +35,7 @@ import {
   sizesAtMost,
   strideCheckers,
   headTurners,
+  armRiseOf,
   railBelowFeet,
   belowLinesOf,
   sameDepthAsked,
@@ -999,6 +1000,23 @@ describe("a shot's words checking a stride (strideCheckers: a check stance, the 
   ])('%s', (words, names, who) => {
     expect(strideCheckers(words, '', names)).toEqual(who);
     expect(strideCheckers('A wide.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words raising an arm an angle above the shoulder line (armRiseOf)", () => {
+  // round 56's C1·S4: "one shallow rising diagonal no more than 20 degrees above the shoulder line"
+  it.each([
+    [
+      'Sammy raises his right arm into one shallow rising diagonal no more than 20 degrees above the shoulder line, aimed off frame right toward the pines.',
+      15,
+    ],
+    ['A rising diagonal about 30 degrees ABOVE the shoulder line.', 30],
+    ['Her paw points up at 45° above shoulder height.', 45],
+    ['He raises his arm high.', null],
+    ['The camera tilts 20 degrees above the horizon.', null],
+  ])('%s', (words, deg) => {
+    expect(armRiseOf(words)).toBe(deg);
+    expect(armRiseOf('A medium.', words)).toBe(deg);
   });
 });
 

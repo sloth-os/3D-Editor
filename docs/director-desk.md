@@ -1767,7 +1767,13 @@ BriefBlocking = {
   toward what its head looks at once the pose is in: swung round the shoulder at the height and
   reach the pose holds the hand, as far as 70° out to its own side or 20° across the body (round
   55's C3·S6: Rosie's open paw "outward toward off-screen LEFT" to Sammy, posed straight ahead of
-  her, at the lens, "the offered paw does not read as an offer"). Each arm is solved by forward
+  her, at the lens, "the offered paw does not read as an offer"). In a shot whose words raise an
+  arm an angle above the shoulder line (`words.ts armRiseOf`: "about 30 degrees ABOVE the shoulder
+  line"; one they hold under, "no more than 20 degrees above the shoulder line", 5° under it), such
+  a reach or offer, and a `point` or `point_up`, holds its hand that far above the shoulder at the
+  reach its pose holds it, with or without a look to swing it to (round 56's C1·S4: Sammy's reach
+  for "one shallow rising diagonal no more than 20 degrees above the shoulder line" held flat and
+  a little down, "the point aims downward"). Each arm is solved by forward
   kinematics (the upper arm's three angles and the elbow's, from the pose's own) and keyed over the
   frames the contact lasts, to the next pose's blend, else the shot's end; a hand more than 8 cm
   short is a warning. One on its feet holding a hand out (an `offer_hand` or a `reach`, its pose or

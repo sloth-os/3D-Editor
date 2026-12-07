@@ -123,13 +123,15 @@ interface Interval {
 /**
  * Keys every hug's and every offered hand's arms of blocking `b` over import result `r` (see above); returns the
  * warnings. `pinned`: the rideo shots whose words keep a hand held out close in (words.ts forearmPinned), where a talk's
- * and an offered one nobody takes are pinned (pinArm).
+ * and an offered one nobody takes are pinned (pinArm). `rises`: by rideo shot, the angle (degrees) its words raise an
+ * arm above the shoulder line (words.ts armRiseOf), where a reach or an offer nobody takes and a point are held so.
  */
 export function reachHands(
   doc: SceneDoc,
   b: BriefBlocking,
   r: RideoImportResult,
   pinned: ReadonlySet<string> = new Set(),
+  rises: ReadonlyMap<string, number> = new Map(),
 ): string[] {
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
@@ -225,10 +227,13 @@ export function reachHands(
             // toward what it looks at, for the offer alone (not through a rise after it)
             if (pinned.has(shot.rideo_shot)) pinArm(doc, w, actor.id, p);
             else
-              aimReach(doc, w, actor.id, {
-                ...p,
-                to: Math.min(p.to, own.find((x) => x.from === p.from)?.to ?? p.to),
-              });
+              aimReach(
+                doc,
+                w,
+                actor.id,
+                { ...p, to: Math.min(p.to, own.find((x) => x.from === p.from)?.to ?? p.to) },
+                rises.get(shot.rideo_shot) ?? null,
+              );
             continue;
           }
           // while the other reaches for it, and rises holding on after; one who never reaches in the shot
@@ -258,8 +263,12 @@ export function reachHands(
             if (miss) warnings.push(`${actor.name} and ${other.name}'s hands in ${shot.name} ${miss}`);
           }
         } else if (p.pose === 'reach' && !offers(castId)) {
-          // a reach nobody in the shot offers a hand to take: held out toward what it looks at
-          aimReach(doc, w, actor.id, p);
+          // a reach nobody in the shot offers a hand to take: held out toward what it looks at, as high as its words
+          // raise it
+          aimReach(doc, w, actor.id, p, rises.get(shot.rideo_shot) ?? null);
+        } else if ((p.pose === 'point' || p.pose === 'point_up') && rises.has(shot.rideo_shot)) {
+          // a point its words raise an angle above the shoulder line: that high, where its pose aims it
+          aimReach(doc, w, actor.id, p, rises.get(shot.rideo_shot)!, false);
         }
       }
     }
@@ -755,40 +764,66 @@ const AIM_NEAR_DEG = 5;
  * what its head looks at once the pose is in (the look's target, or its bone): round the shoulder in the floor's plane,
  * at the height and the reach the pose holds the hand, as far as AIM_OUT_DEG out to its own side or AIM_ACROSS_DEG
  * across the body, keyed over the rest of the pose (the hiking film's round 55, C3·S6: Rosie's open paw "outward toward
- * off-screen LEFT" to Sammy, posed straight ahead of her, at the lens).
+ * off-screen LEFT" to Sammy, posed straight ahead of her, at the lens). `rise`: the angle (degrees) its words raise
+ * the arm above the shoulder line, where the hand is held at the reach its pose holds it, with or without a look to
+ * swing it to (round 56's C1·S4: Sammy's reach for "one shallow rising diagonal no more than 20 degrees above the
+ * shoulder line", held flat and a little down: "the point aims downward"). `swing` false: raised alone, where the
+ * pose aims it (a point).
  */
 function aimReach(
   doc: SceneDoc,
   w: KeyWriter,
   id: string,
   p: { pose: string; from: number; to: number },
+  rise: number | null = null,
+  swing = true,
 ): void {
   const at = Math.min(p.to, p.from + BLEND_FRAMES);
-  const look = looksOver(doc, id, at, at)[0];
-  if (!look) return;
+  const look = swing ? looksOver(doc, id, at, at)[0] : undefined;
   const fs = new FrameState(doc, at);
-  const t = look.subtarget ? fs.boneMatrix(look.target, look.subtarget)?.matrix : fs.world(look.target);
-  if (!t) return;
+  const t = !look
+    ? null
+    : look.subtarget
+      ? fs.boneMatrix(look.target, look.subtarget)?.matrix
+      : fs.world(look.target);
+  if (!t && rise === null) return;
+  const deg = Math.PI / 180;
   for (const side of ['L', 'R'] as const) {
     if (!raisedArm(p.pose, side)) continue;
     const s = shoulderWorld(doc, id, side, at);
     const h = handWorld(doc, id, side, at);
     if (!s || !h) continue;
     const [vx, vy] = [h[0] - s[0], h[1] - s[1]];
-    const [tx, ty] = [t[12]! - s[0], t[13]! - s[1]];
-    if (Math.hypot(vx, vy) < 0.05 || Math.hypot(tx, ty) < 0.05) continue;
+    if (Math.hypot(vx, vy) < 0.05) continue;
     // the turn from the hand to what it looks at, counter-clockwise from above (to its left; its right is clockwise)
-    const turn = Math.atan2(vx * ty - vy * tx, vx * tx + vy * ty);
-    const deg = Math.PI / 180;
-    const [lo, hi] =
-      side === 'R' ? [-AIM_OUT_DEG * deg, AIM_ACROSS_DEG * deg] : [-AIM_ACROSS_DEG * deg, AIM_OUT_DEG * deg];
-    const a = Math.min(hi, Math.max(lo, turn));
-    if (Math.abs(a) < AIM_NEAR_DEG * deg) continue;
-    const target: Vec3 = [
-      s[0] + vx * Math.cos(a) - vy * Math.sin(a),
-      s[1] + vx * Math.sin(a) + vy * Math.cos(a),
-      h[2],
-    ];
+    let a = 0;
+    if (t) {
+      const [tx, ty] = [t[12]! - s[0], t[13]! - s[1]];
+      if (Math.hypot(tx, ty) >= 0.05) {
+        const turn = Math.atan2(vx * ty - vy * tx, vx * tx + vy * ty);
+        const [lo, hi] =
+          side === 'R'
+            ? [-AIM_OUT_DEG * deg, AIM_ACROSS_DEG * deg]
+            : [-AIM_ACROSS_DEG * deg, AIM_OUT_DEG * deg];
+        a = Math.min(hi, Math.max(lo, turn));
+        if (Math.abs(a) < AIM_NEAR_DEG * deg) a = 0;
+      }
+    }
+    if (a === 0 && rise === null) continue;
+    const [ux, uy] = [vx * Math.cos(a) - vy * Math.sin(a), vx * Math.sin(a) + vy * Math.cos(a)];
+    let target: Vec3;
+    if (rise === null) target = [s[0] + ux, s[1] + uy, h[2]];
+    else {
+      // at the reach the pose holds the hand, `rise` above the shoulder line
+      const reach = Math.hypot(vx, vy, h[2] - s[2]);
+      const flat = Math.hypot(ux, uy);
+      const e = rise * deg;
+      target = [
+        s[0] + (ux / flat) * reach * Math.cos(e),
+        s[1] + (uy / flat) * reach * Math.cos(e),
+        s[2] + reach * Math.sin(e),
+      ];
+    }
     reachArm(doc, w, id, side, target, { from: at, to: p.to });
   }
 }

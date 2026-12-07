@@ -4256,6 +4256,44 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(hand[2]).toBeGreaterThan(shoulder[14]! - 0.15);
   });
 
+  it('holds a reach or a point its words raise an angle above the shoulder line that high', () => {
+    // round 56's C1·S4: Sammy's reach for "one shallow rising diagonal no more than 20 degrees above the shoulder
+    // line", held flat and a little down: "the point aims downward"
+    const risen = (pose: 'reach' | 'point', action: string) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, pose, lookAt: null }] },
+              [PIP]: { x: -2, z: -1, facingDeg: 90 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const f = a.frame_end - 2;
+      const fs = new FrameState(doc, f);
+      const shoulder = fs.boneMatrix(mira, 'upper_arm.R')!.matrix;
+      const hand = handPoint(doc, mira, 'R', f, fs);
+      const flat = Math.hypot(hand[0] - shoulder[12]!, hand[1] - shoulder[13]!);
+      return (Math.atan2(hand[2] - shoulder[14]!, flat) * 180) / Math.PI;
+    };
+    // 5° under the 20 its words hold it under; as posed without them, about level
+    expect(
+      risen(
+        'reach',
+        'Mira raises her right arm into one shallow rising diagonal no more than 20 degrees above the shoulder line.',
+      ),
+    ).toBeCloseTo(15, -1);
+    expect(risen('reach', 'Mira reaches out.')).toBeLessThan(5);
+    // a point its words raise: at their angle, not the 30° of a point_up
+    expect(risen('point', 'Mira points at about 12 degrees above the shoulder line.')).toBeCloseTo(12, -1);
+  });
+
   it('keeps the hands joined as the one helping rises with the one helped', () => {
     // round 42, C2·S6: Rosie crouched with her paw out and Sammy seated holding it, blocked to stand at once, "In the
     // middle frame both stand with arms at their sides — the joined paws are gone"

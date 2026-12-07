@@ -82,6 +82,7 @@ import {
   figureShare,
   halfCrouched,
   forearmPinned,
+  armRiseOf,
   chestUp,
   eyelineSideOf,
   eyelinesOf,
@@ -831,6 +832,7 @@ export function stageBriefIn(
         blocking,
         r,
         new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
+        armRises(brief),
       ),
     );
   }
@@ -896,6 +898,7 @@ export function stageBriefIn(
           },
           r,
           new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
+          armRises(brief),
         ),
       );
     // a look its words send off a side of the frame at one the shot does not show, turned to that side
@@ -1437,6 +1440,16 @@ function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
     );
   }
   return changed ? { ...b, shots } : b;
+}
+
+/** The angles (degrees) a brief's shots' words raise an arm above the shoulder line (words.ts armRiseOf), by shot. */
+function armRises(brief: SceneBrief): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of brief.shots) {
+    const rise = armRiseOf(s.description, s.action);
+    if (rise !== null) out.set(s.id, rise);
+  }
+  return out;
 }
 
 /** How far into its shot (s) a look a head turns to comes, at most a fifth of the shot (turnedHeads). */
