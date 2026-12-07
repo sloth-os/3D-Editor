@@ -2560,15 +2560,19 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
   it('stands a still group where its words put its cast across the frame, a pan leaving them far off', () => {
     // round 52, C1·S1: "Sammy on the near grass line at 0.28 … Rosie … at 0.68", 40 mm, solved 3.1 m from both of them:
     // "both figures on the borders", "Rosie reads at roughly Sammy's height"
-    const staged = (description: string) => {
+    const staged = (
+      description: string,
+      framing: 'medium' | 'wide' = 'medium',
+      at: [number, number, number, number] = [-1.6, 1.2, 0.4, -0.4],
+    ) => {
       const brief = openScene();
-      Object.assign(brief.shots[0]!, { framing: 'medium', lensMm: 40, move: 'locked_off', description });
+      Object.assign(brief.shots[0]!, { framing, lensMm: 40, move: 'locked_off', description });
       const { doc, shots } = stagedWith(
         {
           shots: {
             [SHOT_A]: {
-              [MIRA]: { x: -1.6, z: 1.2, facingDeg: 120 },
-              [PIP]: { x: 0.4, z: -0.4, facingDeg: 300 },
+              [MIRA]: { x: at[0], z: at[1], facingDeg: 120 },
+              [PIP]: { x: at[2], z: at[3], facingDeg: 300 },
             },
             [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
           },
@@ -2579,7 +2583,16 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
       const scene = new DeskScene(doc);
       const cam = scene.camera(a.camera!, a.frame_start)!;
       const [m, p] = [MIRA, PIP].map((id) => scene.subject(actorOf(doc, id).id, a.frame_start)!);
+      // the crowns and feet of the two out of its frame at the frames the review reads
+      const mid = Math.round((a.frame_start + a.frame_end) / 2);
+      const cut = [a.frame_start, mid, a.frame_end].flatMap((f) =>
+        [MIRA, PIP].flatMap((id) => {
+          const x = scene.subject(actorOf(doc, id).id, f)!;
+          return [x.head, x.feet].filter((q) => !inPicture(projectPoint(scene.camera(a.camera!, f)!, q)));
+        }),
+      ).length;
       return {
+        cut,
         shares: [m, p].map((x) => (projectPoint(cam, x!.chest).x + 1) / 2),
         far: [m, p].map((x) => Math.hypot(x!.feet[0] - cam.position[0], x!.feet[1] - cam.position[1])),
         position: cam.position,
@@ -2596,9 +2609,20 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(said.far[0]!).toBeLessThan(said.far[1]! - 1);
     expect(said.lens).toBe(plain.lens);
     expect(said.position[2]).toBeCloseTo(plain.position[2], 3);
-    expect(Math.hypot(said.position[0] - plain.position[0], said.position[1] - plain.position[1])).toBeGreaterThan(
-      0.25,
+    expect(
+      Math.hypot(said.position[0] - plain.position[0], said.position[1] - plain.position[1]),
+    ).toBeGreaterThan(0.25);
+    // a wide, framing them whole: stood where they show whole still
+    const whole = staged('Wide two-shot. Mira on the near line at 0.3; Pip on the far line at 0.62.', 'wide');
+    expect(Math.abs(whole.shares[0]! - 0.3)).toBeLessThan(0.04);
+    expect(whole.cut).toBe(0);
+    // a metre apart, put at 0.15 and 0.85: only a camera in close shows them so, their crowns and feet out of its frame
+    const apart = staged(
+      'Wide two-shot. Mira on the near line at 0.15; Pip on the far line at 0.85.',
+      'wide',
+      [-0.5, 0.3, 0.5, -0.3],
     );
+    expect(apart.cut).toBe(0);
   });
 
   it("raises a still camera whose words keep one of its cast below another's feet, and the station it shares", () => {
@@ -2738,7 +2762,9 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     // and lens kept
     const each = staged(one, two);
     expect(each.crown).toBeLessThanOrEqual(0.88);
-    expect(Math.hypot(each.a[0] - each.b[0], each.a[1] - each.b[1], each.a[2] - each.b[2])).toBeLessThan(0.01);
+    expect(Math.hypot(each.a[0] - each.b[0], each.a[1] - each.b[1], each.a[2] - each.b[2])).toBeLessThan(
+      0.01,
+    );
     expect(each.a[2]).toBeCloseTo(named.a[2], 3);
     expect(each.lens).toEqual(named.lens);
     expect(Math.hypot(each.a[0], each.a[1])).toBeGreaterThan(Math.hypot(named.a[0], named.a[1]));
@@ -5324,11 +5350,15 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     Object.assign(brief.shots[0]!, {
       move: null,
       lensMm: 35,
-      description: 'Wide of the two, Mira making one small hop on the spot facing right, Pip three-quarters left.',
+      description:
+        'Wide of the two, Mira making one small hop on the spot facing right, Pip three-quarters left.',
     });
     const toward = (a: readonly number[], b: readonly number[]) =>
       (Math.atan2(b[0]! - a[0]!, b[1]! - a[1]!) * 180) / Math.PI;
-    const turnedFrom = (at: { mira: [number, number]; pip: [number, number] }, camera: [number, number, number]) => {
+    const turnedFrom = (
+      at: { mira: [number, number]; pip: [number, number] },
+      camera: [number, number, number],
+    ) => {
       const blocking: BriefBlockingInput = {
         shots: {
           [SHOT_A]: {

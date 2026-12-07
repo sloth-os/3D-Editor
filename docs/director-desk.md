@@ -986,15 +986,16 @@ BriefBlocking = {
   1.6 times as far as it stood, at its height, its lens and the height it looks at, each panned to
   meet them, the one missing them least (of those within 0.01, the one moved least), when that
   brings them 0.05 nearer on average, on the side of the line it stood on, in no piece, every
-  subject in frame, every chest within 0.8 (or no further out than it was), still seeing its
-  subjects past the set, no more props shown where its words keep them out, no jump cut into or out
-  of it that it did not make, and none of its cast standing 0.5 m nearer the audience than another
-  but further from the lens than that one by more than 0.25 m that did not (a camera round to one
-  side meets the shares too, the far one then nearer: round 52's C1·S1, "Sammy on the near grass
-  line at 0.28 … Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m from both of
-  them, Sammy at 0.12 and Rosie at 0.88: "both figures on the borders", "Rosie reads at roughly
-  Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the post at 0.50 and Rosie at 0.68,
-  Rosie smaller behind the post); a camera its words stand where another shot's
+  subject in frame and no more of its cast's crowns and feet out of it where the review reads them,
+  every chest within 0.8 (or no further out than it was), still seeing its subjects past the set, no
+  more props shown where its words keep them out, no jump cut into or out of it that it did not
+  make, and none of its cast standing 0.5 m nearer the audience than another but further from the
+  lens than that one by more than 0.25 m that did not (a camera round to one side meets the shares
+  too, the far one then nearer, one in close, their feet out of its bottom: round 52's C1·S1, "Sammy
+  on the near grass line at 0.28 … Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m
+  from both of them, Sammy at 0.12 and Rosie at 0.88: "both figures on the borders", "Rosie reads at
+  roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the post at 0.50 and Rosie
+  at 0.68, Rosie smaller behind the post); a camera its words stand where another shot's
   stands (the exact, same or identical position, camera or set-up of shot N, or at, to or from shot
   N's position, set-up, placement, slot or camera, a word or two before it, "at S2's exact position
   and height", "Lock S7 to S2's slot"; not the same side of the axis, nor a possessive without

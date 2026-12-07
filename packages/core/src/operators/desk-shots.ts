@@ -1423,17 +1423,18 @@ const GROUP_DEPTH_SLACK_M = 0.25;
  * times as far as it stood (GROUP_SPOT_STEP_M apart), at its height, its lens and the height it looks at, each panned a
  * degree at a time to GROUP_SPOT_PAN_DEG either way of that middle, the one missing them least (of those within
  * GROUP_SPOT_ALIKE_X, the one moved least), when that brings them GROUP_GAIN_X nearer on average: on the side of the
- * line it stood on, in no piece, losing no subject it framed (moves.ts shotFitReport), holding every chest of its cast
- * within GROUP_HELD_X of the middle where the review reads them (or no further out than it was), solved for a clear
- * view seeing its subjects past the set as it did, where its words keep props out showing no more of them, making no
- * jump cut with the shot before or after it (checks.ts jumpCutViews) that it did not make, and standing none of its
- * cast GROUP_DEPTH_ORDER_M nearer the audience than another further from the lens than it (GROUP_DEPTH_SLACK_M) that it
- * did not: a camera round to one side meets the shares too, the far one then nearer the lens. Over-the-shoulders,
- * points of view, moving cameras and those a match stands (matchCameras: its words, or another's, stand it where
- * another stands) stand where they must. The hiking film's round 52, C1·S1: "Sammy on the near grass line at 0.28 …
- * Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m from both of them, Sammy at 0.12 and Rosie at 0.88:
- * "both figures on the borders", "Rosie reads at roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27,
- * the post at 0.50 and Rosie at 0.68, 1.26 times as far as he is.
+ * line it stood on, in no piece, losing no subject it framed (moves.ts shotFitReport) nor more of its cast's crowns and
+ * feet where the review reads them, holding every chest of its cast within GROUP_HELD_X of the middle where the review
+ * reads them (or no further out than it was), solved for a clear view seeing its subjects past the set as it did, where
+ * its words keep props out showing no more of them, making no jump cut with the shot before or after it (checks.ts
+ * jumpCutViews) that it did not make, and standing none of its cast GROUP_DEPTH_ORDER_M nearer the audience than
+ * another further from the lens than it (GROUP_DEPTH_SLACK_M) that it did not: a camera round to one side meets the
+ * shares too, the far one then nearer the lens; one closer in, their feet out of its bottom. Over-the-shoulders, points
+ * of view, moving cameras and those a match stands (matchCameras: its words, or another's, stand it where another
+ * stands) stand where they must. The hiking film's round 52, C1·S1: "Sammy on the near grass line at 0.28 … Rosie … at
+ * 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m from both of them, Sammy at 0.12 and Rosie at 0.88: "both
+ * figures on the borders", "Rosie reads at roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the
+ * post at 0.50 and Rosie at 0.68, 1.26 times as far as he is.
  */
 function standGroups(
   order: readonly ShotData[],
@@ -1454,7 +1455,14 @@ function standGroups(
     const pose = st.poses.get(s.id);
     const spec = st.specs.get(s.id);
     const shares = st.shares[s.id];
-    if (!pose || !spec || !shares || matched.has(s.id) || spec.angle === 'over_shoulder' || spec.angle === 'pov')
+    if (
+      !pose ||
+      !spec ||
+      !shares ||
+      matched.has(s.id) ||
+      spec.angle === 'over_shoulder' ||
+      spec.angle === 'pov'
+    )
       continue;
     if (spec.move && spec.move !== 'locked_off') continue;
     const scene = st.reading();
@@ -1490,8 +1498,16 @@ function standGroups(
     // the spots round them, each panned to miss its words least
     const spots: { pose: CameraPose; miss: number; moved: number }[] = [];
     const bearing = Math.atan2(pose.position[1] - mid[1], pose.position[0] - mid[0]);
-    for (let deg = -GROUP_SPOT_SWING_DEG; deg <= GROUP_SPOT_SWING_DEG + 1e-9; deg += GROUP_SPOT_SWING_STEP_DEG)
-      for (let far = GROUP_SPOT_NEAREST * was; far <= GROUP_SPOT_FARTHEST * was + 1e-9; far += GROUP_SPOT_STEP_M) {
+    for (
+      let deg = -GROUP_SPOT_SWING_DEG;
+      deg <= GROUP_SPOT_SWING_DEG + 1e-9;
+      deg += GROUP_SPOT_SWING_STEP_DEG
+    )
+      for (
+        let far = GROUP_SPOT_NEAREST * was;
+        far <= GROUP_SPOT_FARTHEST * was + 1e-9;
+        far += GROUP_SPOT_STEP_M
+      ) {
         const round = bearing + deg * DEG;
         const [x, y] = [mid[0] + Math.cos(round) * far, mid[1] + Math.sin(round) * far];
         const moved = Math.hypot(x - pose.position[0], y - pose.position[1]);
@@ -1512,7 +1528,8 @@ function standGroups(
     if (!spots.length) continue;
     spots.sort(
       (a, b) =>
-        Math.round(a.miss / GROUP_SPOT_ALIKE_X) - Math.round(b.miss / GROUP_SPOT_ALIKE_X) || a.moved - b.moved,
+        Math.round(a.miss / GROUP_SPOT_ALIKE_X) - Math.round(b.miss / GROUP_SPOT_ALIKE_X) ||
+        a.moved - b.moved,
     );
     // the side of the line it stands on, as the cut carries it
     const shots = getShots(scene.doc);
@@ -1529,7 +1546,7 @@ function standGroups(
     // the cuts into it and out of it
     const seq = [...enabled].sort((a, b) => a.frame_start - b.frame_start);
     const k = seq.findIndex((x) => x.id === s.id);
-    const [prev, next] = [seq[k - 1], seq[k + 1]];
+    const [prev, here, next] = [seq[k - 1], s, seq[k + 1]];
     const viewOf = (x: ShotData, f: number) => {
       const p = st.poses.get(x.id);
       if (p) return viewFromPose(p.position, p.target, p.lens, scene.aspect);
@@ -1539,9 +1556,9 @@ function standGroups(
       const v = viewFromPose(p.position, p.target, p.lens, scene.aspect);
       const into =
         prev && (!prev.move || prev.move === 'locked_off')
-          ? jumpCutViews(scene, prev, viewOf(prev, prev.frame_end), s, v)
+          ? jumpCutViews(scene, prev, viewOf(prev, prev.frame_end), here, v)
           : null;
-      const out = next ? jumpCutViews(scene, s, v, next, viewOf(next, next.frame_start)) : null;
+      const out = next ? jumpCutViews(scene, here, v, next, viewOf(next, next.frame_start)) : null;
       return (into === null ? 0 : 1) + (out === null ? 0 : 1);
     };
     const lost = (p: CameraPose) =>
@@ -1552,6 +1569,25 @@ function standGroups(
     const widest = (p: CameraPose) => {
       const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
       return Math.max(0, ...reviewed.map((x) => Math.abs(projectPoint(view, x!.chest).x)));
+    };
+    // the crowns and feet of its cast out of the frame where the review reads them (its strip's too)
+    const read = [
+      ...new Set([
+        s.frame_start,
+        Math.round((s.frame_start + s.frame_end) / 2),
+        s.frame_end,
+        ...reviewFrames(s),
+      ]),
+    ].flatMap((f) => actors.map((id) => scene.subject(id, f)).filter((x) => !!x && !x.hidden));
+    const cut = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      let n = 0;
+      for (const x of read)
+        for (const q of [x!.head, x!.feet]) {
+          const at = projectPoint(view, q);
+          if (!(at.depth > 0) || !(Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1)) n++;
+        }
+      return n;
     };
     const sees = (p: CameraPose) =>
       clearView(
@@ -1580,16 +1616,20 @@ function standGroups(
       return n;
     };
     const [lostWas, heldWas, cutsWas] = [lost(pose), Math.max(GROUP_HELD_X, widest(pose)), cuts(pose)];
-    const reversedWas = reversed(pose);
+    const [reversedWas, cutWas] = [reversed(pose), cut(pose)];
     const seenWas = st.clear && sees(pose);
     const shownWas = props.length ? propsShown(scene, props, pose, s.frame_start) : 0;
     for (const spot of spots.slice(0, GROUP_SPOT_TRIES)) {
       const p = spot.pose;
       if (sideWas !== 0 && side(p) !== sideWas) continue;
-      if (scene.insideSolid(p.position, s.frame_start) && pointInside(scene.solidRays(s.frame_start), p.position))
+      if (
+        scene.insideSolid(p.position, s.frame_start) &&
+        pointInside(scene.solidRays(s.frame_start), p.position)
+      )
         continue;
       if (lost(p) > lostWas || widest(p) > heldWas + 1e-9 || cuts(p) > cutsWas || reversed(p) > reversedWas)
         continue;
+      if (cut(p) > cutWas) continue;
       if (seenWas && !sees(p)) continue;
       if (props.length && propsShown(scene, props, p, s.frame_start) > shownWas) continue;
       st.poses.set(s.id, p);

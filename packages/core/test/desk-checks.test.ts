@@ -498,8 +498,12 @@ describe("the desk's own checks", () => {
     ]);
     const behind = checkShots(deep).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === d.S1.id);
     expect(behind).toHaveLength(1);
-    expect(behind[0]!.message).toContain("Sammy faces right through it with Sammy's facingDeg about 75° lower");
-    expect(behind[0]!.message).toContain("Rosie faces left through it with Rosie's facingDeg about 75° lower");
+    expect(behind[0]!.message).toContain(
+      "Sammy faces right through it with Sammy's facingDeg about 75° lower",
+    );
+    expect(behind[0]!.message).toContain(
+      "Rosie faces left through it with Rosie's facingDeg about 75° lower",
+    );
   });
 
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */
