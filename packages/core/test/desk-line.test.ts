@@ -646,6 +646,55 @@ describe("a host's previz: the plan's refit sees as well as the shot's own camer
     expect(ahead(own, { ...agrees, in_frame: false }, true)).toBe(true);
   });
 
+  it("does not refit a host's single to a view down the line the cut into it carries", () => {
+    // the hiking film's round 50, C3·S3: Rosie's one step off the footbridge toward Sammy's side of the line refitted to
+    // a front view from the bridge's axis, the line of the pair running into the lens, "S3 abandons the shared station
+    // and flips the axis"
+    const doc = deskDoc();
+    const A = standIn(doc, 'Ada', 0, 0, 90);
+    const B = standIn(doc, 'Ben', -3, 0, 90);
+    const s = store(doc, [
+      {
+        name: 'S1',
+        camera: rideoCamera(doc, 'C1', [-1.5, 1.5, 6], [-1.5, 0.9, 0], 35),
+        frame_start: 1,
+        frame_end: 24,
+        subjects: [A, B],
+      },
+      {
+        name: 'S2',
+        camera: rideoCamera(doc, 'C2', [0, 1.5, 4.5], [0, 0.9, 0], 35),
+        frame_start: 25,
+        frame_end: 48,
+        framing: 'full',
+        subjects: [A],
+        layout: [{ subject: A, side: 'centre', facing: 'camera' }],
+      },
+    ]);
+    const scene = new DeskScene(doc);
+    const [a, b] = [A, B].map((id) => scene.subject(id, 25)!.feet);
+    const line = {
+      a: [...a!],
+      b: [...b!],
+      side: lineSide(a!, b!, viewAt(doc, s.S1!.camera!, 1).position),
+    } as never;
+    // the angle (degrees) between where a camera looks and the pair's line, level
+    const offLine = (p: Readonly<number[]>, t: Readonly<number[]>) => {
+      const [ux, uy, vx, vy] = [b![0]! - a![0]!, b![1]! - a![1]!, t[0]! - p[0]!, t[1]! - p[1]!];
+      return (
+        (Math.acos(Math.abs(ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))) * 180) / Math.PI
+      );
+    };
+    // Ada faces along the line, away from Ben: her front, which the plan's "facing camera" asks for, is down the line
+    const plain = planFit(scene, s.S2!, 1, { line })!;
+    expect(plain.spec?.angle).toBe('front');
+    expect(offLine(plain.solved!.position, plain.solved!.target)).toBeLessThan(5);
+    // a host's previz takes no view within 15° of the line
+    const composed = planFit(scene, s.S2!, 1, { line, compose: true })!;
+    expect(composed.spec).not.toBeNull();
+    expect(offLine(composed.solved!.position, composed.solved!.target)).toBeGreaterThan(15);
+  });
+
   it('raises a refit to the planned facing over a fence that hides her legs from it, so it sees her whole', () => {
     // Ada faces the audience; the plan has her face right, which only a camera to her side gives; a board fence
     // runs either side of her from her knees to her hips, so from her side her face and chest show, her legs not

@@ -736,6 +736,25 @@ describe('solveCamera (rideo goldens)', () => {
     expect(level.position[2]).toBeGreaterThan(open.position[2] + 0.3);
   });
 
+  it('raises, not turns, a camera a set piece blocks where its words keep a rail below the feet (raise)', () => {
+    // the hiking film's round 50, C3·S3: "perpendicular to the deck, lens high and tilted down 22° so the near rail
+    // projects below her boots", turned off the footbridge's near rail onto the bridge's axis
+    const t = two();
+    const s = spec('medium', [t.a, t.b]);
+    const open = solveCamera(t.scene, s, 1);
+    const at = rideo(open.position);
+    landmark(t.doc, 'post', (at[0] - 0.8) / 2, at[2] / 2, 0.5, 0.5, 1.5);
+    const scene = new DeskScene(t.doc);
+    const azimuth = (c: typeof open) => Math.atan2(c.position[0] - c.target[0], c.position[1] - c.target[1]);
+    // turned round them, else raised over it where they keep a rail below their feet: square to them still
+    const turned = solveCamera(scene, s, 1, { clearView: true });
+    expect(Math.abs(azimuth(turned) - azimuth(open))).toBeGreaterThan(0.1);
+    const raised = solveCamera(scene, { ...s, raise: true }, 1, { clearView: true });
+    expect(clearView(scene, raised, 1, s.subjects)).toBe(true);
+    expect(Math.abs(azimuth(raised) - azimuth(open))).toBeLessThan(0.02);
+    expect(raised.position[2]).toBeGreaterThan(open.position[2] + 0.3);
+  });
+
   it('counts a view whose eyes a beam crosses as blocked, though the chest is seen', () => {
     const t = single();
     const s = spec('medium', [t.a]);

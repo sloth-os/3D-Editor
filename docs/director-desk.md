@@ -900,7 +900,11 @@ BriefBlocking = {
   keep its pair at one depth (`words.ts sameDepthAsked`: the same distance from the lens, depth,
   scale, size or figure height; `SolveSpec.level`) rises first and turns after, as a turn puts one
   of them nearer the lens (round 31's C3·S7: "at the SAME depth and scale", turned 30° off the
-  footbridge's near rail, "he is clearly smaller/deeper than Rosie"). An arched
+  footbridge's near rail, "he is clearly smaller/deeper than Rosie"), and so does one whose words
+  keep a rail below the feet (`words.ts railBelowFeet`; `SolveSpec.raise`), as a turn off a
+  footbridge's near rail runs down its deck (round 50's C3·S3: "perpendicular to the deck, lens high
+  and tilted down 22° so the near rail projects below her boots", turned onto the bridge's axis,
+  "S3 abandons the shared station and flips the axis"). An arched
   footbridge's handrail is turned from: toward an end of the bridge it runs lower. Points of view
   and over-the-shoulder cameras stand where their rules put them, and an import of SceneBlocking
   solves its cameras as rideo's solver did (the goldens of `desk-solver.test.ts`).
@@ -1119,7 +1123,12 @@ BriefBlocking = {
   only turned to the third; when none is clear it stays. Refitted to its plan,
   a host's previz camera stays on its side of the line (the line the cut into the shot keeps): a
   single whose plan faces it the way only the far side shows (she faces left as she walks right) is
-  left disagreeing rather than mirroring the scene; nor does it take a camera that sees its subjects
+  left disagreeing rather than mirroring the scene, and a single is not refitted to a view within
+  15° of the line either way, down it, the one it faces off the frame behind the lens or behind it
+  (round 50's C3·S3: Rosie's step off the footbridge refitted to a front view from the bridge's
+  axis, "S3 abandons the shared station and flips the axis"; two it frames may stand in depth on the
+  line, as a master's pair one behind the other, and over-the-shoulders and points of view look down
+  it); nor does it take a camera that sees its subjects
   less well than its own (their faces and chests past every set piece, and their bodies whole when
   its own sees them so: a refit to the plan's facing behind a footbridge's rail reads worse than a
   facing a little off it, but one a set piece blocks is raised over it 0.4, 0.8 or 1.2 m, looking

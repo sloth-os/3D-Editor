@@ -428,6 +428,26 @@ export function alignLayoutToPlan(
   });
 }
 
+/**
+ * How near (degrees) the line of action's direction a composed single's refit's view may run before it looks along the
+ * line (planFit): the hiking film's round 50, C3·S3, Rosie's one step off the footbridge refitted to a front view from
+ * the bridge's axis, the line of Sammy and Rosie running into the lens, "S3 abandons the shared station and flips the
+ * axis". A shot framing two may stand them in depth on the line by design (round 50's C1·S7, Sammy before Rosie at
+ * the master's camera).
+ */
+const LINE_ALONG_DEG = 15;
+
+/** Whether a camera at `position` looking at `target` looks along `line` (LINE_ALONG_DEG of it either way, level). */
+function looksAlong(line: LinePoints, position: Readonly<Vec3>, target: Readonly<Vec3>): boolean {
+  const [ux, uy] = [line.b[0] - line.a[0], line.b[1] - line.a[1]];
+  const [vx, vy] = [target[0] - position[0], target[1] - position[1]];
+  const n = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  return n > 1e-9 && Math.abs(ux * vx + uy * vy) / n > Math.cos((LINE_ALONG_DEG * Math.PI) / 180);
+}
+
+/** Whether `angle` is an over-the-shoulder or a point of view: either stands where it must. */
+const shoulderOrPov = (angle: DeskAngle): boolean => angle === 'over_shoulder' || angle === 'pov';
+
 /** The directions the fit tries around a shot's subjects, after the shot's own camera. */
 export const FIT_ANGLES: readonly DeskAngle[] = [
   'front',
@@ -486,7 +506,8 @@ export function planFitRank(f: Pick<PlanFit, 'in_frame' | 'agreement'>, compose:
  * line; with `line` (a composed staging's: the plan does not win over it there), a candidate on its
  * other side is not taken: a single fitted to a facing its plan gives (Rosie "facing left" while she
  * walks right) from across the line mirrors the scene's geography (the hiking film's round 18: "S3 is
- * mirrored — Rosie exits to frame left and the axis flips"). `pose`: the own camera's start (default:
+ * mirrored — Rosie exits to frame left and the axis flips"); nor, composed, a single's looking along it
+ * (LINE_ALONG_DEG; but an over-the-shoulder or a point of view). `pose`: the own camera's start (default:
  * where it stands at `frame`, looking at its subjects). Null without a plan.
  */
 export function planFit(
@@ -506,6 +527,8 @@ export function planFit(
   const plan = shot.layout;
   if (!plan.length) return null;
   const frame = o.frame ?? shot.frame_start;
+  // one of the cast alone in it (LINE_ALONG_DEG)
+  const single = shot.subjects.filter((id) => scene.isActor(id)).length === 1;
   // over the shot (planAgreementOver): its first frame and its last; a host's previz where its review reads it
   // (reviewFrames), by its faces
   const judged = o.compose ? reviewFrames(shot, frame) : [frame, shot.frame_end];
@@ -602,6 +625,17 @@ export function planFit(
     for (let i = 0; i < options.length; i++) {
       const solved = options[i];
       if (o.line && lineSide(o.line.a, o.line.b, solved.position) === -o.line.side) continue;
+      // nor, in a composed staging, a single's looking along it (LINE_ALONG_DEG): on its axis, the one it faces off
+      // the frame is straight behind the lens or the subject, and a cut to it reads as a cut across it; two it frames
+      // may stand in depth on it by design, and an over-the-shoulder or a point of view looks down it
+      if (
+        o.compose &&
+        o.line &&
+        single &&
+        !shoulderOrPov(spec.angle) &&
+        looksAlong(o.line, solved.position, solved.target)
+      )
+        continue;
       if (
         o.compose &&
         !sees({ position: solved.position, target: solved.target, lens: solved.lens_mm }, seen)

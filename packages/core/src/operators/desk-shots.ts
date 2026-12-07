@@ -1411,7 +1411,10 @@ export function solveShotCameras(
     amount?: Readonly<Record<string, number>>;
     /** Shots whose words keep their pair at one depth (words.ts sameDepthAsked): SolveSpec.level. */
     level?: readonly string[];
-    /** Shots whose words keep a rail below their feet (words.ts railBelowFeet): tiltShots tilts them until it is. */
+    /**
+     * Shots whose words keep a rail below their feet (words.ts railBelowFeet): their cameras look over a piece in their
+     * way before they turn from it (SolveSpec.raise), and tiltShots tilts them until it is.
+     */
     feet?: readonly string[];
     /**
      * Singles whose words put their one actor at a share of the frame's width from its left border (words.ts
@@ -1479,6 +1482,7 @@ export function solveShotCameras(
       ...shotSpec(scene, s, index(s.id), lens, o.compose === true),
       ...(sized ? { size: sized } : {}),
       ...(o.level?.includes(s.id) ? { level: true } : {}),
+      ...(o.feet?.includes(s.id) ? { raise: true } : {}),
     };
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where

@@ -215,6 +215,14 @@ export interface SolveSpec {
    */
   level?: boolean;
   /**
+   * Its words keep a rail below its figures' feet (words.ts railBelowFeet): a set piece in its way is looked over (a
+   * rise) before it is turned from (clearOf), a turn down a footbridge's deck putting the lens on the line its words
+   * film across (the hiking film's round 50, C3·S3: "from the shared raised downstream station … perpendicular to the
+   * deck, lens high and tilted down 22° so the near rail projects below her boots", turned onto the bridge's axis,
+   * "S3 abandons the shared station and flips the axis").
+   */
+  raise?: boolean;
+  /**
    * A composed over-the-shoulder whose plan puts its far subject in the centre of the frame: the camera looks at it
    * there, not stepped round beside the near one to put it on its third (shoulderThird), which turns the near one's
    * face toward the lens (the hiking film's rounds 46 and 47, C1·S3: "Rosie centre at 0.52", put at 0.70 from 38°
@@ -1222,7 +1230,8 @@ export function solveCamera(
  * solid blocks is solved again turned around its target by CLEAR_VIEW_TURNS (nearest first), and the
  * first clear one taken that `keep` accepts (the side of the line); none clear (a long piece across the
  * view, a footbridge's rail across the body, that no turn sees past), raised over it by CLEAR_VIEW_RISES at
- * its own angle, looking down; one whose pair its words keep at one depth (SolveSpec.level) raised before it
+ * its own angle, looking down; one whose pair its words keep at one depth (SolveSpec.level), or a rail below its
+ * figures' feet (SolveSpec.raise), raised before it
  * is turned; none clear: the first.
  */
 export function clearOf<C extends SolvedCamera>(
@@ -1253,10 +1262,10 @@ export function clearOf<C extends SolvedCamera>(
   const passes = body ? [body, null] : [null];
   // turned round its target, else raised over what is in its way; a pair kept at one depth (spec.level) raised first,
   // a turn putting one of them nearer the lens (the hiking film's round 31, C3·S7: turned 30° off the footbridge's
-  // near rail, "he is clearly smaller/deeper than Rosie")
+  // near rail, "he is clearly smaller/deeper than Rosie"), and one whose words keep a rail below the feet (spec.raise)
   const turns = CLEAR_VIEW_TURNS.map((turn) => ({ ...o, yawDeg: (o.yawDeg ?? 0) + turn }));
   const rises = CLEAR_VIEW_RISES.map((rise) => ({ ...o, rise: (o.rise ?? 0) + rise }));
-  const tries = spec.level ? [...rises, ...turns] : [...turns, ...rises];
+  const tries = spec.level || spec.raise ? [...rises, ...turns] : [...turns, ...rises];
   for (const seen of passes) {
     const sees = (c: C) => clearView(scene, c, frame, spec.subjects, seen);
     if (sees(first)) return first;
