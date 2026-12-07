@@ -1271,8 +1271,11 @@ function mergedFigures(
  * (rideo's heading) that squares it to the lens on the planned side ('left', 'right': a profile), toward the lens
  * ('camera') or away from it ('away'): a turn, not a heading, so it holds whatever the desk turned the mark by
  * (open.ts); for a host's shot (its blocking model reads it; rideo's own sentences stay rideo's), none for one of a
- * pair facing each other (within 60°: their eyeline the camera keeps, the desk opening them to the audience; the
- * hiking film's round 31, C3·S1: Rosie opened toward a wide's lens, told to turn 75° away from Sammy), null when
+ * pair facing each other across the set (within 60°, their line nearer across it than down it: their eyeline the
+ * camera keeps, the desk opening them to the audience; the hiking film's round 31, C3·S1: Rosie opened toward a
+ * wide's lens, told to turn 75° away from Sammy) — one of a pair down the set, one behind the other, is told (the
+ * desk opens no such pair: round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and Rosie
+ * "three-quarters left" asked: "Sammy back to camera, Rosie frontal"), null when
  * there is none (at most two), in a shot over a shoulder (its camera stands by the pair) or with a planned one out
  * of frame (a camera not where the plan's is). Told only "Rosie faces camera left, not right", a
  * blocking turned her no nearer through two passes (the hiking film's round 31, C1·S5: "Rosie planted ... in TRUE
@@ -1292,16 +1295,19 @@ function facingTurns(scene: DeskScene, s: ShotData, view: CameraView | null, fra
     const now = headingOf(sub.facing);
     if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > HEADING_WALK_M) continue;
     if (Math.abs(turnTo(now, headingOf(end.facing))) > HEADING_TURN_DEG) continue;
-    // one of a pair facing each other keeps the pair's eyeline (open.ts opens such a pair to the audience)
+    // one of a pair facing each other across the set keeps the pair's eyeline (open.ts opens such a pair to the
+    // audience: acrossTheSet, x across it and y down it); one behind the other, the near one's back is to the audience
     const faces = (a: typeof sub, b: typeof sub) => {
       const dx = b.feet[0] - a.feet[0];
       const dy = b.feet[1] - a.feet[1];
       const d = Math.hypot(dx, dy);
       return d > 1e-6 && (a.facing[0] * dx + a.facing[1] * dy) / d > HEADING_FACES_COS;
     };
+    const across = (a: typeof sub, b: typeof sub) =>
+      Math.abs(b.feet[0] - a.feet[0]) > Math.abs(b.feet[1] - a.feet[1]);
     const paired = s.subjects.some((id) => {
       const o = id !== p.subject && scene.isActor(id) ? scene.subject(id, frame) : null;
-      return !!o && !o.hidden && faces(sub, o) && faces(o, sub);
+      return !!o && !o.hidden && across(sub, o) && faces(sub, o) && faces(o, sub);
     });
     if (paired) continue;
     const right = v3norm(v3flat(view.right));

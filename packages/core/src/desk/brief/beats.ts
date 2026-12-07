@@ -1259,8 +1259,17 @@ const PLAN_TURN_HELD_DEG = 20;
 const PLAN_TURN_FACES_COS = 0.5;
 /** How far past side-on to the audience (the cosine of 100° off it) faceThePlan turns one to a side at most. */
 const PLAN_TURN_AWAY_COS = Math.cos((80 * Math.PI) / 180);
-/** Poses one stands in with its hands free, which faceThePlan turns (not one walking, seated, holding on or hugging). */
-const PLAN_TURN_POSES: ReadonlySet<string> = new Set([...OPEN_POSES].filter((x) => !HANDS_POSES.has(x)));
+/**
+ * Poses one stands in with its hands free, which faceThePlan turns (not one walking, seated, holding on or hugging):
+ * and a crouch or a hop on the spot (the hiking film's round 52, C1·S2: "ONE small weighted hop on the spot", Sammy
+ * blocked with his back to the lens, "facing right" asked).
+ */
+const PLAN_TURN_POSES: ReadonlySet<string> = new Set([
+  ...[...OPEN_POSES].filter((x) => !HANDS_POSES.has(x)),
+  'crouch',
+  'half_crouch',
+  'jump',
+]);
 
 /**
  * Turns those of a host's shots' planned cast who keep their mark and heading through the shot but face otherwise
@@ -1274,7 +1283,10 @@ const PLAN_TURN_POSES: ReadonlySet<string> = new Set([...OPEN_POSES].filter((x) 
  * it ('away'), over the whole shot, its body's keys alike; kept only where the plan then agrees (plan.ts facingAgrees,
  * by the body or the face). In each of `shots` not framed over a shoulder with every planned one in frame (a camera
  * where the plan's is), each who stands with its hands free (PLAN_TURN_POSES) and is not one of a pair facing each
- * other (open.ts opens those to the audience). Told the turn, a blocking did not take it through eight rounds (the
+ * other across the set (open.ts opens those to the audience: acrossTheSet; one behind the other, it opens none, the
+ * near one's back to the audience: round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and
+ * Rosie "three-quarters left" asked, "Sammy back to camera, Rosie frontal"). Told the turn, a blocking did not take
+ * it through eight rounds (the
  * hiking film's rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", her heading between −59° and 26°;
  * round 33: "her chest and both shoulders are square to the lens"). `actors`: the actor of each cast id. Returns the
  * shots turned.
@@ -1323,14 +1335,20 @@ export function faceThePlan(
       if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > PLAN_TURN_WALK_M) continue;
       const now = headingOf(sub.facing[0], sub.facing[1]);
       if (Math.abs(turnTo(now, headingOf(end.facing[0], end.facing[1]))) > PLAN_TURN_HELD_DEG) continue;
-      // one of a pair facing each other keeps the pair's eyeline
+      // one of a pair facing each other across the set keeps the pair's eyeline (the desk's y is rideo's z negated)
       const faces = (a: typeof sub, o: typeof sub) => {
         const [dx, dy] = unit(o.feet[0] - a.feet[0], o.feet[1] - a.feet[1]);
         return a.facing[0] * dx + a.facing[1] * dy > PLAN_TURN_FACES_COS;
       };
       const paired = s.subjects.some((id) => {
         const o = id !== p.subject && scene.isActor(id) ? scene.subject(id, s.frame_start) : null;
-        return !!o && !o.hidden && faces(sub, o) && faces(o, sub);
+        return (
+          !!o &&
+          !o.hidden &&
+          acrossTheSet(sub.feet[0], -sub.feet[1], o.feet[0], -o.feet[1]) &&
+          faces(sub, o) &&
+          faces(o, sub)
+        );
       });
       if (paired) continue;
       const right = unit(view.right[0], view.right[1]);

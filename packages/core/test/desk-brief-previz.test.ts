@@ -5205,6 +5205,76 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // she, further round off the lens, as she was
     expect(offLens(mira, a.frame_start)).toBeCloseTo(miraWas, 3);
   });
+  it('turns a pair facing each other down the set, one behind the other, to face as planned', () => {
+    // the hiking film's round 52, C1·S2: Sammy 1.3 m in front of Rosie facing her, his back to the station's lens, "ONE
+    // small weighted hop on the spot" asked "facing right" and Rosie "three-quarters left": "S2 stages the opposite of
+    // its plan: Sammy back to camera, Rosie frontal"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      move: null,
+      lensMm: 35,
+      description: 'Wide of the two, Mira making one small hop on the spot facing right, Pip three-quarters left.',
+    });
+    const toward = (a: readonly number[], b: readonly number[]) =>
+      (Math.atan2(b[0]! - a[0]!, b[1]! - a[1]!) * 180) / Math.PI;
+    const turnedFrom = (at: { mira: [number, number]; pip: [number, number] }, camera: [number, number, number]) => {
+      const blocking: BriefBlockingInput = {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: at.mira[0],
+              z: at.mira[1],
+              facingDeg: toward(at.mira, at.pip),
+              beats: [
+                { atSec: 0.5, pose: 'crouch' },
+                { atSec: 0.9, pose: 'jump' },
+                { atSec: 1.2, pose: 'stand' },
+              ],
+            },
+            [PIP]: { x: at.pip[0], z: at.pip[1], facingDeg: toward(at.pip, at.mira) },
+          },
+        },
+      };
+      const { doc, shots } = stagedWith(blocking, brief);
+      const a = shots.get(SHOT_A)!;
+      const ids = new Map([
+        [MIRA, actorOf(doc, MIRA).id],
+        [PIP, actorOf(doc, PIP).id],
+      ]);
+      // facing each other as blocked, the camera put where asked
+      for (const [castId, id] of ids) {
+        const key = fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 });
+        if (doc.getFCurve(key)) doc.removeFCurve(key);
+        const deg = castId === MIRA ? toward(at.mira, at.pip) : toward(at.pip, at.mira);
+        doc.updateObject(id, { rotation_euler: [0, 0, (deg * Math.PI) / 180] });
+      }
+      applyCameraMove(doc, a.camera!, null, {
+        frame_start: a.frame_start,
+        frame_end: a.frame_end,
+        start: { position: camera, target: [0, 0, 0.6], lens: 35 },
+      });
+      const turned = faceThePlan(doc, parseBriefBlocking(blocking, brief), [a], ids);
+      const mid = Math.round((a.frame_start + a.frame_end) / 2);
+      return {
+        turned: turned.length > 0,
+        mira: facing(doc, ids.get(MIRA)!, mid),
+        pip: facing(doc, ids.get(PIP)!, mid),
+      };
+    };
+    // Mira in front of Pip as the audience sees them, her back to its lens through her hop: each turned three-quarters
+    // to the side the plan faces it, half way from the lens (11° to her right, 1° to his left) to the frame's side
+    const down = turnedFrom({ mira: [-0.3, 1.3], pip: [0.05, 0] }, [0, -2.8, 1.1]);
+    expect(down.turned).toBe(true);
+    expect(THREE_QUARTER_DEG).toBe(45);
+    expect(Math.abs(down.mira - (toward([-0.3, 1.3], [0, 2.8]) + 90) / 2)).toBeLessThan(2);
+    expect(Math.abs(down.pip - (360 + toward([0.05, 0], [0, 2.8]) + 270) / 2)).toBeLessThan(2);
+    // across the set, filmed from its side: their eyeline kept as blocked
+    const across = turnedFrom({ mira: [-0.7, 0], pip: [0.7, 0] }, [4, -0.5, 1]);
+    expect(across.turned).toBe(false);
+    expect(across.mira).toBeCloseTo(90, 3);
+    expect(across.pip).toBeCloseTo(270, 3);
+  });
+
   it('turns one to its planned side no further round than side-on to the audience', () => {
     // the hiking film's round 40, C3·S5: a camera down the footbridge's deck from its far end, Sammy asked to face frame
     // right, turned upstream to it: "S5 reverses Sammy's facing and the camera station", "we see Sammy's back"

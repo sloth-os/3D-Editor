@@ -475,6 +475,31 @@ describe("the desk's own checks", () => {
     expect(paired).toHaveLength(1);
     expect(paired[0]!.message).toMatch(/faces .*, not (left|right)/);
     expect(paired[0]!.message).not.toContain('facingDeg');
+    // two who face each other down the set, one behind the other, filmed from the audience's side: told, the desk
+    // opening no such pair (round 52, C1·S2: Sammy in front of Rosie facing her, "facing right" and Rosie
+    // "three-quarters left" asked: "Sammy back to camera, Rosie frontal")
+    const deep = deskDoc();
+    const S = standIn(deep, 'Sammy', -0.3, 1.3, 165, 1.2);
+    const R = standIn(deep, 'Rosie', 0.05, 0, -15, 1.1);
+    const d = shots(deep, [
+      {
+        name: 'S1',
+        camera: rideoCamera(deep, 'C1', [0, 1.1, 2.8], [0, 0.8, 0], 24),
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'wide',
+        subjects: [S, R],
+        layout: [
+          { subject: S, side: 'left', facing: 'right' },
+          { subject: R, side: 'right', facing: 'left' },
+        ],
+        external: { source: 'host', project: null, clip: 'scene', shot: 'shot', index: 0 },
+      },
+    ]);
+    const behind = checkShots(deep).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === d.S1.id);
+    expect(behind).toHaveLength(1);
+    expect(behind[0]!.message).toContain("Sammy faces right through it with Sammy's facingDeg about 75° lower");
+    expect(behind[0]!.message).toContain("Rosie faces left through it with Rosie's facingDeg about 75° lower");
   });
 
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */
