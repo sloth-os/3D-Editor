@@ -979,7 +979,22 @@ BriefBlocking = {
   "sign centre, Sammy 0.28, Rosie 0.70", staged with Sammy at 0.18 and Rosie at 0.51, "the right
   third of the frame is empty pine"; round 48's 24 mm master, Sammy at 0.11 for 0.30 and the trail
   sign's post at 0.26 for 0.45, panned until they stand at 0.25 and 0.39, Rosie from 0.72 to 0.85
-  for 0.72, her mark wider of his than the words); a camera its words stand where another shot's
+  for 0.72, her mark wider of his than the words); a still one that, panned, still misses them by
+  more than 0.1 on average then stands where it meets them (`standGroups`, once the cameras matched
+  to others stand: not one a match stands, its words or another's standing it where another stands):
+  of the spots round the middle of those points, 60° either way of its bearing from there and 0.6 to
+  1.6 times as far as it stood, at its height, its lens and the height it looks at, each panned to
+  meet them, the one missing them least (of those within 0.01, the one moved least), when that
+  brings them 0.05 nearer on average, on the side of the line it stood on, in no piece, every
+  subject in frame, every chest within 0.8 (or no further out than it was), still seeing its
+  subjects past the set, no more props shown where its words keep them out, no jump cut into or out
+  of it that it did not make, and none of its cast standing 0.5 m nearer the audience than another
+  but further from the lens than that one by more than 0.25 m that did not (a camera round to one
+  side meets the shares too, the far one then nearer: round 52's C1·S1, "Sammy on the near grass
+  line at 0.28 … Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m from both of
+  them, Sammy at 0.12 and Rosie at 0.88: "both figures on the borders", "Rosie reads at roughly
+  Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the post at 0.50 and Rosie at 0.68,
+  Rosie smaller behind the post); a camera its words stand where another shot's
   stands (the exact, same or identical position, camera or set-up of shot N, or at, to or from shot
   N's position, set-up, placement, slot or camera, a word or two before it, "at S2's exact position
   and height", "Lock S7 to S2's slot"; not the same side of the axis, nor a possessive without

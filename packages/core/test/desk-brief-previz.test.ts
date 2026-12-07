@@ -2557,6 +2557,50 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.abs(m1 + 0.7 + p1 - 0) / 2).toBeLessThan(0.05);
   });
 
+  it('stands a still group where its words put its cast across the frame, a pan leaving them far off', () => {
+    // round 52, C1·S1: "Sammy on the near grass line at 0.28 … Rosie … at 0.68", 40 mm, solved 3.1 m from both of them:
+    // "both figures on the borders", "Rosie reads at roughly Sammy's height"
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { framing: 'medium', lensMm: 40, move: 'locked_off', description });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1.6, z: 1.2, facingDeg: 120 },
+              [PIP]: { x: 0.4, z: -0.4, facingDeg: 300 },
+            },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const cam = scene.camera(a.camera!, a.frame_start)!;
+      const [m, p] = [MIRA, PIP].map((id) => scene.subject(actorOf(doc, id).id, a.frame_start)!);
+      return {
+        shares: [m, p].map((x) => (projectPoint(cam, x!.chest).x + 1) / 2),
+        far: [m, p].map((x) => Math.hypot(x!.feet[0] - cam.position[0], x!.feet[1] - cam.position[1])),
+        position: cam.position,
+        lens: cam.lens,
+      };
+    };
+    // its words putting them nowhere: framed round them, as far either side of the middle
+    const plain = staged('Medium two-shot of Mira and Pip.');
+    // put at 0.3 and 0.62 of the width: a pan alone misses them, stood where it meets both at its height and lens
+    const said = staged('Medium two-shot. Mira on the near line at 0.3; Pip on the far line at 0.62.');
+    expect(Math.abs(said.shares[0]! - 0.3)).toBeLessThan(0.04);
+    expect(Math.abs(said.shares[1]! - 0.62)).toBeLessThan(0.04);
+    // Mira, on the near line, the nearer the lens (round to the right, the shares met with Pip the nearer)
+    expect(said.far[0]!).toBeLessThan(said.far[1]! - 1);
+    expect(said.lens).toBe(plain.lens);
+    expect(said.position[2]).toBeCloseTo(plain.position[2], 3);
+    expect(Math.hypot(said.position[0] - plain.position[0], said.position[1] - plain.position[1])).toBeGreaterThan(
+      0.25,
+    );
+  });
+
   it("raises a still camera whose words keep one of its cast below another's feet, and the station it shares", () => {
     // round 51, C1·S5: "on a near line two body depths closer to camera … so his shoulder line stays below Rosie's
     // boots line", Sammy walking across in front of Rosie, filmed 1.1 m up: "Sammy and Rosie merge in S5's middle

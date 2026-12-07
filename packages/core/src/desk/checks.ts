@@ -1697,12 +1697,31 @@ function belowGround(scene: DeskScene, p: Readonly<Vec3>): { owner: string; labe
  */
 /** The camera's turn (degrees) when the cut from `prev` to `s` is a jump cut (see the check), else null. */
 export function jumpCut(scene: DeskScene, prev: ShotData, s: ShotData): number | null {
-  if (s.continuity === 'continuous' || !prev.camera || !s.camera || !s.subjects.length) return null;
+  if (!prev.camera || !s.camera) return null;
+  return jumpCutViews(
+    scene,
+    prev,
+    scene.camera(prev.camera, prev.frame_end),
+    s,
+    scene.camera(s.camera, s.frame_start),
+  );
+}
+
+/**
+ * The camera's turn (degrees) when the cut from `prev`, seen through `va` at its last frame, to `s`, seen through `vb`
+ * at its first, is a jump cut (jumpCut, for views not yet keyed), else null.
+ */
+export function jumpCutViews(
+  scene: DeskScene,
+  prev: ShotData,
+  va: CameraView | null,
+  s: ShotData,
+  vb: CameraView | null,
+): number | null {
+  if (s.continuity === 'continuous' || !s.subjects.length) return null;
   const same =
     prev.subjects.length === s.subjects.length && s.subjects.every((id) => prev.subjects.includes(id));
   if (!same) return null;
-  const va = scene.camera(prev.camera, prev.frame_end);
-  const vb = scene.camera(s.camera, s.frame_start);
   const ca = centroid(scene, prev.subjects, prev.frame_end);
   const cb = centroid(scene, s.subjects, s.frame_start);
   if (!va || !vb || !ca || !cb) return null;

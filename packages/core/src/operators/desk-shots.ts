@@ -88,7 +88,7 @@ import {
   reviewFrames,
   shotCameraView,
 } from '../desk/plan';
-import { checkShots, jumpCut, type DeskIssue } from '../desk/checks';
+import { checkShots, jumpCut, jumpCutViews, type DeskIssue } from '../desk/checks';
 import { hiddenBehind, pointInside } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
@@ -1392,6 +1392,213 @@ function raiseBelow(
   }
 }
 
+/**
+ * Degrees either way of its bearing from the middle of its words' points a group's still camera swings round them to a
+ * spot nearer its words (standGroups), the step; and the step (m) between the distances it stands there.
+ */
+const GROUP_SPOT_SWING_DEG = 60;
+const GROUP_SPOT_SWING_STEP_DEG = 2.5;
+const GROUP_SPOT_STEP_M = 0.25;
+/** Degrees either way of the middle of its words' points a spot's camera pans, a degree at a time (standGroups). */
+const GROUP_SPOT_PAN_DEG = 30;
+/** How many times as near, and as far, from the middle of its words' points as its camera stood a spot may stand. */
+const GROUP_SPOT_NEAREST = 0.6;
+const GROUP_SPOT_FARTHEST = 1.6;
+/** Within how much (average projected x) two spots miss their words alike, the nearer then taken (standGroups). */
+const GROUP_SPOT_ALIKE_X = 0.01;
+/** How many of the spots missing their words least standGroups tries, in that order. */
+const GROUP_SPOT_TRIES = 30;
+/**
+ * How much nearer the audience (m) one of the cast stands than another for standGroups to keep it no further from the
+ * lens than that one, and by how much it may stand further (the near line its blocking stands it on kept near).
+ */
+const GROUP_DEPTH_ORDER_M = 0.5;
+const GROUP_DEPTH_SLACK_M = 0.25;
+
+/**
+ * Stands the still composed cameras of `order`'s shots of two or more of the cast whose words put some of them across
+ * the frame (`shares`, as placeGroups reads them) and that, panned (placeGroups), still miss them by more than
+ * GROUP_AT_X on average, where they stand so: of the spots round the middle of those points, GROUP_SPOT_SWING_DEG
+ * either way of its bearing from there (GROUP_SPOT_SWING_STEP_DEG apart) and GROUP_SPOT_NEAREST to GROUP_SPOT_FARTHEST
+ * times as far as it stood (GROUP_SPOT_STEP_M apart), at its height, its lens and the height it looks at, each panned a
+ * degree at a time to GROUP_SPOT_PAN_DEG either way of that middle, the one missing them least (of those within
+ * GROUP_SPOT_ALIKE_X, the one moved least), when that brings them GROUP_GAIN_X nearer on average: on the side of the
+ * line it stood on, in no piece, losing no subject it framed (moves.ts shotFitReport), holding every chest of its cast
+ * within GROUP_HELD_X of the middle where the review reads them (or no further out than it was), solved for a clear
+ * view seeing its subjects past the set as it did, where its words keep props out showing no more of them, making no
+ * jump cut with the shot before or after it (checks.ts jumpCutViews) that it did not make, and standing none of its
+ * cast GROUP_DEPTH_ORDER_M nearer the audience than another further from the lens than it (GROUP_DEPTH_SLACK_M) that it
+ * did not: a camera round to one side meets the shares too, the far one then nearer the lens. Over-the-shoulders,
+ * points of view, moving cameras and those a match stands (matchCameras: its words, or another's, stand it where
+ * another stands) stand where they must. The hiking film's round 52, C1·S1: "Sammy on the near grass line at 0.28 …
+ * Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m from both of them, Sammy at 0.12 and Rosie at 0.88:
+ * "both figures on the borders", "Rosie reads at roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27,
+ * the post at 0.50 and Rosie at 0.68, 1.26 times as far as he is.
+ */
+function standGroups(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+    shares: Readonly<Record<string, Readonly<Record<string, { start: number | null; end: number | null }>>>>;
+    matches: Readonly<Record<string, string>>;
+    clear: boolean;
+  },
+): void {
+  const DEG = Math.PI / 180;
+  const matched = new Set([...Object.keys(st.matches), ...Object.values(st.matches)]);
+  for (const s of order) {
+    const pose = st.poses.get(s.id);
+    const spec = st.specs.get(s.id);
+    const shares = st.shares[s.id];
+    if (!pose || !spec || !shares || matched.has(s.id) || spec.angle === 'over_shoulder' || spec.angle === 'pov')
+      continue;
+    if (spec.move && spec.move !== 'locked_off') continue;
+    const scene = st.reading();
+    const actors = s.subjects.filter((id) => scene.isActor(id));
+    if (actors.length < 2) continue;
+    // each share its words give, at both ends (as placeGroups reads them)
+    const wants: { id: string; at: Vec3; x: number }[] = [];
+    for (const [id, want] of Object.entries(shares)) {
+      const ends: [number | null, number][] = [
+        [want.start, s.frame_start],
+        [want.end, s.frame_end],
+      ];
+      for (const [share, frame] of ends) {
+        const at = share === null ? null : placedPoint(scene, id, frame);
+        if (share !== null && at) wants.push({ id, at, x: 2 * share - 1 });
+      }
+    }
+    if (new Set(wants.map((w) => w.id)).size < 2) continue;
+    const miss = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      let n = 0;
+      for (const w of wants) {
+        const q = projectPoint(view, w.at);
+        if (!(q.depth > 0) || !Number.isFinite(q.x)) return Infinity;
+        n += Math.abs(q.x - w.x);
+      }
+      return n / wants.length;
+    };
+    const now = miss(pose);
+    if (!Number.isFinite(now) || now <= GROUP_AT_X) continue;
+    const mid = [0, 1].map((i) => wants.reduce((t, w) => t + w.at[i]!, 0) / wants.length) as [number, number];
+    const was = Math.hypot(pose.position[0] - mid[0], pose.position[1] - mid[1]);
+    // the spots round them, each panned to miss its words least
+    const spots: { pose: CameraPose; miss: number; moved: number }[] = [];
+    const bearing = Math.atan2(pose.position[1] - mid[1], pose.position[0] - mid[0]);
+    for (let deg = -GROUP_SPOT_SWING_DEG; deg <= GROUP_SPOT_SWING_DEG + 1e-9; deg += GROUP_SPOT_SWING_STEP_DEG)
+      for (let far = GROUP_SPOT_NEAREST * was; far <= GROUP_SPOT_FARTHEST * was + 1e-9; far += GROUP_SPOT_STEP_M) {
+        const round = bearing + deg * DEG;
+        const [x, y] = [mid[0] + Math.cos(round) * far, mid[1] + Math.sin(round) * far];
+        const moved = Math.hypot(x - pose.position[0], y - pose.position[1]);
+        const toward = Math.atan2(mid[1] - y, mid[0] - x);
+        let best: { pose: CameraPose; miss: number } | null = null;
+        for (let d = -GROUP_SPOT_PAN_DEG; d <= GROUP_SPOT_PAN_DEG; d++) {
+          const a = toward + d * DEG;
+          const p: CameraPose = {
+            position: [x, y, pose.position[2]],
+            target: [x + Math.cos(a) * far, y + Math.sin(a) * far, pose.target[2]],
+            lens: pose.lens,
+          };
+          const m = miss(p);
+          if (!best || m < best.miss) best = { pose: p, miss: m };
+        }
+        if (best && best.miss <= now - GROUP_GAIN_X) spots.push({ ...best, moved });
+      }
+    if (!spots.length) continue;
+    spots.sort(
+      (a, b) =>
+        Math.round(a.miss / GROUP_SPOT_ALIKE_X) - Math.round(b.miss / GROUP_SPOT_ALIKE_X) || a.moved - b.moved,
+    );
+    // the side of the line it stands on, as the cut carries it
+    const shots = getShots(scene.doc);
+    const enabled = shots.filter((x) => x.enabled);
+    const line = lineOfAction(scene, enabled);
+    const carried = line ? lineCarried(scene, line, shots, s.frame_start) : null;
+    const pts = carried
+      ? pairHidden(scene, carried, s.frame_start)
+        ? keptLinePoints(scene, carried, s.frame_start, shots)
+        : pairPoints(scene, [carried.a, carried.b], s.frame_start)
+      : null;
+    const side = (p: CameraPose) => (pts ? lineSide(pts.a, pts.b, p.position) : 0);
+    const sideWas = side(pose);
+    // the cuts into it and out of it
+    const seq = [...enabled].sort((a, b) => a.frame_start - b.frame_start);
+    const k = seq.findIndex((x) => x.id === s.id);
+    const [prev, next] = [seq[k - 1], seq[k + 1]];
+    const viewOf = (x: ShotData, f: number) => {
+      const p = st.poses.get(x.id);
+      if (p) return viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return x.camera ? scene.camera(x.camera, f) : null;
+    };
+    const cuts = (p: CameraPose) => {
+      const v = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      const into =
+        prev && (!prev.move || prev.move === 'locked_off')
+          ? jumpCutViews(scene, prev, viewOf(prev, prev.frame_end), s, v)
+          : null;
+      const out = next ? jumpCutViews(scene, s, v, next, viewOf(next, next.frame_start)) : null;
+      return (into === null ? 0 : 1) + (out === null ? 0 : 1);
+    };
+    const lost = (p: CameraPose) =>
+      shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
+    const reviewed = reviewFrames(s).flatMap((f) =>
+      actors.map((id) => scene.subject(id, f)).filter((x) => !!x && !x.hidden),
+    );
+    const widest = (p: CameraPose) => {
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return Math.max(0, ...reviewed.map((x) => Math.abs(projectPoint(view, x!.chest).x)));
+    };
+    const sees = (p: CameraPose) =>
+      clearView(
+        scene,
+        { position: p.position, target: p.target, lens_mm: p.lens, end: null },
+        s.frame_start,
+        spec.subjects,
+        bodySeen(spec),
+      );
+    const props = SINGLE_KEEP_OUT.test(s.notes.toLowerCase())
+      ? [...scene.objects.keys()].filter((id) => scene.isProp(id) && !s.subjects.includes(id))
+      : [];
+    // one of the cast nearer the audience (the desk's y is rideo's z negated) than another, further from the lens
+    const feet = actors
+      .map((id) => scene.subject(id, s.frame_start))
+      .filter((x): x is NonNullable<typeof x> => !!x && !x.hidden)
+      .map((x) => x.feet);
+    const reversed = (p: CameraPose) => {
+      let n = 0;
+      for (const a of feet)
+        for (const b of feet) {
+          if (b[1] - a[1] < GROUP_DEPTH_ORDER_M) continue;
+          const [da, db] = [a, b].map((q) => Math.hypot(q[0] - p.position[0], q[1] - p.position[1]));
+          if (da! > db! + GROUP_DEPTH_SLACK_M) n++;
+        }
+      return n;
+    };
+    const [lostWas, heldWas, cutsWas] = [lost(pose), Math.max(GROUP_HELD_X, widest(pose)), cuts(pose)];
+    const reversedWas = reversed(pose);
+    const seenWas = st.clear && sees(pose);
+    const shownWas = props.length ? propsShown(scene, props, pose, s.frame_start) : 0;
+    for (const spot of spots.slice(0, GROUP_SPOT_TRIES)) {
+      const p = spot.pose;
+      if (sideWas !== 0 && side(p) !== sideWas) continue;
+      if (scene.insideSolid(p.position, s.frame_start) && pointInside(scene.solidRays(s.frame_start), p.position))
+        continue;
+      if (lost(p) > lostWas || widest(p) > heldWas + 1e-9 || cuts(p) > cutsWas || reversed(p) > reversedWas)
+        continue;
+      if (seenWas && !sees(p)) continue;
+      if (props.length && propsShown(scene, props, p, s.frame_start) > shownWas) continue;
+      st.poses.set(s.id, p);
+      st.info.get(s.id)!.refit = true;
+      break;
+    }
+  }
+}
+
 /** A tilt its words ask of no camera, for one whose words only keep a rail below the feet: tiltShots. */
 const UNTILTED: CameraTilt = { deg: null, exact: false, most: null, horizon: false };
 /** Degrees further down at a time a camera keeping a rail below the feet tilts (tiltShots). */
@@ -1929,6 +2136,18 @@ export function solveShotCameras(
       reading,
       fallbackTarget,
       below: o.below,
+      matches: o.match ?? {},
+      clear: o.clear_view === true,
+    });
+  // a still composed group its words put across the frame and its pan left far from there, stood where they stand so
+  if (o.compose && o.shares)
+    standGroups(order, {
+      poses,
+      specs,
+      info,
+      reading,
+      fallbackTarget,
+      shares: o.shares,
       matches: o.match ?? {},
       clear: o.clear_view === true,
     });
