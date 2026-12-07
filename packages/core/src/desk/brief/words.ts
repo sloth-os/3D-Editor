@@ -366,6 +366,17 @@ const FOREARM_ONLY = [
   /\belbows?\b(?: (?:stays?|stayed|is|are|kept|held))? (?:pinned|tucked|bent|kept|held)\b/,
   /\bonly (?:(?:his|her|their|its|the|one|right|left) )*forearms?\b/,
 ];
+/**
+ * Words holding an arm out from the body: extended, stretched or reaching out, held out, outward, away from the body.
+ * A bent elbow in their sentence is the arm's, held out (the hiking film's round 55, C3·S6: "extends one open paw
+ * outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear head's width away from
+ * her body", gestured with the forearm, "folded flat across her belly").
+ */
+const ARM_HELD_OUT = [
+  /\b(?:extends?|extended|extending|outstretched|outward)\b/,
+  /\b(?:stretch(?:es|ed|ing)?|reach(?:es|ed|ing)?|holds?|held|holding|puts?|putting)(?: (?:his|her|their|its|the|one|an?|open|right|left|near|far))*(?: (?:paws?|hands?|arms?))? out\b/,
+  /\baway from (?:his|her|their|its|the) (?:body|chest|ribs|side)\b/,
+];
 
 /**
  * Who of `names` (the shot's cast) a shot's words lift only a forearm of (FOREARM_ONLY): the last of them named
@@ -382,6 +393,8 @@ export function forearmGesturers(description: string, action: string, names: rea
           .slice(0, m.index)
           .split(/[.;\n!?]/)
           .at(-1) ?? '';
+      const rest = words.slice(m.index).split(/[.;\n!?]/)[0] ?? '';
+      if (/\bbent$/.test(m[0]) && ARM_HELD_OUT.some((out) => out.test(`${sentence}${rest}`))) continue;
       let who: string | null = null;
       let at = -1;
       for (const name of names)
@@ -907,12 +920,13 @@ export function tightWide(description: string): boolean {
  * Words keeping a shot's heads down through what they look at: a head or chin that stays, is kept or held down
  * (lowered, bowed, tucked, low), one who keeps the head down, only the eyes lifting, rising, moving or glancing, or
  * no lifting of the head. The hiking film's round 26, C3·S2: "in the last half-second only his eyes lift toward
- * off-screen right while the head stays down".
+ * off-screen right while the head stays down"; round 55's: "Last half-second: eyes only lift toward off-screen right".
  */
 const HEAD_KEPT_DOWN = [
   /\b(?:heads?|chins?) (?:(?:still|always|firmly|hard) )?(?:stays?|staying|stayed|is kept|kept|keeps?|keeping|held|holds?|holding|remains?|remaining|remained) (?:(?:still|firmly|clearly|hard) )?(?:down|lowered|bowed|tucked|low|dropped)\b/,
   /\bkeeps? (?:his|her|their|its|the) (?:heads?|chins?) (?:down|lowered|bowed|tucked|low)\b/,
   /\bonly (?:his|her|their|its|the) eyes? (?:lifts?|lifting|rises?|rising|moves?|moving|flicks?|flicking|glances?|glancing|turns?|turning|shifts?|shifting)\b/,
+  /\beyes? only (?:lifts?|lifting|rises?|rising|moves?|moving|flicks?|flicking|glances?|glancing|turns?|turning|shifts?|shifting)\b/,
   /\bwithout (?:lifting|raising) (?:his|her|their|its|the) (?:heads?|chins?)\b/,
 ];
 
@@ -1209,10 +1223,17 @@ export function thingSharesOf(
 
 /**
  * Words opening a shot's faces to its camera: "her face three-quarter OPEN TO CAMERA", "cheated open to the lens",
- * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT").
+ * "three-quarters to camera" (not a side of the lens: "three-quarters toward lens-LEFT"); a head turned back toward
+ * the lens, a face three-quarter open (not to a side: "open toward frame left"), both eyes readable (the hiking film's
+ * round 55, C3·S2: "HEAD rotated back toward the lens so the face is three-quarter OPEN with both eyes readable", the
+ * look at Rosie off-screen turning it away, "the push ends on the back of Sammy's head").
  */
-const OPEN_TO_CAMERA =
-  /\b(?:open(?:ed)?|cheat(?:s|ed)?(?: open)?|three[- ]quarters?(?: open)?) (?:to|toward|towards) (?:the )?(?:camera|lens)\b(?![- ](?:left|right)\b)/;
+const OPEN_TO_CAMERA = [
+  /\b(?:open(?:ed)?|cheat(?:s|ed)?(?: open)?|three[- ]quarters?(?: open)?) (?:to|toward|towards) (?:the )?(?:camera|lens)\b(?![- ](?:left|right)\b)/,
+  /\b(?:heads?|faces?) (?:is |are )?(?:rotated|turned|swung|cheated)(?: back)? (?:to|toward|towards) (?:the )?(?:[a-z]+ )?(?:camera|lens)\b(?![- ](?:left|right)\b)/,
+  /\bthree[- ]quarters? open\b(?! (?:to|toward|towards)\b)/,
+  /\bboth eyes (?:readable|visible|seen|showing)\b/,
+];
 
 /**
  * Whether a shot's words open its faces to the camera (OPEN_TO_CAMERA): two who face each other there open further
@@ -1220,7 +1241,8 @@ const OPEN_TO_CAMERA =
  * "two profiles … both faces three-quarter OPEN TO CAMERA" asked).
  */
 export function opensToCamera(description: string, action = ''): boolean {
-  return OPEN_TO_CAMERA.test(plainText(`${description}\n${action}`).toLowerCase());
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return OPEN_TO_CAMERA.some((re) => re.test(words));
 }
 
 /**

@@ -5147,6 +5147,10 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const opened = offLens(', her face three-quarter open to camera');
     expect(opened).toBeLessThan(CAMERA_LOOK_DEG + 5);
     expect(opened).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
+    // round 55's: "HEAD rotated back toward the lens so the face is three-quarter OPEN with both eyes readable"
+    const turned = offLens(', her head rotated back toward the lens so the face is three-quarter OPEN');
+    expect(turned).toBeLessThan(CAMERA_LOOK_DEG + 5);
+    expect(turned).toBeGreaterThan(CAMERA_LOOK_DEG - 5);
   });
 
   it('turns out of the lens, toward where the body faces, a look into it where the words open the face', () => {
@@ -6569,5 +6573,86 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(inRoot(stand.doc, m2, sMid)).toBe(false);
     const feet = new DeskScene(stand.doc).subject(m2, sMid)!.feet;
     expect(Math.hypot(feet[0] - 1, feet[1] + 0.35)).toBeLessThan(0.55);
+  });
+
+  it('takes a narrow root from between the legs of one tripping into its trunk', () => {
+    // the hiking film's round 55, C2·S1 and S2: a root a hand wide ran along Sammy's walk to the pine he tripped into,
+    // between his legs to over his knees, "the root passes under Sammy's hips and both legs hang in the air behind
+    // him": neither leg crosses it, the line between the knees and the one between the ankles do
+    const pieces = [
+      piece('pine', {
+        label: 'trail pine',
+        model: 'tall_pine',
+        x: 1.8,
+        z: -0.3,
+        width: 0.6,
+        depth: 0.6,
+        height: 5.5,
+      }),
+      piece('root', {
+        label: 'pine root',
+        model: 'tree_root',
+        x: 1.8,
+        z: -0.3,
+        width: 1.6,
+        depth: 0.26,
+        height: 0.45,
+        rotationDeg: 180,
+      }),
+    ];
+    const { doc, report, shots } = stagedWith({
+      pieces,
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: {
+            x: -0.3,
+            z: -0.3,
+            facingDeg: 90,
+            pose: 'walk',
+            toX: 1,
+            toZ: -0.3,
+            arriveSec: 1.6,
+            beats: [{ atSec: 1.6, faceTo: 'pine', lookAt: 'pine', pose: 'stumble' }],
+          },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const root = pieceOf(doc, 'root').id;
+    /** Whether the root crosses the line between the knees, or the ankles, at `frame` (or a leg itself). */
+    const straddles = (frame: number) => {
+      const fs = new FrameState(doc, frame);
+      const rays = new DeskScene(doc).solidRays(frame);
+      const at = (n: string) => {
+        const m = fs.boneMatrix(mira, n)!.matrix;
+        return [m[12]!, m[13]!, m[14]!] as [number, number, number];
+      };
+      const crosses = (p: [number, number, number], q: [number, number, number]) => {
+        const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]] as [number, number, number];
+        const len = Math.hypot(...d);
+        return rays.rc
+          .castAll(p, [d[0] / len, d[1] / len, d[2] / len], len, 4, {
+            skip: (t) => rays.owners.get(t.id)?.owner !== root,
+          })
+          .some((h) => h.point[2] > 0.03);
+      };
+      const legs = (['L', 'R'] as const).map((side) =>
+        ['thigh', 'shin', 'foot', 'toe'].map((n) => at(`${n}.${side}`)),
+      );
+      return (
+        crosses(legs[0]![1]!, legs[1]![1]!) ||
+        crosses(legs[0]![2]!, legs[1]![2]!) ||
+        legs.some((pts) => pts.slice(1).some((q, i) => crosses(pts[i]!, q)))
+      );
+    };
+    for (const f of [Math.round((a.frame_start + a.frame_end) / 2), a.frame_end - 1])
+      expect(straddles(f)).toBe(false);
+    expect(report.warnings.filter((w) => /legs are in/.test(w))).toEqual([]);
+    // still at the trunk: its chest within an arm's reach of the bark (the trunk 0.16 m round)
+    const end = new DeskScene(doc).subject(mira, a.frame_end - 1)!;
+    const trunk = new DeskScene(doc).bounds(pieceOf(doc, 'pine').id, a.frame_end - 1);
+    const axis = [(trunk.min[0] + trunk.max[0]) / 2, (trunk.min[1] + trunk.max[1]) / 2];
+    expect(Math.hypot(axis[0]! - end.chest[0], axis[1]! - end.chest[1])).toBeLessThan(0.75);
   });
 });

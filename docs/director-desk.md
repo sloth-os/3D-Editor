@@ -1334,8 +1334,12 @@ BriefBlocking = {
   camera from the audience's side sees both faces three-quarters, not two profiles nose to nose
   (round 22: "the figures are in pure profile nose-to-nose, so neither face reads to camera"); 40°
   where the shot's words open the faces to the camera (`words.ts opensToCamera`: "his face
-  three-quarter OPEN TO CAMERA", "cheated open to the lens", "three-quarters to camera"; not a side
-  of the lens, "three-quarters toward lens-LEFT"), each face then 50° off a lens square to the pair,
+  three-quarter OPEN TO CAMERA", "cheated open to the lens", "three-quarters to camera", a head
+  turned back toward the lens, a face three-quarter open, both eyes readable; not a side of the
+  lens, "three-quarters toward lens-LEFT", "open toward frame left"; round 55's C3·S2: "HEAD
+  rotated back toward the lens so the face is three-quarter OPEN with both eyes readable", the look
+  at Rosie off-screen turning it away, "the push ends on the back of Sammy's head"), each face then
+  50° off a lens square to the pair,
   a three-quarter still on its side for the plan (round 30's C3·S8: opened 25°, "two profiles",
   "both faces three-quarter OPEN TO CAMERA" asked). A beat that turns one standing to another of the
   cast across the set (`faceTo`), or a look that turns one round to one behind it there (past 100°),
@@ -1429,7 +1433,11 @@ BriefBlocking = {
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
   a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail"); and one
   whose words lift only its forearm, the elbow kept at the body (an elbow pinned, tucked, kept,
-  held or that stays bent, only a forearm; not "elbows out"), gestures with it: its `reach` or
+  held or that stays bent, only a forearm; not "elbows out", nor a bent elbow in a sentence that
+  holds the arm out, extended, outward or away from the body: round 55's C3·S6, "extends one open
+  paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear
+  head's width away from her body", gestured with the forearm, "folded flat across her belly"),
+  gestures with it: its `reach` or
   `point` is a `talk`, the forearm raised and the paw open palm-up at chest height, and so is its
   `offer_hand` when nobody else stands in the shot to take it. The one is the cast member named
   last before those words in their sentence, else a shot's only one (round 33's C1·S6: "right
@@ -1451,10 +1459,11 @@ BriefBlocking = {
   (round 24: Sammy, "head clearly lowered to the water", looking at the stream's middle four
   metres off, "his chin is level and his snout points horizontally"). A look at one of the cast
   lifts the head to it ("then looks up at Pip"), unless the words keep the head down through it (a
-  head or chin that stays, is kept or held down, only the eyes lifting or moving, no lifting of the
-  head: `words.ts headKeptDown`): then it too tracks the floor ahead toward that one, there or
-  where it was last seen (round 26: Sammy, "only his eyes lift toward off-screen right while the
-  head stays down", his head raised level at the cut, "the fear silhouette is lost").
+  head or chin that stays, is kept or held down, only the eyes lifting or moving, the eyes only
+  lifting, no lifting of the head: `words.ts headKeptDown`): then it too tracks the floor ahead
+  toward that one, there or where it was last seen (round 26: Sammy, "only his eyes lift toward
+  off-screen right while the head stays down", his head raised level at the cut, "the fear
+  silhouette is lost"; round 55's: "Last half-second: eyes only lift toward off-screen right").
 - **A look up lifts the chin**: a beat posed `look_up` whose look is less than 20° above the
   looker's eyes (one of the cast level with it, there or where it was last seen; a thing's look
   point) tracks a point straight above that target at 20° up instead (`beats.ts upLookPoint`), so
@@ -1673,9 +1682,12 @@ BriefBlocking = {
   frame, the hands its pose throws into what is ahead, on it (round 38's C2·S2, opening "pitched
   into the trunk exactly as C2·S1 ended" with its hands through the pine).
 - **Legs stand clear of the set** (`contact.ts freeLegs`, after the sits): one whose legs (hip to
-  knee to ankle to toe) cross a piece's surface more than 3 cm over the floor it stands on, at the
-  shot's first, middle or last frame or a beat's once in (not seated: the seat has its feet; not the
-  deck it or a foot stands on), moves off it: one holding or falling against something (a hug, a
+  knee to ankle to toe), or the lines between its knees and between its ankles (a root a hand wide
+  between them: round 55's C2·S1 and S2, along Sammy's walk to the pine he tripped into, over his
+  knees, "the root passes under Sammy's hips and both legs hang in the air behind him"), cross a
+  piece's surface more than 3 cm over the floor it stands on, at the shot's first, middle or last
+  frame or a beat's once in (not seated: the seat has its feet; not the deck it or a foot stands
+  on), moves off it: one holding or falling against something (a hug, a
   trip) swung round it, still facing it (10° to 60° either way), a walk to it bending over its last
   half second before its legs first cross; else, or when no swing clears them (its legs in what it
   holds itself: it stands too close), moved along the floor (0.1 to 0.5 m, 16 directions). Of the

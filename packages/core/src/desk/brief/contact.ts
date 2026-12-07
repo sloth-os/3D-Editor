@@ -1308,6 +1308,8 @@ const LEG_CHAINS = [
 ] as const;
 /** How far over the floor it stands on (m) a face a leg crosses counts: lower, it is that floor. */
 const LEG_FLOOR_M = 0.03;
+/** The points of LEG_CHAINS, each side, joined across for legsCross: the knees (the shins' heads) and the ankles. */
+const BETWEEN_LEGS = [1, 2] as const;
 /** The turns (degrees) round what it holds or falls against freeLegs swings one in contact with it, least first. */
 const LEGS_SWING_DEG = [10, 20, 30, 40, 50, 60] as const;
 /** How far (m) freeLegs moves one in contact with nothing, nearest first, in 16 directions. */
@@ -1374,14 +1376,20 @@ function leant(
   return [p[0] + dir[0] * (a2 - a) + by[0], p[1] + dir[1] * (a2 - a) + by[1], pivot[2] + u2];
 }
 
-/** The piece whose surface legs (legPoints) cross over `floor` (LEG_FLOOR_M), or null: a root's ridge through the shins. */
+/**
+ * The piece whose surface legs (legPoints) cross over `floor` (LEG_FLOOR_M), or null: a root's ridge through the shins;
+ * or the line between the knees or the ankles does, a root a hand wide between them (the hiking film's round 55, C2·S1
+ * and S2: along Sammy's walk to the pine he tripped into, over his knees, "the root passes under Sammy's hips").
+ */
 function legsCross(
   rays: SolidRays,
   legs: readonly (readonly Readonly<Vec3>[])[],
   floor: number,
   skip: (owner: string) => boolean,
 ): { owner: string; label: string } | null {
-  for (const pts of legs)
+  const [l, r] = legs;
+  const between = l && r ? BETWEEN_LEGS.map((k) => [l[k]!, r[k]!]) : [];
+  for (const pts of [...legs, ...between])
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i]!;
       const b = pts[i + 1]!;

@@ -952,6 +952,18 @@ describe("a shot's words lifting only a forearm (forearmGesturers: its reach or 
       ['Rosie'],
     ],
     ['Sammy waves her on, only his forearm lifting.', ['Sammy', 'Rosie'], ['Sammy']],
+    // an arm held out, its elbow bent: no forearm alone (round 55, C3·S6)
+    [
+      "She extends one open paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear head's width away from her body.",
+      ['Rosie'],
+      [],
+    ],
+    ['Rosie, elbow bent, holds her paw out to him.', ['Sammy', 'Rosie'], []],
+    [
+      'Rosie offers her paw, right elbow pinned, the forearm extended toward him.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
     // nobody named: none of a pair
     ['The elbow stays bent through the line.', ['Sammy', 'Rosie'], []],
     // elbows out round a trunk, and a straight arm, lift no forearm alone
@@ -1193,6 +1205,8 @@ describe("a shot's words keeping its heads down through a look (headKeptDown: a 
     ['His chin stays tucked hard as Rosie calls to him.', true],
     ['Without lifting his head, he glances toward Rosie.', true],
     ['Head held low, he listens.', true],
+    // round 55's C3·S2
+    ['Last half-second: eyes only lift toward off-screen right.', true],
     ['Mira waits with her head lowered to the pond, then looks up at Pip.', false],
     ['His head lifts to meet her eyes.', false],
     ['Her chin lifts and her eyes angle up toward frame right.', false],
@@ -1441,7 +1455,14 @@ describe("a shot's words opening its faces to the camera (opensToCamera: a pair 
     ['Both faces cheated open to the lens.', true],
     ['Rosie turns three-quarters to camera.', true],
     ['Her face opened toward the camera as she speaks.', true],
+    // round 55's C3·S2 and S6
+    ['HEAD rotated back toward the lens so the face is three-quarter OPEN with both eyes readable.', true],
+    ['Her head turned back toward the downstream lens, eyeline off-screen left.', true],
+    ['Body three-quarter frame LEFT and face three-quarter OPEN throughout, eyeline off-screen LEFT.', true],
+    ['Sammy turned so both eyes read clearly, both eyes visible.', true],
     ['Rosie, body and face three-quarters toward lens-LEFT and Sammy.', false],
+    ['Her head turned toward the lens-left post.', false],
+    ['His face three-quarter open toward frame left.', false],
     ['The lens opens on the far bank.', false],
     ['Two profiles nose to nose.', false],
   ])('%s', (words, open) => {
