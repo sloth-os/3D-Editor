@@ -45,6 +45,7 @@ import {
   eyelinesOf,
   opensOnLastOf,
   tightWide,
+  keptOutListed,
   keptOutNames,
   eyelineSideOf,
 } from '../src/desk/brief/words';
@@ -1588,6 +1589,24 @@ describe("a shot's words keeping things out of its frame by name (keptOutNames)"
   ])('%s', (words, names) => {
     expect(keptOutNames(words)).toEqual(names);
     expect(keptOutNames('A medium.', words)).toEqual(names);
+  });
+});
+
+describe("a shot's words listing things out of its frame (keptOutListed)", () => {
+  // the hiking film's round 53, C2·S3: "hero root, boulder and trunk out of frame"
+  it.each([
+    [
+      'Locked medium, 50 mm, panda eye height from the fern-bank side, hero root, boulder and trunk out of frame.',
+      ['root', 'boulder', 'trunk'],
+    ],
+    ['Over-the-shoulder close: post, plank and trail pad outside every border.', ['post', 'plank', 'pad']],
+    ['Medium of Rosie. The rails stay out of the frame.', ['rail']],
+    // a list of no one thing, and none at all
+    ['Wide, 24 mm, every prop out of frame.', []],
+    ['Head and shoulders never leaving frame.', []],
+  ])('%s', (words, names) => {
+    expect(keptOutListed(words)).toEqual(names);
+    expect(keptOutListed('A medium.', words)).toEqual(names);
   });
 });
 

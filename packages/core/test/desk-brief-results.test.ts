@@ -402,6 +402,16 @@ describe('shotResults: what its words keep out of the frame by name', () => {
     // words that keep nothing out by name: nothing
     expect(kept('Soft background trunks behind them.')).toEqual([]);
   });
+  it('names each set piece whose label holds a word its words list out of the frame, that word alone', () => {
+    // round 53, C2·S3: "hero root, boulder and trunk out of frame", read as keeping props out only
+    const listed = kept('Hero root, boulder and trunk out of frame, soft background trunks behind them.');
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatch(
+      /its words keep props, the root, the boulder and the trunk out of the frame, and the pine root standing at \(x -?\d\.\d\d, z -?\d\.\d\d\) shows in it at its first frame/,
+    );
+    // the background pine, a trunk to the eye, holds no word they list
+    expect(listed.join(' ')).not.toMatch(/background pine standing/);
+  });
 });
 
 describe('shotResults: the surface its words end a walk on', () => {

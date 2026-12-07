@@ -858,6 +858,39 @@ export function keptOutNames(description: string, action = ''): string[] {
   return [...out];
 }
 
+/** The words between a list of things and "out of frame" ("kept", "stay", "well"): never one of the things. */
+const LISTED_LINK = String.raw`(?:are|is|all|both|kept|stays?|remains?|well|clearly)`;
+/** One thing in such a list: up to three words, none of them a LISTED_LINK. */
+const LISTED_ITEM = String.raw`(?:(?!${LISTED_LINK}\b)[a-z-]+ ){0,2}(?!${LISTED_LINK}\b)[a-z-]+`;
+/**
+ * Words listing things a shot's frame keeps out: "hero root, boulder and trunk out of frame", "the post and plank
+ * outside the frame" (a list after a comma, a stop or a bracket, or opening the text: up to three words an item, joined
+ * by commas, "and" or "or"; "out of" or "outside" the frame, shot, picture or every border, "kept", "stay" or "well"
+ * between).
+ */
+const KEPT_OUT_LISTED = new RegExp(
+  String.raw`(?:^|[,.;:(\n]\s*)(${LISTED_ITEM}(?:(?:,? and |,? or |, )${LISTED_ITEM})*) (?:${LISTED_LINK} )*` +
+    String.raw`(?:out of|outside) (?:the |every |any )?(?:frames?|shots?|pictures?|borders?)\b`,
+  'g',
+);
+
+/**
+ * The things a shot's words list out of its frame (KEPT_OUT_LISTED), each the last word of its item, singular, but
+ * those naming no one thing (KEPT_OUT_GENERAL); [] when they list none. The hiking film's round 53, C2·S3: "hero root,
+ * boulder and trunk out of frame", the pine's root and the rock beside it filling the right of Rosie's frame, its words
+ * read as keeping props out only.
+ */
+export function keptOutListed(description: string, action = ''): string[] {
+  const out = new Set<string>();
+  for (const m of plainText(`${description}\n${action}`).toLowerCase().matchAll(KEPT_OUT_LISTED))
+    for (const item of m[1]!.split(/,? and |,? or |, /)) {
+      const word = item.trim().split(' ').pop()!;
+      const one = /[^s]s$/.test(word) ? word.slice(0, -1) : word;
+      if (one && !KEPT_OUT_GENERAL.has(one)) out.add(one);
+    }
+  return [...out];
+}
+
 /** Words tightening a wide: "Tight wide at panda eye height", "a tighter extreme wide" (not a "tight shot", a close-up). */
 const TIGHT_WIDE = /\btight(?:er)?[- ](?:extreme[- ])?wide\b/;
 
