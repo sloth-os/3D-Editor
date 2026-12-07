@@ -2633,6 +2633,95 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(own.a[2]).toBeCloseTo(plain.a[2], 2);
   });
 
+  it('ends a walk leaving the frame of the camera its words stand its shot at inside that frame, the camera kept', () => {
+    // round 51, C1·S7: "locked at the exact meadow-side position, height and lens of S2 and S5", Sammy's two strides
+    // past S2's frame, the camera turned 12° to hold him and still clipping him: "S7 does not pick up where S5 ended, on
+    // a different camera" (critical, as in rounds 43, 45 and 46), "Sammy clipped by the right border at S7's end"
+    const SHOT_C = 'sht_0123456789cccc';
+    const staged = (description: string) => {
+      const brief = openScene();
+      const still = { framing: 'wide', lensMm: 35, move: 'locked_off', movement: 'static' } as const;
+      const layout = [
+        { castId: MIRA, side: 'left', facing: 'right' },
+        { castId: PIP, side: 'right', facing: 'left' },
+      ] as SceneBrief['shots'][number]['layout'];
+      Object.assign(brief.shots[0]!, { ...still, description: 'Wide of Mira and Pip.', layout });
+      Object.assign(brief.shots[1]!, { ...still, description, castIds: [MIRA, PIP], elementIds: [], layout });
+      brief.shots.push({
+        ...structuredClone(brief.shots[1]!),
+        id: SHOT_C,
+        index: 2,
+        framing: 'medium',
+        description: 'Medium of Mira.',
+        castIds: [MIRA],
+        layout: [{ castId: MIRA, side: 'centre', facing: 'right' }],
+      });
+      const { doc, report, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -0.8, z: 0, facingDeg: 90 }, [PIP]: { x: 0.8, z: -1, facingDeg: 270 } },
+            [SHOT_B]: {
+              [MIRA]: {
+                x: -0.8,
+                z: 0,
+                facingDeg: 90,
+                pose: 'walk',
+                toX: 4,
+                toZ: 0,
+                arriveSec: 2,
+                beats: [{ atSec: 2, pose: 'stand' }],
+              },
+              [PIP]: { x: 0.8, z: -1, facingDeg: 270 },
+            },
+            [SHOT_C]: { [MIRA]: { x: 4, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const scene = new DeskScene(doc);
+      const [a, b, c] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!, shots.get(SHOT_C)!];
+      const [va, vb] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(b.camera!, b.frame_start)!];
+      const mira = actorOf(doc, MIRA).id;
+      const end = scene.subject(mira, b.frame_end)!;
+      const cos =
+        va.forward[0] * vb.forward[0] + va.forward[1] * vb.forward[1] + va.forward[2] * vb.forward[2];
+      const feetApart = (f: number) =>
+        Math.hypot(
+          scene.subject(mira, f)!.feet[0] - end.feet[0],
+          scene.subject(mira, f)!.feet[1] - end.feet[1],
+        );
+      return {
+        apart: Math.hypot(
+          va.position[0] - vb.position[0],
+          va.position[1] - vb.position[1],
+          va.position[2] - vb.position[2],
+        ),
+        turned: (Math.acos(Math.min(1, cos)) * 180) / Math.PI,
+        end: projectPoint(vb, end.chest).x,
+        // arrived by the middle of its shot; the next shot's mark, where it stood when the walk ended, with it
+        middle: feetApart(Math.round((b.frame_start + b.frame_end) / 2)),
+        next: feetApart(c.frame_start),
+        warnings: report.warnings,
+      };
+    };
+    // stood at shot 1's camera, looking where it looks: her walk ends just inside its frame (0.70 of its half-width)
+    const at = staged("Wide from S1's exact camera position. Mira walks right past Pip.");
+    expect(at.apart).toBeLessThan(0.01);
+    expect(at.turned).toBeLessThan(0.5);
+    expect(Math.abs(at.end - 0.7)).toBeLessThan(0.03);
+    expect(at.middle).toBeLessThan(0.02);
+    expect(at.next).toBeLessThan(0.02);
+    expect(at.warnings.some((w) => /Mira's walk left that frame: ended at 0\.85 across it/.test(w))).toBe(
+      true,
+    );
+    // where its words settle her (0.8 of the width: 0.6 of the half-width)
+    const said = staged(
+      "Wide from S1's exact camera position. Mira walks right and settles boots-planted at 0.8.",
+    );
+    expect(said.turned).toBeLessThan(0.5);
+    expect(Math.abs(said.end - 0.6)).toBeLessThan(0.03);
+  });
+
   it("raises no camera so far that a sign's plank hides the one its words keep the other below", () => {
     // round 51, C1·S5: Rosie on the far line just behind the trail sign, the plank brought down across her head by any
     // camera high enough to show Sammy's shoulders below her boots

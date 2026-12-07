@@ -1,14 +1,14 @@
-import type { SceneDoc } from '../../doc/scene-doc';
+import { SceneDoc } from '../../doc/scene-doc';
 import type { ObjectData, ShotData } from '../../doc/types';
 import { createEditorState, OperatorError, type OperatorContext } from '../../operators/context';
-import { solveShotCameras } from '../../operators/desk-shots';
+import { MATCH_HELD_X, solveShotCameras } from '../../operators/desk-shots';
 import type { ActorKind } from '../characters/types';
 import { checkShots, type DeskIssue, type DeskIssueSeverity } from '../checks';
 import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
 import { getCatalogEntry } from '../../store';
-import { DeskScene } from '../layout';
+import { DeskScene, projectPoint } from '../layout';
 import { CHEST_UP, FRAMING_TABLE, TIGHT_SHARE, figureShareSize, type FrameSize } from '../solver';
 import {
   RIDEO_PROPS,
@@ -57,7 +57,7 @@ import {
 import { quietHands } from './hands';
 import { heldTrips } from './held';
 import { eyelinesKept } from './eyes';
-import { carriedStances, keptSteps, stoppedWalks, timedWalks } from './steps';
+import { arrivedAt, carriedStances, keptSteps, stoppedWalks, timedWalks } from './steps';
 import { reachHands } from './reach';
 import {
   askedWhole,
@@ -90,7 +90,7 @@ import {
   shotFraming,
   type CameraTilt,
 } from './words';
-import { parseBriefBlocking, type BlockingCounts, type BriefBlocking } from './blocking';
+import { parseBriefBlocking, type BlockingCounts, type BriefBlocking, type BriefShotMark } from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
   briefFrames,
@@ -216,6 +216,11 @@ export interface StageBriefOptions {
   blocking?: unknown;
   /** The lineage to write into the document's meta with the staging (state.ts newLineage); none when absent. */
   lineage?: string;
+  /**
+   * false: a host's walks in shots whose words stand their camera where another's stands staged as blocked, not ended
+   * inside that camera's frame (framedWalks' own staging aside, which sees where those cameras stand).
+   */
+  frameWalks?: boolean;
 }
 
 /** A brief validated by SceneBriefSchema, or INVALID_PARAMS naming its first problems. */
@@ -577,9 +582,16 @@ export function stageBriefIn(
   const opening = parsed
     ? seatedOverShoulder(threeQuarterBeats(openPairs(parsed, brief), brief), brief)
     : null;
-  const blocking = opening
+  const settled = opening
     ? stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief))
     : null;
+  // and its walks in still shots whose words stand their camera where another's stands ended inside that camera's
+  // frame: the brief staged aside first, with them as blocked, to see where those cameras stand (framedWalks)
+  const framed =
+    settled && opts.frameWalks !== false && walksAtStations(settled, brief)
+      ? framedWalks(settled, brief, stagedAside(raw, opts))
+      : null;
+  const blocking = framed ? stoppedWalks(framed.blocking) : settled;
   // the pairs opened so: their looks at each other open too (beats.ts)
   const opened = parsed ? openedMarks(parsed, brief) : new Map<string, Set<string>>();
   const pre = opts.preRollFrames;
@@ -632,7 +644,7 @@ export function stageBriefIn(
     units: planUnitsOf(doc, resolved),
     ...(blocking ? { blocking } : {}),
   });
-  const warnings = [...plan.warnings, ...unitWarnings(resolved), ...setWarnings];
+  const warnings = [...plan.warnings, ...unitWarnings(resolved), ...setWarnings, ...(framed?.warnings ?? [])];
   // a figure or prop that does not go in is staged from the words, its slot saying why (the others
   // and the shots stage as planned)
   const failed: string[] = [];
@@ -923,6 +935,147 @@ export function stageBriefIn(
     warnings,
     issues: briefIssues(issues, hostOf),
   };
+}
+
+/** How short (m) a walk framedWalks ends inside a station's frame may be before it is left out, its walker standing. */
+const FRAMED_WALK_LEAST_M = 0.15;
+/** How far inside MATCH_HELD_X (of the half-width) framedWalks ends a walk whose words give no share where it ends. */
+const FRAMED_INSIDE = 0.05;
+/** How near (m) a later mark of its walker stands to where a walk framedWalks ends sooner ended, to stand where it ends. */
+const FRAMED_SAME_MARK_M = 0.05;
+
+/** Whether a brief's blocking walks anyone in a shot whose words stand its camera where another's stands. */
+function walksAtStations(b: BriefBlocking, brief: SceneBrief): boolean {
+  return brief.shots.some(
+    (s) =>
+      cameraMatchOf(s.description) !== null &&
+      Object.values(b.shots[s.id] ?? {}).some((m) => m.toX !== null && m.toZ !== null),
+  );
+}
+
+/**
+ * Blocking `b` with the walks of `brief`'s still shots whose words stand their camera where another still shot's stands
+ * (words.ts cameraMatchOf) ended inside that camera's frame, as `doc` (the brief staged aside with `b`) stands it: one
+ * that starts inside MATCH_HELD_X of the frame's half-width and whose walker's chest, there at the shot's last frame,
+ * stands further out ends, along its own path and at its own pace (arriving as much sooner, the beats at its arrival
+ * with it: steps.ts arrivedAt), where its words or notes put it across the frame (words.ts frameSharesOf, its end share)
+ * while that frame holds it there, else FRAMED_INSIDE inside
+ * MATCH_HELD_X; shorter than FRAMED_WALK_LEAST_M, it is left out, its walker standing where it starts. Its walker's
+ * marks in the shots after it that stood where it ended (within FRAMED_SAME_MARK_M) stand where it ends now, to the
+ * first that walks off from there. With the warnings saying so. Else matchCameras turns that camera off where the other
+ * looks, to hold the walker (the hiking film's round 51, C1·S7: "locked at the exact meadow-side position, height and
+ * lens of S2 and S5", Sammy's two strides ending past S2's frame, turned 12° and still clipping him: "S7 does not pick
+ * up where S5 ended, on a different camera", critical, as in rounds 43, 45 and 46; "Sammy clipped by the right border
+ * at S7's end").
+ */
+function framedWalks(
+  b: BriefBlocking,
+  brief: SceneBrief,
+  doc: SceneDoc,
+): { blocking: BriefBlocking; warnings: string[] } {
+  const byHost = hostShots(doc, brief.id);
+  const actors = stagedActors(doc, brief.id);
+  const matches = matchesFromWords(doc, brief);
+  const desk = new Map(getShots(doc).map((s) => [s.id, s]));
+  const scene = new DeskScene(doc);
+  const still = (s: ShotData) => !s.move || s.move === 'locked_off';
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  const warnings: string[] = [];
+  let changed = false;
+  for (const [i, s] of brief.shots.entries()) {
+    const ds = byHost.get(s.id);
+    const ref = ds ? desk.get(matches[ds.id] ?? '') : undefined;
+    if (!ds || !ref?.camera || !still(ds) || !still(ref)) continue;
+    const view = scene.camera(ref.camera, ref.frame_start);
+    if (!view || view.ortho) continue;
+    for (const [castId, m] of Object.entries(shots[s.id] ?? {})) {
+      if (m.toX === null || m.toZ === null) continue;
+      const actor = actors.get(castId);
+      const first = actor ? scene.subject(actor.id, ds.frame_start) : null;
+      const last = actor ? scene.subject(actor.id, ds.frame_end) : null;
+      if (!actor || !first || !last || first.hidden || last.hidden) continue;
+      const x0 = projectPoint(view, first.chest).x;
+      const x1 = projectPoint(view, last.chest).x;
+      if (
+        !Number.isFinite(x0) ||
+        !Number.isFinite(x1) ||
+        Math.abs(x0) > MATCH_HELD_X ||
+        Math.abs(x1) <= MATCH_HELD_X
+      )
+        continue;
+      // where its words (its notes too: "settles boots-planted at 0.82") end it across that frame while the frame holds
+      // it there, else just inside
+      const name = brief.cast.find((c) => c.id === castId)?.name ?? actor.name;
+      const said = frameSharesOf(
+        name,
+        `${s.description}\n${s.action}`,
+        brief.cast.map((c) => c.name).filter((n) => n !== name),
+      ).end;
+      const want =
+        said !== null && Math.abs(2 * said - 1) <= MATCH_HELD_X
+          ? 2 * said - 1
+          : Math.sign(x1) * (MATCH_HELD_X - FRAMED_INSIDE);
+      // the share of its path (its chest's, first to last) at which it shows there
+      const across = (t: number) =>
+        projectPoint(view, [
+          first.chest[0] + (last.chest[0] - first.chest[0]) * t,
+          first.chest[1] + (last.chest[1] - first.chest[1]) * t,
+          first.chest[2] + (last.chest[2] - first.chest[2]) * t,
+        ]).x;
+      const way = Math.sign(x1 - x0);
+      let [lo, hi] = [0, 1];
+      if ((across(0) - want) * way >= 0) hi = 0;
+      for (let k = 0; k < 40 && hi > lo; k++) {
+        const mid = (lo + hi) / 2;
+        if ((across(mid) - want) * way < 0) lo = mid;
+        else hi = mid;
+      }
+      const far = Math.hypot(m.toX - m.x, m.toZ - m.z);
+      const kept = lo * far >= FRAMED_WALK_LEAST_M;
+      const { arriveSec: _arrive, ...rest } = m;
+      const ended: BriefShotMark = kept
+        ? {
+            ...arrivedAt(m, Math.max(0.2, (m.arriveSec ?? s.durationSec) * lo), s.durationSec),
+            toX: m.x + (m.toX - m.x) * lo,
+            toZ: m.z + (m.toZ - m.z) * lo,
+          }
+        : {
+            ...rest,
+            toX: null,
+            toZ: null,
+            pose: m.pose === 'walk' || m.pose === 'run' ? 'stand' : m.pose,
+            beats: m.beats.map((x) => (x.pose === 'walk' || x.pose === 'run' ? { ...x, pose: 'stand' } : x)),
+          };
+      shots[s.id] = { ...shots[s.id], [castId]: ended };
+      changed = true;
+      // the marks after it that stood where it ended, where it ends now
+      const [nx, nz] = kept ? [ended.toX!, ended.toZ!] : [m.x, m.z];
+      for (const later of brief.shots.slice(i + 1)) {
+        const lm = shots[later.id]?.[castId];
+        if (!lm) continue;
+        if (Math.hypot(lm.x - m.toX, lm.z - m.toZ) > FRAMED_SAME_MARK_M) break;
+        shots[later.id] = { ...shots[later.id], [castId]: { ...lm, x: nx, z: nz } };
+        if (lm.toX !== null) break;
+      }
+      warnings.push(
+        `Shot '${ds.name}': its words stand its camera where shot '${ref.name}''s stands, and ${name}'s walk left that frame: ${
+          kept
+            ? `ended at ${((want + 1) / 2).toFixed(2)} across it, ${(lo * far).toFixed(2)} m of its ${far.toFixed(2)}`
+            : `left out, ${name} standing where it started`
+        }`,
+      );
+    }
+  }
+  return { blocking: changed ? { ...b, shots } : b, warnings };
+}
+
+/** `raw` staged with `opts` in a document of its own, its walks at stations as blocked (framedWalks reads it). */
+function stagedAside(raw: unknown, opts: StageBriefOptions): SceneDoc {
+  const aside = SceneDoc.create({ empty: true });
+  aside.transact(() =>
+    stageBriefIn(docContext(aside), raw, { ...opts, frameWalks: false, lineage: undefined }),
+  );
+  return aside;
 }
 
 /**

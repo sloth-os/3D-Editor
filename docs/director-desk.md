@@ -1526,7 +1526,9 @@ BriefBlocking = {
   (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that
   check lets it (a step, 40 % of its height, for each step it may take and one and a half more;
   its height its brief's, else an adult's) walks one step from where it starts toward where it
-  was going, at its pace, arriving as much sooner; kept on its mark, it stands there, the walk left
+  was going, at its pace, arriving as much sooner, the beats it had at its arrival (within 0.05 s:
+  the stop's pose, turn or look) with it (`steps.ts arrivedAt`: held between them, a walk's pose is
+  a stride frozen mid-step); kept on its mark, it stands there, the walk left
   out (round 37's C3·S3: "one step, no more than half a body width of screen travel", blocked as a
   1.3 m walk across the deck through three re-blockings, "S3 is still a walk, not a step-off and
   turn"). Words that cap the travel too ("no more than half a body width of screen travel", "no
@@ -1541,11 +1543,28 @@ BriefBlocking = {
   step in its sentence, a step, a pace, a stride, a walk, a trot, a crossing, a landing, a settling,
   a planting, an arrival; that one the sentence's subject as `stepsKept` reads it, or none of the
   cast named; the latest such inside the shot) arrives then where it would arrive later (its
-  `arriveSec`, else at the shot's end), no sooner than 0.9 of its height a second carries it there
-  (a brisk walk, 1.5 m/s for an adult of 1.7 m) nor than 0.2 s, and holds there after (round 51's
+  `arriveSec`, else at the shot's end), the beats at its arrival with it, no sooner than 0.9 of its
+  height a second carries it there (a brisk walk, 1.5 m/s for an adult of 1.7 m) nor than 0.2 s,
+  and holds there after (round 51's
   C1·S7: "Rosie lifts one boot clear of the grass and steps a short pace to frame right in the
   first second (0.48→0.52), plants with a visible settle, then holds", blocked as a 0.4 m walk over
   the whole 4 s shot, "Rosie walks the whole of S7 instead of one short pace").
+- **Walks kept in a station's frame** (`stage.ts framedWalks`, after those its words time): in a
+  still shot whose words stand its camera where another still shot's stands
+  (`words.ts cameraMatchOf`), a walk that starts inside 0.75 of that camera's half-width and whose
+  walker's chest, at the shot's last frame, stands further out ends inside it: along its own path
+  and at its own pace (arriving as much sooner, the beats at its arrival with it), where the shot's
+  words or notes put that one across the frame (`words.ts frameSharesOf`, its end share, "settles
+  boots-planted at 0.82") while that frame holds it there, else 0.70 of the half-width out; shorter
+  than 0.15 m it is left out, the walker standing where it starts. Its walker's marks in the shots
+  after it that stood where it ended (within 5 cm) stand where it ends now, to the first that walks
+  off from there; a warning says so. The brief is staged aside first, with its walks as blocked, to
+  see where that camera stands (only when such a shot walks anyone). Else the camera is turned off
+  where the other looks to hold the walker (`matchCameras`): round 51's C1·S7, "locked at the exact
+  meadow-side position, height and lens of S2 and S5", Sammy's two strides past S2's frame, the
+  camera turned 12° and still clipping him: "S7 does not pick up where S5 ended, on a different
+  camera" (a critical, as in rounds 43, 45 and 46), "Sammy clipped by the right border at S7's end";
+  restaged, S7 opens on S5's last frame and Sammy settles at 0.82.
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought

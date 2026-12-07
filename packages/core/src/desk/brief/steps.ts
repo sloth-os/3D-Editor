@@ -9,7 +9,8 @@ import { HUMAN_GESTURES } from '../characters/types';
  * (checks.ts stepsKept, as its check reads them: "one step, no more than half a body width of screen travel", "no
  * travel along the deck") and whose walk there goes further than that check lets it (a step, STEP_SHARE of its height,
  * for each step it may take and STEP_SLACK more) walks one step from where it starts toward where it was going, at
- * its pace, arriving as much sooner; kept on its mark, it stands there, the walk left out. Its height is its brief's,
+ * its pace, arriving as much sooner (the beats at its arrival with it: arrivedAt); kept on its mark, it stands there,
+ * the walk left out. Its height is its brief's,
  * else an adult's. The hiking film's round 37, C3·S3: "one step, no more than half a body width of screen travel",
  * blocked as a 1.3 m walk across the deck through three re-blockings the desk's check told of it, "S3 is still a
  * walk, not a step-off and turn". Words capping its travel too (travelKept: "no more than half a body width of screen
@@ -94,11 +95,27 @@ function keptTo(
   }
   const k = Math.min(steps * step, most) / far;
   return {
-    ...m,
+    ...arrivedAt(m, Math.max(0.2, (m.arriveSec ?? duration) * k), duration),
     toX: m.x + (m.toX - m.x) * k,
     toZ: m.z + (m.toZ - m.z) * k,
-    arriveSec: Math.max(0.2, (m.arriveSec ?? duration) * k),
   };
+}
+
+/** How near (s) a beat stands to a walk's arrival to be the arrival's own (arrivedAt). */
+const ARRIVAL_BEAT_SEC = 0.05;
+
+/**
+ * Mark `m` with its walk arriving `at` s into its shot of `duration` s instead, the beats it had at its arrival (within
+ * ARRIVAL_BEAT_SEC: the stop's pose, turn or look) at the new one, in time order: held between them, a walk's pose is
+ * a stride frozen mid-step (the hiking film's round 51, C1·S7: Sammy's two strides ended inside S2's frame at 0.83 s,
+ * the blocking's stand still keyed at 3.5 s, its arrival there).
+ */
+export function arrivedAt(m: BriefShotMark, at: number, duration: number): BriefShotMark {
+  const was = m.arriveSec ?? duration;
+  const beats = m.beats
+    .map((b) => (Math.abs(b.atSec - was) <= ARRIVAL_BEAT_SEC ? { ...b, atSec: at } : b))
+    .sort((a, b) => a.atSec - b.atSec);
+  return { ...m, arriveSec: at, beats };
 }
 
 /**
@@ -110,8 +127,9 @@ export const TIMED_PACE = 0.9;
 /**
  * Blocking `b` with the walks the words of the shots of `brief` time (checks.ts arrivalSaid: "steps a short pace to
  * frame right in the first second", "trailing boot settles beside it by mid-shot") arriving then, where they arrive
- * later (their `arriveSec`, else at their shot's end): no sooner than TIMED_PACE of the walker's height a second
- * carries it there (its brief's height, else an adult's), nor than 0.2 s. The hiking film's round 51, C1·S7: "Rosie
+ * later (their `arriveSec`, else at their shot's end), the beats at their arrival with it (arrivedAt): no sooner than
+ * TIMED_PACE of the walker's height a second carries it there (its brief's height, else an adult's), nor than 0.2 s.
+ * The hiking film's round 51, C1·S7: "Rosie
  * lifts one boot clear of the grass and steps a short pace to frame right in the first second (0.48→0.52), plants
  * with a visible settle, then holds", blocked as a 0.4 m walk taking the whole 4 s shot: "Rosie walks the whole of S7
  * instead of one short pace".
@@ -139,7 +157,7 @@ export function timedWalks(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
         const at = Math.max(0.2, said, Math.hypot(m.toX - m.x, m.toZ - m.z) / (TIMED_PACE * h));
         if (at >= now - 1e-6) return [id, m];
         changed = true;
-        return [id, { ...m, arriveSec: at }];
+        return [id, arrivedAt(m, at, shot.durationSec)];
       }),
     );
   }

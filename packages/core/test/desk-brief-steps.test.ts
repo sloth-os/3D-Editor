@@ -58,10 +58,11 @@ describe('a walk its words keep to a step', () => {
     expect(m.x).toBe(-1);
     expect(m.toX).toBeCloseTo(-1 + MIRA_STEP, 6);
     expect(m.toZ).toBeCloseTo(0.5, 6);
-    // 2 m in 2 s: the step in as much less
+    // 2 m in 2 s: the step in as much less, the stand at its arrival with it (held from there to 2 s, a walk's pose is
+    // a stride frozen mid-step)
     expect(m.arriveSec).toBeCloseTo(MIRA_STEP, 6);
     expect(m.pose).toBe('walk');
-    expect(m.beats).toEqual([{ atSec: 2, pose: 'stand' }]);
+    expect(m.beats).toEqual([{ atSec: m.arriveSec, pose: 'stand' }]);
     // Pip, whom the words do not keep, crosses as blocked; a shot whose words keep nobody walks as blocked
     expect(b.shots[SHOT_A]![PIP]).toEqual(parseBriefBlocking(walking, brief).shots[SHOT_A]![PIP]);
     expect(b.shots[SHOT_B]![MIRA]!.toZ).toBe(1.6);
@@ -115,6 +116,10 @@ describe('a walk its words time', () => {
     brief.shots[0]!.description = 'Mira crosses the meadow in the first second. Pip follows.';
     const b = timedWalks(parseBriefBlocking(walking, brief), brief);
     expect(b.shots[SHOT_A]![MIRA]!.arriveSec).toBeCloseTo(2 / (TIMED_PACE * 1.28), 6);
+    // the stand at its arrival with it
+    expect(b.shots[SHOT_A]![MIRA]!.beats).toEqual([
+      { atSec: b.shots[SHOT_A]![MIRA]!.arriveSec, pose: 'stand' },
+    ]);
     expect(b.shots[SHOT_A]![PIP]).toEqual(parseBriefBlocking(walking, brief).shots[SHOT_A]![PIP]);
   });
 
