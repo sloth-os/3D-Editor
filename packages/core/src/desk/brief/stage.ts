@@ -61,6 +61,7 @@ import { carriedStances, keptSteps, stoppedWalks } from './steps';
 import { reachHands } from './reach';
 import {
   askedWhole,
+  belowLinesOf,
   cheekLaid,
   placedInFrame,
   cameraMatchOf,
@@ -659,6 +660,7 @@ export function stageBriefIn(
             amount: amountsFromWords(c.doc, brief),
             level: levelsFromWords(c.doc, brief),
             feet: feetFromWords(c.doc, brief),
+            below: belowsFromWords(c.doc, brief),
             place: placesFromWords(c.doc, brief),
             shares: sharesFromWords(c.doc, brief),
           }
@@ -1121,6 +1123,36 @@ function feetFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
     const shot = byHost.get(s.id);
     return shot && railBelowFeet(s.description, s.action) ? [shot.id] : [];
   });
+}
+
+/**
+ * The lines of a brief's cast its shots' words keep below another's feet in the picture (words.ts belowLinesOf: "his
+ * shoulder line stays below Rosie's boots line"), by desk shot id, as actors: raiseBelow raises the camera, or the
+ * station of those a shot's words stand where its camera stands, until they show so.
+ */
+function belowsFromWords(
+  doc: SceneDoc,
+  brief: SceneBrief,
+): Record<string, { near: string; far: string; line: number }[]> {
+  const byHost = hostShots(doc, brief.id);
+  const actors = stagedActors(doc, brief.id);
+  const out: Record<string, { near: string; far: string; line: number }[]> = {};
+  for (const s of brief.shots) {
+    const shot = byHost.get(s.id);
+    const cast = brief.cast.filter((c) => shotCast(s).includes(c.id));
+    if (!shot || cast.length < 2) continue;
+    const idOf = (name: string) => actors.get(cast.find((c) => c.name === name)?.id ?? '')?.id;
+    const lines = belowLinesOf(
+      s.description,
+      s.action,
+      cast.map((c) => c.name),
+    ).flatMap(({ near, far, line }) => {
+      const [n, f] = [idOf(near), idOf(far)];
+      return n && f ? [{ near: n, far: f, line }] : [];
+    });
+    if (lines.length) out[shot.id] = lines;
+  }
+  return out;
 }
 
 /**

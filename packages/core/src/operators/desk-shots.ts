@@ -1111,6 +1111,163 @@ function matchCameras(
   }
 }
 
+/** Degrees at a time a camera whose words keep one of its cast below another's feet rises up its arc (raiseBelow). */
+const BELOW_STEP_DEG = 2.5;
+/**
+ * Degrees above its target a camera whose words keep one of its cast below another's feet rises at most (raiseBelow):
+ * higher, its figures are seen from above (the hiking film's round 37, C3·S7: tilted 41° to 51°, "a near top-down view;
+ * both faces are crowns").
+ */
+export const BELOW_MOST_DEG = 40;
+/** How far under the other's feet (a share of the frame's half-height) raiseBelow shows a line it keeps below them. */
+const BELOW_ROOM = 0.02;
+
+/**
+ * Raises the still cameras whose words keep a line of one of their cast below another's feet in the picture (`below`,
+ * words.ts belowLinesOf: "his shoulder line stays below Rosie's boots line"), with those their words stand where they
+ * stand or stand where their words stand them (`matches`, as matchCameras stood them: one station the shots cut back
+ * to), judged at the frames each shot's review reads (its strip's first, middle and last: rideo's clipStrip; and
+ * plan.ts reviewFrames') with its own cast where they stand then. The station moved up the vertical arc round where the
+ * first of its shots looks, at its distance and azimuth (as tiltShots moves one), BELOW_STEP_DEG at a time to
+ * BELOW_MOST_DEG above it, each of its cameras still looking where it looked, to the first height where every one in
+ * front's line shows BELOW_ROOM under the other's feet wherever both stand in the frame, and no camera there loses a
+ * subject it framed (moves.ts shotFitReport) nor, solved for a clear view, one it saw past the set (solver.ts
+ * clearView: a sign's plank brought down across a head); else left where it stood (the one behind nearer the lens, or
+ * too near in depth for a camera that high). The hiking film's round 51, C1·S5: "on a near line two body depths closer
+ * to camera … so his shoulder line stays below Rosie's boots line", the meadow station (S2's, S5's and S7's) 1.1 m up,
+ * Sammy walking across Rosie at the shot's middle: "Sammy and Rosie merge in S5's middle frame"; there, every height
+ * that parts them brings the trail sign's plank down across Rosie's head.
+ */
+function raiseBelow(
+  order: readonly ShotData[],
+  st: {
+    poses: Map<string, CameraPose>;
+    specs: Map<string, SolveSpec>;
+    info: Map<string, SolvedShot>;
+    reading: () => DeskScene;
+    fallbackTarget: Vec3;
+    below: Readonly<Record<string, readonly { near: string; far: string; line: number }[]>>;
+    matches: Readonly<Record<string, string>>;
+    clear: boolean;
+  },
+): void {
+  const DEG = Math.PI / 180;
+  const still = (s: ShotData) => !s.move || s.move === 'locked_off';
+  if (!order.some((s) => still(s) && st.below[s.id]?.length)) return;
+  // the stations: the shots its words stand where another stands, and that one, at one place
+  const root = new Map(order.map((s) => [s.id, s.id]));
+  const find = (id: string): string => {
+    let r = id;
+    while (root.get(r) !== r) r = root.get(r)!;
+    return r;
+  };
+  for (const s of order) {
+    const ref = st.matches[s.id];
+    const [a, b] = [st.poses.get(s.id), ref ? st.poses.get(ref) : undefined];
+    if (!ref || !root.has(ref) || !a || !b) continue;
+    if (
+      Math.hypot(
+        a.position[0] - b.position[0],
+        a.position[1] - b.position[1],
+        a.position[2] - b.position[2],
+      ) > 0.05
+    )
+      continue;
+    root.set(find(s.id), find(ref));
+  }
+  const scene = st.reading();
+  // the frames a review reads: its strip's first, middle and last (rideo's clipStrip), and plan.ts reviewFrames'
+  const frames = (s: ShotData) => [
+    ...new Set([
+      s.frame_start,
+      Math.round((s.frame_start + s.frame_end) / 2),
+      s.frame_end,
+      ...reviewFrames(s),
+    ]),
+  ];
+  const done = new Set<string>();
+  for (const first of order) {
+    const station = find(first.id);
+    if (done.has(station)) continue;
+    done.add(station);
+    const members = order.filter((s) => find(s.id) === station);
+    const lines = members.flatMap((s) =>
+      still(s) ? (st.below[s.id] ?? []).map((b) => ({ shot: s, ...b })) : [],
+    );
+    if (!lines.length || !members.every(still)) continue;
+    const specs = members.map((s) => st.specs.get(s.id));
+    const poses = members.map((s) => st.poses.get(s.id));
+    if (specs.some((x) => !x || x.angle === 'over_shoulder' || x.angle === 'pov') || poses.some((x) => !x))
+      continue;
+    const shows = (at: ReadonlyMap<string, CameraPose>) =>
+      lines.every(({ shot, near, far, line }) => {
+        const p = at.get(shot.id)!;
+        const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+        return frames(shot).every((f) => {
+          const a = scene.subject(near, f);
+          const b = scene.subject(far, f);
+          if (!a || !b || a.hidden || b.hidden) return true;
+          const top = projectPoint(view, [a.chest[0], a.chest[1], a.feet[2] + line * a.height]);
+          const feet = projectPoint(view, b.feet);
+          if (!Number.isFinite(top.y) || !Number.isFinite(feet.y) || top.depth <= 0 || feet.depth <= 0)
+            return true;
+          if (Math.abs(feet.x) > 1 || Math.abs(feet.y) > 1) return true;
+          return top.y <= feet.y - BELOW_ROOM;
+        });
+      });
+    const now = new Map(members.map((s, i) => [s.id, poses[i]!]));
+    if (shows(now)) continue;
+    // up the arc round where the first of them looks
+    const lead = poses[0]!;
+    const to: Vec3 = [
+      lead.position[0] - lead.target[0],
+      lead.position[1] - lead.target[1],
+      lead.position[2] - lead.target[2],
+    ];
+    const dist = Math.hypot(to[0], to[1], to[2]);
+    const across = Math.hypot(to[0], to[1]);
+    if (dist < 1e-6 || across < 1e-6) continue;
+    const from = Math.atan2(to[2], across) / DEG;
+    const lost = (s: ShotData, i: number, p: CameraPose) =>
+      shotFitReport(scene, specs[i]!, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;
+    const before = members.map((s, i) => lost(s, i, poses[i]!));
+    // solved for a clear view, what each saw past the set at the frames its review reads, still seen (a sign's plank
+    // brought down across the head of one behind it as the camera rises)
+    const sees = (s: ShotData, i: number, p: CameraPose) =>
+      frames(s).map((f) =>
+        clearView(
+          scene,
+          { position: p.position, target: p.target, lens_mm: p.lens, end: null },
+          f,
+          specs[i]!.subjects,
+          bodySeen(specs[i]!),
+        ),
+      );
+    const seen = st.clear ? members.map((s, i) => sees(s, i, poses[i]!)) : [];
+    const hides = (at: ReadonlyMap<string, CameraPose>) =>
+      st.clear && members.some((s, i) => sees(s, i, at.get(s.id)!).some((ok, k) => seen[i]![k] && !ok));
+    for (let deg = from + BELOW_STEP_DEG; deg <= BELOW_MOST_DEG + 1e-9; deg += BELOW_STEP_DEG) {
+      const position: Vec3 = [
+        lead.target[0] + (to[0] / across) * dist * Math.cos(deg * DEG),
+        lead.target[1] + (to[1] / across) * dist * Math.cos(deg * DEG),
+        lead.target[2] + dist * Math.sin(deg * DEG),
+      ];
+      const at = new Map(
+        members.map((s, i) => [
+          s.id,
+          { position, target: poses[i]!.target, lens: poses[i]!.lens } as CameraPose,
+        ]),
+      );
+      if (members.some((s, i) => lost(s, i, at.get(s.id)!) > before[i]!) || !shows(at) || hides(at)) continue;
+      for (const s of members) {
+        st.poses.set(s.id, at.get(s.id)!);
+        st.info.get(s.id)!.refit = true;
+      }
+      break;
+    }
+  }
+}
+
 /** A tilt its words ask of no camera, for one whose words only keep a rail below the feet: tiltShots. */
 const UNTILTED: CameraTilt = { deg: null, exact: false, most: null, horizon: false };
 /** Degrees further down at a time a camera keeping a rail below the feet tilts (tiltShots). */
@@ -1428,6 +1585,12 @@ export function solveShotCameras(
      * there.
      */
     shares?: Readonly<Record<string, Readonly<Record<string, { start: number | null; end: number | null }>>>>;
+    /**
+     * The lines of one actor shots' words keep below another's feet in the picture (words.ts belowLinesOf: a share of
+     * the one in front's height above its feet), by shot id: raiseBelow raises their cameras, or the cameras their
+     * words stand them at, until they show so.
+     */
+    below?: Readonly<Record<string, readonly { near: string; far: string; line: number }[]>>;
   },
 ): SolvedShot[] {
   const doc = ctx.doc;
@@ -1623,6 +1786,19 @@ export function solveShotCameras(
   if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
   if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
+  // a still camera whose words keep one of its cast below another's feet in the picture raised up its arc until it is
+  // so, and with it the cameras its words, or theirs, stand where it stands
+  if (o.compose && o.below)
+    raiseBelow(order, {
+      poses,
+      specs,
+      info,
+      reading,
+      fallbackTarget,
+      below: o.below,
+      matches: o.match ?? {},
+      clear: o.clear_view === true,
+    });
   // a camera stood where another shot's stands may stand across the line from where its solve had it: the cuts after it
   // keep the side it carries now, as the checks read it (the hiking film's round 42, C1·S5 stood at S2's camera across
   // the line, C1·S6 left on the side S5's own camera had, "crossed the line between Sammy and Rosie")

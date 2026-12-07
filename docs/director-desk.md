@@ -993,7 +993,22 @@ BriefBlocking = {
   after it that it leaves across the line it carries now are mirrored back over it, a single
   panned again where its words or plan put it (round 42's C1·S6: C1·S5 stood at S2's camera across
   the line from where its own solve had it, Rosie's single left on the side S5's own camera had,
-  "crossed the line between Sammy and Rosie"); a close-up's
+  "crossed the line between Sammy and Rosie"); a still camera whose words keep a line of one of
+  its cast below another's feet in the picture (`words.ts belowLinesOf`: one of the cast's, or a
+  pronoun's for the last of them its sentence names, crown, head, eyes, chin, neck, shoulders,
+  chest, waist, hips or knees, its line, below, beneath or under another's boots, feet or paws: "so
+  his shoulder line stays below Rosie's boots line", the shoulders 82 % of its height up) is raised
+  with the station it shares, its own and those its words or theirs stand where it stands, once
+  they stand there (`raiseBelow`): moved up the vertical arc round where the first of them looks,
+  at its distance and azimuth, 2.5° at a time to 40° above it, each still looking where it looked,
+  to the first height where every such line shows 2 % of the half-height under the other's feet at
+  the frames the review reads (its strip's first, middle and last, and those the plan is judged
+  at) wherever both stand in the frame, no camera there losing a subject it framed nor, solved for
+  a clear view, one it saw past the set; else it stays where it stood (the one behind nearer the
+  lens, or a piece across it: round 51's C1·S5, "on a near line two body depths closer to camera …
+  so his shoulder line stays below Rosie's boots line", Sammy walking across Rosie at the meadow
+  station 1.1 m up, "Sammy and Rosie merge in S5's middle frame"; there, any height that parts them
+  brings the trail sign's plank down across Rosie's head); a close-up's
   head may
   touch the frame's top, its sides keep a margin; a framing that shows the whole figure (full,
   wide, extreme

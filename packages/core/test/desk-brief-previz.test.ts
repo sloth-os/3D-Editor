@@ -2557,6 +2557,133 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.abs(m1 + 0.7 + p1 - 0) / 2).toBeLessThan(0.05);
   });
 
+  it("raises a still camera whose words keep one of its cast below another's feet, and the station it shares", () => {
+    // round 51, C1·S5: "on a near line two body depths closer to camera … so his shoulder line stays below Rosie's
+    // boots line", Sammy walking across in front of Rosie, filmed 1.1 m up: "Sammy and Rosie merge in S5's middle
+    // frame"
+    const staged = (a: string, b: string) => {
+      const brief = openScene();
+      const still = { framing: 'wide', lensMm: 24, move: 'locked_off', movement: 'static' } as const;
+      const layout = [
+        { castId: MIRA, side: 'left', facing: 'right' },
+        { castId: PIP, side: 'right', facing: 'left' },
+      ] as SceneBrief['shots'][number]['layout'];
+      Object.assign(brief.shots[0]!, { ...still, description: a, layout });
+      Object.assign(brief.shots[1]!, {
+        ...still,
+        description: b,
+        castIds: [MIRA, PIP],
+        elementIds: [],
+        layout,
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.8, z: 1.2, facingDeg: 90 },
+              [PIP]: { x: 0.6, z: -1.2, facingDeg: 270 },
+            },
+            [SHOT_B]: {
+              [MIRA]: { x: -0.8, z: 1.2, facingDeg: 90, pose: 'walk', toX: 1.2, toZ: 1.2 },
+              [PIP]: { x: 0.6, z: -1.2, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      const scene = new DeskScene(doc);
+      const [sa, sb] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+      const mira = actorOf(doc, MIRA).id;
+      const pip = actorOf(doc, PIP).id;
+      // how far under Pip's paws Mira's shoulder line shows at the frames the review reads, at the least
+      const under = Math.min(
+        ...[sb.frame_start, Math.round((sb.frame_start + sb.frame_end) / 2), sb.frame_end].map((f) => {
+          const view = scene.camera(sb.camera!, f)!;
+          const m = scene.subject(mira, f)!;
+          const top = projectPoint(view, [m.chest[0], m.chest[1], m.feet[2] + 0.82 * m.height]);
+          return projectPoint(view, scene.subject(pip, f)!.feet).y - top.y;
+        }),
+      );
+      return {
+        a: scene.camera(sa.camera!, sa.frame_start)!.position,
+        b: scene.camera(sb.camera!, sb.frame_start)!.position,
+        under,
+      };
+    };
+    const plain = staged('Wide of Mira and Pip.', "Wide from S1's exact camera position. Mira walks right.");
+    // solved for them: Mira's shoulders across the frame from Pip's paws, the station shared
+    expect(plain.under).toBeLessThan(0);
+    expect(plain.b[0]).toBeCloseTo(plain.a[0], 2);
+    expect(plain.b[2]).toBeCloseTo(plain.a[2], 2);
+    // its words keep her shoulder line below his paws: the station raised until it shows so, both shots' cameras there
+    const words =
+      "Wide from S1's exact camera position. Mira walks right on the near line, her shoulder line staying below Pip's paws.";
+    const raised = staged('Wide of Mira and Pip.', words);
+    expect(raised.under).toBeGreaterThanOrEqual(0.02);
+    expect(raised.b[2]).toBeGreaterThan(plain.b[2] + 0.3);
+    expect(raised.a[0]).toBeCloseTo(raised.b[0], 2);
+    expect(raised.a[1]).toBeCloseTo(raised.b[1], 2);
+    expect(raised.a[2]).toBeCloseTo(raised.b[2], 2);
+    // a camera of its own: raised alone, the other where it stood
+    const own = staged(
+      'Wide of Mira and Pip.',
+      words.replace("Wide from S1's exact camera position. ", 'Wide. '),
+    );
+    expect(own.under).toBeGreaterThanOrEqual(0.02);
+    expect(own.a[2]).toBeCloseTo(plain.a[2], 2);
+  });
+
+  it("raises no camera so far that a sign's plank hides the one its words keep the other below", () => {
+    // round 51, C1·S5: Rosie on the far line just behind the trail sign, the plank brought down across her head by any
+    // camera high enough to show Sammy's shoulders below her boots
+    const staged = (sign: boolean) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden Trail Sign',
+        description: 'A blank plank on a post at the trailhead.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      const layout = [
+        { castId: PIP, side: 'left', facing: 'right' },
+        { castId: MIRA, side: 'right', facing: 'left' },
+      ] as SceneBrief['shots'][number]['layout'];
+      Object.assign(brief.shots[0]!, {
+        framing: 'wide',
+        lensMm: 24,
+        move: 'locked_off',
+        movement: 'static',
+        description: "Wide. Pip trots right on the near line, his head staying below Mira's feet.",
+        elementIds: sign ? ['ele_0123456789sign'] : [],
+        layout,
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [PIP]: { x: -0.8, z: 1.2, facingDeg: 90, pose: 'walk', toX: 1.2, toZ: 1.2 },
+              [MIRA]: { x: 0.4, z: -1.2, facingDeg: 270 },
+            },
+            [SHOT_B]: { [MIRA]: { x: 0.4, z: -1.2, facingDeg: 270 } },
+          },
+          ...(sign ? { props: { ele_0123456789sign: { x: -0.05, z: -0.9 } } } : {}),
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const view = scene.camera(a.camera!, a.frame_start)!;
+      const mira = scene.subject(actorOf(doc, MIRA).id, a.frame_start)!;
+      const rays = scene.solidRays(a.frame_start);
+      return { height: view.position[2], seen: !hiddenBehind(rays, view.position, [mira.eyes]) };
+    };
+    const open = staged(false);
+    const signed = staged(true);
+    // nothing in the way: raised; the plank just in front of her: kept low enough to see her eyes under it
+    expect(open.height).toBeGreaterThan(signed.height + 0.3);
+    expect(signed.seen).toBe(true);
+  });
+
   it('pans a composed group to where its words put a prop beside it, by the word for a part of it', () => {
     // round 49, C1·S2: "post shaft at frame 0.45 … Sammy a full body width LEFT of the post at 0.30", the trail sign
     // framed at 0.18; the sign answers to "post" (a part of it), not to its own names

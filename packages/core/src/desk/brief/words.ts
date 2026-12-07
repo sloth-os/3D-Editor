@@ -919,6 +919,78 @@ export function railBelowFeet(description: string, action = ''): boolean {
   return RAIL_BELOW_FEET.test(plainText(`${description}\n${action}`).toLowerCase());
 }
 
+/**
+ * The lines of a body words keep below another's feet (belowLinesOf), as shares of its height above its feet: the crown
+ * and the head at the top, the eyes, the chin, the neck, the shoulders, the chest, the waist, the hips and the knees.
+ */
+const BODY_LINE_SHARES: Readonly<Record<string, number>> = {
+  crown: 1,
+  head: 1,
+  eye: 0.93,
+  eyeline: 0.93,
+  chin: 0.87,
+  neck: 0.85,
+  shoulder: 0.82,
+  chest: 0.72,
+  waist: 0.6,
+  hip: 0.53,
+  knee: 0.28,
+};
+/** Words that may stand between a body's line and "below" ("his shoulder line stays well below …"). */
+const BELOW_FILLER = String.raw`(?:\s+(?:line|lines|stays?|staying|is|are|sits?|sitting|kept|keeps|held|holds|remains?|well|just|always|entirely|fully|clearly|still|then))*`;
+/** A body's line: "shoulder line", "shoulders", "head", "eyeline" (BODY_LINE_SHARES; a plural's s dropped). */
+const BODY_LINE = String.raw`(crown|head|eyes?|eyeline|chin|neck|shoulders?|chest|waist|hips?|knees?)`;
+/** The feet of the one a line is kept below: "Rosie's boots line", "Rosie's feet", "Pip's paws". */
+const FEET_LINE = String.raw`(?:boots?|feet|foot|soles?|toes?|ankles?|paws?|hooves|hoofs?)`;
+
+/**
+ * The lines of one of the cast `names` a shot's words keep below another's feet in the picture, for a camera to stand
+ * high enough that the one in front shows wholly below the one behind, never across it: "so his shoulder line stays
+ * below Rosie's boots line" gives the one the sentence is about (the last of `names` it names before the words, a
+ * pronoun's), its line as a share of its height (BODY_LINE_SHARES: the shoulders 0.82) and the one below whose feet it
+ * is kept. The hiking film's round 51, C1·S5: "Sammy … on a near line two body depths closer to camera and offset
+ * down-frame so his shoulder line stays below Rosie's boots line", filmed from 1.1 m: "Sammy and Rosie merge in S5's
+ * middle frame".
+ */
+export function belowLinesOf(
+  description: string,
+  action: string,
+  names: readonly string[],
+): { near: string; far: string; line: number }[] {
+  if (names.length < 2) return [];
+  const esc = (x: string) => plainText(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const anyName = `(?:${names.map(esc).join('|')})`;
+  const re = new RegExp(
+    String.raw`\b(${anyName}|his|her|its|their)(?:['’]s)?\s+${BODY_LINE}${BELOW_FILLER}\s+(?:below|beneath|under|lower than)\s+(?:the\s+(?:line\s+of\s+)?)?(${anyName})['’]s\s+${FEET_LINE}\b`,
+    'gi',
+  );
+  const out: { near: string; far: string; line: number }[] = [];
+  for (const sentence of plainText(`${description}\n${action}`).split(/[.!?;\n]+(?!\d)/)) {
+    for (const m of sentence.matchAll(re)) {
+      const far = names.find((n) => plainText(n).toLowerCase() === m[3]!.toLowerCase());
+      const said = names.find((n) => plainText(n).toLowerCase() === m[1]!.toLowerCase());
+      // a pronoun stands for the last of the cast named before it in the sentence, the one behind aside
+      let near = said;
+      if (!near) {
+        let at = -1;
+        for (const n of names) {
+          if (n === far) continue;
+          for (const k of sentence.slice(0, m.index).matchAll(new RegExp(String.raw`\b${esc(n)}\b`, 'gi')))
+            if (k.index > at) {
+              at = k.index;
+              near = n;
+            }
+        }
+      }
+      const part = m[2]!.toLowerCase().replace(/s$/, '');
+      const line = BODY_LINE_SHARES[part];
+      if (!near || !far || near === far || line === undefined) continue;
+      if (!out.some((x) => x.near === near && x.far === far)) out.push({ near, far, line });
+    }
+  }
+  return out;
+}
+
 /** The share of the move library's push or pull a shallow one takes (moveAmount), and a very shallow one. */
 export const MOVE_SHALLOW_AMOUNT = 0.5;
 export const MOVE_VERY_SHALLOW_AMOUNT = 0.25;

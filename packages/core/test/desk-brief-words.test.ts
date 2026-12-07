@@ -33,6 +33,7 @@ import {
   moveAmount,
   opensToCamera,
   railBelowFeet,
+  belowLinesOf,
   sameDepthAsked,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
@@ -1132,6 +1133,35 @@ describe("a shot's words keeping a rail below its feet (railBelowFeet: tiltShots
   ])('%s', (words, kept) => {
     expect(railBelowFeet(words)).toBe(kept);
     expect(railBelowFeet('A medium of Sammy.', words)).toBe(kept);
+  });
+});
+
+describe("a shot's words keeping one of its cast below another's feet in the picture (belowLinesOf)", () => {
+  const cast = ['Sammy', 'Rosie'];
+  it.each([
+    // the hiking film's round 51, C1·S5: the pronoun is the one its sentence is about
+    [
+      "Sammy opens fully inside the left border at 0.28, on a near line two body depths closer to camera and offset down-frame so his shoulder line stays below Rosie's boots line, in true right profile.",
+      [{ near: 'Sammy', far: 'Rosie', line: 0.82 }],
+    ],
+    ["Rosie's head stays well below Sammy's feet.", [{ near: 'Rosie', far: 'Sammy', line: 1 }]],
+    [
+      "Rosie waits; Sammy walks on, his crown kept under Rosie's boots.",
+      [{ near: 'Sammy', far: 'Rosie', line: 1 }],
+    ],
+    [
+      "Sammy at 0.3, Rosie at 0.6. Sammy's chest is lower than Rosie's feet.",
+      [{ near: 'Sammy', far: 'Rosie', line: 0.72 }],
+    ],
+    // a rail kept below the feet, a line below a thing, no one named before a pronoun, or one kept below its own feet
+    ["The near rail projects below Sammy's boots.", []],
+    ["Sammy's shoulder line stays below the sign's plank.", []],
+    ["His shoulder line stays below Rosie's boots.", []],
+    ["Sammy steps so his head stays below Sammy's boots.", []],
+    ["Sammy's shoulders below Rosie's head.", []],
+  ])('%s', (words, lines) => {
+    expect(belowLinesOf(words, '', cast)).toEqual(lines);
+    expect(belowLinesOf('A wide of the meadow.', words, cast)).toEqual(lines);
   });
 });
 
