@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Mat4, Vec3 } from '../../math/types';
 import { compose4, determinant4, invert4, multiply4 } from '../../math/mat4';
 import { decomposeCompatible } from '../../generate/layout';
@@ -2682,7 +2683,7 @@ const stampFacts = (
 ): Record<string, string | number | boolean> => (facts ? { ...props, desk_unit_facts: facts } : props);
 
 /** The height (m) of the adult a built-in model's handrail is built for (a footbridge's 0.95 m rail). */
-const ADULT_HEIGHT_M = 1.7;
+export const ADULT_HEIGHT_M = 1.7;
 /** The least height (m) a cast's handrail comes down to (the footbridge's `rail_height` least). */
 const RAIL_LEAST_M = 0.3;
 
@@ -2709,20 +2710,28 @@ export function castScaleOfActors(actors: Iterable<ObjectData>): number {
 /**
  * The parameters a built-in model `entry` with a handrail (its `rail_height` parameter: a footbridge's) is built with
  * for a cast `castScale` as tall as an adult (castScaleOf), the model scaled `scale` as a whole: its own handrail's
- * height times `castScale`, at least RAIL_LEAST_M, in the model's own metres; null for a model with none, and for a
- * cast with a member an adult's height or taller (its own handrail). The hiking film's round 49: the footbridge's 0.95 m rail at the
- * pandas' shoulders, "near handrail bars across Sammy's whole body" from every side, built at 0.67 m, their hips.
+ * height times `castScale` (1 at most), at least RAIL_LEAST_M, in the model's own metres, within the heights the model
+ * takes; null for a model with none, and for a cast with a member an adult's height or taller round the model at its
+ * own size (its own handrail). The hiking film's round 49: the footbridge's 0.95 m rail at the pandas' shoulders, "near
+ * handrail bars across Sammy's whole body" from every side, built at 0.67 m, their hips; round 57's bridge, scaled to
+ * the 2.7 m its words make it (plan.ts), at the 1.5 m the model takes at most: 0.66 m.
  */
 export function railParams(
   entry: CatalogEntry,
   castScale: number,
   scale: number,
 ): { rail_height: number } | null {
-  if (castScale >= 1 || scale <= 0 || !entry.params || !('rail_height' in entry.params.shape)) return null;
+  if (scale <= 0 || !entry.params || !('rail_height' in entry.params.shape)) return null;
+  if (castScale >= 1 && Math.abs(scale - 1) < 1e-6) return null;
   const own = entry.params.safeParse({});
   const rail = own.success ? Number((own.data as Record<string, unknown>).rail_height) : Number.NaN;
   if (!Number.isFinite(rail)) return null;
-  const want = Math.max(RAIL_LEAST_M, rail * castScale) / scale;
+  // the heights the model takes (a footbridge's 0.3 to 1.5 m)
+  let field: unknown = entry.params.shape.rail_height;
+  while (field instanceof z.ZodDefault || field instanceof z.ZodOptional) field = field.unwrap();
+  const least = field instanceof z.ZodNumber ? (field.minValue ?? 0) : 0;
+  const most = field instanceof z.ZodNumber ? (field.maxValue ?? Infinity) : Infinity;
+  const want = Math.min(most, Math.max(least, Math.max(RAIL_LEAST_M, rail * Math.min(1, castScale)) / scale));
   return { rail_height: Math.round(want * 1000) / 1000 };
 }
 

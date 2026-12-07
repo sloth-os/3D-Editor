@@ -36,6 +36,7 @@ import {
   strideCheckers,
   headTurners,
   armRiseOf,
+  lengthSaid,
   railBelowFeet,
   belowLinesOf,
   sameDepthAsked,
@@ -1017,6 +1018,28 @@ describe("a shot's words raising an arm an angle above the shoulder line (armRis
   ])('%s', (words, deg) => {
     expect(armRiseOf(words)).toBe(deg);
     expect(armRiseOf('A medium.', words)).toBe(deg);
+  });
+});
+
+describe('the words giving a thing its length (lengthSaid)', () => {
+  // round 57's footbridge, built at its model's 6.12 m: "its deck only a few slow panda steps long"
+  it.each([
+    [
+      'The Wooden Footbridge is a short wooden footbridge of narrow warm brown boards, its deck only a few slow panda steps long with a gentle arch.',
+      'Wooden Footbridge',
+      3 * 0.48,
+    ],
+    ['A 4-metre-long arched plank bridge.', undefined, 4],
+    ['The log is two metres long.', 'Fallen Log', 2],
+    ['The path is a few steps long. The footbridge is 3 m long.', 'Wooden Footbridge', 3],
+    ['A couple of strides long, the bridge.', undefined, 2 * 0.48],
+    ['The bridge is three strides long.', 'Footbridge', null],
+    ['A footbridge two steps wide.', undefined, null],
+    ['A 3 m footbridge.', undefined, null],
+  ])('%s', (words, subject, metres) => {
+    const got = lengthSaid(words, 0.48, subject);
+    if (metres === null) expect(got).toBeNull();
+    else expect(got).toBeCloseTo(metres, 6);
   });
 });
 

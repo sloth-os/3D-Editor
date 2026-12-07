@@ -260,6 +260,62 @@ export function waterFromWords(
   return null;
 }
 
+// ---------------------------------------------------------------- lengths
+
+/** The counts a length is given in (lengthSaid). */
+const LENGTH_COUNTS: Readonly<Record<string, number>> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+  'a couple of': 2,
+  'a few': 3,
+  several: 4,
+  'a dozen': 12,
+  'half a dozen': 6,
+};
+/**
+ * A length in words: a count of metres ("3 m long", "two metres long", "a 4-metre-long"), or of steps, strides or
+ * paces with at most three words between ("only a few slow panda steps long"), then "long".
+ */
+const LENGTH_SAID = new RegExp(
+  String.raw`\b(\d+(?:\.\d+)?|half a dozen|a dozen|a couple of|a few|several|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)` +
+    String.raw`(?:[\s-]*(m|metres?|meters?)|[\s-]+(?:[a-z'’]+[\s-]+){0,3}?(?:steps?|strides?|paces?))[\s-]+long\b`,
+);
+
+/**
+ * How long `words` make a thing (m): the first length LENGTH_SAID finds, a step, a stride or a pace `step` m, or null.
+ * `subject`: in a sentence whose subject is it, by its name or the name's last word ("The Wooden Footbridge is …", "a
+ * footbridge …"), for words about many things (a set's); without, in any sentence (a thing's own description). The
+ * hiking film's round 57: "The Wooden Footbridge is a short wooden footbridge …, its deck only a few slow panda steps
+ * long", built at its model's 6.12 m.
+ */
+export function lengthSaid(words: string, step: number, subject?: string): number | null {
+  const name = subject ? plainText(subject).toLowerCase().trim() : '';
+  const last = name.split(/\s+/).pop() ?? '';
+  const lead = subject
+    ? new RegExp(String.raw`^(?:the |a |an |this |that )?(?:${escapeRe(name)}|${escapeRe(last)})\b`)
+    : null;
+  for (const sentence of sentencesOf(plainText(words).toLowerCase())) {
+    if (lead && !lead.test(sentence)) continue;
+    const m = LENGTH_SAID.exec(sentence);
+    if (!m) continue;
+    const count = LENGTH_COUNTS[m[1]!] ?? Number(m[1]);
+    if (!Number.isFinite(count) || count <= 0) continue;
+    return m[2] ? count : count * step;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- shots
 
 /** Framing words, the more precise first (of two named at one place, the earlier here). */

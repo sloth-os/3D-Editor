@@ -951,6 +951,76 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(clear.z).toBeCloseTo(bridge.z, 3);
   });
 
+  it('builds a footbridge as long as its words make it, never shorter than the stream under it and its banks', () => {
+    // the hiking film's round 57: "its deck only a few slow panda steps long", built at its model's 6.12 m, Sammy and
+    // Rosie at its two ends 6 m apart, "Two-shot renders as a wide, figures far too small"
+    const plannedWith = (set: string, own = 'An arched plank footbridge with a handrail on each side.') => {
+      const brief = openScene();
+      brief.set.description = set;
+      brief.elements.push({
+        id: 'ele_0123456789brdg',
+        name: 'Wooden Footbridge',
+        description: own,
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      brief.shots[0].elementIds.push('ele_0123456789brdg');
+      const planned = planBrief(brief);
+      const bridge = (
+        planned.input.blocking as { props: { elementId: string; x: number; size: number }[] }
+      ).props.find((p) => p.elementId === 'ele_0123456789brdg')!;
+      return { ...bridge, water: planned.set.landmarks.find((l) => l.shape === 'water') };
+    };
+    const meadow = 'A wide green meadow on a breezy afternoon.';
+    // its model's own length without words of its length, or with words of another thing's
+    expect(plannedWith(meadow).size).toBeCloseTo(6.12, 3);
+    expect(plannedWith(`${meadow} The path to it is two metres long.`).size).toBeCloseTo(6.12, 3);
+    // a few of Mira's steps, each 0.4 of her 1.28 m
+    const few = `${meadow} The Wooden Footbridge is a short footbridge, its deck only a few slow steps long.`;
+    expect(plannedWith(few).size).toBeCloseTo(3 * 0.4 * 1.28, 2);
+    // its own description, in metres
+    expect(plannedWith(meadow, 'A 4 m long arched plank footbridge.').size).toBeCloseTo(4, 3);
+    // over a stream: the stream and a 0.6 m bank at each end at least, the stream under it
+    const stream = 'A forest trail where a stream cuts across the path.';
+    const short = plannedWith(`${stream} The footbridge is only a few steps long.`);
+    expect(short.size).toBeCloseTo(1.5 + 2 * 0.6, 3);
+    expect([short.water!.width, short.water!.depth]).toEqual([1.5, 16]);
+    expect(short.water!.x).toBeCloseTo(short.x, 3);
+    const long = plannedWith(`${stream} The footbridge is 4 m long.`);
+    expect(long.size).toBeCloseTo(4, 3);
+    expect(Math.abs(long.water!.x - long.x)).toBeLessThanOrEqual(4 / 2 - 0.6 - 0.75 + 1e-6);
+  });
+
+  it('builds a footbridge its words shorten whole, its handrail within the heights its model takes', () => {
+    const brief = openScene();
+    brief.set.description =
+      'A forest trail where a stream cuts across the path. The footbridge is only a few steps long.';
+    brief.elements.push({
+      id: 'ele_0123456789brdg',
+      name: 'Wooden Footbridge',
+      description: 'An arched plank footbridge with a handrail on each side.',
+      kind: 'prop',
+    } as SceneBrief['elements'][number]);
+    brief.shots[0].elementIds.push('ele_0123456789brdg');
+    const { doc, shots } = stagedWith(
+      {
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -5, z: 3, facingDeg: 90 }, [PIP]: { x: -4, z: 3, facingDeg: 90 } },
+        },
+        props: { ele_0123456789brdg: { x: 0, z: 0 } },
+      },
+      brief,
+    );
+    const rays = new DeskScene(doc).solidRays(shots.get(SHOT_A)!.frame_start);
+    // 2.7 m long, scaled whole (0.44 of the model): its deck 1.2 m from its middle, none 1.6 m off
+    expect(standTop(rays, 1.2, 0)?.label).toBe('Wooden Footbridge');
+    expect(standTop(rays, 1.6, 0)?.label).not.toBe('Wooden Footbridge');
+    // its rail over the deck: Mira's 0.95 m × 1.28 / 1.7 would take 1.62 m of the model, which takes 1.5 at most
+    const k = 2.7 / 6.12;
+    const deck = standTop(rays, 0, 0)!.z;
+    const hit = rays.rc.cast([0, -(0.7 - 0.04) * k, 5], [0, 0, -1])!;
+    expect(hit.point[2] - deck).toBeCloseTo(1.5 * k, 1);
+  });
+
   it('stands a mark on a footbridge the brief names as a prop, which nobody holds', () => {
     const brief = openScene();
     brief.elements.push({

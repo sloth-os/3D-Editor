@@ -13,7 +13,9 @@ import {
   rideoPose,
   type KindEvidence,
 } from '../rideo/rules';
-import { openingMarks } from '../rideo/import';
+import { ADULT_HEIGHT_M, openingMarks } from '../rideo/import';
+import { STEP_SHARE } from '../checks';
+import { defaultActorHeight } from '../characters';
 import {
   RideoBlockingActorSchema,
   RideoBlockingLandmarkSchema,
@@ -32,6 +34,7 @@ import {
   shotFraming,
   groundFromWords,
   interiorFromWords,
+  lengthSaid,
   movementOf,
   opensOnLastOf,
   personKind,
@@ -578,7 +581,41 @@ export function planBrief(
     }
   }
 
+  // ------------------------------------------------------------ the water
+  // (before the props: a footbridge over it is never shorter than it and its banks)
+  const locations = brief.elements.filter((e) => e.kind === 'location');
+  const setUnit = units.set;
+  let water: { noun: string; side: 'left' | 'right' | 'behind' | 'front' | null } | null = null;
+  let waterElement: string | null = null;
+  // a library set is the place: no water from the words
+  if (!setUnit)
+    for (const [text, element] of [
+      [brief.set.description, null] as const,
+      ...locations.map((e) => [`${e.name}. ${e.description}`, e.id] as const),
+    ]) {
+      water = waterFromWords(text);
+      if (water) {
+        waterElement = element;
+        break;
+      }
+    }
+  const crossed = water ? (WATER_SIZES[water.noun] ?? WATER_SIZES.pond) : null;
+  // the least span of a footbridge a strip of water runs under: the water and a bank at each end
+  const leastSpan = crossed?.strip ? crossed.depth + 2 * BRIDGE_BANK_M : 0;
+
   // ------------------------------------------------------------ where the props stand
+  // a step of the cast's tallest member on two legs (of its tallest, with none): the measure a prop's length is given
+  // in ("a few slow panda steps long")
+  const tall = order.map((id) => {
+    const kind = kinds.get(id)!.kind;
+    const h = units.figures.get(id)?.heightM ?? castById.get(id)!.heightM ?? defaultActorHeight(kind);
+    return { h, two: isHumanoid(kind) };
+  });
+  const tallest =
+    Math.max(0, ...tall.filter((t) => t.two).map((t) => t.h)) || Math.max(0, ...tall.map((t) => t.h));
+  const step = STEP_SHARE * (tallest || ADULT_HEIGHT_M);
+  // the words about the set: a sentence of them whose subject is the prop may give its length
+  const setWords = [brief.set.description, ...locations.map((e) => e.description)];
   const taken: { x: number; z: number }[] = [...marks.values()].map((m) => ({ x: m.x, z: m.z }));
   const blockingProps: z.input<typeof RideoBlockingPropSchema>[] = [];
   /** The first standing footbridge: a stream runs under it (the set, below). */
@@ -591,11 +628,25 @@ export function planBrief(
     const found = unitFacts
       ? null
       : modelFor(flies ? [flies] : [e.name], { exclude: brief.cast.map((c) => c.name) });
-    const size = unitFacts
+    // a built-in model nobody holds as long as its words make it (its longer side on the ground), a footbridge over
+    // the water (a held one's words give its parts' lengths: "a kite with a tail two metres long")
+    const said =
+      found && !holder
+        ? (lengthSaid(e.description, step) ??
+          setWords.map((w) => lengthSaid(w, step, e.name)).find((l) => l !== null) ??
+          null)
+        : null;
+    const dims = found?.entry.dimensions_m;
+    const along = dims ? Math.max(dims[0], dims[1]) : 0;
+    const isBridge = !!found?.entry.tags.includes('bridge');
+    const raw = unitFacts
       ? Math.max(...unitFacts.dimensions)
-      : found
-        ? Math.max(...found.entry.dimensions_m)
+      : dims
+        ? (Math.max(...dims) *
+            (said !== null && along > 0 ? Math.max(said, isBridge ? leastSpan : 0) : along)) /
+          (along || 1)
         : 0.4;
+    const size = Math.min(20, Math.max(0.05, round3(raw)));
     let at: { x: number; z: number };
     const pin = holder ? undefined : blocking?.props[id];
     if (holder) {
@@ -617,8 +668,11 @@ export function planBrief(
       at = besideSpots(anchor).find(free) ?? { x: anchor.x + PROP_OFFSET_M * (i + 1), z: anchor.z };
       taken.push(at);
     }
-    if (!holder && !bridge && found?.entry.tags.includes('bridge'))
-      bridge = { x: at.x, z: at.z, span: found.entry.dimensions_m[0], width: found.entry.dimensions_m[1] };
+    if (!holder && !bridge && isBridge && dims) {
+      // built at `size` as its largest side
+      const k = size / Math.max(...dims);
+      bridge = { x: at.x, z: at.z, span: dims[0] * k, width: dims[1] * k };
+    }
     blockingProps.push({
       id: `p${i + 1}`,
       elementId: id,
@@ -626,18 +680,16 @@ export function planBrief(
       label: e.name.slice(0, 80),
       x: round3(at.x),
       z: round3(at.z),
-      size: Math.min(20, Math.max(0.05, round3(size))),
+      size,
       color: colorOf(e.name, e.description),
       heldBy: holder,
     });
   });
 
   // ------------------------------------------------------------ the set
-  const locations = brief.elements.filter((e) => e.kind === 'location');
   const placeWords = [...locations.map((e) => `${e.name}. ${e.description}`), brief.set.description].join(
     '. ',
   );
-  const setUnit = units.set;
   if (setUnit && brief.set.interior !== null && brief.set.interior !== setUnit.info.interior)
     warnings.push(
       `the library set '${setUnit.info.name}' is ${setUnit.info.interior ? 'an interior' : 'outdoors'}: the brief's interior ${brief.set.interior} is not used`,
@@ -647,20 +699,6 @@ export function planBrief(
     : (brief.set.interior ?? interiorFromWords(placeWords) ?? false);
   const ground = setUnit ? setUnit.info.ground : groundFromWords(placeWords, interior);
   const landmarks: z.input<typeof RideoBlockingLandmarkSchema>[] = [];
-  let water: { noun: string; side: 'left' | 'right' | 'behind' | 'front' | null } | null = null;
-  let waterElement: string | null = null;
-  // a library set is the place: no water from the words
-  if (!setUnit)
-    for (const [text, element] of [
-      [brief.set.description, null] as const,
-      ...locations.map((e) => [`${e.name}. ${e.description}`, e.id] as const),
-    ]) {
-      water = waterFromWords(text);
-      if (water) {
-        waterElement = element;
-        break;
-      }
-    }
   // the set holds the cast, the props and, with a host's blocking, every mark and walk's end of it
   const reach = blocking ? [...taken, ...blockingSpots(blocking)] : taken;
   const xs = reach.map((t) => t.x);

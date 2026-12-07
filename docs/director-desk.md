@@ -581,14 +581,29 @@ undo step, and runs in a web worker as well as on the server:
   words for the set. A prop a shot's words give to a cast member ("Mira runs with the kite") is in
   that member's right hand in the shots they are in, and put away in the others; a held kite or
   balloon flies on its string over those shots instead. Any other prop stands 0.7 m beside the first
-  cast member of the first shot that lists it, on a side clear of the others. A built-in model with
-  a handrail (the footbridge's `rail_height`, 0.95 m over its deck) is built with it as high on the
-  cast as on an adult of 1.7 m: its tallest member on two legs's height over 1.7 m times the model's
-  own, never under 0.3 m, the model's own for a cast with a member 1.7 m or taller, or none on two
-  legs (`rideo/import.ts railParams`, for a brief's staging and its updates alike). Round 49's
-  footbridge rail at 0.95 m stood at the 1.2 m pandas' shoulders, "near handrail bars across Sammy's
-  whole body" from any side, and is built at 0.67 m, their hips (the element's own words: "a top
-  rail and one lower rail on short posts").
+  cast member of the first shot that lists it, on a side clear of the others. A built-in model is
+  built at its own size, unless nobody holds it and its words say how long it is: its element's
+  description, or a sentence of the set's or a location's words whose subject is the prop ("The
+  Wooden Footbridge is …", by its name or the name's last word), giving a count of metres, steps,
+  strides or paces and then "long" ("3 m long", "two metres long", "its deck only a few slow panda
+  steps long": "a couple of" two, "a few" three, "several" four, at most three words between the
+  count and the steps; a step 0.4 of the height of the cast's tallest member on two legs, as the
+  step checks measure one). The model is then scaled whole so that its longer side on the ground is
+  that long (`words.ts lengthSaid`). A footbridge is never shorter than the stream, creek or river
+  of the set that runs under it and its banks: the water's width and 0.6 m at each end. Round 57's
+  footbridge was the model's 6.12 m, though the scene's words make its deck "only a few slow panda
+  steps long", so Sammy on the near gravel and Rosie on its last boards stood 6 m apart, and the
+  two-shot whose words ask each to fill half the frame's height came out as a wide ("Two-shot
+  renders as a wide, figures far too small"); it is now built 2.7 m long, over the 1.5 m stream. A
+  built-in model with a handrail (the footbridge's `rail_height`, 0.95 m over its deck) is built
+  with it as high on the cast as on an adult of 1.7 m: its tallest member on two legs's height over
+  1.7 m times the model's own, never under 0.3 m, the model's own height for a cast with a member
+  1.7 m or taller, or none on two legs, whatever the model is scaled by, but within the heights the
+  model takes (`rideo/import.ts railParams`, for a brief's staging and its updates alike). Round
+  49's footbridge rail at 0.95 m stood at the 1.2 m pandas' shoulders, "near handrail bars across
+  Sammy's whole body" from any side, and is built at 0.67 m, their hips (the element's own words: "a
+  top rail and one lower rail on short posts"); on the bridge built 2.7 m long, the 1.5 m the model
+  takes at most comes to 0.66 m.
 - **The set**: an interior when the brief says so, else when the words of the set and the locations
   name a room before any outdoor place ("inside", "flat", "bar", "cafe", "factory" or "museum" with
   an outdoor place right after it says where that place is, as in "deep inside the forest" or "the
