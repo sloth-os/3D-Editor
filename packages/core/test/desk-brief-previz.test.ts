@@ -2770,6 +2770,59 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.hypot(each.a[0], each.a[1])).toBeGreaterThan(Math.hypot(named.a[0], named.a[1]));
   });
 
+  it('ends a walk that would end one of the cast in front of another in the picture clear of it', () => {
+    // round 53, C1·S5: "settles boots-planted at 0.58 — short of Rosie's screen position — with a visible band of
+    // grass between the silhouettes in every frame", Sammy's walk on the near line ending in front of Rosie
+    const staged = (pip: [number, number]) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        framing: 'wide',
+        lensMm: 24,
+        move: 'locked_off',
+        description: 'Wide of the two. Mira walks right along the near line.',
+      });
+      const { doc, report, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1.6, z: 1.2, facingDeg: 90, pose: 'walk', toX: 0.4, toZ: 1.2 },
+              [PIP]: { x: pip[0], z: pip[1], facingDeg: 270 },
+            },
+            [SHOT_B]: { [MIRA]: { x: 0.4, z: 1.2, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const [a, b] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+      const scene = new DeskScene(doc);
+      const mira = actorOf(doc, MIRA).id;
+      const merged = checkShots(doc, { shots: [a.id] }).issues.filter(
+        (i) => i.code === 'subjects_merged' && /at its last frame/.test(i.message),
+      );
+      return {
+        end: scene.subject(mira, a.frame_end)!.feet,
+        next: scene.subject(mira, b.frame_start)!.feet,
+        merged: merged.length,
+        warnings: report.warnings,
+      };
+    };
+    // Pip on the far line behind where her walk ends as the camera sees them: ended sooner, clear of him, the next
+    // shot's mark (where it ended) with it
+    const behind = staged([0.85, -0.6]);
+    expect(behind.end[0]).toBeLessThan(0.3);
+    expect(behind.merged).toBe(0);
+    expect(Math.hypot(behind.next[0] - behind.end[0], behind.next[1] - behind.end[1])).toBeLessThan(0.01);
+    expect(
+      behind.warnings.some((w) =>
+        /Mira's walk ended in front of Pip in its picture: ended clear of Pip/.test(w),
+      ),
+    ).toBe(true);
+    // Pip well to the side: walked as blocked
+    const aside = staged([2.6, -0.6]);
+    expect(aside.end[0]).toBeCloseTo(0.4, 3);
+    expect(aside.warnings.some((w) => /walk ended in front of/.test(w))).toBe(false);
+  });
+
   it('ends a walk leaving the frame of the camera its words stand its shot at inside that frame, the camera kept', () => {
     // round 51, C1·S7: "locked at the exact meadow-side position, height and lens of S2 and S5", Sammy's two strides
     // past S2's frame, the camera turned 12° to hold him and still clipping him: "S7 does not pick up where S5 ended, on

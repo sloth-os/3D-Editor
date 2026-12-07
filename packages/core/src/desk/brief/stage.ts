@@ -1,9 +1,17 @@
+import type { Vec3 } from '../../math/types';
 import { SceneDoc } from '../../doc/scene-doc';
 import type { ObjectData, ShotData } from '../../doc/types';
 import { createEditorState, OperatorError, type OperatorContext } from '../../operators/context';
 import { MATCH_HELD_X, solveShotCameras } from '../../operators/desk-shots';
 import type { ActorKind } from '../characters/types';
-import { checkShots, type DeskIssue, type DeskIssueSeverity } from '../checks';
+import {
+  OVERLAP_M,
+  checkShots,
+  figureBox,
+  figuresMerge,
+  type DeskIssue,
+  type DeskIssueSeverity,
+} from '../checks';
 import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
 import { DESK_PROPS } from '../props';
@@ -586,12 +594,17 @@ export function stageBriefIn(
     ? stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief))
     : null;
   // and its walks in still shots whose words stand their camera where another's stands ended inside that camera's
-  // frame: the brief staged aside first, with them as blocked, to see where those cameras stand (framedWalks)
-  const framed =
-    settled && opts.frameWalks !== false && walksAtStations(settled, brief)
-      ? framedWalks(settled, brief, stagedAside(raw, opts))
+  // frame, and those in still shots that would end one of the cast behind another in the picture ended clear of them:
+  // the brief staged aside first, with them as blocked, to see where those cameras stand (framedWalks, clearedWalks)
+  const aside =
+    settled && opts.frameWalks !== false && (walksAtStations(settled, brief) || walksBeside(settled, brief))
+      ? stagedAside(raw, opts)
       : null;
-  const blocking = framed ? stoppedWalks(framed.blocking) : settled;
+  const framed =
+    aside && settled && walksAtStations(settled, brief) ? framedWalks(settled, brief, aside) : null;
+  const cleared = aside && settled ? clearedWalks(framed?.blocking ?? settled, settled, brief, aside) : null;
+  const ended = cleared ?? framed;
+  const blocking = ended ? stoppedWalks(ended.blocking) : settled;
   // the pairs opened so: their looks at each other open too (beats.ts)
   const opened = parsed ? openedMarks(parsed, brief) : new Map<string, Set<string>>();
   const pre = opts.preRollFrames;
@@ -644,7 +657,13 @@ export function stageBriefIn(
     units: planUnitsOf(doc, resolved),
     ...(blocking ? { blocking } : {}),
   });
-  const warnings = [...plan.warnings, ...unitWarnings(resolved), ...setWarnings, ...(framed?.warnings ?? [])];
+  const warnings = [
+    ...plan.warnings,
+    ...unitWarnings(resolved),
+    ...setWarnings,
+    ...(framed?.warnings ?? []),
+    ...(cleared?.warnings ?? []),
+  ];
   // a figure or prop that does not go in is staged from the words, its slot saying why (the others
   // and the shots stage as planned)
   const failed: string[] = [];
@@ -1067,6 +1086,144 @@ function framedWalks(
     }
   }
   return { blocking: changed ? { ...b, shots } : b, warnings };
+}
+
+/** The gap (of the narrower figure's width across the frame) a walk clearedWalks ends sooner leaves by the other. */
+const CLEARED_GAP_SHARE = 0.5;
+/** Poses with which one walks up to another to meet it: clearedWalks leaves its walk be. */
+const MEETING_POSES: ReadonlySet<string> = new Set(['hug', 'reach', 'offer_hand']);
+
+/** Whether a brief's blocking walks anyone in a shot of two or more of its cast. */
+function walksBeside(b: BriefBlocking, brief: SceneBrief): boolean {
+  return brief.shots.some(
+    (s) =>
+      shotCast(s).length > 1 &&
+      Object.values(b.shots[s.id] ?? {}).some((m) => m.toX !== null && m.toZ !== null),
+  );
+}
+
+/**
+ * Blocking `b` (`base` as `doc` stages it aside, its walks those of `b` or longer: framedWalks) with the walks of
+ * `brief`'s still shots, not over a shoulder, that would end one of the cast behind another of it in their picture, or
+ * in front of it (checks.ts figuresMerge: subjects_merged, one MERGE_DEPTH_M or more deeper, at the shot's last frame
+ * through its camera, the two on one level and not in one place, OVERLAP_M), ended sooner along their own path and at
+ * their own pace (arriving as much sooner: steps.ts arrivedAt) where CLEARED_GAP_SHARE of the narrower figure's width
+ * still shows between them; shorter than FRAMED_WALK_LEAST_M, left out, its walker standing where it starts. Not one
+ * that starts so (ending it sooner parts nothing), nor one that meets another (MEETING_POSES). Its walker's marks in
+ * the shots after it that stood where it ended (within FRAMED_SAME_MARK_M) stand where it ends now, to the first that
+ * walks off from there. With the warnings saying so. The hiking film's round 53, C1·S5: "settles boots-planted at
+ * 0.58 — short of Rosie's screen position — with a visible band of grass between the silhouettes in every frame",
+ * Sammy's walk on the near line ending in front of Rosie as the meadow station sees them, and C1·S7 opening there,
+ * "exactly where S5 left him".
+ */
+function clearedWalks(
+  b: BriefBlocking,
+  base: BriefBlocking,
+  brief: SceneBrief,
+  doc: SceneDoc,
+): { blocking: BriefBlocking; warnings: string[] } | null {
+  const byHost = hostShots(doc, brief.id);
+  const actors = stagedActors(doc, brief.id);
+  const scene = new DeskScene(doc);
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  const warnings: string[] = [];
+  let changed = false;
+  for (const [i, s] of brief.shots.entries()) {
+    const ds = byHost.get(s.id);
+    if (!ds?.camera || (ds.move && ds.move !== 'locked_off') || ds.framing === 'over_shoulder') continue;
+    const view = scene.camera(ds.camera, ds.frame_end);
+    if (!view || view.ortho) continue;
+    for (const [castId, m] of Object.entries(shots[s.id] ?? {})) {
+      const m0 = base.shots[s.id]?.[castId];
+      if (m.toX === null || m.toZ === null || !m0 || m0.toX === null || m0.toZ === null) continue;
+      if ([m.pose, ...m.beats.map((x) => x.pose)].some((p) => !!p && MEETING_POSES.has(p))) continue;
+      const actor = actors.get(castId);
+      const first = actor ? scene.subject(actor.id, ds.frame_start) : null;
+      const last = actor ? scene.subject(actor.id, ds.frame_end) : null;
+      if (!actor || !first || !last || first.hidden || last.hidden) continue;
+      const full = Math.hypot(m0.toX - m0.x, m0.toZ - m0.z);
+      if (full < FRAMED_WALK_LEAST_M) continue;
+      // as far along its walk as it goes now (framedWalks may have ended it sooner)
+      const most = Math.min(1, Math.hypot(m.toX - m.x, m.toZ - m.z) / full);
+      // the others it would end behind or in front of: on its level, in the picture, not in one place with it
+      const others = ds.subjects
+        .filter((id) => id !== actor.id && scene.isActor(id))
+        .map((id) => scene.subject(id, ds.frame_end))
+        .filter(
+          (x): x is NonNullable<typeof x> => !!x && !x.hidden && Math.abs(x.feet[2] - last.feet[2]) < 0.5,
+        )
+        .map((x) => ({ x, box: figureBox(view, x) }))
+        .filter((o) => !!o.box);
+      if (!others.length) continue;
+      const lerp = (p: Readonly<Vec3>, q: Readonly<Vec3>, t: number): Vec3 => [
+        p[0] + (q[0] - p[0]) * t,
+        p[1] + (q[1] - p[1]) * t,
+        p[2] + (q[2] - p[2]) * t,
+      ];
+      // its figure ended `t` along its walk (its chest's path, first to last), and whom it merges with there
+      const merged = (t: number, gap?: number) => {
+        const feet = lerp(first.feet, last.feet, t);
+        const box = figureBox(view, {
+          chest: lerp(first.chest, last.chest, t),
+          head: lerp(first.head, last.head, t),
+          feet,
+          height: last.height,
+        });
+        return box
+          ? others.find(
+              (o) =>
+                Math.hypot(o.x.feet[0] - feet[0], o.x.feet[1] - feet[1]) >= OVERLAP_M &&
+                figuresMerge(box, o.box!, { gap, behind: true }),
+            )
+          : undefined;
+      };
+      const by = merged(most);
+      if (!by || merged(0, CLEARED_GAP_SHARE)) continue;
+      let [lo, hi] = [0, most];
+      for (let k = 0; k < 40; k++) {
+        const mid = (lo + hi) / 2;
+        if (merged(mid, CLEARED_GAP_SHARE)) hi = mid;
+        else lo = mid;
+      }
+      const kept = lo * full >= FRAMED_WALK_LEAST_M;
+      const { arriveSec: _arrive, ...rest } = m;
+      const ended: BriefShotMark = kept
+        ? {
+            ...arrivedAt(m, Math.max(0.2, (m0.arriveSec ?? s.durationSec) * lo), s.durationSec),
+            toX: m0.x + (m0.toX - m0.x) * lo,
+            toZ: m0.z + (m0.toZ - m0.z) * lo,
+          }
+        : {
+            ...rest,
+            toX: null,
+            toZ: null,
+            pose: m.pose === 'walk' || m.pose === 'run' ? 'stand' : m.pose,
+            beats: m.beats.map((x) => (x.pose === 'walk' || x.pose === 'run' ? { ...x, pose: 'stand' } : x)),
+          };
+      shots[s.id] = { ...shots[s.id], [castId]: ended };
+      changed = true;
+      // the marks after it that stood where it ended, where it ends now
+      const [nx, nz] = kept ? [ended.toX!, ended.toZ!] : [m.x, m.z];
+      for (const later of brief.shots.slice(i + 1)) {
+        const lm = shots[later.id]?.[castId];
+        if (!lm) continue;
+        if (Math.hypot(lm.x - m.toX, lm.z - m.toZ) > FRAMED_SAME_MARK_M) break;
+        shots[later.id] = { ...shots[later.id], [castId]: { ...lm, x: nx, z: nz } };
+        if (lm.toX !== null) break;
+      }
+      const name = brief.cast.find((c) => c.id === castId)?.name ?? actor.name;
+      const other = scene.name(by.x.id);
+      const where = by.box!.c.depth > (figureBox(view, last)?.c.depth ?? 0) ? 'in front of' : 'behind';
+      warnings.push(
+        `Shot '${ds.name}': ${name}'s walk ended ${where} ${other} in its picture: ${
+          kept
+            ? `ended clear of ${other}, ${(lo * full).toFixed(2)} m of its ${full.toFixed(2)}`
+            : `left out, ${name} standing where it started`
+        }`,
+      );
+    }
+  }
+  return changed ? { blocking: { ...b, shots }, warnings } : null;
 }
 
 /** `raw` staged with `opts` in a document of its own, its walks at stations as blocked (framedWalks reads it). */

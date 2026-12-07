@@ -16,6 +16,8 @@ import {
   v3norm,
   v3sub,
   type CameraView,
+  type DeskSubject,
+  type Projected,
 } from './layout';
 import { crossesLine, keptLinePoints, lineCarried, lineOfAction, pairPoints } from './line';
 import {
@@ -1179,6 +1181,59 @@ const headingOf = (d: Readonly<Vec3>): number => (Math.atan2(d[0], -d[1]) * 180)
 /** The least turn (degrees, −180 to 180) from heading `a` to heading `b`, positive to the left. */
 const turnTo = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
 
+/** A figure's box in a camera's picture (projected x and y), and its chest there. */
+export interface FigureBox {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  c: Projected;
+}
+
+/**
+ * The box of a figure standing so (its chest, head and feet, and its height) in camera `view`'s picture
+ * (mergedFigures): MERGE_HALF_WIDTH of its height either side of its chest across the frame, from its feet to
+ * MERGE_CROWN of its height over its head; null with a point of it behind the camera or its chest out of the frame.
+ */
+export function figureBox(
+  view: CameraView,
+  x: Pick<DeskSubject, 'chest' | 'head' | 'feet' | 'height'>,
+): FigureBox | null {
+  const across = v3norm(v3flat(view.right));
+  const w = MERGE_HALF_WIDTH * x.height;
+  const side = (k: number): Vec3 => [
+    x.chest[0] + across[0] * w * k,
+    x.chest[1] + across[1] * w * k,
+    x.chest[2],
+  ];
+  const [l, r, c] = [projectPoint(view, side(-1)), projectPoint(view, side(1)), projectPoint(view, x.chest)];
+  const top = projectPoint(view, [x.head[0], x.head[1], x.head[2] + MERGE_CROWN * x.height]);
+  const bottom = projectPoint(view, x.feet);
+  if (![l, r, c, top, bottom].every((q) => Number.isFinite(q.x) && q.depth > 0)) return null;
+  if (Math.abs(c.x) > 1 || Math.abs(c.y) > 1) return null;
+  return { x0: Math.min(l.x, r.x), x1: Math.max(l.x, r.x), y0: bottom.y, y1: top.y, c };
+}
+
+/**
+ * Whether two figures' boxes merge in the picture (subjects_merged): one MERGE_DEPTH_M or more behind the other with
+ * less than `gap` of the narrower one's width across the frame between them (MERGE_GAP_SHARE), or, but where `behind`
+ * asks for one behind the other only, at one depth one covering MERGE_SHARE of the other; over MERGE_SHARE of the
+ * shorter one's height.
+ */
+export function figuresMerge(
+  a: FigureBox,
+  b: FigureBox,
+  o: { gap?: number; behind?: boolean } = {},
+): boolean {
+  const wide = Math.min(a.x1 - a.x0, b.x1 - b.x0);
+  const tall = Math.min(a.y1 - a.y0, b.y1 - b.y0);
+  const behind = Math.abs(a.c.depth - b.c.depth) >= MERGE_DEPTH_M;
+  if (o.behind && !behind) return false;
+  const covered = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  if (covered < (behind ? -(o.gap ?? MERGE_GAP_SHARE) : MERGE_SHARE) * wide) return false;
+  return Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) >= MERGE_SHARE * tall;
+}
+
 /**
  * The pairs of a shot's cast whose figures merge in its picture (subjects_merged): at its first, middle and last frames
  * (the frames a previz review reads), two of it on one level (not a rider and its mount), both in the frame, one
@@ -1213,22 +1268,8 @@ function mergedFigures(
     const box = (id: string) => {
       const x = scene.subject(id, f);
       if (!x || x.hidden) return null;
-      const w = MERGE_HALF_WIDTH * x.height;
-      const side = (k: number): Vec3 => [
-        x.chest[0] + across[0] * w * k,
-        x.chest[1] + across[1] * w * k,
-        x.chest[2],
-      ];
-      const [l, r, c] = [
-        projectPoint(view, side(-1)),
-        projectPoint(view, side(1)),
-        projectPoint(view, x.chest),
-      ];
-      const top = projectPoint(view, [x.head[0], x.head[1], x.head[2] + MERGE_CROWN * x.height]);
-      const bottom = projectPoint(view, x.feet);
-      if (![l, r, c, top, bottom].every((q) => Number.isFinite(q.x) && q.depth > 0)) return null;
-      if (Math.abs(c.x) > 1 || Math.abs(c.y) > 1) return null;
-      return { id, x0: Math.min(l.x, r.x), x1: Math.max(l.x, r.x), y0: bottom.y, y1: top.y, c, feet: x.feet };
+      const b = figureBox(view, x);
+      return b ? { id, ...b, feet: x.feet } : null;
     };
     const boxes = here.map(box);
     for (let i = 0; i < boxes.length; i++)
@@ -1238,13 +1279,9 @@ function mergedFigures(
         if (!a || !b || Math.abs(a.feet[2] - b.feet[2]) >= 0.5 || done.has(`${a.id}~${b.id}`)) continue;
         // two in one place are actors_overlap
         if (Math.hypot(a.feet[0] - b.feet[0], a.feet[1] - b.feet[1]) < OVERLAP_M) continue;
-        const wide = Math.min(a.x1 - a.x0, b.x1 - b.x0);
-        const tall = Math.min(a.y1 - a.y0, b.y1 - b.y0);
         // one behind the other: merged with less than a little gap between them; at one depth: one covering the other
-        const behind = Math.abs(a.c.depth - b.c.depth) >= MERGE_DEPTH_M;
-        const covered = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
-        if (covered < (behind ? -MERGE_GAP_SHARE : MERGE_SHARE) * wide) continue;
-        if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < MERGE_SHARE * tall) continue;
+        if (!figuresMerge(a, b)) continue;
+        const wide = Math.min(a.x1 - a.x0, b.x1 - b.x0);
         done.add(`${a.id}~${b.id}`);
         const [near, far] = a.c.depth <= b.c.depth ? [a, b] : [b, a];
         // across the frame the way the nearer one stands off already (right when on one spot), clear of the other

@@ -1602,6 +1602,22 @@ BriefBlocking = {
   camera turned 12° and still clipping him: "S7 does not pick up where S5 ended, on a different
   camera" (a critical, as in rounds 43, 45 and 46), "Sammy clipped by the right border at S7's end";
   restaged, S7 opens on S5's last frame and Sammy settles at 0.82.
+- **Walks that end clear of the others** (`stage.ts clearedWalks`, after those kept in a station's
+  frame): in a still shot not framed over a shoulder, a walk that would end with its walker in front
+  of another of the cast, or behind one, in the shot's picture (`checks.ts figuresMerge`, as
+  `subjects_merged` reads them: one 0.5 m or more deeper than the other with less than a quarter of
+  the narrower figure's width between them, at the shot's last frame through its camera, the two on
+  one level and not in one place) ends sooner, along its own path and at its own pace, where half
+  the narrower figure's width still shows between them; shorter than 0.15 m it is left out, the
+  walker standing where it starts. Not a walk that starts so (ending it sooner parts nothing), nor
+  one whose walker hugs, reaches for or offers a hand to the other. Its walker's marks in the shots
+  after it that stood where it ended stand where it ends now; a warning says so. The brief staged
+  aside (as for the station's frame) shows where the camera stands, whenever a shot of two or more
+  of the cast walks anyone: round 53's C1·S5, "settles boots-planted at 0.58 — short of Rosie's
+  screen position — with a visible band of grass between the silhouettes in every frame", Sammy's
+  walk on the near line ending in front of Rosie as the meadow station sees them, and S7 opening
+  there; restaged, his walk ends 0.51 m of its 1.01 along, at 0.49 across the frame with Rosie at
+  0.58, and S7 opens there.
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought
