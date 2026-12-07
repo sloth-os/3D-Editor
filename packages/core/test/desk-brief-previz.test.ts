@@ -4183,6 +4183,79 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     for (const z of half.toes) expect(Math.abs(z)).toBeLessThan(0.08);
   });
 
+  it('stands one whose words check its stride in a check at the end of its walk, not with its feet together', () => {
+    // rounds 53 and 55, C2·S1: "Rosie checks her stride one full stride behind and holds: rear boot weighted, front
+    // boot lifted, weight back … never feet together", blocked to walk and stand, "a dead stand"
+    const feet = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { description: `Wide of the meadow. ${words}`, layout: [] });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: -2,
+                z: 0,
+                facingDeg: 90,
+                pose: 'walk',
+                toX: -0.8,
+                toZ: 0,
+                arriveSec: 1.5,
+                beats: [{ atSec: 1.5, pose: 'walk', lookAt: PIP }],
+              },
+              [PIP]: { x: 1.5, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const fs = new FrameState(doc, a.frame_end - 1);
+      const [l, r] = (['L', 'R'] as const).map((side) => fs.boneMatrix(mira, `foot.${side}`)!.matrix);
+      return { apart: Math.hypot(l![12]! - r![12]!, l![13]! - r![13]!), up: Math.max(l![14]!, r![14]!) };
+    };
+    const checked = feet(
+      'Mira checks her stride and holds: rear boot weighted, front boot lifted, weight back.',
+    );
+    // a stride apart, the front ankle lifted (a standing one's is 6 cm up)
+    expect(checked.apart).toBeGreaterThan(0.2);
+    expect(checked.up).toBeGreaterThan(0.1);
+    // her walk ends as it did, her feet side by side
+    const plain = feet('Mira walks up to Pip and stands.');
+    expect(plain.apart).toBeLessThan(0.18);
+    expect(plain.up).toBeLessThan(0.08);
+  });
+
+  it('holds out toward what it looks at a reach nobody takes', () => {
+    // round 55, C3·S6: Rosie's open paw "outward toward off-screen LEFT" to Sammy, posed straight ahead of her, at the
+    // lens: "The offered paw does not read as an offer"
+    const { doc, shots } = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 0.5, pose: 'reach', lookAt: PIP }] },
+          // ahead of her and 39° to her right (the audience's side)
+          [PIP]: { x: 1.5, z: 1.2, facingDeg: 270 },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const pip = actorOf(doc, PIP).id;
+    const f = a.frame_end - 2;
+    const fs = new FrameState(doc, f);
+    const shoulder = fs.boneMatrix(mira, 'upper_arm.R')!.matrix;
+    const hand = handPoint(doc, mira, 'R', f, fs);
+    const to = new DeskScene(doc).subject(pip, f)!.chest;
+    const bearing = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI;
+    const off =
+      bearing(hand[0] - shoulder[12]!, hand[1] - shoulder[13]!) -
+      bearing(to[0] - shoulder[12]!, to[1] - shoulder[13]!);
+    expect(Math.abs(((off + 540) % 360) - 180)).toBeLessThan(12);
+    // still held out at the reach's height, not dropped
+    expect(hand[2]).toBeGreaterThan(shoulder[14]! - 0.15);
+  });
+
   it('keeps the hands joined as the one helping rises with the one helped', () => {
     // round 42, C2·S6: Rosie crouched with her paw out and Sammy seated holding it, blocked to stand at once, "In the
     // middle frame both stand with arms at their sides — the joined paws are gone"

@@ -808,14 +808,21 @@ BriefBlocking = {
 - **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
   `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
-  `half_crouch` and `point_up`, an animal's `trot`, `gallop`, `eat` and `look_up`. A `crouch` in a
-  shot whose words make it a half one ("drops into a half-crouch", "a half squat":
+  `half_crouch`, `point_up` and `check`, an animal's `trot`, `gallop`, `eat` and `look_up`. A
+  `crouch` in a shot whose words make it a half one ("drops into a half-crouch", "a half squat":
   `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the thighs 50° off
   upright, the head at nine tenths of the standing height), the shins near upright over flat feet
   and the back leant over them, lowered as a crouch is (round 42's C2·S5: the deep crouch "reads as
   kneeling, not a grounded half-crouch"; round 45's, its thighs then near level, "a deep squat
   that reads as sitting on nothing rather than the planned high half-crouch with shins vertical";
-  rideo's blocking reads it back as a `crouch`). Each is keyed at its mark as a
+  rideo's blocking reads it back as a `crouch`). One whose shot's words check its stride (a stride
+  or step checked, a stop or freeze mid-stride, the front boot lifted or light: `words.ts
+  strideCheckers`, the last of the cast its sentence names before them) stands in a `check`: the
+  front boot a stride ahead and lifted, toe up, the weight back on the rear one, a mark that
+  stands and the beats that stand it, and one who walks from its arrival on, its walk's own stand
+  there included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted, front
+  boot lifted, weight back … never feet together", stood with her boots together, "a dead stand";
+  rideo's blocking reads it back as a `stand`). Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
   sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).
@@ -1734,7 +1741,12 @@ BriefBlocking = {
   a cut stay held (round 31's C2·S6: Sammy's reach at 0.1 s, the hands joined at C2·S5's end 16 cm
   apart at C2·S6's first frame, "the clasp is also not joined at the first frame"). The
   arm the taker's pose holds out (a `reach`, an `offer_hand`) that does not take the hand, since it
-  takes it with its nearer one, hangs at its side as it stands. Each arm is solved by forward
+  takes it with its nearer one, hangs at its side as it stands. A `reach` nobody in the shot offers
+  a hand to, or an `offer_hand` nobody takes (its words not keeping it close in), is held out
+  toward what its head looks at once the pose is in: swung round the shoulder at the height and
+  reach the pose holds the hand, as far as 70° out to its own side or 20° across the body (round
+  55's C3·S6: Rosie's open paw "outward toward off-screen LEFT" to Sammy, posed straight ahead of
+  her, at the lens, "the offered paw does not read as an offer"). Each arm is solved by forward
   kinematics (the upper arm's three angles and the elbow's, from the pose's own) and keyed over the
   frames the contact lasts, to the next pose's blend, else the shot's end; a hand more than 8 cm
   short is a warning. One on its feet holding a hand out (an `offer_hand` or a `reach`, its pose or

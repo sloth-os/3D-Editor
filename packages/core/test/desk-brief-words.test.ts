@@ -33,6 +33,7 @@ import {
   moveAmount,
   opensToCamera,
   sizesAtMost,
+  strideCheckers,
   railBelowFeet,
   belowLinesOf,
   sameDepthAsked,
@@ -973,6 +974,30 @@ describe("a shot's words lifting only a forearm (forearmGesturers: its reach or 
   ])('%s', (words, names, who) => {
     expect(forearmGesturers(words, '', names)).toEqual(who);
     expect(forearmGesturers('A medium.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words checking a stride (strideCheckers: a check stance, the front boot light)", () => {
+  // rounds 53 and 55, C2·S1: "Rosie checks her stride … rear boot weighted, front boot lifted, weight back"
+  it.each([
+    [
+      'Rosie checks her stride one full stride behind and holds: rear boot weighted, front boot lifted, weight back, chest and eyes three-quarters right at Sammy, never feet together.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    ['Sammy trips. Rosie stops mid-stride behind him.', ['Sammy', 'Rosie'], ['Rosie']],
+    ['He freezes mid-step, front foot light.', ['Sammy'], ['Sammy']],
+    // round 56's C2·S3
+    [
+      'Rosie stops at one third across, paws at sides, weight on the rear boot with the front boot lightly lifted — never feet together.',
+      ['Rosie'],
+      ['Rosie'],
+    ],
+    ['Rosie walks on beside Sammy, feet together at the end.', ['Sammy', 'Rosie'], []],
+    ['Both stride up the trail.', ['Sammy', 'Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect(strideCheckers(words, '', names)).toEqual(who);
+    expect(strideCheckers('A wide.', words, names)).toEqual(who);
   });
 });
 

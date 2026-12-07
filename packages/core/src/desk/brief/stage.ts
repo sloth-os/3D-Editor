@@ -96,6 +96,7 @@ import {
   railBelowFeet,
   sameDepthAsked,
   sameSizeAsked,
+  strideCheckers,
   sizesAtMost,
   shotFraming,
   type CameraTilt,
@@ -610,7 +611,10 @@ export function stageBriefIn(
     ? seatedOverShoulder(threeQuarterBeats(openPairs(parsed, brief), brief), brief)
     : null;
   const settled = opening
-    ? stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief))
+    ? checkedStrides(
+        stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief)),
+        brief,
+      )
     : null;
   // and its walks in still shots whose words stand their camera where another's stands ended inside that camera's
   // frame, and those in still shots that would end one of the cast behind another in the picture ended clear of them:
@@ -1366,6 +1370,63 @@ function halfCrouches(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
     );
   }
   return { ...b, shots };
+}
+
+/** The stances a checked stride stands in for (checkedStrides). */
+const CHECKED_STANCES: ReadonlySet<string> = new Set(['stand', 'idle']);
+
+/**
+ * Blocking `b` with those whose shot's words check their stride (words.ts strideCheckers) standing in a `check`
+ * (poses.ts: the front boot ahead and light, the weight back on the rear one): a mark that stands (stand, idle) and its
+ * beats that stand it; one who walks, the beats that stand it from its arrival on (steps.ts stoppedWalks stands a walk
+ * beat there), else one at its arrival (the hiking film's rounds 53 and 55, C2·S1: "Rosie checks her stride … rear boot
+ * weighted, front boot lifted, weight back … never feet together", stood with her boots together, "a dead stand").
+ */
+function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const s = brief.shots.find((x) => x.id === shotId);
+    const who = s
+      ? strideCheckers(
+          s.description,
+          s.action,
+          Object.keys(marks).flatMap((id) => (names.has(id) ? [names.get(id)!] : [])),
+        )
+      : [];
+    if (!s || !who.length) {
+      shots[shotId] = marks;
+      continue;
+    }
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        if (!who.includes(names.get(id) ?? '')) return [id, m];
+        changed = true;
+        const walks = m.toX !== null && m.toZ !== null;
+        // a walk arrives at its arriveSec, else at the shot's end
+        const arrived = walks ? (m.arriveSec ?? s.durationSec) : 0;
+        const beats = m.beats.map((x) =>
+          x.atSec >= arrived - 1e-6 && x.pose && CHECKED_STANCES.has(x.pose)
+            ? { ...x, pose: 'check' as const }
+            : x,
+        );
+        const standsThere = beats.some((x) => x.atSec >= arrived - 1e-6 && x.pose);
+        return [
+          id,
+          {
+            ...m,
+            pose: !walks && CHECKED_STANCES.has(m.pose) ? ('check' as const) : m.pose,
+            beats:
+              walks && !standsThere && arrived < s.durationSec
+                ? [...beats, { atSec: arrived, pose: 'check' as const }].sort((x, y) => x.atSec - y.atSec)
+                : beats,
+          },
+        ];
+      }),
+    );
+  }
+  return changed ? { ...b, shots } : b;
 }
 
 /** The tilts a brief's shots' words give their cameras (words.ts cameraTilt), by the desk's shot id. */

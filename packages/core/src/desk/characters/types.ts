@@ -76,6 +76,8 @@ export const HUMAN_POSES = [
   'half_crouch',
   // a point raised above the shoulder line (a host's words that raise it: brief/hands.ts)
   'point_up',
+  // a stride checked, the weight back on the rear boot (a host's words that check it: brief/stage.ts checkedStrides)
+  'check',
 ] as const;
 export type HumanPose = (typeof HUMAN_POSES)[number];
 

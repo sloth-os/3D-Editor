@@ -410,6 +410,47 @@ export function forearmGesturers(description: string, action: string, names: rea
 }
 
 /**
+ * Words checking one's stride: a stride or step checked, a stop, freeze or hold mid-stride, the front boot (lightly)
+ * lifted or light, the weight on the rear boot (the hiking film's rounds 53 and 55, C2·S1: "Rosie checks her stride one
+ * full stride behind and holds: rear boot weighted, front boot lifted, weight back … never feet together", stood with
+ * her boots together, "a dead stand"; round 56's C2·S3, "weight on the rear boot with the front boot lightly lifted").
+ */
+const STRIDE_CHECKED = [
+  /\bchecks? (?:his|her|their|its|the) (?:stride|step)\b/,
+  /\b(?:stops?|stopped|freezes?|froze|halts?|halted|holds?|held|catches?|caught) mid[- ](?:stride|step)\b/,
+  /\bfront (?:boot|foot|paw) (?:(?:lightly|slightly|just) )?(?:lifted|light|raised|off the ground)\b/,
+  /\b(?:weight (?:back )?on the rear (?:boot|foot)|rear (?:boot|foot) weighted)\b/,
+];
+
+/**
+ * Who of `names` (the shot's cast) a shot's words check the stride of (STRIDE_CHECKED): the last of them named before
+ * those words in their sentence, else the one when `names` has one (stage.ts checkedStrides stands them so).
+ */
+export function strideCheckers(description: string, action: string, names: readonly string[]): string[] {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Set<string>();
+  for (const re of STRIDE_CHECKED)
+    for (const m of words.matchAll(new RegExp(re.source, 'g'))) {
+      const sentence =
+        words
+          .slice(0, m.index)
+          .split(/[.;\n!?]/)
+          .at(-1) ?? '';
+      let who: string | null = null;
+      let at = -1;
+      for (const name of names)
+        for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+          if (n.index > at) {
+            at = n.index;
+            who = name;
+          }
+      if (who === null && names.length === 1) who = names[0]!;
+      if (who !== null) out.add(who);
+    }
+  return [...out];
+}
+
+/**
  * Words holding a shot's action to its end: "HOLD to the final frame", "holds it to the last frame", "holding the
  * brace until the end"; not a hold of a look, a head, a paw or a mark ("holds that eyeline to the final frame").
  */

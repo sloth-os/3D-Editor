@@ -116,6 +116,19 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
   // lying figure that way: its up axis along −facing, its front up)
   lie: { pelvis: 90, armOut: [12, 12], elbow: [5, 5], ankle: [20, 20] },
   reach: { arm: [0, 85], armOut: [8, 4], elbow: [8, 5], lean: 6, shrug: [0, 6] },
+  // a stride checked: the front boot ahead and light, its toe up, the weight back on the rear one, the arms out of
+  // their swing (a host's words that check one: brief/stage.ts checkedStrides; the hiking film's rounds 53 and 55,
+  // C2·S1: "Rosie checks her stride … rear boot weighted, front boot lifted, weight back … never feet together", stood
+  // with her boots together, "a dead stand")
+  check: {
+    hip: [30, -10],
+    knee: [38, 6],
+    ankle: [-12, 6],
+    arm: [12, -10],
+    armOut: [10, 10],
+    elbow: [20, 15],
+    lean: -6,
+  },
   point: { arm: [0, 80], armOut: [8, 18], elbow: [8, 0], wrist: [0, -5], headTurn: -12 },
   // the point raised 30° above the shoulder line, the chin lifted with it (up the trail, to the top)
   point_up: { arm: [0, 120], armOut: [8, 18], elbow: [8, 0], wrist: [0, -5], headTurn: -12, head: -8 },

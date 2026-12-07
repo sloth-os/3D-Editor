@@ -77,6 +77,7 @@ const LOOK_TURN_MIN_SEC = 0.6;
 const LOOK_TURN_POSES: ReadonlySet<string> = new Set([
   'stand',
   'idle',
+  'check',
   'talk',
   'look_up',
   'point',

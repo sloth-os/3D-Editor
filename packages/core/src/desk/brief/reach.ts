@@ -5,6 +5,7 @@ import { invert4 } from '../../math/mat4';
 import type { Mat4, Vec3 } from '../../math/types';
 import { transformPoint3 } from '../../math/vec3';
 import { KeyWriter, animatedPose, bonePath } from '../characters/keys';
+import { looksOver } from '../characters/attach';
 import { humanoidStoop, type HumanoidKind } from '../characters/mannequin';
 import { HUMAN_POSE_SPECS, humanRotations, posedArmature, reposeChain } from '../characters/poses';
 import { HUMANOID_KINDS, HUMAN_GESTURES } from '../characters/types';
@@ -40,6 +41,9 @@ import type { BriefBlocking } from './blocking';
  *   another) or looks away (at nothing, or at another): the hiking film's round 55, C2·S6, both blocked to
  *   stand facing up the trail a second before the end, held on, "both figures are still square to each
  *   other … with paws still between them".
+ * - A `reach` nobody in its shot offers a hand to, or an `offer_hand` nobody takes, is held out toward what
+ *   its head looks at (aimReach; round 55's C3·S6: Rosie's paw "outward toward off-screen LEFT" to Sammy,
+ *   posed straight ahead of her, at the lens).
  *
  * Each arm is solved in its actor's armature space by forward kinematics (poses.ts reposeChain): the
  * upper arm's three angles and the elbow's, from the pose's own, in ever smaller steps, so the middle
@@ -180,6 +184,11 @@ export function reachHands(
       const at = rise === undefined ? undefined : turns.find((f) => f > rise && f <= q.to + BLEND_FRAMES);
       return at === undefined ? q.to : Math.min(q.to, at - BLEND_FRAMES);
     };
+    // whether another of the shot's cast offers a hand, which a reach of `castId`'s may take (clasp)
+    const offers = (castId: string) =>
+      Object.entries(marks).some(
+        ([c, x]) => c !== castId && (x.pose === 'offer_hand' || x.beats.some((y) => y.pose === 'offer_hand')),
+      );
     for (const [castId, m] of Object.entries(marks)) {
       const actor = actors.get(castId);
       if (!actor) continue;
@@ -212,8 +221,14 @@ export function reachHands(
           // the member it faces, near enough, takes it while both hold their poses
           const other = clasped(doc, actor.id, castId, p.from, actors, marks);
           if (!other) {
-            // nobody to take it, the words keeping it close in: the elbow at the side, the forearm up
+            // nobody to take it, the words keeping it close in: the elbow at the side, the forearm up; else held out
+            // toward what it looks at, for the offer alone (not through a rise after it)
             if (pinned.has(shot.rideo_shot)) pinArm(doc, w, actor.id, p);
+            else
+              aimReach(doc, w, actor.id, {
+                ...p,
+                to: Math.min(p.to, own.find((x) => x.from === p.from)?.to ?? p.to),
+              });
             continue;
           }
           // while the other reaches for it, and rises holding on after; one who never reaches in the shot
@@ -242,6 +257,9 @@ export function reachHands(
             const miss = clasp(doc, w, actor.id, other.id, span, q.pose, also, lowered);
             if (miss) warnings.push(`${actor.name} and ${other.name}'s hands in ${shot.name} ${miss}`);
           }
+        } else if (p.pose === 'reach' && !offers(castId)) {
+          // a reach nobody in the shot offers a hand to take: held out toward what it looks at
+          aimReach(doc, w, actor.id, p);
         }
       }
     }
@@ -723,6 +741,55 @@ function keyArm(w: KeyWriter, id: string, side: Side, solves: readonly SolvedArm
       for (const k of solves) w.key(id, path, i, k.frame, of(k)[i]!);
       w.key(id, path, i, span.to, of(solves[solves.length - 1]!)[i]!);
     }
+  }
+}
+
+/** How far round (degrees) aimReach swings a hand toward what it looks at: out to its own side, and across the body. */
+const AIM_OUT_DEG = 70;
+const AIM_ACROSS_DEG = 20;
+/** A hand held out within this (degrees) of what it looks at stays as its pose holds it. */
+const AIM_NEAR_DEG = 5;
+
+/**
+ * Swings the arms actor `id`'s reach or offered hand `p` holds out (RAISED_ARM_DEG), nobody taking its hand, toward
+ * what its head looks at once the pose is in (the look's target, or its bone): round the shoulder in the floor's plane,
+ * at the height and the reach the pose holds the hand, as far as AIM_OUT_DEG out to its own side or AIM_ACROSS_DEG
+ * across the body, keyed over the rest of the pose (the hiking film's round 55, C3·S6: Rosie's open paw "outward toward
+ * off-screen LEFT" to Sammy, posed straight ahead of her, at the lens).
+ */
+function aimReach(
+  doc: SceneDoc,
+  w: KeyWriter,
+  id: string,
+  p: { pose: string; from: number; to: number },
+): void {
+  const at = Math.min(p.to, p.from + BLEND_FRAMES);
+  const look = looksOver(doc, id, at, at)[0];
+  if (!look) return;
+  const fs = new FrameState(doc, at);
+  const t = look.subtarget ? fs.boneMatrix(look.target, look.subtarget)?.matrix : fs.world(look.target);
+  if (!t) return;
+  for (const side of ['L', 'R'] as const) {
+    if (!raisedArm(p.pose, side)) continue;
+    const s = shoulderWorld(doc, id, side, at);
+    const h = handWorld(doc, id, side, at);
+    if (!s || !h) continue;
+    const [vx, vy] = [h[0] - s[0], h[1] - s[1]];
+    const [tx, ty] = [t[12]! - s[0], t[13]! - s[1]];
+    if (Math.hypot(vx, vy) < 0.05 || Math.hypot(tx, ty) < 0.05) continue;
+    // the turn from the hand to what it looks at, counter-clockwise from above (to its left; its right is clockwise)
+    const turn = Math.atan2(vx * ty - vy * tx, vx * tx + vy * ty);
+    const deg = Math.PI / 180;
+    const [lo, hi] =
+      side === 'R' ? [-AIM_OUT_DEG * deg, AIM_ACROSS_DEG * deg] : [-AIM_ACROSS_DEG * deg, AIM_OUT_DEG * deg];
+    const a = Math.min(hi, Math.max(lo, turn));
+    if (Math.abs(a) < AIM_NEAR_DEG * deg) continue;
+    const target: Vec3 = [
+      s[0] + vx * Math.cos(a) - vy * Math.sin(a),
+      s[1] + vx * Math.sin(a) + vy * Math.cos(a),
+      h[2],
+    ];
+    reachArm(doc, w, id, side, target, { from: at, to: p.to });
   }
 }
 
