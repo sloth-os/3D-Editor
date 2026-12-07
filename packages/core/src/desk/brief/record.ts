@@ -85,6 +85,12 @@ const RecordShotSchema = z.object({
    */
   steady: z.boolean().optional(),
   /**
+   * Whether the shot's words keep its pair at one size in the frame (words.ts sameSizeAsked; the shot results say which
+   * shows larger and where the other would stand to show as large). Absent in records written before it, and where
+   * they do not.
+   */
+  sameSize: z.boolean().optional(),
+  /**
    * The brief's shot whose camera the shot's words stand its own at (words.ts cameraMatchOf; the shot results say who
    * turned it from where that one looks). Absent in records written before it, and where they stand it nowhere.
    */

@@ -412,6 +412,41 @@ describe("the desk's own checks", () => {
     expect(shoulder([1.0, -0.2]).join('\n')).not.toContain('not as a shoulder');
   });
 
+  it("says a plan's misses as at the later of a shot's first and last frames where both disagree as far", () => {
+    // the hiking film's round 54, C2·S4: Sammy, braced from the shot before at its first frame and seated turned to
+    // Rosie by its last, said to face "camera right, not left" (its first frame), and the review read "his chest and
+    // head turned three-quarters frame RIGHT in the middle and end frames"
+    const said = (keyed: boolean) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Rosie', 0, 0, -21, 1.1);
+      if (keyed) {
+        // square to a camera in front at first, then turned three-quarters to its left
+        let fc = createFCurve({ target_type: 'object', target_id: A, path: 'rotation_euler', index: 2 });
+        fc = insertKeyframe(fc, 1, (-21 * Math.PI) / 180, 'CONSTANT');
+        fc = insertKeyframe(fc, 12, (-60 * Math.PI) / 180, 'CONSTANT');
+        doc.setFCurve(fc);
+      }
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          camera: rideoCamera(doc, 'C1', [0, 0.8, 4], [0, 0.7, 0], 35),
+          frame_start: 1,
+          frame_end: 24,
+          framing: 'medium',
+          subjects: [A],
+          layout: [{ subject: A, side: 'centre', facing: 'right' }],
+        },
+      ]);
+      return checkShots(doc)
+        .issues.filter((i) => i.code === 'plan_mismatch' && i.shot === s.S1.id)
+        .map((i) => i.message);
+    };
+    // as it ends, not as it starts
+    expect(said(true)).toEqual([expect.stringContaining('Rosie faces camera left, not right')]);
+    // held: as it stands
+    expect(said(false)).toEqual([expect.stringContaining('Rosie faces camera, not right')]);
+  });
+
   it('says how far to turn one its plan faces another way through its camera', () => {
     // the hiking film's round 31, C1·S5: Rosie planned "in TRUE RIGHT profile", blocked at −21° (toward where Sammy's
     // walk starts), told only "Rosie faces camera left, not right" through two re-blockings, and kept there

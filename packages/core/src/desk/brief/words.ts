@@ -936,6 +936,34 @@ export function sameDepthAsked(description: string, action = ''): boolean {
   return false;
 }
 
+/** "The same", "equal", "matching" … before what a pair shares (SAME_SIZE). */
+const SAME_WORD = String.raw`\b(?:same|equal|identical|matching|matched)[- ]`;
+/** Up to two words saying of what a size is ("rendered head size", "camera depth") (SAME_SIZE). */
+const SIZE_OF = String.raw`(?:(?:camera|rendered|screen|on-screen|apparent|head|figure|body)[- ]){0,2}`;
+/**
+ * Words keeping a shot's pair at one size in the frame: the same (equal, identical, matching) scale, size or figure
+ * height, said of the picture or a head ("at the SAME camera depth and the SAME rendered head size", "the same-depth,
+ * same-size two-shot", "at the SAME depth and scale").
+ */
+const SAME_SIZE = new RegExp(
+  SAME_WORD +
+    SIZE_OF +
+    String.raw`(?:scale|size|figure height)\b|` +
+    SAME_WORD +
+    String.raw`(?:camera[- ])?depth (?:and|&) (?:rendered[- ])?(?:scale|size)\b`,
+);
+
+/**
+ * Whether a shot's words keep its pair at one size in the frame (SAME_SIZE, none they refuse: "not the same size"): the
+ * shot results say which shows larger and where the other would stand to show as large (results.ts sizeIssues).
+ */
+export function sameSizeAsked(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(new RegExp(SAME_SIZE.source, 'g')))
+    if (!HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) return true;
+  return false;
+}
+
 /**
  * Words keeping a rail below a shot's feet: a rail or handrail, then (in the same clause) below, beneath or under the
  * boots or feet ("so the entire near rail projects below Sammy's boots", "the rail sits below both figures' boots").

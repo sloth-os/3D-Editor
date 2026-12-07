@@ -95,6 +95,7 @@ import {
   profileAsked,
   railBelowFeet,
   sameDepthAsked,
+  sameSizeAsked,
   shotFraming,
   type CameraTilt,
 } from './words';
@@ -396,6 +397,7 @@ export function recordOf(
           ...sharesOf(b, s),
           ...figureShareOf(b, s),
           ...(steadyWalkAsked(s.description, s.action) ? { steady: true } : {}),
+          ...(sameSizeAsked(s.description, s.action) ? { sameSize: true } : {}),
           ...matchOf(b, s),
           ...gapOf(s),
         };

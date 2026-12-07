@@ -35,6 +35,7 @@ import {
   railBelowFeet,
   belowLinesOf,
   sameDepthAsked,
+  sameSizeAsked,
   LEANED_IN_DEG,
   TILT_HIGH_ANGLE_DEG,
   TILT_PLAIN_DEG,
@@ -1409,6 +1410,27 @@ describe("a shot's words keeping its pair at one depth (sameDepthAsked)", () => 
   ])('%s', (words, asked) => {
     expect(sameDepthAsked(words)).toBe(asked);
     expect(sameDepthAsked('A medium two-shot.', words)).toBe(asked);
+  });
+});
+
+describe("a shot's words keeping its pair at one size in the frame (sameSizeAsked)", () => {
+  // the hiking film's round 54, C3·S7 and C3·S8: "at the SAME camera depth and SAME rendered scale", "at the SAME
+  // camera depth and the SAME rendered head size"
+  it.each([
+    ['Rosie inside the right third at the SAME camera depth and SAME rendered scale.', true],
+    [
+      'Sammy frame LEFT and Rosie frame RIGHT at the SAME camera depth and the SAME rendered head size.',
+      true,
+    ],
+    ['Rosie planted on that same far gravel at frame right at the SAME depth and scale.', true],
+    ['The planned same-depth, same-size two-shot.', true],
+    ['Identical figure height, boot lines at the same frame height.', true],
+    ['Both at an equal distance to the camera.', false],
+    ['They are not the same size: Rosie stands well behind him.', false],
+    ['Sammy walks the same path as before.', false],
+  ])('%s', (words, asked) => {
+    expect(sameSizeAsked(words)).toBe(asked);
+    expect(sameSizeAsked('A medium two-shot.', words)).toBe(asked);
   });
 });
 

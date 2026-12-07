@@ -198,7 +198,9 @@ when it would lose a subject during the shot.
   by where the faces look (a head turned with a look: square to the line between its ears, on the
   side a person's face points, so a neck and head turned together past a right angle from the
   body read that far round: round 54's C2·S2, Sammy's look back 130° round read as 50° round the
-  other way), and when
+  other way), its misses said as at the later of the two where both disagree as far (the shot held
+  once its moves are done: round 54's C2·S4, Sammy braced from the shot before at its first frame,
+  seated turned to Rosie by its last, said to face "camera right", read so throughout); and when
   one it puts left or right of frame stands on the other side at the shot's first frame or its last
   though the plan agrees at the other: it crosses the frame (the hiking film's round 26: Rosie,
   planned at the right "from the first frame", walked in from the left to her mark there); and
@@ -691,9 +693,18 @@ framing clears a prop that stands between it and the cast (round
 through the signpost, not over Sammy's shoulder"). And one where the shot's words give its figures
 a share of the frame's height (`words.ts figureShare`, kept in the brief's record) but two of its
 cast stand further apart across the frame than a frame that close shows, with a body's room either
-side, naming how far apart they stand and within how much they would fit: no camera shows them that
-large (round 44's C3·S1: Sammy and Rosie at the two ends of the footbridge, 6.3 m apart, the words
-asking each at least half the frame's height, "Establishing is a wide, not the planned medium").
+side, naming how far apart they stand and within how much they would fit, or what share of the
+frame's height shows them as they stand: no camera shows them that large (round 44's C3·S1: Sammy
+and Rosie at the two ends of the footbridge, 6.3 m apart, the words asking each at least half the
+frame's height, "Establishing is a wide, not the planned medium"; round 54's, told only how near
+to stand, Sammy moved from the near gravel onto the deck his words keep him off).
+One where the shot's words keep its pair at one size in the frame (the same scale, size or figure
+height, of the picture or a head: `words.ts sameSizeAsked`, kept in the brief's record) and one of
+the two shows more than 8 % larger than the other at a frame its review reads, its height over its
+depth along the camera's axis, naming which, by how much, how tall and how far from the camera
+each stands, and how far nearer the camera the other would stand to show as large, and where
+(round 54's C3·S8: Sammy 1.2 m tall and Rosie 1.1 m at one depth, "Sammy's head is markedly
+larger than Rosie's and sits about a third of a head-height above hers").
 One too for each of its cast who walks where the shot's words keep its walks at one size in the
 frame ("parallel to the sensor", "at constant scale": `words.ts steadyWalkAsked`, kept in the
 brief's record) and ends more than a sixth of its start's depth in the frame (along the camera's

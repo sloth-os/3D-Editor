@@ -1,7 +1,7 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
 import { OVERLAP_M, blockingLine, blockingMoves, checkShots } from '../checks';
-import { DeskScene, projectPoint, type CameraView } from '../layout';
+import { DeskScene, projectPoint, type CameraView, type DeskSubject } from '../layout';
 import { DESK_PROPS } from '../props';
 import type { ShotData } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
@@ -128,6 +128,7 @@ export function shotResultsOf(
         ...gapIssues(scene, s, record, id),
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
+        ...sizeIssues(scene, s, record, id),
         ...emptyHugIssues(doc, s, record, id),
         ...surfaceIssues(scene, s, record),
       ],
@@ -702,11 +703,82 @@ function spreadIssues(
   const wide = (tall / share) * (view.tanH / view.tanV);
   const fits = wide - 2 * SPREAD_ROOM_M;
   if (apart <= fits) return [];
+  // or the share of the frame's height that shows them as they stand (whole per cent, down)
+  const asIs = Math.floor((100 * tall * (view.tanH / view.tanV)) / (apart + 2 * SPREAD_ROOM_M));
   return [
     {
       code: 'plan_mismatch',
       severity: 'warning',
-      message: `The camera of shot '${s.name}' disagrees with its plan: its words give the figures ${Math.round(share * 100)} % of the frame's height, but ${scene.name(left.id)} and ${scene.name(right.id)} stand ${apart.toFixed(1)} m apart across it, wider than a frame that close shows: within ${Math.max(0, fits).toFixed(1)} m of each other they would fit`,
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words give the figures ${Math.round(share * 100)} % of the frame's height, but ${scene.name(left.id)} and ${scene.name(right.id)} stand ${apart.toFixed(1)} m apart across it, wider than a frame that close shows: within ${Math.max(0, fits).toFixed(1)} m of each other they would fit, or at ${asIs} % of the frame's height as they stand`,
+    },
+  ];
+}
+
+/**
+ * How much larger (a share) one of a pair its words keep at one size may show in the frame than the other
+ * (sizeIssues).
+ */
+const SAME_SIZE_SLACK = 0.08;
+
+/**
+ * A plan mismatch of host shot `id` (desk shot `s`) whose words keep its pair at one size in the frame (the record's
+ * `sameSize`, words.ts sameSizeAsked) where, at a frame its review reads (its first, middle or last: the one where
+ * it shows most), one of the two shows more than SAME_SIZE_SLACK larger than the other, its height over its depth
+ * along the camera's axis: which, by how much, how tall and how far from the camera each stands, and how far nearer
+ * the camera the other would stand to show as large, along the floor toward the camera (the hiking film's round 54,
+ * C3·S8: Sammy 1.2 m tall and Rosie 1.1 m at one depth, "Sammy's head is markedly larger than Rosie's and sits about
+ * a third of a head-height above hers"; C3·S7: "Rosie renders smaller and higher than Sammy on the same bank").
+ */
+function sizeIssues(
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  if (!record.shots.find((x) => x.id === id)?.sameSize || !s.camera) return [];
+  const actors = s.subjects.filter((x) => scene.isActor(x));
+  if (actors.length !== 2) return [];
+  type Stood = { id: string; sub: DeskSubject; depth: number };
+  let worst: { larger: number; k: number; view: CameraView; big: Stood; small: Stood } | null = null;
+  const frames = reviewFrames(s);
+  for (let k = 0; k < frames.length; k++) {
+    const view = scene.camera(s.camera, frames[k]!);
+    if (!view || view.ortho) continue;
+    const depth = (p: Readonly<Vec3>) =>
+      (p[0] - view.position[0]) * view.forward[0] +
+      (p[1] - view.position[1]) * view.forward[1] +
+      (p[2] - view.position[2]) * view.forward[2];
+    const at: Stood[] = [];
+    for (const a of actors) {
+      const sub = scene.subject(a, frames[k]!);
+      if (sub && !sub.hidden) at.push({ id: a, sub, depth: depth(sub.chest) });
+    }
+    if (at.length !== 2 || at.some((x) => x.depth < 0.3)) continue;
+    const [p, q] = at as [Stood, Stood];
+    const [a, b] = [p.sub.height / p.depth, q.sub.height / q.depth];
+    const larger = Math.max(a, b) / Math.min(a, b) - 1;
+    if (larger > SAME_SIZE_SLACK && (!worst || larger > worst.larger))
+      worst = { larger, k, view, big: a >= b ? p : q, small: a >= b ? q : p };
+  }
+  if (!worst) return [];
+  const { larger, k, view, big, small } = worst;
+  // as deep as shows it as large as the other, along the floor toward the camera (each metre there nearer by the
+  // floor's share of the camera's axis)
+  const want = (small.sub.height * big.depth) / big.sub.height;
+  const along = Math.hypot(view.forward[0], view.forward[1]);
+  if (along < 0.2) return [];
+  const metres = (small.depth - want) / along;
+  const at = [
+    small.sub.feet[0] - (view.forward[0] / along) * metres,
+    small.sub.feet[1] - (view.forward[1] / along) * metres,
+  ];
+  const when = k === 0 ? 'first' : k === frames.length - 1 ? 'last' : 'middle';
+  const name = (x: { id: string }) => scene.name(x.id);
+  return [
+    {
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${name(big)} and ${name(small)} at one size in the frame, but ${name(big)} shows ${Math.round(larger * 100)} % larger at its ${when} frame (${big.sub.height.toFixed(2)} m tall, ${big.depth.toFixed(1)} m from the camera; ${name(small)} ${small.sub.height.toFixed(2)} m tall, ${small.depth.toFixed(1)} m from it): stand ${name(small)} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'nearer the camera' : 'further from the camera'}, about (x ${at[0]!.toFixed(2)}, z ${(-at[1]!).toFixed(2)})`,
     },
   ];
 }

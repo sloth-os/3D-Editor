@@ -645,8 +645,60 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(far[0]!.message).toMatch(
       /its words give the figures 50 % of the frame's height, but (Mira and Pip|Pip and Mira) stand [56]\.\d m apart across it, wider than a frame that close shows: within \d\.\d m of each other they would fit/,
     );
+    // or the share that shows them as they stand (round 54's C3·S1: told only how near to stand, Sammy moved from the
+    // near gravel onto the deck his words keep him off)
+    const asIs = Number(/, or at (\d+) % of the frame's height as they stand$/.exec(far[0]!.message)?.[1]);
+    expect(asIs).toBeGreaterThan(20);
+    expect(asIs).toBeLessThan(50);
     // a step apart, they fit
     expect(spread(1)).toEqual([]);
+  });
+
+  it('tells of one of a pair its words keep at one size showing larger, and where the other would match', () => {
+    // round 54, C3·S8: Sammy 1.2 m tall and Rosie 1.1 m at one depth, "Sammy's head is markedly larger than Rosie's and
+    // sits about a third of a head-height above hers"
+    const sized = (
+      pip: { x: number; z: number },
+      words = 'at the SAME camera depth and the SAME rendered head size',
+    ) => {
+      const brief = openScene();
+      Object.assign(brief.cast[0]!, { kind: 'woman', heightM: 1.64, description: 'A woman of 30.' });
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 50,
+        description: `Medium two-shot of Mira and Pip ${words}.`,
+        elementIds: brief.shots[0]!.elementIds.filter((e) => e !== 'ele_0123456789kite'),
+      });
+      const { doc } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.6, z: 0, facingDeg: 90 },
+              [PIP]: { x: pip.x, z: pip.z, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      return shotResults(doc)
+        .find((r) => r.shotId === SHOT_A)!
+        .issues.filter((i) => i.message.includes('at one size in the frame'))
+        .map((i) => i.message);
+    };
+    // side by side, the woman shows larger: the boy stands nearer the camera to match
+    const level = sized({ x: 0.6, z: 0 });
+    expect(level).toHaveLength(1);
+    expect(level[0]).toMatch(
+      /its words keep Mira and Pip at one size in the frame, but Mira shows \d+ % larger at its (first|middle|last) frame \(1\.\d\d m tall, \d\.\d m from the camera; Pip 1\.\d\d m tall, \d\.\d m from it\): stand Pip about \d\.\d\d m nearer the camera, about \(x -?\d\.\d\d, z -?\d\.\d\d\)/,
+    );
+    // stood where it says, he shows as large
+    const m = /about \(x (-?\d\.\d\d), z (-?\d\.\d\d)\)/.exec(level[0]!)!;
+    expect(sized({ x: Number(m[1]), z: Number(m[2]) })).toEqual([]);
+    // words that keep them at one depth alone ask nothing of their size
+    expect(sized({ x: 0.6, z: 0 }, 'at an equal distance to the camera')).toEqual([]);
   });
 
   it('tells of a prop that shows in a shot whose words keep props out, where it and the camera stand', () => {

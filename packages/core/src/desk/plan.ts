@@ -387,7 +387,10 @@ export function planAgreementOver(
       shot.layout,
     );
     if (a.agrees) return a;
-    if (!best || a.score > best.score) best = a;
+    // of frames that disagree as far, the later: the shot as held once its moves are done, as its review reads it most
+    // (the hiking film's round 54, C2·S4: Sammy, braced from the shot before at its first frame and seated turned to
+    // Rosie by its last, said to face "camera right, not left", read as "turned three-quarters frame RIGHT" throughout)
+    if (!best || a.score >= best.score) best = a;
   }
   return best ?? planAgreement(null, shot.layout);
 }
