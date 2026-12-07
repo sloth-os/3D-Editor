@@ -722,6 +722,43 @@ describe('set pieces and beats: the plan and the staging', () => {
     for (const sec of [2.2, 2.6, 2.95]) expect(headZ(sec)).toBeLessThan(standing * 0.7);
   });
 
+  it("frames a prop whole whose words ask a part of it whole: a sign's plank", () => {
+    // round 53, C1·S1: "sign centred at 0.50 with the whole plank inside frame and at least a full head height of sky
+    // above the post top", the sign none of the shot's subjects, its plank cut by the top border: "No sky headroom
+    // above the sign in the establish"
+    const framed = (words: string) => {
+      const brief = openScene();
+      brief.elements.push({
+        id: 'ele_0123456789sign',
+        name: 'Wooden Trail Sign',
+        description: 'A wooden signpost with one blank plank.',
+        kind: 'prop',
+      } as SceneBrief['elements'][number]);
+      brief.shots[0].elementIds.push('ele_0123456789sign');
+      Object.assign(brief.shots[0]!, { framing: 'medium', lensMm: 40, description: words });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0.5, facingDeg: 90 }, [PIP]: { x: 0.8, z: 0, facingDeg: 270 } },
+          },
+          props: { ele_0123456789sign: { x: 0, z: -0.3 } },
+        },
+        brief,
+      );
+      const scene = new DeskScene(doc);
+      return shots
+        .get(SHOT_A)!
+        .subjects.filter((id) => scene.isProp(id))
+        .map((id) => scene.name(id));
+    };
+    expect(framed('Medium two-shot, the sign centred, the whole plank inside frame.')).toEqual([
+      'Wooden Trail Sign',
+    ]);
+    expect(framed('Medium two-shot, the whole sign inside frame.')).toEqual(['Wooden Trail Sign']);
+    // a part named but not asked whole: none of its subjects
+    expect(framed('Medium two-shot, the plank pointing frame right.')).toEqual([]);
+  });
+
   it('keeps a prop where the blocking pins it: the marks blocked onto it hold', () => {
     const brief = openScene();
     brief.elements.push({

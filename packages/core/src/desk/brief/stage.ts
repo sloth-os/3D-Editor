@@ -1293,18 +1293,29 @@ function namedPieces(brief: SceneBrief, blocking: BriefBlocking, shotId: string)
 const PLACED_FRAMINGS: ReadonlySet<string> = new Set(['full', 'wide', 'extreme_wide']);
 
 /**
- * The elements of shot `shotId` of `brief` whose words ask for them whole (words.ts askedWhole), or, in a shot framed
- * whole figure or wider (PLACED_FRAMINGS), place them at a side of the frame (words.ts placedInFrame): props it frames.
+ * The elements of shot `shotId` of `brief` whose words ask for them whole (words.ts askedWhole), or a part of them
+ * (THING_KIN: "the whole plank inside frame", a sign's; the hiking film's round 53, C1·S1: "sign centred at 0.50 with
+ * the whole plank inside frame and at least a full head height of sky above the post top", the plank cut by the top
+ * border, "No sky headroom above the sign in the establish"), or, in a shot framed whole figure or wider
+ * (PLACED_FRAMINGS), place them at a side of the frame (words.ts placedInFrame): props it frames.
  */
 function wholeProps(brief: SceneBrief, shotId: string): string[] {
   const shot = brief.shots.find((s) => s.id === shotId);
   if (!shot) return [];
   const placed = PLACED_FRAMINGS.has(shotFraming(shot.framing, shot.description, shot.action));
+  // the parts a thing's head noun answers to ("Wooden Trail Sign": a sign, its post, shaft and plank)
+  const parts = (name: string) => {
+    const head = (name.toLowerCase().match(/[a-z]+/g) ?? []).pop() ?? '';
+    return Object.entries(THING_KIN)
+      .filter(([, kin]) => kin.includes(head))
+      .map(([part]) => part);
+  };
   return brief.elements
     .filter(
       (e) =>
         shot.elementIds.includes(e.id) &&
         (askedWhole(e.name, shot.description, shot.action) ||
+          parts(e.name).some((part) => askedWhole(part, shot.description, shot.action)) ||
           (placed && placedInFrame(e.name, shot.description, shot.action))),
     )
     .map((e) => e.id);
