@@ -6640,6 +6640,60 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(Math.hypot(feet[0] - 1, feet[1] + 0.35)).toBeLessThan(0.55);
   });
 
+  it('keeps the trailing boot of a trip leant in from its feet on the ground', () => {
+    // the hiking film's round 55, C2·S1 and S2: Sammy leant 15° in from his feet to the pine, his trailing boot lifted
+    // with it, "both legs hang in the air behind him, boots clear of the dirt"
+    const { doc, shots } = stagedWith({
+      pieces: [
+        piece('pine', {
+          label: 'trail pine',
+          model: 'tall_pine',
+          x: 1.8,
+          z: -0.3,
+          width: 0.6,
+          depth: 0.6,
+          height: 5.5,
+        }),
+        piece('root', {
+          label: 'pine root',
+          model: 'tree_root',
+          x: 1.8,
+          z: -0.3,
+          width: 1.6,
+          depth: 0.26,
+          height: 0.45,
+          rotationDeg: 180,
+        }),
+      ],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: {
+            x: -0.3,
+            z: -0.3,
+            facingDeg: 90,
+            pose: 'walk',
+            toX: 1,
+            toZ: -0.3,
+            arriveSec: 1.6,
+            beats: [{ atSec: 1.6, faceTo: 'pine', lookAt: 'pine', pose: 'stumble' }],
+          },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const mira = actorOf(doc, MIRA).id;
+    const end = a.frame_end - 1;
+    // leant in from her feet
+    expect(channel(doc, mira, 'rotation_euler', 0, end)).toBeGreaterThan(0.1);
+    // the tip of each boot on the ground (a few centimetres at most)
+    const fs = new FrameState(doc, end);
+    for (const side of ['L', 'R'] as const) {
+      const toe = fs.boneMatrix(mira, `toe.${side}`)!;
+      const m = toe.matrix;
+      expect(m[14]! + m[6]! * toe.length, side).toBeLessThan(0.04);
+    }
+  });
+
   it('takes a narrow root from between the legs of one tripping into its trunk', () => {
     // the hiking film's round 55, C2·S1 and S2: a root a hand wide ran along Sammy's walk to the pine he tripped into,
     // between his legs to over his knees, "the root passes under Sammy's hips and both legs hang in the air behind

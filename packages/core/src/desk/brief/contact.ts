@@ -4,7 +4,8 @@ import type { ObjectData } from '../../doc/types';
 import { evaluateFCurve } from '../../anim/fcurve';
 import { FrameState } from '../../eval/frame-state';
 import type { Vec3 } from '../../math/types';
-import { KeyWriter } from '../characters/keys';
+import { KeyWriter, bonePath } from '../characters/keys';
+import { HUMAN_POSE_SPECS } from '../characters/poses';
 import { DeskScene, type DeskSubject, type SolidRays } from '../layout';
 import { bodyInside, hiddenBehind, standTop } from '../stand';
 import type { RideoImportResult } from '../rideo/import';
@@ -471,6 +472,14 @@ const TRIP_CHEST_REACH_M = 1.5;
 const TRIP_LEAN_MAX_DEG = 15;
 /** How much further back (m) than its body's bound a trip stands for its legs to come clear of what they cross. */
 const TRIP_LEGS_BACK_M = 0.3;
+/**
+ * The side of the stumble's trailing leg (its hip the further back: poses.ts), whose thigh a trip leant in from its
+ * feet brings forward as far, so the leg keeps the angle it stood at and its boot the ground: leant whole, the leg
+ * swung back with it and the boot rose off the dirt behind (the hiking film's round 55, C2·S1 and S2, "both legs hang
+ * in the air behind him, boots clear of the dirt", the trailing toe 7 cm up at 15°).
+ */
+const TRIP_TRAILING =
+  (HUMAN_POSE_SPECS.stumble?.hip?.[0] ?? 0) < (HUMAN_POSE_SPECS.stumble?.hip?.[1] ?? 0) ? 'L' : 'R';
 
 /**
  * Lands each trip of blocking `b` on what it falls against (see the module comment: closeTrips); returns the
@@ -589,7 +598,20 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           break;
         }
       const lean = leanOf(move);
-      if (lean > 0) leanIn(doc, actor.id, frame, shot.frame_end, lean);
+      if (lean > 0) {
+        leanIn(doc, actor.id, frame, shot.frame_end, lean);
+        // its trailing leg kept at the angle it stood at, its boot on the ground behind: leant forward whole, the leg
+        // swings back with it, so its thigh comes forward as far
+        shiftKeys(
+          doc,
+          actor.id,
+          bonePath(`thigh.${TRIP_TRAILING}`, 'rotation_euler'),
+          0,
+          frame,
+          shot.frame_end,
+          () => -lean,
+        );
+      }
       if (Math.abs(move) <= CONTACT_TOLERANCE_M && side[0] === 0 && side[1] === 0) continue;
       const shift = by(move);
       // a walk to it walks the further by a share growing to all of it at the trip; one standing moves for the shot
@@ -946,7 +968,7 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult,
 function shiftKeys(
   doc: SceneDoc,
   id: string,
-  path: 'location' | 'rotation_euler',
+  path: string,
   index: number,
   from: number,
   to: number,

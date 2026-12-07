@@ -1671,8 +1671,11 @@ BriefBlocking = {
   "still visible air between chest/paws and the trunk"); legs that cross a piece all that way (a
   root along its path) are left to freeLegs, it kept at its body's bound (round 39's C2·S1: backed
   0.9 m off the pine, behind Rosie, the scene's line turned over), what that keeps it short of
-  leant in from its feet from the trip on (15° at most): a
-  walk to the trip by a share growing from the shot's start to the trip (its path bent toward what
+  leant in from its feet from the trip on (15° at most), its trailing thigh brought forward as far
+  so that leg keeps its angle and its boot the ground (leant whole, the leg swung back with it:
+  round 55's C2·S1 and S2, the trailing toe 7 cm up, "both legs hang in the air behind him, boots
+  clear of the dirt"): a walk to the trip by a share growing from the shot's start to the trip (its
+  path bent toward what
   it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
   never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his
   path; round 24: "a clear gap between his chest and the bark … it reads as reaching for the tree,
