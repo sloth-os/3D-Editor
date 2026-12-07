@@ -331,13 +331,15 @@ describe('desk actors: poses', () => {
     expect(Math.abs(hug.r_wrist[0] - hug.l_wrist[0])).toBeGreaterThan(0.2);
     expect(Math.abs(hug.r_wrist[0] - hug.l_wrist[0])).toBeLessThan(0.6);
     // a stumble, braced: the head well ahead of the hips and lower, the hips near standing height (not a
-    // fall), the trailing foot behind and off the ground
+    // fall), the trailing foot behind and off the ground, bent low behind, not swung up to the hips (the hiking
+    // film's rounds 52 and 53, C2·S1, its foot at hip height: "Trip is a horizontal dive, not a grounded brace")
     const trip = at('stumble');
     expect(trip.nose[1]).toBeLessThan(stand.nose[1] - 0.2);
     expect(trip.nose[2]).toBeLessThan(stand.nose[2] - 0.05);
     expect(trip.r_hip[2]).toBeGreaterThan(stand.r_hip[2] - 0.12);
     expect(trip.r_ankle[1]).toBeGreaterThan(0.3);
     expect(trip.r_ankle[2]).toBeGreaterThan(0.15);
+    expect(trip.r_ankle[2]).toBeLessThan(0.4 * trip.r_hip[2]);
     const offer = at('offer_hand');
     expect(offer.r_wrist[1]).toBeLessThan(stand.r_shoulder[1] - 0.3);
     expect(offer.r_wrist[2]).toBeLessThan(offer.r_shoulder[2] - 0.2);

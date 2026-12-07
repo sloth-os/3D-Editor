@@ -198,15 +198,17 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
   offer_hand: { arm: [0, 50], armOut: [8, 6], elbow: [8, 30], lean: 6, head: 8 },
   // a trip caught off balance: pitched forward over a near-straight left leg, the hips near standing
   // height, the right leg trailing off the ground, both hands thrown out in front (deeper, it read as a
-  // fall: round 18 and 19 of the hiking film, "the trip resolves into a low sit")
+  // fall: round 18 and 19 of the hiking film, "the trip resolves into a low sit"); the trailing leg bent
+  // low behind and the body near 30° over, a brace (its foot swung up to the hips and pitched 36°: rounds
+  // 52 and 53, C2·S1, "Trip is a horizontal dive, not a grounded brace")
   stumble: {
-    hip: [22, -38],
-    knee: [8, 78],
+    hip: [20, -10],
+    knee: [10, 45],
     ankle: [6, 28],
     arm: [95, 80],
     armOut: [16, 22],
     elbow: [18, 26],
-    lean: 36,
+    lean: 32,
     head: -24,
   },
   ride: {

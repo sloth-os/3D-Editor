@@ -81,8 +81,10 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   "pitched forward with one arm swung out"), `look_up`, `ride`, `sit_ground`, `hug` (both arms
   round something in front of the chest), `offer_hand` (the right hand held out low, to help
   someone up), `stumble` (a trip caught off
-  balance: pitched forward over a near-straight leading leg, the hips near standing height, the
-  trailing foot lifted behind, the arms thrown out in front; a fall is its own `sit_ground` or
+  balance: pitched forward about 30° over a near-straight leading leg, the hips near standing
+  height, the trailing leg bent low behind, its foot just off the ground, the arms thrown out in
+  front: a brace against what it falls on; swung up to the hips at 36°, it read as "a horizontal
+  dive, not a grounded brace", rounds 52 and 53's C2·S1; a fall is its own `sit_ground` or
   `kneel`) and `point_up` (a point raised 30° above the shoulder line, the chin lifted with it: up a
   trail, at a summit; rideo's `point`); animals `stand`, `walk`, `trot`, `gallop`, `sit`, `lie`,
   `eat` and `look_up`. The gestures (reach, point, wave, talk, arms_crossed, hands_on_hips, carry,
