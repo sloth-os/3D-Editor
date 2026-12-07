@@ -334,8 +334,9 @@ a few kinds: clear, small, careful, …, ending its words or followed by "only" 
 too; round 49's C3·S3, "One clear step: …", blocked as a 1.9 m walk toward the lens the check never
 read), "no travel", "stays planted", "both boots planted", "neither figure changes position"; not
 one that never walks somewhere, "never walks to centre"; kept on it "for the rest of the shot",
-after a step; the one of its cast the words' sentence names last before them as its subject, not
-right after a word making it an object (at, to, toward, beside, watching, tracking, …), and those
+after a step; the one of its cast the words' sentence (no stop inside a number, "at 0.58", ending
+it) names last before them as its subject, not right after a word making it an object (at, to,
+toward, beside, watching, tracking, …), and those
 named with it, "Sammy and Rosie", else all of them; round 50's C1·S7, "head only tracking Sammy … —
 she never walks to centre", kept Sammy from his two strides) has a `plan_mismatch` when that one's
 feet go further from where they start, over the shot, than a step (40 % of its height on its feet)
@@ -1533,6 +1534,18 @@ BriefBlocking = {
   boot's length 15 %, a head's width 13 %, a stride or step 40 %) keep that walk to the cap where it
   is shorter (round 39's C3·S3: kept to a 0.44 m stride, "she travels roughly two body widths (well
   past the half-body-width limit)").
+- **Walks their words time** (`steps.ts timedWalks`, after those kept to a step): one whose shot's
+  words time its walk or step (`checks.ts arrivalSaid`: in, within, over or during the first or
+  opening second, half-second, two, three, four or N seconds, or half, third or quarter of the
+  shot; by mid-shot, the shot's middle or halfway point, or N seconds; after words of a walk or a
+  step in its sentence, a step, a pace, a stride, a walk, a trot, a crossing, a landing, a settling,
+  a planting, an arrival; that one the sentence's subject as `stepsKept` reads it, or none of the
+  cast named; the latest such inside the shot) arrives then where it would arrive later (its
+  `arriveSec`, else at the shot's end), no sooner than 0.9 of its height a second carries it there
+  (a brisk walk, 1.5 m/s for an adult of 1.7 m) nor than 0.2 s, and holds there after (round 51's
+  C1·S7: "Rosie lifts one boot clear of the grass and steps a short pace to frame right in the
+  first second (0.48→0.52), plants with a visible settle, then holds", blocked as a 0.4 m walk over
+  the whole 4 s shot, "Rosie walks the whole of S7 instead of one short pace").
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
   prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
   facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought

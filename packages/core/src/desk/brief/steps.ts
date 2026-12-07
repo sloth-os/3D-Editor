@@ -1,6 +1,6 @@
 import type { BriefBlocking, BriefShotMark } from './blocking';
 import type { SceneBrief } from './schema';
-import { STEP_SHARE, STEP_SLACK, stepsKept } from '../checks';
+import { STEP_SHARE, STEP_SLACK, arrivalSaid, stepsKept } from '../checks';
 import { defaultActorHeight } from '../characters';
 import { HUMAN_GESTURES } from '../characters/types';
 
@@ -99,6 +99,51 @@ function keptTo(
     toZ: m.z + (m.toZ - m.z) * k,
     arriveSec: Math.max(0.2, (m.arriveSec ?? duration) * k),
   };
+}
+
+/**
+ * How fast a walk its words time may go at most, in metres a second per metre of its walker's height: a brisk walk
+ * (1.5 m/s for an adult of 1.7 m) for a timed one (timedWalks).
+ */
+export const TIMED_PACE = 0.9;
+
+/**
+ * Blocking `b` with the walks the words of the shots of `brief` time (checks.ts arrivalSaid: "steps a short pace to
+ * frame right in the first second", "trailing boot settles beside it by mid-shot") arriving then, where they arrive
+ * later (their `arriveSec`, else at their shot's end): no sooner than TIMED_PACE of the walker's height a second
+ * carries it there (its brief's height, else an adult's), nor than 0.2 s. The hiking film's round 51, C1·S7: "Rosie
+ * lifts one boot clear of the grass and steps a short pace to frame right in the first second (0.48→0.52), plants
+ * with a visible settle, then holds", blocked as a 0.4 m walk taking the whole 4 s shot: "Rosie walks the whole of S7
+ * instead of one short pace".
+ */
+export function timedWalks(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const cast = new Map(brief.cast.map((c) => [c.id, c]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const shot = brief.shots.find((s) => s.id === shotId);
+    if (!shot) {
+      shots[shotId] = marks;
+      continue;
+    }
+    const words = [shot.description, shot.action].filter(Boolean).join('. ');
+    const names = shot.castIds.flatMap((id) => (cast.has(id) ? [cast.get(id)!.name] : []));
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        const c = cast.get(id);
+        if (!c || m.toX === null || m.toZ === null) return [id, m];
+        const said = arrivalSaid(words, c.name, names, shot.durationSec);
+        const now = m.arriveSec ?? shot.durationSec;
+        if (said === null || said >= now - 1e-6) return [id, m];
+        const h = c.heightM && c.heightM > 0 ? c.heightM : defaultActorHeight('adult');
+        const at = Math.max(0.2, said, Math.hypot(m.toX - m.x, m.toZ - m.z) / (TIMED_PACE * h));
+        if (at >= now - 1e-6) return [id, m];
+        changed = true;
+        return [id, { ...m, arriveSec: at }];
+      }),
+    );
+  }
+  return changed ? { ...b, shots } : b;
 }
 
 /** The poses that walk, which a walk that has arrived stands instead of (stoppedWalks). */

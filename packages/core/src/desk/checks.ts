@@ -1835,28 +1835,7 @@ export function stepsKept(
     [ONE_STEP, 1],
   ] as const)
     for (const m of text.matchAll(re)) {
-      const from = Math.max(...['.', '!', '?', ';', '\n'].map((c) => text.lastIndexOf(c, m.index - 1))) + 1;
-      const clause = text.slice(from, m.index);
-      // the last of the cast named before the words in their sentence as its subject (not right after a word making
-      // it an object: OBJECT_LEAD), and those named with it ("Sammy and Rosie"); none named: all of them
-      const named: { name: string; at: number; end: number }[] = [];
-      for (const n of names) {
-        const low = n.toLowerCase();
-        for (const hit of clause.matchAll(
-          new RegExp(String.raw`\b${low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'g'),
-        )) {
-          const lead = /([a-z]+)\W*$/.exec(clause.slice(0, hit.index))?.[1] ?? '';
-          if (OBJECT_LEAD.has(lead) || /ing$/.test(lead)) continue;
-          named.push({ name: low, at: hit.index, end: hit.index + low.length });
-        }
-      }
-      named.sort((a, b) => a.at - b.at);
-      const who = new Set<string>();
-      for (let i = named.length - 1; i >= 0; i--) {
-        const between = i < named.length - 1 ? clause.slice(named[i]!.end, named[i + 1]!.at) : '';
-        if (who.size && !/^\s*(?:,|and|&|or)\s*$/.test(between)) break;
-        who.add(named[i]!.name);
-      }
+      const who = clauseSubjects(text.slice(sentenceStart(text, m.index), m.index), names);
       if (who.size && !who.has(me)) continue;
       const end = text.slice(m.index).search(/[.;!?\n]/);
       const rest = text.slice(m.index, end < 0 ? undefined : m.index + end);
@@ -1870,6 +1849,107 @@ export function stepsKept(
             .trim()
             .slice(0, 60),
         };
+    }
+  return found;
+}
+
+/** Where the sentence of lower-cased `text` holding index `at` begins: after its last stop not inside a number. */
+function sentenceStart(text: string, at: number): number {
+  for (let i = at - 1; i >= 0; i--) {
+    const c = text[i]!;
+    if (c === '!' || c === '?' || c === ';' || c === '\n') return i + 1;
+    if (c === '.' && !(/\d/.test(text[i - 1] ?? '') && /\d/.test(text[i + 1] ?? ''))) return i + 1;
+  }
+  return 0;
+}
+
+/**
+ * The ones of the cast `names` (lower-cased) a sentence's words before some words of it (`clause`, lower-cased) make
+ * their subject: the last of them it names, not right after a word making it an object (OBJECT_LEAD, any word ending
+ * in "ing": "tracking Sammy"), and those named with it ("Sammy and Rosie", "Sammy, Rosie"); none when it names none
+ * (the words are then everyone's).
+ */
+function clauseSubjects(clause: string, names: readonly string[]): Set<string> {
+  const named: { name: string; at: number; end: number }[] = [];
+  for (const n of names) {
+    const low = n.toLowerCase();
+    for (const hit of clause.matchAll(
+      new RegExp(String.raw`\b${low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'g'),
+    )) {
+      const lead = /([a-z]+)\W*$/.exec(clause.slice(0, hit.index))?.[1] ?? '';
+      if (OBJECT_LEAD.has(lead) || /ing$/.test(lead)) continue;
+      named.push({ name: low, at: hit.index, end: hit.index + low.length });
+    }
+  }
+  named.sort((a, b) => a.at - b.at);
+  const who = new Set<string>();
+  for (let i = named.length - 1; i >= 0; i--) {
+    const between = i < named.length - 1 ? clause.slice(named[i]!.end, named[i + 1]!.at) : '';
+    if (who.size && !/^\s*(?:,|and|&|or)\s*$/.test(between)) break;
+    who.add(named[i]!.name);
+  }
+  return who;
+}
+
+/**
+ * Words timing when a walk or a step arrives (arrivalSaid): in, within, over or during the first or opening second,
+ * half-second, two, three, four or N seconds, or half, third or quarter of the shot ("steps a short pace to frame right
+ * in the first second").
+ */
+const ARRIVAL_WITHIN =
+  /\b(?:in|within|over|during|inside) the (?:first|opening) (half[- ]second|second|(?:two|three|four|\d+(?:\.\d+)?) seconds|half|third|quarter)\b/g;
+/** The same by a moment: by mid-shot, the shot's middle or halfway point, or N seconds ("settles beside it by mid-shot"). */
+const ARRIVAL_BY =
+  /\bby (?:(mid-?shot|the (?:shot's )?(?:middle|midpoint|half-?way(?: point)?))|(\d+(?:\.\d+)?)\s*(?:s|secs?|seconds?)\b)/g;
+/** Words of a walk or a step (arrivalSaid): a timing in a sentence without one before it times something else. */
+const TRAVEL_WORDS =
+  /\b(?:steps?|stepping|stepped|paces?|strides?|striding|walks?|walking|trots?|trotting|crosses|crossing|lands?|landing|settles?|settling|plants?|planting|arrives?|arriving|reaches|reaching)\b/;
+/** Seconds a count's word names. */
+const COUNT_WORDS: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4 };
+
+/** The seconds into a shot of `duration` s timing `m` names (ARRIVAL_WITHIN's, else ARRIVAL_BY's: `by`). */
+function arrivalSec(m: RegExpMatchArray, duration: number, by: boolean): number | null {
+  if (by) return m[1] ? duration / 2 : m[2] ? Number(m[2]) : null;
+  const w = m[1]!;
+  if (/^half[- ]second$/.test(w)) return 0.5;
+  if (w === 'second') return 1;
+  if (w === 'half') return duration / 2;
+  if (w === 'third') return duration / 3;
+  if (w === 'quarter') return duration / 4;
+  const n = w.split(' ')[0]!;
+  const sec = COUNT_WORDS[n] ?? Number(n);
+  return Number.isFinite(sec) ? sec : null;
+}
+
+/**
+ * When a shot's words (its notes) time the walk or step of the one of its cast named `name` (of the shot's cast,
+ * `names`) to arrive, in seconds into the shot of `duration` s: a timing (ARRIVAL_WITHIN, ARRIVAL_BY) after words of a
+ * walk or step (TRAVEL_WORDS) in its sentence, whose subject is that one (as stepsKept reads it) or who names none of
+ * the cast; the latest such inside the shot, else null. The hiking film's round 51, C1·S7: "Rosie lifts one boot clear
+ * of the grass and steps a short pace to frame right in the first second (0.48→0.52), plants with a visible settle,
+ * then holds", blocked as a walk taking the whole shot: "Rosie walks the whole of S7 instead of one short pace".
+ */
+export function arrivalSaid(
+  words: string,
+  name: string,
+  names: readonly string[],
+  duration: number,
+): number | null {
+  const text = words.toLowerCase();
+  const me = name.toLowerCase();
+  let found: number | null = null;
+  for (const [re, by] of [
+    [ARRIVAL_WITHIN, false],
+    [ARRIVAL_BY, true],
+  ] as const)
+    for (const m of text.matchAll(re)) {
+      const clause = text.slice(sentenceStart(text, m.index), m.index);
+      if (!TRAVEL_WORDS.test(clause)) continue;
+      const who = clauseSubjects(clause, names);
+      if (who.size && !who.has(me)) continue;
+      const sec = arrivalSec(m, duration, by);
+      if (sec === null || sec <= 0 || sec >= duration) continue;
+      found = found === null ? sec : Math.max(found, sec);
     }
   return found;
 }

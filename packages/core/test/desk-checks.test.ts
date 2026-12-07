@@ -15,6 +15,7 @@ import {
   blockingMoves,
   checkShots,
   stepsKept,
+  arrivalSaid,
   type DeskIssue,
 } from '../src/desk/checks';
 import { buildSet, skySunRotation } from '../src/desk/set';
@@ -266,6 +267,40 @@ describe("the desk's own checks", () => {
     ['He walks to the pine and hugs it.', 'Sammy', null],
   ])('keeps one its words keep on its mark to a step or none: %s (%s)', (words, who, steps) => {
     expect(stepsKept(words, who, ['Sammy', 'Rosie'])?.steps ?? null).toBe(steps);
+  });
+
+  it.each([
+    // the hiking film's round 51, C1·S7: Rosie's pace, not Sammy's whom she tracks; a share's stop is no sentence's
+    [
+      'Sammy takes two long strides and settles at 0.82. Rosie lifts one boot clear of the grass and steps a short pace to frame right in the first second (0.48→0.52), plants with a visible settle, then holds, head only tracking Sammy.',
+      'Rosie',
+      1,
+    ],
+    [
+      'Sammy takes two long strides and settles at 0.82. Rosie lifts one boot clear of the grass and steps a short pace to frame right in the first second (0.48→0.52), plants with a visible settle, then holds, head only tracking Sammy.',
+      'Sammy',
+      null,
+    ],
+    // round 51, C3·S3: words naming none of the cast are everyone's
+    [
+      'One clear step only, travelling frame RIGHT: her leading boot lands on the flush far gravel, trailing boot settles beside it by mid-shot, no further travel.',
+      'Rosie',
+      2,
+    ],
+    ['Sammy at 0.58 walks to the post in the first two seconds, then turns.', 'Sammy', 2],
+    ['Sammy at 0.58 walks to the post in the first two seconds, then turns.', 'Rosie', null],
+    ['Sammy steps off within the first half-second.', 'Sammy', 0.5],
+    ['Sammy crosses to the sign in the first half, then waits.', 'Sammy', 2],
+    ['Sammy walks on and reaches the gate by 1.5 s.', 'Sammy', 1.5],
+    // the latest timing of the walk is its arrival
+    ['Sammy steps off in the first second and plants the trailing boot by mid-shot.', 'Sammy', 2],
+    // a timing of no walk or step before it, one at or past the shot's end, or the last of it
+    ['In the first second the cheek lifts off the bark and the head swings back.', 'Sammy', null],
+    ['Sammy holds, his head turning in the first second.', 'Sammy', null],
+    ['Sammy walks on, slowing in the first four seconds.', 'Sammy', null],
+    ['Sammy takes two long strides, holding the last half second.', 'Sammy', null],
+  ])('times one its words time the walk or step of: %s (%s)', (words, who, sec) => {
+    expect(arrivalSaid(words, who, ['Sammy', 'Rosie'], 4)).toBe(sec);
   });
 
   it('warns of one who walks further than its words keep it to', () => {

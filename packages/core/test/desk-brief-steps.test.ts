@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseBriefBlocking, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
-import { carriedStances, keptSteps, stoppedWalks, travelKept } from '../src/desk/brief/steps';
+import {
+  TIMED_PACE,
+  carriedStances,
+  keptSteps,
+  stoppedWalks,
+  timedWalks,
+  travelKept,
+} from '../src/desk/brief/steps';
 import { defaultActorHeight } from '../src/desk/characters';
 
 /*
@@ -89,6 +96,40 @@ describe('a walk its words keep to a step', () => {
     const plain = openScene();
     const p = parseBriefBlocking(walking, plain);
     expect(keptSteps(p, plain)).toBe(p);
+  });
+});
+
+describe('a walk its words time', () => {
+  it('arrives when its words say, no sooner than a brisk walk carries it there', () => {
+    // the hiking film's round 51, C1·S7: "steps a short pace to frame right in the first second … then holds", a
+    // 0.4 m walk over the whole shot: "Rosie walks the whole of S7 instead of one short pace"
+    const brief = openScene();
+    brief.shots[1]!.action = 'Mira steps a short pace forward in the first second, then holds.';
+    const stepping = parseBriefBlocking(
+      { shots: { [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0, pose: 'walk', toX: 0, toZ: 0.4 } } } },
+      brief,
+    );
+    expect(timedWalks(stepping, brief).shots[SHOT_B]![MIRA]!.arriveSec).toBe(1);
+    // shot A's 2 m in its first second: as soon as TIMED_PACE of her 1.28 m a second carries her, after her 2 s no
+    // more; and Pip, whom the words do not time, as blocked
+    brief.shots[0]!.description = 'Mira crosses the meadow in the first second. Pip follows.';
+    const b = timedWalks(parseBriefBlocking(walking, brief), brief);
+    expect(b.shots[SHOT_A]![MIRA]!.arriveSec).toBeCloseTo(2 / (TIMED_PACE * 1.28), 6);
+    expect(b.shots[SHOT_A]![PIP]).toEqual(parseBriefBlocking(walking, brief).shots[SHOT_A]![PIP]);
+  });
+
+  it('keeps a walk arriving by when its words time it, and blocking its words time none of', () => {
+    const brief = openScene();
+    brief.shots[0]!.action = 'Mira walks over to Pip by 2.5 s.';
+    // her 2 m by 2 s, its words by 2.5 s: as blocked (and Pip, the words not his)
+    const p = parseBriefBlocking(walking, brief);
+    expect(timedWalks(p, brief)).toBe(p);
+    // by mid-shot (1.5 s), sooner than TIMED_PACE of her height a second carries her 2 m: as soon as it does
+    brief.shots[0]!.action = 'Mira walks over to Pip by mid-shot.';
+    expect(timedWalks(p, brief).shots[SHOT_A]![MIRA]!.arriveSec).toBeCloseTo(2 / (TIMED_PACE * 1.28), 6);
+    const plain = openScene();
+    const q = parseBriefBlocking(walking, plain);
+    expect(timedWalks(q, plain)).toBe(q);
   });
 });
 

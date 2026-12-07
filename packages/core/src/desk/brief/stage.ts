@@ -57,7 +57,7 @@ import {
 import { quietHands } from './hands';
 import { heldTrips } from './held';
 import { eyelinesKept } from './eyes';
-import { carriedStances, keptSteps, stoppedWalks } from './steps';
+import { carriedStances, keptSteps, stoppedWalks, timedWalks } from './steps';
 import { reachHands } from './reach';
 import {
   askedWhole,
@@ -565,7 +565,8 @@ export function stageBriefIn(
   // the shot before are kept so (steps.ts), its two who face each other opened to the audience (open.ts), as its turns
   // its words make three-quarters are and the one an over-the-shoulder looks at who sits there, its talk with the
   // hands its words keep down left out (hands.ts), the looks its words aim at another of the cast kept on that one
-  // (eyes.ts), its walks its words keep to a step kept to one and its walks that arrive stood there (steps.ts)
+  // (eyes.ts), its walks its words keep to a step kept to one, those they time arriving then, and its walks that
+  // arrive stood there (steps.ts)
   const parsed =
     opts.blocking === undefined || opts.blocking === null
       ? null
@@ -577,7 +578,7 @@ export function stageBriefIn(
     ? seatedOverShoulder(threeQuarterBeats(openPairs(parsed, brief), brief), brief)
     : null;
   const blocking = opening
-    ? stoppedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief))
+    ? stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief))
     : null;
   // the pairs opened so: their looks at each other open too (beats.ts)
   const opened = parsed ? openedMarks(parsed, brief) : new Map<string, Set<string>>();
