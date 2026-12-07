@@ -395,18 +395,23 @@ export function forearmGesturers(description: string, action: string, names: rea
           .at(-1) ?? '';
       const rest = words.slice(m.index).split(/[.;\n!?]/)[0] ?? '';
       if (/\bbent$/.test(m[0]) && ARM_HELD_OUT.some((out) => out.test(`${sentence}${rest}`))) continue;
-      let who: string | null = null;
-      let at = -1;
-      for (const name of names)
-        for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
-          if (n.index > at) {
-            at = n.index;
-            who = name;
-          }
-      if (who === null && names.length === 1) who = names[0]!;
+      const who = lastNamed(sentence, names);
       if (who !== null) out.add(who);
     }
   return [...out];
+}
+
+/** The last of `names` named in `sentence` (lower case), else the one when `names` has one, else null. */
+function lastNamed(sentence: string, names: readonly string[]): string | null {
+  let who: string | null = null;
+  let at = -1;
+  for (const name of names)
+    for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+      if (n.index > at) {
+        at = n.index;
+        who = name;
+      }
+  return who ?? (names.length === 1 ? names[0]! : null);
 }
 
 /**
@@ -436,15 +441,40 @@ export function strideCheckers(description: string, action: string, names: reado
           .slice(0, m.index)
           .split(/[.;\n!?]/)
           .at(-1) ?? '';
-      let who: string | null = null;
-      let at = -1;
-      for (const name of names)
-        for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
-          if (n.index > at) {
-            at = n.index;
-            who = name;
-          }
-      if (who === null && names.length === 1) who = names[0]!;
+      const who = lastNamed(sentence, names);
+      if (who !== null) out.add(who);
+    }
+  return [...out];
+}
+
+/**
+ * Words turning a head during a shot: a head or face that swings, turns, snaps, whips, swivels or jerks, or one who
+ * turns, swings or snaps the head (the hiking film's round 56, C2·S2: "In the first second the head swings a full 90
+ * degrees back over his LEFT shoulder", the head already turned at the cut: "The head turn never happens"). Not
+ * refused ("never turns his head"): HEAD_DOWN_REFUSED.
+ */
+const HEAD_TURNS = [
+  /\b(?:head|face) (?:(?:then|slowly|sharply|quickly|suddenly) )?(?:swings?|turns?|snaps?|whips?|swivels?|jerks?)\b/,
+  /\b(?:swings?|turns?|snaps?|whips?|swivels?|jerks?) (?:his|her|their|its|the) head\b/,
+];
+
+/**
+ * Who of `names` (the shot's cast) a shot's action turns the head of during it (HEAD_TURNS): the last of them named
+ * before those words in their sentence, else the one when `names` has one (stage.ts turnedHeads turns it after the
+ * cut). The action only: the description is the shot's first frame.
+ */
+export function headTurners(action: string, names: readonly string[]): string[] {
+  const words = plainText(action).toLowerCase();
+  const out = new Set<string>();
+  for (const re of HEAD_TURNS)
+    for (const m of words.matchAll(new RegExp(re.source, 'g'))) {
+      if (HEAD_DOWN_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) continue;
+      const sentence =
+        words
+          .slice(0, m.index)
+          .split(/[.;\n!?]/)
+          .at(-1) ?? '';
+      const who = lastNamed(sentence, names);
       if (who !== null) out.add(who);
     }
   return [...out];

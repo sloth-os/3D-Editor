@@ -57,6 +57,7 @@ import {
   planCheckOver,
   SAID_SIDE,
   shotCameraView,
+  type ScreenFacing,
   type ShotLayoutEntry,
   type ShotView,
 } from './plan';
@@ -203,6 +204,19 @@ function facingWords(c: ShotLayoutEntry): string {
   }
 }
 
+/** A head's way on screen as the blocking line says it: "to the camera", "three-quarters to the left", "away …". */
+function headWay(h: ScreenFacing): string {
+  if (h.turn) return `three-quarters to the ${h.turn}`;
+  switch (h.facing) {
+    case 'camera':
+      return 'to the camera';
+    case 'away':
+      return 'away from the camera';
+    default:
+      return `to the ${h.facing}`;
+  }
+}
+
 function listOf(items: string[]): string {
   return items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
@@ -218,7 +232,8 @@ export function describeView(view: ShotView | null): string {
   const people = actors.filter((c) => c.in_frame);
   const said = people.map(
     (c) =>
-      `${c.name} is ${WHERE[c.side]}${c.depth_label ? ` in the ${c.depth_label}` : ''}, ${facingWords(c)}`,
+      `${c.name} is ${WHERE[c.side]}${c.depth_label ? ` in the ${c.depth_label}` : ''}, ${facingWords(c)}` +
+      (c.head ? `, the head turned ${headWay(c.head)}` : ''),
   );
   const edges = actors.filter((c) => c.edge).map((c) => `${c.name}'s shoulder in the ${c.edge} foreground`);
   if (said.length) parts.push(`Blocking: ${said.join('; ')}${edges.length ? `, ${listOf(edges)}` : ''}.`);
@@ -240,12 +255,18 @@ export function describeView(view: ShotView | null): string {
 export function describeMoves(view: ShotView | null): string {
   if (!view) return '';
   const moves = view.subjects
-    .filter((c) => c.actor && c.in_frame && c.to)
-    .map((c) => {
-      const to = c.to!;
-      if (to.toward) return `${c.name} walks ${to.toward === 'camera' ? 'towards' : 'away from'} the camera.`;
-      if (to.side === c.side) return null;
-      return `${c.name} walks from ${WHERE[c.side]} to ${to.side === 'centre' ? 'the centre' : WHERE[to.side]}.`;
+    .filter((c) => c.actor && c.in_frame && (c.to || c.head_to))
+    .flatMap((c) => {
+      const to = c.to;
+      const walk = !to
+        ? null
+        : to.toward
+          ? `${c.name} walks ${to.toward === 'camera' ? 'towards' : 'away from'} the camera.`
+          : to.side === c.side
+            ? null
+            : `${c.name} walks from ${WHERE[c.side]} to ${to.side === 'centre' ? 'the centre' : WHERE[to.side]}.`;
+      const head = c.head_to ? `${c.name}'s head turns ${headWay(c.head_to)}.` : null;
+      return [walk, head];
     })
     .filter((m): m is string => !!m);
   return moves.join(' ');

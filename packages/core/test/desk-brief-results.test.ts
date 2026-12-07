@@ -470,4 +470,61 @@ describe('shotResults: the surface its words end a walk on', () => {
     expect(ends('Mira steps off the last board onto the far gravel in one stride.', 4)).toEqual([]);
     expect(ends('Mira walks on, smiling.', 2.4)).toEqual([]);
   });
+
+  // round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the
+  // footbridge's deck: "Sammy is on the deck, not on the near gravel"
+  const stands = (words: string, x: number) => {
+    const brief = openScene();
+    brief.shots[0]!.description = `Wide: the footbridge. ${words}`;
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        pieces: [
+          {
+            id: 'bridge',
+            label: 'footbridge',
+            model: 'footbridge',
+            x: 0,
+            z: 0,
+            width: 6.12,
+            depth: 1.52,
+            height: 1.9,
+          },
+          {
+            id: 'bank',
+            label: 'far gravel bank',
+            model: 'rock',
+            x: 4.6,
+            z: 0,
+            width: 3,
+            depth: 2.4,
+            height: 0.3,
+          },
+        ],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x, z: 0, facingDeg: 90 },
+            [PIP]: { x: 5, z: 1.5, facingDeg: 270 },
+          },
+        },
+      },
+    });
+    return shotResults(doc)[0]!
+      .issues.filter((i) => i.code === 'plan_mismatch' && /^Mira stands in shot/.test(i.message))
+      .map((i) => i.message);
+  };
+
+  it('says where one who stands should stand on the surface its words set it on, when it stands on another', () => {
+    const deck = stands('Mira waits on the far gravel, clearly off the deck.', 1.5);
+    expect(deck).toHaveLength(1);
+    expect(deck[0]).toMatch(
+      /^Mira stands in shot 'Shot 1' on the footbridge, 0\.\d\d m up, though its words set Mira on the far gravel bank, whose top begins about 1\.\d\d m away: stand Mira at about \(x (\d\.\d\d), z -?0\.\d\d\)$/,
+    );
+    // off the deck's end (3.06 m from the bridge's middle), along its length
+    expect(Number(/\(x (\d\.\d\d)/.exec(deck[0]!)![1])).toBeGreaterThan(3.1);
+    // stood on it: nothing; a part of Mira set on it, or the words of another: nothing
+    expect(stands('Mira waits on the far gravel, clearly off the deck.', 4.5)).toEqual([]);
+    expect(stands('Mira waits, her front boot on the far gravel.', 1.5)).toEqual([]);
+    expect(stands('Pip waits on the far gravel. Mira watches him.', 1.5)).toEqual([]);
+  });
 });

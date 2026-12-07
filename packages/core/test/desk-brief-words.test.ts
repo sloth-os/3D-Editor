@@ -34,6 +34,7 @@ import {
   opensToCamera,
   sizesAtMost,
   strideCheckers,
+  headTurners,
   railBelowFeet,
   belowLinesOf,
   sameDepthAsked,
@@ -998,6 +999,31 @@ describe("a shot's words checking a stride (strideCheckers: a check stance, the 
   ])('%s', (words, names, who) => {
     expect(strideCheckers(words, '', names)).toEqual(who);
     expect(strideCheckers('A wide.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's action turning a head (headTurners: the look comes after the cut)", () => {
+  // round 56's C2·S2: "In the first second the head swings a full 90 degrees back over his LEFT shoulder"
+  it.each([
+    [
+      'Open on the identical grounded brace from C2·S1. In the first second the head swings a full 90 degrees back over his LEFT shoulder until the face points clearly frame LEFT in clean profile against open trail, eyes off the lens.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
+    ["Rosie holds still. Sammy's head snaps round toward her.", ['Sammy', 'Rosie'], ['Sammy']],
+    ['Rosie turns her head to Sammy and smiles.', ['Sammy', 'Rosie'], ['Rosie']],
+    ['Her face slowly turns up to the canopy.', ['Rosie'], ['Rosie']],
+    // a head held turned, kept still, or a body turning: no turn of the head in the shot
+    ['Rosie holds with her head turned back over her left shoulder.', ['Sammy', 'Rosie'], []],
+    ['Sammy never turns his head; his eyes stay on the water.', ['Sammy'], []],
+    ['Rosie turns to face Sammy.', ['Sammy', 'Rosie'], []],
+    // two named in its sentence before the words, neither last: the last of them
+    ['Sammy waits while Rosie, beside him, swings her head round.', ['Sammy', 'Rosie'], ['Rosie']],
+  ])('%s', (action, names, who) => {
+    expect(headTurners(action, names)).toEqual(who);
+  });
+  it('reads the action only: the description is the first frame', () => {
+    expect(headTurners('Sammy holds.', ['Sammy'])).toEqual([]);
   });
 });
 

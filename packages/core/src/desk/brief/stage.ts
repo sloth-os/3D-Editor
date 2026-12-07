@@ -97,11 +97,18 @@ import {
   sameDepthAsked,
   sameSizeAsked,
   strideCheckers,
+  headTurners,
   sizesAtMost,
   shotFraming,
   type CameraTilt,
 } from './words';
-import { parseBriefBlocking, type BlockingCounts, type BriefBlocking, type BriefShotMark } from './blocking';
+import {
+  BRIEF_BLOCKING_LIMITS,
+  parseBriefBlocking,
+  type BlockingCounts,
+  type BriefBlocking,
+  type BriefShotMark,
+} from './blocking';
 import { pieceLandmarkId, planBrief, shotCast } from './plan';
 import {
   briefFrames,
@@ -611,8 +618,11 @@ export function stageBriefIn(
     ? seatedOverShoulder(threeQuarterBeats(openPairs(parsed, brief), brief), brief)
     : null;
   const settled = opening
-    ? checkedStrides(
-        stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief)),
+    ? turnedHeads(
+        checkedStrides(
+          stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief)),
+          brief,
+        ),
         brief,
       )
     : null;
@@ -1423,6 +1433,66 @@ function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
                 : beats,
           },
         ];
+      }),
+    );
+  }
+  return changed ? { ...b, shots } : b;
+}
+
+/** How far into its shot (s) a look a head turns to comes, at most a fifth of the shot (turnedHeads). */
+const HEAD_TURN_AT_SEC = 0.3;
+/** How near its shot's first frame (s) a look is at the cut, for turnedHeads. */
+const HEAD_TURN_CUT_SEC = 0.05;
+
+/**
+ * Blocking `b` with the first look of each one whose shot's action turns the head (words.ts headTurners) taken off the
+ * cut: a look at the shot's first frame comes HEAD_TURN_AT_SEC on (a fifth of the shot at most), the beat's pose and
+ * turn left at the cut and its turn kept with the look, so the head is ahead there and turns after it (beats.ts blends
+ * a later look in from its beat); not when another look of theirs comes by then. The hiking film's round 56, C2·S2: "In the first second the head
+ * swings a full 90 degrees back over his LEFT shoulder", Sammy's look over his shoulder already there at the cut: "The
+ * head turn never happens".
+ */
+function turnedHeads(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const s = brief.shots.find((x) => x.id === shotId);
+    const who = s
+      ? headTurners(
+          s.action,
+          Object.keys(marks).flatMap((id) => (names.has(id) ? [names.get(id)!] : [])),
+        )
+      : [];
+    if (!s || !who.length) {
+      shots[shotId] = marks;
+      continue;
+    }
+    const later = Math.min(HEAD_TURN_AT_SEC, s.durationSec / 5);
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        if (!who.includes(names.get(id) ?? '')) return [id, m];
+        const looks = m.beats.filter((x) => x.lookAt !== undefined).sort((x, y) => x.atSec - y.atSec);
+        const first = looks[0];
+        if (!first?.lookAt || first.atSec > HEAD_TURN_CUT_SEC || (looks[1] && looks[1].atSec <= later))
+          return [id, m];
+        const { lookAt, ...rest } = first;
+        const kept = rest.pose !== undefined || rest.facingDeg !== undefined || rest.faceTo !== undefined;
+        // the look keeps the beat's turn: a body it holds is not turned round to what is behind it (beats.ts)
+        const turn =
+          rest.facingDeg !== undefined
+            ? { facingDeg: rest.facingDeg }
+            : rest.faceTo !== undefined
+              ? { faceTo: rest.faceTo }
+              : {};
+        const beats = [
+          ...m.beats.filter((x) => x !== first),
+          ...(kept ? [rest] : []),
+          { atSec: later, ...turn, lookAt },
+        ].sort((x, y) => x.atSec - y.atSec);
+        if (beats.length > BRIEF_BLOCKING_LIMITS.beats) return [id, m];
+        changed = true;
+        return [id, { ...m, beats }];
       }),
     );
   }

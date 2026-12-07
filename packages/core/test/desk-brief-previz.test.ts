@@ -5293,6 +5293,66 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(placed(-93, -120, -114)).toBeCloseTo(-90, 0);
   });
 
+  it("turns after the cut the head of one whose shot's action turns it, its line and moves saying so", () => {
+    // round 56's C2·S2: "In the first second the head swings a full 90 degrees back over his LEFT shoulder", Sammy's look
+    // already over his shoulder at the cut, "The head turn never happens"; the line said "facing right" of him alone
+    const staged = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 40,
+        description: 'Medium on Mira at frame right in profile, facing right.',
+        action,
+        layout: [{ castId: MIRA, side: 'right', facing: 'right' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 }, [PIP]: { x: -2, z: 0.6, facingDeg: 90 } },
+            [SHOT_B]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, beats: [{ atSec: 0, facingDeg: 90, lookAt: PIP }] },
+            },
+          },
+        },
+        brief,
+      );
+      const b = shots.get(SHOT_B)!;
+      const scene = new DeskScene(doc);
+      const mira = actorOf(doc, MIRA).id;
+      // how far round from its body its face looks (degrees)
+      const round = (f: number) => {
+        const s = scene.subject(mira, f)!;
+        const face = s.face ?? s.facing;
+        const c = (s.facing[0] * face[0] + s.facing[1] * face[1]) / Math.hypot(face[0], face[1]);
+        return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
+      };
+      const r = shotResults(doc).find((x) => x.shotId === SHOT_B)!;
+      return {
+        first: round(b.frame_start),
+        mid: round(Math.round((b.frame_start + b.frame_end) / 2)),
+        line: r.line,
+        moves: r.moves,
+      };
+    };
+    const swung = staged("In the first second Mira's head swings back over her shoulder to Pip.");
+    // ahead at the cut, round over the shoulder by the middle, the body held
+    expect(swung.first).toBeLessThan(10);
+    expect(swung.mid).toBeGreaterThan(60);
+    expect(swung.line).toMatch(/^Blocking: Mira is right of frame, facing right\. /);
+    expect(swung.moves).toMatch(
+      /\bMira's head turns (?:to the camera|three-quarters to the (?:left|right))\./,
+    );
+    // words that turn no head: there at the cut, as the line says
+    const held = staged('Mira holds, looking back at Pip.');
+    expect(held.first).toBeGreaterThan(60);
+    expect(held.line).toMatch(
+      /^Blocking: Mira is right of frame, facing right, the head turned (?:to the camera|three-quarters to the (?:left|right))\. /,
+    );
+    expect(held.moves ?? '').not.toMatch(/head turns/);
+  });
+
   it("turns toward its camera the look of one alone whose shot's words open the face to the camera", () => {
     // round 31, C3·S2: Sammy alone, three-quarter to frame right, "his FACE rotated three-quarter open to camera
     // so both eyes read", looking at the stream on his right: his face 62° off the lens, "three-quarter AWAY"

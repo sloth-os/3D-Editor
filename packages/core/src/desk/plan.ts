@@ -85,7 +85,32 @@ export interface ShotLayoutEntry {
   edge: 'left' | 'right' | null;
   /** Where it moves to by the end of the shot (null when it stays). */
   to: { side: DeskSide; toward: 'camera' | 'away' | null } | null;
+  /**
+   * Which way its face reads on screen by itself, when that differs from how its body faces (a head turned with a
+   * look: the blocking line says it), else null or absent.
+   */
+  head?: ScreenFacing | null;
+  /** Which way its face reads at the shot's last frame, when that differs from how it starts and its body ends. */
+  head_to?: ScreenFacing | null;
 }
+
+/** A way of facing on screen in the plan's words: toward the camera (a three-quarter turn's side), a side or away. */
+export interface ScreenFacing {
+  facing: DeskFacing;
+  turn: 'left' | 'right' | null;
+}
+
+/** How floor direction `dir` faces on screen, from a subject that sees the camera along `toCam` (rideo's facings). */
+function screenFacing(dir: Readonly<Vec3>, toCam: Readonly<Vec3>, right: Readonly<Vec3>): ScreenFacing {
+  const c = v3dot(dir, toCam);
+  const side: 'left' | 'right' = v3dot(dir, right) >= 0 ? 'right' : 'left';
+  if (c > FACING_COS_TOWARD) return { facing: 'camera', turn: null };
+  if (c < -FACING_COS_TOWARD) return { facing: 'away', turn: null };
+  if (c > FACING_COS_SIDE) return { facing: 'camera', turn: side };
+  return { facing: side, turn: null };
+}
+
+const sameFacing = (a: ScreenFacing, b: ScreenFacing): boolean => a.facing === b.facing && a.turn === b.turn;
 
 /** What a shot's first frame shows (rideo's ShotLayout): its subjects, the landmarks behind them and the light. */
 export interface ShotView {
@@ -164,9 +189,21 @@ export function layoutView(
       turn = sideFacing;
     } else if (o.faces && v3dot(face, toCam) < FACE_LOST_COS) facing = 'away';
     else facing = sideFacing;
+    // its face by itself, where it reads otherwise than its body: at `frame`, and at the shot's end when it ends
+    // otherwise than both its start and its body there (a head turned during the shot)
+    const body = screenFacing(s.facing, toCam, view.right);
+    const own = s.face ? screenFacing(s.face, toCam, view.right) : body;
+    const head = sameFacing(own, body) ? null : own;
+    let head_to: ScreenFacing | null = null;
     let to: ShotLayoutEntry['to'] = null;
     if (end > frame && !s.hidden) {
       const later = scene.subject(id, end);
+      if (later && !later.hidden) {
+        const there = v3norm(v3flat(v3sub(view.position, later.feet)));
+        const bodyThere = screenFacing(later.facing, there, view.right);
+        const faceThere = later.face ? screenFacing(later.face, there, view.right) : bodyThere;
+        if (!sameFacing(faceThere, own) && !sameFacing(faceThere, bodyThere)) head_to = faceThere;
+      }
       if (later && !later.hidden && Math.hypot(later.feet[0] - s.feet[0], later.feet[1] - s.feet[1]) > 0.05) {
         const q = projectPoint(view, later.chest);
         const dd = Number.isFinite(q.x) ? q.depth - p.depth : 0;
@@ -190,6 +227,8 @@ export function layoutView(
       depth_label: null,
       edge: null,
       to,
+      head,
+      head_to,
     });
   }
   // rideo lays out characters only: the shot's actors set the depths (foreground, background), the

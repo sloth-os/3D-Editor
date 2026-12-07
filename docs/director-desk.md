@@ -373,10 +373,18 @@ sentence naming the walker or none of the cast, each of them but a few that name
 same, top, flat, open, clear, …) a word of one set piece's or prop's label) has a `plan_mismatch`
 saying what it ends on (the top under its feet at the shot's last frame, `stand.ts standTop`) and
 how much further along its walk that surface's top begins (2 m at most): "Sammy ends the walk in
-shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel bank, whose
-top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One step only …
-Sammy sets his leading boot flat on the far gravel", his walk kept to a step on the deck, "Sammy
-never reaches the far bank").
+shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel bank, whose top
+it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One step only … Sammy
+sets his leading boot flat on the far gravel", his walk kept to a step on the deck, "Sammy never
+reaches the far bank"). One of a shot's cast who stands (moves no more than that) on another surface
+than the words of a sentence naming it set it on (not a part of it: "her front boot on the far
+gravel") has one too, when that surface's top is within 2.5 m of its feet: what it stands on, how
+high, and where to stand, a step past that surface's edge where it is nearest off an end of what it
+stands on (along its longer side: off a footbridge or a pier), else round it: "Sammy stands in shot
+'Shot 1' on the Wooden Footbridge, 0.81 m up, though its words set Sammy on the near gravel bank,
+whose top begins about 1.80 m away: stand Sammy at about (x -4.35, z 0.70)" (round 56's C3·S1:
+"Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the 6 m deck,
+"Sammy is on the deck, not on the near gravel").
 
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
@@ -412,7 +420,13 @@ surface, until the frame `desk.physics_bake` let it float from (its `desk_floats
 `lines` gives each shot's blocking line, a sentence a host can put into its prompts (in the
 sentence format of SceneBlocking v1), e.g. "Blocking: Ada is left of frame, facing right. Light: the
 sun is ahead of the camera, behind the scene." The export's manifest and the shot results carry the
-same line, from the same staging as the clips.
+same line, from the same staging as the clips. One whose face, by itself, reads another way than
+its body (a head turned with a look: to the camera, three-quarters to a side, to a side or away) is
+said with it: "Sammy is right of frame, facing right, the head turned to the camera" (round 56's
+C2·S2: the line said only "facing right" of Sammy, braced on the pine with his head turned back
+over his shoulder, and the review read his face "frame RIGHT into the trunk"). The moves sentence
+says a head that ends the shot facing another way than it starts and than its body ends:
+"Sammy's head turns to the camera."
 
 ### Physics presets
 
@@ -899,7 +913,14 @@ BriefBlocking = {
   over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a
   previz review reads first, and so is the turn round of a look behind there (in the shot's
   pre-roll, else at once), where a later one blends in from its beat (round 23: Rosie's look at
-  Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). The look before
+  Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). A head the shot's
+  action turns ("the head swings", "her face snaps", "turns his head": `words.ts headTurners`, the
+  last of its cast named before those words in their sentence, else its one) turns after the cut:
+  that one's first look, when it is at the shot's first frame, comes 0.3 s on (a fifth of the
+  shot at most), its pose and turn left at the cut, so the review's first frame shows the head
+  before the turn (`stage.ts turnedHeads`; round 56's C2·S2: "In the first second the head swings
+  a full 90 degrees back over his LEFT shoulder", Sammy's look already over his shoulder at the
+  cut, "The head turn never happens"). The look before
   such a cut holds to the frame before it: a look switched at once takes the others off from their
   values on the frame before, not from the ones the cut already gave them, which keyed the look
   before off on that frame and faded one blended in during the shot out over the rest of it

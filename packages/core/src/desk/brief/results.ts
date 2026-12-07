@@ -213,86 +213,176 @@ const SURFACE_WALK_M = 0.1;
 /** How far on along its walk (m, at most, by SURFACE_STEP_M) surfaceIssues looks for the surface its words name. */
 const SURFACE_AHEAD_M = 2;
 const SURFACE_STEP_M = 0.05;
+/** How far round one who stands (m, at most) surfaceIssues looks for the surface its words name. */
+const SURFACE_ROUND_M = 2.5;
+/** How far past that surface's edge (m, as far as its top goes) one who stands is told to stand: its boots on it. */
+const SURFACE_INSIDE_M = 0.15;
+/** The ways round one who stands (evenly) surfaceIssues looks for that surface when not off an end of its own. */
+const SURFACE_WAYS = 24;
+/**
+ * Words that set a part of one on a surface, not the one ("leading boot on the root, trailing boot flat on the dirt":
+ * the hiking film's round 56, C2·S2): what comes before a surface's name for one who stands.
+ */
+const PART_ON =
+  /\b(?:boot|foot|paw|hoof|hand|palm|toe|heel|sole|knee|shin|elbow|cheek|chin|head|hip|weight|eyes?|eyeline|gaze)\b(?:\s+[a-z-]+)?\s*$/;
 
 /**
- * A plan mismatch of desk shot `s` whose one walker ends its walk on another surface than its words set it on: "on the
- * far gravel", "onto the flush far gravel" (ENDS_ON, in a sentence naming it or none of the cast), each word of the
- * name but SURFACE_QUALIFIERS a word of one set piece's or prop's label, singular (one only); what it ends on, the top
- * under its feet at the shot's last frame (stand.ts standTop), another. Says how much further along its walk that
- * surface's top is (SURFACE_AHEAD_M at most). The hiking film's round 48, C3·S7: "One step only … Sammy sets his
- * leading boot flat on the far gravel", his walk kept to a step (steps.ts keptSteps) 0.8 m short of the footbridge's
- * end, on its deck: "Sammy never reaches the far bank", the blocking told nothing.
+ * Plan mismatches of desk shot `s` whose cast stand on another surface than its words set them on: "on the far
+ * gravel", "onto the flush far gravel" (ENDS_ON), each word of the name but SURFACE_QUALIFIERS a word of one set
+ * piece's or prop's label, singular (one only); what one stands on, the top under its feet (stand.ts standTop),
+ * another.
+ * - Its one walker, at the shot's last frame, by the words of a sentence naming it or none of the cast: how much
+ *   further along its walk that surface's top is (SURFACE_AHEAD_M at most). The hiking film's round 48, C3·S7: "One
+ *   step only … Sammy sets his leading boot flat on the far gravel", his walk kept to a step (steps.ts keptSteps) 0.8 m
+ *   short of the footbridge's end, on its deck: "Sammy never reaches the far bank", the blocking told nothing.
+ * - Each who stands (on its feet: no seat), at its first frame, by words naming it last before them in their sentence
+ *   (the one of the shot's cast it shows when none is), not a part of it (PART_ON): where to stand, a step past the
+ *   edge of that surface's top where it is nearest off an end of what it stands on (along its longer side), else
+ *   round it (SURFACE_ROUND_M at most).
+ *   Round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the 6 m
+ *   footbridge's deck, "Sammy is on the deck, not on the near gravel".
  */
 function surfaceIssues(
   scene: DeskScene,
   s: ShotData,
   record: BriefRecord,
 ): { code: string; severity: 'warning'; message: string }[] {
-  const walkers = s.subjects.filter((id) => {
+  const shown = s.subjects.filter((id) => {
     if (!scene.isActor(id)) return false;
     const a = scene.subject(id, s.frame_start);
     const b = scene.subject(id, s.frame_end);
-    return (
-      !!a &&
-      !!b &&
-      !a.hidden &&
-      !b.hidden &&
-      Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]) > SURFACE_WALK_M
-    );
+    return !!a && !!b && !a.hidden && !b.hidden;
   });
-  if (walkers.length !== 1) return [];
-  const id = walkers[0]!;
-  const name = scene.name(id);
+  const walks = (id: string) => {
+    const a = scene.subject(id, s.frame_start)!;
+    const b = scene.subject(id, s.frame_end)!;
+    return Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]) > SURFACE_WALK_M;
+  };
   const cast = record.cast.map((c) => c.name.toLowerCase());
+  const named = (sentence: string, c: string) =>
+    new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(sentence);
   const singular = (w: string) => (/[^s]s$/.test(w) ? w.slice(0, -1) : w);
   const labels = [
     ...scene.landmarks(s.frame_end).map((l) => l.label),
     ...[...scene.objects.keys()].filter((x) => scene.isProp(x)).map((x) => scene.name(x)),
   ];
-  const named = new Set<string>();
-  for (const sentence of s.notes.toLowerCase().split(/[.;!?\n]+/)) {
-    const who = cast.filter((c) =>
-      new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(sentence),
-    );
-    if (who.length && !who.includes(name.toLowerCase())) continue;
-    for (const m of sentence.matchAll(ENDS_ON)) {
-      // its name: the words up to the first that follows it (SURFACE_STOPS)
-      const all = m[1]!.split(/\s+/);
-      const stop = all.findIndex((w) => SURFACE_STOPS.has(w));
-      const words = (stop < 0 ? all : all.slice(0, stop))
-        .map(singular)
-        .filter((w) => !SURFACE_QUALIFIERS.has(w));
-      if (!words.length) continue;
-      const hits = labels.filter((l) => {
-        const lw = (l.toLowerCase().match(/[a-z]+/g) ?? []).map(singular);
-        return words.every((w) => lw.includes(w));
-      });
-      if (hits.length === 1) named.add(hits[0]!);
-    }
-  }
-  if (named.size !== 1) return [];
-  const want = [...named][0]!;
-  const a = scene.subject(id, s.frame_start)!;
-  const b = scene.subject(id, s.frame_end)!;
+  // the one set piece or prop the words set someone on, in the words `theirs` takes as theirs (the sentence, and the
+  // words before the name in it)
+  const surfaceOf = (theirs: (sentence: string, before: string) => boolean): string | null => {
+    const hit = new Set<string>();
+    for (const sentence of s.notes.toLowerCase().split(/[.;!?\n]+/))
+      for (const m of sentence.matchAll(ENDS_ON)) {
+        if (!theirs(sentence, sentence.slice(0, m.index))) continue;
+        // its name: the words up to the first that follows it (SURFACE_STOPS)
+        const all = m[1]!.split(/\s+/);
+        const stop = all.findIndex((w) => SURFACE_STOPS.has(w));
+        const words = (stop < 0 ? all : all.slice(0, stop))
+          .map(singular)
+          .filter((w) => !SURFACE_QUALIFIERS.has(w));
+        if (!words.length) continue;
+        const hits = labels.filter((l) => {
+          const lw = (l.toLowerCase().match(/[a-z]+/g) ?? []).map(singular);
+          return words.every((w) => lw.includes(w));
+        });
+        if (hits.length === 1) hit.add(hits[0]!);
+      }
+    return hit.size === 1 ? [...hit][0]! : null;
+  };
   const rays = scene.solidRays(s.frame_end);
   const on = (x: number, y: number) => standTop(rays, x, y)?.label ?? null;
-  const now = on(b.feet[0], b.feet[1]);
-  if (now === want) return [];
-  // further along the walk, the first place its top is the one its words name
-  const len = Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]);
-  const [ux, uy] = [(b.feet[0] - a.feet[0]) / len, (b.feet[1] - a.feet[1]) / len];
-  let found: [number, number, number] | null = null;
-  for (let d = SURFACE_STEP_M; d <= SURFACE_AHEAD_M + 1e-9 && !found; d += SURFACE_STEP_M) {
-    const [x, y] = [b.feet[0] + ux * d, b.feet[1] + uy * d];
-    if (on(x, y) === want) found = [d, x, y];
+  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  const walkers = shown.filter(walks);
+  if (walkers.length === 1) {
+    const id = walkers[0]!;
+    const name = scene.name(id);
+    const want = surfaceOf((sentence) => {
+      const who = cast.filter((c) => named(sentence, c));
+      return !who.length || who.includes(name.toLowerCase());
+    });
+    const a = scene.subject(id, s.frame_start)!;
+    const b = scene.subject(id, s.frame_end)!;
+    const now = want ? on(b.feet[0], b.feet[1]) : null;
+    if (want && now !== want) {
+      // further along the walk, the first place its top is the one its words name
+      const len = Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]);
+      const [ux, uy] = [(b.feet[0] - a.feet[0]) / len, (b.feet[1] - a.feet[1]) / len];
+      let found: [number, number, number] | null = null;
+      for (let d = SURFACE_STEP_M; d <= SURFACE_AHEAD_M + 1e-9 && !found; d += SURFACE_STEP_M) {
+        const [x, y] = [b.feet[0] + ux * d, b.feet[1] + uy * d];
+        if (on(x, y) === want) found = [d, x, y];
+      }
+      out.push({
+        code: 'plan_mismatch',
+        severity: 'warning',
+        message: `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}`,
+      });
+    }
   }
-  return [
-    {
+  for (const id of shown) {
+    if (walks(id) || scene.seat(id, s.frame_start)) continue;
+    const name = scene.name(id);
+    const own = name.toLowerCase();
+    const want = surfaceOf((_, before) => {
+      if (PART_ON.test(before)) return false;
+      let who: string | null = null;
+      let at = -1;
+      for (const c of cast)
+        for (const n of before.matchAll(new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g')))
+          if (n.index > at) {
+            at = n.index;
+            who = c;
+          }
+      return who === own || (who === null && shown.length === 1);
+    });
+    if (!want) continue;
+    const a = scene.subject(id, s.frame_start)!;
+    const top = standTop(rays, a.feet[0], a.feet[1]);
+    if ((top?.label ?? null) === want) continue;
+    // the nearest place its top is the one its words name: off an end of what it stands on (along its longer side,
+    // the way off a footbridge or a pier), else round it
+    const reach = (u: readonly [number, number]): number | null => {
+      for (let d = SURFACE_STEP_M; d <= SURFACE_ROUND_M + 1e-9; d += SURFACE_STEP_M)
+        if (on(a.feet[0] + u[0] * d, a.feet[1] + u[1] * d) === want) return d;
+      return null;
+    };
+    const nearest = (ways: readonly (readonly [number, number])[]) =>
+      ways
+        .map((u) => ({ u, d: reach(u) }))
+        .filter((w): w is { u: readonly [number, number]; d: number } => w.d !== null)
+        .sort((p, q) => p.d - q.d)[0];
+    const box = top ? scene.bounds(top.owner, s.frame_start) : null;
+    const along: readonly [number, number] | null = box
+      ? box.max[0] - box.min[0] >= box.max[1] - box.min[1]
+        ? [1, 0]
+        : [0, 1]
+      : null;
+    const best =
+      (along ? nearest([along, [-along[0], -along[1]]]) : undefined) ??
+      nearest(
+        Array.from({ length: SURFACE_WAYS }, (_, k) => {
+          const t = (2 * Math.PI * k) / SURFACE_WAYS;
+          return [Math.cos(t), Math.sin(t)] as const;
+        }),
+      );
+    if (!best) continue;
+    // a step past its edge, as far as its top goes
+    let d = best.d;
+    while (
+      d + SURFACE_STEP_M <= best.d + SURFACE_INSIDE_M + 1e-9 &&
+      on(a.feet[0] + best.u[0] * (d + SURFACE_STEP_M), a.feet[1] + best.u[1] * (d + SURFACE_STEP_M)) === want
+    )
+      d += SURFACE_STEP_M;
+    const [x, y] = [a.feet[0] + best.u[0] * d, a.feet[1] + best.u[1] * d];
+    out.push({
       code: 'plan_mismatch',
       severity: 'warning',
-      message: `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}`,
-    },
-  ];
+      message:
+        `${name} stands in shot '${s.name}' on ${top ? `the ${top.label}, ${top.z.toFixed(2)} m up` : 'the ground'}, ` +
+        `though its words set ${name} on the ${want}, whose top begins about ${best.d.toFixed(2)} m away: ` +
+        `stand ${name} at about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)})`,
+    });
+  }
+  return out;
 }
 
 /** How far (a share of the frame's width) one of a shot's cast may stand from where its words put it across the frame. */
