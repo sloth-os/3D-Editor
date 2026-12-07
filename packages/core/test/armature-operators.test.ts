@@ -362,7 +362,9 @@ describe('IK and bone constraint operators', () => {
         params: { mix_mode: 'X' },
       }),
     ).toMatch(/Invalid COPY_ROTATION parameters/);
-    expect(err('pose.constraint_add', { bone: 'B', type: 'TRACK_TO', subtarget: 'A' })).toMatch(/Invalid/);
+    expect(err('pose.constraint_add', { bone: 'B', type: 'LOCKED_TRACK', subtarget: 'A' })).toMatch(
+      /Invalid/,
+    );
     expect(ok('pose.constraint_remove', { bone: 'B', constraint: ct.constraint }).removed).toEqual([
       'Copy Rotation',
     ]);

@@ -645,6 +645,51 @@ describe('bone constraints', () => {
     expect(copied.errors!.join()).toMatch(/FOLLOW_PATH is not supported on bones/);
   });
 
+  it('tracks with TRACK_TO, its up axis as near the world up as the aim allows, where DAMPED_TRACK rolls', () => {
+    // a bone pitched forward turned to a point behind it and to its side (a head bowed in a brace looking back: the
+    // desk's people look with TRACK_TO on the neck and head, the face +Z and the crown +Y)
+    const at: Vec3 = [-2, 3, 1.5];
+    const aim = (type: 'TRACK_TO' | 'DAMPED_TRACK', armatureMatrix: Mat4 = identity4()) =>
+      computePose(
+        rig(),
+        {
+          Follower: poseBone({
+            rotation_euler: [0.8, 0, 0],
+            constraints: [
+              constraint(
+                type,
+                type === 'TRACK_TO' ? { track_axis: 'TRACK_Z', up_axis: 'UP_Y' } : { track_axis: 'TRACK_Z' },
+                { target: 'target' },
+              ),
+            ],
+          }),
+        },
+        ctx({ armatureMatrix, getWorldMatrix: (id) => (id === 'target' ? translation4(at) : null) }),
+      ).bones.get('Follower')!.matrix;
+    const axis = (m: Mat4, c: number): Vec3 => {
+      const v: Vec3 = [m[c * 4]!, m[c * 4 + 1]!, m[c * 4 + 2]!];
+      const n = Math.hypot(...v);
+      return [v[0] / n, v[1] / n, v[2] / n];
+    };
+    const n = Math.hypot(...at);
+    const toward: Vec3 = [at[0] / n, at[1] / n, at[2] / n];
+    // at the target, its X level (no roll) and its Y up
+    const tracked = aim('TRACK_TO');
+    expectVec(axis(tracked, 2), toward);
+    expect(Math.abs(axis(tracked, 0)[2])).toBeLessThan(1e-9);
+    expect(axis(tracked, 1)[2]).toBeGreaterThan(0.5);
+    // the shortest turn there rolls it
+    const damped = aim('DAMPED_TRACK');
+    expectVec(axis(damped, 2), toward);
+    expect(Math.abs(axis(damped, 0)[2])).toBeGreaterThan(0.2);
+    // an armature lying on its back keeps the world's up, not its own
+    const lying = rotationFromEuler([-Math.PI / 2, 0, 0]);
+    const world = multiply4(lying, aim('TRACK_TO', lying));
+    expectVec(axis(world, 2), toward);
+    expect(Math.abs(axis(world, 0)[2])).toBeLessThan(1e-9);
+    expect(axis(world, 1)[2]).toBeGreaterThan(0.5);
+  });
+
   it('mixes copied rotations (ADD, BEFORE, AFTER) and filters axes', () => {
     const rotOf = (mix: string, extra: Record<string, unknown> = {}) =>
       computePose(

@@ -5,6 +5,8 @@ import { quatFromEuler } from '../math/quat';
 import { transformPoint3 } from '../math/vec3';
 import type { ConstraintData, ConstraintType } from '../doc/types';
 import { composeTRS, decomposeTRS, rotateAbout, rotationBetween, rotationPart } from './bone-math';
+import { axisLengths, scaleColumn, withTranslation } from '../constraints/math';
+import { TRACK_INDEX, UP_INDEX, trackToRotation } from '../constraints/track';
 
 /*
  * Pose bone constraints (PoseBone.constraints), evaluated in armature space during pose
@@ -105,6 +107,27 @@ const dampedTrackSchema = z.object({
     .describe('Bone targets: point along the target bone (0 = head, 1 = tail)'),
 });
 
+const trackToSchema = z.object({
+  track_axis: z
+    .enum(['TRACK_X', 'TRACK_Y', 'TRACK_Z', 'TRACK_NEGATIVE_X', 'TRACK_NEGATIVE_Y', 'TRACK_NEGATIVE_Z'])
+    .default('TRACK_Y')
+    .describe('Local axis turned to point at the target (TRACK_Y = along the bone)'),
+  up_axis: z
+    .enum(['UP_X', 'UP_Y', 'UP_Z'])
+    .default('UP_Z')
+    .describe(
+      "Local axis kept as near the world's up (+Z) as pointing at the target allows, so the bone does not roll " +
+        "(with use_target_z: the target's +Z); must differ from track_axis",
+    ),
+  use_target_z: z.boolean().default(false).describe("Use the target's Z axis instead of the world's as up"),
+  head_tail: z
+    .number()
+    .min(0)
+    .max(1)
+    .default(0)
+    .describe('Bone targets: point along the target bone (0 = head, 1 = tail)'),
+});
+
 const limitRotationSchema = z.object({
   use_limit_x: z.boolean().default(false),
   use_limit_y: z.boolean().default(false),
@@ -135,6 +158,7 @@ export const BONE_CONSTRAINT_SCHEMAS = {
   COPY_ROTATION: copyRotationSchema,
   COPY_LOCATION: copyLocationSchema,
   DAMPED_TRACK: dampedTrackSchema,
+  TRACK_TO: trackToSchema,
   LIMIT_ROTATION: limitRotationSchema,
 } as const;
 
@@ -150,6 +174,7 @@ export const BONE_CONSTRAINT_LABELS: Record<BoneConstraintType, string> = {
   COPY_ROTATION: 'Copy Rotation',
   COPY_LOCATION: 'Copy Location',
   DAMPED_TRACK: 'Damped Track',
+  TRACK_TO: 'Track To',
   LIMIT_ROTATION: 'Limit Rotation',
 };
 
@@ -201,6 +226,14 @@ function fromSpace(m: Mat4, sp: string, env: BoneConstraintEnv): Mat4 {
   if (sp === 'LOCAL') return multiply4(env.frame, m);
   if (sp === 'WORLD' && env.armatureMatrix) return multiply4(invert4(env.armatureMatrix), m);
   return m;
+}
+
+/** The world's up (+Z) in armature space, where bones are constrained: the armature object's rotation undone. */
+function worldUp(env: BoneConstraintEnv): Vec3 {
+  if (!env.armatureMatrix) return [0, 0, 1];
+  const inv = invert4(env.armatureMatrix as Mat4);
+  const n = Math.hypot(inv[8], inv[9], inv[10]);
+  return n > 1e-12 ? [inv[8] / n, inv[9] / n, inv[10] / n] : [0, 0, 1];
 }
 
 function targetPoint(t: BoneConstraintTarget, headTail: number): Vec3 {
@@ -310,6 +343,24 @@ export function applyBoneConstraint(c: ConstraintData, owner: Mat4, env: BoneCon
       const dir: Vec3 = [goal[0] - origin[0], goal[1] - origin[1], goal[2] - origin[2]];
       if (Math.hypot(dir[0], dir[1], dir[2]) < 1e-9) return owner;
       return rotateAbout(owner, rotationBetween(axis, dir), origin);
+    }
+    case 'TRACK_TO': {
+      // Blender's Track To: the track axis at the target, the up axis as near up as that allows (no roll)
+      const p = parseBoneConstraintParams('TRACK_TO', c.params);
+      const track = TRACK_INDEX[p.track_axis];
+      const up = UP_INDEX[p.up_axis];
+      if (track % 3 === up) throw new Error('track_axis and up_axis must be different axes');
+      const t = env.target(c);
+      if (!t) throw new Error('target not found');
+      const goal = targetPoint(t, p.head_tail);
+      const origin: Vec3 = [owner[12], owner[13], owner[14]];
+      const away: Vec3 = [origin[0] - goal[0], origin[1] - goal[1], origin[2] - goal[2]];
+      if (Math.hypot(away[0], away[1], away[2]) < 1e-9) return owner;
+      const upVec: Vec3 = p.use_target_z ? [t.matrix[8], t.matrix[9], t.matrix[10]] : worldUp(env);
+      const out = trackToRotation(away, upVec, track, up);
+      const size = axisLengths(owner);
+      for (let k = 0; k < 3; k++) scaleColumn(out, k, size[k]);
+      return withTranslation(out, origin);
     }
     case 'LIMIT_ROTATION': {
       const p = parseBoneConstraintParams('LIMIT_ROTATION', c.params);

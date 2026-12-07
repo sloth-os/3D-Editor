@@ -477,8 +477,9 @@ Each agent has its own selection, active object and mode, separate from every hu
    locks make a hinge about the third axis; `lock_ik_y` alone allows swing without twist). The
    web editor shows these settings in the Inverse Kinematics panel of the active bone.
    Other bone constraints (`pose.constraint_add`): `COPY_ROTATION`, `COPY_LOCATION`,
-   `DAMPED_TRACK`, `LIMIT_ROTATION`. The robot keeps its wrist vertical with a `DAMPED_TRACK` to an
-   empty below the IK target.
+   `DAMPED_TRACK`, `TRACK_TO` (its track axis at the target, its up axis kept as near the world's
+   up as that allows: no roll), `LIMIT_ROTATION`. The robot keeps its wrist vertical with a
+   `DAMPED_TRACK` to an empty below the IK target.
 6. **Verify** with `armature.describe {object, frame}`: `posed_head_world` and `posed_tail_world`
    per bone and pose `errors`. The robot script measures its IK error in millimetres this way.
 
@@ -1007,8 +1008,8 @@ Compared with Blender, these are missing; plan around them rather than searching
 - **Simulation**: rigid bodies without constraints or joints. No cloth, soft body, fluid, smoke,
   dynamic paint or hair. Particle systems are static scatters (no emission over time).
 - **Animation and rigging**: Euler XYZ rotations only, no NLA or action library, no B-bones; bone
-  constraints are limited to IK, Copy Rotation, Copy Location, Damped Track and Limit Rotation;
-  object constraints to the 16 types listed above.
+  constraints are limited to IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit
+  Rotation; object constraints to the 16 types listed above.
 - **Rendering**: a CPU path tracer and rasterizers; no GPU path tracing, volumes, subsurface
   scattering, glass (refractive) caustics, motion blur, render passes or light linking. The
   denoiser is a simple filter, so very low sample counts stay blotchy. `render_animation` makes
