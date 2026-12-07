@@ -1282,6 +1282,9 @@ describe("a shot's words putting one of its cast at a share of the frame's width
     ['Rosie turns at 0.4 s and holds.', null],
     ['Rosie waits. The post holds centre-left at 0.45.', null],
     ['Medium of Rosie, centre-right.', null],
+    // a part of the way across, not a size or a turn
+    ['Rosie holds about one third across in clean right-side profile.', 0.33],
+    ['Rosie reads a third of frame height, three-quarters right.', null],
   ])('%s', (words, share) => {
     expect(frameShareOf('Rosie', words)).toBe(share);
   });
@@ -1337,6 +1340,16 @@ describe("where a shot's words put one of its cast across the frame at its start
     // another of the cast named in the sentence: its share is its own
     ['Rosie stands left of frame; Sammy at 0.7.', { start: null, end: null }],
     ['Rosie at 0.3 and Sammy at 0.7.', { start: 0.3, end: null }],
+    // a part of the way across (round 52's C2·S3, "Rosie stops at LEFT OF CENTRE (about one third across)")
+    [
+      'Rosie stops at LEFT OF CENTRE (about one third across) in clean right-side profile.',
+      { start: null, end: 0.33 },
+    ],
+    ['Rosie holds two-thirds of the way across, facing left.', { start: 0.67, end: null }],
+    ['Rosie walks in and stops halfway across.', { start: null, end: 0.5 }],
+    ['Rosie settles a quarter of the way across.', { start: null, end: 0.25 }],
+    // a size and a turn are no share
+    ['Rosie reads about a third of frame height, three-quarters right.', { start: null, end: null }],
   ])('%s', (words, shares) => {
     expect(frameSharesOf('Rosie', words, ['Sammy'])).toEqual(shares);
   });

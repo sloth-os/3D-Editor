@@ -1041,21 +1041,30 @@ export function halfCrouched(description: string, action = ''): boolean {
 /**
  * Where across the frame a shot's words put one of its cast, as a share of the frame's width from its left border
  * (0 to 1): "at 0.62" in the clause that names it ("Rosie holds centre-right at 0.62"; not a length or a time: "at 0.5
- * m", "at 0.4 s"), or null. The hiking film's round 42, C1·S6: "Rosie holds centre-right at 0.62", framed in the
+ * m", "at 0.4 s"), or a part of the way across ("about one third across": FRAME_SHARE), or null. The hiking film's round 42, C1·S6: "Rosie holds centre-right at 0.62", framed in the
  * middle, its words "aimed further left so the signpost's upper section … stay clearly inside the LEFT border" leaving
  * the post just past it.
  */
 export function frameShareOf(name: string, description: string): number | null {
   const who = plainText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(
-    String.raw`\b${who}\b[^.;:!?\n]{0,80}?\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)`,
-  );
+  const re = new RegExp(String.raw`\b${who}\b[^.;:!?\n]{0,80}?(?:${FRAME_SHARE})`);
   const m = re.exec(plainText(description));
-  return m ? Number(m[1]) : null;
+  return m ? frameShareAt(m) : null;
 }
 
-/** A share of the frame's width in words: "at 0.68" (not a length or a time: "at 0.5 m", "at 0.4 s"). */
-const FRAME_SHARE = String.raw`\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)`;
+/**
+ * A share of the frame's width in words: "at 0.68" (not a length or a time: "at 0.5 m", "at 0.4 s"), or a part of the
+ * way across it, "one third across", "two-thirds of the way across", "halfway across" (not a size, "a third of frame
+ * height", nor a turn, "three-quarters right"): its share at frameShareAt.
+ */
+const FRAME_SHARE = String.raw`\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)|\b(one|a|two|three)[- ](thirds?|quarters?)(?: of the way)? across\b|\b(half)[- ]?way across\b`;
+/** The share a FRAME_SHARE match gives: its number, or its part of the way across (to two places). */
+function frameShareAt(m: RegExpMatchArray): number {
+  if (m[1] !== undefined) return Number(m[1]);
+  if (m[4] !== undefined) return 0.5;
+  const parts = m[2] === 'two' ? 2 : m[2] === 'three' ? 3 : 1;
+  return Math.round(Math.min(1, parts / (m[3]!.startsWith('third') ? 3 : 4)) * 100) / 100;
+}
 /** Words before a share that put one there at the shot's end: "settles boots-planted at 0.68", "stops at 0.4". */
 const ENDS_AT =
   /\b(?:settles?|settling|ends?|ending|stops?|stopping|arrives?|arriving|lands?|landing|finishes|halts?|comes to (?:rest|a (?:full )?stop))\b/;
@@ -1066,7 +1075,8 @@ const ENDS_AT =
  * border at 0.28"), and `end`, where it settles, stops, arrives or ends ("… and settles boots-planted at 0.68"),
  * read in the sentences that name it, each up to the next of `others` (the rest of the cast) it names (a possessive,
  * "below Rosie's boots line", names no one); null where the words put none. The hiking film's round 43, C1·S5: Sammy's walk, from 0.28 to 0.68 in the words, went from 0.25 to
- * 0.90 of the frame (shot results: results.ts).
+ * 0.90 of the frame (shot results: results.ts). A part of the way across counts as its share (FRAME_SHARE: round
+ * 52's C2·S3, "Rosie stops at LEFT OF CENTRE (about one third across)", stopped at three-quarters, "no look room").
  */
 export function frameSharesOf(
   name: string,
@@ -1088,7 +1098,7 @@ export function frameSharesOf(
     if (cut) c = c.slice(0, cut.index + 1);
     let from = 0;
     for (const at of c.matchAll(new RegExp(FRAME_SHARE, 'g'))) {
-      const share = Number(at[1]);
+      const share = frameShareAt(at);
       if (ENDS_AT.test(c.slice(from, at.index))) end ??= share;
       else start ??= share;
       from = at.index + at[0].length;

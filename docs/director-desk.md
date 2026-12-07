@@ -663,9 +663,12 @@ layout (`planAgrees`, null without a plan) and its checks (errors and warnings).
 reference clips and stills. Besides `desk.check`'s, the checks hold a `plan_mismatch` for each of
 the shot's cast who stands more than a tenth of the frame's width from where the shot's words put
 it across the frame ("Rosie holds centre-right at 0.62", "settles boots-planted at 0.68": a share of
-the width from the left border, `words.ts frameSharesOf`, kept in the brief's record): at the shot's
-first frame, or at its last where the words say it ends there (it settles, stops, arrives or ends
-at it). It names the mark that would put it there as far from the camera, or for one who walks
+the width from the left border, `words.ts frameSharesOf`, kept in the brief's record; or a part of
+the way across, "about one third across", "two-thirds of the way across", "halfway across", not a
+size, "a third of frame height", nor a turn, "three-quarters right": round 52's C2·S3, "Rosie stops
+at LEFT OF CENTRE (about one third across)", stopped at three-quarters, "no look room"): at the
+shot's first frame, or at its last where the words say it ends there (it settles, stops, arrives or
+ends at it). It names the mark that would put it there as far from the camera, or for one who walks
 there the walk's end as far from the camera as the walk starts, so the walk crosses the frame
 (round 43's C1·S5: Sammy's walk, filmed from S2's camera off to one side, went from 0.25 to 0.90
 of the frame and grew as it came at the lens, "walks toward camera, not parallel"). They hold one
@@ -958,7 +961,8 @@ BriefBlocking = {
   right and top borders"), no more of a prop it does not frame shows (`placeSingles`; round 26:
   "Rosie holds CENTRE-RIGHT", framed in the middle); a single whose words put its one actor at a
   share of the frame's width, from its left border, in the clause that names it ("Rosie holds
-  centre-right at 0.62"; not a length or a time: `words.ts frameShareOf`), is panned there first,
+  centre-right at 0.62", or "one third across"; not a length or a time: `words.ts frameShareOf`),
+  is panned there first,
   on the same terms, as far as the third its plan puts it in (round 42's C1·S6: planned in the
   centre and framed in the middle); turned where it stands, it sees its subjects as it did, and the
   line of its aim, at nobody, may meet a set piece (round 32's C3·S6, "Rosie sits centre, not in the
