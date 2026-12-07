@@ -950,6 +950,73 @@ export function sameDepthAsked(description: string, action = ''): boolean {
   return false;
 }
 
+/** The shares SIZE_AT_MOST's words give, by their words (hyphens read as spaces). */
+const SHARE_WORDS: Readonly<Record<string, number>> = {
+  half: 0.5,
+  'a half': 0.5,
+  'one half': 0.5,
+  'a third': 1 / 3,
+  'one third': 1 / 3,
+  'two thirds': 2 / 3,
+  'a quarter': 0.25,
+  'one quarter': 0.25,
+  'three quarters': 0.75,
+};
+/**
+ * Words keeping one of a shot's cast at most a share of another's height in the frame: no more, larger, bigger or
+ * taller than, at most, or less or smaller than a share (in words, a percentage or a decimal) of the other's height,
+ * size or scale ("reading no more than three-quarters of Sammy's height", "at most half the size of Pip").
+ */
+const SIZE_AT_MOST = new RegExp(
+  String.raw`\b(?:no (?:more|larger|bigger|taller) than|not (?:more|larger|bigger|taller) than|at most|` +
+    String.raw`less than|smaller than) (?:about |roughly )?` +
+    String.raw`(half|a half|one half|a third|one third|two[- ]thirds|a quarter|one quarter|three[- ]quarters|` +
+    String.raw`\d{1,3}(?:\.\d+)? ?%|0?\.\d+) (?:of )?` +
+    String.raw`(?:(?:the )?(?:height|size|scale) of ([a-z]+)\b|` +
+    String.raw`([a-z]+)'s (?:(?:on-screen|rendered|screen|apparent|figure|body) )?(?:height|size|scale)\b)`,
+  'g',
+);
+
+/** One of a shot's cast its words keep at most a share of another's height in the frame (sizesAtMost). */
+export interface SizeAtMost {
+  who: string;
+  of: string;
+  share: number;
+}
+
+/**
+ * Who of `names` (the shot's cast) a shot's words keep at most a share of another's height in the frame (SIZE_AT_MOST):
+ * the last of the others its sentence names before the words, not as an owner ("than Sammy's"), with that other and the
+ * share (the hiking film's rounds 53 to 55, C1·S1: "Rosie on the far grass line … reading no more than three-quarters
+ * of Sammy's height", staged on his line at nine-tenths of it). A share of one or more is none.
+ */
+export function sizesAtMost(description: string, action: string, names: readonly string[]): SizeAtMost[] {
+  const out: SizeAtMost[] = [];
+  for (const sentence of sentencesOf(plainText(`${description}\n${action}`).toLowerCase(), true))
+    for (const m of sentence.matchAll(SIZE_AT_MOST)) {
+      const said = m[1]!.replace(/-/g, ' ');
+      const share = said.endsWith('%')
+        ? Number(said.replace(/ ?%$/, '')) / 100
+        : (SHARE_WORDS[said] ?? Number(said));
+      const of = names.find((n) => n.toLowerCase() === (m[2] ?? m[3]));
+      if (!of || !(share > 0 && share < 1)) continue;
+      let who: string | null = null;
+      let at = -1;
+      for (const n of names) {
+        if (n === of) continue;
+        for (const x of sentence
+          .slice(0, m.index)
+          .matchAll(new RegExp(`\\b${escapeRe(n.toLowerCase())}\\b(?!'s)`, 'g')))
+          if (x.index > at) {
+            at = x.index;
+            who = n;
+          }
+      }
+      if (who !== null) out.push({ who, of, share });
+    }
+  return out;
+}
+
 /** "The same", "equal", "matching" … before what a pair shares (SAME_SIZE). */
 const SAME_WORD = String.raw`\b(?:same|equal|identical|matching|matched)[- ]`;
 /** Up to two words saying of what a size is ("rendered head size", "camera depth") (SAME_SIZE). */

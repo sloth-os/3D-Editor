@@ -32,6 +32,7 @@ import {
   MOVE_VERY_SHALLOW_AMOUNT,
   moveAmount,
   opensToCamera,
+  sizesAtMost,
   railBelowFeet,
   belowLinesOf,
   sameDepthAsked,
@@ -1445,6 +1446,24 @@ describe("a shot's words keeping its pair at one size in the frame (sameSizeAske
   ])('%s', (words, asked) => {
     expect(sameSizeAsked(words)).toBe(asked);
     expect(sameSizeAsked('A medium two-shot.', words)).toBe(asked);
+  });
+});
+
+describe("a shot's words keeping one of its cast at most a share of another's height (sizesAtMost)", () => {
+  // rounds 53 to 55, C1·S1: "Rosie … reading no more than three-quarters of Sammy's height"
+  it.each([
+    [
+      "Rosie on the far grass line three body depths behind the post at 0.66, her boots line visibly higher in frame than Sammy's, reading no more than three-quarters of Sammy's height, three-quarters left toward Sammy.",
+      [{ who: 'Rosie', of: 'Sammy', share: 0.75 }],
+    ],
+    ['Rosie stands far back, at most half the size of Sammy.', [{ who: 'Rosie', of: 'Sammy', share: 0.5 }]],
+    ["Rosie no larger than 60 % of Sammy's on-screen height.", [{ who: 'Rosie', of: 'Sammy', share: 0.6 }]],
+    ['Sammy reading clearly larger than Rosie.', []],
+    ["Rosie no more than twice Sammy's height.", []],
+    ["Rosie at most 100 % of Sammy's height.", []],
+  ])('%s', (words, out) => {
+    expect(sizesAtMost(words, '', ['Sammy', 'Rosie'])).toEqual(out);
+    expect(sizesAtMost('A two-shot.', words, ['Sammy', 'Rosie'])).toEqual(out);
   });
 });
 

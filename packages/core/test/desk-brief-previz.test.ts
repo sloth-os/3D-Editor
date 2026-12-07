@@ -701,6 +701,54 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(sized({ x: 0.6, z: 0 }, 'at an equal distance to the camera')).toEqual([]);
   });
 
+  it("tells of one its words keep at most a share of another's height showing larger, and where it would not", () => {
+    // rounds 53 to 55, C1·S1: "Rosie on the far grass line … reading no more than three-quarters of Sammy's height",
+    // staged on his line at nine-tenths of it
+    const shown = (
+      pip: { x: number; z: number },
+      words = ", Pip reading no more than half of Mira's height",
+    ) => {
+      const brief = openScene();
+      Object.assign(brief.cast[0]!, { kind: 'woman', heightM: 1.64, description: 'A woman of 30.' });
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 50,
+        description: `Medium two-shot of Mira and Pip${words}.`,
+        elementIds: brief.shots[0]!.elementIds.filter((e) => e !== 'ele_0123456789kite'),
+      });
+      const { doc } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -0.6, z: 0, facingDeg: 90 },
+              [PIP]: { x: pip.x, z: pip.z, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      return shotResults(doc)
+        .find((r) => r.shotId === SHOT_A)!
+        .issues.filter((i) => i.message.includes("of Mira's height in the frame"))
+        .map((i) => i.message);
+    };
+    // side by side, the boy shows at about three-quarters of the woman's height: he stands further back to show at half
+    const level = shown({ x: 0.6, z: 0 });
+    expect(level).toHaveLength(1);
+    expect(level[0]).toMatch(
+      /its words keep Pip at no more than 50 % of Mira's height in the frame, but Pip shows at \d+ % of it at its (first|middle|last) frame \(Pip 1\.\d\d m tall, \d\.\d m from the camera; Mira 1\.\d\d m tall, \d\.\d m from it\): stand Pip about \d\.\d\d m further from the camera on its line through Pip, about \(x -?\d\.\d\d, z -?\d\.\d\d\)/,
+    );
+    // stood where it says, he shows at half her height or less
+    const m = /about \(x (-?\d\.\d\d), z (-?\d\.\d\d)\)/.exec(level[0]!)!;
+    expect(shown({ x: Number(m[1]), z: Number(m[2]) })).toEqual([]);
+    // three-quarters he already keeps; words with no share ask nothing
+    expect(shown({ x: 0.6, z: 0 }, ", Pip reading no more than three-quarters of Mira's height")).toEqual([]);
+    expect(shown({ x: 0.6, z: 0 }, ', Pip reading clearly smaller than Mira')).toEqual([]);
+  });
+
   it('tells of a prop that shows in a shot whose words keep props out, where it and the camera stand', () => {
     // round 43, C1·S3: an over-the-shoulder behind Sammy, its words "No post or trunk in any border", the trail sign
     // between him and Rosie: "S3 is framed through the signpost, not over Sammy's shoulder"

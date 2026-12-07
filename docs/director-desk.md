@@ -705,6 +705,15 @@ depth along the camera's axis, naming which, by how much, how tall and how far f
 each stands, and how far nearer the camera the other would stand to show as large, and where
 (round 54's C3·S8: Sammy 1.2 m tall and Rosie 1.1 m at one depth, "Sammy's head is markedly
 larger than Rosie's and sits about a third of a head-height above hers").
+One where the shot's words keep one of its cast at most a share of another's height in the frame
+(no more, larger or taller than, at most, less than a half, a third, three-quarters, a percentage
+or a decimal of the other's height, size or scale: `words.ts sizesAtMost`, the one the last of
+the others its sentence names before them, not as an owner; kept in the brief's record) and it
+shows more than that share and 4 % of the other's at a frame its review reads, naming at what
+share, how tall and how far from the camera each stands, and how much further from the camera it
+would stand to show at the share, on the camera's line through its feet so it keeps its place
+across the frame, and where (rounds 53 to 55's C1·S1: "Rosie on the far grass line … reading no
+more than three-quarters of Sammy's height", staged on his line at nine-tenths of it).
 One too for each of its cast who walks where the shot's words keep its walks at one size in the
 frame ("parallel to the sensor", "at constant scale": `words.ts steadyWalkAsked`, kept in the
 brief's record) and ends more than a sixth of its start's depth in the frame (along the camera's

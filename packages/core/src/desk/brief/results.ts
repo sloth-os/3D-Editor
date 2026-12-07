@@ -129,6 +129,7 @@ export function shotResultsOf(
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
         ...sizeIssues(scene, s, record, id),
+        ...sizeAtMostIssues(doc, scene, s, record, id),
         ...emptyHugIssues(doc, s, record, id),
         ...surfaceIssues(scene, s, record),
       ],
@@ -781,6 +782,86 @@ function sizeIssues(
       message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${name(big)} and ${name(small)} at one size in the frame, but ${name(big)} shows ${Math.round(larger * 100)} % larger at its ${when} frame (${big.sub.height.toFixed(2)} m tall, ${big.depth.toFixed(1)} m from the camera; ${name(small)} ${small.sub.height.toFixed(2)} m tall, ${small.depth.toFixed(1)} m from it): stand ${name(small)} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'nearer the camera' : 'further from the camera'}, about (x ${at[0]!.toFixed(2)}, z ${(-at[1]!).toFixed(2)})`,
     },
   ];
+}
+
+/** How far over the share its words keep it at, of another's height in the frame, one of the cast may show. */
+const SIZE_AT_MOST_SLACK = 0.04;
+
+/**
+ * Plan mismatches of host shot `id` (desk shot `s`) whose words keep one of its cast at most a share of another's
+ * height in the frame (the record's `sizesAtMost`, words.ts sizesAtMost) where, at a frame its review reads (the one
+ * it shows largest at), it shows more than that share (and SIZE_AT_MOST_SLACK) of the other's, each its height over
+ * its depth along the camera's axis: at what share, how tall and how far from the camera each stands, and how much
+ * further from the camera it would stand to show at the share, along the floor on the camera's line through its
+ * feet, so it keeps its place across the frame (the hiking film's rounds 53 to 55, C1·S1: "Rosie on the far grass
+ * line … reading no more than three-quarters of Sammy's height", staged on his line, "Rosie reads about 85% of
+ * Sammy's height").
+ */
+function sizeAtMostIssues(
+  doc: SceneDoc,
+  scene: DeskScene,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const asked = record.shots.find((x) => x.id === id)?.sizesAtMost;
+  if (!asked?.length || !s.camera) return [];
+  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  const frames = reviewFrames(s);
+  for (const { who, of, share } of asked) {
+    const a = actorOfCast(doc, who)?.id;
+    const b = actorOfCast(doc, of)?.id;
+    if (!a || !b || !s.subjects.includes(a) || !s.subjects.includes(b)) continue;
+    type Shown = {
+      ratio: number;
+      k: number;
+      view: CameraView;
+      sa: DeskSubject;
+      sb: DeskSubject;
+      da: number;
+      db: number;
+    };
+    let worst: Shown | null = null;
+    for (let k = 0; k < frames.length; k++) {
+      const view = scene.camera(s.camera, frames[k]!);
+      const sa = scene.subject(a, frames[k]!);
+      const sb = scene.subject(b, frames[k]!);
+      if (!view || view.ortho || !sa || !sb || sa.hidden || sb.hidden) continue;
+      const depth = (p: Readonly<Vec3>) =>
+        (p[0] - view.position[0]) * view.forward[0] +
+        (p[1] - view.position[1]) * view.forward[1] +
+        (p[2] - view.position[2]) * view.forward[2];
+      const [da, db] = [depth(sa.chest), depth(sb.chest)];
+      if (da < 0.3 || db < 0.3) continue;
+      const ratio = sa.height / da / (sb.height / db);
+      if (ratio > share + SIZE_AT_MOST_SLACK && (!worst || ratio > worst.ratio))
+        worst = { ratio, k, view, sa, sb, da, db };
+    }
+    if (!worst) continue;
+    const { ratio, k, view, sa, sb, da, db } = worst;
+    // as deep as shows it at the share, on the floor along the camera's line through its feet
+    const want = (sa.height * db) / (share * sb.height);
+    const line = [sa.feet[0] - view.position[0], sa.feet[1] - view.position[1]];
+    const len = Math.hypot(line[0]!, line[1]!);
+    const deeper = len > 1e-6 ? (line[0]! * view.forward[0] + line[1]! * view.forward[1]) / len : 0;
+    if (deeper < 0.2) continue;
+    const metres = (want - da) / deeper;
+    const at = [sa.feet[0] + (line[0]! / len) * metres, sa.feet[1] + (line[1]! / len) * metres];
+    const when = k === 0 ? 'first' : k === frames.length - 1 ? 'last' : 'middle';
+    const [A, B] = [scene.name(a), scene.name(b)];
+    out.push({
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message:
+        `The camera of shot '${s.name}' disagrees with its plan: its words keep ${A} at no more than ` +
+        `${Math.round(share * 100)} % of ${B}'s height in the frame, but ${A} shows at ${Math.round(ratio * 100)} % ` +
+        `of it at its ${when} frame (${A} ${sa.height.toFixed(2)} m tall, ${da.toFixed(1)} m from the camera; ${B} ` +
+        `${sb.height.toFixed(2)} m tall, ${db.toFixed(1)} m from it): ` +
+        `stand ${A} about ${metres.toFixed(2)} m further from the camera on its line through ${A}, ` +
+        `about (x ${at[0]!.toFixed(2)}, z ${(-at[1]!).toFixed(2)})`,
+    });
+  }
+  return out;
 }
 
 /** The words of a set piece's label a thing words keep out of a frame by name stands for, beside its own (keptOutIssues). */

@@ -96,6 +96,7 @@ import {
   railBelowFeet,
   sameDepthAsked,
   sameSizeAsked,
+  sizesAtMost,
   shotFraming,
   type CameraTilt,
 } from './words';
@@ -344,6 +345,21 @@ function sharesOf(
   return Object.keys(out).length ? { shares: out } : {};
 }
 
+/** Who of shot `s`'s cast its words keep at most a share of another's height (words.ts sizesAtMost), by cast id. */
+function sizesAtMostOf(
+  b: SceneBrief,
+  s: SceneBrief['shots'][number],
+): { sizesAtMost?: { who: string; of: string; share: number }[] } {
+  const cast = b.cast.filter((c) => shotCast(s).includes(c.id));
+  const idOf = (name: string) => cast.find((c) => c.name === name)!.id;
+  const out = sizesAtMost(
+    s.description,
+    s.action,
+    cast.map((c) => c.name),
+  ).map((x) => ({ who: idOf(x.who), of: idOf(x.of), share: x.share }));
+  return out.length ? { sizesAtMost: out } : {};
+}
+
 /** The widths of air shot `s`'s words keep between two of its cast (words.ts pairGap), as the record keeps them. */
 function gapOf(s: SceneBrief['shots'][number]): { gap?: { unit: 'body' | 'head'; count: number } } {
   const gap = pairGap(s.description, s.action);
@@ -398,6 +414,7 @@ export function recordOf(
           ...figureShareOf(b, s),
           ...(steadyWalkAsked(s.description, s.action) ? { steady: true } : {}),
           ...(sameSizeAsked(s.description, s.action) ? { sameSize: true } : {}),
+          ...sizesAtMostOf(b, s),
           ...matchOf(b, s),
           ...gapOf(s),
         };

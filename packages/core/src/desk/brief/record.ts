@@ -91,6 +91,14 @@ const RecordShotSchema = z.object({
    */
   sameSize: z.boolean().optional(),
   /**
+   * The ones of its cast the shot's words keep at most a share of another's height in the frame (words.ts sizesAtMost,
+   * by cast id; the shot results say at what share one shows and where it would stand to show at it). Absent in records
+   * written before it, and where they keep none.
+   */
+  sizesAtMost: z
+    .array(z.object({ who: z.string(), of: z.string(), share: z.number().gt(0).lt(1) }))
+    .optional(),
+  /**
    * The brief's shot whose camera the shot's words stand its own at (words.ts cameraMatchOf; the shot results say who
    * turned it from where that one looks). Absent in records written before it, and where they stand it nowhere.
    */
