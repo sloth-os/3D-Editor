@@ -743,14 +743,26 @@ function shoulderLookPoint(
 export const BEHIND_EITHER_WAY_DEG = 30;
 
 /**
- * Turns to the camera's side the looks over the shoulder (shoulderLookPoint) at one nearly straight behind, once the
- * cameras are solved: in each of `shots` not framed over a shoulder, a look of one of its cast keyed in its frames (or
- * its pre-roll) at one within BEHIND_EITHER_WAY_DEG of straight behind it, its point on the side away from the shot's
- * camera, moves round the looker's eyes to the camera's side: SHOULDER_LOOK_DEG round from where it faces, or nearer
- * its front where that would bring the face within CAMERA_LOOK_DEG of the lens; as far off and as high. Either way
- * round is about as near, and only the camera's side shows the face: the hiking film's round 43, C2·S2: Sammy, pitched
- * into the trunk with the camera 92° to his right, looked back at Rosie 167° round over his left shoulder, the back of
- * his head to the lens ("the 90-degree head turn never happens"). Returns the shots turned.
+ * How far round from where it faces (degrees) a look back over the shoulder at one nearly straight behind may go
+ * past its camera's lens (turnShoulderLooksToLens): a person's neck turning half the way, its head its limit's 80°
+ * (characters/attach.ts), the face kept up.
+ */
+const SHOULDER_REACH_DEG = 125;
+
+/**
+ * Puts back the looks over the shoulder (shoulderLookPoint) once the cast's contacts have moved them and the cameras
+ * are solved: in each of `shots` not framed over a shoulder, a look of one of its cast keyed in its frames (or its
+ * pre-roll) goes SHOULDER_LOOK_DEG round from where the looker faces, from its eyes there, on the side it went, as
+ * far off and as high: made where it stood before a hug or a trip stepped it in to what it holds, the point stood
+ * further round from where it ends (the hiking film's round 54: a hug stepped to its post looking back 114° round;
+ * C2·S2, Sammy's trip 0.39 m to the pine, 130°). One at one within BEHIND_EITHER_WAY_DEG of straight behind goes
+ * round the shoulder the shot's camera sees, either way round being about as near and only that side showing the
+ * face (round 43's C2·S2: Sammy, pitched into the trunk with the camera 92° to his right, looked back at Rosie 167°
+ * round over his left shoulder, the back of his head to the lens: "the 90-degree head turn never happens"):
+ * SHOULDER_LOOK_DEG round, or, where that would bring the face within CAMERA_LOOK_DEG of the lens, CAMERA_LOOK_DEG
+ * past the lens toward where the one looked at stands, within SHOULDER_REACH_DEG, else as far short of it (round
+ * 54's C2·S2: stopped short of a lens 93° to his right, his face would have turned frame right, away from Rosie).
+ * Returns the shots whose looks moved.
  */
 export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[]): string[] {
   const out = new Set<string>();
@@ -761,7 +773,7 @@ export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[
     for (const o of looks) {
       const key = String(o.custom_props?.[LOOK_OF] ?? '').match(/~shoulder~(.+)@(\d+)$/);
       const round = Number(o.custom_props?.[LOOK_ROUND]);
-      if (!key || !Number.isFinite(round) || 180 - Math.abs(round) > BEHIND_EITHER_WAY_DEG) continue;
+      if (!key || !Number.isFinite(round)) continue;
       const id = key[1]!;
       const frame = Number(key[2]);
       if (!s.subjects.includes(id) || frame < s.frame_start - s.pre_roll || frame > s.frame_end) continue;
@@ -776,12 +788,19 @@ export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[
         (Math.atan2(fx * y - fy * x, fx * x + fy * y) * 180) / Math.PI;
       const lens = bearing(cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]);
       const [dx, dy] = [o.location[0] - sub.eyes[0], o.location[1] - sub.eyes[1]];
-      if (Math.abs(lens) < 1 || Math.sign(bearing(dx, dy)) === Math.sign(lens)) continue;
+      const now = bearing(dx, dy);
+      const behind = 180 - Math.abs(round) <= BEHIND_EITHER_WAY_DEG && Math.abs(lens) >= 1;
+      const side = behind ? Math.sign(lens) : Math.sign(now) || 1;
+      const past = Math.abs(lens) + CAMERA_LOOK_DEG;
       const by =
-        Math.abs(SHOULDER_LOOK_DEG - Math.abs(lens)) >= CAMERA_LOOK_DEG
+        !behind || Math.abs(SHOULDER_LOOK_DEG - Math.abs(lens)) >= CAMERA_LOOK_DEG
           ? SHOULDER_LOOK_DEG
-          : Math.abs(lens) - CAMERA_LOOK_DEG;
-      const a = (Math.sign(lens) * by * Math.PI) / 180;
+          : past <= SHOULDER_REACH_DEG
+            ? past
+            : Math.abs(lens) - CAMERA_LOOK_DEG;
+      const want = side * by;
+      if (Math.abs(want - now) < 1) continue;
+      const a = (want * Math.PI) / 180;
       const d = Math.hypot(dx, dy);
       doc.updateObject(o.id, {
         location: [

@@ -198,7 +198,8 @@ export function lookKeyBound(doc: SceneDoc, actorId: string | null): number {
   const bones = (actorId ? doc.getObject(actorId)?.pose?.bones : null) ?? {};
   let looks = 0;
   for (const bone of ['neck', 'head'])
-    for (const c of bones[bone]?.constraints ?? []) if (c.type === 'DAMPED_TRACK') looks++;
+    for (const c of bones[bone]?.constraints ?? [])
+      if ((c.type === 'TRACK_TO' || c.type === 'DAMPED_TRACK') && c.name.startsWith('Look ')) looks++;
   return 4 + 2 * looks;
 }
 

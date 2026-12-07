@@ -102,7 +102,7 @@ describe('a look its words aim at another of the cast', () => {
         .head!;
       // the influence of her head's looks at Pip (a look point of his, or his own head)
       return (head.constraints ?? [])
-        .filter((c) => c.type === 'DAMPED_TRACK' && c.target)
+        .filter((c) => c.type === 'TRACK_TO' && c.target)
         .filter((c) => {
           const of = String(doc.getObject(c.target!)?.custom_props?.desk_look_of ?? c.target);
           return of === pip || of.startsWith(`${pip}@`) || of.includes(`~${pip}`) || of.includes(pip);
@@ -133,7 +133,7 @@ describe('a look its words aim at another of the cast', () => {
       const fs = new FrameState(doc, f);
       // where her head's strongest look points across her shot's frame from her head (its camera's right)
       const look = (fs.get<ObjectData>('object', mira)!.pose.bones.head!.constraints ?? [])
-        .filter((c) => c.type === 'DAMPED_TRACK' && c.target)
+        .filter((c) => c.type === 'TRACK_TO' && c.target)
         .reduce(
           (a, c) => ((c.influence ?? 0) > (a?.influence ?? 0) ? c : a),
           null as null | { target?: string | null; influence?: number },

@@ -6,7 +6,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import type { FrameState } from '../../eval/frame-state';
 import { axisLengths } from '../../constraints/math';
 import { OperatorError } from '../../operators/context';
-import { blueprintFor, requireBuiltKind } from './kinds';
+import { blueprintFor, isHumanoidKind, requireBuiltKind } from './kinds';
 import { actorParts, requireActor, restMatrices, type ActorMeta, type Blueprint } from './rig';
 import type { ActorInfo, ActorKeypoints, ActorKind } from './types';
 
@@ -181,6 +181,13 @@ class Measured {
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 /** The least the ears (else the eyes) stand apart along the floor for a face to have a direction (m). */
 const FACE_MIN_M = 0.01;
+/**
+ * The least a person's face axis (+Z of the head) reaches along the floor, and its crown (+Y) up, for the face axis to
+ * say which side of its ears it looks: its face under 75° from level, its crown under 72° from upright (a head bowed
+ * or thrown back past straight down or up keeps its crown no higher: its face axis points behind it).
+ */
+const FACE_AXIS_MIN = 0.25;
+const FACE_CROWN_UP = 0.3;
 
 /**
  * The actor measured at the frame `fs` evaluates (world space): its feet (the middle of its feet,
@@ -221,20 +228,29 @@ export function measureActor(fs: FrameState, doc: SceneDoc, actorId: string): Ac
   }
   const fl = Math.hypot(fx, fy) || 1;
   const facing: Vec3 = Math.hypot(fx, fy) < 1e-9 ? [0, -1, 0] : [fx / fl, fy / fl, 0];
-  // the face: square to the line between its ears (else its eyes), made horizontal, on the side its body faces (a
-  // neck turns a head less than a right angle from it): a head pitches about that line, so its face reads ahead
-  // however far it bows; the nose from between them does not, bowed past level it is behind them along the floor
-  // (the hiking film's round 22: Sammy, his head lowered to the boards, read as facing back down the deck, and a
-  // camera on the far side of the bridge as agreeing with him)
+  // the face: square to the line between its ears (else its eyes), made horizontal: a head pitches about that line,
+  // so its face reads ahead however far it bows; the nose from between them does not, bowed past level it is behind
+  // them along the floor (the hiking film's round 22: Sammy, his head lowered to the boards, read as facing back down
+  // the deck, and a camera on the far side of the bridge as agreeing with him). On the side a person's face axis
+  // (+Z of the head) points along the floor, a look turning neck and head together further round than a right angle
+  // from the body (round 54's C2·S2: Sammy's look back over his right shoulder, 130° round, read as 50° round over his
+  // left); else, an animal's or a head bowed nearly straight down or thrown back, the side its body faces
   const earL = m.source({ landmark: 'earL' });
   const earR = m.source({ landmark: 'earR' });
   const [sideL, sideR] = earL && earR ? [earL, earR] : eyeL && eyeR ? [eyeL, eyeR] : [null, null];
+  let ahead: readonly number[] = facing;
+  if (isHumanoidKind(m.kind)) {
+    const h = fs.boneMatrix(m.meta.id, 'head')?.matrix;
+    const along = h ? Math.hypot(h[8]!, h[9]!) : 0;
+    const up = h ? h[6]! / (Math.hypot(h[4]!, h[5]!, h[6]!) || 1) : 0;
+    if (h && along > FACE_AXIS_MIN && up > FACE_CROWN_UP) ahead = [h[8]! / along, h[9]! / along];
+  }
   let face: Vec3 | undefined;
   if (sideL && sideR) {
     const ax = sideL[0] - sideR[0];
     const ay = sideL[1] - sideR[1];
     const span = Math.hypot(ax, ay);
-    const sign = ay * facing[0] - ax * facing[1] >= 0 ? 1 : -1;
+    const sign = ay * ahead[0]! - ax * ahead[1]! >= 0 ? 1 : -1;
     if (span > FACE_MIN_M) face = [(sign * ay) / span, (-sign * ax) / span, 0];
   }
   // bounds of the parts: their vertices placed by their world matrices (a few thousand)

@@ -1,7 +1,14 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { compose4, identity4, invert4, multiply4 } from '../../math/mat4';
 import { normalize3, sub3, transformDirection3, transformPoint3 } from '../../math/vec3';
-import type { ArmatureData, ConstraintData, Keyframe, ObjectData, PoseBone } from '../../doc/types';
+import type {
+  ArmatureData,
+  ConstraintData,
+  ConstraintType,
+  Keyframe,
+  ObjectData,
+  PoseBone,
+} from '../../doc/types';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
 import { evaluateFCurve } from '../../anim/fcurve';
 import { computePose } from '../../armature/pose';
@@ -22,15 +29,16 @@ import { DEG, RIDE_PREFIX, actorParts, requireActor, rotEuler, type ActorMeta } 
 import { yawOf } from './locomotion';
 
 /*
- * What actors do with other objects (spec §8): look at them (DAMPED_TRACK bone constraints on the
- * neck and head, their influence keyed), hold them (a CHILD_OF on the prop with the hand bone as
- * subtarget) and ride a mount (a CHILD_OF on the rider with the mount's `saddle` bone). A CHILD_OF's
- * influence is keyed 0 → 1 at the grab with its inverse set there, so the held object takes the
- * place it is given at that frame and then follows the bone (a held prop glides into the hand over
- * the frames before); at the release the influence goes back to 0 and the object's own transform
- * is keyed where it was seen (its visual transform), so it stays there (or, with a rigid body,
- * falls from there: its start_frame). An object is held by one hand and a rider sits on one saddle
- * at a time: holding or riding again replaces or ends what overlaps it.
+ * What actors do with other objects (spec §8): look at them (TRACK_TO bone constraints on a
+ * person's neck and head, DAMPED_TRACK on an animal's, their influence keyed), hold them (a
+ * CHILD_OF on the prop with the hand bone as subtarget) and ride a mount (a CHILD_OF on the rider
+ * with the mount's `saddle` bone). A CHILD_OF's influence is keyed 0 → 1 at the grab with its
+ * inverse set there, so the held object takes the place it is given at that frame and then follows
+ * the bone (a held prop glides into the hand over the frames before); at the release the influence
+ * goes back to 0 and the object's own transform is keyed where it was seen (its visual transform),
+ * so it stays there (or, with a rigid body, falls from there: its start_frame). An object is held
+ * by one hand and a rider sits on one saddle at a time: holding or riding again replaces or ends
+ * what overlaps it.
  */
 
 /** The object `ref` names (id or exact name), or NOT_FOUND. */
@@ -71,6 +79,12 @@ function rampInfluence(
 
 const LOOK_PREFIX = 'Look ';
 const LOOK_LIMIT = 'Look Limit';
+/** The constraint types a look puts on a neck and head: a person's TRACK_TO, an animal's DAMPED_TRACK. */
+const LOOK_TYPES: ReadonlySet<string> = new Set(['TRACK_TO', 'DAMPED_TRACK']);
+/** Whether constraint `c` is a look (lookAtObject's), not the limit that keeps a head from turning round. */
+const isLook = (c: ConstraintData): boolean => LOOK_TYPES.has(c.type) && c.name.startsWith(LOOK_PREFIX);
+/** A person's look: the face (+Z of the upright head) at the target, the crown (+Y) kept as near up as that allows. */
+const PERSON_LOOK = { track_axis: 'TRACK_Z', up_axis: 'UP_Y', use_target_z: false, head_tail: 0 } as const;
 
 /**
  * Turns the actor's head (and partly its neck) toward object `target` from `frame`, blended in
@@ -93,16 +107,20 @@ export function lookAtObject(
     throw new OperatorError('An actor cannot look at itself', 'INVALID_PARAMS');
   const obj = doc.getObject(meta.id)!;
   const bones: Record<string, PoseBone> = { ...obj.pose.bones };
-  // the head turns fully and the neck a little: people track with the face (+Z of the upright
-  // head), animals along the head bone (the muzzle)
-  const rig = human
+  // the head turns fully and the neck half way: people track with the face (+Z of the upright head), their crown
+  // kept up (a Track To: a Damped Track's shortest turn rolled a head the pose pitched forward over sideways, the
+  // hiking film's round 54, C2·S2: Sammy braced on the pine, his chest pitched 47° forward, looking back over his
+  // shoulder, his face at the point and his crown tipped 68° toward the trunk); animals along the head bone (the
+  // muzzle), the shortest way. A neck turning half the way leaves the head no more than its limit's 80° to turn for
+  // a look 160° round (at a third it turned past that, short of the point and tipped up)
+  const rig: { bone: string; weight: number; type: ConstraintType; params: Record<string, unknown> }[] = human
     ? [
-        { bone: 'neck', weight: 0.35, axis: 'TRACK_Z' },
-        { bone: 'head', weight: 1, axis: 'TRACK_Z' },
+        { bone: 'neck', weight: 0.5, type: 'TRACK_TO', params: PERSON_LOOK },
+        { bone: 'head', weight: 1, type: 'TRACK_TO', params: PERSON_LOOK },
       ]
     : [
-        { bone: 'neck', weight: 0.3, axis: 'TRACK_Y' },
-        { bone: 'head', weight: 0.8, axis: 'TRACK_Y' },
+        { bone: 'neck', weight: 0.3, type: 'DAMPED_TRACK', params: { track_axis: 'TRACK_Y', head_tail: 0 } },
+        { bone: 'head', weight: 0.8, type: 'DAMPED_TRACK', params: { track_axis: 'TRACK_Y', head_tail: 0 } },
       ];
   // the influences a switch starts from: at its frame, or for a switch at once the frame before (keyed there: a look a
   // cut ended at this frame stays on until it, and one blended in before it does not fade out over the shot)
@@ -113,29 +131,33 @@ export function lookAtObject(
     live[bone]?.constraints?.find((x) => x.name === c.name)?.influence ?? c.influence;
   const w = new KeyWriter();
   let made: string | null = null;
-  for (const { bone, weight, axis } of rig) {
+  for (const { bone, weight, type, params } of rig) {
     const pb = bones[bone];
     if (!pb) continue;
     const list = [...(pb.constraints ?? [])];
     for (const c of list) {
-      if (
-        c.type !== 'DAMPED_TRACK' ||
-        !c.name.startsWith(LOOK_PREFIX) ||
-        (tgt && c.target === tgt.id && (c.subtarget ?? '') === (o.subtarget ?? ''))
-      )
-        continue;
+      if (!isLook(c) || (tgt && c.target === tgt.id && (c.subtarget ?? '') === (o.subtarget ?? ''))) continue;
       rampInfluence(w, meta.id, boneInfluence(bone, c.name), o.frame, blend, influenceNow(bone, c), 0);
     }
     if (tgt) {
-      let c = list.find(
-        (x) =>
-          x.type === 'DAMPED_TRACK' &&
-          x.name.startsWith(LOOK_PREFIX) &&
-          x.target === tgt.id &&
-          (x.subtarget ?? '') === (o.subtarget ?? ''),
+      let at = list.findIndex(
+        (x) => isLook(x) && x.target === tgt.id && (x.subtarget ?? '') === (o.subtarget ?? ''),
       );
+      // one an earlier desk made the other way is made over as this rig's, its name (and influence keys) kept
+      if (at >= 0 && list[at]!.type !== type) {
+        const was = list[at]!;
+        list[at] = createConstraint(type, {
+          name: was.name,
+          target: tgt.id,
+          ...(o.subtarget ? { subtarget: o.subtarget } : {}),
+          influence: was.influence,
+          show_expanded: false,
+          params: { ...params },
+        });
+      }
+      let c = at >= 0 ? list[at] : undefined;
       if (!c) {
-        c = createConstraint('DAMPED_TRACK', {
+        c = createConstraint(type, {
           name: uniqueName(
             `${LOOK_PREFIX}${tgt.name}`,
             list.map((x) => x.name),
@@ -144,7 +166,7 @@ export function lookAtObject(
           ...(o.subtarget ? { subtarget: o.subtarget } : {}),
           influence: 0,
           show_expanded: false,
-          params: { track_axis: axis, head_tail: 0 },
+          params: { ...params },
         });
         // looks go before the limit that keeps a head from turning round
         const limit = list.findIndex((x) => x.name === LOOK_LIMIT);
@@ -200,7 +222,7 @@ export function looksOver(doc: SceneDoc, actorId: string, a: number, b: number, 
   const meta = requireActor(doc, actorId);
   const out: HeldLook[] = [];
   for (const c of doc.getObject(meta.id)?.pose.bones.head?.constraints ?? []) {
-    if (c.type !== 'DAMPED_TRACK' || !c.name.startsWith(LOOK_PREFIX) || !c.target) continue;
+    if (!isLook(c) || !c.target) continue;
     const fc = doc.getFCurve(
       fcurveKey({ target_type: 'object', target_id: meta.id, path: boneInfluence('head', c.name), index: 0 }),
     );
@@ -236,10 +258,7 @@ export function redirectLook(
   const obj = doc.getObject(meta.id)!;
   const tgt = requireObject(doc, to, 'Look target');
   const looksAt = (c: ConstraintData, id: string, sub?: string) =>
-    c.type === 'DAMPED_TRACK' &&
-    c.name.startsWith(LOOK_PREFIX) &&
-    c.target === id &&
-    (c.subtarget ?? '') === (sub ?? '');
+    isLook(c) && c.target === id && (c.subtarget ?? '') === (sub ?? '');
   const curve = (bone: string, c: ConstraintData) =>
     doc.getFCurve(
       fcurveKey({ target_type: 'object', target_id: meta.id, path: boneInfluence(bone, c.name), index: 0 }),
@@ -265,7 +284,7 @@ export function redirectLook(
     const list = [...(pb.constraints ?? [])];
     let d = list.find((x) => looksAt(x, tgt.id));
     if (!d) {
-      d = createConstraint('DAMPED_TRACK', {
+      d = createConstraint(c.type, {
         name: uniqueName(
           `${LOOK_PREFIX}${tgt.name}`,
           list.map((x) => x.name),

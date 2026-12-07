@@ -195,7 +195,10 @@ when it would lose a subject during the shot.
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
   shoulders), at the shot's first frame or at its last (a plan says how a shot looks once its moves
   are done as often as how it starts); `plan_mismatch` when none agrees, by the bodies' facings nor
-  by where the faces look (a head turned with a look: from between its ears to its nose), and when
+  by where the faces look (a head turned with a look: square to the line between its ears, on the
+  side a person's face points, so a neck and head turned together past a right angle from the
+  body read that far round: round 54's C2·S2, Sammy's look back 130° round read as 50° round the
+  other way), and when
   one it puts left or right of frame stands on the other side at the shot's first frame or its last
   though the plan agrees at the other: it crosses the frame (the hiking film's round 26: Rosie,
   planned at the right "from the first frame", walked in from the left to her mark there); and
@@ -820,9 +823,13 @@ BriefBlocking = {
 - **Beats** (a shot mark's `beats`, at most six) are the moments of its shot, `atSec` after its
   first frame and before its end: a new pose (keyed over 6 frames, the pose the member's kind
   takes), a turn (`facingDeg`, or `faceTo` a target by id: toward where it is then, over 8 frames)
-  and a look (`lookAt` one of them: the head and neck track it, over 6 frames; `null` looks ahead
-  again). A turn ends at its beat and never starts before its shot does: one at or near the first
-  frame turns in the shot's pre-roll, else on the cut, not over the shot before's last frames
+  and a look (`lookAt` one of them: the head and neck track it, over 6 frames, a person's neck half
+  the way and the crown kept up, so a look far round from a body pitched forward turns the face
+  without rolling the head over: round 54's C2·S2, Sammy braced on the pine, his chest pitched 47°
+  forward, looking back over his shoulder 130° round, his head turned the shortest way there and
+  his crown tipped 68° toward the trunk, "the head turn back to Rosie never reads"; `null` looks
+  ahead again). A turn ends at its beat and never starts before its shot does: one at or near the
+  first frame turns in the shot's pre-roll, else on the cut, not over the shot before's last frames
   (round 45's C2·S3: Rosie, held in profile to the cut, turned to C2·S4's first facing over
   C2·S3's last 8 frames, "ends with her back to the lens").
   A member that walks in the shot faces its path while it walks but may look; a turn comes
@@ -1450,15 +1457,20 @@ BriefBlocking = {
   straight down the lens", "Rosie addresses the lens, not Sammy's near eye"; the camera behind the
   near shoulder stands only about 14° off that eyeline). Its other looks, and the shots before and
   after it, are as they were.
-- **A look back at one nearly straight behind goes over the shoulder the camera sees**
-  (`beats.ts turnShoulderLooksToLens`, once the cameras are solved again and the bodies turned for
-  their plans): in a shot not framed over a shoulder, a look over the shoulder (above) at one who
-  stands within 30° of straight behind the looker, its point on the side away from the shot's
-  camera, moves to the camera's side: 90° round, or nearer the body's front where 90° would bring
-  the face within 25° of the lens. Either way round is as near, and only the camera's side shows the
-  face (round 43's C2·S2: Sammy, pitched into the trunk with the camera 92° to his right, looked
-  back at Rosie 167° round over his left shoulder, the back of his head to the lens: "the
-  90-degree head turn never happens").
+- **A look back over the shoulder goes 90° round from where the looker ends, at one nearly straight
+  behind over the shoulder the camera sees** (`beats.ts turnShoulderLooksToLens`, once the cameras
+  are solved again and the bodies turned for their plans): in a shot not framed over a shoulder, a
+  look over the shoulder (above) goes 90° round from where the looker faces, from its eyes there, on
+  its side, as far off and as high: made before a hug or a trip stepped the looker in to what it
+  holds, its point stood further round from where it ends (round 54: a hug stepped to its post
+  looking back 114° round; C2·S2, Sammy's trip 0.39 m to the pine, 130°). One at one who stands
+  within 30° of straight behind goes round the shoulder the camera sees: 90° round, or, where 90°
+  would bring the face within 25° of the lens, 25° past the lens toward the one looked at, within
+  125° (a person's neck turns half the way, the head its 80°), else 25° short of it. Either way
+  round is as near, and only the camera's side shows the face (round 43's C2·S2: Sammy, pitched into
+  the trunk with the camera 92° to his right, looked back at Rosie 167° round over his left
+  shoulder, the back of his head to the lens: "the 90-degree head turn never happens"; round 54's,
+  stopped short of the lens, his face would have turned frame right, away from Rosie).
 - **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
   cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
   (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns

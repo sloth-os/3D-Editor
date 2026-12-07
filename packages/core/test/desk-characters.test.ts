@@ -456,6 +456,10 @@ describe('desk actors: measures and keypoints', () => {
     const turned = posed({ head: [0, 0.61, 0] });
     expect(angle(turned.face!, turned.facing)).toBeGreaterThan(30);
     expect(angle(turned.face!, turned.facing)).toBeLessThan(40);
+    // turned past a right angle by its neck and head together: read that far round, not as far the other way (the
+    // hiking film's round 54, C2·S2: Sammy's look back over his right shoulder, 130° round, read as 50° over his left)
+    const behind = posed({ neck: [0, 1.05, 0], head: [0, 1.05, 0] });
+    expect(angle(behind.face!, behind.facing)).toBeGreaterThan(110);
     // bowed past straight down, the nose behind the ears along the floor (the hiking film's round 22: Sammy's head
     // lowered to a footbridge's boards read as facing back down the deck), or thrown back: still ahead
     for (const pitch of [1.15, -1.15]) {

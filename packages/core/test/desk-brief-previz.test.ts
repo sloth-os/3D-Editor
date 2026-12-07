@@ -10,7 +10,8 @@ import { transformPoint3 } from '../src/math/vec3';
 import { DeskScene, inPicture, projectPoint, viewFromPose } from '../src/desk/layout';
 import { shotCameraView } from '../src/desk/plan';
 import { DESK_PROPS } from '../src/desk/props';
-import { getShots } from '../src/desk/shots';
+import { getShots, setShots } from '../src/desk/shots';
+import { createActor } from '../src/desk/characters';
 import { RIDEO_PROPS, modelLayout } from '../src/desk/rideo/import';
 import { exportRideoBlocking } from '../src/desk/rideo/export';
 import { docParts, footprint } from '../src/desk/rideo/footprint';
@@ -34,13 +35,14 @@ import {
   faceThePlan,
   keepOpenedOffLens,
   openLooksToCamera,
+  turnShoulderLooksToLens,
 } from '../src/desk/brief/beats';
 import { lookAtObject } from '../src/desk/characters/attach';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
 import { shotResults } from '../src/desk/brief/results';
-import { expectNear } from './desk-fixtures';
+import { deskDoc, expectNear, rideoCamera } from './desk-fixtures';
 
 /*
  * What a host's previz needs of a brief staging (desk/brief/blocking.ts, beats.ts, stand.ts): set
@@ -335,7 +337,7 @@ describe('set pieces and beats: the plan and the staging', () => {
     const look = (frame: number) => {
       const bones = new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones;
       const c = bones.head.constraints?.find(
-        (x) => x.type === 'DAMPED_TRACK' && lookOf(doc, x.target!) === pieceOf(doc, 'pine').id,
+        (x) => x.type === 'TRACK_TO' && lookOf(doc, x.target!) === pieceOf(doc, 'pine').id,
       );
       return c?.influence ?? 0;
     };
@@ -390,7 +392,7 @@ describe('set pieces and beats: the plan and the staging', () => {
       },
     });
     const bones = doc.getObject(actorOf(doc, MIRA).id)!.pose.bones;
-    const c = bones.head.constraints!.find((x) => x.type === 'DAMPED_TRACK')!;
+    const c = bones.head.constraints!.find((x) => x.type === 'TRACK_TO')!;
     expect([c.target, c.subtarget]).toEqual([actorOf(doc, PIP).id, 'head']);
   });
 
@@ -418,7 +420,7 @@ describe('set pieces and beats: the plan and the staging', () => {
     const role = (id: string) => prop(doc.getObject(id), DESK_PROPS.role);
     const looks = (frame: number) =>
       (new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones.head.constraints ?? [])
-        .filter((c) => c.type === 'DAMPED_TRACK' && (c.influence ?? 0) > 0.5)
+        .filter((c) => c.type === 'TRACK_TO' && (c.influence ?? 0) > 0.5)
         .map((c) => lookOf(doc, c.target!))
         .map((id) => [role(id), String(prop(doc.getObject(id), DESK_PROPS.label) ?? '')]);
     // the pond the set's words give is the set's landmark l1; the kite the brief's prop element
@@ -2202,7 +2204,7 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
   /** The influence at `frame` of an actor's head look at what `of` is (an object, or what a look point stands for). */
   const lookAt = (doc: SceneDoc, actor: string, of: (target: string) => boolean, frame: number) => {
     const bones = new FrameState(doc, frame).get<ObjectData>('object', actor)!.pose.bones;
-    const c = bones.head.constraints?.find((x) => x.type === 'DAMPED_TRACK' && of(x.target!));
+    const c = bones.head.constraints?.find((x) => x.type === 'TRACK_TO' && of(x.target!));
     return c?.influence ?? 0;
   };
   const toward = (h: number, deg: number) => Math.min(Math.abs(h - deg), 360 - Math.abs(h - deg));
@@ -2280,7 +2282,7 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const look = (doc: SceneDoc, frame: number) => {
       const mira = actorOf(doc, MIRA).id;
       const bones = new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones;
-      const c = bones.head.constraints?.find((x) => x.type === 'DAMPED_TRACK' && (x.influence ?? 0) > 0.99);
+      const c = bones.head.constraints?.find((x) => x.type === 'TRACK_TO' && (x.influence ?? 0) > 0.99);
       const at = doc.getObject(c!.target!)!.location;
       const sub = new DeskScene(doc).subject(mira, frame)!;
       const d = Math.hypot(at[0] - sub.feet[0], at[1] - sub.feet[1]);
@@ -3459,7 +3461,7 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const up = (doc: SceneDoc, frame: number) => {
       const mira = actorOf(doc, MIRA).id;
       const bones = new FrameState(doc, frame).get<ObjectData>('object', mira)!.pose.bones;
-      const c = bones.head.constraints?.find((x) => x.type === 'DAMPED_TRACK' && (x.influence ?? 0) > 0.99);
+      const c = bones.head.constraints?.find((x) => x.type === 'TRACK_TO' && (x.influence ?? 0) > 0.99);
       const at = new FrameState(doc, frame).world(c!.target!)!;
       const sub = new DeskScene(doc).subject(mira, frame)!;
       const d = Math.hypot(at[12]! - sub.eyes[0], at[13]! - sub.eyes[1]);
@@ -5011,6 +5013,48 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // her body still at the post
     expect(Math.abs(facing(doc, mira, after) - 90)).toBeLessThan(1);
   });
+  it('puts a look over the shoulder 90° round from where the looker ends, past a lens beside it at one behind', () => {
+    // round 54: a hug stepped to its post looking back 114° round; C2·S2, Sammy braced on the pine with the camera 93°
+    // to his right and Rosie 163° round on that side: his look, stopped 25° short of the lens, turned his face frame
+    // right, away from Rosie
+    const placed = (lensDeg: number, round: number, pointDeg: number) => {
+      const doc = deskDoc();
+      const a = createActor(doc, { kind: 'adult', location: [0, 0, 0] }).actor;
+      const eyes = new DeskScene(doc).subject(a, 1)!.eyes;
+      // a direction `deg` round from where it faces (−y), counter-clockwise from above: its left
+      const dir = (deg: number) =>
+        [Math.sin((deg * Math.PI) / 180), -Math.cos((deg * Math.PI) / 180)] as const;
+      const rideo = (x: number, y: number, z: number) => [x, z, -y];
+      const [cx, cy] = dir(lensDeg);
+      const cam = rideoCamera(doc, 'C1', rideo(eyes[0] + 3 * cx, eyes[1] + 3 * cy, 1), rideo(...eyes), 40);
+      setShots(doc, [
+        { name: 'S1', camera: cam, frame_start: 1, frame_end: 48, framing: 'medium', subjects: [a] },
+      ]);
+      const [px, py] = dir(pointDeg);
+      const point = doc.addObject({
+        type: 'EMPTY',
+        name: 'Look point: over the shoulder',
+        location: [eyes[0] + 1.7 * px, eyes[1] + 1.7 * py, eyes[2]],
+        custom_props: {
+          [DESK_PROPS.role]: 'look',
+          desk_look_of: `pip~shoulder~${a}@10`,
+          desk_look_round: round,
+        },
+      });
+      turnShoulderLooksToLens(doc, getShots(doc));
+      const p = doc.getObject(point)!.location;
+      return (Math.atan2(p[0] - eyes[0], -(p[1] - eyes[1])) * 180) / Math.PI;
+    };
+    // one 163° round on the camera's side, the lens 93° round: past the lens toward it, a three-quarter off it
+    expect(placed(-93, -163, 90)).toBeCloseTo(-93 - CAMERA_LOOK_DEG, 0);
+    // the lens 125° round: 90° round shows the face, 35° off it
+    expect(placed(-125, -163, 90)).toBeCloseTo(-90, 0);
+    // the lens 110° round: past it is beyond the neck's reach, short of it instead
+    expect(placed(-110, -163, 90)).toBeCloseTo(-110 + CAMERA_LOOK_DEG, 0);
+    // one 120° round, made before a step left the point 114° round: back to 90° on its side
+    expect(placed(-93, -120, -114)).toBeCloseTo(-90, 0);
+  });
+
   it("turns toward its camera the look of one alone whose shot's words open the face to the camera", () => {
     // round 31, C3·S2: Sammy alone, three-quarter to frame right, "his FACE rotated three-quarter open to camera
     // so both eyes read", looking at the stream on his right: his face 62° off the lens, "three-quarter AWAY"

@@ -271,6 +271,34 @@ describe('desk actors: turns and looks', () => {
     expect(code(() => lookAt(doc, a.actor, a.actor, { frame: 40 }))).toBe('INVALID_PARAMS');
   });
 
+  it("lookAt turns a person's head far round from a body pitched forward with its crown up, not rolled", () => {
+    // the hiking film's round 54, C2·S2: Sammy braced in a stumble, his chest pitched 47° forward, looking back over
+    // his shoulder at a point 130° round: the head's shortest turn there (a Damped Track) rolled it over on its side,
+    // the crown tipped 68° toward the trunk ("the head turn back to Rosie never reads")
+    const doc = SceneDoc.create({ empty: true });
+    const a = createActor(doc, { kind: 'adult', location: [0, 0, 0] });
+    applyPose(doc, a.actor, 'stumble', { frame: 1 });
+    // it faces −y; a ball 130° round on its right (clockwise from above), 1.7 m off at about its eyes' height
+    const round = (130 * Math.PI) / 180;
+    const target = ball(doc, 'Behind', [-1.7 * Math.sin(round), -1.7 * Math.cos(round), 1.1]);
+    lookAt(doc, a.actor, target, { frame: 10, blend_frames: 0 });
+    const fs = new FrameState(doc, 14);
+    const axis = (bone: string, c: number): Vec3 => {
+      const m = fs.boneMatrix(a.actor, bone)!.matrix;
+      const v: Vec3 = [m[c * 4]!, m[c * 4 + 1]!, m[c * 4 + 2]!];
+      const n = Math.hypot(...v);
+      return [v[0] / n, v[1] / n, v[2] / n];
+    };
+    // how far round from where it faces (degrees, counter-clockwise from above: its left)
+    const turn = (v: readonly number[]) => (Math.atan2(v[0]!, -v[1]!) * 180) / Math.PI;
+    // pitched well forward, its crown (+Y of the head) up all the same
+    expect(axis('chest', 1)[2]).toBeLessThan(Math.cos((30 * Math.PI) / 180));
+    expect(axis('head', 1)[2]).toBeGreaterThan(Math.cos((30 * Math.PI) / 180));
+    // its face (+Z of the head) round toward the ball, past a right angle, and read so
+    expect(turn(axis('head', 2))).toBeLessThan(-110);
+    expect(turn(actorInfo(fs, doc, a.actor).face!)).toBeLessThan(-110);
+  });
+
   it('turns whole over frames a pose keys the legs in: a rise from a half-crouch keeps its feet down', () => {
     // the hiking film's round 43, C2·S6: Rosie turned to Sammy as she stood from a half-crouch; standing on flat feet
     // she stepped round from the crouch, the steps keyed over her rise: hips at standing height, legs bent for 2 s

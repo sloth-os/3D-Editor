@@ -100,7 +100,7 @@ describe('extractUnit: a figure', () => {
       expect(part).toMatchObject({ parent: UNIT_ROOT, parent_type: 'BONE' });
       expect(props(part).desk_actor).toBe(UNIT_ROOT);
     }
-    // the look (DAMPED_TRACK on the neck and head at Pip) is the scene's: gone, with a warning
+    // the look (TRACK_TO on the neck and head at Pip) is the scene's: gone, with a warning
     const bones = (
       root.pose as {
         bones: Record<string, { constraints?: { target: string | null }[]; location: number[] }>;
