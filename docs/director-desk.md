@@ -993,8 +993,19 @@ BriefBlocking = {
   sits at ~0.32"); of those aims, a still one takes the nearest that holds its cast's chests
   within 0.75 of the half-width where the review reads them, a wide's figure a body width inside
   the edge, else the one that holds them nearest the middle (round 33's C1·S7: Sammy kept in S2's
-  frame by a hair, his chest at 0.91, "ends with Sammy clipped at the right border"), and the cuts
-  after it that it leaves across the line it carries now are mirrored back over it, a single
+  frame by a hair, his chest at 0.91, "ends with Sammy clipped at the right border"); still shots
+  whose words each stand them where another of them stands (one place, none of them standing only
+  where its own solve put it), where the pose the first of them takes frames some of their casts
+  badly (a crown without the head's room, 88 % of the half-height up, a chest further out than 0.75,
+  or in a full figure or wider the feet below the bottom, at the frames each one's review reads),
+  stand back from it along the floor, looking where it looked at its height and lens, a tenth of its
+  distance there at a time to twice it, at the first that frames them all (else the one framing them
+  best, when better), standing in no piece and, solved for a clear view, still seeing each one's
+  subjects past the set (round 52's C1·S2, S5 and S7, each naming another, stood at S5's own camera,
+  S2's hop on S5's opening mark 1.5 m from its 24 mm lens: "Sammy's head is cut off by the top
+  border in all three frames"; another of their own poses, S2's, solved from the side for its plan,
+  walked S5's and S7's strides at the lens), and the cuts after it that it leaves across the line it
+  carries now are mirrored back over it, a single
   panned again where its words or plan put it (round 42's C1·S6: C1·S5 stood at S2's camera across
   the line from where its own solve had it, Rosie's single left on the side S5's own camera had,
   "crossed the line between Sammy and Rosie"); a still camera whose words keep a line of one of

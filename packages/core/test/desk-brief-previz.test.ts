@@ -2633,6 +2633,73 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(own.a[2]).toBeCloseTo(plain.a[2], 2);
   });
 
+  it('stands a station its shots each name back until it frames all their casts', () => {
+    // round 52, C1·S2, S5 and S7, each naming another's camera: stood at S5's own, solved for Sammy walking on the near
+    // line, S2's hop on the same mark 1.5 m from its 24 mm lens: "Sammy's head is cut off by the top border in all
+    // three frames", critical
+    const staged = (a: string, b: string) => {
+      const brief = openScene();
+      const still = { framing: 'wide', lensMm: 24, move: 'locked_off', movement: 'static' } as const;
+      const layout = [
+        { castId: MIRA, side: 'left', facing: 'right' },
+        { castId: PIP, side: 'right', facing: 'right' },
+      ] as SceneBrief['shots'][number]['layout'];
+      Object.assign(brief.shots[0]!, { ...still, framing: 'medium', description: a, layout });
+      Object.assign(brief.shots[1]!, {
+        ...still,
+        framing: 'medium',
+        description: b,
+        layout: [{ castId: MIRA, side: 'centre', facing: 'right' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: -0.8,
+                z: 1.3,
+                facingDeg: 90,
+                beats: [
+                  { atSec: 0.75, pose: 'crouch' },
+                  { atSec: 1.35, pose: 'jump' },
+                  { atSec: 1.75, pose: 'stand' },
+                ],
+              },
+              [PIP]: { x: -0.5, z: 0, facingDeg: 90 },
+            },
+            [SHOT_B]: { [MIRA]: { x: -0.8, z: 1.3, facingDeg: 90, pose: 'walk', toX: 0, toZ: 1.3 } },
+          },
+        },
+        brief,
+      );
+      const scene = new DeskScene(doc);
+      const [sa, sb] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+      const mira = actorOf(doc, MIRA).id;
+      // her crown at the frames shot 1's review reads, the highest up its frame
+      const crown = Math.max(
+        ...[sa.frame_start, Math.round((sa.frame_start + sa.frame_end) / 2), sa.frame_end].map(
+          (f) => projectPoint(scene.camera(sa.camera!, f)!, scene.subject(mira, f)!.head).y,
+        ),
+      );
+      const [va, vb] = [scene.camera(sa.camera!, sa.frame_start)!, scene.camera(sb.camera!, sb.frame_start)!];
+      return { crown, a: va.position, b: vb.position, lens: [va.lens, vb.lens] };
+    };
+    const one = "Medium from S2's exact camera position. Mira hops once on the spot.";
+    const two = "Medium from S1's exact camera position. Mira walks right on the near line.";
+    // stood at shot 2's own camera, as shot 1 names it alone: her hop takes her crown out of its top
+    const named = staged(one, two.replace("from S1's exact camera position", 'of Mira'));
+    expect(named.crown).toBeGreaterThan(0.88);
+    expect(Math.hypot(named.a[0] - named.b[0], named.a[1] - named.b[1])).toBeLessThan(0.01);
+    // each naming the other's: stood back along the floor until her crown keeps its room, both shots there, its height
+    // and lens kept
+    const each = staged(one, two);
+    expect(each.crown).toBeLessThanOrEqual(0.88);
+    expect(Math.hypot(each.a[0] - each.b[0], each.a[1] - each.b[1], each.a[2] - each.b[2])).toBeLessThan(0.01);
+    expect(each.a[2]).toBeCloseTo(named.a[2], 3);
+    expect(each.lens).toEqual(named.lens);
+    expect(Math.hypot(each.a[0], each.a[1])).toBeGreaterThan(Math.hypot(named.a[0], named.a[1]));
+  });
+
   it('ends a walk leaving the frame of the camera its words stand its shot at inside that frame, the camera kept', () => {
     // round 51, C1·S7: "locked at the exact meadow-side position, height and lens of S2 and S5", Sammy's two strides
     // past S2's frame, the camera turned 12° to hold him and still clipping him: "S7 does not pick up where S5 ended, on

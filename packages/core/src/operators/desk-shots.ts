@@ -1033,6 +1033,43 @@ const MATCH_AIMS = [0, 0.25, 0.5, 0.75, 1] as const;
  * (plan.ts reviewFrames): a wide's figure a body width inside the frame's edge (matchCameras).
  */
 export const MATCH_HELD_X = 0.75;
+/** The framings a station's shot shows its cast's feet in: stationLoss counts one below the frame's bottom. */
+const STATION_FEET_FRAMINGS: ReadonlySet<string> = new Set(['full', 'wide', 'extreme_wide']);
+/** What a matched shot costs a station's pose when no aim from there keeps every subject it frames in frame. */
+const STATION_LOST = 100;
+/** How far back a station stands at a time, and at most: a share of its distance to where it looks, along the floor. */
+const STATION_BACK_STEP = 0.1;
+const STATION_BACK_MOST = 1;
+
+/**
+ * How badly a station's pose frames still matched shot `s`, aimed as matchCameras aims it from there (`held`; null:
+ * no aim keeps every subject in frame, STATION_LOST): at the frames its review reads (its strip's first, middle and
+ * last: rideo's clipStrip; and plan.ts reviewFrames'), one for each of its cast whose crown stands without the head's
+ * room under the frame's top (TILT_CROWN_ROOM), whose chest stands further out than MATCH_HELD_X, or, in a full figure
+ * or wider, whose feet stand below the frame's bottom.
+ */
+function stationLoss(scene: DeskScene, s: ShotData, spec: SolveSpec, held: CameraPose | null): number {
+  if (!held) return STATION_LOST;
+  const view = viewFromPose(held.position, held.target, held.lens, scene.aspect);
+  const feet = STATION_FEET_FRAMINGS.has(spec.framing);
+  const frames = new Set([
+    s.frame_start,
+    Math.round((s.frame_start + s.frame_end) / 2),
+    s.frame_end,
+    ...reviewFrames(s),
+  ]);
+  let n = 0;
+  for (const f of frames)
+    for (const id of s.subjects) {
+      const x = scene.isActor(id) ? scene.subject(id, f) : null;
+      if (!x || x.hidden) continue;
+      const [crown, chest, sole] = [x.head, x.chest, x.feet].map((q) => projectPoint(view, q));
+      if (crown!.depth > 0 && crown!.y > TILT_CROWN_ROOM) n++;
+      if (chest!.depth > 0 && Math.abs(chest!.x) > MATCH_HELD_X) n++;
+      if (feet && sole!.depth > 0 && sole!.y < -1) n++;
+    }
+  return n;
+}
 
 /**
  * Stands the cameras of `order`'s shots whose words stand them where another shot's stands (`matches`: that shot's id,
@@ -1044,7 +1081,15 @@ export const MATCH_HELD_X = 0.75;
  * at ~0.55 frame width; in S7 it sits at ~0.32"). Of those aims, a still camera takes the nearest that holds its cast's
  * chests within MATCH_HELD_X where the review reads them, else the one that holds them nearest the middle: one kept
  * in frame by a hair is not framed (round 33's C1·S7, Sammy's chest at 0.91 of the half-width: "ends with Sammy
- * clipped at the right border").
+ * clipped at the right border"). Still shots whose words each stand them where another of them stands (one place, none
+ * standing only where its own solve put it), that place framing some of their casts badly (stationLoss, summed), stand
+ * back from it along the floor, looking where it looked at its height and lens, STATION_BACK_STEP of its distance there
+ * at a time to STATION_BACK_MOST, at the first that frames them all (else the one framing them best, when better),
+ * that stands in no piece and, solved for a clear view, still sees each one's subjects past the set as it did: round
+ * 52's C1·S2, S5 and S7, each naming another, stood at S5's own camera, solved for Sammy walking on the near line, S2's
+ * hop on the same mark 1.5 m from its 24 mm lens: "Sammy's head is cut off by the top border in all three frames",
+ * critical. (Another of their own poses frames them all from elsewhere: S2's own, solved from the side for its plan,
+ * walked S5's and S7's strides at the lens.)
  */
 function matchCameras(
   order: readonly ShotData[],
@@ -1055,15 +1100,121 @@ function matchCameras(
     reading: () => DeskScene;
     fallbackTarget: Vec3;
     matches: Readonly<Record<string, string>>;
+    clear: boolean;
   },
 ): void {
   const scene = st.reading();
   const shots = getShots(scene.doc);
+  // each shot's own pose, as solved
+  const own = new Map(st.poses);
+  const isStill = (spec: SolveSpec) => !spec.move || spec.move === 'locked_off';
+  // shot `s` from `pose`'s position with its lens, looking where it looks; else as near there as keeps its subjects in
+  // frame (one walking on past where the other shot's camera looks: the words stand the camera there, and its frame as
+  // near the other's as they let it be); null when no aim does
+  const aimed = (s: ShotData, spec: SolveSpec, pose: CameraPose): CameraPose | null => {
+    const mine = own.get(s.id)!;
+    const at = (target: Readonly<Vec3>): CameraPose => ({
+      position: [pose.position[0], pose.position[1], pose.position[2]],
+      target: [target[0], target[1], target[2]],
+      lens: pose.lens,
+    });
+    const kept = MATCH_AIMS.map((k) =>
+      at([0, 1, 2].map((i) => pose.target[i]! + (mine.target[i]! - pose.target[i]!) * k) as Vec3),
+    ).filter(
+      (p) => !shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length,
+    );
+    if (!kept.length) return null;
+    // a still one: the farthest out its cast's chests are where the review reads them (a moving one's: none)
+    const still = isStill(spec);
+    const cast = s.subjects.filter((id) => scene.isActor(id));
+    const reviewed = reviewFrames(s).flatMap((f) =>
+      cast.map((id) => scene.subject(id, f)).filter((x) => !!x && !x.hidden),
+    );
+    const widest = (p: CameraPose) => {
+      if (!still) return 0;
+      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+      return Math.max(0, ...reviewed.map((x) => Math.abs(projectPoint(view, x!.chest).x)));
+    };
+    return (
+      kept.find((p) => widest(p) <= MATCH_HELD_X) ??
+      kept.reduce((best, p) => (widest(p) < widest(best) ? p : best))
+    );
+  };
+  // the stations of still shots each standing where another of them stands, where the one the first of them takes (its
+  // other's own) frames some of their casts badly: stood back from it along the floor, looking where it looked
+  const stations = new Map<string, CameraPose>();
+  const root = new Map(order.map((s) => [s.id, s.id]));
+  const find = (id: string): string => {
+    let r = id;
+    while (root.get(r) !== r) r = root.get(r)!;
+    return r;
+  };
+  for (const s of order) {
+    const ref = st.matches[s.id];
+    if (ref && root.has(ref)) root.set(find(s.id), find(ref));
+  }
+  const done = new Set<string>();
+  for (const first of order) {
+    const station = find(first.id);
+    if (done.has(station)) continue;
+    done.add(station);
+    const members = order.filter((s) => find(s.id) === station);
+    const specs = members.map((s) => st.specs.get(s.id));
+    if (
+      members.length < 2 ||
+      members.some((s, i) => {
+        const spec = specs[i];
+        return (
+          !st.matches[s.id] ||
+          !own.has(s.id) ||
+          !spec ||
+          !isStill(spec) ||
+          spec.angle === 'over_shoulder' ||
+          spec.angle === 'pov'
+        );
+      })
+    )
+      continue;
+    const loss = (p: CameraPose) =>
+      members.reduce((n, s, i) => n + stationLoss(scene, s, specs[i]!, aimed(s, specs[i]!, p)), 0);
+    const taken = own.get(st.matches[members[0]!.id]!)!;
+    let [best, least] = [taken, loss(taken)];
+    if (least === 0) continue;
+    // solved for a clear view, what each saw past the set at its first frame, still seen
+    const sees = (p: CameraPose) =>
+      members.map((s, i) =>
+        clearView(
+          scene,
+          { position: p.position, target: p.target, lens_mm: p.lens, end: null },
+          s.frame_start,
+          specs[i]!.subjects,
+          bodySeen(specs[i]!),
+        ),
+      );
+    const seen = st.clear ? sees(taken) : [];
+    const f0 = members[0]!.frame_start;
+    for (let k = STATION_BACK_STEP; k <= STATION_BACK_MOST + 1e-9 && least > 0; k += STATION_BACK_STEP) {
+      const back: CameraPose = {
+        position: [
+          taken.target[0] + (taken.position[0] - taken.target[0]) * (1 + k),
+          taken.target[1] + (taken.position[1] - taken.target[1]) * (1 + k),
+          taken.position[2],
+        ],
+        target: [taken.target[0], taken.target[1], taken.target[2]],
+        lens: taken.lens,
+      };
+      if (scene.insideSolid(back.position, f0) && pointInside(scene.solidRays(f0), back.position)) continue;
+      if (st.clear && sees(back).some((ok, i) => seen[i] && !ok)) continue;
+      const n = loss(back);
+      if (n < least) [best, least] = [back, n];
+    }
+    if (best !== taken) for (const s of members) stations.set(s.id, best);
+  }
   for (const s of order) {
     const ref = st.matches[s.id];
     const spec = st.specs.get(s.id);
     if (!ref || !spec || !st.poses.has(s.id)) continue;
-    let pose = st.poses.get(ref) ?? null;
+    let pose = stations.get(s.id) ?? st.poses.get(ref) ?? null;
     if (!pose) {
       const other = shots.find((x) => x.id === ref);
       const view = other?.camera ? scene.camera(other.camera, other.frame_start) : null;
@@ -1077,35 +1228,8 @@ function matchCameras(
           : null;
     }
     if (!pose) continue;
-    const own = st.poses.get(s.id)!;
-    const at = (target: Readonly<Vec3>): CameraPose => ({
-      position: [pose!.position[0], pose!.position[1], pose!.position[2]],
-      target: [target[0], target[1], target[2]],
-      lens: pose!.lens,
-    });
-    // where it looks too; else from there with its lens, looking as near there as keeps its subjects in frame (one
-    // walking on past where the other shot's camera looks: the words stand the camera there, and its frame as near the
-    // other's as they let it be)
-    const kept = MATCH_AIMS.map((k) =>
-      at([0, 1, 2].map((i) => pose.target[i]! + (own.target[i]! - pose.target[i]!) * k) as Vec3),
-    ).filter(
-      (p) => !shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length,
-    );
-    if (!kept.length) continue;
-    // a still one: the farthest out its cast's chests are where the review reads them (a moving one's: none)
-    const still = !spec.move || spec.move === 'locked_off';
-    const cast = s.subjects.filter((id) => scene.isActor(id));
-    const reviewed = reviewFrames(s).flatMap((f) =>
-      cast.map((id) => scene.subject(id, f)).filter((x) => !!x && !x.hidden),
-    );
-    const widest = (p: CameraPose) => {
-      if (!still) return 0;
-      const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
-      return Math.max(0, ...reviewed.map((x) => Math.abs(projectPoint(view, x!.chest).x)));
-    };
-    const held =
-      kept.find((p) => widest(p) <= MATCH_HELD_X) ??
-      kept.reduce((best, p) => (widest(p) < widest(best) ? p : best));
+    const held = aimed(s, spec, pose);
+    if (!held) continue;
     st.poses.set(s.id, held);
     st.info.get(s.id)!.refit = true;
   }
@@ -1785,7 +1909,16 @@ export function solveShotCameras(
     placeGroups(order, { poses, specs, info, reading, fallbackTarget, shares: o.shares });
   if (o.compose) orbitSingles(order, { poses, specs, info, reading, fallbackTarget });
   // a camera its words stand where another shot's stands, there
-  if (o.match) matchCameras(order, { poses, specs, info, reading, fallbackTarget, matches: o.match });
+  if (o.match)
+    matchCameras(order, {
+      poses,
+      specs,
+      info,
+      reading,
+      fallbackTarget,
+      matches: o.match,
+      clear: o.clear_view === true,
+    });
   // a still camera whose words keep one of its cast below another's feet in the picture raised up its arc until it is
   // so, and with it the cameras its words, or theirs, stand where it stands
   if (o.compose && o.below)
