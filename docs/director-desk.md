@@ -1707,8 +1707,11 @@ BriefBlocking = {
   held; they parted on the rise), the one offering it holding on as it rises too (a `stand` or
   `idle` right after its offer: round 42's C2·S6, Rosie and Sammy blocked to stand at once, "both
   stand with arms at their sides — the joined paws are gone"), or all along when it never does in
-  the shot, poses held one after
-  another being one hold (a reach, then a reach again with a turn), each reaching in turn for where
+  the shot, poses held one after another being one hold (a reach, then a reach again with a
+  turn); risen, either lets go (6 frames before) at its first beat after the rise that turns it (a
+  heading, or to another) or looks away (at nothing, or at another): round 55's C2·S6, both blocked
+  to stand facing up the trail a second before the end, held on, "both figures are still square to
+  each other … with paws still between them". Each reaches in turn for where
   the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), no
   lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach: round
   33's C2·S5, "open palm-up paw at his seated CHEST height", met halfway to his paw on his knee,

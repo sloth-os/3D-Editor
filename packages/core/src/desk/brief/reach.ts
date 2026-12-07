@@ -36,6 +36,10 @@ import type { BriefBlocking } from './blocking';
  *   every few frames when either moves or its pose moves the hand (a rise). Poses held one after another
  *   (a reach, then a reach again with a turn) are one hold, not let go between them. A reach within a
  *   blend (BLEND_FRAMES) of its shot's first frame holds from that frame: hands held over a cut stay held.
+ *   Risen, either lets go (a blend before) at its first beat after the rise that turns it (a heading, or to
+ *   another) or looks away (at nothing, or at another): the hiking film's round 55, C2·S6, both blocked to
+ *   stand facing up the trail a second before the end, held on, "both figures are still square to each
+ *   other … with paws still between them".
  *
  * Each arm is solved in its actor's armature space by forward kinematics (poses.ts reposeChain): the
  * upper arm's three angles and the elbow's, from the pose's own, in ever smaller steps, so the middle
@@ -148,6 +152,34 @@ export function reachHands(
         to: i + 1 < changes.length ? changes[i + 1]!.at - BLEND_FRAMES : shot.frame_end,
       }));
     };
+    // the frames each member's beats turn it (a heading, or to another than the beat before) or look away (at
+    // nothing, or at another): where a hold it has risen in lets go
+    const turnsOf = (castId: string): number[] => {
+      const out: number[] = [];
+      let face: string | undefined;
+      let look: string | null | undefined;
+      for (const x of [...(marks[castId]?.beats ?? [])].sort((a, b) => a.atSec - b.atSec)) {
+        if (
+          x.facingDeg !== undefined ||
+          (x.faceTo !== undefined && face !== undefined && x.faceTo !== face) ||
+          (x.lookAt !== undefined && (x.lookAt === null || (look !== undefined && x.lookAt !== look)))
+        )
+          out.push(frameOf(x.atSec));
+        if (x.faceTo !== undefined) face = x.faceTo;
+        if (x.lookAt !== undefined) look = x.lookAt;
+      }
+      return out;
+    };
+    // where a hold over run `q` of `poses` lets go: a blend before the first of `turns` after its rise, else its end
+    const letGo = (
+      q: { from: number; to: number },
+      poses: readonly { pose: string; from: number }[],
+      turns: number[],
+    ) => {
+      const rise = poses.find((x) => x.from > q.from && x.from <= q.to && RISING.has(x.pose))?.from;
+      const at = rise === undefined ? undefined : turns.find((f) => f > rise && f <= q.to + BLEND_FRAMES);
+      return at === undefined ? q.to : Math.min(q.to, at - BLEND_FRAMES);
+    };
     for (const [castId, m] of Object.entries(marks)) {
       const actor = actors.get(castId);
       if (!actor) continue;
@@ -197,7 +229,10 @@ export function reachHands(
             // 0.1 s, the hands joined at C2·S5's end 16 cm apart at C2·S6's first, "the clasp is also not joined
             // at the first frame")
             const start = q.from - shot.frame_start <= BLEND_FRAMES ? shot.frame_start : q.from;
-            const span = { from: Math.max(p.from, start), to: Math.min(p.to, q.to) };
+            const span = {
+              from: Math.max(p.from, start),
+              to: Math.min(letGo(p, own, turnsOf(castId)), letGo(q, theirs, turnsOf(other.castId))),
+            };
             if (span.to < span.from) continue;
             // held before the reach, solved again as the reach blends in too
             const also = span.from < q.from ? [q.from, q.from + BLEND_FRAMES / 2, q.from + BLEND_FRAMES] : [];

@@ -4194,6 +4194,71 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it('lets the hands go at a beat after the rise that turns them or looks away', () => {
+    // round 55, C2·S6: both risen holding hands, blocked to stand facing up the trail a second before the end ("In the
+    // last second both release the clasp, drop paws to their sides and rotate together"), held on: "both figures are
+    // still square to each other … with paws still between them"
+    const brief = openScene();
+    Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+    type Last = { facingDeg?: number; faceTo?: string; lookAt?: string | null };
+    const staged = (mine: Last, his: Last) =>
+      stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: 0,
+                z: 0,
+                facingDeg: 90,
+                pose: 'crouch',
+                beats: [
+                  { atSec: 0.3, pose: 'offer_hand', faceTo: PIP, lookAt: PIP },
+                  { atSec: 1.2, pose: 'stand', faceTo: PIP, lookAt: PIP },
+                  { atSec: 2.2, pose: 'stand', ...mine },
+                ],
+              },
+              [PIP]: {
+                x: 0.55,
+                z: 0,
+                facingDeg: 270,
+                pose: 'sit_ground',
+                beats: [
+                  { atSec: 0.5, pose: 'reach', faceTo: MIRA, lookAt: MIRA },
+                  { atSec: 1.2, pose: 'stand', faceTo: MIRA, lookAt: MIRA },
+                  { atSec: 2.2, pose: 'stand', ...his },
+                ],
+              },
+            },
+          },
+        },
+        brief,
+      );
+    const gaps = (mine: Last, his: Last) => {
+      const { doc, shots } = staged(mine, his);
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const pip = actorOf(doc, PIP).id;
+      return [1.7, 2.9].map((sec) => {
+        const f = a.frame_start + Math.round(sec * 24);
+        const fs = new FrameState(doc, f);
+        const offered = handPoint(doc, mira, 'R', f, fs);
+        return Math.min(
+          ...(['L', 'R'] as const).map((side) => {
+            const h = handPoint(doc, pip, side, f, fs);
+            return Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2]);
+          }),
+        );
+      });
+    };
+    // held as they rise; let go once both turn up the trail and look ahead
+    const [risen, turned] = gaps({ facingDeg: 0, lookAt: null }, { facingDeg: 0, lookAt: null });
+    expect(risen).toBeLessThan(0.1);
+    expect(turned).toBeGreaterThan(0.25);
+    // a stand that only repeats the turn and the look holds on
+    const [, kept] = gaps({ faceTo: PIP, lookAt: PIP }, { faceTo: MIRA, lookAt: MIRA });
+    expect(kept).toBeLessThan(0.1);
+  });
+
   it("seats one at a trunk's foot on the root there, not on the trunk's flared foot", () => {
     // the hiking film's round 38, C2·S4: Sammy sitting down at the pine, seated on the slope of its foot, his hips at the
     // bark with the root beside him, "Sammy sits on air, not on the root"
