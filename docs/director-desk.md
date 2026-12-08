@@ -1490,7 +1490,11 @@ BriefBlocking = {
   toward the heading its blocking gave it, to 40° off the lens and no further than that heading,
   its body and its opened looks alike (`beats.ts keepOpenedOffLens`; round 32's C3·S1: Rosie,
   blocked 36° off a wide's lens looking at Sammy, opened to 5° off it: "Rosie faces camera rather
-  than back over her shoulder at Sammy").
+  than back over her shoulder at Sammy"). A look of theirs then still within 35° of the lens (the
+  face opened 15° further than the body) turns back to 40° off it, toward the other, no further
+  round than the other's eyes, whether or not its body turned (round 62's C1·S2: Rosie's body
+  turned back 40° off the lens, her look at Sammy 25° off it, "Rosie faces the lens in the wide
+  instead of three-quarters left").
 - **Facing the plan** (`beats.ts faceThePlan`): once the cameras are solved, one of a host's planned
   cast who keeps its mark and its heading through its shot (within 0.3 m and 20°), stands with its
   hands free (no `reach` or `offer_hand`; not walking, seated, kneeling, lying or hugging; a crouch
@@ -1544,7 +1548,9 @@ BriefBlocking = {
   or its mark faces within 30° of it already (round 39's C3·S3: "She then pivots her whole body to
   three-quarter facing frame LEFT", blocked with no turn, "the pivot to three-quarter frame left
   never happens"). Once the cameras are solved,
-  one that ends the shot facing that side more than 55° off the lens, or within 25° of the lens, or
+  one that ends the shot facing that side more than 55° off the lens, or within 35° of the lens (the
+  plan's facing the camera: round 62's C2·S6, Sammy, opened to 45° and so 26° off a lens 19° round,
+  "Sammy ends facing the lens, not up-trail"), or
   facing the other side but not away from the lens (90° off it at most), its hands free (its last
   pose no `reach` or `offer_hand`), turns from the start of its last turn in the shot to the cut
   until it faces 45° off the lens on that side: a turn round to one behind is opened toward the
@@ -1619,13 +1625,15 @@ BriefBlocking = {
   its side, as far off and as high: made before a hug or a trip stepped the looker in to what it
   holds, its point stood further round from where it ends (round 54: a hug stepped to its post
   looking back 114° round; C2·S2, Sammy's trip 0.39 m to the pine, 130°). One at one who stands
-  within 30° of straight behind goes round the shoulder the camera sees: 90° round, or, where 90°
-  would bring the face within 25° of the lens, 25° past the lens toward the one looked at, within
-  125° (a person's neck turns half the way, the head its 80°), else 25° short of it. Either way
-  round is as near, and only the camera's side shows the face (round 43's C2·S2: Sammy, pitched into
-  the trunk with the camera 92° to his right, looked back at Rosie 167° round over his left
-  shoulder, the back of his head to the lens: "the 90-degree head turn never happens"; round 54's,
-  stopped short of the lens, his face would have turned frame right, away from Rosie).
+  within 30° of straight behind goes round the shoulder the camera sees, either way round being as
+  near and only the camera's side showing the face (round 43's C2·S2: Sammy, pitched into the trunk
+  with the camera 92° to his right, looked back at Rosie 167° round over his left shoulder, the back
+  of his head to the lens: "the 90-degree head turn never happens"). Any of them whose 90° round
+  would bring the face within 25° of the lens on its side goes 25° past the lens toward the one
+  looked at, within 125° (a person's neck turns half the way, the head its 80°), else 25° short of
+  it (round 54's C2·S2: stopped short of the lens, his face would have turned frame right, away from
+  Rosie), wherever the one looked at stands (one 120° round, the lens 93° round on its side, looked
+  3° off it).
 - **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
   cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
   (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns

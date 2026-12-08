@@ -49,8 +49,10 @@ import {
 
 /** rideo's frame thirds: a subject projected left of −LAYOUT_THIRD is left, right of +LAYOUT_THIRD right. */
 export const LAYOUT_THIRD = 0.33;
+/** Within this many degrees of the camera, one faces it (FACING_COS_TOWARD). */
+export const FACING_TOWARD_DEG = 35;
 /** Facing thresholds (cosines of the angle to the camera): within 35° faces the camera, beyond 70° faces a side. */
-export const FACING_COS_TOWARD = Math.cos((35 * Math.PI) / 180);
+export const FACING_COS_TOWARD = Math.cos((FACING_TOWARD_DEG * Math.PI) / 180);
 export const FACING_COS_SIDE = Math.cos((70 * Math.PI) / 180);
 /**
  * A host's previz (layoutView `faces`): one facing a side whose face is turned further round than 110° from the

@@ -485,15 +485,17 @@ describe('a turn its words make three-quarters that ends square to its camera, o
 
   it('turns one ending square to the lens or on its other side three-quarters to the side its words ask', () => {
     const lens = staged({ [MIRA]: turnTo(90) }, [MIRA]).of(MIRA).lens;
-    for (const by of [0, -20, 20]) {
+    // 30° off the lens on its side faces the camera as the plan reads it (round 62's C2·S6: Sammy left 26° off it,
+    // "Sammy ends facing the lens, not up-trail")
+    for (const by of [0, -20, 20, 30]) {
       const end = staged({ [MIRA]: turnTo(lens + by) }, [MIRA]).of(MIRA);
       expect(Math.abs(end.off - THREE_QUARTER_DEG), `${by}`).toBeLessThan(5);
       expect(end.right, `${by}`).toBe(true);
     }
     // a three-quarter on its side already is left so
-    const kept = staged({ [MIRA]: turnTo(lens + 30) }, [MIRA]).of(MIRA);
+    const kept = staged({ [MIRA]: turnTo(lens + 40) }, [MIRA]).of(MIRA);
     expect(kept.right).toBe(true);
-    expect(Math.abs(kept.off - 30)).toBeLessThan(5);
+    expect(Math.abs(kept.off - 40)).toBeLessThan(5);
   });
 
   it('turns a pair holding hands so, the hands still joined', () => {

@@ -23,7 +23,7 @@ import {
   headingTo,
   openedHeading,
 } from './open';
-import { facingAgrees, layoutView } from '../plan';
+import { FACING_TOWARD_DEG, facingAgrees, layoutView } from '../plan';
 import { isGesture } from '../characters/layers';
 
 /*
@@ -793,12 +793,16 @@ export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[
       const behind = 180 - Math.abs(round) <= BEHIND_EITHER_WAY_DEG && Math.abs(lens) >= 1;
       const side = behind ? Math.sign(lens) : Math.sign(now) || 1;
       const past = Math.abs(lens) + CAMERA_LOOK_DEG;
-      const by =
-        !behind || Math.abs(SHOULDER_LOOK_DEG - Math.abs(lens)) >= CAMERA_LOOK_DEG
-          ? SHOULDER_LOOK_DEG
-          : past <= SHOULDER_REACH_DEG
-            ? past
-            : Math.abs(lens) - CAMERA_LOOK_DEG;
+      // SHOULDER_LOOK_DEG round would bring the face within CAMERA_LOOK_DEG of a lens on its side: past the lens toward
+      // the one looked at, within SHOULDER_REACH_DEG, else short of it, wherever that one stands (one 120° round with
+      // the lens 93° round on its side looked 3° off it)
+      const nearLens =
+        Math.sign(lens) === side && Math.abs(SHOULDER_LOOK_DEG - Math.abs(lens)) < CAMERA_LOOK_DEG;
+      const by = !nearLens
+        ? SHOULDER_LOOK_DEG
+        : past <= SHOULDER_REACH_DEG
+          ? past
+          : Math.abs(lens) - CAMERA_LOOK_DEG;
       const want = side * by;
       if (Math.abs(want - now) < 1) continue;
       const a = (want * Math.PI) / 180;
@@ -1184,8 +1188,11 @@ const HANDS_POSES: ReadonlySet<string> = new Set(['reach', 'offer_hand']);
  * further than that heading: its body's keys and its opened looks at the other (openLookPoint) alike. The opening
  * turns toward the audience, and a camera off to one side looks straight at one of the two (the hiking film's round
  * 32, C3·S1: Rosie, blocked 36° off a wide's lens looking at Sammy, opened 40° to 5° off it, "Rosie faces camera
- * rather than back over her shoulder at Sammy, so no eyeline connects the two figures"). `actors`: the actor of each
- * cast id. Returns the shots turned back.
+ * rather than back over her shoulder at Sammy, so no eyeline connects the two figures"). An opened look of either still
+ * nearer the lens than OPENED_LENS_MIN_DEG then (its face opened OPEN_LOOK_DEG, further than its body), turned or not,
+ * turns back to OPENED_LENS_DEG off it toward the other, no further round than the other's eyes (round 62's C1·S2:
+ * Rosie's body turned back 40° off the lens, her look at Sammy left 25° off it, "Rosie faces the lens"). `actors`: the
+ * actor of each cast id. Returns the shots turned back.
  */
 export function keepOpenedOffLens(
   doc: SceneDoc,
@@ -1214,35 +1221,49 @@ export function keepOpenedOffLens(
       if (!sub || sub.hidden || !cam) continue;
       const heading = headingOf(sub.facing[0], sub.facing[1]);
       const lens = headingOf(cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]);
-      if (Math.abs(turnTo(lens, heading)) >= OPENED_LENS_MIN_DEG) continue;
       // back toward the blocked heading's side of the lens, to OPENED_LENS_DEG off it, no further than that heading
-      const side = Math.sign(turnTo(lens, m.facingDeg)) || 1;
-      const back = turnTo(heading, m.facingDeg);
-      const want = turnTo(heading, lens + side * OPENED_LENS_DEG);
-      if (Math.sign(want) !== Math.sign(back)) continue;
-      const by = Math.sign(want) * Math.min(Math.abs(want), Math.abs(back));
-      if (Math.abs(by) < 1) continue;
-      const rad = (by * Math.PI) / 180;
+      let rad = 0;
+      if (Math.abs(turnTo(lens, heading)) < OPENED_LENS_MIN_DEG) {
+        const side = Math.sign(turnTo(lens, m.facingDeg)) || 1;
+        const back = turnTo(heading, m.facingDeg);
+        const want = turnTo(heading, lens + side * OPENED_LENS_DEG);
+        const by = Math.sign(want) * Math.min(Math.abs(want), Math.abs(back));
+        if (Math.sign(want) === Math.sign(back) && Math.abs(by) >= 1) {
+          rad = (by * Math.PI) / 180;
+          turnBodyOver(doc, id, s, rad);
+          out.add(s.id);
+        }
+      }
       const from = s.frame_start - s.pre_roll;
-      turnBodyOver(doc, id, s, rad);
-      // its opened looks at the other over the shot: their points turned as far round its eyes
+      // its opened looks at the other over the shot: their points turned as far round its eyes; and one that looks
+      // nearer the lens than OPENED_LENS_MIN_DEG then (a face opened further than its body) turned back to
+      // OPENED_LENS_DEG off it, toward the other, no further round than the other's eyes (round 62's C1·S2: Rosie's
+      // body turned back 40° off the lens, her look at Sammy, opened 15° more, 25° off it: "Rosie faces the lens")
       for (const o of doc.listObjects()) {
         const key = String(o.custom_props?.[LOOK_OF] ?? '');
-        const at = key.match(new RegExp(`~open~${id}@(\\d+)$`));
+        const at = key.match(new RegExp(`^(.+)~open~${id}@(\\d+)$`));
         if (o.custom_props?.[DESK_PROPS.role] !== 'look' || !at) continue;
-        const f = Number(at[1]);
+        const f = Number(at[2]);
         if (f < from || f > s.frame_end) continue;
         const eyes = scene.subject(id, f)?.eyes ?? sub.eyes;
-        const [dx, dy] = [o.location[0] - eyes[0], o.location[1] - eyes[1]];
-        doc.updateObject(o.id, {
-          location: [
-            eyes[0] + dx * Math.cos(rad) - dy * Math.sin(rad),
-            eyes[1] + dx * Math.sin(rad) + dy * Math.cos(rad),
-            o.location[2],
-          ],
-        });
+        let [dx, dy] = [o.location[0] - eyes[0], o.location[1] - eyes[1]];
+        if (rad)
+          [dx, dy] = [dx * Math.cos(rad) - dy * Math.sin(rad), dx * Math.sin(rad) + dy * Math.cos(rad)];
+        const view = scene.camera(s.camera, Math.max(s.frame_start, f)) ?? cam;
+        const lensAt = headingOf(view.position[0] - eyes[0], view.position[1] - eyes[1]);
+        const other = scene.subject(at[1]!, f);
+        const d = Math.hypot(dx, dy);
+        if (other && d > 1e-6 && Math.abs(turnTo(lensAt, headingOf(dx, dy))) < OPENED_LENS_MIN_DEG) {
+          const otherAt = headingOf(other.eyes[0] - eyes[0], other.eyes[1] - eyes[1]);
+          const off = turnTo(lensAt, otherAt);
+          const want =
+            Math.abs(off) <= OPENED_LENS_DEG ? otherAt : lensAt + (Math.sign(off) || 1) * OPENED_LENS_DEG;
+          const w = (want * Math.PI) / 180;
+          [dx, dy] = [Math.sin(w) * d, -Math.cos(w) * d];
+        } else if (!rad) continue;
+        doc.updateObject(o.id, { location: [eyes[0] + dx, eyes[1] + dy, o.location[2]] });
+        out.add(s.id);
       }
-      out.add(s.id);
     }
   }
   return [...out];
@@ -1539,9 +1560,11 @@ function turnBodyBetween(doc: SceneDoc, id: string, from: number, to: number, ra
 const THREE_QUARTER_MOST_DEG = 55;
 /**
  * How near its shot's lens (degrees) one its words turn three-quarters toward a side of the frame may end facing it
- * for faceThreeQuarters to turn it out: nearer, it reads square to the lens.
+ * for faceThreeQuarters to turn it out: nearer, it reads square to the lens, as the plan reads one facing the camera
+ * (plan.ts FACING_TOWARD_DEG; the hiking film's round 62, C2·S6: Sammy, opened to 45° and so 26° off a lens 19° round,
+ * left as he was, "Sammy ends facing the lens, not up-trail").
  */
-const THREE_QUARTER_LEAST_DEG = 25;
+const THREE_QUARTER_LEAST_DEG = FACING_TOWARD_DEG;
 /** How near (degrees) one's heading stays to where a turn ends, or to the frame before, to be done turning, or still. */
 const TURN_DONE_DEG = 2;
 const TURN_STILL_DEG = 0.2;

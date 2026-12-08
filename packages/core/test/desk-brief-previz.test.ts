@@ -5498,8 +5498,13 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(placed(-125, -163, 90)).toBeCloseTo(-90, 0);
     // the lens 110° round: past it is beyond the neck's reach, short of it instead
     expect(placed(-110, -163, 90)).toBeCloseTo(-110 + CAMERA_LOOK_DEG, 0);
-    // one 120° round, made before a step left the point 114° round: back to 90° on its side
-    expect(placed(-93, -120, -114)).toBeCloseTo(-90, 0);
+    // one 120° round, made before a step left the point 114° round: back to 90° on its side, the lens 130° round
+    expect(placed(-130, -120, -114)).toBeCloseTo(-90, 0);
+    // and with the lens 93° round on that side, 90° would look into it: past it toward the one looked at
+    expect(placed(-93, -120, -114)).toBeCloseTo(-93 - CAMERA_LOOK_DEG, 0);
+    expect(placed(-100, -140, -90)).toBeCloseTo(-100 - CAMERA_LOOK_DEG, 0);
+    // the lens on the other side: 90° round on its own
+    expect(placed(93, -120, -114)).toBeCloseTo(-90, 0);
   });
 
   it("turns after the cut the head of one whose shot's action turns it, its line and moves saying so", () => {
@@ -5986,6 +5991,90 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(toward(facing(doc, pip, mid), 270)).toBeLessThan(toward(facing(doc, pip, mid), 270 + OPEN_DEG));
     // she, further round off the lens, as she was
     expect(offLens(mira, a.frame_start)).toBeCloseTo(miraWas, 3);
+  });
+  it('turns back to a three-quarter the opened face of a pair whose body a camera sees off the lens', () => {
+    // round 62, C1·S2: Rosie's body turned back 40° off the lens, her look at Sammy, opened further, 25° off it:
+    // "Rosie faces the lens in the wide instead of three-quarters left"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'wide',
+      move: null,
+      lensMm: 24,
+      layout: [
+        { castId: MIRA, side: 'left', facing: 'right' },
+        { castId: PIP, side: 'right', facing: 'left' },
+      ],
+      description: 'Wide of the two by the kite.',
+    });
+    const blocking: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -1, z: 0, facingDeg: 90 },
+          [PIP]: { x: 1, z: 0, facingDeg: 270, beats: [{ atSec: 0.2, lookAt: MIRA }] },
+        },
+      },
+    };
+    const { doc, shots } = stagedWith(blocking, brief);
+    const a = shots.get(SHOT_A)!;
+    const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    const late = a.frame_end - 2;
+    // his opened looks at Mira as openLookPoint makes them: 40° round from her eyes toward the audience (−Y)
+    for (const o of doc.listObjects()) {
+      const at = String(o.custom_props?.desk_look_of ?? '').match(new RegExp(`~open~${pip}@(\\d+)$`));
+      if (!at) continue;
+      const scene = new DeskScene(doc);
+      const [pe, me] = [scene.subject(pip, Number(at[1]))!.eyes, scene.subject(mira, Number(at[1]))!.eyes];
+      const [vx, vy] = [me[0] - pe[0], me[1] - pe[1]];
+      const r = (40 * Math.PI) / 180;
+      const [p, q] = [1, -1].map((k) => [
+        pe[0] + vx * Math.cos(k * r) - vy * Math.sin(k * r),
+        pe[1] + vx * Math.sin(k * r) + vy * Math.cos(k * r),
+      ]);
+      const to = p![1]! <= q![1]! ? p! : q!;
+      doc.updateObject(o.id, { location: [to[0]!, to[1]!, me[2]] });
+    }
+    // the lens 27° round from his eyes toward the audience's side: his body, opened 25° (to 295), 38° off it, his
+    // face, opened further, within 35° of it
+    const eyes = new DeskScene(doc).subject(pip, late)!.eyes;
+    const r = (-27 * Math.PI) / 180;
+    applyCameraMove(doc, a.camera!, null, {
+      frame_start: a.frame_start,
+      frame_end: a.frame_end,
+      start: {
+        position: [eyes[0] + Math.sin(r) * 5, eyes[1] - Math.cos(r) * 5, 1.6],
+        target: [0, 0, 1.2],
+        lens: 24,
+      },
+    });
+    const offLens = (id: string, f: number, face = false) => {
+      const scene = new DeskScene(doc);
+      const sub = scene.subject(id, f)!;
+      const cam = scene.camera(a.camera!, f)!;
+      const dir = face ? (sub.face ?? sub.facing) : sub.facing;
+      const to = [cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]];
+      const cos =
+        (dir[0] * to[0]! + dir[1] * to[1]!) / Math.hypot(dir[0], dir[1]) / Math.hypot(to[0]!, to[1]!);
+      return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
+    };
+    const bodyWas = offLens(pip, late);
+    expect(bodyWas).toBeGreaterThan(35);
+    expect(offLens(pip, late, true)).toBeLessThan(33);
+    const parsed = parseBriefBlocking(blocking, brief);
+    const turned = keepOpenedOffLens(
+      doc,
+      parsed,
+      openedMarks(parsed, brief),
+      [a],
+      new Map([
+        [MIRA, mira],
+        [PIP, pip],
+      ]),
+    );
+    expect(turned).toEqual([a.id]);
+    // his face a three-quarter on Mira's side, his body as it was (its eyes moved with the head)
+    expect(offLens(pip, late, true)).toBeGreaterThan(36);
+    expect(offLens(pip, late, true)).toBeLessThan(46);
+    expect(offLens(pip, late)).toBeCloseTo(bodyWas, 0);
   });
   it('turns a pair facing each other down the set, one behind the other, to face as planned', () => {
     // the hiking film's round 52, C1·S2: Sammy 1.3 m in front of Rosie facing her, his back to the station's lens, "ONE
