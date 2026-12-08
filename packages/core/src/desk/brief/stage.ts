@@ -77,6 +77,7 @@ import {
   pairGap,
   cameraTilt,
   frameShareOf,
+  opensOnLastOf,
   frameSharesOf,
   thingSharesOf,
   figureShare,
@@ -1577,14 +1578,23 @@ function wordsSize(brief: SceneBrief, s: SceneBrief['shots'][number], framing: s
 }
 
 /**
- * The cameras a brief's shots' words stand where another shot's stands (words.ts cameraMatchOf), by desk shot id: the
- * desk id of the shot whose camera each takes.
+ * The cameras a brief's shots' words stand where another shot's stands (words.ts cameraMatchOf), and those of the shots
+ * they open on the last frame of the still shot before (words.ts opensOnLastOf: "First frame identical to C2·S5's
+ * last", its own move made from there; the hiking film's round 60, C2·S6: its pull-out solved afresh from behind the
+ * pine, "Foreground trunk cuts through Sammy for the whole shot"), by desk shot id: the desk id of the shot whose camera
+ * each takes.
  */
 function matchesFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, string> {
   const byHost = hostShots(doc, brief.id);
   const out: Record<string, string> = {};
   for (const s of brief.shots) {
-    const n = cameraMatchOf(s.description);
+    const opens = opensOnLastOf(s.description, s.action);
+    const still = (n: number) => {
+      const o = brief.shots[n - 1];
+      return !!o && (!o.move || o.move === 'locked_off');
+    };
+    const n =
+      cameraMatchOf(s.description) ?? (opens !== null && opens === s.index && still(opens) ? opens : null);
     const other = n !== null ? brief.shots[n - 1] : undefined;
     const shot = byHost.get(s.id);
     const ref = other && other.id !== s.id ? byHost.get(other.id) : undefined;

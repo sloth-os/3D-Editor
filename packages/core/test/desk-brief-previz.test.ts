@@ -1965,6 +1965,40 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(continued.jumps).toEqual([]);
   });
 
+  it("stands the camera of a host's shot its words open on the last frame of a still one before where that one's stands", () => {
+    // the hiking film's round 60, C2·S6: "First frame identical to C2·S5's last", its pull-out solved afresh round the
+    // pair from behind the pine: "Foreground trunk cuts through Sammy for the whole shot", "the camera has moved behind
+    // a tree"
+    const staged = (description: string, first: 'locked_off' | 'push_in' = 'locked_off') => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { movement: first === 'push_in' ? 'push in' : 'static', move: first });
+      Object.assign(brief.shots[1], {
+        castIds: [MIRA, PIP],
+        layout: brief.shots[0].layout,
+        framing: 'medium',
+        movement: 'static',
+        move: null,
+        lensMm: 50,
+        description,
+      });
+      const still = { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } };
+      const { doc, shots } = stagedWith({ shots: { [SHOT_A]: still, [SHOT_B]: still } }, brief);
+      const scene = new DeskScene(doc);
+      const [a, b] = [shots.get(SHOT_A)!, shots.get(SHOT_B)!];
+      const [va, vb] = [scene.camera(a.camera!, a.frame_start)!, scene.camera(b.camera!, b.frame_start)!];
+      return { off: Math.hypot(...([0, 1, 2] as const).map((i) => vb.position[i] - va.position[i])), va, vb };
+    };
+    const opens = "Medium, 50 mm: first frame identical to S1's last, the two of them facing each other.";
+    // its words open it on the still first's last frame: stood where that one stands, with its lens
+    const matched = staged(opens);
+    expect(matched.off).toBeLessThan(0.01);
+    expect(matched.vb.lens).toBeCloseTo(matched.va.lens, 3);
+    // cut to afresh, or opened on a push-in's last frame (which ends elsewhere than it starts): stood where its own
+    // solve stands it
+    expect(staged('Medium, 50 mm: the two of them facing each other.').off).toBeGreaterThan(0.3);
+    expect(staged(opens, 'push_in').off).toBeGreaterThan(0.3);
+  });
+
   it("leaves a host's cut out of a push or a pull to its checks, not varied from where the move starts", () => {
     // the hiking film's round 47: C2·S6's pull-out into C2·S7's walk, judged from where the pull starts, S7 pulled back
     // half again to the size the pull ends at, a jump cut still, its pair small in the frame

@@ -1251,7 +1251,11 @@ BriefBlocking = {
   last": `words.ts opensOnLastOf`) is staged continuing it (`continuity: 'continuous'`, whatever
   the brief's, `plan.ts shotContinuity`; an update that adds or replans it too), so its cut is
   neither turned nor pulled back nor reported as a jump cut (round 46's C2·S6, pulled back half
-  again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height"). Nor
+  again off C2·S5 as no turn cleared the pine: "S6 opens much wider from a different height"), and,
+  when the shot before stands still, its camera stands where that one's stands (`matchCameras`, as
+  if its words stood it there), its own move made from there (round 60's C2·S6, its pull-out solved
+  afresh round the pair from behind the pine: "Foreground trunk cuts through Sammy for the whole
+  shot", "the camera has moved behind a tree"). Nor
   is a cut out of a push-in or a pull-out turned or pulled back: the shot before ends where its
   move takes it, keyed once the cameras stand, so the cut judged before then is not the one the
   checks judge (round 47's C2·S6 pull-out into C2·S7's walk: S7 pulled back half again to the size
