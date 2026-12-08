@@ -1521,6 +1521,24 @@ const GROUP_DEPTH_ORDER_M = 0.5;
 const GROUP_DEPTH_SLACK_M = 0.25;
 
 /**
+ * How far (m) a camera at `at` turns round the depth order of the cast whose feet stand at `feet` (the desk's x and y,
+ * y rideo's z negated): over each two of them, one GROUP_DEPTH_ORDER_M or more nearer the audience than the other, how
+ * much further from the lens it stands than that one, past GROUP_DEPTH_SLACK_M (standGroups: the hiking film's round 63,
+ * C1·S1, Sammy on the near line 0.4 m further from the lens than Rosie on the far line, 2 m from a spot round to their
+ * side).
+ */
+export function depthReversal(feet: readonly Readonly<Vec3>[], at: Readonly<Vec3>): number {
+  let n = 0;
+  for (const a of feet)
+    for (const b of feet) {
+      if (b[1] - a[1] < GROUP_DEPTH_ORDER_M) continue;
+      const [da, db] = [a, b].map((q) => Math.hypot(q[0] - at[0], q[1] - at[1]));
+      n += Math.max(0, da! - db! - GROUP_DEPTH_SLACK_M);
+    }
+  return n;
+}
+
+/**
  * Stands the still composed cameras of `order`'s shots of two or more of the cast whose words put some of them across
  * the frame (`shares`, as placeGroups reads them) and that, panned (placeGroups), still miss them by more than
  * GROUP_AT_X on average, where they stand so: of the spots round the middle of those points, GROUP_SPOT_SWING_DEG
@@ -1533,7 +1551,7 @@ const GROUP_DEPTH_SLACK_M = 0.25;
  * reads them (or no further out than it was), solved for a clear view seeing its subjects past the set as it did, where
  * its words keep props out showing no more of them, making no jump cut with the shot before or after it (checks.ts
  * jumpCutViews) that it did not make, and standing none of its cast GROUP_DEPTH_ORDER_M nearer the audience than
- * another further from the lens than it (GROUP_DEPTH_SLACK_M) that it did not: a camera round to one side meets the
+ * another further from the lens than it (GROUP_DEPTH_SLACK_M) by more than it did: a camera round to one side meets the
  * shares too, the far one then nearer the lens; one closer in, their feet out of its bottom. Over-the-shoulders, points
  * of view, moving cameras and those a match stands (matchCameras: its words, or another's, stand it where another
  * stands) stand where they must. The hiking film's round 52, C1·S1: "Sammy on the near grass line at 0.28 … Rosie … at
@@ -1706,21 +1724,15 @@ function standGroups(
     const props = SINGLE_KEEP_OUT.test(s.notes.toLowerCase())
       ? [...scene.objects.keys()].filter((id) => scene.isProp(id) && !s.subjects.includes(id))
       : [];
-    // one of the cast nearer the audience (the desk's y is rideo's z negated) than another, further from the lens
+    // one of the cast nearer the audience (the desk's y is rideo's z negated) than another, further from the lens: by how
+    // much (m, past GROUP_DEPTH_SLACK_M, over every such pair), so a spot turns no depth order round further than the
+    // camera stood it (the hiking film's round 63, C1·S1: Sammy on the near line 0.4 m further from the lens than Rosie
+    // on the far line already, stood 2 m further from a spot round to their side, "S1 depth reversed")
     const feet = actors
       .map((id) => scene.subject(id, s.frame_start))
       .filter((x): x is NonNullable<typeof x> => !!x && !x.hidden)
       .map((x) => x.feet);
-    const reversed = (p: CameraPose) => {
-      let n = 0;
-      for (const a of feet)
-        for (const b of feet) {
-          if (b[1] - a[1] < GROUP_DEPTH_ORDER_M) continue;
-          const [da, db] = [a, b].map((q) => Math.hypot(q[0] - p.position[0], q[1] - p.position[1]));
-          if (da! > db! + GROUP_DEPTH_SLACK_M) n++;
-        }
-      return n;
-    };
+    const reversed = (p: CameraPose) => depthReversal(feet, p.position);
     const [lostWas, heldWas, cutsWas] = [lost(pose), Math.max(GROUP_HELD_X, widest(pose)), cuts(pose)];
     const [reversedWas, cutWas] = [reversed(pose), cut(pose)];
     const seenWas = st.clear && sees(pose);
@@ -1733,7 +1745,7 @@ function standGroups(
         scene.insideSolid(p.position, s.frame_start) &&
         pointInside(scene.solidRays(s.frame_start), p.position)
       ) &&
-      reversed(p) <= reversedWas &&
+      reversed(p) <= reversedWas + 1e-6 &&
       cuts(p) <= cutsWas;
     for (const spot of spotsToTry(spots, glance, GROUP_SPOT_TRIES)) {
       const p = spot.pose;

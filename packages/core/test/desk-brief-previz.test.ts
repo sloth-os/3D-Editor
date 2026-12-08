@@ -39,7 +39,7 @@ import {
 } from '../src/desk/brief/beats';
 import { lookAtObject } from '../src/desk/characters/attach';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
-import { propsShown, spotsToTry } from '../src/operators/desk-shots';
+import { depthReversal, propsShown, spotsToTry } from '../src/operators/desk-shots';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
 import { LEANED_IN_DEG } from '../src/desk/brief/words';
@@ -3139,6 +3139,26 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     for (const m of miss(put)) expect(m).toBeLessThanOrEqual(0.11);
     expect(miss(put)[0]! + miss(put)[1]!).toBeLessThan(miss(plain)[0]! + miss(plain)[1]!);
     expect(Math.hypot(put.at[0], put.at[1])).toBeGreaterThan(Math.hypot(plain.at[0], plain.at[1]));
+  });
+
+  it("measures how far a camera turns its cast's depth order round", () => {
+    // the hiking film's round 63, C1·S1: Sammy on the near line (rideo z 1.1), Rosie on the far line (z 0), his camera
+    // a little round to their right, stood round to their side for the shares: "S1 depth reversed"
+    const feet: [number, number, number][] = [
+      [-1.6, -1.1, 0],
+      [0.49, 0, 0],
+    ];
+    const front = depthReversal(feet, [-1.74, -5.57, 1.16]);
+    const solved = depthReversal(feet, [1.51, -3.18, 1.16]);
+    const side = depthReversal(feet, [3.54, -0.87, 1.16]);
+    // from the audience's side ahead of him, none; from a little round, a little; from their side, the most
+    expect(front).toBe(0);
+    expect(solved).toBeGreaterThan(0);
+    expect(solved).toBeLessThan(0.3);
+    expect(side).toBeGreaterThan(solved + 1);
+    // one alone, or two at one depth, turn nothing round
+    expect(depthReversal([feet[0]!], [3.54, -0.87, 1.16])).toBe(0);
+    expect(depthReversal([feet[0]!, [0.49, -1.1, 0]], [3.54, -0.87, 1.16])).toBe(0);
   });
 
   it('ends a walk that would end one of the cast in front of another in the picture clear of it', () => {

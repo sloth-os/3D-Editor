@@ -1144,7 +1144,10 @@ BriefBlocking = {
   every chest within 0.8 (or no further out than it was), still seeing its subjects past the set, no
   more props shown where its words keep them out, no jump cut into or out of it that it did not
   make, and none of its cast standing 0.5 m nearer the audience than another but further from the
-  lens than that one by more than 0.25 m that did not (a camera round to one side meets the shares
+  lens than that one, past 0.25 m, by more than it stood (summed over each such pair: round 63's
+  C1·S1, Sammy on the near line 0.4 m further from the lens than Rosie on the far line already,
+  stood 2 m further from a spot round to their side, "S1 depth reversed and Sammy frontal to lens";
+  `desk-shots.ts depthReversal`) (a camera round to one side meets the shares
   too, the far one then nearer, one in close, their feet out of its bottom: round 52's C1·S1, "Sammy
   on the near grass line at 0.28 … Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m
   from both of them, Sammy at 0.12 and Rosie at 0.88: "both figures on the borders", "Rosie reads at
