@@ -5763,9 +5763,13 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       return {
         lean: (channel(doc, mira, 'rotation_euler', 0, f) * 180) / Math.PI,
         gap: bark.distance - 0.09 * sub.height,
+        // the lowest of its soles: on the ground, not in it (round 66's C2·S1, leant 35° with the leading sole 15 cm
+        // in the dirt, "Sammy's mark is inside the ground during the brace")
+        floor: sub.feet[2],
       };
     };
-    // as it lands with no lean asked: leant in no further than its feet leave it short of the bark
+    // as it lands with no lean asked: leant in no further than its feet leave it short of the bark (its leading toe,
+    // risen out of the floor with the lean, kept out of the trunk: about 14°)
     const plain = tripped('Mira trips on the root and catches herself on the pine.');
     // its words pitch it in: leant from its feet as far as they ask on top of that, its feet stood back so its chest
     // still meets the bark
@@ -5773,8 +5777,9 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       'Mira trips on the root, torso pitches forward until chest and BOTH paws are flat on the bark.',
     );
     expect(pitched.lean).toBeGreaterThanOrEqual(LEANED_IN_DEG - 1);
-    expect(pitched.lean - plain.lean).toBeGreaterThan(5);
+    expect(pitched.lean).toBeGreaterThanOrEqual(plain.lean);
     expect(pitched.gap).toBeLessThan(0.08);
+    for (const t of [plain, pitched]) expect(Math.abs(t.floor)).toBeLessThan(0.015);
   });
 
   it('lands a trip along a root that runs down its path no further back than its body keeps it', () => {

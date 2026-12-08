@@ -45,7 +45,9 @@ import type { ActorKind } from '../characters/types';
  * feet from the trip on (TRIP_LEAN_MAX_DEG at most), on top of a lean its shot's words ask (`o.lean`, words.ts
  * leanedIn, HUG_LEAN_MAX_DEG at most, its feet stood back as far as it brings its chest forward: the hiking film's round
  * 63, C2·S1, "torso pitches forward until chest and BOTH paws are flat on the bark", landed upright, "The trip never
- * happens"), from where the stumble is first held (a mark that stumbles from the shot's start, from it): a walk to the
+ * happens"), from where the stumble is first held (a mark that stumbles from the shot's start, from it), rising as far
+ * as the lean sinks its soles under where they stood (TRIP_SINK_M; round 66's C2·S1, the leading sole 15 cm in the
+ * dirt, "Sammy's mark is inside the ground during the brace"): a walk to the
  * trip by a share growing from the shot's start to
  * the trip (its path bent toward what it falls against), one standing for its whole shot (the hiking film's round 22:
  * "the trip never lands on the trunk", Sammy's hands thrown out a body's width short of the pine, a quarter of a
@@ -474,6 +476,24 @@ function leanIn(doc: SceneDoc, id: string, from: number, to: number, lean: numbe
   w.commit(doc);
 }
 
+/**
+ * Raises object `id` by `dz` (m) over frames [from, to], as it stands outside them: its location's height keys there
+ * moved by it and keyed at both ends, as leanIn keys its lean.
+ */
+function riseBy(doc: SceneDoc, id: string, from: number, to: number, dz: number): void {
+  const at = (f: number) => new FrameState(doc, f).get<ObjectData>('object', id)?.location[2] ?? 0;
+  const w = new KeyWriter();
+  const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: id, path: 'location', index: 2 }));
+  for (const k of fc?.keyframes ?? [])
+    if (k.frame > from + 1e-6 && k.frame < to - 1e-6)
+      w.key(id, 'location', 2, k.frame, k.value + dz, k.interpolation);
+  w.key(id, 'location', 2, from - 1, at(from - 1), 'CONSTANT');
+  w.key(id, 'location', 2, from, at(from) + dz, 'CONSTANT');
+  w.key(id, 'location', 2, to, at(to) + dz, 'CONSTANT');
+  w.key(id, 'location', 2, to + 1, at(to + 1), 'CONSTANT');
+  w.commit(doc);
+}
+
 /** How far ahead of its hands a trip looks for what it falls against (m). */
 const TRIP_REACH_M = 0.9;
 /** The hands' own thickness off what they land on (m). */
@@ -488,6 +508,8 @@ const TRIP_CHEST_REACH_M = 1.5;
 const TRIP_LEAN_MAX_DEG = 15;
 /** How much further back (m) than its body's bound a trip stands for its legs to come clear of what they cross. */
 const TRIP_LEGS_BACK_M = 0.3;
+/** How far (m) a trip's lean may sink its soles under where they stood before it rises out of the floor. */
+const TRIP_SINK_M = 0.01;
 /**
  * The side of the stumble's trailing leg (its hip the further back: poses.ts), whose thigh a trip leant in from its
  * feet brings forward as far, so the leg keeps the angle it stood at and its boot the ground: leant whole, the leg
@@ -616,14 +638,20 @@ export function closeTrips(
       // that way (a root along its path) are left to freeLegs, it kept at its body's bound (round 39's C2·S1: backed
       // 0.9 m off the pine, behind Rosie, the line turned over for the rest of the scene)
       const legs = legsAt(doc, scene, actor.id, at, holds);
-      const legsIn = (k: number) =>
-        !!legs &&
-        !!legsCross(
+      // leant so, and risen as far as the lean takes its lowest leg point down (as it rises out of the floor below)
+      const lowest = (pts: readonly (readonly Readonly<Vec3>[])[]) =>
+        Math.min(...pts.flat().map((p) => p[2]));
+      const legsIn = (k: number) => {
+        if (!legs) return false;
+        const moved = legs.legs.map((pts) => pts.map((p) => leant(p, legs.pivot, dir, leanOf(k), by(k))));
+        const rise = Math.max(0, lowest(legs.legs) - lowest(moved));
+        return !!legsCross(
           rays,
-          legs.legs.map((pts) => pts.map((p) => leant(p, legs.pivot, dir, leanOf(k), by(k)))),
+          moved.map((pts) => pts.map((p): Vec3 => [p[0], p[1], p[2] + rise])),
           legs.floor,
           legs.skip,
         );
+      };
       let move = want;
       while (move > -TRIP_REACH_M && bodyInside(rays, shifted(sub, ...by(move)), holds)) move -= 0.05;
       for (let k = move; k >= move - TRIP_LEGS_BACK_M - 1e-9 && k > -TRIP_REACH_M; k -= 0.05)
@@ -645,6 +673,12 @@ export function closeTrips(
           shot.frame_end,
           () => -lean,
         );
+        // leant about the point between its feet, a stride's leading boot goes down into the floor ahead of it: it
+        // rises as far as its soles sank under where they stood (the hiking film's round 66, C2·S1: leant 35°, that
+        // sole 15 cm in the dirt, "Sammy's mark is inside the ground during the brace")
+        const leant = new DeskScene(doc, { physics: false }).subject(actor.id, at);
+        const sank = leant ? sub.feet[2] - leant.feet[2] : 0;
+        if (sank > TRIP_SINK_M) riseBy(doc, actor.id, leanFrom, shot.frame_end, sank);
       }
       if (Math.abs(move) <= CONTACT_TOLERANCE_M && side[0] === 0 && side[1] === 0) continue;
       const shift = by(move);

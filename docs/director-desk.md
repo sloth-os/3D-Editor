@@ -1913,7 +1913,10 @@ BriefBlocking = {
   repeat: a brace carried on from the shot before), its trailing thigh brought forward as far
   so that leg keeps its angle and its boot the ground (leant whole, the leg swung back with it:
   round 55's C2·S1 and S2, the trailing toe 7 cm up, "both legs hang in the air behind him, boots
-  clear of the dirt"): a walk to the trip by a share growing from the shot's start to the trip (its
+  clear of the dirt"), and it rises as far as the lean sinks its soles under where they stood
+  (leant about the point between its feet, a stride's leading boot goes down into the floor ahead
+  of it: round 66's C2·S1, Sammy leant 35° with that sole 15 cm in the dirt, "Sammy's mark is
+  inside the ground during the brace", a critical): a walk to the trip by a share growing from the shot's start to the trip (its
   path bent toward what
   it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
   never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his
