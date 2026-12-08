@@ -89,19 +89,21 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
     head: -20,
   },
   // a crouch its words make a half one ("drops into a half-crouch … BOTH boots flat on the ground and weight over her
-  // feet"): the hips well above the knees, the shins near upright over flat feet, the back leant over them to keep the
-  // weight there (the hiking film's round 42, C2·S5: the deep crouch "reads as kneeling, not a grounded half-crouch";
-  // round 45's, its thighs then near level, "a deep squat that reads as sitting on nothing rather than the planned high
-  // half-crouch with shins vertical", the words' knees "bent about 45 degrees")
+  // feet"): the hips well above the knees, the shins near upright over flat feet, the back leant over them far enough
+  // to keep the weight there, the neck over the feet (the hiking film's round 42, C2·S5: the deep crouch "reads as
+  // kneeling, not a grounded half-crouch"; round 45's, its thighs then near level, "a deep squat that reads as sitting
+  // on nothing rather than the planned high half-crouch with shins vertical", the words' knees "bent about 45 degrees";
+  // round 60's, leant 18° with its neck 0.09 m ahead of its hips and its feet 0.28 m ahead, "Rosie air-sits … she reads
+  // as sitting on an invisible chair")
   half_crouch: {
-    hip: [50, 50],
-    knee: [55, 55],
+    hip: [40, 40],
+    knee: [45, 45],
     ankle: [-5, -5],
     arm: [35, 35],
     armOut: [12, 12],
     elbow: [40, 40],
-    lean: 18,
-    head: -20,
+    lean: 55,
+    head: -50,
   },
   kneel: {
     hip: [0, 90],

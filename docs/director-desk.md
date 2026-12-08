@@ -888,12 +888,14 @@ BriefBlocking = {
   `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
   `half_crouch`, `point_up` and `check`, an animal's `trot`, `gallop`, `eat` and `look_up`. A
   `crouch` in a shot whose words make it a half one ("drops into a half-crouch", "a half squat":
-  `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the thighs 50° off
-  upright, the head at nine tenths of the standing height), the shins near upright over flat feet
-  and the back leant over them, lowered as a crouch is (round 42's C2·S5: the deep crouch "reads as
-  kneeling, not a grounded half-crouch"; round 45's, its thighs then near level, "a deep squat
-  that reads as sitting on nothing rather than the planned high half-crouch with shins vertical";
-  rideo's blocking reads it back as a `crouch`). One whose shot's words check its stride (a stride
+  `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the thighs 40° off
+  upright), the shins near upright over flat feet and the back leant over them as far as keeps the
+  weight there, the neck over the feet (the head at about 0.85 of the standing height), lowered as
+  a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded half-crouch";
+  round 45's, its thighs then near level, "a deep squat that reads as sitting on nothing rather than
+  the planned high half-crouch with shins vertical"; round 60's, leant 18° with the neck 0.09 m
+  ahead of the hips and the feet 0.28 m ahead, "Rosie air-sits … she reads as sitting on an
+  invisible chair"; rideo's blocking reads it back as a `crouch`). One whose shot's words check its stride (a stride
   or step checked, a stop or freeze mid-stride, the front boot lifted or light: `words.ts
   strideCheckers`, the last of the cast its sentence names before them) stands in a `check`: the
   front boot a stride ahead and lifted, toe up, the weight back on the rear one, a mark that

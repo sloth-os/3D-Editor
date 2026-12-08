@@ -288,10 +288,28 @@ describe('desk actors: poses', () => {
     expect(share('stand')).toBeCloseTo(1, 2);
     expect(Math.abs(share('sit') - 0.72)).toBeLessThan(0.06);
     expect(Math.abs(share('crouch') - 0.62)).toBeLessThan(0.09);
-    // a half crouch higher, its words' "high half-crouch … knees bent about 45 degrees, shins vertical" (poses.ts)
-    expect(Math.abs(share('half_crouch') - 0.9)).toBeLessThan(0.04);
+    // a half crouch higher, its words' "high half-crouch … knees bent about 45 degrees, shins vertical" (poses.ts),
+    // its head lowered by the lean that keeps its weight over its feet
+    expect(Math.abs(share('half_crouch') - 0.85)).toBeLessThan(0.04);
     expect(Math.abs(share('kneel') - 0.74)).toBeLessThan(0.05);
     expect(share('lie')).toBeLessThan(0.22);
+  });
+
+  it('leans a half crouch over its feet, its hips well above its knees', () => {
+    // the hiking film's round 60, C2·S5: leant 18°, the neck 0.09 m ahead of the hips and the feet 0.28 m ahead, "Rosie
+    // air-sits … she reads as sitting on an invisible chair"
+    const { doc, actor: id } = actor('adult', { pose: 'half_crouch' });
+    const kp = points(doc, id);
+    const h = actorInfo(new FrameState(doc, 1), doc, id).height_m;
+    const mid = (a: string, b: string) => [0, 1, 2].map((k) => (kp[a]![k]! + kp[b]![k]!) / 2);
+    const hip = mid('r_hip', 'l_hip');
+    const knee = mid('r_knee', 'l_knee');
+    const ankle = mid('r_ankle', 'l_ankle');
+    // it faces −y: ahead of the hips is toward −y
+    const ahead = (p: readonly number[]) => hip[1]! - p[1]!;
+    expect(hip[2]! - knee[2]!).toBeGreaterThan(0.15 * h);
+    expect(ahead(ankle)).toBeGreaterThan(0.1 * h);
+    expect(Math.abs(ahead(kp.neck!) - ahead(ankle))).toBeLessThan(0.03 * h);
   });
 
   it('humanoid poses move the bones they name', () => {
