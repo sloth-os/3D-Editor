@@ -429,8 +429,11 @@ function hug(
 
 /**
  * Joins actor `a`'s right hand and actor `b`'s nearer hand over `span`: each reaches for the other in
- * turn (`a` for the point halfway between where their poses hold them, `b` for where `a`'s hand got,
- * and so on, CLASP_TURNS times), so the hands meet wherever both arms reach (a child's is shorter); at
+ * turn (`a` for the point halfway between their chests, as high as halfway between where their poses hold
+ * their hands, `b` for where `a`'s hand got, and so on, CLASP_TURNS times), so the hands meet wherever both
+ * arms reach (a child's is shorter), both elbows bent, in the air between them (the hiking film's round 66,
+ * C2·S5: met halfway between the hands, 18 cm in front of his chest with her arm near straight, "The clasp
+ * lands at lap height with a straight arm"); at
  * the span's start, or every CLASP_STEP frames when either moves in it or its pose moves the hand (one
  * helped up rises and steps, the hands held), and at the frames `also` (a reach blending in after it).
  * While `b` sits, kneels or crouches (`lowered`), they meet no lower than its chest: a hand offered to one
@@ -477,14 +480,19 @@ function clasp(
     const pa = handWorld(doc, a, 'R', frame);
     const pb = handWorld(doc, b, side, frame);
     if (!pa || !pb) continue;
-    const chest = lowered(frame)
-      ? new DeskScene(doc, { physics: false }).subject(b, frame)?.chest[2]
-      : undefined;
+    const scene = new DeskScene(doc, { physics: false });
+    const ca = scene.subject(a, frame)?.chest;
+    const cb = scene.subject(b, frame)?.chest;
+    const chest = lowered(frame) ? cb?.[2] : undefined;
+    // halfway between their chests, so both elbows bend and the joined hands hang in the air between them, else
+    // between the hands
+    const mid =
+      ca && cb ? [(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2] : [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2];
     let ra = solveArm(
       doc,
       a,
       'R',
-      [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, Math.max((pa[2] + pb[2]) / 2, chest ?? -Infinity)],
+      [mid[0]!, mid[1]!, Math.max((pa[2] + pb[2]) / 2, chest ?? -Infinity)],
       frame,
       solvesA.at(-1)?.angles ?? null,
     );

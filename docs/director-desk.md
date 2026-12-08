@@ -1964,9 +1964,12 @@ BriefBlocking = {
   turn); risen, either lets go (6 frames before) at its first beat after the rise that turns it (a
   heading, or to another) or looks away (at nothing, or at another): round 55's C2·S6, both blocked
   to stand facing up the trail a second before the end, held on, "both figures are still square to
-  each other … with paws still between them". Each reaches in turn for where
-  the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), no
-  lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach: round
+  each other … with paws still between them". The one offering reaches first for the point halfway
+  between their chests (as high as halfway between their hands), then each in turn for where
+  the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), both
+  elbows bent, in the air between them (round 66's C2·S5: met halfway between the hands, 18 cm in
+  front of his chest with her arm near straight, "The clasp lands at lap height with a straight
+  arm"), no lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach: round
   33's C2·S5, "open palm-up paw at his seated CHEST height", met halfway to his paw on his knee,
   "the joined paws sit at Sammy's knee/thigh level"), and solved again every 4 frames when either
   of them moves more than 5 cm in the contact or its pose

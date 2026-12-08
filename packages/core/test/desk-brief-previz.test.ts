@@ -5230,6 +5230,12 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
       // (within 3 cm of it: seated on the stump's top turned 30° toward her, not 60° on a seat its upright side made,
       // he sits a little further off than her arm takes to his chest)
       expect(offered[2], `${sec} s`).toBeGreaterThan(scene.subject(pip, f)!.chest[2] - 0.03);
+      // in the air between their chests, not in his lap (round 66's C2·S5: met 18 cm in front of his chest with her
+      // arm near straight, "The clasp lands at lap height with a straight arm")
+      const chests = [scene.subject(mira, f)!.chest, scene.subject(pip, f)!.chest];
+      const apart = Math.hypot(chests[1]![0] - chests[0]![0], chests[1]![1] - chests[0]![1]);
+      for (const c of chests)
+        expect(Math.hypot(offered[0] - c[0], offered[1] - c[1]), `${sec} s`).toBeGreaterThan(0.3 * apart);
     }
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
