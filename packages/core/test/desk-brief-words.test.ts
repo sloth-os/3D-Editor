@@ -43,6 +43,7 @@ import {
   kneelers,
   opensStanding,
   headTurners,
+  shoulderLookers,
   armRiseOf,
   lengthSaid,
   railBelowFeet,
@@ -1168,6 +1169,33 @@ describe("a shot's action turning a head (headTurners: the look comes after the 
   });
   it('reads the action only: the description is the first frame', () => {
     expect(headTurners('Sammy holds.', ['Sammy'])).toEqual([]);
+  });
+});
+
+describe("a shot's words turning a head back over a shoulder (shoulderLookers: a look behind turns no body)", () => {
+  // round 67's C3·S7: "her head already turned partway back over her shoulder toward frame right", turned round
+  it.each([
+    [
+      'Locked medium shot from the same downstream station; Rosie stands alone right-of-centre, both paws empty, body facing frame left toward the off-screen panda on the deck, her head already turned partway back over her shoulder toward frame right.',
+      ['Rosie'],
+      ['Rosie'],
+    ],
+    [
+      'Sammy waits while Rosie glances back over her left shoulder at the pines.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    [
+      'In the first second the head swings a full 90 degrees back over his LEFT shoulder.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
+    // refused, or a camera over a shoulder: none
+    ['Rosie faces Sammy rather than looking back over her shoulder.', ['Sammy', 'Rosie'], []],
+    ['Sammy never looks over his shoulder.', ['Sammy'], []],
+    ["Over-the-shoulder medium past Rosie's right shoulder, Sammy's face to camera.", ['Sammy', 'Rosie'], []],
+  ])('%s', (description, names, who) => {
+    expect(shoulderLookers(description, '', names)).toEqual(who);
   });
 });
 

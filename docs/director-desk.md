@@ -988,14 +988,17 @@ BriefBlocking = {
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
   arrives; not seated, holding on or hugging), and the look holds: a glance that a look elsewhere
   (or ahead) ends within 0.6 s turns the head alone (round 29's C3·S8: Rosie's 0.15 s glance at the
-  pines behind her turned her round, "Rosie ends turned away"). A thing that lies more than 60°
+  pines behind her turned her round, "Rosie ends turned away"), and so does a look of one whose shot's
+  words turn its head back over its shoulder (`words.ts shoulderLookers`: "her head already turned
+  partway back over her shoulder toward frame right"; round 67's C3·S7: Rosie's 0.8 s look at the
+  mountain top behind her turned her round, "Rosie turns her back to the scene"). A thing that lies more than 60°
   below the eyes is underfoot, never behind: the member looks down at a point ahead of its feet, at
   that thing's height and as far ahead as it is below the eyes (45° down: the chin lowered, not
   buried), and does not turn (round 33's C3·S5: Sammy on the footbridge's crown, the stream's middle
   0.17 m behind his heels and 1.9 m down, turned round to it: "the crown freeze is played with his
   back to camera"). A look behind that the body does not
-  turn to (a hugger's, a walker's, one seated or holding on, a glance, or one whose beat turns it
-  another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
+  turn to (a hugger's, a walker's, one seated or holding on, a glance, one whose words keep it over
+  the shoulder, or one whose beat turns it another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
   where the member faces, as far off as the target and at its height (one straight behind, within
   3°: over the shoulder on the audience's side), not the target itself, which turned the head the
   shortest way round about whatever axis that was (round 30's C2·S2: Sammy, leaned into the pine he
@@ -1694,7 +1697,12 @@ BriefBlocking = {
   within 30° of straight behind goes round the shoulder the camera sees, either way round being as
   near and only the camera's side showing the face (round 43's C2·S2: Sammy, pitched into the trunk
   with the camera 92° to his right, looked back at Rosie 167° round over his left shoulder, the back
-  of his head to the lens: "the 90-degree head turn never happens"). Any of them whose 90° round
+  of his head to the lens: "the 90-degree head turn never happens"), and so does one of the cast its
+  shot's words keep over the shoulder (`words.ts shoulderLookers`), wherever the one it looks at
+  stands: the words tell what the camera shows (round 67's C3·S7: Rosie, kept from turning round to
+  the mountain top 140° round on the side away from the lens, looked over that shoulder with the
+  back of her head to the camera; "her head already turned partway back over her shoulder toward
+  frame right"). Any of them whose 90° round
   would bring the face within 25° of the lens on its side goes 25° past the lens toward the one
   looked at, within 125° (a person's neck turns half the way, the head its 80°), else 25° short of
   it (round 54's C2·S2: stopped short of the lens, his face would have turned frame right, away from

@@ -114,6 +114,7 @@ import {
   strideCheckers,
   fearFrozen,
   headTurners,
+  shoulderLookers,
   sizesAtMost,
   shotFraming,
   type CameraTilt,
@@ -827,6 +828,8 @@ export function stageBriefIn(
             return c ? [[s.id, c] as const] : [];
           }),
         ),
+        // those the words turn the head of back over a shoulder: a look behind them goes over it (beats.ts)
+        shoulderLooks: shoulderLooked(brief),
       }),
     );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what
@@ -943,10 +946,26 @@ export function stageBriefIn(
       );
     // a look its words send off a side of the frame at one the shot does not show, turned to that side
     sideEyelines(doc, sidedLooks(doc, brief, r, again.ids));
-    // a look back over the shoulder at one nearly straight behind, round the shoulder its camera sees
+    // a look back over the shoulder at one nearly straight behind, or one the words keep over the shoulder, round
+    // the shoulder its camera sees
+    const byHostShot = hostShots(doc, brief.id);
+    const actorOf = new Map(r.actors.map((a) => [a.character_id, a.id]));
     turnShoulderLooksToLens(
       doc,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
+      new Map(
+        [...shoulderLooked(brief)].flatMap(([shotId, cast]) => {
+          const shot = byHostShot.get(shotId);
+          return shot
+            ? [
+                [
+                  shot.id,
+                  new Set([...cast].flatMap((c) => (actorOf.has(c) ? [actorOf.get(c)!] : []))),
+                ] as const,
+              ]
+            : [];
+        }),
+      ),
     );
     const byHost = hostShots(doc, brief.id);
     const opens = new Set(
@@ -1672,6 +1691,28 @@ function turnedHeads(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
     );
   }
   return changed ? { ...b, shots } : b;
+}
+
+/**
+ * The cast ids each of a brief's shots' words turn the head of back over a shoulder (words.ts shoulderLookers), by its
+ * shot id: a look of theirs behind them goes over the shoulder (beats.ts), round the one its camera sees
+ * (turnShoulderLooksToLens).
+ */
+function shoulderLooked(brief: SceneBrief): Map<string, Set<string>> {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  return new Map(
+    brief.shots.map((s) => {
+      const cast = s.castIds.filter((id) => names.has(id));
+      const who = new Set(
+        shoulderLookers(
+          s.description,
+          s.action,
+          cast.map((id) => names.get(id)!),
+        ),
+      );
+      return [s.id, new Set(cast.filter((id) => who.has(names.get(id)!)))];
+    }),
+  );
 }
 
 /** The tilts a brief's shots' words give their cameras (words.ts cameraTilt), by the desk's shot id. */

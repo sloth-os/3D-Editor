@@ -137,6 +137,11 @@ export function applyBeats(
     cheek?: ReadonlyMap<string, 'left' | 'right' | 'either'>;
     /** The shots whose words open the faces to the camera (words.ts opensToCamera): a look given up looks ahead. */
     openFaces?: ReadonlySet<string>;
+    /**
+     * The cast ids each shot's words turn the head of back over a shoulder (words.ts shoulderLookers), by shot id: a
+     * look of theirs behind them goes over the shoulder, the body not turned round to it.
+     */
+    shoulderLooks?: ReadonlyMap<string, ReadonlySet<string>>;
   } = {},
 ): string[] {
   const warnings: string[] = [];
@@ -317,7 +322,8 @@ export function applyBeats(
             // one of the cast looked at where the words keep the head down through it: low too, toward it
             const kept = !up && !!target && isActorObject(doc, target) && !!o.headKept?.has(shot.rideo_shot);
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way and
-            // the look holds (a glance a look elsewhere ends within LOOK_TURN_MIN_SEC turns the head alone)
+            // the look holds (a glance a look elsewhere ends within LOOK_TURN_MIN_SEC turns the head alone), and
+            // the shot's words do not keep the head over the shoulder (the hiking film's round 67, C3·S7)
             const glance = sorted.find(
               (x) => x.atSec > beat.atSec && x.lookAt !== undefined && x.lookAt !== beat.lookAt,
             );
@@ -327,7 +333,8 @@ export function applyBeats(
               !beat.faceTo &&
               !walking(beat) &&
               LOOK_TURN_POSES.has(poseAt(beat)) &&
-              !(glance && glance.atSec - beat.atSec < LOOK_TURN_MIN_SEC);
+              !(glance && glance.atSec - beat.atSec < LOOK_TURN_MIN_SEC) &&
+              !o.shoulderLooks?.get(shot.rideo_shot)?.has(castId);
             const at = target ? (seen?.feet ?? placeOf(target, frame)) : null;
             // behind where it faces once the beat's own turn is done
             const self = new FrameState(
@@ -791,7 +798,11 @@ const SHOULDER_REACH_DEG = 125;
  * 54's C2·S2: stopped short of a lens 93° to his right, his face would have turned frame right, away from Rosie).
  * Returns the shots whose looks moved.
  */
-export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[]): string[] {
+export function turnShoulderLooksToLens(
+  doc: SceneDoc,
+  shots: readonly ShotData[],
+  worded: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+): string[] {
   const out = new Set<string>();
   const looks = doc.listObjects().filter((o) => o.custom_props?.[DESK_PROPS.role] === 'look');
   for (const s of shots) {
@@ -816,7 +827,10 @@ export function turnShoulderLooksToLens(doc: SceneDoc, shots: readonly ShotData[
       const lens = bearing(cam.position[0] - sub.eyes[0], cam.position[1] - sub.eyes[1]);
       const [dx, dy] = [o.location[0] - sub.eyes[0], o.location[1] - sub.eyes[1]];
       const now = bearing(dx, dy);
-      const behind = 180 - Math.abs(round) <= BEHIND_EITHER_WAY_DEG && Math.abs(lens) >= 1;
+      // nearly straight behind, or kept over the shoulder by its shot's words, which tell what the camera shows
+      const behind =
+        (180 - Math.abs(round) <= BEHIND_EITHER_WAY_DEG || !!worded.get(s.id)?.has(id)) &&
+        Math.abs(lens) >= 1;
       const side = behind ? Math.sign(lens) : Math.sign(now) || 1;
       const past = Math.abs(lens) + CAMERA_LOOK_DEG;
       // SHOULDER_LOOK_DEG round would bring the face within CAMERA_LOOK_DEG of a lens on its side: past the lens toward

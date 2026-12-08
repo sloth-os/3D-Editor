@@ -5996,6 +5996,53 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // a look of a second and more turns her round to the pines
     expect(glancing(1.2)).toBeGreaterThan(60);
   });
+  it('turns the head alone for a look behind that the words keep over the shoulder', () => {
+    // round 67, C3·S7: "her head already turned partway back over her shoulder toward frame right", her look at the
+    // mountain top behind her held 0.8 s and turned her round: "Rosie turns her back to the scene"
+    const looking = (words: string) => {
+      const brief = openScene();
+      brief.shots[0]!.description = words;
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [piece('pines', { label: 'far pines', x: -3, z: 0, width: 1, depth: 1, height: 3 })],
+          shots: {
+            [SHOT_A]: {
+              // facing Pip ahead of her (rideo +x), the pines behind her, looked at from 1 s to the end
+              [MIRA]: {
+                x: 0,
+                z: 0,
+                facingDeg: 90,
+                pose: 'stand',
+                beats: [
+                  { atSec: 0, lookAt: PIP },
+                  { atSec: 1, lookAt: 'pines' },
+                ],
+              },
+              [PIP]: { x: 1.5, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const late = a.frame_end - 2;
+      const [h0, h1] = [facing(doc, mira, a.frame_start + 12), facing(doc, mira, late)];
+      const s = new DeskScene(doc).subject(mira, late)!;
+      const f = s.face ?? s.facing;
+      const head =
+        (Math.acos(Math.max(-1, Math.min(1, s.facing[0] * f[0] + s.facing[1] * f[1]))) * 180) / Math.PI;
+      return { body: Math.min(Math.abs(h1 - h0), 360 - Math.abs(h1 - h0)), head };
+    };
+    // the words keep her head over her shoulder: her body still facing Pip, her head turned round toward the pines
+    const over = looking(
+      'Wide of Pip watching Mira, her head turned back over her shoulder toward the far pines.',
+    );
+    expect(over.body).toBeLessThan(5);
+    expect(over.head).toBeGreaterThan(45);
+    // without them, the look held to the end turns her round to the pines
+    expect(looking('Wide of Pip watching Mira, then her look at the far pines.').body).toBeGreaterThan(60);
+  });
   it('looks back over the shoulder on its side at one behind a hug it does not turn round from', () => {
     // round 30, C2·S2: Sammy, leaned into the trunk he hugs, looking back at Rosie 172° round ("over his LEFT
     // shoulder"): his head dipped toward the bark and turned 11°, "the head is still turned into the trunk"
@@ -6134,7 +6181,7 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // round 54: a hug stepped to its post looking back 114° round; C2·S2, Sammy braced on the pine with the camera 93°
     // to his right and Rosie 163° round on that side: his look, stopped 25° short of the lens, turned his face frame
     // right, away from Rosie
-    const placed = (lensDeg: number, round: number, pointDeg: number) => {
+    const placed = (lensDeg: number, round: number, pointDeg: number, worded = false) => {
       const doc = deskDoc();
       const a = createActor(doc, { kind: 'adult', location: [0, 0, 0] }).actor;
       const eyes = new DeskScene(doc).subject(a, 1)!.eyes;
@@ -6158,7 +6205,11 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
           desk_look_round: round,
         },
       });
-      turnShoulderLooksToLens(doc, getShots(doc));
+      turnShoulderLooksToLens(
+        doc,
+        getShots(doc),
+        worded ? new Map([[getShots(doc)[0]!.id, new Set([a])]]) : new Map(),
+      );
       const p = doc.getObject(point)!.location;
       return (Math.atan2(p[0] - eyes[0], -(p[1] - eyes[1])) * 180) / Math.PI;
     };
@@ -6175,6 +6226,11 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(placed(-100, -140, -90)).toBeCloseTo(-100 - CAMERA_LOOK_DEG, 0);
     // the lens on the other side: 90° round on its own
     expect(placed(93, -120, -114)).toBeCloseTo(-90, 0);
+    // one 140° round, the lens 50° round on the other side: 90° round on its own, the back of the head to the lens;
+    // kept over the shoulder by its shot's words, round the shoulder the camera sees (round 67's C3·S7: "her head
+    // already turned partway back over her shoulder toward frame right", which turned her round)
+    expect(placed(50, -140, -140)).toBeCloseTo(-90, 0);
+    expect(placed(50, -140, -140, true)).toBeCloseTo(90, 0);
   });
 
   it("turns after the cut the head of one whose shot's action turns it, its line and moves saying so", () => {

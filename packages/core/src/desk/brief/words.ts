@@ -682,6 +682,43 @@ export function headTurners(action: string, names: readonly string[]): string[] 
 }
 
 /**
+ * Words turning a head (back) over a shoulder: a head, face, chin, muzzle or gaze turned or looking (partway) back over
+ * his, her, their or its (left or right) shoulder, or one who looks, glances, peeks or peers (back) over it (the hiking
+ * film's round 67, C3·S7: "her head already turned partway back over her shoulder toward frame right", her look at the
+ * mountain top behind her held 0.8 s and turned her round: "Rosie turns her back to the scene"). Not refused ("never
+ * looks back over her shoulder", "rather than back over her shoulder"): SHOULDER_LOOK_REFUSED, before the words or
+ * between the head and the shoulder.
+ */
+const SHOULDER_LOOKS = [
+  /\b(?:head|face|chin|muzzle|gaze)\b[^.;!?]{0,60}?\bover (?:his|her|their|its) (?:left |right )?shoulder\b/,
+  /\b(?:looks?|looking|looked|glances?|glancing|glanced|peeks?|peeking|peeked|peers?|peering)(?: back| round| around)? over (?:his|her|their|its) (?:left |right )?shoulder\b/,
+];
+const SHOULDER_LOOK_REFUSED = /\b(?:never|not|nor|without|rather than|instead of)\b|n't\b/;
+
+/**
+ * Who of `names` (the shot's cast) a shot's words turn the head of (back) over a shoulder (SHOULDER_LOOKS): the last of
+ * them named before those words in their sentence, else the one when `names` has one (beats.ts: a look of theirs
+ * behind them goes over the shoulder, the body not turned round to it).
+ */
+export function shoulderLookers(description: string, action: string, names: readonly string[]): string[] {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Set<string>();
+  for (const re of SHOULDER_LOOKS)
+    for (const m of words.matchAll(new RegExp(re.source, 'g'))) {
+      const head = words.slice(Math.max(0, m.index - 24), m.index + m[0].lastIndexOf(' over '));
+      if (SHOULDER_LOOK_REFUSED.test(head.split(/[.;:,\n!?]/).at(-1) ?? '')) continue;
+      const sentence =
+        words
+          .slice(0, m.index)
+          .split(/[.;\n!?]/)
+          .at(-1) ?? '';
+      const who = lastNamed(sentence, names);
+      if (who !== null) out.add(who);
+    }
+  return [...out];
+}
+
+/**
  * Words holding a shot's action to its end: "HOLD to the final frame", "holds it to the last frame", "holding the
  * brace until the end"; not a hold of a look, a head, a paw or a mark ("holds that eyeline to the final frame").
  */
