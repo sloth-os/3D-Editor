@@ -1912,8 +1912,14 @@ BriefBlocking = {
   a cut stay held (round 31's C2·S6: Sammy's reach at 0.1 s, the hands joined at C2·S5's end 16 cm
   apart at C2·S6's first frame, "the clasp is also not joined at the first frame"). The
   arm the taker's pose holds out (a `reach`, an `offer_hand`) that does not take the hand, since it
-  takes it with its nearer one, hangs at its side as it stands. A `reach` nobody in the shot offers
-  a hand to, or an `offer_hand` nobody takes (its words not keeping it close in), is held out
+  takes it with its nearer one, hangs at its side as it stands. An `offer_hand` in a shot whose
+  words keep it clear of whom it is offered to is taken by nobody (`words.ts offerKeptClear`: the
+  hand, palm or paw a head-, hand- or body-width clear of them or of clear space from them, "the
+  silhouettes never touch", hands that never meet, an offer not yet taken; round 64's C3·S7, "the
+  open palm held a full head-width clear of his silhouette. The silhouettes never touch or
+  overlap", taken all along, Sammy's arm held out to it from the deck: "Offered palm meets Sammy's
+  hand — silhouettes touch"), nor is a `reach` there taken by one. A `reach` nobody in the shot
+  offers a hand to, or an `offer_hand` nobody takes (its words not keeping it close in), is held out
   toward what its head looks at once the pose is in: swung round the shoulder at the height and
   reach the pose holds the hand, as far as 70° out to its own side or 20° across the body (round
   55's C3·S6: Rosie's open paw "outward toward off-screen LEFT" to Sammy, posed straight ahead of

@@ -15,6 +15,7 @@ import {
   nearHeadWhole,
   faceProfileAsked,
   forearmPinned,
+  offerKeptClear,
   shotFraming,
   cameraTilt,
   askedWhole,
@@ -1173,6 +1174,36 @@ describe("a shot's words keeping a hand close in (forearmPinned: the elbow at th
     expect(forearmPinned('', 'The paw stops at chest height within a hand-width of her ribs.')).toBe(true);
     // a hand held out, not kept in
     expect(forearmPinned('Medium of Mira.', 'Mira holds her hand out to Pip, palm up.')).toBe(false);
+  });
+});
+
+describe("a shot's words keeping an offered hand clear of whom it is offered to (offerKeptClear)", () => {
+  // the hiking film's rounds 60 to 64, C3·S7: Rosie's offered hand, taken all along: "Offered palm meets Sammy's hand"
+  it.each([
+    ['near arm offered toward frame left with the hand a full head-width clear of his body', true],
+    [
+      'near arm offered toward frame left with the open palm held a full head-width clear of his silhouette',
+      true,
+    ],
+    [
+      'Rosie stays absolutely planted, her offered palm holding a head-width of clear space from his arm at all times.',
+      true,
+    ],
+    ['The two silhouettes never touch or overlap.', true],
+    ['Her paw stays half a body-width short of his.', true],
+    ['Their hands never meet.', true],
+    ['The offered paw is not yet taken when the shot ends.', true],
+    // a hand taken, a gap between bodies, a rail, legs clear of another's
+    ['Rosie offers her paw and Sammy takes it, the paws joined at chest height.', false],
+    ['Side by side, half a body-width of clear air between silhouettes, paws empty and swinging.', false],
+    ["the entire near rail projects below Sammy's boots and never touches his silhouette", false],
+    [
+      "both boots flat, shins vertical, nothing touching the root, legs clear of Sammy's in silhouette",
+      false,
+    ],
+  ])('%s', (words, kept) => {
+    expect(offerKeptClear(words)).toBe(kept);
+    expect(offerKeptClear('', words)).toBe(kept);
   });
 });
 

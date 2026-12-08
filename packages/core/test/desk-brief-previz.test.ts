@@ -1784,6 +1784,73 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it('lets nobody take an offered hand that its words keep clear of whom it is offered to', () => {
+    // round 64's C3·S7: Rosie's hand offered to Sammy as he steps off the deck, "the open palm held a full
+    // head-width clear of his silhouette. The silhouettes never touch or overlap", taken all along, his arm held out
+    // to it from the deck: "Offered palm meets Sammy's hand — silhouettes touch"
+    const offered = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      brief.shots[0]!.description = description;
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand', beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: {
+                x: 1.2,
+                z: 0,
+                facingDeg: 270,
+                pose: 'walk',
+                toX: 0.6,
+                toZ: 0,
+                arriveSec: 1.5,
+                beats: [{ atSec: 1.5, pose: 'stand' }],
+              },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const pip = actorOf(doc, PIP).id;
+      return [0.2, 2.5].map((sec) => {
+        const f = a.frame_start + Math.round(sec * 24);
+        const fs = new FrameState(doc, f);
+        const hand = handPoint(doc, mira, 'R', f, fs);
+        const sub = new DeskScene(doc).subject(pip, f)!;
+        return {
+          gap: Math.min(
+            ...(['L', 'R'] as const).map((side) => {
+              const h = handPoint(doc, pip, side, f, fs);
+              return Math.hypot(h[0] - hand[0], h[1] - hand[1], h[2] - hand[2]);
+            }),
+          ),
+          // how far his hands are held out from his chest, across the floor
+          out: Math.max(
+            ...(['L', 'R'] as const).map((side) => {
+              const h = handPoint(doc, pip, side, f, fs);
+              return Math.hypot(h[0] - sub.chest[0], h[1] - sub.chest[1]);
+            }),
+          ),
+        };
+      });
+    };
+    // words that do not keep it clear: he takes it all along, his arm held out to it from his walk in
+    const [walking, stood] = offered('Mira offers the boy her hand as he steps off the deck.');
+    expect(walking!.out).toBeGreaterThan(0.4);
+    expect(stood!.gap).toBeLessThan(0.1);
+    // words that keep it clear: his hands stay at his sides, hers held out toward him, apart from his
+    const clear = offered(
+      'Mira offers the boy her hand, the open palm held a full head-width clear of his silhouette. The silhouettes never touch or overlap.',
+    );
+    for (const x of clear) {
+      expect(x.gap).toBeGreaterThan(0.15);
+      expect(x.out).toBeLessThan(0.35);
+    }
+  });
+
   it('leans in one holding a hand out that its words lean in, by name, the hands still joined', () => {
     // round 29, C2·S5: "Rosie leans in close with bent elbow and open palm", staged bolt upright, "No lean-in: the paw
     // beat is a long straight-armed reach"

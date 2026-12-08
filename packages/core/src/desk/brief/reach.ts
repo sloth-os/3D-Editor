@@ -40,7 +40,9 @@ import type { BriefBlocking } from './blocking';
  *   Risen, either lets go (a blend before) at its first beat after the rise that turns it (a heading, or to
  *   another) or looks away (at nothing, or at another): the hiking film's round 55, C2·S6, both blocked to
  *   stand facing up the trail a second before the end, held on, "both figures are still square to each
- *   other … with paws still between them".
+ *   other … with paws still between them". Nobody takes one in a shot whose words keep it clear of whom it is
+ *   offered to (words.ts offerKeptClear; round 64's C3·S7, "the open palm held a full head-width clear of his
+ *   silhouette", taken all along: "Offered palm meets Sammy's hand — silhouettes touch").
  * - A `reach` nobody in its shot offers a hand to, or an `offer_hand` nobody takes, is held out toward what
  *   its head looks at (aimReach; round 55's C3·S6: Rosie's paw "outward toward off-screen LEFT" to Sammy,
  *   posed straight ahead of her, at the lens).
@@ -125,6 +127,8 @@ interface Interval {
  * warnings. `pinned`: the rideo shots whose words keep a hand held out close in (words.ts forearmPinned), where a talk's
  * and an offered one nobody takes are pinned (pinArm). `rises`: by rideo shot, the angle (degrees) its words raise an
  * arm above the shoulder line (words.ts armRiseOf), where a reach or an offer nobody takes and a point are held so.
+ * `clear`: the rideo shots whose words keep an offered hand clear of whom it is offered to (words.ts offerKeptClear),
+ * where nobody takes one.
  */
 export function reachHands(
   doc: SceneDoc,
@@ -132,6 +136,7 @@ export function reachHands(
   r: RideoImportResult,
   pinned: ReadonlySet<string> = new Set(),
   rises: ReadonlyMap<string, number> = new Map(),
+  clear: ReadonlySet<string> = new Set(),
 ): string[] {
   const warnings: string[] = [];
   const fps = Math.max(1, r.settings.fps);
@@ -186,8 +191,11 @@ export function reachHands(
       const at = rise === undefined ? undefined : turns.find((f) => f > rise && f <= q.to + BLEND_FRAMES);
       return at === undefined ? q.to : Math.min(q.to, at - BLEND_FRAMES);
     };
-    // whether another of the shot's cast offers a hand, which a reach of `castId`'s may take (clasp)
+    // whether another of the shot's cast offers a hand, which a reach of `castId`'s may take (clasp); none its words
+    // keep clear of whom it is offered to
+    const kept = clear.has(shot.rideo_shot);
     const offers = (castId: string) =>
+      !kept &&
       Object.entries(marks).some(
         ([c, x]) => c !== castId && (x.pose === 'offer_hand' || x.beats.some((y) => y.pose === 'offer_hand')),
       );
@@ -220,8 +228,9 @@ export function reachHands(
           // a talk its words keep close in ("she calls 'slow down' … elbow pinned"): its hand there
           pinArm(doc, w, actor.id, p);
         } else if (p.pose === 'offer_hand') {
-          // the member it faces, near enough, takes it while both hold their poses
-          const other = clasped(doc, actor.id, castId, p.from, actors, marks);
+          // the member it faces, near enough, takes it while both hold their poses; nobody where the words keep it
+          // clear of them
+          const other = kept ? null : clasped(doc, actor.id, castId, p.from, actors, marks);
           if (!other) {
             // nobody to take it, the words keeping it close in: the elbow at the side, the forearm up; else held out
             // toward what it looks at, for the offer alone (not through a rise after it)

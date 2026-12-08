@@ -85,6 +85,7 @@ import {
   halfCrouched,
   contactHeld,
   forearmPinned,
+  offerKeptClear,
   armRiseOf,
   chestUp,
   eyelineSideOf,
@@ -845,6 +846,7 @@ export function stageBriefIn(
         r,
         new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
         armRises(brief),
+        offersKeptClear(brief),
       ),
     );
   }
@@ -911,6 +913,7 @@ export function stageBriefIn(
           r,
           new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
           armRises(brief),
+          offersKeptClear(brief),
         ),
       );
     // a look its words send off a side of the frame at one the shot does not show, turned to that side
@@ -1500,6 +1503,11 @@ function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
     );
   }
   return changed ? { ...b, shots } : b;
+}
+
+/** The brief's shots whose words keep an offered hand clear of whom it is offered to (words.ts offerKeptClear). */
+function offersKeptClear(brief: SceneBrief): Set<string> {
+  return new Set(brief.shots.filter((s) => offerKeptClear(s.description, s.action)).map((s) => s.id));
 }
 
 /** The angles (degrees) a brief's shots' words raise an arm above the shoulder line (words.ts armRiseOf), by shot. */

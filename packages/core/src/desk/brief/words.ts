@@ -1740,6 +1740,30 @@ export function forearmPinned(description: string, action = ''): boolean {
 }
 
 /**
+ * Words keeping an offered hand clear of whom it is offered to: the hand, palm or paw a head-, hand- or body-width
+ * clear of them, short of them or of clear space (air, a gap) from them ("the open palm held a full head-width clear of
+ * his silhouette", "her offered palm holding a head-width of clear space from his arm"); silhouettes that never touch;
+ * hands, palms or paws that never meet; an offer not yet taken.
+ */
+const OFFER_KEPT_CLEAR = [
+  /\b(?:hand|palm|paw)s?\b[^.;:!?]{0,30}?\b(?:a|one|half a|two)\s+(?:full\s+)?(?:head|hand|body)['’]?s?[\s-]?widths?\s+(?:clear\s+of|short\s+of|of\s+(?:clear\s+|open\s+|empty\s+)?(?:space|air|gap)\s+(?:from|between))\b/,
+  /\bsilhouettes?\s+(?:never|do\s+not|don['’]t|must\s+not|will\s+not|won['’]t)\s+(?:touch|overlap|meet)\b/,
+  /\b(?:hands?|palms?|paws?)\s+(?:never|do\s+not|don['’]t)\s+(?:touch|meet|join|clasp)\b/,
+  /\b(?:not\s+(?:yet\s+)?taken|untaken)\b/,
+];
+
+/**
+ * Whether a shot's words keep a hand its cast offer clear of whom it is offered to (OFFER_KEPT_CLEAR): nobody takes it
+ * (reach.ts). The hiking film's round 64, C3·S7: "near arm offered toward frame left with the open palm held a full
+ * head-width clear of his silhouette. The silhouettes never touch or overlap", the hand taken all along, Sammy's arm
+ * held out to it from the deck: "Offered palm meets Sammy's hand — silhouettes touch".
+ */
+export function offerKeptClear(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return OFFER_KEPT_CLEAR.some((re) => re.test(words));
+}
+
+/**
  * Whether a shot's words ask for a profile of its subjects ("in clean profile from her RIGHT side", "TRUE RIGHT
  * profile"): filmed side-on, not three-quarters (the hiking film's round 23: "Rosie is frontal to camera, not in
  * right profile"). A three-quarter, near or half profile is not one, nor a profile the words refuse ("never
