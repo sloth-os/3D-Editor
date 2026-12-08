@@ -7,7 +7,7 @@ import { faceTo, refreshAttached } from '../characters';
 import { keyPose } from '../characters/actor';
 import { lookAtObject, looksOver, redirectLook } from '../characters/attach';
 import { KeyWriter } from '../characters/keys';
-import type { RideoImportResult } from '../rideo/import';
+import { MIN_WALK_M, type RideoImportResult } from '../rideo/import';
 import { editorPose } from '../rideo/rules';
 import type { BriefBlocking } from './blocking';
 import { pieceLandmarkId } from './plan';
@@ -38,7 +38,8 @@ import { isGesture } from '../characters/layers';
  * actor (its cast id), a set piece's landmark (`p:<id>`), the prop or landmark staged for an element
  * of the brief (its id), or a landmark of the set by its id (`l<n>`).
  * A beat's pose holds to the next pose's blend, else to its shot's end (keyPose hold_frames: what was
- * keyed there, a walk's settling steps after it arrives, gives way), a frame at least; a beat posed as the
+ * keyed there, a walk's settling steps after it arrives, gives way), a frame at least; one posed to walk or run while
+ * its member walks keys no pose, the walk's gait keying its legs as it goes (GAIT_POSES); a beat posed as the
  * pose before it keeps that one on (it is not keyed again, only turned and looked with): a pose keyed with
  * no hold takes over the next key that held the pose before it, however far on (the hiking film's round
  * 21: a stand 3 frames after a jump, and Sammy's arms rising through the next two shots to the jump's).
@@ -55,6 +56,15 @@ import { isGesture } from '../characters/layers';
  * casts it then) is where it was last seen. What cannot be keyed is a warning, never a failure of the
  * staging.
  */
+
+/**
+ * The poses a walk's own gait keys while it goes (rideo/import.ts moveAlongPath): a beat posed so before its member's
+ * walk arrives keys no pose, the one before it held to there. Keyed in full over the gait, a walk's pose held one
+ * stride and slid it along the walk (the hiking film's round 65, C1·S5 and C1·S7: Sammy, set off from a stand and posed
+ * to walk 0.2 s and 0.05 s in, slid through both walks with his boots 0.52 m apart from the first frame, "S7 does not
+ * pick up where S5 ended").
+ */
+const GAIT_POSES: ReadonlySet<string> = new Set(['walk', 'run']);
 
 /** Frames a beat's pose blends in over, and a turn takes. */
 const BLEND_FRAMES = 6;
@@ -209,6 +219,9 @@ export function applyBeats(
         (gesture(m.pose) ? 'stand' : m.pose);
       const walking = (beat: { atSec: number }) =>
         m.toX !== null && m.toZ !== null && (m.arriveSec === undefined || beat.atSec < m.arriveSec);
+      // whether its walk's gait keys it at a beat: a walk the import makes (MIN_WALK_M long at least), not yet arrived
+      const gaitAt = (beat: { atSec: number }) =>
+        walking(beat) && Math.hypot(m.toX! - m.x, m.toZ! - m.z) >= MIN_WALK_M;
       // its poses in order, and each one's blend: never back past the pose before it (a stand blended
       // over 6 frames, 3 after a jump, would clear the jump's key before it peaked); a beat posed as the one
       // before it keeps that pose on, not keyed again (the hiking film's round 22: Sammy's hug held into a
@@ -227,7 +240,7 @@ export function applyBeats(
       for (const beat of sorted) {
         const frame = frameOf(beat);
         try {
-          if (beat.pose && poses.includes(beat)) {
+          if (beat.pose && poses.includes(beat) && !(GAIT_POSES.has(beat.pose) && gaitAt(beat))) {
             // held to the next pose's blend, else to the shot's end: what was keyed there (a walk's
             // settling steps after it arrives) gives way, so a trip after a walk stays a trip; and held a
             // frame at least, inside the shot (see the module comment)

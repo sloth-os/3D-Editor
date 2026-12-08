@@ -568,6 +568,37 @@ export function kneelers(description: string, action: string, names: readonly st
 }
 
 /**
+ * Words opening one standing: it starts or opens with both boots (feet, paws) together, planted or flat, opens
+ * boots-planted, opens halted or still, both boots on something at frame one, no stride.
+ */
+const OPENS_STANDING = [
+  /\b(?:starts?|starting|opens?|opening|begins?)\b[^.;:!?]{0,30}?\bboth\s+(?:boots|feet|paws)\s+(?:together|planted|flat|side by side|level)\b/,
+  /\b(?:starts?|opens?|begins?)\s+(?:with\s+)?(?:(?:his|her|their|its)\s+)?(?:boots?|feet|paws?)[- ]planted\b/,
+  /\b(?:starts?|opens?|begins?)\s+(?:already\s+)?(?:halted|stopped|standing|still|at rest)\b/,
+  /\b(?:frame one|first frame|opening frame)\b[^.;!?]{0,40}?\bboth\s+(?:boots|feet|paws)\b(?!\s+(?:lifted|off|clear|in the air))/,
+  /\bno\s+stride\b/,
+];
+
+/**
+ * Who of `names` (the shot's cast) a shot's words open standing (OPENS_STANDING): the last of them named before those
+ * words in their sentence, else the one when `names` has one (steps.ts stoodStarts sets its walk off from a stand).
+ * The hiking film's round 65, C3·S3: "Rosie STARTS with both boots together on the last boards … no stride", blocked as
+ * a walk whose first frame is a stride: "Rosie starts mid-stride on the deck, not on the S1 mark".
+ */
+export function opensStanding(description: string, action: string, names: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const sentence of plainText(`${description}\n${action}`)
+    .toLowerCase()
+    .split(/[.;!?\n]/))
+    for (const re of OPENS_STANDING)
+      for (const m of sentence.matchAll(new RegExp(re.source, 'g'))) {
+        const who = lastNamed(sentence.slice(0, m.index), names);
+        if (who !== null) out.add(who);
+      }
+  return [...out];
+}
+
+/**
  * Cues of a fear freeze in words: a chin buried, tucked, pressed, jammed or clamped (to the chest), shoulders hunched,
  * lifted, raised, hiked, bunched or drawn up (toward the ears: "shoulders-hunched"), elbows (slightly) out.
  */

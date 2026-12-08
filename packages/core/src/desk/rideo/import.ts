@@ -197,7 +197,7 @@ const MOUTH_ITEM = /\b(balls?|sticks?|bones?|frisbees?|newspapers?|slippers?|lea
 const JUMP_M = 0.25;
 const JUMP_DEG = 45;
 /** Walks shorter than this are no walk (m). */
-const MIN_WALK_M = 0.05;
+export const MIN_WALK_M = 0.05;
 /** Kites and balloons: string length per metre of their size, bounds, wind. */
 const KITE_STRING_PER_SIZE = 8;
 const KITE_STRING_MIN = 4;

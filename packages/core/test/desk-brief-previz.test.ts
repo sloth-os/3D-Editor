@@ -4694,6 +4694,59 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(plain.up).toBeLessThan(0.08);
   });
 
+  it('walks one posed to walk as its walk goes, stepping from a stand, and one its words open standing from one', () => {
+    // round 65, C1·S5 and C1·S7: Sammy, set off from a stand and posed to walk 0.2 s and 0.05 s in, slid through both
+    // walks with his boots 0.52 m apart from the first frame, "S7 does not pick up where S5 ended"; C3·S3: "Rosie
+    // STARTS with both boots together … no stride", blocked as a walk opening in a stride
+    const strides = (pose: 'stand' | 'walk', words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { description: `Wide of the meadow. ${words}`, layout: [] });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: -2,
+                z: 0,
+                facingDeg: 90,
+                pose,
+                toX: 0.5,
+                toZ: 0,
+                arriveSec: 2.5,
+                beats: [
+                  { atSec: 0.05, pose: 'walk' },
+                  { atSec: 2.5, pose: 'stand' },
+                ],
+              },
+              [PIP]: { x: 1.8, z: -1, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      // her boots' distance apart on the floor at a frame
+      const apart = (f: number) => {
+        const fs = new FrameState(doc, f);
+        const [l, r] = (['L', 'R'] as const).map((side) => fs.boneMatrix(mira, `foot.${side}`)!.matrix);
+        return Math.hypot(l![12]! - r![12]!, l![13]! - r![13]!);
+      };
+      // over the middle of the walk, from half a second to two seconds in
+      const mid = Array.from({ length: 16 }, (_, k) => apart(a.frame_start + 12 + k * 2));
+      return { first: apart(a.frame_start), swing: Math.max(...mid) - Math.min(...mid) };
+    };
+    // set off from a stand: the boots side by side at the first frame, and stepping as she goes
+    const posed = strides('stand', 'Mira crosses toward Pip.');
+    expect(posed.first).toBeLessThan(0.2);
+    expect(posed.swing).toBeGreaterThan(0.15);
+    // blocked as a walk: a stride at the first frame, unless her words open her standing
+    expect(strides('walk', 'Mira crosses toward Pip.').first).toBeGreaterThan(0.3);
+    expect(
+      strides('walk', 'Mira starts with both boots together, then crosses toward Pip.').first,
+    ).toBeLessThan(0.2);
+  });
+
   it('kneels one whose words put it down on one knee, the hand it offers over the kneel and taken', () => {
     // rounds 61 to 64, C2·S5: "Rosie … down on ONE KNEE — rear knee on dirt … an open palm-up paw held in clear air at
     // his seated chest height", blocked as an offer_hand on her feet: "Rosie stands instead of kneeling"

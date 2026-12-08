@@ -1461,7 +1461,12 @@ BriefBlocking = {
   at the crown of a footbridge and stays). A beat at or after the arrival that poses it to walk or
   run stands it there instead (`steps.ts stoppedWalks`): held, a walk's pose is a stride frozen
   mid-step (round 37's C2·S1: Rosie, arrived at 1.55 s and posed to walk then, "holds a normal
-  mid-stride walking pose in all three frames … no weighted-back stop").
+  mid-stride walking pose in all three frames … no weighted-back stop"). One before it keys no
+  pose (`beats.ts applyBeats`): the walk's gait keys the legs as it goes, and a walk's pose keyed
+  over them held one stride and slid it along the walk (round 65's C1·S5 and C1·S7: Sammy, set off
+  from a stand and posed to walk 0.2 s and 0.05 s in, slid through both walks with his boots 0.52 m
+  apart from the first frame, "S7 does not pick up where S5 ended"); the pose before it holds to
+  there.
 - **Hugs touch** (a shot mark posed `hug` that does not walk, or one whose beat poses it so, read
   once the beat has turned it: round 22's Sammy, braced against the pine in a stumble and hugging it
   from a beat, half a metre short of its bark; one that walks, from a beat after its walk arrives):
@@ -1812,7 +1817,22 @@ BriefBlocking = {
   more than one boot length of travel": `steps.ts travelKept`; a body's width 22 % of its height, a
   boot's length 15 %, a head's width 13 %, a stride or step 40 %) keep that walk to the cap where it
   is shorter (round 39's C3·S3: kept to a 0.44 m stride, "she travels roughly two body widths (well
-  past the half-body-width limit)").
+  past the half-body-width limit)"). A walk that goes nowhere (its end within 5 cm of its mark, no
+  walk to the import) whose words keep it to a step steps one along its facing, as far as a step
+  and the cap let it, arriving when it was blocked to; kept on its mark, it stands there (rounds 63
+  to 65's C3·S4: "One step only, no more than one boot-length of travel … lowers the lifted boot
+  onto the first board", blocked as a walk ending on its mark, held as a frozen stride: "Sammy never
+  steps onto the deck"). The surface check (`results.ts surfaceIssues`) then tells a step that ends
+  short of the surface its words name how far on to start it.
+- **Walks set off from a stand** (`steps.ts stoodStarts`, after those kept to a step): one whose
+  shot's words open it standing (starts or opens with both boots together, planted or flat, opens
+  boots-planted, opens halted or still, both boots on a surface at frame one, no stride: `words.ts
+  opensStanding`, the last of the cast its sentence names before them, else the shot's one) and
+  whose mark walks is posed to stand, so the walk's gait sets off from its stance at the shot's
+  first frame; its walk keeps its gait (round 65's C3·S3: "Rosie STARTS with both boots together on
+  the last boards … no stride", blocked as a walk, the first frame a stride: "Rosie starts
+  mid-stride on the deck, not on the S1 mark"). A walk its words open mid-stride keeps its pose
+  (round 65's C2·S1: "Frame one: Sammy mid-stride").
 - **Walks their words time** (`steps.ts timedWalks`, after those kept to a step): one whose shot's
   words time its walk or step (`checks.ts arrivalSaid`: in, within, over or during the first or
   opening second, half-second, two, three, four or N seconds, or half, third or quarter of the

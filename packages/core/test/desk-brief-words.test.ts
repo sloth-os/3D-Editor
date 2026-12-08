@@ -41,6 +41,7 @@ import {
   strideCheckers,
   fearFrozen,
   kneelers,
+  opensStanding,
   headTurners,
   armRiseOf,
   lengthSaid,
@@ -1008,6 +1009,40 @@ describe("a shot's words checking a stride (strideCheckers: a check stance, the 
   ])('%s', (words, names, who) => {
     expect(strideCheckers(words, '', names)).toEqual(who);
     expect(strideCheckers('A wide.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words opening one standing (opensStanding: its walk sets off from a stand)", () => {
+  // round 65, C3·S3: "Rosie STARTS with both boots together … no stride", blocked as a walk opening in a stride
+  it.each([
+    [
+      'Rosie STARTS with both boots together on the last boards inside the RIGHT THIRD, exactly the mark held at the end of S1, no stride and no walk along the deck.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    [
+      'Sammy opens boots-planted at 0.22 and takes exactly three long strides.',
+      ['Sammy', 'Rosie'],
+      ['Sammy'],
+    ],
+    ['Open already halted at the one-third mark, weight on the rear boot.', ['Rosie'], ['Rosie']],
+    [
+      'Sammy at frame centre-left; at frame one BOTH boots are on the near gravel with the leading boot touching the first board.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
+    [
+      'Rosie waits on the deck. Sammy starts with both feet together on the gravel.',
+      ['Rosie', 'Sammy'],
+      ['Sammy'],
+    ],
+    // opened mid-stride, a stride in time, nothing said of the open
+    ['Frame one: Sammy mid-stride, leading boot about to land ON the thick root.', ['Sammy', 'Rosie'], []],
+    ['Both walk left to right in matching stride, boots landing together.', ['Rosie', 'Sammy'], []],
+    ['Rosie walks onto the deck; Sammy follows.', ['Rosie', 'Sammy'], []],
+  ])('%s', (words, names, who) => {
+    expect(opensStanding(words, '', names)).toEqual(who);
+    expect(opensStanding('A medium.', words, names)).toEqual(who);
   });
 });
 

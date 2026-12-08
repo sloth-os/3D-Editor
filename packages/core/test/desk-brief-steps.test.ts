@@ -5,6 +5,7 @@ import {
   TIMED_PACE,
   carriedStances,
   keptSteps,
+  stoodStarts,
   stoppedWalks,
   timedWalks,
   travelKept,
@@ -97,6 +98,82 @@ describe('a walk its words keep to a step', () => {
     const plain = openScene();
     const p = parseBriefBlocking(walking, plain);
     expect(keptSteps(p, plain)).toBe(p);
+  });
+});
+
+describe('a walk that goes nowhere', () => {
+  // rounds 63 to 65, C3·S4: "One step only, no more than one boot-length of travel … lowers the lifted boot onto the
+  // first board", blocked as a walk ending on its mark: "Sammy never steps onto the deck"
+  const nowhere = (action: string) => {
+    const brief = openScene();
+    brief.shots[1]!.action = action;
+    const p = parseBriefBlocking(
+      {
+        shots: {
+          [SHOT_B]: {
+            [MIRA]: { x: 0, z: 0.5, facingDeg: 90, pose: 'walk', toX: 0, toZ: 0.5, arriveSec: 1.2 },
+          },
+        },
+      },
+      brief,
+    );
+    return { p, b: keptSteps(p, brief) };
+  };
+
+  it('steps one along its facing where its words keep it to a step, as far as they cap its travel', () => {
+    // a boot's length of Mira's 1.28 m: 0.19 m to the right (heading 90), arriving when blocked to
+    const capped = nowhere(
+      'Mira lowers her lifted boot onto the deck. One step only, no more than one boot-length of travel.',
+    ).b.shots[SHOT_B]![MIRA]!;
+    expect([capped.x, capped.z, capped.pose, capped.arriveSec]).toEqual([0, 0.5, 'walk', 1.2]);
+    expect(capped.toX).toBeCloseTo(0.15 * 1.28, 6);
+    expect(capped.toZ).toBeCloseTo(0.5, 6);
+    // a whole step, its words capping nothing
+    expect(nowhere('Mira takes one step only.').b.shots[SHOT_B]![MIRA]!.toX).toBeCloseTo(MIRA_STEP, 6);
+  });
+
+  it('stands on its mark where its words keep it there, and is the blocking where they keep nothing', () => {
+    const kept = nowhere('Mira stays planted, no travel along the deck.').b.shots[SHOT_B]![MIRA]!;
+    expect([kept.toX, kept.toZ, kept.pose, kept.arriveSec]).toEqual([null, null, 'stand', undefined]);
+    const plain = nowhere('Mira looks at the gate.');
+    expect(plain.b).toBe(plain.p);
+  });
+});
+
+describe('a walk its words open standing', () => {
+  // round 65, C3·S3: "Rosie STARTS with both boots together on the last boards … no stride", blocked as a walk, its
+  // first frame a stride: "Rosie starts mid-stride on the deck, not on the S1 mark"
+  it('sets off from a stand, its walk kept; one opened mid-stride, a run and a walk going nowhere keep their pose', () => {
+    const brief = openScene();
+    brief.shots[0]!.action = 'Mira starts with both boots together, then walks to the gate. Pip runs ahead.';
+    brief.shots[1]!.description = 'Frame one: Mira mid-stride toward the gate.';
+    const b = stoodStarts(
+      parseBriefBlocking(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1, z: 0.5, facingDeg: 90, pose: 'walk', toX: 1, toZ: 0.5 },
+              [PIP]: { x: 1, z: 0, facingDeg: 270, pose: 'run', toX: -1, toZ: 0 },
+            },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0, pose: 'walk', toX: 0, toZ: 1.6 } },
+          },
+        },
+        brief,
+      ),
+      brief,
+    );
+    const m = b.shots[SHOT_A]![MIRA]!;
+    expect([m.pose, m.x, m.toX, m.toZ]).toEqual(['stand', -1, 1, 0.5]);
+    // Pip's run is not hers, and runs; shot B's words open her mid-stride
+    expect(b.shots[SHOT_A]![PIP]!.pose).toBe('run');
+    expect(b.shots[SHOT_B]![MIRA]!.pose).toBe('walk');
+    // a walk going nowhere is no walk to set off on
+    brief.shots[1]!.description = 'Mira opens boots-planted on the deck.';
+    const still = parseBriefBlocking(
+      { shots: { [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 0, pose: 'walk', toX: 0, toZ: 0 } } } },
+      brief,
+    );
+    expect(stoodStarts(still, brief)).toBe(still);
   });
 });
 

@@ -66,7 +66,15 @@ import {
 import { quietHands } from './hands';
 import { bracedTrips, heldTrips } from './held';
 import { eyelinesKept } from './eyes';
-import { arrivedAt, carriedStances, keptSteps, kneltStances, stoppedWalks, timedWalks } from './steps';
+import {
+  arrivedAt,
+  carriedStances,
+  keptSteps,
+  kneltStances,
+  stoodStarts,
+  stoppedWalks,
+  timedWalks,
+} from './steps';
 import { reachHands } from './reach';
 import {
   askedWhole,
@@ -614,8 +622,8 @@ export function stageBriefIn(
   // the shot before are kept so (steps.ts), its two who face each other opened to the audience (open.ts), as its turns
   // its words make three-quarters are and the one an over-the-shoulder looks at who sits there, its talk with the
   // hands its words keep down left out (hands.ts), the looks its words aim at another of the cast kept on that one
-  // (eyes.ts), its walks its words keep to a step kept to one, those they time arriving then, and its walks that
-  // arrive stood there (steps.ts)
+  // (eyes.ts), its walks its words keep to a step kept to one, those its words open standing set off from a stand,
+  // those they time arriving then, and its walks that arrive stood there (steps.ts)
   const parsed =
     opts.blocking === undefined || opts.blocking === null
       ? null
@@ -640,7 +648,10 @@ export function stageBriefIn(
         frozenStances(
           checkedStrides(
             stoppedWalks(
-              timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief),
+              timedWalks(
+                stoodStarts(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief),
+                brief,
+              ),
             ),
             brief,
           ),

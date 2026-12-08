@@ -3,7 +3,8 @@ import type { SceneBrief } from './schema';
 import { STEP_SHARE, STEP_SLACK, arrivalSaid, stepsKept } from '../checks';
 import { defaultActorHeight } from '../characters';
 import { HUMAN_GESTURES } from '../characters/types';
-import { kneelers } from './words';
+import { MIN_WALK_M } from '../rideo/import';
+import { kneelers, opensStanding } from './words';
 
 /*
  * A walk a host's shot's words keep to a step stays one: one whose shot's words keep it to a step or on its mark
@@ -15,7 +16,11 @@ import { kneelers } from './words';
  * else an adult's. The hiking film's round 37, C3·S3: "one step, no more than half a body width of screen travel",
  * blocked as a 1.3 m walk across the deck through three re-blockings the desk's check told of it, "S3 is still a
  * walk, not a step-off and turn". Words capping its travel too (travelKept: "no more than half a body width of screen
- * travel") keep it to that, where it is shorter than the step.
+ * travel") keep it to that, where it is shorter than the step. A walk that goes nowhere (its end within MIN_WALK_M of
+ * its mark: no walk to the import, its pose held) steps one along its facing, as far as the step and the cap let it,
+ * arriving when it was blocked to; kept on its mark, it stands there (the hiking film's rounds 63 to 65, C3·S4: "One step
+ * only, no more than one boot-length of travel … lowers the lifted boot onto the first board", blocked as a walk ending
+ * on its mark and held as a frozen stride: "Sammy never steps onto the deck").
  */
 
 /** Blocking `b` with the walks the words of the shots of `brief` keep to a step (or none) kept so. */
@@ -89,17 +94,24 @@ function keptTo(
 ): BriefShotMark {
   if (m.toX === null || m.toZ === null) return m;
   const far = Math.hypot(m.toX - m.x, m.toZ - m.z);
-  if (far <= Math.min((steps + STEP_SLACK) * step, most)) return m;
-  if (steps === 0) {
-    const { arriveSec: _arrive, ...rest } = m;
-    return { ...rest, toX: null, toZ: null, pose: m.pose === 'walk' || m.pose === 'run' ? 'stand' : m.pose };
+  if (steps > 0 && far < MIN_WALK_M) {
+    // a walk that goes nowhere: a step along its facing (see above)
+    const go = Math.min(step, most);
+    const f = (m.facingDeg * Math.PI) / 180;
+    return { ...m, toX: m.x + Math.sin(f) * go, toZ: m.z + Math.cos(f) * go };
   }
-  const k = Math.min(steps * step, most) / far;
-  return {
-    ...arrivedAt(m, Math.max(0.2, (m.arriveSec ?? duration) * k), duration),
-    toX: m.x + (m.toX - m.x) * k,
-    toZ: m.z + (m.toZ - m.z) * k,
-  };
+  if (far >= MIN_WALK_M && far <= Math.min((steps + STEP_SLACK) * step, most)) return m;
+  if (steps > 0) {
+    const k = Math.min(steps * step, most) / far;
+    return {
+      ...arrivedAt(m, Math.max(0.2, (m.arriveSec ?? duration) * k), duration),
+      toX: m.x + (m.toX - m.x) * k,
+      toZ: m.z + (m.toZ - m.z) * k,
+    };
+  }
+  // kept on its mark: it stands there
+  const { arriveSec: _arrive, ...rest } = m;
+  return { ...rest, toX: null, toZ: null, pose: m.pose === 'walk' || m.pose === 'run' ? 'stand' : m.pose };
 }
 
 /** How near (s) a beat stands to a walk's arrival to be the arrival's own (arrivedAt). */
@@ -165,6 +177,50 @@ export function timedWalks(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   return changed ? { ...b, shots } : b;
 }
 
+/**
+ * Blocking `b` with the walks of those whose shot's words open them standing (words.ts opensStanding) setting off from
+ * a stand: a mark that walks (MIN_WALK_M at least) posed to walk posed to stand, the walk's gait setting off from the
+ * stance at the shot's first frame; a mark posed to walk is keyed so at its shot's key frame, a stride held until the
+ * walk sets off (the hiking film's round 65, C3·S3: "Rosie STARTS with both boots together on the last boards … no
+ * stride", blocked as a walk, its first frame a stride: "Rosie starts mid-stride on the deck, not on the S1 mark"). A
+ * run keeps its pose: the import runs a mark posed to run.
+ */
+export function stoodStarts(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  for (const s of brief.shots) {
+    const marks = b.shots[s.id];
+    if (!marks) continue;
+    const who = opensStanding(
+      s.description,
+      s.action,
+      Object.keys(marks).flatMap((id) => (names.has(id) ? [names.get(id)!] : [])),
+    );
+    if (!who.length) continue;
+    let any = false;
+    const out = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        if (
+          !who.includes(names.get(id) ?? '') ||
+          m.pose !== 'walk' ||
+          m.toX === null ||
+          m.toZ === null ||
+          Math.hypot(m.toX - m.x, m.toZ - m.z) < MIN_WALK_M
+        )
+          return [id, m];
+        any = true;
+        return [id, { ...m, pose: 'stand' as const }];
+      }),
+    );
+    if (any) {
+      shots[s.id] = out;
+      changed = true;
+    }
+  }
+  return changed ? { ...b, shots } : b;
+}
+
 /** The poses that walk, which a walk that has arrived stands instead of (stoppedWalks). */
 const WALKING_POSES: ReadonlySet<string> = new Set(['walk', 'run']);
 
@@ -203,15 +259,6 @@ const LOWERED: ReadonlySet<string> = new Set(['sit', 'sit_ground', 'kneel', 'cro
 /** How near (m) a mark stands to where its cast member ended the shot before for it to carry on from there. */
 const SAME_MARK_M = 0.05;
 
-/**
- * Blocking `b` with each mark of a shot of `brief` posed a gesture (a reach, an offered hand: characters HUMAN_GESTURES)
- * where its cast member ended the shot before lowered (its last stance there, after its walk: sit, sit_ground, kneel,
- * crouch) on the same mark (within SAME_MARK_M) posed that stance, the gesture over it from the shot's first moment.
- * Keyed as the whole body (a mark's pose is never layered over the one before: rideo/import.ts), such a gesture stood
- * one lowered up across the cut (the hiking film's round 40, C2·S6: Sammy seated on the root at C2·S5's end and Rosie
- * crouched by him, posed to reach and to offer a hand at C2·S6's start, both standing at its first frame: "S6 opens
- * standing — the rise never happens").
- */
 /** The stances a kneel its words give replaces: on its feet. */
 const KNELT_STANCES: ReadonlySet<string> = new Set(['stand', 'idle']);
 
@@ -265,6 +312,15 @@ export function kneltStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking
   return changed ? { ...b, shots } : b;
 }
 
+/**
+ * Blocking `b` with each mark of a shot of `brief` posed a gesture (a reach, an offered hand: characters HUMAN_GESTURES)
+ * where its cast member ended the shot before lowered (its last stance there, after its walk: sit, sit_ground, kneel,
+ * crouch) on the same mark (within SAME_MARK_M) posed that stance, the gesture over it from the shot's first moment.
+ * Keyed as the whole body (a mark's pose is never layered over the one before: rideo/import.ts), such a gesture stood
+ * one lowered up across the cut (the hiking film's round 40, C2·S6: Sammy seated on the root at C2·S5's end and Rosie
+ * crouched by him, posed to reach and to offer a hand at C2·S6's start, both standing at its first frame: "S6 opens
+ * standing — the rise never happens").
+ */
 export function carriedStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   let changed = false;
   const shots: BriefBlocking['shots'] = { ...b.shots };
