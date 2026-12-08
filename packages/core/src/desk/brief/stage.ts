@@ -66,7 +66,7 @@ import {
 import { quietHands } from './hands';
 import { bracedTrips, heldTrips } from './held';
 import { eyelinesKept } from './eyes';
-import { arrivedAt, carriedStances, keptSteps, stoppedWalks, timedWalks } from './steps';
+import { arrivedAt, carriedStances, keptSteps, kneltStances, stoppedWalks, timedWalks } from './steps';
 import { reachHands } from './reach';
 import {
   askedWhole,
@@ -610,7 +610,7 @@ export function stageBriefIn(
 ): StageBriefReport {
   const brief = parseBrief(raw);
   // a host's trips its words hold to the end kept on their feet and those its words brace on a tree or a piece faced to
-  // it (held.ts) before its gestures carried on lowered from
+  // it (held.ts), those its words kneel kneeling (steps.ts), before its gestures carried on lowered from
   // the shot before are kept so (steps.ts), its two who face each other opened to the audience (open.ts), as its turns
   // its words make three-quarters are and the one an over-the-shoulder looks at who sits there, its talk with the
   // hands its words keep down left out (hands.ts), the looks its words aim at another of the cast kept on that one
@@ -620,9 +620,12 @@ export function stageBriefIn(
     opts.blocking === undefined || opts.blocking === null
       ? null
       : carriedStances(
-          bracedTrips(
-            heldTrips(
-              halfCrouches(heldContacts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+          kneltStances(
+            bracedTrips(
+              heldTrips(
+                halfCrouches(heldContacts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+                brief,
+              ),
               brief,
             ),
             brief,

@@ -4694,6 +4694,47 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(plain.up).toBeLessThan(0.08);
   });
 
+  it('kneels one whose words put it down on one knee, the hand it offers over the kneel and taken', () => {
+    // rounds 61 to 64, C2·S5: "Rosie … down on ONE KNEE — rear knee on dirt … an open palm-up paw held in clear air at
+    // his seated chest height", blocked as an offer_hand on her feet: "Rosie stands instead of kneeling"
+    const offered = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, { description: `Medium of the meadow. ${words}`, layout: [] });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'offer_hand', beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: { x: 0.85, z: 0, facingDeg: 270, pose: 'sit', beats: [{ atSec: 0.5, pose: 'reach' }] },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const pip = actorOf(doc, PIP).id;
+      const f = a.frame_end - 1;
+      const fs = new FrameState(doc, f);
+      const offeredHand = handPoint(doc, mira, 'R', f, fs);
+      return {
+        hips: fs.boneMatrix(mira, 'hips')!.matrix[14]!,
+        gap: Math.min(
+          ...(['L', 'R'] as const).map((side) => {
+            const h = handPoint(doc, pip, side, f, fs);
+            return Math.hypot(h[0] - offeredHand[0], h[1] - offeredHand[1], h[2] - offeredHand[2]);
+          }),
+        ),
+      };
+    };
+    const knelt = offered('Mira, down on ONE KNEE, holds her open palm out to the boy.');
+    const stood = offered('Mira holds her open palm out to the boy.');
+    // her hips lowered by the kneel, the hand still taken
+    expect(knelt.hips).toBeLessThan(stood.hips - 0.2);
+    expect(knelt.gap).toBeLessThan(0.1);
+  });
+
   it('stands one whose words freeze it in fear in a freeze: the shoulders drawn up, the hands held in front', () => {
     // rounds 40 to 64, C3·S1: "chin buried hard onto the chest, shoulders hunched toward the ears, elbows out and back,
     // weight on the rear foot", stood neutral (a check, for its weight on the rear foot): "Fear freeze not staged in the

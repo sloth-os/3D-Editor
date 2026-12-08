@@ -1791,6 +1791,14 @@ BriefBlocking = {
   such a gesture stood one lowered up across the cut (round 40's C2·S6: Sammy seated on the root
   and Rosie crouched by him at C2·S5's end, posed to reach and to offer a hand at C2·S6's start,
   "S6 opens standing — the rise never happens").
+- **Kneels from words** (`steps.ts kneltStances`, as the blocking is read, before gestures are
+  carried on): one whose shot's words kneel it (down on one knee, kneels or kneeling, knelt, drops
+  to a knee, none refused: `words.ts kneelers`, the last of the cast its sentence names before
+  them) and whose mark does not walk kneels: a mark on its feet (`stand`, `idle`) is posed `kneel`,
+  one posed a gesture (a reach, an offered hand; not a hug) is posed `kneel` with the gesture over it
+  from the shot's first moment; its later beats are its own (rounds 61 to 64's C2·S5: "Rosie … down
+  on ONE KNEE — rear knee on dirt … an open palm-up paw held in clear air at his seated chest
+  height", blocked to offer her hand on her feet: "Rosie stands instead of kneeling").
 - **Walks kept to a step** (`steps.ts`): one whose shot's words keep it to a step or on its mark
   (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that
   check lets it (a step, 40 % of its height, for each step it may take and one and a half more;

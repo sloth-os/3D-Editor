@@ -537,6 +537,37 @@ export function strideCheckers(description: string, action: string, names: reado
 }
 
 /**
+ * Words kneeling one of the cast: down on one knee (a, her, both knees), kneels or kneeling, knelt, drops to a knee.
+ */
+const KNEELS = [
+  /\bon\s+(?:one|a|her|his|their|its|both)\s+knees?\b/,
+  /\bkneel(?:s|ing)?\b|\bknelt\b/,
+  /\bdrops?\s+(?:down\s+)?(?:on)?to\s+(?:one|a|her|his|their|its)\s+knees?\b/,
+];
+/** Words before a kneel that refuse it ("never kneeling", "instead of kneeling", "rather than on one knee"). */
+const KNEEL_REFUSED = /\b(?:never|not|no|nor|without|instead of|rather than)\b[^.;:,]{0,16}$/;
+
+/**
+ * Who of `names` (the shot's cast) a shot's words kneel (KNEELS, none refused): the last of them named before those
+ * words in their sentence, else the one when `names` has one (steps.ts kneltStances kneels them). The hiking film's
+ * rounds 61 to 64, C2·S5: "Rosie frame left on open dirt a full step clear of the root and boulder, down on ONE KNEE —
+ * rear knee on dirt", blocked to offer her hand on her feet: "Rosie stands instead of kneeling".
+ */
+export function kneelers(description: string, action: string, names: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const sentence of plainText(`${description}\n${action}`)
+    .toLowerCase()
+    .split(/[.;!?\n]/))
+    for (const re of KNEELS)
+      for (const m of sentence.matchAll(new RegExp(re.source, 'g'))) {
+        if (KNEEL_REFUSED.test(sentence.slice(Math.max(0, m.index - 24), m.index))) continue;
+        const who = lastNamed(sentence.slice(0, m.index), names);
+        if (who !== null) out.add(who);
+      }
+  return [...out];
+}
+
+/**
  * Cues of a fear freeze in words: a chin buried, tucked, pressed, jammed or clamped (to the chest), shoulders hunched,
  * lifted, raised, hiked, bunched or drawn up (toward the ears: "shoulders-hunched"), elbows (slightly) out.
  */

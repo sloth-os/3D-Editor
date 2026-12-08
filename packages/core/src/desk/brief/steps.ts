@@ -3,6 +3,7 @@ import type { SceneBrief } from './schema';
 import { STEP_SHARE, STEP_SLACK, arrivalSaid, stepsKept } from '../checks';
 import { defaultActorHeight } from '../characters';
 import { HUMAN_GESTURES } from '../characters/types';
+import { kneelers } from './words';
 
 /*
  * A walk a host's shot's words keep to a step stays one: one whose shot's words keep it to a step or on its mark
@@ -211,6 +212,59 @@ const SAME_MARK_M = 0.05;
  * crouched by him, posed to reach and to offer a hand at C2·S6's start, both standing at its first frame: "S6 opens
  * standing — the rise never happens").
  */
+/** The stances a kneel its words give replaces: on its feet. */
+const KNELT_STANCES: ReadonlySet<string> = new Set(['stand', 'idle']);
+
+/**
+ * Blocking `b` with those whose shot's words kneel them (words.ts kneelers) kneeling in a mark that does not walk: one
+ * posed on its feet (stand, idle) posed `kneel`, one posed a gesture (a reach, an offered hand: characters
+ * HUMAN_GESTURES, but a hug) posed `kneel` with the gesture over it from the shot's first moment, as carriedStances
+ * carries a lowered stance (the hiking film's rounds 61 to 64, C2·S5: "Rosie … down on ONE KNEE — rear knee on dirt …
+ * an open palm-up paw held in clear air at his seated chest height", blocked as an offer_hand on her feet: "Rosie
+ * stands instead of kneeling"). Its later beats are its own (a rise stands it).
+ */
+export function kneltStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  for (const s of brief.shots) {
+    const marks = b.shots[s.id];
+    if (!marks) continue;
+    const who = kneelers(
+      s.description,
+      s.action,
+      Object.keys(marks).flatMap((id) => (names.has(id) ? [names.get(id)!] : [])),
+    );
+    if (!who.length) continue;
+    let any = false;
+    const out = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        if (!who.includes(names.get(id) ?? '') || (m.toX !== null && m.toZ !== null)) return [id, m];
+        if (KNELT_STANCES.has(m.pose)) {
+          any = true;
+          return [id, { ...m, pose: 'kneel' as const }];
+        }
+        if (!GESTURES.has(m.pose) || m.pose === 'hug') return [id, m];
+        // the gesture from the first moment: on a beat there of no pose of its own, else one of its own
+        const first = m.beats.findIndex((x) => x.atSec <= 1e-6);
+        const beats =
+          first < 0
+            ? [{ atSec: 0, pose: m.pose }, ...m.beats]
+            : m.beats[first]!.pose
+              ? m.beats
+              : m.beats.map((x, j) => (j === first ? { ...x, pose: m.pose } : x));
+        any = true;
+        return [id, { ...m, pose: 'kneel' as const, beats }];
+      }),
+    );
+    if (any) {
+      shots[s.id] = out;
+      changed = true;
+    }
+  }
+  return changed ? { ...b, shots } : b;
+}
+
 export function carriedStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   let changed = false;
   const shots: BriefBlocking['shots'] = { ...b.shots };

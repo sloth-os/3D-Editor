@@ -40,6 +40,7 @@ import {
   sizesAtMost,
   strideCheckers,
   fearFrozen,
+  kneelers,
   headTurners,
   armRiseOf,
   lengthSaid,
@@ -1007,6 +1008,28 @@ describe("a shot's words checking a stride (strideCheckers: a check stance, the 
   ])('%s', (words, names, who) => {
     expect(strideCheckers(words, '', names)).toEqual(who);
     expect(strideCheckers('A wide.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words kneeling one (kneelers: a kneel, a gesture over it)", () => {
+  // rounds 61 to 64, C2·S5: "Rosie … down on ONE KNEE", blocked to offer her hand on her feet: "Rosie stands instead of
+  // kneeling"
+  it.each([
+    [
+      'Sammy seated on the flat root-base frame right. Rosie frame left on open dirt a full step clear of the root and boulder, down on ONE KNEE — rear knee on dirt, front boot flat with shin vertical.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    ['Sammy sits on the root. Rosie kneels beside him.', ['Sammy', 'Rosie'], ['Rosie']],
+    ['Mira drops to one knee and offers Pip her hand.', ['Mira', 'Pip'], ['Mira']],
+    ['Kneeling, she holds out her paw.', ['Rosie'], ['Rosie']],
+    // refused, a knee named alone
+    ['Rosie stands instead of kneeling.', ['Rosie'], []],
+    ['Rosie, never kneeling, offers her paw.', ['Rosie'], []],
+    ['Her knee on the dirt, no part of her body overlapping his legs.', ['Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect(kneelers(words, '', names)).toEqual(who);
+    expect(kneelers('A medium.', words, names)).toEqual(who);
   });
 });
 
