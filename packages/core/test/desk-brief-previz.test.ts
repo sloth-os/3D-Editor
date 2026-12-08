@@ -3944,6 +3944,57 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.abs((((farTurn(PLAN, turn, 1).heading - -120) % 360) + 540) % 360) - 180).toBeLessThan(3);
   });
 
+  it('stands an over-the-shoulder back until its near head is whole in the frame where its words keep it so', () => {
+    // the hiking film's rounds 61 to 63, C1·S3, 70 mm, Rosie planned in the centre: "camera pulled back and lowered until
+    // the entire back of Sammy's head and his right shoulder are inside the left quarter with a hand-width of sky above
+    // his ear", his head cut by the frame's top and left: "Over-shoulder foreground head still cropped"
+    const nearHead = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        framing: 'over_shoulder',
+        move: null,
+        lensMm: 70,
+        description,
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'away' },
+          { castId: PIP, side: 'centre', facing: 'left' },
+        ],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -2.8, z: 1, facingDeg: 139.57, beats: [{ atSec: 0.1, lookAt: PIP }] },
+              [PIP]: {
+                x: -1.65,
+                z: -0.35,
+                facingDeg: -40.43,
+                pose: 'talk',
+                beats: [{ atSec: 0.1, lookAt: MIRA }],
+              },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const view = scene.camera(a.camera!, a.frame_start)!;
+      const sub = scene.subject(actorOf(doc, MIRA).id, a.frame_start)!;
+      const top = projectPoint(view, [sub.eyes[0], sub.eyes[1], sub.feet[2] + sub.height]);
+      return { y: top.y, x: Math.abs(top.x) };
+    };
+    const plain = nearHead('Over-the-shoulder close past Mira at Pip, Pip centre at 0.55.');
+    const whole = nearHead(
+      "Over-the-shoulder close past Mira at Pip, Pip centre at 0.55, the entire back of Mira's head inside the frame.",
+    );
+    // as solved, a shoulder at the frame's edge, the top of her head out of the frame or at its edge
+    expect(plain.y > 0.88 || plain.x > 0.8).toBe(true);
+    // its words keep her head whole: stood back until the top of it keeps its room and its side comes in
+    expect(whole.y).toBeLessThanOrEqual(0.88);
+    expect(whole.x).toBeLessThanOrEqual(0.85);
+  });
+
   it("turns an over-the-shoulder's far one who sits down there three-quarters to its side, seated so", () => {
     // round 37, C2·S4: Sammy, blocked facing Rosie and sitting down on the root at 1.65 s, left square to the lens
     // (turned through the solved camera, a seated body would leave its seat), "Sammy faces the lens"

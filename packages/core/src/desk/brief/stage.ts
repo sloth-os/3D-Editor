@@ -99,6 +99,7 @@ import {
   opensToCamera,
   profileAsked,
   railBelowFeet,
+  nearHeadWhole,
   sameDepthAsked,
   sameSizeAsked,
   strideCheckers,
@@ -737,6 +738,7 @@ export function stageBriefIn(
             amount: amountsFromWords(c.doc, brief),
             level: levelsFromWords(c.doc, brief),
             feet: feetFromWords(c.doc, brief),
+            near_whole: nearWholeFromWords(c.doc, brief),
             below: belowsFromWords(c.doc, brief),
             place: placesFromWords(c.doc, brief),
             shares: sharesFromWords(c.doc, brief),
@@ -1666,6 +1668,19 @@ function levelsFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
   return brief.shots.flatMap((s) => {
     const shot = byHost.get(s.id);
     return shot && s.castIds.length >= 2 && sameDepthAsked(s.description, s.action) ? [shot.id] : [];
+  });
+}
+
+/** The over-the-shoulder shots whose words keep its near head whole in frame (words.ts nearHeadWhole), by desk shot id. */
+function nearWholeFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
+  const byHost = hostShots(doc, brief.id);
+  return brief.shots.flatMap((s) => {
+    const shot = byHost.get(s.id);
+    return shot &&
+      shotFraming(s.framing, s.description, s.action) === 'over_shoulder' &&
+      nearHeadWhole(s.description, s.action)
+      ? [shot.id]
+      : [];
   });
 }
 

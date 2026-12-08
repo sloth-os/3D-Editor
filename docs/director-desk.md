@@ -1410,7 +1410,13 @@ BriefBlocking = {
   it) steps 0.3 or 0.6 m sideways, keeping its target, to the first place clear of it that still
   sees its subjects; and an over-the-shoulder whose near subject covers less than 22 % of the frame
   turns toward it, 2° at a time up to 16°, while the far subject's eyes stay within 0.6 of the
-  frame's half-width; and a shot whose words tilt its camera (`words.ts cameraTilt`: "tilted down
+  frame's half-width; an over-the-shoulder whose words keep its near head whole in the frame
+  (`words.ts nearHeadWhole`: "the entire back of Sammy's head and his right shoulder are inside the
+  left quarter", "whole head inside frame") stands back from the near subject, as for one that
+  covers too much of the frame, 0.1 m at a time to 1.5 m, until the top of that head keeps 88 % of
+  the frame's half-height and its side 0.8 of its half-width, and steps no nearer it for the far
+  one's third (rounds 61 to 63's C1·S3 at 70 mm: Sammy's head cut by the frame's top and left,
+  "Over-shoulder foreground head still cropped"); and a shot whose words tilt its camera (`words.ts cameraTilt`: "tilted down
   15°", "tilted down slightly" 6°, "tilted down" alone 10° ("tilted down enough that pines and bank
   fill the background": round 26's C3·S2, its sky band kept), "a high angle" 20°, "tilted down far
   enough" or "steeply" 25°, "tilted up 10°"; a head's tilt is none; "no sky band", unless the words

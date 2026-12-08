@@ -566,6 +566,8 @@ export function planFit(
     line?: LinePoints | null;
     /** The frame its words size (SolveSpec.size). */
     size?: FrameSize;
+    /** Its words keep an over-the-shoulder's near head whole in frame (SolveSpec.nearWhole). */
+    nearWhole?: boolean;
   } = {},
 ): PlanFit | null {
   const plan = shot.layout;
@@ -585,7 +587,10 @@ export function planFit(
     ...(o.size ? { size: o.size } : {}),
   };
   // a composed staging's candidates are composed as its own camera was (SolveSpec.compose)
-  const base = o.compose ? { ...spec0, compose: true } : spec0;
+  const base = {
+    ...(o.compose ? { ...spec0, compose: true } : spec0),
+    ...(o.nearWhole ? { nearWhole: true } : {}),
+  };
   const span = { frame_start: frame, frame_end: Math.max(frame, shot.frame_end) };
   // whether the own camera keeps the subjects in frame through the shot's move
   const ownPose: CameraPose | null =

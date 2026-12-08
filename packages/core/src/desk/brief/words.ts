@@ -1283,6 +1283,24 @@ export function railBelowFeet(description: string, action = ''): boolean {
 }
 
 /**
+ * Words keeping an over-the-shoulder's near head whole in the frame: "the entire back of Sammy's head and his right
+ * shoulder are inside the left quarter", "whole head inside frame" (an entire, whole or full head, or the back of one,
+ * then in its clause inside, within or in).
+ */
+const NEAR_HEAD_WHOLE =
+  /\b(?:entire|whole|full)\s+(?:back\s+of\s+)?(?:(?:his|her|its|their|the|[a-z]+'s)\s+)?head\b[^.;:!?]{0,80}?\b(?:inside|within|in)\b/;
+
+/**
+ * Whether a shot's words keep its near head whole in the frame (NEAR_HEAD_WHOLE): an over-the-shoulder stands back until
+ * it is (solver.ts shoulderKept; the hiking film's rounds 61 to 63, C1·S3: "camera pulled back and lowered until the
+ * entire back of Sammy's head and his right shoulder are inside the left quarter with a hand-width of sky above his
+ * ear", the near head cut by the frame's top and left: "Over-shoulder foreground head still cropped").
+ */
+export function nearHeadWhole(description: string, action = ''): boolean {
+  return NEAR_HEAD_WHOLE.test(plainText(`${description}\n${action}`).toLowerCase());
+}
+
+/**
  * The lines of a body words keep below another's feet (belowLinesOf), as shares of its height above its feet: the crown
  * and the head at the top, the eyes, the chin, the neck, the shoulders, the chest, the waist, the hips and the knees.
  */

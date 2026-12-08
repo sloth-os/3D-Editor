@@ -12,6 +12,7 @@ import {
   interiorFromWords,
   pointRaised,
   profileAsked,
+  nearHeadWhole,
   faceProfileAsked,
   forearmPinned,
   shotFraming,
@@ -1188,6 +1189,22 @@ describe("a shot's words asking a profile (profileAsked: filmed side-on)", () =>
   ])('%s', (words, asked) => {
     expect(profileAsked(words)).toBe(asked);
     expect(profileAsked('A medium of Rosie.', words)).toBe(asked);
+  });
+});
+
+describe("an over-the-shoulder's words keeping its near head whole (nearHeadWhole)", () => {
+  // the hiking film's rounds 61 to 63, C1·S3: "Over-shoulder foreground head still cropped"
+  it.each([
+    [
+      "Camera pulled back and lowered until the entire back of Sammy's head and his right shoulder are inside the left quarter with a hand-width of sky above his ear.",
+      true,
+    ],
+    ["Sammy's back stays to camera all shot, whole head inside frame, arms hanging low.", true],
+    ['Over-the-shoulder close past his ear, Rosie centre at 0.55.', false],
+    ['Rosie framed head to chest, her whole body turned to him.', false],
+  ])('%s', (words, whole) => {
+    expect(nearHeadWhole(words)).toBe(whole);
+    expect(nearHeadWhole('An over-the-shoulder.', words)).toBe(whole);
   });
 });
 

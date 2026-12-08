@@ -229,6 +229,12 @@ export interface SolveSpec {
    * off Sammy's back, "Sammy faces right, not away").
    */
   farCentre?: boolean;
+  /**
+   * A composed over-the-shoulder whose words keep the near one's head whole in the frame (words.ts nearHeadWhole): its
+   * camera stands back until the top of that head keeps OTS_HEAD_ROOM and its side OTS_NEAR_HEAD_X (shoulderKept), and
+   * steps no nearer it for the far one's third (shoulderThird).
+   */
+  nearWhole?: boolean;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -872,9 +878,20 @@ const OTS_MAX_RISE_M = 0.6;
  * then up while the top of its head, in the frame's width, stands above
  * OTS_HEAD_ROOM of the frame's half-height, looking at the far subject's eyes. A near subject that stands over a seated far one is otherwise
  * most of the frame with its head cut off (the hiking film's round 18: "Rosie's head is cropped and she fills
- * far more than the left quarter").
+ * far more than the left quarter"). With `whole` (its words keep the near head whole: SolveSpec.nearWhole), stepped
+ * back too while the top of that head stands above OTS_HEAD_ROOM or its side further out than OTS_NEAR_HEAD_X (the
+ * hiking film's rounds 61 to 63, C1·S3: "the entire back of Sammy's head and his right shoulder are inside the left
+ * quarter with a hand-width of sky above his ear", his head cut by the frame's top and left at 70 mm).
  */
-function shoulderKept(eye: RVec, fg: Figure, bg: Figure, tanH: number, tanV: number, back: boolean): RVec {
+function shoulderKept(
+  eye: RVec,
+  fg: Figure,
+  bg: Figure,
+  tanH: number,
+  tanV: number,
+  back: boolean,
+  whole = false,
+): RVec {
   const away = norm(flat(sub(eye, fg.feet)));
   const view = (at: RVec) => {
     const fwd = norm(sub(bg.eyes, at));
@@ -895,7 +912,11 @@ function shoulderKept(eye: RVec, fg: Figure, bg: Figure, tanH: number, tanV: num
   let at = eye;
   for (
     let m = OTS_STEP_M;
-    back && m <= OTS_MAX_BACK_M + 1e-9 && (view(at).cover > OTS_MAX_COVER || view(at).far > OTS_FAR_SPAN);
+    back &&
+    m <= OTS_MAX_BACK_M + 1e-9 &&
+    (view(at).cover > OTS_MAX_COVER ||
+      view(at).far > OTS_FAR_SPAN ||
+      (whole && (view(at).head > OTS_HEAD_ROOM || Math.abs(view(at).headX) > OTS_NEAR_HEAD_X)));
     m += OTS_STEP_M
   )
     at = add(eye, mul(away, m));
@@ -1028,14 +1049,14 @@ export function placeCamera(
     const eye = r3(pos.x, fg.feet.y + fg.height * 0.86, pos.z);
     if (!spec.compose) return placed(eye, bg.eyes, 'shoulder');
     // (a step clearOf takes to see past a piece, o.ots, is kept where it is: only raised)
-    const kept = shoulderKept(eye, fg, bg, tanH, tanV, !o.ots);
+    const kept = shoulderKept(eye, fg, bg, tanH, tanV, !o.ots, spec.nearWhole === true);
     // the far one on its third, away from the near shoulder (as it is already when a sliver of a near one is turned
     // toward), else looked at in the middle
     const aim = shoulderIn(kept, fg, bg, tanH);
     // a plan that puts the far one in the centre looks at it there, the near one's head brought in (farCentreAim)
     if (spec.farCentre) return placed(kept, farCentreAim(kept, aim, fg, bg, tanH), 'shoulder');
     if (onItsThird(kept, aim, fg, bg, tanH)) return placed(kept, aim, 'shoulder');
-    const third = shoulderThird(kept, side, fg, bg, tanH, tanV, !o.ots);
+    const third = shoulderThird(kept, side, fg, bg, tanH, tanV, !o.ots && !spec.nearWhole);
     return third ? placed(third.at, third.target, 'shoulder') : placed(kept, aim, 'shoulder');
   }
 
