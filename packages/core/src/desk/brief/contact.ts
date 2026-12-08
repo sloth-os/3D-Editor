@@ -405,7 +405,15 @@ export function closeHugs(
 /** The poses that hold a hand out to another (reach.ts clasps them): one its shot's words lean in leans so. */
 const LEAN_REACHES: ReadonlySet<string> = new Set(['offer_hand', 'reach']);
 /** The stances a lean in from the feet is for: on its feet. */
-const LEAN_STANDING: ReadonlySet<string> = new Set(['stand', 'idle', 'check', 'talk', 'offer_hand', 'reach']);
+const LEAN_STANDING: ReadonlySet<string> = new Set([
+  'stand',
+  'idle',
+  'check',
+  'freeze',
+  'talk',
+  'offer_hand',
+  'reach',
+]);
 
 /**
  * Leans in, for its shot, each standing mark of blocking `b` that holds a hand out (LEAN_REACHES: its pose, or a beat's)

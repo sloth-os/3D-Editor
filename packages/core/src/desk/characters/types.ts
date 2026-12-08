@@ -78,6 +78,9 @@ export const HUMAN_POSES = [
   'point_up',
   // a stride checked, the weight back on the rear boot (a host's words that check it: brief/stage.ts checkedStrides)
   'check',
+  // a fear freeze: chin down, shoulders up, elbows out and back, the weight on the rear boot (a host's words that
+  // freeze one so: brief/stage.ts frozenStances)
+  'freeze',
 ] as const;
 export type HumanPose = (typeof HUMAN_POSES)[number];
 

@@ -4597,6 +4597,45 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(plain.up).toBeLessThan(0.08);
   });
 
+  it('stands one whose words freeze it in fear in a freeze: the shoulders drawn up, the hands held in front', () => {
+    // rounds 40 to 64, C3·S1: "chin buried hard onto the chest, shoulders hunched toward the ears, elbows out and back,
+    // weight on the rear foot", stood neutral (a check, for its weight on the rear foot): "Fear freeze not staged in the
+    // opening image"
+    const posed = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { description: `Medium of the meadow. ${words}`, layout: [] });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 0 }, [PIP]: { x: 2, z: -1, facingDeg: 270 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const f = Math.round((a.frame_start + a.frame_end) / 2);
+      const fs = new FrameState(doc, f);
+      const at = (bone: string) => fs.boneMatrix(mira, bone)!.matrix;
+      const chest = new DeskScene(doc).subject(mira, f)!.chest;
+      return {
+        // the shoulder joints' height over the chest's middle
+        shoulders: (at('upper_arm.L')[14]! + at('upper_arm.R')[14]!) / 2 - chest[2],
+        // how far in front of the chest (toward the audience: she faces it, editor −y) the hands are held
+        hands: Math.min(
+          ...(['L', 'R'] as const).map((side) => chest[1] - handPoint(doc, mira, side, f, fs)[1]),
+        ),
+      };
+    };
+    const frozen = posed(
+      'Mira holds an unmistakable fear freeze: chin buried against the chest, shoulders hunched toward the ears, elbows out and back, weight on the rear foot.',
+    );
+    const plain = posed('Mira stands and watches Pip.');
+    expect(frozen.shoulders - plain.shoulders).toBeGreaterThan(0.02);
+    expect(frozen.hands).toBeGreaterThan(0.1);
+    expect(plain.hands).toBeLessThan(0.08);
+  });
+
   it('holds out toward what it looks at a reach nobody takes', () => {
     // round 55, C3·S6: Rosie's open paw "outward toward off-screen LEFT" to Sammy, posed straight ahead of her, at the
     // lens: "The offered paw does not read as an offer"

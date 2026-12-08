@@ -104,6 +104,7 @@ import {
   sameDepthAsked,
   sameSizeAsked,
   strideCheckers,
+  fearFrozen,
   headTurners,
   sizesAtMost,
   shotFraming,
@@ -633,8 +634,13 @@ export function stageBriefIn(
     : null;
   const settled = opening
     ? turnedHeads(
-        checkedStrides(
-          stoppedWalks(timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief)),
+        frozenStances(
+          checkedStrides(
+            stoppedWalks(
+              timedWalks(keptSteps(eyelinesKept(quietHands(opening, brief), brief), brief), brief),
+            ),
+            brief,
+          ),
           brief,
         ),
         brief,
@@ -1496,6 +1502,64 @@ function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
             beats:
               walks && !standsThere && arrived < s.durationSec
                 ? [...beats, { atSec: arrived, pose: 'check' as const }].sort((x, y) => x.atSec - y.atSec)
+                : beats,
+          },
+        ];
+      }),
+    );
+  }
+  return changed ? { ...b, shots } : b;
+}
+
+/** The stances a fear freeze stands in for (frozenStances): a checked stride too (its weight on the rear boot). */
+const FROZEN_STANCES: ReadonlySet<string> = new Set(['stand', 'idle', 'check']);
+
+/**
+ * Blocking `b` with those whose shot's words freeze them in fear (words.ts fearFrozen) standing in a `freeze` (poses.ts:
+ * the chin down, the shoulders up, the elbows out and back, the weight on the rear boot): a mark that stands (stand,
+ * idle, check) and its beats that stand it; one who walks, the beats that stand it from its arrival on, else one at its
+ * arrival (the hiking film's rounds 40 to 64, C3·S1: "Sammy holds an unmistakable fear freeze for the whole shot: chin
+ * buried against the chest, shoulders lifted toward the ears, elbows out and back", stood neutral, "Fear freeze not
+ * staged in the opening image").
+ */
+function frozenStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    const s = brief.shots.find((x) => x.id === shotId);
+    const who = s
+      ? fearFrozen(
+          s.description,
+          s.action,
+          Object.keys(marks).flatMap((id) => (names.has(id) ? [names.get(id)!] : [])),
+        )
+      : [];
+    if (!s || !who.length) {
+      shots[shotId] = marks;
+      continue;
+    }
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        if (!who.includes(names.get(id) ?? '')) return [id, m];
+        changed = true;
+        const walks = m.toX !== null && m.toZ !== null;
+        // a walk arrives at its arriveSec, else at the shot's end
+        const arrived = walks ? (m.arriveSec ?? s.durationSec) : 0;
+        const beats = m.beats.map((x) =>
+          x.atSec >= arrived - 1e-6 && x.pose && FROZEN_STANCES.has(x.pose)
+            ? { ...x, pose: 'freeze' as const }
+            : x,
+        );
+        const standsThere = beats.some((x) => x.atSec >= arrived - 1e-6 && x.pose);
+        return [
+          id,
+          {
+            ...m,
+            pose: !walks && FROZEN_STANCES.has(m.pose) ? ('freeze' as const) : m.pose,
+            beats:
+              walks && !standsThere && arrived < s.durationSec
+                ? [...beats, { atSec: arrived, pose: 'freeze' as const }].sort((x, y) => x.atSec - y.atSec)
                 : beats,
           },
         ];

@@ -39,6 +39,7 @@ import {
   opensToCamera,
   sizesAtMost,
   strideCheckers,
+  fearFrozen,
   headTurners,
   armRiseOf,
   lengthSaid,
@@ -1009,6 +1010,45 @@ describe("a shot's words checking a stride (strideCheckers: a check stance, the 
   });
 });
 
+describe("a shot's words freezing one in fear (fearFrozen: a freeze stance, chin down, shoulders up)", () => {
+  // rounds 40 to 64, C3·S1: "chin buried hard onto the chest, shoulders hunched toward the ears, elbows out and back",
+  // stood neutral: "Fear freeze not staged in the opening image"
+  it.each([
+    [
+      'Sammy frame LEFT on the near gravel, body three-quarter frame right, chin buried hard onto the chest, shoulders hunched toward the ears, elbows out and back, weight on the rear foot. Rosie on the last boards, head and shoulders rotated back over her left shoulder.',
+      ['Sammy', 'Rosie'],
+      ['Sammy'],
+    ],
+    // a fear freeze named, its member named before it
+    [
+      'Sammy holds an unmistakable fear freeze for the whole shot. Rosie holds on the last boards.',
+      ['Sammy', 'Rosie'],
+      ['Sammy'],
+    ],
+    ['Rosie waits. Sammy, frozen with fear, stares at the water.', ['Sammy', 'Rosie'], ['Sammy']],
+    // the shot's one member: two cues ("shoulders lifted, elbows out", the chin not buried)
+    [
+      'Chin lowered toward the water but not buried, shoulders lifted, elbows out, weight held back.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
+    [
+      'From frame one: chin buried against the chest, shoulders visibly lifted toward the ears.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
+    // one cue, refused cues, a stride frozen, a camera frozen, a shoulder turned
+    ['Sammy stands with his hands on his hips, elbows out.', ['Sammy'], []],
+    ['Sammy relaxes: chin not buried, shoulders never hunched, paws loose.', ['Sammy'], []],
+    ['Rosie freezes mid-step, front boot light.', ['Rosie'], []],
+    ['The camera freezes that angle and height for the rest of the shot.', ['Sammy'], []],
+    ['Rosie, head and shoulders rotated back over her left shoulder, smiles.', ['Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect(fearFrozen(words, '', names)).toEqual(who);
+    expect(fearFrozen('A medium.', words, names)).toEqual(who);
+  });
+});
+
 describe("a shot's words raising an arm an angle above the shoulder line (armRiseOf)", () => {
   // round 56's C1·S4: "one shallow rising diagonal no more than 20 degrees above the shoulder line"
   it.each([
@@ -1375,6 +1415,8 @@ describe("a shot's words lowering its heads (headLowered: a look at a thing bows
     ['She bows her head and waits.', true],
     ['He stands looking down at the water below the deck.', true],
     ['Eyes down, he takes the first board.', true],
+    // rounds 40 to 64's C3·S2: "Close-up carries no fear pose"
+    ['From frame one: chin buried against the chest, shoulders visibly lifted toward the ears.', true],
     ['Rosie walks on, looking down the trail toward the sign.', false],
     ['Sammy, never looking down, steps onto the deck.', false],
     ['Her chin lifts and her eyes angle up toward frame right.', false],

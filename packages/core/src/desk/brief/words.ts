@@ -537,6 +537,56 @@ export function strideCheckers(description: string, action: string, names: reado
 }
 
 /**
+ * Cues of a fear freeze in words: a chin buried, tucked, pressed, jammed or clamped (to the chest), shoulders hunched,
+ * lifted, raised, hiked, bunched or drawn up (toward the ears: "shoulders-hunched"), elbows (slightly) out.
+ */
+const FEAR_CUES = [
+  /\bchin\s+(?:(?:hard|firmly|tightly|deeply)\s+)?(?:buried|tucked|pressed|jammed|clamped)\b/,
+  /\bshoulders?[\s-]+(?:(?:visibly|hard|high|tight(?:ly)?|right)\s+)?(?:hunched|lifted|raised|hiked|bunched|drawn\s+up|pulled\s+up)\b/,
+  /\belbows?\s+(?:(?:slightly|wide|bent)\s+)?out\b/,
+];
+/** A fear freeze named: "an unmistakable fear freeze", "holds the freeze", "frozen with fear", "cowering". */
+const FEAR_NAMED =
+  /\b(?:fear|terror)[\s-]+freeze\b|\bholds?\s+(?:the|a|an|his|her|their|its)\s+(?:[a-z-]+\s+){0,3}?freeze\b|\bfrozen\s+(?:with|in|by)\s+(?:fear|terror)\b|\bcower(?:s|ed|ing)?\b/;
+/** Words before a cue that refuse it ("not buried", "never hunching"). */
+const FEAR_REFUSED = /\b(?:not|never|no|nor|without)\b[^.;:,]{0,12}$/;
+
+/**
+ * Who of `names` (the shot's cast) a shot's words freeze in fear: in one sentence, a fear freeze named (FEAR_NAMED) or
+ * two cues of one (FEAR_CUES: chin, shoulders, elbows), none refused; the last of them named before the first of those
+ * words in the sentence, else the one when `names` has one (stage.ts frozenStances stands them so). The hiking film's
+ * rounds 40 to 64, C3·S1: "chin buried hard onto the chest, shoulders hunched toward the ears, elbows out and back,
+ * weight on the rear foot", stood neutral: "Fear freeze not staged in the opening image"; C3·S2, "chin buried against
+ * chest, shoulders lifted toward ears", "Close-up carries no fear pose".
+ */
+export function fearFrozen(description: string, action: string, names: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const sentence of plainText(`${description}\n${action}`)
+    .toLowerCase()
+    .split(/[.;!?\n]/)) {
+    const at: number[] = [];
+    const named = FEAR_NAMED.exec(sentence);
+    if (named && !FEAR_REFUSED.test(sentence.slice(Math.max(0, named.index - 24), named.index)))
+      at.push(named.index);
+    let cues = 0;
+    let first = -1;
+    for (const re of FEAR_CUES) {
+      const m = [...sentence.matchAll(new RegExp(re.source, 'g'))].find(
+        (x) => !FEAR_REFUSED.test(sentence.slice(Math.max(0, x.index - 24), x.index)),
+      );
+      if (!m) continue;
+      cues++;
+      if (first < 0 || m.index < first) first = m.index;
+    }
+    if (cues >= 2) at.push(first);
+    if (!at.length) continue;
+    const who = lastNamed(sentence.slice(0, Math.min(...at)), names);
+    if (who !== null) out.add(who);
+  }
+  return [...out];
+}
+
+/**
  * Words turning a head during a shot: a head or face that swings, turns, snaps, whips, swivels or jerks, or one who
  * turns, swings or snaps the head (the hiking film's round 56, C2·S2: "In the first second the head swings a full 90
  * degrees back over his LEFT shoulder", the head already turned at the cut: "The head turn never happens"). Not
@@ -799,15 +849,16 @@ export function cameraTilt(description: string): CameraTilt | null {
 }
 
 /**
- * Words lowering a shot's heads: a head lowered, bowed, dropped or down ("head-down"), a chin tucked or to the
- * chest, one who lowers or bows the head, a look or the eyes down at something (not down a trail, a path or
- * the like: along it). The hiking film's round 24: "He speaks with chin tucked and head lowered so the downward
- * look reads in silhouette", "head clearly lowered to the water".
+ * Words lowering a shot's heads: a head lowered, bowed, dropped or down ("head-down"), a chin tucked, buried, pressed
+ * or sunk or to the chest, one who lowers or bows the head, a look or the eyes down at something (not down a trail, a
+ * path or the like: along it). The hiking film's round 24: "He speaks with chin tucked and head lowered so the downward
+ * look reads in silhouette", "head clearly lowered to the water"; rounds 40 to 64's C3·S2, "chin buried against the
+ * chest", the head level on its look at the water: "Close-up carries no fear pose".
  */
 const HEAD_DOWN = [
   /\bheads?[- ](?:(?:is|are|held|kept|stays?|clearly|visibly|deeply|slightly|fully|still) )*(?:lowered|bowed|down|dropped|hung|hanging|tucked)\b/,
   /\b(?:lowers?|lowering|lowered|bows?|bowing|bowed|drops?|dropping|dropped|hangs?|hanging|hung|ducks?|ducking|ducked) (?:his|her|their|its|the) heads?\b/,
-  /\bchins? (?:(?:is|held|kept|stays?|clearly|visibly) )*(?:tucked|down|dropped|lowered|to (?:his|her|their|its|the) chests?)\b/,
+  /\bchins? (?:(?:is|held|kept|stays?|clearly|visibly) )*(?:tucked|buried|pressed|sunk|jammed|down|dropped|lowered|to (?:his|her|their|its|the) chests?)\b/,
   /\b(?:looks?|looking|gazes?|gazing|stares?|staring|peers?|peering|glances?|glancing|eyes?) (?:straight |right |far )?down\b(?! (?:the |a |an )?(?:trail|path|road|deck|bridge|line|lane|hill|slope|street|corridor|hall|valley|river|stream|track|way|aisle|row)s?\b)/,
 ];
 /** Words before a lowered head that refuse it ("never looking down", "not bowed"). */

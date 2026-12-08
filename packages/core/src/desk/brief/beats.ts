@@ -78,6 +78,7 @@ const LOOK_TURN_POSES: ReadonlySet<string> = new Set([
   'stand',
   'idle',
   'check',
+  'freeze',
   'talk',
   'look_up',
   'point',

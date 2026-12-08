@@ -33,6 +33,7 @@ export const OPEN_POSES: ReadonlySet<string> = new Set([
   'stand',
   'idle',
   'check',
+  'freeze',
   'talk',
   'look_up',
   'point',
@@ -46,7 +47,7 @@ export const OPEN_POSES: ReadonlySet<string> = new Set([
 ]);
 
 /** The stances two may open in, under a gesture (a reach from a seat stays as it is). */
-export const OPEN_STANCES: ReadonlySet<string> = new Set(['stand', 'idle', 'check']);
+export const OPEN_STANCES: ReadonlySet<string> = new Set(['stand', 'idle', 'check', 'freeze']);
 
 /** A heading (rideo degrees: 0 faces the audience, 90 faces +x) in [0, 360). */
 const norm360 = (deg: number) => ((deg % 360) + 360) % 360;

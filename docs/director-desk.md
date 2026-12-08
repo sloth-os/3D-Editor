@@ -900,7 +900,7 @@ BriefBlocking = {
 - **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
   `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
-  `half_crouch`, `point_up` and `check`, an animal's `trot`, `gallop`, `eat` and `look_up`. A
+  `half_crouch`, `point_up`, `check` and `freeze`, an animal's `trot`, `gallop`, `eat` and `look_up`. A
   `crouch` in a shot whose words make it a half one ("drops into a half-crouch", "a half squat":
   `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the thighs 40° off
   upright), the shins near upright over flat feet and the back leant over them as far as keeps the
@@ -916,7 +916,16 @@ BriefBlocking = {
   stands and the beats that stand it, and one who walks from its arrival on, its walk's own stand
   there included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted, front
   boot lifted, weight back … never feet together", stood with her boots together, "a dead stand";
-  rideo's blocking reads it back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
+  rideo's blocking reads it back as a `stand`). One whose shot's words freeze it in fear (in one
+  sentence, a fear freeze named, "holds an unmistakable fear freeze", "holds the freeze", "frozen
+  with fear", "cowering", or two of a chin buried or tucked, shoulders hunched or lifted, elbows out,
+  none refused: `words.ts fearFrozen`, the last of the cast its sentence names before them) stands
+  in a `freeze` as it would in a `check`, a stride checked included: the chin down on the chest, the
+  shoulders drawn up toward the ears, the elbows out and back with the hands low, the weight back
+  on the rear boot and the front one light (rounds 40 to 64's C3·S1: "chin buried hard onto the
+  chest, shoulders hunched toward the ears, elbows out and back, weight on the rear foot", stood
+  neutral, "Fear freeze not staged in the opening image"; C3·S2's close-up, "Close-up carries no
+  fear pose"; rideo's blocking reads it back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
   in a shot whose words hold a contact to its end (a clasp, a grip, a hold, joined paws or hands,
   contact, held, kept or staying to, until or through the end, the final or last frame or beat:
   "Contact holds unchanged to the final beat", `words.ts contactHeld`) is not let go by a later
@@ -1617,7 +1626,9 @@ BriefBlocking = {
   35's C2·S2: Sammy hugging the pine, "chest and LEFT CHEEK flat on the bark", his head thrown back
   at the crown: "The chest and cheek are held off the wood by a visible gap").
 - **Heads lowered** (`beats.ts`): in a shot whose words lower the head (a head lowered, bowed,
-  dropped or down, a chin tucked or to the chest, one who lowers or bows the head, a look or the
+  dropped or down, a chin tucked, buried, pressed or sunk or to the chest: rounds 40 to 64's C3·S2,
+  "chin buried against the chest", the head level on its look at the water, "Close-up carries no
+  fear pose"; one who lowers or bows the head, a look or the
   eyes down at something, not down a trail or a path; none the words refuse: "never looking
   down"), a look at a thing, not at one of the cast, that would dip the head less than 45° tracks
   the floor one eye height ahead of the looker's feet toward the thing instead, so the head bows
