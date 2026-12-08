@@ -1569,10 +1569,12 @@ export const LEANED_IN_DEG = 15;
  * Words that lean a body in against what it holds: "torso leaned in about 20 degrees", "leaning into the bark",
  * "his weight leaned against the trunk", "torso pitched forward until chest and BOTH flung-forward paws meet the
  * bark" (the hiking film's round 30, C2·S1: a trip into a hug, staged upright; not "leaned back", "leaning away"),
- * "torso pitched until chest and BOTH paws are flat on the bark" (round 41's, staged upright: "No pitched torso").
+ * "torso pitched until chest and BOTH paws are flat on the bark" (round 41's, staged upright: "No pitched torso"),
+ * "torso pitched ~30 degrees, chest and BOTH paws flat on the bark" (a torso, body, chest, spine or back pitched or
+ * leant by a number of degrees: round 63's C2·S2; not "the camera pitched down 10 degrees").
  */
 const LEANED_IN =
-  /\b(?:lean(?:s|ed|ing)?|leant|pitch(?:es|ed|ing)?)(?:\s+(?:(?:all|well|right|hard|heavily|fully|bodily) |(?:his|her|their|its) (?:whole )?(?:weight|body|torso|chest) )?(?:in(?:to)?|forward|against|onto)\b|\s+(?:until|till)\b)/;
+  /\b(?:lean(?:s|ed|ing)?|leant|pitch(?:es|ed|ing)?)(?:\s+(?:(?:all|well|right|hard|heavily|fully|bodily) |(?:his|her|their|its) (?:whole )?(?:weight|body|torso|chest) )?(?:in(?:to)?|forward|against|onto)\b|\s+(?:until|till)\b)|\b(?:torso|body|chest|spine|back)\s+(?:is\s+|was\s+)?(?:pitched|leant|leaned|tipped)(?=\s+(?:about\s+|around\s+|~\s*|roughly\s+|some\s+)?\d{1,2}\s*(?:°|-?\s*deg))/;
 /** A number of degrees after a lean's words, within the clause (`about 20 degrees`, `20°`). */
 const LEAN_DEGREES = /^[^.;]{0,30}?\b(\d{1,2})\s*(?:°|-?\s*deg(?:rees?)?\b)/;
 

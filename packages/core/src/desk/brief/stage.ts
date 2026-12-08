@@ -814,19 +814,18 @@ export function stageBriefIn(
   const emptyHugs: EmptyHug[] = [];
   if (blocking) {
     const risen: Risen[] = [];
+    // the shots whose words lean a hug or a trip in (words.ts leanedIn)
+    const leans = new Map(
+      brief.shots.flatMap((s) => {
+        const deg = leanedIn(s.description, s.action);
+        return deg === null ? [] : [[s.id, deg] as const];
+      }),
+    );
     warnings.push(
       ...freeMarks(doc, blocking, r),
-      ...closeHugs(doc, blocking, r, {
-        // the shots whose words lean a hug in (words.ts leanedIn)
-        lean: new Map(
-          brief.shots.flatMap((s) => {
-            const deg = leanedIn(s.description, s.action);
-            return deg === null ? [] : [[s.id, deg] as const];
-          }),
-        ),
-        empty: emptyHugs,
-      }),
-      ...closeTrips(doc, blocking, r),
+      ...closeHugs(doc, blocking, r, { lean: leans, empty: emptyHugs }),
+      // and its trips, braced on what they fall against
+      ...closeTrips(doc, blocking, r, { lean: leans }),
       ...closeSits(doc, blocking, r, risen),
     );
     // a hand held out to one seated, stepped in to it once the seats are found, and one helped up kept from standing

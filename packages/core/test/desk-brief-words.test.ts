@@ -1395,6 +1395,9 @@ describe("a shot's words leaning a body in against what it holds (leanedIn: a hu
       LEANED_IN_DEG,
     ],
     ['She leans till her shoulder rests on the post.', LEANED_IN_DEG],
+    // round 63's C2·S2: a torso pitched by a number of degrees
+    ['Leading boot on the root, torso pitched ~30 degrees, chest and BOTH paws flat on the bark.', 30],
+    ['His body leant about 20° into the trunk.', 20],
     ['He waits until the pitch of the roof is behind him.', null],
     ['The camera pitched down 10 degrees over the pair.', null],
     ['He leans back from the trunk, arms still round it.', null],

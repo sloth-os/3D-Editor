@@ -42,6 +42,7 @@ import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/des
 import { propsShown, spotsToTry } from '../src/operators/desk-shots';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
+import { LEANED_IN_DEG } from '../src/desk/brief/words';
 import { shotResults } from '../src/desk/brief/results';
 import { deskDoc, expectNear, rideoCamera } from './desk-fixtures';
 
@@ -5406,6 +5407,57 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const b = shots.get(SHOT_B)!;
     for (const side of ['L', 'R'] as const)
       expect(past(handPoint(doc, mira, side, b.frame_start), b.frame_start), side).toBeLessThan(0);
+  });
+
+  it('leans a trip its words pitch in from its feet, its chest still on the bark', () => {
+    // the hiking film's round 63, C2·S1: "torso pitches forward until chest and BOTH paws are flat on the bark", landed
+    // chest to the pine upright, its arms out: "The trip never happens — no root contact, no brace"
+    const tripped = (action: string) => {
+      const brief = openScene();
+      brief.shots[0]!.action = action;
+      const { doc, shots } = stagedWith(
+        {
+          pieces: [pine(2.4, 0.75)],
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: 1.2,
+                z: 0.75,
+                facingDeg: 90,
+                pose: 'walk',
+                toX: 2,
+                toZ: 0.75,
+                arriveSec: 1.25,
+                beats: [{ atSec: 1.25, pose: 'stumble', lookAt: 'pine' }],
+              },
+              [PIP]: { x: -2, z: 1, facingDeg: 90 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const f = a.frame_end - 2;
+      const sub = new DeskScene(doc, { physics: false }).subject(mira, f)!;
+      const bark = new DeskScene(doc)
+        .solidRays(f)
+        .rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 1.5)!;
+      return {
+        lean: (channel(doc, mira, 'rotation_euler', 0, f) * 180) / Math.PI,
+        gap: bark.distance - 0.09 * sub.height,
+      };
+    };
+    // as it lands with no lean asked: leant in no further than its feet leave it short of the bark
+    const plain = tripped('Mira trips on the root and catches herself on the pine.');
+    // its words pitch it in: leant from its feet as far as they ask on top of that, its feet stood back so its chest
+    // still meets the bark
+    const pitched = tripped(
+      'Mira trips on the root, torso pitches forward until chest and BOTH paws are flat on the bark.',
+    );
+    expect(pitched.lean).toBeGreaterThanOrEqual(LEANED_IN_DEG - 1);
+    expect(pitched.lean - plain.lean).toBeGreaterThan(5);
+    expect(pitched.gap).toBeLessThan(0.08);
   });
 
   it('lands a trip along a root that runs down its path no further back than its body keeps it', () => {

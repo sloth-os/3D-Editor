@@ -42,7 +42,11 @@ import type { ActorKind } from '../characters/types';
  * its legs, as the stumble holds them and leant in so, cross none where they come clear within TRIP_LEGS_BACK_M of
  * that (as freeLegs reads them, which would back it off what it falls against: the hiking film's round 38, C2·S1, the
  * leading boot in the pine's foot; else they are left to freeLegs), what that keeps it short of leant in from its
- * feet from the trip on (TRIP_LEAN_MAX_DEG at most): a walk to the trip by a share growing from the shot's start to
+ * feet from the trip on (TRIP_LEAN_MAX_DEG at most), on top of a lean its shot's words ask (`o.lean`, words.ts
+ * leanedIn, HUG_LEAN_MAX_DEG at most, its feet stood back as far as it brings its chest forward: the hiking film's round
+ * 63, C2·S1, "torso pitches forward until chest and BOTH paws are flat on the bark", landed upright, "The trip never
+ * happens"), from where the stumble is first held (a mark that stumbles from the shot's start, from it): a walk to the
+ * trip by a share growing from the shot's start to
  * the trip (its path bent toward what it falls against), one standing for its whole shot (the hiking film's round 22:
  * "the trip never lands on the trunk", Sammy's hands thrown out a body's width short of the pine, a quarter of a
  * metre off his path; round 24: "a clear gap between his chest and the bark"). Nothing within reach is a warning.
@@ -485,7 +489,12 @@ const TRIP_TRAILING =
  * Lands each trip of blocking `b` on what it falls against (see the module comment: closeTrips); returns the
  * warnings.
  */
-export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
+export function closeTrips(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  o: { lean?: ReadonlyMap<string, number> } = {},
+): string[] {
   const warnings: string[] = [];
   const actors = new Map(r.actors.map((a) => [a.character_id, a]));
   const shots = new Map(r.shots.map((s) => [s.rideo_shot, s]));
@@ -507,6 +516,10 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
       if (!actor || !target || doc.getObject(target)?.custom_props?.[DESK_PROPS.role] === 'actor') continue;
       const frame = Math.min(shot.frame_end, shot.frame_start + Math.round(trip.atSec * fps));
       const at = Math.min(shot.frame_end, frame + TRIP_IN_FRAMES);
+      // leant from where the stumble is first held: the shot's start for a mark that stumbles from it with no other
+      // pose between (C2·S2's brace on from C2·S1's trip, its stumble beat a repeat), else the trip's beat
+      const others = m.beats.some((x) => x.pose && x.pose !== 'stumble' && x.atSec < trip.atSec);
+      const leanFrom = m.pose === 'stumble' && !others ? shot.frame_start - shot.pre_roll : frame;
       const scene = new DeskScene(doc, { physics: false });
       const sub = scene.subject(actor.id, at);
       if (!sub) continue;
@@ -566,14 +579,23 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           },
         },
       );
-      const want = chest ? chest.distance - CHEST_DEPTH * sub.height : near - TRIP_HAND_OFF_M;
-      const by = (k: number): [number, number] => [side[0] + dir[0] * k, side[1] + dir[1] * k];
-      // what a move keeps its chest short of, leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG at most)
+      // a lean its shot's words ask (words.ts leanedIn: "torso pitches forward until chest and BOTH paws are flat on the
+      // bark"), as a hug's: its feet stood back as far as the lean brings its chest forward (HUG_LEAN_MAX_DEG at most)
       const up = sub.chest[2] - sub.feet[2];
+      const asked = chest && up > 0.1 ? rad(Math.min(HUG_LEAN_MAX_DEG, o.lean?.get(shotId) ?? 0)) : 0;
+      const want = chest
+        ? chest.distance - CHEST_DEPTH * sub.height - up * Math.sin(asked)
+        : near - TRIP_HAND_OFF_M;
+      const by = (k: number): [number, number] => [side[0] + dir[0] * k, side[1] + dir[1] * k];
+      // what a move keeps its chest short of, leant in from its feet from the trip on (TRIP_LEAN_MAX_DEG more at most),
+      // on top of the lean asked
       const leanOf = (k: number) => {
         const short = chest ? want - k : 0;
-        return short > CONTACT_TOLERANCE_M && up > 0.1
-          ? Math.min(rad(TRIP_LEAN_MAX_DEG), Math.asin(Math.min(1, short / up)))
+        return (asked || short > CONTACT_TOLERANCE_M) && up > 0.1
+          ? Math.min(
+              asked + rad(TRIP_LEAN_MAX_DEG),
+              Math.asin(Math.min(1, Math.sin(asked) + Math.max(0, short) / up)),
+            )
           : 0;
       };
       // no further than its body stays out of every piece, and its legs as the stumble holds them, leant in so, where
@@ -599,7 +621,7 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
         }
       const lean = leanOf(move);
       if (lean > 0) {
-        leanIn(doc, actor.id, frame, shot.frame_end, lean);
+        leanIn(doc, actor.id, leanFrom, shot.frame_end, lean);
         // its trailing leg kept at the angle it stood at, its boot on the ground behind: leant forward whole, the leg
         // swings back with it, so its thigh comes forward as far
         shiftKeys(
@@ -607,7 +629,7 @@ export function closeTrips(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult
           actor.id,
           bonePath(`thigh.${TRIP_TRAILING}`, 'rotation_euler'),
           0,
-          frame,
+          leanFrom,
           shot.frame_end,
           () => -lean,
         );

@@ -1849,7 +1849,13 @@ BriefBlocking = {
   "still visible air between chest/paws and the trunk"); legs that cross a piece all that way (a
   root along its path) are left to freeLegs, it kept at its body's bound (round 39's C2·S1: backed
   0.9 m off the pine, behind Rosie, the scene's line turned over), what that keeps it short of
-  leant in from its feet from the trip on (15° at most), its trailing thigh brought forward as far
+  leant in from its feet from the trip on (15° at most), on top of a lean its shot's words ask
+  (`words.ts leanedIn`, as a hug's, 20° at most: "torso pitches forward until chest and BOTH paws
+  are flat on the bark", "torso pitched ~30 degrees"; its feet stood back as far as that lean
+  brings its chest forward, so its chest still meets the bark: round 63's C2·S1, landed chest to
+  the pine upright, its arms out, "The trip never happens — no root contact, no brace"), from where
+  the stumble is first held (the shot's start for a mark that stumbles from it, its stumble beat a
+  repeat: a brace carried on from the shot before), its trailing thigh brought forward as far
   so that leg keeps its angle and its boot the ground (leant whole, the leg swung back with it:
   round 55's C2·S1 and S2, the trailing toe 7 cm up, "both legs hang in the air behind him, boots
   clear of the dirt"): a walk to the trip by a share growing from the shot's start to the trip (its
