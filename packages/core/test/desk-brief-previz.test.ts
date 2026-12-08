@@ -4736,6 +4736,37 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(plain.up).toBeLessThan(0.08);
   });
 
+  it('stands one whose words check its stride in a check, blocked in a stride that goes nowhere', () => {
+    // round 67, C2·S1: "Rosie checks her stride on frame one and holds dead on her mark: rear boot weighted, front boot
+    // lifted, weight back", blocked to walk with nowhere to go, held in a walking stride: "she is still in a walking
+    // pose, not weight-back with the front boot lifted"
+    const front = (words: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, { description: `Wide of the meadow. ${words}`, layout: [] });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -2, z: 0, facingDeg: 90, pose: 'walk', beats: [{ atSec: 0, lookAt: PIP }] },
+              [PIP]: { x: 1.5, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const mira = actorOf(doc, MIRA).id;
+      const fs = new FrameState(doc, Math.round((a.frame_start + a.frame_end) / 2));
+      const [l, r] = (['L', 'R'] as const).map((side) => fs.boneMatrix(mira, `foot.${side}`)!.matrix);
+      // the ankle of the foot further along her facing (+x), above the ground
+      return (l![12]! > r![12]! ? l! : r!)[14]!;
+    };
+    expect(
+      front('Mira checks her stride and holds: rear boot weighted, front boot lifted, weight back.'),
+    ).toBeGreaterThan(0.1);
+    expect(front('Mira strides on.')).toBeLessThan(0.1);
+  });
+
   it('walks one posed to walk as its walk goes, stepping from a stand, and one its words open standing from one', () => {
     // round 65, C1·S5 and C1·S7: Sammy, set off from a stand and posed to walk 0.2 s and 0.05 s in, slid through both
     // walks with his boots 0.52 m apart from the first frame, "S7 does not pick up where S5 ended"; C3·S3: "Rosie

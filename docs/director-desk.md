@@ -918,9 +918,11 @@ BriefBlocking = {
   or step checked, a stop or freeze mid-stride, the front boot lifted or light: `words.ts
   strideCheckers`, the last of the cast its sentence names before them) stands in a `check`: the
   front boot a stride ahead and lifted, toe up, the weight back on the rear one, a mark that
-  stands and the beats that stand it, and one who walks from its arrival on, its walk's own stand
-  there included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted, front
-  boot lifted, weight back … never feet together", stood with her boots together, "a dead stand";
+  stands and the beats that stand it, a mark posed to walk that goes nowhere (a stride held: round
+  67's C2·S1, Rosie blocked to `walk` with no walk, "still in a walking pose, not weight-back with
+  the front boot lifted"), and one who walks from its arrival on, its walk's own stand there
+  included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted, front boot
+  lifted, weight back … never feet together", stood with her boots together, "a dead stand";
   rideo's blocking reads it back as a `stand`). One whose shot's words freeze it in fear (in one
   sentence, a fear freeze named, "holds an unmistakable fear freeze", "holds the freeze", "frozen
   with fear", "cowering", or two of a chin buried or tucked, shoulders hunched or lifted, elbows out,

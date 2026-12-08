@@ -1538,8 +1538,9 @@ const CHECKED_STANCES: ReadonlySet<string> = new Set(['stand', 'idle']);
 
 /**
  * Blocking `b` with those whose shot's words check their stride (words.ts strideCheckers) standing in a `check`
- * (poses.ts: the front boot ahead and light, the weight back on the rear one): a mark that stands (stand, idle) and its
- * beats that stand it; one who walks, the beats that stand it from its arrival on (steps.ts stoppedWalks stands a walk
+ * (poses.ts: the front boot ahead and light, the weight back on the rear one): a mark that stands (stand, idle), or is
+ * posed to walk and goes nowhere (a stride held: the hiking film's round 67, C2·S1, "still in a walking pose, not
+ * weight-back with the front boot lifted"), and its beats that stand it; one who walks, the beats that stand it from its arrival on (steps.ts stoppedWalks stands a walk
  * beat there), else one at its arrival (the hiking film's rounds 53 and 55, C2·S1: "Rosie checks her stride … rear boot
  * weighted, front boot lifted, weight back … never feet together", stood with her boots together, "a dead stand").
  */
@@ -1577,7 +1578,7 @@ function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
           id,
           {
             ...m,
-            pose: !walks && CHECKED_STANCES.has(m.pose) ? ('check' as const) : m.pose,
+            pose: !walks && (CHECKED_STANCES.has(m.pose) || m.pose === 'walk') ? ('check' as const) : m.pose,
             beats:
               walks && !standsThere && arrived < s.durationSec
                 ? [...beats, { atSec: arrived, pose: 'check' as const }].sort((x, y) => x.atSec - y.atSec)
