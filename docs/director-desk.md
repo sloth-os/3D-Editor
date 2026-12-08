@@ -1393,7 +1393,13 @@ BriefBlocking = {
   its first frame: the audience's side's profile of it (round 23: Rosie, asked in clean right
   profile, refitted to a three-quarter front by her plan's sides, "frontal to camera"; one that
   frames more is left to its plan, as a hug's: a profile round their line looks along it, and the
-  desk turned them to face as planned through it, off their blocked facings); a shot where
+  desk turned them to face as planned through it, off their blocked facings), but a face's profile
+  ("so the face is in clean left-facing profile": `words.ts faceProfileAsked`) where that face
+  looks back over the shoulder, more than 75° round from the chest, is left to its plan too: the
+  body's profile films that face at the lens (round 62's C2·S2: Sammy
+  braced on the pine facing frame right, his look back at Rosie 96° round, "Look-back is a head to
+  the lens, not a left-facing profile"; refitted, a camera raised round toward his front sees his
+  face to frame left past the trunk); a shot where
   one of the line's pair is put away keeps the line through where that one last stood on the set
   (the end of the latest earlier shot that shows it, else where it first stands after: line.ts
   keptLinePoints), so one alone on the far bank keeps the side the scene's two-shots set; a camera

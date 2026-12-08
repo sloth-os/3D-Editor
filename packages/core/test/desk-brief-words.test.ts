@@ -12,6 +12,7 @@ import {
   interiorFromWords,
   pointRaised,
   profileAsked,
+  faceProfileAsked,
   forearmPinned,
   shotFraming,
   cameraTilt,
@@ -1187,6 +1188,23 @@ describe("a shot's words asking a profile (profileAsked: filmed side-on)", () =>
   ])('%s', (words, asked) => {
     expect(profileAsked(words)).toBe(asked);
     expect(profileAsked('A medium of Rosie.', words)).toBe(asked);
+  });
+});
+
+describe("a shot's words asking a profile of a face (faceProfileAsked)", () => {
+  // the hiking film's round 62, C2·S2: Sammy braced facing frame right, "so the face is in clean left-facing
+  // profile", his body filmed in profile and his look back at the lens
+  it.each([
+    [
+      'Upper chest and head rotated back over his LEFT shoulder so the face is in clean left-facing profile against open trail.',
+      true,
+    ],
+    ['Rosie at frame right, her head in profile toward Sammy.', true],
+    ['Rosie planted in the LEFT third in TRUE RIGHT profile.', false],
+    ['Face three-quarter open to camera, never profile.', false],
+  ])('%s', (words, asked) => {
+    expect(faceProfileAsked(words)).toBe(asked);
+    expect(faceProfileAsked('A medium.', words)).toBe(asked);
   });
 });
 

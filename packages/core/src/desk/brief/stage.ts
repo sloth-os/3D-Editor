@@ -92,6 +92,7 @@ import {
   tightWide,
   headKeptDown,
   headLowered,
+  faceProfileAsked,
   leanedIn,
   leanedInBy,
   moveAmount,
@@ -1840,6 +1841,12 @@ function amountsFromWords(doc: SceneDoc, brief: SceneBrief): Record<string, numb
   return out;
 }
 
+/**
+ * How far round from where its chest faces (degrees) a face looks back over the shoulder for a face's profile its
+ * shot's words ask to be filmed as the face's, not the body's (profilesFromWords).
+ */
+const LOOK_BACK_DEG = 75;
+
 /** The framings a shot's words may frame chest-up (sizesFromWords). */
 const CHEST_UP_FRAMINGS: ReadonlySet<string> = new Set(['medium', 'medium_close', 'close_up']);
 
@@ -1887,6 +1894,17 @@ function profilesFromWords(doc: SceneDoc, b: BriefBlocking, brief: SceneBrief): 
       return f && Math.abs(f[0]) >= 0.5 ? Math.sign(f[0]) : 0;
     });
     if (across.some((x) => x === 0) || new Set(across).size !== 1) continue;
+    // a face's profile, the face looking back over the shoulder (LOOK_BACK_DEG): not the body's, which films that face
+    // at the lens; left to its plan
+    const lookingBack = marks.some((cid) => {
+      const id = actors.get(cid);
+      const x = id ? scene.subject(id, shot.frame_start) : null;
+      return (
+        !!x?.face &&
+        x.face[0] * x.facing[0] + x.face[1] * x.facing[1] < Math.cos((LOOK_BACK_DEG * Math.PI) / 180)
+      );
+    });
+    if (lookingBack && faceProfileAsked(s.description, s.action)) continue;
     const angle = across[0]! < 0 ? 'profile_left' : 'profile_right';
     const i = shots.findIndex((x) => x.id === shot.id);
     if (i < 0) continue;

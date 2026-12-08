@@ -1736,6 +1736,22 @@ export function profileAsked(description: string, action = ''): boolean {
   return false;
 }
 
+/** A profile its words ask of a face or a head ("the face is in clean left-facing profile", "head in profile"). */
+const FACE_PROFILE = /\b(?:face|head|muzzle|snout)\b[^.;:,!?]{0,40}\bprofile\b/;
+
+/**
+ * Whether the profile a shot's words ask for (profileAsked) is a face's ("so the face is in clean left-facing
+ * profile"): a look back over the shoulder shows it so through a camera off the body's own profile (stage.ts
+ * profilesFromWords; the hiking film's round 62, C2·S2: Sammy braced on the pine facing frame right, his body filmed
+ * in profile, his look back 96° round at the lens, "Look-back is a head to the lens, not a left-facing profile").
+ */
+export function faceProfileAsked(description: string, action = ''): boolean {
+  return (
+    profileAsked(description, action) &&
+    FACE_PROFILE.test(plainText(`${description}\n${action}`).toLowerCase())
+  );
+}
+
 /** Movement words a host may use, read as the desk's movement (the import's) or as a named move. */
 const MOVEMENT_SYNONYMS: Readonly<Record<string, RideoMovement | DeskMove>> = {
   locked: 'static',

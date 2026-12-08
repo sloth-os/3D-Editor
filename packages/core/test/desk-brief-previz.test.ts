@@ -5511,6 +5511,46 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // her body still at the post
     expect(Math.abs(facing(doc, mira, after) - 90)).toBeLessThan(1);
   });
+  it("leaves to its plan a face's profile its words ask where that face looks back over the shoulder", () => {
+    // round 62, C2·S2: Sammy braced on the pine facing frame right, "so the face is in clean left-facing profile", his
+    // body filmed in profile and his look back 96° round at the lens: "Look-back is a head to the lens"
+    const angleOf = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: null,
+        movement: 'static',
+        lensMm: 40,
+        description: 'Medium on Mira at frame right.',
+        action,
+        layout: [{ castId: MIRA, side: 'right', facing: 'left' }],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -3.5, z: -0.6, facingDeg: 90 },
+              [PIP]: { x: -1.63, z: -0.6, facingDeg: 270 },
+            },
+            // stumbling toward frame right, looking back at Pip where shot A left him, behind her
+            [SHOT_B]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'stumble', beats: [{ atSec: 0, lookAt: PIP }] },
+            },
+          },
+        },
+        brief,
+      );
+      return getShots(doc).find((s) => s.id === shots.get(SHOT_B)!.id)!.angle;
+    };
+    // the body's profile its words ask: held at it, from the audience's side
+    expect(angleOf('She stumbles, her body in clean right profile, looking back at Pip.')).toBe(
+      'profile_right',
+    );
+    // her face's profile, the face looking back over her shoulder: not held at her body's
+    expect(
+      angleOf('She stumbles, her head turned back so the face is in clean left-facing profile.'),
+    ).not.toBe('profile_right');
+  });
   it('puts a look over the shoulder 90° round from where the looker ends, past a lens beside it at one behind', () => {
     // round 54: a hug stepped to its post looking back 114° round; C2·S2, Sammy braced on the pine with the camera 93°
     // to his right and Rosie 163° round on that side: his look, stopped 25° short of the lens, turned his face frame
