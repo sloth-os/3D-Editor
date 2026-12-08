@@ -1013,9 +1013,12 @@ BriefBlocking = {
   head ahead again, unless that shot's first look is at the same target, held through the cut
   (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to it
   over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a
-  previz review reads first, and so is the turn round of a look behind there (in the shot's
-  pre-roll, else at once), where a later one blends in from its beat (round 23: Rosie's look at
-  Sammy blended in after the cut, "she starts in profile facing frame RIGHT"). A head the shot's
+  previz review reads first, and so is one within 0.2 s of it (blocked a beat after the cut: round
+  66's C1·S6, Rosie's look at Sammy, off screen, at 0.1 s, "In the first frame her muzzle points
+  frame RIGHT, toward the pines, and only turns left later"), and the turn round of a look behind
+  at the first frame (in the shot's pre-roll, else at once), where a later one blends in from its
+  beat (round 23: Rosie's look at Sammy blended in after the cut, "she starts in profile facing
+  frame RIGHT"). A head the shot's
   action turns ("the head swings", "her face snaps", "turns his head": `words.ts headTurners`, the
   last of its cast named before those words in their sentence, else its one) turns after the cut:
   that one's first look, when it is at the shot's first frame, comes 0.3 s on (a fifth of the

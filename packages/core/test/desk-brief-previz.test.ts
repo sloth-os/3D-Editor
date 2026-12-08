@@ -2614,6 +2614,10 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const firstMira = actorOf(first.doc, MIRA).id;
     expect(lookAt(first.doc, firstMira, atPip(first.doc), b.frame_start)).toBeCloseTo(1, 5);
     expect(lookAt(first.doc, firstMira, atPine(first.doc), b.frame_start)).toBe(0);
+    // one a beat after the cut too (round 66's C1·S6: Rosie's look at Sammy, off screen, at 0.1 s, "In the first frame
+    // her muzzle points frame RIGHT, toward the pines, and only turns left later")
+    const soon = staged([{ atSec: 0.1, lookAt: PIP }]);
+    expect(lookAt(soon.doc, actorOf(soon.doc, MIRA).id, atPip(soon.doc), b.frame_start)).toBeCloseTo(1, 5);
     const later = staged([{ atSec: 1, lookAt: PIP }]);
     const laterMira = actorOf(later.doc, MIRA).id;
     const beat = b.frame_start + 24;

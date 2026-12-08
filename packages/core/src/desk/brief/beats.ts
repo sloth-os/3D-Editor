@@ -68,6 +68,11 @@ const GAIT_POSES: ReadonlySet<string> = new Set(['walk', 'run']);
 
 /** Frames a beat's pose blends in over, and a turn takes. */
 const BLEND_FRAMES = 6;
+/**
+ * How near its shot's first frame (s) a look is there at the cut: blocked a beat after it ("atSec" 0.1), it blended in
+ * over the frames a review reads first (stage.ts turnedHeads moves a look the words turn the head to further on).
+ */
+const LOOK_AT_CUT_SEC = 0.2;
 const TURN_FRAMES = 8;
 
 /**
@@ -296,10 +301,14 @@ export function applyBeats(
           if (beat.lookAt !== undefined) {
             const target = beat.lookAt === null ? null : objectOf(beat.lookAt);
             const seen = target ? lastSeen(target, frame) : null;
-            // a look at the shot's first frame is there at the cut, as one ended there goes (the frame its
-            // review reads first: round 23's Rosie, her look at Sammy blending in after the cut, "starts in
-            // profile facing frame RIGHT"); a later one blends in from its beat
-            const blend_frames = frame <= shot.frame_start ? 0 : BLEND_FRAMES;
+            // a look at the shot's first frame, or within LOOK_AT_CUT_SEC of it (blocked a beat after the cut), is there
+            // at the cut, as one ended there goes (the frame its review reads first: round 23's Rosie, her look at
+            // Sammy blending in after the cut, "starts in profile facing frame RIGHT"; round 66's C1·S6, Rosie's
+            // look at Sammy, off screen, at 0.1 s, "In the first frame her muzzle points frame RIGHT, toward the
+            // pines, and only turns left later"); a later one blends in from its beat
+            const atCut = frame - shot.frame_start <= Math.round(LOOK_AT_CUT_SEC * fps);
+            const lookFrom = atCut ? shot.frame_start : frame;
+            const blend_frames = atCut ? 0 : BLEND_FRAMES;
             // looking up at it: its chin lifted, LOOK_UP_DEG at least
             const up =
               target && poseAt(beat) === 'look_up'
@@ -348,16 +357,16 @@ export function applyBeats(
             let ahead: string | null = null;
             if (beat.lookAt !== null && !target)
               warnings.push(`${actor.name} in ${shot.name}: nothing staged as '${beat.lookAt}' to look at`);
-            else if (over) lookAtObject(doc, actor.id, over, { frame, blend_frames });
-            else if (up) lookAtObject(doc, actor.id, up, { frame, blend_frames });
+            else if (over) lookAtObject(doc, actor.id, over, { frame: lookFrom, blend_frames });
+            else if (up) lookAtObject(doc, actor.id, up, { frame: lookFrom, blend_frames });
             else if (kept)
               lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target!, frame, seen?.eyes), {
-                frame,
+                frame: lookFrom,
                 blend_frames,
               });
             else if (seen && target)
               // one put away: its eyes where it was last seen, not the point it is shrunk to on the floor
-              lookAtObject(doc, actor.id, seenPoint(doc, target, seen), { frame, blend_frames });
+              lookAtObject(doc, actor.id, seenPoint(doc, target, seen), { frame: lookFrom, blend_frames });
             else if (target && isActorObject(doc, target)) {
               // two opened to the audience (open.ts): the face opened with the body, three-quarters
               const open = o.opened?.get(shot.rideo_shot);
@@ -366,12 +375,12 @@ export function applyBeats(
                 open?.has(castId) && other && open.has(other)
                   ? openLookPoint(doc, actor.id, target, frame)
                   : null;
-              if (cheat) lookAtObject(doc, actor.id, cheat, { frame, blend_frames });
+              if (cheat) lookAtObject(doc, actor.id, cheat, { frame: lookFrom, blend_frames });
               // another actor: its head, not the feet its origin stands on
-              else lookAtObject(doc, actor.id, target, { frame, blend_frames, subtarget: 'head' });
+              else lookAtObject(doc, actor.id, target, { frame: lookFrom, blend_frames, subtarget: 'head' });
             } else if (target && under)
               lookAtObject(doc, actor.id, aheadLookPoint(doc, actor.id, target, frame), {
-                frame,
+                frame: lookFrom,
                 blend_frames,
               });
             else if (target && hugs)
@@ -381,14 +390,14 @@ export function applyBeats(
                 actor.id,
                 cheekLookPoint(doc, actor.id, target, frame, o.cheek?.get(shot.rideo_shot)),
                 {
-                  frame,
+                  frame: lookFrom,
                   blend_frames,
                 },
               );
             else if (target && o.headDown?.has(shot.rideo_shot))
               // a thing, in a shot whose words lower the head: the floor ahead toward it, when it is far off
               lookAtObject(doc, actor.id, lowLookPoint(doc, actor.id, target, frame), {
-                frame,
+                frame: lookFrom,
                 blend_frames,
               });
             else if (
@@ -404,9 +413,12 @@ export function applyBeats(
                   : null)
             )
               // a look given up where the words open the faces: ahead, for openLooksToCamera to open
-              lookAtObject(doc, actor.id, ahead, { frame, blend_frames });
+              lookAtObject(doc, actor.id, ahead, { frame: lookFrom, blend_frames });
             else
-              lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), { frame, blend_frames });
+              lookAtObject(doc, actor.id, target && lookPoint(doc, target, frame), {
+                frame: lookFrom,
+                blend_frames,
+              });
             if (ahead) looking.set(actor.id, String(doc.getObject(ahead)?.custom_props?.[LOOK_OF]));
             else if (beat.lookAt === null) looking.delete(actor.id);
             else if (target)
