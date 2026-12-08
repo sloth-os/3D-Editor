@@ -38,7 +38,7 @@ import {
 } from '../desk/shots';
 import { DESK_PROPS } from '../desk/props';
 import { DeskScene, deskProp, inPicture, lensTangents, projectPoint, viewFromPose } from '../desk/layout';
-import type { CameraTilt } from '../desk/brief/words';
+import { keptOutListed, keptOutNames, type CameraTilt } from '../desk/brief/words';
 import {
   DEFAULT_FRAMING,
   FOLLOW_MOVES,
@@ -627,6 +627,58 @@ export const SINGLE_KEEP_OUT =
 /** How far round its subject (degrees, nearest first) orbitSingles swings a single's camera to keep props out of it. */
 const SINGLE_ORBIT_DEG = [15, -15, 30, -30, 45, -45, 60, -60] as const;
 
+/** The kin of a thing words keep out of a frame by name (keptOutOf): a boulder is a rock or a stone, water a stream. */
+export const KEPT_OUT_KIN: Readonly<Record<string, readonly string[]>> = {
+  boulder: ['rock', 'stone'],
+  rock: ['boulder', 'stone'],
+  stone: ['rock', 'boulder'],
+  trunk: ['tree', 'pine'],
+  tree: ['trunk', 'pine'],
+  water: ['stream', 'river', 'creek', 'brook'],
+  stream: ['water', 'river', 'creek', 'brook'],
+};
+
+/**
+ * What shot `s`'s words keep out of its frame, as the scene's objects at `frame`: every prop where they keep props out
+ * (SINGLE_KEEP_OUT: "No post or trunk in any border"); the set's pieces and props a word of whose label names a thing
+ * they keep out by name (words.ts keptOutNames: "no root or boulder in frame"), or its kin (KEPT_OUT_KIN); and those
+ * whose labels hold a word they list out of the frame (words.ts keptOutListed: "hero root, boulder and trunk out of
+ * frame", that word alone: "trunk" names no background pine). `things`: the things named, for words; `every`: whether
+ * they keep every prop out.
+ */
+export function keptOutOf(
+  scene: DeskScene,
+  s: Pick<ShotData, 'notes'>,
+  frame: number,
+): { ids: string[]; every: boolean; things: string[] } {
+  const notes = s.notes.toLowerCase();
+  const every = SINGLE_KEEP_OUT.test(notes);
+  const names = every ? [] : keptOutNames(notes);
+  const listed = keptOutListed(notes);
+  const things = [...new Set([...names, ...listed])];
+  if (!every && !things.length) return { ids: [], every, things };
+  const named = (label: string) => {
+    const words = (label.toLowerCase().match(/[a-z]+/g) ?? []).map((w) =>
+      /[^s]s$/.test(w) ? w.slice(0, -1) : w,
+    );
+    return (
+      names.some((n) => [n, ...(KEPT_OUT_KIN[n] ?? [])].some((w) => words.includes(w))) ||
+      listed.some((n) => words.includes(n))
+    );
+  };
+  const ids = [
+    ...new Set([
+      ...(every ? [...scene.objects.keys()].filter((id) => scene.isProp(id)) : []),
+      ...scene
+        .landmarks(frame)
+        .filter((l) => named(l.label))
+        .map((l) => l.id),
+      ...[...scene.objects.keys()].filter((id) => scene.isProp(id) && named(scene.name(id))),
+    ]),
+  ];
+  return { ids, every, things };
+}
+
 /** The sight lines (across, up) propsShown casts over the part of the frame a prop's bounds cover. */
 const SHOWN_GRID = 8;
 /** How far (m) propsShown's sight lines reach. */
@@ -679,10 +731,13 @@ export function propsShown(scene: DeskScene, props: readonly string[], p: Camera
 }
 
 /**
- * Swings the still composed cameras of `order`'s singles whose words keep props out of them (SINGLE_KEEP_OUT), once
- * panned to their planned side (placeSingles), round where they look, at their height and distance, nearest first
- * (SINGLE_ORBIT_DEG), to where none of the props they do not frame shows (propsShown, at the shot's first frame), every
- * subject they framed still in frame and seen past every set piece, and their plan agreeing still where it agreed:
+ * Swings the still composed cameras of `order`'s singles whose words keep props, or set pieces or props by name, out of
+ * them (keptOutOf), once panned to their planned side (placeSingles), round where they look, at their height and
+ * distance, nearest first (SINGLE_ORBIT_DEG), to where none of those they do not frame shows (propsShown, at the shot's
+ * first frame), every subject they framed still in frame and seen past every set piece, and their plan agreeing still
+ * where it agreed (the hiking film's round 62, C2·S3: "so the hero root, boulder and trunk are entirely OUT of frame",
+ * the pine's root and the rock beside it, set pieces, left in the right of Rosie's frame, "Hero geometry still fills
+ * Rosie's reverse"):
  * solved round its subject, a single saw a prop close beside it whatever its words said, and a pan can only keep more
  * of one from showing, by its bounds (the hiking film's rounds 27, 37 and 38, C1·S4: "swung far enough toward Sammy's
  * front-right that post, plank and trail pad are outside every border", the trail sign's post filling the right of
@@ -703,11 +758,13 @@ function orbitSingles(
     const pose = st.poses.get(s.id);
     const spec = st.specs.get(s.id);
     if (!pose || !spec || spec.angle === 'over_shoulder' || spec.angle === 'pov') continue;
-    if ((spec.move && spec.move !== 'locked_off') || !SINGLE_KEEP_OUT.test(s.notes.toLowerCase())) continue;
+    if (spec.move && spec.move !== 'locked_off') continue;
+    const notes = s.notes.toLowerCase();
+    if (!SINGLE_KEEP_OUT.test(notes) && !keptOutNames(notes).length && !keptOutListed(notes).length) continue;
     const scene = st.reading();
     const actors = s.subjects.filter((id) => scene.isActor(id));
     if (actors.length !== 1) continue;
-    const props = [...scene.objects.keys()].filter((id) => scene.isProp(id) && !s.subjects.includes(id));
+    const props = keptOutOf(scene, s, s.frame_start).ids.filter((id) => !s.subjects.includes(id));
     if (!props.length || propsShown(scene, props, pose, s.frame_start) === 0) continue;
     const lost = (p: CameraPose) =>
       shotFitReport(scene, spec, s, p, { fallbackTarget: st.fallbackTarget }).out_of_frame.length;

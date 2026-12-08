@@ -6,9 +6,8 @@ import { DESK_PROPS } from '../props';
 import type { ShotData } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import type { BriefRecord } from './record';
-import { MATCH_HELD_X, SINGLE_KEEP_OUT, propsShown } from '../../operators/desk-shots';
+import { MATCH_HELD_X, keptOutOf, propsShown } from '../../operators/desk-shots';
 import { HUG_NEAR_M } from './contact';
-import { keptOutListed, keptOutNames } from './words';
 import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
 import { standTop } from '../stand';
 import { RIDEO_PROPS } from '../rideo/import';
@@ -1186,19 +1185,10 @@ function sizeAtMostIssues(
   return out;
 }
 
-/** The words of a set piece's label a thing words keep out of a frame by name stands for, beside its own (keptOutIssues). */
-const KEPT_OUT_KIN: Readonly<Record<string, readonly string[]>> = {
-  boulder: ['rock', 'stone'],
-  rock: ['boulder', 'stone'],
-  stone: ['rock', 'boulder'],
-  trunk: ['tree', 'pine'],
-  tree: ['trunk', 'pine'],
-};
-
 /**
  * Plan mismatches of desk shot `s` whose words keep props out of the frame (desk-shots.ts SINGLE_KEEP_OUT: "No post or
  * trunk in any border"), or things they name (words.ts keptOutNames: "no root or boulder in frame", the set's pieces
- * and props a word of whose label names one, or its kin: KEPT_OUT_KIN): each it does not frame that shows in it
+ * and props a word of whose label names one, or its kin: desk-shots.ts keptOutOf): each it does not frame that shows in it
  * (propsShown's sight lines) at its first, middle or last frame, with where it (the middle of its bounds) and the
  * camera stand (rideo's x and z). A prop between the camera and the cast is in any camera of the shot's framing: the
  * cast must stand clear of it (the hiking film's round 43, C1·S3: an over-the-shoulder behind Sammy, the trail sign
@@ -1213,35 +1203,12 @@ function keptOutIssues(
   s: ShotData,
 ): { code: string; severity: 'warning'; message: string }[] {
   if (!s.camera) return [];
-  const notes = s.notes.toLowerCase();
-  // every prop, else the set's pieces and props its words name (words.ts keptOutNames: "no root or boulder in frame");
-  // and those whose labels hold a word its words list out of it (words.ts keptOutListed: "hero root, boulder and trunk
-  // out of frame", by that word alone: "trunk" names no background pine)
-  const every = SINGLE_KEEP_OUT.test(notes);
-  const names = every ? [] : keptOutNames(notes);
-  const listed = keptOutListed(notes);
-  if (!every && !names.length && !listed.length) return [];
-  const named = (label: string) => {
-    const words = (label.toLowerCase().match(/[a-z]+/g) ?? []).map((w) =>
-      /[^s]s$/.test(w) ? w.slice(0, -1) : w,
-    );
-    return (
-      names.some((n) => [n, ...(KEPT_OUT_KIN[n] ?? [])].some((w) => words.includes(w))) ||
-      listed.some((n) => words.includes(n))
-    );
-  };
-  const ids = [
-    ...new Set([
-      ...(every ? [...scene.objects.keys()].filter((id) => scene.isProp(id)) : []),
-      ...scene
-        .landmarks(s.frame_start)
-        .filter((l) => named(l.label))
-        .map((l) => l.id),
-      ...[...scene.objects.keys()].filter((id) => scene.isProp(id) && named(scene.name(id))),
-    ]),
-  ];
-  const things = [...new Set([...names, ...listed])].map((n) => `the ${n}`);
-  const kept = [...(every ? ['props'] : []), ...things].join(', ').replace(/, ([^,]*)$/, ' and $1');
+  // every prop, the set's pieces and props its words name or list out of it (desk-shots.ts keptOutOf)
+  const { ids, every, things } = keptOutOf(scene, s, s.frame_start);
+  if (!ids.length) return [];
+  const kept = [...(every ? ['props'] : []), ...things.map((n) => `the ${n}`)]
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' and $1');
   const out: { code: string; severity: 'warning'; message: string }[] = [];
   const frames = [s.frame_start, Math.round((s.frame_start + s.frame_end) / 2), s.frame_end];
   const xz = (p: Readonly<Vec3>) => `(x ${p[0].toFixed(2)}, z ${(-p[1]).toFixed(2)})`;

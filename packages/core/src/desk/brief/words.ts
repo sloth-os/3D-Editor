@@ -1091,18 +1091,19 @@ export function keptOutNames(description: string, action = ''): string[] {
   return [...out];
 }
 
-/** The words between a list of things and "out of frame" ("kept", "stay", "well"): never one of the things. */
-const LISTED_LINK = String.raw`(?:are|is|all|both|kept|stays?|remains?|well|clearly)`;
+/** The words between a list of things and "out of frame" ("kept", "stay", "well", "entirely"): never one of the things. */
+const LISTED_LINK = String.raw`(?:are|is|all|both|kept|stays?|remains?|well|clearly|entirely|completely|fully|totally|wholly|always)`;
 /** One thing in such a list: up to three words, none of them a LISTED_LINK. */
 const LISTED_ITEM = String.raw`(?:(?!${LISTED_LINK}\b)[a-z-]+ ){0,2}(?!${LISTED_LINK}\b)[a-z-]+`;
 /**
  * Words listing things a shot's frame keeps out: "hero root, boulder and trunk out of frame", "the post and plank
- * outside the frame" (a list after a comma, a stop or a bracket, or opening the text: up to three words an item, joined
- * by commas, "and" or "or"; "out of" or "outside" the frame, shot, picture or every border, "kept", "stay" or "well"
- * between).
+ * outside the frame", "so the hero root, boulder and trunk are entirely OUT of frame" (a list after a comma, a stop or a
+ * bracket, after "so", "with", "keeping" or "leaving" (and "the"), or opening the text: up to three words an item,
+ * joined by commas, "and" or "or"; "out of" or "outside" the frame, shot, picture or every border, "kept", "stay",
+ * "well" or "entirely" between).
  */
 const KEPT_OUT_LISTED = new RegExp(
-  String.raw`(?:^|[,.;:(\n]\s*)(${LISTED_ITEM}(?:(?:,? and |,? or |, )${LISTED_ITEM})*) (?:${LISTED_LINK} )*` +
+  String.raw`(?:^|[,.;:(\n]\s*|\b(?:so|with|keeping|leaving) (?:the )?)(${LISTED_ITEM}(?:(?:,? and |,? or |, )${LISTED_ITEM})*) (?:${LISTED_LINK} )*` +
     String.raw`(?:out of|outside) (?:the |every |any )?(?:frames?|shots?|pictures?|borders?)\b`,
   'g',
 );

@@ -750,11 +750,13 @@ of the frame and grew as it came at the lens, "walks toward camera, not parallel
 too for each prop the shot does not frame that shows in it at its first, middle or last frame
 where its words keep props out of the frame (as they keep them out of a single, below: "No post or
 trunk in any border"), and for each set piece or prop they keep out by name ("no root or boulder
-in frame": `words.ts keptOutNames`, a word of its label naming it, a boulder a rock or a stone too,
-a trunk a tree or a pine; rounds 45 to 47's C2·S3, the pine's root behind Rosie, "Root and boulder
-still in Rosie's frame"; or that hold a word its words list out of the frame, "hero root, boulder
-and trunk out of frame": `words.ts keptOutListed`, that word alone, a background pine no trunk;
-round 53's C2·S3, read as keeping props out only, the pine's root in the right of Rosie's frame),
+in frame": `words.ts keptOutNames`, a word of its label naming it, a boulder a rock or a stone
+too, a trunk a tree or a pine, water a stream;
+rounds 45 to 47's C2·S3, the pine's root behind Rosie, "Root and boulder still in Rosie's frame";
+or that hold a word its words list out of the frame, "hero root, boulder and trunk out of frame",
+"so the hero root, boulder and trunk are entirely OUT of frame": `words.ts keptOutListed`, that
+word alone, a background pine no trunk; round 53's C2·S3, read as keeping props out only, the
+pine's root in the right of Rosie's frame; `desk-shots.ts keptOutOf`),
 naming where the prop and the camera stand: no camera of the shot's
 framing clears a prop that stands between it and the cast (round
 43's C1·S3: an over-the-shoulder behind Sammy, the trail sign between him and Rosie, "framed
@@ -1085,9 +1087,13 @@ BriefBlocking = {
   frame (`solver.ts TIGHT_SHARE`; rounds 45 and 46's C2·S1, a wide's size, "both figures sit small
   in the lower centre of a very wide frame"); a single (one of the cast
   among its subjects, not over a shoulder) whose words keep props out of the frame ("no prop
-  anywhere in frame", "outside the right and top borders", "outside every border") and whose camera
+  anywhere in frame", "outside the right and top borders", "outside every border"), or keep set
+  pieces or props out by name or list them out of it (as its results read them, above: round 62's
+  C2·S3, "so the hero root, boulder and trunk are entirely OUT of frame", the pine's root and the
+  rock beside it left in the right of Rosie's frame, "Hero geometry still fills Rosie's reverse"),
+  and whose camera
   stays still is, once panned to its planned side (below), swung round where it looks, at its
-  height and distance, 15°, 30°, 45° or 60° either way, nearest first, to where none of the props
+  height and distance, 15°, 30°, 45° or 60° either way, nearest first, to where none of those
   it does not frame shows (no sight line over the part of the frame a prop's bounds cover, 8 by 8,
   meets it first at its first frame: a sliver of a post at the frame's edge shows, the corners of a
   footbridge's bounds in the air beside it do not), its subjects still in frame and seen past every

@@ -39,7 +39,7 @@ import {
 } from '../src/desk/brief/beats';
 import { lookAtObject } from '../src/desk/characters/attach';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
-import { spotsToTry } from '../src/operators/desk-shots';
+import { propsShown, spotsToTry } from '../src/operators/desk-shots';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
 import { shotResults } from '../src/desk/brief/results';
@@ -2698,6 +2698,57 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     const out = staged(
       'Medium of Mira at eye height; the sign is outside every border, only pine wall behind her.',
     );
+    expect(out.shows).toBe(0);
+    expect(Math.abs(out.eyes.x)).toBeLessThan(0.9);
+    expect(Math.abs(out.eyes.y)).toBeLessThan(0.9);
+  });
+  it('swings a still single round its subject to where no set piece its words keep out of the frame shows', () => {
+    // the hiking film's round 62, C2·S3: "so the hero root, boulder and trunk are entirely OUT of frame", the pine's
+    // root and the rock beside it, set pieces, left in the right of Rosie's frame: "Hero geometry still fills Rosie's
+    // reverse"
+    const staged = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[1]!, {
+        framing: 'medium',
+        move: 'locked_off',
+        lensMm: 50,
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+        description,
+      });
+      const r = stagedWith(
+        {
+          // beside her, a little toward the audience: in the frame a camera solved round her sees
+          pieces: [piece('rock', { label: 'boulder', x: 0.9, z: 0.4, width: 0.5, depth: 0.5, height: 0.6 })],
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2.5, z: 0, facingDeg: 90 } },
+            [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      const b = r.shots.get(SHOT_B)!;
+      const scene = new DeskScene(r.doc);
+      const rock = pieceOf(r.doc, 'rock').id;
+      const shows = [b.frame_start, Math.round((b.frame_start + b.frame_end) / 2), b.frame_end - 1].reduce(
+        (n, f) => {
+          const view = scene.camera(b.camera!, f)!;
+          const target: [number, number, number] = [
+            view.position[0] + view.forward[0],
+            view.position[1] + view.forward[1],
+            view.position[2] + view.forward[2],
+          ];
+          return n + propsShown(scene, [rock], { position: view.position, target, lens: view.lens }, f);
+        },
+        0,
+      );
+      const mira = scene.subject(actorOf(r.doc, MIRA).id, b.frame_start)!;
+      const eyes = projectPoint(scene.camera(b.camera!, b.frame_start)!, mira.eyes);
+      return { shows, eyes };
+    };
+    // solved round her, the boulder shows beside her
+    expect(staged('Medium of Mira at eye height, pine wall behind her.').shows).toBeGreaterThan(0);
+    // its words keep it out: swung round her to where none of it shows, she still in the frame
+    const out = staged('Medium of Mira at eye height, so the boulder is entirely out of frame.');
     expect(out.shows).toBe(0);
     expect(Math.abs(out.eyes.x)).toBeLessThan(0.9);
     expect(Math.abs(out.eyes.y)).toBeLessThan(0.9);

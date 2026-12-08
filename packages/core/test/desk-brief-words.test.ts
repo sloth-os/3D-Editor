@@ -1783,6 +1783,12 @@ describe("a shot's words listing things out of its frame (keptOutListed)", () =>
     ],
     ['Over-the-shoulder close: post, plank and trail pad outside every border.', ['post', 'plank', 'pad']],
     ['Medium of Rosie. The rails stay out of the frame.', ['rail']],
+    // round 62's C2·S3: "Hero geometry still fills Rosie's reverse"
+    [
+      'Locked medium, 50 mm, camera shifted well left so the hero root, boulder and trunk are entirely OUT of frame to the right.',
+      ['root', 'boulder', 'trunk'],
+    ],
+    ['Medium of Mira with the post and plank completely outside the frame.', ['post', 'plank']],
     // a list of no one thing, and none at all
     ['Wide, 24 mm, every prop out of frame.', []],
     ['Head and shoulders never leaving frame.', []],
