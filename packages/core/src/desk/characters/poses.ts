@@ -212,16 +212,19 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
     elbow: [20, 25],
     lean: -12,
   },
-  // a hop on the spot: upright, the knees softly bent, the arms hanging at the sides (a bounce, not a cheer: the
-  // hiking film's round 21, "both arms come up during the bounce"; round 29, its arms forward and knees tucked,
-  // "pitched forward with one arm swung out ahead of the hip and knees tucked")
+  // a hop on the spot: upright, the legs near straight with the toes pointed, the head level, the arms hanging at the
+  // sides (a bounce, not a cheer: the hiking film's round 21, "both arms come up during the bounce"; round 29, its arms
+  // forward and knees tucked, "pitched forward with one arm swung out ahead of the hip and knees tucked"; round 65,
+  // the hips and knees bent 20° and 40° under a head tipped up, "torso leaned back, muzzle tipped up, knees folded
+  // behind him")
   jump: {
-    hip: [20, 20],
-    knee: [40, 40],
-    ankle: [30, 30],
+    hip: [6, 6],
+    knee: [14, 14],
+    ankle: [28, 28],
     armOut: [8, 8],
     elbow: [10, 10],
-    head: -4,
+    lean: 3,
+    head: 2,
     lift: 0.12,
   },
   look_up: { armOut: [8, 8], elbow: [8, 8], neck: -18, head: -32, lean: -4 },

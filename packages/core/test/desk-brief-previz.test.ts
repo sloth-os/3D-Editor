@@ -4404,9 +4404,9 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     const a = shots.get(SHOT_A)!;
     const mira = actorOf(doc, MIRA).id;
     const bone = (name: string, frame: number) => animatedPose(doc, mira, frame)[name]!.rotation_euler[0]!;
-    // the jump bent the knee, and the stand straightened it again
+    // the jump bent the knee (14°: poses.ts), and the stand straightened it again
     const stood = a.frame_start + 20;
-    expect(Math.abs(bone('shin.L', a.frame_start + 12) - bone('shin.L', stood))).toBeGreaterThan(0.4);
+    expect(Math.abs(bone('shin.L', a.frame_start + 12) - bone('shin.L', stood))).toBeGreaterThan(0.2);
     // to the cut: the left arm stays as the stand left it, the right one points
     for (let f = stood; f <= a.frame_end; f += 4) {
       expect(bone('forearm.L', f), `frame ${f}`).toBeCloseTo(bone('forearm.L', stood), 2);

@@ -312,6 +312,32 @@ describe('desk actors: poses', () => {
     expect(Math.abs(ahead(kp.neck!) - ahead(ankle))).toBeLessThan(0.03 * h);
   });
 
+  it('hops upright: the neck over the hips, the legs near straight, off the ground', () => {
+    // the hiking film's round 65, C1·S2: "torso vertical … head level (no backward arch, no upward muzzle tip)", hopped
+    // with the hips and knees bent 20° and 40°, "torso leaned back, muzzle tipped up, knees folded behind him"
+    const { doc, actor: id } = actor('adult', { pose: 'jump' });
+    const kp = points(doc, id);
+    const info = actorInfo(new FrameState(doc, 1), doc, id);
+    const h = info.height_m;
+    const mid = (a: string, b: string) => [0, 1, 2].map((k) => (kp[a]![k]! + kp[b]![k]!) / 2);
+    const hip = mid('r_hip', 'l_hip');
+    const knee = mid('r_knee', 'l_knee');
+    const ankle = mid('r_ankle', 'l_ankle');
+    const sub = (a: readonly number[], b: readonly number[]) => [0, 1, 2].map((k) => a[k]! - b[k]!);
+    const [thigh, shin] = [sub(knee, hip), sub(ankle, knee)];
+    const bend =
+      (Math.acos(
+        (thigh[0]! * shin[0]! + thigh[1]! * shin[1]! + thigh[2]! * shin[2]!) /
+          (Math.hypot(...thigh) * Math.hypot(...shin)),
+      ) *
+        180) /
+      Math.PI;
+    expect(bend).toBeLessThan(20);
+    // it faces −y: the neck no further ahead of or behind the hips than a twentieth of its height
+    expect(Math.abs(hip[1]! - kp.neck![1]!)).toBeLessThan(0.05 * h);
+    expect(info.bounds.min[2]).toBeGreaterThan(0.05 * h);
+  });
+
   it('humanoid poses move the bones they name', () => {
     const at = (pose: string) => {
       const { doc, actor: id } = actor('adult', { pose });
