@@ -419,7 +419,7 @@ describe('shotResults: the surface its words end a walk on', () => {
   // the footbridge's deck: "Sammy never reaches the far bank", the blocking told nothing
   const MIRA = 'chr_0123456789mira';
   const PIP = 'chr_0123456789pipd';
-  const ends = (words: string, toX: number, bankX = 4.6) => {
+  const ends = (words: string, toX: number, bankX = 4.6, fromX = 1.5) => {
     const brief = openScene();
     brief.shots[0]!.description = `Wide: Mira crosses the footbridge. ${words}`;
     const doc = SceneDoc.create({ empty: true });
@@ -449,7 +449,7 @@ describe('shotResults: the surface its words end a walk on', () => {
         ],
         shots: {
           [SHOT_A]: {
-            [MIRA]: { x: 1.5, z: 0, facingDeg: 90, pose: 'walk', toX, toZ: 0 },
+            [MIRA]: { x: fromX, z: 0, facingDeg: 90, pose: 'walk', toX, toZ: 0 },
             [PIP]: { x: 5, z: 1.5, facingDeg: 270 },
           },
         },
@@ -481,6 +481,25 @@ describe('shotResults: the surface its words end a walk on', () => {
     // walked on to it: nothing; words that end it on nothing named: nothing
     expect(ends('Mira steps off the last board onto the far gravel in one stride.', 4)).toEqual([]);
     expect(ends('Mira walks on, smiling.', 2.4)).toEqual([]);
+  });
+
+  it('says where to start a walk its words keep to a step, for the step to end on the surface they name', () => {
+    // round 59's C3·S3: Rosie marked inside the end of the footbridge and walked on to the far gravel, her walk kept to
+    // a step on its deck, told only where the gravel's top begins further on
+    const words = 'Mira takes one boot-length step frame right onto the far gravel.';
+    const kept = ends(words, 4.6);
+    expect(kept).toHaveLength(1);
+    const m =
+      /^Mira ends the walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose top it reaches about (\d\.\d\d) m further on, at \(x \d\.\d\d, z -?0\.\d\d\); its words keep the walk to one step \("one boot-length step frame right onto the far gravel"\), so start it (\d\.\d\d) m further on, at about \(x (\d\.\d\d), z -?0\.\d\d\), for it to end at about \(x (\d\.\d\d), z -?0\.\d\d\)$/.exec(
+        kept[0]!,
+      );
+    expect(m).not.toBeNull();
+    // a step past where its top begins, the step as long as its words keep it (0.4 of Mira's 1.28 m)
+    expect(Number(m![2])).toBeCloseTo(Number(m![1]) + 0.15, 2);
+    expect(Number(m![3])).toBeCloseTo(1.5 + Number(m![2]), 1);
+    expect(Number(m![4]) - Number(m![3])).toBeCloseTo(0.4 * 1.28, 1);
+    // started there, the step ends on it
+    expect(ends(words, 4.6, 4.6, Number(m![3]))).toEqual([]);
   });
 
   // round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the

@@ -342,8 +342,14 @@ A shot whose words keep one of its cast to a step or on its mark (`checks.ts ste
 only", "one step, no travel across frame", "One clear step: leading boot lands …" (a step of one of
 a few kinds: clear, small, careful, …, ending its words or followed by "only" or a stop, a colon
 too; round 49's C3·S3, "One clear step: …", blocked as a 1.9 m walk toward the lens the check never
-read), "no travel", "stays planted", "both boots planted", "neither figure changes position"; not
-one that never walks somewhere, "never walks to centre"; kept on it "for the rest of the shot",
+read), a step its words measure, whatever follows it, "one boot-length step frame right onto the
+flush far gravel" (a boot's, a foot's, a stride's or a pace's length; round 59's C3·S7, "One
+boot-length step only: …", blocked as a 0.8 m walk, "S7 travels far more than one boot-length"),
+"no travel", "stays planted", "both boots planted", "neither figure changes position"; not one that
+never walks somewhere, "never walks to centre", nor one kept from travelling only toward or away
+from the camera, "no travel toward the lens" (round 59's C3·S3, "total travel one boot-length, no
+travel toward the lens", kept Rosie on the last boards her step was to leave, "Rosie never leaves
+the deck in S3"); kept on it "for the rest of the shot",
 after a step; the one of its cast the words' sentence (no stop inside a number, "at 0.58", ending
 it) names last before them as its subject, not right after a word making it an object (at, to,
 toward, beside, watching, tracking, …), and those
@@ -379,7 +385,15 @@ standTop`) and how much further along its walk that surface's top begins (2 m at
 the walk in shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel
 bank, whose top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One
 step only … Sammy sets his leading boot flat on the far gravel", his walk kept to a step on the
-deck, "Sammy never reaches the far bank"). One of a shot's cast who stands (moves no more than that)
+deck, "Sammy never reaches the far bank"). When the shot's words keep that walk to a step (`checks.ts
+stepsKept`), which no longer walk in the blocking gets past, the message says where to start it
+instead, the whole step moved on as far as that surface's top is and a step more: "Mira ends the
+walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose top
+it reaches about 1.25 m further on, at (x 3.26, z 0.00); its words keep the walk to one step ("one
+boot-length step frame right onto the far gravel"), so start it 1.40 m further on, at about (x 2.90,
+z 0.00), for it to end at about (x 3.41, z 0.00)" (told only where the gravel's top begins, a
+blocking walking further on is kept to the same step). One of a shot's cast who stands (moves no
+more than that)
 on another surface than the words of a sentence naming it set it on (not a part of it: "her front
 boot on the far gravel") has one too, when that surface's top is within 2.5 m of its feet: what it
 stands on, how high, and where to stand, a step past that surface's edge where it is nearest off an

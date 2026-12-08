@@ -1842,10 +1842,12 @@ export function backgroundNamed(words: string, label: string): boolean {
 /**
  * Words keeping one on its mark through its shot ("no travel across frame", "stays planted", "both boots planted"):
  * not one that never walks somewhere ("never walks to centre": the hiking film's round 50, C1·S7, which kept Sammy
- * from the walk that was the scene's escalation).
+ * from the walk that was the scene's escalation), nor one kept from travelling only toward or away from the camera
+ * ("total travel one boot-length, no travel toward the lens": the hiking film's round 59, C3·S3, which kept Rosie on
+ * the last boards of the footbridge her one step was to leave, "Rosie never leaves the deck in S3").
  */
 const NO_TRAVEL =
-  /\b(?:no (?:travel|walking|steps?|walk(?: across)?)\b|without (?:travell?ing|walking|moving|a step)\b|(?:does not|doesn't|never) (?:travels?|walks?|moves?|steps?)\b(?!\s+(?:to|toward|towards|into|onto|past|across|through|over|up to)\b)|stays? planted\b|(?:feet|boots) (?:stay |kept |remain )?planted\b|neither (?:figure|of them) (?:changes position|moves)\b)/g;
+  /\b(?:no (?:travel|walking|steps?|walk(?: across)?)\b(?!\s+(?:(?:toward|towards|to|into|at|away from)(?:\s+or\s+(?:toward|towards|away from))?\s+(?:the\s+)?(?:lens|camera|viewer|audience)|in depth)\b)|without (?:travell?ing|walking|moving|a step)\b|(?:does not|doesn't|never) (?:travels?|walks?|moves?|steps?)\b(?!\s+(?:to|toward|towards|into|onto|past|across|through|over|up to)\b)|stays? planted\b|(?:feet|boots) (?:stay |kept |remain )?planted\b|neither (?:figure|of them) (?:changes position|moves)\b)/g;
 /**
  * Words before a name that make it the object of what precedes it, not whom the words after keep ("head only tracking
  * Sammy … she never walks", "watching Rosie"): stepsKept. Any word ending in "ing" too.
@@ -1881,11 +1883,18 @@ const OBJECT_LEAD: ReadonlySet<string> = new Set([
 /**
  * Words keeping one to a step ("one step only", "one step, no travel across frame", "One clear step: leading boot
  * lands …"): one step, or a single, of one of a few kinds (clear, small, careful, …), ending its words or followed by
- * "only" or a stop. The hiking film's round 49, C3·S3: "One clear step: leading boot lands on the flush far gravel …
- * no further travel", blocked as a 1.9 m walk the step check never read, "Rosie walks the deck toward the lens".
+ * "only" or a stop; or one its words measure, whatever follows it ("one boot-length step frame right onto the flush
+ * far gravel"). The hiking film's round 49, C3·S3: "One clear step: leading boot lands on the flush far gravel …
+ * no further travel", blocked as a 1.9 m walk the step check never read, "Rosie walks the deck toward the lens"; its
+ * round 59, C3·S7: "One boot-length step only: Sammy sets his leading boot flat on the flush far gravel", blocked as
+ * a 0.8 m walk, "S7 travels far more than one boot-length".
  */
-const ONE_STEP =
-  /\b(?:one|a single) (?:(?:clear|small|short|careful|quick|firm|deliberate|tentative|hesitant|single|big|long|full|decisive|slow|light|tiny|clean|sure) )?step\b(?=\s*(?:only\b|[,:;.\u2014\u2013-]|$))/g;
+const STEP_KINDS =
+  '(?:(?:clear|small|short|careful|quick|firm|deliberate|tentative|hesitant|single|big|long|full|decisive|slow|light|tiny|clean|sure) )?';
+const ONE_STEP = new RegExp(
+  String.raw`\b(?:one|a single) ${STEP_KINDS}(?:(?:boot|foot|shoe|stride|pace)[- ]length ${STEP_KINDS}step\b|step\b(?=\s*(?:only\b|[,:;.\u2014\u2013-]|$)))`,
+  'g',
+);
 /** Words putting a step before one is kept on its mark ("she stays planted … for the rest of the shot"). */
 const AFTER_A_STEP = /\b(?:for|through) the rest of the shot\b|\bfrom then on\b/;
 /**

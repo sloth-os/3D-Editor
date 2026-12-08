@@ -265,6 +265,23 @@ describe("the desk's own checks", () => {
     ['She steps off, then stays planted on that one mark for the rest of the shot.', 'Rosie', 1],
     ['Rosie one short stride behind him, watching.', 'Rosie', null],
     ['He walks to the pine and hugs it.', 'Sammy', null],
+    // the hiking film's round 59: a step its words measure, whatever follows it (C3·S3, C3·S7); travel kept only from
+    // the camera's way keeps nobody on a mark (C3·S3: "Rosie never leaves the deck in S3")
+    [
+      'From the last boards: one boot-length step frame right onto the flush far gravel in the first second.',
+      'Rosie',
+      1,
+    ],
+    ['One boot-length step only: Sammy sets his leading boot flat on the flush far gravel.', 'Sammy', 1],
+    ['Rosie takes a single short stride-length step onto the gravel.', 'Rosie', 1],
+    [
+      'Both boots clearly OFF the boards, total travel one boot-length, no travel toward the lens.',
+      'Rosie',
+      null,
+    ],
+    ['She holds the turn, no travel toward or away from the camera.', 'Rosie', null],
+    ['Rosie stands one boot-length behind him.', 'Rosie', null],
+    ['Rosie waits at the rail, no travel along the deck.', 'Rosie', 0],
   ])('keeps one its words keep on its mark to a step or none: %s (%s)', (words, who, steps) => {
     expect(stepsKept(words, who, ['Sammy', 'Rosie'])?.steps ?? null).toBe(steps);
   });

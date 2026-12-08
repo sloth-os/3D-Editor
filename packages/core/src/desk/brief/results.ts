@@ -1,6 +1,6 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
-import { OVERLAP_M, blockingLine, blockingMoves, checkShots } from '../checks';
+import { OVERLAP_M, blockingLine, blockingMoves, checkShots, stepsKept } from '../checks';
 import { DeskScene, projectPoint, type CameraView, type DeskSubject } from '../layout';
 import { DESK_PROPS } from '../props';
 import type { ShotData } from '../../doc/types';
@@ -227,6 +227,12 @@ const SURFACE_ROUND_M = 2.5;
 const SURFACE_INSIDE_M = 0.15;
 /** The ways round one who stands (evenly) surfaceIssues looks for that surface when not off an end of its own. */
 const SURFACE_WAYS = 24;
+/** Words quoted from a shot's (stepsKept's `said`, cut at 60 characters) up to their last whole word. */
+function saidShort(said: string): string {
+  const cut =
+    said.length < 60 ? said : said.slice(0, said.lastIndexOf(' ') > 0 ? said.lastIndexOf(' ') : said.length);
+  return cut.replace(/[\s,;:.\u2014\u2013-]+$/, '') + (cut === said ? '' : ' …');
+}
 /**
  * Words that set a part of one on a surface, not the one ("leading boot on the root, trailing boot flat on the dirt":
  * the hiking film's round 56, C2·S2): what comes before a surface's name for one who stands.
@@ -341,11 +347,26 @@ function surfaceIssues(
         const [x, y] = [b.feet[0] + ux * d, b.feet[1] + uy * d];
         if (on(x, y) === want) found = [d, x, y];
       }
+      // a walk its words keep to a step (steps.ts keptSteps) goes no further: the whole step on as far as that top is
+      // and a step more
+      const kept = found
+        ? stepsKept(
+            s.notes,
+            name,
+            shown.map((x) => scene.name(x)),
+          )
+        : null;
+      const by = found ? found[0] + SURFACE_INSIDE_M : 0;
+      const at = (p: readonly number[]) =>
+        `(x ${(p[0]! + ux * by).toFixed(2)}, z ${(-(p[1]! + uy * by)).toFixed(2)})`;
       out.push({
         code: 'plan_mismatch',
         severity: 'warning',
         message:
           `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}` +
+          (kept && kept.steps > 0
+            ? `; its words keep the walk to one step ("${saidShort(kept.said)}"), so start it ${by.toFixed(2)} m further on, at about ${at(a.feet)}, for it to end at about ${at(b.feet)}`
+            : '') +
           // ended on the ground short of a piece of the blocking (a walk its words keep to a step goes no further)
           (found && !now
             ? moved(want, found[0] + SURFACE_INSIDE_M, ux, uy, `back toward where ${name} ends the walk`)
