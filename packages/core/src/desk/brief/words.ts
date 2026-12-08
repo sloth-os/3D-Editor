@@ -872,10 +872,26 @@ const TILT_PLAIN = new RegExp(
   String.raw`(?<!\b(?:heads?|chins?|faces?|gaze|eyes|snouts?|muzzles?|noses?) )${TILT} down\b`,
 );
 const HIGH_ANGLE = /\bhigh[- ]angle\b/;
-/** Words that keep the sky out of the frame ("no sky band", "with no empty sky"). */
-const NO_SKY = /\b(?:no |without (?:a |an |any )?)(?:empty )?sky\b/;
-/** Words that stand the camera at a body's height ("at panda eye height", "at seated chest height"). */
-const BODY_HEIGHT = /\b(?:eye|chest|shoulder|hip|waist|knee)[- ](?:height|level)\b/;
+/**
+ * Words that keep the sky out of the frame: "no sky band", "with no empty sky", the sky in a list no part of which
+ * enters the frame ("no part of the bridge, rail, water or sky enters frame"), the sky falling, staying or kept outside
+ * or out of the frame ("all water and all sky fall outside the frame"), the sky kept out. The hiking film's round 65,
+ * C3·S2 and C3·S5, heard as none: "Sky and water still in the re-angled close-up".
+ */
+const NO_SKY = new RegExp(
+  [
+    String.raw`\b(?:no |without (?:a |an |any )?)(?:empty )?sky\b`,
+    String.raw`\bno (?:part of )?(?:the )?(?:[a-z-]+,? (?:or |and |nor )?){0,6}sky (?:band )?(?:enters?|shows?|appears?|in (?:the )?frame)\b`,
+    String.raw`\b(?:all |any |the )?sky (?:band )?(?:falls?|stays?|is kept|kept|remains?|is) (?:well )?(?:outside|out of) (?:the )?(?:frame|shot|picture)\b`,
+    String.raw`\b(?:keeps?|keeping|kept|leaves?|leaving) (?:the |all |any )?sky (?:band )?out\b`,
+  ].join('|'),
+);
+/**
+ * Words that stand the camera at a body's height ("at panda eye height", "at seated chest height"), not above it ("lens
+ * raised a head above his eye height").
+ */
+const BODY_HEIGHT =
+  /(?<!\babove (?:(?:his|her|their|its|the|a|an) )?(?:[a-z]+ )?)\b(?:eye|chest|shoulder|hip|waist|knee)[- ](?:height|level)\b/;
 
 /**
  * How a shot's words tilt its camera (its description: its camera's words): down so many degrees

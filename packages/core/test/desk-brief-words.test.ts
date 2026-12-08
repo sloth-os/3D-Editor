@@ -1403,6 +1403,22 @@ describe("a shot's words tilting its camera (cameraTilt: tiltShots tilts it so)"
       'Medium close two-shot, camera at panda eye height, tilted down so pines and trail fill behind with no sky band.',
       { deg: TILT_PLAIN_DEG, exact: false, most: null, horizon: true },
     ],
+    // round 65's C3·S2 and C3·S5: the sky kept out by a list or as falling outside the frame, from above eye height
+    [
+      'Tight chest-up medium close of Sammy alone on the near gravel, 85 mm, centred, lens raised a head above his eye height and angled toward the near bank so that only bank rise and pines are behind him — no part of the bridge, rail, water or sky enters frame at any point of the push.',
+      { deg: null, exact: false, most: null, horizon: true },
+    ],
+    [
+      'Chest-up medium close of Sammy alone on the crown board, 85 mm, lens raised and tilted so the near rail, every post, all water and all sky fall outside the frame.',
+      { deg: null, exact: false, most: null, horizon: true },
+    ],
+    [
+      'Medium close of Rosie that keeps the sky out behind her.',
+      { deg: null, exact: false, most: null, horizon: true },
+    ],
+    // the sky named but not kept out
+    ['Wide of the pines against a pale sky band.', null],
+    ['Medium of Sammy at panda eye height; no part of the bridge or sky enters frame.', null],
     // a look that tilts is the cast's, not the camera's
     ['Sammy tilts his head down toward the water.', null],
     ['Sammy waits, his head tilted down toward the water.', null],
