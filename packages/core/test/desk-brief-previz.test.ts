@@ -39,6 +39,7 @@ import {
 } from '../src/desk/brief/beats';
 import { lookAtObject } from '../src/desk/characters/attach';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
+import { spotsToTry } from '../src/operators/desk-shots';
 import { shotSpec } from '../src/desk/solver';
 import { hostShots } from '../src/desk/brief/stage';
 import { shotResults } from '../src/desk/brief/results';
@@ -2832,6 +2833,20 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
       [-0.5, 0.3, 0.5, -0.3],
     );
     expect(apart.cut).toBe(0);
+  });
+
+  it('tries in full only the spots for a group a glance does not rule out', () => {
+    // round 60, C1·S1: of the spots meeting the shares best, 55 stood Rosie on the far line the nearer the lens and 42
+    // made a jump cut with the wide after it; the first it could take was the 98th, past the 30 it tried
+    const spots = Array.from({ length: 120 }, (_, i) => i);
+    expect(spotsToTry(spots, (i) => i >= 97, 30)).toEqual(spots.slice(97, 127));
+    // none ruled out: the first 30, in order; all ruled out: none
+    expect(spotsToTry(spots, () => true, 30)).toEqual(spots.slice(0, 30));
+    expect(spotsToTry(spots, () => false, 30)).toEqual([]);
+    // the glance looks no further than the tries it fills
+    let looked = 0;
+    spotsToTry(spots, () => ++looked > 0, 30);
+    expect(looked).toBe(30);
   });
 
   it("raises a still camera whose words keep one of its cast below another's feet, and the station it shares", () => {

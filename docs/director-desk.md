@@ -1125,7 +1125,13 @@ BriefBlocking = {
   on the near grass line at 0.28 … Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m
   from both of them, Sammy at 0.12 and Rosie at 0.88: "both figures on the borders", "Rosie reads at
   roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the post at 0.50 and Rosie
-  at 0.68, Rosie smaller behind the post); a camera its words stand where another shot's
+  at 0.68, Rosie smaller behind the post). It tries 30 spots in full, of those a glance does not rule
+  out (across the line, in a piece, a depth order turned round, a jump cut it did not make:
+  `spotsToTry`), so those use up none of the tries (round 60's C1·S1: of the spots meeting the shares
+  best, 55 round to its right stood Rosie the nearer the lens and 42 in front made a jump cut with
+  the wide after it, the first it could take the 98th, past the 30 it tried: it stood where it was,
+  "both pandas pinned to the borders"; tried so, it stands in front, nearer them than the wide,
+  Sammy at 0.30, Rosie at 0.66 and smaller); a camera its words stand where another shot's
   stands (the exact, same or identical position, camera or set-up of shot N, or at, to or from shot
   N's position, set-up, placement, slot or camera, a word or two before it, "at S2's exact position
   and height", "Lock S7 to S2's slot"; not the same side of the axis, nor a possessive without

@@ -1406,8 +1406,27 @@ const GROUP_SPOT_NEAREST = 0.6;
 const GROUP_SPOT_FARTHEST = 1.6;
 /** Within how much (average projected x) two spots miss their words alike, the nearer then taken (standGroups). */
 const GROUP_SPOT_ALIKE_X = 0.01;
-/** How many of the spots missing their words least standGroups tries, in that order. */
+/**
+ * How many of the spots missing their words least standGroups tries in full, in that order, of those a glance does not
+ * rule out (spotsToTry).
+ */
 const GROUP_SPOT_TRIES = 30;
+
+/**
+ * Of `spots`, in the order they are to be tried, the first `tries` that `glance` (a look cheap to take) does not rule
+ * out: what it rules out uses up none of the tries told in full (standGroups). The hiking film's round 60, C1·S1: of
+ * its spots meeting the shares best, 55 round to its right stood Rosie, on the far line, the nearer the lens, and 42 in
+ * front made a jump cut with the wide after it; the first it could take was the 98th, past the 30 it tried, and it
+ * stood where it was, "both pandas pinned to the borders".
+ */
+export function spotsToTry<T>(spots: readonly T[], glance: (spot: T) => boolean, tries: number): T[] {
+  const out: T[] = [];
+  for (const spot of spots) {
+    if (out.length >= tries) break;
+    if (glance(spot)) out.push(spot);
+  }
+  return out;
+}
 /**
  * How much nearer the audience (m) one of the cast stands than another for standGroups to keep it no further from the
  * lens than that one, and by how much it may stand further (the near line its blocking stands it on kept near).
@@ -1434,7 +1453,8 @@ const GROUP_DEPTH_SLACK_M = 0.25;
  * stands) stand where they must. The hiking film's round 52, C1·S1: "Sammy on the near grass line at 0.28 … Rosie … at
  * 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m from both of them, Sammy at 0.12 and Rosie at 0.88: "both
  * figures on the borders", "Rosie reads at roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the
- * post at 0.50 and Rosie at 0.68, 1.26 times as far as he is.
+ * post at 0.50 and Rosie at 0.68, 1.26 times as far as he is. It tries GROUP_SPOT_TRIES of them in full, of those a
+ * glance does not rule out (across the line, in a piece, a depth order turned round, a jump cut: spotsToTry).
  */
 function standGroups(
   order: readonly ShotData[],
@@ -1619,16 +1639,19 @@ function standGroups(
     const [reversedWas, cutWas] = [reversed(pose), cut(pose)];
     const seenWas = st.clear && sees(pose);
     const shownWas = props.length ? propsShown(scene, props, pose, s.frame_start) : 0;
-    for (const spot of spots.slice(0, GROUP_SPOT_TRIES)) {
-      const p = spot.pose;
-      if (sideWas !== 0 && side(p) !== sideWas) continue;
-      if (
+    // what a glance rules out (across the line, in a piece, a depth order turned round, a jump cut it did not make)
+    // uses up none of the tries told in full
+    const glance = ({ pose: p }: (typeof spots)[number]) =>
+      (sideWas === 0 || side(p) === sideWas) &&
+      !(
         scene.insideSolid(p.position, s.frame_start) &&
         pointInside(scene.solidRays(s.frame_start), p.position)
-      )
-        continue;
-      if (lost(p) > lostWas || widest(p) > heldWas + 1e-9 || cuts(p) > cutsWas || reversed(p) > reversedWas)
-        continue;
+      ) &&
+      reversed(p) <= reversedWas &&
+      cuts(p) <= cutsWas;
+    for (const spot of spotsToTry(spots, glance, GROUP_SPOT_TRIES)) {
+      const p = spot.pose;
+      if (lost(p) > lostWas || widest(p) > heldWas + 1e-9) continue;
       if (cut(p) > cutWas) continue;
       if (seenWas && !sees(p)) continue;
       if (props.length && propsShown(scene, props, p, s.frame_start) > shownWas) continue;
