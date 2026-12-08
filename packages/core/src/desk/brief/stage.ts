@@ -922,42 +922,49 @@ export function stageBriefIn(
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
-    // and those faceThePlan turned holding out a reach (beats.ts), reached again from the bodies turned
-    const reaching = (shotId: string | null | undefined) =>
-      Object.values(shotId ? (blocking.shots[shotId] ?? {}) : {}).some(
+    // the hands of the desk's shots `ids` reached again from the bodies and looks as they now are (reach.ts)
+    const reachAgain = (ids: readonly string[]) => {
+      const redo = new Set(
+        getShots(doc)
+          .filter((s) => ids.includes(s.id))
+          .map((s) => s.external?.shot),
+      );
+      if (redo.size)
+        warnings.push(
+          ...reachHands(
+            doc,
+            {
+              ...blocking,
+              shots: Object.fromEntries(Object.entries(blocking.shots).filter(([id]) => redo.has(id))),
+            },
+            r,
+            new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
+            armRises(brief),
+            offersKeptClear(brief),
+          ),
+        );
+    };
+    // whether a desk shot's blocking holds out a reach (reach.ts aims one nobody takes at what it looks at)
+    const reaching = (id: string) => {
+      const shot = getShots(doc).find((s) => s.id === id)?.external?.shot;
+      return Object.values(shot ? (blocking.shots[shot] ?? {}) : {}).some(
         (m) => m.pose === 'reach' || m.beats.some((x) => x.pose === 'reach'),
       );
-    const requartered = new Set(
-      getShots(doc)
-        .filter((s) => quartered.includes(s.id) || (planned.includes(s.id) && reaching(s.external?.shot)))
-        .map((s) => s.external?.shot),
-    );
-    if (requartered.size)
-      warnings.push(
-        ...reachHands(
-          doc,
-          {
-            ...blocking,
-            shots: Object.fromEntries(Object.entries(blocking.shots).filter(([id]) => requartered.has(id))),
-          },
-          r,
-          new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
-          armRises(brief),
-          offersKeptClear(brief),
-        ),
-      );
+    };
+    // and those faceThePlan turned holding out a reach (beats.ts), reached again from the bodies turned
+    reachAgain([...quartered, ...planned.filter(reaching)]);
     // a look its words send off a side of the frame at one the shot does not show, turned to that side
     sideEyelines(doc, sidedLooks(doc, brief, r, again.ids));
     // a look back over the shoulder at one nearly straight behind, or one the words keep over the shoulder, round
     // the shoulder its camera sees
-    const byHostShot = hostShots(doc, brief.id);
+    const byHost = hostShots(doc, brief.id);
     const actorOf = new Map(r.actors.map((a) => [a.character_id, a.id]));
     turnShoulderLooksToLens(
       doc,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(
         [...shoulderLooked(brief)].flatMap(([shotId, cast]) => {
-          const shot = byHostShot.get(shotId);
+          const shot = byHost.get(shotId);
           return shot
             ? [
                 [
@@ -969,7 +976,6 @@ export function stageBriefIn(
         }),
       ),
     );
-    const byHost = hostShots(doc, brief.id);
     const opens = new Set(
       brief.shots.filter((s) => opensToCamera(s.description, s.action)).map((s) => byHost.get(s.id)?.id),
     );
@@ -982,29 +988,12 @@ export function stageBriefIn(
     const offLens = new Set(
       brief.shots.filter((s) => lensRefused(s.description, s.action)).map((s) => byHost.get(s.id)?.id),
     );
-    const kept = keepLooksOffLens(
-      doc,
-      getShots(doc).filter((s) => again.ids.includes(s.id) && offLens.has(s.id)),
+    reachAgain(
+      keepLooksOffLens(
+        doc,
+        getShots(doc).filter((s) => again.ids.includes(s.id) && offLens.has(s.id)),
+      ).filter(reaching),
     );
-    const rereached = new Set(
-      getShots(doc)
-        .filter((s) => kept.includes(s.id) && reaching(s.external?.shot))
-        .map((s) => s.external?.shot),
-    );
-    if (rereached.size)
-      warnings.push(
-        ...reachHands(
-          doc,
-          {
-            ...blocking,
-            shots: Object.fromEntries(Object.entries(blocking.shots).filter(([id]) => rereached.has(id))),
-          },
-          r,
-          new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
-          armRises(brief),
-          offersKeptClear(brief),
-        ),
-      );
     for (const s of getShots(doc)) if (again.ids.includes(s.id) && s.camera) recordMotionOf(doc, s.camera);
     issues = checkShots(doc, { shots: r.shots.map((s) => s.id) }).issues;
   }
@@ -1540,8 +1529,8 @@ const CHECKED_STANCES: ReadonlySet<string> = new Set(['stand', 'idle']);
  * Blocking `b` with those whose shot's words check their stride (words.ts strideCheckers) standing in a `check`
  * (poses.ts: the front boot ahead and light, the weight back on the rear one): a mark that stands (stand, idle), or is
  * posed to walk and goes nowhere (a stride held: the hiking film's round 67, C2·S1, "still in a walking pose, not
- * weight-back with the front boot lifted"), and its beats that stand it; one who walks, the beats that stand it from its arrival on (steps.ts stoppedWalks stands a walk
- * beat there), else one at its arrival (the hiking film's rounds 53 and 55, C2·S1: "Rosie checks her stride … rear boot
+ * weight-back with the front boot lifted"), and its beats that stand it; one who walks, the beats that stand it from
+ * its arrival on (steps.ts stoppedWalks stands a walk beat there), else one at its arrival (the hiking film's rounds 53 and 55, C2·S1: "Rosie checks her stride … rear boot
  * weighted, front boot lifted, weight back … never feet together", stood with her boots together, "a dead stand").
  */
 function checkedStrides(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
