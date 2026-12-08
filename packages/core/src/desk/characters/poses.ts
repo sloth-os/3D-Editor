@@ -131,23 +131,23 @@ export const HUMAN_POSE_SPECS: Record<string, HumanPoseSpec> = {
     elbow: [20, 15],
     lean: -6,
   },
-  // a fear freeze: the chin down on the chest, the shoulders drawn up toward the ears, the elbows out and back with the
-  // hands low, the weight back on the rear boot and the front one light (a host's words that freeze one so:
-  // brief/stage.ts frozenStances; the hiking film's rounds 40 to 64, C3·S1: "chin buried hard onto the chest, shoulders
-  // hunched toward the ears, elbows out and back, weight on the rear foot", stood neutral, "Fear freeze not staged in
-  // the opening image")
+  // a fear freeze: the chin down on the chest, the shoulders drawn up toward the ears, the arms held stiff, out and back
+  // from the sides with the hands low, the knees bent and the weight back on the rear boot, the front one light (a
+  // host's words that freeze one so: brief/stage.ts frozenStances; the hiking film's rounds 40 to 64, C3·S1: "chin
+  // buried hard onto the chest, shoulders hunched toward the ears, elbows out and back, weight on the rear foot", stood
+  // neutral, "Fear freeze not staged in the opening image"; round 66's, its forearms folded across the belly: "hands
+  // resting near his hips … He reads as waiting, not scared")
   freeze: {
-    hip: [14, -6],
-    knee: [10, 18],
-    ankle: [-6, 10],
-    arm: [-12, -12],
-    armOut: [12, 12],
-    armTwist: [34, 34],
-    elbow: [88, 88],
+    hip: [16, -4],
+    knee: [16, 24],
+    ankle: [-6, 12],
+    arm: [-16, -16],
+    armOut: [8, 8],
+    elbow: [22, 22],
     wrist: [15, 15],
-    shrug: [22, 22],
-    lean: 4,
-    neck: 18,
+    shrug: [34, 34],
+    lean: -4,
+    neck: 24,
     head: 32,
   },
   point: { arm: [0, 80], armOut: [8, 18], elbow: [8, 0], wrist: [0, -5], headTurn: -12 },

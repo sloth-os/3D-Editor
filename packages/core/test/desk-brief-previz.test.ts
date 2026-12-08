@@ -4788,10 +4788,11 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(knelt.gap).toBeLessThan(0.1);
   });
 
-  it('stands one whose words freeze it in fear in a freeze: the shoulders drawn up, the hands held in front', () => {
+  it('stands one whose words freeze it in fear in a freeze: the shoulders drawn up, the arms stiff out and back', () => {
     // rounds 40 to 64, C3·S1: "chin buried hard onto the chest, shoulders hunched toward the ears, elbows out and back,
     // weight on the rear foot", stood neutral (a check, for its weight on the rear foot): "Fear freeze not staged in the
-    // opening image"
+    // opening image"; round 66's, its forearms folded across its belly: "hands resting near his hips … He reads as
+    // waiting, not scared"
     const posed = (words: string) => {
       const brief = openScene();
       Object.assign(brief.shots[0]!, { description: `Medium of the meadow. ${words}`, layout: [] });
@@ -4813,18 +4814,26 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
         // the shoulder joints' height over the chest's middle
         shoulders: (at('upper_arm.L')[14]! + at('upper_arm.R')[14]!) / 2 - chest[2],
         // how far in front of the chest (toward the audience: she faces it, editor −y) the hands are held
-        hands: Math.min(
+        hands: Math.max(
           ...(['L', 'R'] as const).map((side) => chest[1] - handPoint(doc, mira, side, f, fs)[1]),
         ),
+        // how far out from the chest's middle, sideways (editor x), the hands are held
+        out: Math.min(
+          ...(['L', 'R'] as const).map((side) => Math.abs(handPoint(doc, mira, side, f, fs)[0] - chest[0])),
+        ),
+        // how far in front of the chest the elbows are (less than nothing: behind it)
+        elbows: Math.max(...(['L', 'R'] as const).map((side) => chest[1] - at(`forearm.${side}`)[13]!)),
       };
     };
     const frozen = posed(
       'Mira holds an unmistakable fear freeze: chin buried against the chest, shoulders hunched toward the ears, elbows out and back, weight on the rear foot.',
     );
     const plain = posed('Mira stands and watches Pip.');
-    expect(frozen.shoulders - plain.shoulders).toBeGreaterThan(0.02);
-    expect(frozen.hands).toBeGreaterThan(0.1);
-    expect(plain.hands).toBeLessThan(0.08);
+    expect(frozen.shoulders - plain.shoulders).toBeGreaterThan(0.04);
+    // the arms held stiff, out from the sides and back, not folded in front
+    expect(frozen.out - plain.out).toBeGreaterThan(0.15);
+    expect(frozen.elbows).toBeLessThan(-0.03);
+    expect(frozen.hands).toBeLessThan(0.05);
   });
 
   it('holds out toward what it looks at a reach nobody takes', () => {

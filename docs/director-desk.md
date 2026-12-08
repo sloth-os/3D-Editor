@@ -923,11 +923,13 @@ BriefBlocking = {
   with fear", "cowering", or two of a chin buried or tucked, shoulders hunched or lifted, elbows out,
   none refused: `words.ts fearFrozen`, the last of the cast its sentence names before them) stands
   in a `freeze` as it would in a `check`, a stride checked included: the chin down on the chest, the
-  shoulders drawn up toward the ears, the elbows out and back with the hands low, the weight back
-  on the rear boot and the front one light (rounds 40 to 64's C3·S1: "chin buried hard onto the
-  chest, shoulders hunched toward the ears, elbows out and back, weight on the rear foot", stood
-  neutral, "Fear freeze not staged in the opening image"; C3·S2's close-up, "Close-up carries no
-  fear pose"; rideo's blocking reads it back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
+  shoulders drawn up toward the ears, the arms held stiff, out and back from the sides with the
+  hands low (not folded across the belly: round 66's C3·S1, "hands resting near his hips … He reads
+  as waiting, not scared"), the knees bent and the weight back on the rear boot, the front one
+  light (rounds 40 to 64's C3·S1: "chin buried hard onto the chest, shoulders hunched toward the
+  ears, elbows out and back, weight on the rear foot", stood neutral, "Fear freeze not staged in
+  the opening image"; C3·S2's close-up, "Close-up carries no fear pose"; rideo's blocking reads it
+  back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
   in a shot whose words hold a contact to its end (a clasp, a grip, a hold, joined paws or hands,
   contact, held, kept or staying to, until or through the end, the final or last frame or beat, or
   the middle and final frames:
