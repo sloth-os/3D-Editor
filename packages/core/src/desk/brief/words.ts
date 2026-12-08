@@ -609,6 +609,47 @@ export function heldOnTheirFeet(description: string, action: string, names: read
 }
 
 /**
+ * Words setting one's paws or hands on a thing to brace or lean on it ("chest and BOTH paws flat on the bark", "both
+ * paws pressed against the trunk"): the word after on or against (and an article), the thing's.
+ */
+const BRACED_ON =
+  /\b(?:paws?|hands?|palms?)\b[^.;:!?\n]{0,30}?\b(?:on|against)\s+(?:(?:the|his|her|its|their)\s+)?([a-z][a-z-]*)/g;
+
+/**
+ * The things a shot's words brace the paws or hands of each of `names` (the cast) on (BRACED_ON), by name: the last of
+ * `names` named before the words in their sentence, else `alone` (the shot's one member, when it has one; by default
+ * the one of `names` when it has one) (held.ts bracedTrips).
+ */
+export function bracedOn(
+  description: string,
+  action: string | undefined,
+  names: readonly string[],
+  alone: string | null = names.length === 1 ? names[0]! : null,
+): Map<string, string[]> {
+  const words = plainText(`${description}\n${action ?? ''}`).toLowerCase();
+  const out = new Map<string, string[]>();
+  for (const m of words.matchAll(BRACED_ON)) {
+    const sentence =
+      words
+        .slice(0, m.index)
+        .split(/[.\n!?]/)
+        .at(-1) ?? '';
+    let who: string | null = null;
+    let at = -1;
+    for (const name of names)
+      for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+        if (n.index > at) {
+          at = n.index;
+          who = name;
+        }
+    who ??= alone;
+    if (who === null) continue;
+    out.set(who, [...(out.get(who) ?? []), m[1]!]);
+  }
+  return out;
+}
+
+/**
  * Words turning one three-quarters toward a side of the frame: "both rotate three-quarters to face up-trail frame
  * right", "then rotates her whole body to three-quarter facing frame LEFT"; not a stance ("body three-quarter to
  * frame RIGHT"), nor a turn to a side the audience does not see ("turned three-quarters right").

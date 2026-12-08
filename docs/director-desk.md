@@ -1670,6 +1670,20 @@ BriefBlocking = {
   C2·S2: the hug carried on from the sit on the ground left out of C2·S1, the feet a sixth of a
   metre in the ground). The one is the cast member named last before the hold in its sentence, else
   a shot's only one.
+- **Trips braced on what their words name** (`held.ts bracedTrips`, after those held to the end):
+  one whose shot's words set its paws or hands on the bark, a trunk or a piece ("chest and BOTH paws
+  flat on the bark", "both hands pressed against the rail": `words.ts bracedOn`, the word after on
+  or against; the cast member named last before them in their sentence, else a shot's only one)
+  faces the nearest piece of the blocking they name within 1.5 m of its mark (for the bark, a trunk
+  or a tree, one whose model or label is a tree's and at least 1 m high, not the root at its foot),
+  from its stumble on while the stumble holds: those beats' turns and stumbles face it (`faceTo`),
+  their looks kept, and a mark that stumbles where it stands faces it too, so the trip lands on it
+  (below) and a look at one of the cast behind it goes over the shoulder the camera sees. Rounds 58
+  and 59's C2·S2: "chest and BOTH paws flat on the bark … head already swung a full 90 degrees back
+  over his LEFT shoulder", blocked as a stumble facing Rosie, away from the pine, after the desk's
+  plan check asked the body to face left: "The brace has no contact — Sammy reaches into empty
+  air", "Pose flips between the trip and its hold"; restaged, Sammy braces on the pine and looks
+  back over his shoulder toward the lens (his face 116° round from his chest, as far as it goes).
 - **Gestures carried on lowered** (`steps.ts carriedStances`, as the blocking is read): a mark
   posed a gesture (a reach, an offered hand, a point: the upper body alone) where its cast member
   ended the shot before lowered (its last stance there, after its walk: `sit`, `sit_ground`,

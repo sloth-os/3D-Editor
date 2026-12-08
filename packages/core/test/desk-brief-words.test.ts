@@ -5,6 +5,7 @@ import {
   animalOf,
   forearmGesturers,
   heldOnTheirFeet,
+  bracedOn,
   threeQuarterTurns,
   framingFromWords,
   handsDown,
@@ -1065,6 +1066,32 @@ describe("a shot's action turning a head (headTurners: the look comes after the 
   });
   it('reads the action only: the description is the first frame', () => {
     expect(headTurners('Sammy holds.', ['Sammy'])).toEqual([]);
+  });
+});
+
+describe("the things a shot's words brace paws or hands on (bracedOn)", () => {
+  const names = ['Sammy', 'Rosie'];
+  it.each([
+    // the hiking film's C2·S2 and C2·S1
+    [
+      'Sammy centre-right in the grounded brace: leading boot on the root, chest and BOTH paws flat on the bark, elbows bent 90.',
+      { Sammy: ['bark'] },
+    ],
+    [
+      "Sammy's leading boot catches the root: torso pitches forward until chest and BOTH paws are flat on the bark.",
+      { Sammy: ['bark'] },
+    ],
+    ['Rosie leans in, both hands pressed against the trunk. Sammy watches.', { Rosie: ['trunk'] }],
+    // a boot on the root is no brace; a name nobody bears, nobody's
+    ['Sammy plants a boot on the root and waits.', {}],
+    ['Both paws on the bark.', {}],
+  ])('%s', (words, want) => {
+    expect(Object.fromEntries(bracedOn(words, '', names))).toEqual(want);
+  });
+  it('takes the one of the cast a shot has as its words when they name nobody', () => {
+    expect(Object.fromEntries(bracedOn('A wide.', 'Both paws on the bark.', ['Sammy']))).toEqual({
+      Sammy: ['bark'],
+    });
   });
 });
 
