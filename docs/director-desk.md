@@ -1895,8 +1895,14 @@ BriefBlocking = {
   moves that clear its legs and keep its body out of every piece, the one whose knees, ankles and
   toes the shot's camera sees most, then the least, then to the audience's side (round 25: Sammy
   hugging the pine on its root's ridge, "his boots are buried in the root"; swung the other way, the
-  root hid them). One that carries on into the next shot from the same mark keeps its move. None
-  that clears is a warning.
+  root hid them). One that carries on into the next shot from the same mark keeps its move. One who
+  walks holding nothing is moved along the floor with those who walk with it (the same walk, from
+  near its mark, as `freeMarks` reads them: two abreast), on their feet and holding nothing, by the
+  move that clears them all, their hidden points counted too, so their walk keeps them as far apart
+  as blocked; alone when none does (round 64's C2·S7: Rosie and Sammy walking abreast 0.6 m apart
+  from the trail pine's root, each moved off it alone, 0.4 m and 0.15 m two ways, 1 m apart: "The
+  payoff is not side by side — Sammy still leads by 2.6 body-widths"). None that clears is a
+  warning.
 - **Hands hold on** (`reach.ts`, after the hugs close): a `hug` wraps both hands round what it
   holds, each 105° round from the front, else as far round as both arms reach (in 15° steps, 45° at
   least: a trunk wider than a child's arms take is held round its front, elbows bent, not arms held
@@ -1976,7 +1982,11 @@ BriefBlocking = {
   (`stands_inside`: a gravel bank, a root, a rock; a sitter's seat is not what it is in) moves, for
   the whole shot, to the nearest spot round it where it is not (rings of 0.2 to 1.2 m in eight
   directions), half a body's width clear of the piece (`contact.ts freeMarks`); none within reach is
-  a warning.
+  a warning. Those who walk with it (the same walk, to within 0.3 m each way, from within 1.5 m of its
+  mark: two abreast) move with it, by the nearest move that frees them all, so their walk keeps them
+  as far apart as blocked; it moves alone when none does (round 64's C2·S7: Rosie and Sammy walking
+  abreast 0.6 m apart, Rosie marked in the trail pine moved out of it alone, 1 m apart, "The payoff
+  is not side by side — Sammy still leads by 2.6 body-widths").
 - **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:

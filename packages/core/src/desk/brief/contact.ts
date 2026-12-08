@@ -72,11 +72,15 @@ import type { ActorKind } from '../characters/types';
  * holds) moved along the floor (LEGS_RINGS_M). Of the moves that clear
  * its legs and body, the one whose knees, ankles and toes its shot's camera sees most, then the least (the hiking
  * film's round 25: Sammy hugging the pine on its root's ridge, "his boots are buried in the root"). Carried on into
- * the next shot from the same mark, it keeps its move. None that clears is a warning.
+ * the next shot from the same mark, it keeps its move. One who walks holding nothing is moved along the floor with
+ * those who walk with it (walkTogether), on their feet and holding nothing, by the move that clears them all, so their
+ * walk keeps them as far apart as blocked; alone when none does. None that clears is a warning.
  *
  * freeMarks: an actor whose body is in a piece at a shot's first frame (stand.ts bodyInside: a mark in a
  * gravel bank, a root, a rock) moves to the nearest spot where it is not, FREE_RINGS_M round its mark
- * in eight directions, for the whole shot (a walk with it); none within reach is a warning.
+ * in eight directions, for the whole shot (a walk with it); none within reach is a warning. Those who walk
+ * with it (the same walk, PAIR_WALK_SAME_M, from within PAIR_WALK_NEAR_M of its mark: two abreast) move with it,
+ * by the nearest move that frees them all, so their walk keeps them as far apart as blocked; alone when none does.
  */
 
 /** How far in front of the middle of the chest the body's front is, per metre of height. */
@@ -1302,6 +1306,24 @@ const FREE_CLEARANCE_M = 0.25;
 /** The distances (m) round a mark that freeMarks looks for a free spot at, nearest first. */
 const FREE_RINGS_M = [0.2, 0.35, 0.5, 0.7, 0.9, 1.2] as const;
 
+/** Two who walk the same walk to within this (m, each way along the floor) walk together (freeMarks). */
+const PAIR_WALK_SAME_M = 0.3;
+/** How near each other two who walk together start (m, mark to mark) for freeMarks to move them together. */
+const PAIR_WALK_NEAR_M = 1.5;
+
+/** Whether marks `a` and `b` walk together: both walk, the same walk (PAIR_WALK_SAME_M), from near (PAIR_WALK_NEAR_M). */
+function walkTogether(
+  a: BriefBlocking['shots'][string][string],
+  b: BriefBlocking['shots'][string][string],
+): boolean {
+  if (a.toX === null || a.toZ === null || b.toX === null || b.toZ === null) return false;
+  return (
+    Math.abs(a.toX - a.x - (b.toX - b.x)) <= PAIR_WALK_SAME_M &&
+    Math.abs(a.toZ - a.z - (b.toZ - b.z)) <= PAIR_WALK_SAME_M &&
+    Math.hypot(a.x - b.x, a.z - b.z) <= PAIR_WALK_NEAR_M
+  );
+}
+
 /** Moves each actor whose body is in a piece at a shot's first frame to the nearest free spot (see above). */
 export function freeMarks(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult): string[] {
   const warnings: string[] = [];
@@ -1309,45 +1331,74 @@ export function freeMarks(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult)
   for (const shot of r.shots) {
     const marks = b.shots[shot.rideo_shot];
     if (!marks) continue;
+    // moved with another already
+    const done = new Set<string>();
     for (const castId of Object.keys(marks)) {
-      const actor = actors.get(castId);
-      if (!actor) continue;
+      if (done.has(castId)) continue;
       const scene = new DeskScene(doc, { physics: false });
-      const sub = scene.subject(actor.id, shot.frame_start);
-      if (!sub) continue;
       const rays = scene.solidRays(shot.frame_start);
-      const holds = (owner: string) =>
-        (scene.objects.get(owner)?.constraints ?? []).some(
-          (c) => c.type === 'CHILD_OF' && c.target === actor.id,
-        );
-      // a sitter's seat is not what it is in (stand.ts BodySeat), moved with it
-      const seat = scene.seat(actor.id, shot.frame_start);
-      const seatBy = (dx: number, dy: number) =>
-        seat && { ...seat, hips: [seat.hips[0] + dx, seat.hips[1] + dy, seat.hips[2]] as Vec3 };
-      const inside = bodyInside(rays, sub, holds, seat);
+      // a member's body at the shot's first frame: what it is in when moved by (dx, dy) on the floor
+      const bodyOf = (id: string) => {
+        const actor = actors.get(id);
+        const sub = actor && scene.subject(actor.id, shot.frame_start);
+        if (!actor || !sub) return null;
+        const holds = (owner: string) =>
+          (scene.objects.get(owner)?.constraints ?? []).some(
+            (c) => c.type === 'CHILD_OF' && c.target === actor.id,
+          );
+        // a sitter's seat is not what it is in (stand.ts BodySeat), moved with it
+        const seat = scene.seat(actor.id, shot.frame_start);
+        const inAt = (dx: number, dy: number) =>
+          bodyInside(
+            rays,
+            shifted(sub, dx, dy),
+            holds,
+            seat && { ...seat, hips: [seat.hips[0] + dx, seat.hips[1] + dy, seat.hips[2]] as Vec3 },
+          );
+        return { castId: id, actor, inAt };
+      };
+      const own = bodyOf(castId);
+      if (!own) continue;
+      const inside = own.inAt(0, 0);
       if (!inside) continue;
-      let moved: [number, number] | null = null as [number, number] | null;
-      for (const ring of FREE_RINGS_M) {
-        for (let k = 0; k < 8 && !moved; k++) {
-          const a = (k * Math.PI) / 4;
-          const d: [number, number] = [Math.cos(a) * ring, Math.sin(a) * ring];
-          if (!bodyInside(rays, shifted(sub, d[0], d[1]), holds, seatBy(d[0], d[1]))) moved = d;
-        }
-        if (moved) break;
-      }
+      // the nearest move (FREE_RINGS_M, eight directions) that frees all of `who`, a body's width further when that
+      // frees them too (the test reads its middle line)
+      const freeFor = (who: readonly NonNullable<ReturnType<typeof bodyOf>>[]): [number, number] | null => {
+        const free = (d: readonly [number, number]) => who.every((x) => !x.inAt(d[0], d[1]));
+        for (const ring of FREE_RINGS_M)
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4;
+            const d: [number, number] = [Math.cos(a) * ring, Math.sin(a) * ring];
+            if (!free(d)) continue;
+            const clear: [number, number] = [
+              (d[0] * (ring + FREE_CLEARANCE_M)) / ring,
+              (d[1] * (ring + FREE_CLEARANCE_M)) / ring,
+            ];
+            return free(clear) ? clear : d;
+          }
+        return null;
+      };
+      // those who walk with it move with it, their walk keeping them as far apart as blocked (the hiking film's
+      // round 64, C2·S7: Rosie and Sammy walking abreast, 0.6 m apart, Rosie marked in the trail pine moved out of
+      // it alone, 1 m apart: "The payoff is not side by side — Sammy still leads by 2.6 body-widths"); alone when no
+      // move frees them all
+      const partners = Object.entries(marks).flatMap(([id, m]) => {
+        if (id === castId || done.has(id) || !walkTogether(marks[castId]!, m)) return [];
+        const x = bodyOf(id);
+        return x ? [x] : [];
+      });
+      const together = partners.length ? freeFor([own, ...partners]) : null;
+      const moved = together ?? freeFor([own]);
       if (!moved) {
-        warnings.push(`${actor.name} stands inside ${inside.label} in ${shot.name}, with no free spot near`);
+        warnings.push(
+          `${own.actor.name} stands inside ${inside.label} in ${shot.name}, with no free spot near`,
+        );
         continue;
       }
-      // a body's width clear of what it stood in (the test reads its middle line), when that is free too
-      const len = Math.hypot(moved[0], moved[1]);
-      const clear: [number, number] = [
-        (moved[0] * (len + FREE_CLEARANCE_M)) / len,
-        (moved[1] * (len + FREE_CLEARANCE_M)) / len,
-      ];
-      if (!bodyInside(rays, shifted(sub, clear[0], clear[1]), holds, seatBy(clear[0], clear[1])))
-        moved = clear;
-      shiftLocation(doc, actor.id, shot.frame_start - shot.pre_roll, shot.frame_end, moved);
+      for (const x of together ? [own, ...partners] : [own]) {
+        shiftLocation(doc, x.actor.id, shot.frame_start - shot.pre_roll, shot.frame_end, moved);
+        done.add(x.castId);
+      }
     }
   }
   return warnings;
@@ -1509,9 +1560,11 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
   for (const [shotId, marks] of Object.entries(b.shots)) {
     const shot = shots.get(shotId);
     if (!shot) continue;
+    // moved with another who walks with them, in this shot
+    const done = new Set<string>();
     for (const [castId, m] of Object.entries(marks)) {
       const actor = actors.get(castId);
-      if (!actor) continue;
+      if (!actor || done.has(castId)) continue;
       const before = kept.get(actor.id);
       kept.delete(actor.id);
       // a sit's feet are its seat's (closeSits)
@@ -1527,22 +1580,24 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
         );
       // where it stands in the shot: its first, middle and last frames and each beat's once in, not seated
       const last = shot.frame_end - 1;
-      const frames = [
-        ...new Set([
-          shot.frame_start,
-          Math.round((shot.frame_start + shot.frame_end) / 2),
-          last,
-          ...m.beats.map((x) =>
-            Math.min(last, shot.frame_start + Math.round(x.atSec * fps) + LEGS_IN_FRAMES),
-          ),
-        ]),
-      ]
-        .filter((f) => f >= shot.frame_start && f <= last)
-        .sort((x, y) => x - y);
-      const looks = frames.flatMap((f) => {
-        const l = scene.seat(actor.id, f) ? null : legsAt(doc, scene, actor.id, f, holds);
-        return l ? [{ f, ...l }] : [];
-      });
+      const looksOf = (id: string, mark: typeof m, own: (owner: string) => boolean) =>
+        [
+          ...new Set([
+            shot.frame_start,
+            Math.round((shot.frame_start + shot.frame_end) / 2),
+            last,
+            ...mark.beats.map((x) =>
+              Math.min(last, shot.frame_start + Math.round(x.atSec * fps) + LEGS_IN_FRAMES),
+            ),
+          ]),
+        ]
+          .filter((f) => f >= shot.frame_start && f <= last)
+          .sort((x, y) => x - y)
+          .flatMap((f) => {
+            const l = scene.seat(id, f) ? null : legsAt(doc, scene, id, f, own);
+            return l ? [{ f, ...l }] : [];
+          });
+      const looks = looksOf(actor.id, m, holds);
       if (!looks.length) continue;
       const crossed = looks.flatMap((l) => {
         const own = legsCross(scene.solidRays(l.f), l.legs, l.floor, l.skip);
@@ -1553,8 +1608,13 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
       const from = shot.frame_start - shot.pre_roll;
       const walks = m.toX !== null && m.toZ !== null;
       const first = crossed[0]?.f ?? shot.frame_start;
-      const clears = (mv: LegsMove, share: (f: number) => number) =>
-        looks.every((l) => {
+      const clearsFor = (
+        at: typeof looks,
+        own: (owner: string) => boolean,
+        mv: LegsMove,
+        share: (f: number) => number,
+      ) =>
+        at.every((l) => {
           const s = share(l.f);
           const rays = scene.solidRays(l.f);
           const legs = l.legs.map((pts) => pts.map((p) => movedBy(p, mv, s)));
@@ -1563,12 +1623,39 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
             chest: movedBy(l.sub.chest, mv, s),
             head: movedBy(l.sub.head, mv, s),
           };
-          return !legsCross(rays, legs, l.floor, l.skip) && !bodyInside(rays, body, holds);
+          return !legsCross(rays, legs, l.floor, l.skip) && !bodyInside(rays, body, own);
         });
+      const clears = (mv: LegsMove, share: (f: number) => number) => clearsFor(looks, holds, mv, share);
       const whole = () => 1;
+      // those who walk with it, when it walks holding nothing: on their feet, holding nothing, not moved yet
+      const partners =
+        walks && !carried && !inContact(m, marks, actors)
+          ? Object.entries(marks).flatMap(([id, x]) => {
+              const a = actors.get(id);
+              if (id === castId || !a || done.has(id) || !walkTogether(m, x) || inContact(x, marks, actors))
+                return [];
+              if (x.pose === 'sit' || x.beats.some((y) => y.pose === 'sit')) return [];
+              // nor one carrying on its own move from the shot before, from the same mark
+              const was = kept.get(a.id);
+              if (
+                was &&
+                was.end + 1 >= shot.frame_start - shot.pre_roll &&
+                Math.hypot(was.mark[0] - x.x, was.mark[1] - x.z) < 0.05
+              )
+                return [];
+              const own = (owner: string) =>
+                (scene.objects.get(owner)?.constraints ?? []).some(
+                  (c) => c.type === 'CHILD_OF' && c.target === a.id,
+                );
+              const at = looksOf(a.id, x, own);
+              return at.length ? [{ castId: id, actor: a, m: x, looks: at, holds: own }] : [];
+            })
+          : [];
       const bend = Math.max(from, first - LEGS_BEND_FRAMES);
       const growing = (f: number) => Math.min(1, Math.max(0, (f - bend) / Math.max(1, first - bend)));
       let found: { mv: LegsMove; share: (f: number) => number } | null = null;
+      // those who walk with it moved with it (along the floor: holding nothing, none of them is swung)
+      let movedWith: typeof partners = [];
       // carried on from the shot before from the same mark: as it was moved there
       if (carried && clears(before!.mv, whole)) found = { mv: before!.mv, share: whole };
       if (!found && crossed.length) {
@@ -1590,14 +1677,20 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
         }
         const share = walks ? growing : whole;
         // the knees, ankles and toes its shot's camera does not see (behind the root it stood in): fewest first
-        const hidden = (mv: LegsMove, sh: (f: number) => number) =>
-          looks.reduce((n, l) => {
+        const hiddenOf = (at: typeof looks, mv: LegsMove, sh: (f: number) => number) =>
+          at.reduce((n, l) => {
             const cam = scene.camera(shot.camera, l.f);
             if (!cam) return n;
             const rays = scene.solidRays(l.f);
             const pts = l.legs.flatMap((pts) => pts.slice(1)).map((p) => movedBy(p, mv, sh(l.f)));
             return n + pts.filter((p) => hiddenBehind(rays, cam.position, [p], l.skip)).length;
           }, 0);
+        // with those who walk with it (the same walk, from near its mark: two abreast), on their feet and holding
+        // nothing, when it walks holding nothing itself: their moves cleared and their hidden points counted too; alone
+        // when no move clears them all
+        let group: typeof partners = [];
+        const hidden = (mv: LegsMove, sh: (f: number) => number) =>
+          hiddenOf(looks, mv, sh) + group.reduce((n, x) => n + hiddenOf(x.looks, mv, whole), 0);
         type Way = { mv: LegsMove; share: (f: number) => number; cost: number };
         const swings: Way[] = center
           ? LEGS_SWING_DEG.flatMap((deg) => [rad(deg), -rad(deg)]).map((turn) => ({
@@ -1615,24 +1708,32 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
             cost: ring,
           })),
         );
-        // swung first; moved when no swing clears (legs in what it holds itself: it stands too close)
-        for (const ways of [swings, moves]) {
-          let best: { n: number; cost: number; y: number } | null = null;
-          for (const w of ways) {
-            if (!clears(w.mv, w.share)) continue;
-            const n = hidden(w.mv, w.share);
-            const y = movedBy(at.sub.feet, w.mv, 1)[1];
-            if (
-              !best ||
-              n < best.n ||
-              (n === best.n &&
-                (w.cost < best.cost - 1e-9 || (Math.abs(w.cost - best.cost) < 1e-9 && y < best.y)))
-            ) {
-              best = { n, cost: w.cost, y };
-              found = { mv: w.mv, share: w.share };
+        for (const g of partners.length ? [partners, []] : [[]]) {
+          group = g;
+          // swung first; moved when no swing clears (legs in what it holds itself: it stands too close)
+          for (const ways of [swings, moves]) {
+            let best: { n: number; cost: number; y: number } | null = null;
+            for (const w of ways) {
+              if (!clears(w.mv, w.share)) continue;
+              if (!group.every((x) => clearsFor(x.looks, x.holds, w.mv, whole))) continue;
+              const n = hidden(w.mv, w.share);
+              const y = movedBy(at.sub.feet, w.mv, 1)[1];
+              if (
+                !best ||
+                n < best.n ||
+                (n === best.n &&
+                  (w.cost < best.cost - 1e-9 || (Math.abs(w.cost - best.cost) < 1e-9 && y < best.y)))
+              ) {
+                best = { n, cost: w.cost, y };
+                found = { mv: w.mv, share: w.share };
+              }
             }
+            if (found) break;
           }
-          if (found) break;
+          if (found) {
+            movedWith = group;
+            break;
+          }
         }
       }
       if (!found) {
@@ -1660,6 +1761,19 @@ export function freeLegs(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult):
           shiftKeys(doc, actor.id, 'location', i, from, shot.frame_end, (f) => mv.by[i] * share(f));
       const end = m.toX !== null && m.toZ !== null ? [m.toX, m.toZ] : [m.x, m.z];
       kept.set(actor.id, { mv, end: shot.frame_end, mark: [end[0]!, end[1]!] });
+      for (const x of movedWith) {
+        if (!('by' in mv)) break;
+        keyLocationAt(doc, x.actor.id, [
+          ...(from > shot.frame_start || shot.pre_roll > 0 ? [from] : []),
+          shot.frame_end,
+        ]);
+        for (const i of [0, 1] as const)
+          shiftKeys(doc, x.actor.id, 'location', i, from, shot.frame_end, () => mv.by[i]);
+        const to = x.m.toX !== null && x.m.toZ !== null ? [x.m.toX, x.m.toZ] : [x.m.x, x.m.z];
+        kept.delete(x.actor.id);
+        kept.set(x.actor.id, { mv, end: shot.frame_end, mark: [to[0]!, to[1]!] });
+        done.add(x.castId);
+      }
     }
   }
   return warnings;

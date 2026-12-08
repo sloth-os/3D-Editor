@@ -2092,6 +2092,103 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(reach('locked_off') / reach('pull_out')).toBeGreaterThan(1.3);
   });
 
+  it('moves two who walk together out of a piece together, as far apart as blocked', () => {
+    // round 64's C2·S7: Rosie and Sammy walking abreast 0.6 m apart, Rosie marked in the trail pine and moved out of it
+    // alone, 1 m apart: "The payoff is not side by side — Sammy still leads by 2.6 body-widths"
+    const apart = (pipWalks: boolean) => {
+      const { doc, shots } = stagedWith({
+        pieces: [piece('rock', { label: 'tall rock', x: 0, z: 0, width: 0.8, depth: 0.8, height: 2.2 })],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: 0.1, z: 0, facingDeg: 90, pose: 'walk', toX: 2.6, toZ: 0 },
+            [PIP]: pipWalks
+              ? { x: 0.1, z: 0.8, facingDeg: 90, pose: 'walk', toX: 2.6, toZ: 0.8 }
+              : { x: 0.1, z: 0.8, facingDeg: 90 },
+          },
+          // where her walk ends (her opening mark, in the rock, is not where she stands in it)
+          [SHOT_B]: { [MIRA]: { x: 3.2, z: 0, facingDeg: 90 } },
+        },
+      });
+      const a = shots.get(SHOT_A)!;
+      const at = (castId: string, f: number) => {
+        const id = actorOf(doc, castId).id;
+        return [channel(doc, id, 'location', 0, f), channel(doc, id, 'location', 1, f)] as const;
+      };
+      expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+      return [a.frame_start, a.frame_end].map((f) => {
+        const [m, p] = [at(MIRA, f), at(PIP, f)];
+        return [p[0] - m[0], p[1] - m[1]];
+      });
+    };
+    // walking abreast: both moved, Pip still 0.8 m beside her (editor −y: toward the audience), neither ahead
+    for (const [dx, dy] of apart(true)) {
+      expect(dx).toBeCloseTo(0, 2);
+      expect(dy).toBeCloseTo(-0.8, 2);
+    }
+    // Pip standing: Mira moved out alone
+    const [first] = apart(false);
+    expect(Math.hypot(first![0]!, first![1]! + 0.8)).toBeGreaterThan(0.3);
+  });
+
+  it('moves two who walk together off a root their legs cross together, as far apart as blocked', () => {
+    // round 64's C2·S7: Rosie and Sammy walking abreast 0.6 m apart from the trail pine's root, each moved off it
+    // alone (0.4 m and 0.15 m, two ways), 1 m apart: "The payoff is not side by side — Sammy still leads by 2.6
+    // body-widths"
+    const apart = (pipWalks: boolean) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      const { doc, shots, report } = stagedWith(
+        {
+          pieces: [
+            piece('root', {
+              label: 'pine root',
+              model: 'tree_root',
+              x: 0,
+              z: 0,
+              width: 1.6,
+              depth: 0.26,
+              height: 0.3,
+            }),
+          ],
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'walk', toX: 2.5, toZ: 0 },
+              [PIP]: pipWalks
+                ? { x: 0, z: 0.8, facingDeg: 90, pose: 'walk', toX: 2.5, toZ: 0.8 }
+                : { x: 0, z: 0.8, facingDeg: 90 },
+            },
+            [SHOT_B]: { [MIRA]: { x: 3.5, z: 0, facingDeg: 90 } },
+          },
+        },
+        brief,
+      );
+      expect(report.warnings.filter((w) => /legs are in/.test(w))).toEqual([]);
+      const a = shots.get(SHOT_A)!;
+      const at = (castId: string, f: number) => {
+        const id = actorOf(doc, castId).id;
+        return [channel(doc, id, 'location', 0, f), channel(doc, id, 'location', 1, f)] as const;
+      };
+      return {
+        moved: Math.hypot(at(MIRA, a.frame_start)[0], at(MIRA, a.frame_start)[1]),
+        apart: [a.frame_start, a.frame_end].map((f) => {
+          const [m, p] = [at(MIRA, f), at(PIP, f)];
+          return [p[0] - m[0], p[1] - m[1]];
+        }),
+      };
+    };
+    // walking abreast: moved off the root together, Pip still 0.8 m beside her (editor −y: toward the audience)
+    const together = apart(true);
+    expect(together.moved).toBeGreaterThan(0.05);
+    for (const [dx, dy] of together.apart) {
+      expect(dx).toBeCloseTo(0, 2);
+      expect(dy).toBeCloseTo(-0.8, 2);
+    }
+    // Pip standing: Mira moved off it alone
+    const alone = apart(false);
+    expect(alone.moved).toBeGreaterThan(0.05);
+    expect(Math.hypot(alone.apart[0]![0]!, alone.apart[0]![1]! + 0.8)).toBeGreaterThan(0.05);
+  });
+
   it('moves a mark out of a rock it stands in, stands one on a low block, and reports one sunk into a deck', () => {
     const { doc, shots } = stagedWith({
       pieces: [
