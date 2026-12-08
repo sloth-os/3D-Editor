@@ -927,11 +927,14 @@ BriefBlocking = {
   neutral, "Fear freeze not staged in the opening image"; C3·S2's close-up, "Close-up carries no
   fear pose"; rideo's blocking reads it back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
   in a shot whose words hold a contact to its end (a clasp, a grip, a hold, joined paws or hands,
-  contact, held, kept or staying to, until or through the end, the final or last frame or beat:
+  contact, held, kept or staying to, until or through the end, the final or last frame or beat, or
+  the middle and final frames:
   "Contact holds unchanged to the final beat", `words.ts contactHeld`) is not let go by a later
   beat that stands its member again in the stance it was offered from: that beat keeps its turn and
   its look, not its pose (round 61's C2·S5: Rosie kneeling, her paw offered from 0.4 s and let go
-  by a kneel at 1 s, "The offered paw and the clasp never happen"). Each is keyed at its mark as a
+  by a kneel at 1 s, "The offered paw and the clasp never happen"; round 65's, "the joined paws hold
+  in clear air between their chests through middle and final frames", a kneel at 1.1 s: "The clasp
+  never closes"). Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
   sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).

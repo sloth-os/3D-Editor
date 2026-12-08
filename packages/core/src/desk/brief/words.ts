@@ -690,14 +690,18 @@ const HELD_TO_THE_END =
 /**
  * Words holding a contact to a shot's end: a clasp, a grip, a hold, joined paws or hands, contact, then in its sentence
  * holding, held, staying, kept or remaining to, until or through the end, the final or last frame or beat ("Contact
- * holds unchanged to the final beat"), or the verb first ("keeps the grip until the end"); not one let go before ("stay
- * clasped … until both are standing").
+ * holds unchanged to the final beat"), or the middle and final frames ("the joined paws hold in clear air between their
+ * chests through middle and final frames"), or the verb first ("keeps the grip until the end"); not one let go before
+ * ("stay clasped … until both are standing").
  */
+const CONTACT_HELD_END = String.raw`\b(?:to|until|till|through) (?:the (?:very )?|(?:the )?(?:middle|mid-shot|mid|first|opening)(?: frames?)?,? and (?:the )?)(?:final|last|end)\b`;
 const CONTACT_HELD = new RegExp(
   [
-    String.raw`\b(?:contact|clasp|grip|handhold|joined (?:paws|hands)|(?:paws|hands) (?:stays? )?(?:joined|clasped|locked))\b[^.;!?]{0,40}?\b(?:holds?|held|holding|stays?|staying|kept|keeps?|remains?|remaining)\b[^.;!?]{0,30}?\b(?:to|until|till|through) the (?:very )?(?:final|last|end)\b`,
+    String.raw`\b(?:contact|clasp|grip|handhold|joined (?:paws|hands)|(?:paws|hands) (?:stays? )?(?:joined|clasped|locked))\b[^.;!?]{0,40}?\b(?:holds?|held|holding|stays?|staying|kept|keeps?|remains?|remaining)\b[^.;!?]{0,50}?` +
+      CONTACT_HELD_END,
     // the verb first: "keeps the grip until the end"
-    String.raw`\b(?:holds?|holding|keeps?|keeping|kept|maintains?|maintaining)\s+(?:(?:the|her|his|their|its|that|this)\s+)?(?:contact|clasp|grip|handhold)\b[^.;!?]{0,30}?\b(?:to|until|till|through) the (?:very )?(?:final|last|end)\b`,
+    String.raw`\b(?:holds?|holding|keeps?|keeping|kept|maintains?|maintaining)\s+(?:(?:the|her|his|their|its|that|this)\s+)?(?:contact|clasp|grip|handhold)\b[^.;!?]{0,30}?` +
+      CONTACT_HELD_END,
   ].join('|'),
 );
 

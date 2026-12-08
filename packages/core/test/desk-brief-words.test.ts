@@ -2045,7 +2045,14 @@ describe("a shot's words holding a contact to its end (contactHeld)", () => {
     ['Joined paws held in clear air to the last frame.', true],
     ['She keeps the grip until the end of the shot.', true],
     ['The clasp stays locked through the final frame.', true],
+    // round 65's: the kneel at 1.1 s let the offered paw go, "The clasp never closes"
+    [
+      "In the first second Sammy's near left paw lifts off his knee and closes into her palm; both elbows stay visibly bent and the joined paws hold in clear air between their chests through middle and final frames.",
+      true,
+    ],
+    ['The clasp holds through the middle and the last frames.', true],
     ['Joined paws stay clasped at chest height until both are standing by the middle frame.', false],
+    ['Joined paws held, then let go to end the shot.', false],
     ['In the last second both release and turn up-trail.', false],
     ['Rosie holds the pose to the final frame.', false],
   ])('%s', (words, held) => {
