@@ -1708,6 +1708,17 @@ BriefBlocking = {
   it (round 54's C2·S2: stopped short of the lens, his face would have turned frame right, away from
   Rosie), wherever the one looked at stands (one 120° round, the lens 93° round on its side, looked
   3° off it).
+- **A look its words keep off the lens at one out of the shot stays three-quarters off it**
+  (`beats.ts keepLooksOffLens`, once the cameras are solved again and after the faces opened to
+  the camera): in a shot not over a shoulder whose words keep the faces off the lens
+  (`words.ts lensRefused`: "never frontal and never to lens", "eyes off the lens"), a look of one of
+  its cast at one of the cast the shot does not show (where that one was last seen; not a look over
+  the shoulder, which turns round its own way) that turns the face nearer the lens than 35° is
+  moved, over the shot's frames, to a point turned round the looker's head to 40° off the lens on
+  the side it was on (the side the body faces, for one within 10° of the lens), as far off and as
+  high; a reach of its held out toward what it looks at is reached again (round 67's C1·S6: Rosie,
+  alone in profile, looking at Sammy off frame left 25° off the lens, "her chest and muzzle have
+  swung toward camera, so the palm-up 'slow down' is played to the lens, not to Sammy").
 - **A face its words open to the camera turns to it** (`beats.ts openLooksToCamera`, once the
   cameras are solved again): in a shot not over a shoulder whose words open the faces to the camera
   (`words.ts opensToCamera`), a look at a thing, or at one of the cast out of the shot, that turns

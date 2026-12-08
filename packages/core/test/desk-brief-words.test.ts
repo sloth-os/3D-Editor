@@ -44,6 +44,7 @@ import {
   opensStanding,
   headTurners,
   shoulderLookers,
+  lensRefused,
   armRiseOf,
   lengthSaid,
   railBelowFeet,
@@ -1196,6 +1197,25 @@ describe("a shot's words turning a head back over a shoulder (shoulderLookers: a
     ["Over-the-shoulder medium past Rosie's right shoulder, Sammy's face to camera.", ['Sammy', 'Rosie'], []],
   ])('%s', (description, names, who) => {
     expect(shoulderLookers(description, '', names)).toEqual(who);
+  });
+});
+
+describe("a shot's words keeping its faces off the lens (lensRefused)", () => {
+  // round 67's C1·S6: "never frontal and never to lens", Rosie's look at Sammy off frame left 25° off it
+  it.each([
+    [
+      'Rosie holds centre-right, head and muzzle turned three-quarters LEFT toward Sammy at screen left, never frontal and never to lens, chin level.',
+      true,
+    ],
+    [
+      'Seated, chest and head rotated 45° frame LEFT, chin lifted up-left past her shoulder, eyes off the lens.',
+      true,
+    ],
+    ['Sammy never looks into the camera.', true],
+    ['Sammy looks straight into the lens.', false],
+    ['Her face three-quarter open to camera.', false],
+  ])('%s', (words, refused) => {
+    expect(lensRefused(words)).toBe(refused);
   });
 });
 

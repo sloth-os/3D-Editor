@@ -1212,6 +1212,68 @@ export function openLooksToCamera(doc: SceneDoc, shots: readonly ShotData[]): st
   return [...out];
 }
 
+/**
+ * Keeps three-quarters off the lens the looks of a host's shots whose words keep the faces off it (words.ts
+ * lensRefused: "never frontal and never to lens"), once the cameras are solved: in each of `shots` not framed over a
+ * shoulder, each look of one of its cast at one of the cast it does not show (where that one was last seen; not one
+ * over the shoulder, which turnShoulderLooksToLens turns) that turns the face nearer the lens than OPENED_LENS_MIN_DEG
+ * looks, over the shot's frames, at a point turned round its head to OPENED_LENS_DEG off the lens on the side it was
+ * on (the side the body faces, for one within LENS_NEAR_DEG of it), as far off and as high (the hiking film's round
+ * 67, C1·S6: Rosie alone in profile, looking at Sammy off frame left 25° off the lens, "her chest and muzzle have
+ * swung toward camera, so the palm-up 'slow down' is played to the lens"). An empty made once per look and shot.
+ * Returns the shots whose looks moved (stage.ts reaches their reaches again).
+ */
+export function keepLooksOffLens(doc: SceneDoc, shots: readonly ShotData[]): string[] {
+  const out = new Set<string>();
+  for (const s of shots) {
+    if (s.framing === 'over_shoulder' || !s.camera) continue;
+    const scene = new DeskScene(doc, { physics: false });
+    for (const id of s.subjects.filter((x) => scene.isActor(x)))
+      for (const look of looksOver(doc, id, s.frame_start, s.frame_end)) {
+        const key = String(doc.getObject(look.target)?.custom_props?.[LOOK_OF] ?? look.target);
+        const of = key.split(/[~@]/)[0]!;
+        // one of the cast the shot does not show, not looked at over the shoulder
+        if (!scene.isActor(of) || s.subjects.includes(of) || key.includes('~shoulder~')) continue;
+        const at = Math.round((look.from + look.to) / 2);
+        const body = scene.subject(id, at);
+        if (!body || body.hidden) continue;
+        const cam = scene.camera(s.camera, at);
+        const fs = new FrameState(doc, at);
+        const m = fs.boneMatrix(id, 'head')?.matrix;
+        const t = look.subtarget ? fs.boneMatrix(look.target, look.subtarget)?.matrix : fs.world(look.target);
+        if (!cam || !m || !t) continue;
+        const head: Vec3 = [m[12]!, m[13]!, m[14]!];
+        const d = Math.hypot(t[12]! - head[0], t[13]! - head[1]);
+        if (d < 0.2) continue;
+        const lens = Math.atan2(cam.position[1] - head[1], cam.position[0] - head[0]);
+        const deg = (a: number) => ((((a - lens) * 180) / Math.PI + 540) % 360) - 180;
+        const off = deg(Math.atan2(t[13]! - head[1], t[12]! - head[0]));
+        if (Math.abs(off) >= OPENED_LENS_MIN_DEG) continue;
+        const side =
+          Math.abs(off) < LENS_NEAR_DEG
+            ? Math.sign(deg(Math.atan2(body.facing[1], body.facing[0]))) || 1
+            : Math.sign(off);
+        const turned = lens + (side * OPENED_LENS_DEG * Math.PI) / 180;
+        const made = `${of}~offlens~${id}@${s.id}~${look.target}`;
+        const was = doc
+          .listObjects()
+          .find((x) => x.custom_props?.[DESK_PROPS.role] === 'look' && x.custom_props?.[LOOK_OF] === made);
+        const point =
+          was?.id ??
+          doc.addObject({
+            type: 'EMPTY',
+            name: `Look point: ${doc.getObject(of)?.name ?? of}, off the lens`,
+            location: [head[0] + Math.cos(turned) * d, head[1] + Math.sin(turned) * d, t[14]!],
+            custom_props: { [DESK_PROPS.role]: 'look', [LOOK_OF]: made },
+          });
+        const from = { target: look.target, ...(look.subtarget ? { subtarget: look.subtarget } : {}) };
+        if (redirectLook(doc, id, from, point, s.frame_start, s.frame_end)) out.add(s.id);
+        else if (!was) doc.removeObject(point);
+      }
+  }
+  return [...out];
+}
+
 /** How near its shot's lens (degrees) a face opened to the audience may come: nearer reads front-on (plan.ts 35°). */
 const OPENED_LENS_MIN_DEG = 35;
 /** How far off its shot's lens (degrees) an opened face too near it turns back to: a three-quarter on its side. */

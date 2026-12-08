@@ -1741,6 +1741,23 @@ export function opensToCamera(description: string, action = ''): boolean {
 }
 
 /**
+ * Words keeping a shot's faces off its lens: never frontal, front-on or to (into) the lens or camera; eyes, an eyeline,
+ * a gaze, a face, a muzzle or a head off the lens (the hiking film's round 67, C1·S6: "head and muzzle already turned
+ * three-quarters LEFT toward Sammy at screen left from the first frame, never frontal and never to lens", her look at
+ * Sammy off frame left 25° off the lens: "Rosie turns to lens").
+ */
+const LENS_REFUSED = [
+  /\bnever (?:frontal|front-on|(?:look(?:s|ing)? )?(?:in)?to (?:the )?(?:lens|camera))\b/,
+  /\b(?:eyes|eyeline|gaze|face|muzzle|head)\b[^.;:!?\n]{0,30}?\boff (?:the )?(?:lens|camera)\b/,
+];
+
+/** Whether a shot's words keep its faces off its lens (LENS_REFUSED: beats.ts keepLooksOffLens). */
+export function lensRefused(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return LENS_REFUSED.some((re) => re.test(words));
+}
+
+/**
  * Whether a shot's words keep its heads down through its looks (HEAD_KEPT_DOWN): a look at one of the cast stays
  * low too (beats.ts), as one at a thing does where the words lower the head (headLowered).
  */

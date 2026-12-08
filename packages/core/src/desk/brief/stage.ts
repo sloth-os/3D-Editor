@@ -38,6 +38,7 @@ import {
   faceThePlan,
   faceThreeQuarters,
   keepOpenedOffLens,
+  keepLooksOffLens,
   openLooksToCamera,
   sideEyelines,
   turnShoulderLooksToLens,
@@ -106,6 +107,7 @@ import {
   leanedInBy,
   moveAmount,
   opensToCamera,
+  lensRefused,
   profileAsked,
   railBelowFeet,
   nearHeadWhole,
@@ -975,6 +977,34 @@ export function stageBriefIn(
       doc,
       getShots(doc).filter((s) => again.ids.includes(s.id) && opens.has(s.id)),
     );
+    // a look at one the shot does not show in a shot whose words keep the faces off the lens, three-quarters off it,
+    // and the reaches held out toward those looks reached again
+    const offLens = new Set(
+      brief.shots.filter((s) => lensRefused(s.description, s.action)).map((s) => byHost.get(s.id)?.id),
+    );
+    const kept = keepLooksOffLens(
+      doc,
+      getShots(doc).filter((s) => again.ids.includes(s.id) && offLens.has(s.id)),
+    );
+    const rereached = new Set(
+      getShots(doc)
+        .filter((s) => kept.includes(s.id) && reaching(s.external?.shot))
+        .map((s) => s.external?.shot),
+    );
+    if (rereached.size)
+      warnings.push(
+        ...reachHands(
+          doc,
+          {
+            ...blocking,
+            shots: Object.fromEntries(Object.entries(blocking.shots).filter(([id]) => rereached.has(id))),
+          },
+          r,
+          new Set(brief.shots.filter((s) => forearmPinned(s.description, s.action)).map((s) => s.id)),
+          armRises(brief),
+          offersKeptClear(brief),
+        ),
+      );
     for (const s of getShots(doc)) if (again.ids.includes(s.id) && s.camera) recordMotionOf(doc, s.camera);
     issues = checkShots(doc, { shots: r.shots.map((s) => s.id) }).issues;
   }

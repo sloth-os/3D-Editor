@@ -32,12 +32,14 @@ import { OPEN_DEG, THREE_QUARTER_DEG, openedHeading, openedMarks } from '../src/
 import {
   CAMERA_LOOK_DEG,
   OPENED_FACE_DEG,
+  OPENED_LENS_DEG,
   faceThePlan,
+  keepLooksOffLens,
   keepOpenedOffLens,
   openLooksToCamera,
   turnShoulderLooksToLens,
 } from '../src/desk/brief/beats';
-import { lookAtObject } from '../src/desk/characters/attach';
+import { lookAtObject, looksOver } from '../src/desk/characters/attach';
 import { applyCameraMove, movePoseAt, pushRoom, type PushRoom } from '../src/desk/moves';
 import { depthReversal, propsShown, spotsToTry } from '../src/operators/desk-shots';
 import { shotSpec } from '../src/desk/solver';
@@ -6231,6 +6233,57 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     // already turned partway back over her shoulder toward frame right", which turned her round)
     expect(placed(50, -140, -140)).toBeCloseTo(-90, 0);
     expect(placed(50, -140, -140, true)).toBeCloseTo(90, 0);
+  });
+
+  it('keeps three-quarters off the lens a look the words keep off it at one the shot does not show', () => {
+    // round 67, C1·S6: Rosie alone in profile, looking at Sammy off frame left 25° off the lens, "never frontal and
+    // never to lens" asked: "her chest and muzzle have swung toward camera, so the palm-up 'slow down' is played to the
+    // lens, not to Sammy"
+    const looked = (lookDeg: number, shown = false) => {
+      const doc = deskDoc();
+      const a = createActor(doc, { kind: 'adult', location: [0, 0, 0] }).actor;
+      const eyes = new DeskScene(doc).subject(a, 1)!.eyes;
+      // a direction `deg` round from the lens (−y), counter-clockwise from above
+      const dir = (deg: number) =>
+        [Math.sin((deg * Math.PI) / 180), -Math.cos((deg * Math.PI) / 180)] as const;
+      const [bx, by] = dir(lookDeg);
+      const b = createActor(doc, { kind: 'adult', location: [3 * bx, 3 * by, 0] }).actor;
+      const rideo = (x: number, y: number, z: number) => [x, z, -y];
+      const cam = rideoCamera(doc, 'C1', rideo(eyes[0], eyes[1] - 3, eyes[2]), rideo(...eyes), 50);
+      setShots(doc, [
+        {
+          name: 'S1',
+          camera: cam,
+          frame_start: 1,
+          frame_end: 48,
+          framing: 'medium',
+          subjects: shown ? [a, b] : [a],
+        },
+      ]);
+      lookAtObject(doc, a, b, { frame: 1, subtarget: 'head' });
+      const moved = keepLooksOffLens(doc, getShots(doc));
+      const look = looksOver(doc, a, 24, 24)[0]!;
+      const fs = new FrameState(doc, 24);
+      const t = look.subtarget ? fs.boneMatrix(look.target, look.subtarget)!.matrix : fs.world(look.target)!;
+      const head = fs.boneMatrix(a, 'head')!.matrix;
+      return {
+        moved: moved.length > 0,
+        deg: (Math.atan2(t[12]! - head[12]!, -(t[13]! - head[13]!)) * 180) / Math.PI,
+      };
+    };
+    // 25° off the lens on either side: 40° off it, on that side
+    expect(OPENED_LENS_DEG).toBe(40);
+    const left = looked(25);
+    expect(left.moved).toBe(true);
+    expect(left.deg).toBeCloseTo(OPENED_LENS_DEG, 0);
+    expect(looked(-25).deg).toBeCloseTo(-OPENED_LENS_DEG, 0);
+    // a three-quarter already, or one the shot shows: as it was
+    const wide = looked(50);
+    expect(wide.moved).toBe(false);
+    expect(wide.deg).toBeCloseTo(50, 0);
+    const shown = looked(25, true);
+    expect(shown.moved).toBe(false);
+    expect(shown.deg).toBeCloseTo(25, 0);
   });
 
   it("turns after the cut the head of one whose shot's action turns it, its line and moves saying so", () => {
