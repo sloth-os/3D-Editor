@@ -1197,7 +1197,11 @@ BriefBlocking = {
   blank plank — sits at frame centre", "the whole Wooden Trail Sign": its name's last word after
   entire, whole, full or complete; or a part of it so, "the whole plank inside frame": a sign's
   post, shaft or plank, a tree's trunk, a bridge's deck or rail; round 53's C1·S1, its plank cut by
-  the top border, "No sky headroom above the sign in the establish"), and a full shot, or wider,
+  the top border, "No sky headroom above the sign in the establish"; not where the rest of its
+  clause puts it below the cast's boots, feet or paws, "the whole near rail sits below both figures'
+  boots", a tilt the rail keeps to, `railBelowFeet`: round 60's C3·S4 and S7, framed round the whole
+  2.7 m footbridge for it, their cameras 1.9 and 1.8 times as far back as a full figure's, "framed
+  as a wide", "both figures small and far apart"), and a full shot, or wider,
   whose words place one at a side of
   the frame (`words.ts placedInFrame`: its name's last word, or a word it begins, "signpost", then
   within eight words of its sentence at, inside or on the left or right border, edge, side or

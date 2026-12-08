@@ -1877,4 +1877,17 @@ describe("a shot's words asking a prop whole (askedWhole: the shot frames it who
   ])('%s', (words, whole) => {
     expect(askedWhole('Wooden Trail Sign', words)).toBe(whole);
   });
+  // the hiking film's round 60, C3·S4 and S7: "lens tilted down 25° so the whole near rail sits below both figures'
+  // boots", its footbridge framed whole for it, "framed as a wide … both figures small and far apart"
+  it.each([
+    ["Lens tilted down 25° so the whole near rail sits below both figures' boots in every frame.", false],
+    [
+      'Tilted down 28° so the whole near rail projects across the very bottom of frame below his boots.',
+      false,
+    ],
+    ['The whole near rail in frame, Sammy beside it.', true],
+    ["The whole rail below the post; Sammy's boots on the gravel.", true],
+  ])('%s', (words, whole) => {
+    expect(askedWhole('rail', words)).toBe(whole);
+  });
 });

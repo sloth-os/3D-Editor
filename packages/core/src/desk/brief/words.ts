@@ -1594,11 +1594,17 @@ export function leanedInBy(
   return out;
 }
 
+/** Words after a thing that put it below the cast's feet in the picture: "… sits below both figures' boots". */
+const BELOW_THE_FEET = /\b(?:below|beneath|under)\b[^.;:!?]*?\b(?:boots?|feet|foot|soles?|paws?)\b/;
+
 /**
  * Whether a shot's words ask for the thing named `name` whole: its name's last word (its head noun: "Wooden
  * Trail Sign" is a sign) within three words after entire, whole, full or complete ("the ENTIRE sign — post top
  * and blank plank — sits at frame centre", "the whole Wooden Trail Sign"; the hiking film's round 24: "the
- * post runs off the top edge of all three frames").
+ * post runs off the top edge of all three frames"), not where its clause puts it all below the cast's feet
+ * (BELOW_THE_FEET: "the whole near rail sits below both figures' boots", a tilt the rail keeps to, railBelowFeet; the
+ * hiking film's round 60, C3·S4 and S7, its footbridge framed whole for it: "framed as a wide, not the planned medium
+ * full-figure", "both figures small and far apart").
  */
 export function askedWhole(name: string, description: string, action = ''): boolean {
   const head = plainText(name)
@@ -1606,9 +1612,15 @@ export function askedWhole(name: string, description: string, action = ''): bool
     ?.pop();
   if (!head) return false;
   const words = plainText(`${description}\n${action}`).toLowerCase();
-  return new RegExp(
+  const whole = new RegExp(
     String.raw`\b(?:entire|whole|full|complete)\b(?:\W+[a-z]+){0,2}?\W+${escapeRe(head)}s?\b`,
-  ).test(words);
+    'g',
+  );
+  for (const m of words.matchAll(whole)) {
+    const rest = words.slice(m.index + m[0].length).split(/[.;:!?\n]/)[0]!;
+    if (!BELOW_THE_FEET.test(rest)) return true;
+  }
+  return false;
 }
 
 /** Words placing a thing at a side of the frame: its border, edge, side or third, or frame left or right. */
