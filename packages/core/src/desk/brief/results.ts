@@ -11,6 +11,8 @@ import { HUG_NEAR_M } from './contact';
 import { keptOutListed, keptOutNames } from './words';
 import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
 import { standTop } from '../stand';
+import { RIDEO_PROPS } from '../rideo/import';
+import { pieceLandmarkId } from './plan';
 import { shotOutputFrames } from '../shots';
 import { readBriefRecord } from './record';
 import type { Move } from './schema';
@@ -208,6 +210,12 @@ const SURFACE_STOPS: ReadonlySet<string> = new Set([
   'their',
   'but',
 ]);
+/**
+ * Words of such a name that name the boards one stands on, a footbridge's or a pier's deck ("on the LAST BOARDS"): the
+ * one thing of the set whose label names a footbridge, a pier or the like (DECKED), when no label has the words.
+ */
+const DECK_WORDS: ReadonlySet<string> = new Set(['deck', 'decking', 'board', 'plank', 'boardwalk']);
+const DECKED = /\b(?:bridge|footbridge|pier|dock|jetty|boardwalk|wharf)\b/;
 /** How far (m) one moves over a shot for surfaceIssues to read it as walking: a step, which steps.ts may keep it to. */
 const SURFACE_WALK_M = 0.1;
 /** How far on along its walk (m, at most, by SURFACE_STEP_M) surfaceIssues looks for the surface its words name. */
@@ -270,6 +278,9 @@ function surfaceIssues(
   // words before the name in it)
   const surfaceOf = (theirs: (sentence: string, before: string) => boolean): string | null => {
     const hit = new Set<string>();
+    // what a deck's words name, heard only when no words name a label ("starts with both boots on the last boards …
+    // onto the far gravel": the far gravel)
+    const deck = new Set<string>();
     for (const sentence of s.notes.toLowerCase().split(/[.;!?\n]+/))
       for (const m of sentence.matchAll(ENDS_ON)) {
         if (!theirs(sentence, sentence.slice(0, m.index))) continue;
@@ -285,11 +296,30 @@ function surfaceIssues(
           return words.every((w) => lw.includes(w));
         });
         if (hits.length === 1) hit.add(hits[0]!);
+        // a deck's words: the one footbridge or pier, unless they set a part of one on it ("her trailing boot on the
+        // last board")
+        const decks =
+          !hits.length && words.some((w) => DECK_WORDS.has(w)) && !PART_ON.test(sentence.slice(0, m.index))
+            ? labels.filter((l) => DECKED.test(l.toLowerCase()))
+            : [];
+        if (decks.length === 1) deck.add(decks[0]!);
       }
-    return hit.size === 1 ? [...hit][0]! : null;
+    return hit.size === 1 ? [...hit][0]! : !hit.size && deck.size === 1 ? [...deck][0]! : null;
   };
   const rays = scene.solidRays(s.frame_end);
   const on = (x: number, y: number) => standTop(rays, x, y)?.label ?? null;
+  // the way to move the surface `label` names instead, when it is a piece of the host's blocking (the one landmark of
+  // that label): `by` m against (ux, uy), with where its middle comes to
+  const moved = (label: string, by: number, ux: number, uy: number, toward: string): string => {
+    // a footbridge or a pier stays: it crosses the water, or meets it
+    if (DECKED.test(label.toLowerCase())) return '';
+    const all = scene.landmarks(s.frame_start).filter((l) => l.label === label);
+    const o = all.length === 1 ? scene.objects.get(all[0]!.id) : undefined;
+    if (!o || !String(o.custom_props?.[RIDEO_PROPS.id] ?? '').startsWith(pieceLandmarkId(''))) return '';
+    const b = all[0]!.bounds;
+    const [mx, my] = [(b.min[0] + b.max[0]) / 2 - ux * by, (b.min[1] + b.max[1]) / 2 - uy * by];
+    return `; or move the ${label}, a piece of the blocking, ${by.toFixed(2)} m ${toward}: its middle at about (x ${mx.toFixed(2)}, z ${(-my).toFixed(2)})`;
+  };
   const out: { code: string; severity: 'warning'; message: string }[] = [];
   const walkers = shown.filter(walks);
   if (walkers.length === 1) {
@@ -314,7 +344,12 @@ function surfaceIssues(
       out.push({
         code: 'plan_mismatch',
         severity: 'warning',
-        message: `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}`,
+        message:
+          `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}` +
+          // ended on the ground short of a piece of the blocking (a walk its words keep to a step goes no further)
+          (found && !now
+            ? moved(want, found[0] + SURFACE_INSIDE_M, ux, uy, `back toward where ${name} ends the walk`)
+            : ''),
       });
     }
   }
@@ -379,7 +414,9 @@ function surfaceIssues(
       message:
         `${name} stands in shot '${s.name}' on ${top ? `the ${top.label}, ${top.z.toFixed(2)} m up` : 'the ground'}, ` +
         `though its words set ${name} on the ${want}, whose top begins about ${best.d.toFixed(2)} m away: ` +
-        `stand ${name} at about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)})`,
+        `stand ${name} at about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)})` +
+        // stood on the ground beside a piece of the blocking
+        (top ? '' : moved(want, best.d + SURFACE_INSIDE_M, best.u[0], best.u[1], `toward ${name}`)),
     });
   }
   return out;

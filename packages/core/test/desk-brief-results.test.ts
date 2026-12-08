@@ -419,7 +419,7 @@ describe('shotResults: the surface its words end a walk on', () => {
   // the footbridge's deck: "Sammy never reaches the far bank", the blocking told nothing
   const MIRA = 'chr_0123456789mira';
   const PIP = 'chr_0123456789pipd';
-  const ends = (words: string, toX: number) => {
+  const ends = (words: string, toX: number, bankX = 4.6) => {
     const brief = openScene();
     brief.shots[0]!.description = `Wide: Mira crosses the footbridge. ${words}`;
     const doc = SceneDoc.create({ empty: true });
@@ -440,7 +440,7 @@ describe('shotResults: the surface its words end a walk on', () => {
             id: 'bank',
             label: 'far gravel bank',
             model: 'rock',
-            x: 4.6,
+            x: bankX,
             z: 0,
             width: 3,
             depth: 2.4,
@@ -466,6 +466,18 @@ describe('shotResults: the surface its words end a walk on', () => {
     expect(short[0]).toMatch(
       /^Mira ends the walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose top it reaches about \d\.\d\d m further on, at \(x \d\.\d\d, z -?0\.\d\d\)$/,
     );
+    // ended on the ground short of the bank, a piece of the blocking: or move the bank back toward where it ends (round
+    // 57's far gravel bank, laid past the end of a longer footbridge than the desk built)
+    const ground = ends('Mira steps off the last board onto the far gravel in one stride.', 3.6, 6.2);
+    expect(ground).toHaveLength(1);
+    const m =
+      /^Mira ends the walk in shot 'Shot 1' on the ground, though its words set Mira on the far gravel bank, whose top it reaches about (\d\.\d\d) m further on, at \(x \d\.\d\d, z -?0\.\d\d\); or move the far gravel bank, a piece of the blocking, (\d\.\d\d) m back toward where Mira ends the walk: its middle at about \(x (\d\.\d\d), z -?0\.\d\d\)$/.exec(
+        ground[0]!,
+      );
+    expect(m).not.toBeNull();
+    // a step past where its top begins, the bank's middle as far back
+    expect(Number(m![2])).toBeCloseTo(Number(m![1]) + 0.15, 2);
+    expect(Number(m![3])).toBeCloseTo(6.2 - Number(m![2]), 1);
     // walked on to it: nothing; words that end it on nothing named: nothing
     expect(ends('Mira steps off the last board onto the far gravel in one stride.', 4)).toEqual([]);
     expect(ends('Mira walks on, smiling.', 2.4)).toEqual([]);
@@ -473,7 +485,7 @@ describe('shotResults: the surface its words end a walk on', () => {
 
   // round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the
   // footbridge's deck: "Sammy is on the deck, not on the near gravel"
-  const stands = (words: string, x: number) => {
+  const stands = (words: string, x: number, bankX = 4.6) => {
     const brief = openScene();
     brief.shots[0]!.description = `Wide: the footbridge. ${words}`;
     const doc = SceneDoc.create({ empty: true });
@@ -494,7 +506,7 @@ describe('shotResults: the surface its words end a walk on', () => {
             id: 'bank',
             label: 'far gravel bank',
             model: 'rock',
-            x: 4.6,
+            x: bankX,
             z: 0,
             width: 3,
             depth: 2.4,
@@ -522,6 +534,35 @@ describe('shotResults: the surface its words end a walk on', () => {
     );
     // off the deck's end (3.06 m from the bridge's middle), along its length
     expect(Number(/\(x (\d\.\d\d)/.exec(deck[0]!)![1])).toBeGreaterThan(3.1);
+    // on the ground beside the bank, a piece of the blocking: or move the bank toward her
+    const ground = stands('Mira waits on the far gravel, clearly off the deck.', 3.6, 6.2);
+    expect(ground).toHaveLength(1);
+    const m =
+      /^Mira stands in shot 'Shot 1' on the ground, though its words set Mira on the far gravel bank, whose top begins about (\d\.\d\d) m away: stand Mira at about \(x \d\.\d\d, z -?\d\.\d\d\); or move the far gravel bank, a piece of the blocking, (\d\.\d\d) m toward Mira: its middle at about \(x (\d\.\d\d), z -?\d\.\d\d\)$/.exec(
+        ground[0]!,
+      );
+    expect(m).not.toBeNull();
+    expect(Number(m![2])).toBeCloseTo(Number(m![1]) + 0.15, 2);
+    expect(Number(m![3])).toBeLessThan(6.2);
+    // a deck's words name the one footbridge (round 57's C3·S1: "Rosie on the LAST BOARDS inside the RIGHT THIRD"),
+    // which stays where it is: no move of it said
+    const boards = stands('Mira waits on the last boards inside the right third, looking back.', 3.6, 6.2);
+    expect(boards).toHaveLength(1);
+    expect(boards[0]).toMatch(
+      /^Mira stands in shot 'Shot 1' on the ground, though its words set Mira on the footbridge, whose top begins about 0\.\d\d m away: stand Mira at about \(x (2\.\d\d), z -?0\.\d\d\)$/,
+    );
+    expect(Number(/\(x (\d\.\d\d)/.exec(boards[0]!)![1])).toBeLessThan(3.06);
+    expect(stands('Mira waits, her trailing boot on the last board.', 3.6, 6.2)).toEqual([]);
+    // words naming a label too: the label's (round 57's C3·S3, "Rosie starts with both boots on the last boards … one
+    // boot-length step frame right onto the far gravel")
+    const both = stands(
+      'Mira starts with both boots on the last boards, then Mira takes one boot-length step frame right onto the far gravel.',
+      3.6,
+      6.2,
+    );
+    expect(both).toHaveLength(1);
+    expect(both[0]).toMatch(/though its words set Mira on the far gravel bank, whose top begins about/);
+    expect(stands('Mira waits on the deck.', 1.5)).toEqual([]);
     // stood on it: nothing; a part of Mira set on it, or the words of another: nothing
     expect(stands('Mira waits on the far gravel, clearly off the deck.', 4.5)).toEqual([]);
     expect(stands('Mira waits, her front boot on the far gravel.', 1.5)).toEqual([]);

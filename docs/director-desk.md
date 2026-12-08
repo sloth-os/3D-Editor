@@ -370,21 +370,34 @@ A shot whose one walker (one that moves more than 0.1 m: a step counts, which th
 keep a walk to) ends its walk on another surface than its words set it on ("on the far gravel",
 "onto the flush far gravel": the words after on or onto up to the first that follows the name, in a
 sentence naming the walker or none of the cast, each of them but a few that name no thing (flush,
-same, top, flat, open, clear, …) a word of one set piece's or prop's label) has a `plan_mismatch`
-saying what it ends on (the top under its feet at the shot's last frame, `stand.ts standTop`) and
-how much further along its walk that surface's top begins (2 m at most): "Sammy ends the walk in
-shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel bank, whose top
-it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One step only … Sammy
-sets his leading boot flat on the far gravel", his walk kept to a step on the deck, "Sammy never
-reaches the far bank"). One of a shot's cast who stands (moves no more than that) on another surface
-than the words of a sentence naming it set it on (not a part of it: "her front boot on the far
-gravel") has one too, when that surface's top is within 2.5 m of its feet: what it stands on, how
-high, and where to stand, a step past that surface's edge where it is nearest off an end of what it
-stands on (along its longer side: off a footbridge or a pier), else round it: "Sammy stands in shot
-'Shot 1' on the Wooden Footbridge, 0.81 m up, though its words set Sammy on the near gravel bank,
-whose top begins about 1.80 m away: stand Sammy at about (x -4.35, z 0.70)" (round 56's C3·S1:
-"Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the 6 m deck,
-"Sammy is on the deck, not on the near gravel").
+same, top, flat, open, clear, …) a word of one set piece's or prop's label; words of a deck, "on the
+LAST BOARDS", the deck, boards or planks of the one footbridge or pier the set has, unless they set
+a part of one on it, "her trailing boot on the last board", and only when no words name a label:
+"starts with both boots on the last boards … onto the far gravel" names the far gravel) has a
+`plan_mismatch` saying what it ends on (the top under its feet at the shot's last frame, `stand.ts
+standTop`) and how much further along its walk that surface's top begins (2 m at most): "Sammy ends
+the walk in shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel
+bank, whose top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One
+step only … Sammy sets his leading boot flat on the far gravel", his walk kept to a step on the
+deck, "Sammy never reaches the far bank"). One of a shot's cast who stands (moves no more than that)
+on another surface than the words of a sentence naming it set it on (not a part of it: "her front
+boot on the far gravel") has one too, when that surface's top is within 2.5 m of its feet: what it
+stands on, how high, and where to stand, a step past that surface's edge where it is nearest off an
+end of what it stands on (along its longer side: off a footbridge or a pier), else round it: "Sammy
+stands in shot 'Shot 1' on the Wooden Footbridge, 0.81 m up, though its words set Sammy on the near
+gravel bank, whose top begins about 1.80 m away: stand Sammy at about (x -4.35, z 0.70)" (round 56's
+C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the 6 m
+deck, "Sammy is on the deck, not on the near gravel"). When that surface is a piece of the host's
+blocking and the one its words set on it ends the walk or stands on the ground, the message says how
+to move the piece instead (never a footbridge or a pier, which crosses the water or meets it): as
+far as that surface's top is and a step more, back toward where the walk ends or toward where it
+stands, and where the piece's middle comes to: "Mira ends the walk in shot 'Shot 1' on the ground,
+though its words set Mira on the far gravel bank, whose top it reaches about 1.30 m further on, at
+(x 4.90, z 0.00); or move the far gravel bank, a piece of the blocking, 1.45 m back toward where
+Mira ends the walk: its middle at about (x 4.75, z 0.00)". A walk its words keep to a step goes no
+further, and a bank the blocking laid for a longer footbridge than the desk builds stands off its
+end (round 57's far gravel bank, laid 1.56 m past the end of the footbridge once its words built it
+2.7 m long).
 
 `stands_inside` reads the set pieces' geometry, not their boxes (`stand.ts` `bodyInside`): an actor
 is in a piece when one of its tops crosses most of five upright lines through the actor's feet (the
