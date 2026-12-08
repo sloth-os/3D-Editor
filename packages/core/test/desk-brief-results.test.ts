@@ -308,6 +308,60 @@ describe('shotResults: the air its words keep between two of its cast', () => {
   });
 });
 
+describe('shotResults: two of its cast standing in one place', () => {
+  // the hiking film's round 60, C2·S1: Rosie following Sammy up the trail, his walk started 0.2 m behind his mark, 0.34
+  // m from her, "the pair overlap at the start of the trip", the blocking told only that they stand in the same place
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  let said: ShotIssue[] = [];
+  const overlaps = (mira: { x: number; toX?: number }, pip: { x: number; toX?: number }) => {
+    const brief = openScene();
+    brief.shots[0]!.description = 'Wide: Mira and Pip on the meadow.';
+    const doc = SceneDoc.create({ empty: true });
+    const mark = (m: { x: number; toX?: number }, facingDeg: number) =>
+      m.toX === undefined
+        ? { x: m.x, z: 0, facingDeg }
+        : { x: m.x, z: 0, facingDeg: 90, pose: 'walk' as const, toX: m.toX, toZ: 0 };
+    stageBrief(doc, brief, {
+      blocking: { shots: { [SHOT_A]: { [MIRA]: mark(mira, 90), [PIP]: mark(pip, 270) } } },
+    });
+    said = shotResults(doc)[0]!.issues.filter((i) => i.code === 'actors_overlap');
+    return said.map((i) => i.message);
+  };
+
+  it('says how far apart to move one of two standing in one place, and gives that move', () => {
+    const close = overlaps({ x: -0.1 }, { x: 0.1 });
+    expect(close).toHaveLength(1);
+    const m =
+      /^(?:Mira and Pip|Pip and Mira) stand in the same place in shot 'Shot 1': move (Mira|Pip) about (0\.\d\d) m away from (?:Mira|Pip) \(x ([+−])(\d\.\d\d), z [+−]0\.0\d\), 0\.45 m feet to feet$/.exec(
+        close[0]!,
+      );
+    expect(m).not.toBeNull();
+    // 0.2 m apart: 0.25 m more
+    expect(Number(m![2])).toBeCloseTo(0.25, 1);
+    const dx = (m![3] === '−' ? -1 : 1) * Number(m![4]);
+    expect(said[0]!.fix).toEqual({
+      castId: m![1] === 'Mira' ? MIRA : PIP,
+      dx,
+      dz: expect.any(Number),
+      part: 'all',
+    });
+    // away from the other: Mira on the left moves left, Pip on the right moves right
+    expect(Math.sign(dx)).toBe(m![1] === 'Mira' ? -1 : 1);
+    // moved so: nothing more to say
+    expect(
+      m![1] === 'Mira' ? overlaps({ x: -0.1 + dx }, { x: 0.1 }) : overlaps({ x: -0.1 }, { x: 0.1 + dx }),
+    ).toEqual([]);
+  });
+
+  it("moves the start of one's walk when the one it moves walks", () => {
+    const start = overlaps({ x: -0.15, toX: -1.5 }, { x: 0.05, toX: 1.4 });
+    expect(start).toHaveLength(1);
+    expect(start[0]).toMatch(/: move (?:Mira|Pip)'s walk's start about 0\.\d\d m away from (?:Mira|Pip) /);
+    expect(said[0]!.fix?.part).toBe('start');
+  });
+});
+
 describe('shotResults: a hug that holds nothing', () => {
   // the hiking film's round 46, C2·S4: Sammy's hug of the pine on from C2·S2, re-marked 1.2 m off it beside Rosie,
   // staged upright hugging the air: "Opens upright, not braced", the blocking told only that the camera disagreed

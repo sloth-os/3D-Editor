@@ -813,7 +813,13 @@ The checks measured on the floor, whatever camera stages the shot, also say the 
 issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts its blocking in the shot
 by `dx` and `dz` (m, rideo's x and z), all of it (`all`: its mark, and where its walk ends), its walk's
 start alone (`start`) or its end alone (`end`); moved so, it stands where the message says. The air
-between a pair moves the one further from the frame's middle (`all`); the surface one stands on moves
+between a pair moves the one further from the frame's middle (`all`); two standing in one place at
+the shot's first frame (`actors_overlap`, its message then saying the move too) move the one further
+from the frame's middle away from the other along the line between them, to a hand's width (0.1 m)
+more than 0.35 m feet to feet, the start of its walk where it walks (`start`), else its mark (`all`)
+(round 60's C2·S1: Rosie following Sammy up the trail, his walk started 0.2 m behind his mark, 0.34
+m from her, "the pair overlap at the start of the trip", the blocking told only that they stand in
+the same place); the surface one stands on moves
 it there (`all`); a walk short of the surface its words end it on, or ending on its edge, is ended
 there (`end`), or, kept to a step, moved on whole (`all`). A host may make the move itself, for its blocking to answer the
 check whatever its model makes of the words (the hiking film's round 59: three of its scenes'

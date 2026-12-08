@@ -166,7 +166,11 @@ export function shotResultsOf(
       issues: [
         ...issues
           .filter((i) => i.shot === s.id && i.severity !== 'info')
-          .map((i) => ({ code: i.code, severity: i.severity as 'error' | 'warning', message: i.message })),
+          .map((i) =>
+            i.code === 'actors_overlap'
+              ? overlapIssue(scene, s, i.objects, i.message)
+              : { code: i.code, severity: i.severity as 'error' | 'warning', message: i.message },
+          ),
         ...shareIssues(doc, scene, s, record, id),
         ...steadyIssues(doc, scene, s, record, id),
         ...matchIssues(doc, scene, s, record, id, desk),
@@ -181,6 +185,50 @@ export function shotResultsOf(
     };
   });
   return { results, missing };
+}
+
+/** How much more than OVERLAP_M (m) two of a shot's cast standing in one place are told to stand apart: a hand's width. */
+const OVERLAP_ROOM_M = 0.1;
+
+/**
+ * Two of desk shot `s`'s cast standing in one place at its first frame (checks.ts actors_overlap, `message` as the
+ * check gives it): with the way apart, the one further from the frame's middle moved away from the other along the line
+ * between them, to OVERLAP_ROOM_M more than OVERLAP_M feet to feet, the start of its walk where it walks (the overlap
+ * is at the first frame), else its mark; as data too (fix). The hiking film's round 60, C2·S1: Rosie following Sammy up
+ * the trail, his walk started 0.2 m behind his mark, 0.34 m from her, "the pair overlap at the start of the trip", the
+ * blocking told only that they stand in the same place.
+ */
+function overlapIssue(scene: DeskScene, s: ShotData, objects: readonly string[], message: string): ShotIssue {
+  const plain: ShotIssue = { code: 'actors_overlap', severity: 'warning', message };
+  const [a, b] = objects.map((id) => ({ id, sub: scene.subject(id, s.frame_start) }));
+  if (objects.length !== 2 || !a?.sub || !b?.sub) return plain;
+  const view = s.camera ? scene.camera(s.camera, s.frame_start) : null;
+  const out = (x: NonNullable<typeof a.sub>) => (view ? Math.abs(projectPoint(view, x.chest).x) : 0);
+  const [mover, other] = out(b.sub) >= out(a.sub) ? [b, a] : [a, b];
+  const [vx, vy] = [mover.sub!.feet[0] - other.sub!.feet[0], mover.sub!.feet[1] - other.sub!.feet[1]];
+  const d = Math.hypot(vx, vy);
+  // straight on top of each other: apart across the frame
+  const [ux, uy] =
+    d > 1e-3
+      ? [vx / d, vy / d]
+      : view
+        ? [view.right[0], view.right[1]].map((v, _, r) => v / Math.hypot(...r))
+        : [1, 0];
+  const metres = OVERLAP_M + OVERLAP_ROOM_M - d;
+  if (!(metres > 0)) return plain;
+  const end = scene.subject(mover.id, s.frame_end);
+  const walks =
+    !!end && Math.hypot(end.feet[0] - mover.sub!.feet[0], end.feet[1] - mover.sub!.feet[1]) > SURFACE_WALK_M;
+  const [dx, dy] = [ux! * metres, uy! * metres];
+  const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
+  return {
+    ...plain,
+    message:
+      `${message}: move ${scene.name(mover.id)}${walks ? "'s walk's start" : ''} about ${metres.toFixed(2)} m ` +
+      `away from ${scene.name(other.id)} (x ${signed(dx)}, z ${signed(-dy)}), ${(OVERLAP_M + OVERLAP_ROOM_M).toFixed(2)} m ` +
+      `feet to feet`,
+    ...fixOf(scene, mover.id, dx, dy, walks ? 'start' : 'all'),
+  };
 }
 
 /**
