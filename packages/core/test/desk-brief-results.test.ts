@@ -519,6 +519,67 @@ describe('shotResults: the surface its words end a walk on', () => {
     expect(ends(words, 4.6, 4.6, Number(m![3]))).toEqual([]);
   });
 
+  it("takes the surface a walk's words name last for where it ends", () => {
+    // round 60's C3·S4: "both boots on the near gravel … settles until both feet are flat on the deck", the near gravel
+    // the shot opens on taken for where the walk ends, his walk kept to a step 1.7 m short of the footbridge
+    const words =
+      'Mira opens with both boots on the far gravel. She lowers her lifted boot onto the first board and settles until both feet are flat on the deck.';
+    const short = ends(words, 4.2, 4.6, 4.8);
+    expect(short).toHaveLength(1);
+    const m =
+      /^Mira ends the walk in shot 'Shot 1' on the far gravel bank, though its words set Mira on the footbridge, whose top it reaches about (\d\.\d\d) m further on, at \(x (\d\.\d\d), z -?0\.\d\d\)$/.exec(
+        short[0]!,
+      );
+    expect(m).not.toBeNull();
+    // the deck's end, 3.06 m from the bridge's middle
+    expect(Number(m![2])).toBeCloseTo(3.06, 0);
+    expect(ended[0]!.fix).toEqual({ castId: MIRA, dx: expect.any(Number), dz: 0, part: 'end' });
+    expect(ended[0]!.fix!.dx).toBeCloseTo(-(Number(m![1]) + 0.15), 2);
+    expect(ends(words, 4.2 + ended[0]!.fix!.dx, 4.6, 4.8)).toEqual([]);
+  });
+
+  it("takes the words after another's name in a sentence for that one's", () => {
+    // Pip waits on the deck; Mira's walk ends on the far gravel
+    const theirs = 'Mira walks onto the far gravel while Pip waits on the deck.';
+    expect(ends(theirs, 4.6)).toEqual([]);
+    expect(ends(theirs, 2.4)).toEqual([
+      expect.stringMatching(
+        /^Mira ends the walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose/,
+      ),
+    ]);
+  });
+
+  it('says a walk ends with a boot on the edge of the surface its words name, and how far on both boots stand on it', () => {
+    // round 60's C3·S7: a step ending 8 cm past the end of the footbridge's deck, "still standing on the last boards
+    // with the deck rail behind his legs"
+    const words = 'Mira steps off the last board onto the far gravel in one stride.';
+    const edge = ends(words, 3.35);
+    expect(edge).toHaveLength(1);
+    const m =
+      /^Mira ends the walk in shot 'Shot 1' with a boot on the edge of the far gravel bank, the other on (?:the footbridge|the ground), though its words set Mira on the far gravel bank: end it about (0\.\d\d) m further on, at about \(x (\d\.\d\d), z -?0\.\d\d\), both boots on it$/.exec(
+        edge[0]!,
+      );
+    expect(m).not.toBeNull();
+    // a boot (0.15 m) back along the walk on it
+    expect(Number(m![1])).toBeGreaterThan(0);
+    expect(Number(m![1])).toBeLessThanOrEqual(0.15);
+    expect(ended[0]!.fix).toEqual({ castId: MIRA, dx: Number(m![1]), dz: 0, part: 'end' });
+    expect(ends(words, 3.35 + ended[0]!.fix!.dx)).toEqual([]);
+    // kept to a step: the whole step on as far
+    const step = 'Mira takes one boot-length step frame right onto the far gravel.';
+    const kept = ends(step, 4.6, 4.6, 2.84);
+    expect(kept).toHaveLength(1);
+    const k =
+      /^Mira ends the walk in shot 'Shot 1' with a boot on the edge of the far gravel bank, the other on (?:the footbridge|the ground), though its words set Mira on the far gravel bank; its words keep the walk to one step \("one boot-length step frame right onto the far gravel"\), so start it (0\.\d\d) m further on, at about \(x (\d\.\d\d), z -?0\.\d\d\), for it to end at about \(x (\d\.\d\d), z -?0\.\d\d\)$/.exec(
+        kept[0]!,
+      );
+    expect(k).not.toBeNull();
+    expect(ended[0]!.fix).toEqual({ castId: MIRA, dx: Number(k![1]), dz: 0, part: 'all' });
+    expect(ends(step, 4.6, 4.6, 2.84 + ended[0]!.fix!.dx)).toEqual([]);
+    // both boots on it: nothing
+    expect(ends(words, 3.6)).toEqual([]);
+  });
+
   // round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the
   // footbridge's deck: "Sammy is on the deck, not on the near gravel"
   let stood: ShotIssue[] = [];

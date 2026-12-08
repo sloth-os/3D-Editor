@@ -319,13 +319,28 @@ function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): Shot
     ...scene.landmarks(s.frame_end).map((l) => l.label),
     ...[...scene.objects.keys()].filter((x) => scene.isProp(x)).map((x) => scene.name(x)),
   ];
+  // the one of the cast named last in `words`
+  const lastNamed = (words: string): string | null => {
+    let who: string | null = null;
+    let at = -1;
+    for (const c of cast)
+      for (const n of words.matchAll(new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g')))
+        if (n.index > at) {
+          at = n.index;
+          who = c;
+        }
+    return who;
+  };
   // the one set piece or prop the words set someone on, in the words `theirs` takes as theirs (the sentence, and the
-  // words before the name in it)
-  const surfaceOf = (theirs: (sentence: string, before: string) => boolean): string | null => {
+  // words before the name in it); for a walk (`last`), the one they name last, a walk's words running as it goes
+  // ("both boots on the near gravel … settles until both feet are flat on the deck": the deck), none when a name
+  // names more than one
+  const surfaceOf = (theirs: (sentence: string, before: string) => boolean, last = false): string | null => {
     const hit = new Set<string>();
     // what a deck's words name, heard only when no words name a label ("starts with both boots on the last boards …
     // onto the far gravel": the far gravel)
     const deck = new Set<string>();
+    let latest: string | null = null;
     for (const sentence of s.notes.toLowerCase().split(/[.;!?\n]+/))
       for (const m of sentence.matchAll(ENDS_ON)) {
         if (!theirs(sentence, sentence.slice(0, m.index))) continue;
@@ -348,7 +363,10 @@ function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): Shot
             ? labels.filter((l) => DECKED.test(l.toLowerCase()))
             : [];
         if (decks.length === 1) deck.add(decks[0]!);
+        if (hits.length || decks.length)
+          latest = hits.length === 1 ? hits[0]! : decks.length === 1 ? decks[0]! : null;
       }
+    if (last) return latest;
     return hit.size === 1 ? [...hit][0]! : !hit.size && deck.size === 1 ? [...deck][0]! : null;
   };
   const rays = scene.solidRays(s.frame_end);
@@ -370,17 +388,51 @@ function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): Shot
   if (walkers.length === 1) {
     const id = walkers[0]!;
     const name = scene.name(id);
-    const want = surfaceOf((sentence) => {
+    const own = name.toLowerCase();
+    // its words: those after its name, or with none of the cast named before them in a sentence naming it or none
+    const want = surfaceOf((sentence, before) => {
+      const prior = lastNamed(before);
+      if (prior) return prior === own;
       const who = cast.filter((c) => named(sentence, c));
-      return !who.length || who.includes(name.toLowerCase());
-    });
+      return !who.length || who.includes(own);
+    }, true);
     const a = scene.subject(id, s.frame_start)!;
     const b = scene.subject(id, s.frame_end)!;
+    const len = Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]);
+    const [ux, uy] = [(b.feet[0] - a.feet[0]) / len, (b.feet[1] - a.feet[1]) / len];
     const now = want ? on(b.feet[0], b.feet[1]) : null;
-    if (want && now !== want) {
+    // its trailing boot, a boot back along the walk: on another surface, it ends on the edge of the one it names
+    const heel = want ? on(b.feet[0] - ux * SURFACE_INSIDE_M, b.feet[1] - uy * SURFACE_INSIDE_M) : null;
+    if (want && now === want && heel !== want) {
+      // back along the walk as far as that top goes, for both boots to stand on it
+      let back = 0;
+      while (
+        back + SURFACE_STEP_M < SURFACE_INSIDE_M - 1e-9 &&
+        on(b.feet[0] - ux * (back + SURFACE_STEP_M), b.feet[1] - uy * (back + SURFACE_STEP_M)) === want
+      )
+        back += SURFACE_STEP_M;
+      const by = SURFACE_INSIDE_M - back;
+      const kept = stepsKept(
+        s.notes,
+        name,
+        shown.map((x) => scene.name(x)),
+      );
+      const at = (p: readonly number[]) =>
+        `(x ${(p[0]! + ux * by).toFixed(2)}, z ${(-(p[1]! + uy * by)).toFixed(2)})`;
+      out.push({
+        code: 'plan_mismatch',
+        severity: 'warning',
+        message:
+          `${name} ends the walk in shot '${s.name}' with a boot on the edge of the ${want}, the other on ${heel ? `the ${heel}` : 'the ground'}, though its words set ${name} on the ${want}` +
+          (kept && kept.steps > 0
+            ? `; its words keep the walk to one step ("${saidShort(kept.said)}"), so start it ${by.toFixed(2)} m further on, at about ${at(a.feet)}, for it to end at about ${at(b.feet)}`
+            : `: end it about ${by.toFixed(2)} m further on, at about ${at(b.feet)}, both boots on it`),
+        ...(kept && kept.steps > 0
+          ? fixOf(scene, id, ux * by, uy * by, 'all')
+          : fixOf(scene, id, ux * by, uy * by, 'end')),
+      });
+    } else if (want && now !== want) {
       // further along the walk, the first place its top is the one its words name
-      const len = Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]);
-      const [ux, uy] = [(b.feet[0] - a.feet[0]) / len, (b.feet[1] - a.feet[1]) / len];
       let found: [number, number, number] | null = null;
       for (let d = SURFACE_STEP_M; d <= SURFACE_AHEAD_M + 1e-9 && !found; d += SURFACE_STEP_M) {
         const [x, y] = [b.feet[0] + ux * d, b.feet[1] + uy * d];
@@ -425,14 +477,7 @@ function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): Shot
     const own = name.toLowerCase();
     const want = surfaceOf((_, before) => {
       if (PART_ON.test(before)) return false;
-      let who: string | null = null;
-      let at = -1;
-      for (const c of cast)
-        for (const n of before.matchAll(new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g')))
-          if (n.index > at) {
-            at = n.index;
-            who = c;
-          }
+      const who = lastNamed(before);
       return who === own || (who === null && shown.length === 1);
     });
     if (!want) continue;

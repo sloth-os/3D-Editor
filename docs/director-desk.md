@@ -374,13 +374,19 @@ told only that the camera disagreed with the plan).
 
 A shot whose one walker (one that moves more than 0.1 m: a step counts, which the step limit may
 keep a walk to) ends its walk on another surface than its words set it on ("on the far gravel",
-"onto the flush far gravel": the words after on or onto up to the first that follows the name, in a
-sentence naming the walker or none of the cast, each of them but a few that name no thing (flush,
-same, top, flat, open, clear, …) a word of one set piece's or prop's label; words of a deck, "on the
-LAST BOARDS", the deck, boards or planks of the one footbridge or pier the set has, unless they set
-a part of one on it, "her trailing boot on the last board", and only when no words name a label:
-"starts with both boots on the last boards … onto the far gravel" names the far gravel) has a
-`plan_mismatch` saying what it ends on (the top under its feet at the shot's last frame, `stand.ts
+"onto the flush far gravel": the words after on or onto up to the first that follows the name, each
+of them but a few that name no thing (flush, same, top, flat, open, clear, …) a word of one set
+piece's or prop's label; words of a deck, "on the LAST BOARDS", the deck, boards or planks of the
+one footbridge or pier the set has, unless they set a part of one on it, "her trailing boot on the
+last board") has a `plan_mismatch`. The walker's words are those after its name in a sentence, or in
+one naming none of the cast before them that names the walker or none of the cast ("Sammy walks
+onto the far gravel while Rosie waits on the deck": the far gravel), and of all the surfaces they
+name, the one named last, a walk's words running as it goes: "both boots on the near gravel … settles
+until both feet are flat on the deck" names the deck (round 60's C3·S4, where the near gravel the
+shot opens on was taken for where the walk ends, Sammy's walk kept to a step 1.7 m short of the
+footbridge, "the first step onto the deck never happens"), "starts with both boots on the last
+boards … onto the far gravel" the far gravel; a name more than one label has names none. The
+`plan_mismatch` says what it ends on (the top under its feet at the shot's last frame, `stand.ts
 standTop`) and how much further along its walk that surface's top begins (2 m at most): "Sammy ends
 the walk in shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel
 bank, whose top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One
@@ -392,8 +398,14 @@ walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gr
 it reaches about 1.25 m further on, at (x 3.26, z 0.00); its words keep the walk to one step ("one
 boot-length step frame right onto the far gravel"), so start it 1.40 m further on, at about (x 2.90,
 z 0.00), for it to end at about (x 3.41, z 0.00)" (told only where the gravel's top begins, a
-blocking walking further on is kept to the same step). One of a shot's cast who stands (moves no
-more than that)
+blocking walking further on is kept to the same step). A walk that ends on that surface but within
+a boot (0.15 m) of its edge, the point that far back along the walk on another, ends with a boot on
+each and has one too, with how far on to end it for both boots to stand on it: "Sammy ends the walk
+in shot 'Shot 7' with a boot on the edge of the far gravel bank, the other on the Wooden Footbridge,
+though its words set Sammy on the far gravel bank: end it about 0.10 m further on, at about (x
+0.23, z 0.70), both boots on it" (round 60's C3·S7: kept to a step ending 8 cm past the deck's end,
+"still standing on the last boards with the deck rail behind his legs"), or, kept to a step, where to
+start it. One of a shot's cast who stands (moves no more than that)
 on another surface than the words of a sentence naming it set it on (not a part of it: "her front
 boot on the far gravel") has one too, when that surface's top is within 2.5 m of its feet: what it
 stands on, how high, and where to stand, a step past that surface's edge where it is nearest off an
@@ -802,8 +814,8 @@ issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts it
 by `dx` and `dz` (m, rideo's x and z), all of it (`all`: its mark, and where its walk ends), its walk's
 start alone (`start`) or its end alone (`end`); moved so, it stands where the message says. The air
 between a pair moves the one further from the frame's middle (`all`); the surface one stands on moves
-it there (`all`); a walk short of the surface its words end it on is ended there (`end`), or, kept to
-a step, moved on whole (`all`). A host may make the move itself, for its blocking to answer the
+it there (`all`); a walk short of the surface its words end it on, or ending on its edge, is ended
+there (`end`), or, kept to a step, moved on whole (`all`). A host may make the move itself, for its blocking to answer the
 check whatever its model makes of the words (the hiking film's round 59: three of its scenes'
 re-blockings, each told the checks, left as many or more of them: 2, 2, 3; 5, 5, 5; 6, 7, 7).
 
