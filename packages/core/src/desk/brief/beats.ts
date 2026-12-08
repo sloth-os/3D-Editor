@@ -1352,7 +1352,7 @@ const PLAN_TURN_POSES: ReadonlySet<string> = new Set([
  * where the plan's is), each who stands with its hands free (PLAN_TURN_POSES) and is not one of a pair facing each
  * other across the set (open.ts opens those to the audience: acrossTheSet; one behind the other, it opens none, the
  * near one's back to the audience: round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and
- * Rosie "three-quarters left" asked, "Sammy back to camera, Rosie frontal"). Told the turn, a blocking did not take
+ * Rosie "three-quarters left" asked, "Sammy back to camera, Rosie frontal"; nor a pair one of whom walks). Told the turn, a blocking did not take
  * it through eight rounds (the
  * hiking film's rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", her heading between −59° and 26°;
  * round 33: "her chest and both shoulders are square to the lens"). `actors`: the actor of each cast id. Returns the
@@ -1393,8 +1393,16 @@ export function faceThePlan(
       const castId = castOf.get(p.subject);
       const m = castId ? marks[castId] : undefined;
       const c = seen.find((x) => x.subject === p.subject)!;
-      if (!m || facingAgrees(p.facing, c) || !PLAN_TURN_POSES.has(m.pose)) continue;
-      if (m.beats.some((x) => x.pose && !PLAN_TURN_POSES.has(x.pose))) continue;
+      // a reach nobody in the shot offers a hand to take, held out toward what it looks at (reach.ts aimReach), turns
+      // too: stage.ts reaches it again from the body turned (the hiking film's round 67, C1·S7: Rosie's palm-up paw
+      // held out at Sammy, "Rosie frontal again in S7")
+      const taken = Object.entries(marks).some(
+        ([id, x]) =>
+          id !== castId && (x.pose === 'offer_hand' || x.beats.some((y) => y.pose === 'offer_hand')),
+      );
+      const turns = (pose: string) => PLAN_TURN_POSES.has(pose) || (pose === 'reach' && !taken);
+      if (!m || facingAgrees(p.facing, c) || !turns(m.pose)) continue;
+      if (m.beats.some((x) => x.pose && !turns(x.pose))) continue;
       const sub = scene.subject(p.subject, s.frame_start);
       const end = scene.subject(p.subject, s.frame_end);
       if (!sub || !end || sub.hidden) continue;
@@ -1407,11 +1415,18 @@ export function faceThePlan(
         const [dx, dy] = unit(o.feet[0] - a.feet[0], o.feet[1] - a.feet[1]);
         return a.facing[0] * dx + a.facing[1] * dy > PLAN_TURN_FACES_COS;
       };
+      // but one who walks faces its path, not the other, and open.ts opens no pair with a walker (the hiking film's
+      // round 67, C1·S5: Sammy walking past Rosie toward her side of the frame, "Rosie faces the lens through the walk")
+      const walks = (o: typeof sub, id: string) => {
+        const e = scene.subject(id, s.frame_end);
+        return !!e && Math.hypot(e.feet[0] - o.feet[0], e.feet[1] - o.feet[1]) > PLAN_TURN_WALK_M;
+      };
       const paired = s.subjects.some((id) => {
         const o = id !== p.subject && scene.isActor(id) ? scene.subject(id, s.frame_start) : null;
         return (
           !!o &&
           !o.hidden &&
+          !walks(o, id) &&
           acrossTheSet(sub.feet[0], -sub.feet[1], o.feet[0], -o.feet[1]) &&
           faces(sub, o) &&
           faces(o, sub)

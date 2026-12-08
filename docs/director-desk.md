@@ -332,13 +332,16 @@ to the lens on the planned side (left, right: a profile), toward the lens (camer
 it holds whatever the desk turned the mark by (two who face each other open to the audience). None
 for one of two who face each other across the set (within 60°, their line nearer across it than down
 it: the camera keeps their eyeline; round 31's C3·S1, Rosie, opened toward a wide's lens, would have
-been turned 75° away from Sammy), in a shot over a shoulder (its camera stands by the pair), or with
-a planned one out of frame (a camera not where the plan's is). Two who face each other down the set,
-one behind the other, are told: the desk opens no such pair, the near one's back to a lens on the
-audience's side (round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and
-Rosie "three-quarters left" asked: "Sammy back to camera, Rosie frontal"). Round 31's C1·S5: Rosie,
-planned "in TRUE RIGHT profile", blocked at −21° toward where Sammy's walk starts, told only "Rosie
-faces camera left, not right" through two re-blockings, and kept there.
+been turned 75° away from Sammy), unless the other walks over the shot (more than 0.3 m: a walk
+faces its path, and the desk opens no pair with a walker; round 67's C1·S5, Sammy walking past Rosie
+on the near line toward her side of the frame, kept her square to the lens, told nothing), in a shot
+over a shoulder (its camera stands by the pair), or with a planned one out of frame (a camera not
+where the plan's is). Two who face each other down the set, one behind the other, are told: the desk
+opens no such pair, the near one's back to a lens on the audience's side (round 52's C1·S2, Sammy
+1.3 m in front of Rosie facing her, "facing right" and Rosie "three-quarters left" asked: "Sammy
+back to camera, Rosie frontal"). Round 31's C1·S5: Rosie, planned "in TRUE RIGHT profile", blocked
+at −21° toward where Sammy's walk starts, told only "Rosie faces camera left, not right" through two
+re-blockings, and kept there.
 
 A shot whose words keep one of its cast to a step or on its mark (`checks.ts stepsKept`: "one step
 only", "one step, no travel across frame", "One clear step: leading boot lands …" (a step of one of
@@ -1554,23 +1557,27 @@ BriefBlocking = {
   instead of three-quarters left").
 - **Facing the plan** (`beats.ts faceThePlan`): once the cameras are solved, one of a host's planned
   cast who keeps its mark and its heading through its shot (within 0.3 m and 20°), stands with its
-  hands free (no `reach` or `offer_hand`; not walking, seated, kneeling, lying or hugging; a crouch
-  or a hop on the spot turns: round 52's C1·S2, "ONE small weighted hop on the spot", Sammy's back
-  to the lens) and is not one of a pair facing each other across the set (open.ts opens those; one
-  behind the other, the near one's back to the audience, turns: round 52's C1·S2, Sammy in front of
-  Rosie facing her, "Sammy back to camera, Rosie frontal"), but faces otherwise than the shot's plan
-  through its camera at its first frame, turns over the whole shot to face as planned: on the
-  planned side for `left` and `right`, square to the lens where the shot's words ask for a profile
-  (`words.ts profileAsked`), else 45° off it, a three-quarter (round 38's C3·S5: "body three-quarter
-  to frame RIGHT … never profile", turned to a dead profile, "the explicit 'never profile' is
-  violated"), and no further round than 10° past side-on to the audience (round 40's C3·S5: through
-  a camera down the deck from its far end, frame right lay upstream, Sammy turned to it, "we see
-  Sammy's back"), toward it for `camera`, away for `away`; kept only where the plan then agrees, by
-  the body or by the face, in a shot not framed over a shoulder with every planned one in frame.
-  `plan_mismatch` tells the blocking the same turn, and through eight rounds it did not take it
-  (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", her heading between −59° and
-  26°; round 33, "her chest and both shoulders are square to the lens"); her looks stay on whom she
-  looks at.
+  hands free (no `offer_hand`, nor a `reach` someone in the shot offers a hand to take; not walking,
+  seated, kneeling, lying or hugging; a crouch or a hop on the spot turns: round 52's C1·S2, "ONE
+  small weighted hop on the spot", Sammy's back to the lens; a `reach` nobody takes turns and is
+  held out again toward what it looks at from the body turned, as after a three-quarter turn: round
+  67's C1·S7, Rosie's palm-up paw held out at Sammy, "Rosie frontal again in S7") and is not one of
+  a pair facing each other across the set (open.ts opens those; one behind the other, the near one's
+  back to the audience, turns: round 52's C1·S2, Sammy in front of Rosie facing her, "Sammy back to
+  camera, Rosie frontal"; so does one whom the other only walks toward, its walk facing its path:
+  round 67's C1·S5, Sammy walking past Rosie, "Rosie faces the lens through the walk"), but faces
+  otherwise than the shot's plan through its camera at its first frame, turns over the whole shot to
+  face as planned: on the planned side for `left` and `right`, square to the lens where the shot's
+  words ask for a profile (`words.ts profileAsked`), else 45° off it, a three-quarter (round 38's
+  C3·S5: "body three-quarter to frame RIGHT … never profile", turned to a dead profile, "the
+  explicit 'never profile' is violated"), and no further round than 10° past side-on to the audience
+  (round 40's C3·S5: through a camera down the deck from its far end, frame right lay upstream,
+  Sammy turned to it, "we see Sammy's back"), toward it for `camera`, away for `away`; kept only
+  where the plan then agrees, by the body or by the face, in a shot not framed over a shoulder with
+  every planned one in frame. `plan_mismatch` tells the blocking the same turn, and through eight
+  rounds it did not take it (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", her
+  heading between −59° and 26°; round 33, "her chest and both shoulders are square to the lens");
+  her looks stay on whom she looks at.
 - **The far one over a shoulder** (`beats.ts faceOverShoulder`): once the cameras are solved, the
   one a host's over-the-shoulder shot looks at past the near one's shoulder (a planned subject
   facing left or right, not away), in frame at its first frame, who keeps its mark until its first

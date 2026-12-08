@@ -894,7 +894,7 @@ export function stageBriefIn(
     );
     // and those who stand where they are facing otherwise than their shot's plan, turned as it faces them (in profile
     // where the shot's words ask for one)
-    faceThePlan(
+    const planned = faceThePlan(
       doc,
       parsed!,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
@@ -917,9 +917,14 @@ export function stageBriefIn(
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(r.actors.map((a) => [a.character_id, a.id])),
     );
+    // and those faceThePlan turned holding out a reach (beats.ts), reached again from the bodies turned
+    const reaching = (shotId: string | null | undefined) =>
+      Object.values(shotId ? (blocking.shots[shotId] ?? {}) : {}).some(
+        (m) => m.pose === 'reach' || m.beats.some((x) => x.pose === 'reach'),
+      );
     const requartered = new Set(
       getShots(doc)
-        .filter((s) => quartered.includes(s.id))
+        .filter((s) => quartered.includes(s.id) || (planned.includes(s.id) && reaching(s.external?.shot)))
         .map((s) => s.external?.shot),
     );
     if (requartered.size)

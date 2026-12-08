@@ -556,6 +556,39 @@ describe("the desk's own checks", () => {
     expect(behind[0]!.message).toContain(
       "Rosie faces left through it with Rosie's facingDeg about 75° lower",
     );
+    // one whom the other only walks toward across the set, the walk facing its path, filmed from the audience's side:
+    // told, the desk opening no pair with a walker (round 67, C1·S5: Sammy walking past Rosie on the near line toward
+    // her side of the frame, Rosie blocked facing where his walk ends, "Rosie faces the lens through the walk")
+    const walked = deskDoc();
+    const W = standIn(walked, 'Sammy', -2.03, 1.9, 90, 1.2);
+    walk(walked, W, [
+      [1, -2.03, 1.9],
+      [24, -0.58, 1.9],
+    ]);
+    const V = standIn(walked, 'Rosie', 0.6, -0.5, -26, 1.1);
+    const w = shots(walked, [
+      {
+        name: 'S1',
+        camera: rideoCamera(walked, 'C1', [0.3, 1.1, 5.5], [-0.5, 0.8, 0.5], 24),
+        frame_start: 1,
+        frame_end: 24,
+        framing: 'wide',
+        subjects: [W, V],
+        layout: [
+          { subject: W, side: 'left', facing: 'right' },
+          { subject: V, side: 'right', facing: 'left' },
+        ],
+        external: { source: 'host', project: null, clip: 'scene', shot: 'shot', index: 0 },
+      },
+    ]);
+    const toward = checkShots(walked).issues.filter((i) => i.code === 'plan_mismatch' && i.shot === w.S1.id);
+    expect(toward).toHaveLength(1);
+    expect(toward[0]!.message).toContain('Rosie faces camera, not left');
+    // the walker faces its path: told nothing
+    expect(toward[0]!.message).toMatch(
+      /Rosie faces left through it with Rosie's facingDeg about \d+° lower$/,
+    );
+    expect(toward[0]!.message).not.toContain("Sammy's facingDeg");
   });
 
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */

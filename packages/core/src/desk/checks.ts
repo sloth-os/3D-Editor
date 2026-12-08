@@ -1333,7 +1333,8 @@ function mergedFigures(
  * camera keeps, the desk opening them to the audience; the hiking film's round 31, C3·S1: Rosie opened toward a
  * wide's lens, told to turn 75° away from Sammy) — one of a pair down the set, one behind the other, is told (the
  * desk opens no such pair: round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and Rosie
- * "three-quarters left" asked: "Sammy back to camera, Rosie frontal"), null when
+ * "three-quarters left" asked: "Sammy back to camera, Rosie frontal"), and so is one whom the other only walks toward
+ * (HEADING_WALK_M: a walk faces its path), null when
  * there is none (at most two), in a shot over a shoulder (its camera stands by the pair) or with a planned one out
  * of frame (a camera not where the plan's is). Told only "Rosie faces camera left, not right", a
  * blocking turned her no nearer through two passes (the hiking film's round 31, C1·S5: "Rosie planted ... in TRUE
@@ -1363,9 +1364,16 @@ function facingTurns(scene: DeskScene, s: ShotData, view: CameraView | null, fra
     };
     const across = (a: typeof sub, b: typeof sub) =>
       Math.abs(b.feet[0] - a.feet[0]) > Math.abs(b.feet[1] - a.feet[1]);
+    // one who walks faces its path, not the other: the desk opens no pair with a walker (the hiking film's round 67,
+    // C1·S5: Sammy walking past Rosie toward her side of the frame kept her square to the lens, told nothing)
+    const walks = (id: string) => {
+      const a = scene.subject(id, frame);
+      const b = scene.subject(id, s.frame_end);
+      return !!a && !!b && Math.hypot(b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]) > HEADING_WALK_M;
+    };
     const paired = s.subjects.some((id) => {
       const o = id !== p.subject && scene.isActor(id) ? scene.subject(id, frame) : null;
-      return !!o && !o.hidden && across(sub, o) && faces(sub, o) && faces(o, sub);
+      return !!o && !o.hidden && !walks(id) && across(sub, o) && faces(sub, o) && faces(o, sub);
     });
     if (paired) continue;
     const right = v3norm(v3flat(view.right));

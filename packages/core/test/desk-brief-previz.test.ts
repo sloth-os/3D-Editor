@@ -4905,6 +4905,44 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(hand[2]).toBeGreaterThan(shoulder[14]! - 0.15);
   });
 
+  it('holds a reach its body turns to face the plan out toward what it looks at from the body turned', () => {
+    // the hiking film's round 67, C1·S7: Rosie's palm-up paw held out at Sammy, facing the lens, turned three-quarters to
+    // the side her plan faces her (faceThePlan): the paw held out at him from there, not swung round with her body.
+    // Side by side facing the audience, each reaching for the other, planned facing each other: no camera agrees with
+    // both, and the one it does not is turned
+    const { doc, shots } = stagedWith({
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 0, pose: 'reach', beats: [{ atSec: 0.1, lookAt: PIP }] },
+          [PIP]: { x: 1.5, z: 0, facingDeg: 0, pose: 'reach', beats: [{ atSec: 0.1, lookAt: MIRA }] },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const f = a.frame_end - 2;
+    const apart = (x: number, y: number) => Math.abs(((((x - y) % 360) + 540) % 360) - 180);
+    const ids = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+    const turned = ids.filter((id) => apart(facing(doc, id, f), 0) > 20);
+    expect(turned).toHaveLength(1);
+    const [who] = turned as [string];
+    const other = ids.find((id) => id !== who)!;
+    // its hand held out at the other, from the body turned (swung round with the body, 15° past)
+    const fs = new FrameState(doc, f);
+    const scene = new DeskScene(doc);
+    const to = scene.subject(other, f)!.chest;
+    const bearing = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI;
+    const offs = (['L', 'R'] as const).map((side) => {
+      const shoulder = fs.boneMatrix(who, side === 'R' ? 'upper_arm.R' : 'upper_arm.L')!.matrix;
+      const hand = handPoint(doc, who, side, f, fs);
+      if (Math.hypot(hand[0] - shoulder[12]!, hand[1] - shoulder[13]!) < 0.2) return Infinity;
+      const off =
+        bearing(hand[0] - shoulder[12]!, hand[1] - shoulder[13]!) -
+        bearing(to[0] - shoulder[12]!, to[1] - shoulder[13]!);
+      return Math.abs(((off + 540) % 360) - 180);
+    });
+    expect(Math.min(...offs)).toBeLessThan(8);
+  });
+
   it('holds a reach or a point its words raise an angle above the shoulder line that high', () => {
     // round 56's C1·S4: Sammy's reach for "one shallow rising diagonal no more than 20 degrees above the shoulder
     // line", held flat and a little down: "the point aims downward"
@@ -6780,6 +6818,84 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     expect(across.turned).toBe(false);
     expect(across.mira).toBeCloseTo(90, 3);
     expect(across.pip).toBeCloseTo(270, 3);
+  });
+
+  it('turns one whom the other only walks toward to face as planned, and a reach nobody takes with it', () => {
+    // the hiking film's round 67, C1·S5: Sammy walking past Rosie on the near line toward her side of the frame, Rosie
+    // blocked facing where his walk ends, "Rosie faces the lens through the walk"; C1·S7: Rosie's palm-up paw held out
+    // at him, "Rosie frontal again in S7"
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      move: null,
+      lensMm: 24,
+      description: 'Wide of Mira walking up on the near line, Pip watching her come.',
+    });
+    const toward = (a: readonly number[], b: readonly number[]) =>
+      (Math.atan2(b[0]! - a[0]!, b[1]! - a[1]!) * 180) / Math.PI;
+    const apart = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    const pipAt = [0.6, -0.5] as const;
+    const start = [-2, 1.9] as const;
+    const end = [-0.6, 1.9] as const;
+    type Pose = NonNullable<NonNullable<BriefBlockingInput['shots']>[string]>[string]['pose'];
+    /** Pip facing where Mira's walk ends; Mira walking there, or standing at `at` facing Pip in `pose`. */
+    const turnedWith = (
+      pip: { pose?: Pose; lookAt?: string },
+      mira?: { at: readonly number[]; pose: Pose },
+    ) => {
+      const blocking: BriefBlockingInput = {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: mira
+              ? { x: mira.at[0]!, z: mira.at[1]!, facingDeg: toward(mira.at, pipAt), pose: mira.pose }
+              : { x: start[0], z: start[1], facingDeg: 90, pose: 'walk', toX: end[0], toZ: end[1] },
+            [PIP]: {
+              x: pipAt[0],
+              z: pipAt[1],
+              facingDeg: toward(pipAt, end),
+              ...(pip.pose ? { pose: pip.pose } : {}),
+              ...(pip.lookAt ? { beats: [{ atSec: 0.1, lookAt: pip.lookAt }] } : {}),
+            },
+          },
+        },
+      };
+      const { doc, shots } = stagedWith(blocking, brief);
+      const a = shots.get(SHOT_A)!;
+      const ids = new Map([
+        [MIRA, actorOf(doc, MIRA).id],
+        [PIP, actorOf(doc, PIP).id],
+      ]);
+      // Pip facing where Mira's walk ends, as blocked; the camera put on the audience's side
+      const pid = ids.get(PIP)!;
+      const key = fcurveKey({ target_type: 'object', target_id: pid, path: 'rotation_euler', index: 2 });
+      if (doc.getFCurve(key)) doc.removeFCurve(key);
+      doc.updateObject(pid, { rotation_euler: [0, 0, (toward(pipAt, end) * Math.PI) / 180] });
+      applyCameraMove(doc, a.camera!, null, {
+        frame_start: a.frame_start,
+        frame_end: a.frame_end,
+        start: { position: [0.3, -5.5, 1.1], target: [-0.5, -0.5, 0.8], lens: 24 },
+      });
+      const turned = faceThePlan(doc, parseBriefBlocking(blocking, brief), [a], ids);
+      return { turned, heading: facing(doc, pid, Math.round((a.frame_start + a.frame_end) / 2)), a };
+    };
+    // Pip 23° off the lens, facing it: turned three-quarters to frame left, toward Mira, as the plan faces Pip: half
+    // way from the lens to the camera's left
+    const lens = toward(pipAt, [0.3, 5.5]);
+    expect(apart(toward(pipAt, end), lens)).toBeLessThan(35);
+    const [lx, lz] = [-0.3 / Math.hypot(0.3, 6), 6 / Math.hypot(0.3, 6)];
+    const [vx, vz] = [-0.8 / Math.hypot(0.8, 5), -5 / Math.hypot(0.8, 5)];
+    const half = toward([0, 0], [lx + vz, lz - vx]);
+    expect(THREE_QUARTER_DEG).toBe(45);
+    const walked = turnedWith({});
+    expect(walked.turned).toEqual([walked.a.id]);
+    expect(apart(walked.heading, half)).toBeLessThan(2);
+    // a reach of Pip's nobody takes turns too
+    const reaching = turnedWith({ pose: 'reach', lookAt: MIRA });
+    expect(reaching.turned).toEqual([reaching.a.id]);
+    expect(apart(reaching.heading, half)).toBeLessThan(2);
+    // one Mira offers a hand to take does not
+    expect(turnedWith({ pose: 'reach', lookAt: MIRA }, { at: end, pose: 'offer_hand' }).turned).toEqual([]);
+    // Mira standing where her walk would start, facing Pip across the set: their eyeline kept
+    expect(turnedWith({}, { at: start, pose: 'stand' }).turned).toEqual([]);
   });
 
   it('turns one to its planned side no further round than side-on to the audience', () => {
