@@ -797,6 +797,16 @@ in one place (`actors_overlap`), and saying so; nothing when they stand as near 
 C3·S8: two pandas 0.6 m apart, their heads turned open to the lens 2.6 widths apart, told to close
 0.27 m, to 0.33 m).
 
+The checks measured on the floor, whatever camera stages the shot, also say the move as data: the
+issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts its blocking in the shot
+by `dx` and `dz` (m, rideo's x and z), all of it (`all`: its mark, and where its walk ends), its walk's
+start alone (`start`) or its end alone (`end`); moved so, it stands where the message says. The air
+between a pair moves the one further from the frame's middle (`all`); the surface one stands on moves
+it there (`all`); a walk short of the surface its words end it on is ended there (`end`), or, kept to
+a step, moved on whole (`all`). A host may make the move itself, for its blocking to answer the
+check whatever its model makes of the words (the hiking film's round 59: three of its scenes'
+re-blockings, each told the checks, left as many or more of them: 2, 2, 3; 5, 5, 5; 6, 7, 7).
+
 `desk.stage_brief` (and so `desk_stage_brief`) writes a new lineage into the document's meta
 (`desk_lineage`, core's `desk/state.ts`) in the same undo step, as the embedded desk does when it
 stages a brief: a [desk state](embedding.md#the-desk-state) made from the project names its staging

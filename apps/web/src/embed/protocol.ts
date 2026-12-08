@@ -132,10 +132,22 @@ export const BriefChangesSchema = z.strictObject({
 });
 export type ProtocolBriefChanges = z.infer<typeof BriefChangesSchema>;
 
+/**
+ * A move that answers an issue measured on the floor (docs/embedding.md IssueFix): the cast member's blocking in the
+ * shot shifted by dx, dz (m, the host's x and z), all of it, its walk's start alone or its walk's end alone.
+ */
+export const IssueFixSchema = z.object({
+  castId: IdSchema,
+  dx: z.number(),
+  dz: z.number(),
+  part: z.enum(['all', 'start', 'end']),
+});
+
 export const IssueSchema = z.object({
   code: z.string(),
   severity: z.enum(['error', 'warning']),
   message: z.string(),
+  fix: IssueFixSchema.optional(),
 });
 
 export const ShotResultSchema = z.object({

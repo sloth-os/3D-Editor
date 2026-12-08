@@ -6,7 +6,7 @@ import { getShots, setShots } from '../src/desk/shots';
 import { planExport, videoExportParamsSchema } from '../src/export';
 import { stageBrief, type SceneBrief } from '../src/desk/brief';
 import { hostShots } from '../src/desk/brief/stage';
-import { outputFramesAt, shotResults, shotResultsOf } from '../src/desk/brief/results';
+import { outputFramesAt, shotResults, shotResultsOf, type ShotIssue } from '../src/desk/brief/results';
 
 /*
  * The shot results of a staged brief (desk/brief/results.ts), as the desk embed protocol's result
@@ -248,10 +248,10 @@ describe('shotResults: the air its words keep between two of its cast', () => {
         },
       },
     });
-    return shotResults(doc)[0]!
-      .issues.filter((i) => /of air between/.test(i.message))
-      .map((i) => i.message);
+    said = shotResults(doc)[0]!.issues.filter((i) => /of air between/.test(i.message));
+    return said.map((i) => i.message);
   };
+  let said: ShotIssue[] = [];
 
   it('says how many widths of air show between a pair its words keep a number apart, and how far to move one', () => {
     const far = gaps(WORDS, [-1, 0], [1, 0]);
@@ -263,6 +263,13 @@ describe('shotResults: the air its words keep between two of its cast', () => {
     const m = far[0]!.match(/move (Mira|Pip) about .*\(x ([+−])(\d\.\d\d), z ([+−])(\d\.\d\d)\)/)!;
     const dx = (m[2] === '−' ? -1 : 1) * Number(m[3]);
     const dz = (m[4] === '−' ? -1 : 1) * Number(m[5]);
+    // and its fix says so, for a host to make the move itself
+    expect(said[0]!.fix).toEqual({
+      castId: m[1] === 'Mira' ? MIRA : PIP,
+      dx: dx || 0,
+      dz: dz || 0,
+      part: 'all',
+    });
     const moved = m[1] === 'Mira' ? gaps(WORDS, [-1 + dx, dz], [1, 0]) : gaps(WORDS, [-1, 0], [1 + dx, dz]);
     expect(moved).toEqual([]);
     // words that keep no gap: nothing
@@ -455,10 +462,12 @@ describe('shotResults: the surface its words end a walk on', () => {
         },
       },
     });
-    return shotResults(doc)[0]!
-      .issues.filter((i) => i.code === 'plan_mismatch' && /ends the walk/.test(i.message))
-      .map((i) => i.message);
+    ended = shotResults(doc)[0]!.issues.filter(
+      (i) => i.code === 'plan_mismatch' && /ends the walk/.test(i.message),
+    );
+    return ended.map((i) => i.message);
   };
+  let ended: ShotIssue[] = [];
 
   it('says where the surface its words end a walk on begins, when it ends on another', () => {
     const short = ends('Mira steps off the last board onto the far gravel in one stride.', 2.4);
@@ -466,6 +475,13 @@ describe('shotResults: the surface its words end a walk on', () => {
     expect(short[0]).toMatch(
       /^Mira ends the walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose top it reaches about \d\.\d\d m further on, at \(x \d\.\d\d, z -?0\.\d\d\)$/,
     );
+    // its fix: the walk's end on as far as that top is and a step more; ended there, nothing more to say
+    const further = Number(/reaches about (\d\.\d\d) m/.exec(short[0]!)![1]);
+    expect(ended[0]!.fix).toEqual({ castId: MIRA, dx: expect.any(Number), dz: 0, part: 'end' });
+    expect(ended[0]!.fix!.dx).toBeCloseTo(further + 0.15, 2);
+    expect(
+      ends('Mira steps off the last board onto the far gravel in one stride.', 2.4 + ended[0]!.fix!.dx),
+    ).toEqual([]);
     // ended on the ground short of the bank, a piece of the blocking: or move the bank back toward where it ends (round
     // 57's far gravel bank, laid past the end of a longer footbridge than the desk built)
     const ground = ends('Mira steps off the last board onto the far gravel in one stride.', 3.6, 6.2);
@@ -498,12 +514,14 @@ describe('shotResults: the surface its words end a walk on', () => {
     expect(Number(m![2])).toBeCloseTo(Number(m![1]) + 0.15, 2);
     expect(Number(m![3])).toBeCloseTo(1.5 + Number(m![2]), 1);
     expect(Number(m![4]) - Number(m![3])).toBeCloseTo(0.4 * 1.28, 1);
-    // started there, the step ends on it
+    // its fix: the whole walk on as far; started there, the step ends on it
+    expect(ended[0]!.fix).toEqual({ castId: MIRA, dx: Number(m![2]), dz: 0, part: 'all' });
     expect(ends(words, 4.6, 4.6, Number(m![3]))).toEqual([]);
   });
 
   // round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the
   // footbridge's deck: "Sammy is on the deck, not on the near gravel"
+  let stood: ShotIssue[] = [];
   const stands = (words: string, x: number, bankX = 4.6) => {
     const brief = openScene();
     brief.shots[0]!.description = `Wide: the footbridge. ${words}`;
@@ -540,9 +558,10 @@ describe('shotResults: the surface its words end a walk on', () => {
         },
       },
     });
-    return shotResults(doc)[0]!
-      .issues.filter((i) => i.code === 'plan_mismatch' && /^Mira stands in shot/.test(i.message))
-      .map((i) => i.message);
+    stood = shotResults(doc)[0]!.issues.filter(
+      (i) => i.code === 'plan_mismatch' && /^Mira stands in shot/.test(i.message),
+    );
+    return stood.map((i) => i.message);
   };
 
   it('says where one who stands should stand on the surface its words set it on, when it stands on another', () => {
@@ -552,7 +571,14 @@ describe('shotResults: the surface its words end a walk on', () => {
       /^Mira stands in shot 'Shot 1' on the footbridge, 0\.\d\d m up, though its words set Mira on the far gravel bank, whose top begins about 1\.\d\d m away: stand Mira at about \(x (\d\.\d\d), z -?0\.\d\d\)$/,
     );
     // off the deck's end (3.06 m from the bridge's middle), along its length
-    expect(Number(/\(x (\d\.\d\d)/.exec(deck[0]!)![1])).toBeGreaterThan(3.1);
+    const there = Number(/\(x (\d\.\d\d)/.exec(deck[0]!)![1]);
+    expect(there).toBeGreaterThan(3.1);
+    // its fix: the mark moved there; stood there, nothing more to say
+    expect(stood[0]!.fix).toEqual({ castId: MIRA, dx: expect.any(Number), dz: 0, part: 'all' });
+    expect(1.5 + stood[0]!.fix!.dx).toBeCloseTo(there, 1);
+    expect(stands('Mira waits on the far gravel, clearly off the deck.', 1.5 + stood[0]!.fix!.dx)).toEqual(
+      [],
+    );
     // on the ground beside the bank, a piece of the blocking: or move the bank toward her
     const ground = stands('Mira waits on the far gravel, clearly off the deck.', 3.6, 6.2);
     expect(ground).toHaveLength(1);

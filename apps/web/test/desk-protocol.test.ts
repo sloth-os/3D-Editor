@@ -247,6 +247,22 @@ describe('protocol helpers', () => {
     ).toMatch(/done/);
   });
 
+  it("checks the move a result's issue may carry to answer it", () => {
+    const result = load(DIR, 'result.json');
+    const issue = result.shots[0].issues[0];
+    const fixed = (fix: unknown) => ({
+      ...result,
+      shots: [{ ...result.shots[0], issues: [{ ...issue, fix }] }],
+    });
+    expect(deskMessageProblems(result)).toBeNull();
+    expect(
+      deskMessageProblems(fixed({ castId: 'chr_0123456789mira', dx: 0.31, dz: -0.05, part: 'all' })),
+    ).toBeNull();
+    expect(
+      deskMessageProblems(fixed({ castId: 'chr_0123456789mira', dx: 0.31, dz: 0, part: 'middle' })),
+    ).toMatch(/part/);
+  });
+
   it("checks that opened.changes holds the contract's lists and nothing more", () => {
     const changed = load(DIR, 'opened-changed.json');
     expect(deskMessageProblems(changed)).toBeNull();

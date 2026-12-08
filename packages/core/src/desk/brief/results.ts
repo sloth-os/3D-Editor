@@ -55,7 +55,50 @@ export interface ShotResultMeta {
   moves: string | null;
   /** Whether the camera shows the shot's planned layout (null: the shot has none). */
   planAgrees: boolean | null;
-  issues: { code: string; severity: 'error' | 'warning'; message: string }[];
+  issues: ShotIssue[];
+}
+
+/** One of the desk's checks of a shot: its code, severity and words, and how to answer it where the desk can say. */
+export interface ShotIssue {
+  code: string;
+  severity: 'error' | 'warning';
+  message: string;
+  /** How a host may move one of the shot's cast to answer it, where the desk measures it on the floor. */
+  fix?: ShotIssueFix;
+}
+
+/**
+ * A move a host may make to answer an issue of a shot (ShotIssue `fix`): one of its cast's blocking in the shot shifted
+ * by (`dx`, `dz`) m, rideo's x and z: all of it (its mark and where its walk ends: `all`), the start of its walk alone
+ * (its mark: `start`) or where its walk ends alone (`end`). Given for checks measured on the floor, whatever camera the
+ * shot is staged with: the air between two of a pair (gapIssues), the surface one stands or ends a walk on
+ * (surfaceIssues). Moved there, the one moved stands where the message says.
+ */
+export interface ShotIssueFix {
+  /** The host's cast id. */
+  castId: string;
+  dx: number;
+  dz: number;
+  part: 'all' | 'start' | 'end';
+}
+
+/** The host's cast id of desk actor `id` (its characterId), else null. */
+function castOf(scene: DeskScene, id: string): string | null {
+  const c = scene.objects.get(id)?.custom_props?.[DESK_PROPS.characterId];
+  return typeof c === 'string' && c ? c : null;
+}
+
+/** A fix shifting the `part` of desk actor `id`'s blocking by the editor's (dx, dy), as rideo's x and z, to the cm. */
+function fixOf(
+  scene: DeskScene,
+  id: string,
+  dx: number,
+  dy: number,
+  part: ShotIssueFix['part'],
+): Pick<ShotIssue, 'fix'> {
+  const castId = castOf(scene, id);
+  const cm = (v: number) => Math.round(v * 100) / 100 || 0;
+  return castId && Math.hypot(dx, dy) >= 0.005 ? { fix: { castId, dx: cm(dx), dz: cm(-dy), part } } : {};
 }
 
 export interface ShotResultsOptions {
@@ -256,11 +299,7 @@ const PART_ON =
  *   Round 56's C3·S1: "Sammy frame LEFT on the NEAR GRAVEL, clearly off the deck", marked inside the end of the 6 m
  *   footbridge's deck, "Sammy is on the deck, not on the near gravel".
  */
-function surfaceIssues(
-  scene: DeskScene,
-  s: ShotData,
-  record: BriefRecord,
-): { code: string; severity: 'warning'; message: string }[] {
+function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): ShotIssue[] {
   const shown = s.subjects.filter((id) => {
     if (!scene.isActor(id)) return false;
     const a = scene.subject(id, s.frame_start);
@@ -326,7 +365,7 @@ function surfaceIssues(
     const [mx, my] = [(b.min[0] + b.max[0]) / 2 - ux * by, (b.min[1] + b.max[1]) / 2 - uy * by];
     return `; or move the ${label}, a piece of the blocking, ${by.toFixed(2)} m ${toward}: its middle at about (x ${mx.toFixed(2)}, z ${(-my).toFixed(2)})`;
   };
-  const out: { code: string; severity: 'warning'; message: string }[] = [];
+  const out: ShotIssue[] = [];
   const walkers = shown.filter(walks);
   if (walkers.length === 1) {
     const id = walkers[0]!;
@@ -371,6 +410,12 @@ function surfaceIssues(
           (found && !now
             ? moved(want, found[0] + SURFACE_INSIDE_M, ux, uy, `back toward where ${name} ends the walk`)
             : ''),
+        // kept to a step: the whole walk on; else its end, as far as that top is and a step more
+        ...(found
+          ? kept && kept.steps > 0
+            ? fixOf(scene, id, ux * by, uy * by, 'all')
+            : fixOf(scene, id, ux * by, uy * by, 'end')
+          : {}),
       });
     }
   }
@@ -438,6 +483,7 @@ function surfaceIssues(
         `stand ${name} at about (x ${x.toFixed(2)}, z ${(-y).toFixed(2)})` +
         // stood on the ground beside a piece of the blocking
         (top ? '' : moved(want, best.d + SURFACE_INSIDE_M, best.u[0], best.u[1], `toward ${name}`)),
+      ...fixOf(scene, id, x - a.feet[0], y - a.feet[1], 'all'),
     });
   }
   return out;
@@ -733,12 +779,7 @@ const GAP_OVERLAP_ROOM_M = 0.02;
  * "Sammy is a full stride ahead … roughly two body-widths of clear air"; C3·S8, "heads exactly ONE head-width apart",
  * stood 0.65 m apart, "split by dead space".
  */
-function gapIssues(
-  scene: DeskScene,
-  s: ShotData,
-  record: BriefRecord,
-  id: string,
-): { code: string; severity: 'warning'; message: string }[] {
+function gapIssues(scene: DeskScene, s: ShotData, record: BriefRecord, id: string): ShotIssue[] {
   const gap = record.shots.find((x) => x.id === id)?.gap;
   if (!gap || !s.camera) return [];
   const pair = s.subjects.filter((x) => scene.isActor(x));
@@ -811,6 +852,7 @@ function gapIssues(
       code: 'plan_mismatch',
       severity: 'warning',
       message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${gap.count} ${unit} of air between ${names[0]} and ${names[1]}, but ${Math.max(0, w.now).toFixed(1)} show between them at its ${when} frame: move ${names[k]} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'toward' : 'away from'} ${names[1 - k]} across the frame (x ${signed(dx)}, z ${signed(-dy)})${kept ? `, no nearer than ${OVERLAP_M} m feet to feet (nearer, they stand in one place)` : ''}`,
+      ...fixOf(scene, pair[k]!, dx, dy, 'all'),
     },
   ];
 }

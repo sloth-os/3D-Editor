@@ -188,8 +188,13 @@ type ShotResult = {
   line: string;              // where everyone stands and faces, in words, through the shot's camera
   moves: string | null;      // who walks where during the shot, in words (null: nobody moves)
   planAgrees: boolean | null;     // the camera shows the planned layout (null: the shot had none)
-  issues: { code: string; severity: 'error' | 'warning'; message: string }[];   // the desk's checks
+  issues: { code: string; severity: 'error' | 'warning'; message: string; fix?: IssueFix }[];   // the desk's checks
 };
+
+// A move that answers an issue measured on the floor, whatever camera stages the shot (the air between two of the
+// cast, the surface one stands or ends a walk on): the cast member's blocking in the shot shifted by dx, dz (m, the
+// host's x and z): all of it (its mark and its walk's end), its walk's start alone, or its walk's end alone.
+type IssueFix = { castId: Id; dx: number; dz: number; part: 'all' | 'start' | 'end' };
 
 type ResultFile = { name: string; mime: 'video/mp4' | 'image/png'; data: ArrayBuffer };
 // Clip names: `<shotId>.<mode>.mp4`; stills: `<shotId>.still.png`.
