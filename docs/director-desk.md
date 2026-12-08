@@ -1318,7 +1318,12 @@ BriefBlocking = {
   C2·S1, "uphill frame right. Hero pine frame right", named the 5.5 m "uphill pine" behind the pair
   and framed it whole) are framed with its elements'
   (`ImportUnits.frameAlso`), but for where its description's first clause stands the camera (what
-  follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank). An
+  follows "from" in it: "Wide at eye height from the fern bank, …" frames no fern bank) and a side
+  of the set its words film from, anywhere in them ("from the fern-bank side", "fern-bank side,",
+  "on the meadow side": round 66's C2·S7, "tracking follow from the fern-bank side but swung 40°
+  further up-trail", framed the bank with the pair, the follow carrying the camera two thirds as
+  far as they walked, the pair a fifth of the frame high, "Closing pair tiny, at the right edge").
+  An
   over-the-shoulder shot stays one: refitting it to its plan tries its two shoulders only, never a
   flat two-shot, even one that agrees with the plan; and a shot framed over the shoulder with two
   actors is one whatever angle it names (a review's fix that named it a right profile had put the

@@ -1229,6 +1229,42 @@ describe('set pieces and beats: the plan and the staging', () => {
     const framed = from.shots.get(SHOT_A)!.subjects;
     expect(framed).toContain(pieceOf(from.doc, 'pine').id);
     expect(framed).not.toContain(pieceOf(from.doc, 'stump').id);
+    // nor a side of the set its words film from, anywhere in them (round 66's C2·S7: "tracking follow from the
+    // fern-bank side but swung 40° further up-trail" framed the bank, the follow carrying the camera two thirds as far
+    // as the pair walked, the pair a fifth of the frame high)
+    const sided = openScene();
+    sided.shots[0].description =
+      'Wide at eye height, tracking follow from the old-stump side: Mira runs past the tall pine toward the pond.';
+    const side = stagedWith(
+      {
+        pieces: [
+          piece('pine', {
+            label: 'tall pine',
+            model: 'pine_tree',
+            x: 3,
+            z: -3,
+            width: 1.5,
+            depth: 1.5,
+            height: 8,
+          }),
+          piece('stump', {
+            label: 'old stump',
+            model: 'tree_stump',
+            x: -4,
+            z: -3,
+            width: 0.6,
+            depth: 0.6,
+            height: 0.5,
+          }),
+        ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+        },
+      },
+      sided,
+    );
+    expect(side.shots.get(SHOT_A)!.subjects).toContain(pieceOf(side.doc, 'pine').id);
+    expect(side.shots.get(SHOT_A)!.subjects).not.toContain(pieceOf(side.doc, 'stump').id);
   });
 
   it("frames a host's wide shot on a piece its words name in one sentence, not on words scattered over sentences", () => {

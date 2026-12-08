@@ -1323,16 +1323,27 @@ export function stageBrief(doc: SceneDoc, brief: SceneBrief, opts: StageBriefOpt
 }
 
 /**
- * A shot description without where its first clause stands the camera: what follows "from" in it ("Wide
- * at panda eye height from the fern bank, uphill frame right" stands the camera on the fern bank: the
- * bank is not what the wide frames; the hiking film's round 18 framed it too, an extreme wide where the
- * trip was a few pixels).
+ * Words standing the camera on a side of the set, anywhere in a shot's words: "from the fern-bank side", "fern-bank
+ * side,", "on the meadow side" (not "both sides of the trail").
+ */
+const CAMERA_SIDE = /\b(?:(?:from|on|at)\s+)?(?:the\s+)?[a-z]+(?:[- ][a-z]+)?[- ]side\b/gi;
+
+/**
+ * A shot description without where it stands the camera: what follows "from" in its first clause ("Wide at panda eye
+ * height from the fern bank, uphill frame right" stands the camera on the fern bank: the bank is not what the wide
+ * frames; the hiking film's round 18 framed it too, an extreme wide where the trip was a few pixels), and a side of
+ * the set it films from (CAMERA_SIDE; round 66's C2·S7, "tracking follow from the fern-bank side but swung 40° further
+ * up-trail", framed the bank with the pair, the follow carrying the camera two thirds as far as they walked and the
+ * pair a fifth of the frame high: "Closing pair tiny, at the right edge, and not level").
  */
 function withoutCameraPlace(description: string): string {
   const end = description.search(/[,.;:]/);
   const first = end < 0 ? description : description.slice(0, end);
   const from = first.search(/\bfrom\b/i);
-  return from < 0 ? description : description.slice(0, from) + description.slice(first.length);
+  return (from < 0 ? description : description.slice(0, from) + description.slice(first.length)).replace(
+    CAMERA_SIDE,
+    ' ',
+  );
 }
 
 /**
