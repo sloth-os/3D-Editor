@@ -1224,6 +1224,16 @@ describe("a shot's words holding its action to the end on its feet (heldOnTheirF
     ['Sammy trips; Rosie sits on the root. Hold to the end.', ['Sammy', 'Rosie'], []],
     // nobody named: none of a pair
     ['A stride, a jam on the root. Hold to the last frame.', ['Sammy', 'Rosie'], []],
+    // a body its words keep where it is: round 66's C2·S2, blocked with a sit on the ground 1.9 s in
+    [
+      'Open with chest and both paws already flat on the bark. Hips, boots and paws do not move. Hold the ' +
+        'left-facing profile through middle and final frames.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
+    ["Sammy pitches into the trunk; Rosie's boots never move.", ['Sammy', 'Rosie'], ['Rosie']],
+    // paws or hands alone are a gesture held
+    ['Her paws do not move from his shoulders.', ['Rosie'], []],
   ])('%s', (words, names, who) => {
     expect(heldOnTheirFeet(words, '', names)).toEqual(who);
     expect(heldOnTheirFeet('A wide.', words, names)).toEqual(who);

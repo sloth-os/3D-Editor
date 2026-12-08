@@ -710,20 +710,39 @@ export function contactHeld(description: string, action = ''): boolean {
   return CONTACT_HELD.test(plainText(`${description}\n${action}`).toLowerCase());
 }
 
+/**
+ * Words keeping one's body where it is through a shot: its hips, boots, feet, legs or body, alone or in a list with its
+ * knees, paws or hands, that do not or never move, shift or budge ("Hips, boots and paws do not move"); not paws or
+ * hands alone, a gesture held (BODY_PART_STILL: the list must name one of them). The hiking film's round 66, C2·S2,
+ * blocked with a sit on the ground 1.9 s in: "He sits down at the end of S2, then is braced standing again in S4"
+ * (a critical).
+ */
+const STILL_PART = String.raw`(?:hips|boots|feet|legs|knees|body|paws|hands)`;
+const BODY_KEPT_STILL = new RegExp(
+  String.raw`\b${STILL_PART}(?:(?:,\s*|\s+)(?:and\s+|or\s+)?${STILL_PART})*\s+(?:do\s+not|does\s+not|don't|doesn't|never)\s+(?:move|shift|budge)\b`,
+  'g',
+);
+const BODY_PART_STILL = /\b(?:hips|boots|feet|legs|body)\b/;
+
 /** Words that set one down: a fall, a sit, a kneel ("sprawls", "goes down", "seated", "on his knees"). */
 const SET_DOWN =
   /\b(?:falls?|fell|falling|sprawl(?:s|ed|ing)?|tumbl(?:e|es|ed|ing)|toppl(?:e|es|ed|ing)|collaps(?:e|es|ed|ing)|go(?:es)? down|went down|sits?|sitting|sat|seated|kneel(?:s|ing)?|knelt|crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?|lands? on|on (?:his|her|their|its) (?:knees|rump|bottom|backside|seat))\b/;
 
 /**
  * Who of `names` (the shot's cast) a shot's words hold to its end on their feet: words that hold its action there
- * (HELD_TO_THE_END) in a shot whose words set nobody down (SET_DOWN); the last of `names` named before the hold in
- * its sentence, else the one when `names` has one (held.ts keeps a trip of theirs off the ground).
+ * (HELD_TO_THE_END) or keep its body where it is (BODY_KEPT_STILL) in a shot whose words set nobody down (SET_DOWN);
+ * the last of `names` named before the hold in its sentence, else the one when `names` has one (held.ts keeps a trip
+ * of theirs off the ground).
  */
 export function heldOnTheirFeet(description: string, action: string, names: readonly string[]): string[] {
   const words = plainText(`${description}\n${action}`).toLowerCase();
   if (SET_DOWN.test(words)) return [];
   const out = new Set<string>();
-  for (const m of words.matchAll(new RegExp(HELD_TO_THE_END.source, 'g'))) {
+  const holds = [
+    ...words.matchAll(new RegExp(HELD_TO_THE_END.source, 'g')),
+    ...[...words.matchAll(BODY_KEPT_STILL)].filter((m) => BODY_PART_STILL.test(m[0])),
+  ];
+  for (const m of holds) {
     const sentence =
       words
         .slice(0, m.index)

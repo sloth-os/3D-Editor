@@ -1770,7 +1770,11 @@ BriefBlocking = {
   on her left, "Rosie turns the wrong way").
 - **Trips held to the end** (`held.ts`): one whose shot's words hold the action to its end ("HOLD
   to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
-  the end, not one of a look, a head or a paw), in a shot whose words set nobody down (no fall,
+  the end, not one of a look, a head or a paw), or keep its body where it is (its hips, boots,
+  feet, legs or body, alone or in a list with its knees, paws or hands, that do not or never move,
+  shift or budge: round 66's C2·S2, "Hips, boots and paws do not move", blocked with a sit on the ground
+  1.9 s in, "He sits down at the end of S2, then is braced standing again in S4", a critical), in
+  a shot whose words set nobody down (no fall,
   sprawl, tumble, sit, kneel, crouch, nor a landing on the knees or the rump), keeps its trip on its
   feet: a beat's pose after its stumble is left out, the beat kept for its turn or its look, so the
   stumble is its shot's last pose and lands (below). A pose that sets it down (`sit`, `sit_ground`,

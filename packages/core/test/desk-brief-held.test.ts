@@ -132,6 +132,17 @@ describe('a trip its words hold to the end', () => {
     expect(b.shots[SHOT_A]![MIRA]!.pose).toBe('sit');
   });
 
+  it('keeps a brace its words keep still on its feet', () => {
+    // round 66's C2·S2: "Hips, boots and paws do not move", blocked with a sit on the ground 1.9 s in
+    const brief = openScene();
+    brief.shots[1]!.action =
+      'Open braced on the post, head turned back to Pip. Hips, boots and paws do not move.';
+    const b = heldTrips(parseBriefBlocking(tripping, brief), brief);
+    expect(b.shots[SHOT_B]![MIRA]!.beats).toEqual([]);
+    // the shot whose words keep nobody still falls as it was blocked
+    expect(b.shots[SHOT_A]![MIRA]!.beats.map((x) => x.pose)).toEqual(['stumble', 'sit_ground', 'kneel']);
+  });
+
   it('leaves a blocking whose words hold no trip, or set the stumbler down, as it is', () => {
     const plain = parseBriefBlocking(tripping, openScene());
     expect(heldTrips(plain, openScene())).toBe(plain);
