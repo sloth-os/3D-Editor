@@ -3079,6 +3079,67 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(Math.hypot(each.a[0], each.a[1])).toBeGreaterThan(Math.hypot(named.a[0], named.a[1]));
   });
 
+  it('stands a station its shots each name back until their casts stand where their words put them across it', () => {
+    // round 63, C1·S2, S5 and S7 at one station: "Sammy … at 0.28 … Rosie … at 0.62", stood where Sammy showed at 0.13
+    // and Rosie at 0.79 in all three, half as far back as their words had it
+    const staged = (a: string) => {
+      const brief = openScene();
+      const still = { framing: 'wide', lensMm: 24, move: 'locked_off', movement: 'static' } as const;
+      Object.assign(brief.shots[0]!, {
+        ...still,
+        description: a,
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'right' },
+          { castId: PIP, side: 'right', facing: 'right' },
+        ],
+      });
+      Object.assign(brief.shots[1]!, {
+        ...still,
+        framing: 'medium',
+        description:
+          "Medium from S1's exact camera position. Mira walks right on the near line, Pip on the far line.",
+        castIds: [MIRA, PIP],
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'right' },
+          { castId: PIP, side: 'right', facing: 'right' },
+        ],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1.6, z: 1.1, facingDeg: 90 },
+              [PIP]: { x: -0.25, z: 0, facingDeg: 90 },
+            },
+            [SHOT_B]: {
+              [MIRA]: { x: -1.6, z: 1.1, facingDeg: 90, pose: 'walk', toX: -0.7, toZ: 1.1 },
+              [PIP]: { x: -0.25, z: 0, facingDeg: 90 },
+            },
+          },
+        },
+        brief,
+      );
+      const scene = new DeskScene(doc);
+      const sa = shots.get(SHOT_A)!;
+      const view = scene.camera(sa.camera!, sa.frame_start)!;
+      const across = (cid: string) =>
+        (projectPoint(view, scene.subject(actorOf(doc, cid).id, sa.frame_start)!.chest).x + 1) / 2;
+      return { mira: across(MIRA), pip: across(PIP), at: view.position };
+    };
+    const plain = staged("Wide from S2's exact camera position. Mira on the near line, Pip on the far line.");
+    const put = staged(
+      "Wide from S2's exact camera position. Mira on the near line at 0.36. Pip on the far line at 0.56.",
+    );
+    const miss = (x: typeof plain) => [Math.abs(x.mira - 0.36), Math.abs(x.pip - 0.56)];
+    // stood where it frames all their casts, the two further out than their words put them
+    expect(miss(plain)[0]! + miss(plain)[1]!).toBeGreaterThan(0.2);
+    // stood further back along the floor until each is within about a tenth of the frame's width of where its words
+    // put it (as the station reads it, where its review reads it)
+    for (const m of miss(put)) expect(m).toBeLessThanOrEqual(0.11);
+    expect(miss(put)[0]! + miss(put)[1]!).toBeLessThan(miss(plain)[0]! + miss(plain)[1]!);
+    expect(Math.hypot(put.at[0], put.at[1])).toBeGreaterThan(Math.hypot(plain.at[0], plain.at[1]));
+  });
+
   it('ends a walk that would end one of the cast in front of another in the picture clear of it', () => {
     // round 53, C1·S5: "settles boots-planted at 0.58 — short of Rosie's screen position — with a visible band of
     // grass between the silhouettes in every frame", Sammy's walk on the near line ending in front of Rosie

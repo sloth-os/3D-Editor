@@ -1173,7 +1173,10 @@ BriefBlocking = {
   whose words each stand them where another of them stands (one place, none of them standing only
   where its own solve put it), where the pose the first of them takes frames some of their casts
   badly (a crown without the head's room, 88 % of the half-height up, a chest further out than 0.75,
-  or in a full figure or wider the feet below the bottom, at the frames each one's review reads),
+  or in a full figure or wider the feet below the bottom, at the frames each one's review reads; or
+  one of their cast its words put across the frame more than a tenth of its width from there at its
+  first or last frame, as the shot results read it: round 63's C1·S2, S5 and S7 at one station,
+  "Sammy … at 0.28 … Rosie … at 0.62", Sammy at 0.13 and Rosie at 0.79 in all three),
   stand back from it along the floor, looking where it looked at its height and lens, a tenth of its
   distance there at a time to twice it, at the first that frames them all (else the one framing them
   best, when better), standing in no piece and, solved for a clear view, still seeing each one's

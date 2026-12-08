@@ -1097,15 +1097,27 @@ const STATION_LOST = 100;
 /** How far back a station stands at a time, and at most: a share of its distance to where it looks, along the floor. */
 const STATION_BACK_STEP = 0.1;
 const STATION_BACK_MOST = 1;
+/** How far across the frame (a share of its width) from where its words put it one of a station's cast may stand. */
+const STATION_SHARE_OFF = 0.1;
 
 /**
  * How badly a station's pose frames still matched shot `s`, aimed as matchCameras aims it from there (`held`; null:
  * no aim keeps every subject in frame, STATION_LOST): at the frames its review reads (its strip's first, middle and
  * last: rideo's clipStrip; and plan.ts reviewFrames'), one for each of its cast whose crown stands without the head's
  * room under the frame's top (TILT_CROWN_ROOM), whose chest stands further out than MATCH_HELD_X, or, in a full figure
- * or wider, whose feet stand below the frame's bottom.
+ * or wider, whose feet stand below the frame's bottom; and one for each of its cast its words put across the frame
+ * (`shares`: words.ts frameSharesOf) whose chest stands further than STATION_SHARE_OFF from there at its first frame
+ * (start) or its last (end), as the shot results read it (desk/brief/results.ts SHARE_OFF): the hiking film's round 63,
+ * C1·S2, S5 and S7 at one station, "Sammy … at 0.28 … Rosie … at 0.62", stood where Sammy showed at 0.13 and Rosie at
+ * 0.79 in all three, the station half as far back as their words had it.
  */
-function stationLoss(scene: DeskScene, s: ShotData, spec: SolveSpec, held: CameraPose | null): number {
+function stationLoss(
+  scene: DeskScene,
+  s: ShotData,
+  spec: SolveSpec,
+  held: CameraPose | null,
+  shares?: Readonly<Record<string, { start: number | null; end: number | null }>>,
+): number {
   if (!held) return STATION_LOST;
   const view = viewFromPose(held.position, held.target, held.lens, scene.aspect);
   const feet = STATION_FEET_FRAMINGS.has(spec.framing);
@@ -1125,6 +1137,18 @@ function stationLoss(scene: DeskScene, s: ShotData, spec: SolveSpec, held: Camer
       if (chest!.depth > 0 && Math.abs(chest!.x) > MATCH_HELD_X) n++;
       if (feet && sole!.depth > 0 && sole!.y < -1) n++;
     }
+  for (const [id, want] of Object.entries(shares ?? {})) {
+    if (!scene.isActor(id)) continue;
+    for (const [f, share] of [
+      [s.frame_start, want.start],
+      [s.frame_end, want.end],
+    ] as const) {
+      const x = share === null ? null : scene.subject(id, f);
+      if (!x || x.hidden || share === null) continue;
+      const q = projectPoint(view, x.chest);
+      if (q.depth > 0 && Number.isFinite(q.x) && Math.abs((q.x + 1) / 2 - share) > STATION_SHARE_OFF) n++;
+    }
+  }
   return n;
 }
 
@@ -1158,6 +1182,8 @@ function matchCameras(
     fallbackTarget: Vec3;
     matches: Readonly<Record<string, string>>;
     clear: boolean;
+    /** Where its shots' words put their cast across the frame (solveShotCameras `shares`): stationLoss. */
+    shares?: Readonly<Record<string, Readonly<Record<string, { start: number | null; end: number | null }>>>>;
   },
 ): void {
   const scene = st.reading();
@@ -1233,7 +1259,10 @@ function matchCameras(
     )
       continue;
     const loss = (p: CameraPose) =>
-      members.reduce((n, s, i) => n + stationLoss(scene, s, specs[i]!, aimed(s, specs[i]!, p)), 0);
+      members.reduce(
+        (n, s, i) => n + stationLoss(scene, s, specs[i]!, aimed(s, specs[i]!, p), st.shares?.[s.id]),
+        0,
+      );
     const taken = own.get(st.matches[members[0]!.id]!)!;
     let [best, least] = [taken, loss(taken)];
     if (least === 0) continue;
@@ -2245,6 +2274,7 @@ export function solveShotCameras(
       fallbackTarget,
       matches: o.match,
       clear: o.clear_view === true,
+      ...(o.shares ? { shares: o.shares } : {}),
     });
   // a still camera whose words keep one of its cast below another's feet in the picture raised up its arc until it is
   // so, and with it the cameras its words, or theirs, stand where it stands
