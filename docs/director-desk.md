@@ -813,9 +813,15 @@ The checks measured on the floor, whatever camera stages the shot, also say the 
 issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts its blocking in the shot
 by `dx` and `dz` (m, rideo's x and z), all of it (`all`: its mark, and where its walk ends), its walk's
 start alone (`start`) or its end alone (`end`); moved so, it stands where the message says. The air
-between a pair moves the one further from the frame's middle (`all`); two standing in one place at
+between a pair moves the one further from the frame's middle (`all`), or, when only one of them is
+held to the set (seated on a piece, or its chest within 0.5 m of a piece that reaches its chest and
+that it does not stand on: a trip braced on a pine's bark), the other (round 61's C2·S1: Sammy, his
+trip braced on the pine, moved 0.41 m back for the air between the pair, and with him, his marks
+standing where his walk ended, his brace and his seat on the root in the shots after: "the brace
+pose changes across the S1→S2 cut", "she is a body-length from the trunk but Sammy is not there");
+two standing in one place at
 the shot's first frame (`actors_overlap`, its message then saying the move too) move the one further
-from the frame's middle away from the other along the line between them, to a hand's width (0.1 m)
+from the frame's middle (or the one not held to the set) away from the other along the line between them, to a hand's width (0.1 m)
 more than 0.35 m feet to feet, the start of its walk where it walks (`start`), else its mark (`all`)
 (round 60's C2·S1: Rosie following Sammy up the trail, his walk started 0.2 m behind his mark, 0.34
 m from her, "the pair overlap at the start of the trip", the blocking told only that they stand in

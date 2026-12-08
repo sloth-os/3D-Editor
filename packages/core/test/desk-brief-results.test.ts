@@ -4,7 +4,7 @@ import { SceneDoc } from '../src/doc/scene-doc';
 import { OperatorError } from '../src/operators/context';
 import { getShots, setShots } from '../src/desk/shots';
 import { planExport, videoExportParamsSchema } from '../src/export';
-import { stageBrief, type SceneBrief } from '../src/desk/brief';
+import { stageBrief, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
 import { hostShots } from '../src/desk/brief/stage';
 import { outputFramesAt, shotResults, shotResultsOf, type ShotIssue } from '../src/desk/brief/results';
 
@@ -232,13 +232,19 @@ describe('shotResults: the air its words keep between two of its cast', () => {
   const MIRA = 'chr_0123456789mira';
   const PIP = 'chr_0123456789pipd';
   const WORDS = 'Their heads exactly ONE head-width apart.';
-  const gaps = (words: string, mira: [number, number], pip: [number, number]) => {
+  const gaps = (
+    words: string,
+    mira: [number, number],
+    pip: [number, number],
+    pieces: NonNullable<BriefBlockingInput['pieces']> = [],
+  ) => {
     const brief = openScene();
     Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
     brief.shots[0]!.description = `Wide: Mira and Pip stand by the kite. ${words}`;
     const doc = SceneDoc.create({ empty: true });
     stageBrief(doc, brief, {
       blocking: {
+        pieces,
         shots: {
           [SHOT_A]: {
             // as their plan has them: Mira left facing right, Pip right facing left
@@ -274,6 +280,19 @@ describe('shotResults: the air its words keep between two of its cast', () => {
     expect(moved).toEqual([]);
     // words that keep no gap: nothing
     expect(gaps('', [-1, 0], [1, 0])).toEqual([]);
+  });
+
+  it('moves the one of a pair not held to the set: the other, braced on a pine, stays', () => {
+    // the hiking film's round 61, C2·S1: Sammy, his trip braced on the pine, moved 0.41 m back for the air between the
+    // pair, and with him his brace and his seat on the root in the shots after
+    const mover = (pieces: NonNullable<BriefBlockingInput['pieces']>) => {
+      gaps(WORDS, [-1, 0], [1, 0], pieces);
+      return said[0]!.fix!.castId;
+    };
+    const pine = { id: 'pine', label: 'trail pine', model: 'tall_pine', width: 0.6, depth: 0.6, height: 5.5 };
+    // a pine at Mira's side, its bark within reach of her chest: Pip moves; at Pip's, Mira does
+    expect(mover([{ ...pine, x: -1.45, z: 0 }])).toBe(PIP);
+    expect(mover([{ ...pine, x: 1.45, z: 0 }])).toBe(MIRA);
   });
 
   it('moves a pair together no nearer than two may stand, feet to feet', () => {
