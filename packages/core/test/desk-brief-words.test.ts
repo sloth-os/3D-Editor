@@ -16,6 +16,7 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  contactHeld,
   cheekLaid,
   placedInFrame,
   cameraMatchOf,
@@ -1856,6 +1857,24 @@ describe("a shot's words laying a cheek on what one holds (cheekLaid: a hug's he
   ])('%s', (words, cheek) => {
     expect(cheekLaid(words)).toBe(cheek);
     expect(cheekLaid('A medium.', words)).toBe(cheek);
+  });
+});
+
+describe("a shot's words holding a contact to its end (contactHeld)", () => {
+  // the hiking film's round 61, C2·S5: "Contact holds unchanged to the final beat", the offered paw let go at 1 s
+  it.each([
+    [
+      'his near left paw closes inside her palm in the first third. Contact holds unchanged to the final beat.',
+      true,
+    ],
+    ['Joined paws held in clear air to the last frame.', true],
+    ['She keeps the grip until the end of the shot.', true],
+    ['The clasp stays locked through the final frame.', true],
+    ['Joined paws stay clasped at chest height until both are standing by the middle frame.', false],
+    ['In the last second both release and turn up-trail.', false],
+    ['Rosie holds the pose to the final frame.', false],
+  ])('%s', (words, held) => {
+    expect(contactHeld(words)).toBe(held);
   });
 });
 

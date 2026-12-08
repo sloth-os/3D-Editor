@@ -14,6 +14,7 @@ import {
 } from '../checks';
 import { getShots, setShots } from '../shots';
 import { isActor } from '../characters';
+import { isGesture } from '../characters/layers';
 import { DESK_PROPS } from '../props';
 import { getCatalogEntry } from '../../store';
 import { DeskScene, projectPoint } from '../layout';
@@ -82,6 +83,7 @@ import {
   thingSharesOf,
   figureShare,
   halfCrouched,
+  contactHeld,
   forearmPinned,
   armRiseOf,
   chestUp,
@@ -614,7 +616,13 @@ export function stageBriefIn(
     opts.blocking === undefined || opts.blocking === null
       ? null
       : carriedStances(
-          bracedTrips(heldTrips(halfCrouches(parseBriefBlocking(opts.blocking, brief), brief), brief), brief),
+          bracedTrips(
+            heldTrips(
+              halfCrouches(heldContacts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+              brief,
+            ),
+            brief,
+          ),
           brief,
         );
   const opening = parsed
@@ -1385,6 +1393,54 @@ function halfCrouches(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
     );
   }
   return { ...b, shots };
+}
+
+/** The gestures a contact is held with: an offered hand, a reach for it (heldContacts). */
+const CONTACT_GESTURES: ReadonlySet<string> = new Set(['offer_hand', 'reach']);
+
+/**
+ * Blocking `b` with the contacts the words of `brief`'s shots hold to their end (words.ts contactHeld) held so: a mark
+ * that offers a hand or reaches (CONTACT_GESTURES, its pose or a beat's) is not let go of it by a later beat that stands
+ * it again in the stance it offered from: that beat keeps its turn and its look, not its pose, and goes where it has
+ * neither (the hiking film's round 61, C2·S5: "Contact holds unchanged to the final beat", Rosie kneeling, her paw
+ * offered from 0.4 s and let go by a kneel at 1 s, "The offered paw and the clasp never happen").
+ */
+function heldContacts(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const held = new Set(brief.shots.filter((s) => contactHeld(s.description, s.action)).map((s) => s.id));
+  if (!held.size) return b;
+  let changed = false;
+  const shots: BriefBlocking['shots'] = {};
+  for (const [shotId, marks] of Object.entries(b.shots)) {
+    if (!held.has(shotId)) {
+      shots[shotId] = marks;
+      continue;
+    }
+    shots[shotId] = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        const beats = [...m.beats].sort((x, y) => x.atSec - y.atSec);
+        // the stance it offers from (a gesture is layered over a stand when its mark is one), and when it offers
+        let stance: string = CONTACT_GESTURES.has(m.pose) || isGesture('adult', m.pose) ? 'stand' : m.pose;
+        let from: number | null = CONTACT_GESTURES.has(m.pose) ? 0 : null;
+        for (const x of beats) {
+          if (from !== null) break;
+          if (x.pose && CONTACT_GESTURES.has(x.pose)) from = x.atSec;
+          else if (x.pose && !isGesture('adult', x.pose)) stance = x.pose;
+        }
+        if (from === null) return [id, m];
+        const after = from;
+        const kept = beats.flatMap((x) => {
+          if (x.atSec <= after || x.pose !== stance) return [x];
+          changed = true;
+          const { pose: _, ...rest } = x;
+          return rest.facingDeg !== undefined || rest.faceTo !== undefined || rest.lookAt !== undefined
+            ? [rest]
+            : [];
+        });
+        return [id, { ...m, beats: kept }];
+      }),
+    );
+  }
+  return changed ? { ...b, shots } : b;
 }
 
 /** The stances a checked stride stands in for (checkedStrides). */

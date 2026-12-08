@@ -4413,6 +4413,58 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(risen('point', 'Mira points at about 12 degrees above the shoulder line.')).toBeCloseTo(12, -1);
   });
 
+  it('keeps a hand offered to the end its words hold the contact to', () => {
+    // round 61, C2·S5: "Contact holds unchanged to the final beat", Rosie kneeling, her paw offered from 0.4 s and let go
+    // by a kneel at 1 s, "The offered paw and the clasp never happen"
+    const gapAt = (words: string, sec: number) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      Object.assign(brief.shots[0]!, { description: `Medium: Mira kneels by Pip. ${words}`, layout: [] });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: 0,
+                z: 0,
+                facingDeg: 90,
+                pose: 'kneel',
+                beats: [
+                  { atSec: 0.4, pose: 'offer_hand', faceTo: PIP },
+                  { atSec: 1, pose: 'kneel' },
+                ],
+              },
+              [PIP]: {
+                x: 0.55,
+                z: 0,
+                facingDeg: 270,
+                pose: 'sit_ground',
+                beats: [{ atSec: 0.6, pose: 'reach' }],
+              },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const f = a.frame_start + Math.round(sec * 24);
+      const fs = new FrameState(doc, f);
+      const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+      const offered = handPoint(doc, mira, 'R', f, fs);
+      return Math.min(
+        ...(['L', 'R'] as const).map((side) => {
+          const h = handPoint(doc, pip, side, f, fs);
+          return Math.hypot(h[0] - offered[0], h[1] - offered[1], h[2] - offered[2]);
+        }),
+      );
+    };
+    // held to the end: joined at the end as in the middle
+    const held = 'His paw closes inside hers. Contact holds unchanged to the final beat.';
+    expect(gapAt(held, 2.5)).toBeLessThan(0.1);
+    // its words holding nothing: the kneel at 1 s lets the offered paw go
+    expect(gapAt('His paw closes inside hers.', 2.5)).toBeGreaterThan(0.15);
+  });
+
   it('keeps the hands joined as the one helping rises with the one helped', () => {
     // round 42, C2·S6: Rosie crouched with her paw out and Sammy seated holding it, blocked to stand at once, "In the
     // middle frame both stand with arms at their sides — the joined paws are gone"

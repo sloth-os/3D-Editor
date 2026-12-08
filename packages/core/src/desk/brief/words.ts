@@ -575,6 +575,25 @@ export function headTurners(action: string, names: readonly string[]): string[] 
  */
 const HELD_TO_THE_END =
   /\bhold(?:s|ing)?(?: (?:it|that|this|still|(?:the|that|this|his|her|their|its) (?:pose|brace|pitch|stance|lean|freeze|position)))? (?:to|until|till|through) the (?:very )?(?:final|last|end)\b/;
+/**
+ * Words holding a contact to a shot's end: a clasp, a grip, a hold, joined paws or hands, contact, then in its sentence
+ * holding, held, staying, kept or remaining to, until or through the end, the final or last frame or beat ("Contact
+ * holds unchanged to the final beat"), or the verb first ("keeps the grip until the end"); not one let go before ("stay
+ * clasped … until both are standing").
+ */
+const CONTACT_HELD = new RegExp(
+  [
+    String.raw`\b(?:contact|clasp|grip|handhold|joined (?:paws|hands)|(?:paws|hands) (?:stays? )?(?:joined|clasped|locked))\b[^.;!?]{0,40}?\b(?:holds?|held|holding|stays?|staying|kept|keeps?|remains?|remaining)\b[^.;!?]{0,30}?\b(?:to|until|till|through) the (?:very )?(?:final|last|end)\b`,
+    // the verb first: "keeps the grip until the end"
+    String.raw`\b(?:holds?|holding|keeps?|keeping|kept|maintains?|maintaining)\s+(?:(?:the|her|his|their|its|that|this)\s+)?(?:contact|clasp|grip|handhold)\b[^.;!?]{0,30}?\b(?:to|until|till|through) the (?:very )?(?:final|last|end)\b`,
+  ].join('|'),
+);
+
+/** Whether a shot's words hold a contact to its end (CONTACT_HELD: stage.ts heldContacts keeps its gesture so). */
+export function contactHeld(description: string, action = ''): boolean {
+  return CONTACT_HELD.test(plainText(`${description}\n${action}`).toLowerCase());
+}
+
 /** Words that set one down: a fall, a sit, a kneel ("sprawls", "goes down", "seated", "on his knees"). */
 const SET_DOWN =
   /\b(?:falls?|fell|falling|sprawl(?:s|ed|ing)?|tumbl(?:e|es|ed|ing)|toppl(?:e|es|ed|ing)|collaps(?:e|es|ed|ing)|go(?:es)? down|went down|sits?|sitting|sat|seated|kneel(?:s|ing)?|knelt|crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?|lands? on|on (?:his|her|their|its) (?:knees|rump|bottom|backside|seat))\b/;

@@ -914,7 +914,13 @@ BriefBlocking = {
   stands and the beats that stand it, and one who walks from its arrival on, its walk's own stand
   there included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted, front
   boot lifted, weight back … never feet together", stood with her boots together, "a dead stand";
-  rideo's blocking reads it back as a `stand`). Each is keyed at its mark as a
+  rideo's blocking reads it back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
+  in a shot whose words hold a contact to its end (a clasp, a grip, a hold, joined paws or hands,
+  contact, held, kept or staying to, until or through the end, the final or last frame or beat:
+  "Contact holds unchanged to the final beat", `words.ts contactHeld`) is not let go by a later
+  beat that stands its member again in the stance it was offered from: that beat keeps its turn and
+  its look, not its pose (round 61's C2·S5: Rosie kneeling, her paw offered from 0.4 s and let go
+  by a kneel at 1 s, "The offered paw and the clasp never happen"). Each is keyed at its mark as a
   whole-body pose, as the import keys SceneBlocking's; one the member's kind does not take becomes
   the nearest one it does (a person trots as a walk, gallops as a run and eats crouching; an animal
   sits for `sit_ground` and `ride` and stands for a person's gestures, `jump`, `kick` and `throw`).
