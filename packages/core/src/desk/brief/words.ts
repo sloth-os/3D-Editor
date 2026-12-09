@@ -2092,6 +2092,42 @@ export function placedInFrame(name: string, description: string, action = ''): b
 }
 
 /**
+ * Words pulling, stepping, easing, swinging or widening a camera back, out or wide so something shows ("swung left and
+ * pulled back so", "eased out until").
+ */
+const PULLED_BACK_SO =
+  /\b(?:pull(?:s|ed|ing)?|step(?:s|ped|ping)?|eas(?:e|es|ed|ing)|back(?:s|ed|ing)?|widen(?:s|ed|ing)?|swung|swing(?:s|ing)?)(?:\s+[a-z]+){0,2}?\s+(?:back|out|off|wide|wider)\b(?:[^.;!?\n]|\.(?=\d)){0,30}?\b(?:so|until|till)\b/g;
+
+/**
+ * Whether a shot's words pull its camera back so the thing named `name` (its name's last word, or a word it begins)
+ * stands at a side of the frame (PULLED_BACK_SO, then in its sentence the thing and, within eight words after it,
+ * AT_A_SIDE): "meadow-side camera swung left and pulled back so the post's upper shaft and the near end of the blank
+ * plank sit clearly inside the LEFT border" (the hiking film's rounds 68 and 69, C1·S6, a medium framed on Rosie
+ * alone: "S6 has no sign in frame"). stage.ts wholeProps frames it, in a medium too.
+ */
+export function pulledBackFor(name: string, description: string, action = ''): boolean {
+  const head = plainText(name)
+    .match(/[a-z]+/g)
+    ?.pop();
+  if (!head) return false;
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  for (const m of words.matchAll(PULLED_BACK_SO)) {
+    // to the sentence's end: a stop, not a number's point
+    const rest = words.slice(m.index + m[0].length).split(/[.;!?](?=\s|$)|\n/)[0]!;
+    for (const n of rest.matchAll(new RegExp(String.raw`\b${escapeRe(head)}[a-z]*\b`, 'g'))) {
+      const near = rest
+        .slice(n.index + n[0].length)
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 9)
+        .join(' ');
+      if (AT_A_SIDE.test(` ${near}`)) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Words lifting a hand for a gesture: a forearm lifting or raised, one who lifts or raises a paw, a hand or a forearm,
  * a palm up, out or open ("only her forearm lifting, paw open palm-up at chest height": the hiking film's round 26).
  */

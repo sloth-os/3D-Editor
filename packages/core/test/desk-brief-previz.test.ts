@@ -863,6 +863,13 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(framed('Medium two-shot, the whole sign inside frame.')).toEqual(['Wooden Trail Sign']);
     // a part named but not asked whole: none of its subjects
     expect(framed('Medium two-shot, the plank pointing frame right.')).toEqual([]);
+    // the camera pulled back so a part of it stands at a side (rounds 68 and 69, C1·S6, framed on Rosie alone: "S6 has
+    // no sign in frame")
+    expect(
+      framed(
+        'Locked medium, camera swung left and pulled back so the near end of the blank plank sits inside the LEFT border.',
+      ),
+    ).toEqual(['Wooden Trail Sign']);
   });
 
   it('keeps a prop where the blocking pins it: the marks blocked onto it hold', () => {

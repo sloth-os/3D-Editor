@@ -83,6 +83,7 @@ import {
   belowLinesOf,
   cheekLaid,
   placedInFrame,
+  pulledBackFor,
   cameraMatchOf,
   steadyWalkAsked,
   pairGap,
@@ -1435,7 +1436,9 @@ const PLACED_FRAMINGS: ReadonlySet<string> = new Set(['full', 'wide', 'extreme_w
  * (THING_KIN: "the whole plank inside frame", a sign's; the hiking film's round 53, C1·S1: "sign centred at 0.50 with
  * the whole plank inside frame and at least a full head height of sky above the post top", the plank cut by the top
  * border, "No sky headroom above the sign in the establish"), or, in a shot framed whole figure or wider
- * (PLACED_FRAMINGS), place them at a side of the frame (words.ts placedInFrame): props it frames.
+ * (PLACED_FRAMINGS), place them at a side of the frame (words.ts placedInFrame), or pull its camera back so they, or a
+ * part of them, stand at a side of the frame (words.ts pulledBackFor: a medium too, the hiking film's rounds 68 and
+ * 69, C1·S6, "S6 has no sign in frame"): props it frames.
  */
 function wholeProps(brief: SceneBrief, shotId: string): string[] {
   const shot = brief.shots.find((s) => s.id === shotId);
@@ -1454,7 +1457,8 @@ function wholeProps(brief: SceneBrief, shotId: string): string[] {
         shot.elementIds.includes(e.id) &&
         (askedWhole(e.name, shot.description, shot.action) ||
           parts(e.name).some((part) => askedWhole(part, shot.description, shot.action)) ||
-          (placed && placedInFrame(e.name, shot.description, shot.action))),
+          (placed && placedInFrame(e.name, shot.description, shot.action)) ||
+          [e.name, ...parts(e.name)].some((part) => pulledBackFor(part, shot.description, shot.action))),
     )
     .map((e) => e.id);
 }

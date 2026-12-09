@@ -26,6 +26,7 @@ import {
   contactHeld,
   cheekLaid,
   placedInFrame,
+  pulledBackFor,
   cameraMatchOf,
   chestUp,
   headKeptDown,
@@ -2210,6 +2211,29 @@ describe("a shot's words placing a prop at a side of the frame (placedInFrame: a
   ])('%s', (words, placed) => {
     expect(placedInFrame('Wooden Trail Sign', words)).toBe(placed);
     expect(placedInFrame('Wooden Trail Sign', 'A medium.', words)).toBe(placed);
+  });
+});
+
+describe("a shot's words pulling its camera back so a thing stands at a side of the frame (pulledBackFor)", () => {
+  // the hiking film's rounds 68 and 69, C1·S6, a medium framed on Rosie alone: "S6 has no sign in frame"
+  const S6 =
+    "Locked medium, 50 mm, meadow-side camera swung left and pulled back so the post's upper shaft and the near end of the blank plank sit clearly inside the LEFT border in every frame, plank pointing frame right.";
+  it.each([
+    [S6, 'plank', true],
+    [S6, 'Wooden Trail Sign', false],
+    [
+      'The camera eases out until the whole sign stands at frame left, Rosie centre-right.',
+      'Wooden Trail Sign',
+      true,
+    ],
+    ['Camera stepped back 0.5 m so the signpost sits at the left border.', 'Wooden Trail Sign', true],
+    // a side without a pull back, or in another sentence; a pull back for something else
+    ['Medium two-shot, the plank pointing frame right.', 'plank', false],
+    ['The camera pulled back. The plank sits inside the left border.', 'plank', false],
+    ['Camera pulled back so Rosie sits at frame right.', 'plank', false],
+  ])('%s (%s)', (words, name, pulled) => {
+    expect(pulledBackFor(name, words)).toBe(pulled);
+    expect(pulledBackFor(name, 'A medium.', words)).toBe(pulled);
   });
 });
 

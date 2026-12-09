@@ -1288,7 +1288,12 @@ BriefBlocking = {
   third, or frame left or right: "The signpost holds a fixed position at the left border"; rounds
   26 to 35, C1·S5, a medium-wide framed on its cast alone: "Signpost missing from S5 entirely"). A
   medium's words place what it frames in part ("the post's upper section … inside the LEFT
-  border"), which framing it whole would not keep. A push-in pushes no further than its people
+  border"), which framing it whole would not keep, but where they pull its camera back for it
+  (`words.ts pulledBackFor`: a camera pulled, stepped, eased, swung or widened back, out or wide, so
+  or until the thing, or a part of it, then within eight words at, inside or on a side of the frame:
+  "meadow-side camera swung left and pulled back so the post's upper shaft and the near end of the
+  blank plank sit clearly inside the LEFT border"; rounds 68 and 69's C1·S6, framed on Rosie alone,
+  "S6 has no sign in frame") it frames it whole, as they ask. A push-in pushes no further than its people
   keep their room
   (`moves.ts pushRoom`): of 100, 80, 60, 45 or 30 % of the push, the most that keeps each one's top
   (the head, or an arm raised over it) under 88 % of the frame's half-height and the shoulders
