@@ -581,9 +581,12 @@ export function kneelers(description: string, action: string, names: readonly st
 
 /**
  * Words opening one standing: it starts or opens with both boots (feet, paws) together, planted or flat, opens
- * boots-planted, opens halted or still, both boots on something at frame one, no stride.
+ * boots-planted, opens halted or still, both boots on something at frame one, both boots on the same (or one) board,
+ * plank, stone or spot (the hiking film's round 70, C3·S6: "both boots still on the same warm brown board with his
+ * leading boot already tipping up at the heel", opened mid-stride, "a full stride across two boards"), no stride.
  */
 const OPENS_STANDING = [
+  /\bboth\s+(?:boots|feet|paws)\s+(?:still\s+)?on\s+(?:the\s+same|one)\s+(?:[a-z-]+\s+){0,3}?(?:board|plank|stone|rock|spot|mark|step)\b/,
   /\b(?:starts?|starting|opens?|opening|begins?)\b[^.;:!?]{0,30}?\bboth\s+(?:boots|feet|paws)\s+(?:together|planted|flat|side by side|level)\b/,
   /\b(?:starts?|opens?|begins?)\s+(?:with\s+)?(?:(?:his|her|their|its)\s+)?(?:boots?|feet|paws?)[- ]planted\b/,
   /\b(?:starts?|opens?|begins?)\s+(?:already\s+)?(?:halted|stopped|standing|still|at rest)\b/,

@@ -1994,8 +1994,11 @@ BriefBlocking = {
   start it.
 - **Walks set off from a stand** (`steps.ts stoodStarts`, after those kept to a step): one whose
   shot's words open it standing (starts or opens with both boots together, planted or flat, opens
-  boots-planted, opens halted or still, both boots on a surface at frame one, no stride: `words.ts
-  opensStanding`, the last of the cast its sentence names before them, else the shot's one) and
+  boots-planted, opens halted or still, both boots on a surface at frame one, both boots on the same
+  board, plank, stone or spot (round 70's C3·S6, "both boots still on the same warm brown board with
+  his leading boot already tipping up at the heel", opened mid-stride, "a full stride across two
+  boards"), no stride: `words.ts opensStanding`, the last of the cast its sentence names before them,
+  else the shot's one) and
   whose mark walks is posed to stand, so the walk's gait sets off from its stance at the shot's
   first frame; its walk keeps its gait (round 65's C3·S3: "Rosie STARTS with both boots together on
   the last boards … no stride", blocked as a walk, the first frame a stride: "Rosie starts

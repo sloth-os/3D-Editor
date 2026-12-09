@@ -1075,8 +1075,15 @@ describe("a shot's words opening one standing (opensStanding: its walk sets off 
       ['Rosie', 'Sammy'],
       ['Sammy'],
     ],
+    // round 70's C3·S6: both boots on one board
+    [
+      'Sammy stands alone at the crown, centre of frame, both boots still on the same warm brown board with his leading boot already tipping up at the heel for the step.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
     // opened mid-stride, a stride in time, nothing said of the open
     ['Frame one: Sammy mid-stride, leading boot about to land ON the thick root.', ['Sammy', 'Rosie'], []],
+    ['Sammy lands with both boots on the gravel, a stride apart.', ['Sammy'], []],
     ['Both walk left to right in matching stride, boots landing together.', ['Rosie', 'Sammy'], []],
     ['Rosie walks onto the deck; Sammy follows.', ['Rosie', 'Sammy'], []],
   ])('%s', (words, names, who) => {
