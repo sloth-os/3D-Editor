@@ -180,6 +180,20 @@ const HUGGABLE_WIDTH_M = 1.2;
 const HUG_MARK_OFF_M = 0.3;
 
 /**
+ * A sit closeSits found no seat for within reach (SEAT_RINGS_M, SEAT_FAR_RINGS_M): its shot (the blocking's id), its
+ * cast id, where its hips are (rideo's x, z) and the nearest set piece of seat height beyond that reach (seatHigh), how
+ * far it stands from the hips and where (rideo's x, z), or null; the shot results say so.
+ */
+export interface EmptySit {
+  shotId: string;
+  castId: string;
+  at: { x: number; z: number };
+  near: { label: string; off: number; x: number; z: number } | null;
+}
+/** Set pieces no one sits on, whatever their height (a bush, a fern bank). */
+const NOT_SEATS = /bush|fern|grass|flower|water|stream|river/;
+
+/**
  * The nearest set piece of blocking `b` one standing at (`x`, `z`) (rideo's) could hug (HUGGABLE_HEIGHT_M,
  * HUGGABLE_WIDTH_M), within HUG_NEAR_M of its surface (half its narrower side from its middle), with the mark
  * HUG_MARK_OFF_M from that surface toward (`x`, `z`) and the facing there toward its middle; else null.
@@ -795,9 +809,15 @@ export interface Risen {
 
 /**
  * Seats each `sit` of blocking `b` on what is under it (see the module comment: closeSits); returns the warnings. Each
- * it stands up from its seat is added to `stood` (keepRisenApart).
+ * it stands up from its seat is added to `stood` (keepRisenApart), each it finds no seat for to `empty` (EmptySit).
  */
-export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult, stood?: Risen[]): string[] {
+export function closeSits(
+  doc: SceneDoc,
+  b: BriefBlocking,
+  r: RideoImportResult,
+  stood?: Risen[],
+  empty?: EmptySit[],
+): string[] {
   const warnings: string[] = [];
   // where each sits at the end of the shot it sat to the end of, and faces there: the next shot's seat if it sits on
   const kept = new Map<string, { hips: [number, number]; heading: number; end: number }>();
@@ -952,6 +972,17 @@ export function closeSits(doc: SceneDoc, b: BriefBlocking, r: RideoImportResult,
       kept.delete(actor.id);
       if (!found) {
         warnings.push(`${actor.name} sits on nothing in ${shot.name}: no seat within reach of its mark`);
+        // the nearest piece of seat height beyond its reach (rideo's x, z: the editor's y turned), for the record
+        const reach = SEAT_FAR_RINGS_M[SEAT_FAR_RINGS_M.length - 1] + SEAT_ON_M;
+        const high = rest - floor + SEAT_RAISE_MAX_M;
+        let near: EmptySit['near'] = null;
+        for (const p of b.pieces) {
+          if (p.height < SEAT_MIN_M || p.height > high || NOT_SEATS.test(`${p.model ?? ''} ${p.label}`))
+            continue;
+          const off = Math.hypot(p.x - hips[12]!, p.z + hips[13]!);
+          if (off > reach && (!near || off < near.off)) near = { label: p.label, off, x: p.x, z: p.z };
+        }
+        empty?.push({ shotId, castId, at: { x: hips[12]!, z: -hips[13]! }, near });
         continue;
       }
       const { d, turn } = found;

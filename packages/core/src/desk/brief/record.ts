@@ -129,6 +129,20 @@ const RecordShotSchema = z.object({
       }),
     )
     .optional(),
+  /**
+   * The cast whose sit the staging found no seat for within reach (contact.ts closeSits), each with where its hips are
+   * and the nearest set piece of seat height beyond that reach (rideo's x, z), or null; the shot results say so.
+   * Absent in records written before it, where every sit has a seat, and after an update (it stages no blocking).
+   */
+  emptySits: z
+    .array(
+      z.object({
+        castId: z.string(),
+        at: z.object({ x: z.number(), z: z.number() }),
+        near: z.object({ label: z.string(), off: z.number(), x: z.number(), z: z.number() }).nullable(),
+      }),
+    )
+    .optional(),
 });
 
 const RecordCastSchema = z.object({

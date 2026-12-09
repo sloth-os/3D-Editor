@@ -431,6 +431,60 @@ describe('shotResults: a hug that holds nothing', () => {
   });
 });
 
+describe('shotResults: a sit with no seat', () => {
+  // the hiking film's round 70, C2·S4 to S6: the blocking moved the root seat to a far corner of the set, and Sammy sat
+  // on air three shots running ("Sammy sits on air"), the staging's warning never reaching the blocking
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  const seated = (rockX: number | null) => {
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, openScene(), {
+      blocking: {
+        pieces:
+          rockX === null
+            ? []
+            : [
+                {
+                  id: 'seat',
+                  label: 'root seat',
+                  model: 'rock',
+                  x: rockX,
+                  z: 0,
+                  width: 0.55,
+                  depth: 0.5,
+                  height: 0.4,
+                },
+              ],
+        shots: {
+          [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: -2, z: 0, facingDeg: 90 } },
+          [SHOT_B]: { [MIRA]: { x: 0.5, z: 0, facingDeg: 0, pose: 'sit' } },
+        },
+      },
+    });
+    return shotResults(doc)[1]!
+      .issues.filter((i) => i.code === 'plan_mismatch' && /sits on nothing/.test(i.message))
+      .map((i) => i.message);
+  };
+
+  it('says who sits on nothing, the nearest seat beyond reach and where to stand it, else that none stands near', () => {
+    // the seat 3 m off
+    const far = seated(3.5);
+    expect(far).toHaveLength(1);
+    expect(far[0]).toMatch(
+      /^Mira sits on nothing in shot 'Shot 2': its blocking poses Mira sitting, but no seat stands within reach of Mira's mark; the root seat stands 3\.\d m from where Mira sits, at \(x 3\.50, z 0\.00\): stand it under Mira, about \(x 0\.\d\d, z -?0\.\d\d\), or pose Mira sit_ground$/,
+    );
+    // stood where it says: she sits on it, nothing to say
+    const m = far[0]!.match(/stand it under Mira, about \(x (-?\d\.\d\d), z (-?\d\.\d\d)\)/)!;
+    expect(seated(Number(m[1]))).toEqual([]);
+    // no seat in the set: says so
+    expect(seated(null)).toEqual([
+      expect.stringMatching(
+        /; nothing of seat height stands near: stand a seat under Mira, about \(x 0\.\d\d, z -?0\.\d\d\), or pose Mira sit_ground$/,
+      ),
+    ]);
+  });
+});
+
 describe('shotResults: what its words keep out of the frame by name', () => {
   // the hiking film's rounds 45 to 47, C2·S3: "no root or boulder in frame", the pine's root and the rock beside it
   // filling the right of Rosie's frame, the shot results saying nothing of it

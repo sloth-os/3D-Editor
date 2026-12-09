@@ -180,6 +180,7 @@ export function shotResultsOf(
         ...sizeIssues(scene, s, record, id),
         ...sizeAtMostIssues(doc, scene, s, record, id),
         ...emptyHugIssues(doc, s, record, id),
+        ...emptySitIssues(doc, s, record, id),
         ...surfaceIssues(scene, s, record),
       ],
     };
@@ -231,6 +232,35 @@ function overlapIssue(scene: DeskScene, s: ShotData, objects: readonly string[],
       `feet to feet`,
     ...fixOf(scene, mover.id, dx, dy, walks ? 'start' : 'all'),
   };
+}
+
+/**
+ * Plan mismatches of host shot `id` (desk shot `s`) for each of its cast whose sit its staging found no seat for within
+ * reach (the record's `emptySits`, contact.ts closeSits): each names the nearest set piece of seat height beyond that
+ * reach, how far it stands from where the hips are and where, and where to stand it, else that none stands near. The
+ * hiking film's round 70, C2·S4 to S6: the blocking moved the root seat to a far corner of the set, its words keeping it
+ * out of C2·S3's frame, and Sammy sat on air three shots running ("Sammy sits on air"), the staging's warning never
+ * reaching the blocking.
+ */
+function emptySitIssues(
+  doc: SceneDoc,
+  s: ShotData,
+  record: BriefRecord,
+  id: string,
+): { code: string; severity: 'warning'; message: string }[] {
+  const shot = record.shots.find((x) => x.id === id);
+  return (shot?.emptySits ?? []).map(({ castId, at, near }) => {
+    const name = record.cast.find((c) => c.id === castId)?.name ?? actorOfCast(doc, castId)?.name ?? castId;
+    const under = `about (x ${at.x.toFixed(2)}, z ${at.z.toFixed(2)})`;
+    const where = near
+      ? `the ${near.label} stands ${near.off.toFixed(1)} m from where ${name} sits, at (x ${near.x.toFixed(2)}, z ${near.z.toFixed(2)}): stand it under ${name}, ${under}, or pose ${name} sit_ground`
+      : `nothing of seat height stands near: stand a seat under ${name}, ${under}, or pose ${name} sit_ground`;
+    return {
+      code: 'plan_mismatch',
+      severity: 'warning' as const,
+      message: `${name} sits on nothing in shot '${s.name}': its blocking poses ${name} sitting, but no seat stands within reach of ${name}'s mark; ${where}`,
+    };
+  });
 }
 
 /**

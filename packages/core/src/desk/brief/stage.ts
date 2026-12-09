@@ -54,6 +54,7 @@ import {
   leanReaches,
   stepToSeated,
   type EmptyHug,
+  type EmptySit,
   type Risen,
 } from './contact';
 import {
@@ -850,6 +851,7 @@ export function stageBriefIn(
   // they fall against, its sits rest on a seat and its legs stand clear of the set (contact.ts), and
   // the hands of its hugs and offered hands hold on (reach.ts); the hugs that hold nothing, for the record
   const emptyHugs: EmptyHug[] = [];
+  const emptySits: EmptySit[] = [];
   if (blocking) {
     const risen: Risen[] = [];
     // the shots whose words lean a hug or a trip in (words.ts leanedIn)
@@ -864,7 +866,7 @@ export function stageBriefIn(
       ...closeHugs(doc, blocking, r, { lean: leans, empty: emptyHugs }),
       // and its trips, braced on what they fall against
       ...closeTrips(doc, blocking, r, { lean: leans }),
-      ...closeSits(doc, blocking, r, risen),
+      ...closeSits(doc, blocking, r, risen, emptySits),
     );
     // a hand held out to one seated, stepped in to it once the seats are found, and one helped up kept from standing
     // into the helper (contact.ts)
@@ -1032,10 +1034,15 @@ export function stageBriefIn(
     new Map(),
     recordPinsOf(resolved, done),
   );
-  // the hugs its blocking closed on nothing (contact.ts closeHugs), for the shot results to say so
+  // the hugs its blocking closed on nothing (contact.ts closeHugs) and the sits it found no seat for (closeSits), for
+  // the shot results to say so
   for (const shot of record.shots) {
     const empty = emptyHugs.filter((e) => e.shotId === shot.id).map(({ castId, near }) => ({ castId, near }));
     if (empty.length) shot.emptyHugs = empty;
+    const seatless = emptySits
+      .filter((e) => e.shotId === shot.id)
+      .map(({ castId, at, near }) => ({ castId, at, near }));
+    if (seatless.length) shot.emptySits = seatless;
   }
   writeBriefRecord(doc, record);
   if (opts.lineage) writeLineage(doc, opts.lineage);

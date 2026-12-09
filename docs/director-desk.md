@@ -385,6 +385,17 @@ Sammy otherwise" (round 46's C2·S4: Sammy's hug of the pine carried on from C2�
 off it beside Rosie and staged upright hugging the air, "Opens upright, not braced", the blocking
 told only that the camera disagreed with the plan).
 
+So does one where one of its cast sits on nothing (a mark or a beat posed `sit` that `contact.ts
+closeSits` finds no seat for within a metre of its hips, kept in the brief's record), naming the
+nearest set piece of seat height beyond that (from 0.15 m up to 0.2 m over where its hips rest, not
+a bush), how far it stands from where the hips are and where it stands, and where to stand it:
+"Sammy sits on nothing in shot 'Shot 4': its blocking poses Sammy sitting, but no seat stands within
+reach of Sammy's mark; the root seat stands 5.6 m from where Sammy sits, at (x -4.40, z -3.40):
+stand it under Sammy, about (x 0.10, z 0.20), or pose Sammy sit_ground" (round 70's C2·S4 to S6: the
+blocking moved the root seat to a far corner of the set, its words keeping it out of C2·S3's frame,
+and Sammy sat on air three shots running, "Sammy sits on air", the staging's warning never reaching
+the blocking).
+
 A shot whose one walker (one that moves more than 0.1 m: a step counts, which the step limit may
 keep a walk to) ends its walk on another surface than its words set it on ("on the far gravel",
 "onto the flush far gravel": the words after on or onto up to the first that follows the name, each
