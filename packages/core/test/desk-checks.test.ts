@@ -282,6 +282,14 @@ describe("the desk's own checks", () => {
     ['She holds the turn, no travel toward or away from the camera.', 'Rosie', null],
     ['Rosie stands one boot-length behind him.', 'Rosie', null],
     ['Rosie waits at the rail, no travel along the deck.', 'Rosie', 0],
+    // the hiking film's round 70, C3·S2: half a step, more than the travel its words keep her from
+    [
+      'Without travelling across the frame, she puts her leading boot down on the far gravel a half-step to her right, settles both feet flat.',
+      'Rosie',
+      0.5,
+    ],
+    ['Rosie shifts half a pace toward him and holds.', 'Rosie', 0.5],
+    ['Rosie stands half a step behind him.', 'Sammy', null],
   ])('keeps one its words keep on its mark to a step or none: %s (%s)', (words, who, steps) => {
     expect(stepsKept(words, who, ['Sammy', 'Rosie'])?.steps ?? null).toBe(steps);
   });

@@ -505,7 +505,7 @@ function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): Shot
         message:
           `${name} ends the walk in shot '${s.name}' with a boot on the edge of the ${want}, the other on ${heel ? `the ${heel}` : 'the ground'}, though its words set ${name} on the ${want}` +
           (kept && kept.steps > 0
-            ? `; its words keep the walk to one step ("${saidShort(kept.said)}"), so start it ${by.toFixed(2)} m further on, at about ${at(a.feet)}, for it to end at about ${at(b.feet)}`
+            ? `; its words keep the walk to ${kept.steps < 1 ? 'half a step' : 'one step'} ("${saidShort(kept.said)}"), so start it ${by.toFixed(2)} m further on, at about ${at(a.feet)}, for it to end at about ${at(b.feet)}`
             : `: end it about ${by.toFixed(2)} m further on, at about ${at(b.feet)}, both boots on it`),
         ...(kept && kept.steps > 0
           ? fixOf(scene, id, ux * by, uy * by, 'all')
@@ -536,7 +536,7 @@ function surfaceIssues(scene: DeskScene, s: ShotData, record: BriefRecord): Shot
         message:
           `${name} ends the walk in shot '${s.name}' on ${now ? `the ${now}` : 'the ground'}, though its words set ${name} on the ${want}${found ? `, whose top it reaches about ${found[0].toFixed(2)} m further on, at (x ${found[1].toFixed(2)}, z ${(-found[2]).toFixed(2)})` : ''}` +
           (kept && kept.steps > 0
-            ? `; its words keep the walk to one step ("${saidShort(kept.said)}"), so start it ${by.toFixed(2)} m further on, at about ${at(a.feet)}, for it to end at about ${at(b.feet)}`
+            ? `; its words keep the walk to ${kept.steps < 1 ? 'half a step' : 'one step'} ("${saidShort(kept.said)}"), so start it ${by.toFixed(2)} m further on, at about ${at(a.feet)}, for it to end at about ${at(b.feet)}`
             : '') +
           // ended on the ground short of a piece of the blocking (a walk its words keep to a step goes no further)
           (found && !now

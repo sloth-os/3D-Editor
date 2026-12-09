@@ -752,7 +752,7 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
               [id],
               `${name(id)} travels ${far.toFixed(1)} m in shot ${shotLabel(s)}, though its words keep ${name(id)} to ` +
                 (kept.steps
-                  ? `one step ("${kept.said}"): end the walk within a step of where it starts`
+                  ? `${kept.steps < 1 ? 'half a step' : 'one step'} ("${kept.said}"): end the walk within ${kept.steps < 1 ? 'half a step' : 'a step'} of where it starts`
                   : `the mark ("${kept.said}"): take out the walk`),
             ),
           );
@@ -1922,6 +1922,13 @@ const ONE_STEP = new RegExp(
   String.raw`\b(?:one|a single) ${STEP_KINDS}(?:(?:boot|foot|shoe|stride|pace)[- ]length ${STEP_KINDS}step\b|step\b(?=\s*(?:only\b|[,:;.\u2014\u2013-]|$)))`,
   'g',
 );
+/**
+ * Words keeping one to half a step ("a half-step to her right", "half a step", "half a pace"): half a step's travel,
+ * more than words that keep it on its mark allow (the hiking film's round 70, C3·S2: "Without travelling across the
+ * frame, she puts her leading boot down on the far gravel a half-step to her right", kept on her mark, "Rosie never
+ * steps off the deck").
+ */
+const HALF_STEP = /\b(?:a half[- ](?:step|pace)|half a (?:step|pace))\b/g;
 /** Words putting a step before one is kept on its mark ("she stays planted … for the rest of the shot"). */
 const AFTER_A_STEP = /\b(?:for|through) the rest of the shot\b|\bfrom then on\b/;
 /**
@@ -1933,9 +1940,10 @@ export const STEP_SLACK = 1.5;
 
 /**
  * Whether a shot's words (its notes) keep the one of its cast named `name` (of the shot's cast, `names`) to a step
- * (ONE_STEP) or on its mark (NO_TRAVEL): words whose sentence names it last of `names` before them as its subject (not
- * right after a word making it an object: OBJECT_LEAD, "watching Rosie"), or with that one ("Sammy and Rosie"), or
- * names none of them; the most steps any such words allow (1 for one step, else 0) and the words. Null when none keep
+ * (ONE_STEP), half a step (HALF_STEP) or on its mark (NO_TRAVEL): words whose sentence names it last of `names` before
+ * them as its subject (not right after a word making it an object: OBJECT_LEAD, "watching Rosie"), or with that one
+ * ("Sammy and Rosie"), or names none of them; the most steps any such words allow (1 for one step, 0.5 for half of
+ * one, else 0) and the words. Null when none keep
  * it. The hiking film's round 50, C1·S7: "head only tracking Sammy … — she never walks to centre", read as Sammy kept
  * on his mark, his two strides the scene's escalation dropped: "the scene ends with both pandas still at the sign". The
  * hiking film's rounds 29 and 30, C3·S3: "one step, no travel across frame", blocked as a 1.5 m walk across it and
@@ -1951,6 +1959,7 @@ export function stepsKept(
   let found: { steps: number; said: string } | null = null;
   for (const [re, steps] of [
     [NO_TRAVEL, 0],
+    [HALF_STEP, 0.5],
     [ONE_STEP, 1],
   ] as const)
     for (const m of text.matchAll(re)) {
@@ -1959,7 +1968,7 @@ export function stepsKept(
       const end = text.slice(m.index).search(/[.;!?\n]/);
       const rest = text.slice(m.index, end < 0 ? undefined : m.index + end);
       // kept on its mark for the rest of the shot: after a step
-      const allowed = steps || AFTER_A_STEP.test(rest) ? 1 : 0;
+      const allowed = steps > 0 ? steps : AFTER_A_STEP.test(rest) ? 1 : 0;
       if (!found || allowed > found.steps)
         found = {
           steps: allowed,

@@ -101,6 +101,20 @@ describe('a walk its words keep to a step', () => {
   });
 });
 
+describe('a walk its words keep to half a step', () => {
+  // round 70, C3·S2: "Without travelling across the frame, she puts her leading boot down on the far gravel a half-step
+  // to her right", kept on her mark: "Rosie never steps off the deck"
+  it('walks half a step from where it starts', () => {
+    const brief = openScene();
+    brief.shots[0]!.action =
+      'Without travelling across the frame, Mira puts her leading boot down on the gravel a half-step to her right.';
+    const m = keptSteps(parseBriefBlocking(walking, brief), brief).shots[SHOT_A]![MIRA]!;
+    expect(m.x).toBe(-1);
+    expect(m.toX).toBeCloseTo(-1 + MIRA_STEP / 2, 6);
+    expect(m.toZ).toBeCloseTo(0.5, 6);
+  });
+});
+
 describe('a walk that goes nowhere', () => {
   // rounds 63 to 65, C3·S4: "One step only, no more than one boot-length of travel … lowers the lifted boot onto the
   // first board", blocked as a walk ending on its mark: "Sammy never steps onto the deck"

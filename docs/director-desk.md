@@ -358,6 +358,9 @@ too; round 49's C3·S3, "One clear step: …", blocked as a 1.9 m walk toward th
 read), a step its words measure, whatever follows it, "one boot-length step frame right onto the
 flush far gravel" (a boot's, a foot's, a stride's or a pace's length; round 59's C3·S7, "One
 boot-length step only: …", blocked as a 0.8 m walk, "S7 travels far more than one boot-length"),
+a half-step (half a step or pace: half a step's travel, more than words that keep it on its mark;
+round 70's C3·S2, "Without travelling across the frame, she puts her leading boot down on the far
+gravel a half-step to her right", kept on her mark, "Rosie never steps off the deck"),
 "no travel", "stays planted", "both boots planted", "neither figure changes position"; not one that
 never walks somewhere, "never walks to centre", nor one kept from travelling only toward or away
 from the camera, "no travel toward the lens" (round 59's C3·S3, "total travel one boot-length, no

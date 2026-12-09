@@ -149,8 +149,9 @@ function keptTo(
   if (m.toX === null || m.toZ === null) return m;
   const far = Math.hypot(m.toX - m.x, m.toZ - m.z);
   if (steps > 0 && far < MIN_WALK_M) {
-    // a walk that goes nowhere: a step toward where it walks next, else along its facing (see above)
-    const go = Math.min(step, most);
+    // a walk that goes nowhere: a step (half of one, kept to that) toward where it walks next, else along its facing
+    // (see above)
+    const go = Math.min(Math.min(steps, 1) * step, most);
     const f = (heading * Math.PI) / 180;
     return { ...m, toX: m.x + Math.sin(f) * go, toZ: m.z + Math.cos(f) * go };
   }
