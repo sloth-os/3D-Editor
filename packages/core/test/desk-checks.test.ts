@@ -707,6 +707,26 @@ describe("the desk's own checks", () => {
     expect(codes(checkShots(two).issues)).toEqual(['subject_out_of_frame']);
   });
 
+  it('subject_out_of_frame spares one its words take out past the side it leaves by, once in the frame', () => {
+    // rounds 66 and 67, C2·S3: "three easy strides frame right so she is fully OUT of frame past the right edge on the
+    // final frame" (brief/exits.ts walks her out of the frame)
+    const outOf = (dx: number, notes: string) => {
+      const { doc, A, cam } = alone();
+      // Ada walks 6 m across the frame during the shot: out of it by its middle
+      walk(doc, A, [
+        [1, 0, 0],
+        [48, dx, 0],
+      ]);
+      shots(doc, [{ name: 'Walk', camera: cam, frame_start: 1, frame_end: 48, subjects: [A], notes }]);
+      return checkShots(doc).issues.filter((i) => i.code === 'subject_out_of_frame').length;
+    };
+    const words = 'Ada walks on so she is fully out of frame past the right edge on the final frame.';
+    expect(outOf(6, words)).toBe(0);
+    expect(outOf(6, '')).toBe(1);
+    // out past the other side
+    expect(outOf(-6, words)).toBe(1);
+  });
+
   it("subject_out_of_frame spares what a shot leaves out by design: a viewer, an insert's cast, a turn away", () => {
     // a point of view from Ada's eyes at Ben: Ada stands behind the camera
     const pov = deskDoc();

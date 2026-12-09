@@ -719,6 +719,47 @@ export function shoulderLookers(description: string, action: string, names: read
 }
 
 /**
+ * Words taking one of a shot's cast out of the frame past one of its sides: fully (completely, entirely, cleanly) out of
+ * frame (or shot) past (through, beyond, off, over, across) the left or right (edge, border, side); exits, leaves or
+ * clears frame left or right; exits, leaves, or walks, strides, steps or runs out (of frame) to, toward, past, through
+ * or at the left or right; clears the left or right edge (the hiking film's rounds 66 and 67, C2·S3: "three easy
+ * strides frame right so she is fully OUT of frame past the right edge on the final frame", her walk blocked to end
+ * inside a locked medium: "Rosie never clears the right edge"). Not refused ("never leaves frame right"): EXIT_REFUSED.
+ */
+const FRAME_EXITS = [
+  /\b(?:fully |completely |entirely |cleanly |clean )?out of (?:the )?(?:frame|shot),? (?:past|through|beyond|off|over|across) (?:the )?(?:frame[- ])?(left|right)\b/,
+  /\b(?:exits?|exiting|leaves?|leaving|clears?|clearing) (?:the )?frame[- ](left|right)\b/,
+  /\b(?:exits?|exiting|leaves?|leaving|(?:walks?|walking|strides?|striding|steps?|stepping|runs?|running) out)(?: of (?:the )?(?:frame|shot))? (?:to|toward|towards|past|through|at) (?:the )?(?:frame[- ])?(left|right)\b/,
+  /\bclears? the (left|right) (?:edge|border|frame edge)\b/,
+];
+const EXIT_REFUSED = /\b(?:never|not|no|nor|without)\b[^.;:,]{0,24}$/;
+
+/**
+ * Who of `names` (the shot's cast) a shot's words take out of the frame (FRAME_EXITS), and past which side: the last of
+ * them named before those words in their sentence, else the one when `names` has one (exits.ts walkOutOfFrame).
+ */
+export function frameExits(
+  description: string,
+  action: string,
+  names: readonly string[],
+): Map<string, 'left' | 'right'> {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Map<string, 'left' | 'right'>();
+  for (const re of FRAME_EXITS)
+    for (const m of words.matchAll(new RegExp(re.source, 'g'))) {
+      if (EXIT_REFUSED.test(words.slice(Math.max(0, m.index - 24), m.index))) continue;
+      const sentence =
+        words
+          .slice(0, m.index)
+          .split(/[.;\n!?]/)
+          .at(-1) ?? '';
+      const who = lastNamed(sentence, names);
+      if (who !== null && !out.has(who)) out.set(who, m[1] as 'left' | 'right');
+    }
+  return out;
+}
+
+/**
  * Words holding a shot's action to its end: "HOLD to the final frame", "holds it to the last frame", "holding the
  * brace until the end"; not a hold of a look, a head, a paw or a mark ("holds that eyeline to the final frame").
  */

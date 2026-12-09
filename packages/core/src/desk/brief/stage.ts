@@ -77,6 +77,7 @@ import {
   timedWalks,
 } from './steps';
 import { reachHands } from './reach';
+import { walkOutOfFrame, type FrameExit } from './exits';
 import {
   askedWhole,
   belowLinesOf,
@@ -116,6 +117,7 @@ import {
   strideCheckers,
   fearFrozen,
   headTurners,
+  frameExits,
   shoulderLookers,
   sizesAtMost,
   shotFraming,
@@ -883,6 +885,8 @@ export function stageBriefIn(
   const again = firstPass as { ids: string[]; so: Parameters<typeof solveShotCameras>[2] } | null;
   if (blocking && again) {
     solveWith(briefContext(ctx, warnings), again.ids, again.so);
+    // a walk its words take out of the frame, ending inside its still camera's frame, gone on out of it (exits.ts)
+    walkOutOfFrame(doc, exitsOf(doc, brief, r, again.ids), brief.fps);
     // with its cameras where they stand: the far one's look in an over-the-shoulder cheated off the lens, and the
     // looks in shots whose words open the faces to the camera turned toward it (beats.ts)
     cheatShoulderLooks(
@@ -1711,6 +1715,35 @@ function turnedHeads(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
     );
   }
   return changed ? { ...b, shots } : b;
+}
+
+/**
+ * The walks a brief's shots' words take out of the frame (words.ts frameExits), on the desk: each of the desk's shots
+ * `ids` with its walker's actor and the side (exits.ts walkOutOfFrame).
+ */
+function exitsOf(
+  doc: SceneDoc,
+  brief: SceneBrief,
+  r: RideoImportResult,
+  ids: readonly string[],
+): FrameExit[] {
+  const byHost = hostShots(doc, brief.id);
+  const actor = new Map(r.actors.map((a) => [a.character_id, a.id]));
+  return brief.shots.flatMap((s) => {
+    const shot = byHost.get(s.id);
+    if (!shot || !ids.includes(shot.id)) return [];
+    const cast = shotCast(s).flatMap((id) => brief.cast.filter((c) => c.id === id));
+    const exits = frameExits(
+      s.description,
+      s.action,
+      cast.map((c) => c.name),
+    );
+    return cast.flatMap((c) => {
+      const side = exits.get(c.name);
+      const id = actor.get(c.id);
+      return side && id ? [{ shot, actor: id, side }] : [];
+    });
+  });
 }
 
 /**

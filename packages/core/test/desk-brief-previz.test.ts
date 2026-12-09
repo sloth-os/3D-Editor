@@ -4736,6 +4736,50 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(plain.up).toBeLessThan(0.08);
   });
 
+  it("walks one its words take out of the frame on out of its still camera's frame", () => {
+    // rounds 66 and 67, C2·S3: "three easy strides frame right so she is fully OUT of frame past the right edge on the
+    // final frame", her walk blocked to end at 0.9 across a locked medium: "Rosie never clears the right edge"
+    const lastSeen = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        framing: 'medium',
+        movement: 'static',
+        move: null,
+        lensMm: 50,
+        castIds: [MIRA],
+        description: 'Medium of Mira on the meadow, in right profile.',
+        action,
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      });
+      const { doc, shots, report } = stagedWith(
+        { shots: { [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, pose: 'walk', toX: 0, toZ: 0 } } } },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const mira = actorOf(doc, MIRA).id;
+      // the frame its review reads last: her near (left) edge across it
+      const f = a.frame_end - 1;
+      const sub = scene.subject(mira, f)!;
+      const view = scene.camera(a.camera!, f)!;
+      const n = Math.hypot(view.right[0], view.right[1]);
+      const w = 0.13 * sub.height;
+      const edge = projectPoint(view, [
+        sub.chest[0] - (view.right[0] / n) * w,
+        sub.chest[1] - (view.right[1] / n) * w,
+        sub.chest[2],
+      ]).x;
+      return { edge, out: report.issues.filter((i) => i.code === 'subject_out_of_frame').length };
+    };
+    const gone = lastSeen(
+      'Three easy strides frame right so she is fully OUT of frame past the right edge on the final frame.',
+    );
+    expect(gone.edge).toBeGreaterThan(1);
+    expect(gone.out).toBe(0);
+    // walking on, in the frame as blocked
+    expect(lastSeen('Three easy strides frame right.').edge).toBeLessThan(1);
+  });
+
   it('stands one whose words check its stride in a check, blocked in a stride that goes nowhere', () => {
     // round 67, C2·S1: "Rosie checks her stride on frame one and holds dead on her mark: rear boot weighted, front boot
     // lifted, weight back", blocked to walk with nowhere to go, held in a walking stride: "she is still in a walking

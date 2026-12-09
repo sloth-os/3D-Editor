@@ -31,6 +31,7 @@ import {
   unframedSubjects,
 } from './solver';
 import { bodyInside, hiddenBehind, pointInside } from './stand';
+import { frameExits } from './brief/words';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
 import { tetherDetachments } from './physics/tether';
@@ -582,6 +583,19 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
       const p = projectPoint(v, sub.actor ? sub.eyes : sub.center);
       return Number.isFinite(p.x) && Math.abs(p.x) <= 1 && p.y >= -1 && p.y <= 1.15;
     };
+    // one its words take out of the frame past a side (brief/words.ts frameExits: "fully OUT of frame past the right
+    // edge on the final frame") is out past that side by design, once in the frame at its first frame (brief/exits.ts)
+    const exits = s.notes
+      ? frameExits(s.notes, '', s.subjects.filter((id) => scene.isActor(id)).map(name))
+      : new Map<string, 'left' | 'right'>();
+    const leftBy = (id: string, f: number): boolean => {
+      const side = exits.get(name(id));
+      const v = scene.camera(cam, f);
+      const sub = scene.subject(id, f);
+      if (!side || !v || !sub || sub.hidden || !inFrameAt(id, s.frame_start)) return false;
+      const p = projectPoint(v, sub.actor ? sub.eyes : sub.center);
+      return Number.isFinite(p.x) && (side === 'right' ? p.x > 1 : p.x < -1);
+    };
     for (const id of s.subjects) {
       if (unframed.has(id)) continue;
       const out: number[] = [];
@@ -594,7 +608,7 @@ export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {})
           hidden.push(f);
           continue;
         }
-        if (!inFrameAt(id, f)) out.push(f);
+        if (!inFrameAt(id, f) && !leftBy(id, f)) out.push(f);
       }
       if (turning && out.length) {
         if (inFrameAt(id, s.frame_end)) {

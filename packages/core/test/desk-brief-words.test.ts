@@ -45,6 +45,7 @@ import {
   headTurners,
   shoulderLookers,
   lensRefused,
+  frameExits,
   armRiseOf,
   lengthSaid,
   railBelowFeet,
@@ -1216,6 +1217,26 @@ describe("a shot's words keeping its faces off the lens (lensRefused)", () => {
     ['Her face three-quarter open to camera.', false],
   ])('%s', (words, refused) => {
     expect(lensRefused(words)).toBe(refused);
+  });
+});
+
+describe("a shot's words taking one of its cast out of the frame (frameExits)", () => {
+  // rounds 66 and 67's C2·S3: "three easy strides frame right so she is fully OUT of frame past the right edge on the
+  // final frame", her walk ending inside a locked medium
+  it.each([
+    [
+      'Then three easy strides frame right so she is fully OUT of frame past the right edge on the final frame, still in right-facing profile.',
+      ['Rosie'],
+      [['Rosie', 'right']],
+    ],
+    ['Sammy waits while Rosie exits frame left.', ['Sammy', 'Rosie'], [['Rosie', 'left']]],
+    ['Sammy strides out of frame to the right.', ['Sammy', 'Rosie'], [['Sammy', 'right']]],
+    ['Rosie clears the left edge by the last frame.', ['Rosie'], [['Rosie', 'left']]],
+    // refused, or things kept out: none
+    ['Rosie never leaves frame right.', ['Rosie'], []],
+    ['The root, boulder and trunk are entirely OUT of frame to the right.', ['Sammy', 'Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect([...frameExits(words, '', names)]).toEqual(who);
   });
 });
 

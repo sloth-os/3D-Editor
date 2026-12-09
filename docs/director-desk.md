@@ -287,11 +287,14 @@ less than a quarter of the narrower one's width across the frame between them, o
 covering half of the other (two side by side, shoulder to shoulder, are not), not over a shoulder
 nor two in one place (`actors_overlap`);
 its message says how far to move the nearer one across the frame, in rideo's x and z, to leave a
-figure's width between them (round 42's C1·S5 and S7: Sammy's walks blocked to end in front of
-Rosie as the camera off to one side saw them, "a visible band of grass between their silhouettes
-in every frame" asked). A pan or a tilt turns away from its subjects by design, so only its first
-frame must frame them; one it brings into the frame by its last frame instead is `subject_revealed`,
-and one in the frame at neither is `subject_out_of_frame`. A rider and the mount she sits on move as
+figure's width between them (round 42's C1·S5 and S7: Sammy's walks blocked to end in front of Rosie
+as the camera off to one side saw them, "a visible band of grass between their silhouettes in every
+frame" asked). A pan or a tilt turns away from its subjects by design, so only its first frame must
+frame them; one it brings into the frame by its last frame instead is `subject_revealed`, and one in
+the frame at neither is `subject_out_of_frame`. One its shot's words take out of the frame past a
+side (`words.ts frameExits`, read from the shot's notes: "fully OUT of frame past the right edge on
+the final frame") is out of it past that side by design once in it at the first frame, not
+`subject_out_of_frame` (see the walk out of frame below). A rider and the mount she sits on move as
 one: they are never the pair of the 180° line where she rides, and cross the frame once, as the
 mount (`screen_direction`). One seated at a shot's start or end crosses the frame only on its feet,
 from the first frame it stands to the last: a rise moves the chest from over the seat to over the
@@ -1710,6 +1713,21 @@ BriefBlocking = {
   it (round 54's C2·S2: stopped short of the lens, his face would have turned frame right, away from
   Rosie), wherever the one looked at stands (one 120° round, the lens 93° round on its side, looked
   3° off it).
+- **A walk its words take out of the frame goes out of it** (`exits.ts walkOutOfFrame`, once the
+  cameras are solved again): in a shot whose camera holds still over it (a follow keeps its walker
+  in frame) and whose next shot does not carry the walker on (`continuous`), one its words take out
+  of the frame past a side (`words.ts frameExits`: fully out of frame past the left or right edge;
+  exits, leaves or clears frame left or right; exits, leaves or walks, strides, steps or runs out
+  to the left or right; clears the right edge; not refused, "never leaves frame"; the last of the
+  cast its sentence names before them, else the one) who walks (its feet 0.3 m or more over the
+  shot) and whose near edge (0.13 of its height across the frame from its chest) the frame the
+  review reads last (the shot's last but one) still shows short of 0.05 past that side's border
+  has its location keys over the shot stretched about where it stands at the first frame, at the
+  least stretch that takes it there, at most twice as long and no faster over the frames it walks
+  than a brisk walk (0.9 of its height a second): the blocking ends the walk on the set, where it
+  cannot see the frame (rounds 66 and 67's C2·S3: Rosie's "three easy strides frame right so she is
+  fully OUT of frame past the right edge on the final frame" ended at 0.9 across a locked medium,
+  "Rosie never clears the right edge").
 - **A look its words keep off the lens at one out of the shot stays three-quarters off it**
   (`beats.ts keepLooksOffLens`, once the cameras are solved again and after the faces opened to
   the camera): in a shot not over a shoulder whose words keep the faces off the lens
