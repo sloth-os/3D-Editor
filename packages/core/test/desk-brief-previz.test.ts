@@ -7183,6 +7183,12 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     const along = turnedFrom([3.3, -0.3, 1.5]);
     expect(along.turned).toBe(false);
     expect(along.heading).toBeCloseTo(0, 3);
+    // from off to one side of the audience's front, its three-quarter right 24° past side-on: turned (round 68, C1·S4:
+    // the lens 69° round to Sammy's right, "three-quarters RIGHT toward the pines", left facing the lens)
+    const side = turnedFrom([3.08, -1.18, 1.5]);
+    expect(side.turned).toBe(true);
+    expect(side.heading).toBeGreaterThan(100);
+    expect(side.heading).toBeLessThan(125);
   });
 
   it('looks down ahead at what lies underfoot, never turning round to it', () => {

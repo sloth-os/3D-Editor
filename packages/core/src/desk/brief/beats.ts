@@ -1400,8 +1400,13 @@ const PLAN_TURN_WALK_M = 0.3;
 const PLAN_TURN_HELD_DEG = 20;
 /** Within how far (the cosine of 60°) of where one faces another stands for it to face that one (faceThePlan). */
 const PLAN_TURN_FACES_COS = 0.5;
-/** How far past side-on to the audience (the cosine of 100° off it) faceThePlan turns one to a side at most. */
-const PLAN_TURN_AWAY_COS = Math.cos((80 * Math.PI) / 180);
+/**
+ * How far past side-on to the audience (the cosine of 120° off it) faceThePlan turns one to a side at most: a camera off
+ * to one side of the audience's front sees a three-quarter there (the hiking film's round 68, C1·S4: the lens 69° round
+ * to Sammy's right, "three-quarters RIGHT toward the pines" 114° off the audience, held at 10° past side-on, left
+ * facing the lens: "S4 faces the lens and points across his own body").
+ */
+const PLAN_TURN_AWAY_COS = Math.cos((60 * Math.PI) / 180);
 /**
  * Poses one stands in with its hands free, which faceThePlan turns (not one walking, seated, holding on or hugging):
  * and a crouch or a hop on the spot (the hiking film's round 52, C1·S2: "ONE small weighted hop on the spot", Sammy

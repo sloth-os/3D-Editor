@@ -1581,9 +1581,11 @@ BriefBlocking = {
   face as planned: on the planned side for `left` and `right`, square to the lens where the shot's
   words ask for a profile (`words.ts profileAsked`), else 45° off it, a three-quarter (round 38's
   C3·S5: "body three-quarter to frame RIGHT … never profile", turned to a dead profile, "the
-  explicit 'never profile' is violated"), and no further round than 10° past side-on to the audience
+  explicit 'never profile' is violated"), and no further round than 30° past side-on to the audience
   (round 40's C3·S5: through a camera down the deck from its far end, frame right lay upstream,
-  Sammy turned to it, "we see Sammy's back"), toward it for `camera`, away for `away`; kept only
+  Sammy turned to it, "we see Sammy's back", 40° past; round 68's C1·S4, a camera 69° round to
+  Sammy's right, his three-quarter right 24° past, held at 10° and left facing the lens: "S4 faces
+  the lens and points across his own body"), toward it for `camera`, away for `away`; kept only
   where the plan then agrees, by the body or by the face, in a shot not framed over a shoulder with
   every planned one in frame. `plan_mismatch` tells the blocking the same turn, and through eight
   rounds it did not take it (rounds 26 to 33, C1·S5: "Rosie planted ... in TRUE RIGHT profile", her
