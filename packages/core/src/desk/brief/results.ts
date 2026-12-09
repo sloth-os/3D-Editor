@@ -9,7 +9,7 @@ import type { BriefRecord } from './record';
 import { MATCH_HELD_X, keptOutOf, propsShown } from '../../operators/desk-shots';
 import { HUG_NEAR_M } from './contact';
 import { planCheckOver, reviewFrames, shotCameraView } from '../plan';
-import { standTop } from '../stand';
+import { heldToSet, standTop } from '../stand';
 import { RIDEO_PROPS } from '../rideo/import';
 import { pieceLandmarkId } from './plan';
 import { shotOutputFrames } from '../shots';
@@ -862,41 +862,6 @@ const HEAD_WIDTH_SHARE = 0.15;
 const GAP_SLACK = 0.5;
 /** How much further apart (m) than checks.ts OVERLAP_M gapIssues keeps a pair it moves together, feet to feet. */
 const GAP_OVERLAP_ROOM_M = 0.02;
-
-/** How near (m, across the floor) one's chest stands to a set piece's surface for it to hold or lean on it. */
-const HELD_REACH_M = 0.5;
-/** The ways round one's chest (evenly, across the floor) heldToSet looks for a piece of the set that near. */
-const HELD_WAYS = 16;
-
-/**
- * Whether desk actor `id` is held to the set at `frame`: seated on a piece (DeskScene.seat), or a piece's surface
- * within HELD_REACH_M of its chest, at its chest's height, round it (a trip braced on a pine's bark, a hug of it), a
- * landmark it does not stand on (its geometry, not its bounds: a pine's take in its canopy): moved off its mark, it is
- * taken off what it holds or sits on, and its marks after it with it (a host's moves: ShotIssueFix). gapIssues and
- * overlapIssue move the other one of a pair when only one is held.
- */
-function heldToSet(scene: DeskScene, id: string, frame: number): boolean {
-  if (scene.seat(id, frame)) return true;
-  const sub = scene.subject(id, frame);
-  if (!sub || sub.hidden) return false;
-  const rays = scene.solidRays(frame);
-  const under = standTop(rays, sub.feet[0], sub.feet[1])?.owner ?? null;
-  const pieces = new Set(scene.landmarks(frame).map((l) => l.id));
-  for (let k = 0; k < HELD_WAYS; k++) {
-    const t = (2 * Math.PI * k) / HELD_WAYS;
-    const hit = rays.rc.cast(
-      [sub.chest[0], sub.chest[1], sub.chest[2]],
-      [Math.cos(t), Math.sin(t), 0],
-      HELD_REACH_M,
-      {
-        skip: (x) => !rays.owners.get(x.id),
-      },
-    );
-    const owner = hit ? rays.owners.get(hit.target.id)?.owner : undefined;
-    if (owner && owner !== under && pieces.has(owner)) return true;
-  }
-  return false;
-}
 
 /**
  * A plan mismatch of host shot `id` (desk shot `s`) of two of the cast whose words keep a number of body or head widths

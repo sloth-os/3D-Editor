@@ -1,6 +1,6 @@
 import type { SceneHit } from '../generate/spatial';
 import type { Vec3 } from '../math/types';
-import type { SolidRays } from './layout';
+import type { DeskScene, SolidRays } from './layout';
 
 /*
  * Standing on the set and inside it, by the set pieces' own geometry (DeskScene.solidRays: their
@@ -251,4 +251,39 @@ export function hiddenBehind(
     first ??= { owner: c.owner, label: c.label };
   }
   return first;
+}
+
+/** How near (m, across the floor) one's chest stands to a set piece's surface for it to hold or lean on it. */
+const HELD_REACH_M = 0.5;
+/** The ways round one's chest (evenly, across the floor) heldToSet looks for a piece of the set that near. */
+const HELD_WAYS = 16;
+
+/**
+ * Whether desk actor `id` is held to the set at `frame`: seated on a piece (DeskScene.seat), or a piece's surface
+ * within HELD_REACH_M of its chest, at its chest's height, round it (a trip braced on a pine's bark, a hug of it), a
+ * landmark it does not stand on (its geometry, not its bounds: a pine's take in its canopy): moved off its mark, it is
+ * taken off what it holds or sits on, and its marks after it with it (a host's moves: ShotIssueFix). brief/results.ts
+ * gapIssues and overlapIssue move the other one of a pair when only one is held; checks.ts tells no turn of one held.
+ */
+export function heldToSet(scene: DeskScene, id: string, frame: number): boolean {
+  if (scene.seat(id, frame)) return true;
+  const sub = scene.subject(id, frame);
+  if (!sub || sub.hidden) return false;
+  const rays = scene.solidRays(frame);
+  const under = standTop(rays, sub.feet[0], sub.feet[1])?.owner ?? null;
+  const pieces = new Set(scene.landmarks(frame).map((l) => l.id));
+  for (let k = 0; k < HELD_WAYS; k++) {
+    const t = (2 * Math.PI * k) / HELD_WAYS;
+    const hit = rays.rc.cast(
+      [sub.chest[0], sub.chest[1], sub.chest[2]],
+      [Math.cos(t), Math.sin(t), 0],
+      HELD_REACH_M,
+      {
+        skip: (x) => !rays.owners.get(x.id),
+      },
+    );
+    const owner = hit ? rays.owners.get(hit.target.id)?.owner : undefined;
+    if (owner && owner !== under && pieces.has(owner)) return true;
+  }
+  return false;
 }

@@ -337,14 +337,17 @@ for one of two who face each other across the set (within 60°, their line neare
 it: the camera keeps their eyeline; round 31's C3·S1, Rosie, opened toward a wide's lens, would have
 been turned 75° away from Sammy), unless the other walks over the shot (more than 0.3 m: a walk
 faces its path, and the desk opens no pair with a walker; round 67's C1·S5, Sammy walking past Rosie
-on the near line toward her side of the frame, kept her square to the lens, told nothing), in a shot
-over a shoulder (its camera stands by the pair), or with a planned one out of frame (a camera not
-where the plan's is). Two who face each other down the set, one behind the other, are told: the desk
-opens no such pair, the near one's back to a lens on the audience's side (round 52's C1·S2, Sammy
-1.3 m in front of Rosie facing her, "facing right" and Rosie "three-quarters left" asked: "Sammy
-back to camera, Rosie frontal"). Round 31's C1·S5: Rosie, planned "in TRUE RIGHT profile", blocked
-at −21° toward where Sammy's walk starts, told only "Rosie faces camera left, not right" through two
-re-blockings, and kept there.
+on the near line toward her side of the frame, kept her square to the lens, told nothing), nor for
+one held to the set (seated, or a set piece's surface within 0.5 m of its chest: a trip braced on
+bark, a hug), whose body turned would leave what it holds (round 68's C2·S2: told in round 67 to
+turn Sammy's braced body 170°, the blocking turned him off the trunk, "Look-back brace has no trunk
+to brace against"), in a shot over a shoulder (its camera stands by the pair), or with a planned one
+out of frame (a camera not where the plan's is). Two who face each other down the set, one behind
+the other, are told: the desk opens no such pair, the near one's back to a lens on the audience's
+side (round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and Rosie
+"three-quarters left" asked: "Sammy back to camera, Rosie frontal"). Round 31's C1·S5: Rosie,
+planned "in TRUE RIGHT profile", blocked at −21° toward where Sammy's walk starts, told only "Rosie
+faces camera left, not right" through two re-blockings, and kept there.
 
 A shot whose words keep one of its cast to a step or on its mark (`checks.ts stepsKept`: "one step
 only", "one step, no travel across frame", "One clear step: leading boot lands …" (a step of one of

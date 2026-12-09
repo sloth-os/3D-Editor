@@ -30,7 +30,7 @@ import {
   shotSpec,
   unframedSubjects,
 } from './solver';
-import { bodyInside, hiddenBehind, pointInside } from './stand';
+import { bodyInside, heldToSet, hiddenBehind, pointInside } from './stand';
 import { frameExits } from './brief/words';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
@@ -1348,7 +1348,8 @@ function mergedFigures(
  * wide's lens, told to turn 75° away from Sammy) — one of a pair down the set, one behind the other, is told (the
  * desk opens no such pair: round 52's C1·S2, Sammy 1.3 m in front of Rosie facing her, "facing right" and Rosie
  * "three-quarters left" asked: "Sammy back to camera, Rosie frontal"), and so is one whom the other only walks toward
- * (HEADING_WALK_M: a walk faces its path), null when
+ * (HEADING_WALK_M: a walk faces its path), none for one held to the set (stand.ts heldToSet: a brace, a hug, a seat),
+ * null when
  * there is none (at most two), in a shot over a shoulder (its camera stands by the pair) or with a planned one out
  * of frame (a camera not where the plan's is). Told only "Rosie faces camera left, not right", a
  * blocking turned her no nearer through two passes (the hiking film's round 31, C1·S5: "Rosie planted ... in TRUE
@@ -1368,6 +1369,10 @@ function facingTurns(scene: DeskScene, s: ShotData, view: CameraView | null, fra
     const now = headingOf(sub.facing);
     if (Math.hypot(end.feet[0] - sub.feet[0], end.feet[1] - sub.feet[1]) > HEADING_WALK_M) continue;
     if (Math.abs(turnTo(now, headingOf(end.facing))) > HEADING_TURN_DEG) continue;
+    // one held to the set (a trip braced on a pine's bark, a hug, a seat): its body turned would be taken off what it
+    // holds (the hiking film's round 68, C2·S2: told to turn Sammy's braced body 170°, the blocking turned him off the
+    // trunk, "Look-back brace has no trunk to brace against")
+    if (heldToSet(scene, p.subject, frame)) continue;
     // one of a pair facing each other across the set keeps the pair's eyeline (open.ts opens such a pair to the
     // audience: acrossTheSet, x across it and y down it); one behind the other, the near one's back is to the audience
     const faces = (a: typeof sub, b: typeof sub) => {

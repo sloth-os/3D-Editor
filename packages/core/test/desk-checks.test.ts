@@ -589,6 +589,33 @@ describe("the desk's own checks", () => {
       /Rosie faces left through it with Rosie's facingDeg about \d+° lower$/,
     );
     expect(toward[0]!.message).not.toContain("Sammy's facingDeg");
+    // one held to the set, braced on a pine's bark ahead of her chest: no turn told, turned it would leave the bark
+    // (round 68, C2·S2: told to turn Sammy's braced body 170°, the blocking turned him off the trunk, "Look-back brace
+    // has no trunk to brace against")
+    const held = (pine: boolean) => {
+      const doc = deskDoc();
+      const A = standIn(doc, 'Rosie', 0, 0, -21, 1.1);
+      if (pine) landmark(doc, 'pine', -0.16, 0.42, 0.3, 0.3, 2);
+      const s = shots(doc, [
+        {
+          name: 'S1',
+          camera: rideoCamera(doc, 'C1', [0, 0.8, 4], [0, 0.7, 0], 35),
+          frame_start: 1,
+          frame_end: 24,
+          framing: 'medium',
+          subjects: [A],
+          layout: [{ subject: A, side: 'centre', facing: 'right' }],
+          external: { source: 'host', project: null, clip: 'scene', shot: 'shot', index: 0 },
+        },
+      ]);
+      return checkShots(doc)
+        .issues.filter((i) => i.code === 'plan_mismatch' && i.shot === s.S1.id)
+        .map((i) => i.message)
+        .join();
+    };
+    expect(held(false)).toContain("Rosie's facingDeg about 111° higher");
+    expect(held(true)).toContain('Rosie faces camera, not right');
+    expect(held(true)).not.toContain('facingDeg');
   });
 
   /** Ada alone at the origin facing the audience, framed medium from the front over frames 1–48. */
