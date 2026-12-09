@@ -102,6 +102,7 @@ import {
   eyelinesOf,
   tightWide,
   headKeptDown,
+  headOnlyLooks,
   headLowered,
   faceProfileAsked,
   leanedIn,
@@ -832,8 +833,9 @@ export function stageBriefIn(
             return c ? [[s.id, c] as const] : [];
           }),
         ),
-        // those the words turn the head of back over a shoulder: a look behind them goes over it (beats.ts)
-        shoulderLooks: shoulderLooked(brief),
+        // those the words turn the head of back over a shoulder, or keep the looks of to the head: a look behind them
+        // goes over it (beats.ts)
+        shoulderLooks: castOfWords(brief, shoulderLookers, headOnlyLooks),
       }),
     );
   // a host's marks out of the pieces they stand in, then its hugs touch what they hug, its trips land on what
@@ -967,7 +969,7 @@ export function stageBriefIn(
       doc,
       getShots(doc).filter((s) => again.ids.includes(s.id)),
       new Map(
-        [...shoulderLooked(brief)].flatMap(([shotId, cast]) => {
+        [...castOfWords(brief, shoulderLookers)].flatMap(([shotId, cast]) => {
           const shot = byHost.get(shotId);
           return shot
             ? [
@@ -1747,20 +1749,25 @@ function exitsOf(
 }
 
 /**
- * The cast ids each of a brief's shots' words turn the head of back over a shoulder (words.ts shoulderLookers), by its
- * shot id: a look of theirs behind them goes over the shoulder (beats.ts), round the one its camera sees
- * (turnShoulderLooksToLens).
+ * The cast ids each of a brief's shots' words name by any of `named` (of its cast's names: words.ts shoulderLookers,
+ * those whose heads they turn back over a shoulder; headOnlyLooks, those whose looks they keep to the head), by its shot
+ * id.
  */
-function shoulderLooked(brief: SceneBrief): Map<string, Set<string>> {
+function castOfWords(
+  brief: SceneBrief,
+  ...named: ((description: string, action: string, names: readonly string[]) => readonly string[])[]
+): Map<string, Set<string>> {
   const names = new Map(brief.cast.map((c) => [c.id, c.name]));
   return new Map(
     brief.shots.map((s) => {
       const cast = s.castIds.filter((id) => names.has(id));
       const who = new Set(
-        shoulderLookers(
-          s.description,
-          s.action,
-          cast.map((id) => names.get(id)!),
+        named.flatMap((words) =>
+          words(
+            s.description,
+            s.action,
+            cast.map((id) => names.get(id)!),
+          ),
         ),
       );
       return [s.id, new Set(cast.filter((id) => who.has(names.get(id)!)))];

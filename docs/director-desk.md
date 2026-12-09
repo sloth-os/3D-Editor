@@ -999,14 +999,22 @@ BriefBlocking = {
   pines behind her turned her round, "Rosie ends turned away"), and so does a look of one whose shot's
   words turn its head back over its shoulder (`words.ts shoulderLookers`: "her head already turned
   partway back over her shoulder toward frame right"; round 67's C3·S7: Rosie's 0.8 s look at the
-  mountain top behind her turned her round, "Rosie turns her back to the scene"). A thing that lies more than 60°
+  mountain top behind her turned her round, "Rosie turns her back to the scene") or keep its looks to
+  the head (`words.ts headOnlyLooks`: a head-only look or glance, "following him with her head
+  only", "head only tracking Sammy", "his head alone", "turning only her head", "without turning her
+  body"; not "her head only slightly lowered", nor a head only seen, "head only visible above the
+  rail"; the member named last before them in their sentence, not one they look at, all where it
+  names them together, else a shot's only one: round 69's C3·S7, "She finishes a small head-only
+  glance right toward the mountain top … her body staying three-quarter frame left and her face
+  readable to the lens", the 0.8 s look turned her round, "Rosie's reaction is played with her back
+  to the lens"). A thing that lies more than 60°
   below the eyes is underfoot, never behind: the member looks down at a point ahead of its feet, at
   that thing's height and as far ahead as it is below the eyes (45° down: the chin lowered, not
   buried), and does not turn (round 33's C3·S5: Sammy on the footbridge's crown, the stream's middle
   0.17 m behind his heels and 1.9 m down, turned round to it: "the crown freeze is played with his
   back to camera"). A look behind that the body does not
   turn to (a hugger's, a walker's, one seated or holding on, a glance, one whose words keep it over
-  the shoulder, or one whose beat turns it another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
+  the shoulder or to the head, or one whose beat turns it another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
   where the member faces, as far off as the target and at its height (one straight behind, within
   3°: over the shoulder on the audience's side), not the target itself, which turned the head the
   shortest way round about whatever axis that was (round 30's C2·S2: Sammy, leaned into the pine he

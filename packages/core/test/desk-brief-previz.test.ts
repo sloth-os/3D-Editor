@@ -6173,8 +6173,17 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     );
     expect(over.body).toBeLessThan(5);
     expect(over.head).toBeGreaterThan(45);
+    // and so do words keeping her looks to the head (round 69, C3·S7: "She finishes a small head-only glance right
+    // toward the mountain top … her body staying three-quarter frame left", turned round: "Rosie's reaction is played
+    // with her back to the lens")
+    const headOnly = looking('Wide of Pip; Mira finishes a small head-only glance toward the far pines.');
+    expect(headOnly.body).toBeLessThan(5);
+    expect(headOnly.head).toBeGreaterThan(45);
     // without them, the look held to the end turns her round to the pines
     expect(looking('Wide of Pip watching Mira, then her look at the far pines.').body).toBeGreaterThan(60);
+    expect(looking('Wide of Pip; Mira finishes a small glance toward the far pines.').body).toBeGreaterThan(
+      60,
+    );
   });
   it('looks back over the shoulder on its side at one behind a hug it does not turn round from', () => {
     // round 30, C2·S2: Sammy, leaned into the trunk he hugs, looking back at Rosie 172° round ("over his LEFT

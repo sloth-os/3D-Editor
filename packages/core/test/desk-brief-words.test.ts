@@ -7,6 +7,7 @@ import {
   heldOnTheirFeet,
   bracedOn,
   threeQuarterTurns,
+  headOnlyLooks,
   framingFromWords,
   handsDown,
   interiorFromWords,
@@ -1316,6 +1317,42 @@ describe("a shot's words holding its action to the end on its feet (heldOnTheirF
   ])('%s', (words, names, who) => {
     expect(heldOnTheirFeet(words, '', names)).toEqual(who);
     expect(heldOnTheirFeet('A wide.', words, names)).toEqual(who);
+  });
+});
+
+describe("a shot's words keeping one's looks to the head (headOnlyLooks)", () => {
+  // the hiking film's round 69, C3·S7: Rosie's "small head-only glance right toward the mountain top" behind her turned
+  // her round, "Rosie's reaction is played with her back to the lens"; round 62, C1·S5 and C1·S7: Rosie asked to follow
+  // Sammy "with her head only", turned round square to the lens to him behind her
+  it.each([
+    [
+      'She finishes a small head-only glance right toward the mountain top, then turns her head back to frame left, her body staying three-quarter frame left.',
+      ['Rosie'],
+      ['Rosie'],
+    ],
+    [
+      'Rosie stays planted on the far line in true right profile at 0.58, following him with her head only, chin level, never to lens.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    [
+      'Rosie never lifts a boot: same footprints, true right profile, head only tracking Sammy, never to lens.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    ['Sammy walks on. Rosie, turning only her head, watches him go.', ['Sammy', 'Rosie'], ['Rosie']],
+    ['Both hold their marks, heads only following the kite.', ['Sammy', 'Rosie'], ['Sammy', 'Rosie']],
+    ['She watches him without turning her body.', ['Rosie'], ['Rosie']],
+    // the one looked at named before the words is not the one looking
+    ['Mira stays in true right profile, following Pip with her head only.', ['Mira', 'Pip'], ['Mira']],
+    // a head only a little lowered, or only seen; one not named of a pair; no such words
+    ['Rosie stands, her head only slightly lowered.', ['Rosie'], []],
+    ["Sammy's head only visible above the rail.", ['Sammy'], []],
+    ['Head only tracking.', ['Sammy', 'Rosie'], []],
+    ['Rosie turns round to Sammy.', ['Sammy', 'Rosie'], []],
+  ])('%s', (words, names, who) => {
+    expect([...headOnlyLooks(words, '', names)].sort()).toEqual([...who].sort());
+    expect([...headOnlyLooks('A medium.', words, names)].sort()).toEqual([...who].sort());
   });
 });
 

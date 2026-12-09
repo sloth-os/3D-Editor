@@ -723,6 +723,54 @@ export function shoulderLookers(description: string, action: string, names: read
 }
 
 /**
+ * Words keeping one's looks to the head, the body left as it is: a head-only look or glance, "following him with her
+ * head only", "head only tracking Sammy", "his head alone turns", "only her head turns", "turning only his head",
+ * "without turning her body"; not a head only a little lowered ("her head only slightly lowered"), nor one only seen
+ * ("head only visible above the rail").
+ */
+const HEAD_ONLY =
+  /\b(?:(?:her|his|its|their|the) heads? (?:only|alone)|heads?[- ]only|only (?:her|his|its|their|the) heads? (?:turns?|tracks?|follows?|moves?|swivels?|rotates?)|(?:turn(?:s|ing)?|track(?:s|ing)?|follow(?:s|ing)?|rotat(?:es|ing)?) only (?:her|his|its|their|the) heads?|without turning (?:her|his|its|their|the) (?:body|bodies|torso|chest|shoulders))\b(?! (?:slightly|a little|a touch|a few|just|barely|partly|half|visible|seen|showing|in frame|in the frame|above|over|clears?)\b)/g;
+
+/** Words before a name that make it the one looked at, not the one looking ("following Pip", "eyes on Pip"). */
+const LOOKED_AT =
+  /\b(?:follow(?:s|ed|ing)?|track(?:s|ed|ing)?|watch(?:es|ed|ing)?|eye(?:s|d|ing)?|at|to|after|toward|towards|on)\s+$/;
+
+/**
+ * Who of `names` (the shot's cast) a shot's words keep the looks of to the head (HEAD_ONLY): the last of them named
+ * before those words in their sentence but one looked at (LOOKED_AT: "following Pip with her head only"), all of them
+ * where the sentence names them together ("both"), else the one when `names` has one (beats.ts: a look of theirs behind
+ * them goes over the shoulder, the body not turned round to it). The hiking film's round 69, C3·S7: "She finishes a
+ * small head-only glance right toward the mountain top … her body staying three-quarter frame left and her face
+ * readable to the lens", her 0.8 s look at the mountain top behind her turned her round: "Rosie's reaction is played
+ * with her back to the lens" (round 62's C1·S5 too: "following him with her head only", turned round square to the
+ * lens to Sammy walking up behind her).
+ */
+export function headOnlyLooks(description: string, action: string, names: readonly string[]): string[] {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const out = new Set<string>();
+  for (const m of words.matchAll(HEAD_ONLY)) {
+    const sentence =
+      words
+        .slice(0, m.index)
+        // a stop that ends a sentence, not a number's point ("at 0.58, following him with her head only")
+        .split(/[.!?;](?=\s|$)|\n/)
+        .at(-1) ?? '';
+    let who: string | null = null;
+    let at = -1;
+    for (const name of names)
+      for (const n of sentence.matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+        if (n.index > at && !LOOKED_AT.test(sentence.slice(0, n.index))) {
+          at = n.index;
+          who = name;
+        }
+    if (ALL_OF_THEM.test(sentence.slice(Math.max(0, at)))) for (const name of names) out.add(name);
+    else if (who !== null) out.add(who);
+    else if (names.length === 1) out.add(names[0]!);
+  }
+  return [...out];
+}
+
+/**
  * Words taking one of a shot's cast out of the frame past one of its sides: fully (completely, entirely, cleanly) out of
  * frame (or shot) past (through, beyond, off, over, across) the left or right (edge, border, side); exits, leaves or
  * clears frame left or right; exits, leaves, or walks, strides, steps or runs out (of frame) to, toward, past, through

@@ -138,8 +138,9 @@ export function applyBeats(
     /** The shots whose words open the faces to the camera (words.ts opensToCamera): a look given up looks ahead. */
     openFaces?: ReadonlySet<string>;
     /**
-     * The cast ids each shot's words turn the head of back over a shoulder (words.ts shoulderLookers), by shot id: a
-     * look of theirs behind them goes over the shoulder, the body not turned round to it.
+     * The cast ids each shot's words turn the head of back over a shoulder (words.ts shoulderLookers) or keep the looks
+     * of to the head (words.ts headOnlyLooks), by shot id: a look of theirs behind them goes over the shoulder, the body
+     * not turned round to it.
      */
     shoulderLooks?: ReadonlyMap<string, ReadonlySet<string>>;
   } = {},
@@ -323,7 +324,8 @@ export function applyBeats(
             const kept = !up && !!target && isActorObject(doc, target) && !!o.headKept?.has(shot.rideo_shot);
             // a look behind (past LOOK_TURN_DEG) turns the body to it, when the beat turns it no other way and
             // the look holds (a glance a look elsewhere ends within LOOK_TURN_MIN_SEC turns the head alone), and
-            // the shot's words do not keep the head over the shoulder (the hiking film's round 67, C3·S7)
+            // the shot's words do not keep the head over the shoulder or the look to the head (the hiking film's
+            // rounds 67 and 69, C3·S7)
             const glance = sorted.find(
               (x) => x.atSec > beat.atSec && x.lookAt !== undefined && x.lookAt !== beat.lookAt,
             );
