@@ -235,6 +235,12 @@ export interface SolveSpec {
    * steps no nearer it for the far one's third (shoulderThird).
    */
   nearWhole?: boolean;
+  /**
+   * An over-the-shoulder whose words cut the near one's head out of the frame (words.ts nearHeadCut: "lens 0.4 m behind
+   * Rosie's right shoulder, her head out of frame"): its camera stands close behind and beside the near shoulder (OTS_M),
+   * at its height, lowered until the near one's chin is above the frame (shoulderCut), not stood back.
+   */
+  nearCut?: boolean;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -868,6 +874,60 @@ const OTS_STEP_M = 0.1;
 const OTS_MAX_BACK_M = 1.5;
 const OTS_MAX_RISE_M = 0.6;
 
+/** The share of its height an over-the-shoulder's near one's shoulders and chin stand at (shoulderCut). */
+const OTS_CUT_SHOULDER = 0.8;
+const OTS_CUT_CHIN = 0.87;
+/** The lowest share of the near one's height a camera cutting its head out of the frame goes down to, and its steps. */
+const OTS_CUT_LOWEST = 0.6;
+const OTS_CUT_STEP_M = 0.02;
+/** How far past the frame's top (of its half-height) the near one's chin stands once its head is cut (shoulderCut). */
+const OTS_CUT_ROOM = 1.05;
+
+/**
+ * Where an over-the-shoulder camera that cuts its near one's head out of the frame (SolveSpec.nearCut) stands, from
+ * `at` (on the floor, behind and beside the near one): at the near one's shoulder height, lowered by OTS_CUT_STEP_M
+ * while its chin, looking at the far one's eyes, stands within OTS_CUT_ROOM of the frame's half-height (to
+ * OTS_CUT_LOWEST of its height at the lowest); stepped back the way `at` stands from the near one by OTS_STEP_M
+ * (OTS_MAX_BACK_M at most: as far beside it for as far back, its shoulder kept at the frame's edge) while it covers more
+ * than OTS_MAX_COVER of the frame's width and its head is still cut there. The hiking film's rounds 66
+ * to 69, C2·S4: "lens 0.4 m behind Rosie's right shoulder, her head out of frame", stood back until her shoulder was the
+ * frame's edge: "Rosie's whole figure, head included, stands at frame left with her back to the lens … not 0.4 m over
+ * her right shoulder".
+ */
+function shoulderCut(at: RVec, fg: Figure, bg: Figure, tanH: number, tanV: number): RVec {
+  const away = norm(flat(sub(at, fg.feet)));
+  const chin = r3(fg.eyes.x, fg.feet.y + fg.height * OTS_CUT_CHIN, fg.eyes.z);
+  const chest = fg.body?.chest ?? r3(fg.feet.x, fg.feet.y + fg.height * 0.72, fg.feet.z);
+  const view = (eye: RVec) => {
+    const fwd = norm(sub(bg.eyes, eye));
+    const right = norm(cross(fwd, UP));
+    const up = cross(right, fwd);
+    const depth = (p: RVec) => Math.max(1e-6, dot(sub(p, eye), fwd));
+    const x = (p: RVec) => dot(sub(p, eye), right) / (depth(p) * tanH);
+    const w = 0.13 * fg.height;
+    const xs = [x(add(chest, mul(right, -w))), x(add(chest, mul(right, w))), x(fg.eyes)];
+    return {
+      above: dot(sub(chin, eye), up) / (depth(chin) * tanV),
+      cover: Math.max(0, Math.min(1, Math.max(...xs)) - Math.max(-1, Math.min(...xs))) / 2,
+    };
+  };
+  const lowest = fg.feet.y + fg.height * OTS_CUT_LOWEST;
+  // at a floor point: lowered until the head is out of the frame, or as low as it goes
+  const cutAt = (p: RVec) => {
+    let eye = r3(p.x, fg.feet.y + fg.height * OTS_CUT_SHOULDER, p.z);
+    while (view(eye).above < OTS_CUT_ROOM && eye.y - OTS_CUT_STEP_M >= lowest - 1e-9)
+      eye = r3(eye.x, eye.y - OTS_CUT_STEP_M, eye.z);
+    return eye;
+  };
+  let best = cutAt(at);
+  for (let m = OTS_STEP_M; m <= OTS_MAX_BACK_M + 1e-9 && view(best).cover > OTS_MAX_COVER; m += OTS_STEP_M) {
+    const eye = cutAt(add(at, mul(away, m)));
+    if (view(eye).above < OTS_CUT_ROOM) break;
+    best = eye;
+  }
+  return best;
+}
+
 /**
  * Where a composed over-the-shoulder camera stands, from `eye` (behind and beside the near subject at its
  * shoulders' height): with `back`, stepped back from the near subject the way `eye` stands from it (as far beside it for as
@@ -1042,6 +1102,15 @@ export function placeCamera(
     const bg = spec.compose ? shoulderAim(first, sets) : first;
     const away = norm(flat(sub(fg.feet, bg.feet)));
     const side = onSide(turnLeft(away, 90), fg.feet);
+    // a near head its words cut out of the frame: close behind and beside the near shoulder, below that head,
+    // looking at the far one's eyes where they are over the shot (not at the middle of a settle, which so tight a
+    // frame cannot hold)
+    if (spec.nearCut) {
+      const [b, a] = o.ots ?? OTS_M;
+      const at = add(add(fg.feet, mul(away, b * scale)), mul(side, a * scale));
+      const far = figureOver(first, sets);
+      return placed(shoulderCut(at, fg, far, tanH, tanV), far.eyes, 'shoulder');
+    }
     const [back, across] = o.ots ?? (spec.compose ? OTS_COMPOSED_M : OTS_M);
     // a composed one at a longer lens stands as much further back and beside: the near one the same share of the frame
     const reach = spec.compose ? clamp(lensMm / OTS_LENS_MM, 1, OTS_MAX_REACH) : 1;

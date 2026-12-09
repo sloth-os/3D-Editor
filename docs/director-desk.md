@@ -195,7 +195,9 @@ when it would lose a subject during the shot.
   **Height**: `eye`, `low`, `high` (1.2 m above the head), `overhead` (4 m above the head).
 - **The plan** (`layout`): the solver keeps the camera whose view puts each subject on its planned
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
-  shoulders), at the shot's first frame or at its last (a plan says how a shot looks once its moves
+  shoulders; an over-the-shoulder's near one, its chest and eyes past the frame's edge, is in it by
+  the shoulder the picture shows: its words cut its head out, below), at the shot's first frame or
+  at its last (a plan says how a shot looks once its moves
   are done as often as how it starts); `plan_mismatch` when none agrees, by the bodies' facings nor
   by where the faces look (a head turned with a look: square to the line between its ears, on the
   side a person's face points, so a neck and head turned together past a right angle from the
@@ -1478,7 +1480,18 @@ BriefBlocking = {
   covers too much of the frame, 0.1 m at a time to 1.5 m, until the top of that head keeps 88 % of
   the frame's half-height and its side 0.8 of its half-width, and steps no nearer it for the far
   one's third (rounds 61 to 63's C1·S3 at 70 mm: Sammy's head cut by the frame's top and left,
-  "Over-shoulder foreground head still cropped"); and a shot whose words tilt its camera (`words.ts cameraTilt`: "tilted down
+  "Over-shoulder foreground head still cropped"); an over-the-shoulder whose words cut its near head
+  out of the frame (`words.ts nearHeadCut`: "her head out of frame", "his head cropped out of the
+  frame", "only her shoulder and a sliver of cheek"; not refused, "never lets her head out of
+  frame") stands close behind and beside the near shoulder (0.55 m back and 0.32 m beside for a
+  1.7 m figure), at its shoulders' height, lowered 2 cm at a time (to 60 % of its height) until its
+  chin stands past the frame's top, looking at the far one's eyes where they are over the shot (not
+  at the middle of a settle, which so tight a frame cannot hold), and steps back the way it stands
+  from the near one, 0.1 m at a time to 1.5 m, while that one covers more than 34 % of the frame's
+  width and its head is still cut there (rounds 66 to 69's C2·S4: "lens 0.4 m behind Rosie's right
+  shoulder, her head out of frame", stood back 2.1 m until her shoulder was the frame's edge, "S4 is
+  a back-view two-shot, not a true over-shoulder"); and a shot whose words tilt its camera
+  (`words.ts cameraTilt`: "tilted down
   15°", "tilted down slightly" 6°, "tilted down" alone 10° ("tilted down enough that pines and bank
   fill the background": round 26's C3·S2, its sky band kept), "a high angle" 20°, "tilted down far
   enough" or "steeply" 25°, "tilted up 10°"; a head's tilt is none; "no sky band", the sky in a list

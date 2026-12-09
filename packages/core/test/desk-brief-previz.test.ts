@@ -4222,6 +4222,61 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(whole.x).toBeLessThanOrEqual(0.85);
   });
 
+  it('stands an over-the-shoulder close behind the near shoulder, below its head, where its words cut that head out', () => {
+    // the hiking film's rounds 66 to 69, C2·S4: "lens 0.4 m behind Rosie's right shoulder, her head out of frame", stood
+    // back until her shoulder was the frame's edge, 2.1 m behind her: "S4 is a back-view two-shot, not a true
+    // over-shoulder"
+    const near = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        framing: 'over_shoulder',
+        move: null,
+        lensMm: 50,
+        description,
+        layout: [
+          { castId: MIRA, side: 'left', facing: 'away' },
+          { castId: PIP, side: 'right', facing: 'left' },
+        ],
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -2.8, z: 1, facingDeg: 139.57, beats: [{ atSec: 0.1, lookAt: PIP }] },
+              [PIP]: { x: -1.65, z: -0.35, facingDeg: -40.43, beats: [{ atSec: 0.1, lookAt: MIRA }] },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const scene = new DeskScene(doc);
+      const view = scene.camera(a.camera!, a.frame_start)!;
+      const m = scene.subject(actorOf(doc, MIRA).id, a.frame_start)!;
+      const p = scene.subject(actorOf(doc, PIP).id, a.frame_start)!;
+      return {
+        chin: projectPoint(view, [m.eyes[0], m.eyes[1], m.feet[2] + 0.87 * m.height]).y,
+        pip: projectPoint(view, p.eyes),
+        back: Math.hypot(view.position[0] - m.feet[0], view.position[1] - m.feet[1]),
+        out: checkShots(doc).issues.filter((i) => /Mira is out of frame/.test(i.message)),
+      };
+    };
+    const plain = near('Over-the-shoulder medium past Mira at Pip.');
+    const cut = near(
+      "Over-the-shoulder medium, 50 mm, lens 0.4 m behind Mira's right shoulder, her head out of frame.",
+    );
+    // as solved, her head in the frame, the camera stood back from her
+    expect(plain.chin).toBeLessThan(1);
+    // cut: within a metre of her, her chin past the frame's top, Pip's eyes in the frame, and the plan reads her in
+    // it by her shoulder
+    expect(cut.back).toBeLessThan(1);
+    expect(cut.back).toBeLessThan(plain.back);
+    expect(cut.chin).toBeGreaterThan(1);
+    expect(Math.abs(cut.pip.x)).toBeLessThan(0.9);
+    expect(Math.abs(cut.pip.y)).toBeLessThan(0.9);
+    expect(cut.out).toEqual([]);
+  });
+
   it("turns an over-the-shoulder's far one who sits down there three-quarters to its side, seated so", () => {
     // round 37, C2·S4: Sammy, blocked facing Rosie and sitting down on the root at 1.65 s, left square to the lens
     // (turned through the solved camera, a seated body would leave its seat), "Sammy faces the lens"

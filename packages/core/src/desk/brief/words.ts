@@ -1660,6 +1660,33 @@ export function nearHeadWhole(description: string, action = ''): boolean {
 }
 
 /**
+ * Words cutting an over-the-shoulder's near head out of the frame: his, her, its, their or one's head (kept, left,
+ * cropped or cut) out of or outside the frame, shot or picture ("lens 0.4 m behind Rosie's right shoulder, her head out
+ * of frame"), or only one's shoulder in it ("only her shoulder and a sliver of cheek in the left quarter"); not refused
+ * ("never lets her head out of frame").
+ */
+const NEAR_HEAD_CUT = [
+  /\b(?:his|her|its|their|[a-z]+['’]s)\s+head\s+(?:(?:is|stays?|kept|left|cropped|cut)\s+)?(?:out\s+of|outside)\s+(?:the\s+)?(?:frame|shot|picture)\b/,
+  /\bonly\s+(?:his|her|its|their|[a-z]+['’]s)\s+(?:(?:right|left|near)\s+)?shoulder\b/,
+];
+const NEAR_HEAD_CUT_REFUSED = /\b(?:never|not|no|nor|without)\b[^.;:!?]{0,24}$/;
+
+/**
+ * Whether a shot's words cut its near head out of the frame (NEAR_HEAD_CUT): an over-the-shoulder stands close behind
+ * the near shoulder, below that head (solver.ts shoulderCut; the hiking film's rounds 66 to 69, C2·S4: "lens 0.4 m behind
+ * Rosie's right shoulder, her head out of frame", stood back until her shoulder was the frame's edge: "S4 is a back-view
+ * two-shot, not a true over-shoulder").
+ */
+export function nearHeadCut(description: string, action = ''): boolean {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  return NEAR_HEAD_CUT.some((re) =>
+    [...words.matchAll(new RegExp(re.source, 'g'))].some(
+      (m) => !NEAR_HEAD_CUT_REFUSED.test(words.slice(Math.max(0, m.index - 30), m.index)),
+    ),
+  );
+}
+
+/**
  * The lines of a body words keep below another's feet (belowLinesOf), as shares of its height above its feet: the crown
  * and the head at the top, the eyes, the chin, the neck, the shoulders, the chest, the waist, the hips and the knees.
  */

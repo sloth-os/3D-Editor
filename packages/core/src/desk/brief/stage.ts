@@ -114,6 +114,7 @@ import {
   lensRefused,
   profileAsked,
   railBelowFeet,
+  nearHeadCut,
   nearHeadWhole,
   sameDepthAsked,
   sameSizeAsked,
@@ -771,6 +772,7 @@ export function stageBriefIn(
             level: levelsFromWords(c.doc, brief),
             feet: feetFromWords(c.doc, brief),
             near_whole: nearWholeFromWords(c.doc, brief),
+            near_cut: nearCutFromWords(c.doc, brief),
             below: belowsFromWords(c.doc, brief),
             place: placesFromWords(c.doc, brief),
             shares: sharesFromWords(c.doc, brief),
@@ -1952,6 +1954,19 @@ function nearWholeFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
     return shot &&
       shotFraming(s.framing, s.description, s.action) === 'over_shoulder' &&
       nearHeadWhole(s.description, s.action)
+      ? [shot.id]
+      : [];
+  });
+}
+
+/** The over-the-shoulder shots whose words cut its near head out of the frame (words.ts nearHeadCut), by desk shot id. */
+function nearCutFromWords(doc: SceneDoc, brief: SceneBrief): string[] {
+  const byHost = hostShots(doc, brief.id);
+  return brief.shots.flatMap((s) => {
+    const shot = byHost.get(s.id);
+    return shot &&
+      shotFraming(s.framing, s.description, s.action) === 'over_shoulder' &&
+      nearHeadCut(s.description, s.action)
       ? [shot.id]
       : [];
   });

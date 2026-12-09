@@ -14,6 +14,7 @@ import {
   pointRaised,
   profileAsked,
   nearHeadWhole,
+  nearHeadCut,
   faceProfileAsked,
   forearmPinned,
   offerKeptClear,
@@ -1488,6 +1489,29 @@ describe("an over-the-shoulder's words keeping its near head whole (nearHeadWhol
   ])('%s', (words, whole) => {
     expect(nearHeadWhole(words)).toBe(whole);
     expect(nearHeadWhole('An over-the-shoulder.', words)).toBe(whole);
+  });
+});
+
+describe("an over-the-shoulder's words cutting its near head out of the frame (nearHeadCut)", () => {
+  // the hiking film's rounds 66 to 69, C2·S4: "S4 is a back-view two-shot, not a true over-shoulder"
+  it.each([
+    [
+      "True over-shoulder medium, 50 mm, lens 0.4 m behind Rosie's right shoulder, her head out of frame.",
+      true,
+    ],
+    [
+      "Lens 0.4 m behind Rosie's right shoulder so only her shoulder and a sliver of cheek occupy the left quarter.",
+      true,
+    ],
+    ['Over-the-shoulder past Sammy, his head cropped out of the frame.', true],
+    ["Rosie's head is outside the frame; Sammy frame right.", true],
+    // refused, or kept whole
+    ['Over-the-shoulder; she never lets her head out of frame.', false],
+    ["The entire back of Sammy's head is inside the left quarter.", false],
+    ['Over-the-shoulder close past his ear, Rosie centre at 0.55.', false],
+  ])('%s', (words, cut) => {
+    expect(nearHeadCut(words)).toBe(cut);
+    expect(nearHeadCut('An over-the-shoulder.', words)).toBe(cut);
   });
 });
 

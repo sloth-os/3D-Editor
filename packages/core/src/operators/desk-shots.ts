@@ -2067,6 +2067,8 @@ export function solveShotCameras(
     feet?: readonly string[];
     /** Over-the-shoulder shots whose words keep the near head whole in frame (words.ts nearHeadWhole): SolveSpec.nearWhole. */
     near_whole?: readonly string[];
+    /** Over-the-shoulder shots whose words cut the near head out of the frame (words.ts nearHeadCut): SolveSpec.nearCut. */
+    near_cut?: readonly string[];
     /**
      * Singles whose words put their one actor at a share of the frame's width from its left border (words.ts
      * frameShareOf), by shot id: placeSingles pans them there.
@@ -2141,6 +2143,7 @@ export function solveShotCameras(
       ...(o.level?.includes(s.id) ? { level: true } : {}),
       ...(o.feet?.includes(s.id) ? { raise: true } : {}),
       ...(o.near_whole?.includes(s.id) ? { nearWhole: true } : {}),
+      ...(o.near_cut?.includes(s.id) ? { nearCut: true } : {}),
     };
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where
@@ -2225,6 +2228,7 @@ export function solveShotCameras(
         compose: o.compose === true,
         size: o.size?.[s.id],
         nearWhole: o.near_whole?.includes(s.id) === true,
+        nearCut: o.near_cut?.includes(s.id) === true,
         ...(planLine
           ? {
               line: keptLinePoints(

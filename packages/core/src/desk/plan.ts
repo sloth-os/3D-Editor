@@ -164,14 +164,36 @@ export function layoutView(
   const end = Math.max(frame, shot.frame_end);
   const subjects: ShotLayoutEntry[] = [];
   const hidden = new Set<string>();
+  // an over-the-shoulder's near one (its chest nearest the lens)
+  const near =
+    shot.framing === 'over_shoulder'
+      ? shot.subjects
+          .map((id) => ({ id, s: scene.subject(id, frame) }))
+          .filter((x) => x.s && !x.s.hidden)
+          .sort((a, b) => projectPoint(view, a.s!.chest).depth - projectPoint(view, b.s!.chest).depth)[0]?.id
+      : undefined;
   for (const id of shot.subjects) {
     const s = scene.subject(id, frame);
     if (!s) continue;
     if (s.hidden) hidden.add(id);
-    // the head in a close shot, the body in a wider one: whichever of them the picture shows
+    // the head in a close shot, the body in a wider one: whichever of them the picture shows; an over-the-shoulder's
+    // near one, its head and chest past the frame's edge, by the shoulder the picture shows (its words cut its head
+    // out: words.ts nearHeadCut, "her head out of frame", only her shoulder in it)
     const chest = projectPoint(view, s.chest);
     const eyes = projectPoint(view, s.eyes);
-    const p = inPicture(chest, 1.05) || !inPicture(eyes, 1.05) ? chest : eyes;
+    const shoulder =
+      id === near && !inPicture(chest, 1.05) && !inPicture(eyes, 1.05)
+        ? [-1, 1]
+            .map((k) =>
+              projectPoint(view, [
+                s.chest[0] + k * view.right[0] * 0.13 * s.height,
+                s.chest[1] + k * view.right[1] * 0.13 * s.height,
+                s.chest[2] + k * view.right[2] * 0.13 * s.height,
+              ]),
+            )
+            .find((q) => inPicture(q, 1.05))
+        : undefined;
+    const p = shoulder ?? (inPicture(chest, 1.05) || !inPicture(eyes, 1.05) ? chest : eyes);
     const toCam = v3norm(v3flat(v3sub(view.position, s.feet)));
     // a host's previz (faces): the chest and the face together, their mean (a head turned with a look; a face
     // turned 40° on a body square to the lens reads as front-on: the hiking film's round 22, Rosie "front-on to
@@ -568,6 +590,8 @@ export function planFit(
     size?: FrameSize;
     /** Its words keep an over-the-shoulder's near head whole in frame (SolveSpec.nearWhole). */
     nearWhole?: boolean;
+    /** Its words cut an over-the-shoulder's near head out of the frame (SolveSpec.nearCut). */
+    nearCut?: boolean;
   } = {},
 ): PlanFit | null {
   const plan = shot.layout;
@@ -590,6 +614,7 @@ export function planFit(
   const base = {
     ...(o.compose ? { ...spec0, compose: true } : spec0),
     ...(o.nearWhole ? { nearWhole: true } : {}),
+    ...(o.nearCut ? { nearCut: true } : {}),
   };
   const span = { frame_start: frame, frame_end: Math.max(frame, shot.frame_end) };
   // whether the own camera keeps the subjects in frame through the shot's move
