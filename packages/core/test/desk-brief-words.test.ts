@@ -904,6 +904,8 @@ describe("a shot's words keeping its hands down (handsDown: its talk gestures wi
     ['She answers with a warm laugh, paws down at her sides.', true],
     ['Their joined paws hang as one shape; his free right arm stays down.', true],
     ['Sammy stands, arms hang straight down at his sides.', true],
+    // round 68's C3·S4: close to the sides
+    ['He stands completely still with both paws empty and close to his sides and speaks.', true],
     ['He speaks to the trunk, arms still wrapped around it.', false],
     ['Rosie leans in, an open palm-up paw at his seated chest height.', false],
     ['His near paw comes off his knee and rests visibly inside her open palm.', false],
