@@ -572,7 +572,7 @@ describe('solveCamera (rideo goldens)', () => {
     expect(Math.abs(long.head.y)).toBeLessThan(1);
   });
 
-  it('films a composed walk across its path at any angle it names, and leads two abreast it follows', () => {
+  it('films a composed walk across its path at any angle it names, and leads two abreast it follows, not two in file', () => {
     const across = (c: ReturnType<typeof solveCamera>) => {
       const p = rideo(c.position);
       const t = rideo(c.target);
@@ -617,6 +617,22 @@ describe('solveCamera (rideo goldens)', () => {
       solveCamera(pair, spec('medium', [left, right], { compose: true }), 1, { travel: [1.5, 0] }),
     );
     expect(Math.abs(still.x)).toBeLessThan(0.15 * still.z);
+    // two in single file it follows across their path, never led (round 70's C2·S7, stood so as its check asked, was
+    // refitted to the lead its plan's solves without the line gave any two: "Closing walk goes toward the lens")
+    const file = deskDoc();
+    const behind = standIn(file, 'Ada', -0.4, 0, 90);
+    const ahead = standIn(file, 'Ben', 0.4, 0, 90);
+    const filed = across(
+      solveCamera(
+        new DeskScene(file),
+        spec('medium', [behind, ahead], { compose: true, move: 'tracking_follow' }),
+        1,
+        {
+          travel: [1.5, 0],
+        },
+      ),
+    );
+    expect(Math.abs(filed.x)).toBeLessThan(0.15 * filed.z);
   });
 
   it('frames a group of three', () => {

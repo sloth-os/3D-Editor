@@ -174,6 +174,7 @@ export function shotResultsOf(
         ...steadyIssues(doc, scene, s, record, id),
         ...matchIssues(doc, scene, s, record, id, desk),
         ...gapIssues(scene, s, record, id),
+        ...abreastIssues(scene, s),
         ...keptOutIssues(scene, s),
         ...spreadIssues(scene, s, record, id),
         ...sizeIssues(scene, s, record, id),
@@ -948,6 +949,65 @@ function gapIssues(scene: DeskScene, s: ShotData, record: BriefRecord, id: strin
       code: 'plan_mismatch',
       severity: 'warning',
       message: `The camera of shot '${s.name}' disagrees with its plan: its words keep ${gap.count} ${unit} of air between ${names[0]} and ${names[1]}, but ${Math.max(0, w.now).toFixed(1)} show between them at its ${when} frame: move ${names[k]} about ${Math.abs(metres).toFixed(2)} m ${metres > 0 ? 'toward' : 'away from'} ${names[1 - k]} across the frame (x ${signed(dx)}, z ${signed(-dy)})${kept ? `, no nearer than ${OVERLAP_M} m feet to feet (nearer, they stand in one place)` : ''}`,
+      ...fixOf(scene, pair[k]!, dx, dy, 'all'),
+    },
+  ];
+}
+
+/** Two walks alike within this (m, the two walks' difference), for abreastIssues to read as one walk. */
+const ABREAST_SAME_WALK_M = 0.4;
+/** How far apart along their walk (per metre of their mean height) abreastIssues stands two who walk abreast. */
+const FILE_SPACING_SHARE = 0.5;
+
+/**
+ * A plan mismatch of desk shot `s` whose plan sets two of its cast on the two sides of its frame facing the same side
+ * (left or right), where the two walk one walk abreast (further apart across it than along it at its first frame,
+ * SHARE_WALK_M and more, alike within ABREAST_SAME_WALK_M): beside them one hides the other, ahead of them they walk at
+ * it (solver.ts: a camera that follows two walking abreast leads them from ahead), whichever its camera does. How far
+ * to walk the one its plan puts on the side they face ahead of the other, on the other's line, FILE_SPACING_SHARE of
+ * their height apart (at least as far as they stand), so that a camera beside them sees them cross the frame side by
+ * side, its whole walk moved (`all`). The hiking film's round 70, C2·S7: "Rosie left-of-centre and Sammy
+ * right-of-centre at exactly the same camera depth … both in clean three-quarter profile toward frame right", blocked
+ * abreast and led from 25° off straight ahead: "Closing walk goes toward the lens, not left to right".
+ */
+function abreastIssues(scene: DeskScene, s: ShotData): ShotIssue[] {
+  const pair = s.subjects.filter((x) => scene.isActor(x));
+  if (pair.length !== 2) return [];
+  const plan = pair.map((x) => s.layout.find((l) => l.subject === x));
+  const facing = plan[0]?.facing;
+  if (!plan[0] || !plan[1] || (facing !== 'left' && facing !== 'right') || plan[1].facing !== facing)
+    return [];
+  if (new Set([plan[0].side, plan[1].side]).size !== 2 || plan.some((l) => l!.side === 'centre')) return [];
+  const first = pair.map((x) => scene.subject(x, s.frame_start));
+  const last = pair.map((x) => scene.subject(x, s.frame_end));
+  if ([...first, ...last].some((x) => !x || x.hidden)) return [];
+  const [a, b] = first as [DeskSubject, DeskSubject];
+  const walk = (k: number): [number, number] => [
+    last[k]!.feet[0] - first[k]!.feet[0],
+    last[k]!.feet[1] - first[k]!.feet[1],
+  ];
+  const [wa, wb] = [walk(0), walk(1)];
+  if (Math.hypot(...wa) < SHARE_WALK_M || Math.hypot(...wb) < SHARE_WALK_M) return [];
+  if (Math.hypot(wa[0] - wb[0], wa[1] - wb[1]) > ABREAST_SAME_WALK_M) return [];
+  const n = Math.hypot(wa[0] + wb[0], wa[1] + wb[1]);
+  const u: [number, number] = [(wa[0] + wb[0]) / n, (wa[1] + wb[1]) / n];
+  const off = [b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]];
+  const along = off[0]! * u[0] + off[1]! * u[1];
+  const across = off[1]! * u[0] - off[0]! * u[1];
+  if (Math.abs(across) <= Math.abs(along)) return [];
+  // the one its plan puts on the side they face leads, on the other's line
+  const k = plan[0].side === facing ? 0 : 1;
+  const [mover, other] = [first[k]!, first[1 - k]!];
+  const spacing = Math.max(Math.hypot(off[0]!, off[1]!), (FILE_SPACING_SHARE * (a.height + b.height)) / 2);
+  const dx = other.feet[0] + u[0] * spacing - mover.feet[0];
+  const dy = other.feet[1] + u[1] * spacing - mover.feet[1];
+  const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
+  const [lead, follow] = [scene.name(pair[k]!), scene.name(pair[1 - k]!)];
+  return [
+    {
+      code: 'plan_mismatch',
+      severity: 'warning',
+      message: `The camera of shot '${s.name}' disagrees with its plan: ${follow} and ${lead} walk abreast, side by side across their walk, so a camera beside them shows one behind the other and one ahead of them sees them walk at it: to cross the frame side by side as planned, walk ${lead} ${spacing.toFixed(2)} m ahead of ${follow}, on ${follow}'s line (x ${signed(dx)}, z ${signed(-dy)})`,
       ...fixOf(scene, pair[k]!, dx, dy, 'all'),
     },
   ];

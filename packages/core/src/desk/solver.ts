@@ -1171,10 +1171,12 @@ export function placeCamera(
     // size (a profile pass), not walking into the lens or away from it, whatever angle it names but its
     // back (across the path is the side of one who faces where it walks; its front or three-quarters walk
     // it into the lens): on the scene's side of the line; when the path crosses the line (two walking
-    // abreast), on the side the audience sees the set from, and a camera that follows them
-    // (FOLLOW_MOVES) leads them instead, from ahead and LEAD_DEG round to that side: from beside them
-    // one hides the other (the hiking film's round 18: "depth-staggered"), from ahead they walk side by
-    // side at the size the camera keeps
+    // abreast), on the side the audience sees the set from, and a camera that follows two walking abreast
+    // (FOLLOW_MOVES; its first two subjects further apart across the path than along it, as a solve
+    // without the line reads them too) leads them instead, from ahead and LEAD_DEG round to that side:
+    // from beside them one hides the other (the hiking film's round 18: "depth-staggered"), from ahead they
+    // walk side by side at the size the camera keeps; two in single file it never leads (round 70's C2·S7,
+    // stood in single file as its check asked, refitted to a lead its plan's solves without the line gave)
     let n = turnLeft(norm(travel), 90);
     const along = line ? norm(flat(sub(line.b, line.a))) : null;
     if (line && along && Math.abs(dot(n, along)) < Math.cos(Math.PI / 6)) {
@@ -1182,7 +1184,9 @@ export function placeCamera(
       dir = n;
     } else {
       if (n.z < 0 || (Math.abs(n.z) < 1e-6 && n.x < 0)) n = mul(n, -1);
-      const lead = figures.length >= 2 && !!spec.move && FOLLOW_MOVES.has(spec.move);
+      const apart = figures.length >= 2 ? flat(sub(figures[1].feet, figures[0].feet)) : null;
+      const abreast = !!apart && Math.abs(dot(apart, n)) > Math.abs(dot(apart, norm(travel)));
+      const lead = abreast && !!spec.move && FOLLOW_MOVES.has(spec.move);
       dir = lead ? norm(add(mul(norm(travel), Math.cos(rad(LEAD_DEG))), mul(n, Math.sin(rad(LEAD_DEG))))) : n;
     }
   } else if (figures.length >= 2) {

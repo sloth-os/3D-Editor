@@ -823,6 +823,15 @@ the other, no nearer than 0.35 m feet to feet, with 2 cm to spare, where nearer 
 in one place (`actors_overlap`), and saying so; nothing when they stand as near already (round 47's
 C3·S8: two pandas 0.6 m apart, their heads turned open to the lens 2.6 widths apart, told to close
 0.27 m, to 0.33 m).
+And one for a shot whose plan sets two of the cast on the two sides of its frame facing the same
+side (left or right), when the two walk one walk abreast (further apart across it than along it at
+its first frame), whatever its camera does: beside them one hides the other, and ahead of them they
+walk at it (a camera that follows two walking abreast leads them from ahead). It says
+how far to walk the one the plan puts on the side they face ahead of the other, on the other's line,
+half their height apart or as far as they stand, so that a camera beside them sees them cross the
+frame side by side (round 70's C2·S7: "Rosie left-of-centre and Sammy right-of-centre at exactly the
+same camera depth … both in clean three-quarter profile toward frame right", blocked abreast and led
+from 25° off straight ahead: "Closing walk goes toward the lens, not left to right").
 
 The checks measured on the floor, whatever camera stages the shot, also say the move as data: the
 issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts its blocking in the shot
@@ -842,7 +851,9 @@ more than 0.35 m feet to feet, the start of its walk where it walks (`start`), e
 m from her, "the pair overlap at the start of the trip", the blocking told only that they stand in
 the same place); the surface one stands on moves
 it there (`all`); a walk short of the surface its words end it on, or ending on its edge, is ended
-there (`end`), or, kept to a step, moved on whole (`all`). A host may make the move itself, for its blocking to answer the
+there (`end`), or, kept to a step, moved on whole (`all`); two walking abreast whose plan crosses
+them side by side move the one it puts ahead onto the other's line, its walk with it (`all`). A host
+may make the move itself, for its blocking to answer the
 check whatever its model makes of the words (the hiking film's round 59: three of its scenes'
 re-blockings, each told the checks, left as many or more of them: 2, 2, 3; 5, 5, 5; 6, 7, 7).
 
@@ -1450,9 +1461,13 @@ BriefBlocking = {
   across their path, whatever angle it names but its back (across the path is the side of one who
   faces where it walks), so they cross the frame at one size rather than walk into the lens or away
   from it, on the scene's side of the line unless the path crosses the line (two walking abreast),
-  else the side the audience sees the set from; two walking abreast that a following camera
-  (`tracking_follow`, `steadicam_walk`) films are led instead, from ahead of them and 25° round to
-  that side, side by side at the size the camera keeps (from beside them one hides the other); a
+  else the side the audience sees the set from; two walking abreast (the first two of its subjects
+  further apart across their path than along it, also where a solve has no line: a refit to the
+  plan) that a following camera (`tracking_follow`, `steadicam_walk`) films are led instead, from
+  ahead of them and 25° round to that side, side by side at the size the camera keeps (from beside
+  them one hides the other), and two in single file never (round 70's C2·S7, stood in single file as
+  its check asked, was refitted to the lead that solves without the line gave any two: "Closing walk
+  goes toward the lens"); a
   shot where someone hugs (a mark posed `hug` that does not walk, or one a beat poses so: its facing
   once that beat has turned it, the camera, solved at the shot's first frame, turned round as far as
   the hugger turns by then) and that frames no other of the cast takes the profile angle on the

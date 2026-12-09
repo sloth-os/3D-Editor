@@ -7,6 +7,7 @@ import { planExport, videoExportParamsSchema } from '../src/export';
 import { stageBrief, type BriefBlockingInput, type SceneBrief } from '../src/desk/brief';
 import { hostShots } from '../src/desk/brief/stage';
 import { outputFramesAt, shotResults, shotResultsOf, type ShotIssue } from '../src/desk/brief/results';
+import { shotLayout, viewFacing } from '../src/desk/plan';
 
 /*
  * The shot results of a staged brief (desk/brief/results.ts), as the desk embed protocol's result
@@ -746,5 +747,80 @@ describe('shotResults: the surface its words end a walk on', () => {
     expect(stands('Mira waits on the far gravel, clearly off the deck.', 4.5)).toEqual([]);
     expect(stands('Mira waits, her front boot on the far gravel.', 1.5)).toEqual([]);
     expect(stands('Pip waits on the far gravel. Mira watches him.', 1.5)).toEqual([]);
+  });
+});
+
+describe('shotResults: two walking abreast whose plan crosses them side by side', () => {
+  // the hiking film's round 70, C2·S7: "Rosie left-of-centre and Sammy right-of-centre at exactly the same camera
+  // depth … both in clean three-quarter profile toward frame right", blocked abreast and led from ahead: "Closing walk
+  // goes toward the lens, not left to right"
+  const MIRA = 'chr_0123456789mira';
+  const PIP = 'chr_0123456789pipd';
+  const walked = (
+    mira: [number, number],
+    pip: [number, number],
+    o: { facing?: 'right' | 'camera'; pipWalk?: number } = {},
+  ) => {
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      description: 'Wide two-shot: Mira and Pip walk up the trail side by side.',
+      action: 'Both walk left to right in step.',
+      // the two alone, as round 70's pair (not the kite)
+      elementIds: [],
+      framing: 'wide',
+      move: 'tracking_follow',
+      movement: 'tracking',
+      layout: [
+        { castId: MIRA, side: 'left', facing: o.facing ?? 'right' },
+        { castId: PIP, side: 'right', facing: o.facing ?? 'right' },
+      ],
+    });
+    const doc = SceneDoc.create({ empty: true });
+    stageBrief(doc, brief, {
+      blocking: {
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: mira[0], z: mira[1], facingDeg: 90, pose: 'walk', toX: mira[0] + 2.8, toZ: mira[1] },
+            [PIP]: {
+              x: pip[0],
+              z: pip[1],
+              facingDeg: 90,
+              pose: 'walk',
+              toX: pip[0] + (o.pipWalk ?? 2.8),
+              toZ: pip[1],
+            },
+          },
+        },
+      },
+    });
+    const r = shotResults(doc)[0]!;
+    // how each faces on screen at the shot's first frame (rideo's six facings)
+    const s = hostShots(doc, brief.id).get(SHOT_A)!;
+    const facings = shotLayout(doc, s, s.frame_start)
+      .filter((e) => e.actor)
+      .map((e) => viewFacing(e));
+    return { r, facings, said: r.issues.filter((i) => /walk abreast/.test(i.message)) };
+  };
+
+  it('walks the one its plan puts ahead onto the line of the other, and then a camera beside them crosses them', () => {
+    const abreast = walked([-1.5, 0.5], [-1.4, 0.1]);
+    // led from ahead: both turned to the lens
+    expect(abreast.facings).toEqual(['camera_right', 'camera_right']);
+    expect(abreast.said).toHaveLength(1);
+    expect(abreast.said[0]!.message).toMatch(
+      /Mira and Pip walk abreast, .* walk Pip \d\.\d\d m ahead of Mira, on Mira's line \(x \+\d\.\d\d, z \+\d\.\d\d\)/,
+    );
+    const fix = abreast.said[0]!.fix!;
+    expect(fix).toMatchObject({ castId: PIP, part: 'all' });
+    // moved as it says: in single file, filmed from beside them, both in profile toward frame right
+    const filed = walked([-1.5, 0.5], [-1.4 + fix.dx, 0.1 + fix.dz]);
+    expect(filed.said).toEqual([]);
+    expect(filed.facings).toEqual(['right', 'right']);
+  });
+
+  it('says nothing of a pair in single file, two walks unalike, nor a plan that faces them to the lens', () => {
+    expect(walked([-1.5, 0.5], [-0.8, 0.5]).said).toEqual([]);
+    expect(walked([-1.5, 0.5], [-1.4, 0.1], { pipWalk: 1 }).said).toEqual([]);
+    expect(walked([-1.5, 0.5], [-1.4, 0.1], { facing: 'camera' }).said).toEqual([]);
   });
 });
