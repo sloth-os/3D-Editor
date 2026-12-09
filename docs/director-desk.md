@@ -1520,14 +1520,20 @@ BriefBlocking = {
   "Over-shoulder foreground head still cropped"); an over-the-shoulder whose words cut its near head
   out of the frame (`words.ts nearHeadCut`: "her head out of frame", "his head cropped out of the
   frame", "only her shoulder and a sliver of cheek"; not refused, "never lets her head out of
-  frame") stands close behind and beside the near shoulder (0.55 m back and 0.32 m beside for a
-  1.7 m figure), at its shoulders' height, lowered 2 cm at a time (to 60 % of its height) until its
-  chin stands past the frame's top, looking at the far one's eyes where they are over the shot (not
-  at the middle of a settle, which so tight a frame cannot hold), and steps back the way it stands
-  from the near one, 0.1 m at a time to 1.5 m, while that one covers more than 34 % of the frame's
-  width and its head is still cut there (rounds 66 to 69's C2·S4: "lens 0.4 m behind Rosie's right
-  shoulder, her head out of frame", stood back 2.1 m until her shoulder was the frame's edge, "S4 is
-  a back-view two-shot, not a true over-shoulder"); and a shot whose words tilt its camera
+  frame") stands close behind and beside the near shoulder (0.55 m back and 0.32 m beside for a 1.7
+  m figure), level with its shoulders, toward the far one and tilted down as far as the top of the
+  far one's head over the shot (its highest, where it settles) stays within 80 % of the frame's
+  half-height above the middle, or to the middle of the far one from head to feet where it all fits,
+  so long as the near chin stands past the frame's top: the near head cut by the tilt, the far one
+  as whole as the frame holds; only where no such tilt cuts the near head is it lowered, 2 cm at a
+  time (to 60 % of the near one's height), the tilt taken again at each; and it steps back the way
+  it stands from the near one, 0.1 m at a time to 1.5 m, while that one covers more than 34 %
+  of the frame's width and its head is still cut there (rounds 66 to 69's C2·S4: "lens 0.4 m behind
+  Rosie's right shoulder, her head out of frame", stood back 2.1 m until her shoulder was the
+  frame's edge, "S4 is a back-view two-shot, not a true over-shoulder"; round 71's, lowered under
+  her chin and looking at Sammy's eyes: "Rosie's blue back and arm fill the left 40% … Sammy
+  occupies about a third of frame height … the right half is blank sky", the frame cutting him at
+  the waist, "the sit-down beat is not staged or visible"); and a shot whose words tilt its camera
   (`words.ts cameraTilt`: "tilted down
   15°", "tilted down slightly" 6°, "tilted down" alone 10° ("tilted down enough that pines and bank
   fill the background": round 26's C3·S2, its sky band kept), "a high angle" 20°, "tilted down far

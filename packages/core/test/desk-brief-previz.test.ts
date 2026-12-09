@@ -4284,6 +4284,55 @@ describe("a host's previz: what round 20 of the hiking film showed", () => {
     expect(cut.out).toEqual([]);
   });
 
+  it('tilts an over-the-shoulder that cuts its near head down to a far one seated, not up at its eyes', () => {
+    // the hiking film's round 71, C2·S4: lowered under Rosie's chin and looking at Sammy's eyes, "Sammy occupies about
+    // a third of frame height … the right half is blank sky", his sit-down cut off at his waist
+    const brief = openScene();
+    Object.assign(brief.shots[0]!, {
+      framing: 'over_shoulder',
+      move: null,
+      lensMm: 50,
+      description:
+        "Over-the-shoulder medium, 50 mm, lens 0.4 m behind Mira's right shoulder, her head out of frame.",
+      layout: [
+        { castId: MIRA, side: 'left', facing: 'away' },
+        { castId: PIP, side: 'right', facing: 'left' },
+      ],
+    });
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [
+          piece('block', { label: 'stone block', x: -1.5, z: -0.5, width: 0.5, depth: 0.5, height: 0.4 }),
+        ],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: { x: -2.8, z: 1, facingDeg: 139.57, beats: [{ atSec: 0.1, lookAt: PIP }] },
+            [PIP]: {
+              x: -1.65,
+              z: -0.35,
+              facingDeg: -40.43,
+              pose: 'sit',
+              beats: [{ atSec: 0.1, lookAt: MIRA }],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const a = shots.get(SHOT_A)!;
+    const scene = new DeskScene(doc);
+    const at = a.frame_end - 1;
+    const view = scene.camera(a.camera!, at)!;
+    const m = scene.subject(actorOf(doc, MIRA).id, at)!;
+    const p = scene.subject(actorOf(doc, PIP).id, at)!;
+    // her chin past the frame's top; his head in the frame, his seated chest above its middle and his boots in it (looked
+    // at in the eyes from under her chin, his chest fell below the middle and his boots to the frame's bottom)
+    expect(projectPoint(view, [m.eyes[0], m.eyes[1], m.feet[2] + 0.87 * m.height]).y).toBeGreaterThan(1);
+    expect(projectPoint(view, p.head).y).toBeLessThan(0.9);
+    expect(projectPoint(view, p.chest).y).toBeGreaterThan(0);
+    expect(projectPoint(view, p.feet).y).toBeGreaterThan(-0.9);
+  });
+
   it("turns an over-the-shoulder's far one who sits down there three-quarters to its side, seated so", () => {
     // round 37, C2·S4: Sammy, blocked facing Rosie and sitting down on the root at 1.65 s, left square to the lens
     // (turned through the solved camera, a seated body would leave its seat), "Sammy faces the lens"
