@@ -821,8 +821,9 @@ const HELD_TO_THE_END =
  * Words holding a contact to a shot's end: a clasp, a grip, a hold, joined paws or hands, contact, then in its sentence
  * holding, held, staying, kept or remaining to, until or through the end, the final or last frame or beat ("Contact
  * holds unchanged to the final beat"), or the middle and final frames ("the joined paws hold in clear air between their
- * chests through middle and final frames"), or the verb first ("keeps the grip until the end"); not one let go before
- * ("stay clasped … until both are standing").
+ * chests through middle and final frames"), or the verb first ("keeps the grip until the end"), or one that never
+ * separates, parts, breaks or lets go (the hiking film's round 69, C2·S5: "the joined paws never separate"); not one let
+ * go before ("stay clasped … until both are standing").
  */
 const CONTACT_HELD_END = String.raw`\b(?:to|until|till|through) (?:the (?:very )?|(?:the )?(?:middle|mid-shot|mid|first|opening)(?: frames?)?,? and (?:the )?)(?:final|last|end)\b`;
 const CONTACT_HELD = new RegExp(
@@ -832,12 +833,72 @@ const CONTACT_HELD = new RegExp(
     // the verb first: "keeps the grip until the end"
     String.raw`\b(?:holds?|holding|keeps?|keeping|kept|maintains?|maintaining)\s+(?:(?:the|her|his|their|its|that|this)\s+)?(?:contact|clasp|grip|handhold)\b[^.;!?]{0,30}?` +
       CONTACT_HELD_END,
+    // never let go: "the joined paws never separate"
+    String.raw`\b(?:contact|clasp|grip|handhold|joined (?:paws|hands)|(?:paws|hands) (?:stays? )?(?:joined|clasped|locked))\b[^.;!?]{0,30}?\bnever (?:separates?|parts?|breaks?|releases?|lets? go|loosens?|comes? apart)\b`,
   ].join('|'),
 );
 
 /** Whether a shot's words hold a contact to its end (CONTACT_HELD: stage.ts heldContacts keeps its gesture so). */
 export function contactHeld(description: string, action = ''): boolean {
   return CONTACT_HELD.test(plainText(`${description}\n${action}`).toLowerCase());
+}
+
+/**
+ * Words joining two of the cast's paws or hands: paws or hands (already, still) clasped, joined, locked or linked;
+ * joined, clasped, linked or locked paws or hands; one's paw or hand closed, clasped, resting, held or tucked in
+ * another's palm, paw or hand; hand in hand, paw in paw; holding hands or paws.
+ */
+const JOINED_PAWS =
+  /\b(?:(?:paws|hands) (?:already |still |firmly )?(?:clasped|joined|locked|linked)|(?:joined|clasped|linked|locked) (?:paws|hands)|(?:paw|hand) (?:already |still |firmly )?(?:closed|clasped|rests?|resting|held|tucked) in (?:his|her|their|its|[a-z]+['’]s) (?:(?:right|left|open|offered|near|far) )?(?:palm|paw|hand)|hand in hand|paw in paw|holding (?:hands|paws))\b/g;
+/** Words putting what their sentence joins there from its shot's first frame. */
+const FROM_FRAME_ONE = /\b(?:frame one|frame 1|first frame|opening frame|already)\b/;
+/** Words refusing a join just before it ("never clasped", "not yet joined", "before their paws are joined"). */
+const JOIN_REFUSED = /\b(?:never|not|no|nor|without|before|until|yet)\b|n't\b/;
+
+/**
+ * Whether a shot's words join two of its cast's paws or hands from its first frame (JOINED_PAWS in a sentence with
+ * FROM_FRAME_ONE, not refused: stage.ts claspedStarts offers the hand there). The hiking film's round 69, C2·S5: "Frame
+ * one: paws already clasped in clear air between their chests", "his near left paw closed IN her palm at frame one",
+ * blocked kneeling and seated with no hand held out: "The clasp of paws never happens".
+ */
+export function claspedFromFrameOne(description: string, action = ''): boolean {
+  // a stop that ends a sentence, not a number's point ("torsos 0.35 m apart, his left paw closed in her right paw")
+  for (const sentence of plainText(`${description}\n${action}`)
+    .toLowerCase()
+    .split(/[.!?;](?=\s|$)|\n/)) {
+    if (!FROM_FRAME_ONE.test(sentence)) continue;
+    for (const m of sentence.matchAll(JOINED_PAWS))
+      if (!JOIN_REFUSED.test(sentence.slice(Math.max(0, m.index - 16), m.index))) return true;
+  }
+  return false;
+}
+
+/** Words naming whose palm, paw or hand holds a clasp: in his, her, their or its own, or in one's by name; a palm up. */
+const CLASP_HOLDER =
+  /\bin (?:(his|her|their|its)|([a-z]+)['’]s) (?:(?:right|left|open|offered|near|far) )?(?:palm|paw|hand)\b|\b(?:palm[- ]up|open[- ]palm(?:ed)?)\b/;
+
+/**
+ * Who of `names` (a shot's cast) holds the clasp a shot's words join (CLASP_HOLDER, the first such words): the one
+ * named there ("in Rosie's palm"), else the last of them named before those words in the shot's words ("Rosie …
+ * down on ONE KNEE … Her right elbow bent 90 with an open palm-up paw"), else null.
+ */
+export function claspHolder(description: string, action: string, names: readonly string[]): string | null {
+  const words = plainText(`${description}\n${action}`).toLowerCase();
+  const m = CLASP_HOLDER.exec(words);
+  if (!m) return null;
+  const named = m[2] ? names.find((n) => n.toLowerCase() === m[2]) : undefined;
+  if (named) return named;
+  let who: string | null = null;
+  let at = -1;
+  for (const name of names)
+    for (const n of words
+      .slice(0, m.index)
+      .matchAll(new RegExp(`\\b${escapeRe(name.toLowerCase())}\\b`, 'g')))
+      if (n.index > at) {
+        at = n.index;
+        who = name;
+      }
+  return who;
 }
 
 /**

@@ -20,6 +20,8 @@ import {
   shotFraming,
   cameraTilt,
   askedWhole,
+  claspHolder,
+  claspedFromFrameOne,
   contactHeld,
   cheekLaid,
   placedInFrame,
@@ -2197,8 +2199,46 @@ describe("a shot's words holding a contact to its end (contactHeld)", () => {
     ['Joined paws held, then let go to end the shot.', false],
     ['In the last second both release and turn up-trail.', false],
     ['Rosie holds the pose to the final frame.', false],
+    // round 69's C2·S5: a clasp that never lets go
+    ['The joined paws never separate, never drop below chest height and never touch either torso.', true],
+    ['Their clasp never breaks.', true],
+    ['Their paws never touch.', false],
   ])('%s', (words, held) => {
     expect(contactHeld(words)).toBe(held);
+  });
+});
+
+describe("a shot's words joining two of its cast's paws from its first frame (claspedFromFrameOne, claspHolder)", () => {
+  // the hiking film's round 69, C2·S5 and C2·S6: blocked kneeling and seated with no hand held out, "The clasp of paws
+  // never happens"
+  const S5 =
+    "Sammy seated on the flat root-base frame right. Rosie frame left down on ONE KNEE, turned three-quarters right, her front boot a hand's width from his near boot. Her right elbow bent 90 with an open palm-up paw at his seated CHEST height, his near left paw closed IN her palm at frame one, both elbows visibly bent, joined paws in clear air between their chests touching neither torso.";
+  const S6 =
+    "First frame identical to C2·S5's last: Sammy seated on the root-base frame right, Rosie frame left in a grounded kneel on open dirt clear of the root, torsos 0.35 m apart, his left paw closed in her right paw at his seated chest height, both elbows bent 90.";
+  it.each([
+    [S5, true],
+    [S6, true],
+    ['Frame one: paws already clasped in clear air between their chests at his seated chest height.', true],
+    ['They stand hand in hand from the first frame.', true],
+    ["Sammy's paw already rests in Rosie's palm.", true],
+    ["Sammy's paw already resting in Rosie's palm.", true],
+    // not from the first frame, or refused
+    ['In the first second his paw closes into her palm; the joined paws hold to the last frame.', false],
+    ['Frame one: Rosie offers her palm, the paws not yet joined.', false],
+    ['First frame: they stand apart, never hand in hand.', false],
+    ['First frame: Sammy seated, Rosie kneeling beside him.', false],
+  ])('%s', (words, joined) => {
+    expect(claspedFromFrameOne(words)).toBe(joined);
+    expect(claspedFromFrameOne('A medium.', words)).toBe(joined);
+  });
+  it.each([
+    [S5, 'Rosie'],
+    [S6, 'Rosie'],
+    ["Rosie kneels. Frame one: Sammy's paw already resting in Rosie's palm.", 'Rosie'],
+    ["Frame one: Rosie's paw already resting in Sammy's paw.", 'Sammy'],
+    ['Frame one: paws already clasped between them.', null],
+  ])('%s', (words, holder) => {
+    expect(claspHolder(words, '', ['Sammy', 'Rosie'])).toBe(holder);
   });
 });
 

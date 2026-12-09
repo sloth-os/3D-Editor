@@ -93,6 +93,8 @@ import {
   thingSharesOf,
   figureShare,
   halfCrouched,
+  claspHolder,
+  claspedFromFrameOne,
   contactHeld,
   forearmPinned,
   offerKeptClear,
@@ -637,7 +639,10 @@ export function stageBriefIn(
           kneltStances(
             bracedTrips(
               heldTrips(
-                halfCrouches(heldContacts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+                halfCrouches(
+                  heldContacts(claspedStarts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+                  brief,
+                ),
                 brief,
               ),
               brief,
@@ -1482,6 +1487,72 @@ function halfCrouches(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
 
 /** The gestures a contact is held with: an offered hand, a reach for it (heldContacts). */
 const CONTACT_GESTURES: ReadonlySet<string> = new Set(['offer_hand', 'reach']);
+
+/**
+ * Blocking `b` with the clasps the words of `brief`'s shots join from their first frame (words.ts claspedFromFrameOne)
+ * there: in a shot of two of the cast, neither walking, each that offers a hand or reaches for one later
+ * (CONTACT_GESTURES, a beat's) does so from the first moment, over the stance it stands in there (on a beat there of
+ * no pose of its own, else in that beat's stead, its stance the mark's); where neither does, the one holding the clasp
+ * (words.ts claspHolder, else the first of them its words name) offers its hand from then, which the other takes
+ * (reach.ts). The hiking film's round 69, C2·S5: "Frame one: paws already clasped in clear air between their chests",
+ * blocked kneeling and seated with no hand held out, "The clasp of paws never happens"; C2·S6, "Frame one identical to
+ * C2·S5 last: … his left paw closed in her right paw", the hands offered and reached for 1.8 s in.
+ */
+function claspedStarts(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  const names = new Map(brief.cast.map((c) => [c.id, c.name]));
+  let changed = false;
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  for (const s of brief.shots) {
+    const marks = b.shots[s.id];
+    if (!marks || !claspedFromFrameOne(s.description, s.action)) continue;
+    const pair = Object.keys(marks).filter((id) => names.has(id));
+    if (pair.length !== 2 || pair.some((id) => marks[id]!.toX !== null && marks[id]!.toZ !== null)) continue;
+    // the gesture each holds the clasp with: its own, else the holder's offered hand
+    const gestureOf = (m: BriefShotMark) =>
+      CONTACT_GESTURES.has(m.pose)
+        ? m.pose
+        : [...m.beats].sort((x, y) => x.atSec - y.atSec).find((x) => x.pose && CONTACT_GESTURES.has(x.pose))
+            ?.pose;
+    const gestures = new Map(pair.map((id) => [id, gestureOf(marks[id]!)]));
+    if (pair.every((id) => !gestures.get(id))) {
+      const words = `${s.description}\n${s.action}`.toLowerCase();
+      const held = claspHolder(
+        s.description,
+        s.action,
+        pair.map((id) => names.get(id)!),
+      );
+      const named = (id: string) => {
+        const at = words.indexOf(names.get(id)!.toLowerCase());
+        return at < 0 ? Infinity : at;
+      };
+      const holder =
+        pair.find((id) => names.get(id) === held) ?? [...pair].sort((x, y) => named(x) - named(y))[0]!;
+      gestures.set(holder, 'offer_hand');
+    }
+    const out = { ...marks };
+    for (const id of pair) {
+      const m = marks[id]!;
+      const pose = gestures.get(id);
+      if (!pose || CONTACT_GESTURES.has(m.pose)) continue;
+      const first = m.beats.findIndex((x) => x.atSec <= 1e-6);
+      const at = first < 0 ? undefined : m.beats[first]!;
+      if (at?.pose && CONTACT_GESTURES.has(at.pose)) continue;
+      // the stance it holds the clasp from: the first beat's own, else the mark's (a gesture is layered over a stand)
+      const stance = at?.pose && !isGesture('adult', at.pose) ? at.pose : m.pose;
+      out[id] = {
+        ...m,
+        pose: (isGesture('adult', stance) ? 'stand' : stance) as BriefShotMark['pose'],
+        beats:
+          first < 0
+            ? [{ atSec: 0, pose: pose as BriefShotMark['pose'] }, ...m.beats]
+            : m.beats.map((x, j) => (j === first ? { ...x, pose: pose as BriefShotMark['pose'] } : x)),
+      };
+      shots[s.id] = out;
+      changed = true;
+    }
+  }
+  return changed ? { ...b, shots } : b;
+}
 
 /**
  * Blocking `b` with the contacts the words of `brief`'s shots hold to their end (words.ts contactHeld) held so: a mark

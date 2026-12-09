@@ -5395,6 +5395,60 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(report.warnings.filter((w) => /hands in/.test(w))).toEqual([]);
   });
 
+  it("joins from its first frame the paws a shot's words clasp there, blocked with none held out or held out later", () => {
+    // round 69, C2·S5: "Frame one: paws already clasped in clear air between their chests", blocked kneeling and seated
+    // with no hand held out, "The clasp of paws never happens"; C2·S6, "Frame one identical to C2·S5 last: … his left
+    // paw closed in her right paw", the hands offered and reached for 1.8 s in
+    const gaps = (action: string, later: boolean) => {
+      const brief = openScene();
+      Object.assign(brief.cast[1]!, { kind: 'child', heightM: 1.2, description: 'A boy of 7.' });
+      brief.shots[0]!.action = action;
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: {
+                x: 0,
+                z: 0,
+                facingDeg: 90,
+                pose: 'kneel',
+                beats: [
+                  { atSec: 0, lookAt: PIP },
+                  ...(later ? [{ atSec: 1, pose: 'offer_hand' as const }] : []),
+                ],
+              },
+              [PIP]: {
+                x: 0.7,
+                z: 0,
+                facingDeg: 270,
+                pose: 'sit_ground',
+                beats: [{ atSec: 0, lookAt: MIRA }, ...(later ? [{ atSec: 1, pose: 'reach' as const }] : [])],
+              },
+            },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      const [mira, pip] = [actorOf(doc, MIRA).id, actorOf(doc, PIP).id];
+      // her hand nearest his, at the frames the review reads (the first, the middle, the last)
+      return [a.frame_start, Math.round((a.frame_start + a.frame_end) / 2), a.frame_end - 1].map((f) => {
+        const fs = new FrameState(doc, f);
+        const hers = (['L', 'R'] as const).map((side) => handPoint(doc, mira, side, f, fs));
+        const his = (['L', 'R'] as const).map((side) => handPoint(doc, pip, side, f, fs));
+        return Math.min(
+          ...hers.flatMap((h) => his.map((p) => Math.hypot(h[0] - p[0], h[1] - p[1], h[2] - p[2]))),
+        );
+      });
+    };
+    const clasped = 'Frame one: paws already clasped between their chests; the joined paws never separate.';
+    for (const later of [false, true])
+      gaps(clasped, later).forEach((g, i) => expect(g, `${later} ${i}`).toBeLessThan(0.1));
+    // without the words: no hand held out, else none at the first frame
+    expect(Math.min(...gaps('Mira kneels by Pip, who sits.', false))).toBeGreaterThan(0.2);
+    expect(gaps('Mira kneels by Pip, who sits.', true)[0]).toBeGreaterThan(0.2);
+  });
+
   it('holds an offered hand from the first frame of a shot that opens on the reach for it', () => {
     // round 31, C2·S6: Sammy's reach for Rosie's hand at 0.1 s, the hands joined at C2·S5's end (Rosie leaned in
     // there, upright after) 16 cm apart at C2·S6's first frame, "the clasp is also not joined at the first frame"
