@@ -138,6 +138,46 @@ describe('a walk that goes nowhere', () => {
     const plain = nowhere('Mira looks at the gate.');
     expect(plain.b).toBe(plain.p);
   });
+
+  it('carries its step to the shot after it that stood on its mark, no further than a walk from there', () => {
+    // round 70, C3·S4: opened on S3's mark, the step undone at the cut ("Sammy's crossing progress resets between
+    // shots"); that step, along a facing turned three-quarters to the lens, ended by the near rail, where C3·S5 walked
+    // on along the deck
+    const brief = openScene();
+    brief.shots[0]!.action = 'Mira takes one step only.';
+    const after = (then: NonNullable<BriefBlockingInput['shots']>[string][string]) => {
+      const b = keptSteps(
+        parseBriefBlocking(
+          {
+            shots: {
+              [SHOT_A]: { [MIRA]: { x: 0, z: 0.5, facingDeg: 90, pose: 'walk', toX: 0, toZ: 0.5 } },
+              [SHOT_B]: { [MIRA]: then },
+            },
+          },
+          brief,
+        ),
+        brief,
+      );
+      return { step: b.shots[SHOT_A]![MIRA]!, next: b.shots[SHOT_B]![MIRA]! };
+    };
+    // standing on its mark after: the step along her facing, and she stands where it ends
+    const stood = after({ x: 0, z: 0.5, facingDeg: 90 });
+    expect(stood.step.toX).toBeCloseTo(MIRA_STEP, 6);
+    expect(stood.step.toZ).toBeCloseTo(0.5, 6);
+    expect(stood.next.x).toBeCloseTo(MIRA_STEP, 6);
+    expect(stood.next.z).toBeCloseTo(0.5, 6);
+    // walking on from it: the step toward where she walks next, and that walk from where the step ends
+    const walked = after({ x: 0, z: 0.5, facingDeg: 0, pose: 'walk', toX: 0, toZ: 1.6 });
+    expect(walked.step.toX).toBeCloseTo(0, 6);
+    expect(walked.step.toZ).toBeCloseTo(0.5 + MIRA_STEP, 6);
+    expect(walked.next.x).toBeCloseTo(0, 6);
+    expect(walked.next.z).toBeCloseTo(0.5 + MIRA_STEP, 6);
+    expect([walked.next.toX, walked.next.toZ]).toEqual([0, 1.6]);
+    // standing elsewhere after: the step along her facing, and she stands where she stood
+    const away = after({ x: 1, z: 0, facingDeg: 90, pose: 'walk', toX: 1, toZ: 1.6 });
+    expect(away.step.toX).toBeCloseTo(MIRA_STEP, 6);
+    expect(away.next).toMatchObject({ x: 1, z: 0 });
+  });
 });
 
 describe('a walk its words open standing', () => {

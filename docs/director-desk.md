@@ -1935,25 +1935,31 @@ BriefBlocking = {
   on ONE KNEE — rear knee on dirt … an open palm-up paw held in clear air at his seated chest
   height", blocked to offer her hand on her feet: "Rosie stands instead of kneeling").
 - **Walks kept to a step** (`steps.ts`): one whose shot's words keep it to a step or on its mark
-  (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that
-  check lets it (a step, 40 % of its height, for each step it may take and one and a half more;
-  its height its brief's, else an adult's) walks one step from where it starts toward where it
-  was going, at its pace, arriving as much sooner, the beats it had at its arrival (within 0.05 s:
-  the stop's pose, turn or look) with it (`steps.ts arrivedAt`: held between them, a walk's pose is
-  a stride frozen mid-step); kept on its mark, it stands there, the walk left
-  out (round 37's C3·S3: "one step, no more than half a body width of screen travel", blocked as a
-  1.3 m walk across the deck through three re-blockings, "S3 is still a walk, not a step-off and
-  turn"). Words that cap the travel too ("no more than half a body width of screen travel", "no
-  more than one boot length of travel": `steps.ts travelKept`; a body's width 22 % of its height, a
-  boot's length 15 %, a head's width 13 %, a stride or step 40 %) keep that walk to the cap where it
-  is shorter (round 39's C3·S3: kept to a 0.44 m stride, "she travels roughly two body widths (well
-  past the half-body-width limit)"). A walk that goes nowhere (its end within 5 cm of its mark, no
-  walk to the import) whose words keep it to a step steps one along its facing, as far as a step
-  and the cap let it, arriving when it was blocked to; kept on its mark, it stands there (rounds 63
-  to 65's C3·S4: "One step only, no more than one boot-length of travel … lowers the lifted boot
-  onto the first board", blocked as a walk ending on its mark, held as a frozen stride: "Sammy never
-  steps onto the deck"). The surface check (`results.ts surfaceIssues`) then tells a step that ends
-  short of the surface its words name how far on to start it.
+  (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that check
+  lets it (a step, 40 % of its height, for each step it may take and one and a half more; its height
+  its brief's, else an adult's) walks one step from where it starts toward where it was going, at
+  its pace, arriving as much sooner, the beats it had at its arrival (within 0.05 s: the stop's
+  pose, turn or look) with it (`steps.ts arrivedAt`: held between them, a walk's pose is a stride
+  frozen mid-step); kept on its mark, it stands there, the walk left out (round 37's C3·S3: "one
+  step, no more than half a body width of screen travel", blocked as a 1.3 m walk across the deck
+  through three re-blockings, "S3 is still a walk, not a step-off and turn"). Words that cap the
+  travel too ("no more than half a body width of screen travel", "no more than one boot length of
+  travel": `steps.ts travelKept`; a body's width 22 % of its height, a boot's length 15 %, a head's
+  width 13 %, a stride or step 40 %) keep that walk to the cap where it is shorter (round 39's
+  C3·S3: kept to a 0.44 m stride, "she travels roughly two body widths (well past the
+  half-body-width limit)"). A walk that goes nowhere (its end within 5 cm of its mark, no walk to
+  the import) whose words keep it to a step steps one toward where its next walk goes (a later
+  shot's, from within 0.3 m of its mark, standing there in the shots between), else along its
+  facing, as far as a step and the cap let it, arriving when it was blocked to; kept on its mark, it
+  stands there (rounds 63 to 65's C3·S4: "One step only, no more than one boot-length of travel …
+  lowers the lifted boot onto the first board", blocked as a walk ending on its mark, held as a
+  frozen stride: "Sammy never steps onto the deck"). The shots after one so kept that stood where
+  its walk ended stand where it ends now, on to the first that walks, as a host's own moves carry a
+  moved end (round 70's C3·S4 opened on S3's mark, its step undone at the cut: "Sammy's crossing
+  progress resets between shots"; that step, along a facing turned three-quarters to the lens, had
+  ended by the near rail, where C3·S5 walked on along the deck). The surface check (`results.ts
+  surfaceIssues`) then tells a step that ends short of the surface its words name how far on to
+  start it.
 - **Walks set off from a stand** (`steps.ts stoodStarts`, after those kept to a step): one whose
   shot's words open it standing (starts or opens with both boots together, planted or flat, opens
   boots-planted, opens halted or still, both boots on a surface at frame one, no stride: `words.ts

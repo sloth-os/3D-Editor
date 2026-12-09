@@ -17,35 +17,88 @@ import { kneelers, opensStanding } from './words';
  * blocked as a 1.3 m walk across the deck through three re-blockings the desk's check told of it, "S3 is still a
  * walk, not a step-off and turn". Words capping its travel too (travelKept: "no more than half a body width of screen
  * travel") keep it to that, where it is shorter than the step. A walk that goes nowhere (its end within MIN_WALK_M of
- * its mark: no walk to the import, its pose held) steps one along its facing, as far as the step and the cap let it,
- * arriving when it was blocked to; kept on its mark, it stands there (the hiking film's rounds 63 to 65, C3·S4: "One step
+ * its mark: no walk to the import, its pose held) steps one toward where its next walk goes (a later shot's, from
+ * within NEXT_WALK_NEAR_M of its mark, standing there in the shots between: nextWalkHeading), else along its facing,
+ * as far as the step and the cap let it, arriving when it was blocked to; kept on its mark, it stands there (the hiking film's rounds 63 to 65, C3·S4: "One step
  * only, no more than one boot-length of travel … lowers the lifted boot onto the first board", blocked as a walk ending
- * on its mark and held as a frozen stride: "Sammy never steps onto the deck").
+ * on its mark and held as a frozen stride: "Sammy never steps onto the deck"). The shots after one so kept that stood
+ * where its walk ended (within CARRIED_MARK_M) stand where it ends now, on to the first that walks, as a host's own
+ * moves carry a moved end (round 70, C3·S4: opened on S3's mark, the step undone at the cut, "Sammy's crossing progress
+ * resets between shots"; that step, along a facing turned three-quarters to the lens, had ended by the near rail, where
+ * C3·S5 walked on along the deck).
  */
+
+/** How near (m) a later mark stands to where a kept walk ended to stand where it ends now (rideo's PREVIZ_SAME_MARK_M). */
+const CARRIED_MARK_M = 0.05;
+/** How near (m) to the mark of a walk that goes nowhere its next walk starts, the shots between standing there too. */
+const NEXT_WALK_NEAR_M = 0.3;
+
+/**
+ * The heading (degrees, the blocking's: 0 toward +z, 90 toward +x) of the walk cast member `castId` next takes after
+ * shot `after` of `brief` in blocking `b`, from within NEXT_WALK_NEAR_M of `at`, the shots between standing there, else
+ * null (one that stands elsewhere, or no walk after).
+ */
+function nextWalkHeading(
+  b: BriefBlocking,
+  brief: SceneBrief,
+  after: number,
+  castId: string,
+  at: readonly [number, number],
+): number | null {
+  for (const shot of brief.shots.slice(after + 1)) {
+    const m = b.shots[shot.id]?.[castId];
+    if (!m) continue;
+    if (Math.hypot(m.x - at[0], m.z - at[1]) > NEXT_WALK_NEAR_M) return null;
+    if (m.toX === null || m.toZ === null || Math.hypot(m.toX - m.x, m.toZ - m.z) < MIN_WALK_M) continue;
+    return (Math.atan2(m.toX - m.x, m.toZ - m.z) * 180) / Math.PI;
+  }
+  return null;
+}
 
 /** Blocking `b` with the walks the words of the shots of `brief` keep to a step (or none) kept so. */
 export function keptSteps(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
   const cast = new Map(brief.cast.map((c) => [c.id, c]));
   let changed = false;
-  const shots: BriefBlocking['shots'] = {};
-  for (const [shotId, marks] of Object.entries(b.shots)) {
-    const shot = brief.shots.find((s) => s.id === shotId);
-    if (!shot) {
-      shots[shotId] = marks;
-      continue;
-    }
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  // where a kept walk ended and where it ends now, by cast id: carried to the shots after it that stood there
+  const carried = new Map<string, { was: [number, number]; now: [number, number] }>();
+  const endOf = (m: BriefShotMark): [number, number] =>
+    m.toX !== null && m.toZ !== null ? [m.toX, m.toZ] : [m.x, m.z];
+  for (const [index, shot] of brief.shots.entries()) {
+    const marks = b.shots[shot.id];
+    if (!marks) continue;
     const words = [shot.description, shot.action].filter(Boolean).join('. ');
     const names = shot.castIds.flatMap((id) => (cast.has(id) ? [cast.get(id)!.name] : []));
-    shots[shotId] = Object.fromEntries(
-      Object.entries(marks).map(([id, m]) => {
+    shots[shot.id] = Object.fromEntries(
+      Object.entries(marks).map(([id, given]) => {
+        // standing where a kept walk ended: where it ends now (a walk from there carries it no further)
+        let m = given;
+        const carry = carried.get(id);
+        if (carry) {
+          carried.delete(id);
+          if (Math.hypot(m.x - carry.was[0], m.z - carry.was[1]) <= CARRIED_MARK_M) {
+            m = { ...m, x: carry.now[0], z: carry.now[1] };
+            if (m.toX === null || m.toZ === null) carried.set(id, carry);
+          }
+        }
         const c = cast.get(id);
         const kept = c ? stepsKept(words, c.name, names) : null;
         const h = c?.heightM && c.heightM > 0 ? c.heightM : defaultActorHeight('adult');
         const most = travelKept(words);
         const k = kept
-          ? keptTo(m, kept.steps, STEP_SHARE * h, shot.durationSec, most === null ? undefined : most * h)
+          ? keptTo(
+              m,
+              kept.steps,
+              STEP_SHARE * h,
+              shot.durationSec,
+              most === null ? undefined : most * h,
+              nextWalkHeading(b, brief, index, id, [m.x, m.z]) ?? m.facingDeg,
+            )
           : m;
-        if (k !== m) changed = true;
+        const [wx, wz] = endOf(m);
+        const [nx, nz] = endOf(k);
+        if (nx !== wx || nz !== wz) carried.set(id, { was: [wx, wz], now: [nx, nz] });
+        if (k !== given) changed = true;
         return [id, k];
       }),
     );
@@ -83,7 +136,7 @@ export function travelKept(words: string): number | null {
 /**
  * Mark `m`'s walk kept to `steps` steps of `step` metres, and to `most` metres where its words cap its travel (see
  * above): `m` itself when it walks no further than the check and the cap let it. `duration`: its shot's (s), when the
- * walk takes it all.
+ * walk takes it all; `heading`: where one that goes nowhere steps (degrees, its facing's way; default its facing).
  */
 function keptTo(
   m: BriefShotMark,
@@ -91,13 +144,14 @@ function keptTo(
   step: number,
   duration: number,
   most = Infinity,
+  heading = m.facingDeg,
 ): BriefShotMark {
   if (m.toX === null || m.toZ === null) return m;
   const far = Math.hypot(m.toX - m.x, m.toZ - m.z);
   if (steps > 0 && far < MIN_WALK_M) {
-    // a walk that goes nowhere: a step along its facing (see above)
+    // a walk that goes nowhere: a step toward where it walks next, else along its facing (see above)
     const go = Math.min(step, most);
-    const f = (m.facingDeg * Math.PI) / 180;
+    const f = (heading * Math.PI) / 180;
     return { ...m, toX: m.x + Math.sin(f) * go, toZ: m.z + Math.cos(f) * go };
   }
   if (far >= MIN_WALK_M && far <= Math.min((steps + STEP_SLACK) * step, most)) return m;
