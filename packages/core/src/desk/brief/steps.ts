@@ -315,7 +315,8 @@ export function kneltStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking
 /**
  * Blocking `b` with each mark of a shot of `brief` posed a gesture (a reach, an offered hand: characters HUMAN_GESTURES)
  * where its cast member ended the shot before lowered (its last stance there, after its walk: sit, sit_ground, kneel,
- * crouch) on the same mark (within SAME_MARK_M) posed that stance, the gesture over it from the shot's first moment.
+ * crouch; that shot's own carried stance too) on the same mark (within SAME_MARK_M) posed that stance, the gesture over
+ * it from the shot's first moment.
  * Keyed as the whole body (a mark's pose is never layered over the one before: rideo/import.ts), such a gesture stood
  * one lowered up across the cut (the hiking film's round 40, C2·S6: Sammy seated on the root at C2·S5's end and Rosie
  * crouched by him, posed to reach and to offer a hand at C2·S6's start, both standing at its first frame: "S6 opens
@@ -325,7 +326,10 @@ export function carriedStances(b: BriefBlocking, brief: SceneBrief): BriefBlocki
   let changed = false;
   const shots: BriefBlocking['shots'] = { ...b.shots };
   for (let i = 1; i < brief.shots.length; i++) {
-    const before = b.shots[brief.shots[i - 1]!.id];
+    // the shot before as carried itself: a stance carried over two cuts in a row (the hiking film's round 68, C2·S4 to
+    // C2·S6: Sammy seated at C2·S4's end, posed to reach at C2·S5's start and C2·S6's, "Sammy is already standing at
+    // the first frame of S6")
+    const before = shots[brief.shots[i - 1]!.id];
     const shotId = brief.shots[i]!.id;
     const marks = b.shots[shotId];
     if (!before || !marks) continue;

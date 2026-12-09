@@ -333,6 +333,32 @@ describe('a gesture carried on from a lowered stance', () => {
     ]);
   });
 
+  it('carries a lowered stance on over shots in a row that open on a gesture', () => {
+    // the hiking film's round 68, C2·S4 to C2·S6: Sammy seated at C2·S4's end, posed to reach at C2·S5's start and again
+    // at C2·S6's: seated through C2·S5, standing at C2·S6's first frame, "Sammy is already standing at the first frame
+    // of S6"
+    const brief = openScene();
+    brief.shots[1]!.castIds = [MIRA];
+    const SHOT_C = 'sht_0123456789cccc';
+    brief.shots.push({ ...structuredClone(brief.shots[1]!), id: SHOT_C, index: 2 });
+    const input: BriefBlockingInput = {
+      shots: {
+        [SHOT_A]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'sit' } },
+        [SHOT_B]: { [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'reach' } },
+        [SHOT_C]: {
+          [MIRA]: { x: 0, z: 0, facingDeg: 90, pose: 'reach', beats: [{ atSec: 1, pose: 'stand' }] },
+        },
+      },
+    };
+    const b = carriedStances(parseBriefBlocking(input, brief), brief);
+    expect(b.shots[SHOT_B]![MIRA]!.pose).toBe('sit');
+    expect(b.shots[SHOT_C]![MIRA]!.pose).toBe('sit');
+    expect(b.shots[SHOT_C]![MIRA]!.beats).toEqual([
+      { atSec: 0, pose: 'reach' },
+      { atSec: 1, pose: 'stand' },
+    ]);
+  });
+
   it('leaves a gesture on another mark, after one standing, or in a shot first of its cast as blocked', () => {
     const brief = openScene();
     const moved: BriefBlockingInput = {

@@ -1848,26 +1848,31 @@ BriefBlocking = {
   a shot's only one.
 - **Trips braced on what their words name** (`held.ts bracedTrips`, after those held to the end):
   one whose shot's words set its paws or hands on the bark, a trunk or a piece ("chest and BOTH paws
-  flat on the bark", "both hands pressed against the rail": `words.ts bracedOn`, the word after on
-  or against; the cast member named last before them in their sentence, else a shot's only one)
-  faces the nearest piece of the blocking they name within 1.5 m of its mark (for the bark, a trunk
-  or a tree, one whose model or label is a tree's and at least 1 m high, not the root at its foot),
-  from its stumble on while the stumble holds: those beats' turns and stumbles face it (`faceTo`),
-  their looks kept, and a mark that stumbles where it stands faces it too, so the trip lands on it
-  (below) and a look at one of the cast behind it goes over the shoulder the camera sees. Rounds 58
-  and 59's C2·S2: "chest and BOTH paws flat on the bark … head already swung a full 90 degrees back
-  over his LEFT shoulder", blocked as a stumble facing Rosie, away from the pine, after the desk's
-  plan check asked the body to face left: "The brace has no contact — Sammy reaches into empty
-  air", "Pose flips between the trip and its hold"; restaged, Sammy braces on the pine and looks
-  back over his shoulder toward the lens (his face 116° round from his chest, as far as it goes).
-- **Gestures carried on lowered** (`steps.ts carriedStances`, as the blocking is read): a mark
-  posed a gesture (a reach, an offered hand, a point: the upper body alone) where its cast member
-  ended the shot before lowered (its last stance there, after its walk: `sit`, `sit_ground`,
-  `kneel`, `crouch`) on the same mark (within 5 cm) is posed that stance, the gesture over it from
-  the shot's first moment. A mark's pose is its whole body (never layered over the one before), so
-  such a gesture stood one lowered up across the cut (round 40's C2·S6: Sammy seated on the root
-  and Rosie crouched by him at C2·S5's end, posed to reach and to offer a hand at C2·S6's start,
-  "S6 opens standing — the rise never happens").
+  flat on the bark", "both hands pressed against the rail", "hips and paws braced to the bark":
+  `words.ts bracedOn`, the word after on or against, or after braced, pressed, pinned or flat to or
+  into, round 68's C2·S2 read as no brace and left turned off the trunk; the cast member named last
+  before them in their sentence, else a shot's only one) faces the nearest piece of the blocking
+  they name within 1.5 m of its mark (for the bark, a trunk or a tree, one whose model or label is a
+  tree's and at least 1 m high, not the root at its foot), from its stumble on while the stumble
+  holds: those beats' turns and stumbles face it (`faceTo`), their looks kept, and a mark that
+  stumbles where it stands faces it too, so the trip lands on it (below) and a look at one of the
+  cast behind it goes over the shoulder the camera sees. Rounds 58 and 59's C2·S2: "chest and BOTH
+  paws flat on the bark … head already swung a full 90 degrees back over his LEFT shoulder", blocked
+  as a stumble facing Rosie, away from the pine, after the desk's plan check asked the body to face
+  left: "The brace has no contact — Sammy reaches into empty air", "Pose flips between the trip and
+  its hold"; restaged, Sammy braces on the pine and looks back over his shoulder toward the lens
+  (his face 116° round from his chest, as far as it goes).
+- **Gestures carried on lowered** (`steps.ts carriedStances`, as the blocking is read): a mark posed
+  a gesture (a reach, an offered hand, a point: the upper body alone) where its cast member ended
+  the shot before lowered (its last stance there, after its walk: `sit`, `sit_ground`, `kneel`,
+  `crouch`) on the same mark (within 5 cm) is posed that stance, the gesture over it from the shot's
+  first moment. A mark's pose is its whole body (never layered over the one before), so such a
+  gesture stood one lowered up across the cut (round 40's C2·S6: Sammy seated on the root and Rosie
+  crouched by him at C2·S5's end, posed to reach and to offer a hand at C2·S6's start, "S6 opens
+  standing — the rise never happens"); the shot before's own carried stance counts, so a stance
+  carries over gesture after gesture (round 68's C2·S4 to C2·S6: Sammy seated at C2·S4's end, posed
+  to reach at C2·S5's start and again at C2·S6's, seated through C2·S5 and standing at C2·S6's first
+  frame, "Sammy is already standing at the first frame of S6").
 - **Kneels from words** (`steps.ts kneltStances`, as the blocking is read, before gestures are
   carried on): one whose shot's words kneel it (down on one knee, kneels or kneeling, knelt, drops
   to a knee, none refused: `words.ts kneelers`, the last of the cast its sentence names before
@@ -1951,40 +1956,43 @@ BriefBlocking = {
   there; restaged, his walk ends 0.51 m of its 1.01 along, at 0.49 across the frame with Rosie at
   0.58, and S7 opens there.
 - **Trips land** (a beat posed `stumble`, the last pose of its shot, looking at a set piece or a
-  prop): the hands it throws out (6 frames after the beat) find the first surface ahead along its
-  facing within 0.9 m, read from the chest's depth; with nothing there, what it looks at is brought
-  straight ahead of its chest by moving it aside (0.6 m at most; it is not turned to it, which would
-  put its back to the audience), and the actor moves along its facing, forward or back, until its
-  chest is a body's depth from it, as a hug's (else, the chest meeting nothing, until the nearer
-  hand is a hand's thickness from it), no further than its body stays out of every piece and its
-  legs, as the stumble holds them and leant in as below, cross none where they come clear within
-  0.3 m of that (as freeLegs reads them: else freeLegs backs it off what it falls against, its
-  chest left short; round 38's C2·S1, the leading boot in the pine's foot, Sammy moved 0.2 m back,
-  "still visible air between chest/paws and the trunk"); legs that cross a piece all that way (a
-  root along its path) are left to freeLegs, it kept at its body's bound (round 39's C2·S1: backed
-  0.9 m off the pine, behind Rosie, the scene's line turned over), what that keeps it short of
-  leant in from its feet from the trip on (15° at most), on top of a lean its shot's words ask
-  (`words.ts leanedIn`, as a hug's, 20° at most: "torso pitches forward until chest and BOTH paws
-  are flat on the bark", "torso pitched ~30 degrees"; its feet stood back as far as that lean
-  brings its chest forward, so its chest still meets the bark: round 63's C2·S1, landed chest to
-  the pine upright, its arms out, "The trip never happens — no root contact, no brace"), from where
-  the stumble is first held (the shot's start for a mark that stumbles from it, its stumble beat a
-  repeat: a brace carried on from the shot before), its trailing thigh brought forward as far
-  so that leg keeps its angle and its boot the ground (leant whole, the leg swung back with it:
-  round 55's C2·S1 and S2, the trailing toe 7 cm up, "both legs hang in the air behind him, boots
-  clear of the dirt"), and it rises as far as the lean sinks its soles under where they stood
-  (leant about the point between its feet, a stride's leading boot goes down into the floor ahead
-  of it: round 66's C2·S1, Sammy leant 35° with that sole 15 cm in the dirt, "Sammy's mark is
-  inside the ground during the brace", a critical): a walk to the trip by a share growing from the shot's start to the trip (its
-  path bent toward what
-  it falls against), one standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip
-  never lands on the trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his
-  path; round 24: "a clear gap between his chest and the bark … it reads as reaching for the tree,
-  not slamming into it"). Its hands brace on it (`reach.ts`): each on the first surface ahead of
-  its shoulder, a little below it, a hand's thickness off, the elbows bent. Nothing within reach is
-  a warning. A shot that opens on a stumble (a trip carried over its cut) braces, from its first
-  frame, the hands its pose throws into what is ahead, on it (round 38's C2·S2, opening "pitched
-  into the trunk exactly as C2·S1 ended" with its hands through the pine).
+  prop; or a mark posed `stumble` with no pose of its own after, a trip from its shot's first frame
+  falling against what its beats turn it to: round 68's C2·S2, the brace on from C2·S1's trip
+  blocked as a stumble where the walk ended, with turns and looks alone, stood 0.45 m back from the
+  pine C2·S1 landed on, "Look-back brace has no trunk to brace against"): the hands it throws out (6
+  frames after the beat) find the first surface ahead along its facing within 0.9 m, read from the
+  chest's depth; with nothing there, what it looks at is brought straight ahead of its chest by
+  moving it aside (0.6 m at most; it is not turned to it, which would put its back to the audience),
+  and the actor moves along its facing, forward or back, until its chest is a body's depth from it,
+  as a hug's (else, the chest meeting nothing, until the nearer hand is a hand's thickness from it),
+  no further than its body stays out of every piece and its legs, as the stumble holds them and
+  leant in as below, cross none where they come clear within 0.3 m of that (as freeLegs reads them:
+  else freeLegs backs it off what it falls against, its chest left short; round 38's C2·S1, the
+  leading boot in the pine's foot, Sammy moved 0.2 m back, "still visible air between chest/paws and
+  the trunk"); legs that cross a piece all that way (a root along its path) are left to freeLegs, it
+  kept at its body's bound (round 39's C2·S1: backed 0.9 m off the pine, behind Rosie, the scene's
+  line turned over), what that keeps it short of leant in from its feet from the trip on (15° at
+  most), on top of a lean its shot's words ask (`words.ts leanedIn`, as a hug's, 20° at most: "torso
+  pitches forward until chest and BOTH paws are flat on the bark", "torso pitched ~30 degrees"; its
+  feet stood back as far as that lean brings its chest forward, so its chest still meets the bark:
+  round 63's C2·S1, landed chest to the pine upright, its arms out, "The trip never happens — no
+  root contact, no brace"), from where the stumble is first held (the shot's start for a mark that
+  stumbles from it, its stumble beat a repeat: a brace carried on from the shot before), its
+  trailing thigh brought forward as far so that leg keeps its angle and its boot the ground (leant
+  whole, the leg swung back with it: round 55's C2·S1 and S2, the trailing toe 7 cm up, "both legs
+  hang in the air behind him, boots clear of the dirt"), and it rises as far as the lean sinks its
+  soles under where they stood (leant about the point between its feet, a stride's leading boot goes
+  down into the floor ahead of it: round 66's C2·S1, Sammy leant 35° with that sole 15 cm in the
+  dirt, "Sammy's mark is inside the ground during the brace", a critical): a walk to the trip by a
+  share growing from the shot's start to the trip (its path bent toward what it falls against), one
+  standing for its whole shot (`contact.ts closeTrips`; round 22: "the trip never lands on the
+  trunk", Sammy's hands thrown out beside the pine a quarter of a metre off his path; round 24: "a
+  clear gap between his chest and the bark … it reads as reaching for the tree, not slamming into
+  it"). Its hands brace on it (`reach.ts`): each on the first surface ahead of its shoulder, a
+  little below it, a hand's thickness off, the elbows bent. Nothing within reach is a warning. A
+  shot that opens on a stumble (a trip carried over its cut) braces, from its first frame, the hands
+  its pose throws into what is ahead, on it (round 38's C2·S2, opening "pitched into the trunk
+  exactly as C2·S1 ended" with its hands through the pine).
 - **Legs stand clear of the set** (`contact.ts freeLegs`, after the sits): one whose legs (hip to
   knee to ankle to toe), or the lines between its knees and between its ankles (a root a hand wide
   between them: round 55's C2·S1 and S2, along Sammy's walk to the pine he tripped into, over his

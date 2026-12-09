@@ -843,10 +843,13 @@ export function heldOnTheirFeet(description: string, action: string, names: read
 
 /**
  * Words setting one's paws or hands on a thing to brace or lean on it ("chest and BOTH paws flat on the bark", "both
- * paws pressed against the trunk"): the word after on or against (and an article), the thing's.
+ * paws pressed against the trunk", "hips and paws braced to the bark"): the word after on or against, or after braced,
+ * pressed, pinned or flat to or into (and an article), the thing's (the hiking film's round 68, C2·S2: "hips and paws
+ * braced to the bark", read as no brace, Sammy left turned off the trunk: "Look-back brace has no trunk to brace
+ * against").
  */
 const BRACED_ON =
-  /\b(?:paws?|hands?|palms?)\b[^.;:!?\n]{0,30}?\b(?:on|against)\s+(?:(?:the|his|her|its|their)\s+)?([a-z][a-z-]*)/g;
+  /\b(?:paws?|hands?|palms?)\b[^.;:!?\n]{0,30}?\b(?:on|against|(?:braced|pressed|pinned|flat) (?:to|into))\s+(?:(?:the|his|her|its|their)\s+)?([a-z][a-z-]*)/g;
 
 /**
  * The things a shot's words brace the paws or hands of each of `names` (the cast) on (BRACED_ON), by name: the last of

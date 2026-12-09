@@ -1255,6 +1255,8 @@ describe("the things a shot's words brace paws or hands on (bracedOn)", () => {
       { Sammy: ['bark'] },
     ],
     ['Rosie leans in, both hands pressed against the trunk. Sammy watches.', { Rosie: ['trunk'] }],
+    // round 68's C2·S2: braced to the bark
+    ['Sammy centre-right, hips and paws braced to the bark, head turned back.', { Sammy: ['bark'] }],
     // a boot on the root is no brace; a name nobody bears, nobody's
     ['Sammy plants a boot on the root and waits.', {}],
     ['Both paws on the bark.', {}],

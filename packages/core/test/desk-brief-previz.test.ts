@@ -5896,6 +5896,62 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
       expect(past(handPoint(doc, mira, side, b.frame_start), b.frame_start), side).toBeLessThan(0);
   });
 
+  it('lands a brace carried on from a trip with turns and looks alone on what its words brace it on', () => {
+    // the hiking film's round 68, C2·S2: the brace on from C2·S1's trip blocked as a stumble where the walk ended, its
+    // beats turning it away and looking back, "hips and paws braced to the bark": stood 0.45 m back from the pine C2·S1
+    // landed on, braced on nothing, "Look-back brace has no trunk to brace against"
+    const brief = openScene();
+    Object.assign(brief.shots[1]!, {
+      framing: 'medium',
+      description: 'Medium of Mira, hips and paws braced to the bark, her head turned back toward Pip.',
+      action: 'She holds the brace.',
+    });
+    const { doc, shots } = stagedWith(
+      {
+        pieces: [pine(2.4, 0.75)],
+        shots: {
+          [SHOT_A]: {
+            [MIRA]: {
+              x: 1.2,
+              z: 0.75,
+              facingDeg: 90,
+              pose: 'walk',
+              toX: 2,
+              toZ: 0.75,
+              arriveSec: 1.25,
+              beats: [{ atSec: 1.25, pose: 'stumble', lookAt: 'pine' }],
+            },
+            [PIP]: { x: -2, z: 1, facingDeg: 90 },
+          },
+          [SHOT_B]: {
+            [MIRA]: {
+              x: 2,
+              z: 0.75,
+              facingDeg: 270,
+              pose: 'stumble',
+              beats: [
+                { atSec: 0, facingDeg: 270, lookAt: PIP },
+                { atSec: 0.6, facingDeg: 268, lookAt: PIP },
+              ],
+            },
+          },
+        },
+      },
+      brief,
+    );
+    const b = shots.get(SHOT_B)!;
+    const mira = actorOf(doc, MIRA).id;
+    const scene = new DeskScene(doc, { physics: false });
+    const f = Math.round((b.frame_start + b.frame_end) / 2);
+    const sub = scene.subject(mira, f)!;
+    // facing the pine, her chest a body's depth from its bark (a hand's breadth at most), as the trip before left her
+    const trunk = new FrameState(doc, 0).world(pieceOf(doc, 'pine').id)!;
+    const to = [trunk[12]! - sub.feet[0], trunk[13]! - sub.feet[1]];
+    expect((sub.facing[0] * to[0] + sub.facing[1] * to[1]) / Math.hypot(to[0]!, to[1]!)).toBeGreaterThan(0.9);
+    const bark = scene.solidRays(f).rc.cast(sub.chest, [sub.facing[0], sub.facing[1], 0], 1.5)!;
+    expect(bark.distance - 0.09 * sub.height).toBeLessThan(0.06);
+  });
+
   it('leans a trip its words pitch in from its feet, its chest still on the bark', () => {
     // the hiking film's round 63, C2·S1: "torso pitches forward until chest and BOTH paws are flat on the bark", landed
     // chest to the pine upright, its arms out: "The trip never happens — no root contact, no brace"

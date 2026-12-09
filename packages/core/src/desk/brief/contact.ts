@@ -538,11 +538,19 @@ export function closeTrips(
     const shot = shots.get(shotId);
     if (!shot) continue;
     for (const [castId, m] of Object.entries(marks)) {
-      // its last pose a stumble, held to the shot's end, looking at what is not one of the cast
-      const trip = [...m.beats]
-        .filter((x) => x.pose)
-        .sort((x, y) => x.atSec - y.atSec)
-        .at(-1);
+      // its last pose a stumble, held to the shot's end, looking at what is not one of the cast; a mark that stumbles
+      // from the shot's start with no pose of its own after, a trip from there falling against what its beats turn it
+      // to (held.ts bracedTrips: the hiking film's round 68, C2·S2, the brace on from C2·S1's trip blocked with turns
+      // and looks alone, stood 0.45 m back from the pine C2·S1's trip landed on: "Look-back brace has no trunk to
+      // brace against")
+      const trip =
+        [...m.beats]
+          .filter((x) => x.pose)
+          .sort((x, y) => x.atSec - y.atSec)
+          .at(-1) ??
+        (m.pose === 'stumble' && m.toX === null
+          ? { atSec: 0, pose: 'stumble' as const, faceTo: m.beats.find((x) => x.faceTo)?.faceTo }
+          : undefined);
       const looks = trip?.faceTo ?? trip?.lookAt;
       if (!trip || trip.pose !== 'stumble' || !looks || marks[looks] || actors.has(looks)) continue;
       const actor = actors.get(castId);
