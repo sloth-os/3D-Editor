@@ -192,7 +192,13 @@ when it would lose a subject during the shot.
 - **Angle** around the subjects: `front`, `three_quarter_left` / `three_quarter_right` (±35°; ±50°
   for a lone subject in a host's previz: at 35° the hiking film's review read a three-quarter as
   "front-on to lens"), `profile_left` / `profile_right` (±90°), `back`, `over_shoulder`, `pov`.
-  **Height**: `eye`, `low`, `high` (1.2 m above the head), `overhead` (4 m above the head).
+  **Height**: `eye`, `low`, `high` (1.2 m above the head), `overhead` (4 m above the head). A
+  brief's shot is `low` where its camera's words (its description's first sentence) stand the
+  camera low: at knee, shin, ankle, ground or floor height or level, a low angle, a camera dropped
+  or set low (`words.ts lowCameraAsked`; not a paw or a hand held at knee height, nor one refused:
+  "never a low angle"). A wide otherwise stands its camera at 1.5 m at least (round 72's C2·S7:
+  "tracking follow … dropped to knee height", "The camera also reads at standing height, not the
+  planned knee height").
 - **The plan** (`layout`): the solver keeps the camera whose view puts each subject on its planned
   side, facing the planned way (it tries front, both three-quarters, both profiles, back and both
   shoulders; an over-the-shoulder's near one, its chest and eyes past the frame's edge, is in it by

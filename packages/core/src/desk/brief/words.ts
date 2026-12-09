@@ -1500,6 +1500,45 @@ export function tightWide(description: string): boolean {
 }
 
 /**
+ * Words standing a shot's camera low: at, to or from knee, shin, ankle, ground, grass or floor height or level ("dropped
+ * to knee height", "a knee-high lens"), a low angle, a camera or lens set, dropped or held low, a low camera: said of
+ * the camera, not of one dropped low into a crouch.
+ */
+const LOW_CAMERA = new RegExp(
+  [
+    String.raw`\b(?:at|to|from|near|down to) (?:a |the )?(?:knee|shin|ankle|ground|grass|floor)[- ](?:height|level)\b`,
+    String.raw`\b(?:knee|shin|ankle|ground)[- ](?:high|level) (?:camera|lens|angle|shot|wide|medium|two-shot|tracking|dolly)\b`,
+    String.raw`\blow[- ]angle\b`,
+    String.raw`\b(?:camera|lens)(?: is| sits| stands| set| placed| held| kept| dropped| lowered)? (?:very |right |well )?low\b`,
+    String.raw`\blow (?:camera|lens)\b`,
+  ].join('|'),
+  'g',
+);
+/** Words before LOW_CAMERA's that say it of a hand or a body, not the camera ("her open paw held low", "paw at knee height"). */
+const LOW_NOT_CAMERA =
+  /\b(?:paws?|hands?|palms?|arms?|elbows?|wrists?|fingers?|tails?|heads?|chins?|boots?|feet|foot|knees?|hips?|body|bodies)\b[^,;:]{0,24}$/;
+/** Words before LOW_CAMERA's that refuse it ("never a low angle", "not at knee height"). */
+const LOW_REFUSED = /\b(?:never|not|no|nor|without)\b[^.;:,]{0,16}$/;
+
+/**
+ * Whether a shot's camera words (its description's first sentence) stand its camera low (LOW_CAMERA, not said of a hand
+ * or a body, nor refused): the brief's plan gives the shot the `low` height (the hiking film's round 72, C2·S7: "tracking
+ * follow … dropped to knee height", staged at 1.5 m, "The camera also reads at standing height, not the planned knee
+ * height").
+ */
+export function lowCameraAsked(description: string): boolean {
+  const first =
+    plainText(description)
+      .toLowerCase()
+      .split(/(?<=[.!?])\s+/)[0] ?? '';
+  for (const m of first.matchAll(LOW_CAMERA)) {
+    const before = first.slice(Math.max(0, m.index - 40), m.index);
+    if (!LOW_NOT_CAMERA.test(before) && !LOW_REFUSED.test(before)) return true;
+  }
+  return false;
+}
+
+/**
  * Words keeping a shot's heads down through what they look at: a head or chin that stays, is kept or held down
  * (lowered, bowed, tucked, low), one who keeps the head down, only the eyes lifting, rising, moving or glancing, or
  * no lifting of the head. The hiking film's round 26, C3·S2: "in the last half-second only his eyes lift toward

@@ -1345,6 +1345,40 @@ describe('set pieces and beats: the plan and the staging', () => {
     expect(tight / wide).toBeLessThan(0.85);
   });
 
+  it("stands a host's camera low where its words drop it to knee height", () => {
+    // the hiking film's round 72, C2·S7: "tracking follow … dropped to knee height", staged at 1.5 m, "The camera also
+    // reads at standing height, not the planned knee height"
+    const stood = (description: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        description,
+        action: '',
+        elementIds: ['ele_0123456789mead'],
+        framing: 'wide',
+        movement: 'static',
+        move: 'locked_off',
+      });
+      const { doc, shots } = stagedWith(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90 }, [PIP]: { x: 1, z: 0, facingDeg: 270 } },
+          },
+        },
+        brief,
+      );
+      const a = shots.get(SHOT_A)!;
+      return { height: a.height, z: new DeskScene(doc).camera(a.camera!, a.frame_start)!.position[2] };
+    };
+    const low = stood(
+      'Wide two-shot, 24 mm, dropped to knee height: Mira and Pip face each other on the meadow.',
+    );
+    const level = stood('Wide two-shot, 24 mm: Mira and Pip face each other on the meadow.');
+    expect(low.height).toBe('low');
+    expect(level.height).toBeNull();
+    expect(low.z).toBeLessThan(0.6);
+    expect(level.z).toBeGreaterThan(1.2);
+  });
+
   it("frames a host's wide shot on the props its elements stage too, and a brief without a blocking as before", () => {
     const brief = openScene();
     brief.elements.push({

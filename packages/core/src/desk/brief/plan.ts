@@ -35,6 +35,7 @@ import {
   groundFromWords,
   interiorFromWords,
   lengthSaid,
+  lowCameraAsked,
   movementOf,
   opensOnLastOf,
   personKind,
@@ -789,6 +790,8 @@ export function planBrief(
       description: s.description,
       action: s.action,
       camera: { framing, movement: m.movement, lensMm: s.lensMm, move: s.move ?? m.move },
+      // a camera its words stand low ("dropped to knee height": words.ts lowCameraAsked)
+      ...(lowCameraAsked(s.description) ? { height: 'low' as const } : {}),
       characterIds: shotCast(s).filter((id) => castById.has(id)),
       elementIds: s.elementIds,
       layout: s.layout.map((e) => ({ characterId: e.castId, side: e.side, facing: e.facing })),

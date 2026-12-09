@@ -67,6 +67,7 @@ import {
   eyelinesOf,
   opensOnLastOf,
   tightWide,
+  lowCameraAsked,
   keptOutListed,
   keptOutNames,
   eyelineSideOf,
@@ -2133,6 +2134,28 @@ describe("a shot's words tightening its wide (tightWide: solver.ts TIGHT_SHARE)"
     ['Wide: they hold each other tight.', false],
   ])('%s', (words, tight) => {
     expect(tightWide(words)).toBe(tight);
+  });
+});
+
+describe("a shot's camera words standing it low (lowCameraAsked)", () => {
+  // the hiking film's round 72, C2·S7: "dropped to knee height", staged at 1.5 m, "The camera also reads at standing
+  // height, not the planned knee height"
+  it.each([
+    [
+      'Wide full-figure two-shot, 24 mm, tracking follow from the fern-bank side swung 40 degrees further up-trail than C2·S6 and dropped to knee height, figures filling half of frame height.',
+      true,
+    ],
+    ['Low-angle medium, 35 mm, looking up at Sammy on the rock.', true],
+    ['Locked wide with the camera at ground level beside the stream.', true],
+    ['Full-figure medium, 32 mm, camera low enough that both pairs of boots are inside frame.', true],
+    ['A knee-high tracking shot beside the walkers.', true],
+    ['Locked medium, 50 mm, panda eye height.', false],
+    ['Medium two-shot, 50 mm. Her open paw held at knee height, palm up.', false],
+    ['Medium two-shot, her open paw held low at knee height.', false],
+    ['Wide, 24 mm, never a low angle, at standing height.', false],
+    ['Sammy dropped low into a crouch by the root.', false],
+  ])('%s', (words, low) => {
+    expect(lowCameraAsked(words)).toBe(low);
   });
 });
 

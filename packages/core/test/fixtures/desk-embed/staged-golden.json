@@ -1,5 +1,5 @@
 {
-  "about": "Briefs staged as the desk staged them at c0d5f9b, before library units (desk-brief-golden-write.ts).",
+  "about": "Briefs staged as the desk staged them at 2997ead, before library units (desk-brief-golden-write.ts).",
   "briefs": {
     "open-with-state.json": {
       "hash": "5ab93270d1b3682d",
@@ -2188,7 +2188,7 @@
           "obj:Sam.upper_arm.R": "dc83fcc1b51a4f33",
           "obj:Set Ground": "1fa9ab40336234f6",
           "obj:Shot 1": "5ce3016713d76141",
-          "obj:Shot 2": "9e1cf7ee07d3d69c",
+          "obj:Shot 2": "ea2f2fb70b7205e3",
           "obj:balloon": "724dda499490eec2",
           "obj:bridle": "fb6172ed78c95279",
           "obj:bucket": "cd5ad8d060c74d42",
@@ -2336,7 +2336,7 @@
           "object|<obj:Sam>|location|1": "8dd25aae0bdc3d40",
           "object|<obj:Sam>|location|2": "c9b588dfc3d99fd7",
           "object|<obj:Sam>|rotation_euler|2": "cd8cc7a6e9634b8c",
-          "object|<obj:Shot 2>|rotation_euler|0": "c30f2c726ec3e83f",
+          "object|<obj:Shot 2>|rotation_euler|0": "bfc5550d677fc52d",
           "object|<obj:tail.2>|location|0": "2dee831923c7bec0",
           "object|<obj:tail.2>|location|1": "74a0ddc7b8ae0d28",
           "object|<obj:tail.2>|location|2": "0999f314164ff8b9",
@@ -2365,7 +2365,7 @@
         "drivers": {},
         "shots": {
           "shot:Shot 1": "8e16f0d482202968",
-          "shot:Shot 2": "18c0c9a74224f642"
+          "shot:Shot 2": "c60a58e95587ab70"
         },
         "scene": {
           "camera": "2c01f5840b9ead0b",
@@ -2376,7 +2376,7 @@
           "gravity": "fd8458f9ef89f38e",
           "name": "8dc78e215a97d9fc",
           "rigidbody_world": "68b2ab06d08d1222",
-          "shots": "036aac28ae11a10c",
+          "shots": "d5905746d30f4828",
           "unit_scale_length": "6b86b273ff34fce1",
           "unit_system": "9bb2692157361c3b",
           "use_gravity": "b5bea41b6c623f7c"
