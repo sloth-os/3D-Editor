@@ -1868,13 +1868,17 @@ export function frameShareOf(name: string, description: string): number | null {
 /**
  * A share of the frame's width in words: "at 0.68" (not a length or a time: "at 0.5 m", "at 0.4 s"), or a part of the
  * way across it, "one third across", "two-thirds of the way across", "halfway across" (not a size, "a third of frame
- * height", nor a turn, "three-quarters right"): its share at frameShareAt.
+ * height", nor a turn, "three-quarters right"), or a third of the frame one stands at or reaches, "at the right third",
+ * "at the left third", "at the one-third mark" (not one that fills it: "the trunk fills the right third"): its share at
+ * frameShareAt.
  */
-const FRAME_SHARE = String.raw`\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)|\b(one|a|two|three)[- ](thirds?|quarters?)(?: of the way)? across\b|\b(half)[- ]?way across\b`;
+const FRAME_SHARE = String.raw`\bat (0?\.\d{1,3}|1(?:\.0+)?)(?!\d|\.\d|\s*(?:m|cm|s|secs?|seconds?|metres?|meters?)\b)|\b(one|a|two|three)[- ](thirds?|quarters?)(?: of the way)? across\b|\b(half)[- ]?way across\b|\b(?:at|to|into|reach(?:es|ing)?) (?:the |exactly the )?(left|right)[- ]third\b(?![- ]of\b)|\bat the (one)[- ]third mark\b`;
 /** The share a FRAME_SHARE match gives: its number, or its part of the way across (to two places). */
 function frameShareAt(m: RegExpMatchArray): number {
   if (m[1] !== undefined) return Number(m[1]);
   if (m[4] !== undefined) return 0.5;
+  if (m[5] !== undefined) return m[5] === 'left' ? 0.33 : 0.67;
+  if (m[6] !== undefined) return 0.33;
   const parts = m[2] === 'two' ? 2 : m[2] === 'three' ? 3 : 1;
   return Math.round(Math.min(1, parts / (m[3]!.startsWith('third') ? 3 : 4)) * 100) / 100;
 }
@@ -1887,7 +1891,9 @@ const ENDS_AT =
  * to 1): `start`, where it stands or starts ("Rosie holds centre-right at 0.62", "Sammy starts fully inside the left
  * border at 0.28"), and `end`, where it settles, stops, arrives or ends ("… and settles boots-planted at 0.68"),
  * read in the sentences that name it, each up to the next of `others` (the rest of the cast) it names (a possessive,
- * "below Rosie's boots line", names no one); null where the words put none. The hiking film's round 43, C1·S5: Sammy's walk, from 0.28 to 0.68 in the words, went from 0.25 to
+ * "below Rosie's boots line", names no one), and with `alone` (it is the shot's one member of the cast) in those that
+ * name nobody ("Then two short strides frame right, settling at the right third": the hiking film's round 72,
+ * C2·S3); null where the words put none. The hiking film's round 43, C1·S5: Sammy's walk, from 0.28 to 0.68 in the words, went from 0.25 to
  * 0.90 of the frame (shot results: results.ts). A part of the way across counts as its share (FRAME_SHARE: round
  * 52's C2·S3, "Rosie stops at LEFT OF CENTRE (about one third across)", stopped at three-quarters, "no look room").
  */
@@ -1895,6 +1901,7 @@ export function frameSharesOf(
   name: string,
   description: string,
   others: readonly string[] = [],
+  alone = false,
 ): { start: number | null; end: number | null } {
   const esc = (x: string) => plainText(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const text = plainText(description);
@@ -1903,17 +1910,27 @@ export function frameSharesOf(
   const other = others.length ? new RegExp(named(`(?:${others.map(esc).join('|')})`)) : null;
   // from each mention of the name to its sentence's end (a stop not inside a number), or another member's name
   const clause = new RegExp(String.raw`${named(esc(name))}(?:[^.;!?\n]|\.\d)*`, 'g');
+  // each clause, and whether it names it (one that does not gives only where it ends: a share it names no one at may be
+  // a thing's, "post shaft at 0.40")
+  const clauses: { c: string; own: boolean }[] = [];
+  for (const m of text.matchAll(clause)) {
+    const cut = other?.exec(m[0].slice(1));
+    clauses.push({ c: cut ? m[0].slice(0, cut.index + 1) : m[0], own: true });
+  }
+  // alone in the shot: the sentences that name nobody are its own too
+  if (alone) {
+    const self = new RegExp(named(esc(name)));
+    for (const sentence of text.split(/(?:[.;!?](?!\d))+|\n+/))
+      if (!self.test(sentence) && !other?.test(sentence)) clauses.push({ c: sentence, own: false });
+  }
   let start: number | null = null;
   let end: number | null = null;
-  for (const m of text.matchAll(clause)) {
-    let c = m[0];
-    const cut = other?.exec(c.slice(1));
-    if (cut) c = c.slice(0, cut.index + 1);
+  for (const { c, own } of clauses) {
     let from = 0;
     for (const at of c.matchAll(new RegExp(FRAME_SHARE, 'g'))) {
       const share = frameShareAt(at);
       if (ENDS_AT.test(c.slice(from, at.index))) end ??= share;
-      else start ??= share;
+      else if (own) start ??= share;
       from = at.index + at[0].length;
     }
   }

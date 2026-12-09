@@ -362,7 +362,10 @@ function figureShareOf(b: SceneBrief, s: SceneBrief['shots'][number]): { figureS
   return share === null ? {} : { figureShare: share };
 }
 
-/** Where shot `s`'s words put its cast across the frame (words.ts frameSharesOf), for its record; {} for none. */
+/**
+ * Where shot `s`'s words put its cast across the frame (words.ts frameSharesOf: its description and its action), for
+ * its record; {} for none.
+ */
 function sharesOf(
   b: SceneBrief,
   s: SceneBrief['shots'][number],
@@ -371,10 +374,13 @@ function sharesOf(
   const out: Record<string, { start: number | null; end: number | null }> = {};
   for (const c of b.cast) {
     if (!shotCast(s).includes(c.id)) continue;
+    // its description and its action (where a walk ends: "settling at the right third"), alone in the shot its
+    // sentences that name nobody too
     const r = frameSharesOf(
       c.name,
-      s.description,
+      `${s.description}\n${s.action}`,
       names.filter((x) => x !== c.name),
+      shotCast(s).length === 1,
     );
     if (r.start !== null || r.end !== null) out[c.id] = r;
   }

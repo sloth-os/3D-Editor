@@ -155,6 +155,43 @@ describe('shotResults: where the words put the cast across the frame', () => {
       ),
     ).toEqual([]);
   });
+
+  it('reads where one alone in the shot ends its walk in the action, and where to end it', () => {
+    // the hiking film's round 72, C2·S3: "Then two short strides frame right, settling at the right third", Rosie's
+    // 0.35 m walk read as no end: "Rosie's two strides to the right third never happen"
+    const MIRA = 'chr_0123456789mira';
+    const walked = (action: string) => {
+      const brief = openScene();
+      Object.assign(brief.shots[0]!, {
+        description: 'Medium: Mira halted at one third across in clean right-side profile.',
+        action,
+        castIds: [MIRA],
+        elementIds: [],
+        framing: 'medium',
+        movement: 'static',
+        move: 'locked_off',
+        layout: [{ castId: MIRA, side: 'left', facing: 'right' }],
+      });
+      const doc = SceneDoc.create({ empty: true });
+      stageBrief(doc, brief, {
+        blocking: {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0, facingDeg: 90, pose: 'walk', toX: -0.6, toZ: 0 } },
+          },
+        },
+      });
+      return shotResults(doc)[0]!.issues.filter((i) =>
+        /at its last frame, its words put Mira/.test(i.message),
+      );
+    };
+    const short = walked('Then two short strides frame right, settling at the right third.');
+    expect(short).toHaveLength(1);
+    expect(short[0]!.message).toMatch(
+      /Mira ends at 0\.\d\d across the frame at its last frame, its words put Mira at 0\.67: end the walk at about \(x -?\d+\.\d\d, z -?\d+\.\d\d\)/,
+    );
+    // the action ending her nowhere: nothing
+    expect(walked('Then two short strides frame right.')).toEqual([]);
+  });
 });
 
 describe('shotResults: a walk its words keep at one size, and a camera they stand where another stands', () => {

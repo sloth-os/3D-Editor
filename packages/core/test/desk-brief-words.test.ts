@@ -1883,8 +1883,31 @@ describe("where a shot's words put one of its cast across the frame at its start
     ['Rosie settles a quarter of the way across.', { start: null, end: 0.25 }],
     // a size and a turn are no share
     ['Rosie reads about a third of frame height, three-quarters right.', { start: null, end: null }],
+    // a third of the frame one stands at or reaches; not one a thing fills
+    ['Rosie stands at the left third, facing right.', { start: 0.33, end: null }],
+    ['Rosie walks in and settles at the right third.', { start: null, end: 0.67 }],
+    ['Rosie opens at the one-third mark.', { start: 0.33, end: null }],
+    ['Rosie waits while the hero trunk fills the right third.', { start: null, end: null }],
   ])('%s', (words, shares) => {
     expect(frameSharesOf('Rosie', words, ['Sammy'])).toEqual(shares);
+  });
+
+  it('reads where one alone in the shot ends in the sentences that name nobody, not where they start', () => {
+    // round 72's C2·S3: "Then two short strides frame right, settling at the right third", read as no end: "Rosie's
+    // two strides to the right third never happen"
+    const words =
+      'Rosie halted at exactly one third across in clean RIGHT-side profile.\n' +
+      'Open halted at the one-third mark, post shaft at 0.40. Then two short strides frame right, settling at the right third.';
+    expect(frameSharesOf('Rosie', words, ['Sammy'], true)).toEqual({ start: 0.33, end: 0.67 });
+    // not alone: they are nobody's
+    expect(frameSharesOf('Rosie', words, ['Sammy'])).toEqual({ start: 0.33, end: null });
+    // a sentence naming another is not hers
+    expect(frameSharesOf('Rosie', 'Rosie waits. Sammy settles at the right third.', ['Sammy'], true)).toEqual(
+      {
+        start: null,
+        end: null,
+      },
+    );
   });
 });
 

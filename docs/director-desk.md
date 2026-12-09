@@ -774,9 +774,14 @@ it across the frame ("Rosie holds centre-right at 0.62", "settles boots-planted 
 the width from the left border, `words.ts frameSharesOf`, kept in the brief's record; or a part of
 the way across, "about one third across", "two-thirds of the way across", "halfway across", not a
 size, "a third of frame height", nor a turn, "three-quarters right": round 52's C2·S3, "Rosie stops
-at LEFT OF CENTRE (about one third across)", stopped at three-quarters, "no look room"): at the
+at LEFT OF CENTRE (about one third across)", stopped at three-quarters, "no look room"; or a third
+of the frame one stands at or reaches, "at the right third" 0.67, "at the left third" 0.33, "at the
+one-third mark" 0.33, not one that fills it, "the trunk fills the right third"): at the
 shot's first frame, or at its last where the words say it ends there (it settles, stops, arrives or
-ends at it). It names the mark that would put it there as far from the camera, or for one who walks
+ends at it). Its description and its action both: the action says where a walk ends ("Then two
+short strides frame right, settling at the right third": round 72's C2·S3, Rosie's 0.35 m walk
+from the left third read as no end, "Rosie's two strides to the right third never happen"); in a
+shot of one of the cast, its sentences that name nobody are that one's too. It names the mark that would put it there as far from the camera, or for one who walks
 there the walk's end as far from the camera as the walk starts, so the walk crosses the frame
 (round 43's C1·S5: Sammy's walk, filmed from S2's camera off to one side, went from 0.25 to 0.90
 of the frame and grew as it came at the lens, "walks toward camera, not parallel"). They hold one
