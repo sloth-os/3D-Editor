@@ -984,6 +984,18 @@ describe("a shot's words lifting only a forearm (forearmGesturers: its reach or 
       ['Sammy', 'Rosie'],
       ['Rosie'],
     ],
+    // round 69's C1·S7: a palm-up paw at chest height, a number's point no stop
+    [
+      'Rosie boots-planted at 0.62 on the far grass line, head turned three-quarters LEFT toward him, palm-up paw still at chest height.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    [
+      'Rosie never lifts a boot at 0.62: hips angled frame right, palm-up paw held at chest height as S6 left it.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
+    ['Rosie extends a palm-up paw at chest height toward him.', ['Sammy', 'Rosie'], []],
     // an arm held out, its elbow bent: no forearm alone (round 55, C3·S6)
     [
       "She extends one open paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear head's width away from her body.",

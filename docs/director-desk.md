@@ -1676,8 +1676,10 @@ BriefBlocking = {
   whose words lift only its forearm, the elbow kept at the body (an elbow pinned, tucked, kept,
   held or that stays bent, only a forearm, a palm or paw softly, gently or lightly offered or held up:
   round 68's C3·S8, "one palm softly offered toward him", reached with the arm locked straight, "The
-  offered paw reads as a stiff point across a gap"; not "elbows out", nor a bent elbow in a sentence that
-  holds the arm out, extended, outward or away from the body: round 55's C3·S6, "extends one open
+  offered paw reads as a stiff point across a gap"; a palm-up or open-palmed paw or hand at chest
+  height: round 69's C1·S7, "palm-up paw held at chest height as S6 left it", reached with the arm
+  straight out, "Rosie's arm pose breaks between S6 and S7"; not "elbows out", nor a bent elbow or a
+  palm up at chest height in a sentence that holds the arm out, extended, outward or away from the body: round 55's C3·S6, "extends one open
   paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear
   head's width away from her body", gestured with the forearm, "folded flat across her belly"),
   gestures with it: its `reach` or

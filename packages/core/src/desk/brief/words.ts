@@ -454,18 +454,21 @@ export function armRiseOf(description: string, action = ''): number | null {
  * palm-up paw is at chest height": the hiking film's round 33, C1·S6; round 23's "her right elbow stays bent against
  * her ribs and only her forearm lifts"), or a palm or paw softly, gently or lightly offered or held up (round 68's
  * C3·S8: "one palm softly offered toward him", reached with the arm locked straight, "The offered paw reads as a
- * stiff point across a gap"). "Elbows out" keeps them out.
+ * stiff point across a gap"), or a palm-up or open-palmed paw or hand at chest height (round 69's C1·S7: "palm-up paw
+ * held at chest height as S6 left it", reached with the arm straight out, "Rosie's arm pose breaks between S6 and
+ * S7"). "Elbows out" keeps them out.
  */
 const FOREARM_ONLY = [
   /\belbows?\b(?: (?:stays?|stayed|is|are|kept|held))? (?:pinned|tucked|bent|kept|held)\b/,
   /\bonly (?:(?:his|her|their|its|the|one|right|left) )*forearms?\b/,
   /\b(?:palms?|paws?) (?:softly|gently|lightly) (?:offered|held up|raised|lifted)\b/,
+  /\b(?:palms?[- ]up|open[- ]palm(?:ed)?)(?: (?:paws?|hands?))?\b[^.;:]{0,24}?\bat (?:(?:his|her|their|its) )?(?:seated )?chest height\b/,
 ];
 /**
  * Words holding an arm out from the body: extended, stretched or reaching out, held out, outward, away from the body.
- * A bent elbow in their sentence is the arm's, held out (the hiking film's round 55, C3·S6: "extends one open paw
- * outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear head's width away from
- * her body", gestured with the forearm, "folded flat across her belly").
+ * A bent elbow, or a palm up at chest height, in their sentence is the arm's, held out (the hiking film's round 55,
+ * C3·S6: "extends one open paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a
+ * clear head's width away from her body", gestured with the forearm, "folded flat across her belly").
  */
 const ARM_HELD_OUT = [
   /\b(?:extends?|extended|extending|outstretched|outward)\b/,
@@ -483,13 +486,16 @@ export function forearmGesturers(description: string, action: string, names: rea
   const out = new Set<string>();
   for (const re of FOREARM_ONLY)
     for (const m of words.matchAll(new RegExp(re.source, 'g'))) {
+      // a stop that ends a sentence, not a number's point ("Rosie never lifts a boot at 0.62: … palm-up paw held at
+      // chest height")
       const sentence =
         words
           .slice(0, m.index)
-          .split(/[.;\n!?]/)
+          .split(/[.;!?](?=\s|$)|\n/)
           .at(-1) ?? '';
-      const rest = words.slice(m.index).split(/[.;\n!?]/)[0] ?? '';
-      if (/\bbent$/.test(m[0]) && ARM_HELD_OUT.some((out) => out.test(`${sentence}${rest}`))) continue;
+      const rest = words.slice(m.index).split(/[.;!?](?=\s|$)|\n/)[0] ?? '';
+      if (/\b(?:bent|chest height)$/.test(m[0]) && ARM_HELD_OUT.some((out) => out.test(`${sentence}${rest}`)))
+        continue;
       const who = lastNamed(sentence, names);
       if (who !== null) out.add(who);
     }
