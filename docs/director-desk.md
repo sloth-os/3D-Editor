@@ -1953,6 +1953,14 @@ BriefBlocking = {
   left: "The brace has no contact — Sammy reaches into empty air", "Pose flips between the trip and
   its hold"; restaged, Sammy braces on the pine and looks back over his shoulder toward the lens
   (his face 116° round from his chest, as far as it goes).
+- **Shots opened on the last frame of the shot before** (`steps.ts continuedStarts`, as the blocking
+  is read, before gestures are carried on): in a shot whose words open it on the last frame of the
+  shot before it (`words.ts opensOnLastOf`: "First frame identical to C2·S5's last"), each of the
+  cast in both whose mark starts more than 5 cm from where the shot before left it starts there, its
+  walk's end kept, so the stance it ended in carries on too (round 71's C2·S6, "First frame
+  identical to C2·S5's last … Rosie frame left in a grounded kneel", her mark blocked 0.41 m from
+  where C2·S5 left her kneeling, posed to offer a hand on her feet: "First frame does not match S5's
+  last — Rosie is already standing").
 - **Gestures carried on lowered** (`steps.ts carriedStances`, as the blocking is read): a mark posed
   a gesture (a reach, an offered hand, a point: the upper body alone) where its cast member ended
   the shot before lowered (its last stance there, after its walk: `sit`, `sit_ground`, `kneel`,

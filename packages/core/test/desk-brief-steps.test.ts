@@ -4,6 +4,7 @@ import { parseBriefBlocking, type BriefBlockingInput, type SceneBrief } from '..
 import {
   TIMED_PACE,
   carriedStances,
+  continuedStarts,
   keptSteps,
   stoodStarts,
   stoppedWalks,
@@ -112,6 +113,40 @@ describe('a walk its words keep to half a step', () => {
     expect(m.x).toBe(-1);
     expect(m.toX).toBeCloseTo(-1 + MIRA_STEP / 2, 6);
     expect(m.toZ).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe('a shot opened on the last frame of the shot before', () => {
+  // round 71, C2·S6: "First frame identical to C2·S5's last … Rosie frame left in a grounded kneel", her mark blocked
+  // 0.41 m from where C2·S5 left her kneeling, posed to offer a hand on her feet: "Rosie is already standing"
+  const opened = (description: string) => {
+    const brief = openScene();
+    brief.shots[1]!.description = description;
+    return carriedStances(
+      continuedStarts(
+        parseBriefBlocking(
+          {
+            shots: {
+              [SHOT_A]: { [MIRA]: { x: -1, z: 0.5, facingDeg: 90, pose: 'kneel' } },
+              [SHOT_B]: {
+                [MIRA]: { x: -0.6, z: 0.5, facingDeg: 90, pose: 'offer_hand', toX: -0.8, toZ: 0.5 },
+              },
+            },
+          },
+          brief,
+        ),
+        brief,
+      ),
+      brief,
+    ).shots[SHOT_B]![MIRA]!;
+  };
+
+  it('starts each of the cast where the shot before left them, its walk kept, and carries the stance they ended in', () => {
+    const m = opened("First frame identical to S1's last: Mira rises from her kneel and steps back.");
+    expect([m.x, m.z, m.toX, m.toZ, m.pose]).toEqual([-1, 0.5, -0.8, 0.5, 'kneel']);
+    // words that open it otherwise: where it was blocked, on its feet
+    const n = opened('Mira rises and steps back.');
+    expect([n.x, n.pose]).toEqual([-0.6, 'offer_hand']);
   });
 });
 

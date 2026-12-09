@@ -4,7 +4,7 @@ import { STEP_SHARE, STEP_SLACK, arrivalSaid, stepsKept } from '../checks';
 import { defaultActorHeight } from '../characters';
 import { HUMAN_GESTURES } from '../characters/types';
 import { MIN_WALK_M } from '../rideo/import';
-import { kneelers, opensStanding } from './words';
+import { kneelers, opensOnLastOf, opensStanding } from './words';
 
 /*
  * A walk a host's shot's words keep to a step stays one: one whose shot's words keep it to a step or on its mark
@@ -357,6 +357,42 @@ export function kneltStances(b: BriefBlocking, brief: SceneBrief): BriefBlocking
               : m.beats.map((x, j) => (j === first ? { ...x, pose: m.pose } : x));
         any = true;
         return [id, { ...m, pose: 'kneel' as const, beats }];
+      }),
+    );
+    if (any) {
+      shots[s.id] = out;
+      changed = true;
+    }
+  }
+  return changed ? { ...b, shots } : b;
+}
+
+/**
+ * Blocking `b` with the marks of each shot of `brief` whose words open it on the last frame of the shot before it
+ * (words.ts opensOnLastOf: "First frame identical to C2·S5's last") starting where the shot before left their cast
+ * member (its walk's end, else its mark), where they start further off than SAME_MARK_M: its walk's end kept, the
+ * stance it ended in carried on after (carriedStances). The hiking film's round 71, C2·S6: "First frame identical to
+ * C2·S5's last … Rosie frame left in a grounded kneel", her mark blocked 0.41 m from where C2·S5 left her kneeling,
+ * posed to offer a hand on her feet: "First frame does not match S5's last — Rosie is already standing".
+ */
+export function continuedStarts(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
+  let changed = false;
+  const shots: BriefBlocking['shots'] = { ...b.shots };
+  for (let i = 1; i < brief.shots.length; i++) {
+    const s = brief.shots[i]!;
+    if (opensOnLastOf(s.description, s.action) !== i) continue;
+    const before = shots[brief.shots[i - 1]!.id];
+    const marks = shots[s.id];
+    if (!before || !marks) continue;
+    let any = false;
+    const out = Object.fromEntries(
+      Object.entries(marks).map(([id, m]) => {
+        const was = before[id];
+        if (!was) return [id, m];
+        const [x, z] = was.toX !== null && was.toZ !== null ? [was.toX, was.toZ] : [was.x, was.z];
+        if (Math.hypot(x - m.x, z - m.z) <= SAME_MARK_M) return [id, m];
+        any = true;
+        return [id, { ...m, x, z }];
       }),
     );
     if (any) {

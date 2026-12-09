@@ -71,6 +71,7 @@ import { eyelinesKept } from './eyes';
 import {
   arrivedAt,
   carriedStances,
+  continuedStarts,
   keptSteps,
   kneltStances,
   stoodStarts,
@@ -639,11 +640,14 @@ export function stageBriefIn(
     opts.blocking === undefined || opts.blocking === null
       ? null
       : carriedStances(
-          kneltStances(
-            bracedTrips(
-              heldTrips(
-                halfCrouches(
-                  heldContacts(claspedStarts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+          continuedStarts(
+            kneltStances(
+              bracedTrips(
+                heldTrips(
+                  halfCrouches(
+                    heldContacts(claspedStarts(parseBriefBlocking(opts.blocking, brief), brief), brief),
+                    brief,
+                  ),
                   brief,
                 ),
                 brief,
