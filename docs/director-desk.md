@@ -1859,7 +1859,10 @@ BriefBlocking = {
   shift or budge: round 66's C2·S2, "Hips, boots and paws do not move", blocked with a sit on the ground
   1.9 s in, "He sits down at the end of S2, then is braced standing again in S4", a critical), in
   a shot whose words set nobody down (no fall,
-  sprawl, tumble, sit, kneel, crouch, nor a landing on the knees or the rump), keeps its trip on its
+  sprawl, tumble, sit, kneel, crouch, nor a landing on the knees or the rump; a boot's, a foot's or
+  a paw's landing sets nobody down: round 69's C2·S1, "leading boot about to land on the root … hold
+  to the final frame", let go to a sit on the ground 2.6 s in, "Trip ends in a crumple, not the
+  braced hello"), keeps its trip on its
   feet: a beat's pose after its stumble is left out, the beat kept for its turn or its look, so the
   stumble is its shot's last pose and lands (below). A pose that sets it down (`sit`, `sit_ground`,
   `kneel`, `crouch`, `lie`) ends the trip in a collapse (rounds 34 and 35, C2·S1: the trip blocked

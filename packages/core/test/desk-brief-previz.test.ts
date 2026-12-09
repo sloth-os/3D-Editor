@@ -5833,6 +5833,13 @@ describe("a host's previz: what round 22 of the hiking film showed", () => {
     );
     expect(held.hips).toBeGreaterThan(0.45);
     expect(held.hand).toBeLessThan(0.2);
+    // a boot's landing sets nobody down (round 69's C2·S1: "leading boot about to land on the root … hold to the final
+    // frame", let go to the sit, "Trip ends in a crumple, not the braced hello")
+    expect(
+      tripped(
+        'Mira mid-stride, leading boot about to land on the root, torso pitched into the pine; hold to the final frame.',
+      ).hips,
+    ).toBeGreaterThan(0.45);
     // words that hold nothing: down on the ground as blocked
     expect(tripped('Mira jams a boot on the root, torso pitched into the pine.').hips).toBeLessThan(0.25);
   });

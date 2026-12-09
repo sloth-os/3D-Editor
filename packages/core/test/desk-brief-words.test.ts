@@ -1303,6 +1303,15 @@ describe("a shot's words holding its action to the end on its feet (heldOnTheirF
     ['She HOLDS that bent-elbow, chest-height paw to the last frame.', ['Rosie'], []],
     // words that set one down: the hold is of that
     ['Sammy trips and sprawls on the dirt; HOLD to the final frame.', ['Sammy'], []],
+    ['Sammy trips and lands on his rump; hold to the final frame.', ['Sammy'], []],
+    // a boot's landing sets nobody down (round 69's C2·S1, its trip let go to a sit on the ground)
+    [
+      'Frame one: Sammy mid-stride, leading boot about to land on the root; by the middle frame the boot is ' +
+        'planted on the root, torso pitched ~30 degrees until chest and both paws are flat on the bark; hold to the ' +
+        'final frame. Rosie checks her stride one stride behind him and holds dead.',
+      ['Sammy', 'Rosie'],
+      ['Sammy'],
+    ],
     ['Sammy trips; Rosie sits on the root. Hold to the end.', ['Sammy', 'Rosie'], []],
     // nobody named: none of a pair
     ['A stride, a jam on the root. Hold to the last frame.', ['Sammy', 'Rosie'], []],

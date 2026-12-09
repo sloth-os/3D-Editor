@@ -915,9 +915,14 @@ const BODY_KEPT_STILL = new RegExp(
 );
 const BODY_PART_STILL = /\b(?:hips|boots|feet|legs|body)\b/;
 
-/** Words that set one down: a fall, a sit, a kneel ("sprawls", "goes down", "seated", "on his knees"). */
+/**
+ * Words that set one down: a fall, a sit, a kneel ("sprawls", "goes down", "seated", "on his knees"), a landing on
+ * something; not a boot's, a foot's or a paw's landing (the hiking film's round 69, C2·S1: "leading boot about to land
+ * on the root … hold to the final frame", its trip let go to a sit on the ground, "Trip ends in a crumple, not the
+ * braced hello").
+ */
 const SET_DOWN =
-  /\b(?:falls?|fell|falling|sprawl(?:s|ed|ing)?|tumbl(?:e|es|ed|ing)|toppl(?:e|es|ed|ing)|collaps(?:e|es|ed|ing)|go(?:es)? down|went down|sits?|sitting|sat|seated|kneel(?:s|ing)?|knelt|crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?|lands? on|on (?:his|her|their|its) (?:knees|rump|bottom|backside|seat))\b/;
+  /\b(?:falls?|fell|falling|sprawl(?:s|ed|ing)?|tumbl(?:e|es|ed|ing)|toppl(?:e|es|ed|ing)|collaps(?:e|es|ed|ing)|go(?:es)? down|went down|sits?|sitting|sat|seated|kneel(?:s|ing)?|knelt|crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?|(?<!\b(?:boots?|feet|foot|paws?|heels?|toes?|soles?|hoofs?|hooves)\b[^.;:,!?]{0,24})lands? on|on (?:his|her|their|its) (?:knees|rump|bottom|backside|seat))\b/;
 
 /**
  * Who of `names` (the shot's cast) a shot's words hold to its end on their feet: words that hold its action there
