@@ -998,6 +998,12 @@ describe("a shot's words lifting only a forearm (forearmGesturers: its reach or 
       ['Rosie'],
     ],
     ['Rosie extends a palm-up paw at chest height toward him.', ['Sammy', 'Rosie'], []],
+    // round 70's C3·S8: an elbow softly bent
+    [
+      'Rosie a body-length and a half to his right on the gravel, her near elbow softly bent and her open palm offered low at hip height toward him, a head-width clear of his silhouette.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
     // an arm held out, its elbow bent: no forearm alone (round 55, C3·S6)
     [
       "She extends one open paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear head's width away from her body.",
@@ -1447,6 +1453,11 @@ describe("a shot's words keeping an offered hand clear of whom it is offered to 
     ['Her paw stays half a body-width short of his.', true],
     ['Their hands never meet.', true],
     ['The offered paw is not yet taken when the shot ends.', true],
+    // round 70's C3·S8: 41 characters from the palm to its width
+    [
+      'her near elbow softly bent and her open palm offered low at hip height toward him, a head-width clear of his silhouette',
+      true,
+    ],
     // a hand taken, a gap between bodies, a rail, legs clear of another's
     ['Rosie offers her paw and Sammy takes it, the paws joined at chest height.', false],
     ['Side by side, half a body-width of clear air between silhouettes, paws empty and swinging.', false],

@@ -1721,7 +1721,9 @@ BriefBlocking = {
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
   a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail"); and one
   whose words lift only its forearm, the elbow kept at the body (an elbow pinned, tucked, kept,
-  held or that stays bent, only a forearm, a palm or paw softly, gently or lightly offered or held up:
+  held, softly or slightly bent or that stays bent: round 70's C3·S8, "her near elbow softly bent and
+  her open palm offered low at hip height", reached straight-armed, "Low offered palm becomes two
+  outstretched arms"; only a forearm, a palm or paw softly, gently or lightly offered or held up:
   round 68's C3·S8, "one palm softly offered toward him", reached with the arm locked straight, "The
   offered paw reads as a stiff point across a gap"; a palm-up or open-palmed paw or hand at chest
   height: round 69's C1·S7, "palm-up paw held at chest height as S6 left it", reached with the arm
@@ -1731,7 +1733,8 @@ BriefBlocking = {
   head's width away from her body", gestured with the forearm, "folded flat across her belly"),
   gestures with it: its `reach` or
   `point` is a `talk`, the forearm raised and the paw open palm-up at chest height, and so is its
-  `offer_hand` when nobody else stands in the shot to take it. The one is the cast member named
+  `offer_hand` when nobody else stands in the shot to take it, or its words keep it clear of them
+  (`words.ts offerKeptClear`: nobody takes it). The one is the cast member named
   last before those words in their sentence, else a shot's only one (round 33's C1·S6: "right
   elbow pinned to her ribs and only her forearm lifting", her reach "a straight-arm point", the
   same as Sammy's; round 34's, blocked holding a hand out: "a straight forward reach").
@@ -2130,7 +2133,9 @@ BriefBlocking = {
   arm the taker's pose holds out (a `reach`, an `offer_hand`) that does not take the hand, since it
   takes it with its nearer one, hangs at its side as it stands. An `offer_hand` in a shot whose
   words keep it clear of whom it is offered to is taken by nobody (`words.ts offerKeptClear`: the
-  hand, palm or paw a head-, hand- or body-width clear of them or of clear space from them, "the
+  hand, palm or paw a head-, hand- or body-width clear of them or of clear space from them, within
+  60 characters of its sentence: round 70's C3·S8, "her open palm offered low at hip height toward
+  him, a head-width clear of his silhouette", taken, "two outstretched arms and a hand-hold"; "the
   silhouettes never touch", hands that never meet, an offer not yet taken; round 64's C3·S7, "the
   open palm held a full head-width clear of his silhouette. The silhouettes never touch or
   overlap", taken all along, Sammy's arm held out to it from the deck: "Offered palm meets Sammy's

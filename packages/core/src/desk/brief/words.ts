@@ -459,7 +459,7 @@ export function armRiseOf(description: string, action = ''): number | null {
  * S7"). "Elbows out" keeps them out.
  */
 const FOREARM_ONLY = [
-  /\belbows?\b(?: (?:stays?|stayed|is|are|kept|held))? (?:pinned|tucked|bent|kept|held)\b/,
+  /\belbows?\b(?: (?:stays?|stayed|is|are|kept|held))? (?:(?:softly|slightly|gently|loosely|lightly) )?(?:pinned|tucked|bent|kept|held)\b/,
   /\bonly (?:(?:his|her|their|its|the|one|right|left) )*forearms?\b/,
   /\b(?:palms?|paws?) (?:softly|gently|lightly) (?:offered|held up|raised|lifted)\b/,
   /\b(?:palms?[- ]up|open[- ]palm(?:ed)?)(?: (?:paws?|hands?))?\b[^.;:]{0,24}?\bat (?:(?:his|her|their|its) )?(?:seated )?chest height\b/,
@@ -2185,7 +2185,7 @@ export function forearmPinned(description: string, action = ''): boolean {
  * hands, palms or paws that never meet; an offer not yet taken.
  */
 const OFFER_KEPT_CLEAR = [
-  /\b(?:hand|palm|paw)s?\b[^.;:!?]{0,30}?\b(?:a|one|half a|two)\s+(?:full\s+)?(?:head|hand|body)['’]?s?[\s-]?widths?\s+(?:clear\s+of|short\s+of|of\s+(?:clear\s+|open\s+|empty\s+)?(?:space|air|gap)\s+(?:from|between))\b/,
+  /\b(?:hand|palm|paw)s?\b[^.;:!?]{0,60}?\b(?:a|one|half a|two)\s+(?:full\s+)?(?:head|hand|body)['’]?s?[\s-]?widths?\s+(?:clear\s+of|short\s+of|of\s+(?:clear\s+|open\s+|empty\s+)?(?:space|air|gap)\s+(?:from|between))\b/,
   /\bsilhouettes?\s+(?:never|do\s+not|don['’]t|must\s+not|will\s+not|won['’]t)\s+(?:touch|overlap|meet)\b/,
   /\b(?:hands?|palms?|paws?)\s+(?:never|do\s+not|don['’]t)\s+(?:touch|meet|join|clasp)\b/,
   /\b(?:not\s+(?:yet\s+)?taken|untaken)\b/,
@@ -2195,7 +2195,9 @@ const OFFER_KEPT_CLEAR = [
  * Whether a shot's words keep a hand its cast offer clear of whom it is offered to (OFFER_KEPT_CLEAR): nobody takes it
  * (reach.ts). The hiking film's round 64, C3·S7: "near arm offered toward frame left with the open palm held a full
  * head-width clear of his silhouette. The silhouettes never touch or overlap", the hand taken all along, Sammy's arm
- * held out to it from the deck: "Offered palm meets Sammy's hand — silhouettes touch".
+ * held out to it from the deck: "Offered palm meets Sammy's hand — silhouettes touch"; round 70's C3·S8, "her open palm
+ * offered low at hip height toward him, a head-width clear of his silhouette", 41 characters from the palm to its width
+ * (30 read), taken: "two outstretched arms and a hand-hold".
  */
 export function offerKeptClear(description: string, action = ''): boolean {
   const words = plainText(`${description}\n${action}`).toLowerCase();

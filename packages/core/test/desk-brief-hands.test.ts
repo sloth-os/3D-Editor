@@ -149,6 +149,25 @@ describe("a host's shot whose words say what its hands do", () => {
     expect(b.shots[SHOT_A]![MIRA]!.pose).toBe('offer_hand');
     // alone: a gesture
     expect(b.shots[SHOT_B]![MIRA]!.beats).toEqual([{ atSec: 1, pose: 'talk' }]);
+    // to Pip, its words keeping it clear of him: nobody takes it, a gesture (round 70's C3·S8, "her near elbow softly
+    // bent and her open palm offered low at hip height toward him, a head-width clear of his silhouette")
+    brief.shots[0]!.action =
+      'Mira, her near elbow softly bent, her open palm offered low toward him, a head-width clear of his silhouette.';
+    const clear = quietHands(
+      parseBriefBlocking(
+        {
+          shots: {
+            [SHOT_A]: {
+              [MIRA]: { x: -1, z: 0, facingDeg: 90, pose: 'offer_hand' },
+              [PIP]: { x: 0, z: 0, facingDeg: 270 },
+            },
+          },
+        },
+        brief,
+      ),
+      brief,
+    );
+    expect(clear.shots[SHOT_A]![MIRA]!.pose).toBe('talk');
   });
 
   it('is staged with the raised point above the shoulder', () => {
