@@ -1661,8 +1661,10 @@ BriefBlocking = {
   the cast member named last before the turn in its sentence, all of them where the sentence names
   them together ("both"), else a shot's only one.
 - **Talk with the hands down** (`hands.ts`): in a shot whose words keep the hands down (paws, hands
-  or arms at the sides, or hanging, held or staying low, down or motionless: "both paws hanging low
-  and motionless at his sides"; not "arms still wrapped") and lift none (a forearm lifting, a paw
+  or arms at the sides, at, against or on the thighs or legs, or hanging, held or staying low, down
+  or motionless: "both paws hanging low and motionless at his sides"; round 69's C3·S4, "both paws
+  staying flat against his thighs, and speaks", talked with a forearm out over the rail, "Fear pose
+  reads as reaching, not freezing"; not "arms still wrapped") and lift none (a forearm lifting, a paw
   or hand raised, a palm up or open, none the words refuse: round 26's Rosie "starts with both paws
   low" and then "only her forearm lifting, paw open palm-up at chest height" kept her talk), a mark
   posed `talk` stands and a beat's `talk` is left out, the beat kept for its turn or look, so no

@@ -385,14 +385,16 @@ export function shotFraming(own: DeskFraming | null, description: string, action
 }
 
 /**
- * Words keeping a shot's hands down: its paws, hands or arms at, by, close to or near the sides, or hanging, held or
- * staying low, down or motionless ("both paws hanging low and motionless at his sides touching nothing", "arms at his
- * sides touching nothing", "both paws staying low at her sides", "his free right arm stays down": the hiking film's
- * round 23; "both paws empty and close to his sides": round 68's C3·S4, his talk's paw out over the rail, "a paw leaves
- * his side"). "Arms still wrapped" keeps them where they are, not down.
+ * Words keeping a shot's hands down: its paws, hands or arms at, by, close to or near the sides, at, by, close to, near,
+ * against or on the thighs or legs, or hanging, held or staying low, down or motionless ("both paws hanging low and
+ * motionless at his sides touching nothing", "arms at his sides touching nothing", "both paws staying low at her
+ * sides", "his free right arm stays down": the hiking film's round 23; "both paws empty and close to his sides": round
+ * 68's C3·S4, his talk's paw out over the rail, "a paw leaves his side"; round 69's, "both paws staying flat against
+ * his thighs, and speaks", "Fear pose reads as reaching, not freezing"). "Arms still wrapped" keeps them where they
+ * are, not down.
  */
 const HANDS_DOWN = [
-  /\b(?:paws?|hands?|arms?)\b[^.;:]{0,50}?\b(?:at|by|close to|near|against) (?:his|her|their|its|the) sides?\b/,
+  /\b(?:paws?|hands?|arms?)\b[^.;:]{0,50}?\b(?:(?:at|by|close to|near|against) (?:his|her|their|its|the) sides?|(?:at|by|close to|near|against|on) (?:his|her|their|its|the) (?:thighs?|legs?))\b/,
   /\b(?:paws?|hands?|arms?)\b(?: [a-z]+){0,3}? (?:hang(?:s|ing)?|held|kept|stay(?:s|ing)?|rest(?:s|ing)?) (?:low|down|still|motionless)\b/,
   /\b(?:paws?|hands?|arms?) (?:down|low|motionless)\b/,
 ];
