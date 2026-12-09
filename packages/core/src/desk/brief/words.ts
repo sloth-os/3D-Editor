@@ -450,11 +450,14 @@ export function armRiseOf(description: string, action = ''): number | null {
  * Words lifting only a forearm for a gesture, the elbow kept at the body: an elbow pinned, tucked, kept or held, or
  * one that stays bent, or only a forearm ("right elbow pinned to her ribs and only her forearm lifting so the open
  * palm-up paw is at chest height": the hiking film's round 33, C1·S6; round 23's "her right elbow stays bent against
- * her ribs and only her forearm lifts"). "Elbows out" keeps them out.
+ * her ribs and only her forearm lifts"), or a palm or paw softly, gently or lightly offered or held up (round 68's
+ * C3·S8: "one palm softly offered toward him", reached with the arm locked straight, "The offered paw reads as a
+ * stiff point across a gap"). "Elbows out" keeps them out.
  */
 const FOREARM_ONLY = [
   /\belbows?\b(?: (?:stays?|stayed|is|are|kept|held))? (?:pinned|tucked|bent|kept|held)\b/,
   /\bonly (?:(?:his|her|their|its|the|one|right|left) )*forearms?\b/,
+  /\b(?:palms?|paws?) (?:softly|gently|lightly) (?:offered|held up|raised|lifted)\b/,
 ];
 /**
  * Words holding an arm out from the body: extended, stretched or reaching out, held out, outward, away from the body.

@@ -970,6 +970,12 @@ describe("a shot's words lifting only a forearm (forearmGesturers: its reach or 
       ['Rosie'],
     ],
     ['Sammy waves her on, only his forearm lifting.', ['Sammy', 'Rosie'], ['Sammy']],
+    // round 68's C3·S8: a palm softly offered
+    [
+      'Sammy sets his boot down; Rosie stays planted with one palm softly offered toward him, a head-width clear of his silhouette.',
+      ['Sammy', 'Rosie'],
+      ['Rosie'],
+    ],
     // an arm held out, its elbow bent: no forearm alone (round 55, C3·S6)
     [
       "She extends one open paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear head's width away from her body.",

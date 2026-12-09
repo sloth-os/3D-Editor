@@ -1651,7 +1651,9 @@ BriefBlocking = {
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
   a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail"); and one
   whose words lift only its forearm, the elbow kept at the body (an elbow pinned, tucked, kept,
-  held or that stays bent, only a forearm; not "elbows out", nor a bent elbow in a sentence that
+  held or that stays bent, only a forearm, a palm or paw softly, gently or lightly offered or held up:
+  round 68's C3·S8, "one palm softly offered toward him", reached with the arm locked straight, "The
+  offered paw reads as a stiff point across a gap"; not "elbows out", nor a bent elbow in a sentence that
   holds the arm out, extended, outward or away from the body: round 55's C3·S6, "extends one open
   paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear
   head's width away from her body", gestured with the forearm, "folded flat across her belly"),
