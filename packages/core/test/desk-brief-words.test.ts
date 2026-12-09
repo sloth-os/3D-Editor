@@ -1394,6 +1394,12 @@ describe("a shot's words keeping one's looks to the head (headOnlyLooks)", () =>
     ['Sammy walks on. Rosie, turning only her head, watches him go.', ['Sammy', 'Rosie'], ['Rosie']],
     ['Both hold their marks, heads only following the kite.', ['Sammy', 'Rosie'], ['Sammy', 'Rosie']],
     ['She watches him without turning her body.', ['Rosie'], ['Rosie']],
+    // round 72's C3·S7: a head alone that turns only a little
+    [
+      'Her body and shoulders stay three-quarter frame left and never rotate; only her head turns a little to the right toward the mountain top.',
+      ['Rosie'],
+      ['Rosie'],
+    ],
     // the one looked at named before the words is not the one looking
     ['Mira stays in true right profile, following Pip with her head only.', ['Mira', 'Pip'], ['Mira']],
     // a head only a little lowered, or only seen; one not named of a pair; no such words

@@ -1051,7 +1051,9 @@ BriefBlocking = {
   the head (`words.ts headOnlyLooks`: a head-only look or glance, "following him with her head
   only", "head only tracking Sammy", "his head alone", "turning only her head", "without turning her
   body"; not "her head only slightly lowered", nor a head only seen, "head only visible above the
-  rail"; the member named last before them in their sentence, not one they look at, all where it
+  rail", but "only her head turns a little to the right" (round 72's C3·S7, read as none: Rosie
+  turned round to the mountain top behind her, "Rosie's whole body turns away at mid-shot");
+  the member named last before them in their sentence, not one they look at, all where it
   names them together, else a shot's only one: round 69's C3·S7, "She finishes a small head-only
   glance right toward the mountain top … her body staying three-quarter frame left and her face
   readable to the lens", the 0.8 s look turned her round, "Rosie's reaction is played with her back

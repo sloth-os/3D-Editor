@@ -739,10 +739,12 @@ export function shoulderLookers(description: string, action: string, names: read
  * Words keeping one's looks to the head, the body left as it is: a head-only look or glance, "following him with her
  * head only", "head only tracking Sammy", "his head alone turns", "only her head turns", "turning only his head",
  * "without turning her body"; not a head only a little lowered ("her head only slightly lowered"), nor one only seen
- * ("head only visible above the rail").
+ * ("head only visible above the rail"), but a head alone that turns only a little ("only her head turns a little to the
+ * right": the hiking film's round 72, C3·S7, read as none, Rosie turned round to the mountain top behind her, "Rosie's
+ * whole body turns away at mid-shot").
  */
 const HEAD_ONLY =
-  /\b(?:(?:her|his|its|their|the) heads? (?:only|alone)|heads?[- ]only|only (?:her|his|its|their|the) heads? (?:turns?|tracks?|follows?|moves?|swivels?|rotates?)|(?:turn(?:s|ing)?|track(?:s|ing)?|follow(?:s|ing)?|rotat(?:es|ing)?) only (?:her|his|its|their|the) heads?|without turning (?:her|his|its|their|the) (?:body|bodies|torso|chest|shoulders))\b(?! (?:slightly|a little|a touch|a few|just|barely|partly|half|visible|seen|showing|in frame|in the frame|above|over|clears?)\b)/g;
+  /\b(?:(?:(?:her|his|its|their|the) heads? (?:only|alone)|heads?[- ]only)\b(?! (?:slightly|a little|a touch|a few|just|barely|partly|half|visible|seen|showing|in frame|in the frame|above|over|clears?)\b)|(?:only (?:her|his|its|their|the) heads? (?:turns?|tracks?|follows?|moves?|swivels?|rotates?)|(?:turn(?:s|ing)?|track(?:s|ing)?|follow(?:s|ing)?|rotat(?:es|ing)?) only (?:her|his|its|their|the) heads?|without turning (?:her|his|its|their|the) (?:body|bodies|torso|chest|shoulders))\b)/g;
 
 /** Words before a name that make it the one looked at, not the one looking ("following Pip", "eyes on Pip"). */
 const LOOKED_AT =
