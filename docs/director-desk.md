@@ -1090,10 +1090,13 @@ BriefBlocking = {
   footprint, so a rail, the crown of a log or the inside of a tree's crown is not one, and the gaps
   between a deck's planks are no hole: a footprint two of whose points fall in one, or on a plank's
   edge, looks again 4 cm over each way; one spot in five on the hiking film's footbridge read as the
-  floor, and Sammy, stood inside the deck, was moved off the bridge into the stream). A seated mark
-  keeps the floor (its pose sets its height), and a prop someone holds is never stood on (one nobody
-  holds is: a footbridge the brief names). Without it (an import of SceneBlocking), every mark is on
-  the floor.
+  floor, and Sammy, stood inside the deck, was moved off the bridge into the stream). A foot at a
+  top's edge, its centre and the two points of one side on that top and even, stands on it too
+  (round 70's C3·S3: a step along Sammy's facing ended 2 cm past where four points meet the deck,
+  and he stood on the floor inside it, "sunk through the deck, standing in the stream"). A seated
+  mark keeps the floor (its pose sets its height), and a prop someone holds is never stood on (one
+  nobody holds is: a footbridge the brief names). Without it (an import of SceneBlocking), every
+  mark is on the floor.
 - **Cameras see past set pieces**: a brief's staging turns a framed camera whose view, start or move
   a set piece, a landmark or a prop blocks (by its geometry, but for the last half metre to its
   target; or one of its subjects: its eyes, its chest or the body between them, by 8 sight lines

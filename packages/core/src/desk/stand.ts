@@ -15,7 +15,11 @@ import type { DeskScene, SolidRays } from './layout';
  *   of its points in a gap between planks, or on a plank's edge: they share a line across the deck) looks
  *   again STAND_NUDGE_M over, each way along the floor (the hiking film's round 21: one spot in five on
  *   its footbridge's deck read as the ground, and Sammy, stood on the floor inside the deck, was moved
- *   off the bridge into the stream).
+ *   off the bridge into the stream); one at a top's edge, its centre and the two points of one side on
+ *   that top and even (STAND_EDGE_EVEN), stands on it too (round 70, C3·S3: a step along Sammy's facing
+ *   ended 2 cm past where four points meet the deck, and he stood on the floor inside it, "sunk through
+ *   the deck, standing in the stream"), where a footprint further in that way stands on it whole (not a
+ *   ridge narrower than a foot: a root's).
  * - bodyInside: what an actor's body is in (checks.ts stands_inside): a top crossing at least three
  *   of five upright lines through its feet (the point and four around it) between BODY_FEET_M above
  *   them and its head's height (sunk into a footbridge's deck, a table or a rock lower than it), else
@@ -38,6 +42,8 @@ const STAND_FOOT_M = 0.12;
 const STAND_EVEN_M = 0.1;
 /** How far over (m) a footprint a gap between planks splits looks again, each way along the floor. */
 const STAND_NUDGE_M = 0.04;
+/** How many points of a foot's footprint, its centre and those of one side, stand it on a top at the top's edge. */
+const STAND_EDGE_EVEN = 3;
 const NUDGES: readonly (readonly [number, number])[] = [
   [STAND_NUDGE_M, 0],
   [-STAND_NUDGE_M, 0],
@@ -111,7 +117,8 @@ const footprint = (x: number, y: number, d: number): [number, number][] => [
 /**
  * The top an actor stands on at (x, y) of the set (editor coordinates), or null for the ground (see the
  * module comment): the centre's height when it is one of the even four, else their middle one's; a
- * footprint that meets a top but not four even ones looks again STAND_NUDGE_M over.
+ * footprint that meets a top but not four even ones looks again STAND_NUDGE_M over, and stands at its
+ * edge on the top its centre is on, half of it even there (edgeTop), here or STAND_NUDGE_M over.
  */
 export function standTop(rays: SolidRays, x: number, y: number, skip?: SkipPiece): StandTop | null {
   const here = topOver(rays, x, y, skip);
@@ -120,7 +127,38 @@ export function standTop(rays: SolidRays, x: number, y: number, skip?: SkipPiece
     const there = topOver(rays, x + dx, y + dy, skip);
     if (there && there !== 'met') return there;
   }
+  for (const [dx, dy] of [[0, 0] as const, ...NUDGES]) {
+    const edge = edgeTop(rays, x + dx, y + dy, skip);
+    if (edge) return edge;
+  }
   return null;
+}
+
+/**
+ * The top the centre of a foot's footprint at (x, y) is on, standing height, when STAND_EDGE_EVEN of its points (the
+ * centre's and those of one side) are on that top and even, and a footprint STAND_FOOT_M further in that way stands on
+ * it whole: a foot at its edge (a deck's), not on a ridge narrower than a foot (a root's). Else null.
+ */
+function edgeTop(rays: SolidRays, x: number, y: number, skip?: SkipPiece): StandTop | null {
+  const points = footprint(x, y, STAND_FOOT_M);
+  const tops = points.map(([px, py]) => flatTopAt(rays, px, py, skip));
+  const centre = tops[0];
+  if (!centre) return null;
+  const z = centre.hit.point[2];
+  if (z < STAND_MIN_M || z > STAND_MAX_M) return null;
+  const on = (t: (typeof tops)[number]) =>
+    !!t && t.owner === centre.owner && Math.abs(t.hit.point[2] - z) <= STAND_EVEN_M;
+  const side = points.slice(1).filter((_, k) => on(tops[k + 1]));
+  if (side.length + 1 < STAND_EDGE_EVEN) return null;
+  // the way in: where its even points lie from its centre, one side of it (not two corners across it)
+  const ux = side.reduce((n, p) => n + p[0] - x, 0) / side.length;
+  const uy = side.reduce((n, p) => n + p[1] - y, 0) / side.length;
+  const len = Math.hypot(ux, uy);
+  if (len < STAND_FOOT_M * 0.7) return null;
+  const inward = topOver(rays, x + (ux / len) * STAND_FOOT_M, y + (uy / len) * STAND_FOOT_M, skip);
+  return inward && inward !== 'met' && inward.owner === centre.owner && Math.abs(inward.z - z) <= STAND_EVEN_M
+    ? { z, owner: centre.owner, label: centre.label }
+    : null;
 }
 
 /**

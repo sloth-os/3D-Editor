@@ -4484,6 +4484,45 @@ describe("a host's previz: what round 21 of the hiking film showed", () => {
     expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
   });
 
+  it("stands one at a footbridge deck's edge on the deck beside its rail, not on the floor inside it", () => {
+    const bridge = piece('bridge', {
+      label: 'footbridge',
+      model: 'footbridge',
+      x: 0,
+      z: 0,
+      width: 6.12,
+      depth: 1.52,
+      height: 1.9,
+    });
+    const { doc, shots } = stagedWith({
+      pieces: [bridge],
+      shots: {
+        [SHOT_A]: {
+          [MIRA]: { x: -4.5, z: 0, facingDeg: 90 },
+          // the hiking film's round 70, C3·S3: a step along Sammy's facing ended by the near rail, past where four
+          // points of a footprint meet the deck ("sunk through the deck, standing in the stream")
+          [PIP]: { x: -0.5, z: 0.56, facingDeg: 90 },
+        },
+      },
+    });
+    const a = shots.get(SHOT_A)!;
+    const deck = (x: number) => 0.2 + 0.72 * (1 - ((2 * x) / 6) ** 2) + 0.025;
+    const pip = actorOf(doc, PIP).id;
+    expect(channel(doc, pip, 'location', 0, a.frame_start)).toBeCloseTo(-0.5, 5);
+    expect(channel(doc, pip, 'location', 1, a.frame_start)).toBeCloseTo(-0.56, 5);
+    expect(channel(doc, pip, 'location', 2, a.frame_start)).toBeCloseTo(deck(-0.5), 1);
+    expect(checkShots(doc).issues.filter((i) => i.code === 'stands_inside')).toEqual([]);
+    // every centimetre across the deck from its middle line to its rail is its deck, and past the bridge the floor
+    const rays = new DeskScene(doc).solidRays(a.frame_start);
+    const floor: number[] = [];
+    for (let k = 0; k <= 60; k++) {
+      const top = standTop(rays, -0.5, -k / 100);
+      if (!top || Math.abs(top.z - deck(-0.5)) > 0.1) floor.push(k / 100);
+    }
+    expect(floor).toEqual([]);
+    expect(standTop(rays, -0.5, -0.85)).toBeNull();
+  });
+
   it('holds a pose a frame at least: a stand just after a jump keeps the other arm down to the next cut', () => {
     const { doc, shots } = stagedWith({
       shots: {
