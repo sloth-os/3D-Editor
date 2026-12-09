@@ -698,15 +698,17 @@ export function headTurners(action: string, names: readonly string[]): string[] 
 
 /**
  * Words turning a head (back) over a shoulder: a head, face, chin, muzzle or gaze turned or looking (partway) back over
- * his, her, their or its (left or right) shoulder, or one who looks, glances, peeks or peers (back) over it (the hiking
- * film's round 67, C3·S7: "her head already turned partway back over her shoulder toward frame right", her look at the
- * mountain top behind her held 0.8 s and turned her round: "Rosie turns her back to the scene"). Not refused ("never
- * looks back over her shoulder", "rather than back over her shoulder"): SHOULDER_LOOK_REFUSED, before the words or
- * between the head and the shoulder.
+ * his, her, their, its or the (left or right) shoulder, or one who looks, glances, peeks or peers (back) over it (the
+ * hiking film's round 67, C3·S7: "her head already turned partway back over her shoulder toward frame right", her look
+ * at the mountain top behind her held 0.8 s and turned her round: "Rosie turns her back to the scene"; round 72's
+ * C2·S2, "head rotated back over the LEFT shoulder", unread, looked round the shoulder away from the lens: "we see the
+ * back of the skull"); not a camera's, over the shoulder of one ("framed over the right shoulder of Sammy"). Not refused
+ * ("never looks back over her shoulder", "rather than back over her shoulder"): SHOULDER_LOOK_REFUSED, before the
+ * words or between the head and the shoulder.
  */
 const SHOULDER_LOOKS = [
-  /\b(?:head|face|chin|muzzle|gaze)\b[^.;!?]{0,60}?\bover (?:his|her|their|its) (?:left |right )?shoulder\b/,
-  /\b(?:looks?|looking|looked|glances?|glancing|glanced|peeks?|peeking|peeked|peers?|peering)(?: back| round| around)? over (?:his|her|their|its) (?:left |right )?shoulder\b/,
+  /\b(?:head|face|chin|muzzle|gaze)\b[^.;!?]{0,60}?\bover (?:his|her|their|its|the) (?:left |right )?shoulder\b(?! of\b)/,
+  /\b(?:looks?|looking|looked|glances?|glancing|glanced|peeks?|peeking|peeked|peers?|peering)(?: back| round| around)? over (?:his|her|their|its|the) (?:left |right )?shoulder\b(?! of\b)/,
 ];
 const SHOULDER_LOOK_REFUSED = /\b(?:never|not|nor|without|rather than|instead of)\b|n't\b/;
 

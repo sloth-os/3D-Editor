@@ -1236,10 +1236,17 @@ describe("a shot's words turning a head back over a shoulder (shoulderLookers: a
       ['Sammy'],
       ['Sammy'],
     ],
+    // round 72's C2·S2: "the LEFT shoulder", unread
+    [
+      'Sammy in the same grounded brace — upper chest and head rotated back over the LEFT shoulder into clean LEFT-facing profile.',
+      ['Sammy'],
+      ['Sammy'],
+    ],
     // refused, or a camera over a shoulder: none
     ['Rosie faces Sammy rather than looking back over her shoulder.', ['Sammy', 'Rosie'], []],
     ['Sammy never looks over his shoulder.', ['Sammy'], []],
     ["Over-the-shoulder medium past Rosie's right shoulder, Sammy's face to camera.", ['Sammy', 'Rosie'], []],
+    ["Over-shoulder close: Rosie's face framed over the right shoulder of Sammy.", ['Sammy', 'Rosie'], []],
   ])('%s', (description, names, who) => {
     expect(shoulderLookers(description, '', names)).toEqual(who);
   });

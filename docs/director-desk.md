@@ -1044,7 +1044,9 @@ BriefBlocking = {
   (or ahead) ends within 0.6 s turns the head alone (round 29's C3·S8: Rosie's 0.15 s glance at the
   pines behind her turned her round, "Rosie ends turned away"), and so does a look of one whose shot's
   words turn its head back over its shoulder (`words.ts shoulderLookers`: "her head already turned
-  partway back over her shoulder toward frame right"; round 67's C3·S7: Rosie's 0.8 s look at the
+  partway back over her shoulder toward frame right", "head rotated back over the LEFT shoulder"
+  (round 72's C2·S2, unread, looked round the shoulder away from the lens: "we see the back of the
+  skull"), not a camera's "over the right shoulder of Sammy"; round 67's C3·S7: Rosie's 0.8 s look at the
   mountain top behind her turned her round, "Rosie turns her back to the scene") or keep its looks to
   the head (`words.ts headOnlyLooks`: a head-only look or glance, "following him with her head
   only", "head only tracking Sammy", "his head alone", "turning only her head", "without turning her
