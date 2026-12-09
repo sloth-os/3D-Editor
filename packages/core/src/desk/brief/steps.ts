@@ -21,11 +21,13 @@ import { kneelers, opensOnLastOf, opensStanding } from './words';
  * within NEXT_WALK_NEAR_M of its mark, standing there in the shots between: nextWalkHeading), else along its facing,
  * as far as the step and the cap let it, arriving when it was blocked to; kept on its mark, it stands there (the hiking film's rounds 63 to 65, C3·S4: "One step
  * only, no more than one boot-length of travel … lowers the lifted boot onto the first board", blocked as a walk ending
- * on its mark and held as a frozen stride: "Sammy never steps onto the deck"). The shots after one so kept that stood
- * where its walk ended (within CARRIED_MARK_M) stand where it ends now, on to the first that walks, as a host's own
- * moves carry a moved end (round 70, C3·S4: opened on S3's mark, the step undone at the cut, "Sammy's crossing progress
- * resets between shots"; that step, along a facing turned three-quarters to the lens, had ended by the near rail, where
- * C3·S5 walked on along the deck).
+ * on its mark and held as a frozen stride: "Sammy never steps onto the deck"). The shots after a walk that went
+ * nowhere, so stepped, that stood where it ended (within CARRIED_MARK_M) stand where it ends now, on to the first that
+ * walks, as a host's own moves carry a moved end (round 70, C3·S4: opened on S3's mark, the step undone at the cut,
+ * "Sammy's crossing progress resets between shots"; that step, along a facing turned three-quarters to the lens, had
+ * ended by the near rail, where C3·S5 walked on along the deck). A walk kept short keeps the shots after it where they
+ * were blocked: its end is where their words put the walker (round 71's C3·S2, Rosie's walk to the far bank kept to a
+ * half-step, would have carried her back onto the deck for the S5, S7 and S8 whose words stand her on the far gravel).
  */
 
 /** How near (m) a later mark stands to where a kept walk ended to stand where it ends now (rideo's PREVIZ_SAME_MARK_M). */
@@ -95,9 +97,11 @@ export function keptSteps(b: BriefBlocking, brief: SceneBrief): BriefBlocking {
               nextWalkHeading(b, brief, index, id, [m.x, m.z]) ?? m.facingDeg,
             )
           : m;
+        // a walk that went nowhere, stepped: carried on to the shots after it that stood there
         const [wx, wz] = endOf(m);
         const [nx, nz] = endOf(k);
-        if (nx !== wx || nz !== wz) carried.set(id, { was: [wx, wz], now: [nx, nz] });
+        const nowhere = m.toX !== null && m.toZ !== null && Math.hypot(m.toX - m.x, m.toZ - m.z) < MIN_WALK_M;
+        if (nowhere && (nx !== wx || nz !== wz)) carried.set(id, { was: [wx, wz], now: [nx, nz] });
         if (k !== given) changed = true;
         return [id, k];
       }),

@@ -1999,13 +1999,16 @@ BriefBlocking = {
   facing, as far as a step and the cap let it, arriving when it was blocked to; kept on its mark, it
   stands there (rounds 63 to 65's C3·S4: "One step only, no more than one boot-length of travel …
   lowers the lifted boot onto the first board", blocked as a walk ending on its mark, held as a
-  frozen stride: "Sammy never steps onto the deck"). The shots after one so kept that stood where
-  its walk ended stand where it ends now, on to the first that walks, as a host's own moves carry a
-  moved end (round 70's C3·S4 opened on S3's mark, its step undone at the cut: "Sammy's crossing
-  progress resets between shots"; that step, along a facing turned three-quarters to the lens, had
-  ended by the near rail, where C3·S5 walked on along the deck). The surface check (`results.ts
-  surfaceIssues`) then tells a step that ends short of the surface its words name how far on to
-  start it.
+  frozen stride: "Sammy never steps onto the deck"). The shots after a walk that went nowhere, so
+  stepped, that stood where its walk ended stand where it ends now, on to the first that walks, as a
+  host's own moves carry a moved end (round 70's C3·S4 opened on S3's mark, its step undone at the
+  cut: "Sammy's crossing progress resets between shots"; that step, along a facing turned
+  three-quarters to the lens, had ended by the near rail, where C3·S5 walked on along the deck). A
+  walk kept short keeps the shots after it where they were blocked: its end is where their words put
+  the walker (round 71's C3·S2, Rosie's walk to the far bank kept to a half-step, would have carried
+  her back onto the deck for the S5, S7 and S8 whose words stand her on the far gravel). The surface
+  check (`results.ts surfaceIssues`) then tells a step that ends short of the surface its words name
+  how far on to start it.
 - **Walks set off from a stand** (`steps.ts stoodStarts`, after those kept to a step): one whose
   shot's words open it standing (starts or opens with both boots together, planted or flat, opens
   boots-planted, opens halted or still, both boots on a surface at frame one, both boots on the same

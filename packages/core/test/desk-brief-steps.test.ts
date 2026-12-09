@@ -227,6 +227,27 @@ describe('a walk that goes nowhere', () => {
     expect(away.step.toX).toBeCloseTo(MIRA_STEP, 6);
     expect(away.next).toMatchObject({ x: 1, z: 0 });
   });
+
+  it('keeps the shots after a walk kept short where they were blocked, its end where their words put her', () => {
+    // round 71's C3·S2: Rosie's walk to the far bank kept to a half-step would have carried her back onto the deck for
+    // the shots whose words stand her on the far gravel
+    const brief = openScene();
+    brief.shots[0]!.action = 'Mira takes one step only.';
+    const b = keptSteps(
+      parseBriefBlocking(
+        {
+          shots: {
+            [SHOT_A]: { [MIRA]: { x: -1, z: 0.5, facingDeg: 90, pose: 'walk', toX: 1, toZ: 0.5 } },
+            [SHOT_B]: { [MIRA]: { x: 1, z: 0.5, facingDeg: 90 } },
+          },
+        },
+        brief,
+      ),
+      brief,
+    );
+    expect(b.shots[SHOT_A]![MIRA]!.toX).toBeCloseTo(-1 + MIRA_STEP, 6);
+    expect(b.shots[SHOT_B]![MIRA]!).toMatchObject({ x: 1, z: 0.5 });
+  });
 });
 
 describe('a walk its words open standing', () => {
