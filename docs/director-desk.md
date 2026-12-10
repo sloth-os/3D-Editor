@@ -2823,6 +2823,15 @@ What it gives, measured in three runs on a 4-core machine shared with other work
   the world scale alone, and takes such a model shown at under 1e-7 of its units for hidden.
 - **Holding**: there is no reach before a grab: the prop glides into the hand over 6 frames. A
   released prop without a rigid body stays where it was let go.
+- **Clipping**: the checks look for bodies, not limbs, and at some frames only. `stands_inside`
+  reads a shot's first, middle and last frames (`shotSamples`), along upright lines through the
+  feet and round the hips and chest; `actors_overlap` reads the feet at the shot's first frame.
+  An arm through a trunk, legs through another actor's, or a walk through a rock or another
+  walker between the samples goes unreported (the hiking film's previz reviews: "the far arm
+  passes through the bark", "legs inside Sammy's"). A walk goes straight between its points:
+  opening marks keep clear of set pieces, but nothing routes a path round them or round other
+  actors. Actors are keyed, not simulated: the rigid body world moves props only, and has no
+  joints for a ragdoll.
 - **Gaits** key about 17 keys per channel per cycle on the legs (fewer keys let planted feet slide),
   so long walks make long F-curves.
 - **Tethers**: the string is straight, without sag; kite and tail collide with the ground at z = 0
