@@ -394,16 +394,16 @@ Sammy otherwise" (round 46's C2·S4: Sammy's hug of the pine carried on from C2�
 off it beside Rosie and staged upright hugging the air, "Opens upright, not braced", the blocking
 told only that the camera disagreed with the plan).
 
-So does one where one of its cast sits on nothing (a mark or a beat posed `sit` that `contact.ts
-closeSits` finds no seat for within a metre of its hips, kept in the brief's record), naming the
-nearest set piece of seat height beyond that (from 0.15 m up to 0.2 m over where its hips rest, not
-a bush), how far it stands from where the hips are and where it stands, and where to stand it:
-"Sammy sits on nothing in shot 'Shot 4': its blocking poses Sammy sitting, but no seat stands within
-reach of Sammy's mark; the root seat stands 5.6 m from where Sammy sits, at (x -4.40, z -3.40):
-stand it under Sammy, about (x 0.10, z 0.20), or pose Sammy sit_ground" (round 70's C2·S4 to S6: the
-blocking moved the root seat to a far corner of the set, its words keeping it out of C2·S3's frame,
-and Sammy sat on air three shots running, "Sammy sits on air", the staging's warning never reaching
-the blocking).
+So does one where one of its cast sits on nothing (a mark or a beat posed `sit` that
+`contact.ts closeSits` finds no seat for within a metre of its hips, kept in the brief's record),
+naming the nearest set piece of seat height beyond that (from 0.15 m up to 0.2 m over where its hips
+rest, not a bush), how far it stands from where the hips are and where it stands, and where to stand
+it: "Sammy sits on nothing in shot 'Shot 4': its blocking poses Sammy sitting, but no seat stands
+within reach of Sammy's mark; the root seat stands 5.6 m from where Sammy sits, at (x -4.40, z
+-3.40): stand it under Sammy, about (x 0.10, z 0.20), or pose Sammy sit_ground" (round 70's C2·S4 to
+S6: the blocking moved the root seat to a far corner of the set, its words keeping it out of C2·S3's
+frame, and Sammy sat on air three shots running, "Sammy sits on air", the staging's warning never
+reaching the blocking).
 
 A shot whose one walker (one that moves more than 0.1 m: a step counts, which the step limit may
 keep a walk to) ends its walk on another surface than its words set it on ("on the far gravel",
@@ -414,31 +414,31 @@ one footbridge or pier the set has, unless they set a part of one on it, "her tr
 last board") has a `plan_mismatch`. The walker's words are those after its name in a sentence, or in
 one naming none of the cast before them that names the walker or none of the cast ("Sammy walks
 onto the far gravel while Rosie waits on the deck": the far gravel), and of all the surfaces they
-name, the one named last, a walk's words running as it goes: "both boots on the near gravel … settles
-until both feet are flat on the deck" names the deck (round 60's C3·S4, where the near gravel the
-shot opens on was taken for where the walk ends, Sammy's walk kept to a step 1.7 m short of the
-footbridge, "the first step onto the deck never happens"), "starts with both boots on the last
-boards … onto the far gravel" the far gravel; a name more than one label has names none. The
-`plan_mismatch` says what it ends on (the top under its feet at the shot's last frame, `stand.ts
-standTop`) and how much further along its walk that surface's top begins (2 m at most): "Sammy ends
-the walk in shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the far gravel
-bank, whose top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's C3·S7: "One
-step only … Sammy sets his leading boot flat on the far gravel", his walk kept to a step on the
-deck, "Sammy never reaches the far bank"). When the shot's words keep that walk to a step (`checks.ts
-stepsKept`), which no longer walk in the blocking gets past, the message says where to start it
-instead, the whole step moved on as far as that surface's top is and a step more: "Mira ends the
-walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank, whose top
-it reaches about 1.25 m further on, at (x 3.26, z 0.00); its words keep the walk to one step ("one
-boot-length step frame right onto the far gravel"), so start it 1.40 m further on, at about (x 2.90,
-z 0.00), for it to end at about (x 3.41, z 0.00)" (told only where the gravel's top begins, a
-blocking walking further on is kept to the same step). A walk that ends on that surface but within
-a boot (0.15 m) of its edge, the point that far back along the walk on another, ends with a boot on
-each and has one too, with how far on to end it for both boots to stand on it: "Sammy ends the walk
-in shot 'Shot 7' with a boot on the edge of the far gravel bank, the other on the Wooden Footbridge,
-though its words set Sammy on the far gravel bank: end it about 0.10 m further on, at about (x
-0.23, z 0.70), both boots on it" (round 60's C3·S7: kept to a step ending 8 cm past the deck's end,
-"still standing on the last boards with the deck rail behind his legs"), or, kept to a step, where to
-start it. One of a shot's cast who stands (moves no more than that)
+name, the one named last, a walk's words running as it goes: "both boots on the near gravel …
+settles until both feet are flat on the deck" names the deck (round 60's C3·S4, where the near
+gravel the shot opens on was taken for where the walk ends, Sammy's walk kept to a step 1.7 m short
+of the footbridge, "the first step onto the deck never happens"), "starts with both boots on the
+last boards … onto the far gravel" the far gravel; a name more than one label has names none. The
+`plan_mismatch` says what it ends on (the top under its feet at the shot's last frame,
+`stand.ts standTop`) and how much further along its walk that surface's top begins (2 m at most):
+"Sammy ends the walk in shot 'Shot 7' on the Wooden Footbridge, though its words set Sammy on the
+far gravel bank, whose top it reaches about 0.30 m further on, at (x 1.84, z 0.70)" (round 48's
+C3·S7: "One step only … Sammy sets his leading boot flat on the far gravel", his walk kept to a step
+on the deck, "Sammy never reaches the far bank"). When the shot's words keep that walk to a step
+(`checks.ts stepsKept`), which no longer walk in the blocking gets past, the message says where to
+start it instead, the whole step moved on as far as that surface's top is and a step more: "Mira
+ends the walk in shot 'Shot 1' on the footbridge, though its words set Mira on the far gravel bank,
+whose top it reaches about 1.25 m further on, at (x 3.26, z 0.00); its words keep the walk to one
+step ("one boot-length step frame right onto the far gravel"), so start it 1.40 m further on, at
+about (x 2.90, z 0.00), for it to end at about (x 3.41, z 0.00)" (told only where the gravel's top
+begins, a blocking walking further on is kept to the same step). A walk that ends on that surface
+but within a boot (0.15 m) of its edge, the point that far back along the walk on another, ends with
+a boot on each and has one too, with how far on to end it for both boots to stand on it: "Sammy ends
+the walk in shot 'Shot 7' with a boot on the edge of the far gravel bank, the other on the Wooden
+Footbridge, though its words set Sammy on the far gravel bank: end it about 0.10 m further on, at
+about (x 0.23, z 0.70), both boots on it" (round 60's C3·S7: kept to a step ending 8 cm past the
+deck's end, "still standing on the last boards with the deck rail behind his legs"), or, kept to a
+step, where to start it. One of a shot's cast who stands (moves no more than that)
 on another surface than the words of a sentence naming it set it on (not a part of it: "her front
 boot on the far gravel") has one too, when that surface's top is within 2.5 m of its feet: what it
 stands on, how high, and where to stand, a step past that surface's edge where it is nearest off an
@@ -781,15 +781,15 @@ shot's first frame, or at its last where the words say it ends there (it settles
 ends at it). Its description and its action both: the action says where a walk ends ("Then two
 short strides frame right, settling at the right third": round 72's C2·S3, Rosie's 0.35 m walk
 from the left third read as no end, "Rosie's two strides to the right third never happen"); in a
-shot of one of the cast, its sentences that name nobody are that one's too. It names the mark that would put it there as far from the camera, or for one who walks
-there the walk's end as far from the camera as the walk starts, so the walk crosses the frame
-(round 43's C1·S5: Sammy's walk, filmed from S2's camera off to one side, went from 0.25 to 0.90
-of the frame and grew as it came at the lens, "walks toward camera, not parallel"). They hold one
-too for each prop the shot does not frame that shows in it at its first, middle or last frame
-where its words keep props out of the frame (as they keep them out of a single, below: "No post or
-trunk in any border"), and for each set piece or prop they keep out by name ("no root or boulder
-in frame": `words.ts keptOutNames`, a word of its label naming it, a boulder a rock or a stone
-too, a trunk a tree or a pine, water a stream;
+shot of one of the cast, its sentences that name nobody are that one's too. It names the mark that
+would put it there as far from the camera, or for one who walks there the walk's end as far from the
+camera as the walk starts, so the walk crosses the frame (round 43's C1·S5: Sammy's walk, filmed
+from S2's camera off to one side, went from 0.25 to 0.90 of the frame and grew as it came at the
+lens, "walks toward camera, not parallel"). They hold one too for each prop the shot does not frame
+that shows in it at its first, middle or last frame where its words keep props out of the frame (as
+they keep them out of a single, below: "No post or trunk in any border"), and for each set piece or
+prop they keep out by name ("no root or boulder in frame": `words.ts keptOutNames`, a word of its
+label naming it, a boulder a rock or a stone too, a trunk a tree or a pine, water a stream;
 rounds 45 to 47's C2·S3, the pine's root behind Rosie, "Root and boulder still in Rosie's frame";
 or that hold a word its words list out of the frame, "hero root, boulder and trunk out of frame",
 "so the hero root, boulder and trunk are entirely OUT of frame": `words.ts keptOutListed`, that
@@ -859,22 +859,22 @@ same camera depth … both in clean three-quarter profile toward frame right", b
 from 25° off straight ahead: "Closing walk goes toward the lens, not left to right").
 
 The checks measured on the floor, whatever camera stages the shot, also say the move as data: the
-issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts its blocking in the shot
-by `dx` and `dz` (m, rideo's x and z), all of it (`all`: its mark, and where its walk ends), its walk's
-start alone (`start`) or its end alone (`end`); moved so, it stands where the message says. The air
-between a pair moves the one further from the frame's middle (`all`), or, when only one of them is
-held to the set (seated on a piece, or its chest within 0.5 m of a piece that reaches its chest and
-that it does not stand on: a trip braced on a pine's bark), the other (round 61's C2·S1: Sammy, his
-trip braced on the pine, moved 0.41 m back for the air between the pair, and with him, his marks
-standing where his walk ended, his brace and his seat on the root in the shots after: "the brace
-pose changes across the S1→S2 cut", "she is a body-length from the trunk but Sammy is not there");
-two standing in one place at
+issue's `fix` (`results.ts ShotIssueFix`) names the host's cast id and shifts its blocking in the
+shot by `dx` and `dz` (m, rideo's x and z), all of it (`all`: its mark, and where its walk ends),
+its walk's start alone (`start`) or its end alone (`end`); moved so, it stands where the message
+says. The air between a pair moves the one further from the frame's middle (`all`), or, when only
+one of them is held to the set (seated on a piece, or its chest within 0.5 m of a piece that reaches
+its chest and that it does not stand on: a trip braced on a pine's bark), the other (round 61's
+C2·S1: Sammy, his trip braced on the pine, moved 0.41 m back for the air between the pair, and with
+him, his marks standing where his walk ended, his brace and his seat on the root in the shots after:
+"the brace pose changes across the S1→S2 cut", "she is a body-length from the trunk but Sammy is not
+there"); two standing in one place at
 the shot's first frame (`actors_overlap`, its message then saying the move too) move the one further
-from the frame's middle (or the one not held to the set) away from the other along the line between them, to a hand's width (0.1 m)
-more than 0.35 m feet to feet, the start of its walk where it walks (`start`), else its mark (`all`)
-(round 60's C2·S1: Rosie following Sammy up the trail, his walk started 0.2 m behind his mark, 0.34
-m from her, "the pair overlap at the start of the trip", the blocking told only that they stand in
-the same place); the surface one stands on moves
+from the frame's middle (or the one not held to the set) away from the other along the line between
+them, to a hand's width (0.1 m) more than 0.35 m feet to feet, the start of its walk where it walks
+(`start`), else its mark (`all`) (round 60's C2·S1: Rosie following Sammy up the trail, his walk
+started 0.2 m behind his mark, 0.34 m from her, "the pair overlap at the start of the trip", the
+blocking told only that they stand in the same place); the surface one stands on moves
 it there (`all`); a walk short of the surface its words end it on, or ending on its edge, is ended
 there (`end`), or, kept to a step, moved on whole (`all`); two walking abreast whose plan crosses
 them side by side move the one it puts ahead onto the other's line, its walk with it (`all`). A host
@@ -949,36 +949,36 @@ BriefBlocking = {
 - **Poses**: SceneBlocking's ten (`stand`, `walk`, `run`, `sit`, `crouch`, `kneel`, `lie`, `reach`,
   `point`, `wave`) and the desk's own: a person's `idle`, `talk`, `arms_crossed`, `hands_on_hips`,
   `carry`, `throw`, `kick`, `jump`, `look_up`, `ride`, `sit_ground`, `hug`, `offer_hand`, `stumble`,
-  `half_crouch`, `point_up`, `check` and `freeze`, an animal's `trot`, `gallop`, `eat` and `look_up`. A
-  `crouch` in a shot whose words make it a half one ("drops into a half-crouch", "a half squat":
-  `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the thighs 40° off
-  upright), the shins near upright over flat feet and the back leant over them as far as keeps the
-  weight there, the neck over the feet (the head at about 0.85 of the standing height), lowered as
-  a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded half-crouch";
-  round 45's, its thighs then near level, "a deep squat that reads as sitting on nothing rather than
-  the planned high half-crouch with shins vertical"; round 60's, leant 18° with the neck 0.09 m
-  ahead of the hips and the feet 0.28 m ahead, "Rosie air-sits … she reads as sitting on an
-  invisible chair"; rideo's blocking reads it back as a `crouch`). One whose shot's words check its stride (a stride
-  or step checked, a stop or freeze mid-stride, the front boot lifted or light: `words.ts
-  strideCheckers`, the last of the cast its sentence names before them) stands in a `check`: the
-  front boot a stride ahead and lifted, toe up, the weight back on the rear one, a mark that
-  stands and the beats that stand it, a mark posed to walk that goes nowhere (a stride held: round
-  67's C2·S1, Rosie blocked to `walk` with no walk, "still in a walking pose, not weight-back with
-  the front boot lifted"), and one who walks from its arrival on, its walk's own stand there
-  included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted, front boot
-  lifted, weight back … never feet together", stood with her boots together, "a dead stand";
-  rideo's blocking reads it back as a `stand`). One whose shot's words freeze it in fear (in one
-  sentence, a fear freeze named, "holds an unmistakable fear freeze", "holds the freeze", "frozen
-  with fear", "cowering", or two of a chin buried or tucked, shoulders hunched or lifted, elbows out,
-  none refused: `words.ts fearFrozen`, the last of the cast its sentence names before them) stands
-  in a `freeze` as it would in a `check`, a stride checked included: the chin down on the chest, the
-  shoulders drawn up toward the ears, the arms held stiff, out and back from the sides with the
-  hands low (not folded across the belly: round 66's C3·S1, "hands resting near his hips … He reads
-  as waiting, not scared"), the knees bent and the weight back on the rear boot, the front one
-  light (rounds 40 to 64's C3·S1: "chin buried hard onto the chest, shoulders hunched toward the
-  ears, elbows out and back, weight on the rear foot", stood neutral, "Fear freeze not staged in
-  the opening image"; C3·S2's close-up, "Close-up carries no fear pose"; rideo's blocking reads it
-  back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
+  `half_crouch`, `point_up`, `check` and `freeze`, an animal's `trot`, `gallop`, `eat` and
+  `look_up`. A `crouch` in a shot whose words make it a half one ("drops into a half-crouch", "a
+  half squat": `words.ts halfCrouched`) is a `half_crouch`: the hips well above the knees (the
+  thighs 40° off upright), the shins near upright over flat feet and the back leant over them as far
+  as keeps the weight there, the neck over the feet (the head at about 0.85 of the standing height),
+  lowered as a crouch is (round 42's C2·S5: the deep crouch "reads as kneeling, not a grounded
+  half-crouch"; round 45's, its thighs then near level, "a deep squat that reads as sitting on
+  nothing rather than the planned high half-crouch with shins vertical"; round 60's, leant 18° with
+  the neck 0.09 m ahead of the hips and the feet 0.28 m ahead, "Rosie air-sits … she reads as
+  sitting on an invisible chair"; rideo's blocking reads it back as a `crouch`). One whose shot's
+  words check its stride (a stride or step checked, a stop or freeze mid-stride, the front boot
+  lifted or light: `words.ts strideCheckers`, the last of the cast its sentence names before them)
+  stands in a `check`: the front boot a stride ahead and lifted, toe up, the weight back on the rear
+  one, a mark that stands and the beats that stand it, a mark posed to walk that goes nowhere (a
+  stride held: round 67's C2·S1, Rosie blocked to `walk` with no walk, "still in a walking pose, not
+  weight-back with the front boot lifted"), and one who walks from its arrival on, its walk's own
+  stand there included (rounds 53 and 55's C2·S1: "Rosie checks her stride … rear boot weighted,
+  front boot lifted, weight back … never feet together", stood with her boots together, "a dead
+  stand"; rideo's blocking reads it back as a `stand`). One whose shot's words freeze it in fear (in
+  one sentence, a fear freeze named, "holds an unmistakable fear freeze", "holds the freeze",
+  "frozen with fear", "cowering", or two of a chin buried or tucked, shoulders hunched or lifted,
+  elbows out, none refused: `words.ts fearFrozen`, the last of the cast its sentence names before
+  them) stands in a `freeze` as it would in a `check`, a stride checked included: the chin down on
+  the chest, the shoulders drawn up toward the ears, the arms held stiff, out and back from the
+  sides with the hands low (not folded across the belly: round 66's C3·S1, "hands resting near his
+  hips … He reads as waiting, not scared"), the knees bent and the weight back on the rear boot, the
+  front one light (rounds 40 to 64's C3·S1: "chin buried hard onto the chest, shoulders hunched
+  toward the ears, elbows out and back, weight on the rear foot", stood neutral, "Fear freeze not
+  staged in the opening image"; C3·S2's close-up, "Close-up carries no fear pose"; rideo's blocking
+  reads it back as a `stand`). An offered hand or a reach (`offer_hand`, `reach`)
   in a shot whose words hold a contact to its end (a clasp, a grip, a hold, joined paws or hands,
   contact, held, kept or staying to, until or through the end, the final or last frame or beat, or
   the middle and final frames, or never separating, parting, breaking or letting go: "Contact holds
@@ -1047,19 +1047,19 @@ BriefBlocking = {
   stand, idle, talk, look_up, point, wave, arms_crossed, hands_on_hips or carry, after its walk
   arrives; not seated, holding on or hugging), and the look holds: a glance that a look elsewhere
   (or ahead) ends within 0.6 s turns the head alone (round 29's C3·S8: Rosie's 0.15 s glance at the
-  pines behind her turned her round, "Rosie ends turned away"), and so does a look of one whose shot's
-  words turn its head back over its shoulder (`words.ts shoulderLookers`: "her head already turned
-  partway back over her shoulder toward frame right", "head rotated back over the LEFT shoulder"
-  (round 72's C2·S2, unread, looked round the shoulder away from the lens: "we see the back of the
-  skull"), not a camera's "over the right shoulder of Sammy"; round 67's C3·S7: Rosie's 0.8 s look at the
-  mountain top behind her turned her round, "Rosie turns her back to the scene") or keep its looks to
-  the head (`words.ts headOnlyLooks`: a head-only look or glance, "following him with her head
-  only", "head only tracking Sammy", "his head alone", "turning only her head", "without turning her
-  body"; not "her head only slightly lowered", nor a head only seen, "head only visible above the
-  rail", but "only her head turns a little to the right" (round 72's C3·S7, read as none: Rosie
-  turned round to the mountain top behind her, "Rosie's whole body turns away at mid-shot");
-  the member named last before them in their sentence, not one they look at, all where it
-  names them together, else a shot's only one: round 69's C3·S7, "She finishes a small head-only
+  pines behind her turned her round, "Rosie ends turned away"), and so does a look of one whose
+  shot's words turn its head back over its shoulder (`words.ts shoulderLookers`: "her head already
+  turned partway back over her shoulder toward frame right", "head rotated back over the LEFT
+  shoulder" (round 72's C2·S2, unread, looked round the shoulder away from the lens: "we see the
+  back of the skull"), not a camera's "over the right shoulder of Sammy"; round 67's C3·S7: Rosie's
+  0.8 s look at the mountain top behind her turned her round, "Rosie turns her back to the scene")
+  or keep its looks to the head (`words.ts headOnlyLooks`: a head-only look or glance, "following
+  him with her head only", "head only tracking Sammy", "his head alone", "turning only her head",
+  "without turning her body"; not "her head only slightly lowered", nor a head only seen, "head only
+  visible above the rail", but "only her head turns a little to the right" (round 72's C3·S7, read
+  as none: Rosie turned round to the mountain top behind her, "Rosie's whole body turns away at
+  mid-shot"); the member named last before them in their sentence, not one they look at, all where
+  it names them together, else a shot's only one: round 69's C3·S7, "She finishes a small head-only
   glance right toward the mountain top … her body staying three-quarter frame left and her face
   readable to the lens", the 0.8 s look turned her round, "Rosie's reaction is played with her back
   to the lens"). A thing that lies more than 60°
@@ -1069,24 +1069,24 @@ BriefBlocking = {
   0.17 m behind his heels and 1.9 m down, turned round to it: "the crown freeze is played with his
   back to camera"). A look behind that the body does not
   turn to (a hugger's, a walker's, one seated or holding on, a glance, one whose words keep it over
-  the shoulder or to the head, or one whose beat turns it another way) goes over the shoulder on the target's side: the head tracks a point 90° round from
-  where the member faces, as far off as the target and at its height (one straight behind, within
-  3°: over the shoulder on the audience's side), not the target itself, which turned the head the
-  shortest way round about whatever axis that was (round 30's C2·S2: Sammy, leaned into the pine he
-  hugs and looking back at Rosie 172° round, dipped his head toward the bark and turned it 11°, "the
-  head is still turned into the trunk"). A turn holds to the shot's end (the next shot's marks would
-  turn it back before the cut), over the settling steps a walk is keyed with after it arrives too
-  (round 22: turned as she arrived, back on her path a few frames on). A beat
-  posed as the pose before it keeps that one on: it is not keyed again, only turned and looked with
-  (round 22: Sammy's hug, held into a look back, keyed again over his arms alone, his legs back in
-  the stumble the cut's key held). A pose holds to the next pose's blend, else to the shot's end:
-  what was keyed there gives way (a walk's settling steps after it arrives would stand a stumble or
-  a fall up again); held a frame at least, its blend never reaching back past the pose before it (a
-  pose keyed with no hold takes over the next key that held the pose before it, however far on: a
-  stand 3 frames after a jump, and Sammy's arms rose through the next two shots to the jump's); one
-  at the shot's last frame is never seen, and not keyed. The shot's next cut keys its marks again,
-  so a beat lasts to the end of its shot at most; a look too: it ends at the next shot's first
-  frame, the
+  the shoulder or to the head, or one whose beat turns it another way) goes over the shoulder on the
+  target's side: the head tracks a point 90° round from where the member faces, as far off as the
+  target and at its height (one straight behind, within 3°: over the shoulder on the audience's
+  side), not the target itself, which turned the head the shortest way round about whatever axis
+  that was (round 30's C2·S2: Sammy, leaned into the pine he hugs and looking back at Rosie 172°
+  round, dipped his head toward the bark and turned it 11°, "the head is still turned into the
+  trunk"). A turn holds to the shot's end (the next shot's marks would turn it back before the cut),
+  over the settling steps a walk is keyed with after it arrives too (round 22: turned as she
+  arrived, back on her path a few frames on). A beat posed as the pose before it keeps that one on:
+  it is not keyed again, only turned and looked with (round 22: Sammy's hug, held into a look back,
+  keyed again over his arms alone, his legs back in the stumble the cut's key held). A pose holds to
+  the next pose's blend, else to the shot's end: what was keyed there gives way (a walk's settling
+  steps after it arrives would stand a stumble or a fall up again); held a frame at least, its blend
+  never reaching back past the pose before it (a pose keyed with no hold takes over the next key
+  that held the pose before it, however far on: a stand 3 frames after a jump, and Sammy's arms rose
+  through the next two shots to the jump's); one at the shot's last frame is never seen, and not
+  keyed. The shot's next cut keys its marks again, so a beat lasts to the end of its shot at most; a
+  look too: it ends at the next shot's first frame, the
   head ahead again, unless that shot's first look is at the same target, held through the cut
   (Sammy, who looked up at the trail sign in the first shot, still had his head turned back to it
   over his shoulder three shots on); a look at a shot's first frame is there at the cut, the frame a
@@ -1251,12 +1251,12 @@ BriefBlocking = {
   on the near grass line at 0.28 … Rosie … at 0.68", the sign "centred at 0.50", 40 mm, solved 3.1 m
   from both of them, Sammy at 0.12 and Rosie at 0.88: "both figures on the borders", "Rosie reads at
   roughly Sammy's height"; stood 2.6 m round to the left, Sammy at 0.27, the post at 0.50 and Rosie
-  at 0.68, Rosie smaller behind the post). It tries 30 spots in full, of those a glance does not rule
-  out (across the line, in a piece, a depth order turned round, a jump cut it did not make:
-  `spotsToTry`), so those use up none of the tries (round 60's C1·S1: of the spots meeting the shares
-  best, 55 round to its right stood Rosie the nearer the lens and 42 in front made a jump cut with
-  the wide after it, the first it could take the 98th, past the 30 it tried: it stood where it was,
-  "both pandas pinned to the borders"; tried so, it stands in front, nearer them than the wide,
+  at 0.68, Rosie smaller behind the post). It tries 30 spots in full, of those a glance does not
+  rule out (across the line, in a piece, a depth order turned round, a jump cut it did not make:
+  `spotsToTry`), so those use up none of the tries (round 60's C1·S1: of the spots meeting the
+  shares best, 55 round to its right stood Rosie the nearer the lens and 42 in front made a jump cut
+  with the wide after it, the first it could take the 98th, past the 30 it tried: it stood where it
+  was, "both pandas pinned to the borders"; tried so, it stands in front, nearer them than the wide,
   Sammy at 0.30, Rosie at 0.66 and smaller); a camera its words stand where another shot's
   stands (the exact, same or identical position, camera or set-up of shot N, or at, to or from shot
   N's position, set-up, placement, slot or camera, a word or two before it, "at S2's exact position
@@ -1336,8 +1336,8 @@ BriefBlocking = {
   or until the thing, or a part of it, then within eight words at, inside or on a side of the frame:
   "meadow-side camera swung left and pulled back so the post's upper shaft and the near end of the
   blank plank sit clearly inside the LEFT border"; rounds 68 and 69's C1·S6, framed on Rosie alone,
-  "S6 has no sign in frame") it frames it whole, as they ask. A push-in pushes no further than its people
-  keep their room
+  "S6 has no sign in frame") it frames it whole, as they ask. A push-in pushes no further than its
+  people keep their room
   (`moves.ts pushRoom`): of 100, 80, 60, 45 or 30 % of the push, the most that keeps each one's top
   (the head, or an arm raised over it) under 88 % of the frame's half-height and the shoulders
   within 92 % of its half-width at the shot's middle and last frames, or as far up and out as its
@@ -1735,27 +1735,27 @@ BriefBlocking = {
   or arms at the sides, at, against or on the thighs or legs, or hanging, held or staying low, down
   or motionless: "both paws hanging low and motionless at his sides"; round 69's C3·S4, "both paws
   staying flat against his thighs, and speaks", talked with a forearm out over the rail, "Fear pose
-  reads as reaching, not freezing"; not "arms still wrapped") and lift none (a forearm lifting, a paw
-  or hand raised, a palm up or open, none the words refuse: round 26's Rosie "starts with both paws
-  low" and then "only her forearm lifting, paw open palm-up at chest height" kept her talk), a mark
-  posed `talk` stands and a beat's `talk` is left out, the beat kept for its turn or look, so no
-  forearm rises as it speaks (round 23: Sammy, his paws to hang still, "grips the rail post" with
+  reads as reaching, not freezing"; not "arms still wrapped") and lift none (a forearm lifting, a
+  paw or hand raised, a palm up or open, none the words refuse: round 26's Rosie "starts with both
+  paws low" and then "only her forearm lifting, paw open palm-up at chest height" kept her talk), a
+  mark posed `talk` stands and a beat's `talk` is left out, the beat kept for its turn or look, so
+  no forearm rises as it speaks (round 23: Sammy, his paws to hang still, "grips the rail post" with
   his talking hand); and in one whose
   words raise its point (an arm, a paw or a point rising, upward, overhead or above the shoulder or
   head, or pointing up: "a rising diagonal about 30 degrees ABOVE the shoulder line"), a `point` is
   a `point_up` (round 23: "Point is flat and lands on the sign instead of up the trail"); and one
   whose words lift only its forearm, the elbow kept at the body (an elbow pinned, tucked, kept,
-  held, softly or slightly bent or that stays bent: round 70's C3·S8, "her near elbow softly bent and
-  her open palm offered low at hip height", reached straight-armed, "Low offered palm becomes two
-  outstretched arms"; only a forearm, a palm or paw softly, gently or lightly offered or held up:
-  round 68's C3·S8, "one palm softly offered toward him", reached with the arm locked straight, "The
-  offered paw reads as a stiff point across a gap"; a palm-up or open-palmed paw or hand at chest
-  height: round 69's C1·S7, "palm-up paw held at chest height as S6 left it", reached with the arm
-  straight out, "Rosie's arm pose breaks between S6 and S7"; not "elbows out", nor a bent elbow or a
-  palm up at chest height in a sentence that holds the arm out, extended, outward or away from the body: round 55's C3·S6, "extends one open
-  paw outward toward off-screen LEFT at waist height, palm up, elbow bent, the hand held a clear
-  head's width away from her body", gestured with the forearm, "folded flat across her belly"),
-  gestures with it: its `reach` or
+  held, softly or slightly bent or that stays bent: round 70's C3·S8, "her near elbow softly bent
+  and her open palm offered low at hip height", reached straight-armed, "Low offered palm becomes
+  two outstretched arms"; only a forearm, a palm or paw softly, gently or lightly offered or held
+  up: round 68's C3·S8, "one palm softly offered toward him", reached with the arm locked straight,
+  "The offered paw reads as a stiff point across a gap"; a palm-up or open-palmed paw or hand at
+  chest height: round 69's C1·S7, "palm-up paw held at chest height as S6 left it", reached with the
+  arm straight out, "Rosie's arm pose breaks between S6 and S7"; not "elbows out", nor a bent elbow
+  or a palm up at chest height in a sentence that holds the arm out, extended, outward or away from
+  the body: round 55's C3·S6, "extends one open paw outward toward off-screen LEFT at waist height,
+  palm up, elbow bent, the hand held a clear head's width away from her body", gestured with the
+  forearm, "folded flat across her belly"), gestures with it: its `reach` or
   `point` is a `talk`, the forearm raised and the paw open palm-up at chest height, and so is its
   `offer_hand` when nobody else stands in the shot to take it, or its words keep it clear of them
   (`words.ts offerKeptClear`: nobody takes it). The one is the cast member named
@@ -1934,9 +1934,9 @@ BriefBlocking = {
   to the final frame"; a hold of it, the brace, the pitch or the pose to the last or final frame or
   the end, not one of a look, a head or a paw), or keep its body where it is (its hips, boots,
   feet, legs or body, alone or in a list with its knees, paws or hands, that do not or never move,
-  shift or budge: round 66's C2·S2, "Hips, boots and paws do not move", blocked with a sit on the ground
-  1.9 s in, "He sits down at the end of S2, then is braced standing again in S4", a critical), in
-  a shot whose words set nobody down (no fall,
+  shift or budge: round 66's C2·S2, "Hips, boots and paws do not move", blocked with a sit on the
+  ground 1.9 s in, "He sits down at the end of S2, then is braced standing again in S4", a
+  critical), in a shot whose words set nobody down (no fall,
   sprawl, tumble, sit, kneel, crouch, nor a landing on the knees or the rump; a boot's, a foot's or
   a paw's landing sets nobody down: round 69's C2·S1, "leading boot about to land on the root … hold
   to the final frame", let go to a sit on the ground 2.6 s in, "Trip ends in a crumple, not the
@@ -1991,9 +1991,9 @@ BriefBlocking = {
   carried on): one whose shot's words kneel it (down on one knee, kneels or kneeling, knelt, drops
   to a knee, none refused: `words.ts kneelers`, the last of the cast its sentence names before
   them) and whose mark does not walk kneels: a mark on its feet (`stand`, `idle`) is posed `kneel`,
-  one posed a gesture (a reach, an offered hand; not a hug) is posed `kneel` with the gesture over it
-  from the shot's first moment; its later beats are its own (rounds 61 to 64's C2·S5: "Rosie … down
-  on ONE KNEE — rear knee on dirt … an open palm-up paw held in clear air at his seated chest
+  one posed a gesture (a reach, an offered hand; not a hug) is posed `kneel` with the gesture over
+  it from the shot's first moment; its later beats are its own (rounds 61 to 64's C2·S5: "Rosie …
+  down on ONE KNEE — rear knee on dirt … an open palm-up paw held in clear air at his seated chest
   height", blocked to offer her hand on her feet: "Rosie stands instead of kneeling").
 - **Walks kept to a step** (`steps.ts`): one whose shot's words keep it to a step or on its mark
   (`checks.ts stepsKept`, as its check reads them) and whose walk there goes further than that check
@@ -2029,8 +2029,8 @@ BriefBlocking = {
   boots-planted, opens halted or still, both boots on a surface at frame one, both boots on the same
   board, plank, stone or spot (round 70's C3·S6, "both boots still on the same warm brown board with
   his leading boot already tipping up at the heel", opened mid-stride, "a full stride across two
-  boards"), no stride: `words.ts opensStanding`, the last of the cast its sentence names before them,
-  else the shot's one) and
+  boards"), no stride: `words.ts opensStanding`, the last of the cast its sentence names before
+  them, else the shot's one) and
   whose mark walks is posed to stand, so the walk's gait sets off from its stance at the shot's
   first frame; its walk keeps its gait (round 65's C3·S3: "Rosie STARTS with both boots together on
   the last boards … no stride", blocked as a walk, the first frame a stride: "Rosie starts
@@ -2160,10 +2160,10 @@ BriefBlocking = {
   the other's hand got, so the hands meet wherever both arms reach (a child's is shorter), both
   elbows bent, in the air between them (round 66's C2·S5: met halfway between the hands, 18 cm in
   front of his chest with her arm near straight, "The clasp lands at lap height with a straight
-  arm"), no lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach: round
-  33's C2·S5, "open palm-up paw at his seated CHEST height", met halfway to his paw on his knee,
-  "the joined paws sit at Sammy's knee/thigh level"), and solved again every 4 frames when either
-  of them moves more than 5 cm in the contact or its pose
+  arm"), no lower than the chest of a taker who sits, kneels or crouches (its stance, under a reach:
+  round 33's C2·S5, "open palm-up paw at his seated CHEST height", met halfway to his paw on his
+  knee, "the joined paws sit at Sammy's knee/thigh level"), and solved again every 4 frames when
+  either of them moves more than 5 cm in the contact or its pose
   moves the hand that far (one helped up rises and steps, the hands held). A reach within 6 frames
   of its shot's first frame holds from that frame, solved again as it blends in, so hands held over
   a cut stay held (round 31's C2·S6: Sammy's reach at 0.1 s, the hands joined at C2·S5's end 16 cm
@@ -2224,11 +2224,11 @@ BriefBlocking = {
   (`stands_inside`: a gravel bank, a root, a rock; a sitter's seat is not what it is in) moves, for
   the whole shot, to the nearest spot round it where it is not (rings of 0.2 to 1.2 m in eight
   directions), half a body's width clear of the piece (`contact.ts freeMarks`); none within reach is
-  a warning. Those who walk with it (the same walk, to within 0.3 m each way, from within 1.5 m of its
-  mark: two abreast) move with it, by the nearest move that frees them all, so their walk keeps them
-  as far apart as blocked; it moves alone when none does (round 64's C2·S7: Rosie and Sammy walking
-  abreast 0.6 m apart, Rosie marked in the trail pine moved out of it alone, 1 m apart, "The payoff
-  is not side by side — Sammy still leads by 2.6 body-widths").
+  a warning. Those who walk with it (the same walk, to within 0.3 m each way, from within 1.5 m of
+  its mark: two abreast) move with it, by the nearest move that frees them all, so their walk keeps
+  them as far apart as blocked; it moves alone when none does (round 64's C2·S7: Rosie and Sammy
+  walking abreast 0.6 m apart, Rosie marked in the trail pine moved out of it alone, 1 m apart, "The
+  payoff is not side by side — Sammy still leads by 2.6 body-widths").
 - **Checked** as a whole and against the brief: an unknown shot or cast id, a mark for a member the
   shot neither casts nor lays out, a coordinate out of range, an unknown pose or half a walk's
   target are refused (`INVALID_PARAMS`, naming the first five problems:
