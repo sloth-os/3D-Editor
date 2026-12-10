@@ -2111,7 +2111,7 @@ const singular = (w: string): string => (/[^s]s$/.test(w) ? w.slice(0, -1) : w);
 function thingNames(o: ObjectData): Set<string> {
   const words = (x: string) => (x.toLowerCase().match(/[a-z]+/g) ?? []).map(singular);
   const out = new Set(words(String(o.custom_props?.[DESK_PROPS.label] ?? o.name)));
-  let model: unknown = null;
+  let model: unknown;
   try {
     const build: unknown = JSON.parse(String(o.custom_props?.[RIDEO_PROPS.build] ?? 'null'));
     model = Array.isArray(build) ? build[1] : null;

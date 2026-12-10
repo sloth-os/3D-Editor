@@ -14,7 +14,6 @@ import {
   solveCamera,
   type LinePoints,
   type SolveSpec,
-  DESK_SENSOR_WIDTH_MM,
 } from '../src/desk/solver';
 import { lineOfAction, linePointsAt, mainPair, mainPairOf } from '../src/desk/line';
 import { keepShotInFrame } from '../src/desk/moves';

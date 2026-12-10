@@ -1042,7 +1042,8 @@ function placeGroups(
     // the camera turns, so halved to where it changes sign
     const most = (GROUP_MAX_PAN_DEG * Math.PI) / 180;
     let [lo, hi] = [-most, most];
-    let [flo, fhi] = [signed(turned(lo)), signed(turned(hi))];
+    let flo = signed(turned(lo));
+    const fhi = signed(turned(hi));
     if (!Number.isFinite(flo) || !Number.isFinite(fhi)) continue;
     let pan: number;
     if (Math.sign(flo) === Math.sign(fhi)) pan = Math.abs(flo) < Math.abs(fhi) ? lo : hi;
@@ -1052,7 +1053,7 @@ function placeGroups(
         const fm = signed(turned(mid));
         if (!Number.isFinite(fm)) break;
         if (Math.sign(fm) === Math.sign(flo)) [lo, flo] = [mid, fm];
-        else [hi, fhi] = [mid, fm];
+        else hi = mid;
       }
       pan = (lo + hi) / 2;
     }

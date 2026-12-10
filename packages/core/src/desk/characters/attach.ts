@@ -140,7 +140,7 @@ export function lookAtObject(
       rampInfluence(w, meta.id, boneInfluence(bone, c.name), o.frame, blend, influenceNow(bone, c), 0);
     }
     if (tgt) {
-      let at = list.findIndex(
+      const at = list.findIndex(
         (x) => isLook(x) && x.target === tgt.id && (x.subtarget ?? '') === (o.subtarget ?? ''),
       );
       // one an earlier desk made the other way is made over as this rig's, its name (and influence keys) kept
