@@ -1215,7 +1215,7 @@ const attic = (c: Ctx): Dressed => {
     z: 0.001,
   });
   const trunk = room.place('trunk', 'trunk', { width: 0.95 }, -0.42 * w, 0.42 * d, 0.45);
-  room.on(trunk, 0, 0.02, 0.575, 'books', 'thing', { item: 'BOOKS', seed: 2 }, 0.3);
+  room.on(trunk, 0, 0.02, 0.5, 'books', 'thing', { item: 'BOOKS', seed: 2 }, 0.3);
   room.place('open_trunk', 'trunk', { width: 0.8, open: true }, 0.52 * w, 0.5 * d, -0.5);
   room.place('rocking_horse', 'rocking_horse', {}, 0.42 * w, 0.02 * d, -0.75);
   const shelf = room.against(
@@ -1386,7 +1386,9 @@ const workshop = (c: Ctx): Dressed => {
         46,
       );
   }
-  plant(c, w - 0.4, d - 0.3, 0.3, 'SMALL', 2, 1.16);
+  // on the sill of the window over the bench
+  if (Math.floor((2 * w) / 1.4) >= 1 && c.p.back_windows === 1)
+    plant(c, w * 0.42 + 0.28, d - 0.02, 0.26, 'SMALL', 2, 1.151);
   return { focus: [-0.05 * w, 0.4 * d, 1.05], detail: bench ? [bench.x, bench.y, 0.98] : null };
 };
 

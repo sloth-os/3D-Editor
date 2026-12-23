@@ -1444,7 +1444,7 @@ export const CITY_PROPS: SetPropDef[] = [
     params: {
       width: metres(5, 40, 11, 'Width of the front'),
       depth: metres(6, 40, 12, 'Depth'),
-      floors: count(2, 40, 5, 'Floors with the one at the street'),
+      floors: count(2, 28, 5, 'Floors with the one at the street'),
       style: choice(CITY_STYLES, 'BRICK', 'What it is built of'),
       shop: choice(CITY_SHOPS, 'NONE', 'The shop at the street'),
       corner: choice(

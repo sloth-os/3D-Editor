@@ -67,11 +67,12 @@ export function grassland(pl: Planner, options: GrasslandOptions): void {
     salt: 143,
     half: [hx * 1.1, hy * 1.1],
     spacing: 0.44,
-    density: (x, y) =>
-      o.density *
-      o.lush(x, y) *
-      (0.1 + 0.9 * near(x, y)) *
-      (0.4 + 0.6 * smoothstep(0.3, 0.6, site.patch(x, y, 3.2, 9))),
+    density: (x, y, luck) => {
+      const close = o.density * (0.1 + 0.9 * near(x, y));
+      if (close < luck) return 0;
+      const thick = close * o.lush(x, y);
+      return thick < luck ? 0 : thick * (0.4 + 0.6 * smoothstep(0.3, 0.6, site.patch(x, y, 3.2, 9)));
+    },
     accept: (x, y) => low(x, y, 0.16, h),
     max: 4200,
   });

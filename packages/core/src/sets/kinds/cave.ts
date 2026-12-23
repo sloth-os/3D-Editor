@@ -490,7 +490,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       pl.put('rails', 'rails', { length: 3.42, seed: 1 + (i % 3) }, M[0], y, {
         label: 'Rails',
         layer: 'ground',
-        z: base + 0.02,
+        z: base - 0.01,
       });
       if (y < -hy * 0.25 || y > hy * 0.96) continue;
       // frames stand behind where people act
@@ -632,7 +632,14 @@ function plan(b: SetBasics, p: Params): SetPlan {
         { height: h, radius: r2(0.13 + h * 0.13), seed: 1 + (i % 5) },
         q[0],
         q[1],
-        { label: 'Dripstone', yaw: rng.range(0, 6), foot: 0.25, sink: 0.04, solid: 0.35, height: h },
+        {
+          label: 'Dripstone',
+          yaw: rng.range(0, 6),
+          foot: 0.45,
+          sink: 0.05 + h * 0.03,
+          solid: 0.35,
+          height: h,
+        },
       );
     });
     // what hangs may hang anywhere but before a camera and in the way of heads

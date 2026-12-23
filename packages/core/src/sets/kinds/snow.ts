@@ -195,7 +195,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
   if (p.home !== 'NONE')
     site.addPad({
       at: H,
-      half: p.home === 'CABIN' ? [4.6, 4] : [3.2, 3.2],
+      half: p.home === 'CABIN' ? [4.6, 4] : [4, 4],
       yaw,
       round: p.home !== 'CABIN',
       shoulder: 2.4,
@@ -352,6 +352,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       layer: 'structures',
       yaw,
       foot: 2.6,
+      sink: 0.08,
       solid: 1.7,
       height: 1.6,
       tokens: { cloth_b: 'cloth', cloth: 'cloth_c' },
