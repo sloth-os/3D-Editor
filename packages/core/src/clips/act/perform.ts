@@ -74,6 +74,9 @@ const PALMS: Readonly<Record<Exclude<PalmDirection, Vec3 | 'self'>, Vec3>> = {
   back: [0, -1, 0],
 };
 
+/** So steep the thighs of somebody seated slope down to the knees while the feet reach the floor (the sine of it). */
+const THIGH_SLOPES = 0.3;
+
 /** Which parts of the figure touch what the hips are let down to. */
 const RESTS: Readonly<Record<HipsRest, readonly string[]>> = {
   seat: ['hips', 'thigh.L', 'thigh.R'],
@@ -217,12 +220,12 @@ export class Performance {
     this.hips.z = heights();
     const rests = (h ?? []).filter((k) => k.on === 'seat');
     if (!rests.length) return;
-    // legs too short for the seat hang from its edge
+    // legs too short for the seat hang from its edge: with the thighs sloping down to the knees they do not reach
     const { L1, L2 } = body.legs.L;
     const over = () =>
       body.joint('thigh.L')[2] +
       (this.touchDown(rests[rests.length - 1].t, 'seat') - 1) * body.legLen -
-      (0.1 * L1 + L2 + body.joint('foot.L')[2]);
+      (THIGH_SLOPES * L1 + L2 + body.joint('foot.L')[2]);
     const hang = over();
     if (hang < 0.01 * body.height) return;
     this.sat = knotsOf(
