@@ -92,9 +92,7 @@ function groupsOf(w: SkinWeights): [string, Float32Array][] {
     if (!g) dense.set(b, (g = new Float32Array(n)));
     g[i >> 2] = w.weight[i];
   }
-  return [...dense]
-    .sort((a, b) => a[0] - b[0])
-    .map(([b, weights]) => [w.bones[b], weights]);
+  return [...dense].sort((a, b) => a[0] - b[0]).map(([b, weights]) => [w.bones[b], weights]);
 }
 
 const vertexAt = (s: Surface, v: number): Vec3 => [
@@ -105,7 +103,8 @@ const vertexAt = (s: Surface, v: number): Vec3 => [
 
 /** Brows: the hair's colour, darker and warmer; under fair or white hair still seen on the skin. */
 function browColour(hair: string, skin: string): string {
-  const light = (hex: string) => [1, 3, 5].reduce((a, i, j) => a + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.6, 0.1][j], 0);
+  const light = (hex: string) =>
+    [1, 3, 5].reduce((a, i, j) => a + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.6, 0.1][j], 0);
   const near = light(hair) > light(skin) - 30 && light(hair) < 215;
   return shaded(hair, near ? 0.42 : light(hair) > 200 ? 0.12 : 0.25, [70, 30, 18]);
 }
@@ -228,7 +227,14 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   ): void => {
     if (!s.faces.length) return;
     const w = field.weights(s.positions, bind);
-    put(name, s, mats, toRest(s.positions, w, shape.skeleton.model as ReadonlyMap<string, Mat4>), groupsOf(w), colors);
+    put(
+      name,
+      s,
+      mats,
+      toRest(s.positions, w, shape.skeleton.model as ReadonlyMap<string, Mat4>),
+      groupsOf(w),
+      colors,
+    );
   };
 
   // from the skin outwards: a top hangs over the trousers
@@ -255,7 +261,8 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     // the edge of the body, taken over point by point
     const first = mergeSurface(head, { positions: edge.flat(), faces: [], materials: [] });
     for (const list of Object.values(face.info) as unknown[][])
-      for (let i = 0; i < edge.length; i++) list.push(list === face.info.zone ? 'skin' : list === face.info.side ? null : 0);
+      for (let i = 0; i < edge.length; i++)
+        list.push(list === face.info.zone ? 'skin' : list === face.info.side ? null : 0);
     sewLoops(
       head,
       face.neck,

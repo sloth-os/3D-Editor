@@ -1,12 +1,7 @@
 import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { SIDES, sideSign, type Side } from '../desk/characters/rig';
-import {
-  fieldGradient,
-  projectToField,
-  surfaceNet,
-  type SignedField,
-} from '../generate/surface-nets';
+import { fieldGradient, projectToField, surfaceNet, type SignedField } from '../generate/surface-nets';
 import { ShapeField, ellipsoidShape } from './field';
 import { lidEdge, lidTurn, onEyeball, type FaceMeasures } from './face-measures';
 import { loftOf, massOf, pastNeck, type BodyShape } from './shape';
@@ -25,7 +20,8 @@ export const HEAD_SLOTS = ['skin', 'brows', 'lashes', 'mouth', 'teeth', 'tongue'
 export type HeadSlot = (typeof HEAD_SLOTS)[number];
 const slot = (s: HeadSlot): number => HEAD_SLOTS.indexOf(s);
 
-export type FaceZone = 'skin' | 'lid' | 'lip' | 'bag' | 'brow' | 'lash' | 'teeth_upper' | 'teeth_lower' | 'tongue' | 'ear';
+export type FaceZone =
+  'skin' | 'lid' | 'lip' | 'bag' | 'brow' | 'lash' | 'teeth_upper' | 'teeth_lower' | 'tongue' | 'ear';
 
 /** What the vertices of the head are part of. */
 export interface FaceInfo {
@@ -48,6 +44,8 @@ export interface FaceMesh {
   measures: FaceMeasures;
   /** Height of the bare face over the plane y = 0 at (x, z): where skin slides along. */
   front: (x: number, z: number) => number;
+  /** The rings of skin round each eye, from the face to the lids' edge: the same columns in each. */
+  lids: Record<Side, number[][]>;
   /** The open edge at the neck. */
   neck: number[];
 }
@@ -85,7 +83,10 @@ export function headField(shape: BodyShape, features = true): ShapeField {
     const s = sideSign(S);
     const k = m.eyeR / H;
     f.cut(
-      ellipsoidShape([x - s * 0.012 * H, -0.475 * H, z + 0.3 * m.eyeR], [1.12 * k * H, 0.1 * H, 0.98 * k * H]),
+      ellipsoidShape(
+        [x - s * 0.012 * H, -0.475 * H, z + 0.3 * m.eyeR],
+        [1.12 * k * H, 0.1 * H, 0.98 * k * H],
+      ),
       0.05 * H,
     );
   }
@@ -98,7 +99,12 @@ function addNose(f: ShapeField, shape: BodyShape): void {
   const m = shape.skeleton.face;
   const { H, noseK: k, nose, chin } = m;
   const kind = shape.design.face.nose;
-  const tip = { button: 0.047, snub: 0.046, round: 0.062, straight: 0.044, long: 0.046, broad: 0.056, hooked: 0.048 }[kind] * H * k;
+  const tip =
+    { button: 0.047, snub: 0.046, round: 0.062, straight: 0.044, long: 0.046, broad: 0.056, hooked: 0.048 }[
+      kind
+    ] *
+    H *
+    k;
   const wing = { button: 0, snub: 0.55, round: 0.7, straight: 0.6, long: 0.65, broad: 1, hooked: 0.75 }[kind];
   const wide = kind === 'broad' ? 1.3 : kind === 'button' ? 1.12 : 1;
   const c: Vec3 = [0, nose[1] + 0.92 * tip, nose[2]];
@@ -110,9 +116,13 @@ function addNose(f: ShapeField, shape: BodyShape): void {
       const t = i / 5;
       const p = mix(top, [0, c[1] - 0.1 * tip, c[2]], t);
       const r = tip * (0.42 + 0.38 * t);
-      f.add(ellipsoidShape([0, p[1] - hump * Math.sin(Math.PI * t) + 0.2 * r, p[2]], [r, r, 1.5 * r]), 0.03 * H);
+      f.add(
+        ellipsoidShape([0, p[1] - hump * Math.sin(Math.PI * t) + 0.2 * r, p[2]], [r, r, 1.5 * r]),
+        0.03 * H,
+      );
     }
-  } else f.add(ellipsoidShape([0, c[1] + 0.03 * H, c[2] + 0.055 * H], [0.024 * H, 0.03 * H, 0.06 * H]), 0.045 * H);
+  } else
+    f.add(ellipsoidShape([0, c[1] + 0.03 * H, c[2] + 0.055 * H], [0.024 * H, 0.03 * H, 0.06 * H]), 0.045 * H);
   if (wing > 0)
     for (const s of [1, -1])
       f.add(
@@ -126,7 +136,10 @@ function addNose(f: ShapeField, shape: BodyShape): void {
   if (kind !== 'button' && shape.design.detail > 0)
     for (const s of [1, -1])
       f.cut(
-        ellipsoidShape([s * tip * 0.48 * wide, c[1] + 0.1 * tip, c[2] - 1.02 * tip], [0.24 * tip, 0.34 * tip, 0.3 * tip]),
+        ellipsoidShape(
+          [s * tip * 0.48 * wide, c[1] + 0.1 * tip, c[2] - 1.02 * tip],
+          [0.24 * tip, 0.34 * tip, 0.3 * tip],
+        ),
         0.012 * H,
       );
   void chin;
@@ -186,13 +199,20 @@ class FaceBuilder {
   readonly s = surfaceOf([], []);
   readonly info: FaceInfo = { zone: [], side: [], near: [], half: [], turn: [], lip: [] };
 
-  vertex(p: Readonly<Vec3>, zone: FaceZone, x: Partial<{ side: Side; near: number; half: number; turn: number; lip: number }> = {}): number {
+  vertex(
+    p: Readonly<Vec3>,
+    zone: FaceZone,
+    x: Partial<{ side: Side; near: number; half: number; turn: number; lip: number }> = {},
+  ): number {
     this.s.positions.push(p[0], p[1], p[2]);
     this.tag(zone, x);
     return this.s.positions.length / 3 - 1;
   }
 
-  tag(zone: FaceZone, x: Partial<{ side: Side; near: number; half: number; turn: number; lip: number }> = {}): void {
+  tag(
+    zone: FaceZone,
+    x: Partial<{ side: Side; near: number; half: number; turn: number; lip: number }> = {},
+  ): void {
     const i = this.info;
     i.zone.push(zone);
     i.side.push(x.side ?? null);
@@ -219,7 +239,12 @@ class FaceBuilder {
   }
 
   /** A closed surface of its own, all of one zone. */
-  add(s: Surface, mat: HeadSlot, zone: FaceZone, x: (p: Vec3) => Partial<{ side: Side; near: number; half: number }> = () => ({})): void {
+  add(
+    s: Surface,
+    mat: HeadSlot,
+    zone: FaceZone,
+    x: (p: Vec3) => Partial<{ side: Side; near: number; half: number }> = () => ({}),
+  ): void {
     const n = s.positions.length / 3;
     mergeSurface(this.s, { ...s, materials: s.faces.map(() => slot(mat)) });
     for (let v = 0; v < n; v++)
@@ -246,7 +271,11 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
     const t = (2 * Math.PI * (i - C)) / NU;
     return t - 0.42 * Math.sin(t);
   };
-  const way = (th: number, ph: number): Vec3 => [Math.sin(ph) * Math.sin(th), -Math.sin(ph) * Math.cos(th), Math.cos(ph)];
+  const way = (th: number, ph: number): Vec3 => [
+    Math.sin(ph) * Math.sin(th),
+    -Math.sin(ph) * Math.cos(th),
+    Math.cos(ph),
+  ];
   const DEG = Math.PI / 180;
   const jawRow = 146 * DEG;
   const low = Math.round(grid.rows * 0.86);
@@ -260,7 +289,9 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
     for (let j = 0; j <= low; j++) {
       const want = (sum[steps] * j) / low;
       while (i < steps && sum[i + 1] < want) i++;
-      phis.push((jawRow * (i + (want - sum[i]) / Math.max(1e-9, sum[Math.min(steps, i + 1)] - sum[i]))) / steps);
+      phis.push(
+        (jawRow * (i + (want - sum[i]) / Math.max(1e-9, sum[Math.min(steps, i + 1)] - sum[i]))) / steps,
+      );
     }
   }
   const NV = grid.rows;
@@ -313,7 +344,14 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
   const used = new Set<number>();
   for (let j = 1; j < NV; j++)
     for (let i = 0; i < NU; i++)
-      if (!taken.has(cell(i, j))) for (const [a, c] of [[0, 0], [1, 0], [0, 1], [1, 1]]) used.add(cell(i + a, j + c));
+      if (!taken.has(cell(i, j)))
+        for (const [a, c] of [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ])
+          used.add(cell(i + a, j + c));
   for (let j = 0; j <= NV; j++)
     ids.push(
       Array.from({ length: NU }, (_, i) =>
@@ -343,7 +381,7 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
     for (const v of l) b.at(v).forEach((x, k) => (c[k] += x / l.length));
     return c;
   };
-  const margins = {} as Record<Side, { id: number[]; psi: number[] }>;
+  const margins = {} as Record<Side, { id: number[]; psi: number[]; rings: number[][] }>;
   for (const loop of holes) {
     const c = middle(loop);
     if (c[2] < (m.mouth.z + m.eye.L[2]) / 2) mouthRings(b, m, field, front, loop, grid.rings);
@@ -358,11 +396,26 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
   teeth(b, m, front, 1);
   teeth(b, m, front, -1);
   tongue(b, m, front);
-  return { surface: b.s, info: b.info, measures: m, front, neck };
+  return {
+    surface: b.s,
+    info: b.info,
+    measures: m,
+    front,
+    neck,
+    lids: { L: margins.L.rings, R: margins.R.rings },
+  };
 }
 
 /** Spreads the vertices of the grid evenly along the field, so that quads under the jaw and at cut cells are regular. */
-function evenOut(b: FaceBuilder, f: ShapeField, fixed: ReadonlySet<number>, faces: number, count: number, rounds: number, h: number): void {
+function evenOut(
+  b: FaceBuilder,
+  f: ShapeField,
+  fixed: ReadonlySet<number>,
+  faces: number,
+  count: number,
+  rounds: number,
+  h: number,
+): void {
   const links = new Map<number, Set<number>>();
   const join = (a: number, c: number) => {
     if (!links.has(a)) links.set(a, new Set());
@@ -432,7 +485,14 @@ function ringOn(b: FaceBuilder, last: readonly number[], next: number[], mat: He
 const LID_SPAN = 0.62;
 
 /** The skin round an eye down to the edge of the lids, and the lids' thickness; returns the edge. */
-function lidRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, S: Side, loop: number[], rings: number): { id: number[]; psi: number[] } {
+function lidRings(
+  b: FaceBuilder,
+  m: FaceMeasures,
+  f: ShapeField,
+  S: Side,
+  loop: number[],
+  rings: number,
+): { id: number[]; psi: number[]; rings: number[][] } {
   const s = sideSign(S);
   const c = m.eye[S];
   const angles = (p: Readonly<Vec3>): [number, number] => {
@@ -467,6 +527,7 @@ function lidRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, S: Side, loop:
     return { near: Math.max(0, 1 - least / LID_SPAN) * (1 - ease(1.05, 1.3, r / m.lidR)), turn: turn / sum };
   };
   let last = loop;
+  const all = [loop];
   const K = rings + 2;
   for (let k = 1; k <= K; k++) {
     const t = k / K;
@@ -487,35 +548,46 @@ function lidRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, S: Side, loop:
       }),
       'skin',
     );
+    all.push(last);
   }
   const outer = last;
-  const inward: [number, number, number][] = [
-    [1.05, 0, 0.012],
-    [1.02, 0, 0.02],
-    [1.01, 1, 0.22],
+  const inward: [number, number][] = [
+    [1.05, 0.012],
+    [1.02, 0.02],
+    [1.01, 0.22],
   ];
-  for (const [r, back, grow] of inward)
+  for (const [r, grow] of inward)
     last = ringOn(
       b,
       last,
       psi.map((q, i) => {
         const [a, e] = edge[i];
         const k = 1 + grow;
-        void back;
-        return b.vertex(onEyeball(c, S, a * (1 + 0.6 * grow), e * k + (Math.sin(q) >= 0 ? 0.3 : -0.3) * grow, r * m.eyeR), 'lid', {
-          side: S,
-          near: 1,
-          turn: turn[i],
-          half: Math.sin(q),
-        });
+        return b.vertex(
+          onEyeball(c, S, a * (1 + 0.6 * grow), e * k + (Math.sin(q) >= 0 ? 0.3 : -0.3) * grow, r * m.eyeR),
+          'lid',
+          {
+            side: S,
+            near: 1,
+            turn: turn[i],
+            half: Math.sin(q),
+          },
+        );
       }),
       'skin',
     );
-  return { id: outer, psi };
+  return { id: outer, psi, rings: all };
 }
 
 /** The lips and the inside of the mouth. */
-function mouthRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, front: (x: number, z: number) => number, loop: number[], rings: number): void {
+function mouthRings(
+  b: FaceBuilder,
+  m: FaceMeasures,
+  f: ShapeField,
+  front: (x: number, z: number) => number,
+  loop: number[],
+  rings: number,
+): void {
   const { H } = m;
   const M = m.mouth;
   const from = loop.map((v) => b.at(v));
@@ -527,7 +599,8 @@ function mouthRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, front: (x: n
     const sq = Math.sin(q);
     const x = M.half * w * cq;
     const u = Math.abs(cq);
-    const bow = sq > 0 ? 1 - 0.2 * Math.exp(-((u / 0.16) ** 2)) + 0.1 * Math.exp(-(((u - 0.3) / 0.2) ** 2)) : 1;
+    const bow =
+      sq > 0 ? 1 - 0.2 * Math.exp(-((u / 0.16) ** 2)) + 0.1 * Math.exp(-(((u - 0.3) / 0.2) ** 2)) : 1;
     const tall = (sq > 0 ? M.upper : M.lower) * bow * h + gap;
     const z = M.z + line(x) + Math.sign(sq) * Math.abs(sq) ** 1.15 * tall;
     return [x, front(x, z) - out * (0.25 + 0.75 * Math.abs(sq)), z];
@@ -562,7 +635,9 @@ function mouthRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, front: (x: n
     last = ringOn(
       b,
       last,
-      psi.map((q) => b.vertex(lip(q, r.w, r.h, r.out, r.gap), 'lip', { near: 1, half: Math.sin(q), lip: r.lip })),
+      psi.map((q) =>
+        b.vertex(lip(q, r.w, r.h, r.out, r.gap), 'lip', { near: 1, half: Math.sin(q), lip: r.lip }),
+      ),
       'skin',
     );
   // the bag behind the lips, round the teeth and the tongue
@@ -587,7 +662,14 @@ function mouthRings(b: FaceBuilder, m: FaceMeasures, f: ShapeField, front: (x: n
 }
 
 /** A dark line along the edge of the upper lid, fuller and longer towards the temple. */
-function lashes(b: FaceBuilder, m: FaceMeasures, S: Side, edge: { id: number[]; psi: number[] }, long: number, detail: number): void {
+function lashes(
+  b: FaceBuilder,
+  m: FaceMeasures,
+  S: Side,
+  edge: { id: number[]; psi: number[] },
+  long: number,
+  detail: number,
+): void {
   const c = m.eye[S];
   const at = edge.psi
     .map((q, i) => ({ q: Math.atan2(Math.sin(q), Math.cos(q)), i }))
@@ -616,13 +698,21 @@ function lashes(b: FaceBuilder, m: FaceMeasures, S: Side, edge: { id: number[]; 
   const flip = S === 'L';
   const put = (f: number[]) => b.face(flip ? f : [...f].reverse(), 'lashes');
   for (let k = 0; k + 1 < ring.length; k++)
-    for (let i = 0; i < 4; i++) put([ring[k][i], ring[k + 1][i], ring[k + 1][(i + 1) % 4], ring[k][(i + 1) % 4]]);
+    for (let i = 0; i < 4; i++)
+      put([ring[k][i], ring[k + 1][i], ring[k + 1][(i + 1) % 4], ring[k][(i + 1) % 4]]);
   put([...ring[0]]);
   put([...ring[ring.length - 1]].reverse());
 }
 
 /** A brow: a soft, tapering body on the bone over the eye. */
-function brow(b: FaceBuilder, m: FaceMeasures, bare: ShapeField, front: (x: number, z: number) => number, S: Side, shape: BodyShape): void {
+function brow(
+  b: FaceBuilder,
+  m: FaceMeasures,
+  bare: ShapeField,
+  front: (x: number, z: number) => number,
+  S: Side,
+  shape: BodyShape,
+): void {
   const { H } = m;
   const s = sideSign(S);
   const d = shape.design.face;
@@ -647,7 +737,9 @@ function brow(b: FaceBuilder, m: FaceMeasures, bare: ShapeField, front: (x: numb
   for (let i = 0; i <= n; i++) {
     const t = along(i);
     const x = ex + (-0.108 + 0.232 * t * long) * H;
-    const arch = Math.sin(Math.PI * (t < form.peak ? (0.5 * t) / form.peak : 0.5 + (0.5 * (t - form.peak)) / (1 - form.peak)));
+    const arch = Math.sin(
+      Math.PI * (t < form.peak ? (0.5 * t) / form.peak : 0.5 + (0.5 * (t - form.peak)) / (1 - form.peak)),
+    );
     const z = m.eye.L[2] + m.brow + (form.arch * (arch - 0.5) + form.inner * (1 - t) + form.outer * t) * H;
     line.push([s * x, front(s * x, z), z]);
   }
@@ -660,14 +752,20 @@ function brow(b: FaceBuilder, m: FaceMeasures, bare: ShapeField, front: (x: numb
     let side = normalize3(cross3(dir, up));
     if (side[2] < 0) side = [-side[0], -side[1], -side[2]];
     // blunt at the nose, thin at the temple
-    const w = half * (t < 0.16 ? Math.sqrt(0.05 + 0.95 * (1 - (1 - t / 0.16) ** 2)) : 1 - 0.86 * ((t - 0.16) / 0.84) ** 1.8);
+    const w =
+      half *
+      (t < 0.16 ? Math.sqrt(0.05 + 0.95 * (1 - (1 - t / 0.16) ** 2)) : 1 - 0.86 * ((t - 0.16) / 0.84) ** 1.8);
     const lift = 0.021 * H * Math.sqrt(form.thick) * (w / half);
     rows.push(
       Array.from({ length: around }, (_, k) => {
         const a = (2 * Math.PI * k) / around;
         const u = Math.cos(a) * w;
         const v = Math.sin(a) > 0 ? Math.sin(a) ** 0.8 * lift : 0.35 * Math.sin(a) * lift;
-        return b.vertex([0, 1, 2].map((j) => line[i][j] + side[j] * u + up[j] * (v + 0.001 * H)) as Vec3, 'brow', { side: S, near: t });
+        return b.vertex(
+          [0, 1, 2].map((j) => line[i][j] + side[j] * u + up[j] * (v + 0.001 * H)) as Vec3,
+          'brow',
+          { side: S, near: t },
+        );
       }),
     );
   }

@@ -201,7 +201,9 @@ function writeParts(
   const ids = new Map<string, string>();
   for (const m of meshes.materials) {
     const have = known.get(m.key);
-    const look: Partial<MaterialData> = { base_color: hexToLinear(m.color), roughness: m.roughness,
+    const look: Partial<MaterialData> = {
+      base_color: hexToLinear(m.color),
+      roughness: m.roughness,
       ...(m.glow ? { emission_color: [1, 1, 1] as Vec3, emission_strength: m.glow } : {}),
     };
     if (!have) ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));

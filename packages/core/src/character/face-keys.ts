@@ -35,10 +35,7 @@ const SINGLE = [
 ] as const;
 
 /** The names of the head's shape keys, in their order. */
-export const FACE_KEYS: readonly string[] = [
-  ...SIDED.flatMap((k) => [`${k}Left`, `${k}Right`]),
-  ...SINGLE,
-];
+export const FACE_KEYS: readonly string[] = [...SIDED.flatMap((k) => [`${k}Left`, `${k}Right`]), ...SINGLE];
 
 const ease = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -61,14 +58,20 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
   const M = m.mouth;
   const zone = info.zone[v];
   const side = key.endsWith('Left') ? 1 : key.endsWith('Right') ? -1 : 0;
-  const base = side && !key.startsWith('mouthLeft') && !key.startsWith('mouthRight') ? key.replace(/(Left|Right)$/, '') : key;
+  const base =
+    side && !key.startsWith('mouthLeft') && !key.startsWith('mouthRight')
+      ? key.replace(/(Left|Right)$/, '')
+      : key;
   if (zone === 'tongue') {
     const tip = 1 - info.near[v];
-    if (base === 'tongueOut') return { x: 0, z: H * (0.012 * tip - 0.05 * tip ** 5), out: 0.19 * H * tip ** 0.8 };
+    if (base === 'tongueOut')
+      return { x: 0, z: H * (0.012 * tip - 0.05 * tip ** 5), out: 0.19 * H * tip ** 0.8 };
     if (base === 'tongueUp') return { x: 0, z: 0.055 * H * tip ** 1.6, out: 0.008 * H * tip };
     return null;
   }
   if (base === 'tongueOut' || base === 'tongueUp') return null;
+  // the lower teeth make way for a lip drawn in,
+  if (zone === 'teeth_lower' && base === 'mouthRollLower') return { x: 0, z: -0.03 * H, out: -0.03 * H };
   if (zone === 'ear' || zone === 'lash' || zone === 'teeth_upper' || zone === 'teeth_lower') return null;
   // the lids turn with their bones: the skin pushed against them stops there
   const calm = zone === 'lid' ? 1 - ease(0.25, 0.85, info.near[v]) : 1;
@@ -78,7 +81,9 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
   const t = (s * p[0]) / M.half;
   const dz = p[2] - M.z;
   /** +1 on the upper lip and above, −1 on the lower one and below. */
-  const half = mouth ? Math.min(1, Math.max(-1, 1.6 * info.half[v])) : Math.min(1, Math.max(-1, dz / (0.03 * H)));
+  const half = mouth
+    ? Math.min(1, Math.max(-1, 1.6 * info.half[v]))
+    : Math.min(1, Math.max(-1, dz / (0.03 * H)));
   const up = Math.max(0, half);
   const down = Math.max(0, -half);
   /** Weight of the corner of one side: grows along the lips, fades in the cheek. */
@@ -141,7 +146,11 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
       const w = spot(s * 0.052, nz + 0.01, 0.045, 0.055);
       const lip = bell(t - 0.5, 0.35) * up * tall(0.1, 1) * front;
       const root = spot(s * 0.05, nz + 0.14, 0.05, 0.05);
-      out = { x: -s * 0.004 * H * w, z: H * (0.026 * w + 0.03 * lip - 0.012 * root), out: H * (0.012 * w + 0.012 * root) };
+      out = {
+        x: -s * 0.004 * H * w,
+        z: H * (0.026 * w + 0.03 * lip - 0.012 * root),
+        out: H * (0.012 * w + 0.012 * root),
+      };
       break;
     }
     case 'browDown':
@@ -151,14 +160,28 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
       const line = m.eye.L[2] + m.brow;
       const near =
         zone === 'brow'
-          ? s * p[0] > 0 ? 1 : 0
-          : 0.62 * front * bell(p[2] - line, (p[2] > line ? 0.11 : 0.1) * H) * ease(-0.03 * H, 0.03 * H, s * p[0]) * ease(2.3, 1.1, a);
+          ? s * p[0] > 0
+            ? 1
+            : 0
+          : 0.62 *
+            front *
+            bell(p[2] - line, (p[2] > line ? 0.11 : 0.1) * H) *
+            ease(-0.03 * H, 0.03 * H, s * p[0]) *
+            ease(2.3, 1.1, a);
       if (base === 'browDown') {
         const inner = 1 - ease(-1.1, 0.75, a);
-        out = { x: -s * 0.024 * H * inner * near, z: -H * (0.054 * inner + 0.01 - 0.012 * ease(0.2, 1, a)) * near, out: 0.012 * H * inner * near };
+        out = {
+          x: -s * 0.024 * H * inner * near,
+          z: -H * (0.054 * inner + 0.01 - 0.012 * ease(0.2, 1, a)) * near,
+          out: 0.012 * H * inner * near,
+        };
       } else if (base === 'browInnerUp') {
         const inner = 1 - ease(-1.05, 0.5, a);
-        out = { x: -s * 0.012 * H * inner * near, z: H * (0.075 * inner - 0.012 * ease(0.2, 1, a)) * near, out: 0 };
+        out = {
+          x: -s * 0.012 * H * inner * near,
+          z: H * (0.075 * inner - 0.012 * ease(0.2, 1, a)) * near,
+          out: 0,
+        };
       } else {
         const outer = ease(-1.2, 0.1, a) * (1 - 0.35 * ease(0.5, 1.1, a));
         out = { x: 0, z: 0.07 * H * outer * near, out: 0 };
@@ -172,17 +195,27 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
       const nose = middle(0.75) * tall(0.055, 0.06);
       out =
         base === 'mouthPucker'
-          ? { x: -p[0] * 0.55 * g, z: dz * 0.3 * nose - M.curve * T ** 1.8 * Math.min(1, g) * (T < 1 ? 1 : 0.6), out: 0.052 * H * nose }
+          ? {
+              x: -p[0] * 0.55 * g,
+              z: dz * 0.3 * nose - M.curve * T ** 1.8 * Math.min(1, g) * (T < 1 ? 1 : 0.6),
+              out: 0.052 * H * nose,
+            }
           : {
               x: -p[0] * 0.4 * g,
-              z: H * (0.026 * up - 0.034 * down) * middle(0.95) * tall(0.07, 0.08) - M.curve * T ** 1.8 * Math.min(1, g) * (T < 1 ? 1 : 0.6),
+              z:
+                H * (0.026 * up - 0.034 * down) * middle(0.95) * tall(0.07, 0.08) -
+                M.curve * T ** 1.8 * Math.min(1, g) * (T < 1 ? 1 : 0.6),
               out: 0.034 * H * nose,
             };
       break;
     }
     case 'mouthPress': {
       const w = mouth ? ease(0.35, 1, info.near[v]) : 0;
-      out = { x: 0.03 * p[0] * w, z: -0.5 * (dz - M.curve * Math.abs(t) ** 1.8) * w, out: -0.014 * H * w * middle(1.1) };
+      out = {
+        x: 0.03 * p[0] * w,
+        z: -0.5 * (dz - M.curve * Math.abs(t) ** 1.8) * w,
+        out: -0.014 * H * w * middle(1.1),
+      };
       break;
     }
     case 'mouthRollUpper': {
@@ -216,7 +249,11 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
       const l = spot(0.235, 0.2, 0.105, 0.095);
       const r = spot(-0.235, 0.2, 0.105, 0.095);
       const tight = mouth ? -0.08 * p[0] : 0;
-      out = { x: 0.055 * H * (l - r) + tight, z: 0, out: 0.05 * H * (l + r) + 0.01 * H * middle(1) * tall(0.06, 0.06) };
+      out = {
+        x: 0.055 * H * (l - r) + tight,
+        z: 0,
+        out: 0.05 * H * (l + r) + 0.01 * H * middle(1) * tall(0.06, 0.06),
+      };
       break;
     }
     default:

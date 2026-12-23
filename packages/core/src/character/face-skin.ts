@@ -44,10 +44,13 @@ export function jawShare(m: FaceMeasures, p: Readonly<Vec3>): number {
 /** How far past the line on which they meet the upper lids go, so that a glance up leaves no gap. */
 export const LID_OVER = 7 * (Math.PI / 180);
 
-/** The shape keys that keep the skin of a shut lid on its ball: blended straight, it would lie in folds. */
+/** The shape keys that lay the skin of a shut lid smoothly on its ball: blended straight, it would fold. */
 export const LID_KEYS = { L: 'lidShutLeft', R: 'lidShutRight' } as const;
 
-export function lidShifts(face: FaceMesh, groups: ReadonlyMap<string, Float32Array>): Map<string, Float32Array> {
+export function lidShifts(
+  face: FaceMesh,
+  groups: ReadonlyMap<string, Float32Array>,
+): Map<string, Float32Array> {
   const { info, measures: m, surface } = face;
   const full = lidTurns(m.lids).upper + LID_OVER;
   const out = new Map<string, Float32Array>();
@@ -56,22 +59,44 @@ export function lidShifts(face: FaceMesh, groups: ReadonlyMap<string, Float32Arr
     const upper = groups.get(`lid_upper.${S}`)!;
     const mid = groups.get(`lid_mid.${S}`)!;
     const c = m.eye[S];
-    for (let v = 0; v < info.zone.length; v++) {
-      if (info.zone[v] !== 'lid' || info.side[v] !== S || !(mid[v] + upper[v] > 1e-3)) continue;
-      const [x, y, z] = [0, 1, 2].map((k) => surface.positions[v * 3 + k] - c[k]);
-      const own = Math.hypot(x, y, z);
-      if (own < m.lidR * 0.999) continue;
-      // turns about X as complex numbers over (y, z)
-      const re = 1 - mid[v] - upper[v] + mid[v] * Math.cos(full / 2) + upper[v] * Math.cos(full);
-      const im = mid[v] * Math.sin(full / 2) + upper[v] * Math.sin(full);
-      const [ty, tz] = [y * re - z * im, y * im + z * re];
-      const g = ease(0, 0.3, info.near[v]);
-      const k = (m.lidR * g + own * (1 - g)) / Math.hypot(x, ty, tz) - 1;
-      const l = re * re + im * im;
-      d[v * 3] = x * k;
-      d[v * 3 + 1] = (ty * k * re + tz * k * im) / l;
-      d[v * 3 + 2] = (tz * k * re - ty * k * im) / l;
-    }
+    const at = (v: number): Vec3 => [0, 1, 2].map((k) => surface.positions[v * 3 + k] - c[k]) as Vec3;
+    // the blend of the turns about X at a vertex, as a complex number over (y, z)
+    const blend = (v: number): [number, number] => [
+      1 - mid[v] - upper[v] + mid[v] * Math.cos(full / 2) + upper[v] * Math.cos(full),
+      mid[v] * Math.sin(full / 2) + upper[v] * Math.sin(full),
+    ];
+    const rings = face.lids[S];
+    const K = rings.length - 1;
+    rings[K].forEach((edge, i) => {
+      const w = ease(0.02, 0.3, info.half[edge]);
+      if (!(w > 0)) return;
+      const from = at(rings[0][i]);
+      const [er, ei] = blend(edge);
+      const e = at(edge);
+      const to: Vec3 = [e[0], e[1] * er - e[2] * ei, e[1] * ei + e[2] * er];
+      const [rf, rt] = [Math.hypot(...from), Math.hypot(...to)];
+      const cos = (from[0] * to[0] + from[1] * to[1] + from[2] * to[2]) / (rf * rt);
+      const angle = Math.acos(Math.min(1, Math.max(-1, cos)));
+      for (let k = 1; k < K; k++) {
+        const v = rings[k][i];
+        const p = at(v);
+        const [re, im] = blend(v);
+        const now: Vec3 = [p[0], p[1] * re - p[2] * im, p[1] * im + p[2] * re];
+        // evenly along the arc from the skin that stays to the edge, near the skin from where it lies
+        const t = k / K;
+        const [a, b] = [
+          Math.sin((1 - t) * angle) / Math.sin(angle) / rf,
+          Math.sin(t * angle) / Math.sin(angle) / rt,
+        ];
+        const r = rf + (rt - rf) * ease(0, 0.55, t);
+        const g = ease(0, 0.75, t);
+        const move = [0, 1, 2].map((q) => ((from[q] * a + to[q] * b) * r * g + p[q] * (1 - g) - now[q]) * w);
+        const l = re * re + im * im;
+        d[v * 3] = move[0];
+        d[v * 3 + 1] = (move[1] * re + move[2] * im) / l;
+        d[v * 3 + 2] = (move[2] * re - move[1] * im) / l;
+      }
+    });
     out.set(LID_KEYS[S], d);
   }
   return out;
@@ -136,7 +161,9 @@ export function faceGroups(face: FaceMesh, body: SkinWeights): Map<string, Float
       case 'lip':
       case 'bag': {
         const skin = jawShare(m, p);
-        const own = half < 0 ? 0.5 + 0.5 * ease(0, 0.55, -half) : 0.5 * (1 - ease(0, 0.4, half));
+        // an open mouth is an oval
+        const round = (x: number) => 0.3 * ease(0, 0.6, x) + 0.7 * x;
+        const own = half < 0 ? 0.5 + 0.5 * round(-half) : 0.5 * (1 - round(half));
         const w = skin + (own - skin) * ease(0.1, 0.9, near);
         add('jaw', v, head * w);
         add('head', v, head * (1 - w));
@@ -187,7 +214,9 @@ export function faceColors(face: FaceMesh, design: CharacterDesign): number[] {
       if (zone === 'ear') a = 0.35 + 0.35 * blush;
       else {
         for (const S of SIDES)
-          a += (0.18 + 0.75 * blush) * spot(p, [m.eye[S][0] * 1.32, -0.36 * H, chin + 0.265 * H], at(0.1, 0.2, 0.075));
+          a +=
+            (0.18 + 0.75 * blush) *
+            spot(p, [m.eye[S][0] * 1.32, -0.36 * H, chin + 0.265 * H], at(0.1, 0.2, 0.075));
         a += (0.18 + 0.55 * blush) * spot(p, m.nose, at(0.07 * m.noseK, 0.09, 0.06 * m.noseK));
         a += 0.14 * spot(p, [0, -0.38 * H, chin + 0.03 * H], at(0.09, 0.12, 0.06));
         if (zone === 'lid') a += 0.25 * ease(0.2, 0.9, info.near[v]);
@@ -215,7 +244,11 @@ export function faceColors(face: FaceMesh, design: CharacterDesign): number[] {
 }
 
 /** Vertex colours of the body: redder knuckles, elbows, knees, heels and toes. `at` gives how red a place is (0…1). */
-export function bodyColors(positions: readonly number[], design: CharacterDesign, at: (p: Vec3) => number): number[] {
+export function bodyColors(
+  positions: readonly number[],
+  design: CharacterDesign,
+  at: (p: Vec3) => number,
+): number[] {
   const red = flush(design.skin);
   const out: number[] = [];
   for (let v = 0; v < positions.length; v += 3) {

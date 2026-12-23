@@ -243,11 +243,44 @@ const KINDS: Record<HumanoidKind, KindProportions> = {
 /** Faces of the kinds, where the spec says nothing. */
 const FACES: Record<HumanoidKind, { face: Partial<CharacterFace>; eyes: Partial<CharacterEyes> }> = {
   adult: { face: { lips: 0.4 }, eyes: { lashes: 0.35 } },
-  man: { face: { shape: 'square', jaw: 0.1, lips: 0.3, brow_size: 0.4, nose: 'straight' }, eyes: { size: -0.25, lashes: 0.1 } },
-  woman: { face: { shape: 'heart', lips: 0.7, brows: 'arched', brow_size: -0.35 }, eyes: { size: 0.15, tilt: 0.3, lashes: 0.8 } },
-  child: { face: { shape: 'round', nose: 'button', cheeks: 0.35, lips: 0.3, blush: 0.75 }, eyes: { size: 0.4, lashes: 0.4 } },
-  toddler: { face: { shape: 'round', nose: 'button', nose_size: -0.2, cheeks: 0.7, chin: -0.4, mouth: -0.35, lips: 0.35, brow_size: -0.4, blush: 0.9 }, eyes: { size: 0.55, spacing: 0.1, lashes: 0.35 } },
-  elder: { face: { shape: 'jowly', nose: 'round', nose_size: 0.45, ears: 0.6, lips: 0.15, brows: 'bushy', blush: 0.65 }, eyes: { size: -0.35, tilt: -0.5, lids: 0.35, lashes: 0 } },
+  man: {
+    face: { shape: 'square', jaw: 0.1, lips: 0.3, brow_size: 0.4, nose: 'straight' },
+    eyes: { size: -0.25, lashes: 0.1 },
+  },
+  woman: {
+    face: { shape: 'heart', lips: 0.7, brows: 'arched', brow_size: -0.35 },
+    eyes: { size: 0.15, tilt: 0.3, lashes: 0.8 },
+  },
+  child: {
+    face: { shape: 'round', nose: 'button', cheeks: 0.35, lips: 0.3, blush: 0.75 },
+    eyes: { size: 0.4, lashes: 0.4 },
+  },
+  toddler: {
+    face: {
+      shape: 'round',
+      nose: 'button',
+      nose_size: -0.2,
+      cheeks: 0.7,
+      chin: -0.4,
+      mouth: -0.35,
+      lips: 0.35,
+      brow_size: -0.4,
+      blush: 0.9,
+    },
+    eyes: { size: 0.55, spacing: 0.1, lashes: 0.35 },
+  },
+  elder: {
+    face: {
+      shape: 'jowly',
+      nose: 'round',
+      nose_size: 0.45,
+      ears: 0.6,
+      lips: 0.15,
+      brows: 'bushy',
+      blush: 0.65,
+    },
+    eyes: { size: -0.35, tilt: -0.5, lids: 0.35, lashes: 0 },
+  },
 };
 
 const DEFAULT_COLOURS: Readonly<Record<ClothesItem, { color: string; trim: string }>> = {

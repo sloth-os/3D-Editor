@@ -80,10 +80,13 @@ export function hairSurface(shape: BodyShape, cell: number): HairMesh | null {
   const onto = (p: Vec3): Vec3 => projectToField(near(p), p, 0.02 * cell, cell, 2);
   let s = surfaceOf(net.positions, net.quads);
   s = keepFaces(s, splitAlong(s, (p) => p[2] - line(p), onto).positive);
-  const normal = (p: Readonly<Vec3>): Vec3 => normalize3(fieldGradient(near(p), p[0], p[1], p[2], 0.2 * cell));
+  const normal = (p: Readonly<Vec3>): Vec3 =>
+    normalize3(fieldGradient(near(p), p[0], p[1], p[2], 0.2 * cell));
   const r = 0.024 * H;
   for (const loop of openLoops(s)) {
-    const edge = loop.map((v) => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]] as Vec3);
+    const edge = loop.map(
+      (v) => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]] as Vec3,
+    );
     addBand(s, evenLoop(edge, 0.7 * cell), normal, {
       mat: 0,
       profile: [
@@ -107,7 +110,9 @@ export function hairSurface(shape: BodyShape, cell: number): HairMesh | null {
   const locks = partedLocks(edge, seed);
   const across = [7, 10, 14][detail];
   const along = [7, 12, 20][detail];
-  locks.forEach((k, i) => addLock(s, colors, k, { O, H, skin, across, along, shade: 0.88 + 0.24 * chance(seed, 400 + i) }));
+  locks.forEach((k, i) =>
+    addLock(s, colors, k, { O, H, skin, across, along, shade: 0.88 + 0.24 * chance(seed, 400 + i) }),
+  );
   return { surface: s, colors };
 }
 
@@ -261,7 +266,7 @@ export function addLock(
       // round above, flat below, the edges bent down to the head
       const x = c * w;
       const y = z > 0 ? h * z ** 0.85 : 0.35 * h * z;
-      const bend = 0.55 * (x * x) / (0.42 * H);
+      const bend = (0.55 * (x * x)) / (0.42 * H);
       s.positions.push(...([0, 1, 2].map((d) => p[d] + side[d] * x + up[d] * (y - bend)) as Vec3));
       const g = o.shade * (0.62 + 0.38 * Math.max(0, z)) * (0.86 + 0.24 * ease(0.1, 0.8, t));
       colors.push(g, g, g, 1);

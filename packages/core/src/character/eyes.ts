@@ -36,16 +36,20 @@ export function eyeSurface(m: FaceMeasures, detail: 0 | 1 | 2): EyeMesh {
   // angle of each ring, the material of the faces that end at it, and its shade
   const rim = iris * 0.86;
   const rings: { a: number; mat: number; tint: (up: number) => [number, number, number] }[] = [];
-  const irisTint = (k: number) => (up: number): [number, number, number] => {
-    // dark under the lid, bright where the light leaves it
-    const x = k * (0.62 + 1.05 * smooth(0.35, -0.95, up));
-    return [x, x, x];
-  };
-  const white = (a: number) => (up: number): [number, number, number] => {
-    const e = Math.sin(a) * up;
-    const shade = 1 - 0.24 * smooth(0.12, 0.62, e) - 0.05 * smooth(0.75, 1.1, a);
-    return [shade, shade * (1 - 0.02 * (1 - shade)), shade];
-  };
+  const irisTint =
+    (k: number) =>
+    (up: number): [number, number, number] => {
+      // dark under the lid, bright where the light leaves it
+      const x = k * (0.62 + 1.05 * smooth(0.35, -0.95, up));
+      return [x, x, x];
+    };
+  const white =
+    (a: number) =>
+    (up: number): [number, number, number] => {
+      const e = Math.sin(a) * up;
+      const shade = 1 - 0.24 * smooth(0.12, 0.62, e) - 0.05 * smooth(0.75, 1.1, a);
+      return [shade, shade * (1 - 0.02 * (1 - shade)), shade];
+    };
   rings.push({ a: pupil * 0.55, mat: EYE_PUPIL, tint: () => [1, 1, 1] });
   rings.push({ a: pupil, mat: EYE_PUPIL, tint: () => [1, 1, 1] });
   rings.push({ a: pupil * 1.001, mat: EYE_IRIS, tint: irisTint(0.6) });
@@ -54,8 +58,16 @@ export function eyeSurface(m: FaceMeasures, detail: 0 | 1 | 2): EyeMesh {
   rings.push({ a: rim, mat: EYE_IRIS, tint: irisTint(0.66) });
   rings.push({ a: iris * 0.95, mat: EYE_IRIS, tint: irisTint(0.24) });
   rings.push({ a: iris, mat: EYE_IRIS, tint: irisTint(0.2) });
-  rings.push({ a: iris * 1.001, mat: EYE_WHITE, tint: (u) => white(iris)(u).map((x) => 0.55 * x) as [number, number, number] });
-  rings.push({ a: iris * 1.06, mat: EYE_WHITE, tint: (u) => white(iris)(u).map((x) => 0.94 * x) as [number, number, number] });
+  rings.push({
+    a: iris * 1.001,
+    mat: EYE_WHITE,
+    tint: (u) => white(iris)(u).map((x) => 0.55 * x) as [number, number, number],
+  });
+  rings.push({
+    a: iris * 1.06,
+    mat: EYE_WHITE,
+    tint: (u) => white(iris)(u).map((x) => 0.94 * x) as [number, number, number],
+  });
   for (const a of [0.92, 1.12, 1.35, 1.7, 2.1, 2.6]) rings.push({ a, mat: EYE_WHITE, tint: white(a) });
 
   const face = (f: number[], mat: number) => {
