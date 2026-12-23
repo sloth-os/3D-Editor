@@ -210,7 +210,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
   const back: Vec2 = [-s * hx * 0.36, hy * 1.02];
   const line = smoothLine(
     p.mine
-      ? [[M[0], -hy * 1.1], M, [M[0], hy * 0.45], [M[0], hy * 1.2]]
+      ? // the way ends before the cart
+        [[M[0], -hy * 1.1], M, [M[0], hy * 0.1], [M[0], hy * 0.34 - 2.4]]
       : [
           [-s * hx * 0.18, -hy * 1.08],
           [M[0] - s * 0.4, M[1] - hy * 0.36],

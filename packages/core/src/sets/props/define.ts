@@ -19,6 +19,8 @@ export const PROP_CATEGORIES = [
   'KITCHEN',
   'THINGS',
   'LAMPS',
+  'SPACE',
+  'SKY',
 ] as const;
 export type PropCategory = (typeof PROP_CATEGORIES)[number];
 
