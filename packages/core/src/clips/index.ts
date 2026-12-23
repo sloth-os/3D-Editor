@@ -19,3 +19,4 @@ export {
 } from './act/apply';
 export { flightSeconds, jumpClip } from './act/jump';
 export type { ClipGroup, HandPlace, HumanClip, Stance } from './act/types';
+export { applyAnimalClip, type AnimalClip, type AnimalClipOptions } from './act/animals';

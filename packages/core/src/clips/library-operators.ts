@@ -12,7 +12,17 @@ import { actBody } from './act/body';
 import { applyClip, clipFrames, writeValues, type AppliedClip, type ApplyClipOptions } from './act/apply';
 import { jumpClip } from './act/jump';
 import type { HumanClip } from './act/types';
-import { HUMAN_CLIPS, clipsForVerb, libraryClip, searchClips } from './library';
+import {
+  ANIMAL_CLIPS,
+  HUMAN_CLIPS,
+  animalClip,
+  animalClipsForVerb,
+  clipsForVerb,
+  libraryClip,
+  searchAnimalClips,
+  searchClips,
+} from './library';
+import { applyAnimalClip, type AnimalClip } from './act/animals';
 import { chainsOf, FOLLOW_KINDS, FOLLOW_PROP, followThrough, type FollowChain } from './follow';
 import { groundFeet } from './ground';
 import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
@@ -28,29 +38,51 @@ const degrees = (v: number) => Math.round((v * 180) / Math.PI);
 const round = (v: Readonly<Vec3>): Vec3 => [round3(v[0]), round3(v[1]), round3(v[2])];
 
 /** The clip asked for; an unknown name is answered with clips that may be meant. */
-function requireClip(name: string): HumanClip {
+function requireClip<T extends { id: string }>(
+  name: string,
+  who: string,
+  find: (id: string) => T | undefined,
+  verb: (v: string) => T[],
+  search: (v: string) => T[],
+): T {
   const id = name
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, '_');
-  const c = libraryClip(id);
+  const c = find(id);
   if (c) return c;
-  const near = [...new Set([...clipsForVerb(name), ...searchClips(name)])].slice(0, 6).map((x) => x.id);
+  const near = [...new Set([...verb(name.replace(/_/g, ' ')), ...search(name)])].slice(0, 6).map((x) => x.id);
   throw new OperatorError(
-    `The library has no clip '${name}'${near.length ? `: ${near.join(', ')} come near` : ''}; action.library lists all of them`,
+    `The library has no clip '${name}' for ${who}${near.length ? `: ${near.join(', ')} come near` : ''}; action.library lists all of them`,
     'NOT_FOUND',
   );
 }
 
+const isPerson = (meta: ActorMeta): boolean => HUMANOID_KINDS.includes(meta.kind as ActorKind);
+
 function humanActor(ctx: OperatorContext, ref: string): ActorMeta {
   const meta = requireActor(ctx.doc, ref);
-  if (!HUMANOID_KINDS.includes(meta.kind as ActorKind))
+  if (!isPerson(meta))
     throw new OperatorError(
-      `'${meta.name}' goes on four legs: the clips of the library are for people (desk.actor_pose and desk.actor_move move animals)`,
+      `'${meta.name}' goes on four legs: 'hop_up' of action.apply is an animal's jump`,
       'INVALID_PARAMS',
     );
   return meta;
 }
+
+const describeAnimal = (c: AnimalClip, fps: number) => ({
+  clip: c.id,
+  about: c.about,
+  seconds: c.seconds,
+  frames: clipFrames(c, fps),
+  loop: !!c.loop,
+  begins: c.from ?? 'stand',
+  ends: c.to ?? 'stand',
+  verbs: c.verbs,
+  tags: c.tags,
+  ...(c.holdAt !== undefined ? { can_hold: true } : {}),
+  ...(c.hits?.length ? { hits: c.hits.map((h) => ({ frame: Math.round(h.t * fps), what: h.what })) } : {}),
+});
 
 const describe = (c: HumanClip, fps: number) => ({
   clip: c.id,
@@ -135,10 +167,14 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       id: 'action.library',
       label: 'Motion Library',
       description:
-        "Lists the library's clips for people: what each shows, its length in frames, the verbs and tags it stands for, how it begins and ends (stand, sit, kneel, ground, lie), and the frames at which something is heard. action.apply plays them.",
+        "Lists the library's clips for people, or for animals on four legs: what each shows, its length in frames, the verbs and tags it stands for, how it begins and ends (stand, sit, kneel, ground, lie), and the frames at which something is heard. action.apply plays them.",
       undo: false,
       category: 'Animation',
       schema: z.object({
+        who: z
+          .enum(['person', 'animal'])
+          .default('person')
+          .describe('Clips for people, or for animals on four legs'),
         search: z.string().max(200).optional().describe("Words that must all be found: 'joy loop', 'lamp'"),
         verb: z
           .string()
@@ -151,6 +187,20 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .describe('Only clips of this group'),
       }),
       execute: (ctx, p) => {
+        const rate = ctx.doc.getScene().fps;
+        if (p.who === 'animal') {
+          if (p.group)
+            throw new OperatorError(
+              "The clips for animals have no groups: leave 'group' out",
+              'INVALID_PARAMS',
+            );
+          let beasts: readonly AnimalClip[] = p.verb ? animalClipsForVerb(p.verb) : ANIMAL_CLIPS;
+          if (p.search) {
+            const found = new Set(searchAnimalClips(p.search));
+            beasts = beasts.filter((c) => found.has(c));
+          }
+          return { clips: beasts.map((c) => describeAnimal(c, rate)), total: ANIMAL_CLIPS.length };
+        }
         let list: readonly HumanClip[] = HUMAN_CLIPS;
         if (p.verb) list = clipsForVerb(p.verb);
         if (p.search) {
@@ -158,8 +208,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           list = list.filter((c) => found.has(c));
         }
         if (p.group) list = list.filter((c) => c.group === p.group);
-        const fps = ctx.doc.getScene().fps;
-        return { clips: list.map((c) => describe(c, fps)), total: HUMAN_CLIPS.length };
+        return { clips: list.map((c) => describe(c, rate)), total: HUMAN_CLIPS.length };
       },
     }),
   );
@@ -169,7 +218,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       id: 'action.apply',
       label: 'Act a Clip',
       description:
-        'Has a person act a clip of the library (action.library): solved for the body the figure has, blended in from the pose it is in, with its face. Gestures go back to what the figure did before; sit_down, kneel and the like stay. Clips that go somewhere carry the figure along.',
+        'Has a person, or an animal on four legs, act a clip of the library (action.library): solved for the body the figure has, blended in from the pose it is in, with its face. Gestures go back to what the figure did before; sit_down, kneel and the like stay. Clips that go somewhere carry the figure along.',
       category: 'Animation',
       schema: z.object({
         actor: actorParam,
@@ -221,13 +270,43 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         travel: z.number().min(0).max(50).optional().describe('Metres to go, for clips that go somewhere'),
       }),
       execute: (ctx, p) => {
-        const meta = humanActor(ctx, p.actor);
+        const meta = requireActor(ctx.doc, p.actor);
         const { actor: _actor, clip, frame, ...rest } = p;
         const w = new Warnings(ctx);
-        const r = applyClip(ctx.doc, meta.id, requireClip(clip), {
-          ...(rest as Partial<ApplyClipOptions>),
-          frame: frame ?? Math.round(ctx.state.frame),
-        });
+        const start = frame ?? Math.round(ctx.state.frame);
+        if (!isPerson(meta)) {
+          if (p.as === 'strip')
+            throw new OperatorError(
+              "Clips of animals are written as keys: leave 'as' out, nla.push_down makes a strip of them afterwards",
+              'INVALID_PARAMS',
+            );
+          const extra = (['seat', 'travel'] as const).find((k) => p[k] !== undefined);
+          if (extra) w.add(`'${extra}' is for people and does nothing for ${meta.name}`);
+          const def = requireClip(clip, 'animals', animalClip, animalClipsForVerb, searchAnimalClips);
+          const a = applyAnimalClip(ctx.doc, meta, def, { ...rest, frame: start });
+          a.warnings.forEach((x) => w.add(x));
+          return {
+            clip: def.id,
+            actor: meta.name,
+            frame_start: a.frames[0],
+            frame_end: a.frames[1],
+            layer: a.layer,
+            as: 'keys',
+            bones: a.bones.length,
+            keys: a.keys,
+            ...(a.hits.length ? { hits: a.hits.slice(0, 200) } : {}),
+            ...w.result,
+          };
+        }
+        const r = applyClip(
+          ctx.doc,
+          meta.id,
+          requireClip(clip, 'people', libraryClip, clipsForVerb, searchClips),
+          {
+            ...(rest as Partial<ApplyClipOptions>),
+            frame: start,
+          },
+        );
         r.warnings.forEach((x) => w.add(x));
         return applied(r, w);
       },
