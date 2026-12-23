@@ -217,7 +217,7 @@ describe('a frame of the film', () => {
   });
 
   it('draws the shots themselves, and a board for one without a camera', () => {
-    const { doc, ok } = cut((e) => {
+    const { doc } = cut((e) => {
       e.ok('mesh.primitive_cube_add', { size: 2 });
       e.ok('object.light_add', { type: 'SUN', location: [3, -3, 6] });
       e.ok('object.camera_add', { location: [0, -8, 1], rotation: [Math.PI / 2, 0, 0] });

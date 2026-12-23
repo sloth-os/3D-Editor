@@ -166,7 +166,11 @@ function tables(kind: 'TTF' | 'CFF'): [string, number[]][] {
     ['maxp', [...u32(0x00010000), ...u16(glyphs.length)]],
     [
       'hhea',
-      [...u32(0x00010000), ...u16(900, -200, 0, 800, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), ...u16(ADVANCES.length)],
+      [
+        ...u32(0x00010000),
+        ...u16(900, -200, 0, 800, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+        ...u16(ADVANCES.length),
+      ],
     ],
     ['hmtx', ADVANCES.flatMap((a) => u16(a, 50))],
     ['cmap', cmap()],
