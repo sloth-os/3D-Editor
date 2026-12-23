@@ -40,6 +40,10 @@ export interface TitleRun {
   size: number;
   /** Line it belongs to, from 0. */
   line: number;
+  /** The end of it that stands still when its letters part: 0 left, 0.5 middle, 1 right. */
+  anchor: number;
+  /** The left of two columns: what is told apart from the names beside it. */
+  aside: boolean;
 }
 
 export interface TitleLayout {
@@ -191,7 +195,9 @@ export function layoutTitle(
               ? ax - w
               : ax - w / 2;
       const by = top + base[i];
-      runs.push({ text: t, x, y: by, width: w, size: r.size, line: i });
+      const anchor =
+        r.cells.length === 2 ? 1 - c : style.align === 'LEFT' ? 0 : style.align === 'RIGHT' ? 1 : 0.5;
+      runs.push({ text: t, x, y: by, width: w, size: r.size, line: i, anchor, aside: r.cells.length === 2 && !c });
       const b = { x0: x, y0: by - up * r.size, x1: x + w, y1: by + down * r.size };
       box = box
         ? {

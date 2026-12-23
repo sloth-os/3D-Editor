@@ -2,7 +2,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { StripData, TitleStyle } from '../doc/types';
 import { defaultTitleStyle } from '../doc/film-defaults';
 import { credits as modelCredits } from '../export/manifest';
-import { SANS_FACE, titleFace, type Typeface } from './fonts/face';
+import { BUILT_IN_FACES, SANS_FACE, type Typeface } from './fonts/face';
 import { layoutTitle, titlePlain, titleReadSeconds, titleWidth, TITLE_SAFE, type TitleLayout } from './title-layout';
 
 /*
@@ -35,10 +35,17 @@ export interface FilmFrame {
 
 export function filmFrameShape(doc: SceneDoc): FilmFrame {
   const r = doc.getRender();
-  const w = Number(r.resolution_x);
-  const h = Number(r.resolution_y);
-  const aspect = w > 0 && h > 0 ? w / h : 16 / 9;
-  const want = doc.getFilm().aspect;
+  return frameShape(Number(r.resolution_x), Number(r.resolution_y), 0, doc.getFilm().aspect);
+}
+
+/**
+ * The shape of a picture `width` × `height` of a film: with bars for `want` (width / height, null: the
+ * whole of it). A small copy of a frame of shape `whole`, off it by a rounded pixel, keeps that shape,
+ * so that titles break the same way at every size.
+ */
+export function frameShape(width: number, height: number, whole: number, want: number | null): FilmFrame {
+  let aspect = width > 0 && height > 0 ? width / height : 16 / 9;
+  if (whole > 0 && Math.abs(whole / aspect - 1) < 0.01) aspect = whole;
   const out = { aspect, x0: 0, y0: 0, x1: 1, y1: 1 };
   if (!want || !(want > 0) || Math.abs(want / aspect - 1) < 0.005) return out;
   if (want > aspect) {
@@ -53,8 +60,9 @@ export function filmFrameShape(doc: SceneDoc): FilmFrame {
 
 interface Preset {
   style: Partial<TitleStyle>;
-  /** Size of the second line, a share of the first. */
+  /** Size of the second line, a share of the first; and how much larger the first is without one. */
   second: number;
+  alone?: number;
   /** Shortest time it stands, and its fades (seconds). */
   seconds: number;
   fade: number;
@@ -62,62 +70,67 @@ interface Preset {
   lines: number;
 }
 
+/** The names of films and people are set in the heavy round face, what is read in the light one. */
+const TITLE_FACE = { font: 'ROUNDED' } as const;
+
 const PRESETS: Readonly<Record<TitlePreset, Preset>> = {
   OPENING: {
-    style: { size: 0.13, tracking: 0.05, y: 0.46, leading: 1.25, shadow: 0.05, animation: 'TRACK' },
-    second: 0.36,
+    style: { ...TITLE_FACE, size: 0.17, tracking: 0.03, y: 0.46, leading: 1.12, shadow: 0.045, animation: 'TRACK' },
+    second: 0.3,
     seconds: 4,
     fade: 0.75,
     lines: 2,
   },
   CHAPTER: {
-    style: { size: 0.09, tracking: 0.08, leading: 1.35, animation: 'FADE' },
-    second: 0.5,
+    style: { ...TITLE_FACE, size: 0.06, tracking: 0.04, leading: 1.3, shadow: 0.05, animation: 'FADE' },
+    second: 1.9,
+    alone: 1.9,
     seconds: 3,
     fade: 0.6,
-    lines: 2,
+    lines: 1,
   },
   LOWER_THIRD: {
-    style: { size: 0.058, align: 'LEFT', x: 0.07, y: 0.9, leading: 1.2, shadow: 0.06, animation: 'RISE' },
+    style: { ...TITLE_FACE, size: 0.068, align: 'LEFT', x: 0.07, y: 0.91, leading: 1.15, shadow: 0.06, animation: 'RISE' },
     second: 0.62,
     seconds: 3.5,
-    fade: 0.4,
+    fade: 0.5,
     lines: 1,
   },
   CAPTION: {
-    style: { size: 0.042, align: 'LEFT', x: 0.07, y: 0.91, tracking: 0.05, shadow: 0.08, animation: 'TYPE' },
+    style: { size: 0.048, align: 'LEFT', x: 0.07, y: 0.91, tracking: 0.05, shadow: 0.08, animation: 'TYPE' },
     second: 0.85,
     seconds: 3,
     fade: 0.4,
     lines: 2,
   },
   BIG_WORD: {
-    style: { size: 0.3, tracking: 0.01, leading: 1, shadow: 0.03, animation: 'NONE' },
+    style: { ...TITLE_FACE, size: 0.3, leading: 1, shadow: 0.03, animation: 'NONE' },
     second: 0.3,
     seconds: 1.5,
     fade: 0,
     lines: 1,
   },
   CARD: {
-    style: { size: 0.06, leading: 1.5, animation: 'FADE' },
+    style: { size: 0.062, leading: 1.5, shadow: 0.05, animation: 'FADE' },
     second: 0.7,
     seconds: 3,
     fade: 0.6,
     lines: 8,
   },
   CREDIT: {
-    style: { size: 0.05, y: 0.86, tracking: 0.03, leading: 1.3, shadow: 0.06, animation: 'FADE' },
-    second: 1.3,
+    style: { size: 0.044, y: 0.86, tracking: 0.03, leading: 1.25, shadow: 0.07, animation: 'FADE' },
+    second: 1.6,
+    alone: 1.6,
     seconds: 2.5,
     fade: 0.5,
     lines: 2,
   },
   THE_END: {
-    style: { size: 0.12, tracking: 0.08, animation: 'FADE' },
-    second: 0.4,
+    style: { ...TITLE_FACE, size: 0.15, tracking: 0.01, shadow: 0.045, animation: 'FADE' },
+    second: 0.35,
     seconds: 3,
     fade: 0.8,
-    lines: 2,
+    lines: 1,
   },
 };
 
@@ -130,42 +143,45 @@ export function presetTitle(
   const p = PRESETS[preset];
   const style: TitleStyle = { ...defaultTitleStyle('TITLE'), ...p.style };
   const f = o.frame;
-  const face = o.face ?? SANS_FACE;
+  const face = o.face ?? BUILT_IN_FACES[o.style?.font ?? p.style.font ?? 'SANS'] ?? SANS_FACE;
   // the picture inside the bars: its height gives the size, its edges the place
   const high = f.y1 - f.y0;
-  style.size *= Math.max(0.75, high);
+  style.size *= Math.max(0.75, high) * (o.second ? 1 : (p.alone ?? 1));
   style.x = f.x0 + style.x * (f.x1 - f.x0);
   style.y = f.y0 + style.y * high;
   Object.assign(style, o.style);
-  const both = o.second ? `${text}\n{${p.second}}${o.second}` : text;
+  const wanted = style.size;
+  // a long title gets smaller, the line under it stays readable
+  const both = (): string => {
+    const k = Math.min(p.second * (wanted / style.size), Math.max(0.6, p.second));
+    return o.second ? `${text}\n{${Math.round(k * 100) / 100}}${o.second}` : text;
+  };
   if (o.style?.size === undefined) {
     const room = Math.max(0.2, f.x1 - f.x0 - 2 * TITLE_SAFE) * f.aspect;
     if (preset === 'BIG_WORD') {
       // as wide as the picture has room for, and never taller than half of it
       const widest = Math.max(...text.split('\n').map((l) => titleWidth(l, style.tracking, face)), 0.1);
       style.size = Math.min(0.55 * high, (room * 0.94) / widest);
-    } else
+    } else {
       // smaller until it stands in few enough lines
+      const most = Math.max(p.lines, text.split('\n').length) + (o.second ? o.second.split('\n').length : 0);
       for (let i = 0; i < 12; i++) {
-        const l = layoutTitle(text, style, f, face);
+        const l = layoutTitle(both(), style, f, face);
         const tall = l.box ? l.box.y1 - l.box.y0 : 0;
-        if (
-          l.lines <= Math.max(p.lines, text.split('\n').length) &&
-          !l.too_wide &&
-          tall < high * 0.8
-        )
-          break;
+        if (l.lines <= most && !l.too_wide && tall < high * 0.8) break;
         style.size *= 0.92;
       }
+    }
   }
   style.size = Math.round(style.size * 1e4) / 1e4;
+  const whole = both();
   const fade = Math.round(p.fade * o.fps);
-  const reads = titleReadSeconds(both) + p.fade;
+  const reads = titleReadSeconds(whole) + p.fade;
   const length = o.length ?? Math.round(Math.max(p.seconds, reads) * o.fps);
   const f2 = Math.min(fade, Math.floor(length / 3));
   // a text typed letter by letter comes by itself
   return {
-    text: both,
+    text: whole,
     style,
     frame_length: length,
     fade_in: style.animation === 'TYPE' ? 0 : f2,
@@ -291,13 +307,17 @@ export function creditStrips(
   const high = f.y1 - f.y0;
   const style: TitleStyle = {
     ...defaultTitleStyle('TITLE'),
-    size: 0.05 * Math.max(0.75, high),
+    // an upright picture has room for less in a line
+    size: 0.05 * Math.max(0.75, high) * Math.min(1, Math.max(0.6, ((f.x1 - f.x0) * f.aspect) / 1.2)),
     leading: 1.5,
     shadow: 0,
     x: (f.x0 + f.x1) / 2,
     ...o.title_style,
   };
-  const face = o.face ?? SANS_FACE;
+  const face = o.face ?? BUILT_IN_FACES[style.font ?? 'SANS'] ?? SANS_FACE;
+  // no name so long that it leaves its column
+  if (o.title_style?.size === undefined)
+    for (let i = 0; i < 8 && layoutTitle(texts.join('\n'), style, f, face).too_wide; i++) style.size *= 0.92;
   if (o.style === 'ROLL') {
     const text = [...(o.title ? [`{1.9}${o.title}`] : []), ...texts].join('\n\n\n');
     const rolls: TitleStyle = { ...style, animation: 'ROLL' };

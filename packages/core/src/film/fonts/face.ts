@@ -251,6 +251,24 @@ export const ROUNDED_FACE: Typeface = drawnFace({
 /** The built-in faces by the name a title's style gives them (`TitleStyle.font`; null is SANS). */
 export const BUILT_IN_FACES: Readonly<Record<string, Typeface>> = { SANS: SANS_FACE, ROUNDED: ROUNDED_FACE };
 
+/** A file's face with the built-in letters for those it lacks: better than empty boxes. */
+function lending(face: Typeface): Typeface {
+  const k = face.units_per_em / SANS_FACE.units_per_em;
+  const lent = new Map<string, Float64Array[]>();
+  const borrows = (ch: string): boolean => !face.has(ch) && SANS_FACE.has(ch);
+  return {
+    ...face,
+    has: (ch) => face.has(ch) || SANS_FACE.has(ch),
+    advance: (ch) => (borrows(ch) ? SANS_FACE.advance(ch) * k : face.advance(ch)),
+    outline: (ch) => {
+      if (!borrows(ch)) return face.outline(ch);
+      let o = lent.get(ch);
+      if (!o) lent.set(ch, (o = SANS_FACE.outline(ch).map((c) => c.map((v) => v * k))));
+      return o;
+    },
+  };
+}
+
 const files = new WeakMap<Uint8Array, Typeface | null>();
 
 /** The face of a font datablock, null when it is gone or damaged. */
@@ -260,7 +278,7 @@ export function fontFace(doc: SceneDoc, id: string): Typeface | null {
   let face = files.get(bytes);
   if (face === undefined) {
     try {
-      face = readFontFile(bytes);
+      face = lending(readFontFile(bytes));
     } catch {
       face = null;
     }

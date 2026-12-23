@@ -843,6 +843,9 @@ const subtitlesOp = defineOperator({
       ...base,
       x: (shape.x0 + shape.x1) / 2,
       y: shape.y0 + 0.94 * (shape.y1 - shape.y0),
+      size: 0.05,
+      outline: 0.055,
+      shadow: 0.09,
       ...styleOf(doc, p.style),
     };
     let max_chars = p.max_chars;
