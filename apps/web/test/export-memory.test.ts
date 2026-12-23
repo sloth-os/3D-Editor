@@ -50,9 +50,9 @@ const page = (o: Partial<PageNeedsInput> = {}): PageNeedsInput => ({
 });
 
 describe('export memory', () => {
-  it('counts a worker as its base, scene, buffers, frame in flight and slack', () => {
-    const w = workerNeeds({ scene: 100 * MB, buffers: 50 * MB, frame: 10 * MB });
-    expect(w.total).toBe(WORKER_BASE_BYTES + 160 * MB + WORKER_SLACK_BYTES);
+  it('counts a worker as its base, scene, buffers, textures, frame in flight and slack', () => {
+    const w = workerNeeds({ scene: 100 * MB, buffers: 50 * MB, textures: 40 * MB, frame: 10 * MB });
+    expect(w.total).toBe(WORKER_BASE_BYTES + 200 * MB + WORKER_SLACK_BYTES);
     expect(w.heap).toBe(WORKER_BASE_BYTES + 100 * MB);
   });
 

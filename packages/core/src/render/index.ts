@@ -97,6 +97,7 @@ export {
   TextureCache,
   boxProjectionScale,
   decodedTextureBytes,
+  estimateTextureBytes,
   releaseTextures,
   usesMaterialMaps,
 } from './textures';
@@ -1129,9 +1130,8 @@ const SPOT_MAP_BYTES = SPOT_SHADOW_MAP_SIZE * SPOT_SHADOW_MAP_SIZE * 4;
  * passes it returns. Exact but for a sun's shadow map, fitted to the view up to 2048 texels on its
  * longer side and counted as 2048 × 2048 (a spot light's is 1024 × 1024). Not counted: buffers that
  * renders with other options left pooled under other roles, the meshes' render buffers and
- * world-space vertices (about proportional to the triangles drawn), the textures it decodes (4 bytes
- * per texel, a third more with mip levels, kept for the next render: `decodedTextureBytes`) and a few
- * small helper renders.
+ * world-space vertices (about proportional to the triangles drawn), the textures it decodes and
+ * keeps for the next render (`estimateTextureBytes`) and a few small helper renders.
  * With `doc`, the shadow maps follow its suns, spot lights and SKY world and the display film its
  * view transform; without, one sun map and a film row are counted (the desk's SKY sun and AgX). The
  * layers of effects' soft particles are counted for a `doc` that has emitters.
