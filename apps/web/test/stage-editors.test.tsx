@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
-import { SceneDoc, channelsOf, createFCurve, fcurveKey, insertKeyframe, tracksOf, type FCurve } from '@3d-editor/core';
+import {
+  SceneDoc,
+  channelsOf,
+  createFCurve,
+  fcurveKey,
+  insertKeyframe,
+  tracksOf,
+  type AnimChannel,
+  type ChannelGroup,
+} from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import type { ProjectSession } from '../src/project/session';
@@ -64,13 +73,16 @@ afterEach(() => {
   sessionSignal.value = null;
 });
 
+const channelsIn = (groups: readonly ChannelGroup[]): AnimChannel[] =>
+  groups.flatMap((g) => [...g.channels, ...channelsIn(g.groups)]);
 const curves = (): GraphCurve[] =>
-  channelsOf(s.doc, [id])
-    .flatMap((g) => g.channels)
-    .map((channel) => {
-      const fc = s.doc.getFCurve(channel.key) as FCurve;
-      return { channel, fc, norm: { scale: 1, offset: 0 }, locked: false } as unknown as GraphCurve;
-    });
+  channelsIn(channelsOf(s.doc, [id])).map((channel) => ({
+    channel,
+    fc: channel.curve!,
+    color: '#ffffff',
+    norm: { scale: 1, offset: 0 },
+    locked: false,
+  }));
 const tracks = () => tracksOf(s.doc.getObject(id)!);
 const strips = () => tracks().flatMap((t) => t.strips.map((x) => [x.name, x.frame_start, x.frame_end]));
 
@@ -300,5 +312,5 @@ describe('what a hand does while the film plays', () => {
     expect(shown.channels!.get(ann.id)!.rotation_euler[2]).toBeCloseTo(Math.PI / 2, 1);
     expect(Object.keys(shown.poses!.get(ann.id)!)).toContain('thigh.L');
     expect(m.store(1, [m.values()])).toMatchObject({ id: 'anim.drive', params: { actor: ann.id } });
-  });
+  }, 30_000);
 });

@@ -251,8 +251,11 @@ export function registerUiOperators(reg: OperatorRegistry): void {
           }
         }
         const posed = ctx.state.mode === 'POSE' ? viewport.interaction?.stage?.sphere() : null;
-        if (posed) return e.frameSphere(new THREE.Sphere(new THREE.Vector3(...posed.center), posed.radius));
-        e.frameSphere(e.boundsOf(ctx.state.selectedIds.length ? ctx.state.selectedIds : undefined));
+        e.frameSphere(
+          posed
+            ? new THREE.Sphere(new THREE.Vector3(...posed.center), posed.radius)
+            : e.boundsOf(ctx.state.selectedIds.length ? ctx.state.selectedIds : undefined),
+        );
       },
     }),
   );
