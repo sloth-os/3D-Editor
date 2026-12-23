@@ -47,8 +47,8 @@ const COLD = [
 
 export const SHAKE_LAYERS: Readonly<Record<ShakePreset, readonly ShakeLayer[]>> = {
   handheld: [
-    { on: 'location', strength: 0.03, seconds: 0.8, depth: 1 },
-    { on: 'rotation', strength: 0.012, seconds: 0.45, depth: 1 },
+    { on: 'location', strength: 0.05, seconds: 0.8, depth: 1 },
+    { on: 'rotation', strength: 0.045, seconds: 0.45, depth: 1 },
   ],
   rumble: [
     { on: 'location', strength: 0.012, seconds: 0.06 },
@@ -56,11 +56,11 @@ export const SHAKE_LAYERS: Readonly<Record<ShakePreset, readonly ShakeLayer[]>> 
   ],
   earthquake: [
     { on: 'location', strength: 0.2, seconds: 0.14, depth: 1, axes: [1, 1, 0.6] },
-    { on: 'rotation', strength: 0.05, seconds: 0.16, depth: 1 },
+    { on: 'rotation', strength: 0.09, seconds: 0.16, depth: 1 },
   ],
   impact: [
     { on: 'location', strength: 0.3, seconds: 0.08, depth: 1 },
-    { on: 'rotation', strength: 0.08, seconds: 0.08, depth: 1 },
+    { on: 'rotation', strength: 0.2, seconds: 0.08, depth: 1 },
   ],
   tremble: [{ on: 'rotation', strength: 0.1, seconds: 0.07, bones: COLD }],
   alive: [{ on: 'rotation', strength: 0.16, seconds: 1.1, depth: 1, bones: LIVING }],

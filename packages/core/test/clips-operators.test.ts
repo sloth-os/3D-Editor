@@ -1,3 +1,4 @@
+import * as Y from 'yjs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   FrameState,
@@ -44,7 +45,8 @@ const refused = (id: string, params: unknown): string => {
 const object = (name: string) => doc.resolveObject(name)!;
 const shown = (name: string, frame: number): ObjectData =>
   new FrameState(doc, frame).get<ObjectData>('object', object(name).id)!;
-const bone = (name: string, b: string, frame: number): Vec3 => shown(name, frame).pose!.bones[b].rotation_euler;
+const bone = (name: string, b: string, frame: number): Vec3 =>
+  shown(name, frame).pose!.bones[b].rotation_euler;
 const range = (a: number, b: number, step = 1) =>
   Array.from({ length: Math.floor((b - a) / step + 1e-9) + 1 }, (_, i) => a + i * step);
 const near = (a: readonly number[], b: readonly number[], digits = 6) =>
@@ -63,10 +65,25 @@ function swing(name: string, from = 1): void {
       extrapolation: 'CONSTANT',
       mute: false,
     });
-  key('pose.bones["upper_arm.L"].rotation_euler', 0, [[1, 0], [9, 0.8], [25, 0]]);
-  key('pose.bones["upper_arm.L"].rotation_euler', 2, [[1, 0.1], [13, 0.5], [25, 0.1]]);
-  key('pose.bones["head"].rotation_euler', 1, [[1, -0.2], [12, 0.3], [25, -0.2]]);
-  key('location', 1, [[1, 0], [25, -2]]);
+  key('pose.bones["upper_arm.L"].rotation_euler', 0, [
+    [1, 0],
+    [9, 0.8],
+    [25, 0],
+  ]);
+  key('pose.bones["upper_arm.L"].rotation_euler', 2, [
+    [1, 0.1],
+    [13, 0.5],
+    [25, 0.1],
+  ]);
+  key('pose.bones["head"].rotation_euler', 1, [
+    [1, -0.2],
+    [12, 0.3],
+    [25, -0.2],
+  ]);
+  key('location', 1, [
+    [1, 0],
+    [25, -2],
+  ]);
 }
 
 beforeEach(() => {
@@ -90,10 +107,11 @@ describe('clips from what an object does', () => {
 
   it('samples strips and drivers too, and keeps a pose nobody keyed when it is named', () => {
     swing('Anna');
-    const r = run('action.create_from', { object: 'Anna', from: 1, to: 25, name: 'swing' });
+    run('action.create_from', { object: 'Anna', from: 1, to: 25, name: 'swing' });
     run('nla.strip_add', { object: 'Anna', action: 'swing', frame: 40, own_keys: 'REMOVE' });
     const b = bakeAction(doc, 'Anna', 40, 64);
-    expect(b.channels).toHaveLength(r.channels);
+    // the angles the clip lacks are kept too: rotations fade as a whole
+    expect(b.channels).toHaveLength(6);
     const head = b.channels.find((c) => c.path.includes('head'))!;
     for (const f of range(40, 64))
       expect(actionChannelValue(b, head, f - 39)).toBeCloseTo(bone('Anna', 'head', f)[1], 5);
@@ -106,7 +124,11 @@ describe('clips from what an object does', () => {
     swing('Anna');
     const a = actionFromFCurves(doc, 'Anna', 1, 25);
     const value = (x: typeof a, b: string, i: number, f: number) =>
-      actionChannelValue(x, x.channels.find((c) => c.path.includes(`"${b}"`) && c.index === i)!, f)!;
+      actionChannelValue(
+        x,
+        x.channels.find((c) => c.path.includes(`"${b}"`) && c.index === i)!,
+        f,
+      )!;
     const m = mirrorAction(a);
     expect(value(m, 'upper_arm.R', 0, 9)).toBeCloseTo(0.8, 9);
     expect(value(m, 'upper_arm.R', 2, 13)).toBeCloseTo(-0.5, 9);
@@ -127,7 +149,15 @@ describe('clips from what an object does', () => {
       loop: true,
       tags: ['gesture'],
       channels: [
-        { bone: 'head', path: 'rotation_euler', keys: [{ frame: 1, value: [0, 0, 0] }, { frame: 7, value: [0.3, 0, 0] }, { frame: 13, value: [0, 0, 0] }] },
+        {
+          bone: 'head',
+          path: 'rotation_euler',
+          keys: [
+            { frame: 1, value: [0, 0, 0] },
+            { frame: 7, value: [0.3, 0, 0] },
+            { frame: 13, value: [0, 0, 0] },
+          ],
+        },
         { path: 'custom_props["mood"]', samples: [0, 1, 0] },
       ],
     });
@@ -136,7 +166,9 @@ describe('clips from what an object does', () => {
     expect(run('action.list', { search: 'walk' }).actions).toHaveLength(0);
     const d = run('action.describe', { action: 'nod', keys: true });
     expect(d.moves[0]).toMatchObject({ on: 'custom_props["mood"]', sampled: true, high: 1 });
-    expect(refused('action.add', { name: 'x', channels: [{ path: 'name', keys: [{ frame: 1, value: 1 }] }] })).toMatch(/cannot be animated/);
+    expect(
+      refused('action.add', { name: 'x', channels: [{ path: 'name', keys: [{ frame: 1, value: 1 }] }] }),
+    ).toMatch(/cannot be animated/);
     expect(refused('action.add', { name: 'x', channels: [{ path: 'location' }] })).toMatch(/keys/);
     expect(refused('action.describe', { action: 'jump' })).toMatch(/nod/);
   });
@@ -144,14 +176,19 @@ describe('clips from what an object does', () => {
   it('changes, copies and removes clips, and keeps one that is played', () => {
     swing('Anna');
     run('action.create_from', { object: 'Anna', from: 1, to: 25, name: 'swing' });
-    const m = run('action.duplicate', { action: 'swing', mirror: true, channels: ['upper_arm.L'], scale: 0.5 });
+    const m = run('action.duplicate', {
+      action: 'swing',
+      mirror: true,
+      channels: ['upper_arm.L'],
+      scale: 0.5,
+    });
     expect(m).toMatchObject({ action: 'swing mirrored', length: 12, channels: 2 });
     run('action.update', { action: 'swing', name: 'sway', remove_channels: ['head'], loop: true });
     expect(run('action.describe', { action: 'sway' })).toMatchObject({ channels: 2, loop: true });
     run('nla.strip_add', { object: 'Anna', action: 'sway', frame: 50 });
     expect(refused('action.remove', { actions: ['sway'] })).toMatch(/Anna/);
     expect(run('action.remove', { actions: ['sway'], remove_strips: true }).removed_strips).toBe(1);
-    expect(object('Anna').nla_tracks).toEqual([]);
+    expect(object('Anna').nla_tracks).toBeUndefined();
   });
 });
 
@@ -187,7 +224,8 @@ describe('strips on tracks', () => {
   });
 
   it('puts strips side by side on one track and on a new one when there is no room', () => {
-    const add = (p: object) => run('nla.strip_add', { object: 'Anna', action: 'swing', own_keys: 'REMOVE', ...p });
+    const add = (p: object) =>
+      run('nla.strip_add', { object: 'Anna', action: 'swing', own_keys: 'REMOVE', ...p });
     const a = add({ frame: 1 });
     const b = add({ frame: 30 });
     const c = add({ frame: 10, repeat: 2 });
@@ -196,13 +234,16 @@ describe('strips on tracks', () => {
     expect([a.extrapolation, c.extrapolation]).toEqual(['HOLD', 'NOTHING']);
     expect(b.strip).not.toBe(a.strip);
     expect(add({ frame: 60, until: 96 }).repeat).toBeCloseTo(1.5);
-    expect(refused('nla.strip_add', { object: 'Anna', action: 'swing', frame: 5, track: a.track, repeat: 0.2 })).toMatch(/taken/);
+    expect(
+      refused('nla.strip_add', { object: 'Anna', action: 'swing', frame: 5, track: a.track, repeat: 0.2 }),
+    ).toMatch(/taken/);
     expect(refused('nla.strip_add', { object: 'Box', action: 'swing' })).toMatch(/none/);
   });
 
   it('fades into the strip before when the poses differ, not when they meet', () => {
     run('action.create_from', { object: 'Anna', from: 9, to: 25, name: 'late' });
-    const add = (action: string, frame: number) => run('nla.strip_add', { object: 'Anna', action, frame, own_keys: 'REMOVE' });
+    const add = (action: string, frame: number) =>
+      run('nla.strip_add', { object: 'Anna', action, frame, own_keys: 'REMOVE' });
     add('swing', 1);
     expect(add('swing', 25).blend_in).toBeUndefined();
     expect(add('late', 49).blend_in).toBeGreaterThan(3);
@@ -218,17 +259,26 @@ describe('strips on tracks', () => {
     range(1, 60).forEach((f, i) => near(bone('Anna', 'head', f), before[i], 5));
     const last = cut.strips[2].strip_id;
     run('nla.strip_move', { object: 'Anna', strips: [last], frame: 70 });
-    expect(refused('nla.strip_move', { object: 'Anna', strips: [last], frame: 12 })).toMatch(/taken/);
-    expect(run('nla.strip_update', { object: 'Anna', strip: last, scale: 2, blend_in: 4 })).toMatchObject({ frame_start: 70, frame_end: 118, blend_in: 4 });
+    expect(refused('nla.strip_move', { object: 'Anna', strips: [last], frame: 10 })).toMatch(/taken/);
+    expect(run('nla.strip_update', { object: 'Anna', strip: last, scale: 2, blend_in: 4 })).toMatchObject({
+      frame_start: 70,
+      frame_end: 118,
+      blend_in: 4,
+    });
     expect(refused('nla.strip_update', { object: 'Anna', strip: last, blend_in: 90 })).toMatch(/longer/);
-    run('nla.strip_remove', { object: 'Anna', strips: cut.strips.map((s: { strip_id: string }) => s.strip_id) });
-    expect(object('Anna').nla_tracks).toEqual([]);
+    run('nla.strip_remove', {
+      object: 'Anna',
+      strips: cut.strips.map((s: { strip_id: string }) => s.strip_id),
+    });
+    expect(object('Anna').nla_tracks).toBeUndefined();
   });
 
   it('adds, orders, mutes and removes tracks', () => {
     run('nla.strip_add', { object: 'Anna', action: 'swing', frame: 1, own_keys: 'REMOVE' });
     run('nla.track_add', { object: 'Anna', name: 'Top' });
-    expect(run('nla.track_update', { object: 'Anna', track: 'Top', index: 0, name: 'Bottom' }).tracks[0]).toBe('Bottom');
+    expect(
+      run('nla.track_update', { object: 'Anna', track: 'Top', index: 0, name: 'Bottom' }).tracks[0],
+    ).toBe('Bottom');
     run('nla.track_update', { object: 'Anna', track: 'swing', mute: true });
     near(bone('Anna', 'head', 12), [0, 0, 0]);
     expect(refused('nla.track_remove', { object: 'Anna', track: 'Middle' })).toMatch(/Bottom/);
@@ -237,20 +287,39 @@ describe('strips on tracks', () => {
 
   it('bakes strips into few keys that follow them, and into a clip', () => {
     run('nla.strip_add', { object: 'Anna', action: 'swing', frame: 1, own_keys: 'REMOVE' });
-    run('nla.strip_add', { object: 'Anna', action: 'swing', frame: 12, track: 'more', influence: 0.5, blend_in: 5, blend_out: 5 });
+    run('nla.strip_add', {
+      object: 'Anna',
+      action: 'swing',
+      frame: 12,
+      track: 'more',
+      influence: 0.5,
+      blend_in: 5,
+      blend_out: 5,
+    });
     const before = range(1, 36).map((f) => bone('Anna', 'upper_arm.L', f));
-    const r = run('nla.bake', { object: 'Anna', tolerance: 0.004 });
+    const r = run('nla.bake', { object: 'Anna', tolerance: 0.003 });
     expect(r).toMatchObject({ tracks: 'muted', from: 1, to: 36 });
     expect(r.keys).toBeLessThan((r.channels * 36) / 3);
-    range(1, 36).forEach((f, i) => bone('Anna', 'upper_arm.L', f).forEach((v, k) => expect(Math.abs(v - before[i][k])).toBeLessThan(0.0061)));
+    range(1, 36).forEach((f, i) =>
+      bone('Anna', 'upper_arm.L', f).forEach((v, k) =>
+        expect(Math.abs(v - before[i][k])).toBeLessThan(0.004),
+      ),
+    );
     const c = run('nla.bake', { object: 'Anna', into: 'CLIP', name: 'baked', tracks: 'REMOVE' });
     expect(c.action).toBe('baked');
     expect(object('Anna').nla_tracks).toHaveLength(1);
-    range(1, 36).forEach((f, i) => bone('Anna', 'upper_arm.L', f).forEach((v, k) => expect(Math.abs(v - before[i][k])).toBeLessThan(0.0061)));
+    range(1, 36).forEach((f, i) =>
+      bone('Anna', 'upper_arm.L', f).forEach((v, k) =>
+        expect(Math.abs(v - before[i][k])).toBeLessThan(0.004),
+      ),
+    );
   });
 
   it('is one undo step each, and gives the same when saved and opened again', () => {
-    const undo = doc.createUndoManager();
+    const undo = new Y.UndoManager(doc.sharedTypes(), {
+      trackedOrigins: new Set([doc.origin]),
+      captureTimeout: 0,
+    });
     const before = JSON.stringify(doc.toSnapshot());
     run('nla.strip_add', { object: 'Anna', action: 'swing', frame: 40, own_keys: 'PUSH_DOWN' });
     const after = shown('Anna', 50).pose;
@@ -262,7 +331,11 @@ describe('strips on tracks', () => {
 
   it('scales the hips of a clip to the size of who plays it', () => {
     run('desk.actor_add', { kind: 'child', name: 'Kim' });
-    run('action.add', { name: 'squat', rig: 'humanoid', channels: [{ bone: 'hips', path: 'location', keys: [{ frame: 1, value: [0, -0.4, 0] }] }] });
+    run('action.add', {
+      name: 'squat',
+      rig: 'humanoid',
+      channels: [{ bone: 'hips', path: 'location', keys: [{ frame: 1, value: [0, -0.4, 0] }] }],
+    });
     run('action.create_from', { object: 'Anna', from: 1, to: 25, name: 'sized' });
     run('nla.strip_add', { object: 'Kim', action: 'sized', frame: 1 });
     run('nla.strip_add', { object: 'Kim', action: 'squat', frame: 1, track: 'b' });
@@ -274,7 +347,13 @@ describe('strips on tracks', () => {
   it('plays the brightness of a light, and lets shared data keep its keys', () => {
     run('object.light_add', { type: 'POINT', name: 'Lamp' });
     const lamp = object('Lamp').data!;
-    run('anim.keyframes_edit', { object: 'Lamp', keys: [{ curve: 'data.energy:0', frame: 1, value: 10 }, { curve: 'data.energy:0', frame: 11, value: 110, interpolation: 'LINEAR' }] });
+    run('anim.keyframes_edit', {
+      object: 'Lamp',
+      keys: [
+        { curve: 'data.energy:0', frame: 1, value: 10 },
+        { curve: 'data.energy:0', frame: 11, value: 110, interpolation: 'LINEAR' },
+      ],
+    });
     const energy = (f: number) => new FrameState(doc, f).get<{ energy: number }>('light', lamp)!.energy;
     const at = energy(6);
     run('nla.push_down', { object: 'Lamp' });
@@ -286,7 +365,22 @@ describe('strips on tracks', () => {
 
 describe('a clip as a loop', () => {
   it('is told open or closed, and closes with anim.loop', () => {
-    run('action.add', { name: 'bob', loop: true, channels: [{ bone: 'head', path: 'rotation_euler', index: 0, keys: [{ frame: 1, value: 0 }, { frame: 8, value: 0.4 }, { frame: 17, value: 0.15 }] }] });
+    run('action.add', {
+      name: 'bob',
+      loop: true,
+      channels: [
+        {
+          bone: 'head',
+          path: 'rotation_euler',
+          index: 0,
+          keys: [
+            { frame: 1, value: 0 },
+            { frame: 8, value: 0.4 },
+            { frame: 17, value: 0.15 },
+          ],
+        },
+      ],
+    });
     const get = () => clipSeam(doc.listActions()[0]);
     expect(get().closes).toBe(false);
     expect(run('anim.loop', { action: 'bob' }).closed_gap).toBeCloseTo(0.15);

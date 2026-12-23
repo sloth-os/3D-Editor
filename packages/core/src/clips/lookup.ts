@@ -105,7 +105,8 @@ export function storeTracks(doc: SceneDoc, o: ObjectData, tracks: NlaTrackData[]
       `Track '${full.name}' would have more than ${MAX_STRIPS} strips: put some on another track`,
       'INVALID_PARAMS',
     );
-  doc.updateObject(o.id, { nla_tracks: tracks.map(sortedTrack) });
+  if (tracks.length) doc.updateObject(o.id, { nla_tracks: tracks.map(sortedTrack) });
+  else doc.clearFields('objects', o.id, ['nla_tracks']);
   return doc.getObject(o.id)!;
 }
 

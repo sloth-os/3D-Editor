@@ -1160,7 +1160,9 @@ export function registerKeyOperators(reg: OperatorRegistry): void {
       }),
       execute(ctx, p) {
         const objects = findObjects(ctx, p.objects);
-        for (const o of objects) ctx.doc.updateObject(o.id, { anim_step: p.step > 1 ? p.step : undefined });
+        for (const o of objects)
+          if (p.step > 1) ctx.doc.updateObject(o.id, { anim_step: p.step });
+          else ctx.doc.clearFields('objects', o.id, ['anim_step']);
         return { step: p.step, objects: objects.map((o) => o.name) };
       },
     }),

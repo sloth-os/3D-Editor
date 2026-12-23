@@ -556,20 +556,18 @@ export function registerActionOperators(reg: OperatorRegistry): void {
         const a = findAction(ctx.doc, p.action);
         const seam = clipSeam(a);
         let left = 2000;
-        const strips = ctx.doc
-          .listObjects()
-          .flatMap((o) =>
-            tracksOf(o).flatMap((t) =>
-              t.strips
-                .filter((s) => s.action === a.id)
-                .map((s) => ({
-                  object: o.name,
-                  strip: s.name,
-                  frame_start: round3(s.frame_start),
-                  frame_end: round3(s.frame_end),
-                })),
-            ),
-          );
+        const strips = ctx.doc.listObjects().flatMap((o) =>
+          tracksOf(o).flatMap((t) =>
+            t.strips
+              .filter((s) => s.action === a.id)
+              .map((s) => ({
+                object: o.name,
+                strip: s.name,
+                frame_start: round3(s.frame_start),
+                frame_end: round3(s.frame_end),
+              })),
+          ),
+        );
         return {
           ...clipResult(a),
           seconds: round3((a.frame_end - a.frame_start) / ctx.doc.getScene().fps),

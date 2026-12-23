@@ -204,7 +204,12 @@ export function animatedChannels(doc: SceneDoc, o: ObjectData): ChannelRef[] {
     if (!out.has(k)) out.set(k, { target: t, path: normalPath(path), index });
   };
   for (const c of objectCurves(doc, o)) if (livesOn(c)) add(c);
-  for (const { action } of playingStrips(o.nla_tracks, actionSource(doc))) action.channels.forEach(add);
+  for (const { action } of playingStrips(o.nla_tracks, actionSource(doc)))
+    for (const c of action.channels) {
+      add(c);
+      // a rotation fades as a whole: one angle of a clip moves the other two then
+      if (isAngle(c.path)) for (let index = 0; index < 3; index++) add({ ...c, index });
+    }
   for (const d of doc.listDrivers(o.id))
     if (d.target_type === 'object') add({ target: 'OBJECT', path: d.path, index: d.index });
   const data = clipData(o);

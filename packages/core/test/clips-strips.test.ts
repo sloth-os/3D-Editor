@@ -136,7 +136,11 @@ describe('strips that follow each other on a track', () => {
   const scene = () => {
     const doc = SceneDoc.create();
     const cube = doc.listObjects().find((o) => o.type === 'MESH')!.id;
-    const a = doc.addAction({ name: 'A', frame_end: 25, channels: [flat('location', 0, 10), flat('location', 1, 5)] });
+    const a = doc.addAction({
+      name: 'A',
+      frame_end: 25,
+      channels: [flat('location', 0, 10), flat('location', 1, 5)],
+    });
     const b = doc.addAction({ name: 'B', frame_end: 25, channels: [flat('location', 0, 20)] });
     const at = (frame: number) =>
       new SceneEvaluator(doc).evaluate(frame).objects.find((o) => o.id === cube)!.data.location;
@@ -186,9 +190,13 @@ describe('strips that follow each other on a track', () => {
 
   it('scale the bone locations of a clip made on a larger body, and nothing else', () => {
     const { doc, cube, a } = scene();
-    doc.updateAction(a, { channels: [flat('location', 0, 10), flat('pose.bones["hips"].location', 2, -0.4)] });
+    doc.updateAction(a, {
+      channels: [flat('location', 0, 10), flat('pose.bones["hips"].location', 2, -0.4)],
+    });
     doc.updateObject(cube, {
-      pose: { bones: { hips: { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] } } } as never,
+      pose: {
+        bones: { hips: { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] } },
+      } as never,
       nla_tracks: [track([{ ...strip({ action: a }), location_scale: 0.5 }])],
     });
     const o = new SceneEvaluator(doc).evaluate(5).objects.find((x) => x.id === cube)!;

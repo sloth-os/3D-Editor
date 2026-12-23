@@ -105,7 +105,12 @@ const fromData: Estimator = (_ctx, p) => {
   let samples = 0;
   let curves = 0;
   for (const c of list(p.channels) as { keys?: unknown[]; samples?: unknown[] }[]) {
-    const all = [...list(c?.keys).slice(0, 1).map((k) => (k as { value?: unknown })?.value), list(c?.samples)[0]];
+    const all = [
+      ...list(c?.keys)
+        .slice(0, 1)
+        .map((k) => (k as { value?: unknown })?.value),
+      list(c?.samples)[0],
+    ];
     const width = Math.max(1, ...all.map((v) => list(v).length));
     curves += width;
     keys += list(c?.keys).length * width;
@@ -119,7 +124,10 @@ const duplicate: Estimator = (ctx, p) => {
   const { keys, samples, channels } = clipSize(a);
   const frames = a ? (a.frame_end - a.frame_start + 1) * num(p.scale, 1) : 0;
   return writes(keys, channels, 'scale, or name fewer channels', {
-    samples: Math.max(samples * Math.max(1, num(p.scale, 1)), p.reverse && samples + keys > 0 ? frames * channels : 0),
+    samples: Math.max(
+      samples * Math.max(1, num(p.scale, 1)),
+      p.reverse && samples + keys > 0 ? frames * channels : 0,
+    ),
   });
 };
 
@@ -140,10 +148,15 @@ const bake: Estimator = (ctx, p) => {
   return p.into === 'CLIP'
     ? writes(channels, channels, 'the range (from, to)', { samples: frames * channels, bytes: sampling })
     : // a key a frame at worst; fitted keys are a tenth of that
-      writes((frames * channels) / (num(p.tolerance, 0.002) > 0 ? 4 : 1), channels, 'the range (from, to), or raise tolerance', {
-        bytes: sampling + frames * channels * 8,
-        rewritten: keysOf(ctx.doc, [o]).keys,
-      });
+      writes(
+        (frames * channels) / (num(p.tolerance, 0.002) > 0 ? 4 : 1),
+        channels,
+        'the range (from, to), or raise tolerance',
+        {
+          bytes: sampling + frames * channels * 8,
+          rewritten: keysOf(ctx.doc, [o]).keys,
+        },
+      );
 };
 
 /** Keys of one object become a clip. */
@@ -169,9 +182,14 @@ const copy: Estimator = (ctx, p) => {
   const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, [p.object]));
   const to = list(p.to_objects).length ? refObjects(ctx, p.to_objects) : refObjects(ctx, [p.object]);
   const n = Math.max(1, to.length);
-  return writes((keys + 2 * curves) * num(p.times, 1) * n, curves * n, 'times, the range or the number of objects', {
-    rewritten: keysOf(ctx.doc, to).keys,
-  });
+  return writes(
+    (keys + 2 * curves) * num(p.times, 1) * n,
+    curves * n,
+    'times, the range or the number of objects',
+    {
+      rewritten: keysOf(ctx.doc, to).keys,
+    },
+  );
 };
 
 const pose: Estimator = (ctx, p) => {
@@ -227,5 +245,20 @@ export const CLIP_COSTS: OperatorCosts = {
     { match: 'anim.step', reason: 'sets one number of each object' },
     { match: 'anim.noise', reason: 'adds one or two modifiers and at most one key to a channel' },
   ],
-  boundedGrowth: {},
+  boundedGrowth: {
+    'nla.strip_move.frame': 'a frame, not a count',
+    'nla.strip_split.frame': 'a frame, not a count: at most three pieces',
+    'nla.describe.frame': 'a frame, not a count',
+    'anim.tween.frame': 'a frame, not a count',
+    'anim.tween.objects': 'at most 500, one key on each curve they have',
+    'anim.tween.channels': 'picks among the curves there are',
+    'anim.loop.objects': 'at most 500, whose curves are rewritten',
+    'anim.loop.channels': 'picks among the curves there are',
+    'anim.step.objects': 'at most 500, one number each',
+    'anim.step.step': 'one number stored',
+    'anim.noise.objects': 'at most 500, a modifier or two on each channel',
+    'anim.noise.channels': 'picks among the channels the objects have',
+    'anim.interpolation_type.objects': 'at most 500, whose curves are rewritten',
+    'anim.interpolation_type.channels': 'picks among the curves there are',
+  },
 };

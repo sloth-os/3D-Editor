@@ -288,6 +288,26 @@ export function pushDownKeys(
     strips: [strip],
   };
   const at = Math.min(tracks.length, Math.max(0, opts.index ?? tracks.length));
-  const next = storeTracks(doc, o, [...tracks.slice(0, at), track, ...tracks.slice(at)]);
+  // a strip that holds its pose beyond its frames did so as the lowest: now it would cover the clip
+  const covers = new Set<string>();
+  const above = tracks.slice(at).map((t) => ({
+    ...t,
+    strips: t.strips.map((x): NlaStripData => {
+      if (x.extrapolation === 'NOTHING' || x.blend_type !== 'REPLACE') return x;
+      if (!doc.getAction(x.action)?.channels.some((c) => wanted.has(channelKey(c)))) return x;
+      covers.add(x.name);
+      return { ...x, extrapolation: 'NOTHING' };
+    }),
+  }));
+  if (covers.size)
+    warnings.push(
+      `${[...covers]
+        .slice(0, 6)
+        .map((n) => `'${n}'`)
+        .join(
+          ', ',
+        )} no longer hold${covers.size > 1 ? '' : 's'} its pose outside its frames: the keys show there`,
+    );
+  const next = storeTracks(doc, o, [...tracks.slice(0, at), track, ...above]);
   return { object: next, action, track, strip, curves: curves.length, warnings };
 }

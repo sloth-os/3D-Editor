@@ -208,20 +208,20 @@ export function nearestEuler(e: Vec3, near: readonly number[]): Vec3 {
   return d(b) < d(a) - 1e-9 ? b : a;
 }
 
-/** The data paths a clip has channels for, by what they are on. */
-const paths = new WeakMap<ActionChannel[], Record<ActionChannel['target'], Set<string>>>();
+/** The channels a clip has (`path:index`), by what they are on. */
+const names = new WeakMap<ActionChannel[], Record<ActionChannel['target'], Set<string>>>();
 
-function actionPaths(action: ActionData, target: ActionChannel['target']): ReadonlySet<string> {
-  let p = paths.get(action.channels);
+function channelNames(action: ActionData, target: ActionChannel['target']): ReadonlySet<string> {
+  let p = names.get(action.channels);
   if (!p) {
     p = { OBJECT: new Set(), DATA: new Set() };
-    for (const ch of action.channels) p[ch.target]?.add(ch.path);
-    paths.set(action.channels, p);
+    for (const ch of action.channels) p[ch.target]?.add(`${ch.path}:${ch.index}`);
+    names.set(action.channels, p);
   }
   return p[target];
 }
 
-const NO_PATHS: ReadonlySet<string> = new Set();
+const NO_CHANNELS: ReadonlySet<string> = new Set();
 
 /**
  * Applies the strips that play at `frame` to `block`, a copy of what the target stores: the object's
@@ -251,7 +251,7 @@ export function applyNla(
       let leaving: Leaving | undefined;
       if (next && next.blend_in > 0) {
         const to = next.blend_type === 'REPLACE' ? action(next.action) : null;
-        leaving = { kept: to ? actionPaths(to, target) : NO_PATHS, left: 1 - fadedIn(next, frame) };
+        leaving = { kept: to ? channelNames(to, target) : NO_CHANNELS, left: 1 - fadedIn(next, frame) };
       }
       applyStrip(block, act, nlaStripActionFrame(strip, at), strip, w, target, leaving);
     }
@@ -269,10 +269,10 @@ export function applyAction(
   applyStrip(block, action, frame, { blend_type: 'REPLACE' }, influence, target);
 }
 
-/** How a strip gives way to the next one of its track: `kept` paths stay (the next one mixes over them). */
+/** How a strip gives way to the next one of its track: `kept` channels stay (the next one mixes over them). */
 interface Leaving {
   kept: ReadonlySet<string>;
-  /** Share of the other paths that is left. */
+  /** Share of the other channels that is left. */
   left: number;
 }
 
@@ -289,19 +289,20 @@ function applyStrip(
 ): void {
   const blend = strip.blend_type;
   const size = strip.location_scale ?? 1;
-  /** Rotations mixed as a whole: by path, the action's angles (undefined: a channel it lacks). */
-  let turns: Map<string, { angles: (number | undefined)[]; w: number }> | null = null;
+  /** Rotations mixed as a whole, by path and influence: the action's angles (undefined: a channel it lacks). */
+  let turns: Map<string, { path: string; angles: (number | undefined)[]; w: number }> | null = null;
   for (const ch of action.channels) {
     if (ch.target !== target) continue;
     let v = actionChannelValue(action, ch, frame);
     if (v === undefined || !Number.isFinite(v)) continue;
     if (size !== 1 && isBoneLocation(ch.path)) v *= size;
-    const w = leaving && !leaving.kept.has(ch.path) ? influence * leaving.left : influence;
+    const w = leaving && !leaving.kept.has(`${ch.path}:${ch.index}`) ? influence * leaving.left : influence;
     if (!(w > 0)) continue;
     if (blend === 'REPLACE' && w < 1 && isEuler(ch.path)) {
       turns ??= new Map();
-      let t = turns.get(ch.path);
-      if (!t) turns.set(ch.path, (t = { angles: [undefined, undefined, undefined], w }));
+      const key = w === influence ? ch.path : `${ch.path} ${w}`;
+      let t = turns.get(key);
+      if (!t) turns.set(key, (t = { path: ch.path, angles: [undefined, undefined, undefined], w }));
       t.angles[ch.index] = v;
       continue;
     }
@@ -318,7 +319,7 @@ function applyStrip(
     writeChannel(block, ch.path, ch.index, out);
   }
   if (!turns) return;
-  for (const [path, { angles: e, w }] of turns) {
+  for (const { path, angles: e, w } of turns.values()) {
     const base = [0, 1, 2].map((i) => readChannel(block, path, i) ?? 0) as Vec3;
     const to: Vec3 = [e[0] ?? base[0], e[1] ?? base[1], e[2] ?? base[2]];
     const q: Quat = slerpQuat(quatFromEuler(base), quatFromEuler(to), w);
