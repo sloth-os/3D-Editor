@@ -1,10 +1,12 @@
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { signal, computed } from '@preact/signals';
+import { batch, signal, computed } from '@preact/signals';
 import {
   SceneDoc,
   SceneEvaluator,
+  changesFilm,
+  changesScene,
   countTriangles,
   selectionFromJSON,
   selectionToJSON,
@@ -192,6 +194,10 @@ export class ProjectSession {
   readonly evaluator: SceneEvaluator;
   /** Bumped on every document change (subscribe in components via `.value`). */
   readonly revision = signal(0);
+  /** Bumped on the changes the 3D scene can show: the viewport draws it again only for these. */
+  readonly sceneRevision = signal(0);
+  /** Bumped on the changes of the film: script, shots, strips, sounds, markers, frame rate. */
+  readonly filmRevision = signal(0);
   readonly undoRevision = signal(0);
   readonly peers = signal<PeerInfo[]>([]);
   /**
@@ -235,7 +241,11 @@ export class ProjectSession {
     this.evaluator = new SceneEvaluator(this.doc);
     this.disposers.push(
       this.doc.onChange((c) => {
-        this.revision.value++;
+        batch(() => {
+          this.revision.value++;
+          if (changesScene(c)) this.sceneRevision.value++;
+          if (changesFilm(c)) this.filmRevision.value++;
+        });
         if (c.removed.get('objects')?.size) {
           const removed = c.removed.get('objects')!;
           if (this.state.selectedIds.some((id) => removed.has(id)))

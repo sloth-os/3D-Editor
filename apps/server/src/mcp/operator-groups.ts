@@ -516,8 +516,10 @@ const BROWSER_OPERATOR_ADVICE: Record<string, BrowserOperatorAdvice> = {
   'wm.preferences': { editor: "it opens the Preferences window on the person's screen" },
   'screen.workspace_set': {
     editor:
-      "it switches the person's workspace layout ({name: Layout, Modeling, Shading, Animation, Scripting or " +
-      'Director}; Shading also switches their viewport to Material Preview)',
+      "it switches the person's workspace layout ({name: Story, Director, Layout, Modeling, Shading, Character, " +
+      'Animation, FX, Lighting, Edit, Deliver or Scripting}; Shading also switches their viewport to Material ' +
+      'Preview; Lighting to Rendered shading and the camera view, Edit and Deliver to the camera view of the ' +
+      'shot at the frame, until they leave it)',
   },
 };
 

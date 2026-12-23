@@ -7,6 +7,7 @@ import {
   deskProp,
   type ActorKind,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { run } from '../../editor/editor';
 import { Panel, Row } from '../fields/fields';
@@ -86,7 +87,7 @@ function AddActor() {
 /** The actor panel for the actor `actor` (an armature object with desk_role 'actor'). */
 export function ActorPanel({ s, actor }: { s: ProjectSession; actor: string | null }) {
   void s.revision.value;
-  const frame = Math.round(s.state.$frame.value);
+  const frame = Math.round(shownFrame(s));
   const o = actor ? s.doc.getObject(actor) : null;
   if (!actor || !o) {
     return (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { session, workspace, toasts, serverConfig, online, openDialog, type Workspace } from '../app/store';
+import { signal } from '@preact/signals';
+import { session, workspace, toasts, serverConfig, online, openDialog } from '../app/store';
 import { prefs } from '../app/prefs';
 import { MenuButton, PopupMenuHost, CommandPalette } from './Menu';
 import { EDIT_MENU, FILE_MENU, HELP_MENU, RENDER_MENU } from '../editor/menus';
@@ -15,6 +16,10 @@ import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
 import { SequenceStrip } from './director/SequenceStrip';
 import { AssetBrowser } from './assets/AssetBrowser';
+import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
+import { settleWorkspace } from './enter-workspace';
+import { LoadedPanel, panelsOf, placeTabs } from './panels';
+import { TabStrip, useTabStrip } from './tab-strip';
 import { hoveredArea, run } from '../editor/editor';
 import { createProject } from '../project/manager';
 import { Icon } from './icons';
@@ -52,15 +57,20 @@ export function Splitter({ dir, onDrag }: { dir: 'v' | 'h'; onDrag: (delta: numb
 
 /**
  * A size the person dragged to, kept in the browser (never failing where storage is blocked; the
- * desk keeps its own sizes, apart from the editor's).
+ * desk keeps its own sizes, apart from the editor's). Another `key` is another size: a workspace
+ * with sizes of its own.
  */
 export function usePersistentSize(key: string, initial: number): [number, (v: number) => void] {
   const storageKey = `${isDeskRuntime() ? '3d-editor:desk:size' : '3d-editor:size'}:${key}`;
-  const [v, setV] = useState(() => Number(readStorage(storageKey)) || initial);
+  const [, redraw] = useState(0);
+  const kept = useRef<{ key: string; size: number } | null>(null);
+  if (kept.current?.key !== storageKey)
+    kept.current = { key: storageKey, size: Number(readStorage(storageKey)) || initial };
   return [
-    v,
+    kept.current.size,
     (n: number) => {
-      setV(n);
+      kept.current = { key: storageKey, size: n };
+      redraw((x) => x + 1);
       writeStorage(storageKey, String(Math.round(n)));
     },
   ];
@@ -162,7 +172,7 @@ function StatusBar() {
     <div class="statusbar" data-testid="statusbar">
       {s ? (
         <>
-          <span>
+          <span class="hide-mobile">
             <kbd>LMB</kbd> Select <kbd>MMB</kbd> Rotate View <kbd>RMB</kbd> Context Menu
           </span>
           {mode === 'EDIT' && (
@@ -214,8 +224,7 @@ export function Area(p: {
   );
 }
 
-export type BottomEditor =
-  'timeline' | 'sequence' | 'shots' | 'assets' | 'dopesheet' | 'uv' | 'info' | 'console' | 'diagnostics';
+export type { BottomEditor };
 
 /**
  * Narrow screens (phones, tablets held upright): the right column is hidden (styles.css
@@ -245,73 +254,64 @@ export function useNarrowScreen(): boolean {
  */
 export const NARROW_PANEL_SHARE = 0.55;
 
-/** Tabs that open the bottom area to {@link NARROW_PANEL_SHARE} of the window on narrow screens. */
-const PANEL_TABS: ReadonlySet<BottomEditor> = new Set(['shots', 'assets']);
-
-/**
- * A tab a page adds to the bottom area after its own (the embedded desk's Library; the editor adds
- * none): its id (no BottomEditor's), label and content; with `panel` it opens the area on a narrow
- * screen as the Shots and Assets tabs do.
- */
-export interface ExtraBottomTab {
+/** A tab of the bottom area. */
+interface BottomTab {
   id: string;
   label: string;
   render: () => ComponentChildren;
+  /** Opens the area to {@link NARROW_PANEL_SHARE} of the window on a narrow screen. */
   panel?: boolean;
+  /** Shown on narrow screens only, where the right column is hidden. */
+  mobileOnly?: boolean;
+  /** The least height of the area while it shows, in pixels. */
+  minHeight?: number;
+}
+
+/**
+ * A tab a page adds to the bottom area's own (the embedded desk's Library; in the editor the panels of
+ * a workspace, and on a phone those of its right column): its id is no BottomEditor's; `before` names
+ * the tab it stands before (at the end without it).
+ */
+export interface ExtraBottomTab extends BottomTab {
+  before?: string;
 }
 
 /**
  * Tabs of the bottom area. "Shots" (the Director panel) is shown on narrow screens only, where the
  * right column is hidden; the header scrolls sideways when the tabs do not fit.
  */
-const BOTTOM_TABS: { id: BottomEditor; label: string; mobileOnly?: boolean }[] = [
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'sequence', label: 'Sequence' },
-  { id: 'shots', label: 'Shots', mobileOnly: true },
-  { id: 'assets', label: 'Assets' },
-  { id: 'dopesheet', label: 'Dope Sheet' },
-  { id: 'uv', label: 'UV Editor' },
-  { id: 'info', label: 'Info' },
-  { id: 'console', label: 'Console' },
-  { id: 'diagnostics', label: 'Diagnostics' },
+const bottomTabs = (s: ProjectSession): (BottomTab & { id: BottomEditor })[] => [
+  { id: 'timeline', label: 'Timeline', render: () => <Timeline session={s} /> },
+  { id: 'sequence', label: 'Sequence', render: () => <SequenceStrip s={s} /> },
+  { id: 'shots', label: 'Shots', mobileOnly: true, panel: true, render: () => <DirectorPanel s={s} /> },
+  { id: 'assets', label: 'Assets', panel: true, render: () => <AssetBrowser session={s} /> },
+  { id: 'dopesheet', label: 'Dope Sheet', render: () => <DopeSheet session={s} /> },
+  { id: 'uv', label: 'UV Editor', render: () => <UVEditor session={s} /> },
+  { id: 'info', label: 'Info', render: () => <InfoLog /> },
+  { id: 'console', label: 'Console', render: () => <Console /> },
+  { id: 'diagnostics', label: 'Diagnostics', render: () => <Diagnostics /> },
 ];
 
 function BottomArea({
-  s,
   tab,
   onTab,
   tabs,
-  extra,
 }: {
-  s: ProjectSession;
   tab: string;
   onTab: (tab: string) => void;
-  /** The tabs offered (default: all of them); the desk offers fewer. */
-  tabs?: readonly BottomEditor[];
-  /** Tabs of the page's own, after these. */
-  extra?: readonly ExtraBottomTab[];
+  /** The tabs offered, in order. */
+  tabs: readonly BottomTab[];
 }) {
-  const shown = tabs ? BOTTOM_TABS.filter((t) => tabs.includes(t.id)) : BOTTOM_TABS;
-  const own = extra?.find((t) => t.id === tab);
+  const strip = useRef<HTMLDivElement>(null);
+  useTabStrip(strip, tab);
   return (
     <div class="column" style={{ height: '100%' }}>
-      <div class="area-header" style={{ height: '24px', overflowX: 'auto', scrollbarWidth: 'none' }}>
-        {shown.map((t) => (
+      <div class="area-header tab-strip" style={{ height: '24px' }} ref={strip}>
+        {tabs.map((t) => (
           <button
             key={t.id}
             class={`menu-button ${tab === t.id ? 'open' : ''} ${t.mobileOnly ? 'director-mobile-only' : ''}`}
-            style={{ flex: 'none' }}
-            data-testid={`bottom-tab-${t.id}`}
-            onClick={() => onTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-        {extra?.map((t) => (
-          <button
-            key={t.id}
-            class={`menu-button ${tab === t.id ? 'open' : ''}`}
-            style={{ flex: 'none' }}
+            data-tab={t.id}
             data-testid={`bottom-tab-${t.id}`}
             onClick={() => onTab(t.id)}
           >
@@ -319,18 +319,7 @@ function BottomArea({
           </button>
         ))}
       </div>
-      <div style={{ flex: 1, minHeight: 0 }}>
-        {own?.render()}
-        {tab === 'timeline' && <Timeline session={s} />}
-        {tab === 'sequence' && <SequenceStrip s={s} />}
-        {tab === 'shots' && <DirectorPanel s={s} />}
-        {tab === 'assets' && <AssetBrowser session={s} />}
-        {tab === 'dopesheet' && <DopeSheet session={s} />}
-        {tab === 'uv' && <UVEditor session={s} />}
-        {tab === 'info' && <InfoLog />}
-        {tab === 'console' && <Console />}
-        {tab === 'diagnostics' && <Diagnostics />}
-      </div>
+      <div style={{ flex: 1, minHeight: 0 }}>{tabs.find((t) => t.id === tab)?.render()}</div>
     </div>
   );
 }
@@ -351,42 +340,42 @@ function useWindowHeight(active: boolean): number {
  * The area under the viewport: its splitter and its tabs (BottomArea), opening on the workspace's
  * tab (`initial`), `size` pixels tall (the height dragged to, at least `minHeight`).
  *
- * On a narrow screen ({@link NARROW_SCREEN}) the Shots and Assets tabs open it to
- * {@link NARROW_PANEL_SHARE} of the window (a height of their own once dragged), so that the shot
- * inspector shows under the shot list; and the phone-only Shots tab gives way to the workspace's tab
- * once the window is wide (a tablet turned, a window widened): its tab button is hidden then, and
- * the Director panel belongs in the right column.
+ * On a narrow screen ({@link NARROW_SCREEN}) the Shots and Assets tabs, and the panels of the right
+ * column, open it to {@link NARROW_PANEL_SHARE} of the window (a height of their own once dragged),
+ * so that the shot inspector shows under the shot list; and a phone-only tab gives way to the
+ * workspace's tab once the window is wide (a tablet turned, a window widened): its tab button is
+ * hidden then, and the panel belongs in the right column.
  */
 export function BottomPane(p: {
   s: ProjectSession;
-  initial: BottomEditor;
+  /** The tab it opens on, one of those offered. */
+  initial: string;
   size: number;
   setSize: (height: number) => void;
   minHeight?: number;
-  /** The tabs offered (default: all); `initial` must be one of them. */
+  /** The tabs offered (default: all). */
   tabs?: readonly BottomEditor[];
-  /** Tabs of the page's own after them (the desk's Library); one that goes away gives way to `initial`. */
+  /** Tabs of the page's own (the desk's Library); one that goes away gives way to `initial`. */
   extraTabs?: readonly ExtraBottomTab[];
 }) {
   const { initial } = p;
   const narrow = useNarrowScreen();
   const [tab, setTab] = useState<string>(initial);
   useEffect(() => setTab(initial), [initial]);
-  useEffect(() => {
-    if (!narrow && tab === 'shots') setTab(initial);
-  }, [narrow, tab, initial]);
-  const extra = p.extraTabs?.find((t) => t.id === tab);
-  const gone = !extra && !BOTTOM_TABS.some((t) => t.id === tab);
+  const own = bottomTabs(p.s).filter((t) => !p.tabs || p.tabs.includes(t.id));
+  const offered = placeTabs<ExtraBottomTab>(own, p.extraTabs ?? []);
+  const current = offered.find((t) => t.id === tab);
+  const gone = !current || (!!current.mobileOnly && !narrow);
   useEffect(() => {
     if (gone) setTab(initial);
   }, [gone, initial]);
-  const panel = narrow && (PANEL_TABS.has(tab as BottomEditor) || !!extra?.panel);
+  const panel = narrow && !!current?.panel;
   // 0: NARROW_PANEL_SHARE of the window
   const [panelSize, setPanelSize] = usePersistentSize('bottom-narrow-panel', 0);
   const windowH = useWindowHeight(panel && !panelSize);
   const height = panel
     ? panelSize || Math.round(windowH * NARROW_PANEL_SHARE)
-    : Math.max(p.size, p.minHeight ?? 0);
+    : Math.max(p.size, p.minHeight ?? 0, current?.minHeight ?? 0);
   return (
     <>
       <Splitter
@@ -400,86 +389,211 @@ export function BottomPane(p: {
         kind={initial === 'console' ? 'console' : 'timeline'}
         style={{ height: `${height}px`, flex: 'none' }}
       >
-        <BottomArea s={p.s} tab={tab} onTab={setTab} tabs={p.tabs} extra={p.extraTabs} />
+        <BottomArea tab={tab} onTab={setTab} tabs={offered} />
       </Area>
     </>
   );
 }
 
-// Director: the director's desk (shots, actors, assets in the right column, the sequence below)
-const WORKSPACES: Workspace[] = ['Layout', 'Modeling', 'Shading', 'Animation', 'Scripting', 'Director'];
+/** The Outliner's header: its name and what makes a collection. */
+function OutlinerHeader() {
+  return (
+    <>
+      <span>Outliner</span>
+      <span style={{ marginLeft: 'auto', display: 'flex', gap: '2px' }}>
+        <button
+          class="btn flat icon"
+          title="New collection"
+          data-testid="new-collection"
+          onClick={() => run('collection.create', { name: 'Collection' }, 'ui')}
+        >
+          <Icon name="collection" size={13} />
+        </button>
+        <button
+          class="btn flat icon"
+          title="Move selection to a new collection (M)"
+          onClick={() => run('object.move_to_collection', { new_collection_name: 'Collection' }, 'ui')}
+        >
+          <Icon name="plus" size={13} />
+        </button>
+      </span>
+    </>
+  );
+}
+
+/** A panel of the right column, under the Outliner. */
+interface SideTab {
+  id: string;
+  label: string;
+  before?: string;
+  opens?: boolean;
+  render: () => ComponentChildren;
+}
+
+/** The right column's panels in a workspace: its own and those registered for it (panels.tsx). */
+function sideTabsOf(s: ProjectSession, ws: Workspace): SideTab[] {
+  const own: Record<SidePanel, SideTab> = {
+    properties: { id: 'properties', label: 'Properties', render: () => <Properties session={s} /> },
+    director: { id: 'director', label: 'Director', render: () => <DirectorPanel s={s} /> },
+  };
+  return placeTabs(
+    WORKSPACES[ws].side.map((id) => own[id]),
+    panelsOf(ws, 'right').map((def) => ({
+      ...def,
+      render: () => <LoadedPanel key={def.id} def={def} s={s} />,
+    })),
+  );
+}
+
+/** The panel chosen in the right column of each workspace, kept while the page is open. */
+const chosenSide = signal<Partial<Record<Workspace, string>>>({});
+
+/** The workspace's panels in the right column: one as it is, several under a strip of tabs. */
+function SidePanels({ s, ws }: { s: ProjectSession; ws: Workspace }) {
+  const tabs = sideTabsOf(s, ws);
+  const chosen = tabs.find((t) => t.id === chosenSide.value[ws]) ?? tabs.find((t) => t.opens) ?? tabs[0];
+  if (tabs.length === 1) return <>{chosen.render()}</>;
+  return (
+    <>
+      <TabStrip
+        label={`${ws} panels`}
+        tabs={tabs}
+        chosen={chosen.id}
+        onChoose={(id) => (chosenSide.value = { ...chosenSide.peek(), [ws]: id })}
+        testIdPrefix="right-tab-"
+      />
+      <div style={{ flex: 1, minHeight: 0 }} role="tabpanel" aria-label={chosen.label}>
+        {chosen.render()}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The tabs a workspace adds to the bottom area: the panels registered for it, and for a phone, whose
+ * right column is hidden, the Outliner and the right column's panels (the Director panel has the Shots
+ * tab there).
+ */
+function workspaceTabs(s: ProjectSession, ws: Workspace): ExtraBottomTab[] {
+  const phone = { mobileOnly: true, panel: true, before: 'assets' };
+  return [
+    {
+      ...phone,
+      id: 'outliner',
+      label: 'Outliner',
+      render: () => (
+        <div class="column" style={{ height: '100%' }}>
+          <div class="area-header">
+            <OutlinerHeader />
+          </div>
+          <Outliner session={s} />
+        </div>
+      ),
+    },
+    ...sideTabsOf(s, ws)
+      .filter((t) => t.id !== 'director')
+      .map(({ id, label, render }) => ({ ...phone, id, label, render })),
+    ...panelsOf(ws, 'bottom').map((def) => ({
+      id: def.id,
+      label: def.label,
+      before: def.before,
+      minHeight: def.minHeight,
+      render: () => <LoadedPanel key={def.id} def={def} s={s} />,
+    })),
+  ];
+}
 
 function Editor({ s }: { s: ProjectSession }) {
   const ws = workspace.value;
-  const [rightW, setRightW] = usePersistentSize('right', 330);
+  const { bottom, tabs, minBottom, side, sizes } = WORKSPACES[ws];
+  const narrow = useNarrowScreen();
+  const [rightW, setRightW] = usePersistentSize(sizes?.right ? `right:${ws}` : 'right', sizes?.right ?? 330);
   const [outlinerH, setOutlinerH] = usePersistentSize('outliner', 230);
-  const [bottomH, setBottomH] = usePersistentSize('bottom', 150);
-  const bottomEditor: BottomEditor =
-    ws === 'Scripting'
-      ? 'console'
-      : ws === 'Animation'
-        ? 'dopesheet'
-        : ws === 'Shading'
-          ? 'uv'
-          : ws === 'Director'
-            ? 'sequence'
-            : 'timeline';
+  const [bottomH, setBottomH] = usePersistentSize(
+    sizes?.bottom ? `bottom:${ws}` : 'bottom',
+    sizes?.bottom ?? 150,
+  );
+  useEffect(() => settleWorkspace(s, ws), [s, ws]);
+  const opens = panelsOf(ws, 'bottom').find((p) => p.opens);
   return (
     <div class="main">
       <div class="column" style={{ flex: 1 }}>
         <Viewport session={s} />
         <BottomPane
           s={s}
-          initial={bottomEditor}
+          initial={opens?.id ?? bottom}
           size={bottomH}
           setSize={setBottomH}
-          minHeight={ws === 'Animation' || ws === 'Scripting' ? 260 : 0}
+          minHeight={minBottom}
+          tabs={tabs && side.includes('director') ? [...tabs, 'shots'] : tabs}
+          extraTabs={workspaceTabs(s, ws)}
         />
       </div>
-      <Splitter
-        dir="v"
-        onDrag={(d) => setRightW(Math.max(220, Math.min(window.innerWidth - 300, rightW - d)))}
-      />
-      <div class="column hide-mobile" style={{ width: `${rightW}px`, flex: 'none' }}>
-        <Area
-          kind="outliner"
-          style={{ height: `${outlinerH}px`, flex: 'none' }}
-          title={
-            <>
-              <span>Outliner</span>
-              <span style={{ marginLeft: 'auto', display: 'flex', gap: '2px' }}>
-                <button
-                  class="btn flat icon"
-                  title="New collection"
-                  data-testid="new-collection"
-                  onClick={() => run('collection.create', { name: 'Collection' }, 'ui')}
-                >
-                  <Icon name="collection" size={13} />
-                </button>
-                <button
-                  class="btn flat icon"
-                  title="Move selection to a new collection (M)"
-                  onClick={() =>
-                    run('object.move_to_collection', { new_collection_name: 'Collection' }, 'ui')
-                  }
-                >
-                  <Icon name="plus" size={13} />
-                </button>
-              </span>
-            </>
-          }
-        >
-          <Outliner session={s} />
-        </Area>
-        <Splitter
-          dir="h"
-          onDrag={(d) => setOutlinerH(Math.max(80, Math.min(window.innerHeight - 200, outlinerH + d)))}
-        />
-        <Area kind="properties" style={{ flex: '1' }}>
-          {ws === 'Director' ? <DirectorPanel s={s} /> : <Properties session={s} />}
-        </Area>
-      </div>
+      {!narrow && (
+        <>
+          <Splitter
+            dir="v"
+            onDrag={(d) => setRightW(Math.max(220, Math.min(window.innerWidth - 300, rightW - d)))}
+          />
+          <div class="column" style={{ width: `${rightW}px`, flex: 'none' }}>
+            <Area
+              kind="outliner"
+              style={{ height: `${outlinerH}px`, flex: 'none' }}
+              title={<OutlinerHeader />}
+            >
+              <Outliner session={s} />
+            </Area>
+            <Splitter
+              dir="h"
+              onDrag={(d) => setOutlinerH(Math.max(80, Math.min(window.innerHeight - 200, outlinerH + d)))}
+            />
+            <Area kind="properties" style={{ flex: '1' }}>
+              <SidePanels s={s} ws={ws} />
+            </Area>
+          </div>
+        </>
+      )}
     </div>
+  );
+}
+
+/** The workspaces: tabs that scroll sideways when they do not fit, a list on narrow screens. */
+function WorkspaceSwitch() {
+  const ws = workspace.value;
+  const strip = useRef<HTMLDivElement>(null);
+  useTabStrip(strip, ws);
+  const enter = (name: string) => run('screen.workspace_set', { name }, 'ui');
+  return (
+    <>
+      <div class="workspace-tabs tab-strip" ref={strip}>
+        {WORKSPACE_IDS.map((w) => (
+          <button
+            key={w}
+            class={ws === w ? 'active' : ''}
+            aria-pressed={ws === w}
+            title={WORKSPACES[w].hint}
+            data-tab={w}
+            data-testid={`workspace-${w.toLowerCase()}`}
+            onClick={() => enter(w)}
+          >
+            {w}
+          </button>
+        ))}
+      </div>
+      <select
+        class="select mobile-only"
+        aria-label="Workspace"
+        data-testid="workspace-select"
+        value={ws}
+        onChange={(e) => enter(e.currentTarget.value)}
+      >
+        {WORKSPACE_IDS.map((w) => (
+          <option key={w} value={w} title={WORKSPACES[w].hint}>
+            {w}
+          </option>
+        ))}
+      </select>
+    </>
   );
 }
 
@@ -522,7 +636,6 @@ function Welcome() {
 
 export function App() {
   const s = session.value;
-  const ws = workspace.value;
   const update = pwaUpdate.value;
   return (
     <div class="app">
@@ -532,21 +645,7 @@ export function App() {
         <MenuButton label="Edit" items={EDIT_MENU} />
         <MenuButton label="Render" items={RENDER_MENU} />
         <MenuButton label="Help" items={() => HELP_MENU((k) => openDialog(k))} />
-        {s && (
-          <div class="workspace-tabs">
-            {WORKSPACES.map((w) => (
-              <button
-                key={w}
-                class={ws === w ? 'active' : ''}
-                aria-pressed={ws === w}
-                data-testid={`workspace-${w.toLowerCase()}`}
-                onClick={() => run('screen.workspace_set', { name: w }, 'ui')}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
-        )}
+        {s && <WorkspaceSwitch />}
         <div class="spacer" />
         {update && (
           <button class="btn primary" onClick={applyPwaUpdate} title="A new version is available">
@@ -555,7 +654,7 @@ export function App() {
         )}
         {s && (
           <>
-            <span style={{ color: 'var(--text-dim)', marginRight: '8px' }} data-testid="project-title">
+            <span class="project-title" data-testid="project-title">
               {s.title.value}
             </span>
             <Presence s={s} />

@@ -1,13 +1,15 @@
 import { signal, computed } from '@preact/signals';
 import type { ServerConfig } from './server-config';
 import type { ProjectSession } from '../project/session';
+import type { Workspace } from '../ui/workspaces';
 
 export const serverConfig = signal<ServerConfig | null>(null);
 export const serverChecked = signal(false);
 export const online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
 export const session = signal<ProjectSession | null>(null);
 
-export type Workspace = 'Layout' | 'Modeling' | 'Shading' | 'Animation' | 'Scripting' | 'Director';
+export type { Workspace };
+/** The workspace shown (ui/workspaces.ts). */
 export const workspace = signal<Workspace>('Layout');
 
 export type DialogKind =

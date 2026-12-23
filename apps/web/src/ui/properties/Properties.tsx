@@ -1,7 +1,7 @@
-import { signal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import type { ObjectData } from '@3d-editor/core';
 import { session as sessionSig } from '../../app/store';
+import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Icon, type IconName } from '../icons';
 import { RenderTab, OutputTab, SceneTab, WorldTab } from './SceneTabs';
@@ -13,20 +13,9 @@ import { ConstraintsTab } from './ConstraintsTab';
 import { DataTab } from './DataTab';
 import { MaterialTab } from './MaterialTab';
 import { useShownObject } from './shown-object';
+import { activePropertiesTab, type PropertiesTabId } from './active-tab';
 
-/** Tabs of the Properties editor, in Blender's order. */
-export type PropertiesTabId =
-  | 'render'
-  | 'output'
-  | 'scene'
-  | 'world'
-  | 'object'
-  | 'modifiers'
-  | 'particles'
-  | 'physics'
-  | 'constraints'
-  | 'data'
-  | 'material';
+export { activePropertiesTab, type PropertiesTabId };
 
 interface TabDef {
   id: PropertiesTabId;
@@ -62,12 +51,6 @@ const TABS: TabDef[] = [
   { id: 'material', icon: 'material', title: 'Material', available: hasMaterialSlots },
 ];
 
-/**
- * The selected Properties tab. A signal so other editors can switch it (e.g. clicking a modifier
- * or constraint in the Outliner opens its tab, like Blender).
- */
-export const activePropertiesTab = signal<PropertiesTabId>('object');
-
 /** @deprecated use {@link activePropertiesTab}; kept for existing callers. */
 export const propertiesTab = {
   get current(): PropertiesTabId {
@@ -84,7 +67,7 @@ export function availableTabs(active: ObjectData | null): PropertiesTabId[] {
 }
 
 export function Properties({ session }: { session: ProjectSession }) {
-  void session.revision.value;
+  void sceneRevisionOf(session).value;
   const content = useRef<HTMLDivElement>(null);
   // the active object, or the one a field here is being typed into (see useShownObject)
   const active = useShownObject(session, content);
