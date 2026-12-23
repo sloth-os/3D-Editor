@@ -94,14 +94,19 @@ export function lineAt(line: readonly Vec2[], t: number): { p: Vec2; dir: Vec2 }
   return { p: [line[0][0], line[0][1]], dir: [0, 1] };
 }
 
-/** Distance from a point to a line, the share of its length there, and the side (+1 left of it). */
+/**
+ * Distance from a point to a line, the share of its length there, and the side (+1 left of it). A line
+ * farther off than `within` is told as endlessly far, which is found out faster.
+ */
 export function nearLine(
   line: readonly Vec2[],
   x: number,
   y: number,
+  within = Infinity,
 ): { d: number; t: number; side: number } {
   const { at, boxes, total } = lineIndex(line);
-  let best = Infinity;
+  const most = within * within;
+  let best = most;
   let along = 0;
   let side = 1;
   for (let c = 0; c * CHUNK + 1 < line.length; c++) {
@@ -127,7 +132,7 @@ export function nearLine(
       }
     }
   }
-  return { d: Math.sqrt(best), t: total > 0 ? along / total : 0, side };
+  return { d: best < most ? Math.sqrt(best) : Infinity, t: total > 0 ? along / total : 0, side };
 }
 
 const CHUNK = 12;
@@ -375,7 +380,7 @@ export class Site {
     }
     for (const b of this.beds) {
       const half = b.way.width / 2;
-      const { d, t } = nearLine(b.way.points, x, y);
+      const { d, t } = nearLine(b.way.points, x, y, half + b.shoulder + 1e-6);
       if (d > half + b.shoulder) continue;
       const h = this.bedHeight(b, t);
       const bank = z + (h - z) * (1 - smoothstep(half, half + b.shoulder, d));
@@ -427,12 +432,15 @@ export class Site {
 
   // ------------------------------------------------------------- room
 
-  /** Distance to the edge of the nearest way (negative on it); `kinds` limits which. */
-  toWay(x: number, y: number, kinds?: readonly SetWay['kind'][]): number {
+  /**
+   * Distance to the edge of the nearest way (negative on it); `kinds` limits which. Whoever asks only
+   * whether it is nearer than `within` is answered faster.
+   */
+  toWay(x: number, y: number, kinds?: readonly SetWay['kind'][], within = Infinity): number {
     let best = Infinity;
     for (const w of this.ways) {
       if (kinds && !kinds.includes(w.kind)) continue;
-      best = Math.min(best, nearLine(w.points, x, y).d - w.width / 2);
+      best = Math.min(best, nearLine(w.points, x, y, within + w.width / 2).d - w.width / 2);
     }
     return best;
   }
@@ -450,7 +458,8 @@ export class Site {
       if (this.clears.some((c) => Math.hypot(x - c.at[0], y - c.at[1]) < c.radius + r + (c.dir ? 1.5 : 0)))
         return false;
     } else if (!this.inView(x, y, Math.max(r, o.crown ?? 0), h, r)) return false;
-    if (this.toWay(x, y) < r + (o.way ?? 0.2)) return false;
+    const gap = r + (o.way ?? 0.2);
+    if (this.toWay(x, y, undefined, Math.max(0, gap)) < gap) return false;
     for (const s of this.solids) {
       // low plants may grow under a crown, up to its trunk
       const e = edgeDistance(s, x, y) + (s.foot !== undefined && h < 1.4 ? s.half[0] - s.foot : 0);
@@ -500,7 +509,8 @@ export class Site {
     half: Readonly<Vec2>;
     mid?: Readonly<Vec2>;
     spacing: number;
-    density?: (x: number, y: number) => number;
+    /** How likely a point lives; it may answer 0 as soon as the answer must fall below `luck`. */
+    density?: (x: number, y: number, luck: number) => number;
     accept?: (x: number, y: number) => boolean;
     max?: number;
   }): Vec2[] {
@@ -521,7 +531,7 @@ export class Site {
       const r = new Rng(h, o.salt);
       const x = mid[0] - o.half[0] + (i + r.next()) * ((2 * o.half[0]) / nx);
       const y = mid[1] - o.half[1] + (j + r.next()) * ((2 * o.half[1]) / ny);
-      if (o.density && r.next() > o.density(x, y)) continue;
+      const luck = o.density ? r.next() : 0;
       const cx = Math.floor(x / o.spacing);
       const cy = Math.floor(y / o.spacing);
       let near = false;
@@ -532,7 +542,8 @@ export class Site {
               near = true;
               break;
             }
-      if (near || (o.accept && !o.accept(x, y))) continue;
+      if (near || (o.density && luck > o.density(x, y, luck))) continue;
+      if (o.accept && !o.accept(x, y)) continue;
       const k = key(x, y);
       const cellPoints = kept.get(k);
       if (cellPoints) cellPoints.push([x, y]);
@@ -559,6 +570,8 @@ export class Site {
     shade?: (x: number, y: number) => number;
     /** Leaves out cells (under water that is opaque, inside houses). */
     skip?: (x: number, y: number) => boolean;
+    /** Where the rock is broken: its faces are cut in two and drawn flat. */
+    broken?: (x: number, y: number) => boolean;
   }): { surface: SetSurface; base: [number, number, number] } {
     const zs = this.build();
     const W = this.xs.length;
@@ -592,11 +605,19 @@ export class Site {
         for (let k = 0; k < 3; k++) shades.push(clampNum((c[k] / base[k]) * s, 0, 1));
       }
     const faces: number[][] = [];
+    const flat: boolean[] = [];
     for (let j = 0; j + 1 < H; j++)
       for (let i = 0; i + 1 < W; i++) {
-        if (o.skip?.((this.xs[i] + this.xs[i + 1]) / 2, (this.ys[j] + this.ys[j + 1]) / 2)) continue;
+        const [x, y] = [(this.xs[i] + this.xs[i + 1]) / 2, (this.ys[j] + this.ys[j + 1]) / 2];
+        if (o.skip?.(x, y)) continue;
         const n = j * W + i;
-        faces.push([n, n + 1, n + W + 1, n + W]);
+        if (o.broken?.(x, y)) {
+          faces.push([n, n + 1, n + W + 1], [n, n + W + 1, n + W]);
+          flat.push(true, true);
+        } else {
+          faces.push([n, n + 1, n + W + 1, n + W]);
+          flat.push(false);
+        }
       }
     return {
       base,
@@ -610,6 +631,7 @@ export class Site {
         slots: ['ground'],
         shades,
         smooth: true,
+        ...(o.broken ? { flat } : {}),
         uv: true,
       },
     };

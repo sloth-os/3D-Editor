@@ -430,6 +430,12 @@ function plan(b: SetBasics, p: Params): SetPlan {
         radius: 0.35,
         note: 'before the fallen log at the edge of the clearing: a seat 0.45 m high behind them',
       });
+      pl.mark('log_seat', q[0], q[1], {
+        z: site.height(q[0], q[1]) + 0.43,
+        yaw: facing(q, C),
+        radius: 0,
+        note: 'on the fallen log, looking into the clearing (0.43 m high)',
+      });
     }
   }
 
@@ -516,7 +522,10 @@ function plan(b: SetBasics, p: Params): SetPlan {
     [-1, 20.5, 17, 0.86],
     [-1, 33, 5.4, 0.62],
   ] as const) {
-    const a = axis + (side * deg * Math.PI) / 180;
+    if (d < 6 && wood === 'AUTUMN') continue;
+    // a broad crown hangs into the picture from the side and leaves its middle open
+    const spread = Math.atan((H * size * crownOf) / (d * Math.sqrt(k)));
+    const a = axis + side * Math.max((deg * Math.PI) / 180, 0.2 + 1.2 * spread);
     const q: Vec2 = [
       wide.at[0] + Math.cos(a) * d * Math.sqrt(k),
       wide.at[1] + Math.sin(a) * d * Math.sqrt(k),
@@ -533,7 +542,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
     spacing: 4.6 / Math.sqrt(b.density),
     density: (x, y) => 0.25 + 0.75 * open(x, y),
     accept: (x, y) =>
-      open(x, y) > 0.02 && site.free(x, y, 0.75, H, { way: 0.55, gap: 1.1, crown: H * crownOf * 0.5 }),
+      open(x, y) > 0.02 &&
+      site.free(x, y, 0.75, H, { way: wood === 'JUNGLE' ? 2 : 0.55, gap: 1.1, crown: H * crownOf * 0.5 }),
     max: 90,
   });
   groups.forEach((q, i) => {
@@ -553,7 +563,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     density: (x, y) => 0.16 + 0.5 * smoothstep(0.62, 0.9, site.patch(x, y, 9, 6)),
     accept: (x, y) =>
       (R <= 0 || Math.hypot(x - C[0], y - C[1]) > R + 0.4) &&
-      site.free(x, y, 0.5, 2.6, { way: 0.5, gap: 0.3 }),
+      site.free(x, y, 0.5, 2.6, { way: wood === 'JUNGLE' ? 0.9 : 0.5, gap: 0.3 }),
     max: 46,
   });
   const young = [0.16, 0.24, 0.33];

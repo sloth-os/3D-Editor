@@ -241,8 +241,13 @@ function plan(b: SetBasics, p: Params): SetPlan {
   pl.camera(
     'medium',
     [mAt[0], mAt[1], Math.max(level, site.height(mAt[0], mAt[1])) + 1.65],
-    [goal[0], goal[1], level + 1.25],
-    { shot: 'MEDIUM', lens: 45, note: 'somebody on the hill, from the knees up', free: 0.8 },
+    [
+      // what stands on the hill comes in whole at the side
+      goal[0] + (p.windmill || p.tree === 'NONE' ? 0 : (K[0] - goal[0]) * 0.42),
+      goal[1] + (p.windmill || p.tree === 'NONE' ? 0 : (K[1] - goal[1]) * 0.42),
+      level + 1.25,
+    ],
+    { shot: 'MEDIUM', lens: 40, note: 'somebody on the hill, from the knees up', free: 0.8 },
   );
   const lAt: Vec2 = [mid[0] - s * 7.5, mid[1] - 5.5];
   pl.camera('low', eye(lAt, 0.42), [K[0], K[1], kz + top * 0.5], {

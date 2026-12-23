@@ -45,6 +45,8 @@ export interface SetKindDef {
   size: readonly [number, number];
   /** The seasons it knows (all, unless it says so). */
   seasons: readonly Season[];
+  /** Why no other sky can stand over it, and which of its parameters light it. */
+  own_sky?: string;
   schema: z.ZodObject<z.ZodRawShape>;
   plan(basics: SetBasics, params: Record<string, unknown>): SetPlan;
 }
@@ -57,6 +59,7 @@ export function setKind<S extends z.ZodRawShape>(d: {
   basics: SetKindDef['basics'];
   size: readonly [number, number];
   seasons?: readonly Season[];
+  own_sky?: string;
   params: S;
   plan: (basics: SetBasics, params: z.output<z.ZodObject<S>>) => SetPlan;
 }): SetKindDef {
@@ -165,6 +168,7 @@ export function finish(
     lamps: pl.lamps,
     spots: pl.spots,
     ways: pl.site?.ways ?? [],
+    waters: pl.waters,
     world,
     warnings: pl.warnings,
   };

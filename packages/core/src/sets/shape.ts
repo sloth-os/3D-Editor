@@ -24,6 +24,7 @@ export class Shape extends MeshBuilder {
   /** RGBA per vertex. */
   readonly shades: number[] = [];
   private shade: Vec3 = [1, 1, 1];
+  private opacity = 1;
 
   /** The shade of the vertices added from now on. */
   tint(r: number, g = r, b = r): this {
@@ -31,9 +32,15 @@ export class Shape extends MeshBuilder {
     return this;
   }
 
+  /** How opaque the vertices added from now on are, for materials one sees through (a beam that fades). */
+  fade(opacity: number): this {
+    this.opacity = opacity;
+    return this;
+  }
+
   override vert(p: Readonly<Vec3>): number {
     const i = super.vert(p);
-    this.shades.push(this.shade[0], this.shade[1], this.shade[2], 1);
+    this.shades.push(this.shade[0], this.shade[1], this.shade[2], this.opacity);
     return i;
   }
 

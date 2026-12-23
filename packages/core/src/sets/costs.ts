@@ -18,6 +18,15 @@ export const SET_MOST: Readonly<Record<string, { faces: number; objects: number;
   INTERIOR: { faces: 60_000, objects: 320, instances: 0 },
   MEADOW: { faces: 90_000, objects: 360, instances: 16_000 },
   MOUNTAIN_VALLEY: { faces: 100_000, objects: 330, instances: 17_000 },
+  CITY_STREET: { faces: 250_000, objects: 400, instances: 2_000 },
+  CASTLE: { faces: 250_000, objects: 400, instances: 14_000 },
+  SNOWFIELD: { faces: 250_000, objects: 400, instances: 4_000 },
+  DESERT: { faces: 250_000, objects: 400, instances: 6_000 },
+  CAVE: { faces: 250_000, objects: 400, instances: 2_000 },
+  UNDERWATER: { faces: 250_000, objects: 700, instances: 6_000 },
+  SPACE: { faces: 300_000, objects: 400, instances: 2_000 },
+  STAGE: { faces: 120_000, objects: 300, instances: 0 },
+  COAST: { faces: 250_000, objects: 400, instances: 17_000 },
 };
 
 /** Largest prop with its numbers at their maxima (stone_wall: 17,660 faces), rounded up. */
@@ -45,6 +54,25 @@ const createEstimate: Estimator = (_ctx, p) => {
   );
 };
 
+/** Faces a layer of dressing adds at most: its models, and its copies as stored points. */
+const LAYER_FACES = 60_000;
+
+/** What a set of the largest kind takes when it is planned and written over: the old one goes. */
+const changeEstimate: Estimator = (_ctx, p) => {
+  const faces = Math.max(...Object.values(SET_MOST).map((m) => m.faces)) + LAYER_FACES;
+  const objects = Math.max(...Object.values(SET_MOST).map((m) => m.objects)) + 400;
+  const stored = decodedFaces(faces) + decodedFaces(24_000, 0);
+  return withObjects(
+    {
+      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * faces + stored,
+      faces,
+      addedStoredBytes: stored,
+      lower: p.theme || p.model ? 'density or radius' : 'size or density',
+    },
+    { objects, datablocks: { meshes: objects, materials: 80, cameras: 8, lights: 24 } },
+  );
+};
+
 const propEstimate: Estimator = () => {
   const stored = decodedFaces(PROP_MOST_FACES);
   return withObjects(
@@ -60,7 +88,14 @@ const propEstimate: Estimator = () => {
 
 /** What the operators of sets and light cost (operators/memory-base.ts OperatorCosts). */
 export const SET_COSTS: OperatorCosts = {
-  estimates: { 'set.create': createEstimate, 'set.prop': propEstimate },
+  estimates: {
+    'set.create': createEstimate,
+    'set.prop': propEstimate,
+    'set.update': changeEstimate,
+    'set.dress': changeEstimate,
+    'set.ground': changeEstimate,
+    'set.sky': changeEstimate,
+  },
   unestimated: [
     { match: 'set.describe', reason: 'reads the document and returns a list' },
     { match: 'set.catalog', reason: 'returns the catalogue, which does not depend on the document' },
