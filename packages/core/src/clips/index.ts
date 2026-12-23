@@ -6,3 +6,19 @@ export * from './shake';
 export * from './place';
 export * from './pose-data';
 export { editKeys, type KeyEdit } from './key-operators';
+export * from './library';
+export * from './follow';
+export * from './ground';
+export * from './motion';
+export { parseFollow } from './library-operators';
+export {
+  applyClip,
+  clipFrames,
+  mirrorClip,
+  MAX_CLIP_FRAMES,
+  type AppliedClip,
+  type ApplyClipOptions,
+} from './act/apply';
+export { flightSeconds, jumpClip } from './act/jump';
+export type { ClipGroup, HandPlace, HumanClip, Stance } from './act/types';
+export { applyAnimalClip, type AnimalClip, type AnimalClipOptions } from './act/animals';
