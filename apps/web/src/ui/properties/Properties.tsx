@@ -66,7 +66,7 @@ export function availableTabs(active: ObjectData | null): PropertiesTabId[] {
 }
 
 export function Properties({ session }: { session: ProjectSession }) {
-  void session.revision.value;
+  void sceneRevisionOf(session).value;
   const content = useRef<HTMLDivElement>(null);
   // the active object, or the one a field here is being typed into (see useShownObject)
   const active = useShownObject(session, content);

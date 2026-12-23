@@ -449,7 +449,7 @@ export function RedoPanel({ s }: { s: ProjectSession }) {
   void s.undoRevision.value;
   // kept values show what the operation edits as it is now, also after others (MCP agents, other
   // users) change it: their edits are not on this undo stack
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   const [open, setOpen] = useState(true);
   // bumped when a value is rejected, so the fields show the kept parameters again
   const [, setRejected] = useState(0);
@@ -461,7 +461,7 @@ export function RedoPanel({ s }: { s: ProjectSession }) {
     s.doc,
     last,
     (type, id, path, index, base) => animatedValue(s, type, id, path, index, base),
-    (id) => new FrameState(s.doc, s.state.frame).world(id) ?? s.doc.worldMatrix(id),
+    (id) => new FrameState(s.doc, shownFrame(s)).world(id) ?? s.doc.worldMatrix(id),
   );
   return (
     <div

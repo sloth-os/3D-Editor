@@ -249,7 +249,7 @@ const typedFrameRates = new WeakMap<object, FrameRateParts>();
  */
 function FrameRateRows({ s }: { s: ProjectSession }) {
   // redraw on every document change (an agent or undo changing the rate)
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   const rate = s.doc.getScene().fps;
   // Custom picked while the rate is one of the presets: show its FPS / Base to edit
   const [customPicked, setCustomPicked] = useState(false);
@@ -524,9 +524,10 @@ function RigidBodyWorldPanels({ s }: { s: ProjectSession }) {
   useEffect(() => () => cancelBake.current?.(), []);
   // Reading a signal makes @preact/signals skip this panel when its parent redraws with the same
   // props, so it subscribes to every change it shows: document changes (its own edits, agents,
-  // collaborators, undo) and the frame (the cache grows while the animation plays).
-  void s.revision.value;
-  void s.state.$frame.value;
+  // collaborators, undo) and the frame (the cache grown while the animation played shows when it
+  // stops).
+  void sceneRevisionOf(s).value;
+  void shownFrame(s);
   const sc = s.doc.getScene();
   const world = sanitizeRigidBodyWorld(sc.rigidbody_world);
   const values: Record<string, unknown> = { ...world, use_gravity: sc.use_gravity, gravity: sc.gravity };

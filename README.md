@@ -266,7 +266,8 @@ images to GHCR on `main` and version tags.
 - [Making an animated film](docs/film.md): [the edit](docs/film-editing.md),
   [animation](docs/film-animation.md), [characters](docs/film-characters.md),
   [sets and light](docs/film-sets.md), [textures](docs/film-textures.md),
-  [effects](docs/film-effects.md), [the look](docs/film-look.md) and [sound](docs/film-sound.md)
+  [effects](docs/film-effects.md), [the look](docs/film-look.md), [sound](docs/film-sound.md) and
+  [the interface](docs/film-interface.md)
 - [Serving under a subpath](docs/subpath.md) behind a reverse proxy
 - [Observability](docs/observability.md)
 - [Example projects](examples/README.md)

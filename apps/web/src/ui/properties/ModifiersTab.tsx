@@ -128,7 +128,7 @@ export function modifierDisabledHint(s: ProjectSession, m: ModifierData): string
 const DISABLED_HEADER = '#6b2b2b';
 
 export function ModifiersTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
-  const ev = s.evaluator.evaluate(s.state.frame).byId.get(o.id);
+  const ev = s.evaluator.evaluate(shownFrame(s)).byId.get(o.id);
   const applyBlocked = modifierApplyBlocked(o);
   return (
     <>

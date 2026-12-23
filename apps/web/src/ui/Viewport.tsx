@@ -229,7 +229,7 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
 
 /** The viewport's sidebar (N): Transform, 3D Cursor, View. */
 export function Sidebar({ s }: { s: ProjectSession }) {
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   const box = useRef<HTMLDivElement>(null);
   // the active object, or the one a field here is being typed into (see useShownObject)
   const o = useShownObject(s, box);
@@ -333,7 +333,7 @@ function FrameRate() {
 
 /** Statistics/info overlay in the top-left corner (Blender style); hidden with the overlays. */
 export function InfoOverlay({ s }: { s: ProjectSession }) {
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   if (!s.view.overlays.value) return null;
   const frame = s.state.$frame.value;
   const active = s.state.$activeId.value ? s.doc.getObject(s.state.$activeId.value) : null;

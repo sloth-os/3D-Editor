@@ -56,14 +56,14 @@ interface EvalMemo {
 const evalMemo = new WeakMap<ProjectSession, EvalMemo>();
 
 /**
- * The evaluated scene at the current frame for property panels (evaluation errors, constraint
+ * The evaluated scene at the frame the panels show (shownFrame) for property panels (evaluation errors, constraint
  * results, generated instances, simulation state). Evaluated at most once per document revision,
  * frame and edit object and shared by every panel of a redraw; reading it subscribes the calling
  * component to revision and frame changes. Null when the evaluation fails.
  */
 export function panelEvaluation(s: ProjectSession): EvaluatedScene | null {
-  const frame = s.state.frame;
-  const revision = s.revision.value;
+  const frame = shownFrame(s);
+  const revision = sceneRevisionOf(s).value;
   const edit = s.state.mode === 'EDIT' ? s.state.activeId : null;
   const hit = evalMemo.get(s);
   if (hit && hit.revision === revision && hit.frame === frame && hit.edit === edit) return hit.ev;
@@ -170,7 +170,7 @@ export function TransformFields({ s, o }: { s: ProjectSession; o: ObjectData }) 
   const keyBtn = (path: string) => (
     <button
       class="btn flat icon"
-      title={`Insert keyframe for ${path} at frame ${s.state.frame}`}
+      title={`Insert keyframe for ${path} at frame ${shownFrame(s)}`}
       data-testid={`key-${path}`}
       onClick={() =>
         run('anim.keyframe_insert_property', { target_type: 'object', target: o.id, path }, 'ui')

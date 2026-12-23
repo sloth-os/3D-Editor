@@ -211,7 +211,7 @@ function RenameBox(p: {
 
 /** Scene hierarchy: collections → objects → children, with visibility toggles, rename and drag-to-parent. */
 export function Outliner({ session }: { session: ProjectSession }) {
-  void session.revision.value;
+  void sceneRevisionOf(session).value;
   const st = session.state;
   const selected = new Set(st.$selectedIds.value);
   const active = st.$activeId.value;

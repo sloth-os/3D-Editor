@@ -634,7 +634,7 @@ function ConstraintBody(p: {
           </div>
           <button
             class="btn flat icon"
-            title={`Insert keyframe for the influence at frame ${s.state.frame}`}
+            title={`Insert keyframe for the influence at frame ${shownFrame(s)}`}
             aria-label="Insert influence keyframe"
             data-testid={`${tid}-key-influence`}
             onClick={() =>

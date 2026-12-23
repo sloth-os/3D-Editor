@@ -194,7 +194,7 @@ export function animState(
   if (s.doc.getDriver(key)) return 'driven';
   const fc = s.doc.getFCurve(key);
   if (!fc || fc.keyframes.length === 0) return null;
-  return hasKeyframeAt(fc, s.state.frame) ? 'keyed' : 'animated';
+  return hasKeyframeAt(fc, shownFrame(s)) ? 'keyed' : 'animated';
 }
 
 /**
@@ -219,5 +219,5 @@ export function animatedValue(
   }
   const fc = s.doc.getFCurve(key);
   if (!fc || fc.mute) return base;
-  return evaluateFCurve(fc, s.state.frame) ?? base;
+  return evaluateFCurve(fc, shownFrame(s)) ?? base;
 }
