@@ -68,7 +68,7 @@ export function defaultMix(): FilmMix {
   return {
     loudness: -16,
     peak: -1,
-    gain_db: { DIALOGUE: 0, MUSIC: -8, EFFECTS: -4, AMBIENCE: -14 },
+    gain_db: { DIALOGUE: 0, MUSIC: 0, EFFECTS: 0, AMBIENCE: 0 },
     mute: [],
     duck_db: 8,
   };

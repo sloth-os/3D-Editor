@@ -319,6 +319,22 @@ export function filmToRGBA8(
 const DISPLAY = new Float64Array(3);
 
 /**
+ * View-transforms `count` pixels of scene-linear light (four floats each: rgb not premultiplied, with
+ * the exposure in it) to display values (sRGB, 0…1) in place and leaves the fourth float alone: for a
+ * finish that goes on with them before they become bytes (look/finish.ts).
+ */
+export function filmToDisplayValues(film: Float32Array, count: number, view: ViewTransform): void {
+  const d = DISPLAY;
+  const vt = viewTransformOf(view);
+  for (let p = 0, end = count * 4; p < end; p += 4) {
+    viewTransform(vt, film[p], film[p + 1], film[p + 2], d, true);
+    film[p] = d[0];
+    film[p + 1] = d[1];
+    film[p + 2] = d[2];
+  }
+}
+
+/**
  * `filmToRGBA8` of `rows` rows of the image from row `y0` on: `linear` holds those rows (from its
  * start), `out` is the whole image (`width` wide). Converts a film a band at a time, so a renderer
  * needs no film the size of the image.
