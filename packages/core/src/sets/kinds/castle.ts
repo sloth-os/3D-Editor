@@ -172,7 +172,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
   const keepAt: Vec2 = [kx, C[1] + cy - keep.d / 2 - 0.6];
   site.addPad({
     at: C,
-    half: [cx + (road ? 3.6 : 1.4), cy + (road ? 3.6 : 1.4)],
+    half: [cx + (road ? 3.6 : 1.4), cy + (road ? 4.4 : 1.4)],
     yaw: 0,
     round: false,
     shoulder: road ? 6 : 4,
@@ -186,8 +186,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
   // ------------------------------------------------------------ the way to the great door
   const inner: Vec2[] = [
     [gateX, gateAt[1] + 0.5],
-    [gateX + s * 0.4, C[1] - cy * 0.45],
-    [door[0] - s * 1.6, C[1] + cy * 0.05],
+    [gateX + s * 0.4, C[1] - cy * 0.55],
+    [door[0] - s * 1.6, Math.min(C[1] + cy * 0.05, door[1] - 3)],
     door,
   ];
   const outer: Vec2[] = road
@@ -1142,6 +1142,11 @@ function hall(b: SetBasics, p: Params): SetPlan {
           rng.range(0.82, 1) * (0.8 + 0.2 * smoothstep(0, 1.6, z)),
         );
     front.tint(1);
+    front.tint(0.9);
+    front.face(
+      [front.vert([hx, -hy, H]), front.vert([-hx, -hy, H]), front.vert([0, -hy, H + hx * 0.62 + 0.2])],
+      0,
+    );
     const door = (k: number, y: number, mat: number) => {
       const line = archLine(w * k, h * (1 + (k - 1) * 0.6), 0.6, 8).map(([x, z]) =>
         front.vert([x, -hy + y, z]),
