@@ -436,10 +436,23 @@ export interface TextureSlot {
   offset: Vec2;
   /** When set, the slot uses this procedural texture instead of the image. */
   procedural?: ProceduralTexture | null;
+  /** Turns the picture counter-clockwise on the surface (radians, default 0), about the coordinates' origin. */
+  rotation?: number;
+  /**
+   * Where the image's coordinates come from: the mesh's UV map (default), or BOX: from the three axes of
+   * the object (undeformed position × the object's own scale, so `scale` counts repeats per metre).
+   */
+  projection?: 'UV' | 'BOX';
+  /** BOX: how softly the three sides run into each other, 0 (a hard edge) … 1 (default 0.25). */
+  blend?: number;
+  /** How much of the image counts, 0 (the plain value) … 1 (default); a normal map's bumps up to 10. */
+  strength?: number;
 }
 
 export type MaterialTextureChannel =
   'base_color' | 'metallic' | 'roughness' | 'normal' | 'emission' | 'alpha';
+/** What an image may drive: the channels, and how much ambient light reaches the surface (red; images only). */
+export type MaterialMapChannel = MaterialTextureChannel | 'occlusion';
 export type BlendMethod = 'OPAQUE' | 'CLIP' | 'BLEND';
 
 /** Principled-BSDF style physically based material. Colors are linear RGB(A). */
@@ -462,7 +475,7 @@ export interface MaterialData {
   sheen_tint: Vec3;
   normal_strength: number;
   use_backface_culling: boolean;
-  textures: Partial<Record<MaterialTextureChannel, TextureSlot | null>>;
+  textures: Partial<Record<MaterialMapChannel, TextureSlot | null>>;
 }
 
 export interface ImageData {

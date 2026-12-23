@@ -1,8 +1,9 @@
 import type { Vec3 } from '../../math/types';
-import type { MaterialData, TextureSlot } from '../../doc/types';
+import type { MaterialData, MaterialTextureChannel } from '../../doc/types';
 import { sampleCompiled, type CompiledProcedural } from '../../material/procedural';
 import { compiledCoord, proceduralSurface, type ProceduralSurface } from '../../material/surface';
 import type { SampledTexture } from '../raster';
+import { boxShares, slotMapping, type SlotMapping } from '../textures';
 
 /*
  * Materials for the path tracer: MaterialData compiled to plain numbers plus texture references,
@@ -12,7 +13,10 @@ import type { SampledTexture } from '../raster';
  * (sRGB) multiplies the base colour and alpha, roughness reads G and metallic reads B (glTF
  * packing), normal is a tangent-space normal map (OpenGL convention, `normal_strength`), emission
  * (sRGB) multiplies the emission colour, alpha reads G. UVs are transformed by the slot's
- * scale/offset; V points up (row 0 of the image is v = 1).
+ * scale/rotation/offset; V points up (row 0 of the image is v = 1). A slot projected by BOX takes its
+ * coordinates from the undeformed object position instead (render/textures.ts, as the rasterizer
+ * does). A slot's `strength` below 1 mixes its picture with white, i.e. with the plain value. An
+ * occlusion map has no effect here: paths find out for themselves how much light arrives.
  *
  * Procedural textures (see material/surface.ts) replace the value they are plugged into, like in
  * Blender: base_color RGB (its alpha multiplies alpha), emission RGB (× emission_strength),
@@ -23,13 +27,9 @@ import type { SampledTexture } from '../raster';
  * `alpha_threshold`, BLEND is stochastic coverage. Vertex colours multiply the base colour.
  */
 
-export interface TextureRef {
+export interface TextureRef extends SlotMapping {
   /** Index into the scene's image list. */
   image: number;
-  sx: number;
-  sy: number;
-  ox: number;
-  oy: number;
 }
 
 export const BLEND_OPAQUE = 0;
@@ -69,6 +69,8 @@ export interface PTMaterial {
   texAlpha: TextureRef | null;
   /** Compiled procedural channels (null when the material has none). */
   procedural: ProceduralSurface | null;
+  /** Some image is projected by BOX (needs undeformed positions and normals). */
+  boxed: boolean;
   /** May be (partly) transparent: CLIP/BLEND with alpha < 1 or alpha-carrying textures. */
   transparent: boolean;
   /**
@@ -100,17 +102,13 @@ export function compileMaterial(m: MaterialData | null, imageIndex: (id: string)
   } catch {
     procedural = null;
   }
-  const slot = (s: TextureSlot | null | undefined, proc: CompiledProcedural | null): TextureRef | null => {
-    if (!s || proc || (s.procedural && typeof s.procedural === 'object')) return null;
+  const slot = (ch: MaterialTextureChannel): TextureRef | null => {
+    const s = m?.textures?.[ch];
+    if (!s || procedural?.[ch] || (s.procedural && typeof s.procedural === 'object')) return null;
     const image = s.image ? imageIndex(s.image) : -1;
     if (image < 0) return null;
-    return {
-      image,
-      sx: fin(s.scale?.[0], 1),
-      sy: fin(s.scale?.[1], 1),
-      ox: fin(s.offset?.[0], 0),
-      oy: fin(s.offset?.[1], 0),
-    };
+    const map = slotMapping(s, ch);
+    return map.strength > 0 ? { ...map, image } : null;
   };
   const bc = m?.base_color ?? [0.8, 0.8, 0.8, 1];
   const blend =
@@ -119,7 +117,6 @@ export function compileMaterial(m: MaterialData | null, imageIndex: (id: string)
   const alpha = clamp01(fin(bc[3], 1) * (procedural?.alpha ? 1 : fin(m?.alpha, 1)));
   const es = nonNeg(m?.emission_strength, 0);
   const ec = m?.emission_color ?? [1, 1, 1];
-  const t = m?.textures ?? {};
   const p = procedural;
   const out: PTMaterial = {
     name: m?.name ?? 'Default',
@@ -145,17 +142,27 @@ export function compileMaterial(m: MaterialData | null, imageIndex: (id: string)
     emissionStrength: es,
     normalStrength: nonNeg(m?.normal_strength, 1),
     cull: !!m?.use_backface_culling,
-    texBase: slot(t.base_color, p?.base_color ?? null),
-    texMetallic: slot(t.metallic, p?.metallic ?? null),
-    texRoughness: slot(t.roughness, p?.roughness ?? null),
-    texNormal: slot(t.normal, p?.normal ?? null),
-    texEmission: slot(t.emission, p?.emission ?? null),
-    texAlpha: slot(t.alpha, p?.alpha ?? null),
+    texBase: slot('base_color'),
+    texMetallic: slot('metallic'),
+    texRoughness: slot('roughness'),
+    texNormal: slot('normal'),
+    texEmission: slot('emission'),
+    texAlpha: slot('alpha'),
     procedural,
+    boxed: false,
     transparent: false,
     transmissive: false,
     emissive: false,
   };
+  if (out.texNormal) out.normalStrength *= out.texNormal.strength;
+  out.boxed = [
+    out.texBase,
+    out.texMetallic,
+    out.texRoughness,
+    out.texNormal,
+    out.texEmission,
+    out.texAlpha,
+  ].some((t) => t?.box);
   out.transparent =
     blend !== BLEND_OPAQUE && (alpha < 1 || !!out.texBase || !!out.texAlpha || !!p?.base_color || !!p?.alpha);
   out.transmissive = out.transmission > 0 && (out.metallic < 1 || !!out.texMetallic || !!p?.metallic);
@@ -184,6 +191,13 @@ export class ShadingContext {
   /** Generated-coordinate box (object space) of the instance: min and size. */
   genMin: Vec3 = [0, 0, 0];
   genSize: Vec3 = [1, 1, 1];
+  /** Undeformed normal and what BOX coordinates multiply gx, gy, gz by (materials with `boxed`). */
+  bnx = 0;
+  bny = 0;
+  bnz = 1;
+  bsx = 1;
+  bsy = 1;
+  bsz = 1;
   /** Interpolated vertex colour (1 when the mesh has none). */
   cr = 1;
   cg = 1;
@@ -217,6 +231,13 @@ export class SurfaceShader {
   nmx = 0;
   nmy = 0;
   nmz = 1;
+  /**
+   * With a BOX normal map: the share, the sign of the across axis and the direction of each side, for
+   * the integrator to bend the normal in each side's frame (`sides` × 5: share, sign, x, y, z).
+   */
+  boxNormal = false;
+  readonly sides = new Float64Array(15);
+  private readonly shares = new Float64Array(3);
   /** Procedural height field for bump mapping (red × bumpDistance metres), or null. */
   bumpTex: CompiledProcedural | null = null;
   bumpDistance = 0;
@@ -290,12 +311,7 @@ export class SurfaceShader {
         this.bumpTex = p.normal;
         this.bumpDistance = p.bump;
       }
-    } else if (m.texNormal && m.normalStrength > 0 && c.hasUV && this.image(m.texNormal, c, false)) {
-      this.hasNormalMap = true;
-      this.nmx = this.tr * 2 - 1;
-      this.nmy = this.tg * 2 - 1;
-      this.nmz = this.tb * 2 - 1;
-    }
+    } else if (m.texNormal && m.normalStrength > 0) this.normalMap(m.texNormal, c);
     this.baseR = br;
     this.baseG = bg;
     this.baseB = bb;
@@ -390,9 +406,89 @@ export class SurfaceShader {
   /** Samples an image slot into tr/tg/tb/ta; false when there is nothing to sample. */
   private image(t: TextureRef, c: ShadingContext, srgb: boolean): boolean {
     const img = this.images[t.image];
-    if (!img || !c.hasUV) return false;
-    sampleImage(img, c.u * t.sx + t.ox, c.v * t.sy + t.oy, srgb, this);
+    if (!img) return false;
+    if (t.box) {
+      this.boxImage(img, t, c, srgb);
+    } else {
+      if (!c.hasUV) return false;
+      sampleImage(img, c.u * t.a + c.v * t.b + t.ox, c.u * t.c + c.v * t.d + t.oy, srgb, this);
+    }
+    if (t.strength < 1) {
+      this.tr = 1 + (this.tr - 1) * t.strength;
+      this.tg = 1 + (this.tg - 1) * t.strength;
+      this.tb = 1 + (this.tb - 1) * t.strength;
+      this.ta = 1 + (this.ta - 1) * t.strength;
+    }
     return true;
+  }
+
+  /** The mean of the three sides of a BOX projection by their shares. */
+  private boxImage(img: SampledTexture, t: TextureRef, c: ShadingContext, srgb: boolean): void {
+    const w = this.boxSides(t, c);
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let a = 0;
+    for (let k = 0; k < 3; k++) {
+      if (!(w[k] > 0)) continue;
+      this.boxSide(img, t, c, k, srgb);
+      r += this.tr * w[k];
+      g += this.tg * w[k];
+      b += this.tb * w[k];
+      a += this.ta * w[k];
+    }
+    this.setSample(r, g, b, a);
+  }
+
+  private boxSides(t: TextureRef, c: ShadingContext): Float64Array {
+    boxShares(c.bnx, c.bny, c.bnz, t.blend, this.shares);
+    return this.shares;
+  }
+
+  /** Which way the across axis of side `k` runs so that pictures read the right way round from outside. */
+  private sideSign(c: ShadingContext, k: number): number {
+    if (k === 0) return c.bnx < 0 ? -1 : 1;
+    if (k === 1) return c.bny < 0 ? 1 : -1;
+    return c.bnz < 0 ? -1 : 1;
+  }
+
+  private boxSide(img: SampledTexture, t: TextureRef, c: ShadingContext, k: number, srgb: boolean): void {
+    const u = (k === 0 ? c.gy * c.bsy : c.gx * c.bsx) * this.sideSign(c, k);
+    const v = k === 2 ? c.gy * c.bsy : c.gz * c.bsz;
+    sampleImage(img, u * t.a + v * t.b + t.ox, u * t.c + v * t.d + t.oy, srgb, this);
+  }
+
+  /** Reads a normal map's direction (nmx…, or `sides` of a BOX projection), turned with its slot. */
+  private normalMap(t: TextureRef, c: ShadingContext): void {
+    const img = this.images[t.image];
+    if (!img) return;
+    this.boxNormal = t.box;
+    const direction = () => {
+      const x = this.tr * 2 - 1;
+      const y = this.tg * 2 - 1;
+      this.nmx = t.cos * x - t.sin * y;
+      this.nmy = t.sin * x + t.cos * y;
+      this.nmz = this.tb * 2 - 1;
+    };
+    if (!t.box) {
+      if (!c.hasUV) return;
+      sampleImage(img, c.u * t.a + c.v * t.b + t.ox, c.u * t.c + c.v * t.d + t.oy, false, this);
+      direction();
+    } else {
+      const w = this.boxSides(t, c);
+      const S = this.sides;
+      for (let k = 0; k < 3; k++) {
+        S[k * 5] = w[k];
+        if (!(w[k] > 0)) continue;
+        this.boxSide(img, t, c, k, false);
+        direction();
+        S[k * 5 + 1] = this.sideSign(c, k);
+        S[k * 5 + 2] = this.nmx;
+        S[k * 5 + 3] = this.nmy;
+        S[k * 5 + 4] = this.nmz;
+      }
+    }
+    this.hasNormalMap = true;
   }
 
   /** @internal */

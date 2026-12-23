@@ -20,9 +20,8 @@ import type { RenderBuffers } from '../mesh/render-buffers';
 import { SceneEvaluator, type EvaluatedScene } from '../eval/evaluate';
 import { evaluatedBounds } from '../io/common';
 import { renderItems, type RenderItem } from '../eval/renderables';
-import { sniffImageMime } from '../io/image-info';
 import { ditherThreshold, linearToSrgb255, linearToSrgbByte, srgbToLinear } from './color';
-import { decodePNG as decodePNGImpl, encodePNG as encodePNGImpl } from './png';
+import { encodePNG as encodePNGImpl } from './png';
 import {
   LIGHT_AREA,
   LIGHT_POINT,
@@ -34,8 +33,6 @@ import {
   SHADE_MATERIAL,
   SHADE_SOLID,
   type PixelBuffers,
-  type SampledTexture,
-  srgbByteToLinear,
   type SurfaceMaterial,
   type WorldVertices,
 } from './raster';
@@ -62,6 +59,7 @@ import { aoBufferBytes, ambientOcclusion, applyAmbientOcclusion, linearDepths } 
 import { drawLines, type ScreenLine } from './lines';
 import { renderPathTracedImage, viewCameraData, viewTransformOf, type PathTraceProgress } from './pathtrace';
 import { filmRowsToRGBA8 } from './pathtrace/display';
+import { TextureCache, boxProjectionScale, leastOf, surfaceMaps, usesMaterialMaps } from './textures';
 
 /*
  * CPU software renderer used when no browser (WebGL) is available — e.g. MCP agents asking the
@@ -80,7 +78,8 @@ import { filmRowsToRGBA8 } from './pathtrace/display';
  * `show_environment_background` the studio, image or sky is the background; world mist fogs
  * surfaces (1 − exp(−(density·depth)²)).
  * Procedural texture slots are evaluated per sample (bump via neighbour-pixel differences).
- * PNG base color textures are sampled (other image formats fall back to the color factor).
+ * PNG base color textures are sampled (other image formats fall back to the color factor); with
+ * `materialMaps` every image map of a material is drawn, PNG or JPEG, filtered by mip levels.
  * Output: the scene exposure and view transform (AgX, Filmic, ACES, Neutral or Standard, exactly
  * like the path tracer's display conversion; SOLID shading is always Standard), Film > Transparent
  * leaves the background transparent. Transparent surfaces (blend_method BLEND,
@@ -93,6 +92,13 @@ export { decodePNG } from './png';
 export { autoFrameView, type RenderView } from './view';
 export * from './aov';
 export { releaseRenderBuffers } from './buffers';
+export {
+  TextureCache,
+  boxProjectionScale,
+  decodedTextureBytes,
+  releaseTextures,
+  usesMaterialMaps,
+} from './textures';
 export {
   SUN_SHADOW_MAP_SIZE,
   SPOT_SHADOW_MAP_SIZE,
@@ -259,6 +265,13 @@ export interface SoftwareRenderOptions {
    * applied. The film's look (look/) is made from it.
    */
   linear?: boolean;
+  /**
+   * RASTER: draw every image map of the materials like the path tracer (base colour, metallic,
+   * roughness, normal, emission, alpha; occlusion darkens the ambient light), from PNG and JPEG files, by
+   * UV map or BOX projection, filtered by mip levels. Default: when a material's texture slot names its
+   * `projection` (`texture.assign` writes it); without, only PNG base colours are drawn, unfiltered.
+   */
+  materialMaps?: boolean;
 }
 
 /** How a RASTER render averages its samples into pixels (`SoftwareRenderOptions.resolve`). */
@@ -337,84 +350,28 @@ const DEFAULT_SURFACE: SurfaceMaterial = {
   texOffset: [0, 0],
 };
 
-/** Decodes PNG base color textures once per render (other formats render with the color factor only). */
-export class TextureCache {
-  private readonly cache = new Map<string, SampledTexture | null>();
-  constructor(private readonly doc: SceneDoc) {}
-
-  get(imageId: string | undefined): SampledTexture | null {
-    if (!imageId) return null;
-    let t = this.cache.get(imageId);
-    if (t === undefined) {
-      t = null;
-      const bytes = this.doc.getImageBytes(imageId);
-      if (bytes && sniffImageMime(bytes) === 'image/png') {
-        try {
-          const img = decodePNGImpl(bytes);
-          if (img.width > 0 && img.height > 0) t = img;
-        } catch {
-          t = null;
-        }
-      }
-      this.cache.set(imageId, t);
-    }
-    return t;
-  }
-
-  private readonly means = new Map<string, Vec3 | null>();
-
-  /** The mean linear colour of a PNG image (every image under MEAN_SAMPLES pixels, else a grid of them), or null. */
-  mean(imageId: string | undefined): Vec3 | null {
-    if (!imageId) return null;
-    let m = this.means.get(imageId);
-    if (m === undefined) {
-      const t = this.get(imageId);
-      m = t ? meanLinearColour(t) : null;
-      this.means.set(imageId, m);
-    }
-    return m;
-  }
-}
-
-/** How many pixels of an image TextureCache.mean averages at most. */
-const MEAN_SAMPLES = 65536;
-
-/** The mean linear colour of an image's pixels, weighted by alpha (a grid of at most MEAN_SAMPLES). */
-function meanLinearColour(t: SampledTexture): Vec3 | null {
-  const step = Math.max(1, Math.ceil(Math.sqrt((t.width * t.height) / MEAN_SAMPLES)));
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let w = 0;
-  for (let y = 0; y < t.height; y += step)
-    for (let x = 0; x < t.width; x += step) {
-      const i = (y * t.width + x) * 4;
-      const a = t.data[i + 3]! / 255;
-      r += srgbByteToLinear(t.data[i]!) * a;
-      g += srgbByteToLinear(t.data[i + 1]!) * a;
-      b += srgbByteToLinear(t.data[i + 2]!) * a;
-      w += a;
-    }
-  return w > 0 ? [r / w, g / w, b / w] : null;
-}
-
 function surfaceFromMaterial(
   m: MaterialData | null,
   vertexColors: boolean,
   textures?: TextureCache,
+  on?: { hasUV: boolean; boxScale: () => Vec3 },
 ): SurfaceMaterial {
   if (!m) return { ...DEFAULT_SURFACE, vertexColors };
   // procedural slots (MATERIAL shading) override the image of their slot and the material value
   const procedural = textures ? proceduralSurface(m) : null;
   const slot = m.textures?.base_color ?? null;
-  const tex = textures && slot && !slot.procedural ? textures.get(slot.image) : null;
+  const tex = textures && !on && slot && !slot.procedural ? textures.get(slot.image) : null;
   const transmission = Math.min(1, Math.max(0, m.transmission ?? 0));
   const matAlpha = procedural?.alpha ? 1 : (m.alpha ?? 1);
   const alpha = Math.min(1, Math.max(0, (m.base_color[3] ?? 1) * matAlpha));
   const varying = !!(procedural?.alpha || procedural?.base_color);
   // OPAQUE ignores alpha (like the path tracer and Eevee); BLEND blends smoothly in the sorted
   // transparent pass, where glass (transmission) also lets the background through
-  const blend = m.blend_method === 'CLIP' ? 1 : m.blend_method === 'BLEND' && (alpha < 1 || varying) ? 2 : 0;
+  const clip = m.blend_method === 'CLIP';
+  const maps =
+    textures && on ? surfaceMaps(m, textures, on, clip ? 1 : m.blend_method === 'BLEND' ? 2 : 0) : null;
+  const seeThrough = alpha < 1 || varying || !!maps?.alpha || !!maps?.base?.mip.weighted;
+  const blend = clip ? 1 : m.blend_method === 'BLEND' && seeThrough ? 2 : 0;
   const es = Math.max(0, m.emission_strength ?? 0);
   return {
     r: Math.max(0, m.base_color[0]),
@@ -437,6 +394,7 @@ function surfaceFromMaterial(
     emissionStrength: es,
     transmission,
     ior: Number.isFinite(m.ior) ? Math.max(1, m.ior) : 1.5,
+    maps,
   };
 }
 
@@ -689,6 +647,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       height,
       images: new TextureCache(doc),
       orco: (o) => evaluatedOrco(doc, scene, o.object, true),
+      boxScale: (o) => boxProjectionScale(doc, o.object),
       // a sample count only from callers that picked the path tracer themselves (see `samples`)
       options: opts.engine === 'PATHTRACER' ? opts : { ...opts, samples: undefined },
     });
@@ -716,7 +675,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const ws = Math.max(0, world.strength ?? 1);
   // procedural sky (environment SKY): radiance × strength × environment_strength, like the path tracer
   const sky = !solid && world.environment === 'SKY' ? skySetup(world, ws) : null;
-  const textures = new TextureCache(doc);
+  const materialMaps = opts.materialMaps ?? usesMaterialMaps(doc);
+  const textures = new TextureCache(doc, { jpeg: materialMaps });
   // studio / image world (like the path tracer): image-based lighting instead of the flat ambient
   const env =
     !solid && (world.environment === 'STUDIO' || world.environment === 'IMAGE')
@@ -807,15 +767,21 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       mats = o.materials.map((m) => colourSurface(m, textures));
       fallback = colourSurface(null, textures);
     } else {
-      mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures));
+      const on = materialMaps
+        ? {
+            hasUV: !!mesh.uvs,
+            boxScale: () => boxProjectionScale(doc, o.object),
+          }
+        : undefined;
+      mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures, on));
       fallback = surfaceFromMaterial(null, hasColors);
     }
     let texSpace: { min: Vec3; max: Vec3; orco: ArrayLike<number> | null } | null = null;
-    if (mats.some((m) => m.procedural)) {
+    if (mats.some((m) => m.procedural || m.maps?.box)) {
       // GENERATED texture space: bounds of the base (pre-modifier) mesh; coordinates from the
       // undeformed positions (orco) so textures stick to deformed surfaces
       const ts = texSpaceOf(o.object.baseMesh ?? mesh, texSpaces);
-      const orco = mats.some((m) => m.procedural?.usesGenerated)
+      const orco = mats.some((m) => m.procedural?.usesGenerated || m.maps?.box)
         ? evaluatedOrco(doc, scene, o.object, true)
         : null;
       if (ts) texSpace = { min: ts.min, max: ts.max, orco };
@@ -1146,8 +1112,9 @@ const SPOT_MAP_BYTES = SPOT_SHADOW_MAP_SIZE * SPOT_SHADOW_MAP_SIZE * 4;
  * passes it returns. Exact but for a sun's shadow map, fitted to the view up to 2048 texels on its
  * longer side and counted as 2048 × 2048 (a spot light's is 1024 × 1024). Not counted: buffers that
  * renders with other options left pooled under other roles, the meshes' render buffers and
- * world-space vertices (about proportional to the triangles drawn), the PNG textures it decodes
- * while it runs (4 bytes per texel) and a few small helper renders.
+ * world-space vertices (about proportional to the triangles drawn), the textures it decodes (4 bytes
+ * per texel, a third more with mip levels, kept for the next render: `decodedTextureBytes`) and a few
+ * small helper renders.
  * With `doc`, the shadow maps follow its suns, spot lights and SKY world and the display film its
  * view transform; without, one sun map and a film row are counted (the desk's SKY sun and AgX).
  * Measured on the desk bench scene with 2 × 2 samples, shadows, ambient occlusion, lines and the
@@ -1318,7 +1285,12 @@ function clamp01(v: number): number {
 
 /** Whether a surface shows noticeable reflections of its surroundings (metallic or glossy). */
 function reflective(m: SurfaceMaterial): boolean {
-  return m.metallic > 0.05 || m.roughness < 0.3 || !!m.procedural?.metallic || !!m.procedural?.roughness;
+  return (
+    m.metallic > 0.05 ||
+    m.roughness * leastOf(m.maps?.roughness) < 0.3 ||
+    !!m.procedural?.metallic ||
+    !!m.procedural?.roughness
+  );
 }
 
 /** Size (pixels) of a reflection probe cube face. */
