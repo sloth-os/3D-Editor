@@ -234,9 +234,9 @@ and makes them. The plan is a function of the script and the parameters alone.
 - A shot lasts as long as what it shows needs: its line with a breath before and after, its action,
   and at least the time an eye needs for its size (about 1 s for a face, 2 for a figure, 3 for a
   place). Where characters play the roles and there is a place to play in, the action is walked
-  through first ([Acting the script](#acting-the-script)): a shot is not over before a thrown ball
-  is caught, somebody sits, or is most of the way there. `apply: false` tells the lengths by the
-  words alone.
+  through first ([Acting the script](#acting-the-script)) and the scene cut by the time it takes: a
+  shot is not over before a thrown ball is caught, somebody sits, or is most of the way there.
+  `apply: false` tells the lengths by the words alone.
 
 | Style      | Cutting                                                            |
 | ---------- | ------------------------------------------------------------------ |
@@ -260,6 +260,12 @@ is `Paper Boat`), or by what the pieces of the sets are also called ('the fire' 
 it is framed whole, a little round its corner, from the side the scene is filmed from. An effect
 (`fx.add`) is framed by what is seen of it, a fire by its flames. What somebody sees far away that
 no object stands for (the horizon) is a view from its eyes past the others.
+
+A picture of one person alone sees as much of their face as it can, from its first frame to its
+last. Who walks is seen to come, from ahead and a little to the side, and the camera goes with them
+where it has room; who walks off and turns back to speak is seen from where they turn to. The 180°
+line holds while somebody walks towards the other or away from them. A way that leads elsewhere is a
+line of its own, filmed from the side the scene is seen from.
 
 In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would:
 

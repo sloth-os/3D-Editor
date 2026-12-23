@@ -26,7 +26,10 @@ const CAMERA_CHANNELS = 8;
 /** Frames the solver reads of a shot, with those that judge the cut into it. */
 const FRAMES_PER_SHOT = 8;
 
-/** The most a call makes: every wanted scene planned anew in its style and pace. */
+/** So much longer an action may get than its words say, once people have walked through it (s). */
+const ACTED_S = 2;
+
+/** The most a call makes: every wanted scene planned anew in its style and pace, with time for all that is done. */
 function plannedShots(
   doc: SceneDoc,
   p: Record<string, unknown>,
@@ -46,6 +49,7 @@ function plannedShots(
       pace,
       before: scenes[s.index - 1] ?? null,
       last: s.index === scenes.length - 1,
+      takes: new Map(s.beats.map((b, i) => [i, b.by ? b.seconds + ACTED_S : 0])),
     });
     for (const x of plan) out.push({ move: x.move ?? null, frames: Math.ceil(x.seconds * fps) });
     if (out.length > MAX_SHOTS) break;

@@ -152,10 +152,15 @@ describe('what it costs', () => {
     y.mark('Middle', [0, 0, 0]);
     y.actor('Anna');
     y.actor('Ben');
-    y.ok('film.shots_from_script', { scene: '1' });
     const reg = createOperatorRegistry();
-    const estimate = (params: object) =>
-      estimateOperator('film.perform', y.ctx, reg.parseParams('film.perform', params))!;
+    const costOf = (operator: string, params: object) =>
+      estimateOperator(operator, y.ctx, reg.parseParams(operator, params))!;
+    // the shots, whose times are those of what people do in them
+    const planned = costOf('film.shots_from_script', { scene: '1' });
+    y.ok('film.shots_from_script', { scene: '1' });
+    expect(planned.keyframes!).toBeGreaterThanOrEqual(keysOf(y.doc));
+    expect(planned.objects!).toBeGreaterThanOrEqual(getShots(y.doc).length);
+    const estimate = (params: object) => costOf('film.perform', params);
     const said = estimate({});
     // telling only writes nothing
     expect(estimate({ apply: false })).toMatchObject({ addedStoredBytes: 0 });

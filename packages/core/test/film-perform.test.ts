@@ -87,11 +87,13 @@ describe('a ball thrown and caught', () => {
     expect(Math.abs(last[0])).toBeLessThan(1);
     expect(Math.abs(last[1] - 3)).toBeLessThan(0.25);
     expect(last[2]).toBeCloseTo(0.57, 1);
-    // never into the ground, and never faster than a throw
+    // never into the ground, and never faster than a throw, but where a cut leaves out a way it is carried on
     for (const p of at) expect(p[2]).toBeGreaterThan(0.09);
+    const cuts = new Set(getShots(doc).map((x) => x.frame_start));
     at.slice(1).forEach((p, i) => {
       const step = Math.hypot(p[0] - at[i][0], p[1] - at[i][1], p[2] - at[i][2]);
-      expect(step, `frame ${frames[0] + i + 1}`).toBeLessThan(0.75);
+      const frame = frames[0] + i + 1;
+      if (!cuts.has(frame)) expect(step, `frame ${frame}`).toBeLessThan(0.75);
     });
     // in the air it goes up and down again
     expect(Math.max(...at.map((p) => p[2]))).toBeGreaterThan(1.2);
