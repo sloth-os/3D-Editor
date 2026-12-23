@@ -90,6 +90,17 @@ export function spriteBufferBytes(doc: SceneDoc, width: number, height: number):
   return bytes;
 }
 
+/**
+ * Where a film camera's render keeps the particles before the scene instead of laying them over its samples
+ * (film-blur.ts blurs both by their own distances): premultiplied colour and cover per pixel, and their
+ * mean 1 / distance as a weighted sum and its weights.
+ */
+export interface AirLayer {
+  film: Float32Array;
+  near: Float32Array;
+  weight: Float32Array;
+}
+
 export class SpritePainter implements SeeThroughLayer {
   private readonly w: number;
   private readonly h: number;
@@ -108,6 +119,8 @@ export class SpritePainter implements SeeThroughLayer {
   private under = false;
   /** Heat of the fire being drawn (FLAME). */
   private heat: Float32Array | null = null;
+  /** Distance of the fire being coloured, which is painted without one. */
+  private fireZ = 1;
   /** Part of the layer painted since it was last laid over the samples. */
   private x0 = Infinity;
   private y0 = Infinity;
@@ -141,6 +154,7 @@ export class SpritePainter implements SeeThroughLayer {
   constructor(
     private readonly r: Rasterizer,
     batches: readonly SpriteBatch[],
+    private readonly air: AirLayer | null = null,
   ) {
     const k = (this.k = Math.max(1, r.shadingBlock | 0));
     this.w = Math.floor(r.width / k);
@@ -208,7 +222,8 @@ export class SpritePainter implements SeeThroughLayer {
 
   finish(): void {
     this.drawFartherThan(-Infinity);
-    this.settle(0, 0, this.w - 1, this.h - 1);
+    if (this.air) this.keep(this.air);
+    else this.settle(0, 0, this.w - 1, this.h - 1);
   }
 
   private drawFartherThan(z: number): void {
@@ -289,6 +304,30 @@ export class SpritePainter implements SeeThroughLayer {
     if (y1 > this.y1) this.y1 = y1;
   }
 
+  /** Moves the painted layer into `air` (a pixel at an outline: the mean of its samples). */
+  private keep(air: AirLayer): void {
+    const { over, w, k, behind, split } = this;
+    const share = 1 / (k * k);
+    for (let y = this.y0; y <= this.y1; y++)
+      for (let x = this.x0, p = y * w + x, o = p * 4; x <= this.x1; x++, p++, o += 4) {
+        if (behind[p] < 0) {
+          const q = (-1 - behind[p]) * k * k * 4;
+          for (let c = 0; c < 4; c++) {
+            let sum = 0;
+            for (let s = 0; s < k * k; s++) sum += split[q + s * 4 + c];
+            air.film[o + c] = sum * share;
+          }
+        } else for (let c = 0; c < 4; c++) air.film[o + c] = over[o + c];
+      }
+  }
+
+  /** Notes that light and cover of strength `a` at distance `z` went into pixel p of the air layer. */
+  private note(p: number, z: number, a: number, over: number): void {
+    const { near, weight } = this.air!;
+    near[p] = near[p] * over + a / (z > 0 ? z : this.fireZ);
+    weight[p] = weight[p] * over + a;
+  }
+
   /** Lays the painted layer over the samples of a part of the picture and clears it there. */
   private settle(x0: number, y0: number, x1: number, y1: number): void {
     const { over, w, k, r, behind, split } = this;
@@ -298,9 +337,12 @@ export class SpritePainter implements SeeThroughLayer {
     y0 = Math.max(y0, this.y0);
     x1 = Math.min(x1, this.x1);
     y1 = Math.min(y1, this.y1);
+    const weight = this.air?.weight;
+    const near = this.air?.near;
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const p = y * w + x;
+        if (weight && near) weight[p] = near[p] = 0;
         if (behind[p] < 0) {
           let q = (-1 - behind[p]) * k * k * 4;
           let s1 = y * k * r.width + x * k;
@@ -364,6 +406,7 @@ export class SpritePainter implements SeeThroughLayer {
       if (flat) z = rz[x];
       if (s < 0) {
         this.paintSamples(-1 - s, x, y, z, inv, cover, slack, a, rr[x], rg[x], rb[x]);
+        if (this.air) this.note(p, z, a, 1);
         continue;
       }
       const d = (s - z + slack) * inv;
@@ -374,6 +417,7 @@ export class SpritePainter implements SeeThroughLayer {
       const c = a * cover;
       if (under) {
         a *= 1 - covered;
+        if (this.air) this.note(p, z, a, 1);
         over[o] += rr[x] * a;
         over[o + 1] += rg[x] * a;
         over[o + 2] += rb[x] * a;
@@ -381,6 +425,7 @@ export class SpritePainter implements SeeThroughLayer {
         continue;
       }
       const t = 1 - c;
+      if (this.air) this.note(p, z, a, t);
       over[o] = over[o] * t + rr[x] * a;
       over[o + 1] = over[o + 1] * t + rg[x] * a;
       over[o + 2] = over[o + 2] * t + rb[x] * a;
@@ -1452,6 +1497,7 @@ export class SpritePainter implements SeeThroughLayer {
         rb[x] = (ramp[o + 2] + (ramp[o + 6] - ramp[o + 2]) * f) * clear + mb * (1 - clear);
       }
       // the tongues were hidden one by one
+      this.fireZ = z;
       this.paint(y, box.x0, box.x1, -Infinity, 1, cover, 0, false);
     }
   }

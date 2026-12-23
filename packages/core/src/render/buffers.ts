@@ -9,7 +9,7 @@
  * keep them alive through memory pressure, and nothing a render returns is ever pooled.
  */
 
-const pool = new Map<string, WeakRef<Float32Array | Uint32Array>>();
+const pool = new Map<string, WeakRef<Float32Array | Float64Array | Uint32Array>>();
 
 /** A zeroed Float32Array of `length` for `role`, reusing the role's last one when the length matches. */
 export function pooledFloat32(role: string, length: number): Float32Array {
@@ -19,6 +19,18 @@ export function pooledFloat32(role: string, length: number): Float32Array {
     return old;
   }
   const a = new Float32Array(length);
+  pool.set(role, new WeakRef(a));
+  return a;
+}
+
+/** A zeroed Float64Array of `length` for `role` (see `pooledFloat32`). */
+export function pooledFloat64(role: string, length: number): Float64Array {
+  const old = pool.get(role)?.deref();
+  if (old instanceof Float64Array && old.length === length) {
+    old.fill(0);
+    return old;
+  }
+  const a = new Float64Array(length);
   pool.set(role, new WeakRef(a));
   return a;
 }

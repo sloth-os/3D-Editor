@@ -1,5 +1,6 @@
 import type { LookSettings, ShotData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { getShots } from '../desk/shots';
 import { shotLook, shotScene } from '../eval/shot-scene';
 import type { ExportRenderDocument } from '../export/document';
 import {
@@ -59,6 +60,7 @@ function qualityOptions(
     resolve: 'tonemap',
     dither: true,
     materialMaps: true,
+    filmLight: quality,
   };
 }
 
@@ -94,13 +96,54 @@ export function renderShotLinear(
   sceneFrame: number,
   opts: ShotPictureOptions & { aovs?: SoftwareAovName[] },
 ): RenderedImage {
-  return renderShot(entry, shot, sceneFrame, opts, { linear: true, aovs: opts.aovs });
+  const { frame, shutter } = shutterOf(entry.doc, sceneFrame, opts);
+  return renderShot(entry, shot, frame, opts, {
+    linear: true,
+    aovs: opts.aovs,
+    shutter,
+    lensBlur: !opts.plain,
+  });
+}
+
+/** Part of a frame the shutter is open for unless the render settings say otherwise (180°). */
+const SHUTTER = 0.5;
+
+/**
+ * When the shutter opens and closes for a scene frame, and the moment in its middle that is drawn. It opens
+ * at the frame: what is keyed to jump jumps on whole frames, and must not be seen at both places. The last
+ * frame of a shot looks back instead of past the end. No motion blur in drafts unless it is asked for.
+ */
+export function shutterOf(
+  doc: SceneDoc,
+  frame: number,
+  opts: Pick<ShotPictureOptions, 'quality' | 'plain' | 'range'>,
+): { frame: number; shutter?: [number, number] } {
+  const set = doc.getRender();
+  const on = set.use_motion_blur ?? (opts.quality ?? 'standard') !== 'draft';
+  const open = Math.min(1, Math.max(0, set.motion_blur_shutter ?? SHUTTER));
+  if (!on || opts.plain || !(open > 0)) return { frame };
+  const end = opts.range ? opts.range[1] : Infinity;
+  if (frame + open <= end) return { frame: frame + open / 2, shutter: [frame, frame + open] };
+  const start = Math.max(opts.range![0], frame - open);
+  return start < frame ? { frame, shutter: [start, frame] } : { frame };
 }
 
 /** How the document shows light, for `finishFilm`: the render settings' exposure and view transform. */
 export function displayOptions(doc: SceneDoc): Pick<FinishOptions, 'exposure' | 'view'> {
   const { exposure, view_transform } = doc.getRender();
   return { exposure: Math.pow(2, exposure ?? 0), view: view_transform };
+}
+
+/** Whether the camera of a shot can blur anything at a frame: its shutter is open, or its lens has a focus. */
+function blurs(doc: SceneDoc, shot: ShotRef, sceneFrame: number, opts: ShotPictureOptions): boolean {
+  if (opts.plain) return false;
+  return !!shutterOf(doc, sceneFrame, opts).shutter || focuses(doc, shot);
+}
+
+/** Whether the lens of a shot's camera has a focus (also when it is not known which camera it is). */
+function focuses(doc: SceneDoc, shot: Pick<ShotData, 'camera'>): boolean {
+  const data = (shot.camera && doc.resolveObject(shot.camera)?.data) || null;
+  return !data || !!doc.getCamera(data)?.dof_use;
 }
 
 /** Renders shot `shot` at `sceneFrame` (which may be fractional): opaque display pixels. */
@@ -119,7 +162,8 @@ export function renderShotPicture(
     plain: opts.plain,
   };
   const plan = planFinish(look, width, height, finish);
-  if (isPlainFinish(plan) && plan.exposure === 1) return renderShot(entry, shot, sceneFrame, opts, {});
+  if (isPlainFinish(plan) && plan.exposure === 1 && !blurs(doc, shot, sceneFrame, opts))
+    return renderShot(entry, shot, sceneFrame, opts, {});
   const { film } = renderShotLinear(entry, shot, sceneFrame, opts);
   return {
     width,
@@ -143,10 +187,13 @@ export function estimateShotPictureBytes(
   const render = qualityOptions(opts);
   const view = shotScene(doc, shotId);
   const textures = estimateTextureBytes(doc, { maps: true, seen: (o) => !view?.hides(o) });
-  if (isPlainFinish(plan) && plan.exposure === 1) return textures + estimateRenderBufferBytes(render, doc);
+  const shutter = shutterOf(doc, 0, opts).shutter;
+  const lensBlur = focuses(doc, { camera: getShots(doc).find((s) => s.id === shotId)?.camera ?? null });
+  if (isPlainFinish(plan) && plan.exposure === 1 && !shutter && !lensBlur)
+    return textures + estimateRenderBufferBytes(render, doc);
   return (
     textures +
-    estimateRenderBufferBytes({ ...render, linear: true }, doc) +
+    estimateRenderBufferBytes({ ...render, linear: true, shutter, lensBlur }, doc) +
     estimateFinishBytes(look, width, height)
   );
 }

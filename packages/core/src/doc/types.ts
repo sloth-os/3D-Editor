@@ -537,8 +537,10 @@ export interface RenderSettings {
   max_bounces: number;
   use_denoising: boolean;
   /**
-   * Motion blur (absent: off): the shutter is open for `motion_blur_shutter` of a frame (default 0.5,
-   * the 180° shutter of film), centred on it, sampled at `motion_blur_steps` moments (default 8).
+   * Motion blur of the film's pictures (absent: on, but for drafts): the shutter opens at the frame and
+   * stays open for `motion_blur_shutter` of it (default 0.5, the 180° shutter of film).
+   * `motion_blur_steps`: moments a renderer that samples the time takes (default 8); the film's own
+   * follows every point along its way and takes none.
    */
   use_motion_blur?: boolean;
   motion_blur_shutter?: number;
