@@ -81,8 +81,8 @@ export function isCapitals(text: string): boolean {
 }
 
 const HEADING = /^(?:INT\.?\s?\/\s?EXT|EXT\.?\s?\/\s?INT|I\s?\/\s?E|E\s?\/\s?I|INT|EXT)[. ]\s*\S/i;
-/** EST alone is a word of several languages: only in capitals and with its dot. */
-const HEADING_EST = /^EST\.\s*\S/;
+/** EST alone is a word of several languages, INNEN and AUSSEN are German ones: in capitals, with the dot. */
+const HEADING_CAPS = /^(?:EST|INNEN|AU(?:SS|ß)EN|INNEN\s?\/\s?AU(?:SS|ß)EN|I\s?\/\s?A)\.\s*\S/;
 const SCENE_NUMBER = /\s*#\s*([\p{L}\p{N}][\p{L}\p{N}.-]*)\s*#\s*$/u;
 /** Transitions people write without the TO: Fountain asks for. */
 const TRANSITION =
@@ -90,14 +90,15 @@ const TRANSITION =
 const EXTENSIONS = /(?:\s*\([^()]*\))+\s*$/;
 /** A title page is one when a key of it is one of these. */
 const TITLE_KEYS =
-  /^(?:title|credit|authors?|written by|source|draft(?: date)?|date|contact(?: info)?|copyright|notes?|revision|format|logline|episode|series|production|company|genre|font)$/i;
+  /^(?:title|credit|authors?|written by|source|draft(?: date)?|date|contact(?: info)?|copyright|notes?|revision|format|logline|episode|series|production|company|genre|font|titel|autor(?:in)?|titre|auteur|autrice|título)$/i;
 const TITLE_KEY = /^([\p{L}\p{N}][^:\n]{0,40}?)\s*:(?:\s+(.*)|\s*)$/u;
 
 /** Longer lines are neither headings nor transitions nor names: they are not searched for them. */
 const MAX_HEADING = 300;
 const MAX_NAME = 80;
 
-const isHeading = (s: string): boolean => s.length <= MAX_HEADING && (HEADING.test(s) || HEADING_EST.test(s));
+const isHeading = (s: string): boolean =>
+  s.length <= MAX_HEADING && (HEADING.test(s) || HEADING_CAPS.test(s));
 const isTransition = (s: string): boolean => s.length <= MAX_NAME && isCapitals(s) && TRANSITION.test(s);
 const isForcedHeading = (s: string): boolean => s.length <= MAX_HEADING && /^\.[\p{L}\p{N}]/u.test(s);
 
