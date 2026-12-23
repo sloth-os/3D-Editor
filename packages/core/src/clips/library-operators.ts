@@ -271,13 +271,19 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             `A jump of ${p.height} m does not reach ${round3(d[2])} m up: raise 'height' above ${round3(d[2] / 0.9)}`,
             'INVALID_PARAMS',
           );
-        if (far > 8 * Math.sqrt(p.height) * Math.max(1, meta.height / 1.7) + 1)
-          w.add(`${round3(far)} m is far for a jump ${p.height} m high: more 'height' gives it time to fly`);
+        // the arc over the straight line from start to landing, so that the highest point is `height`
+        const mid = p.height - d[2] / 2;
+        const arc = (mid + Math.sqrt(Math.max(0, mid * mid - (d[2] * d[2]) / 4))) / 2;
         const arm = doc.getArmature(meta.armature);
         if (!arm) throw new OperatorError(`'${meta.name}' has no armature data`, 'FAILED');
         const leg = actBody(meta, arm).legLen;
-        const clip = jumpClip(libraryClip('jump')!, p.height / scale, leg);
+        const clip = jumpClip(libraryClip('jump')!, arc / scale, leg);
         const [off, land] = clip.hits!.map((h) => Math.round(h.t * fps));
+        const speed = far / ((land - off) / fps);
+        if (speed > 6 * scale * Math.max(0.6, meta.height / 1.7))
+          w.add(
+            `${meta.name} flies at ${round3(speed)} m/s, faster than a leap: more 'height' gives it time for ${round3(far)} m`,
+          );
         const back = far < 1e-3 || p.turn;
         // turned to the point before it takes off
         let yaw = o.rotation_euler[2];
@@ -305,12 +311,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         const way = (i: number) => Math.max(0, Math.min(1, (i - off) / Math.max(1, land - off)));
         for (let k = 0; k < 3; k++)
           if (Math.abs(d[k]) > 1e-6) {
-            const values = Array.from({ length: total + 1 }, (_v, i) => {
-              const u = way(i);
-              // up onto something the arc of the flight is steeper, down from it flatter
-              const share = k < 2 ? u : d[2] > 0 ? 1 - (1 - u) ** 2 : u * u;
-              return o.location[k] + d[k] * share;
-            });
+            const values = Array.from({ length: total + 1 }, (_v, i) => o.location[k] + d[k] * way(i));
             r.keys += writeValues(
               doc,
               { target_id: meta.id, path: 'location', index: k },

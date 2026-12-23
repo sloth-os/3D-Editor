@@ -71,6 +71,7 @@ export const GESTURE_CLIPS: HumanClip[] = [
     verbs: ['point', 'show', 'indicate', 'direct'],
     tags: ['pointing'],
     seconds: 2.6,
+    holdAt: 1.7,
     hips: [
       { t: 0.15, x: 0, turn: 0, y: 0, z: 1 },
       { t: 0.35, x: 0.02, turn: 4, y: -0.02, z: 0.985 },
@@ -268,6 +269,7 @@ export const GESTURE_CLIPS: HumanClip[] = [
     verbs: ['think', 'ponder', 'consider', 'wonder', 'reflect', 'plan', 'hesitate'],
     tags: ['thinking'],
     seconds: 4.4,
+    holdAt: 3.4,
     hips: [
       { t: 0.2, x: 0, roll: 0, turn: 0 },
       { t: 0.9, x: 0.05, roll: 3, turn: 3, z: 0.99 },

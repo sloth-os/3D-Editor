@@ -801,6 +801,7 @@ export const STORY_CLIPS: HumanClip[] = [
     verbs: ['look up', 'hope', 'raise the head', 'bask'],
     tags: ['light', 'calm', 'hope', 'relief'],
     seconds: 4.6,
+    holdAt: 3.4,
     keeps: true,
     life: 0.6,
     hips: [
