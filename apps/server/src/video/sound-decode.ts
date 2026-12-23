@@ -55,7 +55,8 @@ export async function decodeSound(
     if ((await stat(output)).size < 45) throw new Error('it holds no sound');
     return readWav(new Uint8Array(await readFile(output)));
   } catch (err) {
-    if (timeout.aborted) throw new Error(`decoding took longer than ${DECODE_TIMEOUT_MS / 1000} s`);
+    if (timeout.aborted)
+      throw new Error(`decoding took longer than ${DECODE_TIMEOUT_MS / 1000} s`, { cause: err });
     throw err;
   } finally {
     await rm(input, { force: true });

@@ -1,13 +1,7 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as Y from 'yjs';
-import {
-  SceneDoc,
-  filmExportParamsSchema,
-  newId,
-  type FilmExportInput,
-  type FilmExportParams,
-} from '@3d-editor/core';
+import { SceneDoc, filmExportParamsSchema, newId, type FilmExportInput } from '@3d-editor/core';
 import { NotFoundError, ToolError, type ToolErrorCode } from '../mcp/agent';
 import type { ServiceContext } from '../services';
 import type { PassName } from '../render/protocol';

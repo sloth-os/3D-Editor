@@ -320,6 +320,23 @@ describe.runIf(run)('film export', () => {
     expect((await post({}, 'no-such-project')).status).toBe(404);
   });
 
+  it('stops when it is cancelled, and leaves no files', async () => {
+    const doc = await scene();
+    doc.updateWorld({ strength: 0.8 });
+    const job = await start({ width: 960, height: 540, files: [] });
+    const at = `/api/projects/${projectId}/video-exports/${job.id}`;
+    await eventually(
+      async () => (await api<ExportJob>(server.url, at)).body.status === 'running',
+      30_000,
+      'the export to run',
+    );
+    const gone = await api<ExportJob>(server.url, at, { method: 'DELETE' });
+    expect(gone.status).toBe(200);
+    expect(gone.body.status).toBe('cancelled');
+    expect((await api(server.url, at)).status).toBe(404);
+    expect(await readdir(path.join(dataDir, 'exports', projectId))).not.toContain(job.id);
+  }, 60_000);
+
   it('goes on where it stopped when the server is started again', async () => {
     const doc = await scene();
     doc.updateWorld({ strength: 0.7 });

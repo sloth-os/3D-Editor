@@ -48,10 +48,13 @@ function stage(): Stage {
   doc.updateObject(ball, { location: [1.4, 0.4, 0.2] });
   doc.updateObject(late, { location: [-1.5, 0.3, 0.9] });
   const pixels = new Uint8ClampedArray(16 * 16 * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 37) % 251));
-  const image = doc.addImage(
-    { name: 'Paint', mime: 'image/png' },
-    encodePNG({ width: 16, height: 16, data: pixels }),
-  );
+  const image = doc.addImage({
+    name: 'Paint',
+    mime: 'image/png',
+    width: 16,
+    height: 16,
+    data: encodePNG({ width: 16, height: 16, data: pixels }),
+  });
   const mat = doc.addMaterial({
     name: 'Paint',
     base_color: [0.8, 0.4, 0.3, 1],
@@ -206,10 +209,13 @@ describe('the key of a shot picture', () => {
     doc.setMesh(meshId, { ...mesh, positions } as never);
     another(keyOf(doc));
     const dark = new Uint8ClampedArray(16 * 16 * 4).fill(255);
-    const image = doc.addImage(
-      { name: 'Paint', mime: 'image/png' },
-      encodePNG({ width: 16, height: 16, data: dark }),
-    );
+    const image = doc.addImage({
+      name: 'Paint',
+      mime: 'image/png',
+      width: 16,
+      height: 16,
+      data: encodePNG({ width: 16, height: 16, data: dark }),
+    });
     doc.updateMaterial(ids.mat, { textures: { base_color: { image } } } as never);
     another(keyOf(doc));
     doc.updateFilm({ look: { exposure: 0.5 } } as never);
