@@ -330,6 +330,15 @@ export function readFontFile(bytes: Uint8Array): FontFile {
   }
 }
 
+/** What a table says, or 0 where it points outside itself: a damaged font still draws the rest. */
+function orZero(read: () => number): number {
+  try {
+    return read();
+  } catch {
+    return 0;
+  }
+}
+
 function openFont(tables: FontTables): FontFile {
   const need = (tag: string): DataView => {
     const t = tables.get(tag);
@@ -351,10 +360,10 @@ function openFont(tables: FontTables): FontFile {
 
   const glyphOf = (ch: string): number => {
     const code = ch.codePointAt(0) ?? 0;
-    const g = map(code);
+    const g = orZero(() => map(code));
     return g < glyphs ? g : 0;
   };
-  const glyphWidth = (g: number): number => hmtx.getUint16(Math.min(g, metrics - 1) * 4);
+  const glyphWidth = (g: number): number => orZero(() => hmtx.getUint16(Math.min(g, metrics - 1) * 4));
   const shapes = new Map<number, Float64Array[]>();
   const shape = (g: number): Float64Array[] => {
     let s = shapes.get(g);
@@ -405,7 +414,7 @@ function openFont(tables: FontTables): FontFile {
     advance: (ch) => glyphWidth(glyph(ch)),
     kern: (a, b) => {
       const [l, r] = [glyph(a), glyph(b)];
-      return l && r ? kern(l, r) : 0;
+      return l && r ? orZero(() => kern(l, r)) : 0;
     },
     outline: (ch) => shape(glyph(ch)),
   };

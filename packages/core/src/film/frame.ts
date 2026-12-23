@@ -12,10 +12,13 @@ import {
   blendColor,
   blendLayer,
   colorBytes,
+  coverColor,
+  coverLayer,
   drawBars,
   flatPicture,
   irisInto,
   smooth,
+  straighten,
   transitionInto,
   weight,
   type FilmImage,
@@ -293,16 +296,15 @@ interface FrameCache {
   luts: Map<string, LookLut | null>;
 }
 
-const caches = new WeakMap<ExportRenderDocument, FrameCache>();
+const caches = new WeakMap<SceneDoc, FrameCache>();
 
-function cacheOf(entry: ExportRenderDocument): FrameCache {
-  const token = docChangeToken(entry.doc);
-  let c = caches.get(entry);
-  if (!c)
-    caches.set(
-      entry,
-      (c = { token, images: new Map(), layers: new Map(), layouts: new Map(), luts: new Map() }),
-    );
+function cacheOf(doc: SceneDoc): FrameCache {
+  const token = docChangeToken(doc);
+  let c = caches.get(doc);
+  if (!c) {
+    c = { token, images: new Map(), layers: new Map(), layouts: new Map(), luts: new Map() };
+    caches.set(doc, c);
+  }
   if (c.token !== token || token === null) {
     // images go by their bytes and stay
     c.layers.clear();
@@ -370,10 +372,9 @@ export function renderFilmFrame(
   const index = filmIndex(doc);
   const { film, timeline } = index;
   const plan = draftFrame(doc, frame, opts);
-  const cache = cacheOf(entry);
-  const r = doc.getRender();
-  const shape = frameShape(width, height, r.resolution_x / r.resolution_y, film.aspect);
-  const rect = rectOf(shape, width, height);
+  const cache = cacheOf(doc);
+  const stage = stageOf(doc, index, width, height);
+  const { shape, rect } = stage;
   if (!plan.picture) return flatPicture(width, height, [0, 0, 0]);
   const empty = emptyColor(index, frame);
 
@@ -446,31 +447,97 @@ export function renderFilmFrame(
           plain: opts.plain,
         });
       }
-      case 'IMAGE': {
-        const im = imageOf(doc, cache, s.image);
-        if (!im) return;
-        const t = x.at / Math.max(1, x.s.length - 1);
-        const make = (): Layer | null => imageLayer(im, imagePlaceAt(s, t), rect, height);
-        const layer = s.motion ? make() : kept(cache, `${s.id} ${width}x${height}`, make);
-        if (layer) blendLayer(out, layer, x.share, s.blend);
-        return;
-      }
-      case 'TITLE':
-      case 'SUBTITLE': {
-        const show = showOf(doc, x, shape, timeline.fps);
-        let layout = cache.layouts.get(`${s.id} ${shape.aspect}`);
-        if (!layout) {
-          layout = titleLayoutOf(show);
-          cache.layouts.set(`${s.id} ${shape.aspect}`, layout);
-        }
-        const l = layout;
-        const still = s.style.animation !== 'ROLL' && titlePose(show, l).still;
-        const make = (): Layer | null => drawTitle(show, width, height, l);
-        const layer = still ? kept(cache, `${s.id} ${width}x${height}`, make) : make();
+      default: {
+        const layer = stripLayer(doc, cache, x, stage);
         if (layer) blendLayer(out, layer, x.share, s.blend);
       }
     }
   }
+}
+
+/** Where strips are drawn: the picture's size, the film's shape in it, and its frames a second. */
+interface Stage {
+  width: number;
+  height: number;
+  shape: FilmFrame;
+  rect: PixelRect;
+  fps: number;
+}
+
+/** What an image, a title or a subtitle lays over the picture at a frame, without its opacity. */
+function stripLayer(doc: SceneDoc, cache: FrameCache, x: StripShow, on: Stage): Layer | null {
+  const { strip: s, length } = x.s;
+  const { width, height, shape, rect } = on;
+  const key = `${s.id} ${width}x${height}`;
+  if (s.type === 'IMAGE') {
+    const im = imageOf(doc, cache, s.image);
+    if (!im) return null;
+    const make = (): Layer | null =>
+      imageLayer(im, imagePlaceAt(s, x.at / Math.max(1, length - 1)), rect, height);
+    return s.motion ? make() : kept(cache, key, make);
+  }
+  if (s.type !== 'TITLE' && s.type !== 'SUBTITLE') return null;
+  const show = showOf(doc, x, shape, on.fps);
+  const at = `${s.id} ${shape.aspect}`;
+  let layout = cache.layouts.get(at);
+  if (!layout) cache.layouts.set(at, (layout = titleLayoutOf(show)));
+  const l = layout;
+  const make = (): Layer | null => drawTitle(show, width, height, l);
+  return s.style.animation !== 'ROLL' && titlePose(show, l).still ? kept(cache, key, make) : make();
+}
+
+function stageOf(doc: SceneDoc, index: FilmIndex, width: number, height: number): Stage {
+  const r = doc.getRender();
+  const shape = frameShape(width, height, r.resolution_x / r.resolution_y, index.film.aspect);
+  return { width, height, shape, rect: rectOf(shape, width, height), fps: index.timeline.fps };
+}
+
+export interface FilmOverlay {
+  /** Straight RGBA, clear where the shot shows: what lies over a viewport's picture of the shot. */
+  image: FilmImage;
+  /** False when the frame holds what cannot be laid over: a look change, a blend other than OVER. */
+  exact: boolean;
+}
+
+/**
+ * What `renderFilmFrame` lays over the shot at a frame, for a view that draws the shot itself: the
+ * film's fades, colours, images and titles, the bars and the subtitles, letter for letter as in the
+ * finished picture. Null when nothing lies over it. A transition is not in it.
+ */
+export function renderFilmOverlay(
+  doc: SceneDoc,
+  frame: number,
+  opts: Pick<FilmFrameOptions, 'width' | 'height' | 'strips' | 'subtitles' | 'boards'>,
+): FilmOverlay | null {
+  const { width, height } = opts;
+  const index = filmIndex(doc);
+  const plan = draftFrame(doc, frame, opts);
+  if (!plan.picture) return null;
+  const stage = stageOf(doc, index, width, height);
+  const { rect } = stage;
+  const over = plan.over.slice(Math.max(0, plan.covered));
+  const barred = rect.x0 > 0 || rect.y0 > 0;
+  if (plan.fade >= 1 && !over.length && !plan.subtitles.length && !barred) return null;
+  const cache = cacheOf(doc);
+  const image: FilmImage = { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  let exact = true;
+  const color = (c: readonly number[], share: number): void => coverColor(image, c, share);
+  if (plan.covered < 0 && plan.fade < 1) {
+    if (index.film.fade_shape === 'IRIS') exact = false;
+    color(index.film.fade_color, 256 - weight(plan.fade));
+  }
+  const lay = (x: StripShow): void => {
+    const { strip: s } = x.s;
+    if (s.type === 'ADJUSTMENT' || s.blend !== 'OVER') exact = false;
+    if (s.type === 'COLOR') return color(s.color, weight((x.share / 256) * s.color[3]));
+    const layer = stripLayer(doc, cache, x, stage);
+    if (layer) coverLayer(image, layer, x.share);
+  };
+  over.forEach(lay);
+  if (barred) drawBars(image, rect);
+  plan.subtitles.forEach(lay);
+  straighten(image);
+  return { image, exact };
 }
 
 /**

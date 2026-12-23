@@ -213,7 +213,7 @@ describe('the layout of a title', () => {
       for (const preset of TITLE_PRESETS)
         for (const text of ['Fin', 'The Lighthouse Keeper’s Extraordinary Daughter']) {
           const t = presetTitle(preset, text, { second: 'a film by M. Lindqvist', frame, fps: FPS });
-          const box = layoutTitle(t.text, t.style, frame.aspect).box!;
+          const box = layoutTitle(t.text, t.style, frame).box!;
           const name = `${preset} ${shape} ${text}`;
           expect(box.x0 / frame.aspect, name).toBeGreaterThanOrEqual(frame.x0);
           expect(box.x1 / frame.aspect, name).toBeLessThanOrEqual(frame.x1);

@@ -118,6 +118,44 @@ export function blendColor(
   }
 }
 
+/** Lays a layer over a picture that is itself a layer: premultiplied, clear where nothing is. */
+export function coverLayer(into: FilmImage, layer: Layer, share: number): void {
+  const { width: W, height: H, data: d } = into;
+  const s = layer.data;
+  const [x0, x1] = [Math.max(0, layer.x), Math.min(W, layer.x + layer.w)];
+  const y1 = Math.min(H, layer.y + layer.h);
+  if (share <= 0) return;
+  for (let y = Math.max(0, layer.y); y < y1; y++) {
+    let p = (y * W + x0) * 4;
+    let q = ((y - layer.y) * layer.w + (x0 - layer.x)) * 4;
+    for (let x = x0; x < x1; x++, p += 4, q += 4) {
+      if (!s[q + 3]) continue;
+      const rest = 255 - ((s[q + 3] * share + 128) >> 8);
+      for (let k = 0; k < 4; k++)
+        d[p + k] = ((((s[q + k] * share + 128) >> 8) * 255 + d[p + k] * rest + 127) / 255) | 0;
+    }
+  }
+}
+
+/** Lays one colour over a premultiplied picture. */
+export function coverColor(into: FilmImage, color: readonly number[], share: number): void {
+  if (share <= 0) return;
+  const c = [...colorBytes(color), 255];
+  const d = into.data;
+  for (let p = 0; p < d.length; p += 4)
+    for (let k = 0; k < 4; k++) d[p + k] = (d[p + k] * (256 - share) + c[k] * share + 128) >> 8;
+}
+
+/** Premultiplied to straight alpha, in place: what a canvas takes. */
+export function straighten(p: FilmImage): void {
+  const d = p.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3];
+    if (a === 0 || a === 255) continue;
+    for (let k = 0; k < 3; k++) d[i + k] = Math.round((d[i + k] * 255) / a);
+  }
+}
+
 /** Mixes `b` into `a`, in place. */
 export function mixInto(a: FilmImage, b: FilmImage, share: number): void {
   const [d, s] = [a.data, b.data];
