@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { transformPoint3 } from '@3d-editor/core';
+import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { ViewportEngine } from '../viewport/engine';
 import { ViewportInteraction } from '../viewport/interaction';

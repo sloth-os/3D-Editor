@@ -8,6 +8,7 @@ import {
   type ConstraintTypeInfo,
   type ObjectData,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { Checkbox, NumberField, Row, SelectField, TextField, ToggleGroup, RAD } from '../fields/fields';
 import { SchemaForm } from '../SchemaForm';

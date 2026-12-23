@@ -7,6 +7,7 @@ import {
   deskProp,
   type ActorKind,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { run } from '../../editor/editor';
 import { Panel, Row } from '../fields/fields';

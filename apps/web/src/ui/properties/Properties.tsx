@@ -1,6 +1,7 @@
 import { useRef } from 'preact/hooks';
 import type { ObjectData } from '@3d-editor/core';
 import { session as sessionSig } from '../../app/store';
+import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Icon, type IconName } from '../icons';
 import { RenderTab, OutputTab, SceneTab, WorldTab } from './SceneTabs';

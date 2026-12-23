@@ -5,6 +5,7 @@ import {
   type ObjectData,
   type RigidBodyData,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { EnumButtons, Panel, Row } from '../fields/fields';
 import { SchemaForm } from '../SchemaForm';

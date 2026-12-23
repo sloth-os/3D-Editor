@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { MenuButton } from './Menu';
 import { UV_MENU } from '../editor/menus';

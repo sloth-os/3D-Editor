@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import type { AnimTargetType, DatablockKind } from '@3d-editor/core';
 import { evaluateFCurve, hasKeyframeAt, readChannel } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { run } from '../../editor/editor';
 import { pageGuard } from '../../editor/page-guard';

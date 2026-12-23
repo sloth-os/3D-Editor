@@ -21,6 +21,8 @@ import {
   type FModifierData,
   type ObjectData,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
+import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import {
   Checkbox,

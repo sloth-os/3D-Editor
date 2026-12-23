@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { ROOT_COLLECTION_ID, type CollectionData, type ObjectData } from '@3d-editor/core';
+import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { run } from '../editor/editor';
 import { Icon, type IconName } from './icons';

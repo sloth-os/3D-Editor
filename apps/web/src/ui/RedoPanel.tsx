@@ -18,6 +18,8 @@ import {
   type ShapeKeyData,
   type Vec3,
 } from '@3d-editor/core';
+import { shownFrame } from '../editor/shown-frame';
+import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { registry } from '../editor/editor';
 import { lastOperator, redoLast, type LastOperator } from '../editor/runner';

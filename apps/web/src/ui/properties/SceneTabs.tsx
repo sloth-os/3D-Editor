@@ -8,6 +8,8 @@ import {
   type SceneDoc,
   type WorldSettings,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
+import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Checkbox, ColorField, NumberField, Panel, Row, SelectField, RAD, TextField } from '../fields/fields';
 import { SchemaForm } from '../SchemaForm';
