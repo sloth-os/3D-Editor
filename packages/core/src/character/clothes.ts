@@ -170,9 +170,16 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut, over: readonly Ga
     const k = y < 0 ? 1 / (1 + 6 * cut.neck) : 1;
     return Math.hypot(p[0], y * k) - neckR;
   };
+  const sleeves = { L: loftOf(shape.arm.L).value, R: loftOf(shape.arm.R).value };
+  const trunk = new ShapeField().add(loftOf(shape.torso), 0);
+  if (shape.belly) trunk.add(massOf(shape.belly), shape.belly.k);
+  /** Negative for what is nearer to the arm than to the trunk. */
+  const offArm = (p: Readonly<Vec3>): number =>
+    (sleeves[sideAt(p)](p[0], p[1], p[2]) - trunk.value(p[0], p[1], p[2])) / 2;
   const openings: Opening[] = [
     {
-      g: (p) => p[2] - hem,
+      // the hem ends the trunk: an arm that reaches as low is no part of it
+      g: (p) => (p[2] > hem ? p[2] - hem : Math.max(p[2] - hem, -offArm(p))),
       band: { height: 0.014 * h, stand: 0.0009 * h, trim: false },
     },
     {
@@ -183,12 +190,13 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut, over: readonly Ga
   ];
   if (end !== null) {
     const at = end * lengthOf(arm);
-    const sleeves = { L: loftOf(shape.arm.L).value, R: loftOf(shape.arm.R).value };
     openings.push({
-      // only the arm ends here, not the trunk beside it
+      // only what is nearer to the arm ends here, not the cloth of the trunk beside it
       g: (p) => {
         const S = sideAt(p);
-        return Math.max(at - along(shape.arm[S], p), sleeves[S](p[0], p[1], p[2]) - 0.035 * h);
+        const left = at - along(shape.arm[S], p);
+        if (left > 0) return left;
+        return Math.max(left, offArm(p));
       },
       band: { height: 0.011 * h, stand: 0.0009 * h, trim: false },
     });

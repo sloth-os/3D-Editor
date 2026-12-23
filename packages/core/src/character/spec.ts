@@ -49,6 +49,9 @@ const colour = (what: string) =>
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .describe(`${what} as '#rrggbb'`);
+/** Shortest torso (heights): on a shorter one sleeves and hands run into the trunk. */
+const MIN_TORSO = 0.16;
+
 const dial = (what: string) => z.number().min(-1).max(1).optional().describe(what);
 const amount = (what: string) => z.number().min(0).max(1).optional().describe(what);
 
@@ -235,9 +238,11 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     fingers: b.fingers ?? 4,
   };
   const neck = k.neck + 0.014 * build.neck * (build.neck < 0 ? 0.8 : 1);
-  const hip = legs.hip + 0.045 * build.legs;
-  // the torso takes what the head, the neck and the legs leave
-  const torso = Math.max(0.12, 1 - 1 / build.heads - neck - hip);
+  // a head larger than the kind's own shortens the legs and the torso alike
+  const under = 1 - 1 / build.heads - neck;
+  const share = legs.hip / (1 - 1 / k.heads - k.neck);
+  const hip = Math.min(legs.hip, share * under) + 0.045 * build.legs;
+  const torso = Math.max(MIN_TORSO, under - hip);
   const heavy = Math.max(0, build.weight);
   const layout = {
     heads: build.heads,

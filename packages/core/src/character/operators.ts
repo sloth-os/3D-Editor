@@ -101,10 +101,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           .max(3600)
           .default(0)
           .describe('Heading in degrees about +Z: 0 faces the front (−Y), 90 faces +X'),
-        pose: z
-          .enum(HUMAN_POSES)
-          .default('stand')
-          .describe('Pose to start in'),
+        pose: z.enum(HUMAN_POSES).default('stand').describe('Pose to start in'),
       }),
       execute(ctx, p) {
         const r = createCharacter(ctx.doc, specOf(p), {
