@@ -27,11 +27,16 @@ export interface ShotScene {
   light(objectId: string, l: LightData): LightData | null;
 }
 
-/** The sets a shot plays in, null when it sees them all. */
+/**
+ * The sets a shot plays in, null when it sees them all: its own, else its script scene's, else, in a scene
+ * that has none, those no other scene has for itself.
+ */
 export function shotSets(film: FilmSettings, shot: ShotFilmData): string[] | null {
   if (shot.sets) return shot.sets;
   const set = film.scenes[shot.scene]?.set;
-  return set ? [set] : null;
+  if (set) return [set];
+  const given = new Set(shot.scene ? Object.values(film.scenes).map((s) => s.set) : []);
+  return film.sets.some((id) => given.has(id)) ? film.sets.filter((id) => !given.has(id)) : null;
 }
 
 /** The look of a shot: the film's, with what its script scene and the shot itself change. */

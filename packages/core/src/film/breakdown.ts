@@ -2,6 +2,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { FilmRole, VoiceSettings } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultVoice } from '../doc/film-defaults';
 import { ACTOR_PALETTE, type ActorKind } from '../desk/characters/types';
+import { DESK_PROPS } from '../desk/props';
 import { isGroupName, isNarratorName, nameBook, type NameBook } from './beats';
 import { fountainPlain, parseFountain, type FountainScript } from './fountain';
 import { scenesOf, type Daytime, type ScriptScene, type ScriptTiming } from './scenes';
@@ -126,7 +127,7 @@ function kindOf(
 
 /** Breaks a script down. */
 export function scriptBreakdown(script: FountainScript, timing: ScriptTiming = {}): ScriptBreakdown {
-  const book = nameBook(script.elements);
+  const book = nameBook(script.elements, timing.cast);
   const scenes = scenesOf(script, timing, book);
   const intro = introductions(script, book);
   const field = (...keys: string[]) =>
@@ -229,15 +230,24 @@ const spokenKey = (speaker: string, text: string): string =>
 
 /** How long lines take in a film: by the voices of its cast, and by the sounds that say them. */
 export function filmScriptTiming(doc: SceneDoc): ScriptTiming {
-  const rates = new Map(doc.getFilm().cast.map((r) => [r.name.toUpperCase(), r.voice.rate]));
+  const { cast } = doc.getFilm();
+  const rates = new Map(cast.map((r) => [r.name.toUpperCase(), r.voice.rate]));
   const spoken = new Map<string, number>();
   for (const s of doc.listSounds())
     if (s.speech && s.duration > 0) spoken.set(spokenKey(s.speech.speaker, s.speech.text), s.duration);
   return {
     rate: (speaker) => rates.get(speaker) ?? defaultVoice().rate,
     spoken: (speaker, text) => spoken.get(spokenKey(speaker, text)) ?? null,
+    cast: [...cast.map((r) => r.name), ...actorNames(doc)],
   };
 }
+
+/** The names of the actors in the scene: whom the script may speak of, even if it never says who they are. */
+const actorNames = (doc: SceneDoc): string[] =>
+  doc
+    .listObjects()
+    .filter((o) => o.type === 'ARMATURE' && o.custom_props[DESK_PROPS.role] === 'actor')
+    .map((o) => o.name.replace(/\.\d+$/, ''));
 
 /** The film's script, broken down with its voices and sounds. */
 export function filmBreakdown(doc: SceneDoc): ScriptBreakdown {

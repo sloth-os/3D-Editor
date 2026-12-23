@@ -75,6 +75,27 @@ scenes that play in it, the names of its marks and camera spots. It also lists t
 | `set`     | id of its collection or root, or its name | all sets | Everything about one set: parameters, colours by token, marks and camera spots where the set lies now |
 | `objects` | true, false                               | false    | Also its single objects: id, key, name, layer, place                                                  |
 
+## Filming in a set
+
+Everything a shot shows of its sets is solid for cameras and people: for the solver of the desk and
+of `film.shots_from_script`, for `film.stage`, and for the checks (`camera_inside`,
+`subject_blocked`, `stands_inside`, `off_ground`). It holds for every collection in `film.sets`,
+built by `set.create` or by hand.
+
+- **In the way** are meshes, and instances of things at least 0.9 m high: trees and bushes, not
+  grass and pebbles. Glass and other surfaces one sees through are not in the way.
+- **Ground.** The ground, the floor and the paths of a set carry feet, on slopes too. A camera stays
+  at least 0.25 m above them, and above water.
+- **Walls from behind.** The walls of a room are seen from inside only. A camera may stand behind
+  one and look in; then it is turned, or brought nearer, until its picture shows nothing but the
+  room.
+- **Marks and camera spots.** `film.stage` puts people at the marks and at the things of a set,
+  which it knows by their names; shots that establish a place are taken from its camera spots
+  ([who stands where](film-editing.md#who-stands-where)). A room has a mark `door` for who comes in.
+- **Only in its own shots.** A set is there at the frames of the shots that show it. Sets that lie
+  on top of each other at the origin do not disturb each other, and at frames no shot covers, all of
+  them are there.
+
 ## Kinds of sets
 
 `set.catalog {kind: "FOREST"}` returns these tables as data, with what each variant changes.
@@ -296,9 +317,9 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
    living room.
 3. `set.prop {model: "barrel", set: "Mountain Valley", spot: "door"}` puts a barrel before the
    cabin.
-4. The actors go to the marks: `set.describe {set: "Mountain Valley"}` gives their places and the
-   way to face. The shots of scene 1 take the set's cameras, or cameras of their own that start from
-   them.
+4. `film.shots_from_script` puts the characters of each scene on the marks of its set and makes the
+   shots; `film.stage {scene: "1", places: [{who: "ANNA", mark: "landing_stage"}]}` says where
+   somebody stands ([who stands where](film-editing.md#who-stands-where)).
 
 ## Limits
 

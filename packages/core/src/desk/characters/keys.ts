@@ -1,7 +1,8 @@
 import type { Vec3 } from '../../math/types';
 import type { FCurve, Interpolation, Keyframe, ObjectData, PoseBone } from '../../doc/types';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
-import { createFCurve } from '../../anim/fcurve';
+import { createFCurve, keyframeHandle } from '../../anim/fcurve';
+import { settleHandles, withKeysAt } from '../../anim/keys';
 import { poseBonePath } from '../../armature/edit';
 import { FrameState } from '../../eval/frame-state';
 
@@ -108,7 +109,8 @@ export class KeyWriter {
         !c.keys.some((n) => Math.abs(n.frame - k.frame) <= SAME_FRAME),
     );
     const keys = [...kept, ...c.keys].sort((a, b) => a.frame - b.frame);
-    return { fc: { ...fc, keyframes: keys, extrapolation: 'CONSTANT' }, old };
+    const held = holdBeforeCuts(fc.keyframes, keys, new Set(c.keys));
+    return { fc: { ...fc, keyframes: held, extrapolation: 'CONSTANT' }, old };
   }
 
   /** Writes every channel (CONSTANT extrapolation); a channel left without keys loses its F-curve. */
@@ -122,6 +124,32 @@ export class KeyWriter {
       doc.setFCurve(fc);
     }
   }
+}
+
+/**
+ * `keys` with the last of the `added` ones held where the channel jumped to an old key: a walk keyed after
+ * the cut to the next scene ends where it ends, it does not drift towards the place it is cut to.
+ */
+function holdBeforeCuts(
+  old: readonly Keyframe[],
+  keys: Keyframe[],
+  added: ReadonlySet<Keyframe>,
+): Keyframe[] {
+  const was = [...old].sort((a, b) => a.frame - b.frame);
+  for (let i = 0; i + 1 < keys.length; i++) {
+    const next = keys[i + 1];
+    if (!added.has(keys[i]) || added.has(next)) continue;
+    const before = was.filter((k) => k.frame < next.frame - SAME_FRAME).pop() ?? next;
+    if (before.interpolation === 'CONSTANT') keys = heldAt(keys, i);
+  }
+  return keys;
+}
+
+/** `keys` with key `i` held up to the next one, and led to as if none came after it. */
+function heldAt(keys: Keyframe[], i: number, was: Keyframe[] = keys.slice(0, i + 1)): Keyframe[] {
+  const left = keyframeHandle(was, i, 'left');
+  const out = keys.map((k, j) => (j === i ? { ...k, interpolation: 'CONSTANT' as const } : k));
+  return settleHandles(out, [i], () => ({ left }));
 }
 
 /** The keys of an object channel, sorted by frame ([] when it has none). */
@@ -158,3 +186,65 @@ export function animatedPose(doc: SceneDoc, id: string, frame: number): Record<s
 /** Path of a pose bone channel ("pose.bones[\"hips\"].rotation_euler"). */
 export const bonePath = (bone: string, channel: 'rotation_euler' | 'location'): string =>
   poseBonePath(bone, channel);
+
+const ALIKE = 1e-6;
+
+/**
+ * Keys a channel for a cut to another scene: `value` from `frame` on until its next key, and everything before
+ * `frame` as it was, whatever is animated there later (KeyWriter holds the last key before a cut). `stored` is
+ * what the channel is without keys. False: it has none and is `value` already, so nothing was keyed.
+ */
+export function cutChannel(
+  doc: SceneDoc,
+  target: string,
+  path: string,
+  index: number,
+  o: { frame: number; value: number; stored: number },
+): boolean {
+  const base = { target_type: 'object' as const, target_id: target, path, index };
+  const fc: FCurve = doc.getFCurve(fcurveKey(base)) ?? createFCurve(base);
+  const keys = [...fc.keyframes].sort((a, b) => a.frame - b.frame);
+  if (!keys.length && Math.abs(o.value - o.stored) < ALIKE) return false;
+  const cut: Keyframe = { frame: o.frame, value: o.value, interpolation: 'CONSTANT' };
+  const later = keys.findIndex((k) => k.frame > o.frame + SAME_FRAME);
+  const after = later < 0 ? [] : keys.slice(later);
+  const upTo = (list: Keyframe[]) => list.filter((k) => k.frame < o.frame - SAME_FRAME);
+  // on its way over the cut it goes on as far as the last frame before it
+  const way = upTo(keys).pop();
+  const all =
+    way && way.interpolation !== 'CONSTANT' && after.length ? withKeysAt(keys, [o.frame - 1]) : keys;
+  const before = upTo(all);
+  let out = [...before, cut, ...after];
+  if (before.length) out = heldAt(out, before.length - 1, all);
+  else if (doc.getScene().frame_start < o.frame)
+    // what it was until now is held from the beginning, so that a walk of an earlier scene comes after it
+    out.unshift({
+      frame: doc.getScene().frame_start,
+      value: keys[0]?.value ?? o.stored,
+      interpolation: 'CONSTANT',
+    });
+  if (after.length) {
+    const right = keyframeHandle(keys, later, 'right');
+    out = settleHandles(out, [out.length - after.length], () => ({ right }));
+  }
+  doc.setFCurve({ ...fc, keyframes: out, extrapolation: 'CONSTANT' });
+  return true;
+}
+
+/** Takes the key of a cut out of a channel; one that then only holds what it is without keys has none. */
+export function uncutChannel(
+  doc: SceneDoc,
+  target: string,
+  path: string,
+  index: number,
+  o: { frame: number; stored: number },
+): boolean {
+  const key = fcurveKey({ target_type: 'object', target_id: target, path, index });
+  const fc = doc.getFCurve(key);
+  const left = fc?.keyframes.filter((k) => Math.abs(k.frame - o.frame) > SAME_FRAME);
+  if (!fc || !left || left.length === fc.keyframes.length) return false;
+  if (left.every((k) => k.interpolation === 'CONSTANT' && Math.abs(k.value - o.stored) < ALIKE))
+    doc.removeFCurve(key);
+  else doc.setFCurve({ ...fc, keyframes: left });
+  return true;
+}

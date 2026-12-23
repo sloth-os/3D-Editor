@@ -10,6 +10,7 @@ frame of it is drawn stand there.
 
 - [The script](#the-script): the format, how text becomes scenes, numbers, lengths
 - [Breakdown, cast and scenes](#breakdown-cast-and-scenes)
+- [Who stands where](#who-stands-where): the characters of a scene on the marks of its set
 - [Shots from the script](#shots-from-the-script): how a scene is covered, styles, cameras
 - [What the film adds to a shot](#what-the-film-adds-to-a-shot): status, light, transitions
 - [Strips](#strips): sounds, pictures and colours over the cut
@@ -85,7 +86,10 @@ boneyard that is never closed is plain text.
   several where a parenthetical parts it.
 - **Beats** are the sentences of the action: who does what, what kind of action it is (somebody
   looks, walks, handles something, shows a face, something bursts …), things and sounds in capitals,
-  words that ask for a camera (`CLOSE ON`, `WIDE`, `POV`).
+  words that ask for a camera (`CLOSE ON`, `WIDE`, `POV`). A verb the reader does not know is judged
+  by the word after it (`Mira waters the plants`: work of the hands); what somebody's eyes or hands
+  do, they do; `it` is what the sentence before tells of. Short, plain sentences in the present are
+  read best.
 - **Length.** A line takes the time to say its syllables, with breaths at commas and between
   sentences, at the voice's words per minute; a sound that speaks it gives its real length. A beat
   takes as long as its kind of action needs, longer the more there is to see. `eighths` is the
@@ -120,21 +124,89 @@ the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `bu
 time and timecode, strips, sounds, lengths, and what is missing. It is the first thing to call on a
 film one does not know.
 
+## Who stands where
+
+`film.stage` puts the characters of a script scene into its set: where each stands, sits or lies
+when the scene begins, and whom they face. `film.shots_from_script` does the same for characters
+nobody has placed yet, before it looks for cameras.
+
+| Parameter  | Default | What it does                                                               |
+| ---------- | ------- | -------------------------------------------------------------------------- |
+| `scene`    |         | Number of the script scene                                                 |
+| `places`   | none    | Places given by hand, one for each character named (below)                 |
+| `mark`     | by rule | The mark of the set everybody else gathers at                              |
+| `distance` | by rule | Metres between two who stand together                                      |
+| `keep`     | true    | Who has a place in this scene keeps it; false finds everybody a new one    |
+| `clear`    | false   | Forgets the places of the scene and takes the keys out that came from them |
+| `apply`    | true    | false only tells who would stand where                                     |
+
+A place given by hand is `{who, mark?, at?, beside?, facing?, pose?, from?}`:
+
+- `who` is a name of the cast.
+- `mark` is a mark of the set, `at` a point `[x, y]` of the scene (or `[x, y, z]`; without z the
+  feet are on the ground), `beside` another character: one of the three.
+- `facing` is in degrees (0 towards −Y, where a set is open to the audience, 90 towards +X), or the
+  name of a character, a mark or a thing, or a point.
+- `pose` is a pose of the desk (`stand`, `sit`, `kneel` …).
+- `from` says how many seconds after the scene's beginning they come in; they are away until then.
+
+**Marks.** `set.create` gives its sets marks. In a set built by hand every empty called `Mark …` is
+one, its front (−Y) the way somebody there looks; with the word "seat" in its name one sits on it.
+
+The others are placed by what the action says and by the room there is:
+
+- **At a mark.** "Anna sets the lantern on the bench" puts her at the mark `bench`, turned to the
+  bench; "sits in the armchair" on that seat. Several who are at one mark stand round it. What
+  somebody walks to, looks at or leaves is not where they begin.
+- **At a thing.** Where no mark is meant, a thing of the set is found by its name: "hides behind the
+  crates", "stands by the lamp", "sits on the log". Of several called alike the one nearest to where
+  the scene plays is taken.
+- **Together.** The others gather at the mark the heading names (`EXT. VILLAGE - CHURCH DOOR`), else
+  at the one with the most room; who talks with somebody stays in their hearing. Two face each other
+  across the picture, as far apart as people talk (about 1.2 m, less with a child), both turned a
+  little towards the audience. More stand in a half circle that is open towards it, the two who talk
+  most at its ends.
+- **Sitting and lying.** Who sits down does so on a seat, next to the others who share it, else on
+  the edge of something of the right height nearby (a step, a rim, a log), else on the ground. Who
+  sleeps lies on the bed or the sofa.
+- **Coming in.** Who enters does so at the door, with the first shot that shows them; until then
+  they are away. When that shot moves, they come with it.
+- **Room.** Nobody stands in a thing, in a wall or in somebody else, nor out in the garden when the
+  scene is in the room. Feet are on the ground, on a slope too.
+- **Seen.** Where the set has a wide camera place that shows where the scene plays, nobody hides
+  another or is hidden in its picture. That camera is the audience people turn to when it stands far
+  from the set's front.
+- **Off stage.** Who is in the cast but not in this scene is put away for it, and comes back in the
+  next scene they are in. Who is animated in the scene already, or was put on a free place of it by
+  hand, is left alone (`left` in the answer).
+
+Places belong to the scene (`film.scenes[number].staging`) and are keyed as a cut in the free frames
+before its first shot: a dissolve finds everybody at their places, and what somebody does in one
+scene does not run into the next, whichever is animated first. A scene without shots has no frames
+yet; its places wait for them. `film.shots_from_script` keys them anew where the shots are then;
+after other changes of the shots or the cast `film.check` finds `places_outdated`, and `film.stage`
+with the scene's number keys them anew. The answer says who stands where, and why.
+
+Walks and actions start from there: `desk.actor_move` with `frame_start` in a shot's frames. After
+moving somebody, `film.shots_from_script {"scene": "1", "cameras": "AGAIN"}` solves the cameras
+anew.
+
 ## Shots from the script
 
 `film.shots_from_script` proposes the shots of a scene as a director and an editor would cover it,
 and makes them. The plan is a function of the script and the parameters alone.
 
-| Parameter  | Default   | What it does                                                               |
-| ---------- | --------- | -------------------------------------------------------------------------- |
-| `scene`    | all       | A scene number, or a list of them                                          |
-| `style`    | `CLASSIC` | How it is covered (below)                                                  |
-| `pace`     | 1         | 2 cuts twice as fast, 0.5 half as fast; lines keep the time they need      |
-| `cameras`  | `AUTO`    | `AUTO`: for shots without one; `AGAIN`: anew for all; `NONE`: plan only    |
-| `handles`  | 12        | Free frames of the scene's timeline between two script scenes              |
-| `replace`  | false     | Takes a scene's shots out first, with their cameras and what hangs on them |
-| `captions` | true      | A `SUPER:` of the script becomes a title on its shot                       |
-| `apply`    | true      | false only tells the plan                                                  |
+| Parameter  | Default   | What it does                                                                   |
+| ---------- | --------- | ------------------------------------------------------------------------------ |
+| `scene`    | all       | A scene number, or a list of them                                              |
+| `style`    | `CLASSIC` | How it is covered (below)                                                      |
+| `pace`     | 1         | 2 cuts twice as fast, 0.5 half as fast; lines keep the time they need          |
+| `cameras`  | `AUTO`    | `AUTO`: for shots without one; `AGAIN`: anew for all; `NONE`: plan only        |
+| `handles`  | 12        | Free frames of the scene's timeline between two script scenes                  |
+| `replace`  | false     | Takes a scene's shots out first, with their cameras and what hangs on them     |
+| `captions` | true      | A `SUPER:` of the script becomes a title on its shot                           |
+| `stage`    | `AUTO`    | `AUTO`: with the cameras, [places](#who-stands-where) for who has none; `NONE` |
+| `apply`    | true      | false only tells the plan                                                      |
 
 **What is planned.**
 
@@ -145,7 +217,10 @@ and makes them. The plan is a function of the script and the parameters alone.
   line is cut at the end of a sentence to the one who listens. A voice from off (O.S., V.O.) lies
   over the listener or the place.
 - Action is shown by what happens: a walk needs the whole figure, hands a medium shot, a face a
-  close one. What somebody looks at follows the look. A thing in capitals gets an insert.
+  close one. Who does something together is seen together. What somebody looks at follows the look:
+  a small thing close, a building or something far away with the eyes of who looks. What happens to
+  a thing somebody holds, close to somebody (`past her face`) or between two is seen with them. A
+  thing in capitals gets an insert, as large as the thing is.
 - After a run of tight shots the scene opens again; a scene ends on its last reaction.
 - No two shots after another look the same: the size changes by at least a third, or the camera
   turns by at least 30°. All cameras of a scene stay on one side of the line between its two main
@@ -175,6 +250,24 @@ the scene, the shot gets a camera from the desk's solver
 is `Paper Boat`): it is framed whole, a little round its corner, from the side the scene is filmed
 from. What somebody sees far away that no object stands for (the horizon) is a view from its eyes
 past the others.
+
+In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would:
+
+- Shots that establish the place take one of the set's own views (its camera spots): the wide one
+  first, another one each time the film comes back. When somebody does something in such a shot,
+  only a view that shows them well will do, else it is a wide shot of them.
+- A camera stands in the open, above the ground, and sees faces past houses, trees and furniture. It
+  turns round its subject until it does, on its side of the line and not behind the face, or rises.
+- Where the set is too narrow, it comes closer and takes a wider lens, so that the size of the shot
+  stays: not below 18 mm, 28 mm for faces.
+- A move goes only as far as it has room.
+- Nobody who does not belong into the picture stands right before the lens or with the head cut off
+  beside the subject, and it does not show what lies past the open side of a room.
+- People are framed as large as they stand: a face is as large in a close-up when they sit. Who lies
+  is filmed from the side.
+- What somebody sees is filmed from their eyes, if they see it from where they are; else the thing
+  is shown itself. Over a shoulder is filmed up to 6 m.
+- Where nothing helps, the shot says `blocked: true`, and `film.check` what stands in the way.
 
 Where the people or the thing are missing, the shot is planned: framing, angle, move, whom it shows,
 and a description in its notes; the answer says in `no_camera` why. Calling the operator again on
@@ -379,6 +472,8 @@ yet. `continuity: false` leaves out the desk's checks, which read the scene at e
 | `no_camera`              | error    | A shot has no camera, or its camera is gone (planned shots: info)                |
 | `not_final`              | info     | Shots are not finished, by status                                                |
 | `set_missing`            | error    | A shot or scene names a set that is gone                                         |
+| `scene_without_set`      | info     | A scene has shots but no set, while other scenes have theirs                     |
+| `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |
@@ -409,8 +504,9 @@ yet. `continuity: false` leaves out the desk's checks, which read the scene at e
 The desk's own checks run too, scene by scene, and keep their codes and severities
 ([director-desk.md](director-desk.md#concepts)): cameras on the other side of the line
 (`line_crossed`), cuts that jump (`jump_cut`), figures out of the frame, hidden or cut off, cameras
-in walls, feet in the floor. What the desk says between shots of different script scenes is left
-out: they play elsewhere.
+in walls (`camera_inside`), somebody in a thing (`stands_inside`), in the ground or over it
+(`off_ground`). What the desk says between shots of different script scenes is left out: they play
+elsewhere.
 
 ## The picture of a film frame
 
@@ -499,6 +595,9 @@ All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by
    the actors there. The cameras are solved for where the actors stand at those frames; after moving
    them, `film.shots_from_script {"scene": "1", "cameras": "AGAIN"}` places them anew.
 3. `film.describe` shows the film so far; `film.check` says what to do next.
+
+With sets it is shorter still: `set.create {"kind": "INTERIOR", "scene": "1"}` before the shots
+gives the scene its place, and the actors need no positions, since the scene puts them on its marks.
 
 ## Limits
 

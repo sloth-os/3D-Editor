@@ -3,7 +3,9 @@ import {
   SceneDoc,
   createCube,
   createExportRenderDocument,
+  defaultSceneInfo,
   estimateRenderBufferBytes,
+  evaluateScene,
   releaseRenderBuffers,
   renderSceneSoftware,
   renderShotPicture,
@@ -109,5 +111,29 @@ describe('the picture of a shot', () => {
       renderShotPicture(entry, { id: S[1], camera: cam }, 7.5, SIZE);
       expect(at().data).toEqual(once);
     }
+  });
+
+  it('sees the set of its script scene, and in a scene without one none that another scene has', () => {
+    const { doc, S } = twoSets();
+    const { sets } = doc.getFilm();
+    const seen = (id: string) =>
+      evaluateScene(doc, 1, { shot: id })
+        .objects.filter((o) => o.type === 'MESH' && o.renderVisible)
+        .map((o) => o.name)
+        .sort();
+    S.forEach((id, i) => doc.updateShotFilm(id, { sets: null, scene: String(i + 1) }));
+    expect(S.map(seen)).toEqual([
+      ['Blue', 'Red'],
+      ['Blue', 'Red'],
+    ]);
+    doc.updateFilm({ scenes: { '1': { ...defaultSceneInfo(), set: sets[0] } } });
+    expect(S.map(seen)).toEqual([['Red'], ['Blue']]);
+    doc.updateFilm({
+      scenes: { '1': { ...defaultSceneInfo(), set: sets[0] }, '7': { ...defaultSceneInfo(), set: sets[1] } },
+    });
+    expect(S.map(seen)).toEqual([['Red'], []]);
+    // a shot that belongs to no scene sees everything, as without a film
+    doc.updateShotFilm(S[1], { scene: '' });
+    expect(seen(S[1])).toEqual(['Blue', 'Red']);
   });
 });

@@ -224,6 +224,8 @@ const LADDER: readonly DeskFraming[] = [
   'extreme_close_up',
 ];
 
+/** The longest a picture without words stays, however slow the film is (film.check calls more too long). */
+export const LONG_SHOT_S = 12;
 /** Seconds before a line begins in its shot, and after it ends. */
 const HEAD = 0.2;
 const TAIL = 0.3;
@@ -235,6 +237,8 @@ export interface CoverageOptions {
   /** The scene before it in the script, and whether it is the film's last. */
   before?: ScriptScene | null;
   last?: boolean;
+  /** How large a thing of the script is: the framing that shows it whole. Null when nothing is it yet. */
+  sizeOf?: (thing: string) => DeskFraming | null;
 }
 
 interface Draft extends CoverageShot {
@@ -263,10 +267,15 @@ const NEEDS: Readonly<Record<ActKind, { framing: DeskFraming; fits: readonly Des
 
 /** What is far away when somebody looks at it: seen with their eyes, not as an insert. */
 const FAR =
-  /\b(?:horizon|sky|sea|ocean|city|town|village|mountains?|hills?|forest|woods|valley|road|street|ship|island|castle|tower|moon|stars?|sun|clouds?|river|field|desert|house|window|distance|light)\b/i;
+  /\b(?:horizon|sky|sea|ocean|city|town|village|mountains?|hills?|forest|woods|valley|road|street|ship|island|castle|tower|lighthouse|church|shore|waves|roofs?|moon|stars?|sun|clouds?|river|field|desert|house|window|distance|light)\b/i;
+/** What one looks out of, or through: behind it, all is far. */
+const OUTLOOK = /\b(?:window|porthole|doorway|telescope|binoculars|spyglass|keyhole)\b/i;
 /** Weather and the like: the whole place shows it. */
 const WEATHER =
   /\b(?:snow|rain|wind|storm|fog|mist|night|darkness|dawn|dusk|thunder|lightning|sun|sea|waves|silence|lights?)\b/i;
+/** Where something is that happens among people. */
+const AMONG =
+  /\b(?:between|around|round|over|above|past|among|towards?|at|before|in front of) (?:them|both|the (?:two|three))\b/i;
 const QUIET = /\b(?:whisper\w*|quiet\w*|soft\w*|low|tender\w*|sob\w*|cry\w*|breath\w*|to (?:him|her)self)\b/i;
 const LOUD = /\b(?:shout\w*|yell\w*|call\w*|scream\w*|from afar)\b/i;
 
@@ -289,6 +298,10 @@ class Planner {
   private pending: string[] = [];
   /** Who has just looked at something. */
   private looking = '';
+  /** Whether they look out of a window. */
+  private through = false;
+  /** What the last one who did something has in the hands, or looks at. */
+  private held = '';
   private caption = '';
 
   constructor(
@@ -408,7 +421,6 @@ class Planner {
         purpose: 'ESTABLISH',
         framing: 'wide',
         angle: 'front',
-        who: [b.by!, ...b.others],
         what: scene.place,
         move: this.moveOf(b),
       });
@@ -420,7 +432,6 @@ class Planner {
       framing: outside ? 'extreme_wide' : 'wide',
       angle: 'front',
       height: outside || style.moves.ESTABLISH === 'crane_down' ? 'high' : 'eye',
-      who: [...this.seen],
       what: scene.place,
     });
     return this.lead(d, lead, i);
@@ -655,6 +666,7 @@ class Planner {
     if (b.camera?.framing || b.camera?.pov) this.asked(b);
     else if (!b.by) this.happens(b, looked);
     else this.does(b);
+    if (b.by) this.held = b.object;
     if (b.by && b.kinds.includes('LOOK') && b.kind === 'LOOK') this.looks(b, next);
 
     // things in capitals are seen close once, when nobody is running with them
@@ -688,6 +700,10 @@ class Planner {
   private show(d: Draft, b: ScriptBeat, share = 1): void {
     d.t += this.silent(b.seconds * share);
     d.paragraph = b.paragraph;
+    // a picture of the place is about those who do something in it
+    if (d.purpose === 'ESTABLISH')
+      for (const n of [b.by, ...b.with, ...b.others])
+        if (n && this.seen.includes(n) && !d.who.includes(n)) d.who.push(n);
     this.tell(d, b.text);
   }
 
@@ -737,19 +753,27 @@ class Planner {
     if (!this.seen.includes(by)) return this.happens({ ...b, by: null, subject: by }, '');
     // the widest any part of it needs
     const needs = b.kinds.map((k) => NEEDS[k]).sort((x, y) => COVERS[y.framing] - COVERS[x.framing])[0];
+    // everybody who does it is seen doing it
+    const crew = this.seen.filter((n) => n === by || b.with.includes(n));
     const together =
-      b.kind === 'TOUCH' || (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
+      crew.length > 1 ||
+      b.kind === 'TOUCH' ||
+      (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
     if (cur && !this.stale(cur) && cur.t + this.silent(b.seconds) <= style.take) {
-      const shows = together
-        ? this.both(cur) && [by, ...others].every((n) => cur.who.includes(n))
-        : this.both(cur)
-          ? cur.who.includes(by)
-          : this.main(cur) === by && cur.purpose !== 'POV';
+      const shows =
+        cur.purpose === 'ESTABLISH'
+          ? // the first thing done in a place is seen in it; the next ones only where all plays in wide pictures
+            !cur.who.length || style.close < -0.3
+          : together
+            ? this.both(cur) && (crew.length > 1 ? crew : [by, ...others]).every((n) => cur.who.includes(n))
+            : this.both(cur)
+              ? cur.who.includes(by)
+              : this.main(cur) === by && cur.purpose !== 'POV';
       const fits = b.kinds.every((k) => NEEDS[k].fits.includes(cur.framing));
       const soon = cur.t < 2.2 || b.kind === 'STATE' || b.kind === 'WAIT';
       if (shows && fits && (cur.paragraph === b.paragraph || soon)) return this.show(cur, b);
     }
-    if (b.kind === 'WAIT' && others.length)
+    if (b.kind === 'WAIT' && others.length && crew.length < 3)
       return this.show(
         // nobody speaks: the distance between them tells it
         this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.two(by, others[0]) }),
@@ -760,12 +784,22 @@ class Planner {
     if (cur && this.main(cur) === by && !together && near(cur.framing, framing))
       framing = LADDER[LADDER.indexOf(framing) + (COVERS[framing] > 1.5 ? 1 : -1)] ?? framing;
     if (this.style.close < -0.3 && framing === 'medium') framing = 'full';
+    // three and more need room, two not less than to the waist
+    if (crew.length > 1 && COVERS[framing] < 1.2) framing = 'medium';
+    if (crew.length > 2 && COVERS[framing] < 2) framing = 'full';
     const d = this.cut({
-      purpose: together ? 'TWO_SHOT' : b.kind === 'FACE' || b.kind === 'LOOK' ? 'REACTION' : 'ACTION',
+      purpose:
+        crew.length > 2
+          ? 'MASTER'
+          : together
+            ? 'TWO_SHOT'
+            : b.kind === 'FACE' || b.kind === 'LOOK'
+              ? 'REACTION'
+              : 'ACTION',
       framing,
       angle: together || b.kind === 'ENTER' ? 'front' : b.kind === 'EXIT' ? 'back' : 'toward',
       height: b.kind === 'MOVE' || b.kind === 'IMPACT' ? style.height : 'eye',
-      who: together ? this.two(by, others[0]) : [by],
+      who: crew.length > 1 ? crew : together ? this.two(by, others[0]) : [by],
     });
     d.move = b.kind === 'FACE' || b.kind === 'LOOK' ? d.move : this.moveOf(b);
     this.show(d, b);
@@ -784,6 +818,9 @@ class Planner {
       !b.things.length
     )
       return this.show(cur, b, 0.5);
+    // … or of what they hold: 'Mira lifts the lamp. The wind blows its flame out.'
+    if (cur && b.about && b.about === this.held && cur.t + this.silent(b.seconds) <= style.take)
+      return this.show(cur, b);
     // or goes on about what we see
     if (
       cur &&
@@ -795,7 +832,7 @@ class Planner {
       return this.show(cur, b);
     const what = b.things[0] ?? (b.subject || b.object);
     if (looked && what) {
-      const far = FAR.test(what) || FAR.test(b.text);
+      const far = this.through || this.isFar(what) || FAR.test(b.text);
       const d = far
         ? this.cut({ purpose: 'POV', framing: 'pov', angle: 'pov', who: [looked], what: lower(what) })
         : this.cut({
@@ -806,6 +843,26 @@ class Planner {
             what: lower(what),
           });
       this.shown.add(lastWord(what));
+      return this.show(d, b);
+    }
+    const thing = b.things[0] ?? b.subject;
+    // 'A firefly drifts past her face': she and the firefly
+    if (thing && b.near && this.seen.includes(b.near.name) && b.kind !== 'SOUND') {
+      const framing = b.near.part === 'FACE' ? 'medium_close' : 'medium';
+      const d = this.cut({ purpose: 'REACTION', framing, who: [b.near.name], what: lower(thing) });
+      for (const t of [thing, ...b.things]) this.shown.add(lastWord(t));
+      return this.show(d, b);
+    }
+    // 'It rises between them': both, and it
+    if (thing && others.length > 1 && AMONG.test(b.text) && b.kind !== 'SOUND') {
+      const d = this.cut({
+        purpose: others.length > 2 ? 'MASTER' : 'TWO_SHOT',
+        framing: 'full',
+        angle: 'front',
+        who: others,
+        what: lower(thing),
+      });
+      for (const t of [thing, ...b.things]) this.shown.add(lastWord(t));
       return this.show(d, b);
     }
     if (b.kind === 'SOUND' || (b.sounds.length && b.kind !== 'MOVE')) {
@@ -850,13 +907,14 @@ class Planner {
     const { style } = this;
     if (next && !next.by && next.kind !== 'SOUND' && !next.super) {
       this.looking = b.by!;
+      this.through = OUTLOOK.test(b.object);
       return;
     }
     if (!style.inserts || !b.object || b.others.some((n) => lastWord(n) === lastWord(b.object))) return;
     if (/^(?:nothing|nowhere|anywhere|each|one another|away|back|up|down)\b/i.test(b.object)) return;
     // at a person who has no name here: they are in the picture already
     if (/\b(?:him|her|them|man|woman|boy|girl)\b/i.test(b.object)) return;
-    if (FAR.test(b.object)) {
+    if (this.isFar(b.object)) {
       const d = this.cut({
         purpose: 'POV',
         framing: 'pov',
@@ -869,10 +927,16 @@ class Planner {
     } else this.insert(b.object, null);
   }
 
+  /** Whether a thing is seen with the eyes of who looks at it, not close: it is far away, or a building. */
+  private isFar(what: string): boolean {
+    return FAR.test(what) || COVERS[this.o.sizeOf?.(what) ?? 'insert'] > 2;
+  }
+
   private insert(what: string, b: ScriptBeat | null): Draft {
     const thing = lower(what);
     this.shown.add(lastWord(what));
-    const d = this.cut({ purpose: 'INSERT', framing: 'insert', angle: 'front', height: 'high', what: thing });
+    const framing = this.o.sizeOf?.(what) ?? 'insert';
+    const d = this.cut({ purpose: 'INSERT', framing, angle: 'front', height: 'high', what: thing });
     if (b) this.show(d, b);
     else {
       d.t = this.silent(1.3);
@@ -893,7 +957,9 @@ class Planner {
     const cur = this.cur;
     if (!cur) return;
     cur.t += this.silent(style.end * (this.o.last ? 2 : 1));
-    if (this.o.last) cur.move = COVERS[cur.framing] > 1 ? (style.moves.LAST ?? cur.move) : cur.move;
+    // nobody's eyes move back through their own head
+    if (this.o.last && COVERS[cur.framing] > 1 && cur.purpose !== 'POV')
+      cur.move = style.moves.LAST ?? cur.move;
     // the closest picture of the scene is the one it all came to
     const faces = this.shots.filter((d) => d.framing === 'close_up' && d.lines.length && d.t > 2);
     const peak = faces[faces.length - 1];
@@ -949,9 +1015,12 @@ class Planner {
     // a line that goes on in the next shot is not held up by this one's end
     const goesOn = this.shots[this.shots.indexOf(d) + 1]?.lines[0]?.skip;
     const tail = d.lines.length && !goesOn ? TAIL / slow : 0;
-    const read = goesOn || d.lines.some((l) => l.skip) ? 0 : READ_SECONDS[d.framing] / slow;
+    // what somebody sees from afar takes as long as the thing's own picture
+    const size = d.purpose === 'POV' && d.what ? this.o.sizeOf?.(d.what) : null;
+    const eye = Math.max(READ_SECONDS[d.framing], size ? 0.75 * READ_SECONDS[size] : 0);
+    const read = goesOn || d.lines.some((l) => l.skip) ? 0 : eye / slow;
     shot.seconds = Math.max(
-      t,
+      Math.min(t, LONG_SHOT_S),
       end + tail,
       read * (d.purpose === 'ESTABLISH' ? Math.sqrt(this.style.silent) : 1),
     );

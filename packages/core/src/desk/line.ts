@@ -112,12 +112,20 @@ export function lineOfAction(scene: DeskScene, shots?: readonly ShotData[]): Lin
   const doc = scene.doc;
   const ordered = shots ?? inCut(getShots(doc));
   const set = getDeskSettings(doc).main_pair;
-  const apart = apartIn(scene);
   const pair: [string, string] | null =
     set && scene.isActor(set[0]) && scene.isActor(set[1])
       ? [set[0], set[1]]
-      : mainPairOf(ordered, (id) => scene.isActor(id), apart);
-  if (!pair) return null;
+      : mainPairOf(ordered, (id) => scene.isActor(id), apartIn(scene));
+  return pair ? lineOfPair(scene, pair, ordered) : null;
+}
+
+/** The line between two actors, and the side of it that `shots` (in cut order) keep to: see lineOfAction. */
+export function lineOfPair(
+  scene: DeskScene,
+  pair: readonly [string, string],
+  ordered: readonly ShotData[],
+): LineOfAction {
+  const apart = apartIn(scene);
   const both = ordered.filter((s) => pair.every((id) => s.subjects.includes(id)));
   const either = ordered.filter((s) => pair.some((id) => s.subjects.includes(id)));
   for (const s of [...both, ...either]) {
@@ -128,12 +136,31 @@ export function lineOfAction(scene: DeskScene, shots?: readonly ShotData[]): Lin
     const side = lineSide(pts.a, pts.b, view.position);
     if (side !== 0) return { a: pair[0], b: pair[1], side };
   }
-  const first = ordered[0]?.frame_start ?? doc.getScene().frame_start;
+  const first = ordered[0]?.frame_start ?? scene.doc.getScene().frame_start;
   const pts = pairPoints(scene, pair, first);
   const front = pts
     ? lineSide(pts.a, pts.b, [(pts.a[0] + pts.b[0]) / 2, (pts.a[1] + pts.b[1]) / 2 - 1000, 0])
     : 1;
   return { a: pair[0], b: pair[1], side: (front || 1) as 1 | -1 };
+}
+
+/**
+ * The line a shot of a film's scene is held to. `line`: the scene's own, which holds for a shot of its pair and of
+ * one alone. A shot of others together (two of the three at a table) shows a line of its own, between the two of
+ * them that most of `shots` show, and keeps to the side the first of these showed it from. Null for what somebody
+ * sees: from their eyes, there is no side.
+ */
+export function lineOfShot(
+  scene: DeskScene,
+  line: LineOfAction | null,
+  shots: readonly ShotData[],
+  shot: Pick<ShotData, 'subjects' | 'angle'>,
+): LineOfAction | null {
+  if (!line || shot.angle === 'pov') return null;
+  const cast = shot.subjects.filter((id) => scene.isActor(id));
+  if (cast.length < 2 || (cast.includes(line.a) && cast.includes(line.b))) return line;
+  const pair = mainPairOf(shots, (id) => cast.includes(id), apartIn(scene));
+  return pair ? lineOfPair(scene, pair, shots) : line;
 }
 
 /**

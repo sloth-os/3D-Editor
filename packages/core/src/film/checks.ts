@@ -7,10 +7,11 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { filmBreakdown, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
-import { READ_SECONDS } from './coverage';
+import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import { roleActor, thingNamed } from './stage-shots';
+import { outdatedStagings } from './staging';
 import { subtitleLetters, SUBTITLE_RULES } from './subtitles';
 import { BUILT_IN_FACES, fontFace, titleFace } from './fonts/face';
 import { layoutTitle, titlePlain, titleReadSeconds, TITLE_SAFE, type TitleLayout } from './title-layout';
@@ -43,6 +44,8 @@ export const FILM_ISSUE_SEVERITY = {
   no_camera: 'error',
   not_final: 'info',
   set_missing: 'error',
+  scene_without_set: 'info',
+  places_outdated: 'warning',
   image_missing: 'error',
   sound_missing: 'error',
   font_missing: 'warning',
@@ -97,7 +100,8 @@ const DESK_FIX: Partial<Record<DeskIssueCode, string>> = {
   occluded_subject: 'Solve again from another angle or height, or move the one in front',
   subject_blocked: 'Solve again from another angle, or move what stands in the way',
   subjects_merged: 'Move them apart, or turn the camera with another angle',
-  stands_inside: 'Move the actor out of it (desk.actor_place)',
+  stands_inside: 'Give them another place with film.stage, or a way round it with desk.actor_move',
+  off_ground: 'Give them their place again with film.stage, or move them with desk.actor_move',
   actors_overlap: 'Move them apart',
   outside_set: 'Bring it back into the set, or build a larger one',
   physics_unbaked: 'Bake the simulation with desk.physics_bake',
@@ -156,6 +160,8 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
 
   checkScript();
   checkFilmShots();
+  checkSceneSets();
+  checkPlaces();
   if (o.desk !== false) checkDesk();
   checkStrips();
   checkWhole();
@@ -264,7 +270,8 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           strip: null,
           message: `Shot ${s.name} has no camera`,
           fix:
-            f.film.plan?.purpose === 'INSERT' && !thingNamed(doc, f.film.plan.what)
+            f.film.plan?.purpose === 'INSERT' &&
+            !thingNamed(doc, f.film.plan.what, settings.scenes[f.film.scene]?.set)
               ? `Make an object called ${quoted(f.film.plan.what)} and call film.shots_from_script for its scene again`
               : f.film.plan
                 ? 'Put its people into the scene and call film.shots_from_script for its scene again, or solve it with desk.shot_solve'
@@ -314,6 +321,39 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
       );
   }
 
+  /** The scenes that have no place yet, once others have one: nothing of the others' shows in them. */
+  function checkSceneSets(): void {
+    const placeOf = (s: { place: string }): string => s.place.trim().toUpperCase();
+    const has = script.scenes.filter((s) => settings.scenes[s.number]?.set);
+    if (!has.length) return;
+    for (const s of script.scenes) {
+      const first = film.shots.find((f) => f.film.scene === s.number);
+      if (settings.scenes[s.number]?.set || !first || first.film.sets) continue;
+      const twin = has.find((x) => placeOf(x) === placeOf(s));
+      add(
+        'scene_without_set',
+        `Scene ${s.number} (${s.heading}) has no set${twin ? `, though scene ${twin.number} plays at the same place` : ''}: the sets of other scenes do not show in it`,
+        twin
+          ? `film.scene {"number": "${s.number}", "set": "${settings.scenes[twin.number].set}"} lets it play there`
+          : `set.create {"scene": "${s.number}", …} makes one`,
+        { shot: first.shot.id, frame: first.start },
+      );
+    }
+  }
+
+  /** Whether everybody still begins a scene where it puts them. */
+  function checkPlaces(): void {
+    for (const n of outdatedStagings(doc)) {
+      const first = film.shots.find((f) => f.film.scene === n);
+      add(
+        'places_outdated',
+        `The shots or the people of scene ${n} changed after its places were keyed`,
+        `film.stage {"scene": "${n}"} keys them anew`,
+        { shot: first?.shot.id, frame: first?.start },
+      );
+    }
+  }
+
   function checkLength(f: FilmShot, at: { shot: string; frame: number }): void {
     const s = f.shot;
     const plan = f.film.plan;
@@ -331,7 +371,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     const kind = plan ? actionVerbs(plan.text)[0]?.kind : undefined;
     const acts = plan ? actionSeconds(plan.text, kind ?? 'STATE') : 0;
     const needs = Math.max(said + 1, acts + (said ? said : 0), read * 2);
-    if (seconds > Math.max(12, needs * 2))
+    if (seconds > Math.max(LONG_SHOT_S + 0.1, needs * 2))
       add(
         'shot_too_long',
         `Shot ${s.name} lasts ${seconds.toFixed(1)} s${plan ? `; what happens in it needs about ${needs.toFixed(0)} s` : ', a long time for one picture'}`,

@@ -96,9 +96,14 @@ export function playedFrames(shot: Pick<ShotData, 'frame_start' | 'frame_end'>, 
  * The scene frames each shot of the list can show by index: its range and the frames around it that no
  * other shot plays in. A shot whose action continues from the one before it (continuity 'continuous')
  * is no border: the marks do not jump there. Shots that overlap in the scene show the same action, so
- * only the ends of shots wholly before or after it count.
+ * only the ends of shots wholly before or after it count. At a frame of `cuts` everybody is put elsewhere
+ * (film.stage): no shot goes on over it.
  */
-export function shotHandles(shots: readonly ShotData[], sceneStart: number): [number, number][] {
+export function shotHandles(
+  shots: readonly ShotData[],
+  sceneStart: number,
+  cuts: readonly number[] = [],
+): [number, number][] {
   const at = shots.map((s) => {
     const start = Math.round(s.frame_start);
     return {
@@ -124,7 +129,11 @@ export function shotHandles(shots: readonly ShotData[], sceneStart: number): [nu
     at.forEach((o, j) => {
       if (j !== i && o.start > s.end && !o.joined) last = Math.min(last, Math.max(s.end, o.from - 1));
     });
-    return [lower(i, new Set([i])), last];
+    let first = lower(i, new Set([i]));
+    for (const c of cuts)
+      if (c <= s.start) first = Math.max(first, c);
+      else if (c > s.end) last = Math.min(last, c - 1);
+    return [first, last];
   });
 }
 
@@ -133,7 +142,8 @@ export function filmTimeline(doc: SceneDoc): FilmTimeline {
   const scene = doc.getScene();
   const fps = scene.fps > 0 && Number.isFinite(scene.fps) ? scene.fps : 24;
   const all = getShots(doc);
-  const handles = shotHandles(all, scene.frame_start);
+  const cuts = Object.values(doc.getFilm().scenes).flatMap((s) => s.staging?.frame ?? []);
+  const handles = shotHandles(all, scene.frame_start, cuts);
   const shots: FilmShot[] = [];
   let at = 0;
   all.forEach((shot, i) => {

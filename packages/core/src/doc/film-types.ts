@@ -511,6 +511,40 @@ export interface FilmSceneInfo {
   lights: Record<string, ShotLight>;
   look: Partial<LookSettings> | null;
   notes: string;
+  /** Who stands where when it begins (film.stage); absent: nobody was given a place. */
+  staging?: SceneStaging;
+}
+
+/** Where somebody of a script scene is when it begins. */
+export interface ScenePlace {
+  /** A name of the cast, and the object that plays it. */
+  who: string;
+  actor: string;
+  /** Where the feet are (scene coordinates, m), and the way they face (radians about Z; 0: towards −Y). */
+  at: [number, number, number];
+  yaw: number;
+  /** On a seat, whose top is `at`: the height of the floor before it. Null: on their feet. */
+  floor: number | null;
+  /** The mark of the set they are at or near, '' for none. */
+  mark: string;
+  pose: string;
+  /** Seconds after the scene's beginning at which they come in; they are away until then. */
+  from: number;
+  /** The shot they come in with: `from` follows its first frame (absent: no shot). */
+  shot?: string;
+}
+
+/** The places of a script scene, and the scene frames their keys are at. */
+export interface SceneStaging {
+  /** The set the places were found in. */
+  set: string | null;
+  places: ScenePlace[];
+  /** Objects of the cast that are put away in this scene, and those that come back in it without a place. */
+  away: string[];
+  back: string[];
+  /** The frame the places are keyed at as a cut (null: the scene has no shots yet), and the scene's first one. */
+  frame: number | null;
+  start: number | null;
 }
 
 /** Levels of the mix. */

@@ -6,12 +6,19 @@ import {
   bodyPart,
   cameraHint,
   CAMERA_WORDS,
+  isBeing,
+  isLively,
   isMovingThing,
   isSoundWord,
+  beginsWithPlace,
+  isSurrounding,
   isVerbWord,
   scriptWords,
+  shownThing,
+  unknownVerb,
   verbObject,
   type ActKind,
+  type BodyPart,
   type CameraHint,
 } from './script-words';
 
@@ -31,12 +38,18 @@ export interface ScriptBeat {
   seconds: number;
   /** Who does it: a character's name, null when it is no character (a gull, the wind, a place). */
   by: string | null;
-  /** The other characters it names. */
+  /** Who does it together with them ('ANNA, GUS and TOM sit'). */
+  with: string[];
+  /** The other characters it names, those of `with` too. */
   others: string[];
   /** What does it when no character does, as the script has it ('The boat'). */
   subject: string;
   /** What is looked at, taken, touched ('the paper boat'), '' without. */
   object: string;
+  /** What 'it' and 'its' stand for in it, '' without. */
+  about: string;
+  /** At whose body it happens, when nobody does it: 'A firefly drifts past her face'. */
+  near: { name: string; part: BodyPart } | null;
   /** Things named in capitals. */
   things: string[];
   /** Sounds named in capitals. */
@@ -132,8 +145,34 @@ function capitals(text: string): { words: string[]; at: number }[] {
   return out;
 }
 
-/** The names of a script's characters: of the cues, and of those the action introduces. */
-export function nameBook(elements: readonly FountainElement[]): NameBook {
+/**
+ * Who begins a sentence, in capitals: 'A ROBOT', 'MILA and OTTO', 'MILA, OTTO and IDA'; and the word after them.
+ * `called`: by what they are, with an article.
+ */
+function opening(s: string): { names: string[][]; to: number; called: boolean } | null {
+  const all = capitals(s);
+  if (!all.length || all[0].at > 3) return null;
+  const words = scriptWords(s);
+  // 'the old BAKER', but not 'a bird, PIP'
+  const before = s.slice(0, words[all[0].at].at);
+  const called = /\b(?:an?|the|one|another|his|her|their|its|my)\b[^,]*$/i.test(before);
+  const names = [all[0].words];
+  let to = all[0].at + all[0].words.length;
+  for (const next of all.slice(1)) {
+    // with a comma, or an 'and', and nothing else between them: 'A FOX and a CROW'
+    const gap = s.slice(words[to - 1].at + words[to - 1].word.length, words[next.at].at);
+    if (!/^\s*(?:,|(?:,\s*)?(?:and|&))\s*(?:(?:the|an?|his|her)\s+)?$/i.test(gap)) break;
+    names.push(next.words);
+    to = next.at + next.words.length;
+  }
+  return { names, to, called };
+}
+
+/**
+ * The names of a script's characters: of the cues, of those the action introduces, and of those of `cast` (the
+ * film's) it speaks of.
+ */
+export function nameBook(elements: readonly FountainElement[], cast: readonly string[] = []): NameBook {
   const names: string[] = [];
   const known = new Set<string>();
   const add = (n: string) => {
@@ -158,18 +197,25 @@ export function nameBook(elements: readonly FountainElement[]): NameBook {
       sentences.push(s);
       if (isCapitals(s)) continue;
       // 'A ROBOT looks up': what looks, laughs or takes is somebody
-      const verb = actionVerbs(s)[0];
-      const first = capitals(s)[0];
-      if (!verb || !first || first.at > 3) continue;
-      const own = first.words.filter((w) => !CAMERA_WORDS.test(w));
-      const name = own.join(' ');
-      if (!name || own.length !== first.words.length || first.at + own.length !== verb.at) continue;
-      if (isSoundWord(own[own.length - 1]) || isMovingThing(own[own.length - 1]) || own.some(isVerbWord))
-        continue;
-      if (['LOOK', 'FACE', 'SPEAK', 'HANDLE', 'POSE', 'MOVE', 'ENTER', 'EXIT', 'TOUCH'].includes(verb.kind))
-        add(name);
+      const bare = s.replace(/\s*\([^()]*\)/g, '');
+      const verb = actionVerbs(bare)[0];
+      const who = verb && opening(bare);
+      if (!who || who.to !== verb.at) continue;
+      // … what only is there, or falls, may be a thing; but not when it is there together with somebody
+      const company = who.names.some((n) => known.has(n.join(' ')) || cues.has(n.join(' ')));
+      if (!company && ['STATE', 'SOUND', 'IMPACT'].includes(verb.kind)) continue;
+      // 'An old LANTERN lies there' is no character, 'LUCY lies there' and 'A FOX lies there' are
+      const thing = who.called && !who.names.some((n) => n.some(isBeing));
+      if (!company && thing && !isLively(verb)) continue;
+      for (const own of who.names) {
+        const last = own[own.length - 1];
+        if (own.some((w) => CAMERA_WORDS.test(w) || isVerbWord(w))) continue;
+        if (isSoundWord(last) || isMovingThing(last) || bodyPart(last)) continue;
+        add(own.join(' '));
+      }
     }
   }
+  for (const n of cast) if (!isGroupName(n.toUpperCase())) add(n.toUpperCase());
 
   // by their first word, the longest name first
   const by = new Map<string, { words: string[]; name: string; alone: boolean }[]>();
@@ -223,7 +269,10 @@ export function nameBook(elements: readonly FountainElement[]): NameBook {
     const she = low.some((w) => w === 'she' || w === 'her' || w === 'herself' || w === 'hers');
     const he = low.some((w) => w === 'he' || w === 'his' || w === 'him' || w === 'himself');
     const one = who.length === 1 ? who[0] : !who.length && /^(?:he|she|his|her)$/.test(low[0]) ? last : null;
-    if (one && she !== he) votes.set(one, (votes.get(one) ?? 0) + (she ? 1 : -1));
+    // 'BEN wipes her face', after ANNA who is called she: that tells nothing of BEN
+    const own = low.some((w) => /^(?:s?he|himself|herself)$/.test(w));
+    const hers = !own && last && last !== one && (votes.get(last) ?? 0) * (she ? 1 : -1) > 0;
+    if (one && she !== he && !hers) votes.set(one, (votes.get(one) ?? 0) + (she ? 1 : -1));
     // 'JONAS (30) and his daughter IDA': the one named right before it
     else if (who.length > 1 && (she || he))
       for (const hit of find(words)) {
@@ -255,9 +304,107 @@ const RANK: readonly ActKind[] = [
   'WAIT',
   'STATE',
 ];
+/** Somebody a sentence names: the words of the name, or the pronoun. */
+interface Named {
+  name: string;
+  at: number;
+  to: number;
+  owns: boolean;
+}
+
+/** Who does it together with `by`: 'ANNA (9), GUS and TOM', 'They'; not who stands behind, or is looked at. */
+function together(
+  text: string,
+  words: readonly { word: string; at: number }[],
+  people: readonly Named[],
+  by: string,
+  verbAt: number,
+): string[] {
+  const doing = people.filter((p) => p.at < verbAt && !p.owns);
+  let last = doing.find((p) => p.name === by);
+  if (!last) return [];
+  const out: string[] = [];
+  let and = false;
+  for (const p of doing.slice(doing.indexOf(last) + 1)) {
+    if (p.at !== last.at) {
+      const end = words[last.to - 1];
+      const gap = text.slice(end.at + end.word.length, words[p.at].at).replace(/\([^()]*\)/g, '');
+      if (!/^\s*(?:,|(?:,\s*)?(?:and|&))\s*(?:(?:the|an?|his|her|little|old|young)\s+)*$/i.test(gap)) break;
+      and ||= /and|&/i.test(gap);
+    } else and = true;
+    if (p.name !== by && !out.includes(p.name)) out.push(p.name);
+    last = p;
+  }
+  // 'Behind ANNA, GUS laughs' is no company
+  return and ? out : [];
+}
+
+/** The word after those a sentence begins with, 0 when it begins with something else: 'MILA (9) and OTTO wave.' */
+function afterNames(
+  text: string,
+  words: readonly { word: string; at: number }[],
+  named: readonly Named[],
+): number {
+  const first = named[0];
+  if (!first || first.owns) return 0;
+  if (
+    first.at &&
+    !/^(?:(?:the|an?|his|her|their|little|old|young) )+$/i.test(text.slice(0, words[first.at].at))
+  )
+    return 0;
+  let { to } = first;
+  for (const n of named.slice(1)) {
+    const end = words[to - 1];
+    const gap = text.slice(end.at + end.word.length, words[n.at].at).replace(/\([^()]*\)/g, '');
+    if (n.owns || !/^\s*(?:,|(?:,\s*)?(?:and|&))\s*(?:(?:the|an?|his|her)\s+)?$/i.test(gap)) break;
+    to = n.to;
+  }
+  return to;
+}
+
+/** A place, or company, a sentence begins with, and a time. */
+const PLACE_FIRST =
+  /^(?:behind|beside|next to|near|by|opposite|around|past|over|above|below|under|beneath|between|among|against|with|without|like|unlike|across from|in front of|at|to|from|for)\b/i;
+const TIME_FIRST = /^(?:before|after|until|since)\b/i;
+
+/**
+ * Who does something, `verbAt` its verb: named before it, and not only as where it is done ('Behind ANNA, GUS
+ * laughs', 'Behind ANNA stands GUS').
+ */
+function doer(
+  text: string,
+  words: readonly { word: string; at: number }[],
+  people: readonly Named[],
+  verbAt: number,
+): string | null {
+  const opens = PLACE_FIRST.exec(text)?.[0] ?? '';
+  const comma = text.indexOf(',');
+  // a comma after the verb ends another clause
+  const until = (opens || TIME_FIRST.test(text)) && comma < (words[verbAt]?.at ?? text.length) ? comma : -1;
+  const next = opens ? opens.split(' ').length : -1;
+  const there = (p: Named): boolean => p.at === next || words[p.at].at < until;
+  const free = people.filter((p) => !p.owns && !there(p));
+  const by = free.find((p) => p.at < verbAt);
+  return (by ?? (opens ? free.find((p) => p.at === verbAt + 1) : undefined))?.name ?? null;
+}
+
+/** What the people of a scene are called together: 'The friends', 'The two brothers'. */
+const GROUP_NOUN =
+  /^(?:friends|children|kids|boys|girls|brothers|sisters|siblings|twins|pair|couple|family|trio|companions)$/;
+
+/** What eyes do when they look at something. */
+const GAZE = /^(?:eyes?|gaze|head)$/i;
+const LOOKS =
+  /^(?:follow|wander|search|find|fall|move|travel|turn|drift|dart|meet|settle|rest|rise|go|see|watch)$/;
+
 /** Whether a verb makes a picture of its own, and not a sound or a state that belongs to the one before. */
 const acts = (v: { kind: ActKind }): boolean => v.kind !== 'SOUND' && v.kind !== 'STATE';
 const SUPER = /^(?:SUPER|TITLE|CAPTION|CHYRON|TITLE CARD|TEXT ON SCREEN|ON SCREEN)\s*:\s*(.+)$/i;
+
+/** What a thing does without going anywhere. */
+const SHOWS_UP = /^(?:appear|emerge|disappear|vanish)$/;
+const COMES_OUT = /\bout (?:of|from)\b/i;
+const lastOf = (text: string): string => scriptWords(text).pop()?.word ?? '';
 
 /** Reads the action of a scene paragraph by paragraph. */
 export class BeatReader {
@@ -269,13 +416,20 @@ export class BeatReader {
   private thing = '';
   /** Who has been seen in the scene. */
   readonly seen: string[] = [];
+  /** The same, whoever was spoken of last at the end. */
+  private recent: string[] = [];
 
-  constructor(private readonly book: NameBook) {}
+  /** `outside`: the scene plays in the open. */
+  constructor(
+    private readonly book: NameBook,
+    private readonly outside = false,
+  ) {}
 
   /** Somebody speaks: 'he' may be him next. */
   meet(name: string): void {
     if (!this.book.names.includes(name)) return;
     if (!this.seen.includes(name)) this.seen.push(name);
+    this.recent = [...this.recent.filter((n) => n !== name), name];
     this.last = name;
     const g = this.book.called.get(name);
     if (g) this.lastOf.set(g, name);
@@ -304,6 +458,7 @@ export class BeatReader {
           const { things, sounds } = this.named(sentence, []);
           before.things.push(...things);
           before.sounds.push(...sounds);
+          this.thing = shownThing(sentence) || this.thing;
           continue;
         }
         if (words.length) out.push(this.beat(sentence, at));
@@ -316,9 +471,16 @@ export class BeatReader {
     const words = scriptWords(text);
     const plain = words.map((w) => w.word);
     const verbs = actionVerbs(text);
-    const verbAt = verbs[0]?.at ?? words.length;
     const named = this.book.find(plain);
-    const people: { name: string; at: number; owns: boolean }[] = named.map((n) => ({ ...n }));
+    // 'Mira waters the plants': what stands right after who does it is the verb, known or not
+    const front = /^(?:he|she|they|it)$/i.test(plain[0] ?? '') ? 1 : afterNames(text, words, named);
+    if (front && !verbs.some((v) => v.at <= front)) {
+      const several = /^they$/i.test(plain[0]) || (named.length > 0 && front > named[0].to);
+      const verb = unknownVerb(text, front, several);
+      if (verb && !verbs.some((v) => v.at <= verb.at)) verbs.unshift(verb);
+    }
+    const verbAt = verbs[0]?.at ?? words.length;
+    const people: Named[] = named.map((n) => ({ ...n }));
     plain.forEach((w, i) => {
       const p = w.toLowerCase();
       const g = p === 'he' || p === 'him' || p === 'his' ? 'he' : p === 'she' || p === 'her' ? 'she' : null;
@@ -328,35 +490,89 @@ export class BeatReader {
         const name =
           earlier ?? this.lastOf.get(g) ?? (this.book.called.get(this.last ?? '') ? null : this.last);
         if (name && !named.some((n) => i >= n.at && i < n.to))
-          people.push({ name, at: i, owns: p === 'his' || (p === 'her' && i < verbAt) });
-      } else if (/^(?:they|them|both|everyone|everybody|all)$/.test(p) && this.seen.length) {
-        const two = p === 'both' || this.seen.length <= 2 ? this.seen.slice(-2) : this.seen;
+          people.push({
+            name,
+            at: i,
+            to: i + 1,
+            owns: p === 'his' || (p === 'her' && (i < verbAt || !!bodyPart(plain[i + 1] ?? ''))),
+          });
+      } else if (
+        this.seen.length &&
+        (/^(?:they|them|everyone|everybody|all)$/.test(p) ||
+          // 'Both kneel', but not 'with both hands'
+          (p === 'both' && !/s$/i.test(plain[i + 1] ?? '')) ||
+          (this.seen.length > 1 &&
+            GROUP_NOUN.test(p) &&
+            /^(?:the|both|two|three|four|five)$/i.test(plain[i - 1] ?? '')))
+      ) {
+        const pair = p === 'both' || /^(?:two|both)$/i.test(plain[i - 1] ?? '') || this.seen.length <= 2;
+        // those two who were spoken of last
+        const lately = this.recent.slice(-2);
+        const between = /^between$/i.test(plain[i - 1] ?? '');
+        const two = pair || between ? this.seen.filter((n) => lately.includes(n)) : this.seen;
         for (const name of p === 'all' && !/^(?:look|watch|turn|run|laugh|stand|sit)/.test(plain[i + 1] ?? '')
           ? []
           : two)
-          people.push({ name, at: i, owns: false });
+          people.push({ name, at: i, to: i + 1, owns: false });
       }
     });
     people.sort((a, b) => a.at - b.at);
     // who does it stands before the verb and owns nothing: 'Otto's boat' is not Otto acting
-    let by = people.find((p) => p.at < verbAt && !p.owns)?.name ?? null;
-    let subject = text.slice(0, words[verbAt]?.at ?? 0).trim();
-    // … but what his eyes or his hand do, he does
-    const noun = plain[verbAt - 1] ?? '';
-    const part = !by && verbs.length ? bodyPart(noun) : null;
-    if (part) by = people.filter((p) => p.at < verbAt && p.owns).pop()?.name ?? null;
+    let by = doer(text, words, people, verbAt);
+    // 'Far away, a ship crosses': the ship does it
+    let subject = text
+      .slice(0, words[verbAt]?.at ?? 0)
+      .replace(
+        /^(?!(?:an?|the)\b)[^,]*,\s*(?=(?:an?|the|his|her|their|its|one|two|three|some|many|more|dozens|hundreds|thousands)\b)/i,
+        '',
+      )
+      .replace(/^(?:then|now|and|suddenly|slowly|again|finally|at last)\s+(?=\S)/i, '')
+      .trim();
+    // … but what his eyes or his hands do, he does: 'Her eyes widen and she runs'
+    const limb = this.limb(plain, people);
+    const part =
+      limb && (!by || (by === limb.name && verbAt > limb.at + 1)) ? bodyPart(plain[limb.at]) : null;
+    if (part) by = limb!.name;
     if (!by && verbAt === 0) by = this.last;
     const others = [...new Set(people.map((p) => p.name))].filter((n) => n !== by);
+    const company = by ? together(text, words, people, by, verbAt) : [];
     if (/^(?:nothing|everything|only|there|here|suddenly|then|now|outside|inside)$/i.test(subject))
       subject = '';
-    if (/^its?\b/i.test(subject) && this.thing) subject = this.thing;
+    // what 'it' and 'its' stand for here
+    const about = this.thing && /\bits?\b/i.test(text) ? this.thing : '';
+    if (/^its?\b/i.test(subject) && about) subject = about;
+
+    // 'past her face', 'on Otto's hand'
+    const at = by ? undefined : people.find((p) => p.owns && p.at > verbAt && bodyPart(plain[p.to] ?? ''));
+    const near = at ? { name: at.name, part: bodyPart(plain[at.to])! } : null;
 
     const { things, sounds } = this.named(text, named);
     let kinds = verbs.map((v) => v.kind);
-    if (!by) kinds = kinds.map((k) => (LIVING.has(k) ? 'STATE' : k));
+    if (!by)
+      kinds = kinds.map((k, i) =>
+        LIVING.has(k) || SHOWS_UP.test(verbs[i].base) ? 'STATE' : k === 'ENTER' || k === 'EXIT' ? 'MOVE' : k,
+      );
     // what somebody breaks or slams is work of the hands
     else kinds = kinds.map((k, i) => (k === 'IMPACT' && verbObject(text, verbs[i]) ? 'HANDLE' : k));
-    if (part && by) kinds = [part, ...kinds.filter((k) => k !== 'STATE' && k !== 'IMPACT')];
+    // … and what the hands do to somebody is seen with both of them
+    if (by)
+      kinds = kinds.map((k, i) =>
+        (k === 'HANDLE' || k === 'FACE') &&
+        people.some(
+          (p) => p.at === verbs[i].at + 1 && p.name !== by && (!p.owns || !!bodyPart(plain[p.to] ?? '')),
+        )
+          ? 'TOUCH'
+          : k,
+      );
+    if (part && by) {
+      const own = people.find((p) => p.at > limb!.at && !p.owns && p.name === by)?.at ?? words.length;
+      const does = verbs[0]?.at === limb!.at + 1 ? verbs[0].base : (plain[limb!.at + 1] ?? '').toLowerCase();
+      const looks = GAZE.test(plain[limb!.at]) && LOOKS.test(does);
+      kinds = [looks ? 'LOOK' : part, ...kinds.filter((k, i) => verbs[i].at > own && k !== 'STATE')];
+    }
+    // 'She steps out of the door', first seen in the yard: she comes
+    if (by && this.outside && kinds[0] === 'EXIT' && !this.seen.includes(by) && COMES_OUT.test(text))
+      kinds[0] = 'ENTER';
     if (!kinds.length)
       kinds = [sounds.length ? 'SOUND' : /\b(?:beat|pause|silence)\b/i.test(text) ? 'WAIT' : 'STATE'];
     const kind = RANK.find((k) => kinds.includes(k)) ?? 'STATE';
@@ -365,9 +581,15 @@ export class BeatReader {
     let seconds = actionSeconds(text, kinds[0]);
     // what follows in the same sentence overlaps with what began it
     for (const k of kinds.slice(1, 3)) if (k !== 'STATE') seconds += 0.6 * actionSeconds('', k);
-    // 'Far behind them, between the trunks, a third light.': the last thing it tells of
-    const told = verbs.length ? '' : (/\b(?:an?|the) [^,.:;!?]{2,40}(?=[.!?]*$)/i.exec(text)?.[0] ?? '');
-    this.thing = object || things[0] || (by ? '' : subject) || told || this.thing;
+    if (!by) {
+      // 'Far behind them, between the trunks, a third light.'
+      if (!verbs.length && this.seen.length) subject = shownThing(text);
+      // 'On the table lies a MAP'
+      else if (beginsWithPlace(subject) && object) subject = object;
+    }
+    // what it tells of is 'it' in the next sentence: what is taken or seen, or what does something by itself
+    const own = by || isSurrounding(lastOf(subject)) ? '' : subject;
+    this.thing = own || object || things[0] || (verbs.length ? '' : shownThing(text)) || this.thing;
 
     for (const p of people) this.meet(p.name);
     if (by) this.meet(by);
@@ -377,15 +599,27 @@ export class BeatReader {
       kinds: kinds.slice(0, 4),
       seconds,
       by,
+      with: company,
       others,
       subject: by ? '' : subject,
       object,
+      about,
+      near,
       things,
       sounds,
       camera: cameraHint(text),
       super: '',
       paragraph,
     };
+  }
+
+  /** The part of somebody's body a sentence is about: 'Her small hands hold the cup', 'Ben's fingers drum'. */
+  private limb(plain: readonly string[], people: readonly Named[]): { name: string; at: number } | null {
+    const owner = people.find((p) => p.owns);
+    if (!owner || owner.at > 1) return null;
+    for (let i = owner.to; i < Math.min(plain.length - 1, owner.to + 3); i++)
+      if (bodyPart(plain[i])) return { name: owner.name, at: i };
+    return null;
   }
 
   /** What a sentence names in capitals, without its characters and the words for the camera. */

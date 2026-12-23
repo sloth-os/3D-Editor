@@ -1,7 +1,18 @@
 import type { Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, ShotData } from '../doc/types';
-import { DeskScene, toEditor, toRideo, v3add, v3sub, type DeskSubject, type RVec } from './layout';
+import {
+  DeskScene,
+  toEditor,
+  toRideo,
+  v3add,
+  v3sub,
+  viewFromPose,
+  type CameraView,
+  type DeskSubject,
+  type RVec,
+} from './layout';
+import type { SetSpace } from '../sets/space';
 import { hiddenBehind } from './stand';
 
 /*
@@ -241,6 +252,11 @@ export interface SolveSpec {
    * at its height, lowered until the near one's chin is above the frame (shoulderCut), not stood back.
    */
   nearCut?: boolean;
+  /**
+   * Its people are framed at the size they have standing, however they sit or lie (DeskSubject.stature), as a film
+   * does (operators/desk-shots.ts filmSolve): a seated face is as large in a close-up as a standing one.
+   */
+  stature?: boolean;
 }
 
 /** The scene's line where a camera is solved: the main pair's floor points and the side cameras keep to. */
@@ -514,8 +530,11 @@ function shoulderAim(f: Figure, sets: readonly { figures: readonly Figure[] }[])
   return { ...over, eyes: r3(over.eyes.x, (low + high) / 2, over.eyes.z), span: [low, high] };
 }
 
-/** A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given. */
-function figureOf(s: DeskSubject, map: ((p: Readonly<Vec3>) => Vec3) | null): Figure {
+/**
+ * A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given; `stature`: as large as
+ * it is standing (SolveSpec.stature).
+ */
+function figureOf(s: DeskSubject, map: ((p: Readonly<Vec3>) => Vec3) | null, stature = false): Figure {
   const at = (p: Readonly<Vec3>) => toRideo(map ? map(p) : p);
   const facing = map ? v3sub(map(v3add(s.feet, s.facing)), map(s.feet)) : s.facing;
   return {
@@ -526,7 +545,7 @@ function figureOf(s: DeskSubject, map: ((p: Readonly<Vec3>) => Vec3) | null): Fi
     height: s.height,
     facing: norm(flat(toRideo(facing))),
     body: s.posed ? { chest: at(s.chest), eyes: at(s.eyes), head: at(s.head) } : null,
-    size: s.extent ? Math.max(s.height, s.extent.length) : s.height,
+    size: Math.max(s.height, s.extent ? s.extent.length : stature ? s.stature : 0),
     animal: s.extent
       ? { front: at(s.extent.front), back: at(s.extent.back), middle: at(s.center), chest: at(s.chest) }
       : null,
@@ -1082,7 +1101,7 @@ export function placeCamera(
     // rideo frames characters; a cast-less shot (other than an insert) frames its props as figures
     const from = actors.length || insertProp ? actors : props;
     return {
-      figures: from.map((s) => figureOf(s, map)),
+      figures: from.map((s) => figureOf(s, map, spec.stature)),
       insert: insertProp ? toRideo(map ? map(insertProp.center) : insertProp.center) : null,
     };
   });
@@ -1411,7 +1430,7 @@ const UPPER_BODY_SIGHTS = 8;
 
 /**
  * Whether a solved camera sees its target and moves without passing through a set piece (a landmark,
- * a prop or a library set's piece, by its geometry: DeskScene.solidRays): its start and the end of its
+ * a prop or a library set's piece, by its geometry, or one of the film's sets: DeskScene.viewRays): its start and the end of its
  * move, the path between them, and the line from each to its target but for its last half metre (the
  * subject's own room); and from its start, each of `subjects` at `frame` (its eyes, its chest and the
  * body between them seen, UPPER_BODY_SIGHTS lines: stand.ts hiddenBehind). A camera inside a piece sees its inside first: not clear.
@@ -1423,7 +1442,8 @@ export function clearView(
   subjects: readonly string[] = [],
   body: BodySeen = null,
 ): boolean {
-  const rays = scene.solidRays(frame);
+  if (!inTheOpen(scene, c, frame)) return false;
+  const rays = scene.viewRays(frame);
   const { rc } = rays;
   const blocked = (a: Readonly<Vec3>, b: Readonly<Vec3>, keepEnd: number): boolean => {
     const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -1470,6 +1490,49 @@ export function clearView(
     }
   }
   return true;
+}
+
+/** The most of a picture that pieces of a set right before the lens may cover (clearView). */
+export const FOREGROUND_MOST = 0.25;
+
+/**
+ * Whether a camera, and the end of its move, stand in no piece and not in the ground of the film's sets
+ * (sets/space.ts), with no more than FOREGROUND_MOST of the picture covered by what is right before it.
+ */
+export function inTheOpen(scene: DeskScene, c: SolvedCamera, frame: number): boolean {
+  const space = scene.setSpace(frame);
+  if (!space) return true;
+  return [{ position: c.position, target: c.target }, c.end].every(
+    (at) =>
+      !at ||
+      (!space.cameraIn(at.position) &&
+        foregroundCover(scene, space, at.position, at.target, c.lens_mm) <= FOREGROUND_MOST),
+  );
+}
+
+/** The direction a picture shows at x and y in −1 … 1 of its width and height. */
+export function pictureRays(v: CameraView): (x: number, y: number) => Vec3 {
+  return (x, y) => {
+    const [h, u] = [x * v.tanH, y * v.tanV];
+    return [
+      v.forward[0] + v.right[0] * h + v.up[0] * u,
+      v.forward[1] + v.right[1] * h + v.up[1] * u,
+      v.forward[2] + v.right[2] * h + v.up[2] * u,
+    ];
+  };
+}
+
+/** How much of a camera's picture (0 … 1) pieces of a set right before it cover. */
+export function foregroundCover(
+  scene: DeskScene,
+  space: SetSpace,
+  position: Readonly<Vec3>,
+  target: Readonly<Vec3>,
+  lens: number,
+): number {
+  const v = viewFromPose(position, target, lens, scene.aspect);
+  const far = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2]);
+  return space.cover(position, pictureRays(v), far);
 }
 
 /**

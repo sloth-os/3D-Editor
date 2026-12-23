@@ -79,6 +79,7 @@ const FEATURE_WORDS: Readonly<Record<DeskIssueCode, string>> = {
   walks_on_water: 'actor standing on water',
   stands_inside: 'actor standing inside a set piece',
   subject_blocked: 'subject hidden behind a set piece',
+  off_ground: "actor off the ground of a film's set",
   body_in_water: 'body in water it does not float on',
   actors_overlap: 'actors overlapping',
   subjects_merged: 'figures merged in the picture',

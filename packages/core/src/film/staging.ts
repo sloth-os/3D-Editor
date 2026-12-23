@@ -1,0 +1,609 @@
+import type { SceneDoc } from '../doc/scene-doc';
+import type { FilmSceneInfo, ObjectData, ScenePlace, SceneStaging } from '../doc/types';
+import { defaultSceneInfo } from '../doc/film-defaults';
+import { cutActor, isActor, uncutActor } from '../desk/characters';
+import { isHumanoidKind } from '../desk/characters/kinds';
+import { yawOf } from '../desk/characters/locomotion';
+import { requireActor } from '../desk/characters/rig';
+import { DeskScene } from '../desk/layout';
+import { getShots } from '../desk/shots';
+import { evaluateScene } from '../eval/evaluate';
+import { FrameState } from '../eval/frame-state';
+import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
+import { collectionMembers } from '../instancing/collections';
+import type { Vec3 } from '../math/types';
+import { readSet } from '../sets/write';
+import { isGroupName, isNarratorName } from './beats';
+import { filmBreakdown } from './breakdown';
+import type { ScriptScene } from './scenes';
+import { mainMark, scriptedStart } from './stage-marks';
+import type { StageMark } from './stage-marks';
+import { planPlaces, type GivenPlace, type PlannedPlace, type StageBody, type StageRoom } from './stage-plan';
+import { stageRoom } from './stage-room';
+import { roleActor } from './stage-shots';
+
+/*
+ * Who stands where when a scene of the script begins (docs/film-editing.md, "Who stands where"): the places
+ * are planned (stage-plan.ts), kept with the scene (FilmSceneInfo.staging) and keyed as a cut in the free
+ * frames before its first shot, so that no scene's walks run into the next one's places, whichever of them is
+ * animated first.
+ */
+
+/** The marks of a set: those set.create gave it, and empties of its collection called 'Mark …'. */
+export function stageMarks(doc: SceneDoc, set: string | null): StageMark[] {
+  if (!set || !doc.getCollection(set)) return [];
+  const own = (readSet(doc, set)?.spots ?? [])
+    .filter((s) => s.kind === 'mark')
+    .map((s) => ({ name: s.name, at: s.at, yaw: s.yaw, radius: s.radius ?? 0.5, note: s.note }));
+  const byHand: StageMark[] = [];
+  for (const o of collectionMembers(doc, set)) {
+    const name = o.type === 'EMPTY' ? /^mark\b[\s:._-]*(.+)$/i.exec(o.name)?.[1] : undefined;
+    if (!name) continue;
+    const m = doc.worldMatrix(o.id);
+    byHand.push({
+      name,
+      at: [m[12], m[13], m[14]],
+      yaw: yawOf([-m[4], -m[5], 0]),
+      radius: /\bseat\b/i.test(name) ? 0 : 1,
+      note: '',
+    });
+  }
+  // by name: the order of a document's objects tells nothing
+  return [...own, ...byHand.sort((a, b) => (a.name < b.name ? -1 : 1))];
+}
+
+/** The frames of a script scene in the scene's timeline. */
+export interface SceneFrames {
+  /** Its first and last shot frame. */
+  start: number;
+  end: number;
+  /** Where its places are keyed: in the middle of the free frames before it, so a dissolve finds everybody there. */
+  frame: number;
+}
+
+/** The frames of script scene `number`, null while it has no shots. */
+export function sceneFrames(doc: SceneDoc, number: string): SceneFrames | null {
+  const shots = getShots(doc).filter((s) => s.enabled);
+  const mine = shots.filter((s) => doc.getShotFilm(s.id).scene === number);
+  if (!mine.length) return null;
+  const start = Math.min(...mine.map((s) => s.frame_start));
+  const rolls = Math.min(...mine.map((s) => s.frame_start - s.pre_roll));
+  const before = Math.max(
+    -Infinity,
+    ...shots.filter((s) => !mine.includes(s) && s.frame_end < start).map((s) => s.frame_end),
+  );
+  const frame = Number.isFinite(before)
+    ? Math.max(before + 1, Math.min(rolls, start - Math.floor((start - before - 1) / 2)))
+    : Math.min(rolls, doc.getScene().frame_start);
+  return { start, end: Math.max(...mine.map((s) => s.frame_end)), frame };
+}
+
+/** Who plays a character, and the room it needs. */
+export function stageBody(
+  doc: SceneDoc,
+  scene: DeskScene,
+  who: string,
+  actor: string,
+  frame: number,
+): StageBody {
+  if (!isActor(doc, actor)) {
+    const b = scene.bounds(actor, frame);
+    const [w, d, h] = [0, 1, 2].map((i) => Math.max(0.1, b.max[i] - b.min[i]));
+    return { who, actor, person: false, height: h, radius: Math.min(w, d) / 2, front: d / 2, back: d / 2 };
+  }
+  const { kind, height, armature } = requireActor(doc, actor);
+  if (isHumanoidKind(kind))
+    return { who, actor, person: true, height, radius: 0.16 * height, front: 0, back: 0 };
+  let [front, back, side] = [0, 0, 0];
+  for (const b of Object.values(doc.getArmature(armature)?.bones ?? {}))
+    for (const p of [b.head, b.tail]) {
+      front = Math.max(front, -p[1]);
+      back = Math.max(back, p[1]);
+      side = Math.max(side, Math.abs(p[0]));
+    }
+  return { who, actor, person: false, height, radius: Math.max(0.12, side * 1.2), front, back };
+}
+
+/** What a scene is staged with. */
+export interface StageOptions {
+  /** Places by hand. */
+  given?: readonly GivenPlace[];
+  /** The mark everybody gathers at. */
+  gather?: StageMark | null;
+  distance?: number;
+  /** Who has a place keeps it. */
+  keep: boolean;
+  /** Who was given a place in another scene just now, not keyed yet: where they stand is no place of theirs. */
+  placed?: ReadonlySet<string>;
+}
+
+/** Somebody of a scene in what was planned. */
+export interface StagedSomebody extends PlannedPlace {
+  /** It had this place already. */
+  kept?: boolean;
+}
+
+export interface StagedPlaces {
+  number: string;
+  set: string | null;
+  marks: StageMark[];
+  frames: SceneFrames | null;
+  places: StagedSomebody[];
+  /** Who is in the scene, animated or placed by hand, and left there. */
+  left: { who: string; actor: string }[];
+  /** Names nobody plays. */
+  missing: string[];
+}
+
+/** The people of a scene who are seen, with the objects that play them. */
+export function sceneCast(
+  doc: SceneDoc,
+  scene: Pick<ScriptScene, 'characters' | 'voices'>,
+): { who: string; actor: string | null }[] {
+  const used = new Set<string>();
+  return scene.characters
+    .filter((n) => !scene.voices.includes(n) && !isNarratorName(n) && !isGroupName(n))
+    .flatMap((who) => {
+      const actor = roleActor(doc, who);
+      if (actor && used.has(actor)) return [];
+      if (actor) used.add(actor);
+      return [{ who, actor }];
+    });
+}
+
+/** The scene frame somebody comes in at who is away when the scene begins. */
+const comesIn = (doc: SceneDoc, start: number, p: Pick<ScenePlace, 'from'>): number =>
+  start + Math.max(1, Math.round(p.from * (doc.getScene().fps || 24)));
+
+/** The frames at which places are keyed, in any scene. */
+function stagedFrames(doc: SceneDoc): Set<number> {
+  const out = new Set<number>();
+  for (const { staging: s } of Object.values(doc.getFilm().scenes)) {
+    if (!s || s.frame === null || s.start === null) continue;
+    out.add(s.frame);
+    for (const p of s.places) if (p.from > 0) out.add(comesIn(doc, s.start, p));
+  }
+  return out;
+}
+
+/** The frames somebody is keyed at, those of places left out. */
+function ownKeys(doc: SceneDoc, id: string, paths: readonly string[], ours: ReadonlySet<number>): number[] {
+  return doc
+    .listFCurves(id)
+    .filter((c) => c.target_type === 'object' && paths.includes(c.path))
+    .flatMap((c) => c.keyframes.map((k) => k.frame).filter((f) => !ours.has(f)));
+}
+
+/** Whether somebody is in the scene already: animated there, on a mount, or put on a free place of its set by hand. */
+function standsThere(
+  doc: SceneDoc,
+  scene: DeskScene,
+  room: StageRoom,
+  b: StageBody,
+  t: SceneFrames,
+  others: readonly StageBody[],
+): boolean {
+  const keys = ownKeys(doc, b.actor, ['location', 'scale'], stagedFrames(doc));
+  if (keys.some((f) => f >= t.frame && f <= t.end)) return true;
+  if (isActor(doc, b.actor) && scene.mountOf(b.actor, t.start)) return true;
+  const o = doc.getObject(b.actor);
+  // where an earlier scene left them is no place of this one
+  if (!o || o.hide_render || doc.listFCurves(b.actor).some((c) => c.path === 'location')) return false;
+  if (scene.hidden(b.actor, t.start)) return false;
+  const m = scene.world(b.actor, t.start);
+  const at: Vec3 = [m[12], m[13], m[14]];
+  // where new actors are put, whatever is there
+  if (Math.hypot(at[0], at[1]) < 1e-4) return false;
+  const z = room.stand(at[0], at[1], at);
+  const yaw = yawOf([-m[4], -m[5], 0]);
+  if (z === null || Math.abs(z - at[2]) > 0.3 || room.taken(at, yaw, { ...b, radius: b.radius * 0.7 }))
+    return false;
+  return !others.some((x) => {
+    const p = scene.world(x.actor, t.start);
+    return x.actor !== b.actor && Math.hypot(p[12] - at[0], p[13] - at[1]) < 0.7 * (b.radius + x.radius);
+  });
+}
+
+/** Plans who stands where in a scene; nothing is changed. */
+export function planStaging(doc: SceneDoc, scene: ScriptScene, o: StageOptions): StagedPlaces {
+  const info = doc.getFilm().scenes[scene.number] ?? defaultSceneInfo();
+  const frames = sceneFrames(doc, scene.number);
+  const given = o.given ?? [];
+  const out: StagedPlaces = {
+    number: scene.number,
+    set: info.set,
+    marks: stageMarks(doc, info.set),
+    frames,
+    places: [],
+    left: [],
+    missing: [],
+  };
+  const cast = sceneCast(doc, scene);
+  for (const g of given)
+    if (!cast.some((c) => c.who === g.who)) cast.push({ who: g.who, actor: roleActor(doc, g.who) });
+  const desk = new DeskScene(doc, { physics: false });
+  const at = frames?.start ?? doc.getScene().frame_start;
+  const bodies: StageBody[] = [];
+  for (const c of cast)
+    if (c.actor) bodies.push(stageBody(doc, desk, c.who, c.actor, at));
+    else out.missing.push(c.who);
+  if (!bodies.length) return out;
+
+  const plays = mainMark(scene, out.marks)?.at ?? centreOf(doc, desk, info.set, at);
+  const room = stageRoom(doc, desk, info.set, at, plays);
+  // places found in another set are none of this one
+  const keep = o.keep && (!info.staging || info.staging.set === info.set);
+  const had = new Map((info.staging?.places ?? []).map((p) => [p.who, p]));
+  const standing: { place: ScenePlace; body: StageBody }[] = [];
+  const open: StageBody[] = [];
+  for (const b of bodies) {
+    const was = had.get(b.who);
+    if (given.some((g) => g.who === b.who)) open.push(b);
+    else if (keep && was && was.actor === b.actor) {
+      standing.push({ place: was, body: b });
+      out.places.push({ ...was, why: 'has this place already', kept: true });
+    } else if (
+      keep &&
+      !was &&
+      frames &&
+      !o.placed?.has(b.actor) &&
+      standsThere(doc, desk, room, b, frames, bodies)
+    ) {
+      const m = desk.world(b.actor, at);
+      const place = { who: b.who, actor: b.actor, floor: null, mark: '', pose: 'stand', from: 0 };
+      standing.push({
+        body: b,
+        place: { ...place, at: [m[12], m[13], m[14]], yaw: yawOf([-m[4], -m[5], 0]) },
+      });
+      out.left.push({ who: b.who, actor: b.actor });
+    } else open.push(b);
+  }
+  const record = info.set ? readSet(doc, info.set) : null;
+  const m = record ? doc.worldMatrix(record.root) : null;
+  const l = m ? Math.hypot(m[4], m[5]) || 1 : 1;
+  /** The first shot of the scene that shows somebody. */
+  const comes = (who: string): { shot: string; from: number } | null => {
+    const fps = doc.getScene().fps || 24;
+    const mine = getShots(doc).filter((s) => s.enabled && doc.getShotFilm(s.id).scene === scene.number);
+    const s = mine.find((x) => doc.getShotFilm(x.id).plan?.who.includes(who));
+    return s && frames ? { shot: s.id, from: (s.frame_start - frames.start) / fps } : null;
+  };
+  // places from before the scene had shots: who comes in does so with their shot
+  out.places = out.places.map((p) => {
+    const enters = p.kept && !p.shot && p.from === 0 && scriptedStart(scene, p.who, []).enters;
+    const with_ = enters ? comes(p.who) : null;
+    return with_ ? { ...p, ...with_, kept: false } : p;
+  });
+  const planned = planPlaces({
+    scene,
+    comes,
+    bodies: open,
+    marks: out.marks,
+    room,
+    audience: toAudience(m ? [-m[4] / l, -m[5] / l] : [0, -1], plays, room.camera),
+    centre: centreOf(doc, desk, info.set, at),
+    standing,
+    given: given.map((g) => (g.at ? { ...g, at: onGround(desk, info.set, at, g.at) } : g)),
+    gather: o.gather ?? null,
+    distance: o.distance,
+  });
+  const order = new Map(cast.map((c, i) => [c.who, i]));
+  out.places = [...out.places, ...planned].sort((a, b) => order.get(a.who)! - order.get(b.who)!);
+  return out;
+}
+
+/** A camera this much off a set's front (degrees) is where the audience is instead. */
+const OFF_FRONT_DEG = 25;
+
+/** The way to the audience on the floor: a set's front, or the camera that shows where the scene plays. */
+function toAudience(
+  front: readonly [number, number],
+  plays: Readonly<Vec3>,
+  camera: Readonly<Vec3> | null,
+): [number, number] {
+  const [x, y] = camera ? [camera[0] - plays[0], camera[1] - plays[1]] : front;
+  const l = Math.hypot(x, y);
+  if (l < 1 || (x * front[0] + y * front[1]) / l > Math.cos((OFF_FRONT_DEG * Math.PI) / 180))
+    return [...front];
+  return [x / l, y / l];
+}
+
+/** The middle of a set's ground, where a scene plays that has no marks. */
+function centreOf(doc: SceneDoc, desk: DeskScene, set: string | null, frame: number): Vec3 {
+  const space = set ? desk.setSpace(frame, [set]) : null;
+  const box = { min: [Infinity, Infinity], max: [-Infinity, -Infinity] };
+  for (const o of set ? collectionMembers(doc, set) : []) {
+    if (o.type !== 'MESH') continue;
+    const b = desk.bounds(o.id, frame);
+    for (const i of [0, 1]) {
+      box.min[i] = Math.min(box.min[i], b.min[i]);
+      box.max[i] = Math.max(box.max[i], b.max[i]);
+    }
+  }
+  const [x, y] = [0, 1].map((i) => (box.max[i] >= box.min[i] ? (box.min[i] + box.max[i]) / 2 : 0));
+  return [x, y, space?.groundAt(x, y) ?? 0];
+}
+
+/** A point given by hand with its feet on the ground: NaN stands for a height nobody gave. */
+function onGround(desk: DeskScene, set: string | null, frame: number, at: Readonly<Vec3>): Vec3 {
+  if (Number.isFinite(at[2])) return [at[0], at[1], at[2]];
+  const space = desk.setSpace(frame, set ? [set] : undefined);
+  return [at[0], at[1], space?.groundAt(at[0], at[1]) ?? 0];
+}
+
+// ---------------------------------------------------------------------------- keys
+
+/** Takes the keys out that the places of a scene were given. */
+function unkeyStaging(doc: SceneDoc, s: SceneStaging): void {
+  if (s.frame === null || s.start === null) return;
+  for (const p of s.places) {
+    uncutActor(doc, p.actor, s.frame);
+    if (p.from > 0) uncutActor(doc, p.actor, comesIn(doc, s.start, p), 'scale');
+  }
+  for (const id of [...s.away, ...s.back]) uncutActor(doc, id, s.frame, 'scale');
+}
+
+/** Keys the places of a scene as a cut at their frame. */
+function keyStaging(doc: SceneDoc, s: SceneStaging): void {
+  if (s.frame === null || s.start === null) return;
+  for (const p of s.places) {
+    const cut = { frame: s.frame, at: p.at, yaw: p.yaw, shown: p.from <= 0 };
+    cutActor(doc, p.actor, isActor(doc, p.actor) ? { ...cut, pose: p.pose } : cut);
+    if (p.from > 0) cutActor(doc, p.actor, { frame: comesIn(doc, s.start, p), shown: true });
+  }
+  for (const id of s.away) cutActor(doc, id, { frame: s.frame, shown: false });
+  for (const id of s.back) cutActor(doc, id, { frame: s.frame, shown: true });
+  settle(doc, s.places, s.frame);
+}
+
+/** How low under its hips a body ends, as a share of its height, where that cannot be measured. */
+const UNDER_HIPS = 0.07;
+
+/** Moves those who sit so that they rest on their seats, their feet not in the floor; and things onto the ground. */
+function settle(doc: SceneDoc, places: readonly ScenePlace[], frame: number): void {
+  const things = places.filter((p) => !isActor(doc, p.actor) && p.from <= 0);
+  if (things.length) {
+    const scene = new DeskScene(doc, { physics: false });
+    for (const p of things) {
+      const low = scene.bounds(p.actor, frame).min[2];
+      const world = scene.world(p.actor, frame);
+      if (Math.abs(low - p.at[2]) > 1e-4)
+        cutActor(doc, p.actor, { frame, at: [p.at[0], p.at[1], world[14] + p.at[2] - low] });
+    }
+  }
+  const seated = places.filter((p) => p.floor !== null && isActor(doc, p.actor));
+  if (!seated.length) return;
+  const state = new FrameState(doc, frame);
+  for (const p of seated) {
+    const hips = state.boneMatrix(p.actor, 'hips')?.matrix;
+    const world = state.world(p.actor);
+    if (!hips || !world) continue;
+    const { height } = requireActor(doc, p.actor);
+    const low = underside(doc, state, p.actor, [hips[12], hips[13], hips[14]], height);
+    cutActor(doc, p.actor, {
+      frame,
+      at: [
+        world[12] + p.at[0] - hips[12],
+        world[13] + p.at[1] - hips[13],
+        Math.max(p.floor!, world[14] + p.at[2] - low),
+      ],
+    });
+  }
+}
+
+/** Height of the underside of a body below its hips. */
+function underside(
+  doc: SceneDoc,
+  state: FrameState,
+  id: string,
+  hips: Readonly<Vec3>,
+  height: number,
+): number {
+  const parts: ObjectData[] = [];
+  const collect = (of: string): void => {
+    for (const child of doc.childIds(of)) {
+      const o = doc.getObject(child);
+      if (o?.type === 'MESH' && o.data) parts.push(o);
+      if (o) collect(child);
+    }
+  };
+  collect(id);
+  // a skin follows the bones, parts are stiff
+  const skinned = parts.some((o) => o.modifiers.some((m) => m.type === 'ARMATURE'));
+  const ev = skinned ? evaluateScene(doc, state.frame, { noPhysics: true }) : null;
+  const targets = parts.flatMap((o): RaycastTarget[] => {
+    const mesh = ev ? ev.byId.get(o.id)?.mesh : doc.getMesh(o.data!);
+    const matrix = state.world(o.id);
+    return mesh && matrix ? [{ id: o.id, objectId: o.id, instancer: null, mesh, matrix }] : [];
+  });
+  const from: Vec3 = [hips[0], hips[1], hips[2] - 0.4 * height];
+  const hit = new SceneRaycaster(targets).cast(from, [0, 0, 1], 0.4 * height);
+  return hit ? hit.point[2] : hips[2] - UNDER_HIPS * height;
+}
+
+// ---------------------------------------------------------------------------- the places of the whole film
+
+interface WantedStaging {
+  number: string;
+  now: SceneStaging | null;
+  want: SceneStaging | null;
+}
+
+/**
+ * How the places of the scenes should be keyed now: where their shots are; who is not in a scene is put away
+ * in it, and comes back in the next one they are in, with a place there or without.
+ */
+function wantedStagings(doc: SceneDoc): WantedStaging[] {
+  const film = doc.getFilm();
+  const script = filmBreakdown(doc).scenes;
+  const has = (id: string): boolean => doc.has('objects', id);
+  const out: WantedStaging[] = [];
+  const list = script.map((scene) => ({
+    number: scene.number,
+    here: new Set(sceneCast(doc, scene).flatMap((c) => c.actor ?? [])),
+    t: sceneFrames(doc, scene.number),
+  }));
+  const cast = new Set([
+    ...list.flatMap((s) => [...s.here]),
+    ...film.cast.flatMap((r) => roleActor(doc, r.name) ?? []),
+  ]);
+  // scenes the script has no longer: their shots may still be there
+  for (const [number, { staging }] of Object.entries(film.scenes))
+    if (staging && !list.some((s) => s.number === number))
+      list.push({
+        number,
+        here: new Set([...staging.back, ...staging.places.map((p) => p.actor)]),
+        t: sceneFrames(doc, number),
+      });
+  const ours = stagedFrames(doc);
+  /** Who was given a place in a scene before this one. */
+  const moved = new Set<string>();
+  const within = (id: string, path: string, t: SceneFrames): boolean =>
+    ownKeys(doc, id, [path], ours).some((f) => f >= t.frame && f <= t.end);
+  let hidden = new Set<string>();
+  for (const { number, here, t } of list.sort(
+    (a, b) => (a.t?.frame ?? Infinity) - (b.t?.frame ?? Infinity),
+  )) {
+    const now = film.scenes[number]?.staging ?? null;
+    const places = (now?.places ?? []).filter((p) => has(p.actor)).map((p) => withShot(doc, p, t));
+    const placed = new Set(places.map((p) => p.actor));
+    let [away, back]: string[][] = [[], []];
+    if (t) {
+      // somebody the script does not name here, but who does something, stays; and where nobody was given a
+      // place, only those are put away who were given one before
+      away = [...(places.length ? cast : moved)].filter(
+        (id) => !here.has(id) && !placed.has(id) && !within(id, 'location', t),
+      );
+      for (const id of placed) moved.add(id);
+      back = [...here].filter((id) => !placed.has(id) && hidden.has(id) && !within(id, 'scale', t));
+      hidden = new Set([...hidden, ...away].filter((id) => !placed.has(id) && !back.includes(id)));
+    }
+    const want =
+      places.length || back.length || away.length
+        ? { set: now?.set ?? null, places, away, back, frame: t?.frame ?? null, start: t?.start ?? null }
+        : null;
+    out.push({ number, now, want });
+  }
+  return out;
+}
+
+/** Somebody who comes in with a shot does so where it begins now. */
+function withShot(doc: SceneDoc, p: ScenePlace, t: SceneFrames | null): ScenePlace {
+  const s = p.shot && t ? getShots(doc).find((x) => x.id === p.shot) : undefined;
+  if (!s) return p;
+  const from = Math.max(0, (s.frame_start - t!.start) / (doc.getScene().fps || 24));
+  return from === p.from ? p : { ...p, from };
+}
+
+const alike = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Numbers of the scenes whose places are not keyed as they should be: their shots were moved, or their cast changed. */
+export function outdatedStagings(doc: SceneDoc): string[] {
+  if (!Object.values(doc.getFilm().scenes).some((s) => s.staging)) return [];
+  return wantedStagings(doc)
+    .filter((w) => !alike(w.now && inOrder(w.now), w.want && inOrder(w.want)))
+    .map((w) => w.number);
+}
+
+/** A staging with its fields and lists in one order, to compare. */
+const inOrder = (s: SceneStaging) => [
+  s.set,
+  s.frame,
+  s.start,
+  [...s.away].sort(),
+  [...s.back].sort(),
+  s.places.map((p) => [p.who, p.actor, p.at, p.yaw, p.floor, p.mark, p.pose, p.from]),
+];
+
+/** Keys the places of all scenes as they should be; the numbers of the scenes that changed. */
+export function refreshStaging(doc: SceneDoc): string[] {
+  if (!Object.values(doc.getFilm().scenes).some((s) => s.staging)) return [];
+  const changed = wantedStagings(doc).filter(
+    (w) => !alike(w.now && inOrder(w.now), w.want && inOrder(w.want)),
+  );
+  if (!changed.length) return [];
+  for (const w of changed) if (w.now) unkeyStaging(doc, w.now);
+  const film = doc.getFilm();
+  const scenes = { ...film.scenes };
+  for (const w of changed) scenes[w.number] = withStaging(scenes[w.number] ?? defaultSceneInfo(), w.want);
+  doc.updateFilm({ scenes });
+  for (const w of changed) if (w.want) keyStaging(doc, w.want);
+  return changed.map((w) => w.number);
+}
+
+function withStaging(info: FilmSceneInfo, staging: SceneStaging | null): FilmSceneInfo {
+  const { staging: _gone, ...rest } = info;
+  return staging ? { ...rest, staging } : rest;
+}
+
+/** Gives a scene new places, not keyed yet (null: none); refreshStaging keys them. */
+function replacePlaces(
+  doc: SceneDoc,
+  number: string,
+  set: string | null,
+  places: readonly ScenePlace[],
+): void {
+  const film = doc.getFilm();
+  const info = film.scenes[number] ?? defaultSceneInfo();
+  if (info.staging) unkeyStaging(doc, info.staging);
+  const next = places.length
+    ? { set, places: [...places], away: [], back: [], frame: null, start: null }
+    : null;
+  doc.updateFilm({ scenes: { ...film.scenes, [number]: withStaging(info, next) } });
+}
+
+/** Gives the scenes the places that were planned for them, and keys them. */
+export function writeStaging(doc: SceneDoc, plans: readonly StagedPlaces[]): void {
+  for (const p of plans)
+    replacePlaces(
+      doc,
+      p.number,
+      p.set,
+      p.places.map(({ who, actor, at, yaw, floor, mark, pose, from, shot }) => ({
+        who,
+        actor,
+        at,
+        yaw,
+        floor,
+        mark,
+        pose,
+        from,
+        ...(shot ? { shot } : {}),
+      })),
+    );
+  refreshStaging(doc);
+}
+
+/** Forgets the places of a scene, with their keys; false when it has none. */
+export function clearStaging(doc: SceneDoc, number: string): boolean {
+  if (!doc.getFilm().scenes[number]?.staging) return false;
+  replacePlaces(doc, number, null, []);
+  refreshStaging(doc);
+  return true;
+}
+
+/**
+ * Places for shots made from the script: in each scene, those of its people who are not there yet are placed;
+ * without marks to stand on only where people would stand in each other. Places given before are keyed where
+ * the shots are now.
+ */
+export function stageForShots(doc: SceneDoc, scenes: readonly ScriptScene[]): StagedPlaces[] {
+  const plans: StagedPlaces[] = [];
+  const placed = new Set<string>();
+  const everybody = new Set(doc.getFilm().cast.flatMap((r) => roleActor(doc, r.name) ?? []));
+  for (const scene of scenes) for (const c of sceneCast(doc, scene)) if (c.actor) everybody.add(c.actor);
+  for (const scene of scenes) {
+    const set = doc.getFilm().scenes[scene.number]?.set ?? null;
+    if (!sceneFrames(doc, scene.number)) continue;
+    if (everybody.size < 2 && !(set && stageMarks(doc, set).length)) continue;
+    const plan = planStaging(doc, scene, { keep: true, placed });
+    if (plan.places.some((p) => !p.kept)) plans.push(plan);
+    for (const p of plan.places) placed.add(p.actor);
+  }
+  writeStaging(doc, plans);
+  return plans;
+}
+
+/** The way somebody faces, in degrees as the desk counts them: 0 towards −Y, 90 towards +X. */
+export const facingDeg = (yaw: number): number =>
+  Math.round((Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 1800) / Math.PI) / 10;

@@ -32,6 +32,7 @@ import {
 } from './params';
 import { scriptScenes, type ScriptScene } from './scenes';
 import { shotsFromScript } from './shots-from-script';
+import { stagingReport } from './stage-operators';
 import { SHOT_SPEEDS, filmTimecode, filmTimeline } from './timeline';
 import { newId } from '../util/id';
 
@@ -733,9 +734,9 @@ const shotsOp = defineOperator({
   description:
     'Covers scenes of the script with shots as a director and an editor would: the place, the master, over the ' +
     'shoulder, singles by who speaks and who listens, inserts, reactions, each as long as it needs. Makes them in the ' +
-    'cut, with cameras where the actors are cast and stand in the scene, the others planned. Tells the scene frames ' +
-    'each line and action falls on: animate the actors there. Scenes that have shots keep them unless replace is true; ' +
-    'shots without a camera get one when it is called again.',
+    'cut, puts the cast on the marks of the set (film.stage), and gives each shot a camera; shots of somebody who is ' +
+    'not in the scene stay planned. Tells the scene frames each line and action falls on: animate the actors there. ' +
+    'Scenes that have shots keep them unless replace is true; shots without a camera get one when it is called again.',
   category: 'Film',
   redoable: true,
   schema: z.object({
@@ -763,6 +764,12 @@ const shotsOp = defineOperator({
         'AUTO: for shots that have none yet; AGAIN: anew for all shots made from the script, after the actors moved; ' +
           'NONE: plan only',
       ),
+    stage: z
+      .enum(['AUTO', 'NONE'])
+      .default('AUTO')
+      .describe(
+        'AUTO: with the cameras, puts characters nobody has placed yet on the marks of the set; NONE: leaves them',
+      ),
     handles: frames('Free scene frames between two script scenes, for dissolves', 0, 1000).default(12),
     replace: z
       .boolean()
@@ -787,7 +794,10 @@ const shotsOp = defineOperator({
         'INFO',
         `Scene ${listed(kept)} ${kept.length > 1 ? 'have' : 'has'} shots already and keeps them (replace: true makes them anew)`,
       );
-    return r;
+    for (const s of r.staged)
+      for (const x of s.places)
+        if (x.warning) ctx.report('WARNING', `Scene ${s.number}, ${x.who}: ${x.warning}`);
+    return { ...r, staged: r.staged.map((s) => ({ scene: s.number, ...stagingReport(ctx.doc, s) })) };
   },
 });
 

@@ -95,6 +95,8 @@ export interface ScriptTiming {
   rate?: (speaker: string) => number;
   /** Seconds of a recording of the line, null without one. */
   spoken?: (speaker: string, text: string) => number | null;
+  /** Names known to be characters, besides those the script shows to be. */
+  cast?: readonly string[];
 }
 
 const HEADING =
@@ -209,7 +211,7 @@ const rows = (text: string, width: number): number =>
 
 /** The scenes of a script. What stands before the first heading is a scene of its own, number 0. */
 export function scriptScenes(script: FountainScript, timing: ScriptTiming = {}): ScriptScene[] {
-  const book = nameBook(script.elements);
+  const book = nameBook(script.elements, timing.cast);
   return scenesOf(script, timing, book);
 }
 
@@ -261,7 +263,7 @@ export function scenesOf(script: FountainScript, timing: ScriptTiming, book: Nam
     if (scene) close(scene, s.from);
     transition = '';
     pageRows = 2;
-    reader = new BeatReader(book);
+    reader = new BeatReader(book, s.int_ext === 'EXT');
     cue = null;
     scenes.push(s);
     given.push(e ? (e.scene_number ?? null) : '0');

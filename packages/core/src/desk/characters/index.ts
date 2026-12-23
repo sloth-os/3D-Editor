@@ -5,6 +5,7 @@ import { OperatorError } from '../../operators/context';
 import { DESK_PROPS } from '../props';
 import { buildActor, keyPose } from './actor';
 import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases } from './attach';
+import { cutActor as cut, uncutActor as uncut, type ActorCut } from './cut';
 import { attachedTo } from './estimate';
 import { keypointsOf, measureActor } from './keypoints';
 import { actorPosition, moveActor, turnActor, yawOf } from './locomotion';
@@ -24,13 +25,14 @@ import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from '.
  * Modules: types (names and constants), rig (shared vocabulary), mannequin / quadruped (bodies),
  * kinds (registry), poses, actor (build, pose keys), layers (gestures over the legs' stance),
  * blend (hands kept out of the ground while a pose blends in), gait / locomotion (moves, turns),
- * attach (look, hold, ride), keypoints (measures).
+ * attach (look, hold, ride), keypoints (measures), cut (elsewhere from a scene's first frame on).
  */
 
 export * from './types';
 export { BUILT_KINDS, defaultHeight as defaultActorHeight } from './kinds';
 export { actorPosition } from './locomotion';
 export { OPENPOSE18_KEYPOINTS, QUADRUPED_KEYPOINTS } from './keypoints';
+export type { ActorCut } from './cut';
 export { isGesture } from './layers';
 export { MAX_ACTOR_HEIGHT, MIN_ACTOR_HEIGHT } from './actor';
 
@@ -85,6 +87,20 @@ export function applyPose(
 ): void {
   keyPose(doc, actorId, pose, { ...o, layer: o?.layer ?? 'full' });
   refreshAttached(doc, actorId);
+}
+
+/**
+ * Puts the actor elsewhere, in another pose or away from frame `c.frame` on, as a cut to another scene does:
+ * all before that frame stays as it is, also when it is animated later.
+ */
+export function cutActor(doc: SceneDoc, actorId: string, c: ActorCut): void {
+  cut(doc, actorId, c);
+  refreshAttached(doc, actorId);
+}
+
+/** Takes the keys {@link cutActor} made at `frame` out again; `only`: 'scale', whether it is seen. */
+export function uncutActor(doc: SceneDoc, actorId: string, frame: number, only?: 'scale'): void {
+  if (uncut(doc, actorId, frame, only)) refreshAttached(doc, actorId);
 }
 
 /**

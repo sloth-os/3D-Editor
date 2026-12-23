@@ -52,7 +52,8 @@ is written into the scene: an evaluation asked for a shot sees it that way (`Eva
 `packages/core/src/eval/shot-scene.ts`).
 
 **Sets.** Several sets live in one project as collections named in `film.sets`. A shot shows the
-sets it plays in; what is in no set is in every shot.
+sets it plays in: its own, or that of its script scene. What is in no set is in every shot; the
+shots of a scene that has no set yet show nothing of the sets other scenes have for themselves.
 
 ## Film time
 

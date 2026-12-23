@@ -19,7 +19,7 @@ import {
   type DeskSubject,
   type Projected,
 } from './layout';
-import { crossesLine, keptLinePoints, lineCarried, lineOfAction, pairPoints } from './line';
+import { crossesLine, keptLinePoints, lineCarried, lineOfAction, lineOfShot, pairPoints } from './line';
 import {
   TURNING_MOVES,
   finishCamera,
@@ -30,7 +30,8 @@ import {
   shotSpec,
   unframedSubjects,
 } from './solver';
-import { bodyInside, heldToSet, hiddenBehind, pointInside } from './stand';
+import { footingOn, isFilm } from '../sets/space';
+import { BODY_FEET_M, bodyInside, heldToSet, hiddenBehind } from './stand';
 import { frameExits } from './brief/words';
 import { occlusionsThrough } from './moves';
 import { RIDE_PREFIX } from './characters/rig';
@@ -74,8 +75,9 @@ import {
  * does not frame, the solver's own test), subjects_merged (two it frames, one in front of the
  * other in its picture), tether_detached (a kite's string left behind when
  * its anchor moved after desk.tether_fly keyed the flight), walks_on_water (an actor standing on
- * a lake as on solid ground) and body_in_water (a prop the physics moves in water without floating:
- * water.ts finds the water). Objects put away by a hide key
+ * a lake as on solid ground), off_ground (an actor over or under the ground of a film's set) and
+ * body_in_water (a prop the physics moves in water without floating: water.ts finds the water).
+ * Objects put away by a hide key
  * (hide.ts) at a frame are nowhere in it: they leave no frame, stand nowhere and hide nothing. A
  * rider and the mount she sits on move as one: they make no line (line.ts) and cross the frame as
  * one. The blocking line and the moves sentence are rideo's, word for word, with the scene's object
@@ -98,6 +100,7 @@ export const DESK_ISSUE_CODES = [
   'walks_on_water',
   'stands_inside',
   'subject_blocked',
+  'off_ground',
   'body_in_water',
   'actors_overlap',
   'subjects_merged',
@@ -128,6 +131,7 @@ export const DESK_ISSUE_SEVERITY: Readonly<Record<DeskIssueCode, DeskIssueSeveri
   subject_hidden: 'warning',
   subject_revealed: 'warning',
   occluded_subject: 'warning',
+  off_ground: 'warning',
   body_in_water: 'warning',
   actors_overlap: 'warning',
   subjects_merged: 'warning',
@@ -402,6 +406,45 @@ function crossing(scene: DeskScene, shot: ShotData, id: string): -1 | 0 | 1 {
     : 0;
 }
 
+/** The shots of a film by the script scene they belong to, in the order of the cut. */
+function scriptScenesOf(doc: SceneDoc, all: readonly ShotData[]): ShotData[][] {
+  const scenes = new Map<string, ShotData[]>();
+  for (const s of all) {
+    const { scene } = doc.getShotFilm(s.id);
+    scenes.set(scene, [...(scenes.get(scene) ?? []), s]);
+  }
+  return [...scenes.values()];
+}
+
+/** The checks of a film scene by scene: each plays in a place of its own, with a line of its own. */
+function checkParts(
+  doc: SceneDoc,
+  scene: DeskScene,
+  all: readonly ShotData[],
+  parts: readonly (readonly ShotData[])[],
+  shots?: readonly string[],
+): DeskCheckResult {
+  const asked = shots?.length
+    ? new Set(shots.flatMap((ref) => all[findShotIndex(all, ref)]?.id ?? []))
+    : new Set(all.filter((s) => s.enabled).map((s) => s.id));
+  const issues = new Map<string, DeskIssue>();
+  const out: DeskCheckResult = { issues: [], lines: [], layouts: [], summary: summarize(0, []) };
+  let count = 0;
+  for (const cut of parts) {
+    const mine = cut.filter((s) => asked.has(s.id)).map((s) => s.id);
+    if (!mine.length) continue;
+    const r = checkShots(doc, { cut, shots: mine, scene });
+    // what is said of the whole project is said once
+    for (const i of r.issues) issues.set(JSON.stringify(i), i);
+    out.lines.push(...r.lines);
+    out.layouts.push(...r.layouts);
+    count += mine.length;
+  }
+  out.issues = [...issues.values()];
+  out.summary = summarize(count, out.issues);
+  return out;
+}
+
 /**
  * Runs the continuity checks over `shots` (ids or names; default: every enabled shot), returning the
  * issues, each shot's blocking line and layout at its first frame, and a summary. Relations between
@@ -420,6 +463,8 @@ export function checkShots(
 ): DeskCheckResult {
   const scene = o.scene ?? new DeskScene(doc);
   const all = o.cut ? [...o.cut] : getShots(doc);
+  const parts = o.cut ? [] : scriptScenesOf(doc, all);
+  if (parts.length > 1) return checkParts(doc, scene, all, parts, o.shots);
   const cut = all.filter((s) => s.enabled);
   let checked: ShotData[];
   if (o.shots?.length) {
@@ -438,6 +483,7 @@ export function checkShots(
   const lines: DeskCheckResult['lines'] = [];
   const layouts: DeskCheckResult['layouts'] = [];
   const line = lineOfAction(scene, cut);
+  const film = isFilm(doc);
   const desk = getDeskSettings(doc);
   const fps = Math.max(1, doc.getScene().fps || 24);
   const actors = scene.actorIds();
@@ -456,7 +502,9 @@ export function checkShots(
 
   for (const s of checked) {
     const frame = s.frame_start;
-    if (!s.subjects.length)
+    // a film's picture of a place or a thing has nobody to follow, and one without a camera is to be framed yet
+    const shows = s.subjects.length ? null : doc.getShotFilm(s.id).plan;
+    if (!s.subjects.length && !(shows && (shows.what || !s.camera)))
       issues.push(
         issue(
           'empty_shot',
@@ -564,7 +612,8 @@ export function checkShots(
     });
     // the side the cut into the shot keeps: what the shot before that frames the pair ended on, through
     // where one of the pair the shot puts away last stood (line.ts lineCarried, keptLinePoints)
-    const carried = lineCarried(scene, line, cut, s.frame_start);
+    const held = film ? lineOfShot(scene, line, cut, s) : line;
+    const carried = lineCarried(scene, held, cut, s.frame_start);
     if (carried && crossesLine(scene, carried, s, keptLinePoints(scene, carried, s.frame_start, cut)))
       issues.push(
         issue(
@@ -660,9 +709,8 @@ export function checkShots(
     for (const f of shotSamples(s)) {
       const v = scene.camera(cam, f);
       if (!v) continue;
-      // in a piece's box, and in its geometry (stand.ts pointInside): not over a deck or under a crown
-      const boxed = scene.insideSolid(v.position, f);
-      const hit = (boxed && pointInside(scene.solidRays(f), v.position)) ?? belowGround(scene, v.position);
+      // in a piece's box, and in its geometry: not over a deck or under a crown
+      const hit = scene.cameraIn(v.position, f) ?? belowGround(scene, v.position);
       if (hit) {
         inside ??= hit;
         insideAt.push(f);
@@ -767,14 +815,24 @@ export function checkShots(
           );
       }
     }
+    // who has a place in the shot's scene of a film's script belongs into its pictures
+    const staged = doc.getFilm().scenes[doc.getShotFilm(s.id).scene]?.staging?.places ?? [];
     if (view)
       for (const id of actors) {
-        if (s.subjects.includes(id)) continue;
+        if (s.subjects.includes(id) || staged.some((p) => p.actor === id)) continue;
         const o = scene.objects.get(id);
         if (!o || o.hide_render) continue;
         const sub = scene.subject(id, frame);
-        // one put away by a hide key there (an actor the rideo import hides) shows nowhere
-        if (sub && !sub.hidden && inPicture(projectPoint(view, sub.chest), 0.9))
+        // one put away by a hide key there (an actor the rideo import hides) shows nowhere, nor one behind a
+        // piece of a film's set
+        if (
+          sub &&
+          !sub.hidden &&
+          inPicture(projectPoint(view, sub.chest), 0.9) &&
+          !(
+            scene.setSpace(frame) && hiddenBehind(scene.viewRays(frame), view.position, [sub.eyes, sub.chest])
+          )
+        )
           issues.push(
             issue(
               'absent_in_frame',
@@ -814,6 +872,8 @@ export function checkShots(
     }
     // actors standing inside a set piece, a landmark or a prop (sunk into a footbridge's deck)
     issues.push(...standsInside(scene, s, cam, shotSamples(s)));
+    // actors over or under the ground of a film's set
+    issues.push(...offGround(scene, s, cam, shotSamples(s), fps));
     // subjects the camera cannot see for a set piece, a landmark or a prop in the way
     issues.push(...subjectsBlocked(scene, s, cam, shotSamples(s)));
   }
@@ -1179,12 +1239,11 @@ function walksOnWater(
  * lower than them; or held all round, standing in a trunk or a wall), at frames the shot shows them
  * (feet, chest or head in the picture). A prop the actor holds (a 'Hold …' CHILD_OF on it targets the
  * actor) is left alone, as are a rider (her mount carries her), an actor renders do not draw, one
- * put away by a hide key and the seat one sits on (DeskScene.seat).
+ * put away by a hide key and the seat one sits on (DeskScene.seat). So is what takes the room of one in
+ * a film's set (inSetPiece).
  */
 function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readonly number[]): DeskIssue[] {
   const out: DeskIssue[] = [];
-  const holds = (owner: string, actor: string) =>
-    (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
   for (const id of scene.actorIds()) {
     if (!rendersActor(scene, id)) continue;
     const found = new Map<string, { label: string; frames: number[] }>();
@@ -1194,7 +1253,10 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
       const view = scene.camera(cam, f);
       if (!sub || !view) continue;
       if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) continue;
-      const hit = bodyInside(scene.solidRays(f), sub, (owner) => holds(owner, id), scene.seat(id, f));
+      const seat = scene.seat(id, f);
+      const hit =
+        bodyInside(scene.solidRays(f), sub, (owner) => holds(scene, owner, id), seat) ??
+        inSetPiece(scene, sub, seat && seat.hips[2], f);
       if (!hit) continue;
       const was = found.get(hit.owner) ?? { label: hit.label, frames: [] };
       was.frames.push(f);
@@ -1214,6 +1276,89 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
   return out;
 }
 
+/** Whether an actor holds a prop (a 'Hold …' CHILD_OF on it targets the actor). */
+const holds = (scene: DeskScene, owner: string, actor: string): boolean =>
+  (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
+
+/** How far round its middle (share of its height standing) a body needs room in a film's set: less than its shoulders. */
+const BODY_ROOM = 0.07;
+
+/**
+ * The piece of a film's set (sets/space.ts) in the room of an actor: from its feet up, from over its `hips` (their
+ * height) where it sits, kneels or lies.
+ */
+function inSetPiece(
+  scene: DeskScene,
+  sub: DeskSubject,
+  hips: number | null,
+  frame: number,
+): { owner: string; label: string } | null {
+  const space = scene.setSpace(frame);
+  if (!space) return null;
+  const at: Vec3 = hips === null ? sub.feet : [sub.chest[0], sub.chest[1], hips + BODY_FEET_M];
+  const height = sub.head[2] - at[2];
+  return height > BODY_FEET_M ? space.bodyIn(at, height, BODY_ROOM * sub.stature) : null;
+}
+
+/** How far (m) feet are from what carries them for off_ground. */
+const OFF_GROUND_M = 0.12;
+
+/**
+ * off_ground: the actors in a shot's frame that a film's set carries, who are over its ground or under it: all through
+ * the shot (one who jumps comes down). Not a rider, one who sits or lies, nor a bird over it.
+ */
+function offGround(
+  scene: DeskScene,
+  s: ShotData,
+  cam: string,
+  frames: readonly number[],
+  fps: number,
+): DeskIssue[] {
+  const out: DeskIssue[] = [];
+  /** How far the feet of an actor are over what carries them; null where it does not show or nothing says. */
+  const over = (id: string, f: number): number | null => {
+    const space = scene.setSpace(f);
+    if (!space?.hasGround || scene.hidden(id, f) || scene.mountOf(id, f) || scene.seat(id, f)) return null;
+    const sub = scene.subject(id, f);
+    const view = scene.camera(cam, f);
+    if (!sub || !view) return null;
+    if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) return null;
+    const [x, y, z] = sub.feet;
+    const rays = scene.viewRays(f);
+    const held = (owner: string | undefined): boolean => !!owner && holds(scene, owner, id);
+    const floor =
+      footingOn(rays.rc, x, y, z, (t) => held(rays.owners.get(t.id)?.owner)) ?? space.groundAt(x, y);
+    return floor === null ? null : z - floor;
+  };
+  for (const id of scene.actorIds()) {
+    if (!rendersActor(scene, id)) continue;
+    const flies = deskProp(scene.objects.get(id), DESK_PROPS.kind) === 'bird';
+    const wrong = (d: number | null): boolean =>
+      d !== null && (flies ? d < -OFF_GROUND_M : Math.abs(d) > OFF_GROUND_M);
+    const at = frames.flatMap((f) => over(id, f) ?? []);
+    if (!at.length || !at.every(wrong)) continue;
+    // looked at closer: it may come down between them
+    const step = Math.max(1, Math.round(fps / 6));
+    let down = false;
+    for (let f = s.frame_start; f <= s.frame_end && !down; f += step) {
+      const d = over(id, f);
+      down = d !== null && !wrong(d);
+    }
+    if (down) continue;
+    const by = at.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+    out.push(
+      issue(
+        'off_ground',
+        s.id,
+        [id],
+        `${scene.name(id)} ${by > 0 ? 'floats' : 'is sunk'} ${Math.abs(by).toFixed(2)} m ${by > 0 ? 'over' : 'into'} the ground in shot ${shotLabel(s)}: ` +
+          'give it another place with film.stage, or move it with desk.actor_move',
+      ),
+    );
+  }
+  return out;
+}
+
 /** How far (m) one's feet go, or (degrees) it turns, over its shot for facingTurns to leave it to its blocking. */
 const HEADING_WALK_M = 0.3;
 const HEADING_TURN_DEG = 20;
@@ -1224,6 +1369,9 @@ const HEADING_FACES_COS = 0.5;
 const headingOf = (d: Readonly<Vec3>): number => (Math.atan2(d[0], -d[1]) * 180) / Math.PI;
 /** The least turn (degrees, −180 to 180) from heading `a` to heading `b`, positive to the left. */
 const turnTo = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
+
+/** Somebody whose head is no higher over their feet than this share of their height standing sits on the ground. */
+const SITS_LOW = 0.65;
 
 /** A figure's box in a camera's picture (projected x and y), and its chest there. */
 export interface FigureBox {
@@ -1298,6 +1446,7 @@ function mergedFigures(
   if (!s.camera || s.framing === 'over_shoulder') return [];
   const here = s.subjects.filter((id) => scene.isActor(id));
   if (here.length < 2) return [];
+  const film = !!scene.doc.getShotFilm(s.id).scene;
   const out: { near: string; far: string; when: string; metres: number; dx: number; dz: number }[] = [];
   const done = new Set<string>();
   const frames: [number, string][] = [
@@ -1313,7 +1462,7 @@ function mergedFigures(
       const x = scene.subject(id, f);
       if (!x || x.hidden) return null;
       const b = figureBox(view, x);
-      return b ? { id, ...b, feet: x.feet } : null;
+      return b ? { id, ...b, feet: x.feet, low: x.height < SITS_LOW * x.stature } : null;
     };
     const boxes = here.map(box);
     for (let i = 0; i < boxes.length; i++)
@@ -1325,9 +1474,11 @@ function mergedFigures(
         if (Math.hypot(a.feet[0] - b.feet[0], a.feet[1] - b.feet[1]) < OVERLAP_M) continue;
         // one behind the other: merged with less than a little gap between them; at one depth: one covering the other
         if (!figuresMerge(a, b)) continue;
+        const [near, far] = a.c.depth <= b.c.depth ? [a, b] : [b, a];
+        // a film's picture: who sits at another's feet leaves them free from the chest up
+        if (film && near.low && near.y1 < far.c.y) continue;
         const wide = Math.min(a.x1 - a.x0, b.x1 - b.x0);
         done.add(`${a.id}~${b.id}`);
-        const [near, far] = a.c.depth <= b.c.depth ? [a, b] : [b, a];
         // across the frame the way the nearer one stands off already (right when on one spot), clear of the other
         const way = Math.sign(near.c.x - far.c.x) || 1;
         const shift = (way > 0 ? far.x1 - near.x0 : near.x1 - far.x0) + PART_GAP_SHARE * wide;
@@ -1521,13 +1672,13 @@ function subjectsBlocked(scene: DeskScene, s: ShotData, cam: string, frames: rea
       if (!sub || !view) continue;
       if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) continue;
       // a camera in a piece is camera_inside's (by its test: in the box, and in the geometry)
-      if (scene.insideSolid(view.position, f) && pointInside(scene.solidRays(f), view.position)) continue;
+      if (scene.cameraIn(view.position, f)) continue;
       const hips: Vec3 = [
         (sub.feet[0] + sub.chest[0]) / 2,
         (sub.feet[1] + sub.chest[1]) / 2,
         (sub.feet[2] + sub.chest[2]) / 2,
       ];
-      const hit = hiddenBehind(scene.solidRays(f), view.position, [sub.head, sub.chest, hips], (owner) =>
+      const hit = hiddenBehind(scene.viewRays(f), view.position, [sub.head, sub.chest, hips], (owner) =>
         holds(owner, id),
       );
       if (!hit) continue;

@@ -95,6 +95,14 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
         film_start: mine.length ? mine[0].start : null,
         shots: mine.map((x) => x.shot.name),
         set: collection(info?.set ?? null),
+        places: (info?.staging?.places ?? []).map((p) => ({
+          who: p.who,
+          mark: p.mark || null,
+          pose: p.pose,
+          at: p.at.map(round),
+          ...(p.from > 0 ? { comes_in_after_s: p.from } : {}),
+        })),
+        away: (info?.staging?.away ?? []).map((id) => object(id) ?? 'somebody who is gone'),
         mood: info?.mood ?? '',
         palette: info?.palette ?? [],
         synopsis: s.synopsis,
@@ -158,6 +166,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       `Scene ${s.number}: ${s.heading}. ${s.film_start === null ? `No shots yet; reads as ${s.script_seconds} s.` : `${s.shots.length} shots, ${s.film_seconds} s from ${time(s.film_start)}.`}` +
         `${s.set ? ` Set: ${s.set}.` : ''}${s.mood ? ` Mood: ${s.mood}.` : ''}`,
     );
+    if (s.places.length) text.push(`  Begins with ${s.places.map(placeWords).join(', ')}.`);
     for (const x of shots) if (x.scene === s.number) text.push(shotLine(x));
   }
   const loose = shots.filter((x) => !scenes.some((s) => s.number === x.scene));
@@ -204,6 +213,11 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
     missing: missing.map((f) => ({ ...f })),
     text: text.join('\n'),
   };
+
+  function placeWords(p: (typeof scenes)[number]['places'][number]): string {
+    const late = p.comes_in_after_s ? ` after ${p.comes_in_after_s} s` : '';
+    return `${p.who} (${p.pose.replace(/_/g, ' ')}${p.mark ? `, ${p.mark.replace(/_/g, ' ')}` : ''}${late})`;
+  }
 
   function shotLine(x: (typeof shots)[number]): string {
     const d = x as (typeof shots)[number] & { shows?: string; move?: string | null };

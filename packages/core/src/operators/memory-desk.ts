@@ -3,6 +3,7 @@ import type { ShotData } from '../doc/types';
 import { MAX_SHOT_FRAME, findShotIndex, getShots } from '../desk/shots';
 import { cameraMoveKeys, isDeskMove } from '../desk/moves';
 import { actorOf, attachedTo, faceKeyBound, lookKeyBound, moveKeyBound } from '../desk/characters/estimate';
+import { setRayBytes } from '../sets/ray-cost';
 import { getCatalogEntry } from '../store/catalog';
 import {
   briefFrames,
@@ -248,7 +249,7 @@ function deskEstimate(c: DeskCost): OperatorEstimate | null {
 function sampling(doc: SceneDoc, frames: number, lower: string): OperatorEstimate | null {
   if (!(frames > 0)) return null;
   return {
-    bytes: OPERATOR_FIXED_BYTES + frameSamplingBytes(doc, frames),
+    bytes: OPERATOR_FIXED_BYTES + frameSamplingBytes(doc, frames) + setRayBytes(doc),
     faces: 0,
     addedStoredBytes: 0,
     lower,
@@ -358,7 +359,7 @@ export const DESK_SHOT_ESTIMATES: Readonly<Record<string, Estimator>> = {
           shots.map((s) => s.camera),
         ),
       ),
-      extra: frameSamplingBytes(ctx.doc, frames),
+      extra: frameSamplingBytes(ctx.doc, frames) + setRayBytes(ctx.doc),
       adds: cameras ? { objects: cameras, datablocks: { cameras } } : undefined,
       lower: SOLVE_LOWER,
     });

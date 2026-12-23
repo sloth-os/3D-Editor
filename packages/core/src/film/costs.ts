@@ -10,6 +10,7 @@ import {
   type OperatorCosts,
 } from '../operators/memory-base';
 import { frameSamplingBytes, newKeyframesWrites } from '../operators/memory-keyframes';
+import { setRayBytes } from '../sets/ray-cost';
 import { filmBreakdown } from './breakdown';
 import { COVERAGE_STYLES, planCoverage, type CoverageStyle } from './coverage';
 
@@ -51,15 +52,51 @@ function plannedShots(
   return out.slice(0, MAX_SHOTS);
 }
 
+/** Channels of somebody placed: location, turn, scale and the bones of a pose; and the keys a cut leaves in each. */
+const PLACE_CHANNELS = 9 + 22 * 6;
+const KEYS_PER_CUT = 2;
+/** Frames read to place the people of a scene: its first, and the cut before and after they are moved. */
+const FRAMES_PER_SCENE = 3;
+
+/** What placing `people` in `scenes` scenes keys. */
+const placeWrites = (people: number, scenes: number, lower: string) =>
+  newKeyframesWrites(KEYS_PER_CUT * PLACE_CHANNELS * people * scenes, PLACE_CHANNELS * people, lower);
+
+/** The people of the film's largest scene, and of all of its cast. */
+function peopleOf(doc: SceneDoc): number {
+  const names = new Set(doc.getFilm().cast.map((r) => r.name.toUpperCase()));
+  for (const s of filmBreakdown(doc).scenes) for (const n of s.characters) names.add(n);
+  return names.size;
+}
+
+const stageCost: Estimator = (ctx, p) => {
+  if (p.clear === true) return null;
+  const scenes = Object.values(ctx.doc.getFilm().scenes).filter((s) => s.staging).length + 1;
+  const e = keyframeEstimate(placeWrites(peopleOf(ctx.doc), scenes, 'the characters of the cast'))!;
+  const frames = FRAMES_PER_SCENE * scenes;
+  return { ...e, bytes: e.bytes + frameSamplingBytes(ctx.doc, frames) + setRayBytes(ctx.doc) };
+};
+
 const shotsFromScriptCost: Estimator = (ctx, p) => {
   if (p.apply === false || p.cameras === 'NONE') return null;
   const shots = plannedShots(ctx.doc, p);
   if (!shots.length) return null;
   const keys = shots.reduce((n, s) => n + cameraMoveKeys(s.move, s.frames).keys, 0);
   const lower = 'the scenes made at a time (scene), or pace';
-  const base = keyframeEstimate(newKeyframesWrites(keys, CAMERA_CHANNELS * shots.length, lower))!;
+  const scenes = filmBreakdown(ctx.doc).scenes.length;
+  const people = p.stage === 'NONE' ? 0 : peopleOf(ctx.doc);
+  const places = placeWrites(people, scenes, lower);
+  const cameras = newKeyframesWrites(keys, CAMERA_CHANNELS * shots.length, lower);
+  const base = keyframeEstimate({
+    bytes: cameras.bytes + places.bytes,
+    keys: cameras.keys + places.keys,
+    stored: cameras.stored + places.stored,
+    save: cameras.save + places.save,
+    lower,
+  })!;
+  const frames = FRAMES_PER_SHOT * shots.length + (people ? FRAMES_PER_SCENE * scenes : 0);
   return withObjects(
-    { ...base, bytes: base.bytes + frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT * shots.length) },
+    { ...base, bytes: base.bytes + frameSamplingBytes(ctx.doc, frames) + setRayBytes(ctx.doc) },
     { objects: shots.length, datablocks: { cameras: shots.length } },
     lower,
   );
@@ -73,8 +110,12 @@ const READS = 'reads the document, changes nothing';
 export const FILM_COSTS: OperatorCosts = {
   estimates: {
     'film.shots_from_script': shotsFromScriptCost,
+    'film.stage': stageCost,
     'film.check': (ctx) => ({
-      bytes: OPERATOR_FIXED_BYTES + frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT * getShots(ctx.doc).length),
+      bytes:
+        OPERATOR_FIXED_BYTES +
+        frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT * getShots(ctx.doc).length) +
+        setRayBytes(ctx.doc),
       faces: 0,
       addedStoredBytes: 0,
       lower: 'the shots checked (shots, scene)',

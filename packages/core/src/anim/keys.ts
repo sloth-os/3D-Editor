@@ -125,7 +125,7 @@ export function freezeHandles(keys: Keyframe[], i: number): Keyframe {
  * Writes handles into keys that were moved or got other neighbours: `wanted(i)` says where the handles
  * of key `i` have to be. Only sides that a BEZIER segment uses are looked at.
  */
-function settleHandles(
+export function settleHandles(
   keys: Keyframe[],
   at: Iterable<number>,
   wanted: (i: number) => { left?: Handle; right?: Handle },

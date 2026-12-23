@@ -271,6 +271,11 @@ function plan(b: SetBasics, p: Params): SetPlan {
 
   openings(ctx, variant);
   const made = DRESS[variant](ctx);
+  if (variant !== 'ATTIC' && variant !== 'SHOP') {
+    // who comes in stands here first: on the place the door keeps free
+    const [x, y] = room.spotAt('shade', doorAt(variant, d), 0.6);
+    pl.mark('door', x * mirror, y, { yaw: (mirror * Math.PI) / 2, radius: 0.35, note: 'inside the door' });
+  }
   // two people can stand in the smallest room
   if (pl.spots.length < 2) mark(ctx, 'middle', 0, -d * 0.35, 0.35, 0, 'in the middle of the room');
   room.shell({
@@ -358,6 +363,10 @@ function lightOf(b: SetBasics, p: Params, mirror: 1 | -1): Partial<WorldSettings
   });
 }
 
+/** Where along the inner wall a room's door is. */
+const doorAt = (variant: Variant, d: number): number =>
+  variant === 'SHOP' ? -d + 0.95 : -d + Math.min(1.1, d * 0.45);
+
 function openings(c: Ctx, variant: Variant): void {
   const { room, p } = c;
   const { w, d, h } = room;
@@ -391,7 +400,7 @@ function openings(c: Ctx, variant: Variant): void {
     variant === 'CLASSROOM' ? 2.1 : 1.45,
   );
   // the door: near the front of the inner wall
-  room.door('shade', variant === 'SHOP' ? -d + 0.95 : -d + Math.min(1.1, d * 0.45), {
+  room.door('shade', doorAt(variant, d), {
     width: 0.92,
     height: Math.min(low, 2.05),
     style: variant === 'WORKSHOP' || variant === 'SHOP' ? 'PLANK' : 'PANEL',
@@ -973,7 +982,7 @@ const classroom = (c: Ctx): Dressed => {
           `pupil_${r + 1}${'abc'[i]}`,
           { ...q, x: q.x - 0.28, y: q.y - 0.5, yaw: Math.PI },
           0.44,
-          'on the bench, looking to the board',
+          'at a desk, on the bench, looking to the board',
         );
       const g = rng.next();
       const z = 0.752;

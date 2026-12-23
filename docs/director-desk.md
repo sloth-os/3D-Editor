@@ -246,6 +246,15 @@ when it would lose a subject during the shot.
   another angle or height; `desk.check` runs the same test through the camera as keyed. A rider's
   mount does not hide her, nor she it.
 
+In a film (a project with a script, or with sets: `film.sets`) the solver also:
+
+- looks past the pieces of the shot's sets, not only past what the desk put there: round the subject
+  on its side of the line, higher and lower, and nearer with a wider lens (`desk/free-view.ts`). The
+  result says where it went (`freed: {turned_deg, risen_m, nearer, move}`, `move` the part of the
+  camera move there is room for) or that no view near its own sees its subjects (`blocked`);
+- frames people as large as they are standing, however they sit or lie (`SolveSpec.stature`): a
+  seated face is as large in a close-up as a standing one.
+
 `desk.shot_add` with `from_view: {position, target, lens_mm}` places the camera at a view (the
 viewport's, in the editor) instead of solving it.
 
@@ -281,7 +290,7 @@ shot also uses keeps that shot's first and last view.
 | Severity | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | error    | `line_crossed`, `subject_out_of_frame` (at the shot's first, middle and last frame; a pan's or tilt's first and last), `camera_inside` (in a piece's geometry, not its box: over a deck or under a crown is not; water exempt), `missing_camera`, `tether_detached` (a kite's string left over 5 cm from its anchor), `walks_on_water` (an actor standing on water in the picture), `stands_inside` (an actor's body in a set piece: sunk into a footbridge's deck, standing in a rock), `subject_blocked` (a subject a set piece, a landmark or a prop hides from the camera) |
-| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `subjects_merged` (one figure in front of another in the picture), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                                                                                    |
+| warning  | `plan_mismatch`, `screen_direction`, `jump_cut`, `absent_in_frame`, `subject_hidden`, `subject_revealed` (brought in by a pan or tilt), `occluded_subject`, `body_in_water` (a physics body in water it does not float on), `actors_overlap` (< 0.35 m), `subjects_merged` (one figure in front of another in the picture), `off_ground` (an actor over or under the ground of a film's set), `outside_set`, `empty_shot`, `duration_clamped`                                                                                                                                  |
 | info     | `physics_unbaked`, `shot_gap`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Objects put away by a hide key (scaled to nothing: `after: 'hide'` of `desk.tether_fly`, the actors
@@ -468,6 +477,12 @@ soles than 42 % of its height (sitting, crouching, kneeling, lying: `DeskScene.s
 % of its height under its hips up to them is what it sits on (round 23: Sammy, seated on the pine's
 root, "stands inside" it). A prop the actor holds, a rider, an actor renders do not draw and one put
 away by a hide key are left alone. It looks at the shot's samples where the actor is in the picture.
+
+In a film ([film-sets.md](film-sets.md#filming-in-a-set)) the sets of the shot count as pieces for
+`camera_inside`, `subject_blocked` and `stands_inside`. `off_ground` is an actor over or under what
+the set carries it on: not one who jumps, rides or sits, nor a bird in the air. Who has a place in
+the shot's scene (`film.stage`) is never `absent_in_frame`, nor is one a piece of the set hides; and
+who sits on the ground before somebody seen from the chest up is not `subjects_merged` with them.
 
 Water is the water part of a store model (the lake's, the sea's, a fountain's, a trough's, a
 well's), a mesh whose `desk_shape` is `water` (the water landmarks of a staging), and a landmark,
@@ -2853,9 +2868,10 @@ What it gives, measured in three runs on a 4-core machine shared with other work
   is keyed.
 - **Vehicles** follow the path's height only: no terrain, suspension or slip, and the wheels slide
   sideways a little on tight curves.
-- **Cameras**: the solids cameras are pushed out of are the stored meshes (modifiers ignored); moves
-  do not avoid solids along their path. An actor outside the shot that hides a subject is seen past
-  or reported (`occluded`), but a prop, a rock or a building may block the view without a warning. A
+- **Cameras**: the solids cameras are pushed out of are the stored meshes (modifiers ignored), and
+  what the shot shows of a film's sets ([film-sets.md](film-sets.md#filming-in-a-set)); moves do not
+  avoid solids along their path. An actor outside the shot that hides a subject is seen past or
+  reported (`occluded`), but a prop, a rock or a building may block the view without a warning. A
   wide frame that holds a long walk can leave the subjects small, and the plan is judged at the
   shot's first frame. Depth of field is a camera setting, so a `rack_focus` shot's focus reaches
   other shots on the same camera.

@@ -3,21 +3,31 @@ import type { Vec3 } from '../math/types';
 import type { DeskAngle, DeskFraming, ShotData, ShotPlan, TransitionData } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
-import { DeskScene, deskProp } from '../desk/layout';
-import { linePointsAt, lineOfAction, type LineOfAction } from '../desk/line';
-import { applyCameraMove } from '../desk/moves';
+import { freeAmount, outsideIn } from '../desk/free-view';
+import { DeskScene, deskProp, inPicture, projectPoint, viewFromPose } from '../desk/layout';
+import { crossesLine, linePointsAt, lineOfAction, lineOfShot, type LineOfAction } from '../desk/line';
+import {
+  addDeskCamera,
+  applyCameraMove,
+  movePoseAt,
+  prepareDeskCamera,
+  type CameraPose,
+} from '../desk/moves';
 import { DESK_PROPS } from '../desk/props';
+import { hiddenBehind } from '../desk/stand';
 import { getDeskSettings, getShots, newShotId, setDeskSettings, setShots } from '../desk/shots';
 import {
   COMPOSED_THREE_QUARTER_DEG,
   DESK_SENSOR_WIDTH_MM,
   FRAMING_TABLE,
-  clearView,
+  inTheOpen,
   lineSide,
 } from '../desk/solver';
+import { collectionAncestry } from '../instancing/collections';
 import type { OperatorContext } from '../operators/context';
-import { solveShotCameras, type SolvedShot } from '../operators/desk-shots';
-import type { CoverageShot } from './coverage';
+import { filmSolve, solveShotCameras } from '../operators/desk-shots';
+import { listSets, readSet } from '../sets/write';
+import type { CoverageShot, ShotPurpose } from './coverage';
 import { actorNamed } from './breakdown';
 import { scriptWords } from './script-words';
 
@@ -54,27 +64,39 @@ const wordsOf = (text: string): string[] =>
 
 /**
  * The object the script means by a thing: 'the PAPER BOAT' is 'Paper Boat', 'Boat.002' or a landmark
- * labelled 'paper boat'. An object of the scene's own set is preferred. Null when none fits.
+ * labelled 'paper boat'. `set`: the set of its scene: an object of it is preferred, and those of other sets
+ * do not show there. What is only named after its set (the walls of a living room) is not what is called so:
+ * that is the place. Null when none fits.
  */
 export function thingNamed(doc: SceneDoc, thing: string, set: string | null = null): string | null {
   const want = wordsOf(thing);
   if (!want.length) return null;
   const last = want[want.length - 1];
+  const sets = doc.getFilm().sets.filter((id) => doc.getCollection(id));
+  const named = new Map(sets.map((id) => [id, new Set(wordsOf(doc.getCollection(id)!.name))]));
+  const roots = new Set(listSets(doc).map((r) => r.root));
   let best: { id: string; score: number } | null = null;
   for (const o of doc.listObjects()) {
-    if (o.type === 'CAMERA' || o.type === 'LIGHT' || o.hide_render) continue;
-    // a part of a model is no thing of its own when the whole one fits as well
+    if (o.type === 'CAMERA' || o.type === 'LIGHT' || o.hide_render || roots.has(o.id)) continue;
     const has = new Set([...wordsOf(o.name), ...wordsOf(deskProp(o, DESK_PROPS.label) ?? '')]);
     if (!has.has(last)) continue;
-    const hits = want.filter((w) => has.has(w)).length;
+    const own = sets.length ? collectionAncestry(doc, o.collection).find((id) => named.has(id)) : undefined;
+    if (own && set && own !== set) continue;
+    const fits = want.filter((w) => has.has(w));
+    if (own && has.size > fits.length && fits.every((w) => named.get(own)!.has(w))) continue;
+    // a part of a model is no thing of its own when the whole one fits as well
     const score =
-      hits * 4 -
-      (has.size - hits) * 0.5 -
-      (o.parent ? 1 : 0) +
-      (set && inCollection(doc, o.collection, set) ? 1 : 0);
+      fits.length * 4 - (has.size - fits.length) * 0.5 - (o.parent ? 1 : 0) + (own && own === set ? 1 : 0);
     if (!best || score > best.score) best = { id: o.id, score };
   }
   return best?.id ?? null;
+}
+
+/** Whether a script's words mean the place itself: 'the living room' in the set, or the scene, of that name. */
+function isPlace(doc: SceneDoc, words: string, set: string | null, place: string): boolean {
+  const want = wordsOf(words);
+  const names = [place, (set && doc.getCollection(set)?.name) || ''].map((n) => new Set(wordsOf(n)));
+  return want.length > 0 && names.some((has) => want.every((w) => has.has(w)));
 }
 
 function inCollection(doc: SceneDoc, id: string, set: string): boolean {
@@ -140,10 +162,11 @@ const PURPOSES: Readonly<Record<CoverageShot['purpose'], string>> = {
 };
 
 /** A planned shot in words, for its notes. */
-export function describePlan(p: CoverageShot): string {
+export function describePlan(p: Pick<ShotPlan, 'purpose' | 'who' | 'what' | 'text'>): string {
   const who = p.who.join(' and ');
   const shows = [who, p.what && p.purpose !== 'ESTABLISH' ? p.what : ''].filter(Boolean).join(', ');
-  return `${PURPOSES[p.purpose]}${shows ? ` (${shows})` : ''}. ${p.text}`.trim().slice(0, 2000);
+  const purpose = PURPOSES[p.purpose as CoverageShot['purpose']] ?? 'Shot';
+  return `${purpose}${shows ? ` (${shows})` : ''}. ${p.text}`.trim().slice(0, 2000);
 }
 
 /** A plan's transition in film frames, an even number of them. */
@@ -211,9 +234,18 @@ export function heightOfThing(scene: DeskScene, id: string, frame: number): numb
 }
 
 /** The size of a shot of something so large: a table fills an insert's frame, a ship is a wide shot. */
-function framingOfThing(high: number): DeskFraming {
-  return high <= 2.4 ? 'insert' : high <= 7 ? 'wide' : 'extreme_wide';
+const framingOfHeight = (high: number): DeskFraming =>
+  high <= 2.4 ? 'insert' : high <= 7 ? 'wide' : 'extreme_wide';
+
+/** The size of a shot that shows a thing of the script whole; null when no object is it. */
+export function framingOfThing(scene: DeskScene, thing: string, set: string | null): DeskFraming | null {
+  const id = thingNamed(scene.doc, thing, set);
+  if (!id || scene.isActor(id)) return null;
+  return framingOfHeight(heightOfThing(scene, id, scene.doc.getScene().frame_start));
 }
+
+/** The crown of somebody who lies is no higher over their chest than this (a share of their height standing). */
+const LYING = 0.12;
 
 /**
  * The three-quarter angle of one figure that keeps to the scene's side of the line, or, without a line,
@@ -247,6 +279,9 @@ export function towardAngle(
     // else from the front of the set, where its light and its open side are
     return v - dy * 0.1;
   };
+  // who lies is seen from the side, not over the soles of the feet
+  if (s.posed && s.head[2] - s.chest[2] < LYING * s.stature)
+    return { angle: score(90) >= score(-90) ? 'profile_left' : 'profile_right', place: 0.5 };
   const left = score(COMPOSED_THREE_QUARTER_DEG) >= score(-COMPOSED_THREE_QUARTER_DEG);
   // seen from its left, a figure looks to the left of the picture
   return { angle: left ? 'three_quarter_left' : 'three_quarter_right', place: left ? 0.58 : 0.42 };
@@ -260,12 +295,132 @@ function distance(scene: DeskScene, a: string, b: string, frame: number): number
   return Math.hypot(p.feet[0] - q.feet[0], p.feet[1] - q.feet[1]);
 }
 
+// ---------------------------------------------------------------------------- the place
+
+/** A place of a set a camera shows it from. */
+export interface CameraSpot {
+  name: string;
+  pose: CameraPose;
+  /** Size of the shot it is meant for. */
+  shot: string;
+  note: string;
+}
+
+/** The camera places a set came with (set.create), as the set stands now. */
+export function setCameraSpots(doc: SceneDoc, set: string | null): CameraSpot[] {
+  if (!set || !doc.getCollection(set)) return [];
+  return (readSet(doc, set)?.spots ?? []).flatMap((s) =>
+    s.kind === 'camera' && s.look
+      ? [
+          {
+            name: s.name,
+            pose: { position: s.at, target: s.look, lens: s.lens ?? 32 },
+            shot: s.shot ?? 'WIDE',
+            note: s.note,
+          },
+        ]
+      : [],
+  );
+}
+
+/** How a place is shown each time it is established anew. */
+const PLACE_VIEWS = ['WIDE', 'HIGH', 'LOW', 'REVERSE'];
+
+/** The least of the picture's height somebody would take standing, to be seen doing something. */
+const SEEN_DOING = 0.13;
+/** How far from the middle of the picture (its half) they may be then. */
+const LOOKED_AT = 0.62;
+
+/** How much of a picture's height somebody would take standing; 0 where they are not seen from the chest up. */
+function figureIn(scene: DeskScene, pose: CameraPose, id: string, frame: number, margin = 0.95): number {
+  const p = scene.subject(id, frame);
+  if (!p || p.hidden) return 0;
+  const view = viewFromPose(pose.position, pose.target, pose.lens, scene.aspect);
+  const chest = projectPoint(view, p.chest);
+  if (![projectPoint(view, p.eyes), chest].every((x) => inPicture(x, 0.95) && Math.abs(x.x) <= margin))
+    return 0;
+  const rays = scene.viewRays(frame);
+  const hips = p.feet.map((v, i) => (v + p.chest[i]) / 2) as Vec3;
+  if (hiddenBehind(rays, pose.position, [p.eyes, p.chest])) return 0;
+  if (hiddenBehind(rays, pose.position, [p.head, p.chest, hips])) return 0;
+  return p.stature / (2 * chest.depth * view.tanV);
+}
+
+/**
+ * The place the shot `s` shows its set from: the first way no other shot of the film shows it, in which those
+ * of `people` are seen doing what they do. Null when they are in none.
+ */
+function placeSpot(
+  scene: DeskScene,
+  spots: readonly CameraSpot[],
+  s: ShotData,
+  people: readonly string[],
+  chosen: readonly CameraSpot[],
+): CameraSpot | null {
+  const views = PLACE_VIEWS.flatMap((v) => spots.filter((x) => x.shot === v)).filter((v) =>
+    people.every((id) => figureIn(scene, v.pose, id, s.frame_start, LOOKED_AT) >= SEEN_DOING),
+  );
+  const taken = getShots(scene.doc).flatMap((x) => {
+    const c = x.camera && x.id !== s.id ? scene.camera(x.camera, x.frame_start) : null;
+    return c ? [c.position] : [];
+  });
+  taken.push(...chosen.map((x) => x.pose.position));
+  const free = views.find((v) =>
+    taken.every((p) => Math.hypot(...p.map((x, i) => x - v.pose.position[i])) > 0.3),
+  );
+  return free ?? views[0] ?? null;
+}
+
+/** Shows the place from one of its set's own camera places; the shot is about those of `people` who show in it. */
+function placeView(
+  ctx: OperatorContext,
+  scene: DeskScene,
+  s: ShotData,
+  spot: CameraSpot,
+  people: readonly string[],
+): void {
+  const { pose } = spot;
+  const amount = freeAmount(scene, s, pose);
+  // a camera that moves in leaves out who stands at the edge
+  const last = s.move ? movePoseAt(pose, s.move, 1, scene.aspect, amount) : pose;
+  s.subjects = people.filter((id) => [pose, last].every((p) => figureIn(scene, p, id, s.frame_start) > 0));
+  prepareDeskCamera(ctx.doc, s.camera!, s.id);
+  applyCameraMove(ctx.doc, s.camera!, s.move, {
+    frame_start: s.frame_start,
+    frame_end: s.frame_end,
+    amount,
+    seed: s.id,
+    subjects: s.subjects,
+    start: pose,
+  });
+}
+
+// ---------------------------------------------------------------------------- things
+
+/** The angles somebody alone is filmed from when a piece of the set is before the planned one, the best first. */
+const OTHER_ANGLES: readonly (DeskAngle | null)[] = [
+  null,
+  'three_quarter_left',
+  'three_quarter_right',
+  'profile_left',
+  'profile_right',
+  'front',
+];
+
 /** Turns round a thing, nearest first (degrees from the front of the set's side), until one sees it. */
 const THING_TURNS = [25, -25, 0, 50, -50, 80, -80] as const;
+/** Looked down at more steeply than it asks for (degrees), and from nearer with a wider lens, where no turn does. */
+const THING_DOWNS = [0, 15, 30] as const;
+const THING_NEARER = [1, 0.75, 0.55] as const;
+
+/** The height a building or a tree is looked at from, over the ground (m), and from how much nearer. */
+const EYE_M = 1.6;
+const BUILDING_NEARER = [1, 0.8, 0.65, 0.5] as const;
 
 /**
  * A picture of a thing, `high` metres of the scene high: from the side the scene is filmed from, a little
- * round its corner; what lies low is looked down at, what hangs or stands tall is met at its height.
+ * round its corner; what lies low is looked down at, what hangs or stands tall is met at its height, and what
+ * is larger than people is looked up at from the ground, where they would stand.
  */
 function thingView(
   ctx: OperatorContext,
@@ -278,30 +433,47 @@ function thingView(
   if (!s.camera) return;
   const b = scene.bounds(s.subjects[0], s.frame_start);
   const c: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+  const space = scene.setSpace(s.frame_start);
   const lens = high < 0.7 ? 85 : high < 1.6 ? 50 : 35;
   const reach = (high * lens * scene.aspect) / DESK_SENSOR_WIDTH_MM;
   const [bx, by] = audienceSide(scene, line, s.frame_start) ?? [0, -1];
   const down = b.min[2] > 1.2 ? 4 : high > 1.6 ? 12 : 32;
-  const poses = THING_TURNS.map((deg) => {
+  const around = (deg: number, steeper: number, nearer: number): CameraPose => {
     const r = (deg * Math.PI) / 180;
-    const e = (down * Math.PI) / 180;
+    const e = (Math.min(75, down + steeper) * Math.PI) / 180;
     const [x, y] = [bx * Math.cos(r) - by * Math.sin(r), bx * Math.sin(r) + by * Math.cos(r)];
     const position: Vec3 = [
-      c[0] + x * Math.cos(e) * reach,
-      c[1] + y * Math.cos(e) * reach,
-      Math.max(0.12, c[2] + Math.sin(e) * reach),
+      c[0] + x * Math.cos(e) * reach * nearer,
+      c[1] + y * Math.cos(e) * reach * nearer,
+      c[2] + Math.sin(e) * reach * nearer,
     ];
-    return { position, target: c, lens };
-  });
+    // a set's ground may lie anywhere: the view says whether a camera stands in it
+    if (!space) position[2] = Math.max(0.12, position[2]);
+    return { position, target: c, lens: nearer === 1 ? lens : Math.max(18, Math.round(lens * nearer)) };
+  };
+  /** The same from the ground there. */
+  const standing = (deg: number, nearer: number): CameraPose[] => {
+    const at = around(deg, -down, nearer);
+    const ground = space?.hasGround ? space.groundAt(at.position[0], at.position[1], true) : 0;
+    if (ground === null) return [];
+    const z = ground + EYE_M;
+    // from far below, it is seen no more
+    return z < b.max[2] ? [{ ...at, position: [at.position[0], at.position[1], z] }] : [];
+  };
+  const large = framingOfHeight(high) !== 'insert' && b.min[2] < c[2] - 1;
+  const poses = [
+    ...(large ? BUILDING_NEARER.flatMap((k) => THING_TURNS.flatMap((deg) => standing(deg, k))) : []),
+    ...THING_NEARER.flatMap((k) => THING_DOWNS.flatMap((d) => THING_TURNS.map((deg) => around(deg, d, k)))),
+  ];
   const bodies = people.flatMap((id): Vec3[] => {
     const f = s.subjects.includes(id) ? null : scene.subject(id, s.frame_start);
     return f && !f.hidden ? [f.feet, f.chest, f.eyes] : [];
   });
   /** Whether nobody else stands in the picture, half cut off at its edge. */
-  const alone = (p: Vec3): boolean => {
+  const alone = ({ position: p, lens: mm }: CameraPose): boolean => {
     const f: Vec3 = [c[0] - p[0], c[1] - p[1], c[2] - p[2]];
     const l = Math.hypot(...f) || 1;
-    const reachX = (DESK_SENSOR_WIDTH_MM / 2 / lens) * 1.15;
+    const reachX = (DESK_SENSOR_WIDTH_MM / 2 / mm) * 1.15;
     return bodies.every((q) => {
       const d: Vec3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
       const depth = (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / l;
@@ -310,17 +482,67 @@ function thingView(
       return depth < 0 || Math.abs(across) > reachX * depth || up > (reachX / scene.aspect) * depth;
     });
   };
-  const seen = poses.filter((p) =>
-    clearView(scene, { position: p.position, target: p.target, lens_mm: lens, end: null }, s.frame_start),
-  );
-  const best = seen.find((p) => alone(p.position)) ?? seen[0] ?? poses[0];
-  applyCameraMove(ctx.doc, s.camera, s.move, {
+  let first: CameraPose | null = null;
+  let best: CameraPose | null = null;
+  for (const p of poses) {
+    const at = { position: p.position, target: p.target, lens_mm: p.lens, end: null };
+    if (!inTheOpen(scene, at, s.frame_start)) continue;
+    if (thingSeen(scene, p.position, s.subjects[0], s.frame_start) < 0.6) continue;
+    first ??= p;
+    const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
+    if (alone(p) && outsideIn(scene, view, p.target, s.frame_start) < 0.02) {
+      best = p;
+      break;
+    }
+  }
+  startAt(ctx, scene, s, best ?? first ?? poses[0]);
+}
+
+/** Gives a shot's camera a start, with as much of its move as has room. */
+function startAt(ctx: OperatorContext, scene: DeskScene, s: ShotData, start: CameraPose): void {
+  applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
+    amount: freeAmount(scene, s, start),
     seed: s.id,
     subjects: s.subjects,
-    start: best,
+    start,
   });
+}
+
+/** How much of a thing (0 … 1) is seen from a point: its middle, and places about it. */
+function thingSeen(scene: DeskScene, eye: Readonly<Vec3>, id: string, frame: number): number {
+  const b = scene.bounds(id, frame);
+  const { rc } = scene.viewRays(frame);
+  const at = (x: number, y: number, z: number): Vec3 =>
+    [x, y, z].map((k, i) => (b.min[i] + b.max[i]) / 2 + (k * (b.max[i] - b.min[i])) / 2) as Vec3;
+  const own = (p: Readonly<Vec3>): boolean => p.every((v, i) => v > b.min[i] - 0.05 && v < b.max[i] + 0.05);
+  const points = [at(0, 0, 0), at(0, 0, 0.7), at(0, 0, -0.5)];
+  for (const x of [-0.6, 0.6]) for (const y of [-0.6, 0.6]) points.push(at(x, y, 0.1));
+  const seen = points.filter((p) => {
+    const d: Vec3 = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+    const hit = rc.cast(eye, d, Math.hypot(...d));
+    return !hit || own(hit.point);
+  });
+  return seen.length / points.length;
+}
+
+/** The longest lens for what somebody sees, and the shortest: with a shorter one they are too near to see it (mm). */
+const EYE_LENS_MM = [16, 50] as const;
+
+/** What somebody sees of a thing from where they are; null where they do not see it, or not the whole of it. */
+function eyesOn(scene: DeskScene, viewer: string, thing: string, frame: number): CameraPose | null {
+  const s = scene.subject(viewer, frame);
+  if (!s || s.hidden) return null;
+  const b = scene.bounds(thing, frame);
+  const target = b.min.map((v, i) => (v + b.max[i]) / 2) as Vec3;
+  const [x, y] = [target[0] - s.eyes[0], target[1] - s.eyes[1]];
+  const l = Math.hypot(x, y) || 1;
+  const position: Vec3 = [s.eyes[0] + (x / l) * 0.25, s.eyes[1] + (y / l) * 0.25, s.eyes[2]];
+  const far = Math.hypot(...target.map((v, i) => v - position[i]));
+  const lens = (DESK_SENSOR_WIDTH_MM * far) / (heightOfThing(scene, thing, frame) * scene.aspect);
+  if (!(lens >= EYE_LENS_MM[0]) || thingSeen(scene, position, thing, frame) < 0.5) return null;
+  return { position, target, lens: Math.min(EYE_LENS_MM[1], Math.round(lens)) };
 }
 
 /** The side of the line the scene is filmed from, as a direction on the floor; null without a line. */
@@ -359,9 +581,23 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   });
 }
 
+/** Notes that a shot became one of another kind than was planned. */
+function replan(doc: SceneDoc, s: ShotData, as: { purpose: ShotPurpose; who: string[] }): void {
+  const plan = { ...doc.getShotFilm(s.id).plan!, ...as };
+  doc.updateShotFilm(s.id, { plan });
+  s.notes = describePlan(plan);
+}
+
+/** The farthest two stand apart of whom one is seen past the other's shoulder (m). */
+const SHOULDER_MOST_M = 6;
+
+/** So near to those who do something somebody stands with them (m). */
+const COMPANY_M = 5;
+
 /** What became of the shots given to stageCameras. */
 export interface StagedCameras {
-  solved: SolvedShot[];
+  /** Shots that have a camera now; `blocked`: none near its own sees them past what stands there. */
+  solved: { id: string; name: string; blocked?: boolean }[];
   /** Shots left without a camera, and why. */
   planned: { id: string; name: string; why: string }[];
 }
@@ -373,7 +609,7 @@ export interface StagedCameras {
 export function stageCameras(
   ctx: OperatorContext,
   ids: readonly string[],
-  o: { set: string | null; everybody: readonly string[] },
+  o: { set: string | null; everybody: readonly string[]; place?: string },
 ): StagedCameras {
   const { doc } = ctx;
   const all = getShots(doc);
@@ -386,8 +622,12 @@ export function stageCameras(
   const toward = new Set<string>();
   /** Shots of a thing, and how many metres of the scene their pictures are high. */
   const things = new Map<string, number>();
-  /** Shots of what somebody sees far away, with no object that is it. */
+  /** Shots of what somebody sees: the object that is it, or none is. */
+  const watched = new Map<string, string>();
   const views = new Set<string>();
+  /** Shots of the place, and the camera place of its set each is shown from. */
+  const places = new Map<string, CameraSpot>();
+  const spots = setCameraSpots(doc, o.set);
 
   for (const s of mine) {
     if (!free.has(s.id)) continue;
@@ -398,6 +638,9 @@ export function stageCameras(
       free.delete(s.id);
       out.planned.push({ id: s.id, name: s.name, why: text });
     };
+    const ofPlace =
+      plan.purpose === 'ESTABLISH' ||
+      (!plan.who.length && !cast.thing && isPlace(doc, plan.what, o.set, o.place ?? ''));
     if (plan.purpose === 'INSERT' || (!plan.who.length && !!plan.what)) {
       if (cast.thing) {
         s.subjects = [cast.thing];
@@ -405,25 +648,41 @@ export function stageCameras(
         const high = heightOfThing(scene, cast.thing, s.frame_start);
         if (plan.purpose === 'INSERT') {
           things.set(s.id, high);
-          s.framing = framingOfThing(high);
+          s.framing = framingOfHeight(high);
         }
         // it does something: seen whole, with the place it does it in
         else things.set(s.id, Math.min(high * 3, 60));
         continue;
       }
-      if (plan.purpose === 'INSERT') {
+      if (plan.purpose === 'INSERT' && !ofPlace) {
         why(`no object is called '${plan.what}'`);
         continue;
       }
+    }
+    // the place as its set shows it, when those who do something in it are seen there; else a wide shot of them
+    const spot = ofPlace ? placeSpot(scene, spots, s, cast.actors, [...places.values()]) : null;
+    if (spot) {
+      places.set(s.id, spot);
+      s.subjects = [];
+      s.angle = null;
+      if (s.framing === 'insert') s.framing = 'wide';
+      continue;
     }
     if (cast.absent.length && plan.purpose !== 'ESTABLISH') {
       why(`${cast.absent.join(' and ')} ${cast.absent.length > 1 ? 'are' : 'is'} not in the scene`);
       continue;
     }
     let subjects = cast.actors;
+    const everybody = (): string[] =>
+      castPlan(doc, { who: [...o.everybody], what: '' }, { scene, frame: s.frame_start }).actors;
+    // who stands by those who do something is in a wide picture too, and not cut off by its edge
+    if (plan.purpose === 'ESTABLISH' && subjects.length) {
+      const near = (id: string) => subjects.some((x) => distance(scene, x, id, s.frame_start) < COMPANY_M);
+      subjects = [...subjects, ...everybody().filter((id) => !subjects.includes(id) && near(id))];
+    }
     if (!subjects.length) {
       // the place, or something no object stands for: everybody who is there gives it its scale
-      subjects = castPlan(doc, { who: [...o.everybody], what: '' }, { scene, frame: s.frame_start }).actors;
+      subjects = everybody();
       if (s.framing !== 'extreme_wide') s.framing = 'wide';
       if (!subjects.length)
         subjects = scene
@@ -438,8 +697,10 @@ export function stageCameras(
     }
     s.subjects = subjects;
     if (plan.purpose === 'POV') {
-      if (cast.thing) s.subjects = [...subjects, cast.thing];
-      else if (plan.what) views.add(s.id);
+      if (cast.thing) {
+        s.subjects = [...subjects, cast.thing];
+        watched.set(s.id, cast.thing);
+      } else if (plan.what) views.add(s.id);
     }
     if (subjects.length === 1 && plan.purpose !== 'POV') {
       // its partner: whom it is in the picture with most often
@@ -455,7 +716,8 @@ export function stageCameras(
           toward.add(s.id);
         } else {
           s.subjects = [...subjects, partner];
-          if (s.angle === 'front') s.angle = null;
+          // from the front or behind of one of them is along the line, or across it
+          if (s.angle === 'front' || s.angle === 'back') s.angle = null;
         }
       } else if (!s.angle || s.angle === 'front') toward.add(s.id);
     } else if (subjects.length > 1 && s.angle === 'front') s.angle = null;
@@ -463,40 +725,135 @@ export function stageCameras(
 
   const people = o.everybody.flatMap((n) => roleActor(doc, n) ?? []);
   const solve = mine.filter((s) => free.has(s.id) && s.subjects.length);
-  if (!solve.length) return out;
+  if (!solve.length && !places.size) return out;
+  // the place first: who shows in its picture counts for the line of the scene
+  for (const s of mine) {
+    const spot = places.get(s.id);
+    if (!spot) continue;
+    s.camera ??= addDeskCamera(doc, { name: s.name, shotId: s.id, lens: spot.pose.lens });
+    placeView(ctx, scene, s, spot, people);
+    out.solved.push({ id: s.id, name: s.name });
+  }
   const pairs = getDeskSettings(doc).main_pair;
   const foreign = !!pairs && !pairs.every((id) => mine.some((s) => s.subjects.includes(id)));
   // the desk's solver sees the shots of this scene alone, as cuts: it turns a camera off a jump cut
   const kept = new Map(mine.map((s) => [s.id, s.continuity]));
   const line = lineOfAction(scene, mine);
   const place: Record<string, number> = {};
+  /** Turns a picture past a shoulder into one of whom it looks at, alone. */
+  const without = (s: ShotData): void => {
+    partners.set(s.id, s.subjects[0]);
+    s.subjects = [s.subjects[1]];
+    s.framing = 'medium_close';
+    single(s);
+    replan(doc, s, { purpose: 'SINGLE', who: doc.getShotFilm(s.id).plan!.who.slice(1, 2) });
+  };
+  /** Films a single from the side it looks to its partner on. */
+  const single = (s: ShotData): void => {
+    const partner = partners.get(s.id) ?? null;
+    const pts = linePointsAt(scene, line, s.frame_start);
+    const t = towardAngle(scene, s.subjects[0], partner, s.frame_start, pts);
+    s.angle = t.angle;
+    const close = !!partner && distance(scene, s.subjects[0], partner, s.frame_start) < 1.6;
+    // room to look into, but not so much that the one beside it comes into the picture's edge
+    if (s.framing === 'medium' || s.framing === 'medium_close' || s.framing === 'close_up')
+      place[s.id] = s.framing === 'medium' && close ? 0.5 : t.place;
+  };
   for (const s of mine) {
-    if (toward.has(s.id)) {
-      const pts = linePointsAt(scene, line, s.frame_start);
-      const t = towardAngle(scene, s.subjects[0], partners.get(s.id) ?? null, s.frame_start, pts);
-      s.angle = t.angle;
-      const partner = partners.get(s.id);
-      const close = !!partner && distance(scene, s.subjects[0], partner, s.frame_start) < 1.6;
-      // room to look into, but not so much that the one beside it comes into the picture's edge
-      if (s.framing === 'medium' || s.framing === 'medium_close' || s.framing === 'close_up')
-        place[s.id] = s.framing === 'medium' && close ? 0.5 : t.place;
-    }
+    if (toward.has(s.id)) single(s);
+    // past the shoulder of somebody far away the other is a speck
+    if (free.has(s.id) && s.framing === 'over_shoulder' && s.subjects.length > 1)
+      if (distance(scene, s.subjects[0], s.subjects[1], s.frame_start) > SHOULDER_MOST_M) without(s);
     s.continuity = 'cut';
   }
   if (foreign) setDeskSettings(doc, { main_pair: null });
+  /** What the solver warned of, held back until the shots are what they stay. */
+  let said: Parameters<OperatorContext['report']>[] = [];
+  const quiet: OperatorContext = { ...ctx, report: (...x) => void said.push(x) };
   try {
     setShots(doc, mine);
-    out.solved = solveShotCameras(
-      ctx,
-      solve.map((s) => s.id),
-      { enforce_line: true, fit_plan: false, keep_lens: false, compose: true, clear_view: true, place },
+    const how = { enforce_line: true, fit_plan: false, keep_lens: false, ...filmSolve(doc), place };
+    const solved = new Map(
+      solveShotCameras(
+        quiet,
+        solve.map((s) => s.id),
+        how,
+      ).map((s) => [s.id, s]),
     );
+    // no room behind a shoulder, or no view past it: the one looked at, alone
+    const now = new DeskScene(doc);
+    const shots = getShots(doc);
+    const alone = shots.filter((s) => {
+      const r = solved.get(s.id);
+      if (!r || s.framing !== 'over_shoulder' || s.subjects.length < 2) return false;
+      // or a third one stands between the two
+      if (r.blocked || r.occluded.some((x) => x.subject === s.subjects[1])) return true;
+      const own = lineOfShot(now, line, shots, s);
+      return crossesLine(now, own, s, linePointsAt(now, own, s.frame_start));
+    });
+    if (alone.length) {
+      for (const s of alone) without(s);
+      setShots(doc, shots);
+      said = said.filter(([, text]) => !alone.some((s) => text.startsWith(`Shot '${s.name}'`)));
+      const again = alone.map((s) => s.id);
+      for (const s of solveShotCameras(quiet, again, how)) solved.set(s.id, s);
+    }
+    // a piece of the set stands before what is shown from the angle it was planned with: from another then
     for (const s of getShots(doc)) {
+      if (!solved.get(s.id)?.blocked || s.framing === 'over_shoulder' || s.subjects.length !== 1) continue;
+      if (views.has(s.id) || things.has(s.id) || watched.has(s.id)) continue;
+      const planned = s.angle;
+      const tried: typeof said = [];
+      for (const angle of [...OTHER_ANGLES.filter((a) => a !== planned), planned]) {
+        setShots(
+          doc,
+          getShots(doc).map((x) => (x.id === s.id ? { ...x, angle } : x)),
+        );
+        tried.length = 0;
+        const [r] = solveShotCameras({ ...ctx, report: (...x) => void tried.push(x) }, [s.id], how);
+        solved.set(s.id, r);
+        if (!r.blocked) break;
+      }
+      said = [...said.filter(([, text]) => !text.startsWith(`Shot '${s.name}'`)), ...tried];
+    }
+    for (const s of solved.values())
+      out.solved.push({
+        id: s.id,
+        name: s.name,
+        ...(s.blocked && !views.has(s.id) && !things.has(s.id) && !watched.has(s.id)
+          ? { blocked: true }
+          : {}),
+      });
+    const made = getShots(doc);
+    for (const s of made) {
+      const thing = watched.get(s.id);
+      if (!thing || !s.camera) continue;
+      const pose = eyesOn(scene, s.subjects[0], thing, s.frame_start);
+      if (pose) {
+        startAt(ctx, scene, s, pose);
+        continue;
+      }
+      // it cannot be seen from where they stand: the thing itself then
+      const high = heightOfThing(scene, thing, s.frame_start);
+      things.set(s.id, high);
+      s.subjects = [thing];
+      s.framing = framingOfHeight(high);
+      s.angle = null;
+      replan(doc, s, { purpose: 'INSERT', who: [] });
+    }
+    for (const s of made) {
       if (!free.has(s.id)) continue;
       if (views.has(s.id)) farView(ctx, scene, s, line);
       else if (things.has(s.id)) thingView(ctx, scene, s, things.get(s.id)!, line, people);
     }
+    setShots(doc, made);
+    // what a set's own view or a thing's shows is not what the solver looked at
+    said = said.filter(([, text]) => {
+      const own = made.find((s) => text.startsWith(`Shot '${s.name}'`));
+      return !own || !(views.has(own.id) || things.has(own.id) || watched.has(own.id));
+    });
   } finally {
+    for (const x of said) ctx.report(...x);
     const done = new Map(getShots(doc).map((s) => [s.id, s]));
     setShots(
       doc,

@@ -56,11 +56,13 @@ import {
   keptLinePoints,
   lineCarried,
   lineOfAction,
+  lineOfShot,
   linePointsAt,
   mirrorPose,
   pairPoints,
   type LineOfAction,
 } from '../desk/line';
+import { freeView } from '../desk/free-view';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -89,8 +91,9 @@ import {
   shotCameraView,
 } from '../desk/plan';
 import { checkShots, jumpCut, jumpCutViews, type DeskIssue } from '../desk/checks';
-import { hiddenBehind, pointInside } from '../desk/stand';
+import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
+import { isFilm } from '../sets/space';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
@@ -359,6 +362,10 @@ export interface SolvedShot extends FitReport {
   gave_up: ('plan' | 'in_frame')[];
   /** Subjects an actor the shot does not frame hides from its camera (occluded_subject); [] when none. */
   occluded: Occlusion[];
+  /** Where it went to see past the pieces of a film's set (desk/free-view.ts); absent: it stayed. */
+  freed?: { turned_deg: number; risen_m: number; nearer: number; move: number };
+  /** No view near its own sees its subjects past them. */
+  blocked?: true;
   keyframes: number;
 }
 
@@ -513,14 +520,13 @@ function varyJumpCuts(
     // turned on the side of the line its camera stands on, else on the side the cut into it keeps (line.ts
     // lineCarried): a camera the solve kept across the line (a walk across it filmed from the audience's side)
     // stays across it, as the cuts after it, solved already, keep the side it shows
+    const enabled = st.shots.filter((x) => x.enabled);
+    const main = lineOfAction(scene, enabled);
     const carried = linePointsAt(
       scene,
       lineCarried(
         scene,
-        lineOfAction(
-          scene,
-          st.shots.filter((x) => x.enabled),
-        ),
+        spec.stature ? lineOfShot(scene, main, enabled, cur) : main,
         st.shots,
         cur.frame_start,
       ),
@@ -594,7 +600,7 @@ function varyJumpCuts(
       ];
       const c = { position: back, target: before.target, lens_mm: before.lens, end: null } as never;
       if (!clearView(scene, c, f0, spec.subjects, whole ? body : null)) continue;
-      if (scene.insideSolid(back, f0) && pointInside(scene.solidRays(f0), back)) continue;
+      if (scene.cameraIn(back, f0)) continue;
       const pose = { position: back, target: before.target, lens: before.lens };
       poseShot(ctx, cur, pose, shared, null, scene);
       scene = st.reading();
@@ -693,7 +699,7 @@ const SHOWN_REACH_M = 60;
  */
 export function propsShown(scene: DeskScene, props: readonly string[], p: CameraPose, frame: number): number {
   const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
-  const rays = scene.solidRays(frame);
+  const rays = scene.viewRays(frame);
   let n = 0;
   for (const id of props) {
     const b = scene.bounds(id, frame);
@@ -1290,7 +1296,7 @@ function matchCameras(
         target: [taken.target[0], taken.target[1], taken.target[2]],
         lens: taken.lens,
       };
-      if (scene.insideSolid(back.position, f0) && pointInside(scene.solidRays(f0), back.position)) continue;
+      if (scene.cameraIn(back.position, f0)) continue;
       if (st.clear && sees(back).some((ok, i) => seen[i] && !ok)) continue;
       const n = loss(back);
       if (n < least) [best, least] = [back, n];
@@ -1742,10 +1748,7 @@ function standGroups(
     // uses up none of the tries told in full
     const glance = ({ pose: p }: (typeof spots)[number]) =>
       (sideWas === 0 || side(p) === sideWas) &&
-      !(
-        scene.insideSolid(p.position, s.frame_start) &&
-        pointInside(scene.solidRays(s.frame_start), p.position)
-      ) &&
+      !scene.cameraIn(p.position, s.frame_start) &&
       reversed(p) <= reversedWas + 1e-6 &&
       cuts(p) <= cutsWas;
     for (const spot of spotsToTry(spots, glance, GROUP_SPOT_TRIES)) {
@@ -1858,7 +1861,7 @@ function tiltShots(
     const frames = reviewFrames(s);
     const feetSeen = (p: CameraPose) =>
       frames.every((f) => {
-        const rays = scene.solidRays(f);
+        const rays = scene.viewRays(f);
         return spec.subjects.every((id) => {
           const x = scene.isActor(id) ? scene.subject(id, f) : null;
           if (!x || x.hidden) return true;
@@ -2002,6 +2005,10 @@ function fitWarning(shot: ShotData, spec: SolveSpec, r: SolvedShot, planAgreeing
     );
   else if (shot.layout.length && r.gave_up.includes('in_frame'))
     parts.push('the camera keeps its planned layout, so not all of its subjects stay in frame');
+  if (r.blocked)
+    parts.push(
+      "a piece of the set stands before what it shows, and no view near its own sees past it (give them another place, or it another angle; desk.check's subject_blocked names the piece)",
+    );
   const at = (frames: number[]) => `frame${frames.length > 1 ? 's' : ''} ${frames.join(', ')}`;
   for (const o of r.occluded) {
     const by = o.by.join(' and ');
@@ -2047,6 +2054,8 @@ export function solveShotCameras(
     keep_lens: boolean;
     clear_view?: boolean;
     compose?: boolean;
+    /** People are framed at the size they have standing (SolveSpec.stature). */
+    stature?: boolean;
     /** Shots whose camera keeps its own angle: not turned to the line's side, mirrored to it nor refitted to the plan, nor turned off a jump cut (a host's hug filmed from its front). */
     keep_angle?: readonly string[];
     /** Kept shots' cameras turned this many degrees further round their subjects than their angle (positive: to the subject's left; a hug turned toward the audience). */
@@ -2124,6 +2133,9 @@ export function solveShotCameras(
   // shots whose camera keeps its own angle (a host's hug from its front, toward the audience)
   const kept = new Set(o.keep_angle ?? []);
   const reading = () => (measured ? new DeskScene(doc, { subjects: measured }) : new DeskScene(doc));
+  // the line a shot keeps to: the scene's; in a film that of the people it shows
+  const held = (at: DeskScene, line: LineOfAction | null, of: readonly ShotData[], s: ShotData) =>
+    o.stature ? lineOfShot(at, line, of, s) : line;
   for (const s of order) {
     const scene = reading();
     // rideo's normalizeBlocking: the line of the shots placed so far and this one (whose camera does
@@ -2132,7 +2144,7 @@ export function solveShotCameras(
       .filter((x) => (x.enabled && x.camera && !pending.has(x.id)) || x.id === s.id)
       .map((x) => (x.id === s.id ? { ...x, camera: null } : x));
     // a host's previz: with the side the cut into it keeps (line.ts lineCarried)
-    const ofPlaced = lineOfAction(scene, placed);
+    const ofPlaced = held(scene, lineOfAction(scene, placed), placed, s);
     const line = o.compose ? lineCarried(scene, ofPlaced, placed, s.frame_start) : ofPlaced;
     const lens = o.keep_lens && s.lens_mm === null ? scene.camera(s.camera!, s.frame_start)?.lens : null;
     // fitted to where its subjects go over the shot and kept in frame through its move (F3)
@@ -2145,6 +2157,7 @@ export function solveShotCameras(
       ...(o.feet?.includes(s.id) ? { raise: true } : {}),
       ...(o.near_whole?.includes(s.id) ? { nearWhole: true } : {}),
       ...(o.near_cut?.includes(s.id) ? { nearCut: true } : {}),
+      ...(o.stature ? { stature: true } : {}),
     };
     const { spec, solved } = fitFreeAngle(scene, s, o.compose ? { ...own, compose: true } : own, {
       // a host's previz: a line through one of the pair the shot hides (it stands off the set) runs where
@@ -2184,16 +2197,16 @@ export function solveShotCameras(
   // shots whose camera keeps its own angle: neither mirrored to the line nor refitted to the plan
   // the 180° line: cuts on the wrong side mirrored back (orbits cross it by design)
   if (o.enforce_line) {
-    const scene = reading();
-    const line = lineOfAction(
-      scene,
-      shots.filter((x) => x.enabled),
-    );
+    let scene = reading();
+    const enabled = shots.filter((x) => x.enabled);
+    const line = lineOfAction(scene, enabled);
     if (line)
       for (const s of order) {
         // a host's previz: the line through where one of the pair the shot hides last stood, on the side
         // the cut into the shot keeps (line.ts lineCarried)
-        const at = o.compose ? lineCarried(scene, line, shots, s.frame_start)! : line;
+        const own = held(scene, line, enabled, s);
+        const at = o.compose ? lineCarried(scene, own, shots, s.frame_start) : own;
+        if (!at) continue;
         const pts =
           o.compose && pairHidden(scene, at, s.frame_start)
             ? keptLinePoints(scene, at, s.frame_start, shots)
@@ -2207,6 +2220,8 @@ export function solveShotCameras(
         poses.set(s.id, pose);
         poseShot(ctx, s, pose, (use.get(s.camera!) ?? 0) > 1, null, scene);
         info.get(s.id)!.mirrored = true;
+        // in a film the cuts after it keep the side it shows now, not the one it had
+        if (o.stature) scene = reading();
       }
   }
   // the plan wins over the line (but in a host's previz)
@@ -2234,7 +2249,7 @@ export function solveShotCameras(
           ? {
               line: keptLinePoints(
                 scene,
-                lineCarried(scene, planLine, shots, s.frame_start),
+                lineCarried(scene, held(scene, planLine, shots, s), shots, s.frame_start),
                 s.frame_start,
                 shots,
               ),
@@ -2359,6 +2374,30 @@ export function solveShotCameras(
     scene,
     shots.filter((x) => x.enabled),
   );
+  // among the pieces of a film's set a camera they still block goes where it sees, with the move it has room for
+  const roomFor = new Map<string, number>();
+  if (o.clear_view)
+    for (const s of order) {
+      if (!scene.setSpace(s.frame_start)) continue;
+      const own = { ...specs.get(s.id)!, subjects: [...shots[index(s.id)].subjects] };
+      const pts = linePointsAt(scene, held(scene, line, shots, s), s.frame_start);
+      const free = freeView(scene, own, shots[index(s.id)], poses.get(s.id)!, pts);
+      if (!free) continue;
+      const entry = info.get(s.id)!;
+      if (free === 'blocked') {
+        entry.blocked = true;
+        continue;
+      }
+      poses.set(s.id, free.pose);
+      specs.set(s.id, { ...own, lens_mm: free.pose.lens });
+      roomFor.set(s.id, free.amount);
+      entry.freed = {
+        turned_deg: free.turned,
+        risen_m: free.risen,
+        nearer: free.nearer,
+        move: free.amount,
+      };
+    }
   for (const s of order) {
     const current = shots[index(s.id)];
     const pose = poses.get(s.id)!;
@@ -2376,13 +2415,15 @@ export function solveShotCameras(
           : asked !== undefined
             ? { amount: asked, lift: 0 }
             : undefined;
-    const r = poseShot(ctx, current, pose, (use.get(s.camera!) ?? 0) > 1, current.move, scene, room);
+    const most = roomFor.get(s.id) ?? 1;
+    const way = most < 1 ? { amount: Math.min(most, room?.amount ?? 1), lift: room?.lift ?? 0 } : room;
+    const r = poseShot(ctx, current, pose, (use.get(s.camera!) ?? 0) > 1, current.move, scene, way);
     const entry = info.get(s.id)!;
     entry.keyframes = r.keyframes;
     Object.assign(
       entry,
       shotFitReport(scene, spec, current, pose, {
-        line: linePointsAt(scene, line, current.frame_start),
+        line: linePointsAt(scene, held(scene, line, shots, current), current.frame_start),
         fallbackTarget,
       }),
     );
@@ -2395,6 +2436,18 @@ export function solveShotCameras(
     if (warning) ctx.report('WARNING', warning);
   }
   return order.map((s) => info.get(s.id)!);
+}
+
+/**
+ * How the cameras of a film are solved (one with a script, or sets): composed, looking past the pieces of its sets,
+ * its people as large as they stand. None of it for a scene without.
+ */
+export function filmSolve(doc: OperatorContext['doc']): {
+  compose?: boolean;
+  clear_view?: boolean;
+  stature?: boolean;
+} {
+  return isFilm(doc) ? { compose: true, clear_view: true, stature: true } : {};
 }
 
 /** Whether a shot's camera can be evaluated at its first frame (a move can be keyed from where it stands). */
@@ -2508,7 +2561,8 @@ function shotAdd(ctx: OperatorContext, p: ShotAddParams) {
       saved.move,
     );
   } else if (p.solve && (saved.subjects.length || saved.framing)) {
-    solve = solveShotCameras(ctx, [id], { enforce_line: false, fit_plan: true, keep_lens: false })[0] ?? null;
+    const how = { enforce_line: false, fit_plan: true, keep_lens: false, ...filmSolve(doc) };
+    solve = solveShotCameras(ctx, [id], how)[0] ?? null;
   } else if (saved.move && cameraStands(doc, saved)) {
     poseShot(ctx, saved, null, (cameraUse(stored).get(camera) ?? 0) > 1, saved.move);
   }
@@ -2594,8 +2648,8 @@ function shotUpdate(ctx: OperatorContext, p: ShotUpdateParams) {
       cameraHolds(stored, saved.camera, saved.frame_start, saved.frame_end, saved.id),
     );
   if (resolve) {
-    solve =
-      solveShotCameras(ctx, [saved.id], { enforce_line: true, fit_plan: true, keep_lens: false })[0] ?? null;
+    const how = { enforce_line: true, fit_plan: true, keep_lens: false, ...filmSolve(doc) };
+    solve = solveShotCameras(ctx, [saved.id], how)[0] ?? null;
   } else if (saved.camera) {
     if (p.move !== undefined && saved.move !== old.move && cameraStands(doc, saved))
       poseShot(ctx, saved, null, (cameraUse(stored).get(saved.camera) ?? 0) > 1, saved.move);
@@ -2654,7 +2708,7 @@ function shotSolve(
   const ids = [...new Set(targets.map((s) => s.id))];
   // solveShotCameras warns of each shot that reads as another framing, loses a subject or its plan, or has
   // a subject hidden behind an actor outside the shot
-  const solved = solveShotCameras(ctx, ids, p);
+  const solved = solveShotCameras(ctx, ids, { ...p, ...filmSolve(ctx.doc) });
   return { shots: solved, issues: issuesOf(ctx, ids) };
 }
 
@@ -2974,7 +3028,8 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
         'subject_revealed (a subject a pan or a tilt brings into the frame by its last frame), occluded_subject (a ' +
         'subject behind an actor the shot does not frame), body_in_water (a physics body in water it does not ' +
         "float on: bake with desk.physics_bake water: 'float'), actors_overlap, subjects_merged (one it frames in " +
-        'front of another in its picture, how far to move them apart), outside_set, empty_shot, ' +
+        'front of another in its picture, how far to move them apart), off_ground (an actor over or under the ' +
+        "ground of a film's set), outside_set, empty_shot, " +
         'duration_clamped (warnings); physics_unbaked, shot_gap (info). Returns {issues, lines: [{shot, line}] ' +
         "(rideo's blocking sentence), layouts: [{shot, layout}], summary}.",
       category: 'Desk',

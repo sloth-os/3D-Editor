@@ -1,12 +1,14 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { DeskAngle, DeskFraming, DeskMove, ShotData } from '../doc/types';
+import { DeskScene } from '../desk/layout';
 import { getShots, MAX_SHOTS, setShots } from '../desk/shots';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
 import type { ScriptScene } from './scenes';
-import { shotsOfPlan, stageCameras } from './stage-shots';
+import { framingOfThing, shotsOfPlan, stageCameras } from './stage-shots';
+import { refreshStaging, stageForShots, type StagedPlaces } from './staging';
 import { filmTimeline } from './timeline';
 import { filmFrameShape, presetTitle } from './titles';
 
@@ -23,7 +25,9 @@ export interface ShotsFromScriptOptions {
   pace: number;
   /** AUTO: cameras for shots that have none; AGAIN: also anew for those made from the script; NONE. */
   cameras: 'AUTO' | 'AGAIN' | 'NONE';
-  /** Free scene frames between two script scenes. */
+  /** Whether who is not in a scene yet is put on the marks of its set. */
+  stage: 'AUTO' | 'NONE';
+  /** Free scene frames between two script scenes, more where one dissolves into the next. */
   handles: number;
   replace: boolean;
   captions: boolean;
@@ -47,6 +51,8 @@ export interface ShotReport {
   camera: string | null;
   /** Why it has no camera. */
   no_camera?: string;
+  /** Its camera sees them only past what stands in the way. */
+  blocked?: true;
   /** What is said in it, and from which scene frame. */
   lines: { speaker: string; text: string; frame: number }[];
   shows: string;
@@ -69,6 +75,8 @@ export interface ShotsFromScriptResult {
   with_camera: number;
   removed: number;
   film_seconds: number;
+  /** Who was given a place, scene by scene. */
+  staged: StagedPlaces[];
 }
 
 /** The film's shots by the number of their script scene. */
@@ -111,12 +119,12 @@ function shotNames(number: string, count: number, taken: ReadonlySet<string>): s
 
 /**
  * Where a scene's `frames` begin in the scene's timeline: where its shots were before when they still fit
- * there, else after everything else.
+ * there, else after everything else. `free`: the frames to stay free before it and after it.
  */
 function sceneStart(
   others: readonly ShotData[],
   frames: number,
-  handles: number,
+  free: { before: number; after: number },
   first: number,
   before: number | null,
 ): number {
@@ -125,9 +133,9 @@ function sceneStart(
       Infinity,
       ...others.filter((s) => s.frame_end >= before).map((s) => s.frame_start - s.pre_roll),
     );
-    if (before + frames + handles <= next) return before;
+    if (before + frames + free.after <= next) return before;
   }
-  return others.length ? Math.max(...others.map((s) => s.frame_end)) + handles + 1 : first;
+  return others.length ? Math.max(...others.map((s) => s.frame_end)) + free.before + 1 : first;
 }
 
 /** Plans, makes and stages the shots of the script. Throws OperatorError with what to do instead. */
@@ -151,6 +159,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   const existing = byScene(doc, getShots(doc));
 
   const plans = new Map<string, CoverageShot[]>();
+  const now = new DeskScene(doc);
   for (const s of scenes) {
     if (existing.get(s.number)?.length && !o.replace) continue;
     plans.set(
@@ -160,6 +169,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
         pace: o.pace,
         before: all[s.index - 1] ?? null,
         last: s.index === all.length - 1,
+        sizeOf: (thing) => framingOfThing(now, thing, doc.getFilm().scenes[s.number]?.set ?? null),
       }),
     );
   }
@@ -193,7 +203,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
         shots: shots.map((x) => ({ ...reportOf(x.shot, x.plan, fps, null, null), id: null })),
       });
     }
-    return { scenes: reports, made: 0, with_camera: 0, removed: 0, film_seconds: 0 };
+    return { scenes: reports, made: 0, with_camera: 0, removed: 0, film_seconds: 0, staged: [] };
   }
 
   // the numbers go into the script first: the shots hang on them
@@ -210,10 +220,12 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     if (!plan?.length) continue;
     const others = getShots(doc);
     const frames = Math.round(plan.reduce((n, p) => n + p.seconds, 0) * fps);
+    // what dissolves shows both scenes at once: each goes on for half of it into the free frames between them
+    const over = plan[0].transition ? Math.round(plan[0].transition.seconds * fps) : 0;
     const start = sceneStart(
       others,
       frames,
-      o.handles,
+      { before: Math.max(o.handles, over), after: o.handles },
       scene.frame_start,
       startsBefore.get(s.number) ?? null,
     );
@@ -247,7 +259,12 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   if (plans.has(last.number) && /\bFADE|BLACK|ABBLENDE/i.test(last.ending) && !doc.getFilm().fade_out)
     doc.updateFilm({ fade_out: Math.round(1.5 * fps) });
 
+  // the places follow the shots, and who has none gets one before a camera looks for them
+  const placed = o.stage === 'AUTO' && o.cameras !== 'NONE' ? stageForShots(doc, scenes) : [];
+  if (!placed.length) refreshStaging(doc);
+
   const cameras = new Set<string>();
+  const blocked = new Set<string>();
   if (o.cameras !== 'NONE')
     for (const s of scenes) {
       const list = getShots(doc).filter((x) => x.enabled && doc.getShotFilm(x.id).scene === s.number);
@@ -258,8 +275,12 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
       const r = stageCameras(ctx, ids, {
         set: doc.getFilm().scenes[s.number]?.set ?? null,
         everybody: s.characters.filter((n) => !s.voices.includes(n)),
+        place: s.place,
       });
-      for (const x of r.solved) cameras.add(x.id);
+      for (const x of r.solved) {
+        cameras.add(x.id);
+        if (x.blocked) blocked.add(x.id);
+      }
       for (const x of r.planned) why.set(x.id, x.why);
     }
 
@@ -279,15 +300,16 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
       film_frames: inFilm.length
         ? [inFilm[0].start, inFilm[inFilm.length - 1].start + inFilm[inFilm.length - 1].length - 1]
         : null,
-      shots: list.map((x) =>
-        reportOf(
+      shots: list.map((x) => ({
+        ...reportOf(
           x,
           doc.getShotFilm(x.id).plan ?? null,
           fps,
           x.camera ? (doc.getObject(x.camera)?.name ?? null) : null,
           why.get(x.id) ?? null,
         ),
-      ),
+        ...(blocked.has(x.id) ? { blocked: true as const } : {}),
+      })),
     });
   }
   return {
@@ -296,6 +318,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     with_camera: cameras.size,
     removed: removed.size,
     film_seconds: round(film.length / film.fps),
+    staged: placed,
   };
 }
 
