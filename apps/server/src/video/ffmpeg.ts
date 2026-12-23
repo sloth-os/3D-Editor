@@ -113,10 +113,16 @@ export async function requireFfmpeg(path: string): Promise<Set<string>> {
 
 export type VideoQuality = 'draft' | 'standard' | 'high';
 
+/** How an encoder is set: x264's preset and CRF, libvpx's CRF and speed. */
+export interface EncodingSettings {
+  preset: string;
+  crf: number;
+  vp9Crf: number;
+  vp9Speed: number;
+}
+
 /** x264 / VP9 rate control per quality (SPEC §9: CRF 28 veryfast, 23 medium, 18 slow). */
-export const QUALITY_ENCODING: Readonly<
-  Record<VideoQuality, { preset: string; crf: number; vp9Crf: number; vp9Speed: number }>
-> = {
+export const QUALITY_ENCODING: Readonly<Record<VideoQuality, EncodingSettings>> = {
   draft: { preset: 'veryfast', crf: 28, vp9Crf: 40, vp9Speed: 6 },
   standard: { preset: 'medium', crf: 23, vp9Crf: 33, vp9Speed: 4 },
   high: { preset: 'slow', crf: 18, vp9Crf: 28, vp9Speed: 2 },
@@ -148,6 +154,8 @@ export interface EncodeSettings {
   output: string;
   /** x264 encoder threads (h264, lossless; default {@link x264Threads}); VP9 keeps libvpx's own. */
   threads?: number;
+  /** Rate control and speed other than the quality's (QUALITY_ENCODING). */
+  encoding?: EncodingSettings;
 }
 
 /** The container of a stream (mp4, webm or mkv). */
@@ -179,7 +187,7 @@ export function encoderArgs(s: EncodeSettings): string[] {
     throw new Error(`video size ${s.width}×${s.height} must be even`);
   const rate = fpsRational(s.fps);
   const gop = Math.max(1, Math.round(2 * fpsValue(rate)));
-  const q = QUALITY_ENCODING[s.quality];
+  const q = s.encoding ?? QUALITY_ENCODING[s.quality];
   const threads = ['-threads', String(Math.max(1, Math.round(s.threads ?? x264Threads(s.height))))];
   const args = [
     '-hide_banner',

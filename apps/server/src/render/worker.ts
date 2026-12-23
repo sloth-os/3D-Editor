@@ -106,7 +106,7 @@ function releaseBuffers(): void {
   });
 }
 
-function handle(msg: WorkerRequest): WorkerResult {
+function handle(msg: WorkerRequest): WorkerResult | Promise<WorkerResult> {
   switch (msg.type) {
     case 'prepare':
       return engine.prepare(msg.job, msg.doc, msg.options);
@@ -128,6 +128,12 @@ function handle(msg: WorkerRequest): WorkerResult {
       return engine.exportFile(msg.doc, msg.format, msg.options);
     case 'simulate':
       return engine.simulate(msg.doc, msg.frames);
+    case 'film-frame':
+      return engine.filmFrame(msg.doc, msg);
+    case 'film-sound':
+      return engine.filmSound(msg.doc, msg);
+    case 'film-sheet':
+      return engine.filmSheet(msg.frames, msg.labels);
     case 'desk-shot':
       return engine.deskShot(msg.doc, msg.options);
     case 'ping':
@@ -181,7 +187,14 @@ function withParts(msg: WorkerRequest): WorkerRequest {
   return { ...msg, doc: { ...msg.doc, update: parts.bytes } } as WorkerRequest;
 }
 
-process.on('message', (msg: WorkerRequest) => {
+/** Messages that came while a request that takes turns with the event loop (film-sound) is at work. */
+let waiting: WorkerRequest[] | null = null;
+
+function receive(msg: WorkerRequest): void {
+  if (waiting) {
+    waiting.push(msg);
+    return;
+  }
   if (msg.type === 'doc-part') {
     receivePart(msg);
     return;
@@ -200,14 +213,27 @@ process.on('message', (msg: WorkerRequest) => {
     releaseBuffers();
     return;
   }
-  try {
-    post({ type: 'result', id: msg.id, result: handle(withParts(msg)) });
-  } catch (err) {
+  const fail = (err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     const kind = errorKind(err);
     post({ type: 'error', id: msg.id, message, ...(kind ? { kind } : {}) });
+  };
+  const done = (result: WorkerResult) => post({ type: 'result', id: msg.id, result });
+  try {
+    const result = handle(withParts(msg));
+    if (!(result instanceof Promise)) return done(result);
+    waiting = [];
+    void result.then(done, fail).then(() => {
+      const held = waiting ?? [];
+      waiting = null;
+      for (const m of held) receive(m);
+    });
+  } catch (err) {
+    fail(err);
   }
-});
+}
+
+process.on('message', receive);
 
 post({
   type: 'ready',

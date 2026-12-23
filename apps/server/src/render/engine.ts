@@ -35,6 +35,15 @@ import {
   type PathTraceRenderInput,
   type Vec3,
 } from '@3d-editor/core';
+import {
+  drawFilmFrame,
+  filmSheet,
+  mixFilmFiles,
+  type FilmFrameRequest,
+  type FilmFrameResult,
+  type FilmSoundRequest,
+  type FilmSoundResult,
+} from './film';
 import type {
   APNGInit,
   AutoViewResult,
@@ -186,6 +195,20 @@ export class RenderEngine {
    */
   deskShot(ref: DocRef, options: DeskShotOptions): DeskShotInfo {
     return measureDeskShot(this.document(ref), options);
+  }
+
+  /** A frame of the film of `ref` (film.ts). */
+  filmFrame(ref: DocRef, req: FilmFrameRequest): FilmFrameResult {
+    return drawFilmFrame(this.document(ref), req);
+  }
+
+  /** The mix of the film of `ref`, written to files (film.ts). */
+  filmSound(ref: DocRef, req: FilmSoundRequest): Promise<FilmSoundResult> {
+    return mixFilmFiles(this.document(ref).doc, req);
+  }
+
+  filmSheet(frames: RawFrame[], labels: { name: string; timecode: string }[]): RawFrame {
+    return filmSheet(frames, labels);
   }
 
   private evictDocuments(): void {

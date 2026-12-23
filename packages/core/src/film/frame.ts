@@ -1,10 +1,16 @@
 import { docChangeToken } from '../doc/change-token';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { FilmSettings, StripData } from '../doc/types';
+import type { FilmSettings, ShotData, StripData } from '../doc/types';
 import type { ExportRenderDocument } from '../export/document';
 import { estimateFinishBytes, gradePicture, lookMovesWithFilm } from '../look/finish';
 import { lookLut, type LookLut } from '../look/lut';
-import { estimateShotPictureBytes, finalLook, renderShotPicture, type FilmQuality } from '../look/picture';
+import {
+  estimateShotPictureBytes,
+  finalLook,
+  renderShotPicture,
+  type FilmQuality,
+  type ShotPictureOptions,
+} from '../look/picture';
 import { completeLook } from '../look/settings';
 import { decodeImage } from '../paint/decode';
 import type { RenderedImage } from '../render';
@@ -67,6 +73,18 @@ export interface FilmFrameOptions {
   subtitles?: boolean;
   /** Leaves out motion blur, lens blur and grain: a quick look at a frame. */
   plain?: boolean;
+  /**
+   * Stands between the frame and the drawing of its shots (`draw`): an exporter that keeps pictures gives
+   * back one it has. The picture is written into: it must be the caller's own.
+   */
+  shotPicture?(want: WantedShotPicture, draw: (entry?: ExportRenderDocument) => RenderedImage): RenderedImage;
+}
+
+/** A shot's picture as a film frame asks for it: the arguments of `renderShotPicture`. */
+export interface WantedShotPicture {
+  shot: ShotData;
+  sceneFrame: number;
+  opts: ShotPictureOptions;
 }
 
 /** What a frame needs of one shot. */
@@ -379,15 +397,22 @@ export function renderFilmFrame(
   const empty = emptyColor(index, frame);
 
   const shotPicture = (v: FilmView, what: FilmFrameShot): FilmImage => {
-    if (what.source === 'SHOT')
-      return renderShotPicture(entry, v.shot.shot, v.sceneFrame, {
+    if (what.source === 'SHOT') {
+      const { shot } = v.shot;
+      const how: ShotPictureOptions = {
         width,
         height,
         quality: opts.quality,
         range: v.shot.free,
         plain: opts.plain,
-        filmFrame: frame,
-      });
+        // counted from the shot, not from the film: its grain stays when the shots before it change
+        filmFrame: Math.round(shot.frame_start) + Math.round(frame - v.shot.start),
+      };
+      const draw = (e: ExportRenderDocument = entry) => renderShotPicture(e, shot, v.sceneFrame, how);
+      return opts.shotPicture
+        ? opts.shotPicture({ shot, sceneFrame: v.sceneFrame, opts: how }, draw)
+        : draw();
+    }
     const image = flatPicture(width, height, [0, 0, 0]);
     const board = what.source === 'BOARD' ? imageOf(doc, cache, v.shot.film.board) : null;
     const layers = board

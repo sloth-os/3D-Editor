@@ -1,14 +1,22 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as Y from 'yjs';
-import { SceneDoc, newId } from '@3d-editor/core';
+import {
+  SceneDoc,
+  filmExportParamsSchema,
+  newId,
+  type FilmExportInput,
+  type FilmExportParams,
+} from '@3d-editor/core';
 import { NotFoundError, ToolError, type ToolErrorCode } from '../mcp/agent';
 import type { ServiceContext } from '../services';
 import type { PassName } from '../render/protocol';
 import { errorMessage } from '../observability/tracing';
 import { ffmpegEncoders, requireFfmpeg } from './ffmpeg';
 import { exportCodec, exportNeedsOf, mainThreadError, removeOutputs, runExport } from './exporter';
+import { filmNeeds, planFilm, runFilmExport, type FilmJobInfo } from './film-exporter';
 import { contentTypeOf, etagOf } from './files';
+import { cleanPictures, rendererVersion } from '../render/picture-store';
 import { JobStore, SNAPSHOT_FILE, cleanupSelection, diskUsage, finished, safeName } from './jobs';
 import {
   exportMemory,
@@ -33,16 +41,30 @@ import { planExport, type ExportPlan } from './plan';
  * others wait first come first served (at most EXPORT_MAX_QUEUED). The snapshot is taken when the
  * export is asked for and kept on disk until the job ends, so edits made meanwhile never reach it,
  * and a queued job survives a restart; a job that was running when the server stopped is failed
- * ('server restarted'). Finished jobs are deleted after EXPORT_TTL_HOURS and when all exports
+ * ('server restarted'), but a film export (docs/film-export.md) is queued again: its pictures are kept,
+ * so it goes on where it stopped. Finished jobs are deleted after EXPORT_TTL_HOURS and when all exports
  * together pass EXPORT_MAX_MB (oldest first).
  */
 
 export type { VideoExportParams } from './params';
 export type { ExportRenderInfo } from './memory';
+export type { FilmJobInfo, FilmSoundInfo } from './film-exporter';
+export type { FilmCheck } from './film-check';
 
 export type ExportStatus = 'queued' | 'running' | 'encoding' | 'done' | 'failed' | 'cancelled';
 
-export type ExportFileKind = 'sequence' | 'clip' | 'poster' | 'manifest' | 'contact_sheet' | 'pass';
+export type ExportFileKind =
+  | 'sequence'
+  | 'clip'
+  | 'poster'
+  | 'manifest'
+  | 'contact_sheet'
+  | 'pass'
+  // of a film export
+  | 'film'
+  | 'subtitles'
+  | 'sound'
+  | 'text';
 
 /** A file an export wrote (job.json `files`). */
 export interface ExportFile {
@@ -96,6 +118,8 @@ export interface ExportJob {
   render?: ExportRenderInfo;
   warnings: string[];
   files: ExportFile[];
+  /** A film export (`startFilm`): its parameters, pictures, sound and the check of its file. */
+  film?: FilmJobInfo;
 }
 
 /** Options of {@link VideoExports} (tests). */
@@ -135,11 +159,16 @@ const MAX_WARNINGS = 50;
 const CLEANUP_INTERVAL_MS = 15 * 60_000;
 /** How often job.json is rewritten with the progress while a job renders (at most). */
 const PROGRESS_SAVE_MS = 2000;
+/** How often a film export that the server's end interrupted is taken up again. */
+const MAX_RESUMES = 3;
 /** How long cancel and shutdown wait for a running job to stop. */
 const STOP_WAIT_MS = 15_000;
 /** Seconds one render process takes for a megapixel at one sample before any export measured it. */
 const DEFAULT_SECONDS_PER_MEGAPIXEL = 1.2;
 const MiB = 1024 * 1024;
+
+/** What a job needs to know of its plan. */
+type JobPlan = Pick<ExportPlan, 'frames' | 'width' | 'height' | 'warnings'>;
 
 interface RunningJob {
   id: string;
@@ -172,6 +201,8 @@ export class VideoExports {
   private readonly waiters = new Map<string, Set<() => void>>();
   /** Measured render seconds per megapixel-frame and render process (for estimates). */
   private secondsPerMegapixel = DEFAULT_SECONDS_PER_MEGAPIXEL;
+  /** The same for the pictures of films. */
+  private filmSecondsPerMegapixel = DEFAULT_SECONDS_PER_MEGAPIXEL;
 
   constructor(
     protected readonly ctx: ServiceContext,
@@ -197,6 +228,7 @@ export class VideoExports {
         if (this.jobs.has(job.id)) continue;
         this.jobs.set(job.id, job);
         if (job.status === 'running' || job.status === 'encoding') {
+          if (await this.resume(store, job)) continue;
           job.status = 'failed';
           job.error = 'server restarted while the export ran: start it again';
           job.finished_at = nowIso();
@@ -236,6 +268,22 @@ export class VideoExports {
     return this.loading;
   }
 
+  /** Queues a film export again that was running when the server stopped; false when it cannot go on. */
+  private async resume(store: JobStore, job: ExportJob): Promise<boolean> {
+    const resumed = (job.film?.resumed ?? 0) + 1;
+    if (!job.film || resumed > MAX_RESUMES) return false;
+    const there = await stat(path.join(store.dirOf(job), SNAPSHOT_FILE)).catch(() => null);
+    if (!there) return false;
+    await removeOutputs(store.dirOf(job), new Set(['job.json', SNAPSHOT_FILE]));
+    job.film.resumed = resumed;
+    job.status = 'queued';
+    job.files = [];
+    await store.save(job).catch(() => undefined);
+    this.queue.push(job.id);
+    this.ctx.log.info({ job: job.id, project: job.project, resumed }, 'film export goes on');
+    return true;
+  }
+
   private async ready(): Promise<JobStore> {
     try {
       await this.load();
@@ -268,7 +316,83 @@ export class VideoExports {
         'INVALID_PARAMS',
       );
     const params = parsedParams.data;
-    if (this.closed) throw new ToolError('The server is shutting down: no new video exports.', 'UNAVAILABLE');
+    return this.begin(store, project, 'video', (doc, encoders, capacity) => {
+      const plan = planExport(doc, params);
+      return {
+        plan,
+        params,
+        needs: exportNeedsOf(doc, plan, params, exportCodec(params.codec, encoders), capacity),
+      };
+    });
+  }
+
+  /**
+   * Queues an export of the project's film as one file with picture and sound (docs/film-export.md):
+   * what `start` does, refuses and returns, with `film` on the job.
+   */
+  async startFilm(project: string, given: FilmExportInput = {}): Promise<ExportJob> {
+    const store = await this.ready();
+    const parsed = filmExportParamsSchema.safeParse(given);
+    if (!parsed.success)
+      throw new ToolError(
+        `Invalid film export parameters: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; ')}`,
+        'INVALID_PARAMS',
+      );
+    const film = parsed.data;
+    return this.begin(store, project, 'film', (doc, encoders, capacity) => {
+      const plan = planFilm(doc, film);
+      const { width, height, fps, frames, from, to } = plan;
+      return {
+        plan,
+        // what a reader of video exports looks for
+        params: {
+          quality: film.quality,
+          look: 'material',
+          passes: ['beauty'],
+          codec: film.codec,
+          match_model_duration: false,
+          width,
+          height,
+          ...(film.label === undefined ? {} : { label: film.label }),
+        },
+        needs: filmNeeds(doc, plan, film, exportCodec(film.codec, encoders), capacity),
+        film: {
+          params: film,
+          title: doc.getFilm().title,
+          from,
+          to,
+          frames,
+          fps,
+          width,
+          height,
+          duration_s: Math.round((frames / fps) * 1000) / 1000,
+          shots: plan.shots.length,
+          pictures: { drawn: 0, kept: 0, repeated: 0 },
+          sound: null,
+          check: null,
+        },
+      };
+    });
+  }
+
+  /** Checks and queues an export of a project, whose `prepare` plans it on the document as it is now. */
+  private async begin(
+    store: JobStore,
+    project: string,
+    what: 'video' | 'film',
+    prepare: (
+      doc: SceneDoc,
+      encoders: ReadonlySet<string>,
+      capacity: number,
+    ) => {
+      plan: JobPlan;
+      params: VideoExportParams;
+      needs: ExportNeeds;
+      film?: FilmJobInfo;
+    },
+  ): Promise<ExportJob> {
+    if (this.closed)
+      throw new ToolError(`The server is shutting down: no new ${what} exports.`, 'UNAVAILABLE');
     const cfg = this.ctx.config;
     const encoders = await requireFfmpeg(cfg.ffmpegPath);
     const renderer = this.ctx.services.renderer;
@@ -279,15 +403,8 @@ export class VideoExports {
     // From here to the reservation below nothing awaits: the plan is checked on the project as it is
     // now (a request that can never succeed is told so, whatever the queue holds), and the snapshot
     // encoded in the same tick is that very state.
-    const plan: ExportPlan = planExport(room.scene, params);
     // the render processes it would get if it started now (the run decides again when it starts)
-    const needs = exportNeedsOf(
-      room.scene,
-      plan,
-      params,
-      exportCodec(params.codec, encoders),
-      renderer.pool.capacity,
-    );
+    const { plan, params, needs, film } = prepare(room.scene, encoders, renderer.pool.capacity);
     const memory = this.startMemory(needs);
     // (the message quotes what a render process started for it needs: the processes were not
     // asked what they hold, they were counted as holding all they could)
@@ -315,6 +432,7 @@ export class VideoExports {
         plan,
         Y.encodeStateAsUpdate(room.scene.ydoc),
         Math.max(1, memory.processes),
+        film,
       );
     } finally {
       this.pendingStarts--;
@@ -330,9 +448,10 @@ export class VideoExports {
     store: JobStore,
     projectId: string,
     params: VideoExportParams,
-    plan: ExportPlan,
+    plan: JobPlan,
     bytes: Uint8Array,
     processes: number,
+    film?: FilmJobInfo,
   ): Promise<ExportJob> {
     const job: ExportJob = {
       id: newId(),
@@ -348,12 +467,13 @@ export class VideoExports {
         frames_total: plan.frames,
         fraction: 0,
         fps: 0,
-        eta_s: this.estimate(plan, params, processes),
+        eta_s: this.estimate(plan, params, processes, !!film),
         shot: null,
       },
       error: null,
       warnings: [...plan.warnings].slice(0, MAX_WARNINGS),
       files: [],
+      ...(film ? { film } : {}),
     };
     const dir = store.dirOf(job);
     try {
@@ -368,7 +488,10 @@ export class VideoExports {
     this.jobs.set(job.id, job);
     this.queue.push(job.id);
     this.updateActive();
-    this.ctx.log.info({ job: job.id, project: job.project, frames: plan.frames }, 'video export queued');
+    this.ctx.log.info(
+      { job: job.id, project: job.project, frames: plan.frames, ...(film ? { film: true } : {}) },
+      'video export queued',
+    );
     this.pump();
     return copy(job);
   }
@@ -484,12 +607,13 @@ export class VideoExports {
   }
 
   /** The first estimate of an export's duration (seconds), from the speed measured so far. */
-  private estimate(plan: ExportPlan, params: VideoExportParams, threads: number): number {
+  private estimate(plan: JobPlan, params: VideoExportParams, threads: number, film = false): number {
     const preset = qualityPreset(params.quality, plan.width, plan.height);
     const mp = (plan.width * plan.height) / 1e6;
     const sampleCost = preset.msaa ? 1 + 0.25 * (preset.samples - 1) : preset.samples ** 2;
     const passes = 1 + 0.15 * Math.max(0, params.passes.length - 1);
-    const perFrame = this.secondsPerMegapixel * mp * sampleCost * passes;
+    const perFrame =
+      (film ? this.filmSecondsPerMegapixel : this.secondsPerMegapixel) * mp * sampleCost * passes;
     return Math.round((plan.frames * perFrame) / Math.max(1, threads)) + 2;
   }
 
@@ -606,56 +730,81 @@ export class VideoExports {
       const encoders = await ffmpegEncoders(cfg.ffmpegPath);
       const renderer = this.ctx.services.renderer;
       const name = snapshot.name;
-      const result = await runExport(
-        {
-          renderer,
-          ffmpegPath: cfg.ffmpegPath,
-          encoders,
-          memory: this.opts.memory,
-          onFrames: (n) => this.ctx.metrics?.videoExportFrames.inc(undefined, n),
+      const environment = {
+        renderer,
+        ffmpegPath: cfg.ffmpegPath,
+        encoders,
+        memory: this.opts.memory,
+        onFrames: (n: number) => this.ctx.metrics?.videoExportFrames.inc(undefined, n),
+      };
+      const input = {
+        jobId: job.id,
+        project: { id: job.project, name },
+        createdAt: job.created_at,
+        params: job.params,
+        snapshot,
+        dir,
+        signal: run.controller.signal,
+        fileUrl: (file: string) =>
+          `/api/projects/${encodeURIComponent(job.project)}/video-exports/${job.id}/files/${encodeURIComponent(file)}`,
+        onStatus: (status: 'running' | 'encoding') => {
+          if (job.status === status) return;
+          job.status = status;
+          void store.save(job).catch(() => undefined);
+          this.notify(job.id);
         },
-        {
-          jobId: job.id,
-          project: { id: job.project, name },
-          createdAt: job.created_at,
-          params: job.params,
-          snapshot,
-          dir,
-          signal: run.controller.signal,
-          fileUrl: (file) =>
-            `/api/projects/${encodeURIComponent(job.project)}/video-exports/${job.id}/files/${encodeURIComponent(file)}`,
-          onStatus: (status) => {
-            if (job.status === status) return;
-            job.status = status;
+        onProgress: (p: ExportProgress) => {
+          job.progress = p;
+          const now = Date.now();
+          if (now - lastSave >= PROGRESS_SAVE_MS) {
+            lastSave = now;
             void store.save(job).catch(() => undefined);
-            this.notify(job.id);
-          },
-          onProgress: (p) => {
-            job.progress = p;
-            const now = Date.now();
-            if (now - lastSave >= PROGRESS_SAVE_MS) {
-              lastSave = now;
-              void store.save(job).catch(() => undefined);
-            }
-            // one export alone may not pass the size limit of all exports
-            if (now - lastSizeCheck >= 10_000) {
-              lastSizeCheck = now;
-              void diskUsage(dir).then((bytes) => {
-                if (bytes > cfg.exportMaxBytes && run.reason === null) {
-                  run.reason = 'too-large';
-                  run.controller.abort();
-                }
-              });
-            }
-          },
-          onWarning: (w) => {
-            if (job.warnings.length < MAX_WARNINGS && !job.warnings.includes(w)) job.warnings.push(w);
-          },
-          onRender: (info) => {
-            job.render = info;
-          },
+          }
+          // one export alone may not pass the size limit of all exports
+          if (now - lastSizeCheck >= 10_000) {
+            lastSizeCheck = now;
+            void diskUsage(dir).then((bytes) => {
+              if (bytes > cfg.exportMaxBytes && run.reason === null) {
+                run.reason = 'too-large';
+                run.controller.abort();
+              }
+            });
+          }
         },
-      );
+        onWarning: (w: string) => {
+          if (job.warnings.length < MAX_WARNINGS && !job.warnings.includes(w)) job.warnings.push(w);
+        },
+        onRender: (info: ExportRenderInfo) => {
+          job.render = info;
+        },
+      };
+      let timing: Record<string, number> = {};
+      let result: { files: ExportFile[]; plan: JobPlan };
+      if (job.film) {
+        const made = await runFilmExport(
+          {
+            ...environment,
+            pictures:
+              cfg.filmCacheMaxBytes > 0
+                ? { dir: path.join(cfg.filmCacheDir, job.project), version: await rendererVersion() }
+                : null,
+            onPictures: (drawn, kept) => {
+              this.ctx.metrics?.filmPictures.inc({ source: 'drawn' }, drawn);
+              this.ctx.metrics?.filmPictures.inc({ source: 'kept' }, kept);
+            },
+          },
+          {
+            ...input,
+            params: job.film.params,
+            onFilm: (patch) => {
+              job.film = { ...job.film!, ...patch };
+            },
+          },
+        );
+        timing = made.timing;
+        result = made;
+        this.learnFilm(job, made.timing.picture);
+      } else result = await runExport(environment, input);
       job.files = result.files;
       job.progress = {
         ...job.progress,
@@ -667,7 +816,7 @@ export class VideoExports {
       // the speed of this export makes the next estimates
       const seconds = (performance.now() - t0) / 1000;
       const { width: w, height: h, frames } = result.plan;
-      if (frames > 0 && seconds > 0) {
+      if (!job.film && frames > 0 && seconds > 0) {
         const preset = qualityPreset(job.params.quality, w, h);
         const sampleCost = preset.msaa ? 1 + 0.25 * (preset.samples - 1) : preset.samples ** 2;
         const passes = 1 + 0.15 * Math.max(0, job.params.passes.length - 1);
@@ -679,11 +828,26 @@ export class VideoExports {
       }
       await this.finish(job, 'done', null);
       log.info(
-        { job: job.id, project: job.project, files: job.files.length, seconds: Math.round(seconds) },
+        {
+          job: job.id,
+          project: job.project,
+          files: job.files.length,
+          seconds: Math.round(seconds),
+          ...(job.film
+            ? { film: job.film.pictures, timing, findings: job.film.check?.findings.length ?? 0 }
+            : {}),
+        },
         'video export done',
       );
     } catch (err) {
-      if (run.reason === 'cancel') {
+      if (run.reason === 'shutdown' && job.film) {
+        // it waits with its snapshot, and goes on when the server is back
+        job.status = 'queued';
+        job.film.resumed = (job.film.resumed ?? 0) + 1;
+        await store.save(job).catch(() => undefined);
+        this.notify(job.id);
+        log.info({ job: job.id, project: job.project }, 'film export waits for the next start of the server');
+      } else if (run.reason === 'cancel') {
         await this.finish(job, 'cancelled', null);
         log.info({ job: job.id, project: job.project }, 'video export cancelled');
       } else {
@@ -699,6 +863,42 @@ export class VideoExports {
       }
     } finally {
       snapshot?.destroy();
+    }
+  }
+
+  /** Takes the speed of a film's pictures over for the next estimates, when enough were drawn. */
+  private learnFilm(job: ExportJob, ms: number | undefined): void {
+    const { pictures, params, width, height } = job.film!;
+    if (!ms || pictures.drawn < 24 || pictures.drawn < pictures.kept) return;
+    const preset = qualityPreset(params.quality, width, height);
+    const cost = 1 + 0.25 * (preset.samples - 1);
+    const processes = Math.max(1, job.render?.processes ?? 1);
+    const measured = ((ms / 1000) * processes) / pictures.drawn / ((width * height) / 1e6) / cost;
+    if (Number.isFinite(measured) && measured > 0)
+      this.filmSecondsPerMegapixel = 0.5 * this.filmSecondsPerMegapixel + 0.5 * measured;
+  }
+
+  /** Whether the kept pictures of films are being cleaned up. */
+  private cleaningPictures = false;
+
+  /** Deletes the pictures used longest ago beyond FILM_CACHE_MB, while no film is being exported. */
+  private async cleanupPictures(): Promise<void> {
+    const cfg = this.ctx.config;
+    const busy = () => this.closed || !!(this.running && this.jobs.get(this.running.id)?.film);
+    if (this.cleaningPictures || !cfg.filmCacheDir || busy()) return;
+    this.cleaningPictures = true;
+    try {
+      const r = await cleanPictures(cfg.filmCacheDir, cfg.filmCacheMaxBytes, { stop: busy });
+      this.ctx.metrics?.filmPictureBytes.set(r.bytes);
+      if (r.deleted)
+        this.ctx.log.info(
+          { deleted: r.deleted, freed_mb: Math.round(r.freed / MiB), kept: r.files },
+          'kept film pictures deleted (over the size limit)',
+        );
+    } catch (err) {
+      this.ctx.log.warn({ err: errorMessage(err) }, 'cleaning up the kept film pictures failed');
+    } finally {
+      this.cleaningPictures = false;
     }
   }
 
@@ -728,5 +928,6 @@ export class VideoExports {
         'video export deleted (expired or over the size limit)',
       );
     }
+    await this.cleanupPictures();
   }
 }

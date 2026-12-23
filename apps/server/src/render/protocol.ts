@@ -10,6 +10,7 @@ import type {
   Vec4Tuple,
   ViewTransform,
 } from '@3d-editor/core';
+import type { FilmFrameRequest, FilmFrameResult, FilmSoundRequest, FilmSoundResult } from './film';
 
 /*
  * Messages between the render pool (the server's main thread) and its render processes, over the
@@ -176,6 +177,12 @@ export type WorkerRequest =
   | { type: 'simulate'; id: number; doc: DocRef; frames: number[] }
   /** Measures the per-shot settings of a video export (depth range, shadow box). */
   | { type: 'desk-shot'; id: number; doc: DocRef; options: DeskShotOptions }
+  /** Draws a frame of the film (film.ts): its shots from the kept pictures or anew, and what lies over them. */
+  | ({ type: 'film-frame'; id: number; doc: DocRef } & FilmFrameRequest)
+  /** Mixes the film into WAV files (film.ts); requests sent after it wait until it is done. */
+  | ({ type: 'film-sound'; id: number; doc: DocRef } & FilmSoundRequest)
+  /** Lays small pictures of a film out as a contact sheet with their labels. */
+  | { type: 'film-sheet'; id: number; frames: RawFrame[]; labels: { name: string; timecode: string }[] }
   /** Exports the document (glTF, OBJ, STL, PLY) off the event loop. */
   | { type: 'export'; id: number; doc: DocRef; format: ExportFormat; options: ExportJobOptions }
   /** Drops the cached documents (an idle thread frees its memory; no response). */
@@ -250,6 +257,9 @@ export type WorkerResult =
   | ExportedFile
   | DeskShotInfo
   | ProcessMemory
+  | FilmFrameResult
+  | FilmSoundResult
+  | RawFrame
   | { ok: true };
 
 /**
