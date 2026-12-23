@@ -200,7 +200,8 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   let body = skinSurface(shape, cells, !!feet);
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
-  body = showing(body, garments, 0.03 * h);
+  // far enough in that nobody sees its end in the mouth of a wide sleeve
+  body = showing(body, garments, 0.055 * h);
   add('Body', body, [skin]);
 
   const head = headSurface(shape, cells.head * H);

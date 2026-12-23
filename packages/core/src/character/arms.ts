@@ -23,7 +23,7 @@ import { bodyField, type BodyShape } from './shape';
 
 /** Where a wrist goes and how the hand lies there, at rest in the space of the bone it rests on. */
 interface HandPlace {
-  on: 'chest' | 'thigh';
+  on: 'chest' | 'hips' | 'thigh';
   wrist: Vec3;
   /** Direction of the fingers, and the way the palm faces. */
   fingers: Vec3;
@@ -32,25 +32,29 @@ interface HandPlace {
   elbow: Vec3;
 }
 
-/** How far forward (−Y) the body reaches at a place, without clothes. */
-function frontOf(shape: BodyShape): (x: number, z: number) => number {
+/** How far the trunk reaches to the front (−Y) and to the side (+X) at a place, without clothes. */
+function reachOf(shape: BodyShape) {
   const f = bodyField(shape);
-  const h = shape.h;
-  return (x, z) => {
-    let [a, b] = [-0.35 * h, 0];
+  /** Where the field changes from outside at `a` to inside at 0. */
+  const edge = (a: number, inside: (v: number) => boolean): number => {
+    let b = 0;
     for (let i = 0; i < 24; i++) {
       const mid = (a + b) / 2;
-      if (f.value(x, mid, z) < 0) b = mid;
+      if (inside(mid)) b = mid;
       else a = mid;
     }
     return b;
+  };
+  return {
+    front: (x: number, z: number) => edge(-0.35 * shape.h, (y) => f.value(x, y, z) < 0),
+    side: (y: number, z: number) => edge(0.2 * shape.h, (x) => f.value(x, y, z) < 0),
   };
 }
 
 function places(shape: BodyShape): Record<string, (S: Side) => HandPlace> {
   const m = shape.skeleton.marks;
   const h = shape.h;
-  const front = frontOf(shape);
+  const { front, side } = reachOf(shape);
   const up = (k: number) => m.hipZ + k * m.T;
   const L = m.wristZ - m.tipZ;
   // from the skin to the middle of a wrist lying on the clothes over it
@@ -90,6 +94,17 @@ function places(shape: BodyShape): Record<string, (S: Side) => HandPlace> {
         fingers: [-s * 0.35, -1, 0.12],
         palm: [-s * 0.45, 0, 1],
         elbow: [s * 0.45, 0.4, -1],
+      };
+    },
+    hands_on_hips: (S) => {
+      const s = sideSign(S);
+      const z = up(0.34);
+      return {
+        on: 'hips',
+        wrist: [s * (side(0, z) + 0.02 * h + 0.09 * L), 0.2 * L, z + 0.1 * L],
+        fingers: [-s * 0.3, -1, -0.22],
+        palm: [-s, 0.3, 0],
+        elbow: [s, 0.45, -0.1],
       };
     },
     sit: (S) => {
@@ -144,7 +159,7 @@ export function bodyArms(shape: BodyShape): (pose: string, rot: Record<string, V
     for (const S of SIDES) {
       const s = sideSign(S);
       const place = at(S);
-      const on = place.on === 'chest' ? 'chest' : `thigh.${S}`;
+      const on = place.on === 'thigh' ? `thigh.${S}` : place.on;
       const carry = multiply4(frame(on), invert4(sk.rest.get(on)!));
       const wrist = transformPoint3(carry, place.wrist);
       const dir = (d: Vec3) => normalize3(transformDirection3(carry, d));
