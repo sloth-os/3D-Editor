@@ -309,7 +309,7 @@ function hashCurves(h: Hasher, curves: readonly FCurve[], until: number): void {
  * Fingerprint of everything the unsimulated world matrices of the given objects can depend on: the
  * objects, their parents, every object mentioned in their constraints or armature poses
  * (constraint / bone constraint targets), the datablocks driver variables read, armature and curve
- * data (bone parents, follow-path curves), transitively, with the F-curves and drivers of all of
+ * data (bone parents, follow-path curves), clips, transitively, with the F-curves and drivers of all of
  * these. It over-approximates (any object id found in constraint or pose data counts), so an
  * unchanged key means unchanged transforms. Fields that never move an object (its name, materials,
  * visibility, custom properties…) are left out, so editing them keeps the key, except on objects a
@@ -351,6 +351,9 @@ export function animationInputsKey(
         visitIdsIn(o.pose, out);
         if (o.data && o.type === 'ARMATURE') out.push(`armature:${o.data}`);
         if (o.data && o.type === 'CURVE') out.push(`curve:${o.data}`);
+        // the clips its strips play (where they lie on the timeline is a field of the object)
+        if (Array.isArray(o.nla_tracks))
+          for (const t of o.nla_tracks) for (const s of t.strips) out.push(`action:${s.action}`);
       }
     }
     for (const d of drivers.get(key) ?? [])
@@ -415,6 +418,9 @@ export function animationInputsKey(
         break;
       case 'mesh':
         data = doc.getShapeKeys(id);
+        break;
+      case 'action':
+        data = doc.getAction(id)?.channels ?? null;
         break;
     }
     const h = new Hasher();

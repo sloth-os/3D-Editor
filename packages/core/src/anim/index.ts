@@ -7,3 +7,5 @@ export * from './fmodifiers';
 export * from './nla';
 export * from './channels';
 export * from './key-shift';
+export * from './keys';
+export * from './mirror';
