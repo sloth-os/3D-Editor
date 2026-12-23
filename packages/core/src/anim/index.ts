@@ -5,3 +5,5 @@ export * from './path';
 export * from './drivers';
 export * from './fmodifiers';
 export * from './nla';
+export * from './keys';
+export * from './mirror';

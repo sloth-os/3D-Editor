@@ -1,5 +1,6 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
+import { clipMotions } from '../../clips/strips';
 import type { CollisionShape, ObjectData, RigidBodyData } from '../../doc/types';
 import { createPlane } from '../../mesh/primitives';
 import { OperatorError } from '../../operators/context';
@@ -444,7 +445,7 @@ function landingPoint(
 }
 
 /**
- * Last frame at which the animated (kinematic) bodies `ids` may move: the latest key of the F-curves
+ * Last frame at which the animated (kinematic) bodies `ids` may move: the latest key or strip's end
  * of them, their parents and their constraint targets (the scene's frame_end when a driver moves
  * one of those), −Infinity when nothing animates them.
  */
@@ -464,6 +465,7 @@ function animationEnd(doc: SceneDoc, ids: readonly string[]): number {
   for (const fc of doc.listFCurves())
     if (fc.target_type === 'object' && seen.has(fc.target_id) && !fc.mute)
       for (const k of fc.keyframes) end = Math.max(end, k.frame);
+  for (const m of clipMotions(doc)) if (seen.has(m.object.id)) end = Math.max(end, m.range[1]);
   for (const d of doc.listDrivers())
     if (d.target_type === 'object' && seen.has(d.target_id) && !d.mute)
       end = Math.max(end, doc.getScene().frame_end);

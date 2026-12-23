@@ -1,6 +1,7 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { invert4, multiply4 } from '../../math/mat4';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
+import { clipMotions } from '../../clips/strips';
 import type { ObjectData } from '../../doc/types';
 import { worldMatrixToTransform } from '../../constraints/bake';
 import { OperatorError } from '../../operators/context';
@@ -160,6 +161,7 @@ function motionStart(
     if (fc.extrapolation !== 'CONSTANT' || fc.modifiers?.length) return Math.min(from, fallback);
     for (const k of fc.keyframes) first = Math.min(first, k.frame);
   }
+  for (const m of clipMotions(doc)) if (seen.has(m.object.id)) first = Math.min(first, m.range[0]);
   return Math.min(from, first);
 }
 

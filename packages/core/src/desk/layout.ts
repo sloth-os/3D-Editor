@@ -1,5 +1,6 @@
 import type { Mat4, Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { dataAnimType } from '../anim/nla';
 import type { AnimTargetType, CameraData, FCurve, Keyframe, ObjectData } from '../doc/types';
 import { compose4, identity4, invert4, multiply4 } from '../math/mat4';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
@@ -417,7 +418,7 @@ export class DeskScene {
   private readonly curveLists = new Map<string, SortedCurve[] | null>();
   /** Objects' own F-curves by `path:index` (null: a driver writes the object), see {@link channel}. */
   private readonly channelMaps = new Map<string, Map<string, SortedCurve> | null>();
-  /** The datablocks drivers write (`type:id`). */
+  /** The datablocks drivers or clips write, or that are held on twos (`type:id`). */
   private driven: Set<string> | null = null;
   private childList: Map<string, string[]> | null = null;
   /** The last ownWorld of each object (its frame and matrix): readers ask for one object's at a frame several times in a row. */
@@ -520,7 +521,7 @@ export class DeskScene {
 
   /**
    * A datablock's unmuted, keyed F-curves with their keys in frame order (found once: a curve is then
-   * evaluated by binary search), or null when a driver writes it too.
+   * evaluated by binary search), or null when a driver or clips write it too.
    */
   private curvesOf(type: AnimTargetType, id: string): SortedCurve[] | null {
     const key = `${type}:${id}`;
@@ -532,6 +533,13 @@ export class DeskScene {
           .filter((d) => !d.mute)
           .map((d) => `${d.target_type}:${d.target_id}`),
       );
+      // clips move what they play on as a driver does, and an object on twos holds its poses
+      for (const o of this.objects.values()) {
+        const clips = Array.isArray(o.nla_tracks) && o.nla_tracks.length > 0;
+        if (clips || (o.anim_step ?? 1) > 1) this.driven.add(`object:${o.id}`);
+        const data = clips && o.data ? dataAnimType(o.type) : null;
+        if (data) this.driven.add(`${data}:${o.data}`);
+      }
       out = this.driven.has(key)
         ? null
         : this.doc

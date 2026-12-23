@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Mat4, Vec3 } from '../math/types';
 import type { CollisionShape, Keyframe, ObjectData, RigidBodyData, RigidBodyWorld } from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import { clipMotions, isTransformChannel } from '../clips/strips';
 import { createFCurve } from '../anim/fcurve';
 import { FrameState } from '../eval/frame-state';
 import { worldMatrixToTransform } from '../constraints/bake';
@@ -718,6 +719,7 @@ export function registerPhysicsOperators(reg: OperatorRegistry): void {
             keyed.add(fc.target_id);
         for (const d of doc.listDrivers())
           if (d.target_type === 'object' && !d.mute && transformPaths.has(d.path)) keyed.add(d.target_id);
+        for (const m of clipMotions(doc, isTransformChannel)) keyed.add(m.id);
         const baked = doc.listObjects().filter((o) => bakedOf(o) !== null).length;
         const simulatedEnd = simulatedFrameEnd(worldParams(scene));
         const atFrame = Math.ceil(Math.min(frame, simulatedEnd));

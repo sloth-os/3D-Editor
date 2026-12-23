@@ -1,4 +1,264 @@
-import type { OperatorCosts } from '../operators/memory-base';
+import type { ActionData, FCurve, NlaTrackData, ObjectData } from '../doc/types';
+import type { SceneDoc } from '../doc/scene-doc';
+import type { OperatorContext } from '../operators/context';
+import {
+  keyframeEstimate,
+  OPERATOR_FIXED_BYTES,
+  refObjects,
+  type Estimator,
+  type OperatorCosts,
+  type OperatorEstimate,
+} from '../operators/memory-base';
+import { frameSamplingBytes, newKeyframesWrites } from '../operators/memory-keyframes';
+
+/*
+ * What the operators of animation clips cost (operators/memory-base.ts OperatorCosts). Clips keep their
+ * keys as F-curves do, so a key costs the same in either; a packed sample takes 5.4 bytes, and eight
+ * times that while it is made.
+ */
+
+const SAMPLE_BYTES = 5.4;
+const SAMPLE_PEAK = 8;
+/** Channels a bone has. */
+const BONE_CHANNELS = 9;
+
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Keys the curves of objects hold (their data's too), and how many curves; read in place. */
+function keysOf(doc: SceneDoc, objects: readonly ObjectData[]): { keys: number; curves: number } {
+  const ids = new Set(objects.flatMap((o) => (o.data ? [o.id, o.data] : [o.id])));
+  let keys = 0;
+  let curves = 0;
+  for (const v of doc.map('fcurves').values()) {
+    const fc = v as FCurve;
+    if (!ids.has(fc?.target_id) || !Array.isArray(fc.keyframes)) continue;
+    keys += fc.keyframes.length;
+    curves++;
+  }
+  return { keys, curves };
+}
+
+/** Keys and samples a stored clip holds. */
+function clipSize(a: Pick<ActionData, 'channels'> | null) {
+  let keys = 0;
+  let samples = 0;
+  for (const c of a?.channels ?? []) {
+    keys += c.keyframes?.length ?? 0;
+    samples += (c.samples?.length ?? 0) / SAMPLE_BYTES;
+  }
+  return { keys, samples, channels: a?.channels.length ?? 0 };
+}
+
+const named = (ctx: OperatorContext, ref: unknown): ActionData | null => {
+  if (typeof ref !== 'string') return null;
+  return ctx.doc.getAction(ref) ?? ctx.doc.listActions().find((a) => a.name === ref) ?? null;
+};
+
+/** An estimate for keys and samples written. */
+function writes(
+  keys: number,
+  curves: number,
+  lower: string,
+  more: { samples?: number; rewritten?: number; bytes?: number } = {},
+): OperatorEstimate {
+  const e = keyframeEstimate(newKeyframesWrites(keys, curves, lower, more.rewritten ?? 0))!;
+  const kept = (more.samples ?? 0) * SAMPLE_BYTES;
+  return {
+    ...e,
+    bytes: e.bytes + kept * SAMPLE_PEAK + (more.bytes ?? 0),
+    addedStoredBytes: e.addedStoredBytes + kept,
+    addedSaveBytes: (e.addedSaveBytes ?? 0) + kept * 3,
+  };
+}
+
+/** Channels that keys, strips or a rig may give an object. */
+function channelBound(doc: SceneDoc, o: ObjectData | undefined): number {
+  if (!o) return 0;
+  const bones = o.type === 'ARMATURE' ? Object.keys(o.pose?.bones ?? {}).length : 0;
+  const tracks: NlaTrackData[] = Array.isArray(o.nla_tracks) ? o.nla_tracks : [];
+  const clips = new Set(tracks.flatMap((t) => t.strips.map((s) => s.action)));
+  let played = 0;
+  for (const id of clips) played += doc.getAction(id)?.channels.length ?? 0;
+  return keysOf(doc, [o]).curves + Math.min(played, BONE_CHANNELS * bones + 100);
+}
+
+const createFrom: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  if (!o) return null;
+  if (!p.bake) {
+    const { keys, curves } = keysOf(ctx.doc, [o]);
+    return writes(keys, curves, 'the range, or name fewer channels');
+  }
+  const frames = Math.max(1, num(p.to, 0) - num(p.from, 0) + 1);
+  const bones = Object.keys(o.pose?.bones ?? {}).length;
+  const channels = list(p.channels).length ? BONE_CHANNELS * (bones + 1) : channelBound(ctx.doc, o);
+  return writes(channels, channels, 'the range (from, to)', {
+    samples: frames * channels,
+    bytes: frameSamplingBytes(ctx.doc, frames),
+  });
+};
+
+/** Clips given as numbers. */
+const fromData: Estimator = (_ctx, p) => {
+  let keys = 0;
+  let samples = 0;
+  let curves = 0;
+  for (const c of list(p.channels) as { keys?: unknown[]; samples?: unknown[] }[]) {
+    const all = [
+      ...list(c?.keys)
+        .slice(0, 1)
+        .map((k) => (k as { value?: unknown })?.value),
+      list(c?.samples)[0],
+    ];
+    const width = Math.max(1, ...all.map((v) => list(v).length));
+    curves += width;
+    keys += list(c?.keys).length * width;
+    samples += list(c?.samples).length * width;
+  }
+  return writes(keys, curves, 'the number of keys', { samples });
+};
+
+const duplicate: Estimator = (ctx, p) => {
+  const a = named(ctx, p.action);
+  const { keys, samples, channels } = clipSize(a);
+  const frames = a ? (a.frame_end - a.frame_start + 1) * num(p.scale, 1) : 0;
+  return writes(keys, channels, 'scale, or name fewer channels', {
+    samples: Math.max(
+      samples * Math.max(1, num(p.scale, 1)),
+      p.reverse && samples + keys > 0 ? frames * channels : 0,
+    ),
+  });
+};
+
+const bake: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  if (!o) return null;
+  const scene = ctx.doc.getScene();
+  let from = scene.frame_start;
+  let to = scene.frame_end;
+  for (const t of Array.isArray(o.nla_tracks) ? o.nla_tracks : [])
+    for (const s of t.strips) {
+      from = Math.min(from, s.frame_start);
+      to = Math.max(to, s.frame_end);
+    }
+  const frames = Math.min(20_000, Math.max(1, num(p.to, to) - num(p.from, from) + 1));
+  const channels = channelBound(ctx.doc, o);
+  const sampling = frameSamplingBytes(ctx.doc, frames);
+  return p.into === 'CLIP'
+    ? writes(channels, channels, 'the range (from, to)', { samples: frames * channels, bytes: sampling })
+    : // a key a frame at worst; fitted keys are a tenth of that
+      writes(
+        (frames * channels) / (num(p.tolerance, 0.002) > 0 ? 4 : 1),
+        channels,
+        'the range (from, to), or raise tolerance',
+        {
+          bytes: sampling + frames * channels * 8,
+          rewritten: keysOf(ctx.doc, [o]).keys,
+        },
+      );
+};
+
+/** Keys of one object become a clip. */
+const ownKeys: Estimator = (ctx, p) => {
+  const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, [p.object]));
+  return p.own_keys === 'KEEP'
+    ? { bytes: OPERATOR_FIXED_BYTES, faces: 0, addedStoredBytes: 600, lower: '' }
+    : writes(keys, curves, 'the keys of the object: name fewer channels');
+};
+
+const edit: Estimator = (ctx, p) => {
+  const edits = list(p.keys) as { curve?: unknown }[];
+  const curves = new Set(edits.map((e) => String(e?.curve)));
+  let rewritten = clipSize(named(ctx, p.action)).keys;
+  for (const c of curves) {
+    const fc = ctx.doc.map('fcurves').get(c) as FCurve | undefined;
+    rewritten += fc?.keyframes?.length ?? 0;
+  }
+  return writes(edits.length, curves.size, 'the number of keys', { rewritten });
+};
+
+const copy: Estimator = (ctx, p) => {
+  const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, [p.object]));
+  const to = list(p.to_objects).length ? refObjects(ctx, p.to_objects) : refObjects(ctx, [p.object]);
+  const n = Math.max(1, to.length);
+  return writes(
+    (keys + 2 * curves) * num(p.times, 1) * n,
+    curves * n,
+    'times, the range or the number of objects',
+    {
+      rewritten: keysOf(ctx.doc, to).keys,
+    },
+  );
+};
+
+const pose: Estimator = (ctx, p) => {
+  const to = list(p.to_objects).length ? refObjects(ctx, p.to_objects) : refObjects(ctx, [p.object]);
+  let channels = 0;
+  for (const o of to) channels += BONE_CHANNELS * Object.keys(o.pose?.bones ?? {}).length;
+  return writes(channels, channels, 'the number of armatures', {
+    rewritten: keysOf(ctx.doc, to).keys,
+    bytes: frameSamplingBytes(ctx.doc, to.length + 1),
+  });
+};
+
+const retime: Estimator = (ctx, p) => {
+  const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, p.objects));
+  // two keys a curve where it is cut; repeating curves are written out over the scene
+  return writes(keys + 2 * curves, 0, 'the number of objects', { rewritten: keys });
+};
+
+const REWRITES =
+  'rewrites keys the project keeps (KEYFRAME_REWRITE_BYTES each) and adds at most one or two to a curve';
+const READS = 'reads the clips and tracks, changes nothing';
+const TRACKS = 'rewrites the tracks of one object: at most 100 tracks of 500 strips of 500 bytes';
 
 /** What the operators of animation clips cost (operators/memory-base.ts OperatorCosts). */
-export const CLIP_COSTS: OperatorCosts = { estimates: {}, unestimated: [], boundedGrowth: {} };
+export const CLIP_COSTS: OperatorCosts = {
+  estimates: {
+    'action.create_from': createFrom,
+    'action.add': fromData,
+    'action.update': fromData,
+    'action.duplicate': duplicate,
+    'nla.strip_add': ownKeys,
+    'nla.push_down': ownKeys,
+    'nla.bake': bake,
+    'anim.keyframes_edit': edit,
+    'anim.keys_copy': copy,
+    'anim.keys_retime': retime,
+    'pose.copy': pose,
+  },
+  unestimated: [
+    { match: 'action.remove', reason: 'only removes clips and strips' },
+    { match: 'action.list', reason: READS },
+    { match: 'action.describe', reason: READS },
+    { match: 'nla.describe', reason: READS },
+    { match: 'nla.strip_update', reason: TRACKS },
+    { match: 'nla.strip_move', reason: TRACKS },
+    { match: 'nla.strip_split', reason: TRACKS },
+    { match: 'nla.strip_remove', reason: TRACKS },
+    { match: 'nla.track_add', reason: TRACKS },
+    { match: 'nla.track_update', reason: TRACKS },
+    { match: 'nla.track_remove', reason: TRACKS },
+    { match: 'anim.tween', reason: REWRITES },
+    { match: 'anim.loop', reason: REWRITES },
+    { match: 'anim.step', reason: 'sets one number of each object' },
+    { match: 'anim.noise', reason: 'adds one or two modifiers and at most one key to a channel' },
+  ],
+  boundedGrowth: {
+    'nla.strip_move.frame': 'a frame, not a count',
+    'nla.strip_split.frame': 'a frame, not a count: at most three pieces',
+    'nla.describe.frame': 'a frame, not a count',
+    'anim.tween.frame': 'a frame, not a count',
+    'anim.tween.objects': 'at most 500, one key on each curve they have',
+    'anim.tween.channels': 'picks among the curves there are',
+    'anim.loop.objects': 'at most 500, whose curves are rewritten',
+    'anim.loop.channels': 'picks among the curves there are',
+    'anim.step.objects': 'at most 500, one number each',
+    'anim.step.step': 'one number stored',
+    'anim.noise.objects': 'at most 500, a modifier or two on each channel',
+    'anim.noise.channels': 'picks among the channels the objects have',
+    'anim.interpolation_type.objects': 'at most 500, whose curves are rewritten',
+    'anim.interpolation_type.channels': 'picks among the curves there are',
+  },
+};
