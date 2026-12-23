@@ -1972,6 +1972,7 @@ The same server offers plain HTTP endpoints under `/api` (protected by `AUTH_TOK
 | `GET /api/projects/:id/renders/:render`       | `{id, files: [{name, mime, bytes}]}` of a stored render                                                                                     |
 | `GET /api/projects/:id/renders/:render/:file` | A stored render file (kept for an hour)                                                                                                     |
 | `POST /api/projects/:id/video-exports`        | Start a video export (body: the arguments of `export_video` without `project`); 202 with the job                                            |
+| `POST /api/projects/:id/film-exports`         | Export the film with its sound (body: [film-export.md](film-export.md#parameters)); 202 with the job, followed like the others              |
 | `GET /api/projects/:id/video-exports`         | `{exports: [...]}`, newest first                                                                                                            |
 | `GET` / `DELETE …/video-exports/:export`      | The job (`?wait=` 0–50 s) / cancel it and delete its files                                                                                  |
 | `GET …/video-exports/:export/files/<name>`    | A file of the export, streamed with `ETag`, `Range` and `HEAD`                                                                              |

@@ -779,6 +779,7 @@ export class VideoExports {
         },
       };
       let timing: Record<string, number> = {};
+      let stored = 0;
       let result: { files: ExportFile[]; plan: JobPlan };
       if (job.film) {
         const made = await runFilmExport(
@@ -801,7 +802,11 @@ export class VideoExports {
             },
           },
         );
-        timing = made.timing;
+        ({ timing, stored } = made);
+        if (stored > cfg.filmCacheMaxBytes)
+          input.onWarning(
+            `the pictures of this film take ${Math.round(stored / MiB)} MB, more than FILM_CACHE_MB: not all of them are kept for the next export`,
+          );
         result = made;
         this.learnFilm(job, made.timing.picture);
       } else result = await runExport(environment, input);
@@ -834,7 +839,12 @@ export class VideoExports {
           files: job.files.length,
           seconds: Math.round(seconds),
           ...(job.film
-            ? { film: job.film.pictures, timing, findings: job.film.check?.findings.length ?? 0 }
+            ? {
+                film: job.film.pictures,
+                stored_mb: Math.round(stored / MiB),
+                timing,
+                findings: job.film.check?.findings.length ?? 0,
+              }
             : {}),
         },
         'video export done',

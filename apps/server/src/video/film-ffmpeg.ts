@@ -66,7 +66,8 @@ export function filmMuxArgs(m: MuxSettings): string[] {
   const line = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 200);
   if (m.title?.trim()) args.push('-metadata', `title=${line(m.title)}`);
   if (m.author?.trim()) args.push('-metadata', `artist=${line(m.author)}`);
-  if (mp4) args.push('-movflags', '+faststart');
+  // tracks are cut to whole units of the file's clock: samples, so that sound and picture end together
+  if (mp4) args.push('-movflags', '+faststart', '-movie_timescale', '48000');
   args.push('-f', mp4 ? 'mp4' : 'webm', m.output);
   return args;
 }

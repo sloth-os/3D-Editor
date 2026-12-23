@@ -87,6 +87,9 @@ editor can be improved from real usage.
   exports on your device (render workers and WebCodecs in the browser, no server needed, offline
   too); the server exports with ffmpeg as background jobs (MCP, REST, and the window's second
   choice). See [docs/video-export.md](docs/video-export.md).
+- **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
+  subtitles, made by the server (REST). Pictures are kept between exports, so a changed title or a
+  new mix takes seconds. See [docs/film-export.md](docs/film-export.md).
 - **Model store** – 173 original procedural models (furniture, props, food, nature, buildings,
   street, sports, vehicles, people and animals) and, through the server, the Khronos glTF samples,
   Poly Haven, Sketchfab, Poly Pizza and your own JSON catalogs: searched lazily, downloaded and
@@ -218,6 +221,7 @@ npm run dev            # terminal 2, http://localhost:5173
 | `EXPORT_DIR`                                       | `<DATA_DIR>/exports`                                                                                | Where video exports are written                                                                                                                                                                                                                                                                                                                                       |
 | `EXPORT_MAX_MB`, `EXPORT_TTL_HOURS`                | `20480`, `168`                                                                                      | Disk space all video exports may take, in MB, and how many hours finished exports are kept                                                                                                                                                                                                                                                                            |
 | `EXPORT_MAX_QUEUED`                                | `8`                                                                                                 | Video exports that may wait to start; more are refused with code `QUEUE_FULL`                                                                                                                                                                                                                                                                                         |
+| `FILM_CACHE_MB`                                    | `20480`                                                                                             | Disk space the pictures of films kept between [film exports](docs/film-export.md#pictures-that-are-kept) may take, in MB; those used longest ago are deleted first, `0` keeps none                                                                                                                                                                                    |
 | `STORE_PROVIDERS`                                  | `builtin,khronos,polyhaven,sketchfab,polypizza` (and `catalog` with catalog URLs)                   | Model store providers, in search order                                                                                                                                                                                                                                                                                                                                |
 | `SKETCHFAB_TOKEN`, `POLYPIZZA_API_KEY`             | –                                                                                                   | Keys of the Sketchfab (needed for downloads) and Poly Pizza model store providers                                                                                                                                                                                                                                                                                     |
 | `STORE_CATALOG_URLS`                               | –                                                                                                   | Comma-separated URLs of JSON model catalogs (the `catalog` provider)                                                                                                                                                                                                                                                                                                  |
@@ -266,7 +270,8 @@ images to GHCR on `main` and version tags.
 - [Making an animated film](docs/film.md): [the edit](docs/film-editing.md),
   [animation](docs/film-animation.md), [characters](docs/film-characters.md),
   [sets and light](docs/film-sets.md), [textures](docs/film-textures.md),
-  [effects](docs/film-effects.md), [the look](docs/film-look.md) and [sound](docs/film-sound.md)
+  [effects](docs/film-effects.md), [the look](docs/film-look.md), [sound](docs/film-sound.md) and
+  [the finished file](docs/film-export.md)
 - [Serving under a subpath](docs/subpath.md) behind a reverse proxy
 - [Observability](docs/observability.md)
 - [Example projects](examples/README.md)

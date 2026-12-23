@@ -201,6 +201,8 @@ describe('loadConfig', () => {
     expect(c.exportMaxBytes).toBe(20480 * 1024 * 1024);
     expect(c.exportTtlMs).toBe(168 * 3_600_000);
     expect(c.exportMaxQueued).toBe(8);
+    expect(c.filmCacheDir).toBe(path.resolve('/srv/app', 'data', 'film-cache'));
+    expect(c.filmCacheMaxBytes).toBe(20480 * 1024 * 1024);
     expect(c.storeProviders).toEqual(['builtin', 'khronos', 'polyhaven', 'sketchfab', 'polypizza']);
     expect(c.sketchfabToken).toBeNull();
     expect(c.polypizzaApiKey).toBeNull();
@@ -222,6 +224,7 @@ describe('loadConfig', () => {
         EXPORT_MAX_MB: '512',
         EXPORT_TTL_HOURS: '1.5',
         EXPORT_MAX_QUEUED: '2',
+        FILM_CACHE_MB: '100',
         STORE_PROVIDERS: 'PolyHaven, builtin,polyhaven ,catalog',
         SKETCHFAB_TOKEN: 'sk',
         POLYPIZZA_API_KEY: 'pp',
@@ -239,6 +242,7 @@ describe('loadConfig', () => {
     expect(c.exportMaxBytes).toBe(512 * 1024 * 1024);
     expect(c.exportTtlMs).toBe(5_400_000);
     expect(c.exportMaxQueued).toBe(2);
+    expect(c.filmCacheMaxBytes).toBe(100 * 1024 * 1024);
     // known ids in the given order, each once, letter case ignored
     expect(c.storeProviders).toEqual(['polyhaven', 'builtin', 'catalog']);
     expect(c.sketchfabToken).toBe('sk');
@@ -265,6 +269,8 @@ describe('loadConfig', () => {
   });
 
   it('rejects invalid settings of video export and the model store', () => {
+    expect(() => loadConfig({ FILM_CACHE_MB: '-1' }, noFiles)).toThrow(/FILM_CACHE_MB/);
+    expect(loadConfig({ FILM_CACHE_MB: '0' }, noFiles).filmCacheMaxBytes).toBe(0);
     expect(() => loadConfig({ EXPORT_MAX_MB: '0' }, noFiles)).toThrow(/EXPORT_MAX_MB/);
     expect(() => loadConfig({ EXPORT_TTL_HOURS: '-1' }, noFiles)).toThrow(/EXPORT_TTL_HOURS/);
     expect(() => loadConfig({ EXPORT_MAX_QUEUED: '1.5' }, noFiles)).toThrow(/EXPORT_MAX_QUEUED/);

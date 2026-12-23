@@ -68,7 +68,7 @@ function tools(doc: SceneDoc) {
   };
 }
 
-const scene = async () => (await server.handle.rooms.open(projectId)).scene;
+const scene = async () => (await server.handle.rooms.open(projectId))!.scene;
 
 /** One sample at full height after `at` samples of silence. */
 function click(at: number, samples: number): Uint8Array {

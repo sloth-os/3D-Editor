@@ -125,12 +125,13 @@ export function judgeFilm(got: CheckOutput, want: CheckWanted): FilmCheck {
         const on = i < end && counts(i);
         const cut = on && from >= 0 && frames[i].shots[0]?.shot !== frames[from].shots[0]?.shot;
         if ((!on || cut) && from >= 0) {
-          if ((i - from) / fps >= seconds)
-            out.push({
-              from: plan.from + from,
-              to: plan.from + i - 1,
-              shot: frames[from].shots[0]?.name ?? null,
-            });
+          const shot = frames[from].shots[0]?.name ?? null;
+          const last = out[out.length - 1];
+          // a blink between two still stretches of a shot makes them no less still
+          if (last && last.shot === shot && plan.from + from - last.to <= fps / 2)
+            last.to = plan.from + i - 1;
+          else if ((i - from) / fps >= seconds)
+            out.push({ from: plan.from + from, to: plan.from + i - 1, shot });
           from = -1;
         }
         if (on && from < 0) from = i;

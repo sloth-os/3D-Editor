@@ -139,8 +139,10 @@ export interface FilmRunInput {
 export interface FilmRunResult {
   files: ExportFile[];
   plan: FilmExportPlan;
-  /** Milliseconds of the parts (logs). */
+  /** Milliseconds of the parts, and what the pictures' keys and drawing took all render processes (logs). */
   timing: Record<string, number>;
+  /** Bytes of the pictures newly kept. */
+  stored: number;
 }
 
 /** The plan of a film export, its errors as the server's tool errors. */
@@ -399,6 +401,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     const pace = new Pace();
     pace.add(0);
     let written = 0;
+    let stored = 0;
     const progress = (run: Run) => {
       const speed = pace.add(written);
       input.onProgress({
@@ -434,6 +437,9 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
       }
       pictures.drawn += img.drawn;
       pictures.kept += img.kept;
+      timing.keys = (timing.keys ?? 0) + img.key_ms;
+      timing.drawing = (timing.drawing ?? 0) + img.draw_ms;
+      stored += img.stored;
       env.onPictures?.(img.drawn, img.kept);
       if (img.problem) warn(`pictures could not be kept for the next export: ${img.problem}`);
       input.onFilm({ pictures: { ...pictures } });
@@ -504,6 +510,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
       }
     }
     mark('picture');
+    for (const k of ['keys', 'drawing']) timing[k] = Math.round(timing[k] ?? 0);
 
     // ---------------------------------------------------------------- the file, and what lies beside it
     input.onStatus('encoding');
@@ -587,7 +594,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     // the mix that only the film needed, and everything in between
     await removeOutputs(dir, keep);
     mark('files');
-    return { files, plan, timing };
+    return { files, plan, timing, stored };
   } catch (err) {
     releaseBuffers();
     await encoder?.kill().catch(() => undefined);

@@ -18,6 +18,7 @@ This page is the way through and the plan behind it. Each department has a page 
 | [film-effects.md](film-effects.md)       | Particles, weather, wind, cloth, water, fire and smoke, destruction, crowds    |
 | [film-look.md](film-look.md)             | The film renderer: blur, focus, shadows, glow, grade, grain, drawn looks       |
 | [film-sound.md](film-sound.md)           | Sounds, voices, music, the mix, loudness, lip-sync cues                        |
+| [film-export.md](film-export.md)         | The finished file: picture, sound, subtitles, its check, kept pictures         |
 
 The [director's desk](director-desk.md) stays what it is: the place where shots are blocked with
 actors, cameras and moves. A film starts from its shots.
