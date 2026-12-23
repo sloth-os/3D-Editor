@@ -20,6 +20,7 @@ import {
   type Vec3,
 } from '@3d-editor/core';
 import type { ProjectSession } from '../project/session';
+import { sceneRevisionOf } from '../project/revisions';
 import { followedCameraId, shotPin } from './follow-shots';
 import {
   INSTANCE_BYTES,
@@ -654,7 +655,8 @@ export class ViewportEngine {
     // Any of these changes requires a re-sync of three objects.
     this.disposers.push(
       effect(() => {
-        void s.revision.value;
+        // (a change of the script, a strip or a sound is not seen: no sync for it)
+        void sceneRevisionOf(s).value;
         void st.$frame.value;
         void st.$selectedIds.value;
         void st.$activeId.value;
@@ -716,7 +718,7 @@ export class ViewportEngine {
   private changes = 0;
   private drawnChanges = 0;
   /**
-   * The document revision (ProjectSession.revision) the canvas shows once the frames in flight are
+   * The scene revision (ProjectSession.sceneRevision) the canvas shows once the frames in flight are
    * drawn: that of the frame the loop drew last; -1 while it shows none (no frame drawn yet, or a
    * resize cleared it).
    */
@@ -799,7 +801,7 @@ export class ViewportEngine {
     // the project's thumbnail asked for while the GPU drew (thumbnail): read back without waiting
     // for the GPU, from the frame that shows the latest document
     this.finishThumbnail();
-    if (this.thumbWanted && !this.thumbRead && this.canvasRevision === this.session.revision.peek())
+    if (this.thumbWanted && !this.thumbRead && this.canvasRevision === sceneRevisionOf(this.session).peek())
       this.readThumbnail();
     if (!this.dirty && !this.needsSync) {
       resetFrameClock();
@@ -818,7 +820,7 @@ export class ViewportEngine {
     this.unsettled = false;
     this.sceneEnd.armed = true;
     // (the scene was synced with the document as it is now: a change of it asks for a sync)
-    this.canvasRevision = this.session.revision.peek();
+    this.canvasRevision = sceneRevisionOf(this.session).peek();
     this.canvasFrames++;
     this.render(now);
     const samples = this.multisampling ? VIEWPORT_MSAA_SAMPLES : 0;
@@ -2152,7 +2154,7 @@ export class ViewportEngine {
    * then, and while the viewport drew no frame (a hidden page draws none).
    */
   thumbnail(maxW = 320): string | null {
-    const revision = this.session.revision.peek();
+    const revision = sceneRevisionOf(this.session).peek();
     const last = this.thumb;
     // the canvas shows the document as it is and the GPU draws nothing: a copy of it (the one made
     // already when no frame was drawn since)

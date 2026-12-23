@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { transformPoint3 } from '@3d-editor/core';
+import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { ViewportEngine } from '../viewport/engine';
 import { ViewportInteraction } from '../viewport/interaction';
@@ -28,6 +29,8 @@ import { fps, slowFrameCompiled, slowFrameMs } from '../telemetry/perf';
 import type { ToolId } from '../editor/state';
 import { followedShot, shotPin } from '../viewport/follow-shots';
 import { workspace } from '../app/store';
+import { isDeskRuntime } from '../app/runtime';
+import { useTabStrip } from './tab-strip';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
   const b = s.view.brush.value;
@@ -126,8 +129,15 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
       <Icon name={icon} />
     </button>
   );
+  // on a narrow screen it scrolls sideways, like the tabs
+  const strip = useRef<HTMLDivElement>(null);
+  useTabStrip(strip, `${mode} ${s.view.cameraView.value}`);
   return (
-    <div class="area-header" onPointerDown={(e) => e.stopPropagation()}>
+    <div
+      class={`area-header ${isDeskRuntime() ? '' : 'tab-strip'}`}
+      ref={strip}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <SelectField
         value={mode}
         testId="mode-select"
@@ -229,7 +239,7 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
 
 /** The viewport's sidebar (N): Transform, 3D Cursor, View. */
 export function Sidebar({ s }: { s: ProjectSession }) {
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   const box = useRef<HTMLDivElement>(null);
   // the active object, or the one a field here is being typed into (see useShownObject)
   const o = useShownObject(s, box);
@@ -333,7 +343,7 @@ function FrameRate() {
 
 /** Statistics/info overlay in the top-left corner (Blender style); hidden with the overlays. */
 export function InfoOverlay({ s }: { s: ProjectSession }) {
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   if (!s.view.overlays.value) return null;
   const frame = s.state.$frame.value;
   const active = s.state.$activeId.value ? s.doc.getObject(s.state.$activeId.value) : null;

@@ -1,4 +1,6 @@
 import { FrameState, type AnimTargetType } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
+import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 
 interface Memo {
@@ -9,7 +11,7 @@ interface Memo {
 const memo = new WeakMap<ProjectSession, Memo>();
 
 /**
- * A datablock (material, light, camera, world …) as it is at the current frame, with its keyframes,
+ * A datablock (material, light, camera, world …) as it is at the frame shown, with its keyframes,
  * F-curve modifiers and drivers applied: the values the viewport and the renderers use. Property
  * panels display these, so an animated field shows the value at the frame (dragging it changes the
  * stored value, which the animation overrides, like in Blender). Null when the datablock has no
@@ -20,8 +22,8 @@ const memo = new WeakMap<ProjectSession, Memo>();
  * and frame changes.
  */
 export function animatedBlock<T>(s: ProjectSession, type: AnimTargetType, id: string): T | null {
-  const frame = s.state.frame;
-  const revision = s.revision.value;
+  const frame = shownFrame(s);
+  const revision = sceneRevisionOf(s).value;
   try {
     const animated =
       s.doc.listFCurves(id).some((fc) => fc.target_type === type && !fc.mute && fc.keyframes.length > 0) ||

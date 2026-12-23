@@ -7,7 +7,9 @@ import {
   parseEdgeKey,
   type OperatorRegistry,
 } from '@3d-editor/core';
-import { session, openDialog, toast, workspace, type Workspace } from '../app/store';
+import { session, openDialog, toast, workspace } from '../app/store';
+import { enterWorkspace } from '../ui/enter-workspace';
+import { WORKSPACE_IDS } from '../ui/workspaces';
 import { registry, viewport, popupMenu, paletteOpen } from './editor';
 import { axisViewAngles, clonePose, type AxisView } from '../viewport/navigation';
 import { createProject } from '../project/manager';
@@ -670,12 +672,13 @@ export function registerUiOperators(reg: OperatorRegistry): void {
       category: 'Window',
       ...ui,
       schema: z.object({
-        name: z.enum(['Layout', 'Modeling', 'Shading', 'Animation', 'Scripting', 'Director']),
+        name: z
+          .enum(WORKSPACE_IDS)
+          .describe('The step of making a film: its tabs, its right column and how the viewport looks'),
       }),
       execute(_ctx, p) {
-        workspace.value = p.name as Workspace;
-        const v = session.value?.view;
-        if (v && p.name === 'Shading') v.shading.value = 'MATERIAL';
+        workspace.value = p.name;
+        if (session.value) enterWorkspace(session.value, p.name);
       },
     }),
   );
