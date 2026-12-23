@@ -60,10 +60,21 @@ export interface CoverageShot {
   text: string;
   seconds: number;
   lines: PlannedLine[];
+  /** What of the scene's action happens in it, and when. */
+  beats: PlannedBeat[];
   /** How it begins: only the first shot of a scene has one. */
   transition: { type: TransitionType; seconds: number; color: [number, number, number] } | null;
   /** A text the script wants on the picture ('SUPER:'). */
   caption: string;
+}
+
+/** A sentence of the action in a shot. */
+export interface PlannedBeat {
+  /** Its place among the beats of the scene, from 0. */
+  beat: number;
+  /** Seconds after the shot begins, and how long it has. */
+  at: number;
+  length: number;
 }
 
 /** How a style covers a scene. */
@@ -303,6 +314,8 @@ class Planner {
   /** What the last one who did something has in the hands, or looks at. */
   private held = '';
   private caption = '';
+  /** The beat that is being shown, by its place in the scene. */
+  private now = -1;
 
   constructor(
     private readonly scene: ScriptScene,
@@ -360,6 +373,7 @@ class Planner {
       text: '',
       seconds: 0,
       lines: [],
+      beats: [],
       transition: null,
       caption: '',
       t: 0,
@@ -380,6 +394,12 @@ class Planner {
     if (text && !d.text.includes(text)) d.text += `${d.text ? ' ' : ''}${text}`;
   }
 
+  /** Gives the beat of the moment so many seconds of a shot. */
+  private spend(d: Draft, seconds: number): void {
+    if (this.now >= 0) d.beats.push({ beat: this.now, at: d.t, length: seconds });
+    d.t += seconds;
+  }
+
   // -------------------------------------------------------------------------- the opening
 
   /** The first pictures: the place when it is new, with what the script says of it. Gives the next part. */
@@ -398,6 +418,7 @@ class Planner {
       i++;
     }
     const lead = parts.slice(0, i).map((p) => (p as { beat: ScriptBeat }).beat);
+    this.now = lead.length ? -1 : this.scene.beats.indexOf((parts[i] as { beat: ScriptBeat })?.beat);
     const first = parts[i];
     const hint = first?.type === 'BEAT' ? first.beat.camera : null;
     // the script opens with a picture of its own: 'CLOSE ON a hand'
@@ -440,11 +461,12 @@ class Planner {
   /** Lays what is told of a place over its first picture, and the last of it over details. */
   private lead(d: Draft, lead: readonly ScriptBeat[], next: number): number {
     lead.forEach((b, k) => {
+      this.now = this.scene.beats.indexOf(b);
       const detail = k > 0 && this.style.inserts > 0 && !!b.subject && !WEATHER.test(b.subject);
       // one picture of the place, then what is in it
       if (detail && (k === lead.length - 1 || this.style.inserts > 1)) this.insert(b.subject, b);
       else if (this.cur === d) {
-        d.t += this.silent(k ? b.seconds * 0.7 : b.seconds);
+        this.spend(d, this.silent(k ? b.seconds * 0.7 : b.seconds));
         this.tell(d, b.text);
       } else this.insert(b.subject || this.scene.place, b);
     });
@@ -652,6 +674,7 @@ class Planner {
 
   private act(b: ScriptBeat, next: ScriptBeat | null): void {
     const { style } = this;
+    this.now = this.scene.beats.indexOf(b);
     const looked = this.looking;
     this.looking = '';
     if (b.super) {
@@ -698,7 +721,7 @@ class Planner {
 
   /** Shows an action in a shot. */
   private show(d: Draft, b: ScriptBeat, share = 1): void {
-    d.t += this.silent(b.seconds * share);
+    this.spend(d, this.silent(b.seconds * share));
     d.paragraph = b.paragraph;
     // a picture of the place is about those who do something in it
     if (d.purpose === 'ESTABLISH')
@@ -986,6 +1009,7 @@ class Planner {
       if (!over && a.t + b.t <= this.style.take && !b.caption) {
         // the same picture twice is one shot
         for (const l of b.lines) a.lines.push({ ...l, at: l.at + a.t });
+        for (const x of b.beats) a.beats.push({ ...x, at: x.at + a.t });
         a.t += b.t;
         if (b.text && !b.text.endsWith('listens.')) this.tell(a, b.text);
         shots.splice(i--, 1);
@@ -1024,6 +1048,12 @@ class Planner {
       end + tail,
       read * (d.purpose === 'ESTABLISH' ? Math.sqrt(this.style.silent) : 1),
     );
+    // what a long picture has no time for is not seen
+    shot.beats = d.beats.flatMap((b) => {
+      const at = Math.min(b.at, shot.seconds);
+      const length = Math.min(b.length, shot.seconds - at);
+      return length > 0 ? [{ ...b, at, length }] : [];
+    });
     const said = shot.lines.map((l) => `${l.speaker}: “${l.text}”`).join(' ');
     shot.text = [d.text || (d.lines.length ? '' : d.what), said].filter(Boolean).join(' ').trim();
     return shot;

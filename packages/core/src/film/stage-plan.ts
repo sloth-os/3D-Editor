@@ -36,12 +36,17 @@ export interface StageBody {
 
 /** The room of a set. */
 export interface StageRoom {
-  /** Height feet are at on a place near `from`; null: nobody can stand there. */
-  stand(x: number, y: number, from: Readonly<Vec3>): number | null;
+  /**
+   * Height feet are at on a place near `from`; null: nobody can stand there. `step`: for somebody on the way
+   * from there, how high they can step, onto a bridge or a stair too; without it nobody is put on a thing.
+   */
+  stand(x: number, y: number, from: Readonly<Vec3>, step?: number): number | null;
   /** What is in the way of a body there, null when there is room. */
   taken(at: Readonly<Vec3>, yaw: number, b: StageBody): string | null;
   /** Whether two points see each other. */
   sees(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean;
+  /** Whether a wall or a fence is between two places on the ground for somebody `height` tall. */
+  barred?(a: Readonly<Vec3>, b: Readonly<Vec3>, height: number): boolean;
   /**
    * What one can sit on the edge of near a place (a step, a rock), facing `towards` best, where nobody is
    * (`free`); `floor`: where the feet are. Null without.

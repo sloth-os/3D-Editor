@@ -32,6 +32,7 @@ import type { OperatorContext } from '../operators/context';
 import { filmSolve, solveShotCameras } from '../operators/desk-shots';
 import { listSets, readSet } from '../sets/write';
 import type { CoverageShot, ShotPurpose } from './coverage';
+import type { ScriptBeat } from './beats';
 import { actorNamed } from './breakdown';
 import { scriptWords } from './script-words';
 import { isCalled } from './stage-marks';
@@ -159,6 +160,8 @@ export function castPlan(
 /** Shots of one script scene, to be put in the cut and in the scene's timeline. */
 export interface StagedScene {
   number: string;
+  /** The scene's action, as the plan counts it. */
+  beats: readonly Pick<ScriptBeat, 'text'>[];
   plan: readonly CoverageShot[];
   /** First scene frame. */
   start: number;
@@ -230,6 +233,12 @@ export function shotsOfPlan(
         frame: Math.round(l.at * fps),
         length: Math.max(1, Math.round(l.length * fps)),
         skip: Math.round(l.skip * fps),
+      })),
+      beats: p.beats.map((b) => ({
+        beat: b.beat,
+        text: s.beats[b.beat]?.text ?? '',
+        frame: Math.round(b.at * fps),
+        length: Math.max(1, Math.round(b.length * fps)),
       })),
     },
     shot: {

@@ -425,6 +425,16 @@ export interface ShotLine {
   skip: number;
 }
 
+/** A sentence of the script's action that happens in a shot. */
+export interface ShotBeat {
+  /** Its place among the beats of the shot's script scene, from 0, and its words. */
+  beat: number;
+  text: string;
+  /** Scene frames from the shot's start, and how many it has. */
+  frame: number;
+  length: number;
+}
+
 /** What a shot is to show, as the script's coverage planned it (film/coverage.ts). */
 export interface ShotPlan {
   /** ESTABLISH, MASTER, TWO_SHOT, OVER_SHOULDER, SINGLE, REACTION, INSERT, POV or ACTION ('' = not said). */
@@ -434,6 +444,8 @@ export interface ShotPlan {
   /** The thing or place it shows ('' = people). */
   what: string;
   lines: ShotLine[];
+  /** The action that happens in it. */
+  beats?: ShotBeat[];
   /** What happens in it, in the script's words. */
   text: string;
 }

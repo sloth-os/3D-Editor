@@ -1,3 +1,4 @@
+import { moodDeed, readDeed, type ScriptDeed } from './deeds';
 import type { FountainElement } from './fountain';
 import { fountainPlain, isCapitals } from './fountain';
 import {
@@ -34,6 +35,8 @@ export interface ScriptBeat {
   kind: ActKind;
   /** All kinds of action in it, in order ('She kneels and sets the boat down': POSE, HANDLE). */
   kinds: ActKind[];
+  /** What somebody does in it, verb by verb. */
+  deeds: ScriptDeed[];
   /** Seconds it takes on screen. */
   seconds: number;
   /** Who does it: a character's name, null when it is no character (a gull, the wind, a place). */
@@ -392,6 +395,22 @@ function doer(
 const GROUP_NOUN =
   /^(?:friends|children|kids|boys|girls|brothers|sisters|siblings|twins|pair|couple|family|trio|companions)$/;
 
+/** Whether 'him' or 'her' is whom something is done to: 'hugs her', but not 'lifts her head'. */
+function isObject(
+  p: string,
+  plain: readonly string[],
+  i: number,
+  text: string,
+  words: readonly { word: string; at: number }[],
+): boolean {
+  if (p !== 'her') return p === 'him';
+  const next = plain[i + 1]?.toLowerCase();
+  if (!next || /[,;:.!?…–—(]/.test(text.slice(words[i].at + 3, words[i + 1].at))) return true;
+  return /^(?:an?|the|and|but|as|while|to|at|in|into|on|onto|up|down|out|off|over|from|with|by|for|back|away|through|across|again|hard|gently|tightly|\w{3,}ly|until|before|after|then|something|his|its)$/.test(
+    next,
+  );
+}
+
 /** What eyes do when they look at something. */
 const GAZE = /^(?:eyes?|gaze|head)$/i;
 const LOOKS =
@@ -455,6 +474,8 @@ export class BeatReader {
         if (before && words.length <= 2 && !cameraHint(sentence) && !actionVerbs(sentence).some(acts)) {
           before.text += ` ${sentence}`;
           before.seconds += 0.6;
+          const mood = moodDeed(sentence);
+          if (mood) before.deeds.push(mood);
           const { things, sounds } = this.named(sentence, []);
           before.things.push(...things);
           before.sounds.push(...sounds);
@@ -485,10 +506,18 @@ export class BeatReader {
       const p = w.toLowerCase();
       const g = p === 'he' || p === 'him' || p === 'his' ? 'he' : p === 'she' || p === 'her' ? 'she' : null;
       if (g) {
+        // 'Ben hugs him' is somebody else than Ben
+        const not =
+          i > verbAt && isObject(p, plain, i, text, words) ? doer(text, words, people, verbAt) : null;
         // of those already named, the one who is called so; else whoever was named last
-        const earlier = people.filter((x) => x.at < i && this.book.called.get(x.name) === g).pop()?.name;
-        const name =
-          earlier ?? this.lastOf.get(g) ?? (this.book.called.get(this.last ?? '') ? null : this.last);
+        const earlier = people
+          .filter((x) => x.at < i && x.name !== not && this.book.called.get(x.name) === g)
+          .pop()?.name;
+        const lately = not
+          ? [...this.recent].reverse().find((n) => n !== not && this.book.called.get(n) === g)
+          : this.lastOf.get(g);
+        const one = this.last === not || this.book.called.get(this.last ?? '') ? null : this.last;
+        const name = earlier ?? lately ?? one;
         if (name && !named.some((n) => i >= n.at && i < n.to))
           people.push({
             name,
@@ -564,15 +593,22 @@ export class BeatReader {
           ? 'TOUCH'
           : k,
       );
+    // what each verb has him do, for the acting
+    let doing = verbs.map((v, i) => ({ ...v, kind: kinds[i] }));
     if (part && by) {
       const own = people.find((p) => p.at > limb!.at && !p.owns && p.name === by)?.at ?? words.length;
       const does = verbs[0]?.at === limb!.at + 1 ? verbs[0].base : (plain[limb!.at + 1] ?? '').toLowerCase();
       const looks = GAZE.test(plain[limb!.at]) && LOOKS.test(does);
-      kinds = [looks ? 'LOOK' : part, ...kinds.filter((k, i) => verbs[i].at > own && k !== 'STATE')];
+      const kind = looks ? 'LOOK' : part;
+      doing = [
+        { base: does, at: limb!.at + 1, kind },
+        ...doing.filter((v) => v.at > own && v.kind !== 'STATE'),
+      ];
+      kinds = doing.map((v) => v.kind);
     }
     // 'She steps out of the door', first seen in the yard: she comes
     if (by && this.outside && kinds[0] === 'EXIT' && !this.seen.includes(by) && COMES_OUT.test(text))
-      kinds[0] = 'ENTER';
+      kinds[0] = doing[0].kind = 'ENTER';
     if (!kinds.length)
       kinds = [sounds.length ? 'SOUND' : /\b(?:beat|pause|silence)\b/i.test(text) ? 'WAIT' : 'STATE'];
     const kind = RANK.find((k) => kinds.includes(k)) ?? 'STATE';
@@ -597,6 +633,9 @@ export class BeatReader {
       text,
       kind,
       kinds: kinds.slice(0, 4),
+      deeds: by
+        ? doing.map((v, i) => readDeed(text, words, v, doing[i + 1]?.at ?? words.length, people, by))
+        : [],
       seconds,
       by,
       with: company,

@@ -194,7 +194,13 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
       const plan = plans.get(s.number);
       const shots = plan
         ? shotsOfPlan(
-            { number: s.number, plan, start: 1, names: shotNames(s.number, plan.length, new Set()) },
+            {
+              number: s.number,
+              beats: s.beats,
+              plan,
+              start: 1,
+              names: shotNames(s.number, plan.length, new Set()),
+            },
             fps,
           )
         : [];
@@ -237,6 +243,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     const staged = shotsOfPlan(
       {
         number: s.number,
+        beats: s.beats,
         plan,
         start,
         names: shotNames(s.number, plan.length, new Set(others.map((x) => x.name))),
