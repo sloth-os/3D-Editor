@@ -40,7 +40,7 @@ import {
   Warnings,
 } from './lookup';
 import { checkFades, checkFit, OWN_KEYS, placeStrip, pushDownKeys, repeatsUntil } from './place';
-import { actionSource, clipsRange, shiftStrip, splitStrip, withStripLength } from './strips';
+import { actionSource, clipsRange, shiftStrip, splitNlaStrip, withStripLength } from './strips';
 
 /* Operators of tracks and strips (docs/film-animation.md, "Tracks and strips"): nla.*. */
 
@@ -268,7 +268,7 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
         const o = findObject(ctx, p.object);
         const { strip, track } = findStrip(o, p.strip);
         const frame = p.frame ?? ctx.state.frame;
-        const pieces = splitStrip(strip, frame);
+        const pieces = splitNlaStrip(strip, frame);
         if (pieces.length < 2)
           throw new OperatorError(
             `Frame ${frame} is not inside '${strip.name}' (${round3(strip.frame_start)} to ${round3(strip.frame_end)})`,

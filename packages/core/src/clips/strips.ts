@@ -48,7 +48,7 @@ export function mapStripTime(s: NlaStripData, map: (frame: number) => number): N
  * middle of a round has three: what was played, the rest of that round, and the rounds left. The first
  * keeps the id. Fades stay with the ends; a fade that reaches over the cut goes on from there.
  */
-export function splitStrip(s: NlaStripData, frame: number): NlaStripData[] {
+export function splitNlaStrip(s: NlaStripData, frame: number): NlaStripData[] {
   if (!(frame > s.frame_start + EPS && frame < s.frame_end - EPS)) return [s];
   const round = stripRound(s);
   const into = frame - s.frame_start;
@@ -111,7 +111,9 @@ export function mapTracksTime(
   return tracks.map((t) => ({
     ...t,
     strips: t.strips
-      .flatMap((s) => cuts.reduce<NlaStripData[]>((parts, c) => parts.flatMap((p) => splitStrip(p, c)), [s]))
+      .flatMap((s) =>
+        cuts.reduce<NlaStripData[]>((parts, c) => parts.flatMap((p) => splitNlaStrip(p, c)), [s]),
+      )
       .map((s) => mapStripTime(s, map)),
   }));
 }
@@ -243,7 +245,7 @@ export function insertTrackTime(tracks: NlaTrackData[], after: number, delta: nu
     strips: t.strips.flatMap((s) => {
       if (s.frame_end <= after + EPS) return [s];
       if (s.frame_start >= after - EPS) return [shiftStrip(s, delta)];
-      return splitStrip(s, after).map((p, i) =>
+      return splitNlaStrip(s, after).map((p, i) =>
         i
           ? shiftStrip(p, delta)
           : {
@@ -262,8 +264,8 @@ export function deleteTrackTime(tracks: NlaTrackData[], from: number, to: number
   return tracks.map((t) => ({
     ...t,
     strips: t.strips.flatMap((s) =>
-      splitStrip(s, from - 1)
-        .flatMap((p) => splitStrip(p, to + 1))
+      splitNlaStrip(s, from - 1)
+        .flatMap((p) => splitNlaStrip(p, to + 1))
         .flatMap((p) => {
           if (p.frame_end <= from - 1 + EPS) return [p];
           if (p.frame_start >= to + 1 - EPS) return [shiftStrip(p, -n)];

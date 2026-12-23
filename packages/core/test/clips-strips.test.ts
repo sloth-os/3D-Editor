@@ -7,7 +7,7 @@ import {
   mapTracksTime,
   nlaStripActionFrame,
   nlaStripsAt,
-  splitStrip,
+  splitNlaStrip,
   stripFit,
   withStripLength,
   type ActionChannel,
@@ -61,7 +61,7 @@ describe('cutting a strip', () => {
       const s = strip({ ...more, frame_start: 10 });
       for (const at of [10.5, 14, 22.25, 34, 46, 58, 70]) {
         if (at >= s.frame_end) continue;
-        const parts = splitStrip(s, at);
+        const parts = splitNlaStrip(s, at);
         expect(parts.length, JSON.stringify([more, at])).toBeGreaterThan(1);
         expect(parts[0].id).toBe('s');
         expect(new Set(parts.map((p) => p.id)).size).toBe(parts.length);
@@ -85,15 +85,15 @@ describe('cutting a strip', () => {
 
   it('gives each end its own fade, and carries on a fade the cut goes through', () => {
     const s = strip({ blend_in: 6, blend_out: 4 });
-    const [a, b] = splitStrip(s, 13);
+    const [a, b] = splitNlaStrip(s, 13);
     expect([a.blend_in, a.blend_out, b.blend_in, b.blend_out]).toEqual([6, 0, 0, 4]);
-    const [c, d] = splitStrip(s, 4);
+    const [c, d] = splitNlaStrip(s, 4);
     expect([c.blend_in, d.blend_in]).toEqual([6, 3]);
   });
 
   it('does nothing at its ends or outside it', () => {
     const s = strip({});
-    for (const at of [0, 1, 25, 30]) expect(splitStrip(s, at)).toEqual([s]);
+    for (const at of [0, 1, 25, 30]) expect(splitNlaStrip(s, at)).toEqual([s]);
   });
 });
 
