@@ -983,6 +983,19 @@ export class DeskScene {
   }
 
   /**
+   * Which way somebody looks (its face, else its body) at most of `frames`, on the floor: the look nearest to all
+   * the others. Null where nothing of it shows.
+   */
+  looks(id: string, frames: readonly number[]): Vec3 | null {
+    const all = frames.flatMap((f) => {
+      const s = this.subject(id, f);
+      return s && !s.hidden ? [s.face ?? s.facing] : [];
+    });
+    const near = (a: Readonly<Vec3>): number => all.reduce((n, b) => n + v3dot(a, b), 0);
+    return all.reduce<Vec3 | null>((best, a) => (best && near(best) >= near(a) - 1e-9 ? best : a), null);
+  }
+
+  /**
    * The height of the floor under point `p` at `frame`: the top of the highest solid set piece
    * below it (or around it) other than object `id`'s own pieces, else the ground (z = 0).
    */

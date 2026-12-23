@@ -59,10 +59,11 @@ export interface Span<T> {
   u: number;
 }
 
-/** The knots round `t`; with `loop` seconds the last ones lead into the first. */
-export function spanAt<T>(knots: readonly Knot<T>[], t: number, loop: number | null): Span<T> | null {
+/** The knots round `second`; with `loop` seconds the last ones lead into the first, round after round. */
+export function spanAt<T>(knots: readonly Knot<T>[], second: number, loop: number | null): Span<T> | null {
   const n = knots.length;
   if (!n) return null;
+  const t = loop === null ? second : second - Math.floor(second / loop) * loop;
   const get = (i: number): Knot<T> => {
     if (loop === null) return knots[Math.max(0, Math.min(n - 1, i))];
     const w = Math.floor(i / n);

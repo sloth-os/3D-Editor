@@ -77,6 +77,18 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
       getShots(e.doc).map((s) => ({ ...s, frame_start: s.frame_start + 10, frame_end: s.frame_end + 10 })),
     );
   },
+  acting_outdated: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
+    e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+    e.ok('film.perform', { scene: '1' });
+    e.ok('film.script_set', { text: SCRIPT.replace('PIP\n', 'Pip sits down.\n\nPIP\n') });
+  },
+  nobody_acts: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
+    e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+  },
   image_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { board: 'gone' }),
   sound_missing: ({ doc }) => strip(doc, { type: 'SOUND', frame_length: 10 }),
   font_missing: ({ doc, ok }) => {

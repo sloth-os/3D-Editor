@@ -18,6 +18,7 @@ import {
   type OperatorContext,
   type Vec3,
 } from '../src';
+import { between, spanAt } from '../src/clips/act/track';
 
 const registry = createOperatorRegistry();
 let doc: SceneDoc;
@@ -194,6 +195,48 @@ describe('action.apply', () => {
     expect(left[0]).toBeCloseTo(-right[0], 1);
     expect(left[2]).toBeCloseTo(right[2], 1);
     expect(refused('action.apply', { actor: 'Ann', clip: 'nod', hold: 20 })).toMatch(/cannot be held/);
+  });
+
+  it('goes on round after round, also far beyond the first', () => {
+    const knots = [
+      { t: 0, v: 1, ease: 'smooth' as const },
+      { t: 1, v: 2, ease: 'smooth' as const },
+      { t: 2.5, v: 0, ease: 'smooth' as const },
+    ];
+    const value = (t: number) => {
+      const s = spanAt(knots, t, 4)!;
+      return between(s, s.a.v, s.b.v, s.c.v, s.d.v);
+    };
+    for (const t of [0.3, 1.7, 2.5, 3.9])
+      for (const round of [1, 2, 7])
+        expect(value(t + round * 4), `${t}, round ${round}`).toBeCloseTo(value(t), 9);
+  });
+
+  it('seats a child on a chair for adults: hips on it, feet hanging, and the arms alone act there', () => {
+    actor('child');
+    actor('adult', 'Bea');
+    const sit = (who: string) =>
+      run('action.apply', { actor: who, clip: 'sit_down', frame: 1, seat: 0.45 }).frame_end as number;
+    const [child, adult] = [sit('Ann'), sit('Bea')];
+    const knee = (who: string, f: number) => head(who, 'shin.L', f)[2];
+    const foot = (who: string, f: number) => head(who, 'foot.L', f)[2];
+    // the seat carries both: a thigh lies on it
+    for (const [who, f] of [
+      ['Ann', child],
+      ['Bea', adult],
+    ] as const) {
+      expect(head(who, 'thigh.L', f)[2], who).toBeGreaterThan(0.45);
+      expect(head(who, 'thigh.L', f)[2], who).toBeLessThan(0.62);
+      expect(Math.abs(knee(who, f) - head(who, 'thigh.L', f)[2]), who).toBeLessThan(0.12);
+    }
+    // the adult's feet are on the floor, the child's hang under the knees
+    expect(foot('Bea', adult)).toBeLessThan(0.14);
+    expect(foot('Ann', child)).toBeGreaterThan(foot('Ann', 1) + 0.04);
+    expect(foot('Ann', child)).toBeLessThan(knee('Ann', child) - 0.15);
+    // a gesture leaves the legs where they are, though the hips are as high as when it stands
+    const r = run('action.apply', { actor: 'Ann', clip: 'wave', frame: child + 5 });
+    expect(r.layer).toBe('upper');
+    expect(foot('Ann', (r.frame_start + r.frame_end) / 2)).toBeCloseTo(foot('Ann', child), 2);
   });
 
   it('is one undo step, gives the same keys each time, and touches no other object', () => {

@@ -78,6 +78,26 @@ function targetOf(actor: string, headMesh: string | null, id: string): CurveTarg
   };
 }
 
+/** The mesh with the shape keys of a character's face. */
+function headMeshOf(doc: SceneDoc, actor: string): string | null {
+  const part = characterParts(doc, actor).get('Head');
+  return part ? (doc.getObject(part)?.data ?? null) : null;
+}
+
+/** Keys (fcurveKey) of the curves that are made from the events of a character's face. */
+export function faceCurveKeys(doc: SceneDoc, actor: string): Set<string> {
+  const { curves } = storedFace(doc.getObject(actor));
+  const ids = Object.keys(curves);
+  if (!ids.length) return new Set();
+  const headMesh = headMeshOf(doc, actor);
+  return new Set(
+    ids.flatMap((id) => {
+      const target = targetOf(actor, headMesh, id);
+      return target ? [fcurveKey(target)] : [];
+    }),
+  );
+}
+
 /** Whose face it is: its armature object, its name, its height in metres. */
 export type FaceOwner = Pick<ActorMeta, 'id' | 'name' | 'height'>;
 
@@ -100,8 +120,7 @@ export function writeFace(
       `${meta.name}'s face would have ${events.length} events, more than ${FACE_EVENT_LIMIT}: take some away with character.face_clear`,
       'INVALID_PARAMS',
     );
-  const part = characterParts(doc, meta.id).get('Head');
-  const headMesh = part ? (doc.getObject(part)?.data ?? null) : null;
+  const headMesh = headMeshOf(doc, meta.id);
   const baked = bakeFace(face, events);
   const breath = baked.get(BREATH);
   baked.delete(BREATH);

@@ -102,6 +102,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
           at: p.at.map(round),
           ...(p.from > 0 ? { comes_in_after_s: p.from } : {}),
         })),
+        acts: [...new Set((info?.acting?.parts ?? []).map((p) => p.who))],
         away: (info?.staging?.away ?? []).map((id) => object(id) ?? 'somebody who is gone'),
         mood: info?.mood ?? '',
         palette: info?.palette ?? [],

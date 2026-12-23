@@ -1,6 +1,7 @@
 import type { OperatorRegistry } from '../operators/registry';
 import { registerEditOperators } from './edit-operators';
 import { registerFontOperators } from './font-operators';
+import { registerPerformOperators } from './perform-operators';
 import { registerStageOperators } from './stage-operators';
 import { registerStoryOperators } from './story-operators';
 
@@ -8,6 +9,7 @@ import { registerStoryOperators } from './story-operators';
 export function registerFilmOperators(reg: OperatorRegistry): void {
   registerStoryOperators(reg);
   registerStageOperators(reg);
+  registerPerformOperators(reg);
   registerEditOperators(reg);
   registerFontOperators(reg);
 }

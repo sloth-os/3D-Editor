@@ -116,7 +116,7 @@ const plain = (s: string): string =>
     .trim();
 
 /** The line of the script a shot means: at its number, or where its words stand now. */
-function lineNow(scene: ScriptScene, l: ShotLine): number | null {
+export function lineNow(scene: ScriptScene, l: ShotLine): number | null {
   const at = scene.lines[l.line];
   const words = plain(l.text);
   const says = (x: { speaker: string; text: string } | undefined) =>

@@ -1,12 +1,16 @@
 import type { ScenePlace } from '../doc/types';
 import type { Vec3 } from '../math/types';
+import { metBy, paceOf, throwsTo, type PresenceScene } from './going';
 import type { ScriptScene } from './scenes';
+import { headNoun } from './script-words';
 import {
   headingMark,
   isSeat,
   linesBetween,
   mainMark,
+  markCalled,
   scriptedStart,
+  sideOf,
   talkedTo,
   type ScriptedStart,
   type StageMark,
@@ -32,16 +36,23 @@ export interface StageBody {
   /** How far an animal's body goes before and behind the middle of its feet (m); a person's: 0. */
   front: number;
   back: number;
+  /** From a person's hip to the knee (m), where that is known. */
+  thigh?: number;
 }
 
 /** The room of a set. */
 export interface StageRoom {
-  /** Height feet are at on a place near `from`; null: nobody can stand there. */
-  stand(x: number, y: number, from: Readonly<Vec3>): number | null;
+  /**
+   * Height feet are at on a place near `from`; null: nobody can stand there. `step`: for somebody on the way
+   * from there, how high they can step, onto a bridge or a stair too; without it nobody is put on a thing.
+   */
+  stand(x: number, y: number, from: Readonly<Vec3>, step?: number): number | null;
   /** What is in the way of a body there, null when there is room. */
   taken(at: Readonly<Vec3>, yaw: number, b: StageBody): string | null;
   /** Whether two points see each other. */
   sees(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean;
+  /** Whether a wall or a fence is between two places on the ground for somebody `height` tall. */
+  barred?(a: Readonly<Vec3>, b: Readonly<Vec3>, height: number): boolean;
   /**
    * What one can sit on the edge of near a place (a step, a rock), facing `towards` best, where nobody is
    * (`free`); `floor`: where the feet are. Null without.
@@ -54,6 +65,8 @@ export interface StageRoom {
     /** Only one of what the script calls so. */
     word?: string,
   ): { at: Vec3; yaw: number; floor: number } | null;
+  /** How far before a place on a seat its front edge is (m), null where it has none near. */
+  edge?(at: Readonly<Vec3>, yaw: number): number | null;
   /** The things of the set the script calls by a noun, each with the room it takes. */
   things?(word: string): StageThing[];
   /** How one lies on what a seat belongs to: the place of the hips, and the way the feet point. */
@@ -95,7 +108,7 @@ export interface GivenPlace {
 }
 
 export interface StageInput {
-  scene: Pick<ScriptScene, 'beats' | 'lines' | 'place' | 'area'>;
+  scene: PresenceScene & Pick<ScriptScene, 'lines'>;
   /** Who is to be placed, in the order they come. */
   bodies: readonly StageBody[];
   marks: readonly StageMark[];
@@ -109,7 +122,10 @@ export interface StageInput {
   given?: readonly GivenPlace[];
   gather?: StageMark | null;
   distance?: number;
-  /** The shot somebody comes in with whom the script lets enter, and how many seconds after the scene begins. */
+  /**
+   * How many seconds after the scene begins somebody comes in whom the script lets enter, and the shot they come in
+   * with ('' for none).
+   */
   comes?(who: string): { shot: string; from: number } | null;
 }
 
@@ -166,6 +182,28 @@ const SIDES: Readonly<Record<ThingWay, readonly number[]>> = {
 };
 /** The same for who sits down on the edge of it, where the audience sees their faces. */
 const SITS: readonly number[] = [20, -20, 0, 45, -45, 70, -70, 90, -90, 110, -110, 135, -135, 180];
+/** Where somebody comes from who goes somewhere, turned from the audience's side of it (degrees): across the picture. */
+const OFF_SIDES: readonly number[] = [
+  90, -90, 70, -70, 110, -110, 50, -50, 130, -130, 30, -30, 0, 150, -150, 180,
+];
+/** The least and the most they begin off it, and what of it they do when there is no room for all (m). */
+const OFF_M = [1.8, 7] as const;
+const OFF_SHARES: readonly number[] = [1, 0.75, 1.3, 0.55];
+/** So far off somebody stops to whom another comes (m). */
+const MET_M = 3;
+/** So far apart are people of whom one throws something to another (m). */
+const THROW_M = 3.2;
+/** Smaller things lie about: one steps over them (m). */
+const SMALL_M = 0.6;
+/** How far before the feet the hand is of somebody who bends down for something, by their height. */
+export const REACHES = 0.17;
+/** Seconds of a walk's time that go into setting off and stopping. */
+const SETS_OFF_S = 0.55;
+/** Whether a way straight on is free is looked at so often (m). */
+const FREE_STEP_M = 0.4;
+/** What is no aim of a way: 'from the door', 'away'. */
+const NO_AIM = /^(?:from|off|out|with|away|back)$/;
+
 /** So many of the things called alike are tried, the nearest to where the scene plays first. */
 const THINGS_TRIED = 10;
 
@@ -242,6 +280,14 @@ function hides(a: StageBox, b: StageBox): boolean {
   );
 }
 
+/** Where somebody goes to: its middle on the floor, half its size, how far before it they stop, the way a seat faces. */
+interface Aim {
+  at: Vec3;
+  half: readonly [number, number];
+  gap: number;
+  front: number | null;
+}
+
 const quoted = (text: string): string => `'${text.length > 80 ? `${text.slice(0, 79)}…` : text}'`;
 
 /** Plans the places of everybody in `bodies`; in their order. */
@@ -252,6 +298,9 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   const placed = new Map<string, ScenePlace>(o.standing.map((s) => [s.place.who, s.place]));
   const out = new Map<string, PlannedPlace>();
   const talk = talkedTo(o.scene);
+  /** How far apart two people are: as far as one talks, or throws. */
+  const between = (a: StageBody, b: StageBody): number =>
+    throwsTo(o.scene, a.who, b.who) ? THROW_M : talkDistance(a, b, low);
   const lines = linesBetween(o.scene);
   /** Turned to nobody: at a mark somebody works at, on a seat, or as asked. */
   const fixed = new Set<string>();
@@ -345,8 +394,11 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   ): Vec3 | null => {
     const [cx, cy] = [(t.min[0] + t.max[0]) / 2, (t.min[1] + t.max[1]) / 2];
     const half = (Math.abs(x) * (t.max[0] - t.min[0]) + Math.abs(y) * (t.max[1] - t.min[1])) / 2;
+    // what lies on the ground is no obstacle, but nobody stands on it: an arm's length off, they reach it
+    const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < SMALL_M;
+    const least = small ? half + REACHES * b.height : 0;
     let last: Vec3 | null = null;
-    for (let d = half + b.radius + 0.6; d >= 0; d -= 0.1) {
+    for (let d = half + b.radius + 0.6; d >= least; d -= 0.1) {
       const [px, py] = [cx + x * d, cy + y * d];
       const z = room.stand(px, py, [cx, cy, t.floor]);
       if (z !== null && !inWay(b, [px, py, z], yaw)) last = [px, py, z];
@@ -355,13 +407,18 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     return last;
   };
 
-  /** Where somebody is at a thing of the set: behind it, before it, beside it, on it. */
-  const atThing = (b: StageBody, s: ScriptedStart): { at: Vec3; yaw: number } | null => {
-    const t = s.thing!;
+  /** The things the script calls so, the nearest to where the scene plays for somebody first. */
+  const thingsBy = (b: StageBody, word: string): StageThing[] => {
     const near = focus(b);
     const off = (x: StageThing): number =>
       Math.hypot((x.min[0] + x.max[0]) / 2 - near[0], (x.min[1] + x.max[1]) / 2 - near[1]);
-    const things = [...(room.things?.(t.word) ?? [])].sort((p, q) => off(p) - off(q)).slice(0, THINGS_TRIED);
+    return [...(room.things?.(word) ?? [])].sort((p, q) => off(p) - off(q)).slice(0, THINGS_TRIED);
+  };
+
+  /** Where somebody is at a thing of the set: behind it, before it, beside it, on it. */
+  const atThing = (b: StageBody, s: ScriptedStart): { at: Vec3; yaw: number } | null => {
+    const t = s.thing!;
+    const things = thingsBy(b, t.word);
     const open = yawTo(audience[0], audience[1]);
     if (t.way === 'on' && s.pose !== 'sit')
       for (const x of things) {
@@ -466,7 +523,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
           break;
         }
       }
-      return { at: [at[0], at[1], top], floor };
+      return { at: hipsOnSeat(room, [at[0], at[1], top], m.yaw, b), floor };
     }
     return null;
   };
@@ -499,7 +556,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   /** Puts somebody next to another: across the picture when there is room. */
   const putBeside = (b: StageBody, other: ScenePlace, why: string): void => {
     const to = bodies.get(other.who)!;
-    const d = o.distance ?? talkDistance(b, to, low);
+    const d = o.distance ?? between(b, to);
     const from: Vec3 = [other.at[0], other.at[1], other.floor ?? other.at[2]];
     for (const seen of room.picture ? [true, false] : [false])
       for (const far of [1, 1.2, 1.5, 2])
@@ -523,6 +580,156 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     });
   };
 
+  /** Where those go who set out already. */
+  const went = new Map<string, Aim>();
+  /** Where the first thing somebody does leads, null when nothing there is what it names. */
+  const aimOf = (b: StageBody, s: ScriptedStart): Aim | null => {
+    const { ways, object, partner } = s.goes!.deed;
+    const named = [
+      ...ways.filter((w) => !NO_AIM.test(w.how)),
+      ...(object ? [{ where: object, who: null }] : []),
+      ...(partner && !ways.length ? [{ where: '', who: partner }] : []),
+    ];
+    for (const { where, who } of named) {
+      if (who) {
+        const p = placed.get(who);
+        const other = bodies.get(who);
+        if (p && other) return aimAt(b, p, other);
+      }
+      if (!where) continue;
+      const word = headNoun(where);
+      const near = focus(b);
+      const [mark] = o.marks
+        .filter((m) => markCalled(m, word) > 0)
+        .sort((m, n) => markCalled(n, word) - markCalled(m, word) || flat(m.at, near) - flat(n.at, near));
+      const [t] = mark ? [] : thingsBy(b, word);
+      if (mark) {
+        const seat = isSeat(mark);
+        const floor = seat ? mark.at[2] - 0.46 : mark.at[2];
+        const at: Vec3 = [mark.at[0], mark.at[1], floor];
+        return { at, half: [0, 0], gap: seat ? 0.5 : 0, front: seat ? mark.yaw : null };
+      }
+      if (t)
+        return {
+          at: [(t.min[0] + t.max[0]) / 2, (t.min[1] + t.max[1]) / 2, t.floor],
+          half: [(t.max[0] - t.min[0]) / 2, (t.max[1] - t.min[1]) / 2],
+          gap: b.radius + 0.3,
+          front: null,
+        };
+    }
+    return null;
+  };
+  /** Before somebody: where they go to, when they do. */
+  const aimAt = (b: StageBody, p: ScenePlace, other: StageBody): Aim => {
+    const at: Vec3 = went.get(p.who)?.at ?? [p.at[0], p.at[1], p.floor ?? p.at[2]];
+    return { at, half: [0, 0], gap: talkDistance(b, other, low), front: null };
+  };
+
+  /** Whether somebody walks straight from one place to another with nothing in their way. */
+  const straight = (
+    b: StageBody,
+    from: Readonly<Vec3>,
+    to: readonly [number, number],
+    yaw: number,
+  ): boolean => {
+    const n = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / FREE_STEP_M));
+    const slim = { ...b, radius: 0.85 * b.radius };
+    let before: Vec3 = [...from];
+    for (let i = 1; i <= n; i++) {
+      const [x, y] = [0, 1].map((k) => from[k] + ((to[k] - from[k]) * i) / n);
+      const z = room.stand(x, y, before);
+      if (z === null || room.barred?.(before, [x, y, z], b.height)) return false;
+      // the goal itself may be close to what is there
+      if (i < n && inWay(slim, [x, y, z], yaw)) return false;
+      before = [x, y, z];
+    }
+    return true;
+  };
+
+  /**
+   * Puts somebody so many metres off where they go to, with a straight way there and where the audience sees them;
+   * `side`: they come from the left (−1) or the right of the picture. False: there is no such place.
+   */
+  const startOff = (b: StageBody, aim: Aim, metres: number, why: string, side: -1 | 0 | 1): boolean => {
+    // from where the scene plays, when both sides are free
+    const middle = main && flat(main.at, aim.at) > 1 ? main.at : o.centre;
+    const lean = (middle[0] - aim.at[0]) * right[0] + (middle[1] - aim.at[1]) * right[1] < 0 ? -1 : 1;
+    const audienceYaw = yawTo(audience[0], audience[1]);
+    /** Turned from the audience's side; before a seat, from its front. */
+    const dirs =
+      aim.front === null
+        ? OFF_SIDES.map((deg) => rad(deg * (side || lean)))
+        : [0, 30, -30, 60, -60, 90, -90].map((deg) => aim.front! - audienceYaw + rad(deg));
+    const sides = side ? dirs.filter((a) => Math.sin(a) * side > 0.3) : dirs;
+    for (const seen of room.picture ? [true, false] : [false])
+      for (const share of OFF_SHARES)
+        for (const a of sides) {
+          const [x, y] = turned(audience, a);
+          const edge = Math.min(
+            aim.half[0] / Math.max(1e-6, Math.abs(x)),
+            aim.half[1] / Math.max(1e-6, Math.abs(y)),
+          );
+          const [near, far] = [edge + aim.gap, edge + aim.gap + metres * share];
+          const p: [number, number] = [aim.at[0] + x * far, aim.at[1] + y * far];
+          const z = room.stand(p[0], p[1], aim.at);
+          if (z === null) continue;
+          const at: Vec3 = [p[0], p[1], z];
+          const yaw = yawTo(-x, -y);
+          if ((seen && !shows(b, at)) || inWay(b, at, yaw)) continue;
+          if (!straight(b, at, [aim.at[0] + x * near, aim.at[1] + y * near], yaw)) continue;
+          fixed.add(b.who);
+          put(b, { at, yaw, why });
+          return true;
+        }
+    return false;
+  };
+
+  /** Next to somebody who goes the same way, turned as they are. */
+  const alongside = (b: StageBody, mate: ScenePlace, why: string): boolean => {
+    const other = bodies.get(mate.who)!;
+    for (const r of [1, 1.4, 1.9])
+      for (const deg of [90, -90, 120, -120, 150, -150, 180]) {
+        const d = r * (b.radius + other.radius + 0.25);
+        const a = mate.yaw + rad(deg);
+        const p: [number, number] = [mate.at[0] + Math.sin(a) * d, mate.at[1] - Math.cos(a) * d];
+        const z = room.stand(p[0], p[1], mate.at);
+        if (z === null || inWay(b, [p[0], p[1], z], mate.yaw)) continue;
+        fixed.add(b.who);
+        put(b, { at: [p[0], p[1], z], yaw: mate.yaw, why });
+        return true;
+      }
+    return false;
+  };
+
+  /** Who begins some way off where they go, or comes in from nowhere the set has; false: like the others. */
+  const setsOut = (b: StageBody, mates: Map<string, string>): boolean => {
+    const s = start.get(b.who)!;
+    if (!s.goes) return false;
+    const why = `the script: ${quoted(s.text)}`;
+    const mate = placed.get(mates.get(s.text) ?? '');
+    if (mate && alongside(b, mate, why)) return true;
+    let aim = aimOf(b, s);
+    if (!aim && s.enters) {
+      // to whom they have to do with, else to where the scene plays
+      const others = [...placed.values()].filter((p) => p.who !== b.who);
+      const to = closest([b], others, talk) ?? others[0];
+      const other = to && bodies.get(to.who);
+      if (to && other) {
+        aim = aimAt(b, to, other);
+        // who is met stops some way off
+        const part = o.scene.parts.findIndex((x) => x.type === 'BEAT' && x.beat.text === s.text);
+        if (metBy(o.scene, b.who, part) === to.who) aim.gap = MET_M;
+      } else aim = { at: [...(main?.at ?? o.centre)], half: [0, 0], gap: 0, front: null };
+    }
+    if (!aim) return false;
+    const time = Math.max(0.6, s.goes.seconds - SETS_OFF_S);
+    const metres = Math.max(OFF_M[0], Math.min(OFF_M[1], time * paceOf(s.goes.deed, b.height)));
+    if (!startOff(b, aim, metres, why, sideOf(s.text))) return false;
+    went.set(b.who, aim);
+    mates.set(s.text, b.who);
+    return true;
+  };
+
   // by hand: marks and points
   for (const b of o.bodies) {
     const g = given.get(b.who);
@@ -540,8 +747,8 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   // where the action puts them, but not out of hearing of whom they talk with
   if (!o.gather) {
     const together = new Map<StageMark, { b: StageBody; s: ScriptedStart }[]>();
-    /** Who went to a thing by which words, and where. */
-    const went = new Map<string, { who: string; at: Vec3 }>();
+    /** Who is at a thing by which words, and where. */
+    const atWords = new Map<string, { who: string; at: Vec3 }>();
     for (const b of rest) {
       const company = [...placed.values()].filter((p) => lines(b.who, p.who) > 0);
       const far = (m: StageMark): number =>
@@ -556,7 +763,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
           { far, there },
         );
       let s = begins();
-      const mate = s.thing ? went.get(s.text) : undefined;
+      const mate = s.thing ? atWords.get(s.text) : undefined;
       if (mate && s.pose !== 'sit') {
         putBeside(b, placed.get(mate.who)!, `the script: ${quoted(s.text)}`);
         continue;
@@ -576,7 +783,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
           const at = nearest(b, mate.at, spot.yaw, 1.5);
           if (at) Object.assign(out.get(b.who)!, { at });
         }
-        went.set(s.text, { who: b.who, at: spot.at });
+        atWords.set(s.text, { who: b.who, at: spot.at });
         continue;
       }
       const first = s;
@@ -612,8 +819,24 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   }
   rest = rest.filter((b) => !out.has(b.who));
 
-  // the others together
-  if (rest.length) {
+  // the others together; who goes somewhere at once, or comes in, begins some way off it
+  const going = o.gather ? [] : rest.filter((b) => start.get(b.who)!.goes);
+  standTogether(rest.filter((b) => !going.includes(b)));
+  const mates = new Map<string, string>();
+  standTogether(going.filter((b) => !setsOut(b, mates)));
+  for (const b of beside) {
+    const name = given.get(b.who)!.beside!;
+    const other = placed.get(name);
+    if (other) putBeside(b, other, `beside ${name}`);
+    else putAtCentre(b);
+  }
+
+  face();
+  return o.bodies.flatMap((b) => out.get(b.who) ?? []);
+
+  /** Puts people together where the scene plays, or next to whom they have to do with. */
+  function standTogether(rest: readonly StageBody[]): void {
+    if (!rest.length) return;
     const named = o.gather ? null : heading;
     const mark = o.gather ?? main;
     const middle = mark?.at ?? o.centre;
@@ -640,15 +863,6 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
         });
       }
   }
-  for (const b of beside) {
-    const name = given.get(b.who)!.beside!;
-    const other = placed.get(name);
-    if (other) putBeside(b, other, `beside ${name}`);
-    else putAtCentre(b);
-  }
-
-  face();
-  return o.bodies.flatMap((b) => out.get(b.who) ?? []);
 
   function putAtCentre(b: StageBody): void {
     const yaw = yawTo(audience[0], audience[1]);
@@ -663,7 +877,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     why: string,
   ): boolean {
     const order = byTalk(list, talk);
-    const apart = o.distance ?? Math.max(0.5, ...pairsOf(order).map(([a, b]) => talkDistance(a, b, low)));
+    const apart = o.distance ?? Math.max(0.5, ...pairsOf(order).map(([a, b]) => between(a, b)));
     const alone = order.length === 1;
     const yaw = alone && mark ? mark.yaw : yawTo(audience[0], audience[1]);
     const seen = (m: (typeof GROUP_MOVES)[number]) => [m, true] as const;
@@ -724,6 +938,22 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
 }
 
 const chest = (at: Readonly<Vec3>, b: StageBody): Vec3 => [at[0], at[1], at[2] + 0.72 * b.height];
+
+/** Share of the thigh that lies on a seat at least. */
+const ON_SEAT = 0.9;
+
+/** Where the hips of somebody go who sits on a seat at `at`: nearer to its edge when their legs are short for it. */
+export function hipsOnSeat(
+  room: Pick<StageRoom, 'edge'>,
+  at: Readonly<Vec3>,
+  yaw: number,
+  b: Pick<StageBody, 'thigh'>,
+): Vec3 {
+  const edge = b.thigh ? (room.edge?.(at, yaw) ?? null) : null;
+  const ahead = edge === null ? 0 : Math.min(edge - 0.1, edge - ON_SEAT * b.thigh!);
+  if (ahead < 0.02) return [at[0], at[1], at[2]];
+  return [at[0] + Math.sin(yaw) * ahead, at[1] - Math.cos(yaw) * ahead, at[2]];
+}
 
 /** The top of a seat at a point somebody is to sit at: `at` and the floor beside it. */
 function seatUnder(room: StageRoom, at: Readonly<Vec3>): { at: Vec3; floor: number } | null {

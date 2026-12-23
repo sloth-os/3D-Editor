@@ -1166,6 +1166,8 @@ const KEEP_HAND: FrameBox = { x: 0.95, lo: -0.95, hi: 0.95 };
  */
 const COMPOSED_HEAD: FrameBox = { x: 0.95, lo: -1, hi: 0.94 };
 const COMPOSED_CLOSE_HEAD: FrameBox = { x: 0.92, lo: -1, hi: 1.08 };
+/** How far over the top of its head a film (SolveSpec.stature) keeps in the frame: hair, a cap, and a little air (m). */
+const HAIR_M = 0.05;
 const COMPOSED_ARM: FrameBox = { x: 0.94, lo: -0.94, hi: 0.94 };
 /** Where a composed camera keeps the feet of a person its framing shows whole (full, wide): over the frame's bottom. */
 const COMPOSED_FEET: FrameBox = { x: 0.95, lo: -0.92, hi: 1 };
@@ -1261,7 +1263,7 @@ function keepPoints(
       }
       if (framing !== 'extreme_close_up' && framing !== 'insert')
         put(
-          s.head,
+          spec.stature && framing !== 'close_up' ? [s.head[0], s.head[1], s.head[2] + HAIR_M] : s.head,
           spec.compose ? (framing === 'close_up' ? COMPOSED_CLOSE_HEAD : COMPOSED_HEAD) : null,
           KEEP_HEAD,
         );

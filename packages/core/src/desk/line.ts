@@ -3,7 +3,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData } from '../doc/types';
 import { findShotIndex, getDeskSettings, getShots } from './shots';
 import { DeskScene } from './layout';
-import { lineSide, mirrorPoint, type LinePoints } from './solver';
+import { GOES_M, lineSide, mirrorPoint, shotSamples, type LinePoints } from './solver';
 import { applyCameraMove, cameraHolds, viewTarget, type CameraPose } from './moves';
 import { layoutView, planAgreement } from './plan';
 
@@ -148,19 +148,63 @@ export function lineOfPair(
  * The line a shot of a film's scene is held to. `line`: the scene's own, which holds for a shot of its pair and of
  * one alone. A shot of others together (two of the three at a table) shows a line of its own, between the two of
  * them that most of `shots` show, and keeps to the side the first of these showed it from. Null for what somebody
- * sees: from their eyes, there is no side.
+ * sees: from their eyes, there is no side; and for one of the pair who looks away from the other through most of its
+ * shot (into the fire, out of the window), or goes somewhere else in it: what it looks at or goes to is not on their
+ * line.
  */
 export function lineOfShot(
   scene: DeskScene,
   line: LineOfAction | null,
   shots: readonly ShotData[],
-  shot: Pick<ShotData, 'subjects' | 'angle'>,
+  shot: Pick<ShotData, 'subjects' | 'angle' | 'frame_start' | 'frame_end'>,
 ): LineOfAction | null {
   if (!line || shot.angle === 'pov') return null;
   const cast = shot.subjects.filter((id) => scene.isActor(id));
+  if (cast.length === 1 && (looksAway(scene, line, cast[0], shot) || goesAside(scene, line, cast[0], shot)))
+    return null;
   if (cast.length < 2 || (cast.includes(line.a) && cast.includes(line.b))) return line;
   const pair = mainPairOf(shots, (id) => cast.includes(id), apartIn(scene));
   return pair ? lineOfPair(scene, pair, shots) : line;
+}
+
+/** How far off the way to the other of the pair one looks who does not look at it (degrees). */
+const LOOKS_AWAY_DEG = 60;
+
+/** Whether one of a line's pair looks somewhere else than at the other through most of a shot. */
+export function looksAway(
+  scene: DeskScene,
+  line: LineOfAction,
+  id: string,
+  shot: Pick<ShotData, 'frame_start' | 'frame_end'>,
+): boolean {
+  const other = id === line.a ? line.b : id === line.b ? line.a : null;
+  if (!other) return false;
+  const frames = shotSamples(shot);
+  const look = scene.looks(id, frames);
+  const mid = frames[frames.length >> 1];
+  const [a, b] = [scene.subject(id, mid), scene.subject(other, mid)];
+  if (!look || !a || !b) return false;
+  const [x, y] = [b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]];
+  const far = Math.hypot(x, y);
+  return far > 0.05 && (look[0] * x + look[1] * y) / far < Math.cos((LOOKS_AWAY_DEG * Math.PI) / 180);
+}
+
+/** Whether one of a line's pair goes somewhere in a shot that lies neither towards the other nor away from it. */
+export function goesAside(
+  scene: DeskScene,
+  line: LineOfAction,
+  id: string,
+  shot: Pick<ShotData, 'frame_start' | 'frame_end'>,
+): boolean {
+  const other = id === line.a ? line.b : id === line.b ? line.a : null;
+  const [a, b] = [scene.subject(id, shot.frame_start), scene.subject(id, shot.frame_end)];
+  const o = other ? scene.subject(other, shot.frame_start) : null;
+  if (!a || !b || !o || a.hidden || b.hidden) return false;
+  const [gx, gy] = [b.feet[0] - a.feet[0], b.feet[1] - a.feet[1]];
+  const [x, y] = [o.feet[0] - a.feet[0], o.feet[1] - a.feet[1]];
+  const [goes, far] = [Math.hypot(gx, gy), Math.hypot(x, y)];
+  if (goes < GOES_M || far < 0.05) return false;
+  return Math.abs(gx * x + gy * y) / (goes * far) < Math.cos((LOOKS_AWAY_DEG * Math.PI) / 180);
 }
 
 /**

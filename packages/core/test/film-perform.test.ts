@@ -1,0 +1,302 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  evaluateFCurve,
+  fcurveKey,
+  filmBreakdown,
+  FrameState,
+  getShots,
+  outdatedActing,
+  scenesWithoutActing,
+  type FCurve,
+  type SceneDoc,
+  type Vec3,
+} from '../src';
+import { undoManager } from './film-script-fixture';
+import { apart, yardFilm, type Yard } from './film-yard-fixture';
+
+/* film.perform: what is planned (film-perform-plan.test.ts) becomes keys, which belong to their scene and to nobody else. */
+
+interface PerformResult {
+  acts: number;
+  scenes: {
+    scene: string;
+    acts: { who: string; frames: [number, number]; does: string; by?: string }[];
+    not_acted: { frame: number; by: string; why: string }[];
+    late: { by: string; seconds: number; shot: string }[];
+    left_as_they_are: { who: string; why: string }[];
+    cameras_placed?: string[];
+    cameras_kept?: string[];
+  }[];
+}
+
+function yard(text: string, numbers: readonly string[] = ['1']): Yard {
+  const y = yardFilm(text, numbers);
+  y.box('Gate', [6, 5, 1], [2, 0.2, 2]);
+  y.box('Bench', [0, 3, 0.225], [2, 0.5, 0.45]);
+  y.box('Ball', [1.5, -1, 0.12], [0.24, 0.24, 0.24]);
+  y.mark('Gate', [6, 3.8, 0]);
+  y.mark('Middle', [0, 0, 0]);
+  return y;
+}
+const perform = (y: Yard, o: object = {}): PerformResult =>
+  y.ok('film.perform', o) as unknown as PerformResult;
+const spot = (doc: SceneDoc, id: string, frame: number, bone?: string): Vec3 => {
+  const s = new FrameState(doc, frame);
+  const m = bone ? s.boneMatrix(id, bone)!.matrix : s.world(id)!;
+  return [m[12], m[13], m[14]];
+};
+/** What every curve of some objects is worth at some frames. */
+function values(doc: SceneDoc, ids: readonly string[], frames: readonly number[]): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const id of ids)
+    for (const c of doc.listFCurves(id))
+      out[fcurveKey(c)] = frames.map((f) => Math.round((evaluateFCurve(c, f, c.keyframes) ?? 0) * 1e4) / 1e4);
+  return out;
+}
+const span = (doc: SceneDoc, number: string): [number, number] => {
+  const own = getShots(doc).filter((s) => doc.getShotFilm(s.id).scene === number);
+  return [Math.min(...own.map((s) => s.frame_start)), Math.max(...own.map((s) => s.frame_end))];
+};
+const every = (from: number, to: number, step: number): number[] =>
+  Array.from({ length: Math.floor((to - from) / step) + 1 }, (_x, i) => from + i * step);
+
+describe('a ball thrown and caught', () => {
+  let y: Yard;
+  let ball: string;
+  let frames: [number, number];
+  beforeAll(() => {
+    y = yard(
+      'EXT. YARD - DAY\n\nANNA and BEN stand in the yard. A BALL lies on the ground.\n\n' +
+        'Anna picks up the ball and throws it to Ben.\n\nBen catches the ball.\n\nBen puts the ball down on the bench.\n',
+    );
+    y.actor('Anna');
+    y.actor('Ben');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const r = perform(y);
+    expect(r.scenes[0].not_acted).toEqual([]);
+    expect(r.scenes[0].late).toEqual([]);
+    ball = y.id('Ball');
+    frames = span(y.doc, '1');
+  });
+
+  it('takes the ball on one way: from the ground to a hand, through the air, to the other hand, onto the bench', () => {
+    const { doc } = y;
+    const at = every(frames[0], frames[1], 1).map((f) => spot(doc, ball, f));
+    expect(at[0].map((v) => Math.round(v * 100) / 100)).toEqual([1.5, -1, 0.12]);
+    const last = at[at.length - 1];
+    expect(Math.abs(last[0])).toBeLessThan(1);
+    expect(Math.abs(last[1] - 3)).toBeLessThan(0.25);
+    expect(last[2]).toBeCloseTo(0.57, 1);
+    // never into the ground, and never faster than a throw, but where a cut leaves out a way it is carried on
+    for (const p of at) expect(p[2]).toBeGreaterThan(0.09);
+    const cuts = new Set(getShots(doc).map((x) => x.frame_start));
+    at.slice(1).forEach((p, i) => {
+      const step = Math.hypot(p[0] - at[i][0], p[1] - at[i][1], p[2] - at[i][2]);
+      const frame = frames[0] + i + 1;
+      if (!cuts.has(frame)) expect(step, `frame ${frame}`).toBeLessThan(0.75);
+    });
+    // in the air it goes up and down again
+    expect(Math.max(...at.map((p) => p[2]))).toBeGreaterThan(1.2);
+  });
+
+  it('has it in the hands it is said to be in', () => {
+    const { doc } = y;
+    const all = perform(y, { apply: false }).scenes[0].acts;
+    for (const who of ['ANNA', 'BEN']) {
+      const [from, to] = all.find((a) => a.who === who && a.does.startsWith('takes Ball'))!.frames;
+      const hand = (f: number) => spot(doc, y.id(who === 'ANNA' ? 'Anna' : 'Ben'), f, 'hand.R');
+      for (const f of every(from + 1, to - 1, 6)) {
+        const [a, b] = [spot(doc, ball, f), hand(f)];
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), `${who} at ${f}`).toBeLessThan(0.4);
+      }
+    }
+  });
+
+  it('keeps the way of the ball when one of them is animated on', () => {
+    const { doc } = y;
+    const at = every(frames[0], frames[1], 3);
+    const before = at.map((f) => spot(doc, ball, f));
+    // a look more has the holds keyed anew
+    y.ok('desk.actor_look_at', { actor: 'Anna', target: 'Gate', frame: frames[1] - 2 });
+    at.forEach((f, i) => {
+      const p = spot(doc, ball, f);
+      expect(
+        Math.hypot(p[0] - before[i][0], p[1] - before[i][1], p[2] - before[i][2]),
+        `frame ${f}`,
+      ).toBeLessThan(0.02);
+    });
+  });
+});
+
+describe('scenes of one film', () => {
+  const TEXT =
+    'EXT. YARD - DAY\n\nANNA stands by the gate.\n\nAnna walks to the bench and sits down.\n\n' +
+    'EXT. YARD - LATER\n\nANNA stands by the bench.\n\nAnna walks to the gate.\n\n' +
+    'EXT. YARD - EVENING\n\nANNA stands by the gate.\n\nAnna waves.\n';
+  let y: Yard;
+  let anna: string;
+  beforeAll(() => {
+    y = yard(TEXT, ['1', '2', '3']);
+    anna = y.actor('Anna');
+    y.ok('film.shots_from_script', {});
+  });
+
+  it('acts one of them, and leaves the others as they were', () => {
+    const { doc } = y;
+    const [a, b] = span(doc, '1');
+    const [c, d] = span(doc, '3');
+    const others = [...every(a, b, 5), ...every(c, d, 5)];
+    const before = values(doc, [anna], others);
+    const manager = undoManager(doc);
+    const r = perform(y, { scene: '2' });
+    expect(r.scenes.map((s) => s.scene)).toEqual(['2']);
+    const after = values(doc, [anna], others);
+    for (const [k, v] of Object.entries(before)) expect(after[k] ?? v.map(() => v[0]), k).toEqual(v);
+    // what is new holds still there
+    for (const [k, v] of Object.entries(after))
+      if (!before[k]) expect(new Set(v).size, k).toBeLessThanOrEqual(2);
+    expect(scenesWithoutActing(doc, filmBreakdown(doc).scenes)).toEqual(['1', '3']);
+    // one step back
+    manager.undo();
+    expect(values(doc, [anna], others)).toEqual(before);
+    expect(scenesWithoutActing(doc, filmBreakdown(doc).scenes)).toEqual(['1', '2', '3']);
+    manager.redo();
+  });
+
+  it('acts all of them; doing it again changes nothing', () => {
+    const { doc } = y;
+    const r = perform(y);
+    expect(r.scenes.map((s) => s.scene)).toEqual(['1', '2', '3']);
+    expect(r.scenes.flatMap((s) => s.left_as_they_are)).toEqual([]);
+    const all = every(1, span(doc, '3')[1], 4);
+    const first = values(doc, [anna], all);
+    const again = perform(y);
+    expect(again.scenes.flatMap((s) => s.left_as_they_are)).toEqual([]);
+    const second = values(doc, [anna], all);
+    expect(Object.keys(second).sort()).toEqual(Object.keys(first).sort());
+    for (const [k, v] of Object.entries(first))
+      second[k].forEach((x, i) => expect(Math.abs(x - v[i]), `${k} at ${all[i]}`).toBeLessThan(2e-3));
+    expect(outdatedActing(doc)).toEqual([]);
+  });
+
+  it('begins each scene where its places say, whatever the one before ended with', () => {
+    const { doc } = y;
+    for (const n of ['1', '2', '3']) {
+      const [place] = doc.getFilm().scenes[n].staging!.places;
+      expect(apart(spot(doc, anna, span(doc, n)[0]), place.at), n).toBeLessThan(0.15);
+    }
+    // she sat at the end of the first, and stands in the second
+    const hips = (f: number) => spot(doc, anna, f, 'hips')[2];
+    expect(hips(span(doc, '1')[1])).toBeLessThan(0.75);
+    expect(hips(span(doc, '2')[0])).toBeGreaterThan(0.8);
+  });
+
+  it('leaves what was changed by hand, until it is told to replace it', () => {
+    const { doc } = y;
+    const [from, to] = span(doc, '2');
+    const key = fcurveKey({ target_type: 'object', target_id: anna, path: 'location', index: 2 });
+    const c = (doc.getFCurve(key) ?? {
+      ...doc.listFCurves(anna).find((x) => x.path === 'location')!,
+      index: 2,
+      keyframes: [{ frame: from, value: 0, interpolation: 'LINEAR' }],
+    }) as FCurve;
+    const mine = [
+      { frame: from + 10, value: 0.5, interpolation: 'CONSTANT' as const },
+      { frame: from + 20, value: 0, interpolation: 'CONSTANT' as const },
+    ];
+    doc.setFCurve({
+      ...c,
+      keyframes: [...c.keyframes.filter((k) => k.frame < from + 10 || k.frame > from + 20), ...mine].sort(
+        (a, b) => a.frame - b.frame,
+      ),
+    });
+    const kept = perform(y, { scene: '2' }).scenes[0];
+    expect(kept.left_as_they_are).toEqual([{ who: 'ANNA', why: 'was changed by hand since' }]);
+    expect(kept.acts).toEqual([]);
+    expect(spot(doc, anna, from + 12)[2]).toBeCloseTo(0.5, 3);
+    const anew = perform(y, { scene: '2', replace: true }).scenes[0];
+    expect(anew.left_as_they_are).toEqual([]);
+    expect(Math.max(...every(from, to, 2).map((f) => spot(doc, anna, f)[2]))).toBeLessThan(0.05);
+  });
+
+  it('tells when the script changed since', () => {
+    y.ok('film.script_set', { text: TEXT.replace('Anna waves.', 'Anna waves and bows.') });
+    expect(outdatedActing(y.doc)).toEqual(['3']);
+    const { findings } = y.ok('film.check', { continuity: false }) as {
+      findings: { code: string; scene?: string }[];
+    };
+    expect(findings.map((f) => f.code)).toContain('acting_outdated');
+  });
+});
+
+describe('film.perform as an operator', () => {
+  const TEXT = 'EXT. YARD - DAY\n\nANNA stands by the gate.\n\nBEN comes in from the left.\n\nBEN\nHello.\n';
+  let y: Yard;
+  beforeAll(() => {
+    y = yard(TEXT);
+    y.actor('Anna');
+    y.actor('Ben');
+  });
+
+  it('needs a script with shots', () => {
+    expect(() => y.ok('film.perform', { scene: '1' })).toThrow(/no shots yet.*film\.shots_from_script/);
+    expect(() => y.ok('film.perform', { scene: '7' })).toThrow(/no scene 7; it has 1/);
+    y.ok('film.shots_from_script', {});
+    expect(() => y.ok('film.perform', { who: ['Clara'] })).toThrow(/Clara/i);
+  });
+
+  it('only tells what they would do with apply: false', () => {
+    const before = y.doc.encodeState().length;
+    const r = perform(y, { apply: false });
+    expect(r.acts).toBeGreaterThan(2);
+    expect(r.scenes[0].cameras_placed).toBeUndefined();
+    expect(y.doc.encodeState().length).toBe(before);
+    expect(r.scenes[0].acts.find((a) => a.who === 'BEN')!.does).toMatch(/^walks [\d.]+ m to \[/);
+  });
+
+  it('has who comes in not be there before', () => {
+    const r = perform(y).scenes[0];
+    const ben = y.id('Ben');
+    const [from] = r.acts.find((a) => a.who === 'BEN' && a.does.startsWith('walks'))!.frames;
+    const size = (f: number) => Math.hypot(...new FrameState(y.doc, f).world(ben)!.slice(0, 3));
+    expect(size(from - 2)).toBeLessThan(1e-3);
+    expect(size(from)).toBeCloseTo(1, 3);
+    expect(r.left_as_they_are).toEqual([]);
+  });
+
+  it('acts only who is asked for, and has the others stay', () => {
+    const ben = y.id('Ben');
+    const at = every(...span(y.doc, '1'), 6);
+    const before = values(y.doc, [ben], at);
+    const r = perform(y, { who: ['Anna'] }).scenes[0];
+    expect(new Set(r.acts.map((a) => a.who))).toEqual(new Set(['ANNA']));
+    expect(values(y.doc, [ben], at)).toEqual(before);
+  });
+
+  it('places its cameras by where they are now, and leaves one set by hand', () => {
+    const { doc } = y;
+    const shots = getShots(doc);
+    const names = shots.map((s) => s.name);
+    expect(perform(y).scenes[0].cameras_placed!.sort()).toEqual([...names].sort());
+    const own = shots[1];
+    const o = doc.getObject(own.camera!)!;
+    doc.updateObject(own.camera!, { location: [o.location[0] + 3, o.location[1], o.location[2] + 1] });
+    const mine = spot(doc, own.camera!, own.frame_start);
+    const auto = perform(y).scenes[0];
+    expect(auto.cameras_kept).toEqual([own.name]);
+    expect(spot(doc, own.camera!, own.frame_start)).toEqual(mine);
+    expect(perform(y, { cameras: 'KEEP' }).scenes[0].cameras_placed).toEqual([]);
+    expect(perform(y, { cameras: 'AGAIN' }).scenes[0].cameras_placed).toContain(own.name);
+    expect(spot(doc, own.camera!, own.frame_start)).not.toEqual(mine);
+  });
+
+  it('says who has nobody to play them', () => {
+    const e = yard('EXT. YARD - DAY\n\nANNA stands by the gate.\n\nCLARA walks to the bench.\n');
+    e.actor('Anna');
+    e.ok('film.shots_from_script', {});
+    e.reports.length = 0;
+    const r = perform(e).scenes[0];
+    expect(r.left_as_they_are).toContainEqual({ who: 'CLARA', why: 'nobody plays them' });
+    expect(e.reports.join('\n')).toMatch(/Nobody plays CLARA: character\.create/);
+  });
+});

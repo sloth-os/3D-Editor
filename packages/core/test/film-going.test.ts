@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  deedShares,
+  goesSomewhere,
+  goesTo,
+  metBy,
+  paceOf,
+  parseFountain,
+  passesWith,
+  presenceOf,
+  scriptScenes,
+  throwsTo,
+  type ScriptScene,
+} from '../src';
+
+/* Who goes where by the words of a script, and who is there when (film/going.ts). */
+
+const CAST = ['ANNA', 'BEN', 'CLEO'];
+const sceneOf = (text: string, heading = 'INT. WORKSHOP - DAY'): ScriptScene =>
+  scriptScenes(parseFountain(`${heading}\n\n${text}\n`), { cast: CAST })[0];
+const deedsOf = (text: string) => sceneOf(text).beats.flatMap((b) => b.deeds);
+
+describe('what leads somewhere', () => {
+  it.each([
+    ['ANNA walks to the window.', true],
+    ['ANNA hides behind the bench.', true],
+    ['ANNA enters.', true],
+    ['ANNA leaves.', true],
+    ['ANNA climbs onto the bench.', true],
+    ['ANNA hides the letter.', false],
+    ['ANNA looks at the window.', false],
+    ['ANNA picks up a saw.', false],
+    ['ANNA dances.', false],
+  ])('%s %s', (text, expected) => {
+    expect(deedsOf(text).some(goesSomewhere)).toBe(expected);
+  });
+
+  it('goes as fast as the words and the legs are', () => {
+    const pace = (text: string, height = 1.7) => paceOf(deedsOf(text)[0], height);
+    expect(pace('ANNA walks to the window.')).toBeCloseTo(1.25, 5);
+    expect(pace('ANNA walks slowly to the window.')).toBeLessThan(0.95);
+    expect(pace('ANNA runs to the window.')).toBeGreaterThan(2.5);
+    expect(pace('ANNA walks quickly to the window.')).toBeLessThan(pace('ANNA runs to the window.'));
+    expect(pace('ANNA walks to the window.', 1.1)).toBeLessThan(1.05);
+  });
+
+  it('shares the time of a sentence among what is done in it', () => {
+    const shares = deedShares(deedsOf('ANNA walks to the bench and picks up the saw.'));
+    expect(shares).toHaveLength(2);
+    expect(shares[0] + shares[1]).toBeCloseTo(1, 9);
+    expect(shares[0]).toBeGreaterThan(shares[1]);
+  });
+});
+
+describe('what goes from one to the other', () => {
+  it.each([
+    ['ANNA gives Ben the saw.', 'BEN'],
+    ['ANNA hands the saw to Ben.', 'BEN'],
+    ['ANNA throws a cloth at Ben.', 'BEN'],
+    ['ANNA takes the saw from Ben.', null],
+    ['ANNA puts the saw on the bench.', null],
+  ])('%s %s', (text, expected) => {
+    expect(goesTo(deedsOf(text)[0])).toBe(expected);
+  });
+
+  it('changes hands with who gets it, or who it is taken from', () => {
+    expect(passesWith(deedsOf('ANNA gives Ben the saw.')[0])).toBe('BEN');
+    expect(passesWith(deedsOf('ANNA takes the saw from Ben.')[0])).toBe('BEN');
+    expect(passesWith(deedsOf('ANNA puts the saw on the bench.')[0])).toBeNull();
+  });
+
+  it('knows who throws to whom, either way', () => {
+    const s = sceneOf('ANNA throws the ball to Ben. CLEO gives Ben a cloth.');
+    expect(throwsTo(s, 'ANNA', 'BEN')).toBe(true);
+    expect(throwsTo(s, 'BEN', 'ANNA')).toBe(true);
+    expect(throwsTo(s, 'BEN', 'CLEO')).toBe(false);
+  });
+});
+
+describe('who is there when', () => {
+  /** For each part of a scene who is there, by initials. */
+  const there = (text: string, heading?: string): string => {
+    const s = sceneOf(text, heading);
+    const p = presenceOf(s);
+    return s.parts.map((_x, i) => [...p.at(i)].map((n) => n[0]).join('')).join(' ');
+  };
+
+  it.each([
+    // there from the start, whoever is told of first
+    ['ANNA saws a board. BEN waits.', 'AB AB'],
+    // who comes in is away before, and there from then on
+    ['ANNA saws a board. BEN enters. Ben sits down.', 'A AB AB'],
+    ['ANNA saws a board. BEN comes in from the yard.', 'A AB'],
+    // who goes out is there until then
+    ['ANNA and BEN saw a board. Ben leaves. Anna goes on.', 'AB AB A'],
+    ['ANNA saws a board. BEN runs out through the door. Anna sighs.', 'AB AB A'],
+    // out and in again
+    ['ANNA and BEN wait. Ben leaves. Anna sighs. Ben returns with a lamp.', 'AB AB A AB'],
+    // goes away from something, and is still there
+    ['ANNA stands by the window. Anna walks away from the window. Anna sits down.', 'A A A'],
+    // goes on about them as if they were there: they were not gone
+    ['ANNA goes to the door. Anna leaves the saw on the bench. Anna sits down.', 'A A A'],
+    // who speaks is there
+    ['ANNA saws a board.\n\nBEN\nGood morning.', 'AB AB'],
+  ])('%s', (text, expected) => {
+    expect(there(text)).toBe(expected);
+  });
+
+  it('is gone into another room, but not into the one the scene plays in', () => {
+    expect(there('ANNA waits. Anna walks into the kitchen.', 'INT. HALL - DAY')).toBe('A A');
+    const s = sceneOf('ANNA walks into the kitchen. Anna sits down.', 'INT. KITCHEN - DAY');
+    expect(presenceOf(s).passage('ANNA', s.beats[0].deeds[0])).toBe('IN');
+    const g = sceneOf('ANNA waits. Anna walks into the kitchen.', 'INT. HALL - DAY');
+    expect(presenceOf(g).passage('ANNA', g.beats[1].deeds[0])).toBe('OUT');
+    const chair = sceneOf('ANNA sinks into the chair.');
+    expect(presenceOf(chair).passage('ANNA', chair.beats[0].deeds[0])).toBeNull();
+  });
+
+  it('names the sentence by which somebody comes who was away', () => {
+    const p = presenceOf(sceneOf('ANNA saws a board. She looks up. BEN enters.'));
+    expect(p.comes('BEN')).toBe(2);
+    expect(p.comes('ANNA')).toBeNull();
+    expect(presenceOf(sceneOf('BEN leaves. Ben returns.')).comes('BEN')).toBeNull();
+  });
+});
+
+describe('who is met', () => {
+  it('names who comes to somebody soon after', () => {
+    const s = sceneOf('ANNA stands at the window. BEN enters. Ben walks over to Anna.');
+    expect(metBy(s, 'ANNA', 0)).toBe('BEN');
+    expect(metBy(s, 'BEN', 0)).toBeNull();
+    // from a part on
+    expect(metBy(s, 'ANNA', 2)).toBeNull();
+  });
+
+  it('is not met by who comes much later, or goes away from them', () => {
+    const late = sceneOf(
+      'ANNA waits. Anna sighs. Anna saws. Anna sneezes. Anna sits. BEN walks over to Anna.',
+    );
+    expect(metBy(late, 'ANNA', 0)).toBeNull();
+    const away = sceneOf('ANNA waits. BEN walks away from Anna.');
+    expect(metBy(away, 'ANNA', 0)).toBeNull();
+  });
+});

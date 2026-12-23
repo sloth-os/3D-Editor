@@ -733,9 +733,10 @@ const shotsOp = defineOperator({
   label: 'Shots from Script',
   description:
     'Covers scenes of the script with shots as a director and an editor would: the place, the master, over the ' +
-    'shoulder, singles by who speaks and who listens, inserts, reactions, each as long as it needs. Makes them in the ' +
-    'cut, puts the cast on the marks of the set (film.stage), and gives each shot a camera; shots of somebody who is ' +
-    'not in the scene stay planned. Tells the scene frames each line and action falls on: animate the actors there. ' +
+    'shoulder, singles by who speaks and who listens, inserts, reactions, each as long as what is said and done in it ' +
+    'takes. Makes them in the cut, puts the cast on the marks of the set (film.stage), and gives each shot a camera; ' +
+    'shots of somebody who is not in the scene stay planned. Tells the scene frames each line and action falls on: ' +
+    'film.perform has the characters act there. ' +
     'Scenes that have shots keep them unless replace is true; shots without a camera get one when it is called again.',
   category: 'Film',
   redoable: true,

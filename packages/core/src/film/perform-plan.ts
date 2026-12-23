@@ -1,0 +1,417 @@
+import type { Vec3 } from '../math/types';
+import type { ScriptBeat } from './beats';
+import { moodOf, type ScriptDeed } from './deeds';
+import { deedShares, DOOR, GOES, goesSomewhere, paceOf } from './going';
+import { PerformHands } from './perform-hands';
+import type { ActTime } from './perform-moves';
+import {
+  flat,
+  middle,
+  wrap,
+  yawTo,
+  type Act,
+  type BodyStance,
+  type Goal,
+  type LateAct,
+  type NotActed,
+  type PerformInput,
+  type Player,
+} from './perform-stage';
+import type { ScriptLine } from './scenes';
+import { shotAt, type ScriptTime } from './scene-times';
+import { headNoun } from './script-words';
+
+/*
+ * What the people of a scene do and when, from the script's action and lines and the frames the shots give them:
+ * who walks where, sits down, looks at whom, how a line shows in the face, what the hands do. Nothing is written
+ * here (perform.ts does it); the plan knows nothing of keys, only of frames, places and names of clips.
+ *
+ * It is made of layers: where everybody is and what the pictures show (perform-stage.ts), where words lead
+ * (perform-goals.ts), eyes (perform-gaze.ts), bodies (perform-moves.ts), hands (perform-hands.ts), and here what
+ * each sentence and each line asks for.
+ */
+
+const STANCES: readonly [RegExp, BodyStance][] = [
+  [/^(?:sit|perch|settle|seat)$/, 'sit'],
+  [/^(?:kneel)$/, 'kneel'],
+  [/^(?:crouch|squat)$/, 'crouch'],
+  [/^(?:lie|sleep|doze|nap)$/, 'lie'],
+  [/^(?:stand|rise|get|wake)$/, 'stand'],
+];
+/** Going down on a seat by other words: 'sinks into the chair'. */
+const DROPS = /^(?:sink|drop|fall|slump|flop|collapse|plop|climb|jump|crawl|slide)$/;
+/** What eyes do. */
+const LOOKS =
+  /^(?:look|watch|stare|gaze|glance|peer|see|notice|spot|study|examine|inspect|face|follow|search|squint|gape|regard|observe|listen)$/;
+/** What others look up for. */
+const NOTICED: ReadonlySet<string> = new Set(['MOVE', 'ENTER', 'EXIT', 'HANDLE', 'TOUCH', 'POSE', 'IMPACT']);
+/** What lasts as long as it is told, however soon the body is done with it. */
+const HAS_ITS_TIME: ReadonlySet<string> = new Set(['FACE', 'LOOK', 'SPEAK', 'WAIT', 'STATE']);
+/** What makes people start. */
+const LOUD =
+  /\b(?:bangs?|crash\w*|thunder(?!cloud)\w*|explo\w+|blasts?|slams?|shatters?|smash\w*|gunshots?|booms?)\b/i;
+/** A step or two with the face to what one leaves, not a way there and back. */
+const STEPS_BACK = /^(?:step|move|back|stagger|stumble|shrink|recoil|retreat|edge|shuffle)$/;
+/** Ways that name where from, not where to. */
+const FROM = /^(?:from|off|out|away)$/;
+/** What one goes to for a thing that lies there. */
+const FETCHES = /^(?:pick|take|grab|lift|snatch|fetch|get)$/;
+
+/** What takes a body, or a thing it threw, its time. */
+const BUSY: ReadonlySet<Act['type']> = new Set(['WALK', 'TURN', 'STANCE', 'CLIP', 'FLY']);
+/** A moment after what somebody did, before the picture goes on (s). */
+const REST_S = 0.2;
+/** Shorter lines than this are said without hands (s). */
+const HANDS_S = 1.3;
+/** So near where the words lead a seat, or a thing to take, is meant by them (m). */
+const THERE_M = 2.6;
+/** The longest anybody's deed waits for them to be done with the one before (s). */
+const WAITS_S = 3;
+
+export interface Performed {
+  acts: Act[];
+  not: NotActed[];
+  late: LateAct[];
+  /** By the place of a sentence among the scene's: the seconds its people need for it, where that is known. */
+  needs: Map<number, number>;
+}
+
+/** Plans the acts of a scene. */
+export function planPerformance(o: PerformInput): Performed {
+  return new Performance(o).plan();
+}
+
+class Performance extends PerformHands {
+  /** The frame the last thing of the sentence before began at: what follows does not come before it. */
+  private order = 0;
+  private readonly needs = new Map<number, number>();
+
+  plan(): Performed {
+    const { scene, times } = this.o;
+    for (const p of this.s.players.values()) if (p.here) this.gaze.begin(p, times.start);
+    scene.parts.forEach((p, i) => {
+      this.part = i;
+      const t = p.type === 'BEAT' ? times.beats[scene.beats.indexOf(p.beat)] : times.lines[p.line.index];
+      this.s.arrive(Math.max(t.from, t.to - 1));
+      if (p.type === 'BEAT') this.beat(p.beat, t);
+      else this.line(p.line, t);
+    });
+    const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
+    acts.sort((a, b) => a.from - b.from);
+    return { acts, not: this.s.not, late: this.s.late, needs: this.needs };
+  }
+
+  // ------------------------------------------------------------------------------------ the action
+
+  private beat(b: ScriptBeat, t: ScriptTime): void {
+    const crew = b.by ? [b.by, ...b.with] : [];
+    const players = crew.flatMap((n) => this.s.players.get(n) ?? []);
+    const [first] = players;
+    if (!first) {
+      if (b.by) this.s.leave(b.text, t.from, `nobody plays ${b.by}`);
+      else this.byItself(b, t);
+      return;
+    }
+    if (!b.deeds.length) return;
+    const already = this.s.acts.length;
+    this.s.hurried = 0;
+    const shares = deedShares(b.deeds);
+    const wait = this.frames(WAITS_S);
+    let at = Math.max(t.from, Math.min(this.order, t.to + wait));
+    let planned = t.from;
+    b.deeds.forEach((d, i) => {
+      const own = (t.to - t.from) * shares[i];
+      const to = i === b.deeds.length - 1 ? Math.max(t.to, at + own / 2) : at + own;
+      const time = { from: Math.round(at), to: Math.round(to) };
+      const before = this.s.acts.length;
+      const engaged = first.free;
+      players.forEach((p, k) => {
+        const done = this.deed(p, d, b, time, k ? first : null);
+        if (done && !k) this.s.leave(b.text, time.from, done);
+      });
+      // when it really begins: its first act by whoever it is about
+      const acts = this.s.acts.slice(before).filter((a) => a.who === first.b.who && a.type !== 'LOOK');
+      const began = acts.length ? Math.min(...acts.map((a) => a.from)) : Math.max(time.from, 0);
+      if (acts.length && (engaged > planned || at > planned)) this.s.delay(b.text, planned, began);
+      this.order = Math.max(this.order, began);
+      const { free } = first;
+      if (NOTICED.has(d.kind))
+        for (const x of this.gaze.noticed(first, players, time.from, Math.max(to, free), b.text))
+          this.turnsBy(x.p, x.off, x.at, b.text);
+      // what follows comes when they are there, or their hands are done; else it has its own time
+      const done = Math.min(free, t.to + wait);
+      const busy = free > time.from && !HAS_ITS_TIME.has(d.kind);
+      at = busy ? done : Math.max(to, d.kind === 'FACE' ? to : done);
+      planned += own;
+    });
+    const seconds = this.busyWith(this.s.acts.slice(already));
+    if (seconds) this.needs.set(this.o.scene.beats.indexOf(b), seconds);
+  }
+
+  /** How long bodies need for what a sentence has them do (s): to its end, not in a hurry. */
+  private busyWith(acts: readonly Act[]): number {
+    let from = Infinity;
+    let to = 0;
+    for (const a of acts) {
+      if (!BUSY.has(a.type)) continue;
+      // whoever goes away does so out of the picture
+      if (a.type === 'WALK' && this.s.players.get(a.who)?.here === false) continue;
+      const enough = this.s.enough.get(a) ?? a.to;
+      if (enough <= a.from) continue;
+      from = Math.min(from, a.from);
+      to = Math.max(to, enough);
+    }
+    return to > from ? (to - from + this.s.hurried) / this.s.fps + REST_S : 0;
+  }
+
+  /** Something happens that nobody does: whoever is there sees it, and starts at a loud one. */
+  private byItself(b: ScriptBeat, t: ScriptTime): void {
+    const what = b.subject || b.things[0] || '';
+    const seen = b.kind !== 'WAIT' && !!what && this.gaze.shown(what, t.from, b.text);
+    if (LOUD.test(b.text))
+      for (const p of this.s.players.values()) {
+        const clip = p.here && p.stance !== 'lie' ? this.o.clip(p.b.who, 'startle', '', p.stance) : null;
+        if (clip && p.free <= t.from + 4) this.play(p, clip, t.from + 2, t.to, b.text, 0.8);
+      }
+    if (b.kind === 'STATE' || b.kind === 'WAIT' || b.kind === 'SOUND') return;
+    if (what && this.flies(headNoun(what), t.from)) return;
+    const why = seen ? 'they look at it, but it' : what || 'what it tells of';
+    this.s.leave(b.text, t.from, `${why} moves by itself: key it, or use an effect`);
+  }
+
+  /** Has somebody do one thing; the answer: why not. */
+  private deed(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, lead: Player | null): string | null {
+    if (d.mood) this.feel(p, d.mood, t.from, t.to, b.text);
+    if (!d.verb) return null;
+    if (!p.here) return `${p.b.who} is not there any more`;
+    const from = Math.max(t.from, Math.min(p.free, t.to + this.frames(WAITS_S)));
+    if (from > this.o.times.end) return 'the scene is over before they come to it';
+    const { verb } = d;
+    const at = { ...t, from };
+    const drops = DROPS.test(verb) ? this.goals.seatFor(p, d, b, true) : null;
+    if (drops) return this.settle(p, 'sit', drops, at, b.text);
+    const stance = this.stanceOf(p, d);
+    if (stance) {
+      const goal =
+        stance === 'stand' ? null : (this.goals.seatFor(p, d, b) ?? this.goals.goalOf(p, d, b, lead));
+      return this.settle(p, stance, goal, at, b.text);
+    }
+    if (d.kind === 'EXIT' && d.ways.some((w) => w.how === 'off') && p.stance !== 'stand') {
+      this.rise(p, at.from, b.text);
+      return null;
+    }
+    if (verb === 'pace') return this.pace(p, at, b.text);
+    if (goesSomewhere(d)) return this.go(p, d, b, at, lead);
+    if (verb === 'turn' && !d.object) return this.turnsTo(p, d, b, at);
+    if (d.kind === 'LOOK' || LOOKS.test(verb)) return this.looks(p, d, b, at);
+    if (d.kind === 'TOUCH' && d.partner) return this.touches(p, d, b, at);
+    if (d.kind === 'HANDLE') return this.handles(p, d, b, at);
+    return this.gesture(p, d, at, b.text);
+  }
+
+  /** The stance a verb leads to, null when it is none. */
+  private stanceOf(p: Player, d: ScriptDeed): BodyStance | null {
+    if (d.kind === 'EXIT' || d.kind === 'LOOK') return null;
+    const hit = STANCES.find(([re]) => re.test(d.verb))?.[1] ?? null;
+    // 'gets the cup', 'gets ready' are none
+    if (d.verb === 'get' && d.particle !== 'up') return null;
+    if (d.verb === 'jump' && d.particle === 'up' && p.stance !== 'stand') return 'stand';
+    if (hit === 'sit' && /\b(?:floor|ground|grass|rug|carpet|sand|snow)\b/i.test(d.rest)) return 'ground';
+    return hit;
+  }
+
+  // ------------------------------------------------------------------------------------ going
+
+  private go(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, lead: Player | null): string | null {
+    const { who } = p.b;
+    const passage = this.presence.passage(who, d);
+    const leaves = passage === 'OUT';
+    // who follows sets off a moment later
+    const from = t.from + (lead || d.ways.some((w) => w.how === 'after') ? this.frames(0.3) : 0);
+    const pace = paceOf(d, p.b.height);
+    const back = STEPS_BACK.test(d.verb) && (d.verb === 'back' || /^(?:back|away)$/.test(d.particle));
+    if (back && !leaves && !d.ways.some((w) => w.where && !FROM.test(w.how) && w.how !== 'back')) {
+      const goal = this.goals.backOf(p, d);
+      if (goal) return this.walk(p, goal, { ...t, from }, 0.6 * pace, b.text, d.verb);
+    }
+    let goal = this.goalFor(p, d, b, leaves ? null : lead, leaves);
+    if (leaves) goal = lead?.way ? (this.goals.besideOf(p, lead) ?? goal) : goal;
+    if (passage === 'IN' && (!goal || (goal.places[0] && flat(goal.places[0], p.at) < 1)))
+      goal = this.goals.comesTo(p, this.part) ?? goal;
+    if (d.kind === 'ENTER' && !goal) goal = this.goals.comesTo(p, this.part);
+    if (!goal) {
+      const named = d.ways.find((w) => w.where && !FROM.test(w.how))?.where || (leaves ? '' : d.object);
+      if (named && !leaves) return `there is no '${named}' in the set to go to`;
+      goal = this.goals.someSteps(p);
+      if (!goal) return 'there is no room to go anywhere';
+    }
+    if (leaves) goal = { ...goal, seat: undefined, out: true };
+    const why = this.walk(p, goal, { ...t, from }, pace, b.text, d.verb);
+    if (why) return why;
+    if (goal.seat && /^(?:in|on)$/.test(d.ways.find((w) => w.where)?.how ?? ''))
+      this.sitDown(p, goal.seat, p.free, b.text);
+    return null;
+  }
+
+  /** Where a deed leads: to where what comes next is done, when that is there; out of the place when they leave. */
+  private goalFor(
+    p: Player,
+    d: ScriptDeed,
+    b: ScriptBeat,
+    lead: Player | null,
+    leaves: boolean,
+  ): Goal | null {
+    if (leaves) {
+      const ways = d.ways.filter((w) => !FROM.test(w.how));
+      const to = this.goals.goalOf(p, { ...d, object: '', partner: null, ways }, b, null);
+      if (to && !DOOR.test(to.what)) return { ...to, yaw: () => null };
+      const whom = d.ways.find((w) => w.how === 'from' && w.who);
+      return (whom && this.goals.wayGoal(p, whom, b)) ?? this.goals.wayOut(p) ?? to;
+    }
+    const goal = this.goals.goalOf(p, d, b, lead);
+    const next = lead ? null : this.nextOf(p, d, b);
+    if (!next) return goal;
+    const near = (at: Readonly<Vec3> | undefined): boolean =>
+      !!at && (!goal?.places.length || flat(goal.places[0], at) < THERE_M);
+    if (this.stanceOf(p, next.deed) === 'sit') {
+      const seat = this.goals.seatFor(p, next.deed, next.beat) ?? this.goals.seatFor(p, d, b);
+      if (seat?.seat && near(seat.seat.at)) return seat;
+    }
+    const other = next.deed.kind === 'TOUCH' ? this.s.players.get(next.deed.partner ?? '') : undefined;
+    if (other?.here && near(other.at)) return this.goals.closeTo(p, other, this.touching(p, other)) ?? goal;
+    if (next.deed.kind === 'HANDLE' && FETCHES.test(next.deed.verb) && next.deed.object) {
+      const [thing] = this.s.things(headNoun(next.deed.object), goal?.places[0] ?? p.at);
+      const at = thing && near(middle(thing)) ? this.goals.atThing(p, thing, 'to') : null;
+      if (at) return at;
+    }
+    return goal;
+  }
+
+  /** What somebody does right after a deed, in the same sentence or the next, null when something lies between. */
+  private nextOf(p: Player, d: ScriptDeed, b: ScriptBeat): { deed: ScriptDeed; beat: ScriptBeat } | null {
+    const own = b.deeds[b.deeds.indexOf(d) + 1];
+    if (own) return { deed: own, beat: b };
+    const next = this.o.scene.parts[this.part + 1];
+    if (next?.type !== 'BEAT' || next.beat.by !== p.b.who || !next.beat.deeds.length) return null;
+    return { deed: next.beat.deeds[0], beat: next.beat };
+  }
+
+  /** To and fro. */
+  private pace(p: Player, t: ActTime, text: string): string | null {
+    const home = [...p.at] as Vec3;
+    const goal = this.goals.someSteps(p);
+    if (!goal) return 'there is no room to pace';
+    const v = GOES.pace * Math.sqrt(p.b.height / 1.7);
+    const until = Math.min(this.needed(p.b.who, false), this.s.lastSeen(p.b.who, t.from));
+    const back: Goal = { places: [home], yaw: () => null, what: '' };
+    for (let k = 0; k < 6; k++) {
+      if (k && p.free + this.frames(1.6) > Math.max(t.to, until)) break;
+      this.walk(p, k % 2 ? back : goal, { from: Math.max(p.free, t.from), to: until }, v, text, 'pace');
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------------------------- eyes and face
+
+  private looks(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
+    const target = this.gaze.targetOf(p, d, b);
+    if (!target) {
+      if (d.particle === 'up' || d.particle === 'down') {
+        const at = this.s.ahead(p, 2, d.particle === 'up' ? 0.8 : -1);
+        this.look(p, { type: 'POINT', at, what: d.particle }, t.from, b.text);
+        return null;
+      }
+      if (this.gesture(p, d, t, b.text) === null) return null;
+      const named = d.ways.find((w) => w.where)?.where || d.object;
+      return named ? `there is no '${named}' to look at` : null;
+    }
+    this.gaze.sees(target);
+    const glance = d.verb === 'glance' ? { until: t.from + this.frames(0.9) } : {};
+    this.look(p, target, t.from, b.text, glance);
+    // 'points at the window', 'reads the letter'
+    if (!LOOKS.test(d.verb) && d.verb !== 'turn') this.gesture(p, d, t, b.text);
+    if (p.look || glance.until) return null;
+    return `${target.type === 'WHO' ? target.who : target.what} is behind them, and they cannot turn there`;
+  }
+
+  /** 'turns to her', 'turns away', 'turns round'. */
+  private turnsTo(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): null {
+    const away = d.ways.some((w) => w.how === 'away') || d.particle === 'away';
+    const target = this.gaze.targetOf(p, d, b) ?? (away ? this.partnerTarget(p) : p.sees);
+    const at = target && this.s.pointOf(target);
+    if (away) {
+      this.gaze.end(p, t.from);
+      this.turnBody(p, at ? wrap(yawTo(at, p.at) + 0.5) : p.yaw + 2.4, t.from, b.text);
+      return null;
+    }
+    if (at && flat(at, p.at) > 0.3) {
+      this.turnBody(p, yawTo(p.at, at), t.from, b.text);
+      this.gaze.look(p, target, t.from, b.text);
+    } else if (target) this.gaze.look(p, target, t.from, b.text);
+    else {
+      this.gaze.end(p, t.from);
+      this.turnBody(p, p.yaw + 2.6, t.from, b.text);
+    }
+    return null;
+  }
+
+  private turnBody(p: Player, yaw: number, frame: number, text: string): void {
+    if (p.stance === 'stand') this.turn(p, wrap(yaw), frame, text);
+  }
+
+  private feel(
+    p: Player,
+    mood: NonNullable<ScriptDeed['mood']>,
+    from: number,
+    to: number,
+    text: string,
+  ): void {
+    p.mood = mood.expression;
+    if (!p.b.face) return;
+    // a face does not change back while the picture shows it
+    const shot = shotAt(this.o.times, from);
+    const until = Math.max(to + this.frames(0.8), from + this.frames(2), shot ? shot.end + 1 : 0);
+    this.s.acts.push({ type: 'FACE', who: p.b.who, from, to: until, text, ...mood });
+  }
+
+  // --------------------------------------------------------------------------------------- lines
+
+  private line(l: ScriptLine, t: ScriptTime): void {
+    const p = this.s.players.get(l.speaker);
+    if (!p?.here || l.off) return;
+    const mood = l.parenthetical ? moodOf(l.parenthetical) : null;
+    const listener = this.listener(l);
+    this.gaze.speaks(p, listener, l, t.from, t.to);
+    if (mood) this.feel(p, mood, t.from - 2, t.to, l.text);
+    if (p.b.face)
+      this.s.acts.push({ type: 'SPEAK', who: p.b.who, from: t.from, to: t.to, text: l.text, line: l.index });
+    if (t.to - t.from > this.frames(HANDS_S)) {
+      const clip = this.o.talk(l, p.stance, mood?.expression ?? null);
+      const free = Math.max(t.from - 2, p.way && p.way.to > t.from ? t.from : p.free);
+      if (clip && free < t.to - this.frames(0.8))
+        this.play(p, clip, free, t.to, l.text, l.index % 2 ? 0.8 : 1);
+    }
+    // who listens turns to who speaks a moment after they begin
+    for (const x of this.s.others(p)) {
+      if (x.stance === 'lie') continue;
+      const later = t.from + (x === listener ? 7 : 12);
+      this.look(x, { type: 'WHO', who: p.b.who }, later, l.text);
+      const nods =
+        x === listener && t.to - t.from > this.frames(2.5)
+          ? this.o.clip(x.b.who, 'listen', '', x.stance)
+          : null;
+      if (nods && x.free <= later) this.play(x, nods, later, t.to, l.text, 0.8);
+    }
+  }
+
+  /** To whom a line is said: whoever speaks before or after it, else who is nearest. */
+  private listener(l: ScriptLine): Player | null {
+    const { lines } = this.o.scene;
+    for (const x of [lines[l.index - 1], lines[l.index + 1]]) {
+      const other = x && x.speaker !== l.speaker ? this.s.players.get(x.speaker) : undefined;
+      if (other?.here) return other;
+    }
+    const p = this.s.players.get(l.speaker);
+    return p ? this.s.partnerOf(p) : null;
+  }
+}

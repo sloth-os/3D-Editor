@@ -7,6 +7,8 @@ import {
   FOLLOW_MOVES,
   bodySeen,
   clearView,
+  followedPose,
+  inTheOpen,
   lineSide,
   pictureRays,
   type LinePoints,
@@ -183,6 +185,43 @@ export function freeAmount(
   return 0;
 }
 
+/** How often the way of a camera that follows somebody is looked at (s), and how much of it they may be hidden. */
+const WAY_EVERY_S = 0.25;
+const HIDDEN_MOST = 0.15;
+
+/**
+ * Whether a camera that follows the subjects of a shot from `pose` has a way: through no piece of the set and no
+ * wall, with nothing large right before the lens, and with them hidden (by a post it passes) only for a moment.
+ * True for other moves.
+ */
+export function wayOpen(
+  scene: DeskScene,
+  shot: Pick<ShotData, 'move' | 'frame_start' | 'frame_end' | 'subjects'>,
+  pose: CameraPose,
+): boolean {
+  const { frame_start: first, frame_end: last } = shot;
+  const to = followedPose(scene, shot.subjects, shot.move, shot);
+  if (!to) return true;
+  const every = Math.max(1, Math.round(WAY_EVERY_S * scene.doc.getScene().fps));
+  const n = Math.max(1, Math.ceil((last - first) / every));
+  let hidden = 0;
+  let before: Vec3 | null = null;
+  for (let i = 0; i <= n; i++) {
+    const f = Math.round(first + ((last - first) * i) / n);
+    const at = { position: to(pose.position, f), target: to(pose.target, f), lens_mm: pose.lens, end: null };
+    if (!inTheOpen(scene, at, f)) return false;
+    if (before) {
+      const d: Vec3 = [at.position[0] - before[0], at.position[1] - before[1], at.position[2] - before[2]];
+      const far = Math.hypot(...d);
+      if (far > 1e-3 && scene.viewRays(f).rc.cast(before, d, far)) return false;
+    }
+    before = at.position;
+    if (!clearView(scene, at, f, shot.subjects)) hidden++;
+    if (hidden > HIDDEN_MOST * (n + 1)) return false;
+  }
+  return true;
+}
+
 /**
  * Where the camera of a shot sees what it is to show: null when it does from `pose` with all of its move.
  * `blocked`: no view near it does.
@@ -203,7 +242,8 @@ export function freeView(
   const sees = (p: CameraPose, ids: readonly string[], body: ReturnType<typeof bodySeen>): boolean => {
     const at = (x: CameraPose) => ({ position: x.position, target: x.target, lens_mm: x.lens, end: null });
     if (!clearView(scene, at(p), first, ids, body)) return false;
-    return !travels || follows || clearView(scene, at(movePoseAt(p, shot.move, 1, scene.aspect)), last, ids);
+    if (follows) return wayOpen(scene, shot, p);
+    return !travels || clearView(scene, at(movePoseAt(p, shot.move, 1, scene.aspect)), last, ids);
   };
   /** Whether a view shows nothing that does not belong into it, and nothing (a lamp) before a head. */
   const isTidy = (p: CameraPose): boolean => {

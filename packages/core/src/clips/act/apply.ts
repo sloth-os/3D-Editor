@@ -386,10 +386,18 @@ function faceEventsOf(
 
 // ------------------------------------------------------------------ the clip on the figure
 
-/** Whether a body stands: its hips near where legs that stand carry them, its pelvis upright. */
+/** Whether a body stands: its hips near where legs that stand carry them, its pelvis upright, a thigh under it. */
 function stands(body: ActBody, p: BodyPose): boolean {
   const tip = p.rot.hips ?? [0, 0, 0];
-  return p.hips[2] > -0.1 * body.legLen && Math.abs(tip[0]) < 0.6 && Math.abs(tip[2]) < 0.6;
+  if (p.hips[2] <= -0.1 * body.legLen || Math.abs(tip[0]) >= 0.6 || Math.abs(tip[2]) >= 0.6) return false;
+  // a child on a chair has the hips as high as on its feet
+  const posed = new Map<string, Mat4>();
+  for (const [bone, parent] of body.parent) if (!parent) posed.set(bone, body.rest.get(bone)!);
+  placeBone(body, posed, 'hips', tip, transformDirection3(body.inv.get('hips')!, p.hips));
+  return SIDES.some((S) => {
+    const thigh = placeBone(body, posed, body.legs[S].upper, p.rot[body.legs[S].upper] ?? [0, 0, 0]);
+    return thigh[6] < -0.5;
+  });
 }
 
 function legsMove(under: PoseUnder, from: number, to: number): boolean {
