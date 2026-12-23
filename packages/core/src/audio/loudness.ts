@@ -107,6 +107,31 @@ export function truePeakOf(x: Float32Array, from: number, to: number, floor = 0)
   return peak;
 }
 
+/** Energies of windows of `length` steps, one per step from the first whole one on. */
+function windowsOf(e: readonly number[], length: number): number[] {
+  const out: number[] = [];
+  let sum = 0;
+  for (let i = 0; i < e.length; i++) {
+    sum += e[i];
+    if (i >= length) sum -= e[i - length];
+    if (i >= length - 1) out.push(Math.max(0, sum) / length);
+  }
+  return out;
+}
+
+const meanOf = (w: readonly number[]): number => (w.length ? w.reduce((a, b) => a + b, 0) / w.length : 0);
+
+const above = (w: readonly number[], lufs: number): number[] => w.filter((e) => energyToLufs(e) > lufs);
+
+/**
+ * Integrated loudness (LUFS) from the energies of the 100 ms steps of a sound (LoudnessMeter.energies):
+ * its quiet passages are gated out.
+ */
+export function integratedLoudness(energies: readonly number[]): number {
+  const heard = above(windowsOf(energies, 4), SILENT_LUFS);
+  return energyToLufs(meanOf(above(heard, energyToLufs(meanOf(heard)) - 10)));
+}
+
 /** Measures loudness of a sound given in blocks. */
 export class LoudnessMeter {
   private readonly shelf: readonly number[];
@@ -194,33 +219,30 @@ export class LoudnessMeter {
     return sum;
   }
 
-  /** Energies of windows of `length` steps, one per step from the first whole one on. */
+  /** Energies of windows of `length` steps; a sound shorter than the window has silence around it. */
   private windows(length: number, padded: boolean): number[] {
+    return windowsOf(padded ? this.padded(length) : this.steps, length);
+  }
+
+  private padded(length: number): number[] {
     const e = this.steps.slice();
-    if (this.filled && padded) e.push(this.sum / this.step);
-    // a sound shorter than the window is measured with silence around it
-    if (padded) while (e.length < length) e.push(0);
-    const out: number[] = [];
-    let sum = 0;
-    for (let i = 0; i < e.length; i++) {
-      sum += e[i];
-      if (i >= length) sum -= e[i - length];
-      if (i >= length - 1) out.push(Math.max(0, sum) / length);
-    }
-    return out;
+    if (this.filled) e.push(this.sum / this.step);
+    while (e.length < length) e.push(0);
+    return e;
+  }
+
+  /** Energy of every whole 100 ms so far, K-weighted, all channels together. */
+  get energies(): readonly number[] {
+    return this.steps;
   }
 
   /** What was measured so far. */
   report(): LoudnessReport {
     const loudest = (w: number[]) => energyToLufs(w.reduce((a, b) => Math.max(a, b), 0));
     const momentary = loudest(this.windows(4, true));
-    const blocks = this.windows(4, this.steps.length < 4);
-    const mean = (w: number[]) => (w.length ? w.reduce((a, b) => a + b, 0) / w.length : 0);
-    const above = (w: number[], lufs: number) => w.filter((e) => energyToLufs(e) > lufs);
-    const heard = above(blocks, SILENT_LUFS);
-    const integrated = energyToLufs(mean(above(heard, energyToLufs(mean(heard)) - 10)));
+    const integrated = integratedLoudness(this.steps.length < 4 ? this.padded(4) : this.steps);
     const spans = above(this.windows(30, false), SILENT_LUFS);
-    const kept = above(spans, energyToLufs(mean(spans)) - 20)
+    const kept = above(spans, energyToLufs(meanOf(spans)) - 20)
       .map(energyToLufs)
       .sort((a, b) => a - b);
     const at = (share: number) => kept[Math.round((kept.length - 1) * share)] ?? 0;

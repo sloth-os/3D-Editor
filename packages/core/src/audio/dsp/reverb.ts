@@ -149,8 +149,8 @@ export function reverb(input: readonly Float32Array[], room: Room, loop = false)
   const scale = Math.sqrt(1 - 10 ** (-6 * 0.045 * (room.size / room.seconds))) * room.tail * 0.9;
 
   const sample = (x: Float32Array, i: number): number => (i >= 0 ? x[i] : loop ? x[i + n] : 0);
+  const enter = new Float64Array(2);
   for (let i = -warm; i < n; i++) {
-    const enter = [0, 0];
     for (let s = 0; s < 2; s++) {
       const x = input[Math.min(s, sides - 1)];
       let v = sample(x, i - before);

@@ -109,17 +109,18 @@ export class Stage {
     const late = controlOf(n, (i) => ((distance(i) - p.near) / SOUND_SPEED) * SOUND_RATE * bend);
     const shareNear = controlOf(n, (i) => Math.min(1, (p.near * 1.6) / distance(i)) ** 1.5);
     const level = controlOf(n, (i) => p.near / distance(i));
+    const at = (j: number): number => {
+      if (j >= 0 && j < src.length) return src[j];
+      return this.loop ? src[((j % src.length) + src.length) % src.length] : 0;
+    };
     for (let i = 0; i < n; i++) {
       const x = i - late[i];
       const k = Math.floor(x);
       const t = x - k;
-      const at = (j: number) =>
-        j < 0 || j >= src.length
-          ? this.loop
-            ? src[((j % src.length) + src.length) % src.length]
-            : 0
-          : src[j];
-      const [a, b, c, d] = [at(k - 1), at(k), at(k + 1), at(k + 2)];
+      const a = at(k - 1);
+      const b = at(k);
+      const c = at(k + 1);
+      const d = at(k + 2);
       // a cubic through four samples
       const v = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
       near[i] = v * level[i] * shareNear[i];
