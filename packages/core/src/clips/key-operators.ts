@@ -74,7 +74,7 @@ import {
   Warnings,
 } from './lookup';
 import { missingChannels, placeStrip } from './place';
-import { actionSource, mapTracksTime, playsClips, stripFit } from './strips';
+import { actionSource, mapTracksTime, playingStrips, playsClips, stripFit } from './strips';
 import {
   isShake,
   shakeChannels,
@@ -320,6 +320,34 @@ function openEnds(keys: Keyframe[]): Keyframe[] {
   open(0, 'left');
   open(out.length - 1, 'right');
   return out;
+}
+
+/**
+ * Keys the pose of an armature at the last keyed pose before `frame` on the bone channels that have no
+ * key up to there. Without it a bone first keyed at `frame` would stand in that pose from the start.
+ */
+function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], frame: number): void {
+  const curves = objectCurves(doc, o).filter((c) => c.path.startsWith('pose.'));
+  let before = -Infinity;
+  const started = new Set<string>();
+  for (const c of curves)
+    for (const k of c.fc.keyframes)
+      if (k.frame < frame - EPS) {
+        before = Math.max(before, k.frame);
+        started.add(channelKey(c));
+      }
+  if (!Number.isFinite(before)) return;
+  const played = new Set(
+    playingStrips(o.nla_tracks, actionSource(doc)).flatMap((s) => s.action.channels.map(channelKey)),
+  );
+  const at = new FrameState(doc, before);
+  const own = new Map(curves.map((c) => [channelKey(c), c]));
+  for (const c of channels) {
+    const key = channelKey(c);
+    if (!c.path.startsWith('pose.') || started.has(key) || (played.has(key) && !own.has(key))) continue;
+    const v = shownValue(doc, at, o, c);
+    if (v !== undefined) pasteKeys(doc, o, c, [plainKey(c.path, before, v)], before, before);
+  }
 }
 
 /** Puts keys on a channel of an object in place of those it has from `from` to `to`. */
@@ -759,6 +787,7 @@ export function registerKeyOperators(reg: OperatorRegistry): void {
             throw new OperatorError(`'${to.name}' has none of these channels`, 'INVALID_PARAMS');
           if (missing.size) w.add(`'${to.name}' lacks ${missing.size} of the ${pieces.length} channels`);
           const at = new FrameState(doc, frame);
+          keyPoseBefore(doc, to, fit, frame);
           let n = 0;
           for (const c of fit) {
             const onward =
@@ -849,6 +878,7 @@ export function registerKeyOperators(reg: OperatorRegistry): void {
           const there = new FrameState(doc, at).get<ObjectData>('object', to.id)?.pose?.bones ?? {};
           const animated = new Set(animatedChannels(doc, to).map(channelKey));
           let bones = 0;
+          const keys: (ChannelRef & { value: number })[] = [];
           for (const from of names) {
             const name = p.mirror ? mirroredName(from) : from;
             const now = there[name];
@@ -875,10 +905,12 @@ export function registerKeyOperators(reg: OperatorRegistry): void {
                 property !== 'rotation_euler' &&
                 value.every((v, i) => Math.abs(v - rest) < 1e-9 && Math.abs(is[i] - rest) < 1e-9);
               if (plain && !refs.some((r) => animated.has(channelKey(r)))) continue;
-              for (const r of refs) pasteKeys(doc, to, r, [plainKey(path, at, value[r.index])], at, at);
+              keys.push(...refs.map((r) => ({ ...r, value: value[r.index] })));
             }
           }
           if (!bones) throw new OperatorError(`'${to.name}' has none of these bones`, 'INVALID_PARAMS');
+          keyPoseBefore(doc, to, keys, at);
+          for (const k of keys) pasteKeys(doc, to, k, [plainKey(k.path, at, k.value)], at, at);
           if (to.nla_tracks) warnHidden(ctx, w, to.id);
           return { object: to.name, bones };
         });

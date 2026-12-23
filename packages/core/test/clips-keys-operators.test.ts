@@ -192,6 +192,15 @@ describe('copying keys and poses', () => {
     expect(() => run('anim.keys_copy', { object: 'Ball', from: 1, to: 10 })).toThrow(/where the copy goes/);
   });
 
+  it('lets a bone without keys leave the pose before, not stand in the copy from the start', () => {
+    const arm = () => [1, 6, 9].map((f) => rot('Ben', 'upper_arm.R', f));
+    const before = arm();
+    expect(curve('Ben', 'pose.bones["upper_arm.R"].rotation_euler', 2)).toBeFalsy();
+    run('pose.copy', { object: 'Ben', frame: 6, to_frame: 40, mirror: true });
+    arm().forEach((v, i) => near(v, before[i]));
+    near(rot('Ben', 'upper_arm.R', 40), [0, 0, -0.7]);
+  });
+
   it('keys a pose on the other side, twice mirrored the same', () => {
     run('pose.copy', { object: 'Ben', frame: 6, to_frame: 40, mirror: true });
     near(rot('Ben', 'upper_arm.R', 40), [0, 0, -0.7]);

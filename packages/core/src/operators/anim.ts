@@ -9,6 +9,7 @@ import { OperatorError } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
 import { selectedObjects } from './helpers';
 import { resolveDatablock } from './datablocks';
+import { hiddenChannels, hiddenWarning } from '../clips/hidden';
 
 /** Reads the current stored datablock for an animation target. */
 export function readTarget(
@@ -128,6 +129,14 @@ export function rekeyAnimated(ctx: OperatorContext, type: AnimTargetType, id: st
   }
 }
 
+/** Says so when the keys of an object now hide strips of its tracks. */
+function warnHiddenStrips(ctx: OperatorContext, id: string): void {
+  const o = ctx.doc.getObject(id);
+  if (!o?.nla_tracks) return;
+  const text = hiddenWarning(o, hiddenChannels(ctx.doc, o));
+  if (text) ctx.report('WARNING', text);
+}
+
 const keyingSet = z
   .enum(['LocRotScale', 'Location', 'Rotation', 'Scale', 'Available'])
   .default('LocRotScale');
@@ -171,6 +180,7 @@ export function registerAnimOperators(reg: OperatorRegistry): void {
           } else
             for (const path of pathsFor(p.type))
               n += keyProperty(ctx, 'object', o.id, path, frame, { shown });
+          warnHiddenStrips(ctx, o.id);
         }
         ctx.report('INFO', `Inserted ${n} keyframes at frame ${frame}`);
         return { inserted: n };
@@ -259,6 +269,7 @@ export function registerAnimOperators(reg: OperatorRegistry): void {
           interpolation: p.interpolation,
           shown: new FrameState(ctx.doc, ctx.state.frame),
         });
+        if (p.target_type === 'object') warnHiddenStrips(ctx, id);
         return { inserted: n, target_id: id };
       },
     }),
