@@ -240,6 +240,8 @@ between two frames as a new one, clips and keys together.
 | Carry the camera | a camera    | After a count of three: drag to look, W A S D to walk, Q and E down and up, Shift faster. With two thumbs: the left half of the picture walks, the right half looks. A gamepad: both sticks |
 | Walk it          | a character | After the count: W A S D or the arrows, a finger as a stick, or a gamepad; Shift runs. Its steps are planted when the take is stored                                                        |
 
+While a character is walked the view goes along with it, unless it looks through the camera.
+
 A take begins at the current frame and ends with **Done**, Enter, or the end of the scene; Escape
 throws it away. **Film speed** plays the film slower while recording; **Smoothing** is over how many
 frames the tremble of the hand is taken out. The take replaces the keys in its range and is one step

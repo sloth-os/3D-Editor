@@ -1,13 +1,5 @@
 import { effect, signal } from '@preact/signals';
-import {
-  FrameState,
-  cameraFovY,
-  resampleTake,
-  tracksOf,
-  type Mat4,
-  type ObjectData,
-  type Vec3,
-} from '@3d-editor/core';
+import { FrameState, cameraFovY, resampleTake, type Mat4, type ObjectData, type Vec3 } from '@3d-editor/core';
 import * as THREE from 'three';
 import { toast } from '../../app/store';
 import { run, viewport } from '../../editor/editor';
@@ -107,6 +99,8 @@ class Recorder {
     { x0: number; y0: number; x: number; y: number; stick: boolean }
   >();
   private done = false;
+  /** What the view looked at before. */
+  private readonly target: THREE.Vector3;
 
   constructor(
     private readonly s: ProjectSession,
@@ -134,6 +128,7 @@ class Recorder {
     // it starts from where its keys, clips and drivers have it at that frame
     const state = new FrameState(s.doc, this.from);
     this.start = state.world(o.id) ?? state.local(o.id);
+    this.target = engine.pose.target.clone();
     const own = state.byId.get(o.id) ?? o;
     if (setup.kind === 'CAMERA') {
       const cam = o.data ? s.doc.getCamera(o.data) : null;
@@ -367,6 +362,7 @@ class Recorder {
       this.mover.step(Math.min(left, 0.02), left === Math.min(dt, 0.5) ? input : { ...input, look: [0, 0] });
     const frame = this.from + ((now - this.t0) / 1000) * this.fps * this.setup.speed;
     this.samples.push({ frame, values: this.mover.values() });
+    if (this.setup.kind === 'ACTOR') this.keepInView();
     this.engine.setPreview(this.mover.preview());
     const end = s.doc.getScene().frame_end;
     if (frame >= end) {
@@ -379,6 +375,15 @@ class Recorder {
       s.state.frame = shown;
       this.show();
     }
+  }
+
+  /** The view goes along with who is walked, or it would soon be steered unseen. */
+  private keepInView(): void {
+    if (this.s.view.cameraView.peek()) return;
+    const [x, y] = this.mover.values();
+    this.engine.pose.target.copy(this.target);
+    this.engine.pose.target.x += x - this.start[12];
+    this.engine.pose.target.y += y - this.start[13];
   }
 
   private show(left = COUNT): void {
@@ -423,16 +428,13 @@ class Recorder {
       const { id, params } = this.mover.store(from, rows, this.setup.smooth);
       stored = run(id, params, 'ui');
       if (stored)
-        toast(
-          `Recorded ${((to - from) / this.fps).toFixed(1)} s of ${this.o.name}${
-            tracksOf(this.o).length ? '; its keys lie over its clips' : ''
-          }. Play to see it`,
-        );
+        toast(`Recorded ${((to - from) / this.fps).toFixed(1)} s of ${this.o.name}. Play to see it`);
     } else if (store) toast('Too short to record');
     if (this.setup.kind === 'CAMERA') {
       v.followShots.value = this.before.follow;
       if (!stored) v.cameraView.value = this.before.camera;
     }
+    if (this.setup.kind === 'ACTOR') this.engine.pose.target.copy(this.target);
     // back at the start, to be looked at
     s.state.frame = stored ? from : this.before.frame;
   }
