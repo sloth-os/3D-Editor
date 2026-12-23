@@ -31,6 +31,7 @@ import { Paths } from './paths';
 import { chooseBones, clearPose, copyPose, keyPose, pastePose, unkeyPose } from './pose-actions';
 import { PoseTransform, editPose, plantedByDefault } from './pose-modal';
 import { poseClipboard, poseStateOf } from './pose-state';
+import { endTake } from './record/recorder';
 import type { MenuItem } from '../editor/menus';
 import './stage.css';
 
@@ -150,6 +151,7 @@ class Stage implements StageTools {
   }
 
   dispose(): void {
+    endTake(false);
     for (const d of this.disposers) d();
     cancelAnimationFrame(this.raf);
     clearTimeout(this.ghostTimer);
