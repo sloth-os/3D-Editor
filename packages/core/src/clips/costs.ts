@@ -288,6 +288,7 @@ export const CLIP_COSTS: OperatorCosts = {
   ],
   boundedGrowth: {
     'nla.strip_move.frame': 'a frame, not a count',
+    'nla.strip_update.frame': 'a frame, not a count',
     'nla.strip_split.frame': 'a frame, not a count: at most three pieces',
     'nla.describe.frame': 'a frame, not a count',
     'anim.tween.frame': 'a frame, not a count',
