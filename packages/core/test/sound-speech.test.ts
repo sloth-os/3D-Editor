@@ -422,7 +422,7 @@ Hold on!
     expect(doc.listStrips()).toHaveLength(3);
     expect(doc.getStrip(first.lines[0].strip)).toBeTruthy();
     const one = run<Lines>('sound.speak_script', {
-      emotions: [{ scene: '1', line: 0, emotion: 'AFRAID', delivery: 'SOFT' }],
+      emotions: [{ scene: '1', line: 1, emotion: 'AFRAID', delivery: 'SOFT' }],
     });
     expect(one.spoken).toBe(1);
     expect(one.lines[0]).toMatchObject({ emotion: 'AFRAID', delivery: 'SOFT' });

@@ -1,3 +1,4 @@
+import { lineSeconds } from '../audio/voice/saying';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { FilmRole, VoiceSettings } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultVoice } from '../doc/film-defaults';
@@ -228,16 +229,18 @@ export const spokenKey = (speaker: string, text: string): string =>
     .map((w) => w.word.toLowerCase())
     .join(' ')}`;
 
-/** How long lines take in a film: by the voices of its cast, and by the sounds that say them. */
+/** How long lines take in a film: as the sounds that say them, or else as the voices of its cast would. */
 export function filmScriptTiming(doc: SceneDoc): ScriptTiming {
   const { cast } = doc.getFilm();
-  const rates = new Map(cast.map((r) => [r.name.toUpperCase(), r.voice.rate]));
+  const voices = new Map(cast.map((r) => [r.name.toUpperCase(), r.voice]));
+  const voiceOf = (speaker: string): VoiceSettings => voices.get(speaker) ?? defaultVoice();
   const spoken = new Map<string, number>();
   for (const s of doc.listSounds())
     if (s.speech && s.duration > 0) spoken.set(spokenKey(s.speech.speaker, s.speech.text), s.duration);
   return {
-    rate: (speaker) => rates.get(speaker) ?? defaultVoice().rate,
-    spoken: (speaker, text) => spoken.get(spokenKey(speaker, text)) ?? null,
+    rate: (speaker) => voiceOf(speaker).rate,
+    spoken: (speaker, text, how) =>
+      spoken.get(spokenKey(speaker, text)) ?? lineSeconds(voiceOf(speaker), speaker, text, how),
     cast: [...cast.map((r) => r.name), ...actorNames(doc)],
   };
 }

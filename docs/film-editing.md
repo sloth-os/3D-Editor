@@ -91,10 +91,12 @@ boneyard that is never closed is plain text.
   by the word after it (`Mira waters the plants`: work of the hands); what somebody's eyes or hands
   do, they do; `it` is what the sentence before tells of. Short, plain sentences in the present are
   read best.
-- **Length.** A line takes the time to say its syllables, with breaths at commas and between
-  sentences, at the voice's words per minute; a sound that speaks it gives its real length. A beat
-  takes as long as its kind of action needs, longer the more there is to see. `eighths` is the
-  length on the printed page, in eighths of a page, as schedules count it.
+- **Length.** A line takes as long as its role's voice needs for it ([sound](film-sound.md#voices)),
+  whispered or shouted as its parenthetical says, so shots made from the script have room for what
+  is said in them. A sound that says it gives its real length; what the voices cannot read (another
+  alphabet) is timed by its syllables and breaths, at the voice's words per minute. A beat takes as
+  long as its kind of action needs, longer the more there is to see. `eighths` is the length on the
+  printed page, in eighths of a page, as schedules count it.
 
 ## Breakdown, cast and scenes
 
@@ -349,7 +351,8 @@ thing glides the last centimetres into them.
 **Again, and by hand.** Acting a scene again takes its own keys out first and makes them anew, in
 this scene only: other scenes and what was animated between them stay. Who has other animation in
 the scene, or whose keys were changed by hand since, is left alone (`left_as_they_are`) until
-`replace: true` says otherwise. When shots or script change, `film.check` finds `acting_outdated`.
+`replace: true` says otherwise. When shots or script change, or a line is heard at another time than
+before, `film.check` finds `acting_outdated`: `film.perform` again puts it right.
 
 **Cameras.** When people walk, a camera that was placed for where they stood is wrong. `AUTO` places
 those of the scene's cameras anew that still stand as the program put them; one that was moved by
@@ -380,9 +383,10 @@ one before it: `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRI
 answers with the length the shots allow and the scene frames each side has to spare; without any,
 the transition shows a held frame.
 
-`scriptLinePlaces(doc)` says where in the film each line of the script is heard. Shots made from the
+`scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.
-Subtitles and spoken lines go by it.
+Subtitles and spoken lines go by it. `heardLines(doc, scene)` says where the sounds that say them
+really lie: the acting goes by those.
 
 ## Strips
 
@@ -556,7 +560,7 @@ yet. `continuity: false` leaves out the desk's checks, which read the scene at e
 | `scene_without_set`      | info     | A scene has shots but no set, while other scenes have theirs                     |
 | `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
 | `nobody_acts`            | info     | A scene has shots of its characters, but none of them moves yet                  |
-| `acting_outdated`        | warning  | Shots, script or cast of a scene changed after its characters acted it           |
+| `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |

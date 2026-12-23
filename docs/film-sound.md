@@ -446,8 +446,12 @@ the line is longer than its shot or the film.
 | `gap`           | 0.2     | Least seconds between two lines; a line still spoken moves the next one back      |
 | `seed`          | 1       | Another take                                                                      |
 
-It says where every line landed (`film_frame`, `timecode`, `frames`) and how far one was moved. At
-most 400 lines are spoken in one call.
+An entry of `emotions` is `{scene, line, emotion, strength, delivery}`, with the lines of a scene
+counted from 1, as in `film.shot`. It says where every line landed (`film_frame`, `timecode`,
+`frames`) and how far one was moved. At most 400 lines are spoken in one call. The script is timed
+by the same voices, so in shots that `film.shots_from_script` made each line fits as it is; a voice
+changed since can make one longer or shorter. `film.perform` after it moves mouths, hands and eyes
+to the sound.
 
 `sound.align`
 
@@ -554,11 +558,9 @@ of the film. `character.lipsync` with a line's strip then moves the mouth.
 - Making the sounds takes far longer than mixing them. Most need a tenth of their length or less;
   drones, crowds, cities and jungles, which are many sounds in one, up to a quarter of it, once: the
   last 96 MB of made sounds are kept.
-- The voices are synthetic, and single words can be lost. A speech recogniser picked each of seven
-  short lines out of 18, but written down freely it gets about four of ten words right, as with
-  another synthesizer of this kind; deep, shouted and whispered voices are the hardest. Put the
-  words in the subtitles too. A leading part deserves a recording (`sound.import`, then
-  `sound.align`).
+- The voices are synthetic, and single words can be lost; deep, shouted and whispered voices are the
+  hardest to understand. Put the words in the subtitles too. A leading part deserves a recording
+  (`sound.import`, then `sound.align`).
 - Speech is English. For any other language there is `BABBLE`, or a recording.
 - `sound.align` takes WAV files of at most a minute, one speaker, little noise. On clean speech half
   of the shapes lie within 11 ms and nine of ten within 45 ms; next to an audible breath one can be

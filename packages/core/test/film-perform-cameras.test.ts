@@ -2,11 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   checkShots,
   DeskScene,
-  filmBreakdown,
   FrameState,
   getShots,
   projectPoint,
-  sceneTimes,
   type SceneDoc,
   type ShotData,
   type Vec3,
@@ -95,19 +93,23 @@ describe('cameras of a scene that is acted', () => {
   });
 
   it('see the face of who speaks, also when they turned round just before', () => {
-    const times = sceneTimes(doc, filmBreakdown(doc).scenes[0])!;
     let alone = 0;
+    const seen = new Set<number>();
     for (const s of shots) {
       const p = plan(s);
       for (const l of p.lines) {
+        // the picture may be of who listens
+        if (!p.who.includes(l.speaker)) continue;
         const who = l.speaker === 'ANNA' ? 'Anna' : 'Ben';
-        const t = times.lines[l.line];
-        const { inside, off } = face(s, who, Math.min(s.frame_end, Math.round((t.from + t.to) / 2)));
+        const { inside, off } = face(s, who, Math.min(s.frame_end, s.frame_start + l.frame + l.length / 2));
         expect(inside, `${who} in ${s.name}`).toBe(true);
         expect(off, `${who} in ${s.name}`).toBeLessThan(90);
+        seen.add(l.line);
         if (p.who.length === 1) alone++;
       }
     }
+    // every line is seen being said
+    expect([...seen].sort()).toEqual([0, 1, 2, 3]);
     expect(alone).toBeGreaterThan(0);
   });
 

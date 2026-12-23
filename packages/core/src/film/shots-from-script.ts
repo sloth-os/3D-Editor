@@ -377,7 +377,7 @@ function takeTheirTime(
   for (const s of scenes) {
     const plan = plans.get(s.number);
     const times = plan && sceneTimes(doc, s);
-    const acted = times && performScene(doc, s, { replace: true, apply: false });
+    const acted = times && performScene(doc, s, { replace: true, apply: false, heard: false });
     if (!plan || !times || !acted) continue;
     const more = new Map<number, number>();
     const takes = new Map<number, number>();

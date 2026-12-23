@@ -12,8 +12,9 @@ import { recipeInfo } from '../generators';
 import { checkSoundParams, placeSound, PLACE_SCHEMA, resolveSound, round, whereOf } from '../placing';
 import { isWav, readWav, wavInfo } from '../wav';
 import { alignLine, LONGEST_ALIGNED } from './align';
-import { DELIVERIES, FEELINGS, type Delivery, type Feeling } from './feelings';
+import { DELIVERIES, FEELINGS } from './feelings';
 import { noiseCues, VOICE_NOISES } from './noises';
+import { FELT, lineOptions, mannerOfWords, tongueOf } from './saying';
 import { planLine, type LineOptions } from './speak';
 import { SPEECH_LETTERS } from './text';
 import { SPEECH_SOUND, VOICE_NAMES, VOICE_SOUND, VOICES } from './voices';
@@ -27,34 +28,6 @@ import { SPEECH_SOUND, VOICE_NAMES, VOICE_SOUND, VOICES } from './voices';
 export const MAX_SPOKEN_LINES = 400;
 
 // ------------------------------------------------------------------------------------ how it is said
-
-/** Words a script puts in brackets before a line, and what they mean for the voice. */
-const MANNER_WORDS: readonly (readonly [RegExp, { feeling?: Feeling; delivery?: Delivery }])[] = [
-  [/whisper|under (his|her|their) breath|breath(ed|ing)? the word/, { delivery: 'WHISPER' }],
-  [/shout|yell|scream|call(s|ing)? (out|over)|bellow|roar/, { delivery: 'SHOUT' }],
-  [/soft|quiet|low voice|murmur|mutter|mumbl/, { delivery: 'SOFT' }],
-  [/plead|beg(s|ging)?\b|implor|desperate/, { feeling: 'PLEADING' }],
-  [/excit|thrill|eager|breathless|amazed|astonish|in awe/, { feeling: 'EXCITED' }],
-  [/happ|glad|joy|cheer|laugh|smil|grin|delight|amused|proud/, { feeling: 'HAPPY' }],
-  [/sad|cry|crie|tear|weep|sob|grie|mourn|broken|disappoint|hurt/, { feeling: 'SAD' }],
-  [/angr|furious|mad\b|snap|growl|annoy|irritat|stern|cold(ly)?\b/, { feeling: 'ANGRY' }],
-  [/afraid|scared|fear|terrif|frighten|trembl|nervous|panick?|worried|anxious/, { feeling: 'AFRAID' }],
-  [/tender|gentl|lovin|kind|warm|comfort|sooth/, { feeling: 'TENDER' }],
-  [/tired|weary|exhaust|yawn|sleep|weak/, { feeling: 'TIRED' }],
-];
-
-/** What '(whispering, scared)' asks of a voice. */
-export function mannerOfWords(words: string): { feeling: Feeling; delivery: Delivery } {
-  const text = words.toLowerCase();
-  let feeling: Feeling | undefined;
-  let delivery: Delivery | undefined;
-  for (const [pattern, m] of MANNER_WORDS)
-    if (pattern.test(text)) {
-      feeling ??= m.feeling;
-      delivery ??= m.delivery;
-    }
-  return { feeling: feeling ?? 'NEUTRAL', delivery: delivery ?? 'NORMAL' };
-}
 
 const voiceSchema = z
   .union([
@@ -119,22 +92,6 @@ function speakerOf(
   return { name, voice: { ...(like ? VOICES[like] : base), ...own } };
 }
 
-const lineOptions = (
-  text: string,
-  v: VoiceSettings,
-  how: { feeling: Feeling; strength: number; delivery: Delivery; tongue: number },
-): LineOptions => ({
-  text,
-  style: v.style,
-  pitch: v.pitch,
-  size: v.size,
-  rate: v.rate,
-  breath: v.breath,
-  expression: v.expression,
-  rough: v.rough ?? 0,
-  ...how,
-});
-
 /** The pace at which a line lasts `seconds`, between half and twice as fast as the voice speaks. */
 function fitted(o: LineOptions, seconds: number): LineOptions {
   let line = o;
@@ -147,10 +104,6 @@ function fitted(o: LineOptions, seconds: number): LineOptions {
   }
   return line;
 }
-
-/** The tongue of a speaker: everybody of one name babbles alike, and others differently. */
-const tongueOf = (name: string): number =>
-  1 + ([...name].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % 9999);
 
 /** Keeps a spoken line in the project, or finds it there. */
 function soundOfLine(
@@ -430,7 +383,7 @@ const scriptSchema = z.object({
     .array(
       z.strictObject({
         scene: z.string().describe('Number of the scene'),
-        line: z.number().int().min(0).describe('Which line of the scene, from 0'),
+        line: z.number().int().min(1).describe('Which line of the scene, from 1'),
         emotion: feelingSchema.optional(),
         strength: z.number().min(0).max(1).optional(),
         delivery: deliverySchema.optional(),
@@ -525,7 +478,7 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
       (s) => !s.used && s.speech.speaker === l.speaker && s.speech.text === l.text && near(s),
     );
     if (there) there.used = true;
-    const own = p.emotions.find((e) => e.scene === l.scene && e.line === l.line);
+    const own = p.emotions.find((e) => e.scene === l.scene && e.line === l.line + 1);
     const said = mannerOfWords(line.parenthetical);
     if (there && !p.again && !own) {
       busyUntil = Math.max(busyUntil, there.start + there.length);
@@ -540,7 +493,7 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
     }
     const o = lineOptions(l.text, voiceOf(l.speaker), {
       feeling: own?.emotion ?? said.feeling,
-      strength: own?.strength ?? 0.6,
+      strength: own?.strength ?? FELT,
       delivery: own?.delivery ?? said.delivery,
       tongue: tongueOf(l.speaker),
     });
@@ -610,7 +563,7 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
 
 const about = (l: { scene: string; line: number; speaker: string; text: string }) => ({
   scene: l.scene,
-  line: l.line,
+  line: l.line + 1,
   speaker: l.speaker,
   text: l.text,
 });

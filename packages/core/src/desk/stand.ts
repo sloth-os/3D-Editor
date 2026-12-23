@@ -183,6 +183,8 @@ function topOver(rays: SolidRays, x: number, y: number, skip?: SkipPiece): Stand
 
 /** A body sits (or crouches, kneels or lies) when its hips rest lower over its soles than this share of its height. */
 export const SEATED_HIPS = 0.42;
+/** How far up along a thigh that points down goes (−1 straight down): one of these carries a body that stands. */
+export const THIGH_DOWN = -0.5;
 /** How far under a seated body's hips (a share of its height) a top is its seat. */
 export const SEAT_UNDER_HIPS = 0.2;
 
