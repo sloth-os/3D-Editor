@@ -169,8 +169,9 @@ export const SET_TOKENS = {
   ice: t('Ice', '#a8dcee', 0.12),
   cave: t('Cave Rock', '#8d8594', 0.85),
   cave_b: t('Wet Rock', '#a79aa2', 0.45),
-  crystal: t('Crystals', '#7fd8e8', 0.12, { glow: 0.7 }),
-  crystal_b: t('Crystals B', '#c5f3f4', 0.1, { glow: 1.1 }),
+  crystal: t('Crystals', '#7fd8e8', 0.12, { glow: 0.45 }),
+  crystal_b: t('Crystals B', '#c5f3f4', 0.1, { glow: 0.6 }),
+  evening: t('Evening Outside', '#ff9e63', 1, { glow: 0.85 }),
   // the floor of the sea
   coral: t('Coral', '#f0705a', 0.8, { accent: true }),
   coral_b: t('Coral Tips', '#ffb48a', 0.8, { accent: true }),
