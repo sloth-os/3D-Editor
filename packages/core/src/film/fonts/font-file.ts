@@ -85,7 +85,17 @@ function characterMap(cmap: DataView): (code: number) => number {
     const format = cmap.getUint16(offset);
     const unicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10));
     const symbol = platform === 3 && encoding === 0;
-    const s = !(unicode || symbol) ? 0 : format === 12 ? 4 : format === 4 ? (symbol ? 1 : 3) : format === 6 ? 2 : 0;
+    const s = !(unicode || symbol)
+      ? 0
+      : format === 12
+        ? 4
+        : format === 4
+          ? symbol
+            ? 1
+            : 3
+          : format === 6
+            ? 2
+            : 0;
     if (s > score) {
       score = s;
       best = offset;
@@ -110,7 +120,8 @@ function characterMap(cmap: DataView): (code: number) => number {
   if (format === 6) {
     const first = cmap.getUint16(best + 6);
     const count = cmap.getUint16(best + 8);
-    return (code) => (code >= first && code < first + count ? cmap.getUint16(best + 10 + (code - first) * 2) : 0);
+    return (code) =>
+      code >= first && code < first + count ? cmap.getUint16(best + 10 + (code - first) * 2) : 0;
   }
   const x2 = cmap.getUint16(best + 6);
   const ends = best + 14;
@@ -134,7 +145,8 @@ function characterMap(cmap: DataView): (code: number) => number {
     return g ? (g + delta) & 0xffff : 0;
   };
   // symbol fonts keep their letters in a private place
-  return (code) => (code > 0xffff ? 0 : look(code) || (score === 1 && code < 0x100 ? look(0xf000 + code) : 0));
+  return (code) =>
+    code > 0xffff ? 0 : look(code) || (score === 1 && code < 0x100 ? look(0xf000 + code) : 0);
 }
 
 // ---------------------------------------------------------------------------- TrueType outlines
@@ -199,7 +211,7 @@ function trueTypeOutlines(tables: FontTables, long: boolean, glyphs: number): Ou
     // a point takes at least the bits of a flag that may repeat 255 times
     if (count > (glyf.byteLength - at) * 256) throw new FontError('one of its letters is damaged');
     const flags = new Uint8Array(count);
-    for (let i = 0; i < count; ) {
+    for (let i = 0; i < count;) {
       const f = glyf.getUint8(at++);
       flags[i++] = f;
       if (f & 8) for (let r = glyf.getUint8(at++); r > 0 && i < count; r--) flags[i++] = f;
@@ -276,10 +288,12 @@ function fontNames(tables: FontTables): FontNames {
       const length = Math.min(t.getUint16(at + 8), 2000);
       const offset = strings + t.getUint16(at + 10);
       if (offset + length > t.byteLength) continue;
-      const score = platform === 3 ? (language === 0x409 ? 3 : 1) : platform === 0 ? 2 : platform === 1 ? 1.5 : 0;
+      const score =
+        platform === 3 ? (language === 0x409 ? 3 : 1) : platform === 0 ? 2 : platform === 1 ? 1.5 : 0;
       if (score <= (found.get(id)?.score ?? 0)) continue;
       let text = '';
-      if (platform === 1) for (let k = 0; k < length; k++) text += String.fromCharCode(t.getUint8(offset + k));
+      if (platform === 1)
+        for (let k = 0; k < length; k++) text += String.fromCharCode(t.getUint8(offset + k));
       else for (let k = 0; k + 1 < length; k += 2) text += String.fromCharCode(t.getUint16(offset + k));
       // eslint-disable-next-line no-control-regex
       text = text.replace(/[\u0000-\u001f]+/g, ' ').trim();
@@ -372,7 +386,8 @@ function openFont(tables: FontTables): FontFile {
     let most = 0;
     for (const ch of chars)
       if (glyph(ch))
-        for (const c of shape(glyph(ch))) for (let i = 1; i < c.length; i += 2) most = Math.max(most, side * c[i]);
+        for (const c of shape(glyph(ch)))
+          for (let i = 1; i < c.length; i += 2) most = Math.max(most, side * c[i]);
     return most;
   };
   const hhea = need('hhea');

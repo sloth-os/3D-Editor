@@ -22,7 +22,8 @@ export function imageLevels(image: PNGImage): ImageLevels {
   for (let p = 0; p < data.length; p += 4) {
     const a = image.data[p + 3];
     data[p + 3] = a;
-    for (let k = 0; k < 3; k++) data[p + k] = a === 255 ? image.data[p + k] : ((image.data[p + k] * a + 127) / 255) | 0;
+    for (let k = 0; k < 3; k++)
+      data[p + k] = a === 255 ? image.data[p + k] : ((image.data[p + k] * a + 127) / 255) | 0;
   }
   return { width, height, levels: [{ w: width, h: height, data }], bytes: data.length };
 }
@@ -42,7 +43,8 @@ function level(im: ImageLevels, n: number): ImageLevels['levels'][number] {
         const c1 = Math.min(s.w - 1, x * 2 + 1) * 4;
         const o = (y * w + x) * 4;
         for (let k = 0; k < 4; k++)
-          data[o + k] = (s.data[r0 + c0 + k] + s.data[r0 + c1 + k] + s.data[r1 + c0 + k] + s.data[r1 + c1 + k] + 2) >> 2;
+          data[o + k] =
+            (s.data[r0 + c0 + k] + s.data[r0 + c1 + k] + s.data[r1 + c0 + k] + s.data[r1 + c1 + k] + 2) >> 2;
       }
     }
     im.levels.push({ w, h, data });
@@ -188,7 +190,10 @@ export function driftAt(t: number): number {
 }
 
 /** Where an image strip's image stands at a share of the strip's time. */
-export function imagePlaceAt(s: Pick<StripData, 'fit' | 'scale' | 'shift' | 'motion'>, t: number): ImagePlace {
+export function imagePlaceAt(
+  s: Pick<StripData, 'fit' | 'scale' | 'shift' | 'motion'>,
+  t: number,
+): ImagePlace {
   if (!s.motion) return { fit: s.fit, scale: s.scale, shift: s.shift };
   const p = driftAt(t);
   // equal shares of size in equal times; on a grid, for powers differ in their last bit

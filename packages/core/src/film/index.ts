@@ -20,3 +20,4 @@ export * from './title-picture';
 export * from './compose';
 export * from './image-layer';
 export * from './frame';
+export * from './overview';

@@ -4,12 +4,7 @@ import type { FilmSettings, StripData } from '../doc/types';
 import type { ExportRenderDocument } from '../export/document';
 import { estimateFinishBytes, gradePicture, lookMovesWithFilm } from '../look/finish';
 import { lookLut, type LookLut } from '../look/lut';
-import {
-  estimateShotPictureBytes,
-  finalLook,
-  renderShotPicture,
-  type FilmQuality,
-} from '../look/picture';
+import { estimateShotPictureBytes, finalLook, renderShotPicture, type FilmQuality } from '../look/picture';
 import { completeLook } from '../look/settings';
 import { decodeImage } from '../paint/decode';
 import type { RenderedImage } from '../render';
@@ -185,7 +180,8 @@ function draftFrame(
   let covered = -1;
   over.forEach((x, i) => {
     const { strip } = x.s;
-    if (strip.type === 'COLOR' && strip.blend === 'OVER' && x.share === 256 && strip.color[3] >= 1) covered = i;
+    if (strip.type === 'COLOR' && strip.blend === 'OVER' && x.share === 256 && strip.color[3] >= 1)
+      covered = i;
   });
   const shotOf = (v: FilmView | null | undefined): FilmFrameShot | null =>
     v && covered < 0
@@ -302,7 +298,11 @@ const caches = new WeakMap<ExportRenderDocument, FrameCache>();
 function cacheOf(entry: ExportRenderDocument): FrameCache {
   const token = docChangeToken(entry.doc);
   let c = caches.get(entry);
-  if (!c) caches.set(entry, (c = { token, images: new Map(), layers: new Map(), layouts: new Map(), luts: new Map() }));
+  if (!c)
+    caches.set(
+      entry,
+      (c = { token, images: new Map(), layers: new Map(), layouts: new Map(), luts: new Map() }),
+    );
   if (c.token !== token || token === null) {
     // images go by their bytes and stay
     c.layers.clear();

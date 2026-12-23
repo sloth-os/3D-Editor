@@ -109,9 +109,7 @@ function styleOf(doc: SceneDoc, s: z.infer<typeof styleParam> | undefined): Part
   const { font, color, outline_color, background, ...rest } = s;
   return {
     ...rest,
-    ...(font === undefined
-      ? {}
-      : { font: fontOf(doc, font) }),
+    ...(font === undefined ? {} : { font: fontOf(doc, font) }),
     ...(color === undefined ? {} : { color: rgba(color) }),
     ...(outline_color === undefined ? {} : { outline_color: rgba(outline_color) }),
     ...(background === undefined ? {} : { background: rgba(background, 0.6) }),
@@ -147,7 +145,8 @@ const fields = {
     .max(MAX_TITLE_TEXT)
     .optional()
     .describe(
-      'TITLE, SUBTITLE: the text. A line that begins with {0.5} is half the size; a tab parts two columns',
+      'TITLE, SUBTITLE: the text. A line that begins with {0.5} is half the size, with {2 ROUNDED} twice and in that ' +
+        'built-in face; a tab parts two columns',
     ),
   speaker: z.string().max(200).optional().describe('SUBTITLE: who says it'),
   style: styleParam.optional(),
@@ -161,6 +160,21 @@ const fields = {
     .tuple([z.number().min(-10).max(10), z.number().min(-10).max(10)])
     .optional()
     .describe('IMAGE: moved right and up, shares of the frame’s height'),
+  motion: z
+    .object({
+      scale: z.number().min(0.01).max(100).optional().describe('The size it ends with'),
+      shift: z
+        .tuple([z.number().min(-10).max(10), z.number().min(-10).max(10)])
+        .optional()
+        .describe('Where it ends'),
+    })
+    .strict()
+    .nullable()
+    .optional()
+    .describe(
+      'IMAGE: a slow move over the whole strip, from scale and shift to these: {scale: 1.12} pushes in, {shift: [0.1, 0]} ' +
+        'drifts to the right (with a scale that leaves no edge free); null = it stands still',
+    ),
   color: colorParam('COLOR: its colour').optional(),
   look: lookParam.optional(),
 };
@@ -172,7 +186,7 @@ const OWN: Readonly<Record<StripType, readonly string[]>> = {
   SOUND: ['sound', 'bus', 'gain_db', 'pan', 'offset', 'speed', 'loop', 'envelope'],
   TITLE: ['text', 'style', ...PICTURE],
   SUBTITLE: ['text', 'speaker', 'style', ...PICTURE],
-  IMAGE: ['image', 'fit', 'scale', 'shift', ...PICTURE],
+  IMAGE: ['image', 'fit', 'scale', 'shift', 'motion', ...PICTURE],
   COLOR: ['color', ...PICTURE],
   ADJUSTMENT: ['look', ...PICTURE],
 };
@@ -194,6 +208,11 @@ function patchOf(doc: SceneDoc, type: StripType, p: FieldParams, old: StripData)
     );
   if (p.image !== undefined)
     out.image = blockOf(doc.listImages(), p.image, 'Image', 'Images are imported or painted first');
+  if (p.motion) {
+    // what is not given stays as the image stands
+    const ends = { scale: p.scale ?? old.scale, shift: p.shift ?? old.shift, ...old.motion, ...p.motion };
+    out.motion = { scale: ends.scale, shift: ends.shift };
+  }
   if (p.style !== undefined) out.style = { ...old.style, ...styleOf(doc, p.style) };
   if (p.color !== undefined) out.color = rgba(p.color);
   if (p.look !== undefined) out.look = mergeLook(old.look, p.look);
@@ -842,7 +861,7 @@ const subtitlesOp = defineOperator({
     const style: TitleStyle = {
       ...base,
       x: (shape.x0 + shape.x1) / 2,
-      y: shape.y0 + 0.94 * (shape.y1 - shape.y0),
+      y: 0.94,
       size: 0.05,
       outline: 0.055,
       shadow: 0.09,
@@ -856,6 +875,14 @@ const subtitlesOp = defineOperator({
       max_chars = Math.max(12, Math.floor(max_chars * 0.92));
       cues = makeSubtitles(lines, fps, { max_chars, max_lines: p.max_lines, cps: p.cps });
     }
+    // the last line always stands on the same height above the picture's lower edge
+    const floor = shape.y0 + 0.945 * (shape.y1 - shape.y0);
+    const styleFor = (text: string): TitleStyle => {
+      if (p.style?.y !== undefined) return style;
+      const box = layoutTitle(text, style, shape, face).box;
+      const high = box ? box.y1 - box.y0 : 0;
+      return high < 0.9 ? { ...style, y: Math.round(((floor - high) / (1 - high)) * 1e4) / 1e4 } : style;
+    };
     if (p.replace)
       for (const s of doc.listStrips())
         if (s.type === 'SUBTITLE' && (p.scene === undefined || (s.shot && sceneShots.has(s.shot))))
@@ -876,7 +903,7 @@ const subtitlesOp = defineOperator({
         channel,
         text: c.text,
         speaker: c.speaker,
-        style,
+        style: styleFor(c.text),
       });
       return {
         strip: id,

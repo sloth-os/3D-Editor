@@ -63,16 +63,16 @@ export function slateLayers(
   let what = [plan?.text ?? '', ...(plan?.lines ?? []).map((l) => `${l.speaker}: “${l.text}”`)]
     .filter(Boolean)
     .join('\n');
-  if (!what) what = s.shot.description ?? '';
+  if (!what) what = s.shot.notes || '';
   // as much of it as the card has room for
-  const text = style({ size: size * 0.05, x: inX(0.08), y: 0 });
+  const text = style({ size: size * 0.062, x: inX(0.08), y: 0 });
   const lines = layoutTitle(what.slice(0, 1200), text, picture)
     .runs.map((r) => r.text)
-    .slice(0, 7);
+    .slice(0, 6);
   return [
     flat(0, 0, width, height, 44),
     show(s.shot.name, { size: size * 0.13, x: inX(0.08), y: inY(0.16) }),
     show(head, { size: size * 0.042, x: inX(0.08), y: inY(0.33), color: [0.62, 0.64, 0.68, 1] }),
-    lines.length ? show(lines.join('\n'), { size: size * 0.05, x: inX(0.08), y: inY(0.62) }) : null,
+    lines.length ? show(lines.join('\n'), { size: size * 0.062, x: inX(0.08), y: inY(0.66) }) : null,
   ];
 }

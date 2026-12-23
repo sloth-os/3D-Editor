@@ -32,7 +32,11 @@ export interface PixelRect {
 }
 
 const byte = (v: number): number => Math.min(255, Math.max(0, Math.round(v * 255)));
-export const colorBytes = (c: readonly number[]): [number, number, number] => [byte(c[0]), byte(c[1]), byte(c[2])];
+export const colorBytes = (c: readonly number[]): [number, number, number] => [
+  byte(c[0]),
+  byte(c[1]),
+  byte(c[2]),
+];
 /** A share of 0…1 as a weight of 0…256. */
 export const weight = (v: number): number => Math.min(256, Math.max(0, Math.round(v * 256)));
 
@@ -161,7 +165,14 @@ export function irisInto(a: FilmImage, b: FilmImage, open: number, softness: num
   });
 }
 
-function wipeInto(a: FilmImage, b: FilmImage, t: number, angle: number, softness: number, r: PixelRect): void {
+function wipeInto(
+  a: FilmImage,
+  b: FilmImage,
+  t: number,
+  angle: number,
+  softness: number,
+  r: PixelRect,
+): void {
   // on a grid, for the last bit of a cosine differs between machines
   const c = Math.round(Math.cos(angle) * 16384) / 16384;
   const s = -Math.round(Math.sin(angle) * 16384) / 16384;
@@ -316,4 +327,3 @@ export function drawBars(into: FilmImage, r: PixelRect): void {
       black.fill(ink, y * W + r.x1, (y + 1) * W);
     }
 }
-

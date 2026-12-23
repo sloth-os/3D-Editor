@@ -15,7 +15,13 @@ export interface Mask {
 }
 
 export function emptyMask(x: number, y: number, w: number, h: number): Mask {
-  return { x, y, w: Math.max(0, w), h: Math.max(0, h), data: new Uint8Array(Math.max(0, w) * Math.max(0, h)) };
+  return {
+    x,
+    y,
+    w: Math.max(0, w),
+    h: Math.max(0, h),
+    data: new Uint8Array(Math.max(0, w) * Math.max(0, h)),
+  };
 }
 
 let area = new Float32Array(0);
@@ -134,7 +140,7 @@ export function fillOutline(
       if (v < 0.002) continue;
       const c = Math.round((v > 1 ? 1 : v) * full);
       const was = out[p];
-      out[p] = was ? was + c - ((was * c + 127) / 255 | 0) : c;
+      out[p] = was ? was + c - (((was * c + 127) / 255) | 0) : c;
     }
   }
   if (size > 4_000_000) area = new Float32Array(0);

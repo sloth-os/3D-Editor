@@ -39,20 +39,20 @@ function readIndex(t: DataView, at: number): Index {
 function readDict(b: Uint8Array): Map<number, number[]> {
   const out = new Map<number, number[]>();
   let stack: number[] = [];
-  for (let i = 0; i < b.length; ) {
+  for (let i = 0; i < b.length;) {
     const v = b[i++];
     if (v <= 21) {
       out.set(v === 12 ? 1200 + b[i++] : v, stack);
       stack = [];
     } else if (v === 28) {
-      stack.push(((b[i] << 8) | b[i + 1]) << 16 >> 16);
+      stack.push((((b[i] << 8) | b[i + 1]) << 16) >> 16);
       i += 2;
     } else if (v === 29) {
       stack.push((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
       i += 4;
     } else if (v === 30) {
       let s = '';
-      for (let end = false; !end && i < b.length && s.length < 40; ) {
+      for (let end = false; !end && i < b.length && s.length < 40;) {
         const x = b[i++];
         for (const n of [x >> 4, x & 15]) {
           if (n === 15) {
@@ -154,12 +154,12 @@ function runCharstring(code: Uint8Array, globals: Index, locals: Index | null, p
 
   const run = (b: Uint8Array, depth: number): boolean => {
     if (depth > MAX_CALLS) throw new FontError('one of its letters calls itself');
-    for (let i = 0; i < b.length; ) {
+    for (let i = 0; i < b.length;) {
       if (++steps > MAX_STEPS) throw new FontError('one of its letters never ends');
       const v = b[i++];
       if (v >= 32 || v === 28) {
         if (v === 28) {
-          st.push(((b[i] << 8) | b[i + 1]) << 16 >> 16);
+          st.push((((b[i] << 8) | b[i + 1]) << 16) >> 16);
           i += 2;
         } else if (v <= 246) st.push(v - 139);
         else if (v <= 250) st.push((v - 247) * 256 + b[i++] + 108);

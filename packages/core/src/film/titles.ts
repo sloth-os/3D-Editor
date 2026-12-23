@@ -3,7 +3,14 @@ import type { StripData, TitleStyle } from '../doc/types';
 import { defaultTitleStyle } from '../doc/film-defaults';
 import { credits as modelCredits } from '../export/manifest';
 import { BUILT_IN_FACES, SANS_FACE, type Typeface } from './fonts/face';
-import { layoutTitle, titlePlain, titleReadSeconds, titleWidth, TITLE_SAFE, type TitleLayout } from './title-layout';
+import {
+  layoutTitle,
+  titlePlain,
+  titleReadSeconds,
+  titleWidth,
+  TITLE_SAFE,
+  type TitleLayout,
+} from './title-layout';
 
 /*
  * The titles a film needs, as presets of the title strip, and the text of its credits. Sizes are made
@@ -75,7 +82,15 @@ const TITLE_FACE = { font: 'ROUNDED' } as const;
 
 const PRESETS: Readonly<Record<TitlePreset, Preset>> = {
   OPENING: {
-    style: { ...TITLE_FACE, size: 0.17, tracking: 0.03, y: 0.46, leading: 1.12, shadow: 0.045, animation: 'TRACK' },
+    style: {
+      ...TITLE_FACE,
+      size: 0.17,
+      tracking: 0.03,
+      y: 0.46,
+      leading: 1.12,
+      shadow: 0.045,
+      animation: 'TRACK',
+    },
     second: 0.3,
     seconds: 4,
     fade: 0.75,
@@ -90,7 +105,16 @@ const PRESETS: Readonly<Record<TitlePreset, Preset>> = {
     lines: 1,
   },
   LOWER_THIRD: {
-    style: { ...TITLE_FACE, size: 0.068, align: 'LEFT', x: 0.07, y: 0.91, leading: 1.15, shadow: 0.06, animation: 'RISE' },
+    style: {
+      ...TITLE_FACE,
+      size: 0.068,
+      align: 'LEFT',
+      x: 0.07,
+      y: 0.91,
+      leading: 1.15,
+      shadow: 0.06,
+      animation: 'RISE',
+    },
     second: 0.62,
     seconds: 3.5,
     fade: 0.5,
@@ -138,7 +162,14 @@ const PRESETS: Readonly<Record<TitlePreset, Preset>> = {
 export function presetTitle(
   preset: TitlePreset,
   text: string,
-  o: { second?: string; style?: Partial<TitleStyle>; frame: FilmFrame; fps: number; length?: number; face?: Typeface },
+  o: {
+    second?: string;
+    style?: Partial<TitleStyle>;
+    frame: FilmFrame;
+    fps: number;
+    length?: number;
+    face?: Typeface;
+  },
 ): Pick<StripData, 'text' | 'style' | 'frame_length' | 'fade_in' | 'fade_out'> {
   const p = PRESETS[preset];
   const style: TitleStyle = { ...defaultTitleStyle('TITLE'), ...p.style };
@@ -164,7 +195,9 @@ export function presetTitle(
       style.size = Math.min(0.55 * high, (room * 0.94) / widest);
     } else {
       // smaller until it stands in few enough lines
-      const most = Math.max(p.lines, text.split('\n').length) + (o.second ? o.second.split('\n').length : 0);
+      // (an upright picture has room for more of them)
+      const few = p.lines * ((f.x1 - f.x0) * f.aspect < high ? 2 : 1);
+      const most = Math.max(few, text.split('\n').length) + (o.second ? o.second.split('\n').length : 0);
       for (let i = 0; i < 12; i++) {
         const l = layoutTitle(both(), style, f, face);
         const tall = l.box ? l.box.y1 - l.box.y0 : 0;
@@ -267,7 +300,7 @@ export function creditTexts(sections: readonly CreditSection[]): string[] {
   return sections
     .map((s) => {
       const lines: string[] = [];
-      if (s.heading) lines.push(`{0.68}${one(s.heading).toUpperCase()}`);
+      if (s.heading) lines.push(`{0.62}${one(s.heading).toUpperCase()}`, '{0.2}');
       for (const e of s.entries) {
         const names = e.names.map(one).filter(Boolean);
         if (e.role?.trim()) names.forEach((n, i) => lines.push(`${i ? '' : one(e.role!)}\t${n}`));
@@ -319,7 +352,10 @@ export function creditStrips(
   if (o.title_style?.size === undefined)
     for (let i = 0; i < 8 && layoutTitle(texts.join('\n'), style, f, face).too_wide; i++) style.size *= 0.92;
   if (o.style === 'ROLL') {
-    const text = [...(o.title ? [`{1.9}${o.title}`] : []), ...texts].join('\n\n\n');
+    const text = [
+      ...(o.title ? [`{2.1${o.title_style?.font === undefined ? ' ROUNDED' : ''}}${o.title}`] : []),
+      ...texts,
+    ].join('\n\n\n');
     const rolls: TitleStyle = { ...style, animation: 'ROLL' };
     const way = rollWay(layoutTitle(text, rolls, f, face));
     const lines = o.lines && o.lines > 0 ? o.lines : 1080;
@@ -338,7 +374,7 @@ export function creditStrips(
   const cards: string[] = [];
   for (const t of texts) {
     const lines = t.split('\n');
-    const head = lines[0].startsWith('{') ? [lines[0]] : [];
+    const head = lines[0].startsWith('{') ? lines.slice(0, 2) : [];
     for (let i = head.length; i < lines.length; i += 9)
       cards.push([...head, ...lines.slice(i, i + 9)].join('\n'));
   }

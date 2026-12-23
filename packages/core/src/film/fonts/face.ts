@@ -127,8 +127,14 @@ const MARKS: Readonly<Record<string, { adv: number; draw(seg: number): Outlines 
     '\u2026': { adv: d * 3, draw: (s) => [0, 1, 2].flatMap((i) => moved(dot(s), i * d, 0)) },
     '\u2013': { adv: 560, draw: () => [box(40, 226, 520, 300)] },
     '\u2014': { adv: 900, draw: () => [box(40, 226, 860, 300)] },
-    Œ: { adv: 1090, draw: (s) => [...glyphOutline('O', s).contours, ...moved(glyphOutline('E', s).contours, 520, 0)] },
-    œ: { adv: 1002, draw: (s) => [...glyphOutline('o', s).contours, ...moved(glyphOutline('e', s).contours, 420, 0)] },
+    Œ: {
+      adv: 1090,
+      draw: (s) => [...glyphOutline('O', s).contours, ...moved(glyphOutline('E', s).contours, 520, 0)],
+    },
+    œ: {
+      adv: 1002,
+      draw: (s) => [...glyphOutline('o', s).contours, ...moved(glyphOutline('e', s).contours, 420, 0)],
+    },
     '\u2022': { adv: 380, draw: (s) => scaled(dot(s), d / 2, 52, 190, 290, 1.7) },
   };
 })();
@@ -167,11 +173,42 @@ const accents = (() => {
       case 'double':
         return [...moved(off('é', seg), -70, 0), ...moved(off('é', seg), 70, 0)];
       case 'breve':
-        return thinStroke([[-80, 690], [-56, 634], [0, 612], [56, 634], [80, 690]], nib, seg);
+        return thinStroke(
+          [
+            [-80, 690],
+            [-56, 634],
+            [0, 612],
+            [56, 634],
+            [80, 690],
+          ],
+          nib,
+          seg,
+        );
       case 'cedilla':
-        return thinStroke([[0, 6], [-6, -70], [44, -84], [64, -128], [28, -172], [-50, -176]], nib, seg);
+        return thinStroke(
+          [
+            [0, 6],
+            [-6, -70],
+            [44, -84],
+            [64, -128],
+            [28, -172],
+            [-50, -176],
+          ],
+          nib,
+          seg,
+        );
       case 'ogonek':
-        return thinStroke([[10, 10], [-34, -50], [-46, -110], [-20, -156], [44, -158]], nib, seg);
+        return thinStroke(
+          [
+            [10, 10],
+            [-34, -50],
+            [-46, -110],
+            [-20, -156],
+            [44, -158],
+          ],
+          nib,
+          seg,
+        );
       default:
         return [];
     }
@@ -184,7 +221,14 @@ const accents = (() => {
 })();
 
 const bar = (x0: number, y0: number, x1: number, y1: number, seg: number): Outlines =>
-  thinStroke([[x0, y0], [x1, y1]], [36, 34], seg);
+  thinStroke(
+    [
+      [x0, y0],
+      [x1, y1],
+    ],
+    [36, 34],
+    seg,
+  );
 /** Letters of European names the built-in font lacks: another letter with something over it. */
 const JOINED: Readonly<Record<string, { base: string; draw(seg: number): Outlines }>> = {
   Ł: { base: 'L', draw: (s) => bar(30, 270, 300, 420, s) },
@@ -243,9 +287,7 @@ export const ROUNDED_FACE: Typeface = drawnFace({
   has: (ch) => hasRounded(ch) || SANS_FACE.has(ch),
   advance: (ch) => (hasRounded(ch) || !SANS_FACE.has(ch) ? roundedAdvance(ch) : SANS_FACE.advance(ch)),
   contours: (ch, segments) =>
-    hasRounded(ch) || !SANS_FACE.has(ch)
-      ? roundedOutline(ch, segments)
-      : sansOutline(ch, segments),
+    hasRounded(ch) || !SANS_FACE.has(ch) ? roundedOutline(ch, segments) : sansOutline(ch, segments),
 });
 
 /** The built-in faces by the name a title's style gives them (`TitleStyle.font`; null is SANS). */

@@ -31,7 +31,9 @@ function covered(t: DataView, at: number, glyph: number): number {
 function classOf(t: DataView, at: number, glyph: number): number {
   if (t.getUint16(at) === 1) {
     const first = t.getUint16(at + 2);
-    return glyph >= first && glyph < first + t.getUint16(at + 4) ? t.getUint16(at + 6 + (glyph - first) * 2) : 0;
+    return glyph >= first && glyph < first + t.getUint16(at + 4)
+      ? t.getUint16(at + 6 + (glyph - first) * 2)
+      : 0;
   }
   let lo = 0;
   let hi = t.getUint16(at + 2) - 1;

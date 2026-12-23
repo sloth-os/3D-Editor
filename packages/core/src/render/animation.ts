@@ -949,7 +949,7 @@ const LABEL_GLYPHS: Readonly<Record<string, number>> = {
 };
 
 /** Most pixels of a contact sheet image. */
-const MAX_SHEET_PIXELS = 1 << 26;
+export const MAX_SHEET_PIXELS = 1 << 26;
 
 /**
  * Draws a label (white glyphs on a darkened box) at the top-left corner (x0, y0) of a tile,

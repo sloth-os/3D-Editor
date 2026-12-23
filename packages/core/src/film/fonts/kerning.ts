@@ -78,8 +78,7 @@ export function opticalKerning(o: {
       sum += Math.min(w, DEPTH * em * 1.4);
       n++;
       // the corner of one letter may come near the slope of the other, not only at the same height
-      for (const j of [i - 1, i, i + 1])
-        if (j >= 0 && j < BANDS) least = Math.min(least, r[i] + l[j]);
+      for (const j of [i - 1, i, i + 1]) if (j >= 0 && j < BANDS) least = Math.min(least, r[i] + l[j]);
     }
     return { mean: n ? sum / n : 0, least };
   };

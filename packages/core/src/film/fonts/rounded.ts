@@ -72,10 +72,7 @@ function ink(h: Hand, s: Stroke, nib: Nib): Shape {
     const [nx, ny] = [-(b[1] - a[1]) * sign, (b[0] - a[0]) * sign];
     const k = s.from + ((s.to - s.from) * i) / Math.max(1, n - 1);
     const len = Math.hypot(nib[0] * nx, nib[1] * ny) || 1;
-    return [
-      pts[i][0] + (nib[0] * nib[0] * nx * k) / len,
-      pts[i][1] + (nib[1] * nib[1] * ny * k) / len,
-    ];
+    return [pts[i][0] + (nib[0] * nib[0] * nx * k) / len, pts[i][1] + (nib[1] * nib[1] * ny * k) / len];
   };
   const left = pts.map((_, i) => side(i, 1));
   const right = pts.map((_, i) => side(i, -1));
@@ -140,7 +137,17 @@ const LETTERS: Record<string, Letter> = {
   '\u00a0': { adv: 250 },
   A: {
     adv: 700,
-    strokes: () => [...lines([106, B], [350, T], [594, B]), run([[190, 216], [510, 216]], 0.9, 0.9)],
+    strokes: () => [
+      ...lines([106, B], [350, T], [594, B]),
+      run(
+        [
+          [190, 216],
+          [510, 216],
+        ],
+        0.9,
+        0.9,
+      ),
+    ],
   },
   B: {
     adv: 660,
@@ -161,16 +168,36 @@ const LETTERS: Record<string, Letter> = {
       run(arc(h, 320, 350, 280, 288, 90, -90)),
     ],
   },
-  E: { adv: 575, strokes: () => [...lines([455, T], [137, T], [137, B], [465, B]), ...lines([137, 356], [415, 356])] },
+  E: {
+    adv: 575,
+    strokes: () => [...lines([455, T], [137, T], [137, B], [465, B]), ...lines([137, 356], [415, 356])],
+  },
   F: { adv: 545, strokes: () => [...lines([455, T], [137, T], [137, B]), ...lines([137, 346], [410, 346])] },
   G: {
     adv: 765,
     strokes: (h) => [run(arc(h, 390, 350, 268, 298, 48, 338)), ...lines([640, 245], [640, 322], [440, 322])],
   },
-  H: { adv: 730, strokes: () => [...lines([137, B], [137, T]), ...lines([593, B], [593, T]), ...lines([137, 356], [593, 356])] },
+  H: {
+    adv: 730,
+    strokes: () => [
+      ...lines([137, B], [137, T]),
+      ...lines([593, B], [593, T]),
+      ...lines([137, 356], [593, 356]),
+    ],
+  },
   I: { adv: 274, strokes: () => lines([137, B], [137, T]) },
-  J: { adv: 540, strokes: (h) => [...lines([403, T], [403, 230]), run(arc(h, 243, 230, 160, 178, 360, 192))] },
-  K: { adv: 670, strokes: () => [...lines([137, B], [137, T]), ...lines([545, T], [215, 330]), ...lines([290, 392], [570, B])] },
+  J: {
+    adv: 540,
+    strokes: (h) => [...lines([403, T], [403, 230]), run(arc(h, 243, 230, 160, 178, 360, 192))],
+  },
+  K: {
+    adv: 670,
+    strokes: () => [
+      ...lines([137, B], [137, T]),
+      ...lines([545, T], [215, 330]),
+      ...lines([290, 392], [570, B]),
+    ],
+  },
   L: { adv: 540, strokes: () => lines([137, T], [137, B], [440, B]) },
   M: { adv: 850, strokes: () => lines([133, B], [140, T], [425, 215], [710, T], [717, B]) },
   N: { adv: 740, strokes: () => lines([137, B], [137, T], [603, B], [603, T]) },
@@ -222,7 +249,14 @@ const LETTERS: Record<string, Letter> = {
     adv: 595,
     nib: SMALL,
     strokes: (h) => [
-      run([[125, 228], [474, 284]], 0.84, 0.84),
+      run(
+        [
+          [125, 228],
+          [474, 284],
+        ],
+        0.84,
+        0.84,
+      ),
       run(arc(h, 298, 255, 184, 208, 8, 318)),
     ],
   },
@@ -237,10 +271,7 @@ const LETTERS: Record<string, Letter> = {
   g: {
     adv: 610,
     nib: SMALL,
-    strokes: (h) => [
-      bowl(h, 298),
-      run([[482, x0], ...arc(h, 300, 10, 182, 162, 0, -146)]),
-    ],
+    strokes: (h) => [bowl(h, 298), run([[482, x0], ...arc(h, 300, 10, 182, 162, 0, -146)])],
   },
   h: { adv: 602, nib: SMALL, strokes: (h) => [...lines([128, a0], [128, b0]), ...arch(h, 128, 346)] },
   i: { adv: 256, nib: SMALL, strokes: () => lines([128, x0], [128, b0]), more: (h) => [tittle(h, 128)] },
@@ -253,7 +284,11 @@ const LETTERS: Record<string, Letter> = {
   k: {
     adv: 560,
     nib: SMALL,
-    strokes: () => [...lines([128, a0], [128, b0]), ...lines([446, x0], [196, 238]), ...lines([262, 292], [470, b0])],
+    strokes: () => [
+      ...lines([128, a0], [128, b0]),
+      ...lines([446, x0], [196, 238]),
+      ...lines([262, 292], [470, b0]),
+    ],
   },
   l: {
     adv: 292,
@@ -308,7 +343,11 @@ const LETTERS: Record<string, Letter> = {
   },
   v: { adv: 556, nib: SMALL, strokes: () => lines([90, x0], [278, b0], [466, x0]) },
   w: { adv: 800, nib: SMALL, strokes: () => lines([90, x0], [240, b0], [400, 400], [560, b0], [710, x0]) },
-  x: { adv: 562, nib: SMALL, strokes: () => [...lines([100, x0], [464, b0]), ...lines([456, x0], [106, b0])] },
+  x: {
+    adv: 562,
+    nib: SMALL,
+    strokes: () => [...lines([100, x0], [464, b0]), ...lines([456, x0], [106, b0])],
+  },
   y: {
     adv: 560,
     nib: SMALL,
@@ -339,7 +378,10 @@ const LETTERS: Record<string, Letter> = {
       run(arc(h, 288, 208, 194, 154, 88, -150)),
     ],
   },
-  '4': { adv: 650, strokes: () => [...lines([352, T], [100, 208], [556, 208]), ...lines([420, 400], [420, B])] },
+  '4': {
+    adv: 650,
+    strokes: () => [...lines([352, T], [100, 208], [556, 208]), ...lines([420, 400], [420, B])],
+  },
   '5': {
     adv: 610,
     strokes: (h) => [
@@ -370,7 +412,16 @@ const LETTERS: Record<string, Letter> = {
   ';': { adv: 256, strokes: (h) => [drop(h, 137, 76)], more: (h) => [dot(h, 128, 400, 82, 78)] },
   '!': {
     adv: 270,
-    strokes: () => [run([[135, T], [135, 272]], 1.05, 0.72)],
+    strokes: () => [
+      run(
+        [
+          [135, T],
+          [135, 272],
+        ],
+        1.05,
+        0.72,
+      ),
+    ],
     more: (h) => [dot(h, 135, 80, 82, 80)],
   },
   '?': {
@@ -389,8 +440,40 @@ const LETTERS: Record<string, Letter> = {
   '\u2026': { adv: 780, more: (h) => [130, 390, 650].map((x) => dot(h, x, 78, 82, 78)) },
   '\u2022': { adv: 380, more: (h) => [dot(h, 190, 320, 104, 100)] },
   '·': { adv: 260, more: (h) => [dot(h, 130, 300, 80, 76)] },
-  "'": { adv: 240, strokes: () => [run([[120, T], [120, 500]], 0.98, 0.62)] },
-  '"': { adv: 440, strokes: () => [run([[122, T], [122, 500]], 0.98, 0.62), run([[318, T], [318, 500]], 0.98, 0.62)] },
+  "'": {
+    adv: 240,
+    strokes: () => [
+      run(
+        [
+          [120, T],
+          [120, 500],
+        ],
+        0.98,
+        0.62,
+      ),
+    ],
+  },
+  '"': {
+    adv: 440,
+    strokes: () => [
+      run(
+        [
+          [122, T],
+          [122, 500],
+        ],
+        0.98,
+        0.62,
+      ),
+      run(
+        [
+          [318, T],
+          [318, 500],
+        ],
+        0.98,
+        0.62,
+      ),
+    ],
+  },
   '\u2019': { adv: 246, strokes: (h) => [drop(h, 134, 624)] },
   '\u2018': { adv: 246, strokes: (h) => [drop(h, 112, 506, true)] },
   '\u201d': { adv: 456, strokes: (h) => [drop(h, 134, 624), drop(h, 344, 624)] },
@@ -399,13 +482,36 @@ const LETTERS: Record<string, Letter> = {
   '\u201e': { adv: 456, strokes: (h) => [drop(h, 134, 76), drop(h, 344, 76)] },
   '(': { adv: 370, strokes: (h) => [run(bend(h, [280, 706], [90, 520], [90, 110], [280, -76]), 0.86, 0.86)] },
   ')': { adv: 370, strokes: (h) => [run(bend(h, [90, 706], [280, 520], [280, 110], [90, -76]), 0.86, 0.86)] },
-  '/': { adv: 480, strokes: () => [run([[100, -20], [380, 706]], 0.86, 0.86)] },
+  '/': {
+    adv: 480,
+    strokes: () => [
+      run(
+        [
+          [100, -20],
+          [380, 706],
+        ],
+        0.86,
+        0.86,
+      ),
+    ],
+  },
   '+': { adv: 600, strokes: () => [...lines([124, 310], [476, 310]), ...lines([300, 142], [300, 478])] },
   '=': { adv: 600, strokes: () => [...lines([124, 412], [476, 412]), ...lines([124, 206], [476, 206])] },
   '%': {
     adv: 900,
     nib: SMALL,
-    strokes: (h) => [ring(h, 235, 500, 112, 134), ring(h, 665, 196, 112, 134), run([[620, 654], [280, 46]], 0.86, 0.86)],
+    strokes: (h) => [
+      ring(h, 235, 500, 112, 134),
+      ring(h, 665, 196, 112, 134),
+      run(
+        [
+          [620, 654],
+          [280, 46],
+        ],
+        0.86,
+        0.86,
+      ),
+    ],
   },
   '#': {
     adv: 680,
@@ -429,28 +535,43 @@ const LETTERS: Record<string, Letter> = {
   '&': {
     adv: 745,
     strokes: (h) => [
-      run([
-        [640, B],
-        ...bend(h, [240, 440], [150, 540], [210, T + 4], [320, T + 4]),
-        ...bend(h, [320, T + 4], [452, T + 4], [470, 500], [350, 420]).slice(1),
-        ...bend(h, [350, 420], [250, 354], [120, 320], [120, 206]).slice(1),
-        ...bend(h, [120, 206], [120, 20], [520, -40], [612, 330]).slice(1),
-      ].slice(1), 0.88, 0.88),
-      run([[240, 440], [636, B]], 0.88, 0.88),
+      run(
+        [
+          [640, B] as Pt,
+          ...bend(h, [240, 440], [150, 540], [210, T + 4], [320, T + 4]),
+          ...bend(h, [320, T + 4], [452, T + 4], [470, 500], [350, 420]).slice(1),
+          ...bend(h, [350, 420], [250, 354], [120, 320], [120, 206]).slice(1),
+          ...bend(h, [120, 206], [120, 20], [520, -40], [612, 330]).slice(1),
+        ].slice(1),
+        0.88,
+        0.88,
+      ),
+      run(
+        [
+          [240, 440],
+          [636, B],
+        ],
+        0.88,
+        0.88,
+      ),
     ],
   },
   ß: {
     adv: 640,
     nib: SMALL,
     strokes: (h) => [
-      run([
-        [128, b0],
-        [128, 500],
-        ...bend(h, [128, 520], [128, 740], [466, 740], [452, 540]).slice(1),
-        ...bend(h, [452, 540], [446, 440], [330, 440], [330, 380]).slice(1),
-        ...bend(h, [330, 380], [330, 300], [520, 300], [520, 170]).slice(1),
-        ...bend(h, [520, 170], [520, 40], [380, 30], [290, 70]).slice(1),
-      ], 1, 0.92),
+      run(
+        [
+          [128, b0],
+          [128, 500],
+          ...bend(h, [128, 520], [128, 740], [466, 740], [452, 540]).slice(1),
+          ...bend(h, [452, 540], [446, 440], [330, 440], [330, 380]).slice(1),
+          ...bend(h, [330, 380], [330, 300], [520, 300], [520, 170]).slice(1),
+          ...bend(h, [520, 170], [520, 40], [380, 30], [290, 70]).slice(1),
+        ],
+        1,
+        0.92,
+      ),
     ],
   },
   Æ: {
@@ -467,13 +588,47 @@ const LETTERS: Record<string, Letter> = {
     nib: SMALL,
     strokes: (h) => [
       bowl(h, 298),
-      run([[482, 228], [820, 284]], 0.84, 0.84),
+      run(
+        [
+          [482, 228],
+          [820, 284],
+        ],
+        0.84,
+        0.84,
+      ),
       run(arc(h, 654, 255, 172, 208, 8, 318)),
       ...lines([482, x0 - 60], [482, b0 + 60]),
     ],
   },
-  Ø: { adv: 780, strokes: (h) => [ring(h, 390, 350, 272, 298), run([[140, 20], [640, 680]], 0.62, 0.62)] },
-  ø: { adv: 596, nib: SMALL, strokes: (h) => [bowl(h, 298), run([[116, 0], [480, 510]], 0.62, 0.62)] },
+  Ø: {
+    adv: 780,
+    strokes: (h) => [
+      ring(h, 390, 350, 272, 298),
+      run(
+        [
+          [140, 20],
+          [640, 680],
+        ],
+        0.62,
+        0.62,
+      ),
+    ],
+  },
+  ø: {
+    adv: 596,
+    nib: SMALL,
+    strokes: (h) => [
+      bowl(h, 298),
+      run(
+        [
+          [116, 0],
+          [480, 510],
+        ],
+        0.62,
+        0.62,
+      ),
+    ],
+  },
   Œ: {
     adv: 1010,
     strokes: (h) => [
@@ -487,15 +642,46 @@ const LETTERS: Record<string, Letter> = {
   œ: {
     adv: 950,
     nib: SMALL,
-    strokes: (h) => [bowl(h, 298), run([[482, 228], [832, 284]], 0.84, 0.84), run(arc(h, 662, 255, 178, 208, 8, 318))],
+    strokes: (h) => [
+      bowl(h, 298),
+      run(
+        [
+          [482, 228],
+          [832, 284],
+        ],
+        0.84,
+        0.84,
+      ),
+      run(arc(h, 662, 255, 178, 208, 8, 318)),
+    ],
   },
-  Ł: { adv: 560, strokes: () => [...lines([157, T], [157, B], [460, B]), run([[80, 280], [330, 410]], 0.8, 0.8)] },
+  Ł: {
+    adv: 560,
+    strokes: () => [
+      ...lines([157, T], [157, B], [460, B]),
+      run(
+        [
+          [80, 280],
+          [330, 410],
+        ],
+        0.8,
+        0.8,
+      ),
+    ],
+  },
   ł: {
     adv: 320,
     nib: SMALL,
     strokes: (h) => [
       run([[146, a0], ...bend(h, [146, 190], [146, 96], [168, 62], [230, 58])]),
-      run([[66, 306], [230, 396]], 0.8, 0.8),
+      run(
+        [
+          [66, 306],
+          [230, 396],
+        ],
+        0.8,
+        0.8,
+      ),
     ],
   },
   Đ: {
@@ -503,7 +689,14 @@ const LETTERS: Record<string, Letter> = {
     strokes: (h) => [
       ...lines([340, B], [157, B], [157, T], [340, T]),
       run(arc(h, 340, 350, 280, 288, 90, -90)),
-      run([[80, 350], [330, 350]], 0.86, 0.86),
+      run(
+        [
+          [80, 350],
+          [330, 350],
+        ],
+        0.86,
+        0.86,
+      ),
     ],
   },
   ı: { adv: 256, nib: SMALL, strokes: () => lines([128, x0], [128, b0]) },
@@ -515,10 +708,38 @@ const LETTERS: Record<string, Letter> = {
 const A: Nib = [54, 48];
 /** An accent over (or under) a letter: its middle, and the lowest its ink may come. */
 const ACCENTS: Record<string, (h: Hand, x: number, y: number) => Shape[]> = {
-  acute: (h, x, y) => [ink(h, run([[x - 32, y + 46], [x + 48, y + 112]], 0.86, 1.05), A)],
-  grave: (h, x, y) => [ink(h, run([[x + 32, y + 46], [x - 48, y + 112]], 0.86, 1.05), A)],
-  circumflex: (h, x, y) => lines([x - 92, y + 46], [x, y + 116], [x + 92, y + 46]).map((s) => ink(h, s, [48, 44])),
-  caron: (h, x, y) => lines([x - 92, y + 116], [x, y + 46], [x + 92, y + 116]).map((s) => ink(h, s, [48, 44])),
+  acute: (h, x, y) => [
+    ink(
+      h,
+      run(
+        [
+          [x - 32, y + 46],
+          [x + 48, y + 112],
+        ],
+        0.86,
+        1.05,
+      ),
+      A,
+    ),
+  ],
+  grave: (h, x, y) => [
+    ink(
+      h,
+      run(
+        [
+          [x + 32, y + 46],
+          [x - 48, y + 112],
+        ],
+        0.86,
+        1.05,
+      ),
+      A,
+    ),
+  ],
+  circumflex: (h, x, y) =>
+    lines([x - 92, y + 46], [x, y + 116], [x + 92, y + 46]).map((s) => ink(h, s, [48, 44])),
+  caron: (h, x, y) =>
+    lines([x - 92, y + 116], [x, y + 46], [x + 92, y + 116]).map((s) => ink(h, s, [48, 44])),
   tilde: (h, x, y) => [
     ink(h, run(bend(h, [x - 112, y + 50], [x - 50, y + 150], [x + 50, y - 16], [x + 112, y + 88])), [46, 42]),
   ],
@@ -528,8 +749,30 @@ const ACCENTS: Record<string, (h: Hand, x: number, y: number) => Shape[]> = {
     ink(h, run(bend(h, [x - 84, y + 108], [x - 66, y + 26], [x + 66, y + 26], [x + 84, y + 108])), [46, 42]),
   ],
   double: (h, x, y) => [
-    ink(h, run([[x - 98, y + 46], [x - 42, y + 116]], 0.86, 1.02), [48, 44]),
-    ink(h, run([[x + 58, y + 46], [x + 114, y + 116]], 0.86, 1.02), [48, 44]),
+    ink(
+      h,
+      run(
+        [
+          [x - 98, y + 46],
+          [x - 42, y + 116],
+        ],
+        0.86,
+        1.02,
+      ),
+      [48, 44],
+    ),
+    ink(
+      h,
+      run(
+        [
+          [x + 58, y + 46],
+          [x + 114, y + 116],
+        ],
+        0.86,
+        1.02,
+      ),
+      [48, 44],
+    ),
   ],
   ring: (h, x, y) => [ink(h, ring(h, x, y + 84, 58, 54), [38, 34])],
   cedilla: (h, x) => [
@@ -585,8 +828,7 @@ function skeleton(ch: string, h: Hand): Pt[] {
 
 function shapeOf(ch: string, h: Hand): Shape[] {
   const l = LETTERS[ch];
-  if (l)
-    return [...(l.strokes?.(h) ?? []).map((s) => ink(h, s, l.nib ?? CAPITAL)), ...(l.more?.(h) ?? [])];
+  if (l) return [...(l.strokes?.(h) ?? []).map((s) => ink(h, s, l.nib ?? CAPITAL)), ...(l.more?.(h) ?? [])];
   const a = ACCENTED[ch];
   if (!a) return [];
   const [base, kind, shift] = a;

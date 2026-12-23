@@ -1,6 +1,6 @@
 import type { TitleStyle } from '../doc/types';
 import type { Layer } from './compose';
-import type { Typeface } from './fonts/face';
+import { BUILT_IN_FACES, type Typeface } from './fonts/face';
 import { blurMask, emptyMask, fillBox, fillOutline, strokeOutline, type Mask } from './raster';
 import { MAX_TITLE_TEXT, layoutTitle, type TitleLayout, type TitlePicture } from './title-layout';
 
@@ -82,7 +82,11 @@ export function titlePose(s: TitleShow, l: TitleLayout): TitlePose {
       const n = l.runs.reduce((k, r) => k + Array.from(r.text).length, 0);
       const frames = typedFrames(n, s.length, s.fps);
       if (s.at >= frames + TYPE_FRAMES) return pose;
-      return { ...pose, still: false, letter: (i) => clamp((s.at + 1 - (i / Math.max(1, n)) * frames) / TYPE_FRAMES) };
+      return {
+        ...pose,
+        still: false,
+        letter: (i) => clamp((s.at + 1 - (i / Math.max(1, n)) * frames) / TYPE_FRAMES),
+      };
     }
     default:
       return pose;
@@ -100,9 +104,10 @@ export function rollPixels(way: number, length: number, at: number): number {
   return Math.round((even ? step : way / Math.max(1, length)) * at);
 }
 
-/** The mask that covers a title's letters at a pose, and what its box and outline need. */
+/** A letter of a title at a pose: its place and size in pixels. */
 interface Letters {
   char: string;
+  face: Typeface;
   x: number;
   y: number;
   size: number;
@@ -112,8 +117,8 @@ interface Letters {
 function placeLetters(s: TitleShow, l: TitleLayout, pose: TitlePose, height: number, up: number): Letters[] {
   const out: Letters[] = [];
   let n = 0;
-  const { face } = s;
   for (const r of l.runs) {
+    const face = (r.face && BUILT_IN_FACES[r.face]) || s.face;
     const chars = Array.from(r.text);
     const come = pose.line(r.line);
     const y = r.y * height + (1 - come) * 0.5 * r.size * height + up;
@@ -123,14 +128,15 @@ function placeLetters(s: TitleShow, l: TitleLayout, pose: TitlePose, height: num
       n += chars.length;
       continue;
     }
-    const tracking = s.style.tracking - pose.tighter;
+    const tracking = r.tracking - pose.tighter;
     const shorter = (chars.length - 1) * pose.tighter * r.size;
     let x = r.x + Math.max(0, shorter) * r.anchor;
     let before = '';
     for (const ch of chars) {
       if (before && face.kern) x += (face.kern(before, ch) / face.units_per_em) * r.size;
       const alpha = come * pose.letter(n++) * (r.aside ? ASIDE : 1);
-      if (alpha > 0 && ch.trim()) out.push({ char: ch, x: x * height, y, size: r.size * height, alpha });
+      if (alpha > 0 && ch.trim())
+        out.push({ char: ch, face, x: x * height, y, size: r.size * height, alpha });
       x += (face.advance(ch) / face.units_per_em + tracking) * r.size;
       before = ch;
     }
@@ -232,18 +238,18 @@ export function drawTitle(
     ink(layer, m, style.background);
   }
   const fill = emptyMask(X, Y, W, H);
-  const { face } = s;
-  for (const c of letters) fillOutline(fill, face.outline(c.char), c.x, c.y, c.size / face.units_per_em, c.alpha);
+  for (const c of letters)
+    fillOutline(fill, c.face.outline(c.char), c.x, c.y, c.size / c.face.units_per_em, c.alpha);
   let edge: Mask | null = null;
   if (outline > 0.2) {
     edge = emptyMask(X, Y, W, H);
     for (const c of letters)
       strokeOutline(
         edge,
-        face.outline(c.char),
+        c.face.outline(c.char),
         c.x,
         c.y,
-        c.size / face.units_per_em,
+        c.size / c.face.units_per_em,
         style.outline * c.size,
         c.alpha,
       );
