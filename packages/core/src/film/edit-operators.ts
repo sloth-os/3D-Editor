@@ -35,7 +35,7 @@ import {
   type FilmStrip,
   type FilmTimeline,
 } from './timeline';
-import { MAX_TITLE_TEXT, titlePlain, titleReadSeconds } from './title-layout';
+import { MAX_TITLE_TEXT, layoutTitle, titlePlain, titleReadSeconds } from './title-layout';
 import {
   autoCredits,
   creditStrips,
@@ -819,12 +819,6 @@ const subtitlesOp = defineOperator({
           text: p.names && l.off && l.speaker ? `${l.speaker}: ${l.text}` : l.text,
         });
     }
-    const cues = makeSubtitles(lines, fps, { max_chars: p.max_chars, max_lines: p.max_lines, cps: p.cps });
-    if (p.replace)
-      for (const s of doc.listStrips())
-        if (s.type === 'SUBTITLE' && (p.scene === undefined || (s.shot && sceneShots.has(s.shot))))
-          doc.removeStrip(s.id);
-    room(doc, cues.length);
     const shape = filmFrameShape(doc);
     const base = defaultStrip('SUBTITLE', '', '').style;
     // inside the bars of a wide picture
@@ -834,6 +828,20 @@ const subtitlesOp = defineOperator({
       y: shape.y0 + 0.94 * (shape.y1 - shape.y0),
       ...styleOf(doc, p.style),
     };
+    let max_chars = p.max_chars;
+    let cues = makeSubtitles(lines, fps, { max_chars, max_lines: p.max_lines, cps: p.cps });
+    // an upright picture has room for fewer letters in a line
+    const inner = (shape.x1 - shape.x0) * shape.aspect;
+    const local = { ...style, x: (style.x - shape.x0) / (shape.x1 - shape.x0) };
+    while (max_chars > 12 && cues.some((c) => layoutTitle(c.text, local, inner).wrapped)) {
+      max_chars = Math.max(12, Math.floor(max_chars * 0.92));
+      cues = makeSubtitles(lines, fps, { max_chars, max_lines: p.max_lines, cps: p.cps });
+    }
+    if (p.replace)
+      for (const s of doc.listStrips())
+        if (s.type === 'SUBTITLE' && (p.scene === undefined || (s.shot && sceneShots.has(s.shot))))
+          doc.removeStrip(s.id);
+    room(doc, cues.length);
     const strips = filmStrips(doc, film, { muted: true });
     const total = { start: Math.min(...cues.map((c) => c.start)), length: 0 };
     total.length = Math.max(...cues.map((c) => c.start + c.length)) - total.start;

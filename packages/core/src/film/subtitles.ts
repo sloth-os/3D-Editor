@@ -59,9 +59,9 @@ function breakAt(words: readonly string[], i: number): number {
     )
   )
     return 2;
-  // never between an article and its noun
+  // never between an article or a preposition and what belongs to it
   if (
-    /^(?:a|an|the|my|your|his|her|its|our|their|der|die|das|ein|eine|le|la|les|un|une|el|los|las|una)$/i.test(
+    /^(?:a|an|the|my|your|his|her|its|our|their|der|die|das|ein|eine|le|la|les|un|une|el|los|las|una|of|to|in|on|at|with|from|for|before|after|and|or|but|not)$/i.test(
       before,
     )
   )
@@ -99,7 +99,7 @@ export function breakLines(text: string, max: number, lines: number): string[] |
     const b = words.slice(i).join(' ').length;
     if (a > max || b > max) continue;
     // a longer second line leaves more of the picture free
-    const cost = Math.abs(a - b) / max + breakAt(words, i) * 0.12 + (a > b ? 0.08 : 0);
+    const cost = Math.abs(a - b) / max + breakAt(words, i) * 0.22 + (a > b ? 0.08 : 0);
     if (!best || cost < best.cost) best = { cost, at: i };
   }
   return best && [words.slice(0, best.at).join(' '), words.slice(best.at).join(' ')];

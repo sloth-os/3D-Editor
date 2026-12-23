@@ -130,7 +130,7 @@ and makes them. The plan is a function of the script and the parameters alone.
 | `scene`    | all       | A scene number, or a list of them                                          |
 | `style`    | `CLASSIC` | How it is covered (below)                                                  |
 | `pace`     | 1         | 2 cuts twice as fast, 0.5 half as fast; lines keep the time they need      |
-| `cameras`  | `AUTO`    | `AUTO`: cameras where the actors are cast and stand in the scene; `NONE`   |
+| `cameras`  | `AUTO`    | `AUTO`: for shots without one; `AGAIN`: anew for all; `NONE`: plan only    |
 | `handles`  | 12        | Free frames of the scene's timeline between two script scenes              |
 | `replace`  | false     | Takes a scene's shots out first, with their cameras and what hangs on them |
 | `captions` | true      | A `SUPER:` of the script becomes a title on its shot                       |
@@ -171,10 +171,18 @@ to act.
 
 Where the characters of a shot are cast (`film.role`), or an actor bears their name, and stand in
 the scene, the shot gets a camera from the desk's solver
-([director-desk.md](director-desk.md#concepts)). Otherwise it is planned: framing, angle, move, whom
-it shows, and a description in its notes. Calling the operator again on such a scene gives the
-planned shots their cameras; it never changes a shot that has one, nor removes one without
-`replace: true`.
+([director-desk.md](director-desk.md#concepts)). A thing is found by its object's name (`PAPER BOAT`
+is `Paper Boat`): it is framed whole, a little round its corner, from the side the scene is filmed
+from. What somebody sees far away that no object stands for (the horizon) is a view from its eyes
+past the others.
+
+Where the people or the thing are missing, the shot is planned: framing, angle, move, whom it shows,
+and a description in its notes; the answer says in `no_camera` why. Calling the operator again on
+such a scene gives the planned shots their cameras. A shot that has one keeps it unless
+`cameras: "AGAIN"` asks for new ones, and none is removed without `replace: true`.
+
+The plan is kept in the shot (`shot_film` → `plan`): `purpose`, `who`, `what`, `text`, and `lines`
+with the frames they are heard at. Subtitles, checks and the description of the film read it.
 
 ## What the film adds to a shot
 
@@ -227,66 +235,93 @@ when the shots before it get longer. Times are film frames.
 | `ADJUSTMENT` | `look`                                                                          |
 | all          | `name`, `fade_in`, `fade_out`, `mute`, `lock`; pictures also `opacity`, `blend` |
 
-Without a `channel` a strip takes the lowest free one; pictures are drawn from the lowest channel
-up. A new channel is free when no strip on it overlaps the new one. A split sound goes on where it
-was cut: the second part's `offset`, level curve and fades are set so that nothing is heard of it.
+Without a `channel` a strip takes the lowest one where its frames are free. Sounds, titles,
+subtitles and other pictures each get tracks of their own as long as there are any. Pictures are
+drawn from the lowest channel up.
+
+`film.strip_move` with `shot` ties strips to a shot without moving them in the film: a name or id,
+`'AT'` for the shot they stand on, null for none. Several strips keep their distances. A split sound
+goes on where it was cut: the second part's `offset`, level curve and fades are set so that nothing
+is heard of it. A locked strip refuses every change but `film.strip_update {"lock": false}`.
 
 ## Titles, credits and subtitles
 
-`film.title {preset, text, second?, shot?, frame?, length?, card?, style?}` makes a title strip:
+`film.title {preset, text?, second?, shot?, frame?, length?, card?, style?, channel?}` makes a title
+strip, sized for the shape of the film:
 
-| Preset        | What it is                                                                        |
-| ------------- | --------------------------------------------------------------------------------- |
-| `OPENING`     | The film's title over the first picture; `second` is a line under it (the author) |
-| `CHAPTER`     | A chapter or act, with an optional second line                                    |
-| `LOWER_THIRD` | A name and what it is, low on the left                                            |
-| `CAPTION`     | Place or time, small and low on the left, letter by letter                        |
-| `BIG_WORD`    | One word that fills the picture                                                   |
-| `CARD`        | A text to read, over black or a picture                                           |
-| `CREDIT`      | A single credit over the picture                                                  |
-| `THE_END`     | The end, after the last shot                                                      |
+| Preset        | What it is                                                                 |
+| ------------- | -------------------------------------------------------------------------- |
+| `OPENING`     | The film's title and author over the first picture, or `text` and `second` |
+| `CHAPTER`     | A chapter or act, with an optional second line                             |
+| `LOWER_THIRD` | A name and what it is, low on the left                                     |
+| `CAPTION`     | Place or time, small and low on the left, letter by letter                 |
+| `BIG_WORD`    | One word that fills the picture                                            |
+| `CARD`        | A text to read, over black or a picture                                    |
+| `CREDIT`      | A single credit over the picture                                           |
+| `THE_END`     | The end, after the last shot and before the credits                        |
 
-- `length` left out is as long as the text takes to read, never less than two seconds.
+- `length` left out is as long as the text takes to read, and at least what suits the preset (4 s
+  for an opening title, 1.5 s for one big word).
+- In the text, a line that begins with `{0.5}` is half the size (any factor from 0.05 to 8), and a
+  tab parts a line into two columns that meet in the middle: a role and a name.
 - `card: true` makes room for it: the shot's `gap` grows, and the title stands on the empty frames.
 - `style` changes any field of the style: `font`, `size` (the letters' em, a share of the picture's
   height), `color`, `align`, `x`, `y`, `tracking`, `leading`, `outline`, `shadow`, `background`,
   `animation`.
 
 `layoutTitle(text, style, aspect)` measures and wraps a title; everything that draws, checks or
-times titles uses it. The text wraps at 90 % of the width. `x` is its left edge, middle or right
-edge by `align`; `y` 0 puts its top at the top of the picture, 1 its bottom at the bottom, 0.5 its
-middle in the middle.
+times titles uses it. `x` is its left edge, middle or right edge by `align`; `y` 0 puts its top at
+the top of the picture, 1 its bottom at the bottom, 0.5 its middle in the middle. The text wraps
+where it would come closer than 5 % to an edge, into lines of about the same length. Where the
+film's `aspect` leaves bars beside the picture, presets, credits and subtitles stay off them.
 
-`film.credits {sections?, auto?, style?, length?, replace?}` makes the end credits in the film's
-tail: a `ROLL` or `CARDS`. `auto` (on) takes the title and the author, the cast with its characters,
-and the credits and licences of sounds, fonts, models and images; `sections` are put before them.
+`film.credits` makes the end credits after the last shot, and the film's `tail` as long as they
+need:
 
-`film.subtitles {from, scene?, cues?, replace?, max_chars?, max_lines?, cps?}` makes subtitle
-strips:
+| Parameter     | Default          | What it does                                                          |
+| ------------- | ---------------- | --------------------------------------------------------------------- |
+| `sections`    | none             | Your own: `[{heading?, entries: [{role?, names}]}]`; they come first  |
+| `auto`        | true             | Adds the author, the characters, and what others made                 |
+| `style`       | by length        | `ROLL` (more than 12 lines) moves up, `CARDS` stand one after another |
+| `title`       | the film's title | What stands on top of a roll; `''` = nothing                          |
+| `title_style` |                  | Fields of the style                                                   |
+| `length`      | a pace to read   | Film frames in all                                                    |
+| `replace`     | true             | Takes out the credits made before                                     |
 
-- `SCRIPT`: the lines of the script, at the frames they are heard;
+`auto` names the sounds and fonts whose `credit` is set and the models whose source names an author
+or a licence that asks for it.
+
+`film.subtitles {from?, scene?, cues?, replace?, names?, max_chars?, max_lines?, cps?, style?}`
+makes subtitle strips:
+
+- `SCRIPT` (default): the lines of the script, at the frames they are heard; `names: true` puts the
+  speaker's name before a line from off;
 - `SOUNDS`: what the film's dialogue strips say, by the times of their words;
 - `CUES`: your own, `[{from, to, text, speaker?}]` in seconds.
 
-They are broken at the ends of sentences and clauses into two lines of at most 42 characters, last
-from 5/6 of a second to 7 seconds and long enough to read (17 characters a second where there is
-room), leave two frames between them, and move with their shot. Two who speak at once share one
-subtitle, each on a line that begins with a dash.
+They are broken at the ends of sentences and clauses into two lines of at most 42 characters (fewer
+in an upright picture, as many as it has room for), last from 5/6 of a second to 7 seconds and long
+enough to read (17 characters a second where there is room), leave two frames between them, and move
+with their shot. Two who speak at once share one subtitle, each on a line that begins with a dash.
+`film.settings {"burn_subtitles": true}` draws them into the picture.
 
 ## Markers and review notes
 
-`film.marker_set {marker?, name, frame, space, color}` names a frame of the film (`FILM`) or of the
-scene (`SCENE`); `film.marker_remove` takes markers away.
+`film.marker_set {marker?, name, frame, space?, color?}` names a frame of the film (`space` `FILM`,
+the default) or of the scene (`SCENE`), and answers with the shot and the timecode it stands at;
+with `marker` it changes one. `film.marker_remove {marker}` takes one or several away.
 
-`film.note_set {shot, note?, text, author, frame?, resolved?}` writes a note of a review to a shot,
-on one of its frames or on all of it; with `note` it changes one, and `resolved: true` closes it.
-`film.note_remove` deletes notes.
+`film.note_set {shot, note?, text, author?, frame?, resolved?}` writes a note of a review to a shot,
+on one of its film frames (0 = its first) or on all of it; with `note` (its id) it changes one, and
+`resolved: true` closes it. `film.note_remove {shot, notes?}` deletes the notes named, or without
+`notes` those that are resolved.
 
 ## Checks
 
-`film.check {scene?, shots?, min_severity?}` (`filmChecks(doc)`) looks through the film and gives
-findings `{code, severity, shot, strip, frame, message, fix}`, the worst first. An `error` shows in
-the finished film as a fault; a `warning` probably does; an `info` says what is not done yet.
+`film.check {scene?, shots?, min_severity?, continuity?}` (`filmChecks(doc)`) looks through the film
+and gives findings `{code, severity, shot, strip, frame, message, fix}`, the worst first. An `error`
+shows in the finished film as a fault; a `warning` probably does; an `info` says what is not done
+yet. `continuity: false` leaves out the desk's checks, which read the scene at every shot.
 
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
@@ -307,8 +342,6 @@ the finished film as a fault; a `warning` probably does; an `info` says what is 
 | `shot_too_long`          | warning  | A shot is much longer than what happens in it                                    |
 | `line_cut_off`           | warning  | A shot ends before the line in it is said                                        |
 | `same_framing`           | warning  | Two planned shots after another show the same people from the same side and size |
-| `jump_cut`               | warning  | Two shots after another change neither size nor angle enough                     |
-| `line_crossed`           | warning  | A camera stands on the other side of the line of its scene                       |
 | `transition_too_long`    | warning  | A transition does not fit its shots and is shortened                             |
 | `transition_no_handles`  | info     | A transition holds a frame, because no free frames lie beside the shot           |
 | `strip_lost`             | warning  | A strip's shot is not in the film                                                |
@@ -324,15 +357,16 @@ the finished film as a fault; a `warning` probably does; an `info` says what is 
 | `subtitles_overlap`      | warning  | Two subtitles at the same time                                                   |
 | `dialogue_overlap`       | warning  | Two dialogue sounds play over each other                                         |
 | `no_sound`               | warning  | The film is silent                                                               |
-| `uncredited`             | warning  | A sound, font, model or image asks for a credit that no title gives              |
+| `uncredited`             | warning  | A sound, font or model asks for a credit that no title gives                     |
 | `no_title`, `no_credits` | info     | No title strip at the start, none after the last shot                            |
 | `length_off`             | info     | The film is much longer or shorter than the script reads                         |
 | `notes_open`             | info     | Notes of a review are not resolved                                               |
 
-The desk's own checks run too, scene by scene, and keep their codes
-([director-desk.md](director-desk.md#concepts)): figures out of the frame, hidden or cut off,
-cameras in walls, feet in the floor. What the desk says between shots of different script scenes is
-left out: they play elsewhere.
+The desk's own checks run too, scene by scene, and keep their codes and severities
+([director-desk.md](director-desk.md#concepts)): cameras on the other side of the line
+(`line_crossed`), cuts that jump (`jump_cut`), figures out of the frame, hidden or cut off, cameras
+in walls, feet in the floor. What the desk says between shots of different script scenes is left
+out: they play elsewhere.
 
 ## A film from its script, step by step
 
@@ -361,7 +395,7 @@ left out: they play elsewhere.
 1. `film.script_breakdown` answers with the scenes, who is in them and how long they are.
 2. `film.shots_from_script` answers with the shots of scene 1 and the scene frames of each: animate
    the actors there. The cameras are solved for where the actors stand at those frames; after moving
-   them, `desk.shot_solve` places the cameras anew.
+   them, `film.shots_from_script {"scene": "1", "cameras": "AGAIN"}` places them anew.
 3. `film.describe` shows the film so far; `film.check` says what to do next.
 
 ## Limits

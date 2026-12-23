@@ -120,6 +120,23 @@ const PRESETS: Readonly<Record<TitlePreset, Preset>> = {
   },
 };
 
+/** A text with the line breaks that keep it off the bars beside a picture narrower than the frame. */
+function brokenTitle(text: string, style: TitleStyle, f: FilmFrame): string {
+  const share = f.x1 - f.x0;
+  if (share > 0.995) return text;
+  const inner = { ...style, x: (style.x - f.x0) / share };
+  return text
+    .split('\n')
+    .map((line) => {
+      if (!line.trim() || line.includes('\t')) return line;
+      const mark = /^\{[\d.]+\}/.exec(line)?.[0] ?? '';
+      return layoutTitle(line, inner, share * f.aspect)
+        .runs.map((r) => mark + r.text)
+        .join('\n');
+    })
+    .join('\n');
+}
+
 /** A title strip of a preset: its text with the second line, its style, its length and fades in frames. */
 export function presetTitle(
   preset: TitlePreset,
@@ -135,7 +152,9 @@ export function presetTitle(
   style.x = f.x0 + style.x * (f.x1 - f.x0);
   style.y = f.y0 + style.y * high;
   Object.assign(style, o.style);
-  const whole = o.second ? `${text}\n{${p.second}}${o.second}` : text;
+  const narrow = f.x1 - f.x0 < 0.995;
+  const broken = (t: string): string => brokenTitle(t, style, f);
+  const both = o.second ? `${text}\n{${p.second}}${o.second}` : text;
   if (o.style?.size === undefined) {
     const room = Math.max(0.2, f.x1 - f.x0 - 2 * TITLE_SAFE) * f.aspect;
     if (preset === 'BIG_WORD') {
@@ -145,13 +164,20 @@ export function presetTitle(
     } else
       // smaller until it stands in few enough lines
       for (let i = 0; i < 12; i++) {
-        const l = layoutTitle(text, style, f.aspect);
+        const l = layoutTitle(broken(text), style, f.aspect);
         const tall = l.box ? l.box.y1 - l.box.y0 : 0;
-        if (l.lines <= Math.max(p.lines, text.split('\n').length) && !l.too_wide && tall < high * 0.8) break;
+        if (
+          l.lines <= Math.max(p.lines, text.split('\n').length) &&
+          !l.too_wide &&
+          tall < high * 0.8 &&
+          !(l.box && narrow && l.box.x1 - l.box.x0 > room + 1e-6)
+        )
+          break;
         style.size *= 0.92;
       }
   }
   style.size = Math.round(style.size * 1e4) / 1e4;
+  const whole = broken(both);
   const fade = Math.round(p.fade * o.fps);
   const reads = titleReadSeconds(whole) + p.fade;
   const length = o.length ?? Math.round(Math.max(p.seconds, reads) * o.fps);
@@ -283,7 +309,7 @@ export function creditStrips(
     ...o.title_style,
   };
   if (o.style === 'ROLL') {
-    const text = [...(o.title ? [`{1.9}${o.title}`] : []), ...texts].join('\n\n\n');
+    const text = brokenTitle([...(o.title ? [`{1.9}${o.title}`] : []), ...texts].join('\n\n\n'), style, f);
     const rolls: TitleStyle = { ...style, animation: 'ROLL' };
     const box = layoutTitle(text, rolls, f.aspect).box;
     const way = 1 + (box ? box.y1 - box.y0 : 0);
@@ -300,7 +326,7 @@ export function creditStrips(
   // short sections share a card
   const cards: string[] = [];
   for (const t of texts) {
-    const lines = t.split('\n');
+    const lines = brokenTitle(t, style, f).split('\n');
     const head = lines[0].startsWith('{') ? [lines[0]] : [];
     for (let i = head.length; i < lines.length; i += 9)
       cards.push([...head, ...lines.slice(i, i + 9)].join('\n'));

@@ -387,3 +387,22 @@ export function applyBreakdown(
   if (out.scenes.length) doc.updateFilm({ scenes });
   return out;
 }
+
+/** A character's new name everywhere in a script, in capitals where the old one stood so. */
+export function renameInScript(text: string, from: string, to: string): { text: string; count: number } {
+  const escaped = from
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[ \\t]+');
+  const title = (s: string) =>
+    s.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+  let count = 0;
+  const out = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu'), (hit) => {
+    // 'will' the verb is no Will
+    if (hit === hit.toLowerCase() && hit !== hit.toUpperCase()) return hit;
+    count++;
+    return hit === hit.toUpperCase() ? to.toUpperCase() : title(to);
+  });
+  return { text: out, count };
+}

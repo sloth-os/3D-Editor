@@ -328,9 +328,8 @@ class Planner {
 
   /** Whether a shot shows several people at once. */
   private both(d: Draft): boolean {
-    return (
-      d.purpose === 'TWO_SHOT' || d.purpose === 'MASTER' || (d.purpose === 'ESTABLISH' && d.who.length > 1)
-    );
+    if (d.purpose === 'TWO_SHOT' || d.purpose === 'MASTER') return true;
+    return d.who.length > 1 && !['OVER_SHOULDER', 'POV', 'INSERT'].includes(d.purpose);
   }
 
   private silent(seconds: number): number {
@@ -931,24 +930,15 @@ class Planner {
       const step = LADDER.indexOf(turn.framing);
       const next = shots[i + 1];
       const wants = turn.lines.length || turn.purpose === 'REACTION' ? [1, -1, 2] : [-1, 1, -2];
-      const pick = wants
+      const other = turn === b ? a : b;
+      const sizes = wants
         .map((k) => LADDER[step + k])
-        .find(
-          (f) =>
-            f &&
-            f !== 'extreme_wide' &&
-            f !== 'extreme_close_up' &&
-            !near(f, (turn === b ? a : b).framing) &&
-            !(
-              turn === b &&
-              next &&
-              next.who.length &&
-              this.main(next) === this.main(b) &&
-              near(f, next.framing)
-            ),
-        );
+        .filter((f) => f && f !== 'extreme_wide' && f !== 'extreme_close_up' && !near(f, other.framing));
+      // one that differs from the shot after as well, when there is one
+      const after = turn === b && next?.who.length && this.main(next) === this.main(b) ? next : null;
+      const pick = sizes.find((f) => !after || !near(f, after.framing)) ?? sizes[0];
       if (pick) turn.framing = pick;
-      else turn.angle = 'front';
+      else turn.angle = other.angle === 'front' ? 'toward' : 'front';
     }
   }
 

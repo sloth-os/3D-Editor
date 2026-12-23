@@ -273,6 +273,7 @@ function thingView(
   s: ShotData,
   high: number,
   line: LineOfAction | null,
+  people: readonly string[],
 ): void {
   if (!s.camera) return;
   const b = scene.bounds(s.subjects[0], s.frame_start);
@@ -292,15 +293,33 @@ function thingView(
     ];
     return { position, target: c, lens };
   });
-  const clear = poses.find((p) =>
+  const bodies = people.flatMap((id): Vec3[] => {
+    const f = s.subjects.includes(id) ? null : scene.subject(id, s.frame_start);
+    return f && !f.hidden ? [f.feet, f.chest, f.eyes] : [];
+  });
+  /** Whether nobody else stands in the picture, half cut off at its edge. */
+  const alone = (p: Vec3): boolean => {
+    const f: Vec3 = [c[0] - p[0], c[1] - p[1], c[2] - p[2]];
+    const l = Math.hypot(...f) || 1;
+    const reachX = (DESK_SENSOR_WIDTH_MM / 2 / lens) * 1.15;
+    return bodies.every((q) => {
+      const d: Vec3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+      const depth = (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / l;
+      const across = (d[0] * f[1] - d[1] * f[0]) / (Math.hypot(f[0], f[1]) || 1);
+      const up = Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - depth ** 2 - across ** 2));
+      return depth < 0 || Math.abs(across) > reachX * depth || up > (reachX / scene.aspect) * depth;
+    });
+  };
+  const seen = poses.filter((p) =>
     clearView(scene, { position: p.position, target: p.target, lens_mm: lens, end: null }, s.frame_start),
   );
+  const best = seen.find((p) => alone(p.position)) ?? seen[0] ?? poses[0];
   applyCameraMove(ctx.doc, s.camera, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     seed: s.id,
     subjects: s.subjects,
-    start: clear ?? poses[0],
+    start: best,
   });
 }
 
@@ -442,6 +461,7 @@ export function stageCameras(
     } else if (subjects.length > 1 && s.angle === 'front') s.angle = null;
   }
 
+  const people = o.everybody.flatMap((n) => roleActor(doc, n) ?? []);
   const solve = mine.filter((s) => free.has(s.id) && s.subjects.length);
   if (!solve.length) return out;
   const pairs = getDeskSettings(doc).main_pair;
@@ -474,7 +494,7 @@ export function stageCameras(
     for (const s of getShots(doc)) {
       if (!free.has(s.id)) continue;
       if (views.has(s.id)) farView(ctx, scene, s, line);
-      else if (things.has(s.id)) thingView(ctx, scene, s, things.get(s.id)!, line);
+      else if (things.has(s.id)) thingView(ctx, scene, s, things.get(s.id)!, line, people);
     }
   } finally {
     const done = new Map(getShots(doc).map((s) => [s.id, s]));
