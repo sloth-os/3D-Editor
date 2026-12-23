@@ -161,6 +161,17 @@ const GUARD = 64;
  */
 const PROC_VALUES = 13;
 const INV_PI = 1 / Math.PI;
+/**
+ * Soft particles drawn between the see-through triangles (render/sprites.ts): what lies farther than a
+ * distance is asked for before a triangle at that distance is drawn over part of the samples.
+ */
+export interface SeeThroughLayer {
+  /** Draws everything farther than `z` (view depth) over the samples x0…x1, y0…y1 at least. */
+  upTo(z: number, x0: number, y0: number, x1: number, y1: number): void;
+  /** Draws the rest. */
+  finish(): void;
+}
+
 /** Stand-in for buffers a rasterizer does not have (keeps the hot loops' types fixed). */
 const NO_FLOATS = new Float32Array(0);
 /** Angular radius of a sun lamp's disc for its highlight (Blender's default sun angle 0.526°). */
@@ -666,11 +677,15 @@ export class Rasterizer {
    * Draws the transparent triangles collected by `drawMesh` (call after every mesh is drawn):
    * sorted far to near by their mean depth and blended over what is already in the buffers —
    * smooth alpha blending (BLEND) and see-through glass (transmission) instead of screen-door
-   * dithering. They test against but do not write the depth buffer.
+   * dithering. They test against but do not write the depth buffer. `layer`: soft particles, drawn
+   * between them by their distance.
    */
-  flushTransparent(): void {
+  flushTransparent(layer: SeeThroughLayer | null = null): void {
     const n = this.tCount;
-    if (!n) return;
+    if (!n) {
+      layer?.finish();
+      return;
+    }
     const V = this.tVerts;
     const keys = new Float64Array(n);
     for (let t = 0; t < n; t++) {
@@ -694,6 +709,7 @@ export class Rasterizer {
         const t = order[k];
         const info = this.tInfo[t];
         S.set(V.subarray(t * VS * 3, (t + 1) * VS * 3), 0);
+        if (layer) this.layerBehind(layer, keys[t] / 3);
         if (info.state) {
           this.invWorld = info.state.invWorld;
           this.texMin = info.state.texMin;
@@ -714,6 +730,21 @@ export class Rasterizer {
       this.tCount = 0;
       this.tInfo = [];
     }
+    layer?.finish();
+  }
+
+  /** Has `layer` draw what lies behind the triangle in slots 0…2, whose mean depth key is `key`. */
+  private layerBehind(layer: SeeThroughLayer, key: number): void {
+    const S = this.scr;
+    const { near, far, ortho } = this.view;
+    const z = ortho ? ((1 - key) * (far - near) + far + near) / 2 : 1 / key;
+    layer.upTo(
+      z,
+      Math.max(0, Math.floor(Math.min(S[0], S[VS], S[2 * VS]))),
+      Math.max(0, Math.floor(Math.min(S[1], S[VS + 1], S[2 * VS + 1]))),
+      Math.min(this.width - 1, Math.ceil(Math.max(S[0], S[VS], S[2 * VS]))),
+      Math.min(this.height - 1, Math.ceil(Math.max(S[1], S[VS + 1], S[2 * VS + 1]))),
+    );
   }
 
   /** Whole-object frustum rejection from the transformed bounding box. */
