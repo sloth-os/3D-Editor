@@ -1,8 +1,11 @@
 import type { Mat4, Vec3 } from '../math/types';
+import { invert4 } from '../math/mat4';
+import { dot3, transformPoint3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import type { SignedField } from '../generate/surface-nets';
 import { ShapeField } from './field';
 import { loftOf, massOf, type BodyShape } from './shape';
+import { fingerBone, fingerJoints, type Finger, type HandFrame } from './skeleton';
 
 /*
  * How a character's surfaces follow its bones. The weights are a function of the place in the
@@ -45,12 +48,33 @@ interface Joint {
   bones: [number, number, number];
 }
 
+/** A finger as the weights see it: its axis in the hand's frame (hand lengths) and its joints along it. */
+interface FingerLine {
+  bones: [number, number, number];
+  base: Vec3;
+  dir: Vec3;
+  joints: [number, number];
+  length: number;
+  radius: [number, number];
+}
+
+/** What a surface is: skin and clothes bend at the ankle, a shoe is stiff up to its collar. */
+export type WeightStyle = 'skin' | 'shoe';
+
 /** Collects the weights of a point by bone. */
 class Tally {
   readonly w: Float64Array;
   readonly touched: number[] = [];
   constructor(count: number) {
     this.w = new Float64Array(count);
+  }
+  /** Takes the weight of a bone away, to be shared out anew. */
+  take(bone: number): number {
+    const x = this.w[bone];
+    this.w[bone] = 0;
+    const i = this.touched.indexOf(bone);
+    if (i >= 0) this.touched.splice(i, 1);
+    return x;
   }
   add(bone: number, weight: number): void {
     if (!(weight > 0)) return;
@@ -69,7 +93,12 @@ export class WeightField {
   private readonly id: Map<string, number>;
   private readonly tally: Tally;
   private readonly trunk: ShapeField;
-  private readonly limbs: Record<Side, { arm: SignedField; leg: SignedField }>;
+  private readonly skull: ShapeField;
+  private readonly limbs: Record<Side, { arm: SignedField; leg: SignedField; joints: Record<'arm' | 'leg' | 'shoe', Joint[]> }>;
+  private readonly spine: Joint[];
+  private readonly fingers: Record<Side, FingerLine[]>;
+  /** From the modelling pose back to the rest, for what hangs on the hand and the foot. */
+  private readonly back: Record<Side, { hand: Mat4; foot: Mat4 }>;
 
   constructor(private readonly shape: BodyShape) {
     const sk = shape.skeleton;
@@ -81,9 +110,35 @@ export class WeightField {
     for (const m of shape.bust) this.trunk.add(massOf(m), m.k);
     for (const S of SIDES) this.trunk.add(loftOf(shape.slope[S]), shape.seam.neck);
     this.trunk.add(loftOf(shape.neck), shape.seam.neck);
-    this.limbs = {} as Record<Side, { arm: SignedField; leg: SignedField }>;
-    for (const S of SIDES)
-      this.limbs[S] = { arm: loftOf(shape.arm[S]).value, leg: loftOf(shape.leg[S]).value };
+    this.skull = new ShapeField();
+    shape.skull.forEach((m, k) => this.skull.add(massOf(m), k ? m.k : 0));
+    this.limbs = {} as WeightField['limbs'];
+    this.fingers = {} as WeightField['fingers'];
+    this.back = {} as WeightField['back'];
+    this.spine = this.spineJoints();
+    for (const S of SIDES) {
+      this.limbs[S] = {
+        arm: loftOf(shape.arm[S]).value,
+        leg: loftOf(shape.leg[S]).value,
+        joints: { arm: this.joints('arm', S), leg: this.joints('leg', S), shoe: this.joints('leg', S, true) },
+      };
+      this.fingers[S] = sk.fingers.map((f) => {
+        const line = fingerJoints(f, 'model');
+        const [a, b, c] = f.lengths;
+        return {
+          bones: [1, 2, 3].map((i) => this.bone(fingerBone(f.finger as Finger, i as 1 | 2 | 3, S))) as Vec3,
+          base: line.points[0],
+          dir: line.dirs[0],
+          joints: [a, a + b],
+          length: a + b + c,
+          radius: f.radius,
+        };
+      });
+      this.back[S] = {
+        hand: invert4(sk.model.get(`hand.${S}`)!),
+        foot: invert4(sk.model.get(`foot.${S}`)!),
+      };
+    }
   }
 
   private bone(name: string): number {
@@ -123,8 +178,15 @@ export class WeightField {
     const up = spread((z - (m.shZ - 0.075 * h)) / (0.07 * h));
     const collar = share * out * up * 0.85;
     this.tally.add(this.bone(`shoulder.${S}`), collar);
+    const hips = this.chain(this.spine, z, share - collar);
+    this.tally.add(this.bone('hips'), hips);
+  }
+
+  private spineJoints(): Joint[] {
+    const { marks: m } = this.shape.skeleton;
+    const h = this.shape.h;
     const T = m.T;
-    const joints: Joint[] = [
+    return [
       { at: m.spineZ, before: 0.17 * T, after: 0.17 * T, bones: [this.bone('hips'), -1, this.bone('spine')] },
       {
         at: m.chestZ,
@@ -145,11 +207,9 @@ export class WeightField {
         bones: [this.bone('neck'), -1, this.bone('head')],
       },
     ];
-    const hips = this.chain(joints, z, share - collar);
-    this.tally.add(this.bone('hips'), hips);
   }
 
-  private joints(limb: 'arm' | 'leg', S: Side): Joint[] {
+  private joints(limb: 'arm' | 'leg', S: Side, shoe = false): Joint[] {
     const { marks: m } = this.shape.skeleton;
     const h = this.shape.h;
     const b = (n: string) => this.bone(`${n}.${S}`);
@@ -180,18 +240,75 @@ export class WeightField {
     return [
       { at: 0, before: 0.55 * r0, after: 1.3 * r0, bones: [-1, b('buttock'), b('thigh')] },
       { at: upper, before: 1.2 * r1, after: 1.2 * r1, bones: [b('thigh'), b('knee'), b('shin')] },
-      { at: len, before: 0.03 * h, after: 0.02 * h, bones: [b('shin'), -1, b('foot')] },
+      {
+        at: len,
+        before: (shoe ? 0.045 : 0.03) * h,
+        after: (shoe ? -0.006 : 0.02) * h,
+        bones: [b('shin'), -1, b('foot')],
+      },
     ];
   }
 
-  /** Adds up the weights at a place; read them with `write`. */
-  private weigh(p: Readonly<Vec3>): void {
+  /** Shares what the hand carries at a place with the fingers there. */
+  private onHand(p: Readonly<Vec3>, S: Side): void {
+    const hand = this.bone(`hand.${S}`);
+    if (!(this.tally.w[hand] > 1e-6)) return;
+    const frame: HandFrame = this.shape.skeleton.hands[S];
+    const q = transformPoint3(this.back[S].hand, p);
+    const d: Vec3 = [q[0] - frame.origin[0], q[1] - frame.origin[1], q[2] - frame.origin[2]];
+    const L = frame.length;
+    const u: Vec3 = [dot3(d, frame.along) / L, dot3(d, frame.across) / L, dot3(d, frame.palm) / L];
+    const near = this.fingers[S].map((f) => {
+      const e: Vec3 = [u[0] - f.base[0], u[1] - f.base[1], u[2] - f.base[2]];
+      const s = dot3(e, f.dir);
+      const r = f.radius[0] + (f.radius[1] - f.radius[0]) * Math.min(1, Math.max(0, s / f.length));
+      const off = Math.sqrt(Math.max(0, dot3(e, e) - s * s)) / r;
+      const beyond = spread((s + 0.55 * r) / (1.75 * r));
+      return { f, s, r, w: beyond * (1 - spread((off - 1.2) / 0.9)) };
+    });
+    const total = near.reduce((a, n) => a + n.w, 0);
+    if (total <= 0) return;
+    const share = this.tally.take(hand);
+    const k = share / Math.max(1, total);
+    this.tally.add(hand, share - k * total);
+    for (const { f, s, r, w } of near) {
+      if (!(w > 0)) continue;
+      const g1 = spread((s - f.joints[0] + 0.85 * r) / (1.7 * r));
+      const g2 = spread((s - f.joints[1] + 0.85 * r) / (1.7 * r));
+      this.tally.add(f.bones[0], k * w * (1 - g1));
+      this.tally.add(f.bones[1], k * w * g1 * (1 - g2));
+      this.tally.add(f.bones[2], k * w * g1 * g2);
+    }
+  }
+
+  /** Shares what the foot carries at a place with the toes. */
+  private onFoot(p: Readonly<Vec3>, S: Side): void {
+    const foot = this.bone(`foot.${S}`);
+    if (!(this.tally.w[foot] > 1e-6)) return;
+    const y = transformPoint3(this.back[S].foot, p)[1];
+    const g = spread((this.shape.skeleton.marks.ballY - y) / (0.03 * this.shape.h) + 0.5);
+    if (g <= 0) return;
+    const share = this.tally.take(foot);
+    this.tally.add(foot, share * (1 - g));
+    this.tally.add(this.bone(`toe.${S}`), share * g);
+  }
+
+  /** Adds up the weights at a place in the tally. */
+  private weigh(p: Readonly<Vec3>, style: WeightStyle): void {
     const h = this.shape.h;
     this.tally.clear();
     const S: Side = p[0] >= 0 ? 'L' : 'R';
     const m = this.shape.skeleton.marks;
     const dTrunk = this.trunk.value(p[0], p[1], p[2]);
     let trunk = 1;
+    if (p[2] > m.neckBase) {
+      // the jaw goes with the head, though it hangs lower than the top of the neck
+      const d = this.skull.value(p[0], p[1], p[2]);
+      const head = spread((dTrunk - d) / (0.035 * h) + 0.5);
+      this.tally.add(this.bone('head'), head);
+      trunk -= head;
+      if (trunk < 1e-9) return;
+    }
     for (const limb of ['arm', 'leg'] as const) {
       const d = this.limbs[S][limb](p[0], p[1], p[2]);
       const w = 0.021 * h;
@@ -210,19 +327,22 @@ export class WeightField {
         const mid = spread(Math.abs(p[0]) / (0.6 * m.hipX));
         share *= mid + (1 - mid) * low;
       }
-      const back = this.chain(this.joints(limb, S), s, share);
+      const { joints } = this.limbs[S];
+      const back = this.chain(limb === 'leg' && style === 'shoe' ? joints.shoe : joints[limb], s, share);
       trunk -= share - back;
+      if (limb === 'arm') this.onHand(p, S);
+      else this.onFoot(p, S);
     }
     if (trunk > 1e-9) this.onTrunk(p, trunk);
   }
 
   /** The weights of every vertex of `positions` (modelling pose). */
-  weights(positions: ArrayLike<number>): SkinWeights {
+  weights(positions: ArrayLike<number>, style: WeightStyle = 'skin'): SkinWeights {
     const n = positions.length / 3;
     const index = new Int16Array(n * INFLUENCES).fill(-1);
     const weight = new Float32Array(n * INFLUENCES);
     for (let v = 0; v < n; v++) {
-      this.weigh([positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]);
+      this.weigh([positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]], style);
       keepHeaviest(this.tally.w, this.tally.touched, index, weight, v);
     }
     return { bones: this.bones, index, weight };

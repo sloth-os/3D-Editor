@@ -1,11 +1,10 @@
 import type { Vec3 } from '../math/types';
-import { transformPoint3 } from '../math/vec3';
 import { surfaceNet } from '../generate/surface-nets';
 import type { Side } from '../desk/characters/rig';
 import { ShapeField, ellipsoidShape, loftShape, sectionAt, type Shape } from './field';
 import { fingerJoints, handDirection, handPoint, type FingerPlan, type HandFrame } from './skeleton';
 import type { BodyShape } from './shape';
-import { surfaceOf, trimSurface, type Surface } from './surface';
+import { moveSurface, surfaceOf, trimSurface, type Surface } from './surface';
 
 /*
  * The hand: a palm with the balls of the thumb and of the little finger, and fingers of three joints
@@ -114,13 +113,5 @@ export function handSurface(shape: BodyShape, S: Side, cell: number): Surface {
   });
   const top = hand.origin[2] + HAND_SEAM * L;
   const s = trimSurface(surfaceOf(net.positions, net.quads), (p) => top - p[2]);
-  const out = shape.skeleton.model.get(`hand.${S}`)!;
-  const p = s.positions;
-  for (let v = 0; v < p.length; v += 3) {
-    const q = transformPoint3(out, [p[v], p[v + 1], p[v + 2]]);
-    p[v] = q[0];
-    p[v + 1] = q[1];
-    p[v + 2] = q[2];
-  }
-  return s;
+  return moveSurface(s, shape.skeleton.model.get(`hand.${S}`)!);
 }

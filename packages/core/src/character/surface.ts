@@ -1,5 +1,5 @@
-import type { Vec3 } from '../math/types';
-import { cross3, normalize3 } from '../math/vec3';
+import type { Mat4, Vec3 } from '../math/types';
+import { cross3, normalize3, transformPoint3 } from '../math/vec3';
 
 /*
  * Work on the polygon surfaces a character is made of: cutting them along a line, finding the edges a
@@ -293,4 +293,84 @@ export function sewLoops(s: Surface, a: readonly number[], b: readonly number[],
     }
     s.materials.push(mat);
   }
+}
+
+/** Moves the vertices of a surface from `first` on. */
+export function moveSurface(s: Surface, m: Readonly<Mat4>, first = 0): Surface {
+  const p = s.positions;
+  for (let v = first * 3; v < p.length; v += 3) {
+    const q = transformPoint3(m, [p[v], p[v + 1], p[v + 2]]);
+    p[v] = q[0];
+    p[v + 1] = q[1];
+    p[v + 2] = q[2];
+  }
+  return s;
+}
+
+/**
+ * Adds a strip lying on a surface along an open line: a flattened, tapering roll with closed ends (a
+ * brow, a lace, a mouth). `size(t)` gives half its width and half its thickness at t = 0 … 1.
+ */
+export function addRoll(
+  s: Surface,
+  line: readonly Vec3[],
+  normal: (p: Readonly<Vec3>) => Vec3,
+  size: (t: number) => readonly [number, number],
+  mat: number,
+  around = 8,
+): void {
+  const n = line.length;
+  const first = s.positions.length / 3;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(n - 1, i + 1)]];
+    const t = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const side = normalize3(cross3(t, normal(line[i])));
+    const up = cross3(side, t);
+    const [w, h] = size(i / (n - 1));
+    for (let k = 0; k < around; k++) {
+      const c = Math.cos((2 * Math.PI * k) / around) * w;
+      const d = Math.sin((2 * Math.PI * k) / around) * h;
+      s.positions.push(
+        ...([0, 1, 2].map((j) => line[i][j] + side[j] * c + up[j] * d) as Vec3),
+      );
+    }
+  }
+  const put = (f: number[]) => {
+    s.faces.push(f);
+    s.materials.push(mat);
+  };
+  for (let i = 0; i + 1 < n; i++)
+    for (let k = 0; k < around; k++) {
+      const [a, b] = [first + i * around, first + (i + 1) * around];
+      const q = (k + 1) % around;
+      put([a + k, b + k, b + q, a + q]);
+    }
+  const end = first + (n - 1) * around;
+  put(Array.from({ length: around }, (_, k) => first + k));
+  put(Array.from({ length: around }, (_, k) => end + around - 1 - k));
+}
+
+/** The open edge of a surface that runs closest to where `g` is zero, or null. */
+export function loopAt(s: Surface, g: (p: Readonly<Vec3>) => number, within: number): number[] | null {
+  let best: number[] | null = null;
+  for (const loop of openLoops(s)) {
+    if (!loop.every((v) => Math.abs(g(at(s.positions, v))) < within)) continue;
+    if (!best || loop.length > best.length) best = loop;
+  }
+  return best;
+}
+
+/** Adds `b` to `a` and sews the edge of each that `g` names (a's stops short of b's by a small gap). */
+export function sewOn(a: Surface, b: Surface, g: (p: Readonly<Vec3>) => number, within: number): void {
+  const la = loopAt(a, g, within);
+  const lb = loopAt(b, g, within);
+  const mat = b.materials[0] ?? 0;
+  const first = mergeSurface(a, b);
+  if (la && lb)
+    sewLoops(
+      a,
+      la,
+      lb.map((v) => v + first),
+      mat,
+    );
 }

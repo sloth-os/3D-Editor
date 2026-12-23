@@ -1,8 +1,8 @@
 import type { Vec3 } from '../math/types';
 import { normalize3 } from '../math/vec3';
-import { SIDES, sideSign, type Side } from '../desk/characters/rig';
+import { SIDES, type Side } from '../desk/characters/rig';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
-import { ShapeField, type LoftSection } from './field';
+import { ShapeField, type LoftSection, type Shape } from './field';
 import { loftOf, massOf, type BodyLoft, type BodyShape } from './shape';
 import { addBand, evenLoop, openLoops, splitAlong, keepFaces, surfaceOf, type Surface } from './surface';
 import type { ClothesItem } from './spec';
@@ -115,6 +115,12 @@ function trunkFor(shape: BodyShape, hem: number, ease: (z: number) => number, fi
   return eased(l, (t) => ease(low + (to[2] - low) * t), fill);
 }
 
+/** A garment's field, `by` metres larger all round. */
+function grown(field: ShapeField, by: number): Shape {
+  const { min, max } = field.bounds(by);
+  return { value: (x, y, z) => field.value(x, y, z) - by, min, max };
+}
+
 interface TopCut {
   /** Where the sleeves end, a share of the arm to the wrist; null: at the shoulder. */
   sleeve: number | null;
@@ -131,7 +137,7 @@ const TOPS: Partial<Record<ClothesItem, TopCut>> = {
   tank: { sleeve: null, ease: 0.0045, fill: 0.5, neck: 0.02 },
 };
 
-function top(shape: BodyShape, item: ClothesItem, cut: TopCut): Garment {
+function top(shape: BodyShape, item: ClothesItem, cut: TopCut, over: readonly Garment[]): Garment {
   const m = shape.skeleton.marks;
   const h = shape.h;
   const hem = m.hipZ - 0.032 * h;
@@ -141,7 +147,6 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut): Garment {
   };
   const f = new ShapeField().add(loftOf(trunkFor(shape, hem, room, cut.fill)), 0);
   const e = cut.ease * h;
-  // it falls over whatever is worn on the legs
   for (const S of SIDES) f.add(loftOf(eased(shape.leg[S], () => 0.0085 * h, 0)), 2 * shape.seam.leg);
   if (shape.belly) {
     const b = shape.belly;
@@ -156,6 +161,8 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut): Garment {
       loftOf(eased(shape.arm[S], (t) => e * (0.7 + (end !== null && end < 0.6 ? 2.6 * t : 0.5 * t)), 0.35)),
       1.35 * shape.seam.arm,
     );
+  // it goes round whatever is worn under it
+  for (const o of over) f.add(grown(o.field, 0.0035 * h), 0.004 * h);
   const arm = shape.arm.L;
   const neckR = shape.neck.sections[0].w + cut.neck * h;
   const neckline = (p: Readonly<Vec3>): number => {
@@ -243,10 +250,10 @@ function bottom(shape: BodyShape, item: ClothesItem, cut: BottomCut): Garment {
   };
 }
 
-/** The cut of a top or a bottom, or null for other items. */
-export function garmentOf(shape: BodyShape, item: ClothesItem): Garment | null {
+/** The cut of a top or a bottom, `over` what is worn under it, or null for other items. */
+export function garmentOf(shape: BodyShape, item: ClothesItem, over: readonly Garment[] = []): Garment | null {
   const t = TOPS[item];
-  if (t) return top(shape, item, t);
+  if (t) return top(shape, item, t, over);
   const b = BOTTOMS[item];
   return b ? bottom(shape, item, b) : null;
 }
@@ -318,6 +325,3 @@ export function garmentSurface(
   }
   return s;
 }
-
-/** x of a side's shoulder joint. */
-export const shoulderX = (shape: BodyShape, S: Side): number => sideSign(S) * shape.skeleton.marks.shX;

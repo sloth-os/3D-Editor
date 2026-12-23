@@ -38,6 +38,8 @@ export interface BodyShape {
   leg: Record<Side, BodyLoft>;
   belly: BodyMass | null;
   bust: BodyMass[];
+  /** The skull and the cheeks; ears, nose and all that is fine come with the head (head.ts). */
+  skull: BodyMass[];
   /** Seams between the limbs and the trunk (m). */
   seam: { arm: number; leg: number; neck: number };
 }
@@ -213,6 +215,17 @@ export function bodyShape(design: CharacterDesign): BodyShape {
           k: 0.028 * h,
         }))
       : [];
+  const H = m.headH;
+  const cheeks = 1 + 0.07 * fat - 0.05 * thin + (child ? 0.05 : 0);
+  const skull: BodyMass[] = [
+    { center: [0, 0.03 * H, m.chin + 0.6 * H], radii: [0.4 * H, 0.43 * H, 0.4 * H], k: 0.05 * H },
+    {
+      center: [0, -0.09 * H, m.chin + 0.335 * H],
+      radii: [0.345 * H * cheeks, 0.33 * H, 0.3 * H],
+      k: 0.16 * H,
+    },
+    { center: [0, -0.25 * H, m.chin + 0.12 * H], radii: [0.15 * H, 0.12 * H, 0.11 * H], k: 0.13 * H },
+  ];
   return {
     design,
     skeleton,
@@ -224,6 +237,7 @@ export function bodyShape(design: CharacterDesign): BodyShape {
     leg,
     belly,
     bust,
+    skull,
     seam: { arm: 0.03 * h, leg: 0.026 * h, neck: 0.024 * h },
   };
 }
@@ -231,7 +245,13 @@ export function bodyShape(design: CharacterDesign): BodyShape {
 export const loftOf = (l: BodyLoft) => loftShape(l.axis, l.sections, l.cap);
 export const massOf = (m: BodyMass) => ellipsoidShape(m.center, m.radii);
 
-/** The skin's field in the modelling pose, without hands, feet and head. */
+/** Height of the seam between the body and the head: low on the neck, under most collars (m). */
+export function neckSeam(shape: BodyShape): number {
+  const { neckBase, chin } = shape.skeleton.marks;
+  return neckBase + Math.min(0.012 * shape.h, 0.4 * (chin - neckBase));
+}
+
+/** The skin's field in the modelling pose, without hands and feet, the head only roughly. */
 export function bodyField(shape: BodyShape): ShapeField {
   const f = new ShapeField();
   f.add(loftOf(shape.torso), 0);
@@ -241,5 +261,6 @@ export function bodyField(shape: BodyShape): ShapeField {
   f.add(loftOf(shape.neck), shape.seam.neck);
   for (const S of SIDES) f.add(loftOf(shape.arm[S]), shape.seam.arm);
   for (const S of SIDES) f.add(loftOf(shape.leg[S]), shape.seam.leg);
+  for (const m of shape.skull) f.add(massOf(m), m.k);
   return f;
 }
