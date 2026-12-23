@@ -247,9 +247,10 @@ to act.
 Where the characters of a shot are cast (`film.role`), or an actor bears their name, and stand in
 the scene, the shot gets a camera from the desk's solver
 ([director-desk.md](director-desk.md#concepts)). A thing is found by its object's name (`PAPER BOAT`
-is `Paper Boat`): it is framed whole, a little round its corner, from the side the scene is filmed
-from. What somebody sees far away that no object stands for (the horizon) is a view from its eyes
-past the others.
+is `Paper Boat`), or by what the pieces of the sets are also called ('the fire' is the fireplace):
+it is framed whole, a little round its corner, from the side the scene is filmed from. An effect
+(`fx.add`) is framed by what is seen of it, a fire by its flames. What somebody sees far away that
+no object stands for (the horizon) is a view from its eyes past the others.
 
 In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would:
 
@@ -267,12 +268,16 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   is filmed from the side.
 - What somebody sees is filmed from their eyes, if they see it from where they are; else the thing
   is shown itself. Over a shoulder is filmed up to 6 m.
+- A shot of an effect that is all around (rain, fireflies) shows the place from another of its
+  views. So does a shot of a thing nobody has made: it names the thing in `missing`, and
+  `film.check` tells it as `missing_thing`.
 - Where nothing helps, the shot says `blocked: true`, and `film.check` what stands in the way.
 
-Where the people or the thing are missing, the shot is planned: framing, angle, move, whom it shows,
-and a description in its notes; the answer says in `no_camera` why. Calling the operator again on
-such a scene gives the planned shots their cameras. A shot that has one keeps it unless
-`cameras: "AGAIN"` asks for new ones, and none is removed without `replace: true`.
+Where the people are missing, or a thing in a scene without a set, the shot is planned: framing,
+angle, move, whom it shows, and a description in its notes; the answer says in `no_camera` why.
+Calling the operator again on such a scene gives the planned shots their cameras, and the shots of
+things that have come their own pictures. Any other shot keeps its camera unless `cameras: "AGAIN"`
+asks for new ones, and none is removed without `replace: true`.
 
 The plan is kept in the shot (`shot_film` → `plan`): `purpose`, `who`, `what`, `text`, and `lines`
 with the frames they are heard at. Subtitles, checks and the description of the film read it.
@@ -470,6 +475,7 @@ yet. `continuity: false` leaves out the desk's checks, which read the scene at e
 | `no_scene`               | info     | A shot belongs to no scene                                                       |
 | `unknown_scene`          | warning  | A shot's scene is not in the script                                              |
 | `no_camera`              | error    | A shot has no camera, or its camera is gone (planned shots: info)                |
+| `missing_thing`          | warning  | A shot is to show a thing nobody has made: it shows the place                    |
 | `not_final`              | info     | Shots are not finished, by status                                                |
 | `set_missing`            | error    | A shot or scene names a set that is gone                                         |
 | `scene_without_set`      | info     | A scene has shots but no set, while other scenes have theirs                     |

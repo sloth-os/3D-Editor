@@ -20,6 +20,7 @@ import {
   type WrittenEffect,
 } from './effects';
 import { matrixScale } from './emitter';
+import { effectBounds } from './seen';
 import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPresetName } from './presets';
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
 import { emittersOf, storedEmitterSettings } from './tracks';
@@ -210,32 +211,22 @@ function mergeEmitters(
 /** World boxes and numbers of what the emitters of `id` show at a frame. */
 function seenAt(doc: SceneDoc, id: string, frame: number) {
   const scene = new SceneEvaluator(doc).evaluate(frame, { forRender: true });
-  const box = () => ({ min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
-  const all = box();
-  const add = (x: number, y: number, z: number, r: number) =>
-    [x, y, z].forEach((v, a) => {
-      all.min[a] = Math.min(all.min[a], v - r);
-      all.max[a] = Math.max(all.max[a], v + r);
-    });
   const drawn: Record<string, number> = {};
   const nameOf = new Map(emittersOf(doc.getObject(id)!).map((p) => [`${id}:${p.id}`, p.name]));
   for (const b of scene.sprites) {
     if (b.ownerId !== id) continue;
     drawn[nameOf.get(b.id) ?? b.id] = b.count;
-    if (!b.around)
-      for (let i = 0; i < b.count; i++)
-        add(b.positions[i * 3], b.positions[i * 3 + 1], b.positions[i * 3 + 2], b.sizes[i]);
   }
   for (const i of scene.instances) {
     if (i.ownerId !== id || !i.particle) continue;
     const name = nameOf.get(i.id.slice(0, i.id.lastIndexOf(':'))) ?? 'objects';
     drawn[name] = (drawn[name] ?? 0) + 1;
-    add(i.matrix[12], i.matrix[13], i.matrix[14], 0);
   }
+  const all = effectBounds(scene, id);
   return {
     frame,
     particles: drawn,
-    bounds: all.min[0] <= all.max[0] ? { min: rounded(all.min), max: rounded(all.max) } : null,
+    bounds: all && { min: rounded(all.min), max: rounded(all.max) },
     problems: scene.errors.filter((e) => e.source === `fx:${id}`).map((e) => e.message),
   };
 }

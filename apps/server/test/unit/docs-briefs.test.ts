@@ -31,6 +31,14 @@ describe('docs/mcp.md: the operator catalogue and the brief tools', () => {
     );
   });
 
+  it('lists the categories of the registry', () => {
+    const listed = createOperatorRegistry()
+      .list()
+      .filter((o) => !o.id.startsWith('render.'));
+    const named = /- a \*\*registry category\*\*: ([^;]*);/.exec(flat(mcp))?.[1]?.split(', ');
+    expect(named).toEqual([...new Set(listed.map((o) => o.category))].sort());
+  });
+
   it("names the brief tools among those whose out-of-memory errors carry the code, as their failures carry the operator's", () => {
     const tools = source('mcp/brief-tools.ts');
     // desk_stage_brief (runStep) and desk_shot_results throw the operator's code, which the tool

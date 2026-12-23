@@ -10,7 +10,7 @@ import { isGroupName, isNarratorName } from './beats';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
-import { roleActor, thingNamed } from './stage-shots';
+import { missingThing, roleActor, thingNamed } from './stage-shots';
 import { outdatedStagings } from './staging';
 import { subtitleLetters, SUBTITLE_RULES } from './subtitles';
 import { BUILT_IN_FACES, fontFace, titleFace } from './fonts/face';
@@ -42,6 +42,7 @@ export const FILM_ISSUE_SEVERITY = {
   no_scene: 'info',
   unknown_scene: 'warning',
   no_camera: 'error',
+  missing_thing: 'warning',
   not_final: 'info',
   set_missing: 'error',
   scene_without_set: 'info',
@@ -278,6 +279,22 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
                 : 'Give it subjects and solve it with desk.shot_solve, or give it a camera with desk.shot_update',
         });
       }
+      const { plan } = f.film;
+      const about = script.scenes.find((x) => x.number === f.film.scene);
+      const thing =
+        s.camera && plan
+          ? missingThing(doc, s, plan, {
+              set: settings.scenes[f.film.scene]?.set ?? null,
+              place: about?.place ?? '',
+            })
+          : null;
+      if (thing)
+        add(
+          'missing_thing',
+          `Shot ${s.name} is to show ${quoted(thing)}, but no object is called so: it shows the place`,
+          `Make an object or an effect called ${quoted(thing)} and call film.shots_from_script for its scene again`,
+          at,
+        );
       const missing = (shotSets(settings, f.film) ?? []).filter((id) => !doc.getCollection(id));
       if (missing.length && f.film.sets)
         add(

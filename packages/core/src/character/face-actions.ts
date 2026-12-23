@@ -43,6 +43,15 @@ function act(
   });
 }
 
+/** Adds events to a character's face in one go, in place of those of their kinds that begin within them. */
+export function addFaceEvents(doc: SceneDoc, character: string, events: readonly FaceEvent[]) {
+  if (!events.length) return null;
+  const from = Math.min(...events.map((e) => e.frame));
+  const to = Math.max(...events.map((e) => e.frame));
+  const kinds = new Set(events.map((e) => e.type));
+  return act(doc, character, events, (x) => kinds.has(x.type) && x.frame > from - 0.5 && x.frame < to + 0.5);
+}
+
 const at = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
 
 export interface ExpressionOptions {

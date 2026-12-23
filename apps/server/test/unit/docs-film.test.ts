@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import * as core from '@3d-editor/core';
 import { createOperatorRegistry } from '@3d-editor/core';
 
 /*
@@ -68,6 +69,32 @@ describe('the pages on making a film', () => {
         expect(ids.has(code), `${name}: operator ${code}`).toBe(true);
       if (/^(packages|apps|examples|scripts|docs|e2e)\/[\w./-]+$/.test(code))
         expect(existsSync(path.join(ROOT, code)), `${name}: ${code}`).toBe(true);
+    }
+  });
+
+  it('names operators and functions of the departments that the code gives', () => {
+    const page = read(path.join(DOCS, 'film.md'));
+    const at = page.indexOf('| Folder ');
+    const rows = page.slice(at, page.indexOf('\n\n', at)).split('\n').slice(2);
+    expect(rows.length).toBeGreaterThan(6);
+    const ids = createOperatorRegistry()
+      .list()
+      .map((o) => o.id);
+    for (const row of rows) {
+      const [folder, operators, given] = row
+        .split('|')
+        .slice(1)
+        .map((c) => c.trim());
+      expect(existsSync(path.join(ROOT, 'packages/core/src', folder!.replaceAll('`', ''))), folder).toBe(
+        true,
+      );
+      for (const [, prefix] of operators!.matchAll(/`(\w+\.)\*`/g))
+        expect(
+          ids.some((id) => id.startsWith(prefix!)),
+          `${folder}: ${prefix}*`,
+        ).toBe(true);
+      for (const [, name] of given!.matchAll(/`([A-Za-z_]\w*)`/g))
+        expect(name! in core, `${folder}: ${name}`).toBe(true);
     }
   });
 
