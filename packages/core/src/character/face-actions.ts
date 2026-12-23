@@ -279,7 +279,7 @@ export function lipsyncText(
   o: LipsyncOptions & { seconds?: number } = {},
 ) {
   const { cues, duration } = speechCues(text, o.seconds);
-  if (!cues.length)
+  if (cues.every((c) => c.viseme === 'REST'))
     throw new OperatorError('The text has no letters to say: give the words of the line', 'INVALID_PARAMS');
   const { fps } = doc.getScene();
   const line = lineOf(cues, duration, frame, fps, o);

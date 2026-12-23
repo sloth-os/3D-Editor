@@ -291,7 +291,7 @@ export function faceChannels(m: FaceMeasures, values: ReadonlyMap<string, number
     put(u, upper + (turns.upper + OVER - upper) * b);
     // the lower lid comes up to the edge of the upper one, which stays in sight with its lashes
     put(l, lower + (Math.min(lower, 0.58 * turns.lower) - lower) * b);
-// the lids go along with the eye by their constraint: the skin has to know
+    // the lids go along with the eye by their constraint: the skin has to know
     const turn = (out.get(u) ?? 0) + LID_FOLLOWS.upper * (out.get(`eye.${S}:x`) ?? 0);
     put(LID_KEYS[S], Math.max(0, turn / (turns.upper + OVER)));
     put(LID_WIDE_KEYS[S], Math.max(0, -turn / LID_WIDE));

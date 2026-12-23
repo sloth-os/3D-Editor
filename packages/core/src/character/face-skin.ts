@@ -64,51 +64,53 @@ export function lidShifts(
     { full: -LID_WIDE, keys: LID_WIDE_KEYS },
   ];
   for (const { full, keys } of turns)
-  for (const S of SIDES) {
-    const d = new Float32Array(info.zone.length * 3);
-    const upper = groups.get(`lid_upper.${S}`)!;
-    const mid = groups.get(`lid_mid.${S}`)!;
-    const c = m.eye[S];
-    const at = (v: number): Vec3 => [0, 1, 2].map((k) => surface.positions[v * 3 + k] - c[k]) as Vec3;
-    // the blend of the turns about X at a vertex, as a complex number over (y, z)
-    const blend = (v: number): [number, number] => [
-      1 - mid[v] - upper[v] + mid[v] * Math.cos(full / 2) + upper[v] * Math.cos(full),
-      mid[v] * Math.sin(full / 2) + upper[v] * Math.sin(full),
-    ];
-    const rings = face.lids[S];
-    const K = rings.length - 1;
-    rings[K].forEach((edge, i) => {
-      const w = ease(0.02, 0.3, info.half[edge]);
-      if (!(w > 0)) return;
-      const from = at(rings[0][i]);
-      const [er, ei] = blend(edge);
-      const e = at(edge);
-      const to: Vec3 = [e[0], e[1] * er - e[2] * ei, e[1] * ei + e[2] * er];
-      const [rf, rt] = [Math.hypot(...from), Math.hypot(...to)];
-      const cos = (from[0] * to[0] + from[1] * to[1] + from[2] * to[2]) / (rf * rt);
-      const angle = Math.acos(Math.min(1, Math.max(-1, cos)));
-      for (let k = 1; k < K; k++) {
-        const v = rings[k][i];
-        const p = at(v);
-        const [re, im] = blend(v);
-        const now: Vec3 = [p[0], p[1] * re - p[2] * im, p[1] * im + p[2] * re];
-        // evenly along the arc from the skin that stays to the edge, near the skin from where it lies
-        const t = k / K;
-        const [a, b] = [
-          Math.sin((1 - t) * angle) / Math.sin(angle) / rf,
-          Math.sin(t * angle) / Math.sin(angle) / rt,
-        ];
-        const r = rf + (rt - rf) * ease(0, 0.55, t);
-        const g = ease(0, 0.75, t);
-        const move = [0, 1, 2].map((q) => ((from[q] * a + to[q] * b) * r * g + p[q] * (1 - g) - now[q]) * w);
-        const l = re * re + im * im;
-        d[v * 3] = move[0];
-        d[v * 3 + 1] = (move[1] * re + move[2] * im) / l;
-        d[v * 3 + 2] = (move[2] * re - move[1] * im) / l;
-      }
-    });
-    out.set(keys[S], d);
-  }
+    for (const S of SIDES) {
+      const d = new Float32Array(info.zone.length * 3);
+      const upper = groups.get(`lid_upper.${S}`)!;
+      const mid = groups.get(`lid_mid.${S}`)!;
+      const c = m.eye[S];
+      const at = (v: number): Vec3 => [0, 1, 2].map((k) => surface.positions[v * 3 + k] - c[k]) as Vec3;
+      // the blend of the turns about X at a vertex, as a complex number over (y, z)
+      const blend = (v: number): [number, number] => [
+        1 - mid[v] - upper[v] + mid[v] * Math.cos(full / 2) + upper[v] * Math.cos(full),
+        mid[v] * Math.sin(full / 2) + upper[v] * Math.sin(full),
+      ];
+      const rings = face.lids[S];
+      const K = rings.length - 1;
+      rings[K].forEach((edge, i) => {
+        const w = ease(0.02, 0.3, info.half[edge]);
+        if (!(w > 0)) return;
+        const from = at(rings[0][i]);
+        const [er, ei] = blend(edge);
+        const e = at(edge);
+        const to: Vec3 = [e[0], e[1] * er - e[2] * ei, e[1] * ei + e[2] * er];
+        const [rf, rt] = [Math.hypot(...from), Math.hypot(...to)];
+        const cos = (from[0] * to[0] + from[1] * to[1] + from[2] * to[2]) / (rf * rt);
+        const angle = Math.acos(Math.min(1, Math.max(-1, cos)));
+        for (let k = 1; k < K; k++) {
+          const v = rings[k][i];
+          const p = at(v);
+          const [re, im] = blend(v);
+          const now: Vec3 = [p[0], p[1] * re - p[2] * im, p[1] * im + p[2] * re];
+          // evenly along the arc from the skin that stays to the edge, near the skin from where it lies
+          const t = k / K;
+          const [a, b] = [
+            Math.sin((1 - t) * angle) / Math.sin(angle) / rf,
+            Math.sin(t * angle) / Math.sin(angle) / rt,
+          ];
+          const r = rf + (rt - rf) * ease(0, 0.55, t);
+          const g = ease(0, 0.75, t);
+          const move = [0, 1, 2].map(
+            (q) => ((from[q] * a + to[q] * b) * r * g + p[q] * (1 - g) - now[q]) * w,
+          );
+          const l = re * re + im * im;
+          d[v * 3] = move[0];
+          d[v * 3 + 1] = (move[1] * re + move[2] * im) / l;
+          d[v * 3 + 2] = (move[2] * re - move[1] * im) / l;
+        }
+      });
+      out.set(keys[S], d);
+    }
   return out;
 }
 
@@ -185,6 +187,16 @@ export function faceGroups(face: FaceMesh, body: SkinWeights): Map<string, Float
         add('head', v, head * (1 - w));
       }
     }
+  }
+  // at most four bones a vertex: the lightest goes, taken off the others first so that nothing jumps
+  const all = [...out.values()];
+  for (let v = 0; v < n; v++) {
+    const held = all.filter((g) => g[v] > 0).sort((a, b) => b[v] - a[v]);
+    if (held.length <= 4) continue;
+    const off = held[4][v];
+    held.forEach((g) => (g[v] = Math.max(0, g[v] - off)));
+    const total = held.reduce((t, g) => t + g[v], 0);
+    held.forEach((g) => (g[v] /= total));
   }
   return out;
 }

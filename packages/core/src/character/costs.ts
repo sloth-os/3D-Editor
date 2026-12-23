@@ -45,7 +45,8 @@ const keys = (count: number, lower: string) => ({
 /** Blinks (five keys on ten curves), darts of the eyes (two keys on eight) and breaths (three on two). */
 const idle: Estimator = (ctx, p) => {
   const scene = ctx.doc.getScene();
-  const end = (v: unknown, otherwise: number) => (typeof v === 'number' && Number.isFinite(v) ? v : otherwise);
+  const end = (v: unknown, otherwise: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? v : otherwise;
   const seconds = Math.max(0, end(p.to, scene.frame_end) - end(p.from, scene.frame_start)) / scene.fps;
   const blinks = typeof p.blinks === 'number' ? Math.min(60, Math.max(0, p.blinks)) : 15;
   return keys(seconds * ((blinks / 60) * 58 + 14 + 2), 'to');
@@ -65,7 +66,13 @@ const lipsync: Estimator = (ctx, p) => {
 };
 
 export const CHARACTER_COSTS: OperatorCosts = {
-  estimates: { 'character.create': build, 'character.dress': build, 'character.update': build, 'character.idle': idle, 'character.lipsync': lipsync },
+  estimates: {
+    'character.create': build,
+    'character.dress': build,
+    'character.update': build,
+    'character.idle': idle,
+    'character.lipsync': lipsync,
+  },
   unestimated: [
     {
       match: 'character.expression',

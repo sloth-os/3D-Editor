@@ -231,6 +231,7 @@ function speechLines(e: SpeechEvent): SpeechLines {
   const { cues } = e;
   const shapes = cues.map(([, v, s]) => bothSides(visemeControls(VISEMES[v], s)));
   const names = new Set(shapes.flatMap((s) => [...s.keys()]));
+  if (names.has('mouthO')) names.add('pucker');
   const lines: SpeechLines = {
     own: new Line(),
     closing: new Line(),
@@ -253,14 +254,19 @@ function speechLines(e: SpeechEvent): SpeechLines {
     const until = close ? Math.min(f + 1, next - 1) : next - 2;
     for (const [name, line] of lines.controls) {
       let x = shapes[i].get(name) ?? 0;
-      const around = Math.max(p?.get(name) ?? 0, n?.get(name) ?? 0);
-      if ((SPILLS as readonly string[]).includes(name) && !VOWELS.has(kind) && kind !== 'REST')
-        x = Math.max(x, (close ? 0.3 : 0.45) * around);
+      const near = (c: string) => Math.max(p?.get(c) ?? 0, n?.get(c) ?? 0);
+      const around = near(name);
+      if (close) {
+        // closed lips push forward next to a rounded sound, and stay closed
+        if (name === 'pucker') x = Math.max(x, 0.3 * Math.max(around, near('mouthO')));
+      } else if ((SPILLS as readonly string[]).includes(name) && !VOWELS.has(kind) && kind !== 'REST')
+        x = Math.max(x, 0.45 * around);
       if (name === 'jawOpen' && !close && kind !== 'REST') x = Math.max(x, 0.4 * around);
       line.push(f, x);
       if (until > f + EPS) line.push(until, VOWELS.has(kind) ? 0.85 * x : x);
     }
-    const rounded = (k: number) => Math.min(1, (shapes[k]?.get('pucker') ?? 0) + (shapes[k]?.get('mouthO') ?? 0));
+    const rounded = (k: number) =>
+      Math.min(1, (shapes[k]?.get('pucker') ?? 0) + (shapes[k]?.get('mouthO') ?? 0));
     const round = kind === 'REST' ? 0 : Math.max(rounded(i), 0.4 * Math.max(rounded(i - 1), rounded(i + 1)));
     lines.round.push(f, round);
     if (until > f + EPS) lines.round.push(until, round);

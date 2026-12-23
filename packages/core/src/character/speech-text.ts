@@ -106,7 +106,8 @@ export function speechCues(text: string, seconds?: number): { cues: SpeechCue[];
     }
     t += TIME.word;
   }
-  if (cues.length) cues.push({ time: t, viseme: 'REST', strength: 1 });
+  if (cues.length && cues[cues.length - 1].viseme !== 'REST')
+    cues.push({ time: t, viseme: 'REST', strength: 1 });
   const k = seconds && t > 0 ? seconds / t : 1;
   return {
     cues: cues.map((c) => ({ ...c, time: Math.round(c.time * k * 1000) / 1000 })),
