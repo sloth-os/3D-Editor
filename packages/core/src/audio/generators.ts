@@ -8,11 +8,16 @@ import { measureLoudness } from './loudness';
 import { SOUND_RATE, type PcmSound } from './pcm';
 import type { SoundGenerator } from './sfx/define';
 import { AIR_SOUNDS } from './sfx/air';
+import { ANIMAL_SOUNDS } from './sfx/animals';
+import { BLAST_SOUNDS } from './sfx/blasts';
 import { CARTOON_SOUNDS } from './sfx/cartoon';
+import { HOUSEHOLD_SOUNDS } from './sfx/household';
 import { MACHINE_SOUNDS } from './sfx/machines';
 import { MAGIC_SOUNDS } from './sfx/magic';
+import { PEOPLE_SOUNDS } from './sfx/people';
 import { STEP_SOUNDS } from './sfx/steps';
 import { THING_SOUNDS } from './sfx/things';
+import { WATER_SOUNDS } from './sfx/water';
 
 /*
  * The library of sounds a film can be made with: every generator, and how a recipe becomes samples.
@@ -28,6 +33,11 @@ export const SOUND_GENERATORS: readonly SoundGenerator[] = [
   ...CARTOON_SOUNDS,
   ...MAGIC_SOUNDS,
   ...MACHINE_SOUNDS,
+  ...BLAST_SOUNDS,
+  ...WATER_SOUNDS,
+  ...ANIMAL_SOUNDS,
+  ...PEOPLE_SOUNDS,
+  ...HOUSEHOLD_SOUNDS,
 ];
 
 const byId = new Map(SOUND_GENERATORS.map((g) => [g.id, g]));

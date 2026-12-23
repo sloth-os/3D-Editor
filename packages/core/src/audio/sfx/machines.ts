@@ -3,7 +3,7 @@ import type { Rng } from '../../generate/random';
 import { controlOf, curve, curveAt, drift, type Points } from '../dsp/control';
 import { moments, takes, uneven } from '../dsp/grains';
 import { Body, thud } from '../dsp/modes';
-import type { Stage } from '../dsp/stage';
+import { Stage } from '../dsp/stage';
 import { Wave } from '../dsp/wave';
 import { gust } from './air';
 import { count, defineSound, kind, lerp, ratio, seconds, share, type SoundGenerator } from './define';
@@ -465,7 +465,7 @@ const train = defineSound({
     const t = p.seconds;
     const n = stage.length;
     const loop = p.action === 'ROLL';
-    const bed = p.action === 'PASS' ? new Stage2(t, loop) : stage;
+    const bed = p.action === 'PASS' ? new Stage(t, false, loop) : stage;
     const turns = Math.max(1, Math.round(t / ratio(2.6, 0.78, p.speed)));
     const beat = t / turns;
     // the rumble of the wheels
@@ -551,7 +551,7 @@ const train = defineSound({
     }
     if (p.action === 'PASS') {
       const speed = lerp(9, 48, p.speed);
-      const w = (bed as Stage2).left;
+      const w = bed.left;
       stage.pass(w, { speed, near: 6, at: t * 0.42 });
       // the wagons that follow
       const tail = w.copy().shape(
@@ -573,24 +573,6 @@ const train = defineSound({
     return 0;
   },
 });
-
-/** A stage beside the stage: something is put together in mono and then moved past. */
-class Stage2 {
-  readonly left: Wave;
-  constructor(
-    seconds: number,
-    readonly loop: boolean,
-  ) {
-    this.left = new Wave(new Wave(seconds).data, loop);
-  }
-  wave(): Wave {
-    return new Wave(new Float32Array(this.left.length), this.loop);
-  }
-  add(w: Wave, at = 0, gain = 1): this {
-    this.left.add(w, at, gain);
-    return this;
-  }
-}
 
 const BOATS = ['ROWING', 'SAIL', 'MOTOR', 'SHIP'] as const;
 
@@ -626,10 +608,10 @@ const boat = defineSound({
         return w.loud(db);
       });
       for (const at of moments(rng, t, rate))
-        stage.add(rng.pick(drops), at, uneven(rng, 2) * 10 ** ((db + 4) / 20), rng.spread(0.8));
+        stage.add(rng.pick(drops), at, uneven(rng, 2) * 10 ** ((db - 6) / 20), rng.spread(0.8));
     };
     if (p.kind === 'ROWING') {
-      lap(-14, 14);
+      lap(-6, 14);
       const strokes = Math.max(1, Math.round(t / lerp(3.6, 1.7, p.speed)));
       const every = t / strokes;
       for (let i = 0; i < strokes; i++)
@@ -769,7 +751,7 @@ const aircraft = defineSound({
   make(stage, p, rng) {
     const t = p.seconds;
     const loop = p.action === 'FLY';
-    const bed = new Stage2(t, loop);
+    const bed = new Stage(t, false, loop);
     const n = stage.length;
     const slow = drift(n, rng, 0.35, loop);
     const air = (low: number, high: number, db: number) => {
