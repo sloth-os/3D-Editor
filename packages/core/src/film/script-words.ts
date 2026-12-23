@@ -250,7 +250,7 @@ export function actionVerbs(sentence: string): ScriptVerb[] {
 }
 
 const NO_OBJECT =
-  /^(?:and|but|while|as|who|which|that|then|so|because|until|when|again|back|away|from|with|without)$/;
+  /^(?:and|but|while|as|who|which|that|then|so|because|until|when|again|back|away|from|with|without|behind|under|beneath|above|below|beside|between|before|against|near|by|like)$/;
 const LEADS =
   /^(?:at|to|toward|towards|up|down|out|in|into|on|onto|over|through|off|around|round|across|along|after|past|for)$/;
 
@@ -270,7 +270,11 @@ export function verbObject(sentence: string, verb: ScriptVerb): string {
   if (i === from) return '';
   const last = words[i - 1];
   const text = sentence.slice(words[from].at, last.at + last.word.length);
-  return /^(?:it|him|her|them|me|us|himself|herself|each other|slowly|quickly)$/i.test(text) ? '' : text;
+  return /^(?:it|him|her|them|me|us|himself|herself|itself|themselves|each other|one another|\w+ly|open|closed|shut|still|awake|asleep|ready|free|loose|apart|together|alone|there|here|home|everything|nothing|something)$/i.test(
+    text,
+  )
+    ? ''
+    : text;
 }
 
 const SLOW =

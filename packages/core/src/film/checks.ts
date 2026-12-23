@@ -407,6 +407,9 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
       if (!seen.length) continue;
       for (const i of checkShots(doc, { cut: seen, scene }).issues) {
         if (DESK_LEFT_OUT.has(i.code)) continue;
+        // seen with somebody's eyes: the line runs through the camera, and who is there is seen
+        const pov = i.shot && cut.find((s) => s.id === i.shot)?.framing === 'pov';
+        if (pov && (i.code === 'line_crossed' || i.code === 'absent_in_frame')) continue;
         out.push({
           code: i.code,
           severity: i.severity,
