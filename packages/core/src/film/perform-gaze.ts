@@ -53,6 +53,17 @@ const FAR = /^(?:horizon|distance|sea|valley|road)$/i;
 const SHOWS =
   /^\W*(?:(?:oh|hey|and|wow)\W+)?(?:there\b|look\b(?!\s+(?:after|for|like))|over there\b|see\b.*!)/i;
 
+/** Where in a line somebody shows something (0…1), null when they do not. */
+function showsAt(line: string): number | null {
+  let at = 0;
+  for (const sentence of line.split(/(?<=[.!?…])\s+/)) {
+    if (SHOWS.test(sentence) && !/^\W*look\W+at\s+(?:me|you|him|her)\b/i.test(sentence))
+      return at / Math.max(1, line.length);
+    at += sentence.length + 1;
+  }
+  return null;
+}
+
 const same = (a: ActTarget, b: ActTarget): boolean =>
   a.type === 'WHO'
     ? b.type === 'WHO' && a.who === b.who
@@ -250,9 +261,12 @@ export class PerformGaze {
     const { s } = this;
     const you: ActTarget | null = listener && { type: 'WHO', who: listener.b.who };
     const long = to - from;
-    if (this.topic && SHOWS.test(l.text) && !/^\W*look\W+at\s+(?:me|you|him|her)\b/i.test(l.text)) {
-      this.look(p, this.topic, from - 6, l.text);
-      if (you && long > s.frames(2)) this.look(p, you, from + Math.round(0.6 * long), l.text);
+    const shows = this.topic ? showsAt(l.text) : null;
+    if (shows !== null) {
+      const at = from + Math.round(shows * long);
+      if (you && shows > 0.15) this.look(p, you, from - 5, l.text);
+      this.look(p, this.topic!, at - 6, l.text);
+      if (you && to - at > s.frames(2)) this.look(p, you, at + Math.round(0.6 * (to - at)), l.text);
       return;
     }
     if (you) this.look(p, you, from - 5, l.text);

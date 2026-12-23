@@ -12,6 +12,20 @@ export * from './staging';
 export * from './ways';
 export * from './deeds';
 export * from './scene-times';
+export * from './camera-mark';
+export * from './scene-keys';
+export type {
+  Act,
+  ActTarget,
+  ActType,
+  BodyStance,
+  NotActed,
+  Performer,
+  PerformInput,
+  PerformThing,
+} from './perform-stage';
+export * from './perform-plan';
+export * from './perform';
 export * from './title-layout';
 export * from './titles';
 export * from './script-lines';

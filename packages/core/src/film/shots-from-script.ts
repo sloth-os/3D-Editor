@@ -7,7 +7,7 @@ import { filmBreakdown, numberScenes } from './breakdown';
 import { planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
 import type { ScriptScene } from './scenes';
-import { framingOfThing, shotsOfPlan, stageCameras, thingHasCome } from './stage-shots';
+import { camerasOfScene, framingOfThing, shotsOfPlan, thingHasCome } from './stage-shots';
 import { refreshStaging, stageForShots, type StagedPlaces } from './staging';
 import { filmTimeline } from './timeline';
 import { filmFrameShape, presetTitle } from './titles';
@@ -289,11 +289,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
         )
         .map((x) => x.id);
       if (!ids.length) continue;
-      const r = stageCameras(ctx, ids, {
-        set,
-        everybody: s.characters.filter((n) => !s.voices.includes(n)),
-        place: s.place,
-      });
+      const r = camerasOfScene(ctx, s, ids);
       for (const x of r.solved) {
         cameras.add(x.id);
         if (x.blocked) blocked.add(x.id);

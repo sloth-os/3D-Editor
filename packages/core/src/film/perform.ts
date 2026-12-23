@@ -17,7 +17,9 @@ import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { scriptLinePlaces } from './script-lines';
 import { isCalled, mainMark } from './stage-marks';
+import type { StageThing } from './stage-plan';
 import { stageRoom } from './stage-room';
+import { thingBox, thingNamed } from './stage-shots';
 import { stageMarks, sceneCast, stageBody } from './staging';
 import { filmTimeline, stripStart } from './timeline';
 
@@ -105,7 +107,7 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     scene,
     times,
     people,
-    ...placeOf(doc, desk, scene, info?.set ?? null, times.start),
+    ...placeOf(doc, desk, scene, info?.set ?? null, times),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
@@ -188,26 +190,59 @@ function performerOf(
   };
 }
 
+/** How far over the ground an effect is looked at that is all around the viewer (fireflies, snow), in metres. */
+const AROUND_M = 1.1;
+
 /** The set of a scene as its people find it: marks, room, and the things the script calls by a word. */
-function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string | null, frame: number) {
+function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string | null, times: SceneTimes) {
   const marks = stageMarks(doc, set);
-  const room = stageRoom(doc, desk, set, frame, mainMark(scene, marks)?.at ?? null);
+  const room = stageRoom(doc, desk, set, times.start, mainMark(scene, marks)?.at ?? null);
   const objects = doc.listObjects().filter((x) => x.type === 'MESH' && !x.hide_render);
+  const thing = (t: StageThing, id: string | null): PerformThing => {
+    const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < IN_HAND_M;
+    // what stands still is looked at in its middle, what moves where it is
+    return { ...t, id: id && (small || doc.listFCurves(id).length) ? id : null, small };
+  };
+  /** What somebody made and named so: an object, or an effect. */
+  const named = (word: string): PerformThing[] => {
+    const id = thingNamed(doc, word, set);
+    if (!id || desk.isActor(id)) return [];
+    const { name } = doc.getObject(id)!;
+    const box = thingBox(desk, id, { ...times.shots[0], frame_start: times.start, frame_end: times.end });
+    const m = desk.world(id, times.start);
+    const at: Vec3 = [m[12], m[13], m[14]];
+    if (!box?.min.every(Number.isFinite))
+      return [
+        {
+          label: name,
+          min: at,
+          max: [at[0], at[1], at[2] + 2 * AROUND_M],
+          floor: at[2],
+          id: null,
+          small: false,
+        },
+      ];
+    return [thing({ label: name, min: box.min, max: box.max, floor: box.min[2] }, id)];
+  };
+  const found = new Map<string, PerformThing[]>();
+  const all = (word: string): PerformThing[] => {
+    let hit = found.get(word);
+    if (!hit) {
+      hit = (room.things?.(word) ?? []).map((t) =>
+        thing(t, objects.find((x) => x.name === t.label && isCalled(x.name, word) === 2)?.id ?? null),
+      );
+      if (!hit.length) hit = named(word);
+      found.set(word, hit);
+    }
+    return hit;
+  };
   const far = (t: PerformThing, p: Readonly<Vec3>): number =>
     Math.hypot((t.min[0] + t.max[0]) / 2 - p[0], (t.min[1] + t.max[1]) / 2 - p[1]);
   return {
     marks,
     room,
     things: (word: string, near: Readonly<Vec3>): PerformThing[] =>
-      (room.things?.(word) ?? [])
-        .map((t): PerformThing => {
-          const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < IN_HAND_M;
-          const own = small
-            ? objects.find((x) => x.name === t.label && isCalled(x.name, word) === 2)
-            : undefined;
-          return { ...t, id: own?.id ?? null, small };
-        })
-        .sort((a, b) => far(a, near) - far(b, near)),
+      [...all(word)].sort((a, b) => far(a, near) - far(b, near)),
   };
 }
 
@@ -252,5 +287,15 @@ export function outdatedActing(doc: SceneDoc): string[] {
     const { acting } = scenes[scene.number] ?? {};
     const times = acting && sceneTimes(doc, scene);
     return times && madeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
+  });
+}
+
+/** Numbers of the scenes with shots of people in which nobody does anything yet. */
+export function scenesWithoutActing(doc: SceneDoc, scenes: readonly ScriptScene[]): string[] {
+  return scenes.flatMap((scene) => {
+    const span = sceneSpan(doc, scene.number);
+    const actors = span ? sceneCast(doc, scene).flatMap((c) => c.actor ?? []) : [];
+    const people = actors.filter((id) => isActor(doc, id));
+    return people.length && people.every((id) => doneInSpan(doc, id, span!) === null) ? [scene.number] : [];
   });
 }

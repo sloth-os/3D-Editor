@@ -11,6 +11,7 @@ import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
+import { outdatedActing, scenesWithoutActing } from './perform';
 import { outdatedStagings } from './staging';
 import { subtitleLetters, SUBTITLE_RULES } from './subtitles';
 import { BUILT_IN_FACES, fontFace, titleFace } from './fonts/face';
@@ -47,6 +48,8 @@ export const FILM_ISSUE_SEVERITY = {
   set_missing: 'error',
   scene_without_set: 'info',
   places_outdated: 'warning',
+  acting_outdated: 'warning',
+  nobody_acts: 'info',
   image_missing: 'error',
   sound_missing: 'error',
   font_missing: 'warning',
@@ -369,6 +372,22 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         { shot: first?.shot.id, frame: first?.start },
       );
     }
+    for (const n of outdatedActing(doc)) {
+      const first = film.shots.find((f) => f.film.scene === n);
+      add(
+        'acting_outdated',
+        `The script, the shots or the places of scene ${n} changed after its people were told to act`,
+        `film.perform {"scene": "${n}"} has them act it anew`,
+        { shot: first?.shot.id, frame: first?.start },
+      );
+    }
+    const still = scenesWithoutActing(doc, script.scenes);
+    if (still.length)
+      add(
+        'nobody_acts',
+        `Nobody moves in scene ${still.slice(0, 12).join(', ')}${still.length > 12 ? ' …' : ''}`,
+        'film.perform has the people act what the script says; or animate them yourself',
+      );
   }
 
   function checkLength(f: FilmShot, at: { shot: string; frame: number }): void {

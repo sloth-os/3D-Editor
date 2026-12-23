@@ -34,6 +34,8 @@ import { listSets, readSet } from '../sets/write';
 import type { CoverageShot, ShotPurpose } from './coverage';
 import type { ScriptBeat } from './beats';
 import { actorNamed } from './breakdown';
+import { markCamera } from './camera-mark';
+import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
 import { isCalled } from './stage-marks';
 
@@ -703,11 +705,34 @@ export interface StagedCameras {
  * Gives the shots `ids` of one script scene their subjects and cameras. Only the shots of the scene
  * count for the line of action and for jump cuts: other scenes play elsewhere.
  */
-export function stageCameras(
+export function stageCameras(ctx: OperatorContext, ids: readonly string[], o: CameraScene): StagedCameras {
+  const out = placeCameras(ctx, ids, o);
+  const solved = new Set(out.solved.map((s) => s.id));
+  for (const s of getShots(ctx.doc)) if (solved.has(s.id)) markCamera(ctx.doc, s);
+  return out;
+}
+
+/** What is known of the script scene whose shots get cameras. */
+export interface CameraScene {
+  set: string | null;
+  /** Whom it has, by the script's names, without voices. */
+  everybody: readonly string[];
+  place?: string;
+}
+
+/** Gives shots of a script scene their cameras, by what the script and the film say of it. */
+export const camerasOfScene = (
   ctx: OperatorContext,
+  s: Pick<ScriptScene, 'number' | 'characters' | 'voices' | 'place'>,
   ids: readonly string[],
-  o: { set: string | null; everybody: readonly string[]; place?: string },
-): StagedCameras {
+): StagedCameras =>
+  stageCameras(ctx, ids, {
+    set: ctx.doc.getFilm().scenes[s.number]?.set ?? null,
+    everybody: s.characters.filter((n) => !s.voices.includes(n)),
+    place: s.place,
+  });
+
+function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraScene): StagedCameras {
   const { doc } = ctx;
   const all = getShots(doc);
   const number = ids.length ? doc.getShotFilm(ids[0]).scene : '';
