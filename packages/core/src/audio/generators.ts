@@ -9,6 +9,7 @@ import { SOUND_RATE, type PcmSound } from './pcm';
 import type { SoundGenerator } from './sfx/define';
 import { AIR_SOUNDS } from './sfx/air';
 import { CARTOON_SOUNDS } from './sfx/cartoon';
+import { MACHINE_SOUNDS } from './sfx/machines';
 import { MAGIC_SOUNDS } from './sfx/magic';
 import { STEP_SOUNDS } from './sfx/steps';
 import { THING_SOUNDS } from './sfx/things';
@@ -26,6 +27,7 @@ export const SOUND_GENERATORS: readonly SoundGenerator[] = [
   ...AIR_SOUNDS,
   ...CARTOON_SOUNDS,
   ...MAGIC_SOUNDS,
+  ...MACHINE_SOUNDS,
 ];
 
 const byId = new Map(SOUND_GENERATORS.map((g) => [g.id, g]));
