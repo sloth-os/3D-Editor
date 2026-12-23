@@ -107,13 +107,21 @@ export function planFilmExport(doc: SceneDoc, params: FilmExportParams): FilmExp
     if (poster !== params.poster_frame)
       warnings.push(`poster_frame ${params.poster_frame} is not exported: the poster shows frame ${poster}`);
   }
-  if (params.boards === 'NEVER')
-    for (const s of film.shots)
-      if (s.start <= to && s.start + s.length > from && !(s.shot.camera && doc.getObject(s.shot.camera)))
-        throw new ExportError(
-          `Shot '${s.shot.name}' has no camera: give it one, or export with boards MISSING, which shows its storyboard or a slate`,
-          'INVALID_PARAMS',
-        );
+  const bare = film.shots.filter(
+    (s) => s.start <= to && s.start + s.length > from && !(s.shot.camera && doc.getObject(s.shot.camera)),
+  );
+  if (bare.length && params.boards === 'NEVER')
+    throw new ExportError(
+      `Shot '${bare[0].shot.name}' has no camera: give it one, or export with boards MISSING, which shows its storyboard or a slate`,
+      'INVALID_PARAMS',
+    );
+  if (bare.length)
+    warnings.push(
+      `${bare.length === 1 ? 'a shot without a camera shows' : `${bare.length} shots without a camera show`} a storyboard panel or a slate: ${bare
+        .slice(0, 12)
+        .map((s) => s.shot.name)
+        .join(', ')}${bare.length > 12 ? ', …' : ''}`,
+    );
   const sampleFrom = filmSample(from, film.fps);
   return {
     from,

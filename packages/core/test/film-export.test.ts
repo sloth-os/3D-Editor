@@ -115,7 +115,11 @@ describe('the plan of a film export', () => {
     const long = planFilmExport(doc, parse({ range: { from: 90, to: 500 }, poster_frame: 3 }));
     expect(long.to).toBe(95);
     expect(long.poster).toBe(90);
-    expect(long.warnings).toHaveLength(2);
+    expect(long.warnings).toEqual([
+      expect.stringMatching(/ends at frame 95/),
+      expect.stringMatching(/poster_frame 3 /),
+      'a shot without a camera shows a storyboard panel or a slate: C',
+    ]);
   });
 
   it('counts samples without drift at rates that are no whole numbers', () => {

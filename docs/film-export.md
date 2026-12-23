@@ -161,8 +161,9 @@ watches it, and so that an agent that cannot watch it knows what it made. `film.
 | `still`                       | Stretches of 1.5 seconds and more where nothing moves though the shot plays |
 | `findings`                    | All of it that should be looked at, in words, with timecodes and shots      |
 
-Findings do not fail the export. Fades, gaps and storyboard panels are not reported; a shot meant to
-be still is, and can be left.
+Findings do not fail the export. Shots without a camera, which show a panel or a slate, are named in
+the job's `warnings`. Fades, gaps and storyboard panels are not reported; a shot meant to be still
+is, and can be left.
 
 ## Jobs
 
@@ -183,7 +184,30 @@ export: `film_pictures_total{source}` (`drawn` or `kept`) and `film_picture_stor
 
 ## Speed
 
-SPEED_HERE
+A film of 52 seconds (1,247 frames, 16 shots in a mountain valley of 10,000 plants and stones, two
+characters, falling snow, so that hardly two frames are the same) at 1280 × 720 in `standard`
+quality, on 4 cores that other work kept busy at the same time (load 17):
+
+|                            | First export | Second export |
+| -------------------------- | ------------ | ------------- |
+| Pictures of shots drawn    | 1,047        | 0             |
+| Pictures of shots found    | 0            | 1,047         |
+| Whole export               | 52 min       | 2 min 12 s    |
+| Mix                        | 6.6 s        | 1.9 s         |
+| Pictures and encoding      | 52 min       | 2 min         |
+| File, check, poster, sheet | 10 s         | 10 s          |
+| Drawing, all processes     | 11 s each    |               |
+| Keys, all processes        | 0.34 s each  | 0.26 s each   |
+
+The render processes have a low priority (`RENDER_WORKER_NICE`), so other work slows them first: in
+a process of normal priority a key of this film took 0.05 to 0.07 seconds on the same busy machine.
+Half of it or more is the evaluation of the scene, which the drawing then need not do again. The
+kept pictures took 1.07 GB, about 1 MB each.
+
+A plain film, 12.5 seconds at 640 × 360 in `draft` with four shots that hold still for the most
+part, took 44 seconds, and 13 the second time: of its 300 frames 100 pictures were drawn. That is
+the way to try an edit. Whoever changes the cut, the titles or the sound of a film that is drawn
+already waits for the second column.
 
 ## Code
 
