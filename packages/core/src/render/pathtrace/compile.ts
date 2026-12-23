@@ -5,6 +5,7 @@ import type { MeshData } from '../../mesh/types';
 import { meshBounds } from '../../mesh/types';
 import type { RenderItem } from '../../eval/renderables';
 import type { SampledTexture } from '../raster';
+import { undeformedNormals } from '../textures';
 import type { RenderView } from '../view';
 import { buildBVH, type BVH } from './bvh';
 import { buildCamera, type CameraModel } from './camera';
@@ -61,6 +62,13 @@ export interface CompiledInstances extends SceneInstances {
   orco: Int32Array;
   /** Undeformed object-space position (xyz) of every render vertex of a geometry. */
   orcos: Float32Array[];
+  /**
+   * For BOX projected images: the undeformed normals (xyz per render vertex) that go with each instance
+   * (index into `boxNormals`, −1 for none), and what the coordinates are multiplied by (3 per instance).
+   */
+  boxNormal: Int32Array;
+  boxNormals: Float32Array[];
+  boxScale: Float64Array;
   /** Render item ids (object or instance ids). */
   ids: string[];
 }
@@ -90,6 +98,8 @@ export interface CompileInput {
    * modifiers (default: the evaluated positions).
    */
   orco?: (item: RenderItem) => ArrayLike<number> | null;
+  /** Scale of the coordinates of BOX projected images (default: the object's own scale). */
+  boxScale?: (item: RenderItem) => Vec3;
 }
 
 const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -230,7 +240,21 @@ export function compileScene(input: CompileInput): CompiledScene {
     orcoCache.set(src, { geom: g, index: orcos.length - 1 });
     return orcos.length - 1;
   };
+  const boxNormals: Float32Array[] = [];
+  const boxNormalIndex = new Map<object, number>();
+  /** The undeformed normals of an instance: made from its undeformed positions, else the mesh's own. */
+  const boxNormalFor = (g: MeshGeometry, orco: number): number => {
+    const key = orco >= 0 ? orcos[orco] : g;
+    let i = boxNormalIndex.get(key);
+    if (i === undefined) {
+      i = boxNormals.push(orco >= 0 ? undeformedNormals(g.vidx, orcos[orco]) : g.normals) - 1;
+      boxNormalIndex.set(key, i);
+    }
+    return i;
+  };
   type Inst = {
+    boxNormal: number;
+    boxScale: Vec3;
     item: RenderItem;
     geom: number;
     M: Mat4;
@@ -290,8 +314,12 @@ export function compileScene(input: CompileInput): CompiledScene {
       genBoxes.set(base, gen);
     }
     const slots = item.materials.map(indexOfMaterial);
-    const orco = slots.some((s) => materials[s].procedural?.usesGenerated) ? orcoFor(item, mesh, g) : -1;
-    list.push({ item, geom: gi, M, inv, slots, gen, orco });
+    const boxed = slots.some((s) => materials[s].boxed);
+    const orco =
+      boxed || slots.some((s) => materials[s].procedural?.usesGenerated) ? orcoFor(item, mesh, g) : -1;
+    const boxNormal = boxed ? boxNormalFor(g, orco) : -1;
+    const boxScale: Vec3 = boxed ? (input.boxScale?.(item) ?? item.object.data.scale) : [1, 1, 1];
+    list.push({ item, geom: gi, M, inv, slots, gen, orco, boxNormal, boxScale });
   }
   const n = list.length;
   const instances: CompiledInstances = {
@@ -306,6 +334,9 @@ export function compileScene(input: CompileInput): CompiledScene {
     emitGroup: new Int32Array(n).fill(-1),
     orco: Int32Array.from(list, (l) => l.orco),
     orcos,
+    boxNormal: Int32Array.from(list, (l) => l.boxNormal),
+    boxNormals,
+    boxScale: Float64Array.from(list.flatMap((l) => l.boxScale)),
     ids: list.map((l) => l.item.id),
   };
   const slotList: number[] = [];

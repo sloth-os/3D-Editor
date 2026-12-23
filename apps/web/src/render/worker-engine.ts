@@ -3,6 +3,7 @@ import {
   PathTracer,
   SceneDoc,
   SceneEvaluator,
+  boxProjectionScale,
   decodePNG,
   denoiseFilm,
   encodeGIF,
@@ -292,6 +293,7 @@ export class RenderWorkerEngine {
       height,
       images: { get: (id) => images.get(id) ?? null },
       orco: (it) => evaluatedOrco(doc, scene, it.object, true),
+      boxScale: (it) => boxProjectionScale(doc, it.object),
       options: {
         samples: o.samples,
         max_bounces: o.max_bounces,

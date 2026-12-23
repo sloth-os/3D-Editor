@@ -910,12 +910,31 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
   const textureInfo = (slot: TextureSlot | null | undefined): GltfTextureInfo | undefined => {
     // procedural slots are baked separately (see materialIndex)
     if (!slot || !slot.image || slot.procedural) return undefined;
+    if (slot.projection === 'BOX') {
+      const name = doc.getImage(slot.image)?.name ?? slot.image;
+      warn(`Image '${name}' is laid by BOX projection, which glTF does not have: exported without it`);
+      return undefined;
+    }
     const index = textureIndex(slot.image);
     if (index < 0) return undefined;
     const info: GltfTextureInfo = { index };
     const sc = slot.scale ?? [1, 1];
     const of = slot.offset ?? [0, 0];
-    if (!isDefault(sc, [1, 1]) || !isDefault(of, [0, 0])) {
+    const turn = slot.rotation ?? 0;
+    if (turn) {
+      // (glTF scales first and turns then: the same as here only when both sides scale alike)
+      if (Math.abs(sc[0] - sc[1]) > 1e-6 * Math.abs(sc[0]))
+        warn('An image is turned and stretched on a material: glTF shows it sheared');
+      const sin = Math.sin(turn);
+      info.extensions = {
+        KHR_texture_transform: {
+          offset: [of[0] + sc[0] * sin, 1 - sc[1] * Math.cos(turn) - of[1]],
+          rotation: -turn,
+          scale: [sc[0], sc[1]],
+        },
+      };
+      w.extensionsUsed.add('KHR_texture_transform');
+    } else if (!isDefault(sc, [1, 1]) || !isDefault(of, [0, 0])) {
       // editor UVs have V up; glTF flips V, so the offset is mirrored accordingly
       info.extensions = {
         KHR_texture_transform: { offset: [of[0], 1 - sc[1] - of[1]], scale: [sc[0], sc[1]] },
@@ -1149,9 +1168,22 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     out.pbrMetallicRoughness = pbr;
     const normal = imageTexture(t.normal);
     if (normal) {
-      if (m.normal_strength !== 1) normal.scale = m.normal_strength;
+      const strength = m.normal_strength * (t.normal?.strength ?? 1);
+      if (strength !== 1) normal.scale = strength;
       out.normalTexture = normal;
     }
+    const occlusion = imageTexture(t.occlusion);
+    if (occlusion) {
+      if ((t.occlusion?.strength ?? 1) !== 1) occlusion.strength = t.occlusion!.strength;
+      out.occlusionTexture = occlusion;
+    }
+    const weak = (['base_color', 'metallic', 'roughness', 'emission', 'alpha'] as const).filter(
+      (ch) => imageSlot(t[ch]) && (t[ch]?.strength ?? 1) !== 1,
+    );
+    if (weak.length)
+      warn(
+        `Material '${m.name}': the strength of its ${weak.join(', ')} image is not exported (glTF has none)`,
+      );
     if (b?.normal !== undefined) out.normalTexture = { index: b.normal };
     // emission: factor in [0, 1], anything brighter goes to KHR_materials_emissive_strength
     // an emission texture replaces the emission color (like a texture plugged into Emission Color)
