@@ -150,7 +150,7 @@ export interface FaceAct {
 }
 
 /** What the body stands on before and after a clip. */
-export type Stance = 'stand' | 'sit' | 'kneel' | 'crouch' | 'lie';
+export type Stance = 'stand' | 'sit' | 'kneel' | 'ground' | 'lie';
 
 export interface ClipParts {
   hips?: HipsKey[];
