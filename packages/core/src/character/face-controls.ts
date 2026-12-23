@@ -84,7 +84,7 @@ export const FACE_CONTROLS = {
     sided: true,
     min: 0,
     keys: { cheekSquint: 0.6 },
-    bones: { lid_upper: 25, lid_lower: -38 },
+    bones: { lid_upper: 25, lid_lower: -29 },
   },
   lidDrop: { about: 'upper lids hang: tired, bored', sided: true, min: 0, bones: { lid_upper: 24 } },
   lidAngle: {
@@ -290,7 +290,7 @@ export function faceChannels(m: FaceMeasures, values: ReadonlyMap<string, number
     const put = (k: string, v: number) => (v ? out.set(k, v) : out.delete(k));
     put(u, upper + (turns.upper + OVER - upper) * b);
     // the lower lid comes up to the edge of the upper one, which stays in sight with its lashes
-    put(l, lower + (Math.min(lower, 0.58 * turns.lower) - lower) * b);
+    put(l, lower + (Math.min(lower, 0.74 * turns.lower) - lower) * b);
     // the lids go along with the eye by their constraint: the skin has to know
     const turn = (out.get(u) ?? 0) + LID_FOLLOWS.upper * (out.get(`eye.${S}:x`) ?? 0);
     put(LID_KEYS[S], Math.max(0, turn / (turns.upper + OVER)));
@@ -494,9 +494,9 @@ export const EXPRESSIONS = {
       browAngry: 1,
       'browAngry.R': 0.85,
       smileEyes: 1,
-      blink: 0.25,
+      blink: 0.15,
       lidAngle: 0.5,
-      cheekRaise: 1,
+      cheekRaise: 0.4,
       sneer: 0.8,
       stretch: 0.85,
       upperLip: 0.75,

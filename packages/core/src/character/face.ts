@@ -97,7 +97,7 @@ export function headField(shape: BodyShape, features = true): ShapeField {
 
 function addNose(f: ShapeField, shape: BodyShape): void {
   const m = shape.skeleton.face;
-  const { H, noseK: k, nose, chin } = m;
+  const { H, noseK: k, nose } = m;
   const kind = shape.design.face.nose;
   const tip =
     { button: 0.047, snub: 0.046, round: 0.062, straight: 0.044, long: 0.046, broad: 0.056, hooked: 0.048 }[
@@ -142,7 +142,6 @@ function addNose(f: ShapeField, shape: BodyShape): void {
         ),
         0.012 * H,
       );
-  void chin;
 }
 
 /** Where a ray from inside a field first leaves it. */
@@ -389,7 +388,7 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
   }
 
   for (const S of SIDES) {
-    lashes(b, m, S, margins[S], shape.design.eyes.lashes, shape.design.detail);
+    lashes(b, m, S, margins[S], shape.design.eyes.lashes);
     brow(b, m, bare, front, S, shape);
     b.add(earSurface(shape, S), 'skin', 'ear', () => ({ side: S }));
   }
@@ -668,7 +667,6 @@ function lashes(
   S: Side,
   edge: { id: number[]; psi: number[] },
   long: number,
-  detail: number,
 ): void {
   const c = m.eye[S];
   const at = edge.psi
@@ -694,7 +692,6 @@ function lashes(
     ];
     return pts.map(([aa, ee, r]) => b.vertex(onEyeball(c, S, aa, ee, r), 'lash', x));
   });
-  void detail;
   const flip = S === 'L';
   const put = (f: number[]) => b.face(flip ? f : [...f].reverse(), 'lashes');
   for (let k = 0; k + 1 < ring.length; k++)

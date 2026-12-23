@@ -306,8 +306,9 @@ in `character_part`. The same spec always gives the same meshes.
 
 ## Cost
 
-At `detail` 1 a character has about 25,000 vertices (0: about 13,000, 2: about 50,000), takes one to
-three seconds to build and 10 to 15 milliseconds a frame to pose and bind.
+At `detail` 1 a character has about 29,000 vertices (0: about 15,000, 2: about 55,000), takes two to
+three seconds to build and 10 to 20 milliseconds a frame to pose, shape and bind. The shape keys of
+its head are 2.6 megabytes of the saved project (0: 1.4, 2: 4.6).
 
 ## Limits
 

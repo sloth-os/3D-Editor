@@ -11,8 +11,8 @@ export const CHARACTER_FRAME_LIMIT = 10_000_000;
 const FACES = [16_000, 34_000, 68_000] as const;
 /** Heap the meshes, their weights and the document's copy of them take, per face (measured: 140 to 500). */
 const STORED_PER_FACE = 600;
-/** What they take in a saved file, per face (measured: 170). */
-const SAVED_PER_FACE = 200;
+/** What they take in a saved file, per face with the shape keys of the head (measured: 196 to 228). */
+const SAVED_PER_FACE = 250;
 /** Garbage of the fields and surfaces they are cut from, per face (measured: 2,100 to 3,200). */
 const WORK_PER_FACE = 3500;
 

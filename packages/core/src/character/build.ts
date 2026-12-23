@@ -270,7 +270,8 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       HEAD_SLOTS.indexOf('skin'),
     );
   }
-  const dark = shaded(design.hair.color, 0.55, [30, 16, 12]);
+  // under white hair too the lashes draw the line of the eye
+  const dark = shaded(design.hair.color, 0.85, [30, 16, 12]);
   const slots: Record<HeadSlot, string> = {
     skin,
     brows: material('brows', 'Brows', browColour(design.hair.color, design.skin), 0.7),
