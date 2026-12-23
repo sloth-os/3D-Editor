@@ -6,7 +6,7 @@ import { evaluateFCurve } from '../../anim/fcurve';
 import { quatFromEuler } from '../../math/quat';
 import { linearToSrgb } from '../../render/color';
 import { OperatorError } from '../../operators/context';
-import { DESK_PROPS } from '../props';
+import { DESK_PROPS, FILM_CHARACTER_PROP } from '../props';
 import { getDeskSettings, getShots } from '../shots';
 import { DESK_SHAPE_PROP, DeskScene, isWater, toRideo, v3len, v3sub } from '../layout';
 import { readBriefRecord } from '../brief/record';
@@ -14,7 +14,7 @@ import { GROUND_COLORS, setUnitRoot } from '../set';
 import { UNIT_ROOT, deriveUnitId } from '../units/ids';
 import { readInstance, unitOf } from '../units/list';
 import { viewTarget } from '../moves';
-import { blueprintFor, posedBones, posesOf, requireBuiltKind } from '../characters/kinds';
+import { blueprintOf, posedBones, posesOf, requireBuiltKind } from '../characters/kinds';
 import { footprint, restSize, type PartsOf } from './footprint';
 import { RIDEO_PROPS, motionDigest, recordedMotion, rideoHeightRatio, type RideoOffstage } from './import';
 import { rideoPose } from './rules';
@@ -180,7 +180,8 @@ class PoseReader {
       const height = Number(o.custom_props?.[DESK_PROPS.heightM]);
       const arm = o.data ? (this.doc.getArmature(o.data) as ArmatureData | null) : null;
       if (arm && height > 0) {
-        const bp = blueprintFor(kind, height);
+        const film = prop(o, FILM_CHARACTER_PROP);
+        const bp = blueprintOf({ kind, height, ...(film ? { film } : {}) });
         list = posesOf(kind).map((pose) => ({ pose, bones: posedBones(kind, arm, bp, pose) }));
       }
     } catch {

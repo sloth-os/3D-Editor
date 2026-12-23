@@ -165,11 +165,47 @@ export function humanoidStoop(kind: HumanoidKind): number {
   return BUILDS[kind].stoop;
 }
 
-/** Bone layout and parts of a humanoid kind at standing height `h`. */
-export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
-  const P = BUILDS[kind];
+/** What a humanoid's bones are laid out from: fractions of the standing height, and its height in heads. */
+export type HumanoidLayout = Pick<
+  HumanBuild,
+  'heads' | 'hip' | 'ankle' | 'neck' | 'shoulderX' | 'hipX' | 'foot'
+> & {
+  /** Length of the arms and of the hands over a mannequin's of the same torso (1). */
+  arms?: number;
+  hands?: number;
+  /** How far the shoulder joints lie below the base of the neck, in heights (0.022). */
+  drop?: number;
+};
+
+/** Heights and widths (m, character space) the bones of a humanoid lie at. */
+export interface HumanoidMarks {
+  headH: number;
+  chin: number;
+  neckTop: number;
+  neckBase: number;
+  /** Heights of the hip joints, the spine and chest bones, the shoulder joints, elbows, wrists and fingertips. */
+  hipZ: number;
+  spineZ: number;
+  chestZ: number;
+  shZ: number;
+  elbowZ: number;
+  wristZ: number;
+  tipZ: number;
+  kneeZ: number;
+  ankleZ: number;
+  /** Length of the torso: hip joints to the base of the neck. */
+  T: number;
+  shX: number;
+  hipX: number;
+  /** The heel, the ball and the toes along Y. */
+  heelY: number;
+  ballY: number;
+  toeY: number;
+}
+
+/** The bones of a humanoid of standing height `h`, in the order of HUMANOID_BONES' parents first. */
+export function humanoidBones(P: HumanoidLayout, h: number): { bones: BoneSpec[]; marks: HumanoidMarks } {
   const headH = h / P.heads;
-  const hh = headH / 2;
   const chin = h - headH;
   const neckTop = chin + 0.22 * headH;
   const neckBase = chin - P.neck * h;
@@ -179,10 +215,10 @@ export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
   const spineZ = hipZ + 0.24 * T;
   const chestZ = hipZ + 0.56 * T;
   const shX = P.shoulderX * h;
-  const shZ = neckBase - 0.022 * h;
-  const upper = 0.62 * T;
-  const fore = 0.52 * T;
-  const hand = 0.36 * T;
+  const shZ = neckBase - (P.drop ?? 0.022) * h;
+  const upper = 0.62 * T * (P.arms ?? 1);
+  const fore = 0.52 * T * (P.arms ?? 1);
+  const hand = 0.36 * T * (P.hands ?? 1);
   const elbowZ = shZ - upper;
   const wristZ = elbowZ - fore;
   const tipZ = wristZ - hand;
@@ -193,7 +229,6 @@ export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
   const heelY = 0.2 * footL;
   const ballY = -0.53 * footL;
   const toeY = -0.8 * footL;
-  const L = P.limb;
 
   const bones: BoneSpec[] = [
     { name: 'root', parent: null, head: v(0, 0, 0), tail: v(0, 0.1 * h, 0) },
@@ -284,6 +319,38 @@ export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
     'toe.R',
   ];
   bones.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const marks = {
+    headH,
+    chin,
+    neckTop,
+    neckBase,
+    hipZ,
+    spineZ,
+    chestZ,
+    shZ,
+    elbowZ,
+    wristZ,
+    tipZ,
+    kneeZ,
+    ankleZ,
+    T,
+    shX,
+    hipX,
+    heelY,
+    ballY,
+    toeY,
+  };
+  return { bones, marks };
+}
+
+/** Bone layout and parts of a humanoid kind at standing height `h`. */
+export function humanoidBlueprint(kind: HumanoidKind, h: number): Blueprint {
+  const P = BUILDS[kind];
+  const L = P.limb;
+  const { bones, marks } = humanoidBones(P, h);
+  const { headH, chin, neckTop, neckBase, hipZ, spineZ, chestZ, shX, shZ, elbowZ, wristZ, tipZ } = marks;
+  const { kneeZ, ankleZ, hipX, heelY, ballY, toeY, T } = marks;
+  const hh = headH / 2;
 
   // ---- the head: an egg with the jaw narrower than the cranium, the face towards −Y
   const headCy = -0.06 * headH;

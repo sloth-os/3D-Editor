@@ -7,6 +7,7 @@ import { DESK_PROPS } from '../props';
 import { liftArms, type BlendGround, type KeyedChannel } from './blend';
 import {
   blueprintFor,
+  blueprintOf,
   defaultHeight,
   isHumanoidKind,
   posedBones,
@@ -212,7 +213,7 @@ export function keyPose(
   const arm = doc.getArmature(meta.armature);
   if (!arm) throw new OperatorError(`Actor '${meta.name}' has no armature data`, 'FAILED');
   const layer = requireLayer(o.layer);
-  const bp = blueprintFor(kind, meta.height);
+  const bp = blueprintOf(meta);
   const target = posedBones(kind, arm, bp, pose);
   // a gesture is layered by 'auto' only where the legs are not standing still (layers.ts)
   const mayLayer = layer === 'upper' || (layer === 'auto' && isGesture(kind, pose));
@@ -236,7 +237,8 @@ export function keyPose(
         stance = lower.stance;
       }
     }
-    const bones: Record<string, PoseBone> = {};
+    // bones the desk leaves alone (a film character's eyes, hair, helpers) stay as they are
+    const bones: Record<string, PoseBone> = bp.ownBones ? { ...old } : {};
     for (const [name, pb] of Object.entries(posed))
       bones[name] = old[name]?.constraints?.length ? { ...pb, constraints: old[name].constraints } : pb;
     doc.updateObject(meta.id, { pose: { bones } });

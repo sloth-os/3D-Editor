@@ -20,6 +20,7 @@ import { applyShapeKeys, decodeFloat32, encodeFloat32 } from '../mesh/shape-keys
 import { getModifierDef, modifierObjectParams, registerBuiltinModifiers } from '../modifiers';
 import { getConstraintTypeInfo } from '../constraints/catalogue';
 import { FrameState } from '../eval/frame-state';
+import { DESK_PROPS } from '../desk/props';
 import { computePose } from '../armature/pose';
 import { ikSettingsOf } from '../armature/ik';
 import { rollFromZAxis } from '../armature/bone-math';
@@ -669,6 +670,10 @@ export function remapDuplicatedReferences(doc: SceneDoc, map: ReadonlyMap<string
       });
       if (changed) patch.pose = { ...o.pose, bones: Object.fromEntries(bones) };
     }
+    // the copied parts of an actor belong to its copy
+    const owner = remap(o.custom_props?.[DESK_PROPS.actor]);
+    if (typeof owner === 'string' && owner !== o.custom_props![DESK_PROPS.actor])
+      patch.custom_props = { ...o.custom_props, [DESK_PROPS.actor]: owner };
     if (Object.keys(patch).length) doc.updateObject(copy, patch);
   }
 }

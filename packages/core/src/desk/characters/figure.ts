@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { OperatorError } from '../../operators/context';
-import { DESK_PROPS } from '../props';
+import { DESK_PROPS, FILM_CHARACTER_PROP } from '../props';
 import { FIGURE_HEIGHT_TOLERANCE_M, rigDigest, type UnitHeader, type UnitPayload } from '../units/format';
 import { insertUnit, type UnitPin } from '../units/insert';
 import { readInstance } from '../units/list';
@@ -21,7 +21,7 @@ import { makeLocal, updateUnit } from '../units/update';
 import { actorMaterials, buildActorParts, keyPose } from './actor';
 import { refreshAttached } from './index';
 import { BUILT_KINDS, blueprintFor, isActorKind } from './kinds';
-import { DEG, requireActor } from './rig';
+import { DEG, requireActor, type ActorMeta } from './rig';
 import type { ActorKind } from './types';
 
 /*
@@ -68,6 +68,8 @@ export function figureFits(doc: SceneDoc, actorId: string, f: Pick<FigureLook, '
   const o = doc.getObject(actorId);
   const kind = o?.custom_props?.[DESK_PROPS.kind];
   const height = Number(o?.custom_props?.[DESK_PROPS.heightM]);
+  // a film character has a body, and a rig, of its own
+  if (o?.custom_props?.[FILM_CHARACTER_PROP] !== undefined) return false;
   return (
     kind === f.kind && Number.isFinite(height) && Math.abs(height - f.heightM) < FIGURE_HEIGHT_TOLERANCE_M
   );
@@ -127,6 +129,67 @@ export function createFigureActor(
 export type ActorLook = { figure: UnitPayload; pin: UnitPin; key: string } | { mannequin: { color: string } };
 
 /**
+ * Takes the look off actor `meta` (its parts, or the library figure's, with the datablocks and
+ * materials nothing else uses), has `build` put another on, and hangs what the person had put on the
+ * actor back where it was. Call it inside a transaction. Returns the warnings that name what stays.
+ */
+export function replaceLook(
+  doc: SceneDoc,
+  meta: Pick<ActorMeta, 'id' | 'name'>,
+  build: () => void,
+  held: { unnamed?: Iterable<string>; later?: LaterWarning[] } = {},
+): string[] {
+  const actorId = meta.id;
+  const warnings: string[] = [];
+  // only the old look goes (the figure's parts and datablocks, read before Make local clears
+  // its table), with the materials only it used: a figure pinned again derives their ids
+  const figure = readInstance(doc, actorId);
+  const old = oldLook(doc, actorId);
+  const data = instanceData(doc, actorId);
+  // what the person put below a part of the look (a hat on its head), read before the part goes
+  const going = new Set(old.look);
+  const below = keptPlaces(
+    doc,
+    old.kept.filter((id) => going.has(doc.getObject(id)?.parent ?? '')),
+    old.look,
+  );
+  if (figure) makeLocal(doc, actorId);
+  for (const id of old.look)
+    for (const m of doc.getObject(id)?.material_slots ?? []) if (m) data.push(dataKey('materials', m));
+  doc.removeObjects(old.look);
+  deleteData(doc, unusedData(doc, data));
+  const of = figure ? "the library figure's look" : 'its old look';
+  // what stays on the actor, named now, or once the caller knows it is still there (`held`)
+  const quiet = new Set(held.unnamed ?? []);
+  const now: string[] = [];
+  const waiting = { ids: [] as string[], names: [] as string[] };
+  for (const id of old.kept) {
+    const k = doc.getObject(id);
+    if (!k || !namedWhenKept(k)) continue;
+    if (!quiet.has(id)) now.push(k.name);
+    else {
+      waiting.ids.push(id);
+      waiting.names.push(k.name);
+    }
+  }
+  if (now.length) warnings.push(keptWarning(now, of));
+  if (waiting.ids.length && held.later) held.later.push({ ...waiting, say: (n) => keptWarning(n, of) });
+  build();
+  // it hangs from the actor where it was at rest, from the bone the part hung from (so it follows
+  // it as before)
+  warnings.push(
+    ...hangKept(doc, actorId, below, {
+      of,
+      on: `'${meta.name}'`,
+      listed: true,
+      unnamed: quiet,
+      later: held.later,
+    }),
+  );
+  return warnings;
+}
+
+/**
  * Swaps the look of actor `actorId` in place (see the module comment), in one transaction: to a
  * figure whose kind and height are the actor's (INVALID_PARAMS otherwise), or back to the mannequin
  * of the actor's kind and height in `color` (a figure instance is made local first). The armature
@@ -143,6 +206,8 @@ export function restyleActor(
 ): { parts: string[]; warnings: string[] } {
   const meta = requireActor(doc, actorId);
   const warnings: string[] = [];
+  // a film character keeps its own look
+  if (meta.film && 'mannequin' in look) return { parts: partsOf(doc, actorId), warnings };
   doc.transact(() => {
     if ('figure' in look) {
       const f = look.figure.header.figure;
@@ -163,58 +228,22 @@ export function restyleActor(
             later: held.later,
           }).warnings,
         );
-    } else {
-      // only the old look goes (the figure's parts and datablocks, read before Make local clears
-      // its table), with the materials only it used: a figure pinned again derives their ids
-      const figure = readInstance(doc, actorId);
-      const old = oldLook(doc, actorId);
-      const data = instanceData(doc, actorId);
-      // what the person put below a part of the look (a hat on its head), read before the part goes
-      const going = new Set(old.look);
-      const below = keptPlaces(
-        doc,
-        old.kept.filter((id) => going.has(doc.getObject(id)?.parent ?? '')),
-        old.look,
-      );
-      if (figure) makeLocal(doc, actorId);
-      for (const id of old.look)
-        for (const m of doc.getObject(id)?.material_slots ?? []) if (m) data.push(dataKey('materials', m));
-      doc.removeObjects(old.look);
-      deleteData(doc, unusedData(doc, data));
-      const of = figure ? "the library figure's look" : 'its old look';
-      // what stays on the actor, named now, or once the caller knows it is still there (`held`)
-      const quiet = new Set(held.unnamed ?? []);
-      const now: string[] = [];
-      const waiting = { ids: [] as string[], names: [] as string[] };
-      for (const id of old.kept) {
-        const k = doc.getObject(id);
-        if (!k || !namedWhenKept(k)) continue;
-        if (!quiet.has(id)) now.push(k.name);
-        else {
-          waiting.ids.push(id);
-          waiting.names.push(k.name);
-        }
-      }
-      if (now.length) warnings.push(keptWarning(now, of));
-      if (waiting.ids.length && held.later) held.later.push({ ...waiting, say: (n) => keptWarning(n, of) });
-      const kind = meta.kind as ActorKind;
-      const bp = blueprintFor(kind, meta.height);
-      const color = look.mannequin.color.toLowerCase();
-      buildActorParts(doc, actorId, meta.name, bp, actorMaterials(doc, meta.name, color, bp));
-      const o = doc.getObject(actorId)!;
-      doc.updateObject(actorId, { custom_props: { ...o.custom_props, [DESK_PROPS.color]: color } });
-      // it hangs from the actor where it was at rest, from the bone the part hung from (so it follows
-      // it as before)
+    } else
       warnings.push(
-        ...hangKept(doc, actorId, below, {
-          of,
-          on: `'${meta.name}'`,
-          listed: true,
-          unnamed: quiet,
-          later: held.later,
-        }),
+        ...replaceLook(
+          doc,
+          meta,
+          () => {
+            const kind = meta.kind as ActorKind;
+            const bp = blueprintFor(kind, meta.height);
+            const color = look.mannequin.color.toLowerCase();
+            buildActorParts(doc, actorId, meta.name, bp, actorMaterials(doc, meta.name, color, bp));
+            const o = doc.getObject(actorId)!;
+            doc.updateObject(actorId, { custom_props: { ...o.custom_props, [DESK_PROPS.color]: color } });
+          },
+          held,
+        ),
       );
-    }
     refreshAttached(doc, actorId);
   });
   return { parts: partsOf(doc, actorId), warnings };

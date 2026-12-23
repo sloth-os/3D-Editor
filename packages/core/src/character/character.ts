@@ -1,0 +1,438 @@
+import type { ArmatureData, ConstraintData, FCurve, MaterialData, PoseBone } from '../doc/types';
+import type { SceneDoc } from '../doc/scene-doc';
+import type { Vec3 } from '../math/types';
+import { OperatorError } from '../operators/context';
+import { evaluateFrames } from '../desk/characters/layers';
+import { writePoseKeys } from '../desk/characters/actor';
+import { replaceLook } from '../desk/characters/figure';
+import { refreshAttached } from '../desk/characters';
+import { holdsFinger, renewHolds } from '../desk/characters/attach';
+import { isHumanoidKind, posedBones, requirePose } from '../desk/characters/kinds';
+import {
+  SIDES,
+  boneData,
+  hexToLinear,
+  requireActor,
+  type ActorMeta,
+  type Side,
+} from '../desk/characters/rig';
+import type { HumanoidKind } from '../desk/characters/mannequin';
+import { bonePath } from '../desk/characters/keys';
+import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { characterBlueprint } from './blueprint';
+import { characterMeshes, type CharacterMeshes } from './build';
+import { handRotations, type HandShape } from './hand-shape';
+import { bodyShape } from './shape';
+import type { CharacterSkeleton } from './skeleton';
+import {
+  checkCharacterSpec,
+  mergeCharacterSpec,
+  readCharacterSpec,
+  resolveCharacter,
+  sameLegs,
+  writeCharacterSpec,
+  type CharacterDesign,
+  type CharacterSpec,
+} from './spec';
+
+/*
+ * Film characters in a document: an actor of the desk (its armature object with the desk's bones and
+ * properties) whose parts are skinned meshes made from a spec. Making one, putting one on an actor
+ * that is there already, changing one: the armature object stays, and with it its keys, what it holds
+ * and the shots that name it.
+ */
+
+/** Custom property of a character's parts: which part of it the mesh is ('Body', 'Head', 'T-shirt', …). */
+export const CHARACTER_PART_PROP = 'character_part';
+
+/** What a character is made of in the document. */
+export interface CharacterObjects {
+  /** The armature object: the character. */
+  character: string;
+  name: string;
+  parts: { part: string; id: string; vertices: number }[];
+}
+
+const DEG = Math.PI / 180;
+
+/** The constraint of a helper bone: half of the turn of the bone it follows. */
+const halfTurn = (actor: string, follows: string): ConstraintData => ({
+  id: 'half_turn',
+  name: 'Half Turn',
+  type: 'COPY_ROTATION',
+  target: actor,
+  subtarget: follows,
+  influence: 0.5,
+  mute: false,
+  show_expanded: true,
+  params: { target_space: 'POSE', owner_space: 'POSE' },
+});
+
+function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseBone> {
+  return Object.fromEntries(
+    sk.helpers.map((x) => [
+      x.name,
+      {
+        location: [0, 0, 0],
+        rotation_euler: [0, 0, 0],
+        scale: [1, 1, 1],
+        constraints: [halfTurn(actor, x.follows)],
+      } as PoseBone,
+    ]),
+  );
+}
+
+const bonesOf = (sk: CharacterSkeleton): ArmatureData['bones'] =>
+  boneData([...sk.bones, ...sk.extra]).map((b) => ({ ...b, use_deform: true }));
+
+/** The colour the desk's plans show a character in: that of its largest garment. */
+function plainColour(design: CharacterDesign): string {
+  const item = (names: readonly string[]) => design.clothes.find((c) => names.includes(c.item))?.color;
+  return item(['tshirt', 'longsleeve', 'tank']) ?? item(['trousers', 'shorts']) ?? design.skin;
+}
+
+const deskProps = (design: CharacterDesign, spec: CharacterSpec) => ({
+  [DESK_PROPS.role]: 'actor',
+  [DESK_PROPS.kind]: design.kind,
+  [DESK_PROPS.heightM]: design.height,
+  [DESK_PROPS.color]: plainColour(design),
+  [FILM_CHARACTER_PROP]: writeCharacterSpec(spec),
+});
+
+/** The parts a character has in the document, by what they are. */
+export function characterParts(doc: SceneDoc, actor: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const id of doc.childIds(actor)) {
+    const part = doc.getObject(id)?.custom_props?.[CHARACTER_PART_PROP];
+    if (typeof part === 'string') out.set(part, id);
+  }
+  return out;
+}
+
+/** Materials of the parts by their key ('skin', 'tshirt_trim', …), kept as a property of the material. */
+function materialsOf(doc: SceneDoc, parts: Iterable<string>, meshes: CharacterMeshes | null) {
+  const out = new Map<string, string>();
+  if (!meshes) return out;
+  const ids = new Map([...parts].map((id) => [doc.getObject(id)?.custom_props?.[CHARACTER_PART_PROP], id]));
+  for (const p of meshes.parts) {
+    const slots = doc.getObject(ids.get(p.name) ?? '')?.material_slots ?? [];
+    p.materials.forEach((key, i) => {
+      const m = slots[i];
+      if (m && doc.getMaterial(m) && !out.has(key)) out.set(key, m);
+    });
+  }
+  return out;
+}
+
+/** Puts the meshes of a character on its armature, over the parts and materials it has already. */
+function writeParts(
+  doc: SceneDoc,
+  actor: string,
+  name: string,
+  meshes: CharacterMeshes,
+  before: CharacterMeshes | null,
+): CharacterObjects['parts'] {
+  const old = characterParts(doc, actor);
+  const known = materialsOf(doc, old.values(), before);
+  const colourWas = new Map(before?.materials.map((m) => [m.key, m.color]));
+  const ids = new Map<string, string>();
+  for (const m of meshes.materials) {
+    const have = known.get(m.key);
+    const look: Partial<MaterialData> = { base_color: hexToLinear(m.color), roughness: m.roughness };
+    if (!have) ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));
+    else {
+      // what was changed on the material by hand stays
+      if (colourWas.get(m.key) !== m.color) doc.updateMaterial(have, { base_color: look.base_color });
+      ids.set(m.key, have);
+    }
+  }
+  const out: CharacterObjects['parts'] = [];
+  for (const p of meshes.parts) {
+    const slots = p.materials.map((k) => ids.get(k)!);
+    let id = old.get(p.name);
+    const data = id ? doc.getObject(id)?.data : null;
+    if (id && data) {
+      old.delete(p.name);
+      doc.setMesh(data, p.mesh);
+      doc.setVertexGroups(data, p.groups);
+      doc.updateObject(id, { material_slots: slots });
+    } else {
+      const mesh = doc.addMesh(`${name}.${p.name}`, p.mesh);
+      doc.setVertexGroups(mesh, p.groups);
+      id = doc.addObject({
+        type: 'MESH',
+        name: `${name}.${p.name}`,
+        data: mesh,
+        parent: actor,
+        material_slots: slots,
+        custom_props: { [DESK_PROPS.actor]: actor, [CHARACTER_PART_PROP]: p.name },
+        modifiers: [
+          {
+            id: 'armature',
+            name: 'Armature',
+            type: 'ARMATURE',
+            show_viewport: true,
+            show_render: true,
+            show_in_editmode: true,
+            show_expanded: true,
+            params: { object: actor },
+          },
+        ],
+      });
+    }
+    out.push({ part: p.name, id, vertices: p.mesh.positions.length / 3 });
+  }
+  // what it does not wear any more, with the materials nothing else uses
+  doc.removeObjects(old.values());
+  const used = new Set(doc.listObjects().flatMap((o) => o.material_slots ?? []));
+  for (const [key, m] of known) if (!ids.has(key) && !used.has(m)) doc.removeMaterial(m);
+  return out;
+}
+
+export interface CreateCharacterOptions {
+  name?: string;
+  /** Where its feet stand (m). */
+  location?: Vec3;
+  /** Heading about +Z in degrees: 0 faces the front (−Y). */
+  facing_deg?: number;
+  pose?: string;
+}
+
+/** Makes a character from a spec: an actor of the desk with skinned parts. */
+export function createCharacter(
+  doc: SceneDoc,
+  spec: CharacterSpec,
+  o: CreateCharacterOptions = {},
+): CharacterObjects {
+  checkCharacterSpec(spec);
+  const design = resolveCharacter(spec);
+  const pose = requirePose(design.kind, o.pose ?? 'stand');
+  const meshes = characterMeshes(design);
+  const sk = meshes.shape.skeleton;
+  return doc.transact(() => {
+    const wanted = o.name?.trim() || design.kind.charAt(0).toUpperCase() + design.kind.slice(1);
+    const data = doc.addArmature({ name: wanted, bones: bonesOf(sk), display_type: 'STICK' });
+    const loc = o.location ?? [0, 0, 0];
+    const id = doc.addObject({
+      type: 'ARMATURE',
+      name: wanted,
+      data,
+      location: [loc[0], loc[1], loc[2]],
+      rotation_euler: [0, 0, (o.facing_deg ?? 0) * DEG],
+      custom_props: deskProps(design, spec),
+    });
+    const bones = posedBones(design.kind, doc.getArmature(data)!, characterBlueprint(meshes.shape), pose);
+    doc.updateObject(id, { pose: { bones: { ...bones, ...helperPoses(id, sk) } } });
+    const name = doc.getObject(id)!.name;
+    return { character: id, name, parts: writeParts(doc, id, name, meshes, null) };
+  });
+}
+
+/** The actor `ref` names, or belongs to as one of its parts. */
+export function characterActor(doc: SceneDoc, ref: string): ActorMeta {
+  const o = doc.getObject(ref) ?? doc.resolveObject(ref);
+  const owner = o?.custom_props?.[DESK_PROPS.actor];
+  return requireActor(doc, typeof owner === 'string' ? owner : ref);
+}
+
+/** The film character `ref` names (its armature, its name or one of its parts) and its spec. */
+export function requireCharacter(doc: SceneDoc, ref: string): { meta: ActorMeta; spec: CharacterSpec } {
+  const meta = characterActor(doc, ref);
+  if (!meta.film)
+    throw new OperatorError(
+      `'${meta.name}' is a mannequin, not a film character: character.dress turns it into one and keeps its animation`,
+      'INVALID_PARAMS',
+    );
+  const spec = readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film });
+  if (!spec)
+    throw new OperatorError(
+      `What '${meta.name}' is made from cannot be read (its custom property ${FILM_CHARACTER_PROP}): character.dress makes it anew`,
+      'FAILED',
+    );
+  return { meta, spec };
+}
+
+/** Scales the hips' keys and pose when the legs under them got longer or shorter. Returns whether keys were changed. */
+function refitHips(doc: SceneDoc, meta: ActorMeta, k: number): boolean {
+  if (Math.abs(k - 1) < 1e-4) return false;
+  const o = doc.getObject(meta.id)!;
+  const hips = o.pose.bones.hips;
+  if (hips)
+    doc.updateObject(meta.id, {
+      pose: {
+        ...o.pose,
+        bones: { ...o.pose.bones, hips: { ...hips, location: hips.location.map((x) => x * k) as Vec3 } },
+      },
+    });
+  const path = bonePath('hips', 'location');
+  const curves = doc.listFCurves(meta.id).filter((c) => c.path === path);
+  for (const c of curves)
+    doc.setFCurve({
+      ...c,
+      keyframes: c.keyframes.map((key) => ({
+        ...key,
+        value: key.value * k,
+        ...(key.handle_left ? { handle_left: [key.handle_left[0], key.handle_left[1] * k] } : {}),
+        ...(key.handle_right ? { handle_right: [key.handle_right[0], key.handle_right[1] * k] } : {}),
+      })),
+    } as FCurve);
+  return curves.length > 0;
+}
+
+/** Whether the object itself is carried along (a walk). */
+const travels = (doc: SceneDoc, id: string): boolean =>
+  doc.listFCurves(id).some((c) => {
+    if (c.path !== 'location' || c.index > 1) return false;
+    const v = c.keyframes.map((k) => k.value);
+    return Math.max(...v) - Math.min(...v) > 0.05;
+  });
+
+export interface DressResult extends CharacterObjects {
+  warnings: string[];
+}
+
+/** Gives an actor's armature the bones, the parts and the properties of a character. */
+function putOn(
+  doc: SceneDoc,
+  meta: ActorMeta,
+  spec: CharacterSpec,
+  before: CharacterMeshes | null,
+): DressResult {
+  const design = resolveCharacter(spec);
+  const meshes = characterMeshes(design);
+  const sk = meshes.shape.skeleton;
+  const arm = doc.getArmature(meta.armature)!;
+  const headOf = (name: string) => arm.bones.find((b) => b.name === name)?.head[2] ?? 0;
+  const legs = headOf('hips') - headOf('foot.L');
+  const now = sk.marks.hipZ - sk.marks.ankleZ;
+  const k = legs > 1e-3 ? now / legs : 1;
+  const warnings: string[] = [];
+  // bones somebody added stay, after the character's own
+  const own = bonesOf(sk);
+  const names = new Set(own.map((b) => b.name));
+  const added = before ? arm.bones.filter((b) => !names.has(b.name)) : [];
+  doc.updateArmature(meta.armature, { bones: [...own, ...added] });
+  refitHips(doc, meta, k);
+  if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id))
+    warnings.push(
+      `${meta.name}'s legs are ${Math.round(Math.abs(k - 1) * 100)}% ${k > 1 ? 'longer' : 'shorter'} than when its ` +
+        'walks were made, so its feet slide a little: make them again with desk.actor_move',
+    );
+  const o = doc.getObject(meta.id)!;
+  const bones = { ...o.pose.bones };
+  for (const [name, pb] of Object.entries(helperPoses(meta.id, sk)))
+    if (!bones[name]?.constraints?.length) bones[name] = pb;
+  for (const { name } of sk.bones)
+    bones[name] ??= { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] };
+  // hands nobody has shaped yet hang as the pose they are in would have them: relaxed
+  doc.updateObject(meta.id, {
+    pose: { ...o.pose, bones },
+    custom_props: { ...o.custom_props, ...deskProps(design, spec) },
+  });
+  const parts = writeParts(doc, meta.id, meta.name, meshes, before);
+  return { character: meta.id, name: meta.name, parts, warnings };
+}
+
+/**
+ * Turns an actor into the character a spec describes: the armature object stays with its keys, holds
+ * and rides; its mannequin (or library figure) goes. Without a kind the spec takes the actor's; with
+ * `keepHeight` the actor's height too, so that what was blocked with the mannequin still fits, unless
+ * the spec is of a kind with other legs (a child in the place of a grown-up).
+ */
+export function dressActor(
+  doc: SceneDoc,
+  actor: string,
+  spec: CharacterSpec,
+  keepHeight = spec.height === undefined,
+): DressResult {
+  const meta = characterActor(doc, actor);
+  if (!isHumanoidKind(meta.kind))
+    throw new OperatorError(
+      `'${meta.name}' is a ${meta.kind.replace(/_/g, ' ')}: a character of this kind has the bones of a person. Choose an actor that is one`,
+      'INVALID_PARAMS',
+    );
+  const full: CharacterSpec = { kind: meta.kind as HumanoidKind, ...definedOf(spec) };
+  if (keepHeight && sameLegs(full.kind!, meta.kind as HumanoidKind)) full.height = meta.height;
+  checkCharacterSpec(full);
+  return doc.transact(() => {
+    let out!: DressResult;
+    const was = meta.film ? readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film }) : null;
+    if (was) out = putOn(doc, meta, full, characterMeshes(resolveCharacter(was)));
+    else {
+      const kept = replaceLook(doc, meta, () => {
+        out = putOn(doc, meta, full, null);
+      });
+      out.warnings.push(...kept);
+      renewHolds(doc, meta.id);
+    }
+    refreshAttached(doc, meta.id);
+    return out;
+  });
+}
+
+const definedOf = <T extends object>(o: T): Partial<T> =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+
+/** Changes a character: single fields of its spec, the others stay. Its animation and object ids stay. */
+export function updateCharacter(doc: SceneDoc, character: string, changes: CharacterSpec): DressResult {
+  const { meta, spec } = requireCharacter(doc, character);
+  const next = mergeCharacterSpec(spec, changes);
+  checkCharacterSpec(next);
+  return doc.transact(() => {
+    const out = putOn(doc, meta, next, characterMeshes(resolveCharacter(spec)));
+    refreshAttached(doc, meta.id);
+    return out;
+  });
+}
+
+export interface HandsOptions {
+  side?: 'left' | 'right' | 'both';
+  /** How far from the relaxed hand to the shape: 0 … 1. */
+  amount?: number;
+  frame?: number;
+  blend_frames?: number;
+  hold_frames?: number;
+}
+
+/** Gives a character's hands a shape, keyed at a frame or, without one, as its unkeyed pose. */
+export function shapeHands(
+  doc: SceneDoc,
+  character: string,
+  shape: HandShape,
+  o: HandsOptions = {},
+): { bones: string[]; frames: number[]; warnings: string[] } {
+  const { meta, spec } = requireCharacter(doc, character);
+  const sk = bodyShape(resolveCharacter(spec)).skeleton;
+  const sides: readonly Side[] = o.side === 'left' ? ['L'] : o.side === 'right' ? ['R'] : SIDES;
+  const rot = Object.assign({}, ...sides.map((S) => handRotations(sk, S, shape, o.amount ?? 1))) as Record<
+    string,
+    Vec3
+  >;
+  const target: Record<string, PoseBone> = Object.fromEntries(
+    Object.entries(rot).map(([b, r]) => [b, { location: [0, 0, 0], rotation_euler: r, scale: [1, 1, 1] }]),
+  );
+  const names = Object.keys(target);
+  const posed = doc.getObject(meta.id)!.pose.bones;
+  const warnings = names.some((b) => holdsFinger(posed[b]))
+    ? [
+        `${meta.name} holds a prop with ${sides.length > 1 ? 'one of these hands' : 'this hand'}: while it does, the ` +
+          'fingers stay closed round it, and the shape shows before and after',
+      ]
+    : [];
+  if (o.frame === undefined) {
+    const obj = doc.getObject(meta.id)!;
+    doc.updateObject(meta.id, { pose: { ...obj.pose, bones: { ...obj.pose.bones, ...target } } });
+    return { bones: names, frames: [], warnings };
+  }
+  const blend = Math.max(0, Math.round(o.blend_frames ?? 5));
+  const hold = o.hold_frames ? Math.max(0, Math.round(o.hold_frames)) : undefined;
+  const from = blend > 0 ? o.frame - blend : o.frame - 1;
+  const at = evaluateFrames(doc, meta.id, { from, frame: from, end: from });
+  writePoseKeys(doc, meta.id, names, at.from?.pose?.bones ?? {}, target, {
+    from,
+    frame: o.frame,
+    hold,
+    step: blend === 0,
+  });
+  return { bones: names, frames: [from, o.frame, ...(hold ? [o.frame + hold] : [])], warnings };
+}
