@@ -15,7 +15,7 @@ interface FingerAngles {
   side?: number;
 }
 
-type HandAngles = Record<Finger, FingerAngles>;
+export type HandAngles = Record<Finger, FingerAngles>;
 
 const hand = (thumb: FingerAngles, ...four: [Vec3, Vec3, Vec3, Vec3]): HandAngles => ({
   thumb,
@@ -82,7 +82,16 @@ export function handRotations(
   shape: HandShape,
   amount = 1,
 ): Record<string, Vec3> {
-  const angles: HandAngles | null = HAND_SHAPES[shape];
+  return anglesToRotations(sk, side, HAND_SHAPES[shape], amount);
+}
+
+/** The rotations of the finger bones for angles from the straight hand (null: the relaxed hand). */
+export function anglesToRotations(
+  sk: CharacterSkeleton,
+  side: Side,
+  angles: HandAngles | null,
+  amount: number,
+): Record<string, Vec3> {
   const out: Record<string, Vec3> = {};
   const k = (amount * Math.PI) / 180;
   const s = side === 'L' ? 1 : -1;

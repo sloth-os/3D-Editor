@@ -169,7 +169,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
         'Give the hands of a film character a shape: ' +
         `${HAND_SHAPE_NAMES.join(', ')}. With a frame it is keyed, blended in over blend_frames; without one it is ` +
         'the unkeyed pose. The poses of desk.actor_pose bring hand shapes of their own (point points, run makes ' +
-        'fists): shape the hands after posing. `grip` closes them round a prop held with desk.actor_hold.',
+        'fists): shape the hands after posing. A hand that holds a prop (desk.actor_hold) closes round it by itself.',
       category: 'Film',
       poll: pollObjectMode,
       redoable: true,
@@ -195,8 +195,16 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       }),
       execute(ctx, p) {
         const r = shapeHands(ctx.doc, p.character, p.shape, p);
+        for (const w of r.warnings) ctx.report('WARNING', w);
         const { meta } = requireCharacter(ctx.doc, p.character);
-        return { character: meta.id, name: meta.name, shape: p.shape, side: p.side, frames: r.frames };
+        return {
+          character: meta.id,
+          name: meta.name,
+          shape: p.shape,
+          side: p.side,
+          frames: r.frames,
+          ...(r.warnings.length ? { warnings: r.warnings } : {}),
+        };
       },
     }),
   );

@@ -3,7 +3,7 @@ import { normalize3 } from '../math/vec3';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
 import { SIDES, sideSign } from '../desk/characters/rig';
 import { ShapeField, ellipsoidShape } from './field';
-import { bodyField, massOf, neckSeam, type BodyShape } from './shape';
+import { bodyField, massOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import {
   addBand,
   addRoll,
@@ -114,12 +114,13 @@ export function headSurface(shape: BodyShape, cell: number): Surface {
   const { H } = m;
   const f = headField(shape);
   const seam = neckSeam(shape);
+  const past = pastNeck(shape);
   const net = surfaceNet(f, {
     min: [-0.62 * H, -0.62 * H, seam - 2 * cell],
     max: [0.62 * H, 0.62 * H, m.chin + 1.05 * H],
     cell,
   });
-  const s = trimSurface(surfaceOf(net.positions, net.quads, HEAD_SKIN), (p) => p[2] - seam - 0.45 * cell);
+  const s = trimSurface(surfaceOf(net.positions, net.quads, HEAD_SKIN), (p) => past(p) - 0.45 * cell);
   const near = (p: Readonly<Vec3>) => f.near(p[0], p[1], p[2], 2 * cell);
   const onto = (p: Vec3): Vec3 => projectToField(near(p), p, 0.02 * cell, 0.1 * H, 3);
   const normal = (p: Readonly<Vec3>): Vec3 =>

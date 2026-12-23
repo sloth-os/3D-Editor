@@ -100,6 +100,12 @@ export interface Blueprint {
    */
   fit?(pose: string, rot: Record<string, Vec3>): void;
   /**
+   * Film characters: how a hand holds a prop that reaches `palm` metres from its middle towards the
+   * palm and `finger` metres along the fingers: where it touches the palm (metres along the hand bone
+   * and out of the palm) and the rotations of the finger bones (radians).
+   */
+  grasp?(side: Side, palm: number, finger: number): { along: number; off: number; rot: Record<string, Vec3> };
+  /**
    * Whether the armature has bones the desk's poses and moves leave alone (the helpers, eyes and hair
    * of a film character): every bone that is not one of `bones`.
    */

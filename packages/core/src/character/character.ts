@@ -6,6 +6,7 @@ import { evaluateFrames } from '../desk/characters/layers';
 import { writePoseKeys } from '../desk/characters/actor';
 import { replaceLook } from '../desk/characters/figure';
 import { refreshAttached } from '../desk/characters';
+import { holdsFinger, renewHolds } from '../desk/characters/attach';
 import { isHumanoidKind, posedBones, requirePose } from '../desk/characters/kinds';
 import {
   SIDES,
@@ -321,6 +322,8 @@ function putOn(
   const bones = { ...o.pose.bones };
   for (const [name, pb] of Object.entries(helperPoses(meta.id, sk)))
     if (!bones[name]?.constraints?.length) bones[name] = pb;
+  for (const { name } of sk.bones)
+    bones[name] ??= { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] };
   // hands nobody has shaped yet hang as the pose they are in would have them: relaxed
   doc.updateObject(meta.id, {
     pose: { ...o.pose, bones },
@@ -360,6 +363,7 @@ export function dressActor(
         out = putOn(doc, meta, full, null);
       });
       out.warnings.push(...kept);
+      renewHolds(doc, meta.id);
     }
     refreshAttached(doc, meta.id);
     return out;
@@ -396,7 +400,7 @@ export function shapeHands(
   character: string,
   shape: HandShape,
   o: HandsOptions = {},
-): { bones: string[]; frames: number[] } {
+): { bones: string[]; frames: number[]; warnings: string[] } {
   const { meta, spec } = requireCharacter(doc, character);
   const sk = bodyShape(resolveCharacter(spec)).skeleton;
   const sides: readonly Side[] = o.side === 'left' ? ['L'] : o.side === 'right' ? ['R'] : SIDES;
@@ -408,10 +412,17 @@ export function shapeHands(
     Object.entries(rot).map(([b, r]) => [b, { location: [0, 0, 0], rotation_euler: r, scale: [1, 1, 1] }]),
   );
   const names = Object.keys(target);
+  const posed = doc.getObject(meta.id)!.pose.bones;
+  const warnings = names.some((b) => holdsFinger(posed[b]))
+    ? [
+        `${meta.name} holds a prop with ${sides.length > 1 ? 'one of these hands' : 'this hand'}: while it does, the ` +
+          'fingers stay closed round it, and the shape shows before and after',
+      ]
+    : [];
   if (o.frame === undefined) {
     const obj = doc.getObject(meta.id)!;
     doc.updateObject(meta.id, { pose: { ...obj.pose, bones: { ...obj.pose.bones, ...target } } });
-    return { bones: names, frames: [] };
+    return { bones: names, frames: [], warnings };
   }
   const blend = Math.max(0, Math.round(o.blend_frames ?? 5));
   const hold = o.hold_frames ? Math.max(0, Math.round(o.hold_frames)) : undefined;
@@ -423,5 +434,5 @@ export function shapeHands(
     hold,
     step: blend === 0,
   });
-  return { bones: names, frames: [from, o.frame, ...(hold ? [o.frame + hold] : [])] };
+  return { bones: names, frames: [from, o.frame, ...(hold ? [o.frame + hold] : [])], warnings };
 }

@@ -18,7 +18,7 @@ import {
   hairSurface,
   headSurface,
 } from './head';
-import { bodyField, bodyShape, loftOf, neckSeam, type BodyShape } from './shape';
+import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign } from './spec';
 import { loopAt, mergeSurface, sewLoops, sewOn, surfaceOf, trimSurface, type Surface } from './surface';
 import { WeightField, toRest, type SkinWeights, type WeightStyle } from './weights';
@@ -110,10 +110,10 @@ function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: bool
   const f = bodyField(shape);
   const { min, max } = f.bounds(2 * cell);
   const m = shape.skeleton.marks;
-  const neck = neckSeam(shape);
-  max[2] = neck + 3 * cell;
+  const neck = pastNeck(shape);
+  max[2] = Math.max(neckSeam(shape), m.shZ + shape.arm.L.sections[0].w) + 3 * cell;
   const net = surfaceNet(f, { min, max, cell });
-  let s = trimSurface(surfaceOf(net.positions, net.quads), (p) => neck - p[2]);
+  let s = trimSurface(surfaceOf(net.positions, net.quads), (p) => -neck(p));
   for (const S of SIDES) {
     const { from, to } = shape.arm[S].axis;
     const L = shape.skeleton.hands[S].length;
@@ -198,13 +198,13 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
 
   const skin = material('skin', 'Skin', design.skin, 0.55);
   let body = skinSurface(shape, cells, !!feet);
-  const seam = neckSeam(shape);
-  const edge = (loopAt(body, (p) => p[2] - seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
+  const seam = pastNeck(shape);
+  const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
   body = showing(body, garments, 0.03 * h);
   add('Body', body, [skin]);
 
   const head = headSurface(shape, cells.head * H);
-  const own = loopAt(head, (p) => p[2] - seam, 0.6 * cells.head * H);
+  const own = loopAt(head, seam, 0.6 * cells.head * H);
   if (own && edge.length) {
     // the edge of the body, taken over point by point
     const ring = edge;

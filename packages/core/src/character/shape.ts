@@ -251,6 +251,16 @@ export function neckSeam(shape: BodyShape): number {
   return neckBase + Math.min(0.012 * shape.h, 0.4 * (chin - neckBase));
 }
 
+/**
+ * The seam as a surface: positive on the head's side of it. Outside the neck it climbs, so that broad
+ * shoulders under a short neck stay with the body.
+ */
+export function pastNeck(shape: BodyShape): (p: Readonly<Vec3>) => number {
+  const seam = neckSeam(shape);
+  const r = 1.1 * shape.neck.sections[0].w;
+  return (p) => p[2] - seam - 0.6 * Math.max(0, Math.abs(p[0]) - r);
+}
+
 /** The skin's field in the modelling pose, without hands and feet, the head only roughly. */
 export function bodyField(shape: BodyShape): ShapeField {
   const f = new ShapeField();

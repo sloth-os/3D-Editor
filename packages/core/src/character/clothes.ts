@@ -173,6 +173,7 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut, over: readonly Ga
   const sleeves = { L: loftOf(shape.arm.L).value, R: loftOf(shape.arm.R).value };
   const trunk = new ShapeField().add(loftOf(shape.torso), 0);
   if (shape.belly) trunk.add(massOf(shape.belly), shape.belly.k);
+  for (const b of shape.bust) trunk.add(massOf(b), b.k);
   /** Negative for what is nearer to the arm than to the trunk. */
   const offArm = (p: Readonly<Vec3>): number =>
     (sleeves[sideAt(p)](p[0], p[1], p[2]) - trunk.value(p[0], p[1], p[2])) / 2;
@@ -195,20 +196,33 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut, over: readonly Ga
       g: (p) => {
         const S = sideAt(p);
         const left = at - along(shape.arm[S], p);
-        if (left > 0) return left;
+        if (left > 0.1 * h) return left;
         return Math.max(left, offArm(p));
       },
       band: { height: 0.011 * h, stand: 0.0009 * h, trim: false },
     });
   } else {
     const n: Vec3 = normalize3([1, 0, 0.36]);
+    // room for a strap between it and the neckline
+    const strap = Math.max(m.shX - 0.017 * h, neckR + 0.022 * h);
     openings.push({
-      g: (p) => -((Math.abs(p[0]) - m.shX + 0.017 * h) * n[0] + (p[2] - m.shZ) * n[2]),
+      // an armhole ends a hand's width under the shoulder, and takes no cloth far from the arm
+      g: (p) => {
+        const past = (Math.abs(p[0]) - strap) * n[0] + (p[2] - m.shZ) * n[2];
+        const under = Math.min(m.shZ - 0.066 * h - p[2], offArm(p));
+        return smoothMax(-past, Math.max(under, offArm(p) - 0.009 * h), 0.012 * h);
+      },
       band: { height: 0.006 * h, stand: 0.0009 * h, trim: true },
     });
   }
   return { item, field: f, openings, grain: 1 };
 }
+
+/** The larger of two, rounded where they are within `k` of each other. */
+const smoothMax = (a: number, b: number, k: number): number => {
+  const d = Math.max(0, k - Math.abs(a - b)) / k;
+  return Math.max(a, b) + d * d * k * 0.25;
+};
 
 interface BottomCut {
   /** Where the legs end, a share of the leg to the ankle. */

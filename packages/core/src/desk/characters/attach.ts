@@ -450,10 +450,17 @@ export const HOLD_BLEND = 6;
 /** Offset (frames) before a release at which the held prop is read where it is seen in the hand. */
 const RELEASE_EPS = 1e-3;
 
-/** Arm bones whose carrying posture a hold on `subtarget` keys (a person's hand; none for a mouth). */
+const FINGER_BONES = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) =>
+  [1, 2, 3].map((i) => `${f}.${i}`),
+);
+
+/**
+ * Bones whose carrying posture a hold on `subtarget` keys: the arm of a person's hand and the fingers
+ * of one that has them; none for a mouth.
+ */
 const armBones = (subtarget: string): string[] => {
   const m = /^hand\.([LR])$/.exec(subtarget);
-  return m ? [`upper_arm.${m[1]}`, `forearm.${m[1]}`] : [];
+  return m ? ['upper_arm', 'forearm', ...FINGER_BONES].map((b) => `${b}.${m[1]}`) : [];
 };
 
 /** Id of the carrying-posture constraint a hold (CHILD_OF `holdId`) puts on arm bone `bone`. */
@@ -500,14 +507,27 @@ function holdArm(
   const kind = requireBuiltKind(meta.kind);
   if (!isHumanoidKind(kind)) return;
   const { rot } = humanRotations(HOLD_ARM, humanoidStoop(kind), meta.height);
+  const arm = Object.fromEntries(['upper_arm', 'forearm'].map((b) => [`${b}.${side}`, rot[`${b}.${side}`]]));
+  keepBones(doc, meta, arm, propName, holdId, frame, release, w);
+}
+
+/** Keeps bones at rotations (radians) while a hold lasts: holdArm's constraints, on any bones. */
+function keepBones(
+  doc: SceneDoc,
+  meta: ActorMeta,
+  rot: Readonly<Record<string, Vec3 | undefined>>,
+  propName: string,
+  holdId: string,
+  frame: number,
+  release: number,
+  w: KeyWriter,
+): void {
   const obj = doc.getObject(meta.id)!;
   const bones: Record<string, PoseBone> = { ...obj.pose.bones };
-  const arm = [`upper_arm.${side}`, `forearm.${side}`];
-  const taken = arm.flatMap((b) => (bones[b]?.constraints ?? []).map((c) => c.name));
+  const taken = Object.keys(rot).flatMap((b) => (bones[b]?.constraints ?? []).map((c) => c.name));
   const name = uniqueName(`${HOLD_PREFIX}${propName}`, taken);
-  for (const bone of arm) {
+  for (const [bone, e] of Object.entries(rot)) {
     const pb = bones[bone];
-    const e = rot[bone];
     if (!pb || !e) continue;
     const c = createConstraint('LIMIT_ROTATION', {
       id: armId(holdId, bone),
@@ -604,6 +624,27 @@ function settleHolds(
     else truncateHold(doc, propId, s, grab);
   }
 }
+
+/**
+ * Has an actor take what it holds anew, with the hand it has now: a mannequin's holds, once it is a
+ * film character, close its fingers round the props.
+ */
+export function renewHolds(doc: SceneDoc, actorId: string): void {
+  for (const o of doc.listObjects())
+    for (const s of attachSpans(doc, o.id, HOLD_PREFIX)) {
+      const m = /^hand\.([LR])$/.exec(s.constraint.subtarget ?? '');
+      if (!m || s.constraint.target !== actorId || !Number.isFinite(s.grab)) continue;
+      holdObject(doc, actorId, o.id, {
+        hand: m[1] === 'L' ? 'left' : 'right',
+        frame: s.grab,
+        ...(Number.isFinite(s.release) ? { release_frame: s.release } : {}),
+      });
+    }
+}
+
+/** Whether a finger bone is kept closed round a prop at some time (keepBones). */
+export const holdsFinger = (pb: PoseBone | undefined): boolean =>
+  !!pb?.constraints?.some((c) => c.type === 'LIMIT_ROTATION' && c.name.startsWith(HOLD_PREFIX));
 
 /** World bounds of an object and its children's meshes (a store model's root holds its pieces). */
 function subtreeBounds(doc: SceneDoc, fs: FrameState, rootId: string): { min: Vec3; max: Vec3 } | null {
@@ -833,7 +874,7 @@ export function holdObject(
   // the grip: on the palm side of the hand's middle (the palm of a hanging or carrying hand faces
   // the body: +X, the character's left, for the right hand) or between an animal's jaws
   const sign = side === 'L' ? -1 : 1;
-  const grip = transformPoint3(
+  let grip = transformPoint3(
     hand.matrix,
     human ? [sign * 0.012 * meta.height, 0.55 * hand.length, 0] : [0, 0.85 * hand.length, 0.03 * meta.height],
   );
@@ -842,12 +883,29 @@ export function holdObject(
   // prop's own scale applies on top, as its channels have it)
   const desired = normalizedAxes(seen);
   const box = subtreeBounds(doc, before, prop.id);
+  // a character's hand closes round the prop: how far it reaches from its middle along a direction
+  const through = (d: Readonly<Vec3>): number =>
+    Math.min(...[0, 1, 2].map((k) => (box!.max[k] - box!.min[k]) / 2 / Math.max(1e-6, Math.abs(d[k]))));
+  const palmHalf = box ? through(palm) : 0;
+  const grasp = human
+    ? blueprintOf(meta).grasp?.(
+        side,
+        palmHalf,
+        box ? through(normalize3(transformDirection3(hand.matrix, [0, 1, 0]))) : 0,
+      )
+    : undefined;
+  if (grasp) {
+    const wf = new KeyWriter();
+    keepBones(doc, meta, grasp.rot, prop.name, c.id, grab, release, wf);
+    wf.commit(doc);
+    grip = transformPoint3(hand.matrix, [sign * grasp.off, grasp.along, 0]);
+  }
   const centre: Vec3 = box
     ? (box.min.map((v, k) => (v + box.max[k]) / 2) as Vec3)
     : [seen[12], seen[13], seen[14]];
   if (box) {
     const half = [0, 1, 2].reduce((a, k) => a + Math.abs(palm[k]) * (box.max[k] - box.min[k]) * 0.5, 0);
-    const push = human ? Math.max(0, half - 0.004 * meta.height) : 0;
+    const push = grasp ? palmHalf : human ? Math.max(0, half - 0.004 * meta.height) : 0;
     for (let k = 0; k < 3; k++) desired[12 + k] += grip[k] + palm[k] * push - centre[k];
   } else for (let k = 0; k < 3; k++) desired[12 + k] = grip[k];
   // CHILD_OF: result = hand · inverse · own; the placement (hand-relative) is hand⁻¹ · desired

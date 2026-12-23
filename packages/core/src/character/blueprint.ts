@@ -15,6 +15,7 @@ import {
 } from '../desk/characters/rig';
 import { bodyArms } from './arms';
 import { footReach } from './foot';
+import { graspOf } from './grasp';
 import { poseHands } from './hand-shape';
 import { faceMarks } from './head';
 import { bodyShape, type BodyLoft, type BodyShape } from './shape';
@@ -200,6 +201,7 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
     points: {},
     accent: false,
     ownBones: true,
+    grasp: (S, palm, finger) => graspOf(sk, S, palm, finger),
     fit(pose, rot) {
       poseHands(sk, pose, rot);
       for (const S of SIDES) {
