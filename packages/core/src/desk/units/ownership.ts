@@ -46,7 +46,7 @@ export const FIGURE_ROOT_UNIT_PROPS = ['desk_role', 'desk_kind', 'desk_height_m'
 /** Fields every part leaves to the scene. */
 export const PART_SCENE_FIELDS = ['name'] as const;
 /** Fields every object leaves to the scene (besides PART_SCENE_FIELDS). */
-export const OBJECT_SCENE_FIELDS = ['collection', 'rigid_body', 'nla_tracks', 'anim_step'] as const;
+export const OBJECT_SCENE_FIELDS = ['collection', 'rigid_body', 'nla_tracks', 'anim_step', 'float'] as const;
 /** Fields an instance's root leaves to the scene. */
 export const ROOT_SCENE_FIELDS = [
   'location',

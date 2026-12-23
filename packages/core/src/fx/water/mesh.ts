@@ -25,9 +25,9 @@ export interface WaterGrid {
 }
 
 /** Cells of a grid, at most. */
-export const MOST_WATER_CELLS = 260_000;
+export const MOST_WATER_CELLS = 110_000;
 /** Each cell away from the fine areas is this much larger than its neighbour. */
-const GROWTH = 0.11;
+const GROWTH = 0.18;
 
 const grids = new Map<string, WaterGrid>();
 
@@ -73,7 +73,12 @@ export function waterGrid(
   const grid: WaterGrid = {
     xs,
     ys,
-    area: { x: (minX + maxX) / 2, y: (minY + maxY) / 2, hx: (maxX - minX) / 2 + 6, hy: (maxY - minY) / 2 + 6 },
+    area: {
+      x: (minX + maxX) / 2,
+      y: (minY + maxY) / 2,
+      hx: (maxX - minX) / 2 + 6,
+      hy: (maxY - minY) / 2 + 6,
+    },
     faces,
     faceMaterials: new Array<number>(faces.length).fill(0),
     faceSmooth: new Array<boolean>(faces.length).fill(true),
@@ -96,9 +101,9 @@ function axis(stretches: [number, number][], cell: number, reach: number): Float
     return cell + away * GROWTH;
   };
   const up = [mid];
-  for (let x = mid; x < to; ) up.push((x = Math.min(to, x + stepAt(x + stepAt(x) / 2))));
+  for (let x = mid; x < to;) up.push((x = Math.min(to, x + stepAt(x + stepAt(x) / 2))));
   const down: number[] = [];
-  for (let x = mid; x > from; ) down.push((x = Math.max(from, x - stepAt(x - stepAt(x) / 2))));
+  for (let x = mid; x > from;) down.push((x = Math.max(from, x - stepAt(x - stepAt(x) / 2))));
   return Float64Array.from([...down.reverse(), ...up]);
 }
 
@@ -119,12 +124,12 @@ export function waterCells(
 const P = new Float64Array(5);
 
 /** Colours for renderers that do not shade the water by themselves: foam over water. */
-function tint(s: OpenWater['s'], depthLight: number, foam: number, out: number[]): void {
+function tint(s: OpenWater['s'], depthLight: number, foam: number, out: number[], at: number): void {
   for (let k = 0; k < 3; k++) {
     const water = s.deep[k] + (s.shallow[k] - s.deep[k]) * depthLight;
-    out.push(water + (s.foam_color[k] - water) * foam * 0.85);
+    out[at + k] = water + (s.foam_color[k] - water) * foam * 0.85;
   }
-  out.push(1);
+  out[at + 3] = 1;
 }
 
 /** The water on its grid. */
@@ -132,7 +137,7 @@ export function waterMesh(grid: WaterGrid, water: OpenWater): MeshData {
   const { xs, ys } = grid;
   const n = xs.length * ys.length;
   const positions = new Array<number>(n * 3);
-  const colors: number[] = [];
+  const colors = new Array<number>(n * 4);
   const rest = new Float32Array(n * 3);
   const height = Math.max(0.1, water.s.height);
   let c = 0;
@@ -148,7 +153,7 @@ export function waterMesh(grid: WaterGrid, water: OpenWater): MeshData {
       rest[c + 1] = ys[j];
       rest[c + 2] = P[3];
       const crest = Math.min(1, Math.max(0, P[2] / height)) * 0.35;
-      tint(water.s, Math.min(1, crest + water.shoal(P[4])), P[3], colors);
+      tint(water.s, Math.min(1, crest + water.shoal(P[4])), P[3], colors, (c / 3) * 4);
     }
   }
   const mesh: MeshData = {
@@ -180,7 +185,7 @@ export function movedMesh(base: MeshData, waterFor: (area: WaterArea) => OpenWat
   const n = p.length / 3;
   const { edge, cell } = edgesOf(base);
   const positions = new Array<number>(p.length);
-  const colors: number[] = [];
+  const colors = new Array<number>(n * 4);
   const rest = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const c = i * 3;
@@ -192,7 +197,7 @@ export function movedMesh(base: MeshData, waterFor: (area: WaterArea) => OpenWat
     rest[c] = p[c];
     rest[c + 1] = p[c + 1];
     rest[c + 2] = P[3];
-    tint(water.s, water.shoal(P[4]), P[3], colors);
+    tint(water.s, water.shoal(P[4]), P[3], colors, i * 4);
   }
   const mesh: MeshData = { ...base, positions, colors, faceSmooth: base.faces.map(() => true) };
   setWater(mesh, water, rest);

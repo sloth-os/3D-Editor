@@ -897,7 +897,18 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       const [r, g, b] = [0, 1, 2].map((k) => (s.deep[k] + s.shallow[k]) / 2);
       fallback = { ...fallback, r, g, b, vertexColors: false };
     } else if (wet) {
-      fallback = { ...fallback, blend: 0, tex: null, procedural: null, maps: null };
+      // (a boat keeps the water out of its inside: holes, as in a cut-out)
+      const holes = wet.surface.hulls.length > 0;
+      fallback = {
+        ...fallback,
+        alpha: 1,
+        threshold: 0.5,
+        blend: holes ? 1 : 0,
+        vertexColors: false,
+        tex: null,
+        procedural: null,
+        maps: null,
+      };
       fallback.water = new WaterShade(wet.surface, wet.rest, o.worldMatrix, view, height, fallback);
       fallback.water.material.water = fallback.water;
     }

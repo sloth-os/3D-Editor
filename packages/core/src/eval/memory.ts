@@ -1,5 +1,6 @@
 import type { CurveData, ModifierData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
+import { waterCells } from '../fx/water/mesh';
 import { roundBevelProfile, type BevelFillType } from '../curve/bevel';
 import { glyphOutline } from '../curve/font';
 import {
@@ -114,6 +115,8 @@ export const MODIFIER_BYTES_PER_RESULT_FACE = {
   BEVEL_ADDED: 1700,
   /** Faces swept by Screw (estimated from the profile's vertices). */
   SCREW: 700,
+  /** Points, colours and places at rest of a water, for the three moments of a frame. */
+  OCEAN: 600,
   /** Boolean: faces of both operands. */
   BOOLEAN: 4000,
 } as const;
@@ -238,6 +241,19 @@ function estimateParsed(
         lower: ctx.forRender
           ? 'render_steps or iterations'
           : 'steps (render_steps for renders) or iterations',
+      };
+    }
+    case 'OCEAN': {
+      if (p.shape === 'MESH') return { result: same(input), bytes: K.OCEAN * Math.max(F, V), lower: '' };
+      const cells = waterCells(
+        (p.areas as [number, number, number, number][] | undefined) ?? [],
+        num(p.cell, 0.7),
+        num(p.reach, 4000),
+      );
+      return {
+        result: { faces: cells, corners: 4 * cells, vertices: cells },
+        bytes: K.OCEAN * cells,
+        lower: 'the areas of the water, or a larger cell',
       };
     }
     case 'SOLIDIFY': {

@@ -1,5 +1,6 @@
 import type { Mat4, Vec3 } from '../math/types';
 import { invert4, multiply4 } from '../math/mat4';
+import { hullFrom, inHull, type Hull } from '../fx/water/hull';
 import type { OpenWater } from '../fx/water/surface';
 import type { SurfaceMaterial } from './raster';
 import type { RenderView } from './view';
@@ -59,6 +60,7 @@ export class WaterShade {
   readonly material: SurfaceMaterial;
   mirror: MirrorImage | null = null;
   private readonly inv: Mat4;
+  private readonly hulls: Hull[];
   private readonly scale: number;
   /** Metres a pixel covers at distance 1 (perspective) or anywhere (orthographic). */
   private readonly pixel: number;
@@ -73,9 +75,16 @@ export class WaterShade {
     base: SurfaceMaterial,
   ) {
     this.inv = invert4(world) ?? world;
+    this.hulls = surface.hulls.map((h) => ({ map: h.map, inv: hullFrom(h, this.inv) }));
     this.scale = Math.hypot(world[0], world[1], world[2]) || 1;
     this.pixel = 2 / (Math.abs(view.proj[5]) * height);
     this.material = { ...base, metallic: 0, transmission: 0, ior: 1.333 };
+  }
+
+  /** Whether no water is seen at a point of the world because it lies inside a boat. */
+  dry(x: number, y: number, z: number): boolean {
+    for (const h of this.hulls) if (inHull(h.map, h.inv, x, y, z)) return true;
+    return false;
   }
 
   /** Works out the pixel at (wx, wy, wz) of the world, whose place at rest is (x, y). */

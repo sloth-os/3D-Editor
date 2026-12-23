@@ -1,12 +1,12 @@
 import type { Vec3 } from '../../math/types';
 import type { MeshData } from '../../mesh/types';
 import { noiseTiles, NOISE_TILE, gradientNoise } from '../noise';
+import type { Hull } from './hull';
 import { RIPPLE_METRES, rippleAt, rippleTile, type RippleTile } from './ripples';
 import { FAR, DEEP, seabedAt, type SeabedMap } from './seabed';
 import {
   QUARTER,
   SINE_INDEX_MASK,
-  TO_TABLE,
   carried,
   phasesAt,
   sineTable,
@@ -74,10 +74,28 @@ const smooth = (a: number, b: number, x: number): number => {
   return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 };
 
+/** The waves that a grid still shows, with what is left of each. */
+interface Band {
+  n: number;
+  amp: Float64Array;
+  push: Float64Array;
+  /** Their compression: push × k. */
+  sharp: Float64Array;
+}
+
+const TURN = SINE_INDEX_MASK;
+const TURN_4 = QUARTER;
+
 export class OpenWater {
   readonly waves: WaveSet;
   private readonly phase: Float64Array;
-  private readonly before: Float64Array;
+  /** Turn of every wave over the steps back in time of the foam, and what is left of the foam after them. */
+  private readonly turns: { cos: Float64Array; sin: Float64Array };
+  private readonly fade = Float64Array.from({ length: FOAM_STEPS }, (_, q) =>
+    Math.exp((-q * FOAM_STEP) / FOAM_LASTS),
+  );
+  private readonly back = new Float64Array(FOAM_STEPS);
+  private readonly bands = new Map<number, Band>();
   private readonly tile: RippleTile | null;
   private readonly bed = new Float64Array(2);
   private readonly wake = new Float64Array(3);
@@ -104,17 +122,48 @@ export class OpenWater {
     seconds: number,
     readonly map: SeabedMap | null,
     readonly wakes: WakeMap | null = null,
+    readonly hulls: readonly Hull[] = [],
   ) {
     this.t = seconds * s.speed;
     this.waves = waveSet(s);
     this.phase = new Float64Array(this.waves.n);
-    this.before = new Float64Array(this.waves.n);
     phasesAt(this.waves, this.t, this.phase);
-    phasesAt(this.waves, this.t - FOAM_STEP, this.before);
+    const w = this.waves;
+    this.turns = { cos: new Float64Array(w.n * FOAM_STEPS), sin: new Float64Array(w.n * FOAM_STEPS) };
+    for (let i = 0; i < w.n; i++)
+      for (let q = 0; q < FOAM_STEPS; q++) {
+        this.turns.cos[i * FOAM_STEPS + q] = Math.cos(w.omega[i] * q * FOAM_STEP);
+        this.turns.sin[i * FOAM_STEPS + q] = Math.sin(w.omega[i] * q * FOAM_STEP);
+      }
     this.tile = s.ripples > 0 ? rippleTile(s.seed, s.heading, Math.round(this.t * 1e4) / 1e4) : null;
     // 3.1 deviations: a single crest here and there; 0.9: every third wave
     this.breaks = this.waves.squeeze * (3.3 - 2.3 * Math.pow(Math.min(1, s.foam), 0.8));
     this.foamTile = noiseTiles().lumps;
+  }
+
+  /** The waves a grid of `cell` metres shows, in steps of a tenth of the size. */
+  private band(cell: number): Band {
+    const step = cell > 0 ? Math.max(-60, Math.round(Math.log(cell) * 10)) : -60;
+    const known = this.bands.get(step);
+    if (known) return known;
+    const w = this.waves;
+    const size = Math.exp(step / 10);
+    const b: Band = {
+      n: 0,
+      amp: new Float64Array(w.n),
+      push: new Float64Array(w.n),
+      sharp: new Float64Array(w.n),
+    };
+    for (let i = 0; i < w.n; i++) {
+      const share = carried(w.long[i], size);
+      if (share <= 0) break; // the rest is shorter
+      b.n = i + 1;
+      b.amp[i] = w.amp[i] * share;
+      b.push[i] = w.push[i] * share;
+      b.sharp[i] = w.push[i] * w.k[i] * share;
+    }
+    this.bands.set(step, b);
+    return b;
   }
 
   /** How much of the waves' height is left over the ground at a depth: they lie down towards a shore. */
@@ -157,7 +206,7 @@ export class OpenWater {
 
   /** Where the water has the point whose place at rest is (x, y): x, y, z, foam, depth. Waves under `cell` left out. */
   move(x: number, y: number, cell: number, out: Float64Array, foam = false): void {
-    const { waves: w, phase, before } = this;
+    const { waves: w, phase } = this;
     const [fx, fy] = [this.s.flow[0] * this.t, this.s.flow[1] * this.t];
     const X = x - fx;
     const Y = y - fy;
@@ -168,26 +217,29 @@ export class OpenWater {
     let dx = 0;
     let dy = 0;
     let z = 0;
+    // compression now and at the steps back in time: each turns every wave by the same angle
+    const g = this.back;
+    g.fill(0);
     const steps = foam && this.s.foam > 0 ? FOAM_STEPS : 1;
+    const band = this.band(cell);
+    const { kx, ky, dx: ux, dy: uy } = w;
+    const { cos: turnCos, sin: turnSin } = this.turns;
+    for (let i = 0; i < band.n; i++) {
+      const at = Math.floor(kx[i] * X + ky[i] * Y + phase[i]);
+      const c = sin[(at + TURN_4) & TURN];
+      const sn = sin[at & TURN];
+      z += band.amp[i] * c;
+      const p = band.push[i] * sn;
+      dx -= p * ux[i];
+      dy -= p * uy[i];
+      const q = band.sharp[i];
+      g[0] += q * c;
+      for (let k = 1; k < steps; k++)
+        g[k] += q * (c * turnCos[i * FOAM_STEPS + k] - sn * turnSin[i * FOAM_STEPS + k]);
+    }
     let best = 0;
     for (let q = 0; q < steps; q++) {
-      let sum = 0;
-      for (let i = 0; i < w.n; i++) {
-        const share = carried((2 * Math.PI) / w.k[i], cell);
-        if (share <= 0) break; // the rest is shorter
-        // (a step back in time turns each wave by the same angle)
-        const back = q ? q * (before[i] - phase[i]) : 0;
-        const a = (w.kx[i] * X + w.ky[i] * Y) * TO_TABLE + phase[i] + back;
-        const at = Math.floor(a);
-        const c = sin[(at + QUARTER) & SINE_INDEX_MASK] * share;
-        sum += w.push[i] * w.k[i] * c;
-        if (q) continue;
-        const sn = sin[at & SINE_INDEX_MASK] * share;
-        z += w.amp[i] * c;
-        dx -= w.push[i] * w.dx[i] * sn;
-        dy -= w.push[i] * w.dy[i] * sn;
-      }
-      const over = this.crest(sum) * Math.exp((-q * FOAM_STEP) / FOAM_LASTS);
+      const over = this.crest(g[q]) * this.fade[q];
       if (over > best) best = over;
     }
     const calm = this.calm(depth);
@@ -265,19 +317,18 @@ export class OpenWater {
     let zy = 0;
     let lost = 0;
     for (let i = 0; i < w.n; i++) {
-      const k = w.k[i];
       // (crests that run away from the eye are not endless either: none is seen as a line to the horizon)
       const cos = Math.max(0.22, Math.abs(w.dx[i] * vx + w.dy[i] * vy));
       const size = across + (along - across) * cos;
-      const share = carried((2 * Math.PI) / k, size);
-      const steep = w.amp[i] * k;
-      if (share < 1) lost += (1 - share * share) * steep * steep * 0.5;
+      const share = carried(w.long[i], size);
+      if (share < 1) lost += (1 - share * share) * w.slope2[i];
       if (share <= 0) continue;
-      const at = Math.floor((w.kx[i] * X + w.ky[i] * Y) * TO_TABLE + phase[i]);
-      const sn = sin[at & SINE_INDEX_MASK] * share;
-      const c = sin[(at + QUARTER) & SINE_INDEX_MASK] * share * w.push[i] * k;
-      zx -= w.amp[i] * w.kx[i] * sn;
-      zy -= w.amp[i] * w.ky[i] * sn;
+      const at = Math.floor(w.kx[i] * X + w.ky[i] * Y + phase[i]);
+      const sn = sin[at & TURN] * share;
+      const c = sin[(at + TURN_4) & TURN] * share * w.push[i] * w.k[i];
+      const t = w.steep[i] * sn;
+      zx -= t * w.dx[i];
+      zy -= t * w.dy[i];
       xx += c * w.dx[i] * w.dx[i];
       xy += c * w.dx[i] * w.dy[i];
       yy += c * w.dy[i] * w.dy[i];
@@ -379,7 +430,7 @@ export class OpenWater {
       const e = n / 0.7;
       const b = 1 - read((0.6 * x + 0.8 * y) * d, (0.6 * y - 0.8 * x) * d + drift);
       const f = 1 - read((0.8 * x + 0.6 * y) * e, (0.8 * y - 0.6 * x) * e);
-      v += ((0.5 * a + 0.34 * b + 0.3 * f - 0.07) - a) * near;
+      v += (0.5 * a + 0.34 * b + 0.3 * f - 0.07 - a) * near;
     }
     // from afar the threads run together to an even share
     const far = smooth(0.25, 1.6, size);

@@ -23,7 +23,9 @@ export interface FloatScene {
 }
 
 /** The ocean modifier of an object, with its parameters; null when it has none. */
-export function oceanOf(o: Pick<ObjectData, 'modifiers'>): { modifier: ModifierData; params: OceanParams } | null {
+export function oceanOf(
+  o: Pick<ObjectData, 'modifiers'>,
+): { modifier: ModifierData; params: OceanParams } | null {
   const modifier = o.modifiers.find((m) => m.type === 'OCEAN');
   const parsed = modifier && oceanSchema.safeParse(modifier.params ?? {});
   return parsed?.success ? { modifier: modifier!, params: parsed.data } : null;

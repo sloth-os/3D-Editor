@@ -14,7 +14,12 @@ export const oceanSchema = z.object({
     .default('OPEN')
     .describe('OPEN: its own surface out to `reach`; MESH: moves the surface it is given (pond, river)'),
   height: z.number().min(0).max(20).default(0.6).describe('Height of the higher waves, trough to crest (m)'),
-  length: z.number().min(0.5).max(400).default(12).describe('Distance between the crests of the main waves (m)'),
+  length: z
+    .number()
+    .min(0.5)
+    .max(400)
+    .default(12)
+    .describe('Distance between the crests of the main waves (m)'),
   heading: z.number().default(90).describe('Where the waves run to (degrees from +X towards +Y)'),
   spread: z.number().min(0).max(1).default(0.5).describe('0: all one way … 1: from everywhere'),
   chop: z.number().min(0).max(1).default(0.7).describe('How sharp the crests are'),
@@ -26,7 +31,9 @@ export const oceanSchema = z.object({
   flow_y: z.number().min(-10).max(10).default(0).describe('Stream along y (m/s)'),
   seed: z.number().int().min(0).max(1e6).default(0),
   deep: colour.default([0.006, 0.028, 0.04]).describe('Colour of the deep water (linear)'),
-  shallow: colour.default([0.05, 0.2, 0.19]).describe('Colour over shallow ground and in thin crests (linear)'),
+  shallow: colour
+    .default([0.05, 0.2, 0.19])
+    .describe('Colour over shallow ground and in thin crests (linear)'),
   foam_color: colour.default([0.82, 0.86, 0.87]).describe('Colour of the foam (linear)'),
   clarity: z.number().min(0.05).max(40).default(2.5).describe('Depth at which the ground is not seen (m)'),
   reach: z.number().min(5).max(20000).default(4000).describe('OPEN: how far it goes from its middle (m)'),
@@ -43,6 +50,7 @@ export const oceanSchema = z.object({
     .max(12)
     .default([])
     .describe('Length and width of each of them (m)'),
+  hulls: z.array(z.string()).max(12).default([]).describe('Boats that keep the water out of their inside'),
 });
 export type OceanParams = z.infer<typeof oceanSchema>;
 

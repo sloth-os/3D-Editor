@@ -51,7 +51,7 @@ interface Box {
 }
 
 /** World box of an object's stored mesh. */
-export function worldBox(doc: SceneDoc, o: ObjectData): Box | null {
+function worldBox(doc: SceneDoc, o: ObjectData): Box | null {
   const mesh = o.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
   if (!mesh?.positions.length) return null;
   const m = doc.worldMatrix(o.id);

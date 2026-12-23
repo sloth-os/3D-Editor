@@ -2,6 +2,7 @@ import type { Mat4 } from '../math/types';
 import { invert4, multiply4 } from '../math/mat4';
 import type { MeshData } from '../mesh/types';
 import { waterGrid, waterMesh, movedMesh, type WaterArea } from '../fx/water/mesh';
+import { hullAt } from '../fx/water/hull';
 import { seabedMap } from '../fx/water/seabed';
 import { oceanSchema, waterSettings, type OceanParams } from '../fx/water/settings';
 import { OpenWater } from '../fx/water/surface';
@@ -60,12 +61,17 @@ export function waterAt(p: OceanParams, ctx: ModifierContext, area: WaterArea | 
     return o ? [{ mesh: o.mesh, matrix: multiply4(inv, o.matrix) }] : [];
   });
   const map = area && items.length ? seabedMap(items, area) : null;
+  const hulls = p.hulls.flatMap((id) => {
+    const o = ctx.getObjectMesh(id);
+    return (o && hullAt(o.mesh, multiply4(inv, o.matrix))) ?? [];
+  });
   const tracks = p.wakes.length ? tracksOf(p, ctx, inv) : [];
   return new OpenWater(
     waterSettings(p),
     ctx.frame / (ctx.fps ?? 24),
     map,
     tracks.length ? wakeMap(tracks) : null,
+    hulls,
   );
 }
 
@@ -76,7 +82,7 @@ export const oceanModifier: ModifierDef<typeof oceanSchema> = {
   description: 'Moving water: a sea to the horizon, or waves on the surface it is given',
   schema: oceanSchema,
   timeDependent: true,
-  dependencies: (p) => [...p.ground, ...p.wakes],
+  dependencies: (p) => [...p.ground, ...p.wakes, ...p.hulls],
   history: (p) => (p.wakes.length ? { objects: p.wakes, input: false } : null),
   apply(mesh, p, ctx): MeshData {
     if (p.shape === 'MESH') return movedMesh(mesh, (area) => waterAt(p, ctx, area));

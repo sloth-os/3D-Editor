@@ -28,9 +28,14 @@ export const FX_COSTS: OperatorCosts = {
   estimates: {
     'fx.add': effectObjects,
     'fx.update': effectObjects,
+    'fx.ocean_add': effectObjects,
     'fx.describe': lookAtFrame,
     'fx.emitter': lookAtFrame,
   },
-  unestimated: [{ match: 'fx.remove', reason: 'removes objects' }],
+  unestimated: [
+    { match: 'fx.remove', reason: 'removes objects' },
+    { match: 'fx.ocean_update', reason: 'changes numbers of a water, whose grid has a fixed most' },
+    { match: 'fx.float', reason: 'a few numbers on at most twelve objects' },
+  ],
   boundedGrowth: {},
 };

@@ -1191,6 +1191,14 @@ export class Rasterizer {
         let a = 1;
         if (blend === 1) {
           if (mat.alpha * ca < mat.threshold) continue;
+          if (
+            mat.water?.dry(
+              l0 * S[oa + 7] + l1 * S[ob + 7] + l2 * S[oc + 7],
+              l0 * S[oa + 8] + l1 * S[ob + 8] + l2 * S[oc + 8],
+              l0 * S[oa + 9] + l1 * S[ob + 9] + l2 * S[oc + 9],
+            )
+          )
+            continue;
         } else if (blend === 2 && this.blendPass) {
           a = mat.alpha * ca;
           if (!(a > 1e-4)) continue;

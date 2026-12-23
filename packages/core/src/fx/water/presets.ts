@@ -45,7 +45,7 @@ export const WATER_KINDS = {
       chop: 1,
       spread: 0.45,
       ripples: 1,
-      foam: 0.72,
+      foam: 0.86,
       surf: 1.3,
     },
   },

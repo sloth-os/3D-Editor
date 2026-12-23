@@ -34,9 +34,10 @@ export interface WaveSettings {
 /** The waves of a sum, longest first. */
 export interface WaveSet {
   n: number;
+  /** k = 2π / length as a vector, in steps of the sine table per metre. */
   kx: Float64Array;
   ky: Float64Array;
-  /** |k| and the direction of each. */
+  /** |k| (1/m) and the direction of each. */
   k: Float64Array;
   dx: Float64Array;
   dy: Float64Array;
@@ -45,6 +46,10 @@ export interface WaveSet {
   /** Horizontal movement: amp × sharpness. */
   push: Float64Array;
   phase: Float64Array;
+  /** Wavelength, amp × k, and the mean square of its slope. */
+  long: Float64Array;
+  steep: Float64Array;
+  slope2: Float64Array;
   /** Root mean square of the compression Σ push·k·cos: how sharp the crests are on the whole. */
   squeeze: number;
   height: number;
@@ -55,7 +60,7 @@ export interface WaveSet {
 const SINE_SIZE = 1 << 14;
 const SINE_MASK = SINE_SIZE - 1;
 export const QUARTER = SINE_SIZE >> 2;
-export const TO_TABLE = SINE_SIZE / (2 * Math.PI);
+const TO_TABLE = SINE_SIZE / (2 * Math.PI);
 let sines: Float32Array | null = null;
 /** Sines of a full turn in 16384 steps: index (angle · TO_TABLE) & mask, a quarter further on the cosine. */
 export function sineTable(): Float32Array {
@@ -100,6 +105,9 @@ function buildWaves(s: WaveSettings): WaveSet {
     amp: zero(),
     push: zero(),
     phase: zero(),
+    long: zero(),
+    steep: zero(),
+    slope2: zero(),
     squeeze: 0,
     height: s.height,
   };
@@ -121,14 +129,14 @@ function buildWaves(s: WaveSettings): WaveSet {
     const power = Math.pow(r, -4) * Math.exp(-1.25 * Math.pow(r, -4)) * Math.pow(2.6, near) * share;
     // long waves go with the wind, short ones every way
     const wide = s.spread * (0.45 + 0.55 * Math.min(2.2, Math.abs(Math.log(r)) * 1.4));
-    const gauss =
-      hash01(key, i, 1) + hash01(key, i, 2) + hash01(key, i, 3) + hash01(key, i, 4) - 2; // −2…2, σ 0.58
+    const gauss = hash01(key, i, 1) + hash01(key, i, 2) + hash01(key, i, 3) + hash01(key, i, 4) - 2; // −2…2, σ 0.58
     const a = s.heading + gauss * 1.7 * wide;
     w.dx[i] = Math.cos(a);
     w.dy[i] = Math.sin(a);
     w.k[i] = k;
-    w.kx[i] = k * w.dx[i];
-    w.ky[i] = k * w.dy[i];
+    w.long[i] = length;
+    w.kx[i] = k * w.dx[i] * TO_TABLE;
+    w.ky[i] = k * w.dy[i] * TO_TABLE;
     w.omega[i] = omega;
     w.phase[i] = 2 * Math.PI * hash01(key, i, 5);
     w.amp[i] = Math.sqrt(power);
@@ -139,7 +147,9 @@ function buildWaves(s: WaveSettings): WaveSet {
   let steep = 0;
   for (let i = 0; i < n; i++) {
     w.amp[i] *= scale;
-    steep += (w.amp[i] * w.k[i]) ** 2 / 2;
+    w.steep[i] = w.amp[i] * w.k[i];
+    w.slope2[i] = w.steep[i] ** 2 / 2;
+    steep += w.slope2[i];
   }
   // three standard deviations still leave the crests without loops
   const sharp = Math.min(1.25 * s.chop, 0.3 / Math.sqrt(steep));

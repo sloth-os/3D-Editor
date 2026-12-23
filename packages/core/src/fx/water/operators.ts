@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Vec3 } from '../../math/types';
-import { invert4 } from '../../math/mat4';
+import { invert4, multiply4 } from '../../math/mat4';
 import { transformPoint3 } from '../../math/vec3';
 import type { FloatData, ObjectData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
@@ -20,7 +20,6 @@ import {
   setWaters,
   shoreArea,
   waterRecord,
-  worldBox,
   type WaterRecord,
 } from './place';
 import { WATER_KINDS, WATER_KIND_NAMES, type WaterKindName } from './presets';
@@ -43,7 +42,9 @@ const waterFields = {
   heading: z
     .number()
     .optional()
-    .describe('Where the waves run to, degrees from +X towards +Y (90: +Y); default: with the wind if there is one'),
+    .describe(
+      'Where the waves run to, degrees from +X towards +Y (90: +Y); default: with the wind if there is one',
+    ),
   chop: z.number().min(0).max(1).optional().describe('0 round … 1 sharp crests'),
   ripples: z.number().min(0).max(1).optional().describe('Small ripples: 0 glass … 1 a stiff wind'),
   foam: z.number().min(0).max(1).optional().describe('White crests: 0 none … 1 everywhere'),
@@ -54,7 +55,12 @@ const waterFields = {
     .describe('Stream in m/s along x and y, for rivers and tides'),
   deep: colour.optional().describe('Colour of the deep water, scene-linear rgb (dark: [0.006, 0.028, 0.04])'),
   shallow: colour.optional().describe('Colour over shallow ground and of light through crests, scene-linear'),
-  clarity: z.number().min(0.05).max(40).optional().describe('Depth at which the ground is no longer seen (m)'),
+  clarity: z
+    .number()
+    .min(0.05)
+    .max(40)
+    .optional()
+    .describe('Depth at which the ground is no longer seen (m)'),
   speed: z.number().min(0).max(5).optional().describe('1 as in nature; 0.7 makes the water look larger'),
   seed: z.number().int().min(0).max(1e6).optional(),
 };
@@ -138,34 +144,38 @@ function report(doc: SceneDoc, id: string, warnings: string[]) {
   };
 }
 
-/** Size of a floating thing along its own x and y axes, its children included. */
-function hullOf(doc: SceneDoc, o: ObjectData): { x: number; y: number } | null {
+/** Size of a floating thing along its own x and y axes, its children included, and its largest mesh: the hull. */
+function hullOf(doc: SceneDoc, o: ObjectData): { x: number; y: number; mesh: string } | null {
   const inv = invert4(doc.worldMatrix(o.id));
   if (!inv) return null;
   const all = doc.listObjects();
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  const scale = Math.hypot(inv[0], inv[1], inv[2]) || 1;
+  let mesh = '';
+  let largest = -1;
   const visit = (id: string, depth: number): void => {
     const t = doc.getObject(id);
     if (!t || depth > 8 || t.type === 'ARMATURE') return;
-    const b = worldBox(doc, t);
-    if (b)
-      for (let c = 0; c < 8; c++) {
-        const p: Vec3 = [
-          c & 1 ? b.max[0] : b.min[0],
-          c & 2 ? b.max[1] : b.min[1],
-          c & 4 ? b.max[2] : b.min[2],
-        ];
-        const q = transformPoint3(inv, p);
-        x0 = Math.min(x0, q[0]);
-        x1 = Math.max(x1, q[0]);
-        y0 = Math.min(y0, q[1]);
-        y1 = Math.max(y1, q[1]);
+    const p = t.type === 'MESH' && t.data ? (doc.getMesh(t.data)?.positions ?? []) : [];
+    if (p.length) {
+      const m = multiply4(inv, doc.worldMatrix(id));
+      let [a0, b0, a1, b1] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < p.length; i += 3) {
+        const q = transformPoint3(m, [p[i], p[i + 1], p[i + 2]]);
+        a0 = Math.min(a0, q[0]);
+        a1 = Math.max(a1, q[0]);
+        b0 = Math.min(b0, q[1]);
+        b1 = Math.max(b1, q[1]);
       }
+      const size = (a1 - a0) * (b1 - b0);
+      if (size > largest) [largest, mesh] = [size, id];
+      [x0, y0, x1, y1] = [Math.min(x0, a0), Math.min(y0, b0), Math.max(x1, a1), Math.max(y1, b1)];
+    }
     for (const child of all) if (child.parent === id) visit(child.id, depth + 1);
   };
   visit(o.id, 0);
-  return x0 <= x1 ? { x: (x1 - x0) / scale, y: (y1 - y0) / scale } : null;
+  const m = doc.worldMatrix(o.id);
+  const [sx, sy] = [Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6])];
+  return x0 <= x1 ? { x: (x1 - x0) * sx, y: (y1 - y0) * sy, mesh } : null;
 }
 
 /** Puts an object on a water and notes its wake there. */
@@ -188,21 +198,33 @@ export function floatObject(
     drift: p.drift ?? known?.drift ?? 0.35,
   };
   doc.updateObject(o.id, { float });
-  setWake(doc, water, o.id, p.wake ?? true, [float.length, float.width]);
+  setWake(doc, water, o.id, p.wake ?? true, [float.length, float.width], hull?.mesh ?? null);
   return float;
 }
 
-function setWake(doc: SceneDoc, water: ObjectData, id: string, on: boolean, size: [number, number]): void {
+/** What the water knows of a floating thing: the wake it leaves, and the hull that keeps the water out. */
+function setWake(
+  doc: SceneDoc,
+  water: ObjectData,
+  id: string,
+  wake: boolean,
+  size: [number, number],
+  hull: string | null,
+): void {
   const w = doc.getObject(water.id)!;
   const { modifier, params } = oceanOf(w)!;
   const pairs = params.wakes.map((x, i) => [x, params.wake_sizes[i] ?? [4, 1.6]] as const);
   const rest = pairs.filter(([x]) => x !== id);
-  if (on && rest.length < 12) rest.push([id, size]);
+  if (wake && rest.length < 12) rest.push([id, size]);
+  // (the hull of a thing is itself or one of its children)
+  const own = (x: string | null, depth = 0): boolean =>
+    !!x && depth < 10 && (x === id || own(doc.getObject(x)?.parent ?? null, depth + 1));
+  const hulls = params.hulls.filter((h) => doc.getObject(h) && !own(h));
+  if (hull && hulls.length < 12) hulls.push(hull);
+  const next = { wakes: rest.map((x) => x[0]), wake_sizes: rest.map((x) => x[1]), hulls };
   doc.updateObject(water.id, {
     modifiers: w.modifiers.map((m) =>
-      m.id === modifier.id
-        ? { ...m, params: { ...m.params, wakes: rest.map((x) => x[0]), wake_sizes: rest.map((x) => x[1]) } }
-        : m,
+      m.id === modifier.id ? { ...m, params: { ...m.params, ...next } } : m,
     ),
   });
 }
@@ -210,7 +232,7 @@ function setWake(doc: SceneDoc, water: ObjectData, id: string, on: boolean, size
 /** Ends the floating of an object, and its wake. */
 export function endFloat(doc: SceneDoc, o: ObjectData): void {
   const water = o.float && doc.getObject(o.float.water);
-  if (water && oceanOf(water)) setWake(doc, water, o.id, false, [1, 1]);
+  if (water && oceanOf(water)) setWake(doc, water, o.id, false, [1, 1], null);
   doc.updateObject(o.id, { float: null });
 }
 
@@ -254,7 +276,10 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
       category: 'Effects',
       redoable: true,
       schema: z.object({
-        kind: z.enum(WATER_KIND_NAMES).default('BREEZE').describe('What water it is; the numbers below change it'),
+        kind: z
+          .enum(WATER_KIND_NAMES)
+          .default('BREEZE')
+          .describe('What water it is; the numbers below change it'),
         name: z.string().min(1).max(100).optional(),
         set: z
           .string()
@@ -263,8 +288,15 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
         surface: z
           .string()
           .optional()
-          .describe('Object whose own surface becomes the water, with its outline (a flat, finely divided mesh)'),
-        level: z.number().min(-1e4).max(1e4).optional().describe('Height of the still water (default 0, or the set’s)'),
+          .describe(
+            'Object whose own surface becomes the water, with its outline (a flat, finely divided mesh)',
+          ),
+        level: z
+          .number()
+          .min(-1e4)
+          .max(1e4)
+          .optional()
+          .describe('Height of the still water (default 0, or the set’s)'),
         location: vec3
           .optional()
           .describe('Middle of an open water, where it is finest (default: where things stand in it)'),
@@ -273,7 +305,11 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           .max(5)
           .default([])
           .describe('More places where it has to be fine: cameras, boats (names), e.g. a boat far out'),
-        floats: z.array(z.string()).max(12).default([]).describe('Objects that ride it from now on (fx.float)'),
+        floats: z
+          .array(z.string())
+          .max(12)
+          .default([])
+          .describe('Objects that ride it from now on (fx.float)'),
         ...waterFields,
       }),
       execute(ctx, p) {
@@ -407,7 +443,11 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
         water: z.string().optional().describe('The water (id or name); not needed when there is only one'),
         kind: z.enum(WATER_KIND_NAMES).optional().describe('Make it another water; numbers given here stay'),
         refresh: z.boolean().default(false).describe('Look again for shores, rocks and posts'),
-        focus: z.array(z.string()).max(5).optional().describe('Places where it has to be fine besides the shore'),
+        focus: z
+          .array(z.string())
+          .max(5)
+          .optional()
+          .describe('Places where it has to be fine besides the shore'),
         ...waterFields,
       }),
       execute(ctx, p) {
@@ -425,6 +465,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           ground: params.ground,
           wakes: params.wakes,
           wake_sizes: params.wake_sizes,
+          hulls: params.hulls,
         };
         let next: OceanParams = p.kind
           ? kindParams(p.kind, { ...kept, ...own })
@@ -460,7 +501,9 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
         });
         const keyed = doc.listFCurves(o.id).filter((c) => c.path.startsWith('modifiers["Ocean"]'));
         if (keyed.length)
-          warnings.push(`Keyframes of ${[...new Set(keyed.map((c) => c.path))].join(', ')} go over these numbers`);
+          warnings.push(
+            `Keyframes of ${[...new Set(keyed.map((c) => c.path))].join(', ')} go over these numbers`,
+          );
         return report(doc, o.id, warnings);
       },
     }),
@@ -479,7 +522,11 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
       category: 'Effects',
       redoable: true,
       schema: z.object({
-        objects: z.array(z.string()).min(1).max(12).describe('What floats (ids or names; for a boat its root)'),
+        objects: z
+          .array(z.string())
+          .min(1)
+          .max(12)
+          .describe('What floats (ids or names; for a boat its root)'),
         water: z.string().optional().describe('The water; not needed when there is only one'),
         length: z.number().min(0.05).max(500).optional().describe('Length of the hull (m), default measured'),
         width: z.number().min(0.05).max(200).optional().describe('Width of the hull (m), default measured'),
@@ -488,7 +535,9 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           .min(0)
           .max(1.5)
           .optional()
-          .describe('How far it follows the slope of the waves: 0 stays level, 0.85 (default), 1 like a leaf'),
+          .describe(
+            'How far it follows the slope of the waves: 0 stays level, 0.85 (default), 1 like a leaf',
+          ),
         drift: z
           .number()
           .min(0)
@@ -496,7 +545,10 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('How far the water carries it to and fro: 0 anchored fast … 1 free (default 0.35)'),
         wake: z.boolean().optional().describe('Whether it leaves a wake where it moves (default true)'),
-        remove: z.boolean().default(false).describe('Take it off the water again: it stands where its keys say'),
+        remove: z
+          .boolean()
+          .default(false)
+          .describe('Take it off the water again: it stands where its keys say'),
       }),
       execute(ctx, p) {
         const { doc } = ctx;
