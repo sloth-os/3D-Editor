@@ -13,6 +13,7 @@ import { frameSamplingBytes, newKeyframesWrites } from '../operators/memory-keyf
 import { setRayBytes } from '../sets/ray-cost';
 import { filmBreakdown } from './breakdown';
 import { COVERAGE_STYLES, planCoverage, type CoverageStyle } from './coverage';
+import { sceneCast } from './staging';
 
 /*
  * What the operators of the film cost (operators/memory-base.ts OperatorCosts). Most write a few values
@@ -102,6 +103,50 @@ const shotsFromScriptCost: Estimator = (ctx, p) => {
   );
 };
 
+/** Channels of somebody who acts: the places, turns and scales of the bones and of the root, looks and the face. */
+const ACTOR_CHANNELS = 60 + 12;
+/** Frames between two keys of a channel, on average. */
+const FRAMES_PER_KEY = 4;
+/** Bytes a frame of a clip takes for a bone while it is fitted to a body. */
+const BONE_FRAME_BYTES = 200;
+
+const performCost: Estimator = (ctx, p) => {
+  const { doc } = ctx;
+  const wanted = (Array.isArray(p.scene) ? p.scene : p.scene === undefined ? [] : [p.scene]).map((n) =>
+    String(n).trim().toUpperCase(),
+  );
+  const lower = 'the scenes acted at a time (scene), or the people (who)';
+  let keys = 0;
+  let channels = 0;
+  let bytes = 0;
+  let shots = 0;
+  let cameraKeys = 0;
+  for (const s of filmBreakdown(doc).scenes) {
+    if (wanted.length && !wanted.includes(s.number.toUpperCase())) continue;
+    const mine = getShots(doc).filter((x) => x.enabled && doc.getShotFilm(x.id).scene === s.number);
+    if (!mine.length) continue;
+    const frames =
+      Math.max(...mine.map((x) => x.frame_end)) - Math.min(...mine.map((x) => x.frame_start)) + 1;
+    for (const { actor } of sceneCast(doc, s)) {
+      const bones = Object.keys((actor && doc.getObject(actor)?.pose?.bones) || {}).length;
+      if (!bones) continue;
+      channels += 3 * bones + ACTOR_CHANNELS;
+      keys += (frames / FRAMES_PER_KEY) * (3 * bones + ACTOR_CHANNELS);
+      bytes += frames * bones * BONE_FRAME_BYTES;
+    }
+    if (p.cameras === 'KEEP') continue;
+    shots += mine.length;
+    for (const x of mine) cameraKeys += cameraMoveKeys(x.move, x.frame_end - x.frame_start + 1).keys;
+  }
+  const read = FRAMES_PER_SHOT * shots + FRAMES_PER_SCENE;
+  const scene = frameSamplingBytes(doc, read) + setRayBytes(doc);
+  if (p.apply === false) return { bytes: OPERATOR_FIXED_BYTES + scene, faces: 0, addedStoredBytes: 0, lower };
+  const e = keyframeEstimate(
+    newKeyframesWrites(keys + cameraKeys, channels + CAMERA_CHANNELS * shots, lower),
+  );
+  return e && { ...e, bytes: e.bytes + bytes + scene };
+};
+
 const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
@@ -111,6 +156,7 @@ export const FILM_COSTS: OperatorCosts = {
   estimates: {
     'film.shots_from_script': shotsFromScriptCost,
     'film.stage': stageCost,
+    'film.perform': performCost,
     'film.check': (ctx) => ({
       bytes:
         OPERATOR_FIXED_BYTES +

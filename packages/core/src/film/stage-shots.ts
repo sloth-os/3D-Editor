@@ -334,6 +334,9 @@ export function framingOfThing(scene: DeskScene, thing: string, set: string | nu
 /** The crown of somebody who lies is no higher over their chest than this (a share of their height standing). */
 const LYING = 0.12;
 
+/** Turned farther from the camera than this, a face is no more seen (degrees). */
+const FACE_LOST_DEG = 85;
+
 /**
  * The three-quarter angle of one figure that keeps to the scene's side of the line, or, without a line,
  * that lies on the side its partner is on; and where in the picture its face leaves room to look into. With
@@ -372,6 +375,18 @@ export function towardAngle(
   if (s.posed && s.head[2] - s.chest[2] < LYING * s.stature)
     return { angle: score(90) >= score(-90) ? 'profile_left' : 'profile_right', place: 0.5 };
   const left = score(COMPOSED_THREE_QUARTER_DEG) >= score(-COMPOSED_THREE_QUARTER_DEG);
+  /** How far from the camera at an angle the face is turned at most over the shot (degrees). */
+  const turnedAway = (deg: number): number => {
+    const [dx, dy] = turned(deg);
+    const off = frames.map((f) => {
+      const look = scene.looks(id, [f]);
+      return look ? (Math.acos(Math.max(-1, Math.min(1, look[0] * dx + look[1] * dy))) * 180) / Math.PI : 0;
+    });
+    return Math.max(0, ...off);
+  };
+  // who turns the head away in the shot is filmed from the front, when that keeps more of the face
+  const most = turnedAway(left ? COMPOSED_THREE_QUARTER_DEG : -COMPOSED_THREE_QUARTER_DEG);
+  if (most > FACE_LOST_DEG && turnedAway(0) < most - 15) return { angle: 'front', place: left ? 0.55 : 0.45 };
   // seen from its left, a figure looks to the left of the picture
   return { angle: left ? 'three_quarter_left' : 'three_quarter_right', place: left ? 0.58 : 0.42 };
 }
