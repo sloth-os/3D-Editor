@@ -5,7 +5,14 @@ import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
 import { freeAmount, outsideIn } from '../desk/free-view';
 import { DeskScene, deskProp, inPicture, projectPoint, viewFromPose, type Box } from '../desk/layout';
-import { crossesLine, linePointsAt, lineOfAction, lineOfShot, type LineOfAction } from '../desk/line';
+import {
+  crossesLine,
+  linePointsAt,
+  lineOfAction,
+  lineOfShot,
+  looksAway,
+  type LineOfAction,
+} from '../desk/line';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -20,9 +27,12 @@ import { getDeskSettings, getShots, newShotId, setDeskSettings, setShots } from 
 import {
   COMPOSED_THREE_QUARTER_DEG,
   DESK_SENSOR_WIDTH_MM,
+  FOLLOW_MOVES,
   FRAMING_TABLE,
+  NEAR_FRAMINGS,
   inTheOpen,
   lineSide,
+  shotSamples,
 } from '../desk/solver';
 import { SceneEvaluator } from '../eval/evaluate';
 import { effectBody } from '../fx/seen';
@@ -326,7 +336,8 @@ const LYING = 0.12;
 
 /**
  * The three-quarter angle of one figure that keeps to the scene's side of the line, or, without a line,
- * that lies on the side its partner is on; and where in the picture its face leaves room to look into.
+ * that lies on the side its partner is on; and where in the picture its face leaves room to look into. With
+ * `frames`, a near picture's, round from where the face looks at most of them.
  */
 export function towardAngle(
   scene: DeskScene,
@@ -334,11 +345,12 @@ export function towardAngle(
   partner: string | null,
   frame: number,
   line: { a: readonly number[]; b: readonly number[]; side: 1 | -1 } | null,
+  frames: readonly number[] = [],
 ): { angle: DeskAngle; place: number } {
   const s = scene.subject(id, frame);
   if (!s) return { angle: 'three_quarter_left', place: 0.5 };
   const other = partner ? scene.subject(partner, frame) : null;
-  const [fx, fy] = s.facing;
+  const [fx, fy] = scene.looks(id, frames) ?? s.facing;
   const turned = (deg: number): [number, number] => {
     const r = (deg * Math.PI) / 180;
     return [fx * Math.cos(r) - fy * Math.sin(r), fx * Math.sin(r) + fy * Math.cos(r)];
@@ -878,11 +890,15 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
   };
   /** Films a single from the side it looks to its partner on. */
   const single = (s: ShotData): void => {
-    const partner = partners.get(s.id) ?? null;
-    const pts = linePointsAt(scene, line, s.frame_start);
-    const t = towardAngle(scene, s.subjects[0], partner, s.frame_start, pts);
+    const [id] = s.subjects;
+    // who looks into the fire is not filmed as if it looked at the other
+    const away = !!line && looksAway(scene, line, id, s);
+    const partner = away ? null : (partners.get(s.id) ?? null);
+    const pts = away ? null : linePointsAt(scene, line, s.frame_start);
+    const near = NEAR_FRAMINGS.has(s.framing ?? 'medium');
+    const t = towardAngle(scene, id, partner, s.frame_start, pts, near ? shotSamples(s) : []);
     s.angle = t.angle;
-    const close = !!partner && distance(scene, s.subjects[0], partner, s.frame_start) < 1.6;
+    const close = !!partner && distance(scene, id, partner, s.frame_start) < 1.6;
     // room to look into, but not so much that the one beside it comes into the picture's edge
     if (s.framing === 'medium' || s.framing === 'medium_close' || s.framing === 'close_up')
       place[s.id] = s.framing === 'medium' && close ? 0.5 : t.place;
@@ -925,6 +941,19 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       said = said.filter(([, text]) => !alone.some((s) => text.startsWith(`Shot '${s.name}'`)));
       const again = alone.map((s) => s.id);
       for (const s of solveShotCameras(quiet, again, how)) solved.set(s.id, s);
+    }
+    // no way for a camera to go along with them (between the furniture, along a wall): one that stands sees them go
+    const stuck = getShots(doc).filter(
+      (s) => solved.get(s.id)?.blocked && !!s.move && FOLLOW_MOVES.has(s.move) && !!s.subjects.length,
+    );
+    if (stuck.length) {
+      const ids = new Set(stuck.map((s) => s.id));
+      setShots(
+        doc,
+        getShots(doc).map((s) => (ids.has(s.id) ? { ...s, move: null } : s)),
+      );
+      said = said.filter(([, text]) => !stuck.some((s) => text.startsWith(`Shot '${s.name}'`)));
+      for (const s of solveShotCameras(quiet, [...ids], how)) solved.set(s.id, s);
     }
     // a piece of the set stands before what is shown from the angle it was planned with: from another then
     for (const s of getShots(doc)) {

@@ -158,6 +158,14 @@ const SIZE_FRAMINGS: readonly DeskFraming[] = [
   'extreme_wide',
 ];
 
+/** The framings in which a face is what one looks at. */
+export const NEAR_FRAMINGS: ReadonlySet<DeskFraming> = new Set([
+  'medium',
+  'medium_close',
+  'close_up',
+  'extreme_close_up',
+]);
+
 /**
  * The framing a camera `ratio` times as far back as rideo's for `framing` amounts to: the framing
  * whose coverage is nearest (by ratio) to the one it covers, the shot's own on a tie.
@@ -254,7 +262,8 @@ export interface SolveSpec {
   nearCut?: boolean;
   /**
    * Its people are framed at the size they have standing, however they sit or lie (DeskSubject.stature), as a film
-   * does (operators/desk-shots.ts filmSolve): a seated face is as large in a close-up as a standing one.
+   * does (operators/desk-shots.ts filmSolve): a seated face is as large in a close-up as a standing one. And who is
+   * alone in a near picture (NEAR_FRAMINGS) is filmed by the way its face looks over the shot, not its body.
    */
   stature?: boolean;
 }
@@ -464,6 +473,31 @@ export function followMap(
     const cs = Math.cos(-turn);
     const sn = Math.sin(-turn);
     return [c0[0] + x * cs - y * sn, c0[1] + x * sn + y * cs, p[2] - c[2] + c0[2]];
+  };
+}
+
+/**
+ * Where a camera that follows a group, at `pose` at the first frame of `span`, is and looks at a later frame:
+ * what followMap maps back, the other way. Null for other moves and without subjects.
+ */
+export function followedPose(
+  scene: DeskScene,
+  subjects: readonly string[],
+  move: DeskMove | null,
+  span: { frame_start: number; frame_end: number },
+): ((p: Readonly<Vec3>, frame: number) => Vec3) | null {
+  if (!move || !FOLLOW_MOVES.has(move)) return null;
+  const c0 = scene.groupCentre(subjects, span.frame_start);
+  if (!c0) return null;
+  const h0 = scene.groupHeading(subjects, span.frame_start, span);
+  return (p, frame) => {
+    const c = scene.groupCentre(subjects, frame) ?? c0;
+    const d: Vec3 = [p[0] - c0[0], p[1] - c0[1], p[2] - c0[2]];
+    if (move === 'tracking_follow') return v3add(c, d);
+    const h = scene.groupHeading(subjects, frame, span);
+    const turn = Math.atan2(h0[0] * h[1] - h0[1] * h[0], h0[0] * h[0] + h0[1] * h[1]);
+    const [cs, sn] = [Math.cos(turn), Math.sin(turn)];
+    return v3add(c, [d[0] * cs - d[1] * sn, d[0] * sn + d[1] * cs, d[2]]);
   };
 }
 
@@ -1246,8 +1280,14 @@ export function placeCamera(
   } else if (figures.length === 1) {
     // a composed single's three-quarter further round (COMPOSED_THREE_QUARTER_DEG)
     const quarter = spec.compose && (angle === 'three_quarter_left' || angle === 'three_quarter_right');
+    // in a film's near picture round from where the face looks: a head turned to the fire is not seen from behind
+    const look =
+      spec.stature && !o.follow && NEAR_FRAMINGS.has(framing) ? scene.looks(figures[0].id, frames) : null;
     dir = onSide(
-      turnLeft(figures[0].facing, quarter ? Math.sign(turn) * COMPOSED_THREE_QUARTER_DEG : turn),
+      turnLeft(
+        look ? norm(flat(toRideo(look))) : figures[0].facing,
+        quarter ? Math.sign(turn) * COMPOSED_THREE_QUARTER_DEG : turn,
+      ),
       target,
     );
   } else {

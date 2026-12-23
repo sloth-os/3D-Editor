@@ -214,8 +214,8 @@ describe('cameras among the pieces of a film’s set', () => {
     const line = lineOfAction(scene, cut)!;
     expect(new Set([line.a, line.b])).toEqual(new Set([y.anna, tom]));
     expect(lineOfShot(scene, line, cut, cut[0])).toBe(line);
-    expect(lineOfShot(scene, line, cut, { subjects: [mila], angle: null })).toBe(line);
-    expect(lineOfShot(scene, line, cut, { subjects: [y.anna], angle: 'pov' })).toBeNull();
+    expect(lineOfShot(scene, line, cut, { ...cut[0], subjects: [mila], angle: null })).toBe(line);
+    expect(lineOfShot(scene, line, cut, { ...cut[0], subjects: [y.anna], angle: 'pov' })).toBeNull();
     const own = lineOfShot(scene, line, cut, cut[2])!;
     expect(new Set([own.a, own.b])).toEqual(new Set([y.anna, mila]));
   });
