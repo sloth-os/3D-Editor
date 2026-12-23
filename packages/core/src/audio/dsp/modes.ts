@@ -1,7 +1,6 @@
 import type { Rng } from '../../generate/random';
 import { SOUND_RATE } from '../pcm';
 import { samplesOf } from './control';
-import { calm } from './filters';
 import { loudestOf } from './level';
 import { Wave } from './wave';
 
@@ -48,7 +47,6 @@ export function ring(out: Float32Array, modes: readonly Mode[], blow: Float32Arr
       y1 = y;
       out[i] += y;
     }
-    y1 = calm(y1);
   }
 }
 

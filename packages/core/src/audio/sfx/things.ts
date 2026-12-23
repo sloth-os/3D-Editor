@@ -5,7 +5,6 @@ import { rub, slips } from '../dsp/friction';
 import { moments, takes, uneven } from '../dsp/grains';
 import { GLASS, Body, blow, ring, thud, type BodyOptions, type Material, type Mode } from '../dsp/modes';
 import type { RoomName } from '../dsp/reverb';
-import type { Stage } from '../dsp/stage';
 import { Wave } from '../dsp/wave';
 import { count, defineSound, kind, lerp, ratio, seconds, share, type SoundGenerator } from './define';
 
