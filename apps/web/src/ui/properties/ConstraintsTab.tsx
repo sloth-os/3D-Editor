@@ -8,6 +8,7 @@ import {
   type ConstraintTypeInfo,
   type ObjectData,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { Checkbox, NumberField, Row, SelectField, TextField, ToggleGroup, RAD } from '../fields/fields';
 import { SchemaForm } from '../SchemaForm';
@@ -634,7 +635,7 @@ function ConstraintBody(p: {
           </div>
           <button
             class="btn flat icon"
-            title={`Insert keyframe for the influence at frame ${s.state.frame}`}
+            title={`Insert keyframe for the influence at frame ${shownFrame(s)}`}
             aria-label="Insert influence keyframe"
             data-testid={`${tid}-key-influence`}
             onClick={() =>

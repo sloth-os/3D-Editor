@@ -117,6 +117,7 @@ a {
   display: flex;
   gap: 1px;
   margin-left: 12px;
+  min-width: 0;
 }
 .workspace-tabs button {
   border: 0;
@@ -132,6 +133,14 @@ a {
 }
 .workspace-tabs button:hover {
   color: var(--text);
+}
+.project-title {
+  margin-right: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
 }
 .main {
   flex: 1;
@@ -168,6 +177,29 @@ a {
   flex: 1;
   overflow: auto;
   min-height: 0;
+}
+/* tabs side by side that scroll when they do not fit; an end behind which there are more fades out
+   (data-more: useTabStrip, ui/tab-strip.tsx) */
+.tab-strip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.tab-strip::-webkit-scrollbar {
+  display: none;
+}
+.tab-strip > * {
+  flex: none;
+}
+.tab-strip[data-more='right'] {
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+.tab-strip[data-more='left'] {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+.tab-strip[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 .splitter {
   flex: none;
@@ -881,18 +913,170 @@ select.select {
   height: 100%;
 }
 .timeline-ruler {
+  min-height: 40px;
+  cursor: ew-resize;
+}
+
+/* ---------- time canvas (ui/time): two canvases over each other, and what lies on them */
+.time-canvas {
   position: relative;
   flex: 1;
-  min-height: 40px;
+  min-width: 0;
+  min-height: 0;
   background: #2b2b2b;
-  cursor: ew-resize;
   overflow: hidden;
+  outline: none;
+  touch-action: none;
 }
-.timeline-ruler canvas {
+.time-canvas > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+.time-canvas:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.time-slider {
+  position: absolute;
+  inset: 0 0 auto 0;
+  outline: none;
+}
+.time-slider:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent-hi);
+}
+/* the header of a time editor scrolls sideways where it does not fit */
+.time-header {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.time-header::-webkit-scrollbar {
+  display: none;
+}
+.time-header > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ---------- Dope Sheet */
+.dope-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.dope-names {
+  --dope-indent: 11px;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 190px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-area);
+}
+.dope-names-top {
+  flex: none;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+}
+.dope-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+}
+.dope-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  cursor: default;
+}
+.dope-name:hover {
+  background: var(--bg-hover);
+}
+.dope-name.summary,
+.dope-name.object,
+.dope-name.world,
+.dope-name.scene {
+  color: var(--text);
+  background: #333;
+}
+.dope-name.object {
+  font-weight: 600;
+}
+.dope-name[aria-selected='true'] {
+  color: var(--select-active);
+}
+.dope-name.muted {
+  opacity: 0.5;
+}
+.dope-tree:focus-visible .dope-name.current {
+  box-shadow: inset 0 0 0 1px var(--accent-hi);
+}
+.dope-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dope-twist {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 100%;
+  color: var(--text-faint);
+}
+.dope-twist.open svg {
+  transform: rotate(90deg);
+}
+.dope-driven {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #9a62d8;
+}
+.dope-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.dope-range .numfield {
+  width: 62px;
+}
+.dope-empty {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  color: var(--text-dim);
+  text-align: center;
+}
+.dope-empty p {
+  margin: 0 0 8px;
+}
+@media (pointer: coarse) {
+  .dope-twist {
+    width: 24px;
+  }
+  .dope-twist:empty {
+    width: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .dope-names {
+    --dope-indent: 6px;
+    width: 122px;
+  }
+  .dope-twist:empty {
+    width: 8px;
+  }
 }
 
 /* ---------- dialogs */
@@ -1023,6 +1207,26 @@ select.select {
   gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 20px;
+}
+
+/* ---------- panels whose code is loaded when they first show (ui/panels.tsx) */
+.panel-loading,
+.panel-notice {
+  padding: 14px;
+  color: var(--text-dim);
+}
+.panel-loading {
+  /* a panel that comes at once shows no word of it */
+  animation: panel-loading 0.2s 0.25s both;
+}
+@keyframes panel-loading {
+  from {
+    opacity: 0;
+  }
+}
+.panel-notice p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- toasts, presence, palette */
@@ -1157,11 +1361,22 @@ select.select {
   color: var(--text-faint);
   text-align: center;
 }
+/* what only a narrow screen has: the list of workspaces */
+.mobile-only {
+  display: none;
+}
 @media (max-width: 760px) {
   .workspace-tabs {
     display: none;
   }
   .hide-mobile {
     display: none !important;
+  }
+  .mobile-only {
+    display: inline-block;
+  }
+  /* the workspaces' names need the room more than the first letters of the project's */
+  .topbar .project-title {
+    display: none;
   }
 }

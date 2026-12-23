@@ -12,6 +12,7 @@ import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import { roleActor, thingNamed } from './stage-shots';
 import { subtitleLetters, SUBTITLE_RULES } from './subtitles';
+import { BUILT_IN_FACES, fontFace, titleFace } from './fonts/face';
 import { layoutTitle, titlePlain, titleReadSeconds, TITLE_SAFE, type TitleLayout } from './title-layout';
 import { creditsOwed, filmFrameShape } from './titles';
 import {
@@ -465,14 +466,14 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           add('strip_in_gap', `Strip ${s.name} lies over empty frames`, 'Move it onto a shot', at);
       }
       if ((s.type === 'TITLE' || s.type === 'SUBTITLE') && s.text.trim()) {
-        if (s.style.font && !doc.getFont(s.style.font))
+        if (s.style.font && !BUILT_IN_FACES[s.style.font] && !fontFace(doc, s.style.font))
           add(
             'font_missing',
-            `The font of ${s.name} is gone: the built-in one is drawn`,
+            `The font of ${s.name} is gone or damaged: the built-in one is drawn`,
             'Give it another font, or null for the built-in one',
             at,
           );
-        const l = layoutTitle(s.text, s.style, shape.aspect);
+        const l = layoutTitle(s.text, s.style, shape, titleFace(doc, s.style));
         if (l.box) {
           checkSafe(f, l.box, shape, at);
           // a roll moves through the picture: it is nowhere for long

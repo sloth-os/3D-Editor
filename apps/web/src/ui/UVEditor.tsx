@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { MenuButton } from './Menu';
 import { UV_MENU } from '../editor/menus';
 
 /** UV Editor: shows the UV layout of the edited mesh (selected faces highlighted) over its texture. */
 export function UVEditor({ session: s }: { session: ProjectSession }) {
-  void s.revision.value;
+  void sceneRevisionOf(s).value;
   const sel = s.state.$meshSelection.value;
   const mode = s.state.$mode.value;
   const ref = useRef<HTMLCanvasElement>(null);

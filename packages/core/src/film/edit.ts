@@ -19,7 +19,8 @@ const kindOf = (type: StripType): string =>
 
 /**
  * The lowest channel where a strip of a type has room for its frames, among strips of its own kind:
- * sounds, titles, subtitles and other pictures each get tracks of their own.
+ * sounds, titles, subtitles and other pictures each get tracks of their own. Pictures go under the
+ * titles that stand at the same time, or they would cover them.
  */
 export function freeStripChannel(
   doc: SceneDoc,
@@ -30,9 +31,16 @@ export function freeStripChannel(
 ): number {
   const other = new Set<number>();
   const taken = new Set<number>();
+  let below = Infinity;
   for (const s of strips) {
     if (kindOf(s.strip.type) !== kindOf(type)) other.add(s.strip.channel);
     else if (s.start < at.start + at.length && at.start < s.start + s.length) taken.add(s.strip.channel);
+    if (s.strip.type === 'TITLE' && s.start < at.start + at.length && at.start < s.start + s.length)
+      below = Math.min(below, s.strip.channel);
+  }
+  if (kindOf(type) === 'PICTURE' && below <= MAX_CHANNEL) {
+    for (let c = 1; c < below; c++) if (!taken.has(c) && !other.has(c)) return c;
+    for (let c = below - 1; c > 0; c--) if (!taken.has(c)) return c;
   }
   for (let c = 1; c <= MAX_CHANNEL; c++) if (!taken.has(c) && !other.has(c)) return c;
   for (let c = 1; c <= MAX_CHANNEL; c++) if (!taken.has(c)) return c;

@@ -3,6 +3,7 @@ import type { AnimTargetType, FCurve, Interpolation } from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
 import { createFCurve, evaluateFCurve, hasKeyframeAt, insertKeyframe, removeKeyframe } from '../anim/fcurve';
+import { shiftKeyframes } from '../anim/key-shift';
 import { isAnimatable, propertyLength, readChannel } from '../anim/properties';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
@@ -282,29 +283,49 @@ export function registerAnimOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'anim.keyframes_move',
       label: 'Move Keyframes',
-      description: 'Move keyframes in time by `delta` frames (keys are identified by f-curve key and frame).',
+      description:
+        'Move keyframes in time by `delta` frames, and stretch or squeeze the time between them by `scale` about ' +
+        'the frame `pivot` (first the scale, then the shift). Keys are identified by f-curve key and frame. A key ' +
+        'that is not moved gives way to one that lands on its frame; moved keys that land on the same frame ' +
+        'become one with their mean value (`merged` counts those that went). Returns {moved, merged}.',
       category: 'Animation',
       redoable: true,
-      schema: z.object({ keys: z.array(keyRef).min(1), delta: z.number().default(0) }),
+      schema: z.object({
+        keys: z.array(keyRef).min(1).describe('The keyframes to move: f-curve key and frame of each'),
+        delta: z.number().default(0).describe('Frames to move them by (negative: earlier)'),
+        scale: z
+          .number()
+          .min(0.001)
+          .max(1000)
+          .default(1)
+          .describe('Factor of the time between them: 2 makes the movement twice as slow, 0.5 twice as fast'),
+        pivot: z
+          .number()
+          .optional()
+          .describe('The frame that stays where it is when scaling (default: the first of the keys)'),
+        round: z.boolean().default(false).describe('Put the moved keys on whole frames'),
+      }),
       execute(ctx, p) {
         const byCurve = new Map<string, number[]>();
-        for (const k of p.keys) byCurve.set(k.fcurve, [...(byCurve.get(k.fcurve) ?? []), k.frame]);
+        let first = Infinity;
+        for (const k of p.keys) {
+          const frames = byCurve.get(k.fcurve);
+          if (frames) frames.push(k.frame);
+          else byCurve.set(k.fcurve, [k.frame]);
+          first = Math.min(first, k.frame);
+        }
+        const shift = { delta: p.delta, scale: p.scale, pivot: p.pivot ?? first, round: p.round };
         let moved = 0;
+        let merged = 0;
         for (const [key, frames] of byCurve) {
           const fc = ctx.doc.getFCurve(key);
           if (!fc) continue;
-          const sel = new Set(frames.map((f) => Math.round(f * 1000)));
-          const movedKeys = fc.keyframes
-            .filter((k) => sel.has(Math.round(k.frame * 1000)))
-            .map((k) => ({ ...k, frame: k.frame + p.delta }));
-          const targets = new Set(movedKeys.map((k) => Math.round(k.frame * 1000)));
-          const rest = fc.keyframes.filter(
-            (k) => !sel.has(Math.round(k.frame * 1000)) && !targets.has(Math.round(k.frame * 1000)),
-          );
-          moved += movedKeys.length;
-          ctx.doc.setFCurve({ ...fc, keyframes: [...rest, ...movedKeys] });
+          const r = shiftKeyframes(fc.keyframes, frames, shift);
+          moved += r.moved;
+          merged += r.merged;
+          ctx.doc.setFCurve({ ...fc, keyframes: r.keyframes });
         }
-        return { moved };
+        return { moved, merged };
       },
     }),
   );

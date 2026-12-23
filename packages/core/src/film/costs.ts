@@ -97,6 +97,11 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.strip_split', reason: 'adds one strip' },
     { match: 'film.strip_remove', reason: 'takes strips out' },
     { match: 'film.title', reason: 'adds one strip with a short text' },
+    {
+      match: 'film.font_import',
+      reason: 'stores the given file, at most 32 MB; a packed one unpacks to no more',
+    },
+    { match: 'film.font_remove', reason: 'takes fonts out' },
     { match: 'film.credits', reason: 'adds a strip for a card, at most 60 blocks of names' },
     { match: 'film.subtitles', reason: 'adds a strip with a short text for each cue, at most 2000' },
     { match: 'film.marker_set', reason: 'writes one marker' },

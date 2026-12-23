@@ -5,6 +5,7 @@ import {
   type ObjectData,
   type RigidBodyData,
 } from '@3d-editor/core';
+import { shownFrame } from '../../editor/shown-frame';
 import type { ProjectSession } from '../../project/session';
 import { EnumButtons, Panel, Row } from '../fields/fields';
 import { SchemaForm } from '../SchemaForm';
@@ -167,7 +168,7 @@ function RigidBodyPanels(p: {
       onChange={setSetting}
     />
   );
-  const frame = s.state.frame;
+  const frame = shownFrame(s);
   const status = !world.enabled
     ? 'The rigid body world is disabled (enable it below)'
     : p.simulated
