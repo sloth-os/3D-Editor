@@ -1,7 +1,15 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { fcurveKey } from '../doc/scene-doc';
 import { defaultPoseBone } from '../doc/defaults';
-import type { BoneData, ConstraintData, DriverData, FCurve, ObjectData, PoseBone } from '../doc/types';
+import type {
+  ActionChannel,
+  BoneData,
+  ConstraintData,
+  DriverData,
+  FCurve,
+  ObjectData,
+  PoseBone,
+} from '../doc/types';
 import { parseDataPath, type PathSegment } from '../anim/path';
 import { uniqueName } from '../util/names';
 
@@ -178,6 +186,11 @@ export function renameBone(doc: SceneDoc, armatureId: string, from: string, to: 
       if (next.path !== d.path) doc.removeDriver(fcurveKey(d));
       doc.setDriver(next);
     }
+    // the clips its strips play
+    editClips(doc, users, (c) => {
+      const path = c.target === 'OBJECT' ? renamePoseBonePath(c.path, from, name) : null;
+      return path ? { ...c, path } : c;
+    });
     // objects referring to the bone
     const renamedGroups = new Set<string>();
     for (const o of doc.listObjects()) {
@@ -253,6 +266,49 @@ export function removeBones(doc: SceneDoc, armatureId: string, names: readonly s
       const b = poseBoneOfPath(fc.path);
       if (b && remove.has(b)) doc.removeFCurve(fcurveKey(fc));
     }
+    editClips(doc, users, (c) => {
+      const b = c.target === 'OBJECT' ? poseBoneOfPath(c.path) : null;
+      return b && remove.has(b) ? null : c;
+    });
   });
   return [...remove];
+}
+
+/**
+ * Changes the channels of the clips that strips of the objects `users` play (null: drops one). A clip
+ * that others play too stays as it is; the strips of `users` then play a changed copy.
+ */
+function editClips(
+  doc: SceneDoc,
+  users: ReadonlySet<string>,
+  edit: (c: ActionChannel) => ActionChannel | null,
+): void {
+  const played = new Set<string>();
+  const elsewhere = new Set<string>();
+  for (const o of doc.listObjects())
+    for (const t of Array.isArray(o.nla_tracks) ? o.nla_tracks : [])
+      for (const s of t.strips) (users.has(o.id) ? played : elsewhere).add(s.action);
+  const copies = new Map<string, string>();
+  for (const id of played) {
+    const a = doc.getAction(id);
+    if (!a) continue;
+    const channels = a.channels.map(edit).filter((c) => c !== null);
+    if (channels.length === a.channels.length && channels.every((c, i) => c === a.channels[i])) continue;
+    if (!elsewhere.has(id)) doc.updateAction(id, { channels });
+    else {
+      const { id: _id, ...init } = a;
+      copies.set(id, doc.addAction({ ...init, channels }));
+    }
+  }
+  if (!copies.size) return;
+  for (const id of users) {
+    const o = doc.getObject(id);
+    if (!Array.isArray(o?.nla_tracks)) continue;
+    doc.updateObject(id, {
+      nla_tracks: o.nla_tracks.map((t) => ({
+        ...t,
+        strips: t.strips.map((s) => ({ ...s, action: copies.get(s.action) ?? s.action })),
+      })),
+    });
+  }
 }

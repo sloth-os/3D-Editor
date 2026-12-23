@@ -1,5 +1,6 @@
 import type { Mat4, Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { clipMotions } from '../clips/strips';
 import type { ObjectData } from '../doc/types';
 import { docChangeToken } from '../doc/change-token';
 import { FrameState } from '../eval/frame-state';
@@ -223,6 +224,7 @@ function findPieces(doc: SceneDoc): PieceInfo[] {
   const animated = new Set<string>();
   for (const fc of doc.listFCurves()) if (!fc.mute && fc.keyframes.length) animated.add(fc.target_id);
   for (const d of doc.listDrivers()) if (!d.mute) animated.add(d.target_id);
+  for (const m of clipMotions(doc, undefined, objects)) animated.add(m.id);
   const movable = (o: ObjectData): boolean =>
     animated.has(o.id) ||
     o.constraints.some((c) => !c.mute) ||
