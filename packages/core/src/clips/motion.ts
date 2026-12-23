@@ -1,6 +1,6 @@
 import type { Mat4, Vec3 } from '../math/types';
-import { eulerFromRotation, multiply4, rotationFromEuler } from '../math/mat4';
-import { cross3, normalize3, transformDirection3, transformPoint3 } from '../math/vec3';
+import { compose4, eulerFromRotation, multiply4, rotationFromEuler } from '../math/mat4';
+import { cross3, normalize3, scale3, transformDirection3, transformPoint3 } from '../math/vec3';
 import type { FCurve, ObjectData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
@@ -90,6 +90,8 @@ const smooth = (u: number) => {
 
 /** How a prop stands at a moment, relative to how it stands without the motion. */
 interface Offset {
+  /** Point of the object that stays where it is, instead of the one of the whole motion. */
+  on?: Vec3;
   move: Vec3;
   /** Turn about `axis`, radians. */
   turn: number;
@@ -281,9 +283,13 @@ export function applyMotion(doc: SceneDoc, o: ObjectData, opts: MotionOptions): 
       axis = opts.axis ?? [0.94, 0.34, 0];
       const decay = opts.decay ?? 0.5;
       const a = (amount * Math.PI) / 180;
+      // rocks over the edge of its foot on the side it leans to
+      const lean = cross3(normalize3(axis), [0, 0, 1]);
+      const edges = [rim(doc, o, now, lean) ?? foot, rim(doc, o, now, scale3(lean, -1)) ?? foot];
       at = (s) => {
         const p = (s / seconds) * times;
-        return { ...still(), turn: a * Math.sin(TURN * p) * decay ** p * (1 - smooth(s / seconds) * 0.999) };
+        const turn = a * Math.sin(TURN * p) * decay ** p * (1 - smooth(s / seconds) * 0.999);
+        return { ...still(), turn, on: edges[turn >= 0 ? 0 : 1] };
       };
       break;
     }
@@ -445,12 +451,13 @@ export function applyMotion(doc: SceneDoc, o: ObjectData, opts: MotionOptions): 
       const s: Vec3 = [now.scale[0] * wide, now.scale[1] * wide, now.scale[2] * f.size * f.tall];
       const R = multiply4(aboutAxis(up, f.turn), R0);
       // the pivot stays where it is
+      const pin = f.on ?? pivot;
       const a = transformDirection3(R0, [
-        pivot[0] * now.scale[0],
-        pivot[1] * now.scale[1],
-        pivot[2] * now.scale[2],
+        pin[0] * now.scale[0],
+        pin[1] * now.scale[1],
+        pin[2] * now.scale[2],
       ]);
-      const b = transformDirection3(R, [pivot[0] * s[0], pivot[1] * s[1], pivot[2] * s[2]]);
+      const b = transformDirection3(R, [pin[0] * s[0], pin[1] * s[1], pin[2] * s[2]]);
       loc.push([0, 1, 2].map((k) => now.location[k] + f.move[k] + a[k] - b[k]) as unknown as Vec3);
       rot.push(
         f.turn
@@ -481,6 +488,30 @@ export function applyMotion(doc: SceneDoc, o: ObjectData, opts: MotionOptions): 
     keys,
     warnings,
   };
+}
+
+/** Outermost point, in the object's own space, of what a mesh stands on, in a direction. */
+function rim(doc: SceneDoc, o: ObjectData, now: ObjectData, dir: Readonly<Vec3>): Vec3 | null {
+  const P = o.type === 'MESH' && o.data ? doc.getMesh(o.data)?.positions : null;
+  if (!P?.length) return null;
+  const m = compose4([0, 0, 0], now.rotation_euler, now.scale);
+  const points: [Vec3, Vec3][] = [];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i + 2 < P.length; i += 3) {
+    const own: Vec3 = [P[i], P[i + 1], P[i + 2]];
+    const w = transformPoint3(m, own);
+    lo = Math.min(lo, w[2]);
+    hi = Math.max(hi, w[2]);
+    points.push([own, w]);
+  }
+  let best: Vec3 | null = null;
+  let far = -Infinity;
+  for (const [own, w] of points) {
+    const d = w[0] * dir[0] + w[1] * dir[1];
+    if (w[2] - lo < 0.01 * (hi - lo) + 1e-6 && d > far) [best, far] = [own, d];
+  }
+  return best;
 }
 
 function aboutAxis(u: Readonly<Vec3>, a: number): Mat4 {

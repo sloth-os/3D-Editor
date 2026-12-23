@@ -107,6 +107,12 @@ export interface FollowOptions {
 /** Steps a second the springs are solved in. */
 const RATE = 120;
 const GRAVITY = 9.81;
+/** Share of the damping that is drag of the air; the rest is inside what swings and holds back nothing. */
+const AIR = 0.4;
+
+/** Wind comes in gusts that run along a chain: its strength at a second, for the i-th bone. */
+const gust = (t: number, i: number): number =>
+  1 + 0.35 * Math.sin(2.3 * t - 0.6 * i) + 0.3 * Math.sin(5.9 * t - 0.9 * i + 1.7);
 
 /** A damped spring after `t` seconds, exactly: s stiffness (1/s²), d damping (1/s), goal at rest. */
 export function springStep(
@@ -219,18 +225,23 @@ export function simulateFollow(
   };
   const steps = Math.max(1, Math.round(RATE / fps));
   const dt = 1 / (steps * fps);
-  const state = new Map<string, { x: Vec3; v: Vec3 }>();
+  const state = new Map<string, { x: Vec3; v: Vec3; tip: Vec3 }>();
   const rot = new Map<string, Vec3[]>(names.map((b) => [b, []]));
   const down: Vec3 = [0, 0, -1];
   let swing = 0;
   let bumps = 0;
 
-  const advance = (bones: ReadonlyMap<string, Mat4>, world: Mat4, step: number): Map<string, Mat4> => {
+  const advance = (
+    bones: ReadonlyMap<string, Mat4>,
+    world: Mat4,
+    step: number,
+    time: number,
+  ): Map<string, Mat4> => {
     const sim = new Map<string, Mat4>();
     for (const c of chains) {
       const s = (2 * Math.PI * c.stiffness) ** 2;
       const d = 2 * c.damping * Math.sqrt(s);
-      for (const bone of c.bones) {
+      for (const [i, bone] of c.bones.entries()) {
         const own = bones.get(bone)!;
         const p = parentOf.get(bone);
         const over = p ? (sim.get(p) ?? bones.get(p)!) : world;
@@ -251,13 +262,14 @@ export function simulateFollow(
         const drawn = transformDirection3(multiply4(goal, invert4(rest.get(bone)!.matrix)), down);
         const k = length3(drawn) || 1;
         const pull = vscale(vsub(down, vscale(drawn, 1 / k)), (GRAVITY * opts.gravity) / s);
-        const blow = vscale(opts.wind, d / s);
-        const at = state.get(bone) ?? { x: tip, v: [0, 0, 0] as Vec3 };
+        const at = state.get(bone) ?? { x: tip, v: [0, 0, 0] as Vec3, tip };
         let x = at.x;
         let v = at.v;
         if (step > 0) {
-          const target = vadd(tip, vadd(pull, blow));
-          const next = [0, 1, 2].map((i) => springStep(x[i], v[i], target[i], s, d, step));
+          const along = vscale(vsub(tip, at.tip), (1 - AIR) / step);
+          const blow = vscale(opts.wind, gust(time, i));
+          const target = vadd(tip, vadd(pull, vscale(vadd(along, blow), d / s)));
+          const next = [0, 1, 2].map((k) => springStep(x[k], v[k], target[k], s, d, step));
           x = [next[0][0], next[1][0], next[2][0]];
           v = [next[0][1], next[1][1], next[2][1]];
         }
@@ -303,7 +315,7 @@ export function simulateFollow(
         }
         v = vsub(v, vscale(dir, dot3(v, dir)));
         x = vadd(head, vscale(dir, L));
-        state.set(bone, { x, v });
+        state.set(bone, { x, v, tip });
         swing = Math.max(swing, Math.acos(Math.max(-1, Math.min(1, dot3(dir, aim)))));
         const m: Mat4 = [...goal] as unknown as Mat4;
         for (let i = 0; i < 3; i++) {
@@ -319,7 +331,7 @@ export function simulateFollow(
   };
 
   let last = pose(first);
-  advance(last.m, last.world, 0);
+  advance(last.m, last.world, 0, 0);
   for (let f = first + 1; f <= opts.to; f++) {
     const now = pose(f);
     let sim = new Map<string, Mat4>();
@@ -328,7 +340,7 @@ export function simulateFollow(
       const u = i / steps;
       const mid = new Map<string, Mat4>();
       for (const [b, m] of now.m) mid.set(b, mixMat(last.m.get(b)!, m, u));
-      sim = advance(mid, mixMat(last.world, now.world, u), dt);
+      sim = advance(mid, mixMat(last.world, now.world, u), dt, (f - 1 + u) / fps);
     }
     if (f >= opts.from)
       for (const b of names) {
