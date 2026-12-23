@@ -401,6 +401,31 @@ export interface ReviewNote {
   created_at: string;
 }
 
+/** A line of the script heard in a shot (or the part of it heard there). */
+export interface ShotLine {
+  /** Its place among the lines of the shot's script scene, from 0. */
+  line: number;
+  speaker: string;
+  text: string;
+  /** Scene frames from the shot's start, how many it is heard, and how many were heard in shots before. */
+  frame: number;
+  length: number;
+  skip: number;
+}
+
+/** What a shot is to show, as the script's coverage planned it (film/coverage.ts). */
+export interface ShotPlan {
+  /** ESTABLISH, MASTER, TWO_SHOT, OVER_SHOULDER, SINGLE, REACTION, INSERT, POV or ACTION ('' = not said). */
+  purpose: string;
+  /** Whom it shows, by the script's names, the most important first. */
+  who: string[];
+  /** The thing or place it shows ('' = people). */
+  what: string;
+  lines: ShotLine[];
+  /** What happens in it, in the script's words. */
+  text: string;
+}
+
 /**
  * What the film adds to a shot, kept by the shot's id (the shot itself stays as it is). Its set, world,
  * lights and look start from those of its script scene (FilmSceneInfo), so a change of the scene
@@ -429,6 +454,8 @@ export interface ShotFilmData {
   /** An image that stands for it until it is drawn (a storyboard panel). */
   board: string | null;
   notes: ReviewNote[];
+  /** What the script wants of it: whom it shows, and which lines are heard in it from which frame. */
+  plan?: ShotPlan | null;
 }
 
 // ---------------------------------------------------------------------------- the film
