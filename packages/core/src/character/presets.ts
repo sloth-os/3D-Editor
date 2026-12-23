@@ -24,7 +24,7 @@ export const CHARACTER_PRESETS = {
     hair: { color: '#5b3423' },
     eyes: { color: '#3f6b4f' },
     clothes: [
-      { item: 'tshirt', color: '#e0634a', trim: '#f2d9b8' },
+      { item: 'tshirt', color: '#e0634a', trim: '#b9452f' },
       { item: 'trousers', color: '#3b5680' },
       { item: 'sneakers', color: '#f0ece2', trim: '#ffffff' },
     ],

@@ -13,6 +13,7 @@ import {
   type PartSpec,
   type Section,
 } from '../desk/characters/rig';
+import { bodyArms } from './arms';
 import { footReach } from './foot';
 import { poseHands } from './hand-shape';
 import { faceMarks } from './head';
@@ -180,6 +181,7 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
   }
   const face = faceMarks(shape);
   const clear = hangingArms(shape);
+  const arms = bodyArms(shape);
   return {
     family: 'humanoid',
     height: h,
@@ -209,6 +211,7 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
         const out = sideSign(S) * -arm[2];
         if (out < clear * k) rot[`upper_arm.${S}`] = [arm[0], arm[1], -sideSign(S) * clear * k];
       }
+      arms(pose, rot);
     },
   };
 }

@@ -139,7 +139,7 @@ function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: bool
           (m.hipZ - m.ankleZ - FOOT_SEAM * h)
         : -1;
     s = trimSurface(s, (p) => -down(p) - 0.45 * cell);
-    sewOn(s, footSurface(shape, S, 0.72 * cell), down, 0.6 * cell);
+    sewOn(s, footSurface(shape, S, 0.4 * cell), down, 0.6 * cell);
   }
   return s;
 }

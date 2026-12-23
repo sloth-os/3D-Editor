@@ -179,7 +179,7 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
         [f.x + inner * across * k, f.toe + (back + long) * k, r * 0.92 * k],
         [r * k, long * k, r * 0.95 * k],
       ),
-      0.0045 * k,
+      0.0022 * k,
     );
   field.cut(ground(0), 0.004 * k);
   const seam = m.ankleZ + FOOT_SEAM * h;
@@ -309,7 +309,12 @@ export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: 
     addRoll(s, line, normal, (t) => [0.0026 * k, 0.0019 * k * (0.5 + 2 * t * (1 - t))], SHOE_TRIM, 6);
   }
   // the sole: the outline a little wider, flat below, with a heel under a boot
-  const print = loftAlongFoot(f, 0, outline(f, [1, 1, 1, 1, 1], 0.0032 * k), 0.0042 * k);
+  // (round the heel as wide as the shaft that comes down to it)
+  const heelW = at(0).w + room;
+  const edges = outline(f, [1, 1, 1, 1, 1], 0.0032 * k).map((s2, i) =>
+    i < 3 ? { ...s2, w: Math.max(s2.w, heelW * [1.02, 1.1, 1.04][i]) } : s2,
+  );
+  const print = loftAlongFoot(f, 0, edges, 0.0042 * k);
   const soles = new ShapeField().add(slab(print, lift, sole, 0.0045 * k), 0);
   if (lift > 0) {
     const block = slab(print, 0, sole * 0.9, 0.003 * k);

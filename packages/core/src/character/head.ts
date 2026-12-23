@@ -187,7 +187,7 @@ export function eyeSurface(shape: BodyShape): Surface {
   const s = surfaceOf([], []);
   const around = 24;
   const iris = 0.62;
-  const rings = [0.13, 0.3, iris * 0.75, iris, 0.85, 1.15, 1.5, 1.9, 2.35, 2.8];
+  const rings = [0.17, 0.37, iris * 0.75, iris, 0.85, 1.15, 1.5, 1.9, 2.35, 2.8];
   const slot = (i: number) => (i < 2 ? EYE_PUPIL : i < 4 ? EYE_IRIS : EYE_WHITE);
   for (const c of [m.eyeL, m.eyeR]) {
     const r = m.eyeR0;

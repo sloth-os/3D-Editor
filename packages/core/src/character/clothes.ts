@@ -132,8 +132,8 @@ interface TopCut {
 }
 
 const TOPS: Partial<Record<ClothesItem, TopCut>> = {
-  tshirt: { sleeve: 0.36, ease: 0.0075, fill: 1, neck: 0.007 },
-  longsleeve: { sleeve: 0.97, ease: 0.006, fill: 0.6, neck: 0.006 },
+  tshirt: { sleeve: 0.36, ease: 0.0075, fill: 1, neck: 0.015 },
+  longsleeve: { sleeve: 0.97, ease: 0.006, fill: 0.75, neck: 0.013 },
   tank: { sleeve: null, ease: 0.0045, fill: 0.5, neck: 0.02 },
 };
 
