@@ -83,6 +83,8 @@ export interface ActBody {
   stand: Record<string, PoseBone>;
   places: Map<string, Place>;
   girth: Girth;
+  /** The head with its hair as an ellipsoid at rest, and how much further out than a shoulder it is. */
+  skull: { at: Vec3; r: Vec3; over: number };
   /** Vertices of the parts by bone, for what touches the ground. */
   surface: Map<string, readonly number[]>;
   /** What of a foot reaches the ground, by bone, at rest. */
@@ -154,6 +156,7 @@ function measure(meta: ActorMeta, kind: HumanoidKind, bp: Blueprint, arm: Armatu
     stand: posedBones(kind, arm, bp, 'stand'),
     places: new Map(),
     girth: girthOf(surface, bp.height),
+    skull: skullOf(surface.get('head') ?? [], bp.height, joint('upper_arm.L')[0]),
     surface,
     soles,
     ball: { L: ends('L', false), R: ends('R', false) },
@@ -162,6 +165,19 @@ function measure(meta: ActorMeta, kind: HumanoidKind, bp: Blueprint, arm: Armatu
   };
   setPlaces(body, kind);
   return body;
+}
+
+function skullOf(p: readonly number[], h: number, shoulder: number): ActBody['skull'] {
+  const lo: Vec3 = [Infinity, Infinity, Infinity];
+  const hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3], p[i]);
+    hi[i % 3] = Math.max(hi[i % 3], p[i]);
+  }
+  if (!p.length) return { at: [0, 0, 0], r: [0, 0, 0], over: 0 };
+  const hair = 0.012 * h;
+  const r = lo.map((v, i) => (hi[i] - v) / 2 + hair) as Vec3;
+  return { at: lo.map((v, i) => (hi[i] + v) / 2) as Vec3, r, over: Math.max(0, r[0] + 0.05 * h - shoulder) };
 }
 
 function girthOf(surface: ReadonlyMap<string, readonly number[]>, height: number): Girth {
@@ -377,6 +393,8 @@ export interface ArmAim {
   /** Degrees: the wrist bent to the palm, towards the thumb. */
   bend: number;
   thumb: number;
+  /** How far the wrist gives so that the palm lies flat where it should face: 0 … 1. */
+  flat: number;
 }
 
 /** The furthest the forearm turns from the thumb-up middle (degrees). */
@@ -430,7 +448,10 @@ export function solveArm(
   placeBone(b, posed, F, rot[F]);
   // the rest of the turn, then the wrist
   const xh = turned(hinge, y2, turn);
-  const bent = rotEuler([-aim.thumb * DEG, 0, s * aim.bend * DEG]);
+  // what the palm still lacks to face its way, the wrist gives
+  const tilt = Math.asin(Math.max(-1, Math.min(1, dot3(aim.palm, y2) / Math.max(1e-6, length3(aim.palm)))));
+  const give = Math.max(-62, Math.min(50, (-aim.flat * tilt) / DEG));
+  const bent = rotEuler([-aim.thumb * DEG, 0, s * (aim.bend + give) * DEG]);
   const zh = cross3(xh, y2);
   const turnY: Mat4 = [...xh, 0, ...y2, 0, ...zh, 0, 0, 0, 0, 1] as unknown as Mat4;
   const m = multiply4(turnY, bent);
@@ -441,6 +462,31 @@ export function solveArm(
 function turned(x: Readonly<Vec3>, axis: Readonly<Vec3>, a: number): Vec3 {
   const o = cross3(axis, x);
   return normalize3(vadd(vscale(x, Math.cos(a)), vscale(o, Math.sin(a))));
+}
+
+/** How far aside a hand must go so that it clears the head; `points` are along the hand. */
+export function clearHead(
+  b: ActBody,
+  posed: ReadonlyMap<string, Mat4>,
+  S: Side,
+  points: readonly Vec3[],
+): Vec3 {
+  const m = deltaOf(b, posed, 'head');
+  const back = invert4(m);
+  const { at, r } = b.skull;
+  const s = sideSign(S);
+  let push = 0;
+  if (r[0] > 0)
+    for (const p of points) {
+      const q = vsub(transformPoint3(back, p), at);
+      const [y, z] = [q[1] / r[1], q[2] / r[2]];
+      const k = 1 - y * y - z * z;
+      if (k <= 0) continue;
+      const edge = r[0] * Math.sqrt(k);
+      push = Math.max(push, edge - s * q[0]);
+    }
+  // a hand on the other side of the head has gone past it
+  return push > 0 && push < 1.6 * r[0] ? transformDirection3(m, [s * push, 0, 0]) : [0, 0, 0];
 }
 
 /** Pushes a point (character space) out of the trunk, `gap` metres from its surface. */

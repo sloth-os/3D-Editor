@@ -3,8 +3,8 @@ import { length3, normalize3, transformDirection3 } from '../../math/vec3';
 import type { ActionChannel, ActionData, FCurve, Keyframe, ObjectData } from '../../doc/types';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
 import { newId } from '../../util/id';
-import { evaluateFCurve } from '../../anim/fcurve';
-import { fitKeys, withKeysAt } from '../../anim/keys';
+import { evaluateFCurve, keyframeHandle } from '../../anim/fcurve';
+import { fitKeys, keyIndexAt, withKeysAt } from '../../anim/keys';
 import { encodeSamples, nearestEuler } from '../../anim/nla';
 import { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
@@ -46,6 +46,8 @@ export interface ApplyClipOptions {
   face?: boolean;
   /** Height of the seat (metres) for clips that sit. */
   seat?: number;
+  /** Frames it is held longer at its height, for clips that can be (HumanClip.holdAt). */
+  hold?: number;
   /** Metres the clip carries the figure, for clips that travel. */
   travel?: number;
 }
@@ -248,9 +250,10 @@ export function mixPoses(perf: Performance, a: BodyPose, b: BodyPose, w: number,
       const x = m.get(bone)!;
       return [x[4], x[5], x[6]];
     };
+    // where the knee points on the ground: square to its axis, also with the thigh level
     const knee = (m: ReadonlyMap<string, Mat4>): Vec3 => {
       const x = m.get(leg.upper)!;
-      return [-x[8], -x[9], -x[10]];
+      return [x[1], -x[0], 0];
     };
     const s = solveLeg(
       leg,
@@ -286,6 +289,28 @@ export function writeValues(
   if (old?.keyframes.length) {
     const sorted = [...old.keyframes].sort((a, b) => a.frame - b.frame);
     const cut = withKeysAt(sorted, [from, to]);
+    const [a, b] = [keyIndexAt(cut, from), keyIndexAt(cut, to)];
+    const last = fresh.length - 1;
+    // what leads into the range and out of it stays as it was
+    if (a > 0 && last > 0) {
+      fresh[0] = {
+        ...fresh[0],
+        handle_left: keyframeHandle(cut, a, 'left'),
+        handle_left_type: 'FREE',
+        handle_right: keyframeHandle(fresh, 0, 'right'),
+        handle_right_type: 'FREE',
+      };
+    }
+    if (b >= 0 && b < cut.length - 1 && last > 0) {
+      fresh[last] = {
+        ...cut[b],
+        value: fresh[last].value,
+        handle_left: keyframeHandle(fresh, last, 'left'),
+        handle_left_type: 'FREE',
+        handle_right: keyframeHandle(cut, b, 'right'),
+        handle_right_type: 'FREE',
+      };
+    }
     keys = [
       ...cut.filter((k) => k.frame < from - 1e-3),
       ...fresh,
@@ -380,7 +405,7 @@ export const MAX_CLIP_FRAMES = 14_400;
 
 /** The gestures: clips that leave the figure as it was. */
 export const returns = (c: HumanClip): boolean =>
-  !c.loop && (c.from ?? 'stand') === 'stand' && (c.to ?? 'stand') === 'stand';
+  !c.loop && !c.keeps && (c.from ?? 'stand') === 'stand' && (c.to ?? 'stand') === 'stand';
 
 /** Has an actor act a clip out. */
 export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: ApplyClipOptions): AppliedClip {
@@ -404,7 +429,20 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
     warnings.push(`'${clip.id}' has a beginning and an end: it is played once ('repeat' and 'until' are for loops)`);
   if (total > MAX_CLIP_FRAMES)
     throw new OperatorError(`${total} frames are more than one call fills (${MAX_CLIP_FRAMES})`, 'INVALID_PARAMS');
+  const held = Math.max(0, Math.round(opts.hold ?? 0));
+  if (held && clip.holdAt === undefined)
+    throw new OperatorError(
+      `'${clip.id}' cannot be held: ${clip.loop ? "it is a loop ('until' or 'repeat' make it longer)" : 'play it slower, or let another clip follow'}`,
+      'INVALID_PARAMS',
+    );
+  const holdFrame = held ? Math.round((clip.holdAt! * fps) / k) : Infinity;
+  total += held;
   const end = from + total;
+  /** Frame from the start at which a second of the clip is shown. */
+  const frameOf = (t: number): number => {
+    const f = (t * fps) / k;
+    return f > holdFrame ? f + held : f;
+  };
 
   const under = new PoseUnder(doc, body, o);
   const before = under.at(from);
@@ -440,7 +478,7 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
       strength: opts.strength,
       upper: layer === 'upper',
       phase,
-      ...(based ? { base: (t: number) => under.at(from + (t * fps) / k) } : {}),
+      ...(based ? { base: (t: number) => under.at(from + frameOf(t)) } : {}),
     });
   const strip = opts.as === 'strip';
   const based = !strip && (gesture || layer === 'upper' || !legs || clip.group !== 'idle');
@@ -455,7 +493,9 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   }
   const perf = make(def, based);
   // seconds of the clip at each frame
-  const times = Array.from({ length: total + 1 }, (_v, i) => (i * k) / fps);
+  const times = Array.from({ length: total + 1 }, (_v, i) =>
+    Math.min(clip.loop ? Infinity : clip.seconds, ((i <= holdFrame ? i : Math.max(holdFrame, i - held)) * k) / fps),
+  );
   const poses = perf.sample(times, 1 / fps);
 
   const list = perf.bones();
@@ -615,14 +655,14 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   const cycles = Math.ceil(total / one - 1e-6);
   for (let c = 0; c < cycles; c++)
     for (const h of clip.hits ?? []) {
-      const frame = Math.round(from + c * one + (h.t * fps) / k);
+      const frame = Math.round(from + c * one + frameOf(h.t));
       if (frame <= end) out.hits.push({ frame, what: h.what });
     }
   if (meta.film && clip.face?.length && (opts.face ?? true)) {
     const events: FaceEvent[] = [];
     for (let c = 0; c < cycles; c++)
       events.push(
-        ...faceEventsOf(def, (t) => from + c * one + (t * fps) / k, end, fps, k).filter((e) => e.frame < end),
+        ...faceEventsOf(def, (t) => from + c * one + frameOf(t), end, fps, k).filter((e) => e.frame < end),
       );
     const w = addFaceEvents(doc, meta.id, events);
     if (w) out.face = true;

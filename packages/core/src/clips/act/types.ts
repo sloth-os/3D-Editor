@@ -64,9 +64,13 @@ export interface ShoulderKey extends PartKey {
   R?: number;
 }
 
-/** Places on the body a hand can go to, on its own side unless the name says otherwise. */
+/**
+ * Places on the body a hand can go to, on its own side unless the name says otherwise. 'hang' is the arm
+ * as the pose under a gesture has it (hanging, in the lap, folded), 'free' always hangs.
+ */
 export const HAND_PLACES = [
   'hang',
+  'free',
   'hip',
   'folded',
   'lap',
@@ -188,6 +192,10 @@ export interface HumanClip extends ClipParts {
   /** Stance it starts from and ends in; both 'stand' when left out. */
   from?: Stance;
   to?: Stance;
+  /** What it ends with stays (a thing lifted, a head raised): it does not go back to the pose before. */
+  keeps?: boolean;
+  /** Second at which it can be stopped to last longer (ApplyClipOptions.hold). */
+  holdAt?: number;
   /** Seconds at which something is heard or felt: a clap, a step, a knock (for sound and effects). */
   hits?: { t: number; what: string }[];
   /** Small life under the acting: breath and sway (1 usual, 0 none). */

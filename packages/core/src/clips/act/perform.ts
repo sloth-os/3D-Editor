@@ -8,6 +8,7 @@ import { humanRotations } from '../../desk/characters/poses';
 import { HAND_SHAPES, anglesToRotations, type HandShape } from '../../character/hand-shape';
 import {
   DEG,
+  clearHead,
   clearTrunk,
   deltaOf,
   frameUnder,
@@ -36,6 +37,8 @@ import { HAND_PLACES, type ArmKey, type FootKey, type HipsRest, type HumanClip, 
  * in that order, so that a hand finds the face wherever the head is and feet stay where they stand.
  */
 
+const LEG_PLACES: ReadonlySet<string> = new Set(['thigh', 'knee', 'lap']);
+
 /** A pose of a figure: bone rotations and where the hips are (offset from rest, character space). */
 export interface BodyPose {
   rot: Record<string, Vec3>;
@@ -48,7 +51,7 @@ export interface PerformOptions {
   /** Size of what back, head and hips do, 1 as written. */
   strength?: number;
   /** What the body does under the clip at a second of it: clips of the upper body build on it. */
-  base?: (t: number) => BodyPose;
+  base?: (t: number, frame?: number) => BodyPose;
   /** Leave hips and legs to `base`. */
   upper?: boolean;
   /** A shift of the small life, so that two bodies do not breathe together. */
@@ -119,6 +122,8 @@ export class Performance {
   private readonly fingerCache = new Map<string, Record<string, Vec3>>();
   private readonly strength: number;
   private readonly seat: number;
+  /** Seconds the small life has gone on, when the clip is held (null: as the clip). */
+  private now: number | null = null;
   private readonly neutral: { spine: Vec3; chest: Vec3 };
 
   constructor(
@@ -241,7 +246,8 @@ export class Performance {
   // ---------------------------------------------------------------- life
 
   /** Breath and sway at a second: numbers of −1 … 1 that fit into a loop a whole number of times. */
-  private life(t: number): { breath: number; sway: number; slow: number; k: number } {
+  private life(second: number): { breath: number; sway: number; slow: number; k: number } {
+    const t = this.now ?? second;
     const whole = (period: number) =>
       this.loop === null ? period : this.loop / Math.max(1, Math.round(this.loop / period));
     const wave = (period: number, p: number) => Math.sin(2 * Math.PI * (t / whole(period) + p));
@@ -363,7 +369,7 @@ export class Performance {
       foot: turnDir(R, dirF),
       toe: turnDir(Rt, dirT),
       knee: yaw + rad(s * this.num(k.knee, t)),
-      stands: z < 0.004 * L && heel < 100,
+      stands: z < 0.004 * L && heel < 100 && heel > -50,
     };
   }
 
@@ -485,6 +491,7 @@ export class Performance {
         palm: turnDir(carry, turnDir(hand, [-sideSign(S), 0, 0])),
         bend: 0,
         thumb: 0,
+        flat: 0,
       };
     }
     return this.placeAim(S, b.places.get(`hang.${S}`)!, { t: 0 }, posed);
@@ -501,19 +508,17 @@ export class Performance {
       const yaw = rotZ(Math.atan2(m[1], m[0]));
       wrist = vadd(headOf(frameUnder(b, posed, `upper_arm.${S}`)), turnDir(yaw, vadd(p.point, by)));
       pole = turnDir(yaw, p.pole as Vec3);
-      return { wrist, pole, palm: turnDir(yaw, p.palm), bend: 0, thumb: 0 };
+      return { wrist, pole, palm: turnDir(yaw, p.palm), bend: 0, thumb: 0, flat: 0 };
     }
     wrist = transformPoint3(m, vadd(p.point, by));
     pole = typeof p.pole === 'number' ? this.poleOf(S, p.pole, posed) : turnDir(m, p.pole);
-    return { wrist, pole, palm: turnDir(m, p.palm), bend: 0, thumb: 0 };
+    return { wrist, pole, palm: turnDir(m, p.palm), bend: 0, thumb: 0, flat: p.touch ? 0.8 : 0 };
   }
 
   /** Where the elbow of a side points for an angle: under the arm, out, over it. */
   private poleOf(S: Side, deg: number, posed: ReadonlyMap<string, Mat4>): Vec3 {
     const a = rad(deg);
-    const m = deltaOf(this.body, posed, 'chest');
-    const yaw = rotZ(Math.atan2(m[1], m[0]));
-    return turnDir(yaw, sideways(S, [Math.sin(a), -0.36, -Math.cos(a)]));
+    return turnDir(deltaOf(this.body, posed, 'chest'), sideways(S, [Math.sin(a), -0.36, -Math.cos(a)]));
   }
 
   private palmOf(S: Side, d: PalmDirection, posed: ReadonlyMap<string, Mat4>): Vec3 {
@@ -550,10 +555,11 @@ export class Performance {
         palm: this.palmOf(S, k.palm ?? 'in', posed),
         bend,
         thumb,
+        flat: k.ground ? 0.8 : 0.3,
       };
     } else if (typeof k.to === 'string') {
-      if (k.to === 'hang') {
-        aim = this.restAim(S, posed, was);
+      if (k.to === 'hang' || k.to === 'free') {
+        aim = this.restAim(S, posed, k.to === 'hang' ? was : null);
         if (k.by) aim.wrist = vadd(aim.wrist, vscale(sideways(S, k.by), b.armLen));
       } else {
         const p = b.places.get(`${k.to}.${S}`);
@@ -565,13 +571,16 @@ export class Performance {
       if (k.palm !== undefined) aim.palm = this.palmOf(S, k.palm, posed);
     } else {
       const m = deltaOf(b, posed, 'chest');
-      const off = turnDir(m, vscale(sideways(S, k.to!), b.armLen));
+      // beside a big head a raised hand goes further out
+      const beside = b.skull.over * smooth((k.to![2] + 0.1) / 0.5) * smooth((k.to![0] + 0.1) / 0.3);
+      const off = turnDir(m, vadd(vscale(sideways(S, k.to!), b.armLen), [sideSign(S) * beside, 0, 0]));
       aim = {
         wrist: vadd(headOf(frameUnder(b, posed, `upper_arm.${S}`)), off),
         pole: this.poleOf(S, k.elbow ?? 20, posed),
         palm: this.palmOf(S, k.palm ?? 'in', posed),
         bend,
         thumb,
+        flat: k.ground ? 0.8 : 0.3,
       };
     }
     aim.bend = bend;
@@ -580,11 +589,11 @@ export class Performance {
       // the wrist stands back from the place by the hand that gets there
       const goal = aim.wrist;
       const rot: Record<string, Vec3> = {};
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 9; i++) {
         solveArm(b, posed, S, aim, rot);
         const hand = posed.get(`hand.${S}`)!;
         const reach = transformPoint3(hand, [0, touch * b.handLen, 0]);
-        aim = { ...aim, wrist: vadd(aim.wrist, vsub(goal, reach)) };
+        aim = { ...aim, wrist: vadd(aim.wrist, vscale(vsub(goal, reach), 0.7)) };
       }
     }
     return aim;
@@ -631,8 +640,9 @@ export class Performance {
         [length3(rel[3]), 0, 0],
       )[0];
       const len = length3(way);
+      const flat = B.flat + (C.flat - B.flat) * smooth(s.u);
       const wrist = len > 0.05 * b.armLen ? vadd(o, vscale(way, (0.7 * long + 0.3 * len) / len)) : vadd(o, way);
-      return { wrist, pole: mix((x) => x.pole), palm: mix((x) => x.palm), bend, thumb };
+      return { wrist, pole: mix((x) => x.pole), palm: mix((x) => x.palm), bend, thumb, flat };
     };
     let aim = aimNow();
     const lift = (w: Vec3) => {
@@ -646,10 +656,21 @@ export class Performance {
       shoulder(up + breath + raise);
       aim = aimNow();
     }
-    const near = s ? Math.max(s.b.v.touch ?? 0, s.c.v.touch ?? 0) : 0;
-    aim.wrist = clearTrunk(b, posed, aim.wrist, (near ? 0.014 : 0.026) * b.height);
+    const lies = (k: ArmKey) => (typeof k.to === 'string' && k.to !== 'hang' && k.to !== 'free') || !!k.touch;
+    const near = !!s && (lies(s.b.v) || lies(s.c.v));
+    // a hand on the legs stays there however far the trunk bends over it
+    const off = (k: ArmKey) => (typeof k.to === 'string' && LEG_PLACES.has(k.to) ? 0 : 1);
+    const free = s ? off(s.b.v) + (off(s.c.v) - off(s.b.v)) * smooth(s.u) : 1;
+    const clear = clearTrunk(b, posed, aim.wrist, (near ? 0.014 : 0.026) * b.height);
+    aim.wrist = vadd(aim.wrist, vscale(vsub(clear, aim.wrist), free));
     aim.wrist[2] = Math.max(aim.wrist[2], 0.02 * b.height);
     solveArm(b, posed, S, aim, rot);
+    if (!near && raise > 3) {
+      const hand = posed.get(`hand.${S}`)!;
+      const along = (y: number) => transformPoint3(hand, [0, y * b.handLen, 0]);
+      const push = clearHead(b, posed, S, [along(-0.4), along(0.1), along(0.6), along(1.05)]);
+      if (length3(push) > 1e-5) solveArm(b, posed, S, { ...aim, wrist: vadd(aim.wrist, push) }, rot);
+    }
   }
 
   private poseFingers(S: Side, t: number, rot: Record<string, Vec3>): void {
@@ -703,7 +724,11 @@ export class Performance {
 
   /** The body at evenly spaced times, with hands that trail behind what moves them. */
   sample(times: readonly number[], dt: number): BodyPose[] {
-    const frames = times.map((t) => this.at(t));
+    const frames = times.map((t, i) => {
+      this.now = i && times[i] === times[i - 1] ? (this.now ?? times[i - 1]) + dt : (this.now ?? t) + (i ? t - times[i - 1] : 0);
+      return this.at(t);
+    });
+    this.now = null;
     const b = this.body;
     for (const S of SIDES) {
       if (!this.clip[`arm${S}`]) continue;
@@ -720,7 +745,7 @@ export class Performance {
         lag = vadd(vscale(lag, keep), vscale(speed[i], 1 - keep));
         const s = spanAt(this.arms[S].at, times[i], this.loop);
         const touches = (k?: Knot<ArmKey>) =>
-          !!k && k.v.to !== 'hang' && (typeof k.v.to === 'string' || !!k.v.touch);
+          !!k && k.v.to !== 'hang' && k.v.to !== 'free' && (typeof k.v.to === 'string' || !!k.v.touch);
         const free = s && touches(s.b) && touches(s.c) ? 0.15 : s && (touches(s.c) || touches(s.b)) ? 0.6 : 1;
         const m = f.posed.get(`hand.${S}`)!;
         const sign = sideSign(S);
