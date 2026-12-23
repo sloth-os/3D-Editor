@@ -1,8 +1,9 @@
 import type { ExpressionName } from '../character/face-controls';
 import type { Vec3 } from '../math/types';
+import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
-import type { StageMark } from './stage-marks';
+import { isCalled, type StageMark } from './stage-marks';
 import type { StageBody, StageRoom, StageThing } from './stage-plan';
 
 /*
@@ -66,7 +67,16 @@ interface ActOf {
 }
 export type Act = ActOf &
   (
-    | { type: 'WALK'; start: Vec3; points: Vec3[]; length: number; gait: 'walk' | 'run'; clip: string }
+    | {
+        type: 'WALK';
+        start: Vec3;
+        points: Vec3[];
+        length: number;
+        gait: 'walk' | 'run';
+        clip: string;
+        /** They keep facing what they step back from. */
+        backwards?: boolean;
+      }
     /** Elsewhere from `from` on, where nobody sees it happen. */
     | { type: 'CUT'; at: Vec3; yaw: number; floor: number | null; stance: BodyStance; shown: boolean }
     | { type: 'TURN'; yaw: number }
@@ -90,6 +100,8 @@ export type Act = ActOf &
         strength: number;
       }
     | { type: 'HOLD'; thing: string; what: string; let_go: number | null }
+    /** What was let go goes its own way, thrown (`arc`) or down onto something: `at` is where its middle ends. */
+    | { type: 'FLY'; thing: string; what: string; at: Vec3; arc: boolean }
     | { type: 'LOOK'; target: ActTarget; head: number }
     | { type: 'FACE'; expression: ExpressionName; amount: number }
     | { type: 'SPEAK'; line: number }
@@ -104,8 +116,18 @@ export interface NotActed {
   why: string;
 }
 
+/** What is acted later than the script has it, for want of time before it. */
+export interface LateAct {
+  text: string;
+  /** The frame it begins at, and how many seconds late that is. */
+  frame: number;
+  seconds: number;
+  /** The shot that would have to be so much longer. */
+  shot: string;
+}
+
 export interface PerformInput {
-  scene: Pick<ScriptScene, 'beats' | 'lines' | 'parts'>;
+  scene: PresenceScene & Pick<ScriptScene, 'lines'>;
   times: SceneTimes;
   people: readonly Performer[];
   marks: readonly StageMark[];
@@ -118,6 +140,9 @@ export interface PerformInput {
   talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
 }
 
+/** So much later than the script has it something is late (s). */
+const LATE_S = 1;
+
 export const flat = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** The way from one place to another, as bodies face (radians, 0: towards −Y). */
 export const yawTo = (a: Readonly<Vec3>, b: Readonly<Vec3>): number =>
@@ -126,22 +151,12 @@ export const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 export const middle = (t: Pick<StageThing, 'min' | 'max'>): Vec3 =>
   [0, 1, 2].map((i) => (t.min[i] + t.max[i]) / 2) as Vec3;
 
-/** The way somebody faces who has come along some points. */
-export function headingOf(start: Readonly<Vec3>, points: readonly Vec3[]): number {
-  const last = points[points.length - 1];
+/** The way somebody faces who has come along some points; `yaw` when they have not moved. */
+export function headingOf(start: Readonly<Vec3>, points: readonly Vec3[], yaw = 0): number {
   const all = [start, ...points];
+  const last = all[all.length - 1];
   for (let i = all.length - 2; i >= 0; i--) if (flat(all[i], last) > 0.05) return yawTo(all[i], last);
-  return 0;
-}
-
-/** What a thing of the script is: 'the great dark lamp by the door' is a lamp. */
-export function headNoun(text: string): string {
-  const own = text.split(/\s+(?:of|with|by|at|on|in|from|behind|under|next to|full of)\s+/i)[0];
-  const words = own
-    .replace(/[^\p{L}\p{N}'’ -]+/gu, ' ')
-    .trim()
-    .split(/\s+/);
-  return (words[words.length - 1] ?? text).replace(/['’]s$/, '');
+  return yaw;
 }
 
 /** Somebody as the plan has them so far. */
@@ -157,7 +172,7 @@ export interface Player {
   /** Where they were before they last went, and by which way. */
   before: Vec3 | null;
   way: { points: Vec3[]; from: number; to: number } | null;
-  /** What they hold, by the index of its act. */
+  /** What they hold, by its act. */
   holds: { act: Extract<Act, { type: 'HOLD' }> } | null;
   /** What they look at now, and the last thing or person they looked at. */
   look: LookAct | null;
@@ -170,17 +185,25 @@ export interface Goal {
   places: Vec3[];
   yaw(at: Readonly<Vec3>): number | null;
   seat?: { at: Vec3; yaw: number; floor: number; stance: BodyStance };
+  /** Whoever sits down there does so on the ground. */
+  low?: boolean;
   what: string;
   /** They are gone when they arrive. */
   out?: boolean;
+  /** They step back to it. */
+  backwards?: boolean;
 }
 
 /** The people of a scene as it goes on. */
 export class PerformStage {
   readonly acts: Act[] = [];
   readonly not: NotActed[] = [];
+  readonly late: LateAct[] = [];
   readonly players = new Map<string, Player>();
   readonly fps: number;
+  /** Where the middle of a thing is that somebody took elsewhere, by its object. */
+  readonly moved = new Map<string, Vec3>();
+  private readonly came = new Set<string>();
 
   constructor(readonly o: PerformInput) {
     this.fps = o.times.fps;
@@ -191,7 +214,7 @@ export class PerformStage {
         yaw: b.yaw,
         floor: b.floor,
         stance: b.stance,
-        here: true,
+        here: b.frame === null,
         free: b.frame ?? o.times.start,
         before: null,
         way: null,
@@ -210,9 +233,46 @@ export class PerformStage {
     this.not.push({ text, frame, why });
   }
 
+  /** Tells that something begins later than it should, when that shows. */
+  delay(text: string, planned: number, frame: number): void {
+    const seconds = (frame - planned) / this.fps;
+    const shot = shotAt(this.o.times, Math.max(this.o.times.start, planned - 1));
+    if (seconds < LATE_S || !shot || this.late.some((l) => l.text === text)) return;
+    this.late.push({ text, frame, seconds: Math.round(seconds * 10) / 10, shot: shot.id });
+  }
+
+  /** Lets those in who are there by a frame. */
+  arrive(frame: number): void {
+    for (const p of this.players.values())
+      if (!p.here && p.b.frame !== null && !this.came.has(p.b.who) && p.b.frame <= frame) {
+        p.here = true;
+        this.came.add(p.b.who);
+      }
+  }
+
   /** Everybody else who is there. */
   others(p: Player): Player[] {
     return [...this.players.values()].filter((x) => x !== p && x.here);
+  }
+
+  /** What the script calls so, each where it is by now, the nearest to a place first. */
+  things(word: string, near: Readonly<Vec3>): PerformThing[] {
+    const off = (t: PerformThing): number => flat(middle(t), near);
+    return this.o
+      .things(word, near)
+      .map((t) => {
+        const at = t.id ? this.moved.get(t.id) : undefined;
+        if (!at) return t;
+        const by = middle(t).map((v, i) => at[i] - v);
+        const [min, max] = [t.min, t.max].map((c) => c.map((v, i) => v + by[i]) as Vec3);
+        return { ...t, min, max, floor: min[2] };
+      })
+      .sort((a, b) => off(a) - off(b));
+  }
+
+  /** Who holds what the script calls so, null when nobody does. */
+  holderOf(word: string): Player | null {
+    return [...this.players.values()].find((p) => p.holds && isCalled(p.holds.act.what, word) > 0) ?? null;
   }
 
   /** Whether the picture shows somebody at a frame. */

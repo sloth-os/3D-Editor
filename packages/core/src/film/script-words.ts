@@ -462,6 +462,16 @@ const PLACE_WORD =
 export const beginsWithPlace = (text: string): boolean =>
   PLACE_WORD.test(scriptWords(text)[0]?.word.toLowerCase() ?? '');
 
+/** What a thing of the script is: 'the great dark lamp by the door' is a lamp. */
+export function headNoun(text: string): string {
+  const own = text.split(/\s+(?:of|with|by|at|on|in|from|behind|under|next to|full of)\s+/i)[0];
+  const words = own
+    .replace(/[^\p{L}\p{N}'’ -]+/gu, ' ')
+    .trim()
+    .split(/\s+/);
+  return (words[words.length - 1] ?? text).replace(/['’]s$/, '');
+}
+
 const NO_THING =
   /^(?:silence|darkness|quiet|pause|beat|moment|night|day|morning|evening|afternoon|dawn|dusk|year|hour|minute|second|week|while|sound|noise|voice|knock|smell|breath|nothing|kitchen|room|street)s?$/;
 

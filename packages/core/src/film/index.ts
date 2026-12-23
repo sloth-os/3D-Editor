@@ -11,6 +11,7 @@ export * from './stage-plan';
 export * from './staging';
 export * from './ways';
 export * from './deeds';
+export * from './going';
 export * from './scene-times';
 export * from './camera-mark';
 export * from './scene-keys';

@@ -1,0 +1,542 @@
+import type { Vec3 } from '../math/types';
+import type { ScriptBeat } from './beats';
+import type { ScriptDeed } from './deeds';
+import { THROWS } from './going';
+import { PerformMoves, type ActTime } from './perform-moves';
+import {
+  flat,
+  middle,
+  wrap,
+  yawTo,
+  type Act,
+  type ActClip,
+  type ActTarget,
+  type Goal,
+  type PerformThing,
+  type Player,
+} from './perform-stage';
+import { TURNS_FROM } from './perform-gaze';
+import { headNoun } from './script-words';
+import { isCalled } from './stage-marks';
+
+/*
+ * What hands do in a scene: gestures, touching somebody, and things that are taken, put down, given, thrown and
+ * caught. A thing the script first speaks of in somebody's hands is there from the start.
+ */
+
+/** What brings a hand to a thing and keeps it there. */
+const TAKES = /^(?:pick|take|grab|lift|hold|carry|catch|snatch|fetch|raise|grasp|seize|get|pull|clutch)$/;
+/** What one has in the hand while one does it. */
+const HOLDS = /^(?:hold|carry|clutch|read|eat|drink|sip|bite|unfold|polish|wave|swing)$/;
+const PUTS = /^(?:put|drop|set|lay|place|hang|release)$/;
+const GIVES = /^(?:give|hand|pass|offer|bring)$/;
+/** How fast it flies, by the verb (m/s). */
+const FLIES: Readonly<Record<string, number>> = { hurl: 11, fling: 9, pitch: 11, lob: 5, toss: 5.5, kick: 8 };
+const FLIES_M_S = 7;
+const FLIGHT_S = [0.4, 2] as const;
+/** One's own body: no thing. */
+const OWN = /^(?:hands?|arms?|fingers?|head|eyes?|fists?|palms?|shoulders?|face|chin|hair|nose|foot|feet)$/i;
+/** Holding somebody. */
+const HUGS = /^(?:hug|embrace|hold|cuddle)$/;
+/** Who does not get what is thrown to them. */
+const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
+
+const TOUCH_M = 0.42;
+/** Farther than this from a thing one goes to it before one takes it (m). */
+const REACH_M = 0.75;
+/** From one's hand into another's (m). */
+const GIVES_M = 0.95;
+/** What stands higher over the floor than this, by one's own height, is taken without bending down. */
+const LOW = 0.33;
+const G = 9.81;
+
+export class PerformHands extends PerformMoves {
+  /** What flew somewhere, by its object: who has it then. */
+  private readonly caught = new Map<string, string | null>();
+
+  // ------------------------------------------------------------------------------------ gestures
+
+  protected gesture(p: Player, d: ScriptDeed, t: ActTime, text: string, at = p.free): string | null {
+    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    if (!clip)
+      return d.mood || d.kind === 'STATE' || d.kind === 'WAIT'
+        ? null
+        : `no movement of the library is '${d.verb}'`;
+    this.play(p, clip, Math.max(t.from, Math.min(at, t.to)), t.to, text);
+    return null;
+  }
+
+  /** Plays a clip in the time there is: a little faster when that is short, held when it is long. */
+  protected play(p: Player, clip: ActClip, from: number, to: number, text: string, strength = 1): number {
+    const upper = clip.from !== p.stance || p.stance !== 'stand' || (p.way !== null && p.way.to > from + 4);
+    const own = this.frames(clip.seconds);
+    const speed = clip.loops
+      ? 1
+      : Math.min(1.35, Math.max(1, own / Math.max(1, to - from + this.frames(0.6))));
+    const length = clip.loops ? Math.max(6, to - from) : Math.round(own / speed);
+    const hold = clip.holds ? Math.max(0, to - from - length) : 0;
+    this.s.acts.push({
+      type: 'CLIP',
+      who: p.b.who,
+      from,
+      to: from + length + hold,
+      text,
+      clip: clip.id,
+      upper,
+      speed,
+      hold,
+      until: clip.loops ? from + length : null,
+      strength,
+    });
+    if (!upper) {
+      p.free = Math.max(p.free, from + length + hold);
+      p.stance = clip.to;
+    }
+    return speed;
+  }
+
+  /** Plays a clip whose hand arrives somewhere; the answer: the frame it does. */
+  private reach(p: Player, clip: ActClip | null, from: number, to: number, text: string): number {
+    if (!clip) return from + this.frames(0.5);
+    const speed = this.play(p, clip, from, to, text);
+    return from + Math.round(((clip.reach ?? 0.5) * this.s.fps) / speed);
+  }
+
+  /** An arm that reaches out. */
+  private readonly reaching = (p: Player): ActClip | null =>
+    this.o.clip(p.b.who, 'reach', 'for it', p.stance);
+
+  // ------------------------------------------------------------------------------------ somebody
+
+  protected touches(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
+    const other = this.s.players.get(d.partner!);
+    if (!other?.here) return `${d.partner} is not there`;
+    // once they are where they go
+    const meets = other.way && other.way.to > t.from ? Math.min(other.free, t.to + this.frames(3)) : 0;
+    const why = this.stepsTo(
+      p,
+      other,
+      this.touching(p, other),
+      0.25,
+      { from: Math.max(t.from, meets), to: t.to },
+      b.text,
+    );
+    if (why) return why;
+    // down to who sits on the ground or kneels
+    if (HUGS.test(d.verb) && p.stance === 'stand' && /^(?:ground|kneel|crouch)$/.test(other.stance))
+      this.settle(p, 'kneel', null, { from: Math.max(t.from, meets), to: t.to }, b.text);
+    const from = Math.max(t.from, meets, p.free);
+    this.gaze.look(p, { type: 'WHO', who: other.b.who }, from - 4, b.text);
+    if (other.stance === 'stand' && other.free <= from) {
+      const off = Math.abs(wrap(yawTo(other.at, p.at) - other.yaw));
+      if (HUGS.test(d.verb) || off > TURNS_FROM)
+        this.turn(other, yawTo(other.at, p.at), Math.max(t.from, from - this.frames(0.5)), b.text);
+    }
+    this.gaze.look(other, { type: 'WHO', who: p.b.who }, from, b.text);
+    const done = this.gesture(p, d, { from, to: Math.max(t.to, from + 1) }, b.text, from);
+    // both arms round each other
+    if (HUGS.test(d.verb) && other.stance === 'stand')
+      this.gesture(other, d, { from: from + 4, to: t.to }, b.text, from + 4);
+    return done;
+  }
+
+  /** Goes up to somebody until they are `reach` apart, when they are farther than `more` from that. */
+  private stepsTo(
+    p: Player,
+    other: Player,
+    reach: number,
+    more: number,
+    t: ActTime,
+    text: string,
+  ): string | null {
+    if (flat(p.at, other.at) <= reach + more || p.stance !== 'stand') return null;
+    const goal = this.goals.closeTo(p, other, reach);
+    return goal && this.walk(p, goal, t, 1.1 * Math.sqrt(p.b.height / 1.7), text, 'walk');
+  }
+
+  /** As near as one is to somebody one touches (m). */
+  protected touching(p: Player, other: Player): number {
+    return TOUCH_M + p.b.radius + other.b.radius - 0.3 + (other.stance === 'stand' ? 0 : 0.08);
+  }
+
+  // -------------------------------------------------------------------------------------- things
+
+  protected handles(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
+    const { verb } = d;
+    const what = d.object || (/\bit\b/i.test(d.rest) || !d.rest ? b.about : '');
+    const word = what ? headNoun(what) : '';
+    if (OWN.test(word)) return this.gesture(p, d, t, b.text);
+    const own = !!p.holds && (!word || isCalled(p.holds.act.what, word) > 0);
+    const thing = word && !own ? this.s.things(word, p.at)[0] : undefined;
+    if (thing?.id && this.caught.get(thing.id) === p.b.who) return null;
+    if (THROWS.test(verb) && (own || thing?.small)) return this.throws(p, d, b, t, word, thing ?? null);
+    const to = d.partner ?? d.ways.find((w) => w.who && w.how === 'to')?.who;
+    if (GIVES.test(verb) && to && (own || thing?.small)) return this.gives(p, to, b, t, word, d);
+    if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, word);
+    // what one reads or carries is in the hand when the script first tells of it
+    if (HOLDS.test(verb) && !own && thing && this.inHand(p, thing, word, b.text))
+      return this.shows(p, d, b, t, thing);
+    return this.takes(p, d, b, t, what, own ? null : (thing ?? null));
+  }
+
+  /** Has somebody hold a small thing from when the scene has them, unless the script told of it before. */
+  private inHand(p: Player, thing: PerformThing, word: string, text: string): boolean {
+    if (!thing.id || !thing.small || p.holds || this.s.holderOf(word) || this.s.moved.has(thing.id))
+      return false;
+    const { beats } = this.o.scene;
+    const at = beats.findIndex((b) => b.text === text);
+    const told = new RegExp(`\\b${word.replace(/[^\p{L}\d ]/gu, '.')}`, 'iu');
+    if (beats.slice(0, Math.max(0, at)).some((b) => told.test(b.text))) return false;
+    this.hold(p, thing, p.b.frame ?? this.o.times.start, text);
+    return true;
+  }
+
+  private hold(p: Player, thing: PerformThing, from: number, text: string): void {
+    const act: Extract<Act, { type: 'HOLD' }> = {
+      type: 'HOLD',
+      who: p.b.who,
+      from,
+      to: this.o.times.end,
+      text,
+      thing: thing.id!,
+      what: thing.label,
+      let_go: null,
+    };
+    this.s.acts.push(act);
+    p.holds = { act };
+  }
+
+  /** Lets go of what somebody holds. */
+  private letGo(p: Player, frame: number): Extract<Act, { type: 'HOLD' }> {
+    const { act } = p.holds!;
+    act.let_go = frame;
+    act.to = frame;
+    p.holds = null;
+    return act;
+  }
+
+  /** Looks at a thing. */
+  private seesThing(p: Player, thing: PerformThing, from: number, text: string): void {
+    const at = middle(thing);
+    const target: ActTarget = thing.id
+      ? { type: 'OBJECT', id: thing.id, at, what: thing.label }
+      : { type: 'POINT', at, what: thing.label };
+    this.gaze.sees(target);
+    this.look(p, target, from, text);
+  }
+
+  /** Does something with a thing that is in the hand. */
+  private shows(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, thing: PerformThing): string | null {
+    const from = Math.max(t.from, p.free);
+    if (d.verb !== 'carry') this.seesThing(p, thing, from - 3, b.text);
+    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    if (clip) this.play(p, clip, from, t.to, b.text);
+    return null;
+  }
+
+  /** Whether a thing lies so low that one bends down for it. */
+  private isLow(p: Player, z: number): boolean {
+    return p.stance === 'stand' && z - p.at[2] < LOW * p.b.height;
+  }
+
+  /** Goes to a thing, looks at it, does something with the hand there; keeps what is small. */
+  private takes(
+    p: Player,
+    d: ScriptDeed,
+    b: ScriptBeat,
+    t: ActTime,
+    what: string,
+    thing: PerformThing | null,
+  ): string | null {
+    const word = what ? headNoun(what) : '';
+    const holder = thing && word ? this.s.holderOf(word) : null;
+    if (holder && holder !== p) {
+      const why = this.stepsTo(p, holder, GIVES_M, 0.2, t, b.text);
+      if (why) return why;
+    } else if (thing && flat(middle(thing), p.at) > REACH_M + p.b.radius && p.stance === 'stand') {
+      const at = this.goals.atThing(p, thing, 'to');
+      if (at) {
+        const why = this.walk(p, at, t, 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
+        if (why) return why;
+      }
+    }
+    const from = Math.max(t.from, p.free);
+    if (thing) this.seesThing(p, thing, from - 3, b.text);
+    else if (d.partner) this.look(p, { type: 'WHO', who: d.partner }, from - 3, b.text);
+    const keeps = !!thing?.id && thing.small && TAKES.test(d.verb);
+    const high = keeps && (!!holder || !this.isLow(p, middle(thing)[2]));
+    const clip =
+      (high ? this.reaching(p) : null) ??
+      this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const arrives = this.reach(p, clip, from, t.to, b.text);
+    if (keeps) {
+      if (holder && holder !== p) this.letGo(holder, arrives);
+      if (p.holds) this.letGo(p, arrives - 1);
+      this.hold(p, thing, arrives, b.text);
+    }
+    if (clip) return null;
+    const own = !!p.holds && (!word || isCalled(p.holds.act.what, word) > 0);
+    return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
+  }
+
+  /** What somebody has in the hand by a word, taken first when it lies somewhere. */
+  private inHands(p: Player, word: string, b: ScriptBeat, t: ActTime): string | null {
+    if (p.holds && (!word || isCalled(p.holds.act.what, word) > 0)) return null;
+    const [thing] = this.s.things(word, p.at);
+    if (!thing) return `there is no '${word}'`;
+    if (this.inHand(p, thing, word, b.text)) return null;
+    const take: ScriptDeed = {
+      verb: 'pick',
+      kind: 'HANDLE',
+      rest: '',
+      object: word,
+      partner: null,
+      particle: 'up',
+      ways: [],
+      mood: null,
+    };
+    const why = this.takes(p, take, b, t, word, thing);
+    return why ?? (p.holds ? null : `'${thing.label}' cannot be taken into a hand`);
+  }
+
+  /** Puts something down where the script says, else on the ground. */
+  private puts(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, word: string): string | null {
+    const why = this.inHands(p, word, b, t);
+    if (why) return why;
+    const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how));
+    const [place] = on ? this.s.things(headNoun(on.where), p.at) : [];
+    const goal = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
+    if (
+      goal &&
+      !goal.seat &&
+      goal.places.length &&
+      Math.min(...goal.places.map((q) => flat(q, p.at))) > 0.6
+    ) {
+      const stuck = this.walk(p, goal, t, 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
+      if (stuck) return stuck;
+    }
+    const from = Math.max(t.from, p.free);
+    const { act } = p.holds!;
+    const [thing] = this.o.things(act.what, p.at).filter((x) => x.id === act.thing);
+    const half = thing ? (thing.max[2] - thing.min[2]) / 2 : 0.1;
+    const at = this.restingPlace(p, on && place && !/^(?:by|under)$/.test(on.how) ? place : null);
+    const falls = d.verb === 'drop';
+    const clip = falls
+      ? null
+      : this.isLow(p, at[2])
+        ? this.o.clip(p.b.who, 'put', 'it down', p.stance)
+        : this.reaching(p);
+    if (!falls) this.look(p, { type: 'POINT', at, what: act.what }, from - 2, b.text, { until: t.to });
+    const lets = falls ? from + 4 : this.reach(p, clip, from, t.to, b.text);
+    this.letGo(p, lets);
+    const seconds = falls ? Math.sqrt((2 * Math.max(0.1, p.at[2] + 0.5 * p.b.height - at[2])) / G) : 0.2;
+    this.fly(p, act, lets, seconds, [at[0], at[1], at[2] + half], falls, b.text);
+    return null;
+  }
+
+  /** The top of a thing next to somebody, else the ground before them. */
+  private restingPlace(p: Player, on: PerformThing | null): Vec3 {
+    const { room } = this.o;
+    if (on) {
+      const x = Math.max(on.min[0] + 0.12, Math.min(on.max[0] - 0.12, p.at[0] + 0.55 * Math.sin(p.yaw)));
+      const y = Math.max(on.min[1] + 0.12, Math.min(on.max[1] - 0.12, p.at[1] - 0.55 * Math.cos(p.yaw)));
+      const c = middle(on);
+      for (const [u, v] of [
+        [x, y],
+        [(x + c[0]) / 2, (y + c[1]) / 2],
+        [c[0], c[1]],
+      ]) {
+        const z = room.stand(u, v, [u, v, on.max[2]], 0.35);
+        if (z !== null && z > on.floor + 0.1) return [u, v, z];
+      }
+      return [c[0], c[1], on.max[2]];
+    }
+    const floor = p.floor ?? p.at[2];
+    for (const far of [0.45, 0.35, 0.6]) {
+      const [x, y] = [p.at[0] + far * Math.sin(p.yaw), p.at[1] - far * Math.cos(p.yaw)];
+      const z = room.stand(x, y, [x, y, floor], 0.4);
+      if (z !== null) return [x, y, z];
+    }
+    return [p.at[0], p.at[1], floor];
+  }
+
+  /** From hand to hand. */
+  private gives(
+    p: Player,
+    to: string,
+    b: ScriptBeat,
+    t: ActTime,
+    word: string,
+    d: ScriptDeed,
+  ): string | null {
+    const other = this.s.players.get(to);
+    if (!other?.here) return `${to} is not there`;
+    const why = this.inHands(p, word, b, t) ?? this.stepsTo(p, other, GIVES_M, 0.25, t, b.text);
+    if (why) return why;
+    const from = Math.max(t.from, p.free);
+    this.look(p, { type: 'WHO', who: to }, from - 3, b.text);
+    this.look(other, { type: 'WHO', who: p.b.who }, from, b.text);
+    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const offered = this.reach(p, clip, from, Math.max(t.to, from + this.frames(1.4)), b.text);
+    if (d.verb === 'offer' || other.holds) return null;
+    const taken = this.reach(other, this.reaching(other), offered - 2, offered + this.frames(1.2), b.text);
+    const act = this.letGo(p, taken);
+    this.hold(other, { ...this.asThing(act), id: act.thing }, taken + this.frames(0.25), b.text);
+    return null;
+  }
+
+  private asThing(act: Extract<Act, { type: 'HOLD' }>): PerformThing {
+    const at: Vec3 = [0, 0, 0];
+    return { label: act.what, min: at, max: at, floor: 0, id: act.thing, small: true };
+  }
+
+  /** Throws or kicks something: to somebody who catches it, to a thing, or away. */
+  private throws(
+    p: Player,
+    d: ScriptDeed,
+    b: ScriptBeat,
+    t: ActTime,
+    word: string,
+    thing: PerformThing | null,
+  ): string | null {
+    const kicks = d.verb === 'kick';
+    const to = d.partner ?? d.ways.find((w) => w.who && /^(?:to|over|at)$/.test(w.how))?.who ?? null;
+    const other = to ? this.s.players.get(to) : undefined;
+    if (to && !other?.here) return `${to} is not there`;
+    const where = d.ways.find((w) => w.where && !/^(?:from|off|with|away|back)$/.test(w.how));
+    const [aim] = where ? this.s.things(headNoun(where.where), p.at) : [];
+    if (kicks) {
+      if (!thing) return this.gesture(p, d, t, b.text);
+    } else {
+      const why = this.inHands(p, word, b, t);
+      if (why) return why;
+    }
+    /** Where it comes down when nobody catches it. */
+    const target = this.landing(p, d, other ?? null, aim ?? null);
+    if (kicks) {
+      const c = middle(thing!);
+      const a = yawTo(c, target);
+      const far = 0.3 + p.b.radius;
+      const z = this.o.room.stand(c[0] - far * Math.sin(a), c[1] + far * Math.cos(a), [
+        c[0],
+        c[1],
+        thing!.floor,
+      ]);
+      if (z === null) return `there is no room to kick ${thing!.label}`;
+      const place: Vec3 = [c[0] - far * Math.sin(a), c[1] + far * Math.cos(a), z];
+      const why = this.walk(p, { places: [place], yaw: () => a, what: '' }, t, 1.25, b.text, 'walk');
+      if (why) return why;
+    } else if (p.stance === 'stand') this.turn(p, yawTo(p.at, target), Math.max(t.from, p.free), b.text);
+    const from = Math.max(t.from, p.free);
+    if (other) this.look(p, { type: 'WHO', who: other.b.who }, from - 3, b.text);
+    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const lets = this.reach(p, clip, from, Math.max(t.to, from + 1), b.text);
+    const act = kicks ? { thing: thing!.id!, what: thing!.label } : this.letGo(p, lets);
+    const seconds = Math.max(
+      FLIGHT_S[0],
+      Math.min(FLIGHT_S[1], flat(p.at, target) / (FLIES[d.verb] ?? FLIES_M_S)),
+    );
+    const lands = lets + this.frames(seconds);
+    if (other && !kicks && this.catches(other, p, lands, b)) {
+      const hands: Vec3 = [
+        other.at[0] + 0.32 * Math.sin(other.yaw),
+        other.at[1] - 0.32 * Math.cos(other.yaw),
+        (other.floor ?? other.at[2]) + this.s.eyes(other) * 0.74,
+      ];
+      this.fly(p, act, lets, seconds, hands, true, b.text);
+      this.hold(other, { ...this.asThing(this.lastHold(act)), id: act.thing }, lands, b.text);
+      this.caught.set(act.thing, other.b.who);
+      return null;
+    }
+    this.fly(p, act, lets, seconds, target, true, b.text);
+    this.caught.set(act.thing, null);
+    // eyes go after it
+    for (const x of [p, ...(other ? [other] : [])])
+      this.gaze.look(x, { type: 'OBJECT', id: act.thing, at: target, what: act.what }, lets + 3, b.text);
+    return null;
+  }
+
+  private lastHold(act: { thing: string; what: string }): Extract<Act, { type: 'HOLD' }> {
+    return { type: 'HOLD', who: '', from: 0, to: 0, text: '', let_go: null, ...act };
+  }
+
+  /** Where something thrown comes down: before whom it is thrown to, at a thing, else some way off on the ground. */
+  private landing(p: Player, d: ScriptDeed, other: Player | null, aim: PerformThing | null): Vec3 {
+    const { room } = this.o;
+    const ground = (x: number, y: number, z: number): Vec3 => [
+      x,
+      y,
+      (room.stand(x, y, [x, y, z], 1.5) ?? z) + 0.1,
+    ];
+    if (other) {
+      const a = yawTo(other.at, p.at);
+      const floor = other.floor ?? other.at[2];
+      return ground(other.at[0] + 0.5 * Math.sin(a), other.at[1] - 0.5 * Math.cos(a), floor);
+    }
+    if (aim) {
+      const c = middle(aim);
+      const over = d.ways.some((w) => /^(?:over|past|behind)$/.test(w.how));
+      if (!over) return c;
+      const a = yawTo(p.at, c);
+      const far = flat(p.at, c) + 2;
+      return ground(p.at[0] + far * Math.sin(a), p.at[1] - far * Math.cos(a), aim.floor);
+    }
+    const floor = p.floor ?? p.at[2];
+    for (const far of [6, 4.5, 3, 2])
+      for (const off of [0, 0.4, -0.4, 0.9, -0.9]) {
+        const a = p.yaw + off;
+        const [x, y] = [p.at[0] + far * Math.sin(a), p.at[1] - far * Math.cos(a)];
+        const chest = floor + 0.7 * p.b.height;
+        const z = room.stand(x, y, [x, y, floor], 1.5);
+        if (z !== null && room.sees([p.at[0], p.at[1], chest], [x, y, z + 0.3])) return [x, y, z + 0.1];
+      }
+    return this.restingPlace(p, null);
+  }
+
+  /** Has somebody catch what flies to them, when they are free for it and the script does not say otherwise. */
+  private catches(other: Player, by: Player, lands: number, b: ScriptBeat): boolean {
+    const told = this.o.scene.parts
+      .slice(this.part + 1, this.part + 3)
+      .map((x) => (x.type === 'BEAT' ? x.beat.text : x.line.text));
+    if (other.holds || other.stance === 'lie' || [b.text, ...told].some((x) => MISSES.test(x))) return false;
+    const clip = this.o.clip(other.b.who, 'catch', 'it', other.stance);
+    const before = this.frames(clip?.reach ?? 0.5);
+    if (other.free > lands - this.frames(0.4)) return false;
+    this.look(other, { type: 'WHO', who: by.b.who }, Math.max(other.free, lands - before - 6), b.text);
+    const from = Math.max(other.free, lands - before);
+    if (clip) this.play(other, clip, from, lands + this.frames(0.6), b.text);
+    return true;
+  }
+
+  /** What nobody holds any more goes its way. */
+  private fly(
+    p: Player,
+    act: { thing: string; what: string },
+    from: number,
+    seconds: number,
+    at: Vec3,
+    arc: boolean,
+    text: string,
+  ): void {
+    const to = from + this.frames(seconds);
+    this.s.moved.set(act.thing, at);
+    this.s.acts.push({
+      type: 'FLY',
+      who: p.b.who,
+      from,
+      to,
+      text,
+      thing: act.thing,
+      what: act.what,
+      at,
+      arc,
+    });
+  }
+
+  /** Whether something flies or falls about then, that the script speaks of as if by itself. */
+  protected flies(word: string, frame: number): boolean {
+    return this.s.acts.some(
+      (a) => a.type === 'FLY' && isCalled(a.what, word) > 0 && Math.abs(a.to - frame) < this.frames(4),
+    );
+  }
+}

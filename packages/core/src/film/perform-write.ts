@@ -3,9 +3,17 @@ import { holdObject } from '../desk/characters/attach';
 import { isHumanoidKind } from '../desk/characters/kinds';
 import { moveActor } from '../desk/characters/locomotion';
 import type { ActorMeta } from '../desk/characters/rig';
+import { DeskScene } from '../desk/layout';
 import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
-import { withKeysAt } from '../anim/keys';
+import { cutCurve, withKeysAt } from '../anim/keys';
+import { createFCurve } from '../anim/fcurve';
+import { matrixToCompatibleEuler } from '../constraints/math';
+import { fcurveKey } from '../doc/scene-doc';
+import type { Keyframe } from '../doc/types';
+import { invert4, multiply4 } from '../math/mat4';
+import type { Mat4, Vec3 } from '../math/types';
+import { transformPoint3 } from '../math/vec3';
 import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip } from '../clips/act/apply';
@@ -27,6 +35,11 @@ const IDLE_S = 0.8;
 const SWAY = 0.3;
 /** Frames at 24 fps in which a look has come: one that begins with the picture is there already. */
 const LOOKED = 16;
+/** What a cut ends: the way somebody goes and how their bones move, not whom they look at or what they hold. */
+const MOVES = /^(?:location|rotation_euler|pose\.bones\[.+\]\.(?:location|rotation_euler))$/;
+const G = 9.81;
+/** Turns a second of what is thrown. */
+const SPINS = 0.9;
 
 type ActOfType<T extends ActType> = Extract<Act, { type: T }>;
 /** What takes the whole body, one after the other. */
@@ -110,8 +123,9 @@ export class PerformWriter {
             const r = moveActor(doc, id, a.points, {
               frame_start: from,
               frame_end: Math.max(from + 4, a.to),
-              gait: person ? a.gait : 'auto',
+              gait: person && !a.backwards ? a.gait : 'auto',
               end_pose: 'stand',
+              ...(a.backwards ? { face_path: false } : {}),
             });
             refreshAttached(doc, id);
             free = Math.ceil(r.frame_settled);
@@ -119,14 +133,16 @@ export class PerformWriter {
             break;
           }
           case 'CUT':
+            // the picture is cut here: what they were doing goes on up to it
+            if (free > a.from) this.endAt(id, a.from);
             cutActor(doc, id, {
-              frame: from,
+              frame: a.from,
               shown: a.shown,
               ...(a.shown ? { at: a.at, yaw: a.yaw, pose: poseOf(person, a.stance) } : {}),
             });
             shown = a.shown;
             stance = a.stance;
-            free = from;
+            free = a.from;
             sudden = true;
             return;
           case 'TURN':
@@ -149,13 +165,95 @@ export class PerformWriter {
     if (!waits) idle(span.to);
     for (const a of acts)
       if (a.type === 'CLIP' && a.upper) this.tried(p, a, () => this.clip(meta, a, person));
-      else if (a.type === 'HOLD')
-        this.tried(p, a, () => {
-          const release = a.let_go === null ? {} : { release_frame: Math.max(a.from + 1, a.let_go) };
-          const r = holdObject(doc, id, a.thing, { hand: 'right', frame: a.from, ...release });
-          refreshAttached(doc, id);
-          this.warnings.push(...r.warnings);
-        });
+  }
+
+  /** Ends what somebody does at a frame that another act begins at with a cut. */
+  private endAt(id: string, frame: number): void {
+    for (const c of this.doc.listFCurves(id)) {
+      if (c.target_type !== 'object' || !MOVES.test(c.path) || c.extrapolation === 'CYCLIC') continue;
+      if (!c.keyframes.some((k) => k.frame >= frame)) continue;
+      const { keyframes } = cutCurve(c, Math.min(frame - 1, c.keyframes[0].frame), frame - 1);
+      if (keyframes.length) this.doc.setFCurve({ ...c, keyframes });
+      else this.doc.removeFCurve(fcurveKey(c));
+    }
+  }
+
+  // --------------------------------------------------------------------------------- what they hold
+
+  /** Things in the order of time: taken, let go, put down, thrown, caught by somebody else. */
+  things(acts: readonly { p: Performer; a: ActOfType<'HOLD' | 'FLY'> }[]): void {
+    const { doc } = this;
+    /** How each lies before anybody takes it. */
+    const lay = new Map<string, Mat4 | null>();
+    for (const { p, a } of acts) {
+      if (!lay.has(a.thing)) lay.set(a.thing, new FrameState(doc, this.span.from).world(a.thing) ?? null);
+      this.tried(p, a, () => {
+        if (a.type === 'FLY') return this.fly(a, lay.get(a.thing)!);
+        const release = a.let_go === null ? {} : { release_frame: Math.max(a.from + 1, a.let_go) };
+        const r = holdObject(doc, p.actor, a.thing, { hand: 'right', frame: a.from, ...release });
+        refreshAttached(doc, p.actor);
+        // from the start of a scene it is in the hand: nobody sees it come there
+        if (a.from > (p.frame ?? this.span.from) + 1) this.warnings.push(...r.warnings);
+      });
+    }
+  }
+
+  /** Has something that nobody holds go through the air, or down to where it is put. */
+  private fly(a: ActOfType<'FLY'>, lay: Mat4 | null): void {
+    const { doc, times } = this;
+    const o = doc.getObject(a.thing);
+    if (!o || !lay) return;
+    const state = new FrameState(doc, a.from);
+    const parent = invert4(state.parent(a.thing));
+    const now = state.world(a.thing) ?? lay;
+    // where its origin is from its middle, as it lies
+    const box = thingBoxAt(doc, a.thing, this.span.from);
+    const off = [0, 1, 2].map((i) => lay[12 + i] - (box ? box[i] : lay[12 + i]));
+    const end = [0, 1, 2].map((i) => a.at[i] + off[i]) as Vec3;
+    const begin: Vec3 = [now[12], now[13], now[14]];
+    const span = Math.max(1, a.to - a.from);
+    const seconds = span / times.fps;
+    const local = (q: Readonly<Vec3>): Vec3 => transformPoint3(parent, q);
+    const [p0, p1] = [local(begin), local(end)];
+    // up and down it goes as things fall: a parabola is one Bézier piece, whose handles its slopes give
+    const rise = a.arc ? (0.5 * G * seconds * seconds) / 3 : 0;
+    const up = local([begin[0], begin[1], begin[2] + rise]).map((v, i) => v - p0[i]);
+    for (let i = 0; i < 3; i++) {
+      const third = (p1[i] - p0[i]) / 3;
+      const slope = a.arc ? [third + up[i], third - up[i]] : [third * 0.3, third * 0.3];
+      this.piece(a.thing, 'location', i, [
+        {
+          frame: a.from,
+          value: p0[i],
+          interpolation: 'BEZIER',
+          handle_left: [a.from - span / 3, p0[i]],
+          handle_right: [a.from + span / 3, p0[i] + slope[0]],
+        },
+        {
+          frame: a.to,
+          value: p1[i],
+          interpolation: 'CONSTANT',
+          handle_left: [a.to - span / 3, p1[i] - slope[1]],
+          handle_right: [a.to + span / 3, p1[i]],
+        },
+      ]);
+    }
+    const turned = matrixToCompatibleEuler(multiply4(parent, now), o.rotation_euler);
+    const flat = matrixToCompatibleEuler(multiply4(parent, lay), turned);
+    const spins = a.arc && seconds > 0.3 ? SPINS * seconds * 2 * Math.PI : 0;
+    for (let i = 0; i < 3; i++)
+      this.piece(a.thing, 'rotation_euler', i, [
+        { frame: a.from, value: turned[i], interpolation: 'LINEAR' },
+        { frame: a.to, value: (a.arc ? turned : flat)[i] + (i === 0 ? spins : 0), interpolation: 'CONSTANT' },
+      ]);
+  }
+
+  /** Puts keys into a channel in place of those from the first one on. */
+  private piece(id: string, path: string, index: number, keys: Keyframe[]): void {
+    const base = { target_type: 'object' as const, target_id: id, path, index };
+    const c = this.doc.getFCurve(fcurveKey(base)) ?? createFCurve(base);
+    const before = c.keyframes.filter((k) => k.frame < keys[0].frame - 1e-3);
+    this.doc.setFCurve({ ...c, keyframes: [...before, ...keys], extrapolation: 'CONSTANT' });
   }
 
   /** Where and how the scene finds them. */
@@ -337,4 +435,10 @@ function movedKey<
     ...(k.handle_left ? { handle_left: [k.handle_left[0], k.handle_left[1] + by] } : {}),
     ...(k.handle_right ? { handle_right: [k.handle_right[0], k.handle_right[1] + by] } : {}),
   };
+}
+
+/** The middle of a thing at a frame, null for one without a surface. */
+function thingBoxAt(doc: SceneDoc, id: string, frame: number): Vec3 | null {
+  const b = new DeskScene(doc, { physics: false }).bounds(id, frame);
+  return b.min.every(Number.isFinite) ? (b.min.map((v, i) => (v + b.max[i]) / 2) as Vec3) : null;
 }

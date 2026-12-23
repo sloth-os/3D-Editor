@@ -10,7 +10,7 @@ import { ContentHash } from '../util/content-hash';
 import { filmBreakdown, spokenKey } from './breakdown';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
-import type { Act, NotActed, Performer, PerformThing } from './perform-stage';
+import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
 import { PerformWriter } from './perform-write';
 import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSpan } from './scene-keys';
 import type { ScriptScene } from './scenes';
@@ -49,6 +49,7 @@ export interface PerformedScene {
   end: number;
   acts: Act[];
   not: NotActed[];
+  late: LateAct[];
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
   warnings: string[];
@@ -71,6 +72,7 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     end: times.end,
     acts: [],
     not: [],
+    late: [],
     left: [],
     warnings: [],
   };
@@ -113,20 +115,23 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
   });
   /** Things that stay as they are. */
   const stays = new Set<string>();
+  const moved = (a: Act): string | null => (a.type === 'HOLD' || a.type === 'FLY' ? a.thing : null);
   for (const a of plan.acts) {
-    if (a.type !== 'HOLD' || !plays.has(a.who) || stays.has(a.thing)) continue;
-    const why = kept(a.thing);
+    const thing = plays.has(a.who) ? moved(a) : null;
+    if (!thing || stays.has(thing)) continue;
+    const why = kept(thing);
     if (!why) continue;
-    stays.add(a.thing);
-    out.left.push({ who: a.what, why });
+    stays.add(thing);
+    out.left.push({ who: a.type === 'HOLD' || a.type === 'FLY' ? a.what : a.who, why });
   }
-  out.acts = plan.acts.filter((a) => plays.has(a.who) && !(a.type === 'HOLD' && stays.has(a.thing)));
+  out.acts = plan.acts.filter((a) => plays.has(a.who) && !stays.has(moved(a) ?? ''));
   out.not = plan.not;
+  out.late = plan.late;
   if (!o.apply || !plays.size) return out;
 
   const parts = new Map<string, string>();
   for (const p of people) if (plays.has(p.who)) parts.set(p.actor, p.who);
-  for (const a of out.acts) if (a.type === 'HOLD') parts.set(a.thing, a.who);
+  for (const a of out.acts) if (moved(a)) parts.set(moved(a)!, a.who);
   doc.transact(() => {
     const before = (info?.acting?.parts ?? []).filter((p) => plays.has(p.who) && ours.has(p.object));
     const ids = [...new Set([...parts.keys(), ...before.map((p) => p.object)])];
@@ -137,6 +142,12 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
     for (const p of cast) writer.body(p, metas.get(p.who)!, mine(p));
+    writer.things(
+      out.acts.flatMap((a) => {
+        const p = cast.find((x) => x.who === a.who);
+        return p && (a.type === 'HOLD' || a.type === 'FLY') ? [{ p, a }] : [];
+      }),
+    );
     // eyes and faces once everybody is where they are
     for (const p of cast) writer.face(p, mine(p));
     restore();

@@ -1,7 +1,9 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
+import type { ScriptDeed } from './deeds';
+import { DOOR, deedShares, goesSomewhere, presenceOf, type PresenceScene } from './going';
 import type { ScriptScene } from './scenes';
-import { scriptWords, type ActKind } from './script-words';
+import { headNoun, scriptWords, type ActKind } from './script-words';
 
 /*
  * What the script says about where somebody is when a scene begins: at which mark of its set ("Anna sets the
@@ -110,6 +112,10 @@ export function isCalled(label: string, word: string): 0 | 1 | 2 {
   if (head.length && same(head[head.length - 1])) return 2;
   return [...head.slice(0, -1), ...rest.flat()].some(same) ? 1 : 0;
 }
+
+/** How well a mark, by its name, is what the script calls by a noun: 'seat_chair_2' is a chair. */
+export const markCalled = (m: Pick<StageMark, 'name'>, word: string): 0 | 1 | 2 =>
+  isCalled(m.name.replace(/_\d+$|_/g, ' ').trim(), word);
 
 /** The mark a scene plays at that says nothing else: the one its heading names, else the one with the most room. */
 export function mainMark(
@@ -279,7 +285,6 @@ const doesIt = (b: ScriptBeat, who: string): boolean =>
   b.by === who || b.with.includes(who) || EVERYBODY.test(b.text);
 
 const LEAVES: ReadonlySet<ActKind> = new Set(['MOVE', 'ENTER', 'EXIT']);
-const ARRIVAL = /\b(?:door|entrance|gate|entry)\b/i;
 
 /** What lets somebody be on a thing instead of at it: 'puts a coin on the counter' is at the counter. */
 const ON_TOP =
@@ -303,6 +308,12 @@ function thingIn(text: string, look: boolean, there: (word: string) => boolean):
   return null;
 }
 
+/** A way somebody goes: by which words, and the seconds the script has for it. */
+export interface ScriptedWay {
+  deed: ScriptDeed;
+  seconds: number;
+}
+
 /** How somebody is when a scene begins, as its action tells. */
 export interface ScriptedStart {
   mark: StageMark | null;
@@ -310,6 +321,8 @@ export interface ScriptedStart {
   thing: ScriptedThing | null;
   /** They come in: before that they are not there. */
   enters: boolean;
+  /** Where the first thing they do leads, when it leads somewhere: they begin some way off it. */
+  goes: ScriptedWay | null;
   /** How well the mark fits. */
   score: number;
   /** The pose, null when nothing says. */
@@ -328,7 +341,7 @@ const MEANT = 2;
  * them (1 outweighs a word of its note, 3 its name); `there`: whether the set has something the script calls so.
  */
 export function scriptedStart(
-  scene: Pick<ScriptScene, 'beats'>,
+  scene: PresenceScene,
   who: string,
   marks: readonly StageMark[],
   o: { far?: (m: StageMark) => number; there?: (word: string) => boolean } = {},
@@ -336,7 +349,8 @@ export function scriptedStart(
   const out: ScriptedStart = {
     mark: null,
     thing: null,
-    enters: false,
+    enters: presenceOf(scene).comes(who) !== null,
+    goes: null,
     score: 0,
     pose: null,
     busy: false,
@@ -346,8 +360,12 @@ export function scriptedStart(
   for (const b of scene.beats) {
     if (!doesIt(b, who)) continue;
     const kind = b.kinds[0] ?? b.kind;
+    const [deed] = b.deeds;
+    if (first && deed && goesSomewhere(deed)) {
+      out.goes = { deed, seconds: b.seconds * deedShares(b.deeds)[0] };
+      out.text = b.text;
+    }
     if (kind === 'EXIT') return out;
-    if (first) out.enters = kind === 'ENTER';
     if (first && !LEAVES.has(kind)) {
       out.pose = POSES.find(([re]) => re.test(b.text))?.[1] ?? null;
       if (out.pose === 'sit' && ON_THE_FLOOR.test(b.text)) out.pose = 'sit_ground';
@@ -365,11 +383,11 @@ export function scriptedStart(
       },
     );
     if (o.there && !(hit?.mark && (isSeat(hit.mark) || hit.score >= MEANT))) {
-      const thing = thingIn(b.text, kind === 'LOOK', o.there);
+      const thing = thingIn(b.text, kind === 'LOOK', o.there) ?? inHand(b, o.there);
       if (thing) hit = { mark: null, thing, score: MEANT };
     }
-    if (!hit && kind === 'ENTER') {
-      const mark = marks.find((m) => ARRIVAL.test(`${m.name.replace(/_/g, ' ')} ${m.note}`));
+    if (!hit && out.enters && !SIDE.test(b.text)) {
+      const mark = marks.find((m) => DOOR.test(`${m.name.replace(/_/g, ' ')} ${m.note}`));
       if (mark) hit = { mark, score: 1 };
     }
     const alone = b.others.every((n) => b.with.includes(n));
@@ -380,6 +398,22 @@ export function scriptedStart(
     if (b.kinds.some((k) => LEAVES.has(k))) return out;
   }
   return out;
+}
+
+/** From a side of the picture one comes in, not by a door. */
+const SIDE = /\bfrom (?:the )?(left|right)\b/i;
+/** The side of the picture somebody comes from by the words of a text: −1 left, 1 right, 0 none. */
+export const sideOf = (text: string): -1 | 0 | 1 => {
+  const side = SIDE.exec(text)?.[1].toLowerCase();
+  return side === 'left' ? -1 : side === 'right' ? 1 : 0;
+};
+
+/** What somebody takes, when it is there: 'picks up the ball' is beside the ball. */
+function inHand(b: ScriptBeat, there: (word: string) => boolean): ScriptedThing | null {
+  const [deed] = b.deeds;
+  if (deed?.kind !== 'HANDLE' || !deed.object) return null;
+  const word = headNoun(deed.object);
+  return there(word) ? { way: 'by', word } : null;
 }
 
 /** The mark the heading of a scene names ('EXT. VILLAGE - CHURCH DOOR'), null when it names none. */

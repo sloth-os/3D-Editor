@@ -2,10 +2,10 @@ import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import { EACH_OTHER, type ScriptDeed } from './deeds';
 import type { ScriptLine } from './scenes';
+import { headNoun } from './script-words';
 import type { PerformGoals } from './perform-goals';
 import {
   flat,
-  headNoun,
   middle,
   wrap,
   yawTo,
@@ -220,7 +220,7 @@ export class PerformGaze {
     }
     if (SKY.test(word)) return { type: 'POINT', at: this.s.ahead(p, 4, 3.2), what };
     if (DOWN.test(word)) return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };
-    const mark = this.goals.markCalled(p, word, false);
+    const mark = this.goals.markNamed(p, word, false);
     if (mark) return { type: 'POINT', at: [mark.at[0], mark.at[1], mark.at[2] + 0.9 * p.b.height], what };
     return how === 'to' && FAR.test(word) ? { type: 'POINT', at: this.s.ahead(p, 30, 0), what } : null;
   }

@@ -1,5 +1,6 @@
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, TransitionType } from '../doc/types';
 import type { ScriptBeat } from './beats';
+import { presenceOf, type ScenePresence } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { scriptWords, type ActKind } from './script-words';
 
@@ -298,9 +299,12 @@ class Planner {
   readonly shots: Draft[] = [];
   private readonly style: Style;
   private readonly pace: number;
-  /** Those who are seen in the scene, and the two it is mostly between. */
-  private readonly seen: string[];
-  private readonly pair: string[];
+  /** Those who are seen in the scene, and the two it is mostly between; and who of them is there when. */
+  private readonly cast: string[];
+  private readonly two: string[];
+  private readonly presence: ScenePresence;
+  /** The part of the scene that is being shown, by its place. */
+  private moment = 0;
   /** Tight shots since both or the place were seen. */
   private tight = 0;
   private lastSpeaker = '';
@@ -323,14 +327,27 @@ class Planner {
   ) {
     this.style = STYLES[o.style ?? 'CLASSIC'];
     this.pace = Math.min(4, Math.max(0.25, o.pace ?? 1));
-    this.seen = scene.characters.filter((n) => !scene.voices.includes(n));
-    const weight = new Map(this.seen.map((n) => [n, 0]));
+    this.cast = scene.characters.filter((n) => !scene.voices.includes(n));
+    this.presence = presenceOf(scene);
+    const weight = new Map(this.cast.map((n) => [n, 0]));
     const add = (n: string, w: number) => weight.has(n) && weight.set(n, weight.get(n)! + w);
     for (const l of scene.lines) for (const n of l.who) add(n, 2);
     for (const b of scene.beats) for (const n of [b.by, ...b.others]) if (n) add(n, 1);
     // the two with the most to do, in the order they come in
-    const two = [...this.seen].sort((a, b) => weight.get(b)! - weight.get(a)!).slice(0, 2);
-    this.pair = this.seen.filter((n) => two.includes(n));
+    const two = [...this.cast].sort((a, b) => weight.get(b)! - weight.get(a)!).slice(0, 2);
+    this.two = this.cast.filter((n) => two.includes(n));
+  }
+
+  /** Those who are there now: nobody is seen before they come in, or after they went. */
+  private get seen(): string[] {
+    const there = this.presence.at(this.moment);
+    return this.cast.filter((n) => there.has(n));
+  }
+
+  /** The two of the scene, as far as they are there. */
+  private get pair(): string[] {
+    const there = this.presence.at(this.moment);
+    return this.two.filter((n) => there.has(n));
   }
 
   plan(): CoverageShot[] {
@@ -339,6 +356,7 @@ class Planner {
     for (; from < scene.parts.length; from++) {
       const p = scene.parts[from];
       const next = scene.parts[from + 1];
+      this.moment = from;
       if (p.type === 'LINE')
         this.say(p.line, next?.type === 'LINE' ? next.line : null, next?.type === 'BEAT' ? next.beat : null);
       else this.act(p.beat, next?.type === 'BEAT' ? next.beat : null);
@@ -521,7 +539,7 @@ class Planner {
           purpose: 'TWO_SHOT',
           framing: 'medium',
           angle: 'front',
-          who: this.two(speaker, other),
+          who: this.together(speaker, other),
         });
       return;
     }
@@ -556,7 +574,7 @@ class Planner {
         // it opens wide the first time, and to breathe
         framing: this.tight >= style.again || this.style.close < -0.3 ? 'full' : 'medium',
         angle: 'front',
-        who: speakers.length > 1 ? speakers : this.two(speaker, other),
+        who: speakers.length > 1 ? speakers : this.together(speaker, other),
       });
     else if (other && level < 1.6)
       d = this.cut({
@@ -579,7 +597,7 @@ class Planner {
   }
 
   /** The two people of a shot, in the order they stand in the scene's pair. */
-  private two(a: string, b: string): string[] {
+  private together(a: string, b: string): string[] {
     const order = this.seen.filter((n) => n === a || n === b);
     return order.length > 1 ? order : [a];
   }
@@ -782,7 +800,10 @@ class Planner {
       crew.length > 1 ||
       b.kind === 'TOUCH' ||
       (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
-    if (cur && !this.stale(cur) && cur.t + this.silent(b.seconds) <= style.take) {
+    // whoever comes in is not to be seen appearing: the picture is cut to them
+    const comes = [by, ...b.with].some((n) => b.deeds.some((d) => this.presence.passage(n, d) === 'IN'));
+    const goesOn = !!cur && !(comes && cur.t > 0.1) && !this.stale(cur);
+    if (goesOn && cur.t + this.silent(b.seconds) <= style.take) {
       const shows =
         cur.purpose === 'ESTABLISH'
           ? // the first thing done in a place is seen in it; the next ones only where all plays in wide pictures
@@ -799,7 +820,7 @@ class Planner {
     if (b.kind === 'WAIT' && others.length && crew.length < 3)
       return this.show(
         // nobody speaks: the distance between them tells it
-        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.two(by, others[0]) }),
+        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.together(by, others[0]) }),
         b,
       );
     let framing = needs.framing;
@@ -822,7 +843,7 @@ class Planner {
       framing,
       angle: together || b.kind === 'ENTER' ? 'front' : b.kind === 'EXIT' ? 'back' : 'toward',
       height: b.kind === 'MOVE' || b.kind === 'IMPACT' ? style.height : 'eye',
-      who: crew.length > 1 ? crew : together ? this.two(by, others[0]) : [by],
+      who: crew.length > 1 ? crew : together ? this.together(by, others[0]) : [by],
     });
     d.move = b.kind === 'FACE' || b.kind === 'LOOK' ? d.move : this.moveOf(b);
     this.show(d, b);

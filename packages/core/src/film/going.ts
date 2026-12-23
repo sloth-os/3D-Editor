@@ -1,0 +1,249 @@
+import { ACT_SECONDS, type ActKind } from './script-words';
+import type { ScriptBeat } from './beats';
+import type { ScriptDeed } from './deeds';
+import type { ScriptScene } from './scenes';
+
+/*
+ * Who goes where, by the words of the script: which deeds lead somewhere and how fast, and who comes into a scene or
+ * leaves it. Coverage shows nobody before they are there, staging puts them where they begin, the acting has them walk.
+ */
+
+/** How somebody goes, by the verb: metres a second of an adult. */
+export const GOES: Readonly<Record<string, number>> = {
+  walk: 1.25,
+  go: 1.25,
+  come: 1.25,
+  cross: 1.3,
+  step: 1,
+  stroll: 0.95,
+  wander: 0.85,
+  pace: 1.1,
+  march: 1.45,
+  hurry: 1.9,
+  storm: 1.9,
+  rush: 3,
+  run: 3.1,
+  race: 3.6,
+  dash: 3.6,
+  chase: 3.3,
+  flee: 3.5,
+  jog: 2.4,
+  skip: 2.2,
+  sneak: 0.6,
+  creep: 0.5,
+  tiptoe: 0.6,
+  stagger: 0.8,
+  limp: 0.7,
+  shuffle: 0.6,
+  trudge: 0.8,
+  approach: 1.1,
+  follow: 1.3,
+  join: 1.25,
+  return: 1.25,
+  leave: 1.3,
+  enter: 1.2,
+  exit: 1.3,
+  hide: 1.7,
+  retreat: 0.9,
+  move: 1.1,
+  head: 1.3,
+  arrive: 1.2,
+  pass: 1.3,
+  climb: 0.7,
+  back: 0.8,
+};
+
+/** What the way of going is changed by. */
+const MANNERS: readonly [RegExp, number][] = [
+  [/\b(?:slow\w*|careful\w*|cautious\w*|hesitant\w*|heav\w+)\b/i, 0.7],
+  [/\b(?:quiet\w*|silent\w*|soft\w*|gentl\w*)\b/i, 0.8],
+  [/\b(?:quick\w*|fast|swift\w*|hurried\w*|brisk\w*|excited\w*|at once)\b/i, 1.4],
+];
+
+/** Whether a deed leads somewhere. */
+export function goesSomewhere(d: ScriptDeed): boolean {
+  if (d.verb === 'hide') return d.ways.length > 0;
+  if (d.kind !== 'MOVE' && d.kind !== 'ENTER' && d.kind !== 'EXIT') return false;
+  return (
+    Object.hasOwn(GOES, d.verb) ||
+    d.kind !== 'MOVE' ||
+    (d.ways.length > 0 && !/^(?:dance|jump|float|fly|swim|fall|land)$/.test(d.verb))
+  );
+}
+
+/** How fast somebody `height` tall goes by a deed (m/s). */
+export function paceOf(d: Pick<ScriptDeed, 'verb' | 'rest'>, height: number): number {
+  const manner = MANNERS.find(([re]) => re.test(d.rest))?.[1] ?? 1;
+  return (GOES[d.verb] ?? 1.2) * manner * Math.sqrt(height / 1.7);
+}
+
+/** The part of a beat's time each of its deeds has: what follows the first one overlaps with it. */
+export function deedShares(deeds: readonly { kind: ActKind }[]): number[] {
+  const weights = deeds.map((d, i) => (i ? 0.6 : 1) * (ACT_SECONDS[d.kind] ?? 1));
+  const all = weights.reduce((x, y) => x + y, 0) || 1;
+  return weights.map((w) => w / all);
+}
+
+/** What one comes in and goes out by. */
+export const DOOR = /\b(?:door|doorway|entrance|exit|gate|gateway|entry)\b/i;
+
+/** Rooms, and places under the open sky: what one comes into, or leaves for. */
+const ROOMS =
+  /\b(?:room|kitchen|hall(?:way)?|corridor|house|home|shop|store|workshop|studio|class(?:room)?|office|attic|cellar|basement|bed ?room|bath ?room|barn|stable|church|inn|tavern|caf[eé]|bakery|library|museum|station|cabin|hut|shed|tent|cave|castle|tower|lighthouse|building)\b/i;
+const OUTDOORS =
+  /\b(?:yard|courtyard|garden|clearing|street|alley|square|village|town|city|camp|harbou?r|meadow|field|forest|woods|night|rain|snow|storm|fog|mist|dark(?:ness)?|distance|open)\b/i;
+const VIEW = /\b(?:view|sight|frame|picture|shot|scene)\b/i;
+/** Verbs that say by themselves that somebody comes, or goes for good. */
+const COMES = /^(?:enter|arrive|appear|emerge|return)$/;
+const LEAVES = /^(?:exit|depart|disappear|vanish|flee|escape)$/;
+
+/** Whether somebody comes into the scene by a deed ('IN'), goes out of it ('OUT'), or neither (null). */
+export type Passage = 'IN' | 'OUT' | null;
+
+type PlaceOfScene = Pick<ScriptScene, 'place' | 'area' | 'int_ext'>;
+
+/** What the words of a deed alone say; `there`: whether they were there before it. */
+function saidPassage(d: ScriptDeed, scene: PlaceOfScene, there: boolean): Passage {
+  const [way] = d.ways;
+  const where = way?.where ?? '';
+  const own = where !== '' && isPlaceOf(scene, where);
+  if (d.kind === 'ENTER') {
+    if (COMES.test(d.verb)) return 'IN';
+    if (way?.how !== 'in') return way?.how === 'from' || !way ? 'IN' : null;
+    // 'comes in', 'drifts into view'; 'into the sea', 'into the chair' is from where one is
+    if (!where || own || VIEW.test(where)) return way.who ? null : 'IN';
+    const inside = ROOMS.test(where);
+    if (!inside && !OUTDOORS.test(where)) return null;
+    // into a room out of a house's garden is out of the picture, into the kitchen at the start is into it
+    if (there) return 'OUT';
+    return scene.int_ext === '' || inside === (scene.int_ext !== 'EXT') ? 'IN' : 'OUT';
+  }
+  if (d.kind !== 'EXIT') return null;
+  if (LEAVES.test(d.verb)) return 'OUT';
+  if (d.verb === 'leave') return !d.object || isPlaceOf(scene, d.object) || goesOut(d.object) ? 'OUT' : null;
+  if (!way) return 'OUT';
+  if (way.how === 'from') return own || goesOut(where) ? 'OUT' : null;
+  if (way.how !== 'out' && way.how !== 'away') return null;
+  // 'walks out onto the pier', 'walks away from the window': still there; 'runs out into the garden': gone
+  const to = d.ways.slice(1).find((w) => w.where || w.who);
+  if (!to || to.how === 'through') return 'OUT';
+  if (to.how === 'from') return to.who || isPlaceOf(scene, to.where) ? 'OUT' : null;
+  return to.where && goesOut(to.where) && !isPlaceOf(scene, to.where) ? 'OUT' : null;
+}
+
+const goesOut = (where: string): boolean => DOOR.test(where) || ROOMS.test(where) || OUTDOORS.test(where);
+
+/** Whether words mean the place a scene plays at. */
+function isPlaceOf(scene: PlaceOfScene, where: string): boolean {
+  const words = where.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+  const own = `${scene.place} ${scene.area}`.toLowerCase();
+  return words.some((w) => w !== 'the' && new RegExp(`\\b${w}\\b`, 'u').test(own));
+}
+
+/** What of a scene tells who is there. */
+export type PresenceScene = PlaceOfScene & Pick<ScriptScene, 'parts' | 'beats' | 'characters'>;
+
+/** What somebody does or says in a scene, by the part it stands in. */
+type Doing = { part: number; beat: number; deed: ScriptDeed } | { part: number; deed: null };
+
+/**
+ * Who of a scene is there at each moment of it. Somebody is away from the start when the first thing they do is to
+ * come in; and gone after they went out, unless the script goes on about them as if they were there.
+ */
+export class ScenePresence {
+  private readonly there: ReadonlySet<string>[];
+  private readonly passages = new Map<string, Map<ScriptDeed, 'IN' | 'OUT'>>();
+  private readonly first = new Map<string, number>();
+
+  constructor(scene: PresenceScene) {
+    const there = scene.parts.map(() => new Set<string>());
+    this.there = there;
+    for (const who of scene.characters) {
+      const doing = doingOf(scene, who);
+      const mine = new Map<ScriptDeed, 'IN' | 'OUT'>();
+      this.passages.set(who, mine);
+      /** From which part on they are there; −1: they are away. */
+      let since = 0;
+      const said = (x: Doing, is: boolean): Passage => (x.deed ? saidPassage(x.deed, scene, is) : null);
+      if (doing.length && said(doing[0], false) === 'IN') since = -1;
+      const from = since;
+      doing.forEach((x, i) => {
+        const goes = said(x, since >= 0);
+        const next = doing[i + 1];
+        if (since < 0) {
+          // whoever speaks or acts is there, also when nothing says how they came
+          since = x.part;
+          if (goes === 'IN' && x.deed) {
+            mine.set(x.deed, 'IN');
+            if (i === 0 && from < 0) this.first.set(who, x.beat);
+          }
+        } else if (goes === 'OUT' && x.deed && (!next || said(next, false) === 'IN')) {
+          mine.set(x.deed, 'OUT');
+          for (let k = since; k <= x.part; k++) there[k].add(who);
+          since = -1;
+        }
+      });
+      if (since >= 0) for (let k = since; k < there.length; k++) there[k].add(who);
+    }
+  }
+
+  /** Who is there during a part of the scene: also who comes in with it, and who goes out by it. */
+  at(part: number): ReadonlySet<string> {
+    return this.there[part] ?? new Set();
+  }
+
+  /** Whether somebody comes in or goes out by a deed. */
+  passage(who: string, d: ScriptDeed): Passage {
+    return this.passages.get(who)?.get(d) ?? null;
+  }
+
+  /** The beat by which somebody comes in who is away when the scene begins, null for who is there from the start. */
+  comes(who: string): number | null {
+    return this.first.get(who) ?? null;
+  }
+}
+
+const known = new WeakMap<readonly unknown[], ScenePresence>();
+/** The presence of the people of a scene, worked out once. */
+export function presenceOf(scene: PresenceScene): ScenePresence {
+  let p = known.get(scene.parts);
+  if (!p) known.set(scene.parts, (p = new ScenePresence(scene)));
+  return p;
+}
+
+/** Whoever is met by somebody within so many sentences and lines waits for them. */
+const MEETS_WITHIN = 3;
+
+/** Who comes to somebody soon after a part of a scene, null when nobody does: they stop some way off, and are met. */
+export function metBy(scene: Pick<ScriptScene, 'parts'>, who: string, part: number): string | null {
+  for (const x of scene.parts.slice(part + 1, part + 1 + MEETS_WITHIN)) {
+    const [deed] = x.type === 'BEAT' && x.beat.by !== who ? x.beat.deeds : [];
+    if (!deed || !goesSomewhere(deed)) continue;
+    if (deed.partner === who || deed.ways.some((w) => w.who === who && w.how !== 'from'))
+      return (x.type === 'BEAT' && x.beat.by) || null;
+  }
+  return null;
+}
+
+/** What makes a thing fly. */
+export const THROWS = /^(?:throw|toss|hurl|fling|pitch|lob|cast|kick)$/;
+
+/** Whether one of two people throws something to the other in a scene. */
+export const throwsTo = (scene: Pick<ScriptScene, 'beats'>, a: string, b: string): boolean =>
+  scene.beats.some((x) =>
+    x.deeds.some((d) => {
+      const to = d.partner ?? d.ways.find((w) => w.who && /^(?:to|over|at)$/.test(w.how))?.who;
+      return THROWS.test(d.verb) && ((x.by === a && to === b) || (x.by === b && to === a));
+    }),
+  );
+
+/** Whether a beat says what `who` does: alone, or with others. */
+const doesIt = (b: ScriptBeat, who: string): boolean => b.by === who || b.with.includes(who);
+
+function doingOf(scene: Pick<ScriptScene, 'parts' | 'beats'>, who: string): Doing[] {
+  return scene.parts.flatMap((p, part): Doing[] => {
+    if (p.type === 'LINE') return p.line.who.includes(who) && !p.line.off ? [{ part, deed: null }] : [];
+    const beat = scene.beats.indexOf(p.beat);
+    return doesIt(p.beat, who) ? p.beat.deeds.map((deed) => ({ part, beat, deed })) : [];
+  });
+}

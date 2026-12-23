@@ -16,8 +16,9 @@ import { readSet } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown } from './breakdown';
 import type { ScriptScene } from './scenes';
-import { mainMark, scriptedStart } from './stage-marks';
-import type { StageMark } from './stage-marks';
+import { presenceOf } from './going';
+import { sceneTimes } from './scene-times';
+import { mainMark, type StageMark } from './stage-marks';
 import { planPlaces, type GivenPlace, type PlannedPlace, type StageBody, type StageRoom } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { roleActor } from './stage-shots';
@@ -138,6 +139,9 @@ export interface StagedPlaces {
   /** Names nobody plays. */
   missing: string[];
 }
+
+/** Who comes in so soon after a cut is there with it (s). */
+const WITH_CUT_S = 0.6;
 
 /** The people of a scene who are seen, with the objects that play them. */
 export function sceneCast(
@@ -265,16 +269,19 @@ export function planStaging(doc: SceneDoc, scene: ScriptScene, o: StageOptions):
   const record = info.set ? readSet(doc, info.set) : null;
   const m = record ? doc.worldMatrix(record.root) : null;
   const l = m ? Math.hypot(m[4], m[5]) || 1 : 1;
-  /** The first shot of the scene that shows somebody. */
+  const times = sceneTimes(doc, scene);
+  /** When somebody comes in: with the picture that is cut to them, else with the sentence that says so. */
   const comes = (who: string): { shot: string; from: number } | null => {
-    const fps = doc.getScene().fps || 24;
-    const mine = getShots(doc).filter((s) => s.enabled && doc.getShotFilm(s.id).scene === scene.number);
-    const s = mine.find((x) => doc.getShotFilm(x.id).plan?.who.includes(who));
-    return s && frames ? { shot: s.id, from: (s.frame_start - frames.start) / fps } : null;
+    const beat = presenceOf(scene).comes(who);
+    const at = beat === null ? undefined : times?.beats[beat]?.from;
+    if (!times || at === undefined) return null;
+    const shot = times.shots.find((s) => at >= s.start && at <= s.end);
+    const cut = shot && at - shot.start <= WITH_CUT_S * times.fps ? shot : null;
+    return { shot: cut?.id ?? '', from: ((cut?.start ?? at) - times.start) / times.fps };
   };
   // places from before the scene had shots: who comes in does so with their shot
   out.places = out.places.map((p) => {
-    const enters = p.kept && !p.shot && p.from === 0 && scriptedStart(scene, p.who, []).enters;
+    const enters = p.kept && !p.shot && p.from === 0 && presenceOf(scene).comes(p.who) !== null;
     const with_ = enters ? comes(p.who) : null;
     return with_ ? { ...p, ...with_, kept: false } : p;
   });

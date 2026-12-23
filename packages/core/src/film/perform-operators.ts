@@ -34,6 +34,7 @@ function inWords(a: Act, fps: number): string {
     case 'WALK': {
       const how = a.clip === 'sneak' ? 'sneaks' : a.gait === 'run' ? 'runs' : 'walks';
       const speed = a.length / Math.max(0.1, (a.to - a.from) / fps);
+      if (a.backwards) return `steps back ${round(a.length)} m to ${point(a.points[a.points.length - 1])}`;
       return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s)`;
     }
     case 'CUT':
@@ -48,6 +49,8 @@ function inWords(a: Act, fps: number): string {
       return `${a.clip.replace(/^pose:/, 'pose ')}${a.upper ? ' (arms and head only)' : ''}`;
     case 'HOLD':
       return `takes ${a.what}${a.let_go === null ? '' : ` and lets go of it at frame ${a.let_go}`}`;
+    case 'FLY':
+      return `${a.what} ${a.arc ? 'flies' : 'is put'} to ${point(a.at)}`;
     case 'LOOK':
       return `looks at ${a.target.type === 'WHO' ? a.target.who : a.target.what}`;
     case 'FACE':
@@ -172,10 +175,17 @@ const perform = defineOperator({
       acts += r.acts.length;
       for (const x of sceneCast(doc, s)) if (!x.actor) missing.add(x.who);
       for (const w of r.warnings) ctx.report('WARNING', `Scene ${s.number}: ${w}`);
+      if (r.late.length)
+        ctx.report(
+          'WARNING',
+          `Scene ${s.number}: ${listed(r.late.map((l) => `'${l.text}' comes ${l.seconds} s late`))}: what is before it ` +
+            'takes longer than its shot gives it; give the shots named in `late` so much more time ' +
+            '(film.shot_time) and act the scene again',
+        );
       const cameras = p.apply && r.acts.length ? filmAgain(ctx, s, p.cameras) : null;
       if (cameras?.blocked.length)
         ctx.report('WARNING', `Something stands before what ${listed(cameras.blocked)} should show`);
-      return [report(s, r, cameras, fps)];
+      return [report(doc, s, r, cameras, fps)];
     });
     if (missing.size)
       ctx.report(
@@ -193,6 +203,7 @@ const perform = defineOperator({
 });
 
 function report(
+  doc: SceneDoc,
   s: ScriptScene,
   r: PerformedScene,
   cameras: { placed: string[]; kept: string[] } | null,
@@ -210,6 +221,12 @@ function report(
       ...(a.text ? { by: a.text } : {}),
     })),
     not_acted: r.not.map((n) => ({ frame: n.frame, by: n.text, why: n.why })),
+    late: r.late.map((l) => ({
+      frame: l.frame,
+      by: l.text,
+      seconds: l.seconds,
+      shot: getShots(doc).find((x) => x.id === l.shot)?.name ?? l.shot,
+    })),
     left_as_they_are: r.left,
     ...(cameras ? { cameras_placed: cameras.placed, cameras_kept: cameras.kept } : {}),
   };

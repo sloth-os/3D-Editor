@@ -1,11 +1,10 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import type { DeedWay, ScriptDeed } from './deeds';
-import { isCalled, isSeat, type StageMark } from './stage-marks';
+import { isSeat, markCalled, type StageMark } from './stage-marks';
 import { hipsOnSeat, talkDistance, type StageBody } from './stage-plan';
 import {
   flat,
-  headNoun,
   middle,
   wrap,
   yawTo,
@@ -15,6 +14,8 @@ import {
   type PerformThing,
   type Player,
 } from './perform-stage';
+import { headNoun } from './script-words';
+import { DOOR, goesSomewhere, metBy } from './going';
 import { besideSeat } from './ways';
 
 /*
@@ -22,62 +23,8 @@ import { besideSeat } from './ways';
  * places where there is room to stand.
  */
 
-/** How somebody goes, by the verb: metres a second of an adult. */
-export const GOES: Readonly<Record<string, number>> = {
-  walk: 1.25,
-  go: 1.25,
-  come: 1.25,
-  cross: 1.3,
-  step: 1,
-  stroll: 0.95,
-  wander: 0.85,
-  pace: 1.1,
-  march: 1.45,
-  hurry: 1.9,
-  storm: 1.9,
-  rush: 3,
-  run: 3.1,
-  race: 3.6,
-  dash: 3.6,
-  chase: 3.3,
-  flee: 3.5,
-  jog: 2.4,
-  skip: 2.2,
-  sneak: 0.6,
-  creep: 0.5,
-  tiptoe: 0.6,
-  stagger: 0.8,
-  limp: 0.7,
-  shuffle: 0.6,
-  trudge: 0.8,
-  approach: 1.1,
-  follow: 1.3,
-  join: 1.25,
-  return: 1.25,
-  leave: 1.3,
-  enter: 1.2,
-  exit: 1.3,
-  hide: 1.7,
-  retreat: 0.9,
-  move: 1.1,
-  head: 1.3,
-  arrive: 1.2,
-  pass: 1.3,
-  climb: 0.7,
-  back: 0.8,
-};
-/** Whether a deed leads somewhere. */
-export function goesSomewhere(d: ScriptDeed): boolean {
-  if (d.verb === 'hide') return d.ways.length > 0;
-  if (d.kind !== 'MOVE' && d.kind !== 'ENTER' && d.kind !== 'EXIT') return false;
-  return (
-    Object.hasOwn(GOES, d.verb) ||
-    d.kind !== 'MOVE' ||
-    (d.ways.length > 0 && !/^(?:dance|jump|float|fly|swim|fall|land)$/.test(d.verb))
-  );
-}
-
-export const DOOR = /\b(?:door|entrance|exit|gate|entry)\b/i;
+/** So far off somebody stops to whom another comes (m). */
+const MET_M = 2.4;
 /** How far before a thing or somebody a walk ends (m). */
 const BEFORE_THING_M = 0.3;
 
@@ -111,7 +58,7 @@ export class PerformGoals {
       if (w.how === 'after' && other.way) return this.behindOf(p, other);
       if (w.how === 'past') return this.beyond(p, other.at, w.who);
       if (w.how === 'from') return this.awayFrom(p, other.at);
-      return this.near(p, other, w.how);
+      return (w.how === 'by' && this.besideOf(p, other)) || this.near(p, other, w.how);
     }
     if (!w.where) {
       if (w.how === 'back' && p.before) return { places: [p.before], yaw: () => null, what: 'back' };
@@ -121,23 +68,21 @@ export class PerformGoals {
     const where = b.about && /^its?\b/i.test(w.where) ? b.about : w.where;
     if (w.how === 'across') return this.across(p, where);
     const word = headNoun(where);
-    const seat = /^(?:in|on|to)$/.test(w.how) ? this.markCalled(p, word, true) : null;
-    if (seat) return this.seatGoal(p, seat, where);
-    const mark = /^(?:to|by|before|in|on|up|down|along)$/.test(w.how)
-      ? this.markCalled(p, word, false)
-      : null;
+    const seat = /^(?:in|on|to)$/.test(w.how) ? this.markNamed(p, word, true) : null;
+    if (seat) return this.seatAt(p, seat, where);
+    const mark = /^(?:to|by|before|in|on|up|down|along)$/.test(w.how) ? this.markNamed(p, word, false) : null;
     if (mark) return this.aroundPoint(p, mark.at, mark.yaw, mark.name);
-    const [thing] = this.s.o.things(word, p.at);
+    const [thing] = this.s.things(word, p.at);
     if (thing) return this.atThing(p, thing, w.how);
     return null;
   }
 
   /** The mark with a name, nearest to somebody; `seat`: one to sit at. */
-  markCalled(p: Player, word: string, seat: boolean): StageMark | null {
+  markNamed(p: Player, word: string, seat: boolean): StageMark | null {
     let best: { m: StageMark; score: number } | null = null;
     for (const m of this.s.o.marks) {
       if (isSeat(m) !== seat) continue;
-      const how = isCalled(m.name.replace(/_\d+$|_/g, ' ').trim(), word);
+      const how = markCalled(m, word);
       if (!how || this.s.taken(m.at, p.b, p, 0.6)) continue;
       const score = 10 * how - flat(m.at, p.at);
       if (!best || score > best.score) best = { m, score };
@@ -145,22 +90,82 @@ export class PerformGoals {
     return best?.m ?? null;
   }
 
-  seatOf(p: Player, ways: readonly DeedWay[]): Goal | null {
-    for (const w of ways) {
+  /**
+   * Where somebody sits down by the words of a deed: next to whom it names, on what it names, else at the place it
+   * names; null when it names none. `marks`: only on seats the set has marks for ('climbs into the bed').
+   */
+  seatFor(p: Player, d: ScriptDeed, b: ScriptBeat, marks = false): Goal | null {
+    for (const w of d.ways) {
+      if (w.who) {
+        const other = marks || w.how === 'from' ? undefined : this.s.players.get(w.who);
+        if (!other?.here || other === p) continue;
+        const beside = this.seatBeside(p, other);
+        if (beside) return beside;
+        const goal = this.besideOf(p, other);
+        if (goal) return { ...goal, low: other.stance !== 'stand' };
+        continue;
+      }
       if (!w.where || !/^(?:in|on|to)$/.test(w.how)) continue;
-      const seat = this.markCalled(p, headNoun(w.where), true);
-      if (seat) return this.seatGoal(p, seat, w.where);
+      const where = b.about && /^its?\b/i.test(w.where) ? b.about : w.where;
+      const seat = this.seatCalled(p, headNoun(where), where, marks);
+      if (seat) return seat;
     }
     return null;
   }
 
-  seatGoal(p: Player, m: StageMark, what: string, stance: BodyStance = 'sit'): Goal {
-    const floor = this.floorBefore(m);
+  /** The seat with a name: its mark, else the edge of what is called so. */
+  private seatCalled(p: Player, word: string, what: string, marks: boolean): Goal | null {
+    const mark = this.markNamed(p, word, true);
+    if (mark) return this.seatAt(p, mark, what);
+    if (marks) return null;
+    for (const t of this.s.things(word, p.at).slice(0, 3)) {
+      const c = middle(t);
+      const ledge = this.ledge(p, [c[0], c[1], t.floor], word);
+      if (ledge) return ledge;
+    }
+    return null;
+  }
+
+  /** The edge of something near a place that somebody can sit on, on the side they come from. */
+  private ledge(p: Player, at: Readonly<Vec3>, word?: string): Goal | null {
+    const l = flat(p.at, at);
+    const to = l > 0.1 ? ([(p.at[0] - at[0]) / l, (p.at[1] - at[1]) / l] as const) : ([0, -1] as const);
+    const free = (q: Readonly<Vec3>) => !this.s.taken(q, p.b, p, 0.9);
+    const found = this.s.o.room.ledge?.(at, p.b.height, to, free, word);
+    return found ? this.seatAt(p, found, word ?? '', found.floor) : null;
+  }
+
+  /** On the same seat as somebody, next to them: on the side one comes from when there is room. */
+  private seatBeside(p: Player, other: Player): Goal | null {
+    if (other.stance !== 'sit' || other.floor === null) return null;
+    const { room } = this.s.o;
+    const [sx, sy] = [Math.cos(other.yaw), Math.sin(other.yaw)];
+    const r = p.b.radius;
+    const d = r + other.b.radius + 0.06;
+    const first = (p.at[0] - other.at[0]) * sx + (p.at[1] - other.at[1]) * sy < 0 ? -1 : 1;
+    for (const side of [first, -first]) {
+      const at: Vec3 = [other.at[0] + side * d * sx, other.at[1] + side * d * sy, other.at[2]];
+      const held = [-0.6, 0, 0.6].every((k) => {
+        const z = room.stand(at[0] + sx * k * r, at[1] + sy * k * r, at, 0.12);
+        return z !== null && Math.abs(z - at[2]) <= 0.1;
+      });
+      if (held && !this.s.taken(at, p.b, p, 0.9))
+        return this.seatAt(p, { at, yaw: other.yaw }, other.b.who, other.floor);
+    }
+    return null;
+  }
+
+  private seatAt(
+    p: Player,
+    m: Pick<StageMark, 'at' | 'yaw'>,
+    what: string,
+    floor = this.floorBefore(m),
+  ): Goal {
     const at = hipsOnSeat(this.s.o.room, m.at, m.yaw, p.b);
     return {
       places: besideSeat(this.s.o.room, at, m.yaw, floor, p.b).slice(0, 4),
       yaw: () => null,
-      seat: { at, yaw: m.yaw, floor, stance },
+      seat: { at, yaw: m.yaw, floor, stance: 'sit' },
       what,
     };
   }
@@ -222,8 +227,21 @@ export class PerformGoals {
     };
   }
 
-  /** Next to somebody who goes first. */
-  besideOf(p: Player, lead: Player): Goal {
+  /** Up to somebody, `reach` apart, from the side one comes from; null when there is no ground. */
+  closeTo(p: Player, other: Player, reach: number): Goal | null {
+    const come = yawTo(other.at, p.at);
+    const places: Vec3[] = [];
+    for (const off of [0, 0.4, -0.4, 0.9, -0.9]) {
+      const a = come + off;
+      const [x, y] = [other.at[0] + reach * Math.sin(a), other.at[1] - reach * Math.cos(a)];
+      const z = this.s.o.room.stand(x, y, [x, y, other.floor ?? other.at[2]], 0.3);
+      if (z !== null) places.push([x, y, z]);
+    }
+    return places.length ? { places, yaw: (q) => yawTo(q, other.at), what: other.b.who } : null;
+  }
+
+  /** Next to somebody, turned as they are; null when there is no room. */
+  besideOf(p: Player, lead: Player): Goal | null {
     const places: Vec3[] = [];
     const d = p.b.radius + lead.b.radius + 0.25;
     for (const off of [Math.PI / 2, -Math.PI / 2, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, Math.PI])
@@ -233,12 +251,12 @@ export class PerformGoals {
           p,
           lead.at[0] + r * Math.sin(a),
           lead.at[1] - r * Math.cos(a),
-          lead.at[2],
+          lead.floor ?? lead.at[2],
           lead.yaw,
         );
         if (at) places.push(at);
       }
-    return { places: places.slice(0, 5), yaw: () => lead.yaw, what: lead.b.who };
+    return places.length ? { places: places.slice(0, 5), yaw: () => lead.yaw, what: lead.b.who } : null;
   }
 
   /** After somebody who is on the way: up to a step behind where they stop. */
@@ -297,6 +315,25 @@ export class PerformGoals {
     return at && { places: [at], yaw: () => null, what: t.label };
   }
 
+  /** A step or two back from somebody or something, or from what is before them: they keep facing it. */
+  backOf(p: Player, d: ScriptDeed): Goal | null {
+    const from = d.ways.find((w) => w.how === 'from');
+    const who = from?.who ?? d.partner;
+    const other = who ? this.s.players.get(who) : undefined;
+    const [thing] = from?.where ? this.s.things(headNoun(from.where), p.at) : [];
+    const at = other?.at ?? (thing && middle(thing));
+    const yaw = at && flat(at, p.at) > 0.3 ? yawTo(p.at, at) : p.yaw;
+    const places: Vec3[] = [];
+    for (const r of [1.1, 0.75, 0.5])
+      for (const off of [0, 0.4, -0.4, 0.8, -0.8]) {
+        const a = yaw + Math.PI + off;
+        const [x, y] = [p.at[0] + r * Math.sin(a), p.at[1] - r * Math.cos(a)];
+        const free = this.s.roomAt(p, x, y, p.floor ?? p.at[2], yaw);
+        if (free) places.push(free);
+      }
+    return places.length ? { places: places.slice(0, 4), yaw: () => null, what: '', backwards: true } : null;
+  }
+
   /** Some steps farther than a point, seen from where somebody is. */
   beyond(p: Player, at: Readonly<Vec3>, what: string): Goal {
     const l = flat(at, p.at) || 1;
@@ -322,7 +359,7 @@ export class PerformGoals {
       .filter((m) => !isSeat(m) && flat(m.at, p.at) > 1.5 && !this.s.taken(m.at, p.b, p))
       .sort((a, b) => flat(b.at, p.at) - flat(a.at, p.at))[0];
     if (far) return { ...this.aroundPoint(p, far.at, far.yaw, what) };
-    const [thing] = this.s.o.things(headNoun(what), p.at);
+    const [thing] = this.s.things(headNoun(what), p.at);
     return thing ? this.beyond(p, middle(thing), what) : null;
   }
 
@@ -344,9 +381,11 @@ export class PerformGoals {
     return this.awayFrom(p, null);
   }
 
-  /** Where somebody who comes in goes: to whom they talk with, else a few steps into the place. */
+  /** Where somebody who comes in goes: to whom they talk with, else, or when somebody comes to them, some steps. */
   comesTo(p: Player, part: number): Goal | null {
     const { scene } = this.s.o;
+    const comer = this.s.players.get(metBy(scene, p.b.who, part) ?? '');
+    if (comer?.here && comer !== p) return this.someSteps(p, comer.at);
     const next = scene.parts
       .slice(part + 1)
       .flatMap((x) => (x.type === 'LINE' && x.line.speaker !== p.b.who ? [x.line.speaker] : []))
@@ -359,27 +398,25 @@ export class PerformGoals {
     return this.someSteps(p);
   }
 
-  /** A few steps ahead, or to a side where there is room. */
-  someSteps(p: Player): Goal | null {
+  /** A few steps ahead, or to a side where there is room; `off`: not up to who is there. */
+  someSteps(p: Player, off: Readonly<Vec3> | null = null): Goal | null {
     const places: Vec3[] = [];
-    for (const r of [2.4, 1.6])
-      for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
-        const a = p.yaw + off;
-        const at = this.s.roomAt(
-          p,
-          p.at[0] + r * Math.sin(a),
-          p.at[1] - r * Math.cos(a),
-          p.floor ?? p.at[2],
-          a,
-        );
-        if (at) places.push(at);
+    for (const r of off ? [2.4, 1.6, 1, 0.6] : [2.4, 1.6])
+      for (const side of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
+        const a = p.yaw + side;
+        const [x, y] = [p.at[0] + r * Math.sin(a), p.at[1] - r * Math.cos(a)];
+        const at = this.s.roomAt(p, x, y, p.floor ?? p.at[2], a);
+        if (at && (!off || flat(at, off) > MET_M)) places.push(at);
+        if (off && Math.abs(side) >= 1) break;
       }
     return places.length ? { places: places.slice(0, 5), yaw: () => null, what: '' } : null;
   }
 
-  nearestSeat(p: Player): Goal | null {
+  /** The free seat nearest to a place, up to so many metres off: one of the set's, else something to sit on. */
+  nearestSeat(p: Player, near: Readonly<Vec3>, within: number): Goal | null {
     const free = this.s.o.marks.filter((m) => isSeat(m) && !this.s.taken(m.at, p.b, p, 0.8));
-    const [m] = free.sort((a, b) => flat(a.at, p.at) - flat(b.at, p.at));
-    return m && flat(m.at, p.at) < 6 ? this.seatGoal(p, m, m.name) : null;
+    const [m] = free.sort((a, b) => flat(a.at, near) - flat(b.at, near));
+    if (m && flat(m.at, near) < within) return this.seatAt(p, m, m.name);
+    return this.ledge(p, [near[0], near[1], p.floor ?? near[2]]);
   }
 }
