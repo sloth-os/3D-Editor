@@ -1,11 +1,12 @@
 import type { Vec3 } from '../math/types';
-import { normalize3 } from '../math/vec3';
+import { cross3, normalize3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
 import { ShapeField, type LoftSection, type Shape } from './field';
 import { loftOf, massOf, type BodyLoft, type BodyShape } from './shape';
 import { addBand, evenLoop, openLoops, splitAlong, keepFaces, surfaceOf, type Surface } from './surface';
 import type { ClothesItem } from './spec';
+import type { WeightStyle } from './weights';
 
 /*
  * Clothes: each item is the body's own sections with room added, joined into a field of its own, cut
@@ -27,6 +28,8 @@ export interface Garment {
   openings: Opening[];
   /** Size of its faces over the body's. */
   grain: number;
+  /** Which bones carry it. */
+  bind: WeightStyle;
 }
 
 /** Material slots of a garment. */
@@ -202,20 +205,24 @@ function top(shape: BodyShape, item: ClothesItem, cut: TopCut, over: readonly Ga
       band: { height: 0.011 * h, stand: 0.0009 * h, trim: false },
     });
   } else {
-    const n: Vec3 = normalize3([1, 0, 0.36]);
+    const n: Vec3 = normalize3([1, 0, 0.2]);
     // room for a strap between it and the neckline
     const strap = Math.max(m.shX - 0.017 * h, neckR + 0.022 * h);
     openings.push({
-      // an armhole ends a hand's width under the shoulder, and takes no cloth far from the arm
+      // an armhole: the strap over the shoulder ends it to the inside, a line a hand's width under the
+      // shoulder below, both this side of the fold between trunk and arm
       g: (p) => {
         const past = (Math.abs(p[0]) - strap) * n[0] + (p[2] - m.shZ) * n[2];
-        const under = Math.min(m.shZ - 0.066 * h - p[2], offArm(p));
-        return smoothMax(-past, Math.max(under, offArm(p) - 0.009 * h), 0.012 * h);
+        const under = m.shZ - 0.082 * h - p[2];
+        return Math.min(
+          smoothMax(-past, under, 0.03 * h),
+          offArm(p) - 0.002 * h + Math.max(0, p[2] - m.shZ + 0.04 * h),
+        );
       },
       band: { height: 0.006 * h, stand: 0.0009 * h, trim: true },
     });
   }
-  return { item, field: f, openings, grain: 1 };
+  return { item, field: f, openings, grain: 1, bind: end === null ? 'trunk' : 'skin' };
 }
 
 /** The larger of two, rounded where they are within `k` of each other. */
@@ -269,6 +276,7 @@ function bottom(shape: BodyShape, item: ClothesItem, cut: BottomCut): Garment {
       },
     ],
     grain: 1,
+    bind: 'skin',
   };
 }
 
@@ -307,6 +315,29 @@ export function showing(s: Surface, over: readonly Garment[], margin: number): S
   return keepFaces(s, keep);
 }
 
+/**
+ * Draws what lies under garments in by up to `by` metres, more the deeper it is under them: where the
+ * skin past an opening moves a little otherwise than the cloth, it stays below it.
+ */
+export function drawnIn(
+  s: Surface,
+  field: ShapeField,
+  over: readonly Garment[],
+  by: number,
+  within: number,
+): Surface {
+  const p = s.positions;
+  for (let v = 0; v < p.length; v += 3) {
+    const q: Vec3 = [p[v], p[v + 1], p[v + 2]];
+    const deep = over.reduce((d, g) => Math.max(d, coveredBy(g, q)), 0);
+    if (deep <= 0) continue;
+    const t = Math.min(1, deep / within);
+    const out = normalize3(fieldGradient(field.near(q[0], q[1], q[2], by), q[0], q[1], q[2], 0.1 * by));
+    for (let k = 0; k < 3; k++) p[v + k] -= out[k] * by * t * t * (3 - 2 * t);
+  }
+  return s;
+}
+
 /** The surface of a garment in the modelling pose: cloth open at its openings, a band at each. */
 export function garmentSurface(
   shape: BodyShape,
@@ -336,7 +367,15 @@ export function garmentSurface(
   for (const o of g.openings) {
     if (!o.band) continue;
     const inside = 0.4 * o.band.height;
-    s = keepFaces(s, splitAlong(s, (p) => o.g(p) - inside, onto).positive);
+    // as far along the cloth: where it runs steeply to the opening, `g` grows more slowly than the way
+    const cut = (p: Readonly<Vec3>): number => {
+      const d = o.g(p);
+      if (Math.abs(d) > inside + 3 * cell) return d - inside;
+      const grad = fieldGradient((x, y, z) => o.g([x, y, z]), p[0], p[1], p[2], 0.2 * cell);
+      const along = Math.hypot(...cross3(grad, normal(p)));
+      return d - inside * Math.min(1, Math.max(0.15, along));
+    };
+    s = keepFaces(s, splitAlong(s, cut, onto).positive);
   }
   s = showing(s, under, 0.03 * shape.h);
   const thick = 0.0024 * shape.h;

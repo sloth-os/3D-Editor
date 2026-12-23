@@ -4,7 +4,7 @@ import { createMesh, type MeshData } from '../mesh/types';
 import type { VertexGroupData } from '../doc/types';
 import { SIDES } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
-import { TRIM, garmentOf, garmentSurface, showing, type Garment } from './clothes';
+import { TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
 import { FOOT_SEAM, SHOE_TRIM, footSurface, shoeSurface } from './foot';
 import { HAND_SEAM, handSurface } from './hand';
 import {
@@ -201,7 +201,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
   // far enough in that nobody sees its end in the mouth of a wide sleeve
-  body = showing(body, garments, 0.055 * h);
+  body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
   add('Body', body, [skin]);
 
   const head = headSurface(shape, cells.head * H);
@@ -249,7 +249,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       continue;
     }
     const g = slot === 'top' ? top! : bottom!;
-    add(title, garmentSurface(shape, g, cell, slot === 'bottom' && top ? [top] : []), mats);
+    add(title, garmentSurface(shape, g, cell, slot === 'bottom' && top ? [top] : []), mats, g.bind);
   }
   return {
     shape,

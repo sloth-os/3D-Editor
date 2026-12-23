@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from '../src/character/build';
 import { characterBlueprint } from '../src/character/blueprint';
-import { TRIM, garmentOf, garmentSurface } from '../src/character/clothes';
+import { TRIM, coveredBy, drawnIn, garmentOf, garmentSurface } from '../src/character/clothes';
 import { ShapeField, ellipsoidShape } from '../src/character/field';
 import { graspOf } from '../src/character/grasp';
 import { HAND_SHAPE_NAMES, handRotations } from '../src/character/hand-shape';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES } from '../src/character/presets';
-import { bodyShape } from '../src/character/shape';
+import { bodyField, bodyShape } from '../src/character/shape';
 import { mergeCharacterSpec, resolveCharacter, type CharacterSpec } from '../src/character/spec';
 import { characterSkeleton } from '../src/character/skeleton';
 import { WeightField, toRest } from '../src/character/weights';
+import { surfaceOf } from '../src/character/surface';
 import { surfaceNet } from '../src/generate/surface-nets';
 
 /*
@@ -192,6 +193,40 @@ describe('a collar', () => {
         expect(g.field.value(x, y, z), name).toBeLessThan(0);
       }
     }
+  });
+});
+
+describe('clothes without sleeves', () => {
+  it('stay with the trunk: no bone of an arm carries them', () => {
+    const { parts } = build({ clothes: [{ item: 'tank' }] });
+    const tank = parts.find((p) => p.name === 'Tank Top')!;
+    expect(tank.bones.length).toBeGreaterThan(1);
+    expect(tank.bones.filter((b) => /arm|deltoid|elbow|hand/.test(b))).toEqual([]);
+  });
+});
+
+describe('the skin under clothes', () => {
+  it('is drawn in past an opening and left as it is outside', () => {
+    const shape = bodyShape(resolveCharacter({}));
+    const h = shape.h;
+    const g = garmentOf(shape, 'tshirt')!;
+    const field = bodyField(shape);
+    const net = surfaceNet(field, { ...field.bounds(0.02 * h), cell: 0.014 * h });
+    const before = surfaceOf([...net.positions], net.quads);
+    const after = drawnIn(surfaceOf([...net.positions], net.quads), field, [g], 0.012 * h, 0.035 * h);
+    let [inside, outside] = [0, 0];
+    for (let v = 0; v < before.positions.length; v += 3) {
+      const [x, y, z] = before.positions.slice(v, v + 3);
+      const [X, Y, Z] = after.positions.slice(v, v + 3);
+      const deep = coveredBy(g, [x, y, z]);
+      if (deep > 0.035 * h) {
+        expect(Math.hypot(X - x, Y - y, Z - z)).toBeCloseTo(0.012 * h, 6);
+        if (field.value(X, Y, Z) < -0.006 * h) inside++;
+        else outside++;
+      } else if (deep <= 0) expect([X, Y, Z]).toEqual([x, y, z]);
+    }
+    expect(inside).toBeGreaterThan(500);
+    expect(outside / inside).toBeLessThan(0.02);
   });
 });
 

@@ -58,8 +58,11 @@ interface FingerLine {
   radius: [number, number];
 }
 
-/** What a surface is: skin and clothes bend at the ankle, a shoe is stiff up to its collar. */
-export type WeightStyle = 'skin' | 'shoe';
+/**
+ * What a surface is: skin and clothes bend at the ankle, a shoe is stiff up to its collar; clothes
+ * without sleeves stay with the trunk when an arm goes up.
+ */
+export type WeightStyle = 'skin' | 'shoe' | 'trunk';
 
 /** Collects the weights of a point by bone. */
 class Tally {
@@ -313,6 +316,7 @@ export class WeightField {
       if (trunk < 1e-9) return;
     }
     for (const limb of ['arm', 'leg'] as const) {
+      if (limb === 'arm' && style === 'trunk') continue;
       const d = this.limbs[S][limb](p[0], p[1], p[2]);
       const w = 0.021 * h;
       const member = spread((dTrunk - d) / (2 * w) + 0.5);
