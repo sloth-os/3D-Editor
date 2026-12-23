@@ -51,5 +51,6 @@ export function renderShotPicture(
     ao: quality !== 'draft',
     resolve: 'tonemap',
     dither: true,
+    materialMaps: true,
   });
 }
