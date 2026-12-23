@@ -782,7 +782,8 @@ export class ViewportEngine {
   private loop(now: number): void {
     this.raf = requestAnimationFrame(this.loop);
     const v = this.session.view;
-    if (v.playing.value) {
+    // (a take that is recorded moves the frame itself)
+    if (v.playing.value && !v.recording.peek()) {
       const fps = this.ev?.scene.fps ?? this.session.doc.getScene().fps;
       if (!this.lastFrameTime) this.lastFrameTime = now;
       const step = 1000 / Math.max(1, fps);

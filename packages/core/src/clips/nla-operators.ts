@@ -39,8 +39,8 @@ import {
   trackRef,
   Warnings,
 } from './lookup';
-import { checkFades, checkFit, OWN_KEYS, placeStrip, pushDownKeys, repeatsUntil } from './place';
-import { actionSource, clipsRange, shiftStrip, splitNlaStrip, withStripLength } from './strips';
+import { checkFades, checkFit, OWN_KEYS, placeStrip, pushDownKeys, retimedStrip } from './place';
+import { actionSource, clipsRange, movedTracks, splitNlaStrip, withStripLength } from './strips';
 
 /* Operators of tracks and strips (docs/film-animation.md, "Tracks and strips"): nla.*. */
 
@@ -154,13 +154,15 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
       label: 'Change Strip',
       description:
         'Change how a strip plays: how often, how fast, which part of its clip, fades, blending, another clip, ' +
-        'muted. It keeps its start; its end follows from repeat and scale. Move it with nla.strip_move.',
+        'muted. Its end follows from repeat and scale; it keeps its start, unless `frame` gives another. Move ' +
+        'strips as they are with nla.strip_move.',
       category: 'Animation',
       schema: z.object({
         object: objectRef,
         strip: stripRef,
         name: z.string().min(1).max(200).optional().describe('New name'),
         action: z.string().optional().describe('Play this clip instead'),
+        frame: frameNumber.optional().describe('Frame it starts at'),
         ...settings,
         mute: z.boolean().optional(),
       }),
@@ -177,26 +179,12 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
           if (strip.name === actionName(ctx.doc, strip.action)) s.name = freeStripName(tracksOf(o), a.name);
         }
         if (p.name !== undefined && p.name !== strip.name) s.name = freeStripName(tracksOf(o), p.name);
-        if (p.action_from !== undefined) s.action_frame_start = p.action_from;
-        if (p.action_to !== undefined) s.action_frame_end = p.action_to;
-        if (s.action_frame_end < s.action_frame_start)
+        if ((p.action_to ?? s.action_frame_end) < (p.action_from ?? s.action_frame_start))
           throw new OperatorError("'action_to' lies before 'action_from'", 'INVALID_PARAMS');
-        for (const k of ['repeat', 'scale', 'blend_type', 'influence', 'extrapolation', 'mute'] as const)
+        for (const k of ['blend_type', 'influence', 'extrapolation', 'mute'] as const)
           if (p[k] !== undefined) s = { ...s, [k]: p[k] };
         if (p.reverse !== undefined) s.use_reverse = p.reverse;
-        const timed =
-          a || [p.repeat, p.until, p.scale, p.action_from, p.action_to].some((v) => v !== undefined);
-        if (p.until !== undefined) s.repeat = repeatsUntil(s, p.until);
-        if (timed) s = withStripLength(s);
-        if (p.blend_in !== undefined) s.blend_in = p.blend_in;
-        if (p.blend_out !== undefined) s.blend_out = p.blend_out;
-        // fades nobody asked for now shrink with a strip that got shorter
-        const len = s.frame_end - s.frame_start;
-        const fades = s.blend_in + s.blend_out;
-        if (fades > len && p.blend_in === undefined && p.blend_out === undefined) {
-          s.blend_in *= len / fades;
-          s.blend_out *= len / fades;
-        }
+        s = retimedStrip(a ? withStripLength(s) : s, p);
         checkFades(s);
         checkFit(track, s);
         const next = editStrips(ctx.doc, o, (x) => [x.id === s.id ? s : x]);
@@ -211,7 +199,7 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
       label: 'Move Strips',
       description:
         'Move strips of an object in time, by `delta` frames or so that the first of them starts at `frame`, ' +
-        'and to another track.',
+        'and to another track; `new_track` puts them on one of their own on top.',
       category: 'Animation',
       schema: z.object({
         object: objectRef,
@@ -219,6 +207,10 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
         delta: frameNumber.optional().describe('Frames to move by'),
         frame: frameNumber.optional().describe('Where the first of them shall start'),
         track: trackParam.optional(),
+        new_track: z
+          .boolean()
+          .optional()
+          .describe('To a track added on top, named after the first of them'),
       }),
       execute(ctx, p) {
         const o = findObject(ctx, p.object);
@@ -227,18 +219,13 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
           throw new OperatorError("Give 'delta' or 'frame', not both", 'INVALID_PARAMS');
         const first = Math.min(...found.map((f) => f.strip.frame_start));
         const d = p.frame !== undefined ? p.frame - first : (p.delta ?? 0);
-        const to = p.track !== undefined ? findTrack(o, p.track).id : null;
+        if (p.track !== undefined && p.new_track)
+          throw new OperatorError("Give 'track' or 'new_track', not both", 'INVALID_PARAMS');
+        const names = new Set(tracksOf(o).map((t) => t.name));
+        const added = p.new_track ? [defaultNlaTrack(newId(), freeName(names, found[0].strip.name))] : [];
+        const to = p.track !== undefined ? findTrack(o, p.track).id : (added[0]?.id ?? null);
         const ids = new Set(found.map((f) => f.strip.id));
-        const moved = new Map(
-          found.map((f) => [f.strip.id, { track: to ?? f.track.id, strip: shiftStrip(f.strip, d) }]),
-        );
-        const tracks = tracksOf(o).map((t) => ({
-          ...t,
-          strips: [
-            ...t.strips.filter((s) => !ids.has(s.id)),
-            ...[...moved.values()].filter((m) => m.track === t.id).map((m) => m.strip),
-          ],
-        }));
+        const tracks = movedTracks([...tracksOf(o), ...added], ids, d, to);
         for (const t of tracks) for (const s of t.strips) if (ids.has(s.id)) checkFit(t, s);
         const next = storeTracks(ctx.doc, o, tracks);
         return {

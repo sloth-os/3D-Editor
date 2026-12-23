@@ -35,3 +35,21 @@ registerPanel({
   minHeight: 260,
   load: () => import('../stage/graph/GraphEditor').then((m) => m.GraphEditor),
 });
+
+registerPanel({
+  id: 'clips',
+  label: 'Clips',
+  slot: 'bottom',
+  workspaces: ['Character', 'Animation'],
+  before: 'uv',
+  minHeight: 260,
+  load: () => import('../stage/clips/ClipEditor').then((m) => m.ClipEditor),
+});
+
+registerPanel({
+  id: 'motion',
+  label: 'Motion',
+  slot: 'right',
+  workspaces: ['Character', 'Animation'],
+  load: () => import('../stage/MotionPanel').then((m) => m.MotionPanel),
+});

@@ -139,6 +139,8 @@ export class ViewState {
   readonly sidebar = signal(false);
   readonly toolbar = signal(true);
   readonly playing = signal(false);
+  /** Whether a motion is being recorded: the film plays, and the recorder moves the frame. */
+  readonly recording = signal(false);
   readonly snapping = signal(false);
   readonly snapIncrement = signal(1);
   /** Viewing through the scene camera (Numpad 0). */

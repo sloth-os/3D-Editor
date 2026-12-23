@@ -12,6 +12,9 @@ export interface GhostSettings {
   step: number;
 }
 
+/** Clips with this tag are poses of the pose library. */
+export const POSE_TAG = 'pose';
+
 /** What this person has chosen in Pose Mode and shows of motion, kept while the project is open. */
 export interface PoseState {
   /** Chosen bones of the active armature, the active one last. */

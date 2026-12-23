@@ -438,7 +438,8 @@ export class ViewportInteraction {
       this.posing = !!this.modal;
       this.mouse.x = p.x;
       this.mouse.y = p.y;
-      this.modal?.update(p, { ctrl: e.ctrlKey || this.session.view.snapping.value, shift: e.shiftKey });
+      const posed = this.modal as ModalTool | null;
+      posed?.update(p, { ctrl: e.ctrlKey || this.session.view.snapping.value, shift: e.shiftKey });
       return;
     }
     if (d.mode === 'orbit' && d.moved) this.orbit(dx, dy);

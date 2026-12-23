@@ -11,3 +11,4 @@ export * from './keys';
 export * from './mirror';
 export * from './motion-path';
 export * from './record';
+export * from './drive';

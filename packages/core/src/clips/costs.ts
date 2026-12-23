@@ -22,6 +22,9 @@ const SAMPLE_PEAK = 8;
 /** Channels a bone has. */
 const BONE_CHANNELS = 9;
 
+/** Channels a walk keys: the turns of a body's bones, its hips and where it is. */
+const ACTOR_CHANNELS = 97;
+
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
@@ -228,6 +231,15 @@ const take: Estimator = (ctx, p) => {
   });
 };
 
+/** A walk: at worst every channel of the body keyed at half of the frames. */
+const drive: Estimator = (ctx, p) => {
+  const frames = list(p.path).length;
+  return writes(ACTOR_CHANNELS * (frames / 2 + 4), ACTOR_CHANNELS, 'the number of places', {
+    rewritten: keysOf(ctx.doc, refObjects(ctx, [p.actor])).keys,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+
 const retime: Estimator = (ctx, p) => {
   const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, p.objects));
   // two keys a curve where it is cut; repeating curves are written out over the scene
@@ -255,6 +267,7 @@ export const CLIP_COSTS: OperatorCosts = {
     'pose.copy': pose,
     'pose.transforms_set': setPose,
     'anim.record': take,
+    'anim.drive': drive,
   },
   unestimated: [
     { match: 'action.remove', reason: 'only removes clips and strips' },

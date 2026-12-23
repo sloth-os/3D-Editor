@@ -37,16 +37,13 @@ import {
   withLimbs,
 } from './pose-actions';
 import { plantedByDefault } from './pose-modal';
-import { poseClipboard, poseStateOf } from './pose-state';
+import { POSE_TAG, poseClipboard, poseStateOf } from './pose-state';
 import './stage.css';
 
 /*
  * The Pose panel (docs/film-interface.md, "Pose Mode"): the bones to choose as a figure, keys, copies, the
  * pose library, the slider between the neighbouring poses, and what the viewport shows of the motion.
  */
-
-/** Clips with one of these tags are poses of the library. */
-export const POSE_TAG = 'pose';
 
 type Rig = { object: ObjectData; arm: ArmatureData };
 
@@ -661,7 +658,7 @@ function PoseCard({ s, rig, p, height }: { s: ProjectSession; rig: Rig; p: Libra
           class="stage-card-remove"
           title={`Remove '${p.name}' from the library`}
           aria-label={`Remove ${p.name}`}
-          onClick={() => run('action.remove', { action: p.id })}
+          onClick={() => run('action.remove', { actions: [p.id] }, 'ui')}
         >
           <Icon name="close" size={10} />
         </button>

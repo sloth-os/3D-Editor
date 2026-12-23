@@ -1,9 +1,9 @@
 import type { Mat4 } from '../math/types';
 import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
-import type { AnimTargetType, CurveData, FCurve, ObjectData, PoseBone } from '../doc/types';
+import type { AnimTargetType, CurveData, FCurve, NlaTrackData, ObjectData, PoseBone } from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
-import { applyNla } from '../anim/nla';
+import { applyNla, dataAnimType } from '../anim/nla';
 import { readChannel, writeChannel } from '../anim/properties';
 import { evaluateDriver } from '../anim/drivers';
 import { createPoseEvaluation, type PoseEvaluation } from '../armature/pose';
@@ -13,7 +13,7 @@ import { constraintContextFor, constraintObjectInfo } from '../constraints/conte
 import { dependencyGraph, inParentLoop } from '../constraints/depgraph';
 import type { ConstraintContext, ConstraintError } from '../constraints/types';
 import { buildCurvePath, type CurvePath } from '../curve/path';
-import { frameInput, type FrameInput } from './frame-input';
+import { frameInput, type FrameInput, type NlaInput } from './frame-input';
 
 export interface EvalError {
   /** What failed, e.g. `driver:object:<id>:location:0`, `pose:<objectId>`. */
@@ -35,6 +35,8 @@ export interface FramePreview {
   poses?: ReadonlyMap<string, Readonly<Record<string, Channels>>>;
   /** F-curves by key (fcurveKey): they take the place of the stored ones, or are added; null leaves one out. */
   curves?: ReadonlyMap<string, FCurve | null>;
+  /** Objects by id: the tracks of clips they (and their data) play. */
+  tracks?: ReadonlyMap<string, readonly NlaTrackData[]>;
 }
 
 /** Options of a {@link FrameState}. */
@@ -159,6 +161,19 @@ class AnimatedStore {
     return [...kept, ...[...own.values()].filter((c) => c && !c.mute && c.keyframes.length > 0)] as FCurve[];
   }
 
+  /** The tracks playing on a datablock, with those of the preview in place of the stored ones. */
+  private tracksOf(k: string): NlaInput | undefined {
+    const own = this.preview?.tracks;
+    if (!own?.size) return this.input.nla.get(k);
+    for (const [id, tracks] of own) {
+      if (k === `object:${id}`) return { tracks, target: 'OBJECT' };
+      const o = this.input.rawById.get(id);
+      const type = o?.data ? dataAnimType(o.type) : null;
+      if (o && type && k === `${type}:${o.data}`) return { tracks, target: 'DATA' };
+    }
+    return this.input.nla.get(k);
+  }
+
   private raw(type: AnimTargetType, id: string): Block | null {
     const d = this.doc;
     switch (type) {
@@ -186,7 +201,7 @@ class AnimatedStore {
     if (this.animated.has(k)) return this.animated.get(k)!;
     const raw = this.raw(type, id);
     const curves = raw ? this.curvesOf(k) : undefined;
-    const nla = raw ? this.input.nla.get(k) : undefined;
+    const nla = raw ? this.tracksOf(k) : undefined;
     // an object is the shared input's: this frame state's is a copy (writeChannel replaces the
     // fields it writes, copying nested values along their paths, so the input is never written)
     let out = raw && (curves || nla || type === 'object') ? { ...raw } : raw;

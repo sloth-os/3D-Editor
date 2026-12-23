@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import type { SceneDoc } from '../doc/scene-doc';
 import type { PoseBone } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import { fcurveKey } from '../doc/scene-doc';
 import { heldFrame } from '../eval/frame-state';
 import { insertKeyframe } from '../anim/fcurve';
+import { driveStretches } from '../anim/drive';
 import { resampleTake, takeKeys, unwrapAngles } from '../anim/record';
 import { poseBonePath } from '../armature/edit';
 import { REST_CHANNELS, type BoneChannels } from '../armature/pose-transform';
@@ -16,6 +18,7 @@ import { keyPoseBefore, pasteKeys, warnHidden } from './key-operators';
 import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
 import { actionSource, playingStrips } from './strips';
 import { readChannel } from '../anim/properties';
+import { actorPosition, isActor, moveAlongPath } from '../desk/characters';
 
 /*
  * Operators behind posing by hand and recording (docs/film-interface.md): a pose of many bones stored and
@@ -146,6 +149,40 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
 
   reg.register(
     defineOperator({
+      id: 'anim.drive',
+      label: 'Drive Actor',
+      description:
+        'Walk an actor along a way steered by hand: one place on the floor a frame. Where it goes it walks or ' +
+        'runs as fast as it was steered, with steps that do not slide; where it rests it stands. One step for ' +
+        'what takes several desk.actor_move. Returns {moves, frame_end, length_m}.',
+      category: 'Animation',
+      schema: z.object({
+        actor: objectRef.describe('Actor (its armature object), by name or id'),
+        from: frameNumber.describe('Frame of the first place; one a frame follows'),
+        path: z
+          .array(z.tuple([z.number(), z.number()]))
+          .min(2)
+          .max(MAX_TAKE_FRAMES)
+          .describe('Places [x, y] in metres, one a frame; the first is where the actor stands'),
+        gait: z.enum(['auto', 'walk', 'run', 'trot', 'gallop']).default('auto').describe('auto: by its speed'),
+      }),
+      execute(ctx, p) {
+        const o = findObject(ctx, p.actor);
+        if (!isActor(ctx.doc, o.id))
+          throw new OperatorError(
+            `'${o.name}' cannot walk by itself: anim.drive is for characters; anim.record moves other objects`,
+            'INVALID_PARAMS',
+          );
+        const r = driveActor(ctx.doc, o.id, Math.round(p.from), p.path, p.gait);
+        const w = new Warnings(ctx);
+        if (tracksOf(ctx.doc.getObject(o.id)!).length) warnHidden(ctx, w, o.id);
+        return { actor: o.id, moves: r.moves, frame_end: r.end, length_m: round3(r.length), ...w.result };
+      },
+    }),
+  );
+
+  reg.register(
+    defineOperator({
       id: 'anim.record',
       label: 'Record Motion',
       description:
@@ -243,6 +280,38 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
       },
     }),
   );
+}
+
+/** Walks an actor the way it was steered: a move for every stretch, standing between them. */
+function driveActor(
+  doc: SceneDoc,
+  actor: string,
+  from: number,
+  path: readonly (readonly [number, number])[],
+  gait: string,
+): { moves: number; end: number; length: number } {
+  const stretches = driveStretches(path, doc.getScene().fps);
+  if (!stretches.length)
+    throw new OperatorError('The path goes nowhere: it takes at least a third of a second of walking', 'INVALID_PARAMS');
+  let end = -Infinity;
+  let length = 0;
+  for (const s of stretches) {
+    const start = Math.max(Math.round(from + s.start), end);
+    const [, , z] = actorPosition(doc, actor, start);
+    const points = s.points.map(([x, y]): Vec3 => [x, y, z]);
+    const o = { frame_start: start, gait };
+    let r: { frame_end: number; length_m: number };
+    try {
+      r = moveAlongPath(doc, actor, points, { ...o, frame_end: Math.max(start + 1, Math.round(from + s.end)) });
+    } catch (e) {
+      // sharp turns take time: then it goes at its own speed, and arrives later
+      if (!(e instanceof OperatorError)) throw e;
+      r = moveAlongPath(doc, actor, points, o);
+    }
+    end = r.frame_end;
+    length += r.length_m;
+  }
+  return { moves: stretches.length, end, length };
 }
 
 const rest = (): BoneChannels => ({
