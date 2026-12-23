@@ -2,6 +2,7 @@ import type { Mat4, Quat, Vec3, Vec4 } from '../math/types';
 import { compose4, determinant4, multiply4 } from '../math/mat4';
 import { normalizeQuat, quatFromEuler } from '../math/quat';
 import type { SceneDoc } from '../doc/scene-doc';
+import { clipMotions } from '../clips/strips';
 import type {
   CameraData,
   LightData,
@@ -601,6 +602,9 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
       animatedData.add(`${fc.target_type}:${fc.target_id}`);
   for (const d of doc.listDrivers())
     if (!d.mute && unexportable(d.target_type)) animatedData.add(`${d.target_type}:${d.target_id}`);
+  for (const m of clipMotions(doc))
+    if (m.type === 'data' && (m.object.type === 'CAMERA' || m.object.type === 'LIGHT'))
+      animatedData.add(`${m.object.type.toLowerCase()}:${m.id}`);
   /** Properties whose value at some frame differs from the export frame's, per datablock label. */
   const unexported = new Map<string, Set<string>>();
   const noteChanges = (label: string, at: object | null | undefined, now: object | null | undefined) => {
@@ -1942,13 +1946,15 @@ function varies(data: Float32Array, stride: number): boolean {
 }
 
 /**
- * Whether the scene can change over its frame range: F-curves with keys, drivers, a rigid body
+ * Whether the scene can change over its frame range: F-curves with keys, strips, drivers, a rigid body
  * world or time-dependent modifiers. Without any of them no animation is sampled.
  */
 function sceneMayAnimate(doc: SceneDoc): boolean {
   if (doc.listFCurves().some((fc) => !fc.mute && fc.keyframes.length > 0)) return true;
   if (doc.listDrivers().some((d) => !d.mute)) return true;
   const objects = doc.listObjects();
+  // clips that no strip plays (a library of them) move nothing
+  if (clipMotions(doc, undefined, objects).length) return true;
   if (doc.getScene().rigidbody_world?.enabled && objects.some((o) => o.rigid_body?.enabled)) return true;
   return objects.some((o) => o.modifiers.some((m) => isModifierTimeDependent(m)));
 }

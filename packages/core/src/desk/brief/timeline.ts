@@ -1,4 +1,5 @@
 import type { SceneDoc } from '../../doc/scene-doc';
+import { deleteTrackTime, insertTrackTime } from '../../clips/strips';
 import type { FCurve, FModifierData, Keyframe, ObjectData, ShotData } from '../../doc/types';
 import { fcurveKey } from '../../doc/scene-doc';
 import { evaluateFCurve } from '../../anim/fcurve';
@@ -286,6 +287,14 @@ function remapSceneTime(doc: SceneDoc, r: Remap): string[] {
   // what objects record of frames
   for (const o of doc.listObjects()) {
     const patch: Partial<ObjectData> = {};
+    if (Array.isArray(o.nla_tracks) && o.nla_tracks.length) {
+      const tracks = r.insert
+        ? insertTrackTime(o.nla_tracks, r.insert.after, r.insert.delta)
+        : r.cut
+          ? deleteTrackTime(o.nla_tracks, r.cut.from, r.cut.to)
+          : o.nla_tracks;
+      if (tracks !== o.nla_tracks) patch.nla_tracks = tracks;
+    }
     if (o.rigid_body && typeof o.rigid_body.start_frame === 'number' && r.touches(o.rigid_body.start_frame))
       patch.rigid_body = { ...o.rigid_body, start_frame: r.start(o.rigid_body.start_frame) };
     const props = { ...o.custom_props };

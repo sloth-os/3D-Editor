@@ -263,23 +263,6 @@ export function registerAnimOperators(reg: OperatorRegistry): void {
       },
     }),
   );
-  reg.register(
-    defineOperator({
-      id: 'anim.interpolation_type',
-      label: 'Set Interpolation',
-      description: 'Set the interpolation of all keyframes on the selected objects.',
-      category: 'Animation',
-      schema: z.object({ type: z.enum(['CONSTANT', 'LINEAR', 'BEZIER']).default('BEZIER') }),
-      execute(ctx, p) {
-        for (const o of selectedObjects(ctx))
-          for (const fc of ctx.doc.listFCurves(o.id))
-            ctx.doc.setFCurve({
-              ...fc,
-              keyframes: fc.keyframes.map((k) => ({ ...k, interpolation: p.type })),
-            });
-      },
-    }),
-  );
   const keyRef = z.object({
     fcurve: z.string().describe('F-curve key "<type>:<id>:<path>:<index>"'),
     frame: z.number(),

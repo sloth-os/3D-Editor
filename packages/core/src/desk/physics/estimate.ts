@@ -1,5 +1,6 @@
 import type { Vec3 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
+import { clipMotions } from '../../clips/strips';
 import type { ObjectData } from '../../doc/types';
 import type { OperatorContext } from '../../operators/context';
 import {
@@ -117,7 +118,7 @@ function withDescendants(doc: SceneDoc, ids: Iterable<string>): Set<string> {
   return out;
 }
 
-/** Keyframes the F-curves of objects `ids` hold, and the latest frame of any object key (−∞: none). */
+/** Keyframes the F-curves of objects `ids` hold, and the latest frame of any object key or strip (−∞: none). */
 function objectKeys(doc: SceneDoc, ids: ReadonlySet<string>): { keys: number; last: number } {
   let keys = 0;
   let last = -Infinity;
@@ -126,6 +127,7 @@ function objectKeys(doc: SceneDoc, ids: ReadonlySet<string>): { keys: number; la
     for (const k of fc.keyframes) last = Math.max(last, k.frame);
     if (ids.has(fc.target_id)) keys += fc.keyframes.length;
   }
+  for (const m of clipMotions(doc)) if (m.type === 'object') last = Math.max(last, m.range[1]);
   return { keys, last };
 }
 

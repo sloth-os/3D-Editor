@@ -201,7 +201,75 @@ export function clipsRange(
   return range;
 }
 
-/** The objects with tracks of a scene, for readers that ask about all of them. */
-export function clipObjects(objects: readonly ObjectData[]): ObjectData[] {
-  return objects.filter((o) => Array.isArray(o.nla_tracks) && o.nla_tracks.length > 0);
+/** A datablock that strips move, and the frames of the first and the last of them. */
+export interface ClipMotion {
+  type: 'object' | 'data';
+  /** The object, or the id of the data its strips animate (a light, a mesh's shape keys). */
+  id: string;
+  object: ObjectData;
+  range: [number, number];
+}
+
+/**
+ * What the strips of a scene move, for whoever looks through its F-curves to learn what is animated:
+ * objects whose strips play channels of the object that `match` accepts (default: any), and data.
+ */
+export function clipMotions(
+  doc: SceneDoc,
+  match: (c: ActionChannel) => boolean = () => true,
+  objects?: readonly ObjectData[],
+): ClipMotion[] {
+  if (!doc.map('actions').size) return [];
+  const action = actionSource(doc);
+  const out: ClipMotion[] = [];
+  for (const o of objects ?? doc.listObjects()) {
+    if (!Array.isArray(o.nla_tracks) || !o.nla_tracks.length) continue;
+    const own = clipsRange(o.nla_tracks, action, (c) => c.target === 'OBJECT' && match(c));
+    if (own) out.push({ type: 'object', id: o.id, object: o, range: own });
+    const data = o.data && clipsRange(o.nla_tracks, action, (c) => c.target === 'DATA' && match(c));
+    if (data) out.push({ type: 'data', id: o.data!, object: o, range: data });
+  }
+  return out;
+}
+
+/**
+ * Tracks with `delta` frames put in after `after`: strips beyond move, one that plays across it stands
+ * still meanwhile. The same list when nothing changes.
+ */
+export function insertTrackTime(tracks: NlaTrackData[], after: number, delta: number): NlaTrackData[] {
+  if (!tracks.some((t) => t.strips.some((s) => s.frame_end > after + EPS))) return tracks;
+  return tracks.map((t) => ({
+    ...t,
+    strips: t.strips.flatMap((s) => {
+      if (s.frame_end <= after + EPS) return [s];
+      if (s.frame_start >= after - EPS) return [shiftStrip(s, delta)];
+      return splitStrip(s, after).map((p, i) =>
+        i
+          ? shiftStrip(p, delta)
+          : {
+              ...p,
+              extrapolation: p.extrapolation === 'NOTHING' ? ('HOLD_FORWARD' as const) : p.extrapolation,
+            },
+      );
+    }),
+  }));
+}
+
+/** Tracks without the frames `from` to `to`: what played in them goes, what comes after moves up. */
+export function deleteTrackTime(tracks: NlaTrackData[], from: number, to: number): NlaTrackData[] {
+  if (!tracks.some((t) => t.strips.some((s) => s.frame_end > from - 1 + EPS))) return tracks;
+  const n = to - from + 1;
+  return tracks.map((t) => ({
+    ...t,
+    strips: t.strips.flatMap((s) =>
+      splitStrip(s, from - 1)
+        .flatMap((p) => splitStrip(p, to + 1))
+        .flatMap((p) => {
+          if (p.frame_end <= from - 1 + EPS) return [p];
+          if (p.frame_start >= to + 1 - EPS) return [shiftStrip(p, -n)];
+          // a pose of one frame, or what lay wholly inside
+          return [];
+        }),
+    ),
+  }));
 }

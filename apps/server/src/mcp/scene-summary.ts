@@ -1045,6 +1045,13 @@ export function summarizeObject(
   const fcurves = fcurvesOf(o.id);
   if (o.data) fcurves.push(...fcurvesOf(o.data));
   const animated = fcurves.map((f) => fcurveLabel(f, o.id));
+  // the strips on its tracks, lowest track first
+  const clips = (Array.isArray(o.nla_tracks) ? o.nla_tracks : []).flatMap((t) =>
+    t.strips.map(
+      (s) =>
+        `${s.name} ${round(s.frame_start)}-${round(s.frame_end)} on ${t.name}${s.mute || t.mute ? ' (muted)' : ''}`,
+    ),
+  );
   const drivers = driversOf(o.id);
   if (o.data) drivers.push(...driversOf(o.data));
   const constraintErrors = ev?.constraintErrors ?? [];
@@ -1148,6 +1155,8 @@ export function summarizeObject(
     ...(a.hide_viewport ? { hide_viewport: true } : {}),
     ...(a.hide_render ? { hide_render: true } : {}),
     ...(animated.length ? listField('animated', animated, detailed ? OBJECT_LIST : 24) : {}),
+    ...(clips.length ? listField('clips', clips, detailed ? OBJECT_LIST : 8) : {}),
+    ...((o.anim_step ?? 1) > 1 ? { anim_step: o.anim_step } : {}),
     ...(drivers.length
       ? listField(
           'drivers',
