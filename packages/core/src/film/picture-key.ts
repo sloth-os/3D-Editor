@@ -147,7 +147,7 @@ function addScene(h: ContentHash, doc: SceneDoc, scene: EvaluatedScene, camera: 
   // a string that names an image stands for the image's content
   const images = (s: string): string | null => {
     const bytes = doc.getImage(s) && doc.getImageBytes(s);
-    return bytes ? `image ${arrayHash(bytes, (x) => x.bytes(bytes))}` : null;
+    return bytes ? `image ${doc.getImage(s)!.mime} ${arrayHash(bytes, (x) => x.bytes(bytes))}` : null;
   };
   const materials = new Map<MaterialData | null, { hash: string; placed: boolean }>();
   const material = (m: MaterialData | null) => {

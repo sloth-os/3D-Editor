@@ -160,7 +160,7 @@ const CLEANUP_INTERVAL_MS = 15 * 60_000;
 /** How often job.json is rewritten with the progress while a job renders (at most). */
 const PROGRESS_SAVE_MS = 2000;
 /** How often a film export that the server's end interrupted is taken up again. */
-const MAX_RESUMES = 3;
+const MAX_RESUMES = 5;
 /** How long cancel and shutdown wait for a running job to stop. */
 const STOP_WAIT_MS = 15_000;
 /** Seconds one render process takes for a megapixel at one sample before any export measured it. */
