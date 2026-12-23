@@ -17,6 +17,7 @@ import {
 import { run } from '../editor/editor';
 import { toast } from '../app/store';
 import type { ProjectSession } from '../project/session';
+import { roleOf } from './bone-shapes';
 import { poseClipboard, poseStateOf } from './pose-state';
 
 /*
@@ -32,11 +33,27 @@ export function posedRig(s: ProjectSession): { object: ObjectData; arm: Armature
   return object && arm ? { object, arm } : null;
 }
 
-/** The chosen bones that are there; without any, all of them. */
+/**
+ * Bones with those that carry them: a hand or a foot is placed by its arm or leg, so what is keyed, copied
+ * or mixed of a hand is the whole arm.
+ */
+export function withLimbs(arm: Pick<ArmatureData, 'bones'>, bones: readonly string[]): string[] {
+  const parent = new Map(arm.bones.map((b) => [b.name, b.parent]));
+  const out = new Set(bones);
+  for (const b of bones) {
+    if (roleOf(b) !== 'end') continue;
+    const lower = parent.get(b);
+    const upper = lower && parent.get(lower);
+    for (const x of [lower, upper]) if (x && roleOf(x) === 'limb') out.add(x);
+  }
+  return [...out];
+}
+
+/** The bones an action is about: the chosen ones with their limbs; without any, all of them. */
 export function chosenBones(s: ProjectSession, rig: { arm: ArmatureData }): string[] {
   const names = new Set(rig.arm.bones.map((b) => b.name));
   const chosen = poseStateOf(s).bones.value.filter((b) => names.has(b));
-  return chosen.length ? chosen : [...names];
+  return chosen.length ? withLimbs(rig.arm, chosen) : [...names];
 }
 
 const now = (s: ProjectSession) => Math.round(s.state.$frame.peek() * 1000) / 1000;
@@ -165,9 +182,8 @@ export function pastePose(s: ProjectSession, flipped = false): boolean {
 /** The pose that shows when a share `t` of `goal` is mixed in; on the chosen bones when there are any. */
 export function mixedPose(s: ProjectSession, object: string, goal: PoseChannels, t: number): PoseChannels {
   const shown = poseAt(s.doc, object, now(s));
-  const chosen = poseStateOf(s)
-    .bones.peek()
-    .filter((b) => goal[b]);
+  const arm = s.doc.getArmature(s.doc.getObject(object)?.data ?? '');
+  const chosen = withLimbs(arm ?? { bones: [] }, poseStateOf(s).bones.peek()).filter((b) => goal[b]);
   return blendPoses(shown, goal, t, chosen.length ? new Set(chosen) : undefined);
 }
 

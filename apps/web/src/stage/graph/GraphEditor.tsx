@@ -73,7 +73,7 @@ import '../stage.css';
 
 const REACH = 8;
 const TOUCH_REACH = 20;
-/** The scale of the values, at the left: dragged up and down it stretches them. */
+/** The scale of the values, at the right: dragged up and down it stretches them. */
 const AXIS_W = 46;
 
 /** What is being dragged: never in the document before the release. */
@@ -125,6 +125,7 @@ const ENDS: [string, string][] = [
 /** A list whose value is what all chosen things share; "Mixed" when they differ. */
 function Shared(p: {
   label: string;
+  short: string;
   value: string | null;
   options: readonly [string, string][];
   testId: string;
@@ -145,7 +146,7 @@ function Shared(p: {
         if (v) p.onChange(v);
       }}
     >
-      {!known && <option value="">{p.disabled ? p.label : 'Mixed'}</option>}
+      {!known && <option value="">{p.disabled ? p.short : 'Mixed'}</option>}
       {p.options.map(([v, l]) => (
         <option key={v} value={v}>
           {l}
@@ -302,7 +303,11 @@ export function GraphEditor({ s }: PanelProps) {
     }
     paintOutside(g, m, range);
     const marked = curves.some((c) => chosen.get(c.channel.key)?.size);
-    for (const c of curves)
+    // curves with chosen keys lie over the others
+    const order = [...curves].sort(
+      (a, b) => (chosen.get(a.channel.key)?.size ? 1 : 0) - (chosen.get(b.channel.key)?.size ? 1 : 0),
+    );
+    for (const c of order)
       paintCurve(
         g,
         c,
@@ -311,7 +316,7 @@ export function GraphEditor({ s }: PanelProps) {
         y,
         now.near === c.channel.key || (marked && !!chosen.get(c.channel.key)?.size),
       );
-    for (const c of curves)
+    for (const c of order)
       paintCurveKeys(
         g,
         c,
@@ -330,14 +335,28 @@ export function GraphEditor({ s }: PanelProps) {
       g.fillStyle = '#ffb45e';
       for (const [x, at] of grips(r)) g.fillRect(x - 3, at - 3, 6, 6);
     }
+    // where the first chosen key and its handle on the right are (browser tests press there)
+    const first = curves.find((c) => chosen.get(c.channel.key)?.size);
+    const spots: string[] = [];
+    if (first) {
+      const fc = now.curves?.get(first.channel.key) ?? first.fc;
+      const key = fc.keyframes.find((k) => chosen.get(first.channel.key)!.has(k.frame));
+      if (key) {
+        spots.push(`${m.toX(key.frame)},${y(toScale(first.norm, key.value))}`);
+        const right = handlesOf(first, fc, key.frame, m, y).find((h) => h.side === 'right');
+        if (right) spots.push(`${right.x},${right.y}`);
+      }
+    }
+    g.canvas.dataset.key = spots[0] ?? '';
+    g.canvas.dataset.handle = spots[1] ?? '';
     // the scale over all that
     g.fillStyle = 'rgba(38,38,38,0.86)';
-    g.fillRect(0, top, AXIS_W, m.height);
+    g.fillRect(m.width - AXIS_W, top, AXIS_W, m.height);
     g.font = '10px system-ui, sans-serif';
     g.textAlign = 'right';
     g.textBaseline = 'middle';
     g.fillStyle = TIME_COLORS.text;
-    for (const t of ticks) g.fillText(t.label, AXIS_W - 5, Math.round(y(t.value)));
+    for (const t of ticks) g.fillText(t.label, m.width - 6, Math.round(y(t.value)));
     paintRuler(g, { ...m, top }, count, marks);
   };
 
@@ -377,10 +396,10 @@ export function GraphEditor({ s }: PanelProps) {
       const w = g.measureText(note).width + 12;
       g.fillStyle = 'rgba(20,20,20,0.92)';
       g.beginPath();
-      g.roundRect(m.width - w - 6, top + 5, w, 18, 4);
+      g.roundRect(m.width - AXIS_W - w - 6, top + 5, w, 18, 4);
       g.fill();
       g.fillStyle = '#ffd9b0';
-      g.fillText(note, m.width - w, top + 14.5);
+      g.fillText(note, m.width - AXIS_W - w, top + 14.5);
     }
   };
 
@@ -583,7 +602,7 @@ export function GraphEditor({ s }: PanelProps) {
   };
 
   const scrub = (p: TimePoint) => (s.state.frame = Math.max(-100_000, Math.round(p.frame)));
-  const onAxis = (p: { x: number; y: number }) => p.x < AXIS_W && p.y >= top;
+  const onAxis = (p: { x: number; y: number }, m: TimeMap) => p.x > m.width - AXIS_W && p.y >= top;
   const addKey = (c: GraphCurve, frame: number) => {
     const edit = { curve: c.channel.key, frame };
     // (a key put into a curve leaves its shape as it is)
@@ -611,7 +630,7 @@ export function GraphEditor({ s }: PanelProps) {
       paintOver,
       press(p, m) {
         if (p.y < top) scrub(p);
-        else if (!p.touch && !onAxis(p) && !gripAt(p, m) && !handleAt(p, m)) {
+        else if (!p.touch && !onAxis(p, m) && !gripAt(p, m) && !handleAt(p, m)) {
           const at = keyAt(p, m);
           if (at && p.mods.shift) chosenSignal.value = choose(present(), oneKey(at), 'toggle');
           else if (at && !choosesAll(present(), oneKey(at))) chosenSignal.value = oneKey(at);
@@ -622,7 +641,7 @@ export function GraphEditor({ s }: PanelProps) {
           if (n === 2) refs.canvas.current?.fit();
           return;
         }
-        if (onAxis(p)) {
+        if (onAxis(p, m)) {
           if (n === 2) state.values.value = null;
           return;
         }
@@ -637,7 +656,7 @@ export function GraphEditor({ s }: PanelProps) {
         else if (!at && !p.mods.shift) chosenSignal.value = NO_KEYS;
       },
       hold(p, m) {
-        const at = p.y >= top && !onAxis(p) ? keyAt(p, m) : null;
+        const at = p.y >= top && !onAxis(p, m) ? keyAt(p, m) : null;
         if (at) chosenSignal.value = choose(present(), oneKey(at), 'toggle');
         else if (p.y >= top) {
           live.current = { box: { x0: p.x - 12, x1: p.x + 12, y0: p.y - 12, y1: p.y + 12 } };
@@ -651,7 +670,7 @@ export function GraphEditor({ s }: PanelProps) {
       },
       drag(from, m, held) {
         if (from.y < top) return { move: scrub, commit: () => undefined };
-        if (onAxis(from)) {
+        if (onAxis(from, m)) {
           let last = from.y;
           return {
             move(p, m1) {
@@ -673,14 +692,14 @@ export function GraphEditor({ s }: PanelProps) {
         return !from.touch || held ? dragChoice(from) : null;
       },
       wheel(e, p, m) {
-        if (!onAxis(p) && !e.altKey) return false;
+        if (!onAxis(p, m) && !e.altKey) return false;
         const d = Math.max(-50, Math.min(50, e.deltaY || e.deltaX));
         zoomValues(Math.exp(-d * 0.005), p.y, m);
         return true;
       },
       cursor(p, m) {
         if (p.y < top) return 'col-resize';
-        if (onAxis(p)) return 'ns-resize';
+        if (onAxis(p, m)) return 'ns-resize';
         if (handleAt(p, m)) return 'crosshair';
         const at = keyAt(p, m);
         const grip = at ? undefined : gripAt(p, m);
@@ -768,6 +787,7 @@ export function GraphEditor({ s }: PanelProps) {
       <div class="area-header time-header graph-header">
         <Shared
           label="How the chosen keys lead to the next"
+          short="Interpolation"
           testId="graph-interpolation"
           value={eased}
           options={INTERPOLATIONS}
@@ -777,6 +797,7 @@ export function GraphEditor({ s }: PanelProps) {
         {hasEase && (
           <Shared
             label="At which end it eases"
+            short="Easing"
             testId="graph-easing"
             value={same(picked.map((x) => x.k.easing ?? 'AUTO'))}
             options={EASINGS}
@@ -785,6 +806,7 @@ export function GraphEditor({ s }: PanelProps) {
         )}
         <Shared
           label="Handles of the chosen keys"
+          short="Handles"
           testId="graph-handles"
           value={same(
             picked.map(({ k }) =>
@@ -804,6 +826,7 @@ export function GraphEditor({ s }: PanelProps) {
         />
         <Shared
           label="Before the first and after the last key"
+          short="Ends"
           testId="graph-ends"
           value={ends}
           options={ENDS}

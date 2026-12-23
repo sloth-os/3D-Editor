@@ -45,18 +45,18 @@ function material(color: THREE.Color, strength: number): THREE.ShaderMaterial {
         vec4 p = modelViewMatrix * vec4(position, 1.0);
         vN = normalMatrix * normal; vV = -p.xyz;
         gl_Position = projectionMatrix * p;
+        // a little further away than it is: where a ghost and the body lie in one place the body shows
+        vec4 b = projectionMatrix * vec4(p.xy, p.z - 0.25, 1.0);
+        gl_Position.z = b.z / b.w * gl_Position.w;
       }`,
     // clear in the middle and strong at the edge: the silhouette reads, the body behind it stays visible
     fragmentShader: `uniform vec3 color; uniform float strength; varying vec3 vN; varying vec3 vV;
       void main() {
         float rim = 1.0 - abs(dot(normalize(vN), normalize(vV)));
-        gl_FragColor = vec4(color, strength * (0.16 + 0.84 * rim * rim));
+        gl_FragColor = vec4(color, strength * (0.12 + 0.85 * rim * rim));
       }`,
     transparent: true,
     depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: 2,
-    polygonOffsetUnits: 2,
   });
 }
 

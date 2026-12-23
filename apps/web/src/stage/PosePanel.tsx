@@ -23,7 +23,7 @@ import { Checkbox, EnumButtons, NumberField, Panel, Row, SelectField } from '../
 import { Icon } from '../ui/icons';
 import type { PanelProps } from '../ui/panels';
 import { followedBone, roleOf, sideOf } from './bone-shapes';
-import { Figure, figureHeight, limbsOf, type Limb } from './figure';
+import { Figure, figureHeight, handLimbs, limbsOf, type Limb } from './figure';
 import {
   chooseBones,
   clearPose,
@@ -34,6 +34,7 @@ import {
   mixedPose,
   pastePose,
   setPose,
+  withLimbs,
 } from './pose-actions';
 import { plantedByDefault } from './pose-modal';
 import { poseClipboard, poseStateOf } from './pose-state';
@@ -436,6 +437,8 @@ function MixSlider(p: {
           else typing.current = true;
         }}
         onChange={() => !typing.current && store()}
+        // (a slider that keeps the focus would keep the viewport's shortcuts)
+        onPointerUp={(e) => (e.target as HTMLElement).blur()}
         onBlur={store}
       />
     </div>
@@ -445,8 +448,11 @@ function MixSlider(p: {
 function Between({ s, rig }: { s: ProjectSession; rig: Rig }) {
   const { bones, mixing } = poseStateOf(s);
   const frame = s.state.$frame.value;
-  const only = bones.value.length ? new Set(bones.value) : undefined;
-  const { before, after } = posesAround(s.doc, rig.object.id, frame, only);
+  const only = bones.value.length ? new Set(withLimbs(rig.arm, bones.value)) : undefined;
+  // (a hand moved by its arm has no keys of its own: then the keys of the whole body count)
+  const own = posesAround(s.doc, rig.object.id, frame, only);
+  const { before, after } =
+    own.before !== null && own.after !== null ? own : posesAround(s.doc, rig.object.id, frame);
   const ready = before !== null && after !== null;
   // against the pose that shows, so that only what differs from it is stored
   const at = (t: number) =>
@@ -523,15 +529,10 @@ function useLibrary(s: ProjectSession, rig: Rig): LibraryPose[] {
         pose: fitPose(clipPose(a), a.rig_size, rigSize(rig.arm)),
       }))
       .filter((p) => Object.keys(p.pose).some((b) => names.has(b)));
-    const hands = new Set(
-      rig.arm.bones.map((b) => b.name).filter((b) => /^hand/i.test(b) || roleOf(b) === 'digit'),
-    );
     return [...own, ...known].map((p) => {
-      const limbs = limbsOf(rig.arm, p.pose, skip);
-      return {
-        ...p,
-        limbs: p.part === 'HANDS' ? limbs.filter((l) => hands.has(l.bone) && l.side === 'L') : limbs,
-      };
+      const limbs =
+        p.part === 'HANDS' ? handLimbs(rig.arm, p.pose, skip, 'L') : limbsOf(rig.arm, p.pose, skip);
+      return { ...p, limbs };
     });
   }, [rig.object.id, JSON.stringify(rig.arm.bones), rig.object.custom_props, saved.map((x) => x.key).join()]);
 }
@@ -559,7 +560,11 @@ function Library({ s, rig }: { s: ProjectSession; rig: Rig }) {
     const called = name.trim() || `Pose ${saved.length + 1}`;
     const frame = s.state.$frame.peek();
     const chosen = poseStateOf(s).bones.peek();
-    const what = { name: called, tags: [POSE_TAG], ...(chosen.length ? { channels: [...chosen] } : {}) };
+    const what = {
+      name: called,
+      tags: [POSE_TAG],
+      ...(chosen.length ? { channels: withLimbs(rig.arm, chosen) } : {}),
+    };
     if (run('action.create_from', { object: rig.object.id, from: frame, to: frame, bake: true, ...what })) {
       setName('');
       setPart('SAVED');
