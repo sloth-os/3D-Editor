@@ -1,6 +1,6 @@
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, TransitionType } from '../doc/types';
 import type { ScriptBeat } from './beats';
-import { presenceOf, type ScenePresence } from './going';
+import { goesTo, presenceOf, THROWS, type ScenePresence } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { scriptWords, type ActKind } from './script-words';
 
@@ -796,9 +796,13 @@ class Planner {
     const needs = b.kinds.map((k) => NEEDS[k]).sort((x, y) => COVERS[y.framing] - COVERS[x.framing])[0];
     // everybody who does it is seen doing it
     const crew = this.seen.filter((n) => n === by || b.with.includes(n));
+    // what goes from one to the other shows both, and all of its way when it is thrown
+    const goes = b.deeds.filter((d) => d.kind === 'HANDLE' && others.includes(goesTo(d) ?? ''));
+    const other = goes.length > 0 ? goesTo(goes[0])! : others[0];
     const together =
       crew.length > 1 ||
       b.kind === 'TOUCH' ||
+      goes.length > 0 ||
       (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
     // whoever comes in is not to be seen appearing: the picture is cut to them
     const comes = [by, ...b.with].some((n) => b.deeds.some((d) => this.presence.passage(n, d) === 'IN'));
@@ -820,7 +824,7 @@ class Planner {
     if (b.kind === 'WAIT' && others.length && crew.length < 3)
       return this.show(
         // nobody speaks: the distance between them tells it
-        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.together(by, others[0]) }),
+        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.together(by, other) }),
         b,
       );
     let framing = needs.framing;
@@ -828,6 +832,7 @@ class Planner {
     if (cur && this.main(cur) === by && !together && near(cur.framing, framing))
       framing = LADDER[LADDER.indexOf(framing) + (COVERS[framing] > 1.5 ? 1 : -1)] ?? framing;
     if (this.style.close < -0.3 && framing === 'medium') framing = 'full';
+    if (goes.some((d) => THROWS.test(d.verb)) && COVERS[framing] < COVERS.full) framing = 'full';
     // three and more need room, two not less than to the waist
     if (crew.length > 1 && COVERS[framing] < 1.2) framing = 'medium';
     if (crew.length > 2 && COVERS[framing] < 2) framing = 'full';
@@ -843,7 +848,7 @@ class Planner {
       framing,
       angle: together || b.kind === 'ENTER' ? 'front' : b.kind === 'EXIT' ? 'back' : 'toward',
       height: b.kind === 'MOVE' || b.kind === 'IMPACT' ? style.height : 'eye',
-      who: crew.length > 1 ? crew : together ? this.together(by, others[0]) : [by],
+      who: crew.length > 1 ? crew : together ? this.together(by, other) : [by],
     });
     d.move = b.kind === 'FACE' || b.kind === 'LOOK' ? d.move : this.moveOf(b);
     this.show(d, b);

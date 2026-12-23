@@ -40,6 +40,8 @@ const FLIGHT_S = [0.4, 2] as const;
 const OWN = /^(?:hands?|arms?|fingers?|head|eyes?|fists?|palms?|shoulders?|face|chin|hair|nose|foot|feet)$/i;
 /** Holding somebody. */
 const HUGS = /^(?:hug|embrace|hold|cuddle)$/;
+/** The clips of standing, sitting or kneeling there. */
+const IDLES = /(?:^|_)idle(?:_|$)/;
 /** A movement played so much faster than the library has it looks as it should still. */
 const EASY = 1.2;
 /** So long a gesture is seen at least (s). */
@@ -68,6 +70,8 @@ export class PerformHands extends PerformMoves {
       return d.mood || d.kind === 'STATE' || d.kind === 'WAIT'
         ? null
         : `no movement of the library is '${d.verb}'`;
+    // doing nothing is what everybody does in between
+    if (IDLES.test(clip.id)) return null;
     this.play(p, clip, Math.max(t.from, Math.min(at, t.to)), t.to, text);
     return null;
   }

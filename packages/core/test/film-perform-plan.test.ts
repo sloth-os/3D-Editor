@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import {
+  filmBreakdown,
+  getShots,
+  performScene,
+  sceneTimes,
+  type Act,
+  type PerformedScene,
+  type SceneTimes,
+  type Vec3,
+} from '../src';
+import { apart, yardFilm, type Yard } from './film-yard-fixture';
+
+/*
+ * What the people of a scene do and when, planned from the script (film/perform-plan.ts and its layers): nothing is
+ * written here. Two men called Anna and Ben, a yard with a bench, a gate, a tower and a ball.
+ */
+
+const BENCH: Vec3 = [0, 3, 0.225];
+const BALL: Vec3 = [1.5, -1, 0.12];
+
+interface Acted extends PerformedScene {
+  y: Yard;
+  /** The acts of one type by somebody. */
+  of: <T extends Act['type']>(who: string, type: T) => Extract<Act, { type: T }>[];
+  times: SceneTimes;
+}
+
+function act(action: string, o: { only?: string[]; at?: Record<string, Vec3> } = {}): Acted {
+  const y = yardFilm(`EXT. YARD - DAY\n\n${action}\n`);
+  y.box('Gate', [6, 5, 1], [2, 0.2, 2]);
+  y.box('Tower', [-9, 9, 4], [2, 2, 8]);
+  y.box('Bench', BENCH, [2, 0.5, 0.45]);
+  y.box('Ball', BALL, [0.24, 0.24, 0.24]);
+  y.mark('Gate', [6, 3.8, 0]);
+  y.mark('Middle', [0, 0, 0]);
+  for (const name of o.only ?? ['Anna', 'Ben']) y.actor(name);
+  for (const [name, at] of Object.entries(o.at ?? {}))
+    y.ok('film.stage', { scene: '1', places: [{ who: name, at }] });
+  y.ok('film.shots_from_script', { scene: '1' });
+  const [scene] = filmBreakdown(y.doc).scenes;
+  const r = performScene(y.doc, scene, { replace: true, apply: false })!;
+  return {
+    ...r,
+    y,
+    of: (who, type) => r.acts.filter((a) => a.who === who.toUpperCase() && a.type === type) as never,
+    times: sceneTimes(y.doc, scene)!,
+  };
+}
+
+const end = (w: { points: Vec3[] }): Vec3 => w.points[w.points.length - 1];
+
+describe('where people go', () => {
+  it('walks to what the script names, at a walk, and runs when it says so', () => {
+    const s = act('ANNA walks to the gate.\n\nBEN runs to the bench.');
+    const [walk] = s.of('Anna', 'WALK');
+    expect(apart(end(walk), [6, 3.8, 0])).toBeLessThan(0.3);
+    expect(walk.gait).toBe('walk');
+    const [run] = s.of('Ben', 'WALK');
+    expect(run.gait).toBe('run');
+    expect(apart(end(run), BENCH)).toBeLessThan(1.7);
+    const speed = (w: typeof walk) => (w.length / (w.to - w.from)) * 24;
+    expect(speed(run)).toBeGreaterThan(1.5 * speed(walk));
+    expect(s.not).toEqual([]);
+  });
+
+  it('goes up to somebody, and stops before them', () => {
+    const s = act('ANNA stands by the gate. BEN waits by the bench.\n\nBen walks over to Anna.');
+    const [walk] = s.of('Ben', 'WALK');
+    const off = apart(end(walk), [6, 3.8, 0]);
+    expect(off).toBeGreaterThan(0.5);
+    expect(off).toBeLessThan(1.8);
+  });
+
+  it('sits down on a seat: turned from it, the hips on it, and gets up before the next way', () => {
+    const s = act(
+      'ANNA stands by the gate.\n\nAnna walks to the bench and sits down.\n\nAnna gets up and walks to the gate.',
+    );
+    const [sits, rises] = s.of('Anna', 'STANCE');
+    expect(sits).toMatchObject({ stance: 'sit', was: 'stand' });
+    expect(Math.abs(sits.at[0])).toBeLessThan(1);
+    expect(Math.abs(sits.at[1] - 3)).toBeLessThan(0.25);
+    expect(sits.at[2]).toBeCloseTo(0.45, 2);
+    expect(rises).toMatchObject({ stance: 'stand', was: 'sit' });
+    const [there, back] = s.of('Anna', 'WALK');
+    expect(there.to).toBeLessThanOrEqual(sits.from);
+    expect(back.from).toBeGreaterThanOrEqual(rises.to);
+  });
+
+  it('leaves the picture to go, and is not there any more', () => {
+    const s = act('ANNA and BEN stand by the gate.\n\nBen walks away.\n\nAnna sits down on the ground.');
+    const [gone] = s.of('Ben', 'CUT');
+    expect(gone.shown).toBe(false);
+    expect(s.acts.filter((a) => a.who === 'BEN' && a.from > gone.from)).toEqual([]);
+    // the one who stays looks after them, and is looked at by nobody
+    expect(s.of('Anna', 'LOOK').some((a) => a.target.type === 'WHO' && a.target.who === 'BEN')).toBe(true);
+    expect(s.of('Anna', 'STANCE')[0].stance).toBe('ground');
+  });
+
+  it('comes in when the script has them come, and looks at whom they come to', () => {
+    const s = act(
+      'ANNA stands by the bench.\n\nANNA\nBen? Where are you?\n\nBEN comes in from the left.\n\nBEN\nHere I am.',
+    );
+    const [walk] = s.of('Ben', 'WALK');
+    const line = s.times.lines[0];
+    expect(walk.from).toBeGreaterThanOrEqual(line.to);
+    // nobody looks at him before that
+    for (const a of s.of('Anna', 'LOOK'))
+      if (a.target.type === 'WHO') expect(a.from).toBeGreaterThanOrEqual(walk.from);
+    expect(s.of('Ben', 'LOOK')[0].target).toEqual({ type: 'WHO', who: 'ANNA' });
+  });
+
+  it('steps back with the face to what is left', () => {
+    const s = act('ANNA stands by the bench.\n\nAnna steps back.', { only: ['Anna'] });
+    const [walk] = s.of('Anna', 'WALK');
+    expect(walk.backwards).toBe(true);
+    expect(walk.length).toBeLessThan(2);
+    expect(apart(end(walk), BENCH)).toBeGreaterThan(apart(walk.start, BENCH));
+  });
+
+  it('says what there is nowhere to go to', () => {
+    const s = act('ANNA stands by the bench.\n\nAnna walks to the lighthouse.', { only: ['Anna'] });
+    expect(s.not.map((n) => n.why)).toEqual(["there is no 'the lighthouse' in the set to go to"]);
+    expect(s.of('Anna', 'WALK')).toEqual([]);
+  });
+});
+
+describe('what people look at', () => {
+  it('looks at whoever speaks, and turns when they are behind', () => {
+    const s = act('ANNA and BEN stand by the gate.\n\nBen turns away.\n\nANNA\nBen! Look at me, Ben.');
+    const [away, back] = s.of('Ben', 'TURN');
+    const { from } = s.times.lines[0];
+    expect(away.to).toBeLessThanOrEqual(from);
+    expect(back.from - from).toBeLessThan(20);
+    expect(Math.cos(back.yaw - away.yaw)).toBeLessThan(0);
+    const look = s.of('Ben', 'LOOK').find((a) => a.from >= from)!;
+    expect(look.target).toEqual({ type: 'WHO', who: 'ANNA' });
+  });
+
+  it('turns towards who does something out of sight', () => {
+    const s = act(
+      'ANNA stands by the bench. BEN stands by the gate.\n\nAnna looks at the tower.\n\nBen walks over to the ball.',
+    );
+    const [walk] = s.of('Ben', 'WALK');
+    const turn = s.of('Anna', 'TURN').find((a) => a.from >= walk.from)!;
+    expect(turn.from).toBeLessThan(walk.to);
+    expect(s.of('Anna', 'LOOK').at(-1)!.target).toEqual({ type: 'WHO', who: 'BEN' });
+  });
+
+  it('looks at a thing the script names, and says when it is not there', () => {
+    const s = act('ANNA stands by the bench.\n\nAnna looks at the tower.\n\nAnna looks at the dragon.', {
+      only: ['Anna'],
+    });
+    const target = s.of('Anna', 'LOOK').find((a) => a.text.includes('tower'))!.target;
+    expect(target.type === 'WHO' ? [] : target.at.map(Math.round)).toEqual([-9, 9, 4]);
+    expect(s.not).toEqual([expect.objectContaining({ why: "there is no 'the dragon' to look at" })]);
+  });
+});
+
+describe('what the hands do', () => {
+  it('goes to a thing and picks it up, bending before it', () => {
+    const s = act(
+      'ANNA stands by the gate. A BALL lies on the ground.\n\nAnna walks to the ball and picks it up.',
+      { only: ['Anna'] },
+    );
+    const [hold] = s.of('Anna', 'HOLD');
+    expect(hold).toMatchObject({ what: 'Ball', let_go: null });
+    const [clip] = s.of('Anna', 'CLIP');
+    expect(clip.clip).toBe('pick_up');
+    expect(hold.from).toBeGreaterThan(clip.from);
+    expect(hold.from).toBeLessThan(clip.to);
+    const [walk] = s.of('Anna', 'WALK');
+    // an arm's length before it, not on it
+    const off = apart(end(walk), BALL);
+    expect(off).toBeGreaterThan(0.25);
+    expect(off).toBeLessThan(0.75);
+  });
+
+  it('throws to somebody who catches it: from hand to hand', () => {
+    const s = act(
+      'ANNA and BEN stand in the yard. A BALL lies on the ground.\n\nAnna picks up the ball and throws it to Ben.\n\nBen catches the ball.',
+    );
+    const [hers] = s.of('Anna', 'HOLD');
+    const [flight] = s.of('Anna', 'FLY');
+    const [his] = s.of('Ben', 'HOLD');
+    expect(hers.let_go).toBe(flight.from);
+    expect(his.from).toBe(flight.to);
+    expect(flight.arc).toBe(true);
+    // caught once
+    expect(s.of('Ben', 'HOLD')).toHaveLength(1);
+    expect(s.of('Ben', 'CLIP').filter((c) => c.clip === 'catch')).toHaveLength(1);
+    expect(s.not).toEqual([]);
+  });
+
+  it('misses what the script says is missed: it comes down on the ground', () => {
+    const s = act(
+      'ANNA and BEN stand in the yard. Anna holds a BALL.\n\nAnna throws the ball to Ben.\n\nBen misses it.',
+    );
+    expect(s.of('Ben', 'HOLD')).toEqual([]);
+    expect(s.of('Anna', 'FLY')[0].at[2]).toBeCloseTo(0.1, 1);
+  });
+
+  it('holds from the start what somebody holds when the script first tells of it, without a gesture', () => {
+    const s = act('ANNA and BEN stand in the yard. Ben holds a BALL.\n\nBEN\nMine.');
+    expect(s.of('Ben', 'HOLD')[0].from).toBe(s.start);
+    expect(s.of('Ben', 'CLIP').filter((c) => c.text.includes('holds'))).toEqual([]);
+    // and does not look for it elsewhere
+    expect(s.of('Ben', 'TURN').filter((t) => t.text.includes('holds'))).toEqual([]);
+  });
+
+  it('gives a thing to somebody, near enough for both hands', () => {
+    const s = act('ANNA and BEN stand in the yard. Ben holds a BALL.\n\nBen gives Anna the ball.');
+    const [his] = s.of('Ben', 'HOLD');
+    const [hers] = s.of('Anna', 'HOLD');
+    expect(his.let_go).toBeLessThanOrEqual(hers.from);
+    expect(hers.from - his.let_go!).toBeLessThan(12);
+    const places = s.y.doc.getFilm().scenes['1'].staging!.places;
+    expect(apart(places[0].at, places[1].at)).toBeLessThan(1.6);
+  });
+
+  it('puts a thing down where the script says, turned to it', () => {
+    const s = act('ANNA stands by the gate. Anna holds a BALL.\n\nAnna puts the ball on the bench.', {
+      only: ['Anna'],
+    });
+    const [puts] = s.of('Anna', 'FLY');
+    expect(puts.arc).toBe(false);
+    expect(Math.abs(puts.at[0])).toBeLessThan(1);
+    expect(Math.abs(puts.at[1] - 3)).toBeLessThan(0.25);
+    // on its top: the middle of the ball half its height over it
+    expect(puts.at[2]).toBeCloseTo(0.45 + 0.12, 2);
+    expect(s.of('Anna', 'HOLD')[0].let_go).toBe(puts.from);
+  });
+
+  it('says what no movement of the library is', () => {
+    const s = act('ANNA stands by the bench.\n\nAnna juggles.', { only: ['Anna'] });
+    expect(s.not.map((n) => n.why)).toEqual([expect.stringContaining('juggle')]);
+  });
+});
+
+describe('the time things take', () => {
+  it('has shots last until people are done, and nobody late', () => {
+    const s = act(
+      'ANNA and BEN stand in the yard. A BALL lies on the ground.\n\nAnna picks up the ball and throws it to Ben.\n\nBen laughs.',
+    );
+    expect(s.late).toEqual([]);
+    const throwing = s.of('Anna', 'CLIP').find((c) => c.clip === 'throw')!;
+    const laughs = s.of('Ben', 'CLIP').find((c) => c.clip === 'laugh')!;
+    // the cut to the laugh is after the throw
+    expect(laughs.from).toBeGreaterThanOrEqual(s.of('Anna', 'FLY')[0].to);
+    const shot = getShots(s.y.doc).find(
+      (x) => throwing.from >= x.frame_start && throwing.from <= x.frame_end,
+    )!;
+    expect(shot.frame_end).toBeGreaterThanOrEqual(throwing.to - 12);
+  });
+
+  it('tells what comes late when a shot is too short for what is before', () => {
+    const y = yardFilm(
+      'EXT. YARD - DAY\n\nANNA stands in the yard.\n\nAnna walks to the gate.\n\nAnna walks to the bench.\n',
+    );
+    y.box('Bench', BENCH, [2, 0.5, 0.45]);
+    y.mark('Gate', [12, 12, 0]);
+    y.mark('Middle', [-12, -12, 0]);
+    y.actor('Anna');
+    y.ok('film.stage', { scene: '1', places: [{ who: 'ANNA', at: [-12, -12, 0] }] });
+    y.ok('film.shots_from_script', { scene: '1', cameras: 'NONE' });
+    const [scene] = filmBreakdown(y.doc).scenes;
+    // a 34 m way in a shot of a second
+    const shots = getShots(y.doc);
+    const fits = performScene(y.doc, scene, { replace: true, apply: false })!;
+    expect(fits.acts.some((a) => a.type === 'WALK' && a.length > 5)).toBe(true);
+    for (const l of fits.late) {
+      expect(shots.map((s) => s.id)).toContain(l.shot);
+      expect(l.seconds).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('leaves the acts in the order of time, inside the scene', () => {
+    const s = act(
+      'ANNA and BEN stand in the yard.\n\nANNA\nLook!\n\nBen looks at the tower.\n\nAnna walks to the bench and sits down.',
+    );
+    expect(s.acts.map((a) => a.from)).toEqual([...s.acts.map((a) => a.from)].sort((a, b) => a - b));
+    for (const a of s.acts) {
+      expect(a.from).toBeGreaterThanOrEqual(s.start);
+      expect(a.to).toBeGreaterThanOrEqual(a.from);
+    }
+    // nobody does two things with the whole body at once
+    for (const who of ['Anna', 'Ben']) {
+      const body = s.acts.filter(
+        (a) => a.who === who.toUpperCase() && ['WALK', 'STANCE', 'TURN'].includes(a.type),
+      );
+      body.slice(1).forEach((a, i) => expect(a.from).toBeGreaterThanOrEqual(body[i].to - 1));
+    }
+  });
+});

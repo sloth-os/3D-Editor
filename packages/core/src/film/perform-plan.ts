@@ -45,6 +45,8 @@ const LOOKS =
   /^(?:look|watch|stare|gaze|glance|peer|see|notice|spot|study|examine|inspect|face|follow|search|squint|gape|regard|observe|listen)$/;
 /** What others look up for. */
 const NOTICED: ReadonlySet<string> = new Set(['MOVE', 'ENTER', 'EXIT', 'HANDLE', 'TOUCH', 'POSE', 'IMPACT']);
+/** What lasts as long as it is told, however soon the body is done with it. */
+const HAS_ITS_TIME: ReadonlySet<string> = new Set(['FACE', 'LOOK', 'SPEAK', 'WAIT', 'STATE']);
 /** What makes people start. */
 const LOUD =
   /\b(?:bangs?|crash\w*|thunder(?!cloud)\w*|explo\w+|blasts?|slams?|shatters?|smash\w*|gunshots?|booms?)\b/i;
@@ -138,7 +140,7 @@ class Performance extends PerformHands {
           this.turnsBy(x.p, x.off, x.at, b.text);
       // what follows comes when they are there, or their hands are done; else it has its own time
       const done = Math.min(free, t.to + wait);
-      const busy = free > time.from && (goesSomewhere(d) || d.kind === 'HANDLE' || d.kind === 'TOUCH');
+      const busy = free > time.from && !HAS_ITS_TIME.has(d.kind);
       at = busy ? done : Math.max(to, d.kind === 'FACE' ? to : done);
       planned += own;
     });

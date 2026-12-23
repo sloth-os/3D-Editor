@@ -228,11 +228,15 @@ export function metBy(scene: Pick<ScriptScene, 'parts'>, who: string, part: numb
 /** What makes a thing fly. */
 export const THROWS = /^(?:throw|toss|hurl|fling|pitch|lob|cast|kick)$/;
 
+/** To whom somebody gives, hands or throws something by a deed. */
+export const goesTo = (d: Pick<ScriptDeed, 'partner' | 'ways'>): string | null =>
+  d.partner ?? d.ways.find((w) => w.who && /^(?:to|over|at)$/.test(w.how))?.who ?? null;
+
 /** Whether one of two people throws something to the other in a scene. */
 export const throwsTo = (scene: Pick<ScriptScene, 'beats'>, a: string, b: string): boolean =>
   scene.beats.some((x) =>
     x.deeds.some((d) => {
-      const to = d.partner ?? d.ways.find((w) => w.who && /^(?:to|over|at)$/.test(w.how))?.who;
+      const to = goesTo(d);
       return THROWS.test(d.verb) && ((x.by === a && to === b) || (x.by === b && to === a));
     }),
   );

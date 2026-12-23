@@ -1,7 +1,7 @@
 import { createFCurve } from '../anim/fcurve';
 import { matrixToCompatibleEuler } from '../constraints/math';
 import { refreshAttached } from '../desk/characters';
-import { holdObject } from '../desk/characters/attach';
+import { HOLD_BLEND, holdObject } from '../desk/characters/attach';
 import { DeskScene } from '../desk/layout';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { Keyframe } from '../doc/types';
@@ -29,6 +29,13 @@ const G = 9.81;
 const SPINS = 0.9;
 /** Shorter flights do not turn (s). */
 const SPIN_S = 0.3;
+/** The hand that takes something off the ground dips lower than it lies: the thing goes with it once it is up again. */
+const DIPS_S = 0.4;
+const DIPS_M = 0.01;
+/** Frames in which it comes into the hand then. */
+const LIFTS = 3;
+/** Nobody minds how something comes into a hand that is so near (m). */
+const GLIDES_M = 0.6;
 
 export interface ThingWriter {
   doc: SceneDoc;
@@ -62,21 +69,34 @@ export function writeThings(w: ThingWriter, list: readonly ThingAct[]): void {
       }
       const flight = caught.get(a.thing);
       caught.delete(a.thing);
-      const r = holdObject(doc, p.actor, a.thing, {
-        hand: 'right',
-        frame: a.from,
-        ...(a.let_go === null ? {} : { release_frame: Math.max(a.from + 1, a.let_go) }),
-        ...(flight ? { glide: 0 } : {}),
-        free: w.acts.flatMap((x) =>
-          x.who === p.who && x.type === 'CLIP' && USES_HAND.test(x.clip) ? [[x.from, x.to] as const] : [],
-        ),
-      });
+      const hold = (frame: number, glide?: number) =>
+        holdObject(doc, p.actor, a.thing, {
+          hand: 'right',
+          frame,
+          ...(a.let_go === null ? {} : { release_frame: Math.max(frame + 1, a.let_go) }),
+          ...(glide === undefined ? {} : { glide }),
+          free: w.acts.flatMap((x) =>
+            x.who === p.who && x.type === 'CLIP' && USES_HAND.test(x.clip) ? [[x.from, x.to] as const] : [],
+          ),
+        });
+      const r = hold(a.from, flight ? 0 : undefined);
+      const up = flight ? a.from : liftedAt(w, a);
+      if (up > a.from) hold(up, LIFTS);
       refreshAttached(doc, p.actor);
       if (flight) fly(w, flight, lay.get(a.thing)!, true);
       // from the start of a scene it is in the hand: nobody sees it come there
-      else if (a.from > (p.frame ?? span.from) + 1) w.warnings.push(...r.warnings);
+      else if (a.from > (p.frame ?? span.from) + 1 && r.distance_m > GLIDES_M) w.warnings.push(...r.warnings);
     });
   }
+}
+
+/** The first frame of a hold at which the thing in the hand is no lower than it lay. */
+function liftedAt(w: ThingWriter, a: ActOfType<'HOLD'>): number {
+  const height = (f: number) => new FrameState(w.doc, f).world(a.thing)?.[14] ?? 0;
+  const rests = height(Math.max(w.span.from, a.from - 2 * HOLD_BLEND)) - DIPS_M;
+  const last = Math.min(a.from + Math.round(DIPS_S * w.fps), (a.let_go ?? Infinity) - 2);
+  for (let f = a.from; f <= last; f++) if (height(f) >= rests) return f;
+  return a.from;
 }
 
 /** Has something that nobody holds go through the air into a hand (`caught`), or down to where it is put. */

@@ -179,8 +179,8 @@ const perform = defineOperator({
         ctx.report(
           'WARNING',
           `Scene ${s.number}: ${listed(r.late.map((l) => `'${l.text}' comes ${l.seconds} s late`))}: what is before it ` +
-            'takes longer than its shot gives it; give the shots named in `late` so much more time ' +
-            '(film.shot_time) and act the scene again',
+            'takes longer than its shot gives it; make the shots named in `late` so much longer, or the shots of the ' +
+            'scene again (film.shots_from_script with replace: true gives them the time people need), then act it again',
         );
       const cameras = p.apply && r.acts.length ? filmAgain(ctx, s, p.cameras) : null;
       if (cameras?.blocked.length)

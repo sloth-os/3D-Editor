@@ -172,6 +172,8 @@ export interface Player {
   /** Where they were before they last went, and by which way. */
   before: Vec3 | null;
   way: { points: Vec3[]; from: number; to: number } | null;
+  /** The seat they went to and stand before. */
+  seat: Goal | null;
   /** What they hold, by its act. */
   holds: { act: Extract<Act, { type: 'HOLD' }> } | null;
   /** What they look at now, and the last thing or person they looked at. */
@@ -222,6 +224,7 @@ export class PerformStage {
         free: b.frame ?? o.times.start,
         before: null,
         way: null,
+        seat: null,
         holds: null,
         look: null,
         sees: null,

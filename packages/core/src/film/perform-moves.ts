@@ -8,6 +8,7 @@ import {
   PerformStage,
   wrap,
   yawTo,
+  type Act,
   type ActTarget,
   type BodyStance,
   type Goal,
@@ -26,8 +27,9 @@ import { besideSeat, firstWay, type InTheWay, type StageWay } from './ways';
 
 /** Faster than this one runs (m/s, by the root of the height over 1.7 m). */
 const RUNS = 2.2;
-/** So long the picture shows a way to something else than the way itself, when it is cut where they set off (s). */
+/** The most the picture shows of a way when it is cut where they set off: of one to something they do there, else (s). */
 const SHOWN_S = 1.6;
+const WAY_S = 4;
 /** A walk goes this much faster when time is short, before anything else gives. */
 const HURRIES = 1.35;
 /** Seconds to set off and to come to a stand. */
@@ -147,7 +149,7 @@ export class PerformMoves {
       if (time(v) > room_)
         speed = Math.min(HURRIES * v, Math.max(v, length / Math.max(0.2, room_ / this.s.fps - SETS_OFF)));
       // the picture is cut where they set off: it finds them on the way
-      const shown = Math.min(room_ / this.s.fps - SETS_OFF, t.rest ? SHOWN_S : Infinity);
+      const shown = Math.min(room_ / this.s.fps - SETS_OFF, t.rest ? SHOWN_S : WAY_S);
       const most = Math.max(1.2, speed * Math.max(0.4, shown));
       if (most < length - 0.5 && this.s.unseen(who, t.from)) {
         const cut = along(start, points, length - most);
@@ -180,7 +182,7 @@ export class PerformMoves {
     const to = from + time(speed);
     const k = Math.sqrt(p.b.height / 1.7);
     const back = goal.backwards ? null : this.gaze.goes(p, from, start, points, goal.what);
-    this.s.acts.push({
+    const act: Act = {
       type: 'WALK',
       who,
       from,
@@ -192,7 +194,9 @@ export class PerformMoves {
       gait: speed > RUNS * k ? 'run' : 'walk',
       clip: /^(?:sneak|creep|tiptoe)$/.test(verb) ? 'sneak' : '',
       ...(goal.backwards ? { backwards: true } : {}),
-    });
+    };
+    this.s.acts.push(act);
+    this.s.enough.set(act, Math.min(to, from + this.frames(WAY_S)));
     p.before = [...start];
     p.way = { points, from, to };
     p.at = [...points[points.length - 1]] as Vec3;
@@ -200,6 +204,7 @@ export class PerformMoves {
     p.floor = null;
     p.stance = 'stand';
     p.free = to;
+    p.seat = goal.seat ? goal : null;
     if (goal.out) return this.gone(p, Math.min(to, Math.max(seen, from + 1)), text);
     if (goal.seat) {
       this.back = back;
@@ -314,7 +319,7 @@ export class PerformMoves {
           ? null
           : near
             ? this.goals.nearestSeat(p, near, 2)
-            : this.goals.nearestSeat(p, p.at, 6);
+            : (p.seat ?? this.goals.nearestSeat(p, p.at, 6));
       if (!seat?.seat) stance = 'ground';
       else {
         const far = Math.min(...seat.places.map((q) => flat(q, p.at)));

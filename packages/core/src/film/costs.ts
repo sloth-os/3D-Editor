@@ -105,8 +105,10 @@ const shotsFromScriptCost: Estimator = (ctx, p) => {
 
 /** Channels of somebody who acts: the places, turns and scales of the bones and of the root, looks and the face. */
 const ACTOR_CHANNELS = 60 + 12;
-/** Frames between two keys of a channel, on average. */
-const FRAMES_PER_KEY = 4;
+/** Keys a frame of somebody who runs all through a scene has, all channels together: nothing else writes more. */
+const KEYS_PER_FRAME = 36;
+/** Keys a channel has besides: where the scene begins and ends, and where the picture is cut. */
+const KEYS_AT_CUTS = 4;
 /** Bytes a frame of a clip takes for a bone while it is fitted to a body. */
 const BONE_FRAME_BYTES = 200;
 
@@ -130,8 +132,9 @@ const performCost: Estimator = (ctx, p) => {
     for (const { actor } of sceneCast(doc, s)) {
       const bones = Object.keys((actor && doc.getObject(actor)?.pose?.bones) || {}).length;
       if (!bones) continue;
-      channels += 3 * bones + ACTOR_CHANNELS;
-      keys += (frames / FRAMES_PER_KEY) * (3 * bones + ACTOR_CHANNELS);
+      const own = 3 * bones + ACTOR_CHANNELS;
+      channels += own;
+      keys += KEYS_PER_FRAME * frames + KEYS_AT_CUTS * own;
       bytes += frames * bones * BONE_FRAME_BYTES;
     }
     if (p.cameras === 'KEEP') continue;
