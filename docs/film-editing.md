@@ -262,18 +262,49 @@ strip, sized for the shape of the film:
 
 - `length` left out is as long as the text takes to read, and at least what suits the preset (4 s
   for an opening title, 1.5 s for one big word).
-- In the text, a line that begins with `{0.5}` is half the size (any factor from 0.05 to 8), and a
-  tab parts a line into two columns that meet in the middle: a role and a name.
+- In the text, a line that begins with `{0.5}` is half the size (any factor from 0.05 to 8), one
+  with `{2 ROUNDED}` twice the size and in that built-in face, and a tab parts a line into two
+  columns that meet in the middle: a role and a name. A smaller line all in capitals is a label
+  (`VOICES`): its letters stand further apart.
 - `card: true` makes room for it: the shot's `gap` grows, and the title stands on the empty frames.
 - `style` changes any field of the style: `font`, `size` (the letters' em, a share of the picture's
   height), `color`, `align`, `x`, `y`, `tracking`, `leading`, `outline`, `shadow`, `background`,
   `animation`.
 
-`layoutTitle(text, style, aspect)` measures and wraps a title; everything that draws, checks or
-times titles uses it. `x` is its left edge, middle or right edge by `align`; `y` 0 puts its top at
-the top of the picture, 1 its bottom at the bottom, 0.5 its middle in the middle. The text wraps
-where it would come closer than 5 % to an edge, into lines of about the same length. Where the
-film's `aspect` leaves bars beside the picture, presets, credits and subtitles stay off them.
+A title's `animation`:
+
+| Animation | How it comes                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| `NONE`    | It stands there; `fade_in` and `fade_out` of the strip still work, as with all others              |
+| `FADE`    | With the strip's fades                                                                             |
+| `RISE`    | Its lines come up one after the other while they fade in, in the frames of `fade_in`               |
+| `TYPE`    | Letter by letter, 16 a second, and never for more than 55 % of its time                            |
+| `TRACK`   | Its letters part slowly while it stands                                                            |
+| `ROLL`    | Up through the picture, from below it until it is out at the top, by the same whole pixels a frame |
+
+`layoutTitle(text, style, picture, face)` measures and wraps a title; everything that draws, checks
+or times titles uses it. `picture` is the frame with the part of it the film takes
+(`filmFrameShape(doc)`), or a number, its width / height. `x` is its left edge, middle or right edge
+by `align`; `y` 0 puts its top at the top of the picture, 1 its bottom at the bottom, 0.5 its middle
+in the middle. The text wraps where it would come closer than 5 % to an edge, into lines of about
+the same length. Where the film's `aspect` leaves bars beside the picture, presets, credits (also in
+two columns) and subtitles stay off them.
+
+### Typefaces
+
+`style.font` names a built-in face or a font of the project:
+
+- `null` or `"SANS"`: the light sans serif, for what is read: captions, credits, subtitles;
+- `"ROUNDED"`: a heavy, round title face, for the names of films, chapters and people;
+- a font brought in with `film.font_import {data_base64, name?, credit?}`: TrueType and OpenType
+  outlines, collections (their first font) and WOFF 1, up to 32 MB, with their own widths and pair
+  kerning. WOFF 2 is refused. `credit` is what the file says of its maker and licence, unless given;
+  `film.credits` names it. Letters a font lacks are lent by the built-in sans serif, and the answer
+  lists them (`missing_letters`). `film.font_remove {font}` takes fonts out; their titles go back to
+  the built-in face.
+
+Not read: hinting, ligatures, variable fonts beyond their default, colour fonts, scripts that join
+or reorder letters (Arabic, Devanagari) and writing from right to left.
 
 `film.credits` makes the end credits after the last shot, and the film's `tail` as long as they
 need:
@@ -304,6 +335,19 @@ in an upright picture, as many as it has room for), last from 5/6 of a second to
 enough to read (17 characters a second where there is room), leave two frames between them, and move
 with their shot. Two who speak at once share one subtitle, each on a line that begins with a dash.
 `film.settings {"burn_subtitles": true}` draws them into the picture.
+
+## Images and look changes
+
+`film.strip_add {type: "IMAGE", image, fit?, scale?, shift?, motion?, opacity?, blend?}` lays an
+image of the project over the picture, inside the film's shape. `fit` is `CONTAIN` (whole), `COVER`
+(fills it) or `STRETCH`; `scale` and `shift` move it from there, `shift` in shares of the frame's
+height, right and up. `motion: {scale?, shift?}` is where a slow move over the whole strip ends:
+`{"scale": 1.12}` pushes in on a storyboard, `{"shift": [0.1, 0]}` drifts over a landscape (with a
+`scale` that leaves no edge free). It sets off and arrives softly.
+
+`COLOR` lays a flat colour, `ADJUSTMENT` changes the look of all that is under it by `look`, as far
+as its `opacity` and fades go. `blend` is `OVER`, `ADD`, `MULTIPLY` or `SCREEN`. Strips are drawn
+from the lowest channel up; the bars of the film's shape cover them, subtitles come last.
 
 ## Markers and review notes
 
@@ -368,6 +412,64 @@ The desk's own checks run too, scene by scene, and keep their codes and severiti
 in walls, feet in the floor. What the desk says between shots of different script scenes is left
 out: they play elsewhere.
 
+## The picture of a film frame
+
+`packages/core` draws any frame of the film, alone and in any order, the same bytes in the browser
+and on the server (docs/film.md "A frame of the film"):
+
+```ts
+renderFilmFrame(entry: ExportRenderDocument, frame: number, opts: FilmFrameOptions): RenderedImage
+filmFramePlan(doc, frame, opts?): { frame, key, shots, strips }
+filmFrameKey(doc, frame, opts?): string
+estimateFilmFrameBytes(doc, { width, height, quality? }): number
+renderFilmOverlay(doc, frame, { width, height, … }): { image, exact } | null
+```
+
+`frame` counts film frames from 0 (`filmTimeline(doc).length` of them) and may be fractional;
+outside the film the picture is black. `FilmFrameOptions`:
+
+| Option            | Default               | What it does                                              |
+| ----------------- | --------------------- | --------------------------------------------------------- |
+| `width`, `height` |                       | Size in pixels. Titles break the same way at every size   |
+| `quality`         | `standard`            | How well the shots are drawn                              |
+| `boards`          | `MISSING`             | Which shots show a storyboard instead (below)             |
+| `strips`          | true                  | False leaves out titles, images, colours and look changes |
+| `subtitles`       | film `burn_subtitles` | Whether subtitles are drawn                               |
+| `plain`           | false                 | Without motion blur, lens blur and grain                  |
+
+- **Boards**: with `MISSING` a shot without a camera shows its storyboard, or a card with its name,
+  length and text; with `ALWAYS` every shot that has a board shows it; with `NEVER` none does.
+- **The plan** says what a frame needs before it is drawn: `shots` is a list of
+  `{shot, name, scene_frame, source}`, empty in a gap or under a colour that covers all, two in a
+  transition. Only those with `source: "SHOT"` evaluate the scene (at `scene_frame`: simulate
+  physics up to there first); `BOARD` and `SLATE` cost next to nothing.
+- **The key** is the same for frames with the same picture, in one document and with the same
+  options: gaps, cards, storyboards, shots that are held. An exporter draws one of them. Pass the
+  options of the render that change the picture (`boards`, `strips`, `subtitles`, `plain`) to plan
+  and key too.
+- **Memory**: `estimateFilmFrameBytes` is what one render thread needs besides the document and what
+  the evaluator keeps. Decoded images (up to 192 MB) and finished titles (up to 64 MB) stay with the
+  document between frames and are counted.
+- **The overlay** is for a viewport that draws the shot itself: straight RGBA with the film's fades,
+  colours, images, titles, bars and subtitles, letter for letter as in the finished picture. Null
+  when nothing lies over the shot; `exact` is false when the frame has what cannot be laid over (a
+  look change, a blend other than `OVER`, an iris). Transitions are not in it.
+
+`film.transition` types: `DISSOLVE`; `DIP` through `color`; `WIPE` along `angle_deg` with a soft
+edge; `PUSH` moves both pictures; `IRIS` opens a circle; `WHIP` pans past several pictures' widths.
+All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by their speed.
+
+### The whole film at a glance
+
+- `filmContactSheet(entry, {columns?, per_shot?, shots?, frames?, width?, labels?, grey?, quality?, boards?, …})`
+  is one picture with frames of every shot, their names and timecodes under them; `grey` shows
+  whether the pictures read by light and dark alone. To draw the frames elsewhere:
+  `filmSheetFrames(doc, {per_shot?, shots?, frames?})` lists them,
+  `layFilmSheet(pictures, frames, options)` lays them out.
+- `colorScript(entry, {width?, height?})` answers `{image, shots}`: a band in film time with a small
+  picture of every shot over its few main colours, stacked as they lie in the picture; `shots` has
+  the colours as data (`{color, share, height}`). Shots that are not made yet have none.
+
 ## A film from its script, step by step
 
 ```json
@@ -406,6 +508,8 @@ out: they play elsewhere.
 | Shots of a project        | 512                        |
 | Strips                    | 2,000, on channels 1 to 64 |
 | Text of a title           | 20,000 characters          |
+| Font file                 | 32 MB                      |
+| Contact sheet             | 400 pictures               |
 | Cast                      | 200 roles                  |
 | Markers                   | 2,000                      |
 | Notes of a shot           | 200 of 2,000 characters    |
