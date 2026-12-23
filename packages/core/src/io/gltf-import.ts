@@ -8,7 +8,7 @@ import type {
   Keyframe,
   LightData,
   MaterialData,
-  MaterialTextureChannel,
+  MaterialMapChannel,
   ObjectType,
   ShapeKeyData,
 } from '../doc/types';
@@ -82,11 +82,13 @@ interface TextureRef {
   texture: number;
   scale: Vec2;
   offset: Vec2;
+  rotation?: number;
+  strength?: number;
 }
 
 interface ParsedMaterial {
   props: Partial<MaterialData>;
-  textures: Partial<Record<MaterialTextureChannel, TextureRef>>;
+  textures: Partial<Record<MaterialMapChannel, TextureRef>>;
 }
 
 interface ParsedNode {
@@ -572,8 +574,17 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
     const tt = info.extensions?.KHR_texture_transform;
     const scale: Vec2 = tt?.scale ? [tt.scale[0], tt.scale[1]] : [1, 1];
     const off: number[] = tt?.offset ?? [0, 0];
-    if (tt?.rotation) warn('Texture transform rotation is not supported');
-    return { texture: info.index, scale, offset: [off[0], 1 - scale[1] - off[1]] };
+    // (turned the other way round, since V points up here)
+    const turn = tt?.rotation ? -tt.rotation : 0;
+    if (!turn) return { texture: info.index, scale, offset: [off[0], 1 - scale[1] - off[1]] };
+    if (Math.abs(scale[0] - scale[1]) > 1e-6 * Math.abs(scale[0]))
+      warn('A texture that is stretched before it is turned lies slightly differently');
+    return {
+      texture: info.index,
+      scale,
+      offset: [off[0] - scale[0] * Math.sin(turn), 1 - scale[1] * Math.cos(turn) - off[1]],
+      rotation: turn,
+    };
   };
 
   const parseMaterial = (gm: GltfMaterial, index: number): ParsedMaterial => {
@@ -606,6 +617,11 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
     if (normal) {
       textures.normal = normal;
       props.normal_strength = gm.normalTexture?.scale ?? 1;
+    }
+    const occlusion = textureRef(gm.occlusionTexture);
+    if (occlusion) {
+      const strength = clamp01(gm.occlusionTexture?.strength ?? 1);
+      textures.occlusion = strength < 1 ? { ...occlusion, strength } : occlusion;
     }
     const ef = gm.emissiveFactor ?? [0, 0, 0];
     const emissiveTex = textureRef(gm.emissiveTexture);
@@ -894,7 +910,13 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
           for (const [ch, ref] of Object.entries(pm.textures)) {
             const img = imageId(ref!.texture);
             if (img)
-              textures[ch as MaterialTextureChannel] = { image: img, scale: ref!.scale, offset: ref!.offset };
+              textures[ch as MaterialMapChannel] = {
+                image: img,
+                scale: ref!.scale,
+                offset: ref!.offset,
+                ...(ref!.rotation ? { rotation: ref!.rotation } : {}),
+                ...(ref!.strength !== undefined ? { strength: ref!.strength } : {}),
+              };
           }
           id = doc.addMaterial({ ...pm.props, textures });
         }
