@@ -18,6 +18,8 @@ export interface RenderItem {
   worldMatrix: Mat4;
   materials: (MaterialData | null)[];
   instance: boolean;
+  /** A particle of an effect in flight (EvaluatedInstance.particle). */
+  particle?: true;
 }
 
 /**
@@ -56,6 +58,7 @@ export function renderItems(ev: EvaluatedScene, opts: { forRender?: boolean } = 
       worldMatrix: inst.matrix,
       materials: src.materials,
       instance: true,
+      ...(inst.particle && { particle: true }),
     });
   }
   return out;

@@ -49,6 +49,7 @@ import {
 } from './view';
 import type { RenderEngine } from '../doc/types';
 import { pooledFloat32, pooledUint32 } from './buffers';
+import { SpritePainter, spriteBufferBytes, visibleSprites } from './sprites';
 import {
   SPOT_SHADOW_MAP_SIZE,
   SUN_SHADOW_MAP_SIZE,
@@ -673,7 +674,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   });
   const aspect = width / height;
   const meshes = renderItems(scene, { forRender: true }).filter((o) => o.mesh.faces.length > 0);
-  const bounds = evaluatedBounds(meshes);
+  // the size of the scene, for shadows and the like: without the flying particles of effects, whose
+  // comings and goings must change nothing but themselves
+  const lasting = meshes.some((o) => o.particle) ? meshes.filter((o) => !o.particle) : meshes;
+  const bounds = evaluatedBounds(lasting.length ? lasting : meshes);
   const view = resolveView(doc, scene, opts, aspect, bounds);
   if (
     (opts.engine ?? doc.getRender().engine) === 'PATHTRACER' &&
@@ -731,7 +735,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const otherLight =
     lumW * ws >= 0.1 ||
     (!clay &&
-      meshes.some((o) =>
+      lasting.some((o) =>
         o.materials.some(
           (m) =>
             !!m &&
@@ -863,7 +867,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const maps = lights.casters.map((c, i) => {
       if (!c || (shadowMode === 'scene' && !c.use)) return null;
       if (c.kind === 'sun') {
-        boxes ??= draws.map((d) => itemBounds(d.mesh, d.o.worldMatrix)).filter((b): b is Bounds => !!b);
+        boxes ??= draws
+          .map((d) => (d.o.particle ? null : itemBounds(d.mesh, d.o.worldMatrix)))
+          .filter((b): b is Bounds => !!b);
         return buildSunShadow(c, view, boxes, opts.shadowFit ?? null, depthPass(`shadow:${i}`));
       }
       return buildSpotShadow(c, bounds, depthPass(`shadow:${i}`));
@@ -887,7 +893,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // reflections of the lit scene in metals and glossy surfaces: a probe rendered in front of
   // what the camera looks at
   const probeAt =
-    !solid && draws.some((d) => d.mats.some(reflective)) ? probePosition(view, bounds, drawAll) : null;
+    !solid && draws.some((d) => !d.o.particle && d.mats.some(reflective))
+      ? probePosition(view, bounds, drawAll)
+      : null;
   if (probeAt) {
     r.probe = reflectionProbe(probeAt, bounds, light, drawAll, (x, y, z, out) => {
       if (sky) {
@@ -915,12 +923,13 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const radius =
       typeof opts.aoRadius === 'number' && opts.aoRadius > 0 && Number.isFinite(opts.aoRadius)
         ? opts.aoRadius
-        : defaultAoRadius(meshes);
+        : defaultAoRadius(lasting);
     const ao = ambientOcclusion(pixels, view, radius, opaqueDepth);
     applyAmbientOcclusion(r.color, r.ambientShare, ao, W, H, k);
     r.ambientShare = null;
   }
-  r.flushTransparent();
+  // the see-through surfaces and the effects' soft particles between them, back to front
+  r.flushTransparent(!solid && !clay && scene.sprites.length ? new SpritePainter(r, visibleSprites(scene)) : null);
 
   // ---------------------------------------------------------------- resolve (box filter, display)
   const exposure = Math.pow(2, scene.render.exposure ?? 0);
@@ -1149,7 +1158,8 @@ const SPOT_MAP_BYTES = SPOT_SHADOW_MAP_SIZE * SPOT_SHADOW_MAP_SIZE * 4;
  * world-space vertices (about proportional to the triangles drawn), the PNG textures it decodes
  * while it runs (4 bytes per texel) and a few small helper renders.
  * With `doc`, the shadow maps follow its suns, spot lights and SKY world and the display film its
- * view transform; without, one sun map and a film row are counted (the desk's SKY sun and AgX).
+ * view transform; without, one sun map and a film row are counted (the desk's SKY sun and AgX). The
+ * layers of effects' soft particles are counted for a `doc` that has emitters.
  * Measured on the desk bench scene with 2 × 2 samples, shadows, ambient occlusion, lines and the
  * three passes: 150 MiB at 1280 × 720, 311 MiB at 1920 × 1080 (264 MiB without lines and passes)
  * and 637 MiB at 3840 × 2160, where `MAX_SAMPLES` leaves 1 sample per pixel.
@@ -1177,6 +1187,7 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   if (opts.linear) bytes += n * 16;
   else if (vt !== 'STANDARD') bytes += width * 16;
   if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc);
+  if (!solid && opts.look !== 'clay' && doc) bytes += spriteBufferBytes(doc, width, height);
   // returned: the RGBA8 image (`linear`: the film, counted above) and the passes
   if (!opts.linear) bytes += n * 4;
   if (aovs.has('depth')) bytes += n * 4;

@@ -163,6 +163,13 @@ export interface ParticleSystemData {
   show_render: boolean;
   /** Distribution / instancing settings (validated by the particle system schema). */
   settings: Record<string, unknown>;
+  /**
+   * EMITTER: its particles are born, fly and die (fx/settings.ts), by the settings in `emitter`; it
+   * scatters nothing (`settings.instance_type` NONE). Absent: a scatter over the object's surface.
+   */
+  type?: 'EMITTER';
+  /** Settings of an EMITTER that differ from its defaults (fx/settings.ts EmitterSettings). */
+  emitter?: Record<string, unknown>;
 }
 
 export interface PoseBone {
