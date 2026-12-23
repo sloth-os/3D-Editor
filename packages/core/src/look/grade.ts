@@ -46,7 +46,7 @@ export interface GradeSettings {
 export function gradeCurve(x: number, lift: number, gamma: number, gain: number, contrast: number): number {
   let v = Math.min(1, Math.max(0, x));
   // above 1 the gain bends into white instead of clipping before it
-  if (gain > 1) v = (v * gain) / (1 + (gain - 1) * Math.pow(v, Math.min(4, 1 / (gain - 1))));
+  if (gain > 1) v = (v * gain) / (1 + (gain - 1) * Math.pow(v, Math.min(4, gain / (gain - 1))));
   else v *= gain;
   // below 0 the lift bends into black
   if (lift >= 0) v += lift * (1 - v);
