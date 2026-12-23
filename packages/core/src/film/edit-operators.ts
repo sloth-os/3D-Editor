@@ -3,7 +3,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { StripData, StripType, TitleStyle } from '../doc/types';
 import { SOUND_BUSES, STRIP_BLENDS, STRIP_TYPES, TITLE_ANIMATIONS } from '../doc/types';
 import { defaultStrip } from '../doc/film-defaults';
-import { findShotIndex, getShots } from '../desk/shots';
+import { getShots } from '../desk/shots';
 import type { OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
@@ -19,7 +19,6 @@ import {
   mergeLook,
   refs,
   refuse,
-  rgb,
   rgba,
   sceneNumberParam,
   shotOf,

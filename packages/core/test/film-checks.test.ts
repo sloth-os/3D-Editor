@@ -181,6 +181,8 @@ describe('film.check', () => {
     const found = filmChecks(doc).filter((f) => f.severity !== 'info');
     expect(found.filter((f) => f.severity === 'error')).toEqual([]);
     expect([...codes(found)].filter((c) => c !== 'absent_in_frame')).toEqual(['no_sound']);
+    const gull = filmChecks(doc).find((f) => f.code === 'no_camera')!;
+    expect(gull.fix).toMatch(/^Make an object called 'a gull'/);
     // the same words every time
     expect(filmChecks(doc)).toEqual(filmChecks(doc));
   });

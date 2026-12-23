@@ -10,7 +10,7 @@ import { isGroupName, isNarratorName } from './beats';
 import { READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
-import { roleActor } from './stage-shots';
+import { roleActor, thingNamed } from './stage-shots';
 import { subtitleLetters, SUBTITLE_RULES } from './subtitles';
 import { layoutTitle, titlePlain, titleReadSeconds, TITLE_SAFE, type TitleLayout } from './title-layout';
 import { creditsOwed, filmFrameShape } from './titles';
@@ -262,9 +262,12 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           ...at,
           strip: null,
           message: `Shot ${s.name} has no camera`,
-          fix: f.film.plan
-            ? 'Put its people into the scene and call film.shots_from_script for its scene again, or solve it with desk.shot_solve'
-            : 'Give it subjects and solve it with desk.shot_solve, or give it a camera with desk.shot_update',
+          fix:
+            f.film.plan?.purpose === 'INSERT' && !thingNamed(doc, f.film.plan.what)
+              ? `Make an object called ${quoted(f.film.plan.what)} and call film.shots_from_script for its scene again`
+              : f.film.plan
+                ? 'Put its people into the scene and call film.shots_from_script for its scene again, or solve it with desk.shot_solve'
+                : 'Give it subjects and solve it with desk.shot_solve, or give it a camera with desk.shot_update',
         });
       }
       const missing = (shotSets(settings, f.film) ?? []).filter((id) => !doc.getCollection(id));
