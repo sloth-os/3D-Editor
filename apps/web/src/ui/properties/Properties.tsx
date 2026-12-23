@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import type { ObjectData } from '@3d-editor/core';
 import { session as sessionSig } from '../../app/store';
@@ -13,20 +12,9 @@ import { ConstraintsTab } from './ConstraintsTab';
 import { DataTab } from './DataTab';
 import { MaterialTab } from './MaterialTab';
 import { useShownObject } from './shown-object';
+import { activePropertiesTab, type PropertiesTabId } from './active-tab';
 
-/** Tabs of the Properties editor, in Blender's order. */
-export type PropertiesTabId =
-  | 'render'
-  | 'output'
-  | 'scene'
-  | 'world'
-  | 'object'
-  | 'modifiers'
-  | 'particles'
-  | 'physics'
-  | 'constraints'
-  | 'data'
-  | 'material';
+export { activePropertiesTab, type PropertiesTabId };
 
 interface TabDef {
   id: PropertiesTabId;
@@ -61,12 +49,6 @@ const TABS: TabDef[] = [
   { id: 'data', icon: 'data', title: 'Object Data', available: hasObject },
   { id: 'material', icon: 'material', title: 'Material', available: hasMaterialSlots },
 ];
-
-/**
- * The selected Properties tab. A signal so other editors can switch it (e.g. clicking a modifier
- * or constraint in the Outliner opens its tab, like Blender).
- */
-export const activePropertiesTab = signal<PropertiesTabId>('object');
 
 /** @deprecated use {@link activePropertiesTab}; kept for existing callers. */
 export const propertiesTab = {

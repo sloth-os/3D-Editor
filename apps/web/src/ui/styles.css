@@ -117,6 +117,7 @@ a {
   display: flex;
   gap: 1px;
   margin-left: 12px;
+  min-width: 0;
 }
 .workspace-tabs button {
   border: 0;
@@ -132,6 +133,14 @@ a {
 }
 .workspace-tabs button:hover {
   color: var(--text);
+}
+.project-title {
+  margin-right: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
 }
 .main {
   flex: 1;
@@ -168,6 +177,29 @@ a {
   flex: 1;
   overflow: auto;
   min-height: 0;
+}
+/* tabs side by side that scroll when they do not fit; an end behind which there are more fades out
+   (data-more: useTabStrip, ui/tab-strip.tsx) */
+.tab-strip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.tab-strip::-webkit-scrollbar {
+  display: none;
+}
+.tab-strip > * {
+  flex: none;
+}
+.tab-strip[data-more='right'] {
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+.tab-strip[data-more='left'] {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+.tab-strip[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 .splitter {
   flex: none;
@@ -1025,6 +1057,26 @@ select.select {
   margin-bottom: 20px;
 }
 
+/* ---------- panels whose code is loaded when they first show (ui/panels.tsx) */
+.panel-loading,
+.panel-notice {
+  padding: 14px;
+  color: var(--text-dim);
+}
+.panel-loading {
+  /* a panel that comes at once shows no word of it */
+  animation: panel-loading 0.2s 0.25s both;
+}
+@keyframes panel-loading {
+  from {
+    opacity: 0;
+  }
+}
+.panel-notice p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- toasts, presence, palette */
 .toasts {
   position: fixed;
@@ -1157,11 +1209,18 @@ select.select {
   color: var(--text-faint);
   text-align: center;
 }
+/* what only a narrow screen has: the list of workspaces */
+.mobile-only {
+  display: none;
+}
 @media (max-width: 760px) {
   .workspace-tabs {
     display: none;
   }
   .hide-mobile {
     display: none !important;
+  }
+  .mobile-only {
+    display: inline-block;
   }
 }
