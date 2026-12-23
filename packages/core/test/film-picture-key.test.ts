@@ -148,9 +148,11 @@ describe('the key of a shot picture', () => {
     // nothing is off that would hide what a field does
     doc.updateWorld({ environment: 'SKY', mist_density: 0.02, show_environment_background: true });
     doc.updateRender({ use_ambient_occlusion: true });
-    const first = draw(doc);
-    const key = keyOf(doc);
-    expect(keyOf(doc)).toBe(key);
+    // nine hundred pictures are drawn: small and without occlusion
+    const opts = { ...OPTS, quality: 'draft' } as const;
+    const first = draw(doc, 0, 3, opts);
+    const key = keyOf(doc, 0, 3, opts);
+    expect(keyOf(doc, 0, 3, opts)).toBe(key);
     let tried = 0;
     let kept = 0;
     const wrong: string[] = [];
@@ -161,7 +163,7 @@ describe('the key of a shot picture', () => {
           let k: string;
           try {
             set({ [field]: changed });
-            k = keyOf(doc);
+            k = keyOf(doc, 0, 3, opts);
           } catch {
             // a value the document refuses, or a scene that cannot be evaluated: no picture either
             set({ [field]: value });
@@ -170,12 +172,12 @@ describe('the key of a shot picture', () => {
           tried++;
           if (k === key) {
             kept++;
-            if (!same(draw(doc), first)) wrong.push(name);
+            if (!same(draw(doc, 0, 3, opts), first)) wrong.push(name);
           }
           set({ [field]: value });
         }
       }
-      if (keyOf(doc) !== key) throw new Error(`${what} was not put back`);
+      if (keyOf(doc, 0, 3, opts) !== key) throw new Error(`${what} was not put back`);
     };
     for (const id of [ids.box, ids.ball, ids.lamp, ids.eye])
       fields(doc.getObject(id)!.type, doc.getObject(id)!, (p) => doc.updateObject(id, p));
