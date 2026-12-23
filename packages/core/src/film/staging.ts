@@ -92,10 +92,14 @@ export function stageBody(
     return { who, actor, person: false, height: h, radius: Math.min(w, d) / 2, front: d / 2, back: d / 2 };
   }
   const { kind, height, armature } = requireActor(doc, actor);
-  if (isHumanoidKind(kind))
-    return { who, actor, person: true, height, radius: 0.16 * height, front: 0, back: 0 };
+  const bones = doc.getArmature(armature)?.bones ?? [];
+  if (isHumanoidKind(kind)) {
+    const [hip, knee] = ['thigh.L', 'shin.L'].map((n) => bones.find((b) => b.name === n)?.head);
+    const thigh = hip && knee ? Math.hypot(...hip.map((v, i) => v - knee[i])) : undefined;
+    return { who, actor, person: true, height, radius: 0.16 * height, front: 0, back: 0, thigh };
+  }
   let [front, back, side] = [0, 0, 0];
-  for (const b of Object.values(doc.getArmature(armature)?.bones ?? {}))
+  for (const b of bones)
     for (const p of [b.head, b.tail]) {
       front = Math.max(front, -p[1]);
       back = Math.max(back, p[1]);

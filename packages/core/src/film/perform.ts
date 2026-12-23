@@ -12,15 +12,8 @@ import type { ExpressionName } from '../character/face-controls';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip } from '../clips/act/apply';
 import { animalClip, animalClipsForVerb, clipsForVerb, libraryClip } from '../clips/library';
-import {
-  planPerformance,
-  type Act,
-  type ActClip,
-  type NotActed,
-  type Performer,
-  type PerformThing,
-  type Stance,
-} from './perform-plan';
+import { planPerformance } from './perform-plan';
+import type { Act, ActClip, BodyStance, NotActed, Performer, PerformThing } from './perform-stage';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { isCalled, mainMark } from './stage-marks';
@@ -55,26 +48,26 @@ const BY_WORDS: readonly [verb: RegExp, rest: RegExp, clip: string][] = [
   [/^(?:sigh|hold|freeze|stop|write|open|close|shut|smile|grin|drop|stretch)$/, /^\s*(?!out\b)/, ''],
 ];
 /** The clip for doing nothing, by how one is. */
-const IDLES: Readonly<Partial<Record<Stance, string>>> = {
+const IDLES: Readonly<Partial<Record<BodyStance, string>>> = {
   stand: 'idle',
   sit: 'sit_idle',
   kneel: 'kneel_idle',
   lie: '',
 };
 /** The clip that leads into a stance from standing, and out of it. */
-const INTO: Readonly<Partial<Record<Stance, string>>> = {
+const INTO: Readonly<Partial<Record<BodyStance, string>>> = {
   sit: 'sit_down',
   kneel: 'kneel',
   lie: 'lie_down',
 };
-const OUT_OF: Readonly<Partial<Record<Stance, string>>> = {
+const OUT_OF: Readonly<Partial<Record<BodyStance, string>>> = {
   sit: 'stand_up',
   kneel: 'rise',
   lie: 'wake_up',
   ground: 'stand_from_ground',
 };
 /** The desk's poses for what has no clip. */
-const POSES: Readonly<Record<Stance, string>> = {
+const POSES: Readonly<Record<BodyStance, string>> = {
   stand: 'stand',
   sit: 'sit',
   ground: 'sit_ground',
@@ -82,7 +75,7 @@ const POSES: Readonly<Record<Stance, string>> = {
   crouch: 'crouch',
   lie: 'lie',
 };
-const STANCE_OF: Readonly<Record<string, Stance>> = {
+const STANCE_OF: Readonly<Record<string, BodyStance>> = {
   sit: 'sit',
   sit_ground: 'ground',
   kneel: 'kneel',
@@ -119,7 +112,7 @@ export interface PerformedScene {
 }
 
 /** The clip for a verb and what follows it. */
-function clipFor(person: boolean, verb: string, rest: string, stance: Stance): ActClip | null {
+function clipFor(person: boolean, verb: string, rest: string, stance: BodyStance): ActClip | null {
   if (!person) {
     const c = animalClipsForVerb(verb)[0];
     return c
@@ -146,7 +139,7 @@ function clipFor(person: boolean, verb: string, rest: string, stance: Stance): A
   return clip ? asAct(clip) : null;
 }
 
-const stanceOfClip = (s: Stance) => (s === 'crouch' ? 'kneel' : s);
+const stanceOfClip = (s: BodyStance) => (s === 'crouch' ? 'kneel' : s);
 
 function asAct(c: NonNullable<ReturnType<typeof libraryClip>>): ActClip {
   const touch = c.hits?.find((h) => /grab|put down|let go|catch|tap|rattle/.test(h.what));

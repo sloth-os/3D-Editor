@@ -127,6 +127,9 @@ export class Performance {
   /** Seconds the small life has gone on, when the clip is held (null: as the clip). */
   private now: number | null = null;
   private readonly neutral: { spine: Vec3; chest: Vec3 };
+  /** On a seat higher than the shins: metres the feet hang over the floor; and how much one sits at a second. */
+  private hang = 0;
+  private sat: Num = [];
 
   constructor(
     readonly body: ActBody,
@@ -199,17 +202,37 @@ export class Performance {
     const stand = humanRotations({}, body.stoop, body.height).rot;
     this.neutral = { spine: stand.spine, chest: stand.chest };
     // heights: a number, or where something touches
-    this.hips.z = knotsOf(
+    const heights = () =>
+      knotsOf(
+        h,
+        (k) => {
+          if (k.on) {
+            const z = this.touchDown(k.t, k.on);
+            return k.z === undefined ? z : z + k.z;
+          }
+          return k.z;
+        },
+        beyondNumber,
+      );
+    this.hips.z = heights();
+    const rests = (h ?? []).filter((k) => k.on === 'seat');
+    if (!rests.length) return;
+    // legs too short for the seat hang from its edge
+    const { L1, L2 } = body.legs.L;
+    const over = () =>
+      body.joint('thigh.L')[2] +
+      (this.touchDown(rests[rests.length - 1].t, 'seat') - 1) * body.legLen -
+      (0.1 * L1 + L2 + body.joint('foot.L')[2]);
+    const hang = over();
+    if (hang < 0.01 * body.height) return;
+    this.sat = knotsOf(
       h,
-      (k) => {
-        if (k.on) {
-          const z = this.touchDown(k.t, k.on);
-          return k.z === undefined ? z : z + k.z;
-        }
-        return k.z;
-      },
+      (k) => (k.on === 'seat' ? 1 : k.on || k.z !== undefined ? 0 : undefined),
       beyondNumber,
     );
+    this.hang = hang;
+    this.hang = Math.max(0, over());
+    this.hips.z = heights();
   }
 
   /** The bones the clip moves (the fingers' only on figures that have some). */
@@ -337,8 +360,10 @@ export class Performance {
     const k = this.feet[S];
     const L = b.legLen;
     const s = sideSign(S);
-    const [x, y, z] = [this.num(k.x, t) * L, this.num(k.y, t) * L, this.num(k.z, t) * L];
-    const heel = this.num(k.heel, t);
+    const hangs = this.hang ? clamp(this.num(this.sat, t), 0, 1) : 0;
+    const [x, y] = [this.num(k.x, t) * L, this.num(k.y, t) * L];
+    const z = this.num(k.z, t) * L + hangs * this.hang;
+    const heel = this.num(k.heel, t) + 16 * hangs * Math.min(1, this.hang / (0.12 * L));
     const yaw = rad(s * this.num(k.turn, t));
     const Rz = rotZ(yaw);
     const R = multiply4(Rz, rotEuler([rad(heel), 0, 0]));
@@ -376,8 +401,16 @@ export class Performance {
   /** The height share at which the parts of a rest touch the seat or the ground, at a second. */
   private touchDown(t: number, on: HipsRest): number {
     const b = this.body;
-    const goal = on === 'seat' ? this.seat : 0;
+    const seat = on === 'seat';
+    const goal = seat ? this.seat : 0;
     const parts = RESTS[on];
+    // the edge of a seat is about half way to the knees: what is beyond it touches nothing
+    const near = (bone: string, x: number, y: number, z: number): boolean => {
+      if (!seat || !bone.startsWith('thigh')) return true;
+      const [top, knee] = [b.joint(bone), b.joint(bone.replace('thigh', 'shin'))];
+      const d = vsub(knee, top);
+      return dot3(vsub([x, y, z], top), d) < 0.45 * dot3(d, d);
+    };
     const lowest = (z: number): number => {
       const posed = this.start();
       this.poseLegs(t, posed, {}, z);
@@ -388,11 +421,12 @@ export class Performance {
         const p = b.surface.get(bone);
         if (!m || !p) continue;
         for (let i = 0; i + 2 < p.length; i += 3)
-          low = Math.min(low, m[2] * p[i] + m[6] * p[i + 1] + m[10] * p[i + 2] + m[14]);
+          if (near(bone, p[i], p[i + 1], p[i + 2]))
+            low = Math.min(low, m[2] * p[i] + m[6] * p[i + 1] + m[10] * p[i + 2] + m[14]);
       }
       return low;
     };
-    let [a, c] = [-0.05, 1.05];
+    let [a, c] = [-0.05, 1.05 + Math.max(0, goal / b.legLen - 0.5)];
     if (lowest(c) < goal) return 1;
     for (let i = 0; i < 18; i++) {
       const m = (a + c) / 2;

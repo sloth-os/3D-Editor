@@ -1,0 +1,296 @@
+import type { Vec3 } from '../math/types';
+import type { ScriptBeat } from './beats';
+import { EACH_OTHER, type ScriptDeed } from './deeds';
+import type { ScriptLine } from './scenes';
+import type { PerformGoals } from './perform-goals';
+import {
+  flat,
+  headNoun,
+  middle,
+  wrap,
+  yawTo,
+  type ActTarget,
+  type LookAct,
+  type PerformStage,
+  type Player,
+} from './perform-stage';
+
+/*
+ * What people look at in a scene. Eyes are never idle: somebody looks at one thing until something else draws them -
+ * whoever speaks, whoever moves, a thing the script shows or a line names - and lets go of it on the way elsewhere.
+ */
+
+/** How far beside the way they face somebody still looks with the eyes and the head alone (radians). */
+export const TURNS_FROM = 1.05;
+/** Farther beside than this nobody looks who cannot turn, or is on the way (radians). */
+const REACHES = 1.75;
+const ON_THE_WAY = 1.1;
+/** Looks shorter than this are none (frames). */
+const SHORTEST = 5;
+/** Seconds after which somebody notices what another does. */
+const NOTICES_S = 0.35;
+/** Seconds of a glance. */
+const GLANCE_S = 0.9;
+
+/** What draws the eye of whoever is near it with nothing else to do. */
+const DRAWS = [
+  'fire',
+  'fireplace',
+  'campfire',
+  'stove',
+  'candle',
+  'aquarium',
+  'television',
+  'screen',
+  'window',
+];
+/** What is over everybody's heads. */
+const SKY =
+  /^(?:sky|stars?|moon|sun|clouds?|ceiling|air|thunder|lightning|rain|snow|snowflakes?|comet|rainbow)$/i;
+const DOWN = /^(?:floor|ground|feet|shoes|toes)$/i;
+const FAR = /^(?:horizon|distance|sea|valley|road)$/i;
+/** A line that shows something: 'There they are!', 'Look at that!'. */
+const SHOWS =
+  /^\W*(?:(?:oh|hey|and|wow)\W+)?(?:there\b|look\b(?!\s+(?:after|for|like))|over there\b|see\b.*!)/i;
+
+const same = (a: ActTarget, b: ActTarget): boolean =>
+  a.type === 'WHO'
+    ? b.type === 'WHO' && a.who === b.who
+    : a.type === 'OBJECT'
+      ? b.type === 'OBJECT' && a.id === b.id
+      : b.type === 'POINT' && Math.hypot(...a.at.map((v, i) => v - b.at[i])) < 0.2;
+
+export class PerformGaze {
+  /** What the scene last showed or spoke of, that is no person. */
+  private topic: ActTarget | null = null;
+
+  constructor(
+    private readonly s: PerformStage,
+    private readonly goals: PerformGoals,
+  ) {}
+
+  /** How far a target is beside the way somebody faces (radians), null where it is not known. */
+  private beside(p: Player, t: ActTarget, yaw = p.yaw, from: Readonly<Vec3> = p.at): number | null {
+    const at = this.s.pointOf(t);
+    return !at || flat(at, from) < 0.3 ? null : wrap(yawTo(from, at) - yaw);
+  }
+
+  /**
+   * Eyes and head on something from a frame on, until something else; `until`: a glance, then back to what it was.
+   * The answer: how far somebody on their feet has to turn for it (radians), 0 when the head does.
+   */
+  look(
+    p: Player,
+    target: ActTarget,
+    from: number,
+    text: string,
+    o: { until?: number; turns?: boolean } = {},
+  ): number {
+    const off = this.beside(p, target) ?? 0;
+    const turns = !!o.turns && p.stance === 'stand' && Math.abs(off) > TURNS_FROM;
+    if (!turns && Math.abs(off) > REACHES) return 0;
+    const was = p.look;
+    if (was && same(was.target, target) && was.from <= from) {
+      p.sees = target;
+      return turns ? off : 0;
+    }
+    if (was) this.end(p, from);
+    const act: LookAct = {
+      type: 'LOOK',
+      who: p.b.who,
+      from,
+      to: this.s.o.times.end + 1,
+      text,
+      target,
+      head: 0.75,
+    };
+    this.s.acts.push(act);
+    p.look = act;
+    p.sees = target;
+    if (o.until !== undefined) {
+      if (was) this.look(p, was.target, Math.max(from + SHORTEST, o.until), was.text);
+      else this.end(p, Math.max(from + SHORTEST, o.until));
+    }
+    return turns ? off : 0;
+  }
+
+  /** Lets go of what somebody looks at. */
+  end(p: Player, frame: number): void {
+    const act = p.look;
+    p.look = null;
+    if (!act) return;
+    if (frame - act.from < SHORTEST) this.s.acts.splice(this.s.acts.indexOf(act), 1);
+    else act.to = frame;
+  }
+
+  /** Somebody goes a way: what lies beside or behind it they let go of, and take up again at its end. */
+  goes(
+    p: Player,
+    from: number,
+    start: Readonly<Vec3>,
+    points: readonly Vec3[],
+    to: string,
+  ): ActTarget | null {
+    const other = this.s.players.get(to);
+    if (other && other !== p) {
+      this.look(p, { type: 'WHO', who: to }, from, p.look?.text ?? '', { turns: true });
+      return null;
+    }
+    const act = p.look;
+    if (!act) return null;
+    const ahead = [start, ...points];
+    const beside = ahead.slice(1).some((q, i) => {
+      if (flat(q, ahead[i]) < 0.2) return false;
+      const yaw = yawTo(ahead[i], q);
+      return [ahead[i], q].some((at) => Math.abs(this.beside(p, act.target, yaw, at) ?? 0) > ON_THE_WAY);
+    });
+    if (!beside) return null;
+    this.end(p, from);
+    return act.target;
+  }
+
+  /** What they looked at before they went somewhere, or whom they are with now. */
+  arrives(p: Player, frame: number, back: ActTarget | null, text: string): void {
+    if (p.look) {
+      if (Math.abs(this.beside(p, p.look.target) ?? 0) > REACHES) this.end(p, frame);
+      return;
+    }
+    if (back && Math.abs(this.beside(p, back) ?? 0) < TURNS_FROM + 0.4) this.look(p, back, frame, text);
+  }
+
+  /** What people look at when a scene begins. */
+  begin(p: Player, frame: number): void {
+    const near = DRAWS.flatMap((word) => this.s.o.things(word, p.at).slice(0, 1))
+      .map((t) => ({ t, at: middle(t) }))
+      .filter(({ at }) => flat(at, p.at) < 3.2 && Math.abs(wrap(yawTo(p.at, at) - p.yaw)) < 1.2);
+    const first = this.s.o.scene.parts.find((x) => x.type === 'LINE');
+    const speaks = first?.type === 'LINE' && first.line.speaker === p.b.who;
+    const mate = this.s
+      .others(p)
+      .filter((x) => x.b.frame === null && Math.abs(wrap(yawTo(p.at, x.at) - p.yaw)) < 1.3)
+      .sort((a, b) => flat(a.at, p.at) - flat(b.at, p.at))[0];
+    const together = mate && flat(mate.at, p.at) < 2;
+    if (near[0] && !speaks && !(together && p.stance === 'stand')) {
+      const { t, at } = near[0];
+      const target: ActTarget = t.id
+        ? { type: 'OBJECT', id: t.id, at, what: t.label }
+        : { type: 'POINT', at, what: t.label };
+      this.look(p, target, frame, '');
+    } else if (mate && (together || speaks)) this.look(p, { type: 'WHO', who: mate.b.who }, frame, '');
+  }
+
+  // --------------------------------------------------------------------------------- what is looked at
+
+  /** What a deed is about, as something to look at. */
+  targetOf(p: Player, d: ScriptDeed, b: ScriptBeat): ActTarget | null {
+    if (d.ways.some((w) => w.where === EACH_OTHER) || d.object === EACH_OTHER) {
+      const other = this.s.partnerOf(p);
+      return other && { type: 'WHO', who: other.b.who };
+    }
+    for (const w of d.ways) {
+      if (w.who && w.how !== 'from') return { type: 'WHO', who: w.who };
+      if (!w.where || w.how === 'with') continue;
+      const hit = this.thingTarget(p, b.about && /^its?\b/i.test(w.where) ? b.about : w.where, w.how);
+      if (hit) return hit;
+    }
+    if (d.partner) return { type: 'WHO', who: d.partner };
+    const what = d.object || (/\bit\b/i.test(d.rest) ? b.about : '');
+    return what ? this.thingTarget(p, what, 'to') : null;
+  }
+
+  thingTarget(p: Player, what: string, how: string): ActTarget | null {
+    const word = headNoun(what);
+    const known = this.s.players.get(word.toUpperCase());
+    if (known && known !== p) return { type: 'WHO', who: known.b.who };
+    const [thing] = this.s.o.things(word, p.at);
+    if (thing) {
+      const at = middle(thing);
+      return thing.id ? { type: 'OBJECT', id: thing.id, at, what } : { type: 'POINT', at, what };
+    }
+    if (SKY.test(word)) return { type: 'POINT', at: this.s.ahead(p, 4, 3.2), what };
+    if (DOWN.test(word)) return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };
+    const mark = this.goals.markCalled(p, word, false);
+    if (mark) return { type: 'POINT', at: [mark.at[0], mark.at[1], mark.at[2] + 0.9 * p.b.height], what };
+    return how === 'to' && FAR.test(word) ? { type: 'POINT', at: this.s.ahead(p, 30, 0), what } : null;
+  }
+
+  // ----------------------------------------------------------------------------- what draws the eyes
+
+  /** Others see what somebody does: whoever is not busy looking at something the script says turns the eyes there. */
+  noticed(by: Player, crew: readonly Player[], from: number, to: number, text: string): void {
+    const later = this.s.frames(NOTICES_S);
+    this.s.others(by).forEach((x, i) => {
+      if (crew.includes(x) || x.stance === 'lie' || x.free > from + later) return;
+      if (to - from < later + SHORTEST) return;
+      this.look(x, { type: 'WHO', who: by.b.who }, from + later + 3 * i, text);
+    });
+  }
+
+  /** A thing does something by itself, a sound comes from it: everybody who is there looks. */
+  shown(what: string, from: number, text: string): boolean {
+    let some = false;
+    [...this.s.players.values()].forEach((p, i) => {
+      if (!p.here || p.stance === 'lie') return;
+      const target = this.thingTarget(p, what, 'at');
+      if (!target) return;
+      some = true;
+      this.topic = target;
+      this.look(p, target, from + this.s.frames(NOTICES_S) + 4 * i, text, { turns: true });
+    });
+    return some;
+  }
+
+  /** Something the script has somebody look at. */
+  sees(target: ActTarget): void {
+    if (target.type !== 'WHO') this.topic = target;
+  }
+
+  /** Who speaks looks at whom they speak to, and for a moment at what they speak of. */
+  speaks(p: Player, listener: Player | null, l: ScriptLine, from: number, to: number): void {
+    const { s } = this;
+    const you: ActTarget | null = listener && { type: 'WHO', who: listener.b.who };
+    const long = to - from;
+    if (this.topic && SHOWS.test(l.text) && !/^\W*look\W+at\s+(?:me|you|him|her)\b/i.test(l.text)) {
+      this.look(p, this.topic, from - 6, l.text);
+      if (you && long > s.frames(2)) this.look(p, you, from + Math.round(0.6 * long), l.text);
+      return;
+    }
+    if (you) this.look(p, you, from - 5, l.text);
+    if (long < s.frames(1.6)) return;
+    const named = this.namedIn(p, l.text);
+    if (named) {
+      const at = from + Math.round(named.share * long);
+      this.topic = named.target;
+      this.look(p, named.target, at, l.text, { until: at + s.frames(GLANCE_S) });
+    } else if (listener && long > s.frames(4.5)) {
+      // in a long line the eyes leave the other for a moment
+      const side = l.index % 2 ? 0.6 : -0.6;
+      const eyes = (p.floor ?? p.at[2]) + s.eyes(p) - 0.35;
+      const a = yawTo(p.at, listener.at) + side;
+      const at: Vec3 = [p.at[0] + 2 * Math.sin(a), p.at[1] - 2 * Math.cos(a), eyes];
+      const start = from + Math.round(0.45 * long);
+      const until = start + s.frames(GLANCE_S);
+      this.look(p, { type: 'POINT', at, what: 'aside' }, start, l.text, { until });
+    }
+  }
+
+  /** The first thing of the set a line names, and where in the line. */
+  private namedIn(p: Player, line: string): { target: ActTarget; share: number } | null {
+    const re = /\b(?:the|that|this|these|those|your|my|our|his|her)\s+([\p{L}'’-]+(?:\s+[\p{L}'’-]+)?)/giu;
+    for (const m of line.matchAll(re)) {
+      const [first, second] = m[1].split(/\s+/);
+      for (const word of second ? [`${first} ${second}`, first] : [first]) {
+        if (word.length < 3) continue;
+        const [thing] = this.s.o.things(word, p.at);
+        if (!thing) continue;
+        const at = middle(thing);
+        const target: ActTarget = thing.id
+          ? { type: 'OBJECT', id: thing.id, at, what: word }
+          : { type: 'POINT', at, what: word };
+        if (Math.abs(this.beside(p, target) ?? 0) > TURNS_FROM + 0.3) return null;
+        return { target, share: Math.min(0.7, m.index / Math.max(1, line.length)) };
+      }
+    }
+    return null;
+  }
+}

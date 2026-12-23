@@ -36,6 +36,10 @@ const NO_SEAT = new RegExp(
   'i',
 );
 
+/** A seat ends where its top goes down more than this, and is looked along so far (m). */
+const EDGE_DROP_M = 0.14;
+const EDGE_REACH_M = 1.2;
+
 /** What lets a look through between its bars, but nobody: looked for in small steps of height (m). */
 const BARS = /\b(?:fence|gate|railings?|handrail|banisters?|balustrade|hedge)\b/i;
 const BAR_M = 0.07;
@@ -138,6 +142,14 @@ export function stageRoom(
         if (rays.cast([a[0], a[1], a[2] + up], d, Math.hypot(...d), { skip })) return true;
       }
       return false;
+    },
+    edge(at, yaw) {
+      const [dx, dy] = [Math.sin(yaw), -Math.cos(yaw)];
+      for (let r = 0; r < EDGE_REACH_M; r += 0.03) {
+        const over: Vec3 = [at[0] + dx * r, at[1] + dy * r, at[2] + 0.25];
+        if (!rays.cast(over, [0, 0, -1], 0.25 + EDGE_DROP_M, { skip })) return r;
+      }
+      return null;
     },
     things: (word) => thingsCalled(doc, scene, set, frame, word),
     ledge: (at, height, towards, free, word) => {

@@ -32,6 +32,8 @@ export interface StageBody {
   /** How far an animal's body goes before and behind the middle of its feet (m); a person's: 0. */
   front: number;
   back: number;
+  /** From a person's hip to the knee (m), where that is known. */
+  thigh?: number;
 }
 
 /** The room of a set. */
@@ -59,6 +61,8 @@ export interface StageRoom {
     /** Only one of what the script calls so. */
     word?: string,
   ): { at: Vec3; yaw: number; floor: number } | null;
+  /** How far before a place on a seat its front edge is (m), null where it has none near. */
+  edge?(at: Readonly<Vec3>, yaw: number): number | null;
   /** The things of the set the script calls by a noun, each with the room it takes. */
   things?(word: string): StageThing[];
   /** How one lies on what a seat belongs to: the place of the hips, and the way the feet point. */
@@ -471,7 +475,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
           break;
         }
       }
-      return { at: [at[0], at[1], top], floor };
+      return { at: hipsOnSeat(room, [at[0], at[1], top], m.yaw, b), floor };
     }
     return null;
   };
@@ -729,6 +733,22 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
 }
 
 const chest = (at: Readonly<Vec3>, b: StageBody): Vec3 => [at[0], at[1], at[2] + 0.72 * b.height];
+
+/** Share of the thigh that lies on a seat at least. */
+const ON_SEAT = 0.9;
+
+/** Where the hips of somebody go who sits on a seat at `at`: nearer to its edge when their legs are short for it. */
+export function hipsOnSeat(
+  room: Pick<StageRoom, 'edge'>,
+  at: Readonly<Vec3>,
+  yaw: number,
+  b: Pick<StageBody, 'thigh'>,
+): Vec3 {
+  const edge = b.thigh ? (room.edge?.(at, yaw) ?? null) : null;
+  const ahead = edge === null ? 0 : Math.min(edge - 0.1, edge - ON_SEAT * b.thigh!);
+  if (ahead < 0.02) return [at[0], at[1], at[2]];
+  return [at[0] + Math.sin(yaw) * ahead, at[1] - Math.cos(yaw) * ahead, at[2]];
+}
 
 /** The top of a seat at a point somebody is to sit at: `at` and the floor beside it. */
 function seatUnder(room: StageRoom, at: Readonly<Vec3>): { at: Vec3; floor: number } | null {
