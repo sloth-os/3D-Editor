@@ -554,9 +554,10 @@ of the film. `character.lipsync` with a line's strip then moves the mouth.
 - Making the sounds takes far longer than mixing them. Most need a tenth of their length or less;
   drones, crowds, cities and jungles, which are many sounds in one, up to a quarter of it, once: the
   last 96 MB of made sounds are kept.
-- The voices are synthetic. Short lines are understood best, and the text belongs in the subtitles
-  too: a speech recogniser gets about four of ten words right in sentences it cannot guess, as many
-  as of another synthesizer of this kind. A leading part deserves a recording (`sound.import`, then
+- The voices are synthetic, and single words can be lost. A speech recogniser picked each of seven
+  short lines out of 18, but written down freely it gets about four of ten words right, as with
+  another synthesizer of this kind; deep, shouted and whispered voices are the hardest. Put the
+  words in the subtitles too. A leading part deserves a recording (`sound.import`, then
   `sound.align`).
 - Speech is English. For any other language there is `BABBLE`, or a recording.
 - `sound.align` takes WAV files of at most a minute, one speaker, little noise. On clean speech half
