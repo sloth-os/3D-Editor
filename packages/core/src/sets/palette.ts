@@ -147,6 +147,25 @@ export const SET_TOKENS = {
   soil: t('Soil', '#5d4632', 1),
   rust: t('Rust', '#9a5a38', 0.95),
   cobweb: t('Cobweb', '#dcdcd6', 1, { alpha: 0.35 }),
+  // sea and shore
+  sea: t('Sea', '#2f7f88', 0.14),
+  band: t('Red Paint', '#c43d2e', 0.6, { accent: true }),
+  rope: t('Rope', '#cdb282', 0.95),
+  net: t('Nets', '#5f8f8a', 0.95),
+  oilskin: t('Buoys', '#f08a2c', 0.5, { accent: true }),
+  // clear glass one sees and films through
+  clear: t('Clear Glass', '#cfe3e6', 0.06, { alpha: 0.13 }),
+  lens: t('Lens Glass', '#cfe8dc', 0.05, { alpha: 0.42 }),
+  bulb: t('Dark Lamp', '#e9e4d2', 0.25),
+  red_lamp: t('Red Light', '#ff4a30', 0.5, { glow: 5 }),
+  green_lamp: t('Green Light', '#4dffa0', 0.5, { glow: 4 }),
+  beam: t('Light Beam', '#ffe2a0', 1, { alpha: 0.24, glow: 1 }),
+  // sky
+  star: t('Stars', '#eaf0ff', 1, { glow: 2.4 }),
+  moon: t('Moon', '#fff6dc', 1, { glow: 1.5 }),
+  moon_b: t('Moon Shadow', '#e3dcc6', 1, { glow: 1 }),
+  aurora: t('Northern Lights', '#58f0b0', 1, { alpha: 0.6, glow: 0.8 }),
+  aurora_b: t('Northern Lights B', '#8c7bff', 1, { alpha: 0.5, glow: 0.7 }),
 } as const satisfies Record<string, TokenDef>;
 
 export type SetToken = keyof typeof SET_TOKENS;

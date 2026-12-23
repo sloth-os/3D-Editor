@@ -1,9 +1,9 @@
-import type { Vec3, Vec4 } from '../math/types';
+import type { Mat4, Vec3, Vec4 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { createMesh } from '../mesh/types';
-import { invert4 } from '../math/mat4';
+import { compose4, invert4, multiply4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import { SET_TOKENS, hexLinear, type SetToken, type TokenDef } from './palette';
 import { buildProp, propKey } from './props';
@@ -15,6 +15,7 @@ import {
   type SetScatter,
   type SetSpot,
   type SetSurface,
+  type SetWater,
   type TokenSwap,
 } from './types';
 
@@ -65,6 +66,8 @@ export interface SetInfo {
   params: Record<string, unknown>;
   size: [number, number];
   palette: Record<string, string>;
+  /** Its sea, lakes and ponds: the key of the plane and its level (m, in the set's own coordinates). */
+  waters?: SetWater[];
 }
 
 /** The material of a palette token: its colour (default: the token's own) and how its surface behaves. */
@@ -308,6 +311,7 @@ export function writeSet(
     seed: plan.seed,
     params: plan.params,
     size: plan.size,
+    ...(plan.waters.length ? { waters: plan.waters } : {}),
     palette: Object.fromEntries(
       [...materials.keys()].filter((t) => !t.includes('|')).map((t) => [t, plan.palette[t]]),
     ),
@@ -343,7 +347,7 @@ function surfaceMesh(s: SetSurface): MeshData {
     colors[i * 4] = s.shades[i * 3];
     colors[i * 4 + 1] = s.shades[i * 3 + 1];
     colors[i * 4 + 2] = s.shades[i * 3 + 2];
-    colors[i * 4 + 3] = 1;
+    colors[i * 4 + 3] = s.opacity?.[i] ?? 1;
   }
   mesh.colors = colors;
   mesh.uvs = s.uv ? s.faces.map((f) => f.flatMap((v) => [s.positions[v * 3], s.positions[v * 3 + 1]])) : null;
@@ -385,12 +389,20 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
   if (!info || typeof info.kind !== 'string') return null;
   const m = doc.worldMatrix(root.id);
   const turn = Math.atan2(m[1], m[0]);
-  const spots = (parse<SetSpot[]>(root.custom_props[SET_PROPS_KEYS.spots]) ?? []).map((s) => ({
-    ...s,
-    at: transformPoint3(m, s.at),
-    yaw: s.yaw + turn,
-    ...(s.look ? { look: transformPoint3(m, s.look) } : {}),
-  }));
+  const carriers = new Map<string, Mat4 | null>();
+  const spots = (parse<SetSpot[]>(root.custom_props[SET_PROPS_KEYS.spots]) ?? []).map((s) => {
+    if (s.on === undefined)
+      return {
+        ...s,
+        at: transformPoint3(m, s.at),
+        yaw: s.yaw + turn,
+        ...(s.look ? { look: transformPoint3(m, s.look) } : {}),
+      };
+    // a place on a piece goes where the piece has been moved
+    if (!carriers.has(s.on)) carriers.set(s.on, movedBy(doc, root, s.on));
+    const by = carriers.get(s.on) ?? m;
+    return { ...s, at: transformPoint3(by, s.at), yaw: s.yaw + Math.atan2(by[1], by[0]) };
+  });
   return {
     collection: root.collection,
     root: root.id,
@@ -399,6 +411,20 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
     spots,
     materials: parse<Record<string, string>>(root.custom_props[SET_PROPS_KEYS.materials]) ?? {},
   };
+}
+
+/** From the set's own coordinates to the scene, by way of a piece: as if it still stood where it was put. */
+function movedBy(doc: SceneDoc, root: ObjectData, key: string): Mat4 | null {
+  const o = pieceOf(doc, root.id, key);
+  const at = o && parse<number[]>(o.custom_props[SET_PROPS_KEYS.placed]);
+  if (!o || !at) return null;
+  const was = invert4(compose4([at[0], at[1], at[2]], [at[3], at[4], at[5]], [at[6], at[7], at[8]]));
+  return was && multiply4(doc.worldMatrix(o.id), was);
+}
+
+/** The object of a set that has a key of its plan. */
+export function pieceOf(doc: SceneDoc, root: string, key: string): ObjectData | undefined {
+  return doc.listObjects().find((o) => o.parent === root && o.custom_props[SET_PROPS_KEYS.key] === key);
 }
 
 /** Every set of the document that set.create made. */

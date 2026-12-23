@@ -6,7 +6,7 @@ import { Rng } from '../generate/random';
 import { prepareSky, sampleSkyModel } from '../render/sky';
 import { hexLinear } from './palette';
 import type { SetToken } from './palette';
-import { buildProp, fitProp } from './props';
+import { SET_PROPS, buildProp, fitProp } from './props';
 import { Site, dist, lineAt, lineLength, type GroundPaint } from './site';
 import type {
   SetLamp,
@@ -15,6 +15,7 @@ import type {
   SetScatter,
   SetSpot,
   SetSurface,
+  SetWater,
   SetWay,
   TokenSwap,
 } from './types';
@@ -64,6 +65,7 @@ export class Planner {
   readonly scatters: SetScatter[] = [];
   readonly lamps: SetLamp[] = [];
   readonly spots: SetSpot[] = [];
+  readonly waters: SetWater[] = [];
   readonly warnings: string[] = [];
   private readonly names = new Map<string, number>();
 
@@ -207,7 +209,7 @@ export class Planner {
     name: string,
     x: number,
     y: number,
-    o: { yaw?: number; radius?: number; z?: number; note: string },
+    o: { yaw?: number; radius?: number; z?: number; note: string; on?: string },
   ): SetSpot {
     const spot: SetSpot = {
       name: this.spotName(name),
@@ -216,10 +218,32 @@ export class Planner {
       yaw: o.yaw ?? 0,
       radius: o.radius ?? 0.9,
       note: o.note,
+      ...(o.on ? { on: o.on } : {}),
     };
     this.spots.push(spot);
     this.site?.keepFree({ at: [x, y], radius: spot.radius!, above: 0.32 });
     return spot;
+  }
+
+  /** Marks for the places a prop has: its seats, its deck. They move with it. */
+  placesOf(piece: SetPiece): void {
+    const k = typeof piece.scale === 'number' ? piece.scale : piece.scale[0];
+    const [c, s] = [Math.cos(piece.yaw), Math.sin(piece.yaw)];
+    for (const q of SET_PROPS.get(piece.model)?.places?.(
+      SET_PROPS.get(piece.model)!.schema.parse(piece.params),
+    ) ?? [])
+      this.mark(
+        q.name,
+        piece.at[0] + (q.at[0] * c - q.at[1] * s) * k,
+        piece.at[1] + (q.at[0] * s + q.at[1] * c) * k,
+        {
+          yaw: q.yaw + piece.yaw,
+          radius: q.radius,
+          z: piece.at[2] + q.at[2] * k,
+          note: q.note,
+          on: piece.key,
+        },
+      );
   }
 
   /**

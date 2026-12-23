@@ -165,6 +165,7 @@ export function finish(
     lamps: pl.lamps,
     spots: pl.spots,
     ways: pl.site?.ways ?? [],
+    waters: pl.waters,
     world,
     warnings: pl.warnings,
   };

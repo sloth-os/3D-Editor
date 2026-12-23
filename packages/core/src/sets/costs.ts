@@ -18,6 +18,7 @@ export const SET_MOST: Readonly<Record<string, { faces: number; objects: number;
   INTERIOR: { faces: 60_000, objects: 320, instances: 0 },
   MEADOW: { faces: 90_000, objects: 360, instances: 16_000 },
   MOUNTAIN_VALLEY: { faces: 100_000, objects: 330, instances: 17_000 },
+  COAST: { faces: 250_000, objects: 400, instances: 17_000 },
 };
 
 /** Largest prop with its numbers at their maxima (stone_wall: 17,660 faces), rounded up. */

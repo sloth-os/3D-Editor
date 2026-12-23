@@ -295,8 +295,10 @@ export function lake(
       const k = (i + 1) % n;
       faces.push([a + i, b + i, b + k, a + k]);
     }
+  const key = pl.key(o.key);
+  pl.waters.push({ key, level: o.level });
   pl.surfaces.push({
-    key: pl.key(o.key),
+    key,
     label: o.label,
     layer: 'ground',
     positions,
