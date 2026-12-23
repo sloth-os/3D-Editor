@@ -113,8 +113,8 @@ shot.
 | New renderer | A server with another renderer draws all pictures anew                                                         |
 | Damaged file | Its picture is drawn again                                                                                     |
 
-The job's `film.pictures` counts them: `drawn`, `kept` (found) and `repeated` (frames that show the
-same as the frame before them).
+`pictures` in the job's `film` counts them: `drawn`, `kept` (found) and `repeated` (frames that show
+the same as the frame before them).
 
 ## Sound
 
@@ -131,9 +131,9 @@ Loudness is always that of the whole film, so a part sounds as it does in the fi
   sound that cannot be read is left out with a warning.
 - Sound is put beside the picture without encoding the picture again.
 
-`film.sound` of the job: `loudness` (LUFS; null: silent) and the `target`, loudness `range`, true
-`peak`, `gain_db` the mix was raised by, `limited_db` the limiter took off at most, and the loudness
-of each bus.
+`sound` in the job's `film`: `loudness` (LUFS; null: silent) and the `target`, loudness `range`,
+true `peak`, `gain_db` the mix was raised by, `limited_db` the limiter took off at most, and the
+loudness of each bus.
 
 ## Subtitles
 
@@ -150,7 +150,8 @@ Without the parameter it is `BURN` where the film burns its subtitles (`burn_sub
 ## The check of the file
 
 When the film is written, it is decoded once and measured, so that a fault is found before someone
-watches it, and so that an agent that cannot watch it knows what it made. `film.check` holds:
+watches it, and so that an agent that cannot watch it knows what it made. `check` in the job's
+`film` holds:
 
 | Field                         | Meaning                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------- |
@@ -175,7 +176,7 @@ was asked for. How many render processes it uses is decided as described
 `check`.
 
 A film export that is interrupted by the end of the server, or by its crash, waits and goes on at
-the next start, up to five times (`film.resumed`); other exports fail then.
+the next start, up to five times (counted in `resumed`); other exports fail then.
 
 Logs: `video export queued`, `started` and `done` with the job, the project, `film` and the time
 each part took in milliseconds: `plan`, `sound`, `picture`, `encode`, `mux`, `check`, `files`, and
