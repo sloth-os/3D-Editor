@@ -1,6 +1,17 @@
-import type { ShotData } from '../doc/types';
+import type { LookSettings, ShotData } from '../doc/types';
+import type { SceneDoc } from '../doc/scene-doc';
+import { shotLook } from '../eval/shot-scene';
 import type { ExportRenderDocument } from '../export/document';
-import { renderSceneSoftware, type RenderedImage } from '../render';
+import {
+  estimateRenderBufferBytes,
+  renderSceneSoftware,
+  type RenderedImage,
+  type SoftwareAovName,
+  type SoftwareRenderOptions,
+} from '../render';
+import { estimateFinishBytes, finishFilm, isPlainFinish, planFinish, type FinishOptions } from './finish';
+import { lookLut } from './lut';
+import { completeLook } from './settings';
 
 /*
  * The picture of one shot of the film at one scene frame, finished: the scene as the shot shows it (its
@@ -29,21 +40,16 @@ export interface ShotPictureOptions {
   filmFrame?: number;
 }
 
-/** Renders shot `shot` at `sceneFrame` (which may be fractional): opaque display pixels. */
-export function renderShotPicture(
-  entry: ExportRenderDocument,
-  shot: Pick<ShotData, 'id' | 'camera'>,
-  sceneFrame: number,
-  opts: ShotPictureOptions,
-): RenderedImage {
+type ShotRef = Pick<ShotData, 'id' | 'camera'>;
+
+/** The renderer's options for a shot of the film at a quality, without the frame and the camera. */
+function qualityOptions(
+  opts: Pick<ShotPictureOptions, 'width' | 'height' | 'quality'>,
+): SoftwareRenderOptions {
   const quality = opts.quality ?? 'standard';
-  return renderSceneSoftware(entry.doc, {
+  return {
     width: opts.width,
     height: opts.height,
-    frame: sceneFrame,
-    shot: shot.id,
-    cameraId: shot.camera ?? undefined,
-    evaluator: entry.evaluator,
     engine: 'RASTER',
     samples: quality === 'high' ? 4 : quality === 'standard' ? 2 : 1,
     msaa: true,
@@ -52,5 +58,87 @@ export function renderShotPicture(
     resolve: 'tonemap',
     dither: true,
     materialMaps: true,
+  };
+}
+
+function renderShot(
+  entry: ExportRenderDocument,
+  shot: ShotRef,
+  sceneFrame: number,
+  opts: ShotPictureOptions,
+  more: Partial<SoftwareRenderOptions>,
+): RenderedImage {
+  return renderSceneSoftware(entry.doc, {
+    ...qualityOptions(opts),
+    frame: sceneFrame,
+    shot: shot.id,
+    cameraId: shot.camera ?? undefined,
+    evaluator: entry.evaluator,
+    ...more,
   });
+}
+
+/** The look a shot is finished with: the film's, its script scene's and its own, whole and in range. */
+export function finalLook(doc: SceneDoc, shotId: string): LookSettings {
+  return completeLook(shotLook(doc.getFilm(), doc.getShotFilm(shotId)));
+}
+
+/**
+ * Shot `shot` at `sceneFrame` in scene-linear light, before its finish: `RenderedImage.film`, which the
+ * next render writes over, with the passes asked for.
+ */
+export function renderShotLinear(
+  entry: ExportRenderDocument,
+  shot: ShotRef,
+  sceneFrame: number,
+  opts: ShotPictureOptions & { aovs?: SoftwareAovName[] },
+): RenderedImage {
+  return renderShot(entry, shot, sceneFrame, opts, { linear: true, aovs: opts.aovs });
+}
+
+/** How the document shows light, for `finishFilm`: the render settings' exposure and view transform. */
+export function displayOptions(doc: SceneDoc): Pick<FinishOptions, 'exposure' | 'view'> {
+  const { exposure, view_transform } = doc.getRender();
+  return { exposure: Math.pow(2, exposure ?? 0), view: view_transform };
+}
+
+/** Renders shot `shot` at `sceneFrame` (which may be fractional): opaque display pixels. */
+export function renderShotPicture(
+  entry: ExportRenderDocument,
+  shot: ShotRef,
+  sceneFrame: number,
+  opts: ShotPictureOptions,
+): RenderedImage {
+  const { doc } = entry;
+  const { width, height } = opts;
+  const look = finalLook(doc, shot.id);
+  const finish: FinishOptions = {
+    filmFrame: opts.filmFrame ?? Math.round(sceneFrame),
+    lut: lookLut(doc, look),
+    plain: opts.plain,
+  };
+  const plan = planFinish(look, width, height, finish);
+  if (isPlainFinish(plan) && plan.exposure === 1) return renderShot(entry, shot, sceneFrame, opts, {});
+  const { film } = renderShotLinear(entry, shot, sceneFrame, opts);
+  return {
+    width,
+    height,
+    data: finishFilm(film!, width, height, look, { ...finish, ...displayOptions(doc) }),
+  };
+}
+
+/** Bytes a shot's picture needs besides the document: the renderer's buffers and those of its finish. */
+export function estimateShotPictureBytes(
+  doc: SceneDoc,
+  shotId: string,
+  opts: Pick<ShotPictureOptions, 'width' | 'height' | 'quality'>,
+): number {
+  const { width, height } = opts;
+  const look = finalLook(doc, shotId);
+  const plan = planFinish(look, width, height, { lut: lookLut(doc, look) });
+  const render = qualityOptions(opts);
+  if (isPlainFinish(plan) && plan.exposure === 1) return estimateRenderBufferBytes(render, doc);
+  return (
+    estimateRenderBufferBytes({ ...render, linear: true }, doc) + estimateFinishBytes(look, width, height)
+  );
 }
