@@ -86,8 +86,9 @@ describe('sound generators', () => {
       const a = renderRecipe(recipe(id)).channels[0].slice();
       clearRenderedRecipes();
       renderRecipe(recipe('sfx.pop'));
-      expect(renderRecipe(recipe(id)).channels[0]).toEqual(a);
-      expect(renderRecipe(recipe(id, {}, 2)).channels[0]).not.toEqual(a);
+      const same = (b: Float32Array) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+      expect(same(renderRecipe(recipe(id)).channels[0]), id).toBe(true);
+      expect(same(renderRecipe(recipe(id, {}, 2)).channels[0]), id).toBe(false);
     }
   });
 
