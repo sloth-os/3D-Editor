@@ -188,6 +188,20 @@ export class WeightField {
     this.tally.add(this.bone('hips'), hips);
   }
 
+  /** The front of the ribs goes with the breath. */
+  private onBreath(p: Readonly<Vec3>): void {
+    const m = this.shape.skeleton.marks;
+    const long = m.neckBase - m.chestZ;
+    const up = (p[2] - m.chestZ - 0.5 * long) / (0.8 * long);
+    const front = spread((0.03 * this.shape.h - p[1]) / (0.09 * this.shape.h));
+    const share = 0.95 * front * Math.max(0, 1 - up * up) ** 2;
+    if (!(share > 0.01)) return;
+    const chest = this.bone('chest');
+    const w = this.tally.take(chest);
+    this.tally.add(chest, w * (1 - share));
+    this.tally.add(this.bone('breath'), w * share);
+  }
+
   private spineJoints(): Joint[] {
     const { marks: m } = this.shape.skeleton;
     const h = this.shape.h;
@@ -341,6 +355,7 @@ export class WeightField {
       else this.onFoot(p, S);
     }
     if (trunk > 1e-9) this.onTrunk(p, trunk);
+    this.onBreath(p);
   }
 
   /** The weights of every vertex of `positions` (modelling pose). */

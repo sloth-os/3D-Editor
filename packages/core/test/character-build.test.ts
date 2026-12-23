@@ -122,7 +122,7 @@ describe('the presets', () => {
     const m = build(spec);
     checkMeshes(m, boneNames(m));
     const names = m.parts.map((p) => p.name);
-    for (const part of ['Body', 'Head', 'Eyes', 'Brows']) expect(names).toContain(part);
+    for (const part of ['Body', 'Head', 'Eyes']) expect(names).toContain(part);
     expect(new Set(names).size).toBe(names.length);
     expect(m.vertices).toBe(m.parts.reduce((a, p) => a + p.mesh.positions.length / 3, 0));
   });

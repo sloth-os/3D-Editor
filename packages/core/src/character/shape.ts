@@ -3,6 +3,7 @@ import { transformPoint3 } from '../math/vec3';
 import { SIDES, sideSign, type Side } from '../desk/characters/rig';
 import { ShapeField, ellipsoidShape, loftShape, type LoftAxis, type LoftSection } from './field';
 import { characterSkeleton, type CharacterSkeleton } from './skeleton';
+import { faceForm } from './face-measures';
 import type { CharacterDesign } from './spec';
 
 /*
@@ -215,17 +216,7 @@ export function bodyShape(design: CharacterDesign): BodyShape {
           k: 0.028 * h,
         }))
       : [];
-  const H = m.headH;
-  const cheeks = 1 + 0.07 * fat - 0.05 * thin + (child ? 0.05 : 0);
-  const skull: BodyMass[] = [
-    { center: [0, 0.03 * H, m.chin + 0.6 * H], radii: [0.4 * H, 0.43 * H, 0.4 * H], k: 0.05 * H },
-    {
-      center: [0, -0.09 * H, m.chin + 0.335 * H],
-      radii: [0.345 * H * cheeks, 0.33 * H, 0.3 * H],
-      k: 0.16 * H,
-    },
-    { center: [0, -0.25 * H, m.chin + 0.12 * H], radii: [0.15 * H, 0.12 * H, 0.11 * H], k: 0.13 * H },
-  ];
+  const skull = skullOf(design, m.headH, m.chin, child);
   return {
     design,
     skeleton,
@@ -240,6 +231,47 @@ export function bodyShape(design: CharacterDesign): BodyShape {
     skull,
     seam: { arm: 0.03 * h, leg: 0.026 * h, neck: 0.024 * h },
   };
+}
+
+/** The skull, the face, the chin, then cheeks, jaw and brow in pairs: the head without its features. */
+function skullOf(design: CharacterDesign, H: number, chin: number, child: boolean): BodyMass[] {
+  const f = faceForm(design);
+  const thin = Math.max(0, -design.build.weight);
+  const at = (x: number, y: number, z: number): Vec3 => [x * H, y * H, chin + z * H];
+  const size = (x: number, y: number, z: number): Vec3 => [x * H, y * H, z * H];
+  const wide = 1 + 0.05 * f.cheeks - 0.04 * thin + (child ? 0.03 : 0);
+  const low = 0.012 * f.long;
+  const out: BodyMass[] = [
+    { center: at(0, 0.03, 0.6), radii: size(0.4 + 0.016 * f.crown, 0.43, 0.4), k: 0.05 * H },
+    { center: at(0, -0.09, 0.335 - low), radii: size(0.33 * wide, 0.325, 0.3), k: 0.16 * H },
+    {
+      center: at(0, -0.278 - 0.018 * f.chin, 0.115 - low),
+      radii: size(0.125 + 0.03 * f.jaw, 0.11 + 0.012 * f.chin, 0.105 + 0.012 * f.chin),
+      k: 0.11 * H,
+    },
+    // under the lips, round the teeth
+    { center: at(0, -0.25, 0.185), radii: size(0.17, 0.148, 0.11), k: 0.09 * H },
+  ];
+  for (const s of [1, -1]) {
+    out.push({
+      center: at(s * (0.205 + 0.01 * f.cheeks), -0.235, 0.275),
+      radii: size(0.115 + 0.022 * f.cheeks, 0.12 + 0.014 * f.cheeks, 0.095 + 0.016 * f.cheeks),
+      k: 0.09 * H,
+    });
+    const jaw = Math.max(-0.5, f.jaw);
+    out.push({
+      center: at(s * (0.15 + 0.05 * jaw), -0.1, 0.155 - 0.02 * f.jowl),
+      radii: size(0.085 + 0.02 * jaw + 0.03 * f.jowl, 0.14, 0.09 + 0.018 * jaw + 0.012 * f.jowl),
+      k: 0.1 * H,
+    });
+    // the bone the brow lies on
+    out.push({
+      center: at(s * 0.15, -0.27, 0.665),
+      radii: size(0.17, 0.125, 0.075),
+      k: 0.1 * H,
+    });
+  }
+  return out;
 }
 
 export const loftOf = (l: BodyLoft) => loftShape(l.axis, l.sections, l.cap);
@@ -258,7 +290,17 @@ export function neckSeam(shape: BodyShape): number {
 export function pastNeck(shape: BodyShape): (p: Readonly<Vec3>) => number {
   const seam = neckSeam(shape);
   const r = 1.1 * shape.neck.sections[0].w;
-  return (p) => p[2] - seam - 0.6 * Math.max(0, Math.abs(p[0]) - r);
+  const neck = new ShapeField();
+  for (const S of SIDES) neck.add(loftOf(shape.slope[S]), shape.seam.neck);
+  neck.add(loftOf(shape.neck), shape.seam.neck);
+  const skull = new ShapeField();
+  for (const m of shape.skull) skull.add(massOf(m), m.k);
+  // a jaw that hangs beside the neck, lower than the seam, is the head's
+  return (p) =>
+    Math.max(
+      p[2] - seam - 0.6 * Math.max(0, Math.abs(p[0]) - r),
+      p[2] > seam - 0.1 * shape.h ? neck.value(p[0], p[1], p[2]) - skull.value(p[0], p[1], p[2]) : -Infinity,
+    );
 }
 
 /** The skin's field in the modelling pose, without hands and feet, the head only roughly. */

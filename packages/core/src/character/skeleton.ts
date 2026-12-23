@@ -12,6 +12,7 @@ import {
   type BoneSpec,
   type Side,
 } from '../desk/characters/rig';
+import { faceMeasures, type FaceMeasures } from './face-measures';
 import type { CharacterDesign } from './spec';
 
 /*
@@ -68,9 +69,10 @@ export interface HandFrame {
 
 export interface CharacterSkeleton {
   marks: HumanoidMarks;
+  face: FaceMeasures;
   /** The bones the desk's poses move: the desk's 22, then the fingers. */
   bones: BoneSpec[];
-  /** Bones only the armature has: the joint helpers. */
+  /** Bones only the armature has: the joint helpers and the bones of the face. */
   extra: BoneSpec[];
   helpers: HelperBone[];
   fingers: FingerPlan[];
@@ -215,6 +217,28 @@ function frameOf(head: Readonly<Vec3>, dir: Readonly<Vec3>, z: Readonly<Vec3>): 
   return [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, zz[0], zz[1], zz[2], 0, head[0], head[1], head[2], 1];
 }
 
+/**
+ * The bones of the face. `gaze` turns an eye to what is looked at, its child `eye` carries the eyeball
+ * and the small moves of its own; turning about +X an eye looks down, the upper lid and the jaw close
+ * and open. Half-way between the head and the upper lid a helper keeps the lid's skin off the eyeball.
+ */
+function faceBones(f: FaceMeasures, extra: BoneSpec[], helpers: HelperBone[]): void {
+  const down: Vec3 = [0, 0, -1];
+  for (const S of SIDES) {
+    const head = f.eye[S];
+    const tail = (k: number): Vec3 => [head[0], head[1] - k * f.eyeR, head[2]];
+    extra.push(
+      { name: `gaze.${S}`, parent: 'head', head, tail: tail(1.6), zAxis: down },
+      { name: `eye.${S}`, parent: `gaze.${S}`, head, tail: tail(1.3), zAxis: down },
+      { name: `lid_upper.${S}`, parent: 'head', head, tail: tail(1.1), zAxis: down },
+      { name: `lid_lower.${S}`, parent: 'head', head, tail: tail(1.05), zAxis: down },
+      { name: `lid_mid.${S}`, parent: 'head', head, tail: tail(0.8), zAxis: down },
+    );
+    helpers.push({ name: `lid_mid.${S}`, follows: `lid_upper.${S}` });
+  }
+  extra.push({ name: 'jaw', parent: 'head', head: f.jaw.head, tail: f.jaw.tail, zAxis: down });
+}
+
 /** The bones of a character, their rest and the pose its meshes are modelled in. */
 export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
   const { bones: desk, marks } = humanoidBones(design.layout, design.height);
@@ -284,7 +308,19 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
     helper(`buttock.${S}`, 'hips', `thigh.${S}`, [0, 1, 0], (-s * MODEL_LEG_OUT) / 2);
     helper(`knee.${S}`, `thigh.${S}`, `shin.${S}`, [0, 1, 0], 0);
   }
+  const face = faceMeasures(design, marks);
+  faceBones(face, extra, helpers);
+  // lifts the front of the chest for a breath, and nothing that hangs on the chest
+  const breathZ = marks.chestZ + 0.55 * (marks.neckBase - marks.chestZ);
+  extra.push({
+    name: 'breath',
+    parent: 'chest',
+    head: [0, 0, breathZ],
+    tail: [0, -0.06 * design.height, breathZ],
+    zAxis: [0, 0, 1],
+  });
+  for (const b of extra) if (!model.has(b.name)) model.set(b.name, model.get('head')!);
   const rest = new Map<string, Mat4>();
   for (const [name, r] of restMatrices(boneData([...bones, ...extra]))) rest.set(name, r.matrix);
-  return { marks, bones, extra, helpers, fingers, hands, rest, model };
+  return { marks, face, bones, extra, helpers, fingers, hands, rest, model };
 }

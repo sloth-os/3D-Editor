@@ -2,22 +2,17 @@ import type { Mat4, Vec3 } from '../math/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { createMesh, type MeshData } from '../mesh/types';
 import type { VertexGroupData } from '../doc/types';
-import { SIDES } from '../desk/characters/rig';
+import { transformPoint3 } from '../math/vec3';
+import { SIDES, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
 import { TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
 import { FOOT_SEAM, SHOE_TRIM, footSurface, shoeSurface } from './foot';
 import { HAND_SEAM, handSurface } from './hand';
-import {
-  EYE_IRIS,
-  EYE_PUPIL,
-  EYE_WHITE,
-  HEAD_LIPS,
-  HEAD_SKIN,
-  browSurface,
-  eyeSurface,
-  hairSurface,
-  headSurface,
-} from './head';
+import { EYE_GLINT, EYE_IRIS, EYE_PUPIL, EYE_WHITE, eyeSurface } from './eyes';
+import { HEAD_SLOTS, faceMesh, type FaceMesh, type HeadSlot } from './face';
+import { faceShifts } from './face-keys';
+import { bodyColors, faceColors, faceGroups, lidShifts } from './face-skin';
+import { hairSurface } from './hair';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign } from './spec';
 import { loopAt, mergeSurface, sewLoops, sewOn, surfaceOf, trimSurface, type Surface } from './surface';
@@ -34,6 +29,8 @@ export interface CharacterMaterial {
   label: string;
   color: string;
   roughness: number;
+  /** Light it gives off by itself (a glint in the eye). */
+  glow?: number;
 }
 
 /** One mesh of a character, at rest. */
@@ -43,12 +40,15 @@ export interface CharacterPart {
   groups: VertexGroupData[];
   /** Keys of its materials, by slot. */
   materials: string[];
-  /** Bones its vertices follow, for a part that follows just one. */
+  /** Bones its vertices follow. */
   bones: string[];
+  /** Shape keys: how far each vertex goes (x, y, z in metres), by name. */
+  keys?: Map<string, Float32Array>;
 }
 
 export interface CharacterMeshes {
   shape: BodyShape;
+  face: FaceMesh;
   parts: CharacterPart[];
   materials: CharacterMaterial[];
   vertices: number;
@@ -82,7 +82,7 @@ const TITLES: Record<string, string> = {
 };
 
 /** Vertex groups of weights, only of the bones that carry something. */
-function groupsOf(w: SkinWeights): VertexGroupData[] {
+function groupsOf(w: SkinWeights): [string, Float32Array][] {
   const n = w.index.length / 4;
   const dense = new Map<number, Float32Array>();
   for (let i = 0; i < w.index.length; i++) {
@@ -92,9 +92,7 @@ function groupsOf(w: SkinWeights): VertexGroupData[] {
     if (!g) dense.set(b, (g = new Float32Array(n)));
     g[i >> 2] = w.weight[i];
   }
-  return [...dense]
-    .sort((a, b) => a[0] - b[0])
-    .map(([b, weights]) => ({ name: w.bones[b], weights: encodeFloat32(weights) }));
+  return [...dense].sort((a, b) => a[0] - b[0]).map(([b, weights]) => [w.bones[b], weights]);
 }
 
 const vertexAt = (s: Surface, v: number): Vec3 => [
@@ -102,6 +100,44 @@ const vertexAt = (s: Surface, v: number): Vec3 => [
   s.positions[v * 3 + 1],
   s.positions[v * 3 + 2],
 ];
+
+/** Brows: the hair's colour, darker and warmer; under fair or white hair still seen on the skin. */
+function browColour(hair: string, skin: string): string {
+  const light = (hex: string) =>
+    [1, 3, 5].reduce((a, i, j) => a + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.6, 0.1][j], 0);
+  const near = light(hair) > light(skin) - 30 && light(hair) < 215;
+  return shaded(hair, near ? 0.42 : light(hair) > 200 ? 0.12 : 0.25, [70, 30, 18]);
+}
+
+/** How red the skin of the body is at a place in the modelling pose: over the bones of the joints, at the fingertips. */
+function redness(shape: BodyShape): (p: Readonly<Vec3>) => number {
+  const { h, skeleton: sk } = shape;
+  const spots: { c: Vec3; r: number; k: number }[] = [];
+  const spot = (bone: string, k: number, r: number, shift: Vec3 = [0, 0, 0]) => {
+    const b = [...sk.bones].find((x) => x.name === bone);
+    if (!b) return;
+    const c = transformPoint3(sk.model.get(bone)!, b.head);
+    spots.push({ c: [c[0] + shift[0] * h, c[1] + shift[1] * h, c[2] + shift[2] * h], r: r * h, k });
+  };
+  for (const S of SIDES) {
+    spot(`forearm.${S}`, 0.5, 0.022, [0, 0.016, 0]);
+    spot(`shin.${S}`, 0.5, 0.03, [0, -0.028, 0]);
+    for (const f of ['index', 'middle', 'ring', 'pinky']) {
+      spot(`${f}.1.${S}`, 0.4, 0.009);
+      spot(`${f}.2.${S}`, 0.35, 0.006);
+      spot(`${f}.3.${S}`, 0.4, 0.008);
+    }
+    spot(`toe.${S}`, 0.4, 0.03);
+  }
+  return (p) => {
+    let a = 0;
+    for (const { c, r, k } of spots) {
+      const d = ((p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2) / (r * r);
+      if (d < 6) a += k * Math.exp(-d);
+    }
+    return a;
+  };
+}
 
 /** The skin of body, hands and feet as one surface, open at the neck. */
 function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: boolean): Surface {
@@ -158,18 +194,14 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     if (!materials.some((x) => x.key === key)) materials.push({ key, label, color, roughness });
     return key;
   };
-  const add = (name: string, s: Surface, mats: string[], bind: WeightStyle | 'head' = 'skin'): Surface => {
-    if (!s.faces.length) return s;
-    let groups: VertexGroupData[];
-    let rest: number[];
-    if (bind === 'head') {
-      rest = s.positions;
-      groups = [{ name: 'head', weights: encodeFloat32(new Float32Array(rest.length / 3).fill(1)) }];
-    } else {
-      const w = field.weights(s.positions, bind);
-      rest = toRest(s.positions, w, shape.skeleton.model as ReadonlyMap<string, Mat4>);
-      groups = groupsOf(w);
-    }
+  const put = (
+    name: string,
+    s: Surface,
+    mats: string[],
+    rest: number[],
+    weights: readonly (readonly [string, Float32Array])[],
+    colors: number[] | null = null,
+  ): void => {
     // slots nothing uses are left out
     const used = [...new Set(s.materials)].sort((a, b) => a - b);
     parts.push({
@@ -179,12 +211,30 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
         faces: s.faces,
         faceMaterials: s.materials.map((x) => used.indexOf(x)),
         faceSmooth: s.faces.map(() => true),
+        colors,
       }),
-      groups,
+      groups: weights.map(([bone, w]) => ({ name: bone, weights: encodeFloat32(w) })),
       materials: used.map((x) => mats[x]),
-      bones: groups.map((g) => g.name),
+      bones: weights.map(([bone]) => bone),
     });
-    return s;
+  };
+  const add = (
+    name: string,
+    s: Surface,
+    mats: string[],
+    bind: WeightStyle = 'skin',
+    colors: number[] | null = null,
+  ): void => {
+    if (!s.faces.length) return;
+    const w = field.weights(s.positions, bind);
+    put(
+      name,
+      s,
+      mats,
+      toRest(s.positions, w, shape.skeleton.model as ReadonlyMap<string, Mat4>),
+      groupsOf(w),
+      colors,
+    );
   };
 
   // from the skin outwards: a top hangs over the trousers
@@ -202,35 +252,75 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
   // far enough in that nobody sees its end in the mouth of a wide sleeve
   body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
-  add('Body', body, [skin]);
+  add('Body', body, [skin], 'skin', bodyColors(body.positions, design, redness(shape)));
 
-  const head = headSurface(shape, cells.head * H);
-  const own = loopAt(head, seam, 0.6 * cells.head * H);
-  if (own && edge.length) {
+  // ---- the head: one mesh with all that the face moves
+  const face = faceMesh(shape, cells.head * H);
+  const head = face.surface;
+  if (edge.length) {
     // the edge of the body, taken over point by point
-    const ring = edge;
-    const first = mergeSurface(head, { positions: ring.flat(), faces: [], materials: [] });
+    const first = mergeSurface(head, { positions: edge.flat(), faces: [], materials: [] });
+    for (const list of Object.values(face.info) as unknown[][])
+      for (let i = 0; i < edge.length; i++)
+        list.push(list === face.info.zone ? 'skin' : list === face.info.side ? null : 0);
     sewLoops(
       head,
-      own,
-      ring.map((_, i) => first + i),
-      HEAD_SKIN,
+      face.neck,
+      edge.map((_, i) => first + i),
+      HEAD_SLOTS.indexOf('skin'),
     );
   }
-  const lips = material('lips', 'Lips', shaded(design.skin, 0.42, [140, 40, 45]), 0.45);
-  const slots: string[] = [];
-  slots[HEAD_SKIN] = skin;
-  slots[HEAD_LIPS] = lips;
-  add('Head', head, slots);
+  // under white hair too the lashes draw the line of the eye
+  const dark = shaded(design.hair.color, 0.85, [30, 16, 12]);
+  const slots: Record<HeadSlot, string> = {
+    skin,
+    brows: material('brows', 'Brows', browColour(design.hair.color, design.skin), 0.7),
+    lashes: material('lashes', 'Lashes', dark, 0.6),
+    mouth: material('mouth', 'Mouth', '#7c2226', 0.6),
+    teeth: material('teeth', 'Teeth', '#fffaf0', 0.25),
+    tongue: material('tongue', 'Tongue', '#d0626a', 0.4),
+  };
+  const groups = faceGroups(face, field.weights(head.positions));
+  put(
+    'Head',
+    head,
+    HEAD_SLOTS.map((k) => slots[k]),
+    head.positions,
+    [...groups],
+    faceColors(face, design),
+  );
+  parts[parts.length - 1].keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
   const eyes: string[] = [];
-  eyes[EYE_WHITE] = material('eye_white', 'Eye White', '#f4f1ea', 0.18);
-  eyes[EYE_IRIS] = material('iris', 'Iris', design.eyes.color, 0.15);
-  eyes[EYE_PUPIL] = material('pupil', 'Pupil', '#0b0908', 0.1);
-  add('Eyes', eyeSurface(shape), eyes, 'head');
-  const hair = material('hair', 'Hair', design.hair.color, 0.62);
-  add('Brows', browSurface(shape), [hair], 'head');
-  const cap = hairSurface(shape, cells.hair * H);
-  if (cap) add('Hair', cap, [hair], 'head');
+  eyes[EYE_WHITE] = material('eye_white', 'Eye White', '#f7f4ee', 0.22);
+  eyes[EYE_IRIS] = material('iris', 'Iris', design.eyes.color, 0.22);
+  eyes[EYE_PUPIL] = material('pupil', 'Pupil', '#0b0908', 0.16);
+  eyes[EYE_GLINT] = material('glint', 'Glint', '#ffffff', 0.3);
+  materials.find((x) => x.key === 'glint')!.glow = 0.75;
+  // a little light of their own: the lips' shade would make them grey
+  materials.find((x) => x.key === 'teeth')!.glow = 0.1;
+  const eye = eyeSurface(face.measures, design.detail);
+  const bone = (name: string, on: (s: Side | null) => boolean): [string, Float32Array] => [
+    name,
+    Float32Array.from(eye.side, (x) => (on(x) ? 1 : 0)),
+  ];
+  put(
+    'Eyes',
+    eye.surface,
+    eyes,
+    eye.surface.positions,
+    [bone('eye.L', (x) => x === 'L'), bone('eye.R', (x) => x === 'R'), bone('head', (x) => x === null)],
+    eye.colors,
+  );
+  const hair = hairSurface(shape, cells.hair * H);
+  if (hair)
+    put(
+      'Hair',
+      hair.surface,
+      [material('hair', 'Hair', design.hair.color, 0.5)],
+      hair.surface.positions,
+      [['head', new Float32Array(hair.surface.positions.length / 3).fill(1)]],
+      hair.colors,
+    );
 
   for (const c of design.clothes) {
     const slot = CLOTHES_SLOT[c.item];
@@ -253,6 +343,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   }
   return {
     shape,
+    face,
     parts,
     materials,
     vertices: parts.reduce((a, p) => a + p.mesh.positions.length / 3, 0),

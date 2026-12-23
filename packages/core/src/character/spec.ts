@@ -44,6 +44,14 @@ export const CLOTHES_SLOT: Readonly<Record<ClothesItem, 'top' | 'bottom' | 'feet
 export const HAIR_STYLES = ['cap', 'none'] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
+/** Shapes of the face, seen from the front. */
+export const FACE_SHAPES = ['oval', 'round', 'square', 'heart', 'long', 'jowly'] as const;
+export type FaceShapeName = (typeof FACE_SHAPES)[number];
+export const NOSES = ['button', 'snub', 'round', 'straight', 'long', 'broad', 'hooked'] as const;
+export type NoseName = (typeof NOSES)[number];
+export const BROWS = ['soft', 'straight', 'arched', 'bushy', 'round'] as const;
+export type BrowName = (typeof BROWS)[number];
+
 const colour = (what: string) =>
   z
     .string()
@@ -94,6 +102,42 @@ export const characterClothesSchema = z.object({
 });
 export type CharacterClothes = z.infer<typeof characterClothesSchema>;
 
+export const characterFaceSchema = z.object({
+  shape: z
+    .enum(FACE_SHAPES)
+    .optional()
+    .describe(`Shape of the face: ${FACE_SHAPES.join(', ')}`),
+  jaw: dial('Jaw: −1 narrow … 1 broad'),
+  chin: dial('Chin: −1 small … 1 strong'),
+  cheeks: dial('Cheeks: −1 hollow … 1 full'),
+  nose: z
+    .enum(NOSES)
+    .optional()
+    .describe(`Nose: ${NOSES.join(', ')}`),
+  nose_size: dial('Size of the nose: −1 … 1'),
+  ears: dial('Size of the ears: −1 … 1'),
+  mouth: dial('Width of the mouth: −1 … 1'),
+  lips: amount('Lips: 0 thin … 1 full'),
+  lip_color: colour('Lips (default: a redder shade of the skin)').optional(),
+  brows: z
+    .enum(BROWS)
+    .optional()
+    .describe(`Brows: ${BROWS.join(', ')}`),
+  brow_size: dial('Thickness of the brows: −1 … 1'),
+  blush: amount('Red of the cheeks, nose and ears: 0 … 1'),
+});
+export type CharacterFace = z.infer<typeof characterFaceSchema>;
+
+export const characterEyesSchema = z.object({
+  color: colour('The iris').optional(),
+  size: dial('Size of the eyes: −1 … 1'),
+  spacing: dial('Distance between the eyes: −1 close … 1 wide apart'),
+  tilt: dial('Outer corners: −1 hang … 1 slant up'),
+  lids: dial('Resting lids: −1 wide awake … 1 heavy'),
+  lashes: amount('Lashes: 0 a thin line … 1 long'),
+});
+export type CharacterEyes = z.infer<typeof characterEyesSchema>;
+
 /** The fields a character is described with, every one optional (docs/film-characters.md). */
 export const characterSpecSchema = z.object({
   kind: z
@@ -121,10 +165,8 @@ export const characterSpecSchema = z.object({
     })
     .optional()
     .describe('Hair'),
-  eyes: z
-    .object({ color: colour('The iris').optional() })
-    .optional()
-    .describe('Eyes'),
+  face: characterFaceSchema.optional().describe('Shape and features of the face'),
+  eyes: characterEyesSchema.optional().describe('Eyes'),
   clothes: z
     .array(characterClothesSchema)
     .max(12)
@@ -152,7 +194,8 @@ export interface CharacterDesign {
   layout: HumanoidLayout & { arms: number; hands: number; drop: number };
   skin: string;
   hair: { style: HairStyle; color: string };
-  eyes: { color: string };
+  face: Required<CharacterFace>;
+  eyes: Required<CharacterEyes>;
   clothes: { item: ClothesItem; color: string; trim: string }[];
   detail: 0 | 1 | 2;
   seed: number;
@@ -194,6 +237,49 @@ const KINDS: Record<HumanoidKind, KindProportions> = {
     hipX: 0.05,
     hand: 0.108,
     build: { belly: 0.3, waist: 0.2 },
+  },
+};
+
+/** Faces of the kinds, where the spec says nothing. */
+const FACES: Record<HumanoidKind, { face: Partial<CharacterFace>; eyes: Partial<CharacterEyes> }> = {
+  adult: { face: { lips: 0.4 }, eyes: { lashes: 0.35 } },
+  man: {
+    face: { shape: 'square', jaw: 0.1, lips: 0.3, brow_size: 0.4, nose: 'straight' },
+    eyes: { size: -0.25, lashes: 0.1 },
+  },
+  woman: {
+    face: { shape: 'heart', lips: 0.7, brows: 'arched', brow_size: -0.35 },
+    eyes: { size: 0.15, tilt: 0.3, lashes: 0.8 },
+  },
+  child: {
+    face: { shape: 'round', nose: 'button', cheeks: 0.35, lips: 0.3, blush: 0.75 },
+    eyes: { size: 0.4, lashes: 0.4 },
+  },
+  toddler: {
+    face: {
+      shape: 'round',
+      nose: 'button',
+      nose_size: -0.2,
+      cheeks: 0.7,
+      chin: -0.4,
+      mouth: -0.35,
+      lips: 0.35,
+      brow_size: -0.4,
+      blush: 0.9,
+    },
+    eyes: { size: 0.55, spacing: 0.1, lashes: 0.35 },
+  },
+  elder: {
+    face: {
+      shape: 'jowly',
+      nose: 'round',
+      nose_size: 0.45,
+      ears: 0.6,
+      lips: 0.15,
+      brows: 'bushy',
+      blush: 0.65,
+    },
+    eyes: { size: -0.35, tilt: -0.5, lids: 0.35, lashes: 0 },
   },
 };
 
@@ -262,28 +348,65 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     const trim = c.trim ?? (c.color && own.trim === own.color ? c.color : own.trim);
     return { item: c.item, color, trim: trim.toLowerCase() };
   });
+  const own = FACES[kind];
+  const skin = (spec.skin ?? '#f4a670').toLowerCase();
+  const face: Required<CharacterFace> = {
+    shape: 'oval',
+    jaw: 0,
+    chin: 0,
+    cheeks: 0,
+    nose: 'snub',
+    nose_size: 0,
+    ears: 0,
+    mouth: 0,
+    lips: 0.4,
+    lip_color: lipColour(skin),
+    brows: 'soft',
+    brow_size: 0,
+    blush: 0.5,
+    ...own.face,
+    ...definedOf(spec.face ?? {}),
+  };
+  const eyes: Required<CharacterEyes> = {
+    color: '#5a3a22',
+    size: 0,
+    spacing: 0,
+    tilt: 0,
+    lids: 0,
+    lashes: 0.35,
+    ...own.eyes,
+    ...definedOf(spec.eyes ?? {}),
+  };
   return {
     kind,
     height,
     build,
     layout,
-    skin: (spec.skin ?? '#e9b48c').toLowerCase(),
+    skin,
     hair: { style: spec.hair?.style ?? 'cap', color: (spec.hair?.color ?? '#5b3a29').toLowerCase() },
-    eyes: { color: (spec.eyes?.color ?? '#4a3222').toLowerCase() },
+    face: { ...face, lip_color: face.lip_color.toLowerCase() },
+    eyes: { ...eyes, color: eyes.color.toLowerCase() },
     clothes,
     detail: (spec.detail ?? 1) as 0 | 1 | 2,
     seed: spec.seed ?? 0,
   };
 }
 
+/** The lips of a skin that says nothing about them: redder and a little darker. */
+function lipColour(skin: string): string {
+  const c = [1, 3, 5].map((i) => parseInt(skin.slice(i, i + 2), 16));
+  const red = [0.93 * c[0], 0.6 * c[1], 0.62 * c[2]];
+  return `#${red.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
+}
+
 function definedOf<T extends object>(o: T): Partial<T> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
-/** `changes` over `base`: single fields replace, the build, hair and eyes field by field, clothes as a whole. */
+/** `changes` over `base`: single fields replace, the build, hair, face and eyes field by field, clothes as a whole. */
 export function mergeCharacterSpec(base: CharacterSpec, changes: CharacterSpec): CharacterSpec {
   const merged: CharacterSpec = { ...base, ...definedOf(changes) };
-  for (const key of ['build', 'hair', 'eyes'] as const)
+  for (const key of ['build', 'hair', 'face', 'eyes'] as const)
     if (base[key] && changes[key])
       Object.assign(merged, { [key]: { ...base[key], ...definedOf(changes[key]) } });
   return merged;
