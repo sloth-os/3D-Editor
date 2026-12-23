@@ -178,6 +178,16 @@ describe('the Dope Sheet', () => {
     expect(status.textContent).toBe('1 key, frame 41');
   });
 
+  it('sets how the chosen keys lead to the next one, and no others', async () => {
+    const r = render(<DopeSheet session={s} />);
+    await click(r.getByTestId('dopesheet'), { x: x(20), y: rowY(CHANNEL) });
+    fireEvent.click(r.getByText('Linear'));
+    const kinds = () => s.doc.getFCurve(key)!.keyframes.map((k) => k.interpolation);
+    expect(kinds()).toEqual(['BEZIER', 'LINEAR', 'BEZIER']);
+    await act(() => void s.undo.undo());
+    expect(kinds()).toEqual(['BEZIER', 'BEZIER', 'BEZIER']);
+  });
+
   it('stops at other keys and at the current frame unless Ctrl is held', async () => {
     s.state.frame = 1;
     const { el } = sheet();

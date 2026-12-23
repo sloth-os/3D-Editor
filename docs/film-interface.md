@@ -99,10 +99,11 @@ them. The fields **From** and **To** in the header do the same with numbers.
 Escape ends any drag without a change. A drag is one operator and one undo step when it is released,
 nothing before.
 
-| Operator                | Parameters                                                                   | What it does                                                                                                                  |
-| ----------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `anim.keyframes_move`   | `keys` [{`fcurve`, `frame`}], `delta`, `scale` (1), `pivot`, `round` (false) | Moves keys in time: scaled about `pivot` (their first frame unless given), then by `delta`; `round` puts them on whole frames |
-| `anim.keyframes_remove` | `keys`                                                                       | Deletes them                                                                                                                  |
+| Operator                | Parameters                                                                                     | What it does                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `anim.keyframes_move`   | `keys` [{`fcurve`, `frame`}], `delta`, `scale` (1), `pivot`, `round` (false)                   | Moves keys in time: scaled about `pivot` (their first frame unless given), then by `delta`; `round` puts them on whole frames |
+| `anim.keyframes_remove` | `keys`                                                                                         | Deletes them                                                                                                                  |
+| `anim.keyframes_edit`   | `keys` [{`curve`, `frame`, `interpolation`}] and more ([film-animation.md](film-animation.md)) | How the chosen keys lead to the next one: the buttons Linear, Bezier, Constant                                                |
 
 Keys that come to lie on a key which is not moved replace it. Moved keys that land on the same frame
 become one with their mean value. Handles set by hand stretch with the time.

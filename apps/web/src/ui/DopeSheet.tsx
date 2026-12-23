@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { channelsOf, type ChannelGroup, type KeyShift } from '@3d-editor/core';
-import { registry, run } from '../editor/editor';
+import { run } from '../editor/editor';
 import { shownFrame } from '../editor/shown-frame';
 import { filmRevisionOf, sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
@@ -161,7 +161,7 @@ export function DopeSheet({ session: s }: { session: ProjectSession }) {
   };
   const interpolate = (interpolation: string) => {
     const keys = keyRefs(present());
-    if (keys.length && registry.has('anim.keyframes_edit'))
+    if (keys.length)
       run(
         'anim.keyframes_edit',
         { keys: keys.map((k) => ({ curve: k.fcurve, frame: k.frame, interpolation })) },
