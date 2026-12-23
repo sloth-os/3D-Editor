@@ -2,9 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   checkShots,
   DeskScene,
+  filmBreakdown,
   FrameState,
   getShots,
   projectPoint,
+  sceneTimes,
   type SceneDoc,
   type ShotData,
   type Vec3,
@@ -19,6 +21,8 @@ const SCENE =
   'BEN\nIs this one yours?\n\n' +
   'Anna turns round.\n\n' +
   'ANNA\nWhere did you find it? I have looked for it everywhere, all day long.\n\n' +
+  'BEN\nRight here in the grass, next to the bench, where you must have lost it yesterday evening.\n\n' +
+  'ANNA\nThank you, Ben. You are the best friend in the whole wide world.\n\n' +
   'Ben throws the ball to Anna. Anna catches the ball.\n\n' +
   'Anna runs to the gate.';
 
@@ -91,14 +95,20 @@ describe('cameras of a scene that is acted', () => {
   });
 
   it('see the face of who speaks, also when they turned round just before', () => {
-    const says = shots.filter((s) => plan(s).lines.length && plan(s).who.length === 1);
-    expect(says.length).toBeGreaterThan(0);
-    for (const s of says) {
-      const who = plan(s).who[0] === 'ANNA' ? 'Anna' : 'Ben';
-      const { inside, off } = face(s, who, Math.round((s.frame_start + s.frame_end) / 2));
-      expect(inside, s.name).toBe(true);
-      expect(off, s.name).toBeLessThan(95);
+    const times = sceneTimes(doc, filmBreakdown(doc).scenes[0])!;
+    let alone = 0;
+    for (const s of shots) {
+      const p = plan(s);
+      for (const l of p.lines) {
+        const who = l.speaker === 'ANNA' ? 'Anna' : 'Ben';
+        const t = times.lines[l.line];
+        const { inside, off } = face(s, who, Math.min(s.frame_end, Math.round((t.from + t.to) / 2)));
+        expect(inside, `${who} in ${s.name}`).toBe(true);
+        expect(off, `${who} in ${s.name}`).toBeLessThan(90);
+        if (p.who.length === 1) alone++;
+      }
     }
+    expect(alone).toBeGreaterThan(0);
   });
 
   it('show a throw from the side, with both in the picture all the time', () => {

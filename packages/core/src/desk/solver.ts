@@ -263,7 +263,8 @@ export interface SolveSpec {
   /**
    * Its people are framed at the size they have standing, however they sit or lie (DeskSubject.stature), as a film
    * does (operators/desk-shots.ts filmSolve): a seated face is as large in a close-up as a standing one. And who is
-   * alone in a near picture (NEAR_FRAMINGS) is filmed by the way its face looks over the shot, not its body.
+   * alone in a near picture (NEAR_FRAMINGS) is filmed by the way its face looks over the shot, not its body; who goes
+   * somewhere in it (GOES_M), round from the way they go: from ahead they are seen to come, not across their path.
    */
   stature?: boolean;
 }
@@ -1082,6 +1083,8 @@ function shoulderKept(
 export const TRAVEL_ACROSS_M = 0.45;
 /** How far round from straight ahead of two walking abreast a camera that follows them leads them from (degrees). */
 const LEAD_DEG = 25;
+/** So far one alone goes in a film's shot and is filmed round from the way they go (SolveSpec.stature), not where they stood (m). */
+export const GOES_M = 0.7;
 
 /** How far behind (along the pair's line) and beside the near subject an over-the-shoulder camera stands (m, per scale). */
 const OTS_M: readonly [number, number] = [0.55, 0.32];
@@ -1241,11 +1244,11 @@ export function placeCamera(
   const angle = spec.angle === 'over_shoulder' || spec.angle === 'pov' ? 'three_quarter_left' : spec.angle;
   const turn = ANGLE_DEG[angle] ?? 0;
   let dir: RVec;
+  const goes = o.travel ? Math.hypot(o.travel[0], o.travel[1]) : 0;
+  // a film sees one alone come, or go: from its angle round from their way (GOES_M), not across it
+  const alone = !!spec.stature && figures.length === 1;
   const travel =
-    spec.compose &&
-    o.travel &&
-    Math.hypot(o.travel[0], o.travel[1]) >= TRAVEL_ACROSS_M &&
-    spec.angle !== 'back'
+    spec.compose && o.travel && goes >= TRAVEL_ACROSS_M && spec.angle !== 'back' && !alone
       ? r3(o.travel[0], 0, o.travel[1])
       : null;
   if (travel && figures.length) {
@@ -1278,14 +1281,16 @@ export function placeCamera(
     } else if (n.z < 0 || (Math.abs(n.z) < 1e-6 && n.x < 0)) n = mul(n, -1);
     dir = turnLeft(n, turn);
   } else if (figures.length === 1) {
-    // a composed single's three-quarter further round (COMPOSED_THREE_QUARTER_DEG)
-    const quarter = spec.compose && (angle === 'three_quarter_left' || angle === 'three_quarter_right');
+    const way = alone && o.travel && goes >= GOES_M ? r3(o.travel[0], 0, o.travel[1]) : null;
+    // a composed single's three-quarter further round (COMPOSED_THREE_QUARTER_DEG), but for who comes nearer in it
+    const quarter =
+      spec.compose && !way && (angle === 'three_quarter_left' || angle === 'three_quarter_right');
     // in a film's near picture round from where the face looks: a head turned to the fire is not seen from behind
     const look =
-      spec.stature && !o.follow && NEAR_FRAMINGS.has(framing) ? scene.looks(figures[0].id, frames) : null;
+      alone && !way && !o.follow && NEAR_FRAMINGS.has(framing) ? scene.looks(figures[0].id, frames) : null;
     dir = onSide(
       turnLeft(
-        look ? norm(flat(toRideo(look))) : figures[0].facing,
+        way ? norm(way) : look ? norm(flat(toRideo(look))) : figures[0].facing,
         quarter ? Math.sign(turn) * COMPOSED_THREE_QUARTER_DEG : turn,
       ),
       target,

@@ -737,7 +737,8 @@ class Planner {
   /** How the camera goes with an action. */
   private moveOf(b: ScriptBeat): DeskMove {
     if (b.camera?.move) return b.camera.move;
-    if (b.kind === 'MOVE') return this.style.moves.WALK ?? 'locked_off';
+    // also who goes over to do something there
+    if (b.kind === 'MOVE' || b.kinds.includes('MOVE')) return this.style.moves.WALK ?? 'locked_off';
     return this.style.moves.ACTION ?? 'locked_off';
   }
 
