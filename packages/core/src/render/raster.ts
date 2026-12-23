@@ -13,6 +13,7 @@ import {
   type EnvironmentLighting,
 } from './env-light';
 import type { RenderView } from './view';
+import type { BounceField } from './film-bounce';
 import { shadowVisibility, type ShadowMap } from './shadows';
 import { MapSampler, SRGB_TO_LINEAR, spreadRoughness, undeformedNormals, type SurfaceMaps } from './textures';
 
@@ -49,6 +50,12 @@ export interface PixelBuffers {
   key: Float32Array;
   normal: Float32Array;
   object: Uint32Array | null;
+  /**
+   * Which triangle of which drawn item each pixel shows (`Rasterizer.itemIndex`, 0 = nothing): with them
+   * a surface that lets more light through than it stops (a window) is not what the pixel shows.
+   */
+  tri?: Uint32Array;
+  item?: Uint32Array;
 }
 
 /**
@@ -248,6 +255,14 @@ export class Rasterizer {
    * otherwise cost each of these tiny, blurred images about as much as the main view.
    */
   lodCells = 0;
+  /** Set for a rasterizer that draws while another one is in the middle of a mesh (a shadow map on demand). */
+  nested = false;
+  /**
+   * With `SHADE_DEPTH`: a first pass over the depths of the solid triangles, for the pass that shades them
+   * afterwards to leave out what is hidden. The depths lie a hair behind the surfaces and the triangles are
+   * a hair narrower, so that every sample still gets its surface from that second pass.
+   */
+  depthsFirst = false;
   /**
    * Skip back faces of every material (reflection probes: from a point inside or on a closed
    * object, its far side does not block the view of the surroundings).
@@ -261,6 +276,9 @@ export class Rasterizer {
   msaa = false;
   /** Shadow maps of the packed lights, in the same order (null entries: no shadow). */
   shadowMaps: (ShadowMap | null)[] | null = null;
+  /** Light that comes back from lit surfaces (film-bounce.ts), part of the ambient light. */
+  bounce: BounceField | null = null;
+  private readonly bounceTmp = new Float64Array(3);
   /**
    * Per sample (opaque pass): the share of its colour that is ambient / environment light (diffuse
    * and reflected), packed 3 × 10 bits (see `packAmbient`), for ambient occlusion.
@@ -272,6 +290,10 @@ export class Rasterizer {
   pixelsBlendAlpha = 0.5;
   /** Object index `pixels.object` records for the surfaces of the next `drawMesh` calls. */
   objectIndex = 0;
+  /** Number of the item being drawn, for `PixelBuffers.item`. */
+  itemIndex = 0;
+  /** Triangle being drawn (of its mesh's render buffers). */
+  private triIndex = 0;
   /**
    * Transparent triangles (alpha blend, transmission) waiting for `flushTransparent`: VS numbers
    * per vertex, three vertices per triangle, with their material, facing, wire flags and object.
@@ -287,11 +309,18 @@ export class Rasterizer {
     gy: number;
     gz: number;
     obj: number;
+    item: number;
+    tri: number;
   }[] = [];
   /** Unit face normal (world, on the viewer's side) of the triangle being filled (shadow lookups). */
   private faceNx = 0;
   private faceNy = 0;
   private faceNz = 1;
+  /** Corners of the triangle being filled: position and normal (world, on the viewer's side) of each. */
+  private readonly corners = new Float64Array(18);
+  private hasCorners = false;
+  /** Where the smooth surface the triangle stands for lies at the shaded point, and its normal. */
+  private readonly smoothAt = new Float64Array(6);
   /** Pixel or sample being shaded (shadow filter rotation). */
   private shadeX = 0;
   private shadeY = 0;
@@ -508,12 +537,13 @@ export class Rasterizer {
       if (boxed) ws.on ??= orco ? undeformedNormals(rb.indices, og) : rb.normals;
     }
     const on = boxed && og ? (ws.on ?? null) : null;
-    const cl = scratchF64('cl', nv * 4);
-    const oc = scratchU8('oc', nv);
-    const gc = scratchU8('gc', nv);
+    const own = this.nested ? 'nested ' : '';
+    const cl = scratchF64(own + 'cl', nv * 4);
+    const oc = scratchU8(own + 'oc', nv);
+    const gc = scratchU8(own + 'gc', nv);
     // screen position of every vertex in front of the near plane (as `loadScreen` computes it)
-    const sx = scratchF64('sx', nv);
-    const sy = scratchF64('sy', nv);
+    const sx = scratchF64(own + 'sx', nv);
+    const sy = scratchF64(own + 'sy', nv);
     const W = this.width;
     const H = this.height;
     for (let i = 0; i < nv; i++) {
@@ -545,16 +575,16 @@ export class Rasterizer {
     }
     // material of every triangle (by its group)
     const groupMats: SurfaceMaterial[] = rb.groups.map((g) => materials[g.materialIndex] ?? fallback);
-    const triGroup = scratchU32('triGroup', tris);
+    const triGroup = scratchU32(own + 'triGroup', tris);
     rb.groups.forEach((g, gi) => triGroup.fill(gi, g.start / 3, (g.start + g.count) / 3));
     const edges = this.wireHalfWidth > 0 ? wireEdgeFlags(mesh, rb) : null;
     const idx = rb.indices;
     const persp = !this.view.ortho;
-    const order = scratchU32('order', tris);
+    const order = scratchU32(own + 'order', tris);
     for (let t = 0; t < tris; t++) order[t] = t;
     if (this.sortTriangles) {
       // front-to-back order by nearest vertex
-      const keys = scratchF64('keys', tris);
+      const keys = scratchF64(own + 'keys', tris);
       for (let t = 0; t < tris; t++) {
         let k = -Infinity;
         for (let j = 0; j < 3; j++) {
@@ -567,6 +597,9 @@ export class Rasterizer {
       }
       order.sort((a, b) => keys[b] - keys[a]);
     }
+    // (shadows of the film camera fall on the smooth surface the triangles stand for)
+    const film = this.shadowMaps !== null && this.shadowMaps.some((m) => m?.film);
+    this.hasCorners = film;
     const colors = rb.colors;
     const uvs = rb.uvs;
     const eye = this.view.eye;
@@ -617,14 +650,30 @@ export class Rasterizer {
       if (back && (mat.cull || this.cullBackFaces)) continue;
       // glass and alpha-blended surfaces cast no shadow
       if (this.mode === SHADE_DEPTH && (mat.blend === 2 || (mat.transmission ?? 0) > 0)) continue;
+      // (a cut-out's holes are only known when it is shaded)
+      if (this.depthsFirst && mat.blend === 1) continue;
       if (this.shadowMaps !== null) {
         // the face normal on the viewer's side (shadow lookups: normal offset, receiver plane)
         const s = (facing < 0 ? -1 : 1) / (Math.sqrt(fx * fx + fy * fy + fz * fz) || 1);
         this.faceNx = fx * s;
         this.faceNy = fy * s;
         this.faceNz = fz * s;
+        if (film) {
+          const T = this.corners;
+          const turn = back ? -1 : 1;
+          for (let k = 0; k < 3; k++) {
+            const v = idx[t * 3 + k] * 3;
+            T[k * 6] = wp[v];
+            T[k * 6 + 1] = wp[v + 1];
+            T[k * 6 + 2] = wp[v + 2];
+            T[k * 6 + 3] = wn[v] * turn;
+            T[k * 6 + 4] = wn[v + 1] * turn;
+            T[k * 6 + 5] = wn[v + 2] * turn;
+          }
+        }
       }
       const wire = edges ? edges[t] : 0;
+      this.triIndex = t;
       // alpha-blended and transmissive surfaces wait for the sorted transparent pass
       const deferred = this.mode === SHADE_MATERIAL && (mat.blend === 2 || (mat.transmission ?? 0) > 0);
       if (!clipped) {
@@ -669,6 +718,8 @@ export class Rasterizer {
       gy: this.faceNy,
       gz: this.faceNz,
       obj: this.objectIndex,
+      item: this.itemIndex,
+      tri: this.triIndex,
     });
     this.tCount++;
   }
@@ -715,10 +766,13 @@ export class Rasterizer {
           this.texMin = info.state.texMin;
           this.texSize = info.state.texSize;
         }
+        this.hasCorners = false;
         this.faceNx = info.gx;
         this.faceNy = info.gy;
         this.faceNz = info.gz;
         this.objectIndex = info.obj;
+        this.itemIndex = info.item;
+        this.triIndex = info.tri;
         this.fill(0, 1, 2, info.mat, info.back, info.wire);
       }
     } finally {
@@ -881,6 +935,67 @@ export class Rasterizer {
     for (let k = 4; k < VS; k++) S[o + k] = C[o + k];
   }
 
+  /**
+   * `fill` for the depths of a solid triangle (its corners at `oa` … in the scratch slots): each row from
+   * edge to edge, the depth key in even steps. The film camera's shadow maps are large and drawn over many
+   * times.
+   */
+  private fillDepth(
+    oa: number,
+    ob: number,
+    oc: number,
+    inv: number,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+  ): void {
+    const S = this.scr;
+    const X = [S[oa], S[ob], S[oc]];
+    const Y = [S[oa + 1], S[ob + 1], S[oc + 1]];
+    const behind = this.depthsFirst ? 1 - 1e-6 : 1;
+    const Z = [S[oa + 2] * behind, S[ob + 2] * behind, S[oc + 2] * behind];
+    // (a hair wider than the triangle leaves no gaps along shared edges)
+    const edge = this.depthsFirst ? 1e-7 : -1e-7;
+    const depth = this.depth;
+    const zMin = this.zMin;
+    const W = this.width;
+    // the edge functions: at the first pixel of the first row, per pixel and per row
+    const e = [0, 0, 0];
+    const ex = [0, 0, 0];
+    const ey = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const i = (k + 1) % 3;
+      const j = (k + 2) % 3;
+      ex[k] = -(Y[j] - Y[i]) * inv;
+      ey[k] = (X[j] - X[i]) * inv;
+      e[k] = ey[k] * (minY + 0.5 - Y[i]) + ex[k] * (minX + 0.5 - X[i]);
+    }
+    const dz = ex[0] * Z[0] + ex[1] * Z[1] + ex[2] * Z[2];
+    const checked = !(Z[0] >= zMin && Z[1] >= zMin && Z[2] >= zMin);
+    for (let y = minY; y <= maxY; y++) {
+      const n = y - minY;
+      let from = 0;
+      let to = maxX - minX;
+      let z = 0;
+      for (let k = 0; k < 3; k++) {
+        const w = e[k] + ey[k] * n;
+        z += w * Z[k];
+        const d = ex[k];
+        if (d > 0) {
+          const x = Math.ceil((edge - w) / d);
+          if (x > from) from = x;
+        } else if (d < 0) {
+          const x = Math.floor((edge - w) / d);
+          if (x < to) to = x;
+        } else if (w < edge) to = -1;
+      }
+      z += dz * from;
+      for (let o = y * W + minX + from, end = y * W + minX + to; o <= end; o++, z += dz)
+        if (z > depth[o] && !(checked && z < zMin)) depth[o] = z;
+    }
+  }
+
   /** Rasterizes one screen-space triangle from scratch slots a, b, c. */
   private fill(a: number, b: number, c: number, mat: SurfaceMaterial, back: boolean, wire: number): void {
     const S = this.scr;
@@ -902,6 +1017,8 @@ export class Rasterizer {
     const minY = Math.max(0, Math.ceil(Math.min(y0, y1, y2) - 0.5));
     const maxY = Math.min(H - 1, Math.floor(Math.max(y0, y1, y2) - 0.5));
     if (minX > maxX || minY > maxY) return;
+    if ((this.nested || this.depthsFirst) && this.mode === SHADE_DEPTH && mat.blend !== 1)
+      return this.fillDepth(oa, ob, oc, 1 / area, minX, maxX, minY, maxY);
     const inv = 1 / area;
     // normalized barycentric edge functions: w0 = E12 / area, ...
     const a0 = -(y2 - y1) * inv;
@@ -958,6 +1075,10 @@ export class Rasterizer {
     const pixNormal = pix ? pix.normal : NO_FLOATS;
     const pixObject = pix ? pix.object : null;
     const objIndex = this.objectIndex;
+    const pixTri = pix?.tri ?? null;
+    const pixItem = pix?.item ?? null;
+    const triIndex = this.triIndex;
+    const itemIndex = this.itemIndex;
     const shadowed = this.shadowMaps !== null;
     // top-left fill rule: a sample exactly on an edge shared by two triangles belongs to one of
     // them only (blended surfaces must not be drawn twice along their triangulation diagonals)
@@ -1325,7 +1446,8 @@ export class Rasterizer {
           color[o3 + 2] = a * b + color[o3 + 2] * (1 - a + a * tb);
           const opacity = a * (1 - (0.2126 * tr + 0.7152 * tg + 0.0722 * tb));
           cov[row] = opacity + cov[row] * (1 - opacity);
-          if (pix && a >= this.pixelsBlendAlpha) this.coverPixel(pix, pixRow + slot, z, nx, ny, nz);
+          if (pix && (pixTri ? opacity : a) >= this.pixelsBlendAlpha)
+            this.coverPixel(pix, pixRow + slot, z, nx, ny, nz);
           continue;
         }
         color[row * 3] = r;
@@ -1342,6 +1464,10 @@ export class Rasterizer {
             pixNormal[p * 3 + 1] = ny;
             pixNormal[p * 3 + 2] = nz;
             if (pixObject !== null) pixObject[p] = objIndex;
+            if (pixTri !== null && pixItem !== null) {
+              pixTri[p] = triIndex;
+              pixItem[p] = itemIndex;
+            }
           }
         }
       }
@@ -1359,6 +1485,10 @@ export class Rasterizer {
     pix.normal[p * 3 + 1] = ny;
     pix.normal[p * 3 + 2] = nz;
     if (pix.object) pix.object[p] = this.objectIndex;
+    if (pix.tri && pix.item) {
+      pix.tri[p] = this.triIndex;
+      pix.item[p] = this.itemIndex;
+    }
   }
 
   /** Texture coordinate of a procedural channel at perspective-correct barycentrics l0..l2. */
@@ -1626,6 +1756,13 @@ export class Rasterizer {
       g = amb[1] * dg + m.eg;
       b = amb[2] * db + m.eb;
     }
+    if (this.bounce) {
+      const back = this.bounceTmp;
+      this.bounce.at(px, py, pz, nx, ny, nz, back);
+      r += back[0] * (dr + f0r);
+      g += back[1] * (dg + f0g);
+      b += back[2] * (db + f0b);
+    }
     // the ambient / environment part (ambient occlusion darkens it): diffuse so far, reflections next
     const track = this.trackAmbient;
     if (track) {
@@ -1673,6 +1810,7 @@ export class Rasterizer {
       }
     }
     const maps = this.shadowMaps;
+    let onSmooth = false;
     const L = this.lights;
     // GGX microfacet specular (the path tracer's principled BSDF): α = roughness², Smith
     // height-correlated visibility, Schlick Fresnel
@@ -1752,7 +1890,17 @@ export class Rasterizer {
       let vis = 1;
       if (maps !== null) {
         const map = maps[i];
-        if (map) {
+        if (map && map.film) {
+          if (e * ndl > map.film.dim) {
+            const S = this.smoothAt;
+            if (!onSmooth) {
+              this.toSmooth(px, py, pz);
+              onSmooth = true;
+            }
+            vis = map.film.visibility(S[0], S[1], S[2], S[3], S[4], S[5], nx, ny, nz);
+            if (vis <= 0) continue;
+          }
+        } else if (map) {
           vis = shadowVisibility(
             map,
             px,
@@ -1828,6 +1976,74 @@ export class Rasterizer {
     this.outR = r;
     this.outG = g;
     this.outB = b;
+  }
+
+  /**
+   * `smoothAt` for the point (px, py, pz) of the current triangle. A smooth surface made of flat triangles
+   * bulges out over them; from the triangles themselves their neighbours would throw hard-edged shadows
+   * on each other where the light grazes them. (The point is moved to the mean of its projections onto the
+   * tangent planes at the corners, after Hanika's "Hacking the shadow terminator".)
+   */
+  private toSmooth(px: number, py: number, pz: number): void {
+    const S = this.smoothAt;
+    const T = this.corners;
+    const fx = this.faceNx;
+    const fy = this.faceNy;
+    const fz = this.faceNz;
+    S[0] = px;
+    S[1] = py;
+    S[2] = pz;
+    S[3] = fx;
+    S[4] = fy;
+    S[5] = fz;
+    if (!this.hasCorners) return;
+    // share of each corner: the area of the triangle across from it
+    let total = 0;
+    let nx = 0;
+    let ny = 0;
+    let nz = 0;
+    let ox = 0;
+    let oy = 0;
+    let oz = 0;
+    for (let k = 0; k < 3; k++) {
+      const a = ((k + 1) % 3) * 6;
+      const b = ((k + 2) % 3) * 6;
+      const ax = T[a] - px;
+      const ay = T[a + 1] - py;
+      const az = T[a + 2] - pz;
+      const bx = T[b] - px;
+      const by = T[b + 1] - py;
+      const bz = T[b + 2] - pz;
+      const w = Math.abs((ay * bz - az * by) * fx + (az * bx - ax * bz) * fy + (ax * by - ay * bx) * fz);
+      const o = k * 6;
+      let cx = T[o + 3];
+      let cy = T[o + 4];
+      let cz = T[o + 5];
+      // (a corner whose normal leans far away belongs to an edge, not to a round surface)
+      if (cx * fx + cy * fy + cz * fz < 0.7) {
+        cx = fx;
+        cy = fy;
+        cz = fz;
+      }
+      const d = (px - T[o]) * cx + (py - T[o + 1]) * cy + (pz - T[o + 2]) * cz;
+      total += w;
+      nx += cx * w;
+      ny += cy * w;
+      nz += cz * w;
+      if (d < 0) {
+        ox -= cx * d * w;
+        oy -= cy * d * w;
+        oz -= cz * d * w;
+      }
+    }
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (!(total > 0) || !(l > 0)) return;
+    S[0] += ox / total;
+    S[1] += oy / total;
+    S[2] += oz / total;
+    S[3] = nx / l;
+    S[4] = ny / l;
+    S[5] = nz / l;
   }
 
   /** Blender-like "Solid" studio shading: view-relative lights, hemisphere ambient, soft specular. */
@@ -2055,7 +2271,7 @@ function worldVertices(rb: RenderBuffers, M: Mat4): { wp: Float64Array; wn: Floa
 /*
  * Scratch arrays of `drawMesh`, reused between calls (grown as needed): a dense mesh drawn by the
  * main view and the reflection probe's faces would otherwise allocate tens of megabytes per draw.
- * drawMesh is not reentrant, so one set suffices.
+ * One set suffices, and one for a draw that starts in the middle of another (`Rasterizer.nested`).
  */
 const scratch = new Map<string, Float64Array | Uint8Array | Uint32Array>();
 

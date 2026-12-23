@@ -51,6 +51,7 @@ export function sampleShot(
     width,
     height,
     quality: 'draft',
+    plain: true,
     aovs: ['depth'],
   });
   const film = image.film!.slice();

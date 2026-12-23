@@ -54,8 +54,8 @@ editor can be improved from real usage.
   transmission, emission, alpha, coat, sheen, normal maps) with image textures or procedural
   textures (noise, Voronoi, checker, gradient, wave, brick, marble, wood, magic) on six channels,
   and 33 material presets; point, sun, spot and area lights in Blender's units, with area light
-  shapes; cameras with depth of field (rendered by the path tracer); a studio environment, an
-  analytic sky with seven presets, and mist.
+  shapes; cameras with depth of field (rendered by the path tracer and in film pictures); a studio
+  environment, an analytic sky with seven presets, and mist.
 - **Rendering** – Wireframe, Solid, Material Preview and Rendered viewport shading (WebGL). F12
   renders with WebGL or with the path tracer (Principled BSDF, next-event estimation with
   multiple importance sampling, depth of field, sky and environment lighting, a denoiser, AgX,
