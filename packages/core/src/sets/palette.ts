@@ -80,6 +80,7 @@ export const SET_TOKENS = {
   stone_c: t('Pale Stone', '#cbbfa6', 0.9),
   cobble: t('Cobbles', '#b9ada0', 0.85),
   brick: t('Brick', '#b5694c', 0.9),
+  brick_b: t('Dark Brick', '#8f5b49', 0.9),
   mortar: t('Mortar', '#6f6a62', 0.95),
   clay: t('Fired Clay', '#c4754e', 0.8),
   // buildings
@@ -160,6 +161,17 @@ export const SET_TOKENS = {
   red_lamp: t('Red Light', '#ff4a30', 0.5, { glow: 5 }),
   green_lamp: t('Green Light', '#4dffa0', 0.5, { glow: 4 }),
   beam: t('Light Beam', '#ffe2a0', 1, { alpha: 0.2, glow: 1.1 }),
+  // the city
+  asphalt: t('Asphalt', '#696d74', 0.88),
+  asphalt_wet: t('Wet Asphalt', '#3f444d', 0.16),
+  puddle: t('Puddles', '#59636e', 0.03),
+  marking: t('Road Marking', '#ebe6d8', 0.8),
+  pavement: t('Pavement', '#bcb5a8', 0.88),
+  concrete: t('Concrete', '#c0bbb1', 0.88),
+  glass_b: t('Tinted Glass', '#7ba4bd', 0.1, { metallic: 0.25 }),
+  neon: t('Neon', '#ff4d7e', 0.5, { glow: 5, accent: true }),
+  neon_b: t('Neon B', '#39d6ff', 0.5, { glow: 4.5, accent: true }),
+  neon_c: t('Neon C', '#ffd24a', 0.5, { glow: 4.5, accent: true }),
   // sky
   star: t('Stars', '#eaf0ff', 1, { glow: 2.4 }),
   moon: t('Moon', '#fff6dc', 1, { glow: 2.2 }),

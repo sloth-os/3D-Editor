@@ -11,7 +11,13 @@ export const ALL_VARIANTS = Object.values(SET_KINDS).flatMap((k) =>
 
 /** Height of the plan's ground at a place (null: no ground there), by cells of its faces. */
 export function groundOf(plan: SetPlan): (x: number, y: number) => number | null {
-  const s = plan.surfaces.find((q) => q.key === 'ground' || q.key === 'floor')!;
+  const s = { positions: [] as number[], faces: [] as number[][] };
+  for (const q of plan.surfaces)
+    if (q.key === 'ground' || q.key === 'floor' || q.key === 'pavement') {
+      const from = s.positions.length / 3;
+      for (const v of q.positions) s.positions.push(v);
+      for (const f of q.faces) s.faces.push(f.map((v) => v + from));
+    }
   const P = s.positions;
   const cell = 2;
   const cells = new Map<string, number[][]>();

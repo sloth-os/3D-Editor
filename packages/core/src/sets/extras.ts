@@ -341,13 +341,32 @@ export const DRESS_THEMES: Readonly<Record<string, DressTheme>> = {
 export class PlanGround {
   private readonly cells = new Map<number, number[]>();
   private readonly cell = 2;
+  /** The land alone. */
   readonly surface: SetSurface | null;
+  private body: Pick<SetSurface, 'positions' | 'faces'> | null;
 
-  constructor(plan: Pick<SetPlan, 'surfaces'>) {
-    this.surface = plan.surfaces.find((s) => s.key === 'ground' || s.key === 'floor') ?? null;
-    if (!this.surface) return;
-    const P = this.surface.positions;
-    const list = this.surface.faces;
+  /** The ground of a plan; `paved`: with what lies on it (paving, a pavement), but no water. */
+  constructor(plan: Pick<SetPlan, 'surfaces'>, paved = false) {
+    const land = plan.surfaces.find((s) => s.key === 'ground' || s.key === 'floor') ?? null;
+    const more = paved
+      ? plan.surfaces.filter(
+          (s) => s !== land && s.layer === 'ground' && !/sea|water|lake|pond|foam/.test(s.key),
+        )
+      : [];
+    this.surface = land;
+    this.body = land;
+    if (land && more.length) {
+      const all = { positions: land.positions.slice(), faces: land.faces.slice() };
+      for (const s of more) {
+        const from = all.positions.length / 3;
+        for (const v of s.positions) all.positions.push(v);
+        for (const f of s.faces) all.faces.push(f.map((v) => v + from));
+      }
+      this.body = all;
+    }
+    if (!this.body) return;
+    const P = this.body.positions;
+    const list = this.body.faces;
     for (let i = 0; i < list.length; i++) {
       let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
       for (const v of list[i]) {
@@ -377,7 +396,7 @@ export class PlanGround {
 
   /** Height at a place; null: there is no ground. */
   at(x: number, y: number): number | null {
-    const s = this.surface;
+    const s = this.body;
     if (!s) return null;
     const P = s.positions;
     let best: number | null = null;
@@ -567,7 +586,7 @@ function dress(plan: SetPlan, d: DressLayer): void {
   const pl = new Planner(d.seed * 31 + 7, null);
   const rng = pl.rng(0x6472);
   const spacing = (d.spacing ?? theme.spacing) * d.size;
-  const ground = d.where === 'ON' ? null : new PlanGround(plan);
+  const ground = d.where === 'ON' ? null : new PlanGround(plan, true);
   const noise = new GradientNoise(d.seed * 13 + 5);
   const marks = plan.spots.filter((q) => q.kind === 'mark');
   const placed: { x: number; y: number; r: number }[] = [];

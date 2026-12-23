@@ -1557,7 +1557,7 @@ export function buildCar(o: { body: (typeof CAR_BODIES)[number]; lights: boolean
   };
   const [c0, c1, , , c4, c5] = cab;
   const slant = (a: readonly number[], c: readonly number[], z: number): number =>
-    a[0] + ((c[0] - a[0]) * (z - a[1])) / (c[1] - a[1]);
+    a[0] + ((c[0] - a[0]) * (z - Math.max(a[1], belt))) / (c[1] - Math.max(a[1], belt));
   const zb = belt + 0.05;
   const zt = c1[1] - (van ? 0.02 : 0.0);
   {
