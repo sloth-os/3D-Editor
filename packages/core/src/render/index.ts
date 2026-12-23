@@ -102,7 +102,13 @@ export {
   type SunShadowExtent,
 } from './shadows';
 // the STUDIO / IMAGE world as the renderers see it (the web viewport lights WebGL renders with it)
-export { environmentLighting, sampleEnvironmentBackground, type EnvironmentLighting } from './env-light';
+export {
+  environmentIrradiance,
+  environmentLighting,
+  sampleEnvironmentBackground,
+  type EnvironmentLighting,
+} from './env-light';
+export { farthestFirst, fitWorldLight, visibleSprites } from './sprites';
 export * from './sky';
 export * from './animation';
 export {
@@ -929,7 +935,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     r.ambientShare = null;
   }
   // the see-through surfaces and the effects' soft particles between them, back to front
-  r.flushTransparent(!solid && !clay && scene.sprites.length ? new SpritePainter(r, visibleSprites(scene)) : null);
+  r.flushTransparent(
+    !solid && !clay && scene.sprites.length ? new SpritePainter(r, visibleSprites(scene)) : null,
+  );
 
   // ---------------------------------------------------------------- resolve (box filter, display)
   const exposure = Math.pow(2, scene.render.exposure ?? 0);

@@ -130,7 +130,6 @@ export class SpritePainter implements SeeThroughLayer {
   private readonly ambient = new Float64Array(12);
   /** Light at a sprite: a constant and its change along the picture's right, up and towards the eye. */
   private readonly light = new Float64Array(12);
-  private readonly tmp = new Float64Array(3);
 
   constructor(
     private readonly r: Rasterizer,
@@ -429,26 +428,15 @@ export class SpritePainter implements SeeThroughLayer {
 
   // ---------------------------------------------------------------- light
 
-  /** Fits the world's light with a constant and a direction, from its six sides. */
   private lookAtWorld(): void {
-    const { r, ambient, tmp } = this;
-    const at = (x: number, y: number, z: number, c: Float64Array) => {
+    const { r } = this;
+    fitWorldLight((x, y, z, c) => {
       if (r.sky) {
         evalSkyIrradiance(r.sky.sh, x, y, z, c);
         for (let i = 0; i < 3; i++) c[i] *= r.sky.scale;
       } else if (r.env) environmentIrradiance(r.env, x, y, z, c);
       else for (let i = 0; i < 3; i++) c[i] = r.ambient[i];
-    };
-    const other = new Float64Array(3);
-    ambient.fill(0);
-    for (let a = 0; a < 3; a++) {
-      at(a === 0 ? 1 : 0, a === 1 ? 1 : 0, a === 2 ? 1 : 0, tmp);
-      at(a === 0 ? -1 : 0, a === 1 ? -1 : 0, a === 2 ? -1 : 0, other);
-      for (let c = 0; c < 3; c++) {
-        ambient[c] += (tmp[c] + other[c]) / 6;
-        ambient[3 + a * 3 + c] = (tmp[c] - other[c]) / 2;
-      }
-    }
+    }, this.ambient);
   }
 
   /**
@@ -1450,8 +1438,29 @@ export class SpritePainter implements SeeThroughLayer {
   }
 }
 
+/**
+ * Fits the world's light on a ball with a constant and its change along x, y and z (rgb each, 12 numbers
+ * into `out`) from its six sides. `at` gives the irradiance / π on a surface of normal (x, y, z).
+ */
+export function fitWorldLight(
+  at: (x: number, y: number, z: number, out: Float64Array) => void,
+  out: Float64Array,
+): void {
+  const one = new Float64Array(3);
+  const other = new Float64Array(3);
+  out.fill(0);
+  for (let a = 0; a < 3; a++) {
+    at(a === 0 ? 1 : 0, a === 1 ? 1 : 0, a === 2 ? 1 : 0, one);
+    at(a === 0 ? -1 : 0, a === 1 ? -1 : 0, a === 2 ? -1 : 0, other);
+    for (let c = 0; c < 3; c++) {
+      out[c] += (one[c] + other[c]) / 6;
+      out[3 + a * 3 + c] = (one[c] - other[c]) / 2;
+    }
+  }
+}
+
 /** Indices of `z[0…n−1]` from the largest to the smallest, equal ones in order. */
-function farthestFirst(z: Float64Array, n: number): Uint32Array {
+export function farthestFirst(z: Float64Array, n: number): Uint32Array {
   const order = new Uint32Array(n);
   let min = Infinity;
   let max = -Infinity;
