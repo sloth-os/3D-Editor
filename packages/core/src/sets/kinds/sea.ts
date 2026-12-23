@@ -63,7 +63,7 @@ export function seaWaves(
 
 /** Lays the sea of a set. */
 export function sea(pl: Planner, o: SeaOptions): void {
-  const site = pl.site!;
+  const site = pl.site;
   const noise = new GradientNoise(pl.rng(0x5ea).int(0, 1 << 20));
   const [mx, my] = o.mid ?? [0, 0];
   const xs = gradedAxis(o.half[0], o.reach, o.cell);
@@ -80,7 +80,7 @@ export function sea(pl: Planner, o: SeaOptions): void {
   for (let j = 0; j < ys.length; j++)
     for (let i = 0; i < W; i++) {
       const [x, y] = [mx + xs[i], my + ys[j]];
-      const known = Math.abs(x) < site.reach && Math.abs(y) < site.reach;
+      const known = site && Math.abs(x) < site.reach && Math.abs(y) < site.reach;
       const ground = known ? site.height(x, y) : -30;
       const depth = o.level - ground;
       const cell = Math.max(stepAt(xs, i), stepAt(ys, j)) / 2;

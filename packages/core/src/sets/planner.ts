@@ -6,6 +6,7 @@ import { Rng } from '../generate/random';
 import { prepareSky, sampleSkyModel } from '../render/sky';
 import { hexLinear } from './palette';
 import type { SetToken } from './palette';
+import type { Shape } from './shape';
 import { SET_PROPS, buildProp, fitProp } from './props';
 import { Site, dist, lineAt, lineLength, type GroundPaint } from './site';
 import type {
@@ -200,6 +201,42 @@ export class Planner {
         size: (o.size ?? 1) * (v.size ?? 1),
       }),
     );
+  }
+
+  /** A surface of the set from a shape: its shades, its smooth and flat faces, its slots by token. */
+  shape(o: {
+    key: string;
+    label: string;
+    layer?: SetLayer;
+    shape: Shape;
+    slots: readonly SetToken[];
+    /** Seen from its front only. */
+    one_sided?: boolean;
+  }): SetSurface {
+    const b = o.shape;
+    const used = [...new Set(b.faceMats)].sort((x, y) => x - y);
+    const shades: number[] = [];
+    const opacity: number[] = [];
+    for (let i = 0; i < b.vertexCount; i++) {
+      for (let k = 0; k < 3; k++) shades.push(clampNum(b.shades[i * 4 + k], 0, 1));
+      opacity.push(b.shades[i * 4 + 3]);
+    }
+    const s: SetSurface = {
+      key: this.key(o.key),
+      label: o.label,
+      layer: o.layer ?? 'structures',
+      positions: b.positions.map((v) => round(v, 1e5)),
+      faces: b.faces.map((f) => [...f]),
+      face_slots: b.faceMats.map((m) => used.indexOf(m)),
+      slots: used.map((m) => o.slots[m]),
+      shades,
+      smooth: true,
+      flat: b.faceSmooth.map((v) => !v),
+      ...(opacity.some((v) => v < 1) ? { opacity } : {}),
+      ...(o.one_sided ? { one_sided: true } : {}),
+    };
+    this.surfaces.push(s);
+    return s;
   }
 
   // ------------------------------------------------------------- places

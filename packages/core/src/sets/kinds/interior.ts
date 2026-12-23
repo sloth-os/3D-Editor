@@ -7,6 +7,8 @@ import { makePalette, type Palette } from '../palette';
 import { Planner, daylight } from '../planner';
 import type { SetPlan, SetSurface } from '../types';
 import { finish, r2, seasonColors, setKind, type SetBasics } from './define';
+import { lampRoom } from './lamp_room';
+import { isDark, lightChoice, placeLight, type SetLight } from './light';
 import { FLOOR_LOOKS, Room, WALL_LOOKS, type FloorLook, type Placed, type WallLook } from './room';
 
 /*
@@ -44,6 +46,8 @@ const params = {
   plants: share(0.5, 'How many plants in pots'),
   lamps: flag(true, 'Lamps in the room; they burn in the evening'),
   evening: flag(false, 'Dusk outside, lamplight inside'),
+  light: lightChoice(),
+  great_lamp: flag(false, 'The great lamp of a lamp room burns'),
 };
 
 export const INTERIOR = setKind({
@@ -51,7 +55,7 @@ export const INTERIOR = setKind({
   name: 'Interior',
   description:
     'A furnished room with real windows, seen from its open side: living room, kitchen, bedroom, classroom, ' +
-    'shop, attic or workshop; small things on tables and shelves, daylight or lamplight',
+    'shop, attic, workshop or the lamp room of a lighthouse; small things on tables and shelves, daylight or lamplight',
   variants: {
     LIVING_ROOM: {
       note: 'sofa and armchair at the fireplace, bookshelves, a rug, pictures',
@@ -99,6 +103,11 @@ export const INTERIOR = setKind({
         plants: 0,
       },
     },
+    LAMP_ROOM: {
+      note: 'the round room at the top of a lighthouse: glass on all sides, the great lens in the middle, a lever, a hand lamp on a shelf, a hatch, the sea below',
+      basics: { size: 5.6 },
+      params: { depth: 5.6, height: 2.75, side_windows: 0, back_windows: 0, curtains: 'NONE', plants: 0 },
+    },
     WORKSHOP: {
       note: 'brick walls, a workbench under the tools, shelves, a bicycle in repair',
       basics: { size: 7, age: 0.7 },
@@ -118,7 +127,11 @@ export const INTERIOR = setKind({
   basics: { size: 6.4, season: 'SUMMER', density: 1, age: 0.3, mist: 0 },
   size: [3, 18],
   params,
-  plan: (b, p) => plan(b, p),
+  plan: (b, p) => {
+    if (b.variant !== 'LAMP_ROOM') return plan(b, { ...p, evening: p.evening || isDark(p.light) }, p);
+    const light = p.evening && p.light === 'DAY' ? 'DUSK' : p.light;
+    return lampRoom({ ...b, size: Math.max(b.size, 4.4) }, { ...p, light }, { ...p });
+  },
 });
 
 interface Params {
@@ -135,6 +148,8 @@ interface Params {
   plants: number;
   lamps: boolean;
   evening: boolean;
+  light: SetLight;
+  great_lamp: boolean;
 }
 
 const COLORS: Record<Variant, Palette> = {
@@ -236,7 +251,7 @@ interface Ctx {
   light: (place: Placed | null, z: number, energy: number) => void;
 }
 
-function plan(b: SetBasics, p: Params): SetPlan {
+function plan(b: SetBasics, p: Params, own: Params): SetPlan {
   const variant = (VARIANTS as readonly string[]).includes(b.variant)
     ? (b.variant as Variant)
     : 'LIVING_ROOM';
@@ -332,12 +347,18 @@ function plan(b: SetBasics, p: Params): SetPlan {
   outside(ctx, variant);
 
   const world = lightOf(b, p, mirror);
-  return finish(pl, b, { ...p }, palette, [b.size, p.depth], world);
+  return finish(pl, b, { ...own }, palette, [b.size, p.depth], world);
 }
 
 /** Dusk or a clear day; the sky's light is weak, since a room does not stand under the open sky. */
 function lightOf(b: SetBasics, p: Params, mirror: 1 | -1): Partial<WorldSettings> {
   const winter = b.season === 'WINTER';
+  if (p.light !== 'DAY')
+    return placeLight(p.light, {
+      side: mirror * 122,
+      mist: 0,
+      change: { ambient: isDark(p.light) ? 0.75 : 0.8 },
+    });
   if (p.evening)
     return daylight({
       azimuth: mirror * 118,
@@ -347,7 +368,7 @@ function lightOf(b: SetBasics, p: Params, mirror: 1 | -1): Partial<WorldSettings
       horizon: '#c98a9c',
       ground: '#2c3346',
       intensity: 0.5,
-      ambient: 0.5,
+      ambient: 0.85,
       mist: 0,
     });
   return daylight({

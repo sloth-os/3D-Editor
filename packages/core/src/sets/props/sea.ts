@@ -1945,6 +1945,87 @@ export function buildBeachHut(o: { width: number; lit: boolean; seed: number }):
   return b;
 }
 
+/** Slots: brass, wood, iron. A telescope on three legs, its eyepiece towards −Y, looking a little down. */
+export function buildTelescope(o: { height: number }): Shape {
+  const b = new Shape();
+  const z = o.height;
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + (TAU * i) / 3;
+    b.tint(0.92);
+    const [x, y] = [Math.cos(a), Math.sin(a)];
+    addTube(
+      b,
+      [
+        [x * 0.05, y * 0.05, z - 0.08],
+        [x * 0.36, y * 0.36, 0],
+      ],
+      (k) => (k ? 0.013 : 0.02),
+      6,
+      { mat: 1, smooth: true },
+    );
+    b.tint(1);
+    addDrum(b, [x * 0.19, y * 0.19, z * 0.55], 0.024, 0.024, 0.04, 8, { mat: 0 });
+  }
+  addDrum(b, [0, 0, z - 0.12], 0.06, 0.05, 0.05, 12, { mat: 0, chamfer: 0.01 });
+  addTube(
+    b,
+    [
+      [0, 0, z - 0.08],
+      [0, 0, z],
+    ],
+    0.018,
+    8,
+    { mat: 2 },
+  );
+  // the tube, in three draws
+  const s = b.vertexCount;
+  const ring = (y0: number, y1: number, r: number, mat: number): void =>
+    addTube(
+      b,
+      [
+        [0, y0, 0],
+        [0, y1, 0],
+      ],
+      r,
+      14,
+      { mat, smooth: true },
+    );
+  ring(-0.12, 0.42, 0.045, 1);
+  ring(0.4, 0.5, 0.054, 0);
+  ring(-0.15, -0.1, 0.05, 0);
+  ring(-0.34, -0.12, 0.037, 0);
+  ring(-0.5, -0.33, 0.029, 0);
+  ring(-0.54, -0.49, 0.034, 2);
+  tipX(b, s, -0.1, [0, 0, 0]);
+  offset(b, s, [0, 0, z + 0.05]);
+  return b;
+}
+
+/** Slots: rope. A coil of rope on the floor, its end hanging out. */
+export function buildRopeCoil(o: { radius: number }): Shape {
+  const b = new Shape();
+  const t = o.radius * 0.11;
+  const turns = 5;
+  const layers = 3;
+  const path: Vec3[] = [];
+  const n = 18;
+  for (let q = 0; q < layers; q++)
+    for (let i = 0; i <= turns * n; i++) {
+      const u = i / (turns * n);
+      const inward = q % 2 ? 1 - u : u;
+      const r = o.radius - t - inward * turns * t * 1.35;
+      const a = (TAU * (i + q * turns * n)) / n;
+      path.push([Math.cos(a) * r, Math.sin(a) * r, t + q * t * 1.75 + 0.15 * t * Math.sin(a * 3 + q)]);
+    }
+  path.push([o.radius * 0.9, -o.radius * 0.6, t], [o.radius * 1.5, -o.radius * 0.9, t]);
+  b.tint(1);
+  const c = b.vertexCount;
+  addTube(b, path, t, 6, { mat: 0, smooth: true });
+  // strands
+  b.paint(c, (_p, i) => 0.78 + 0.22 * ((i + Math.floor(i / 6)) % 2));
+  return b;
+}
+
 // ---------------------------------------------------------------- the catalogue
 
 const detail01 = () => count(0, 1, 0, '0 near the camera, 1 in the distance');
@@ -2132,6 +2213,24 @@ export const SEA_PROPS: readonly SetPropDef[] = [
     params: { width: metres(1.4, 3.2, 2.1, 'Width'), lit: flag(false, 'Light in its windows'), seed: seed() },
     slots: ['paint', 'white', 'roof_b', 'pane', 'glass', 'wood'],
     build: buildBeachHut,
+  }),
+  prop({
+    id: 'telescope',
+    name: 'Telescope',
+    category: 'SEA',
+    description: 'A brass telescope on three legs; it looks towards +Y, its eyepiece is at −Y',
+    params: { height: metres(0.6, 1.9, 1.35, 'Height of its joint') },
+    slots: ['brass', 'wood_b', 'iron'],
+    build: buildTelescope,
+  }),
+  prop({
+    id: 'rope_coil',
+    name: 'Coil of Rope',
+    category: 'SEA',
+    description: 'A coil of rope lying on the ground',
+    params: { radius: metres(0.12, 1, 0.28, 'Radius') },
+    slots: ['rope'],
+    build: buildRopeCoil,
   }),
   prop({
     id: 'parasol',
