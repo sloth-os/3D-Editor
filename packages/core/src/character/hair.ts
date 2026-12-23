@@ -2,7 +2,7 @@ import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
 import { headField } from './face';
-import { ShapeField, ellipsoidShape } from './field';
+import { ShapeField } from './field';
 import { massOf, type BodyShape } from './shape';
 import { addBand, evenLoop, keepFaces, openLoops, splitAlong, surfaceOf, type Surface } from './surface';
 

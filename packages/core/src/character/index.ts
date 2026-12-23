@@ -15,3 +15,15 @@ export {
   type FaceValues,
 } from './face-controls';
 export { FACE_KEYS } from './face-keys';
+export * from './face-actions';
+export { FACE_EVENT_LIMIT, FILM_FACE_PROP, faceEvents } from './face-curves';
+export {
+  FaceTimeline,
+  type BlinkEvent,
+  type ExpressionEvent,
+  type FaceEvent,
+  type IdleEvent,
+  type KeyEvent,
+  type SpeechEvent,
+} from './face-track';
+export { SPOKEN_TEXT_LIMIT, speechCues } from './speech-text';

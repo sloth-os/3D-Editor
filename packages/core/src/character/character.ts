@@ -29,7 +29,9 @@ import { bonePath } from '../desk/characters/keys';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { characterBlueprint } from './blueprint';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from './build';
+import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
+import { CHARACTER_PART_PROP, characterParts } from './parts';
 import { bodyShape } from './shape';
 import type { CharacterSkeleton } from './skeleton';
 import {
@@ -50,8 +52,7 @@ import {
  * and the shots that name it.
  */
 
-/** Custom property of a character's parts: which part of it the mesh is ('Body', 'Head', 'T-shirt', …). */
-export const CHARACTER_PART_PROP = 'character_part';
+export { CHARACTER_PART_PROP, characterParts };
 
 /** What a character is made of in the document. */
 export interface CharacterObjects {
@@ -142,7 +143,12 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
       } as PoseBone,
     ]),
   );
-  return { ...helpers, ...Object.fromEntries(lids) };
+  // bones without a pose of their own could not be keyed
+  const rest = sk.extra.map((b): [string, PoseBone] => [
+    b.name,
+    { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] },
+  ]);
+  return { ...Object.fromEntries(rest), ...helpers, ...Object.fromEntries(lids) };
 }
 
 const bonesOf = (sk: CharacterSkeleton): ArmatureData['bones'] =>
@@ -161,16 +167,6 @@ const deskProps = (design: CharacterDesign, spec: CharacterSpec) => ({
   [DESK_PROPS.color]: plainColour(design),
   [FILM_CHARACTER_PROP]: writeCharacterSpec(spec),
 });
-
-/** The parts a character has in the document, by what they are. */
-export function characterParts(doc: SceneDoc, actor: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const id of doc.childIds(actor)) {
-    const part = doc.getObject(id)?.custom_props?.[CHARACTER_PART_PROP];
-    if (typeof part === 'string') out.set(part, id);
-  }
-  return out;
-}
 
 /** Materials of the parts by their key ('skin', 'tshirt_trim', …), kept as a property of the material. */
 function materialsOf(doc: SceneDoc, parts: Iterable<string>, meshes: CharacterMeshes | null) {
@@ -393,7 +389,7 @@ function putOn(
   const o = doc.getObject(meta.id)!;
   const bones = { ...o.pose.bones };
   for (const [name, pb] of Object.entries(helperPoses(meta.id, sk)))
-    if (!bones[name]?.constraints?.length) bones[name] = pb;
+    if (!bones[name] || (pb.constraints && !bones[name].constraints?.length)) bones[name] = pb;
   for (const { name } of sk.bones)
     bones[name] ??= { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] };
   // hands nobody has shaped yet hang as the pose they are in would have them: relaxed
@@ -402,6 +398,7 @@ function putOn(
     custom_props: { ...o.custom_props, ...deskProps(design, spec) },
   });
   const parts = writeParts(doc, meta.id, meta.name, meshes, before);
+  warnings.push(...refreshFace(doc, { ...meta, height: design.height }, sk.face));
   return { character: meta.id, name: meta.name, parts, warnings };
 }
 

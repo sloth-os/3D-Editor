@@ -310,6 +310,15 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
   }
   const face = faceMeasures(design, marks);
   faceBones(face, extra, helpers);
+  // lifts the front of the chest for a breath, and nothing that hangs on the chest
+  const breathZ = marks.chestZ + 0.55 * (marks.neckBase - marks.chestZ);
+  extra.push({
+    name: 'breath',
+    parent: 'chest',
+    head: [0, 0, breathZ],
+    tail: [0, -0.06 * design.height, breathZ],
+    zAxis: [0, 0, 1],
+  });
   for (const b of extra) if (!model.has(b.name)) model.set(b.name, model.get('head')!);
   const rest = new Map<string, Mat4>();
   for (const [name, r] of restMatrices(boneData([...bones, ...extra]))) rest.set(name, r.matrix);

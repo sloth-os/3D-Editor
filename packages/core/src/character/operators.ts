@@ -8,7 +8,6 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import {
-  characterParts,
   createCharacter,
   dressActor,
   requireCharacter,
@@ -16,7 +15,12 @@ import {
   updateCharacter,
   type CharacterObjects,
 } from './character';
+import { EXPRESSIONS, EXPRESSION_NAMES, FACE_CONTROLS, FACE_CONTROL_NAMES } from './face-controls';
+import { faceEvents } from './face-curves';
+import { registerFaceOperators } from './face-operators';
+import { eventEnd, type FaceEvent } from './face-track';
 import { HAND_SHAPE_NAMES } from './hand-shape';
+import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
 import { characterSpecSchema, mergeCharacterSpec, resolveCharacter, type CharacterSpec } from './spec';
 
@@ -65,6 +69,35 @@ function facts(doc: SceneDoc, id: string) {
     wears: d.clothes.map((c) => `${c.item} ${c.color}`),
   };
 }
+
+/** What an event of a face is, in a line. */
+function eventFacts(doc: SceneDoc, e: FaceEvent) {
+  const end = eventEnd(e);
+  const base = {
+    kind: e.type,
+    frame: e.frame,
+    ...(Number.isFinite(end) && end > e.frame ? { to: end } : {}),
+  };
+  switch (e.type) {
+    case 'expression':
+      return { ...base, expression: e.name, amount: e.amount };
+    case 'key':
+      return { ...base, controls: e.values };
+    case 'speech':
+      return {
+        ...base,
+        shapes: e.cues.length,
+        ...(e.sound ? { sound: doc.getSound(e.sound)?.name ?? e.sound } : {}),
+      };
+    case 'idle':
+      return { ...base, seed: e.seed };
+    default:
+      return base;
+  }
+}
+
+/** The most events character.describe lists. */
+const LISTED_EVENTS = 200;
 
 function made(ctx: OperatorContext, r: CharacterObjects & { warnings?: string[] }) {
   setSelection(ctx, [r.character]);
@@ -215,7 +248,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       label: 'Describe Character',
       description:
         'What a film character is made from (its spec), with every open field filled in, its parts, materials and ' +
-        'bones. Without a character: the film characters of the scene, the actors that are still mannequins, and ' +
+        'bones, what its face does over time, the expressions and the controls of a face. Without a character: the film characters of the scene, the actors that are still mannequins, and ' +
         'the presets.',
       category: 'Film',
       schema: z.object({
@@ -242,6 +275,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
         }
         const { meta, spec: s } = requireCharacter(doc, p.character);
         const design = resolveCharacter(s);
+        const events = faceEvents(doc.getObject(meta.id)).sort((a, b) => a.frame - b.frame);
         const materials = new Map<string, string>();
         const parts = [...characterParts(doc, meta.id)].map(([part, id]) => {
           const o = doc.getObject(id)!;
@@ -256,6 +290,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
             skin: design.skin,
             hair: design.hair,
             eyes: design.eyes,
+            face: design.face,
             clothes: design.clothes,
             detail: design.detail,
           },
@@ -264,8 +299,15 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           bones: doc.getArmature(meta.armature)?.bones.map((b) => b.name) ?? [],
           poses: [...HUMAN_POSES],
           hand_shapes: HAND_SHAPE_NAMES,
+          face: {
+            events: events.slice(0, LISTED_EVENTS).map((e) => eventFacts(doc, e)),
+            ...(events.length > LISTED_EVENTS ? { more_events: events.length - LISTED_EVENTS } : {}),
+            expressions: Object.fromEntries(EXPRESSION_NAMES.map((n) => [n, EXPRESSIONS[n].about])),
+            controls: Object.fromEntries(FACE_CONTROL_NAMES.map((n) => [n, FACE_CONTROLS[n].about])),
+          },
         };
       },
     }),
   );
+  registerFaceOperators(reg);
 }
