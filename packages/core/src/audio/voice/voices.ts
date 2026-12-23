@@ -98,7 +98,7 @@ function booth(x: Float32Array): Wave {
   for (let i = 0; i < x.length; i++) {
     const a = Math.abs(x[i]);
     env += (a > env ? up : down) * (a - env);
-    if (env > knee) x[i] *= (knee / env) ** 0.45;
+    if (env > knee) x[i] *= (knee / env) ** 0.36;
   }
   return w.high(70);
 }

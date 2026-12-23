@@ -391,7 +391,13 @@ function speak(ctx: OperatorContext, p: z.infer<typeof speakSchema>): Record<str
   const [strip] = placed.strips;
   warnings.push(...(placed.warnings ?? []));
   const over = overlapping(doc, film, strip.strip);
-  if (over.length) warnings.push(`It is heard at the same time as ${over.slice(0, 4).join(', ')}.`);
+  if (over.length)
+    warnings.push(
+      `It is heard at the same time as ${over
+        .slice(0, 4)
+        .map((n) => `“${n}”`)
+        .join(', ')}.`,
+    );
   return {
     ...about,
     ...strip,

@@ -840,7 +840,8 @@ function lastChord(
   sung: number | null,
   put: Put,
 ): void {
-  const force = 0.36 + 0.5 * s.energy;
+  // everybody at once is loud: where the piece was quiet and free they come in softly
+  const force = 0.36 + 0.5 * s.energy - 0.34 * mood.free * (1 - s.energy);
   const dying = (part: InstrumentName): { way?: Way } => (INSTRUMENTS[part].holds ? { way: 'FADE' } : {});
   const lead = s.lead ?? mood.voices[0];
   const near = sung ?? mood.low + 5;

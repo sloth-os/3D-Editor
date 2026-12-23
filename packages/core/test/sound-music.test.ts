@@ -166,6 +166,24 @@ describe('music.score and music.sting', () => {
     expect(rms(12.25, 12.5)).toBeLessThan(rms(5, 8) - 15);
   });
 
+  it('closes a quiet piece softly: the last chord is not louder than the piece was', () => {
+    for (const mood of ['TENDER', 'LULLABY', 'MYSTERIOUS']) {
+      const x = renderRecipe({ generator: 'music.score', params: { mood, seconds: 20 }, seed: 1 })
+        .channels[0];
+      const loudest = (from: number, to: number) => {
+        let most = 0;
+        for (let at = from; at + 19200 <= to; at += 2400) {
+          let sum = 0;
+          for (let i = at; i < at + 19200; i++) sum += x[i] * x[i];
+          most = Math.max(most, sum);
+        }
+        return 10 * Math.log10(most);
+      };
+      const end = Math.round(x.length * 0.78);
+      expect(loudest(end, x.length) - loudest(0, end), mood).toBeLessThan(2.5);
+    }
+  });
+
   it('is the same for the same seed and another piece for another', () => {
     const p = { seconds: 5, mood: 'PLAYFUL' };
     const a = renderRecipe(recipe(p)).channels[1].slice();

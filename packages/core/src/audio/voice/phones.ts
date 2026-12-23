@@ -289,12 +289,12 @@ export const PHONES: Readonly<Record<PhoneName, Phone>> = {
   }),
   S: consonant('FRICATIVE', false, 108, 62, 'ETC', {
     ...RIDGE,
-    hiss: { bands: HISS_S, db: -13, high: 3800 },
+    hiss: { bands: HISS_S, db: -15, high: 3800 },
   }),
-  Z: consonant('FRICATIVE', true, 78, 45, 'ETC', { ...RIDGE, hiss: { bands: HISS_S, db: -17, high: 3800 } }),
+  Z: consonant('FRICATIVE', true, 78, 45, 'ETC', { ...RIDGE, hiss: { bands: HISS_S, db: -19, high: 3800 } }),
   SH: consonant('FRICATIVE', false, 112, 75, 'U', {
     ...PALATE,
-    hiss: { bands: HISS_SH, db: -15, high: 1700 },
+    hiss: { bands: HISS_SH, db: -16, high: 1700 },
   }),
   ZH: consonant('FRICATIVE', true, 72, 45, 'U', {
     ...PALATE,

@@ -112,7 +112,8 @@ const RENDERED_BYTES = 96 * 1024 * 1024;
 const bytesOf = (s: PcmSound): number => s.channels.reduce((sum, c) => sum + c.byteLength, 0);
 
 /**
- * The samples of a recipe, the same on every machine and in any order. The last ones used are kept:
+ * The samples of a recipe, the same whenever and in whatever order it is made. Sines and powers are those
+ * of the engine: Node and Chromium agree, another browser may differ in the last bit. The last ones used are kept:
  * treat the result as read-only. Throws when the generator is unknown.
  */
 export function renderRecipe(recipe: SoundRecipe): RecipeSound {

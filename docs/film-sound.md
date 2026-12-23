@@ -7,12 +7,15 @@ operators: `sound.*`.
 Part of [making an animated film](film.md).
 
 A film needs no recordings and no outside service: a generator makes a sound from a **recipe** (its
-id, parameters and a seed), a few bytes in the project that give the same samples on every machine.
-Files a user brings play next to them. Everything is mixed at 48 kHz in stereo.
+id, parameters and a seed), a few bytes in the project that give the same samples every time. Sines
+and powers are those of the JavaScript engine: Node and Chromium agree to the last bit, another
+browser may differ in it. Files a user brings play next to them. Everything is mixed at 48 kHz in
+stereo.
 
-Contents: [sounds](#sounds) · [the library](#the-library) · [imported files](#imported-files) ·
-[placing sounds](#placing-sounds) · [the mix](#the-mix) · [loudness](#loudness) ·
-[operators](#operators) · [worked example](#worked-example) · [limits](#limits)
+Contents: [sounds](#sounds) · [the library](#the-library) · [voices](#voices) · [music](#music) ·
+[imported files](#imported-files) · [placing sounds](#placing-sounds) · [the mix](#the-mix) ·
+[loudness](#loudness) · [operators](#operators) · [worked example](#worked-example) ·
+[limits](#limits)
 
 ## Sounds
 
@@ -191,6 +194,90 @@ length, and choices are written in capitals: `{"surface": "GRAVEL", "gait": "RUN
 | `ambience.underwater` | Under water     | -                                                           | `depth`, `bubbles`, `whales`, `seconds` |
 | `ambience.drone`      | Drone           | `kind` space, eerie, warm, tense, dream                     | `pitch`, `motion`, `seconds`            |
 
+## Voices
+
+Two generators speak: `voice.speech` says a line, `voice.sound` makes what has no words. A line goes
+from text to words, to speech sounds, to their lengths and melody, and then through a model of the
+throat and mouth. Its words and mouth shapes come from the same times and are stored with the sound
+(`SoundData.speech`): `film.subtitles`, the ducking of the music and `character.lipsync` read them.
+
+**`voice.speech`: a spoken line**
+
+| Parameter    | Default        | Range or choices                                                     | Meaning                                                    |
+| ------------ | -------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `text`       | "Hello there." | up to 1500 letters                                                   | What is said, in English                                   |
+| `style`      | `SPEECH`       | `SPEECH`, `BABBLE`                                                   | The words, or a made-up tongue with the text's rhythm      |
+| `pitch`      | 150            | 50 to 600 Hz                                                         | About 115 a man, 200 a woman, 250 a child                  |
+| `size`       | 1              | 0.4 to 1.6                                                           | Of throat and mouth: 1 a man, 0.88 a woman, 0.8 a child    |
+| `breath`     | 0.15           | 0 to 1                                                               | Clear to breathy                                           |
+| `rough`      | 0              | 0 to 1                                                               | Smooth to hoarse                                           |
+| `rate`       | 160            | 60 to 400                                                            | Words a minute                                             |
+| `expression` | 0.5            | 0 to 1                                                               | How far the melody moves                                   |
+| `feeling`    | `NEUTRAL`      | neutral, happy, excited, sad, angry, afraid, tender, pleading, tired | Changes melody, pace, breath and tension                   |
+| `strength`   | 0.6            | 0 to 1                                                               | How strongly it is felt                                    |
+| `delivery`   | `NORMAL`       | `NORMAL`, `SOFT`, `WHISPER`, `SHOUT`                                 | A whisper has no tone at all, a shout is higher and harder |
+| `tongue`     | 1              | 1 to 9999                                                            | Which made-up tongue `BABBLE` speaks                       |
+
+Punctuation makes the pauses and the melody (`? ! , … — ;`), `*this word*` is stressed, and what
+stands in brackets is not said. Numbers, times, money and common abbreviations are written out.
+
+**`voice.sound`: without words**
+
+| Parameter                          | Default     | Meaning                                                                                  |
+| ---------------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
+| `kind`                             | `SIGH`      | sigh, gasp, laugh, giggle, hum, cry, yawn, hm, mhm, ah, oh, groan, effort, cough, scream |
+| `pitch`, `size`, `breath`, `rough` | as in lines | The voice                                                                                |
+| `strength`                         | 0.5         | How much of it: longer, higher, more of them                                             |
+
+**Ready voices** for `sound.speak`: `GIRL`, `BOY`, `SMALL_CHILD`, `WOMAN`, `WARM_WOMAN`,
+`OLD_WOMAN`, `MAN`, `DEEP_MAN`, `OLD_MAN`, `NARRATOR`, `GIANT`, `TINY`, `CREATURE`. A role of the
+cast has its own (`film.role`), and an old role is a little hoarse (`rough` 0.4).
+
+A line of ordinary speech has -18 LUFS in its loudest 0.4 seconds, a whisper 6 dB less, a shout 3 dB
+more.
+
+## Music
+
+`music.score` composes a piece and plays it on its own instruments: piano, harp, guitar, music box,
+celesta, marimba, strings, cello, flute, clarinet, horn, choir, basses, drums and more. It is
+written, not looped: a motif of a few notes is stated, answered, varied and brought back, over
+chords whose voices move by small steps. On a strong beat the melody has a tone of the chord.
+Accents, changes of mood and the last chord are laid out first, on their exact seconds, and whole
+beats are fitted between them.
+
+| Parameter  | Default   | Range or choices                                                                               | Meaning                                                              |
+| ---------- | --------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `mood`     | `TENDER`  | the moods below                                                                                | What it feels like                                                   |
+| `seconds`  | 30        | 3 to 300                                                                                       | Length; the last chord dies away at its end                          |
+| `energy`   | -1        | 0 to 1, or -1                                                                                  | Hardly there to everybody; -1: as the mood does                      |
+| `tempo`    | 0         | 0 to 220                                                                                       | Beats a minute, met within a tenth; 0: the mood's                    |
+| `key`      | `AUTO`    | `C`, `Db`, `D` … `B`                                                                           | Its tonic; `AUTO`: by the theme                                      |
+| `density`  | 0.5       | 0 to 1                                                                                         | Few notes to many                                                    |
+| `players`  | `MOOD`    | `MOOD`, `PIANO`, `MUSIC_BOX`, `STRINGS`, `SMALL`, `FULL`                                       | Who plays; `SMALL` is without brass, choir and large drums           |
+| `lead`     | `MOOD`    | piano, harp, guitar, music box, celesta, marimba, strings, cello, flute, clarinet, horn, choir | Who has the melody                                                   |
+| `theme`    | 1         | 1 to 9999                                                                                      | Number of the motif: the same number is the same motif in every mood |
+| `hits`     | none      | up to 60 seconds of the piece                                                                  | An accent falls exactly there                                        |
+| `sections` | none      | up to 40 of `{at, mood, energy, lead, key}`                                                    | Changes of mood; `SILENCE` stops the music until the next one        |
+| `ending`   | `RESOLVE` | `RESOLVE`, `OPEN`, `CUT`                                                                       | Comes home, asks, or breaks off                                      |
+
+Moods: `TENDER`, `PLAYFUL`, `ADVENTUROUS`, `MYSTERIOUS`, `SAD`, `TENSE`, `TRIUMPHANT`, `EERIE`,
+`DREAMY`, `COMIC`, `BUSY`, `PASTORAL`, `LULLABY`, `CHASE`, `WONDER`, `ENDING`. Each is a row of data
+(`packages/core/src/audio/music/moods.ts`): tempo, metre, scale, chords, who plays what from which
+energy on.
+
+`music.sting` is a single moment.
+
+| Parameter | Default  | Range or choices                                                         | Meaning                                                   |
+| --------- | -------- | ------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `kind`    | `REVEAL` | hit, riser, reveal, magic, suspense, sad, comic, success, fail, question | What it says                                              |
+| `key`     | `D`      | `C` … `B`                                                                | Its tonic: that of the score around it                    |
+| `energy`  | 0.6      | 0 to 1                                                                   | Soft to everybody                                         |
+| `lead`    | 1.2      | 0.3 to 12                                                                | Seconds a riser, reveal or magic takes to its main moment |
+| `tail`    | 3        | 0.6 to 12                                                                | Seconds it rings on after it                              |
+
+The main moment is the sound's accent: `sound.place` with `align` `ACCENT` puts the top of a riser
+on a cut.
+
 ## Imported files
 
 `sound.import` stores a file's bytes in the project. WAV files are read in the core: 8 to 32 bit
@@ -270,6 +357,10 @@ The report has `integrated`, `short_term`, `momentary` (the loudest 3 s and 0.4 
 | `sound.generate`      | Makes a sound without placing it, or changes the recipe of one everywhere it plays |
 | `sound.import`        | Stores a sound file                                                                |
 | `sound.place`         | Puts a sound into the film, making it first if a generator is given                |
+| `sound.speak`         | Has one line, or a sigh or laugh, spoken and puts it into the film                 |
+| `sound.speak_script`  | Speaks the lines of the script, each in its shot                                   |
+| `sound.align`         | Finds words and mouth shapes in a recorded line                                    |
+| `sound.score`         | Composes the music for a stretch of the film from its cut                          |
 | `sound.remove_unused` | Removes the sounds no strip plays                                                  |
 
 `sound.library`
@@ -325,6 +416,67 @@ is stored once.
 It returns the strips with their channel, film frame, timecode and length, and warns of a sound that
 the film is too short for.
 
+`sound.speak`
+
+| Parameter                           | Default                              | Meaning                                                                                 |
+| ----------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
+| `text` or `noise`                   |                                      | The words, or a `kind` of `voice.sound`                                                 |
+| `role`                              |                                      | Role of the cast that says it                                                           |
+| `voice`                             | the role's                           | A ready voice by name, or settings; with a role they hold for this line only            |
+| `emotion`, `strength`               | `NEUTRAL`, 0.6                       | The feeling and how strong it is                                                        |
+| `delivery`                          | `NORMAL`                             | `NORMAL`, `SOFT`, `WHISPER`, `SHOUT`                                                    |
+| `seconds`                           | as it is spoken                      | The line lasts this long, up to twice as fast or slow                                   |
+| `shot`                              |                                      | Id, name or number; frames count from its start                                         |
+| `frame`, `time`, `scene_frame`      | frame 0                              | Where its first word begins, one of them                                                |
+| `after`, `pause`                    | 0.35 s                               | Instead of a frame: this long after another strip; negative falls into the other's word |
+| `place`                             | on                                   | Off: only makes the sound                                                               |
+| `seed`                              | 1                                    | Another take, with the words at the same times                                          |
+| `gain_db`, `pan`, `channel`, `name` | 0, 0, lowest free, speaker and words | As in `sound.place`                                                                     |
+
+It returns the strip, the film frames of every word, and warns when two people are heard at once or
+the line is longer than its shot or the film.
+
+`sound.speak_script`
+
+| Parameter       | Default | Meaning                                                                           |
+| --------------- | ------- | --------------------------------------------------------------------------------- |
+| `scene`, `role` | all     | Only this scene, only this role                                                   |
+| `again`         | off     | Also speaks lines that are spoken already, and replaces their strips              |
+| `emotions`      | none    | How single lines are said; otherwise the script's brackets say it: `(whispering)` |
+| `gap`           | 0.2     | Least seconds between two lines; a line still spoken moves the next one back      |
+| `seed`          | 1       | Another take                                                                      |
+
+It says where every line landed (`film_frame`, `timecode`, `frames`) and how far one was moved. At
+most 400 lines are spoken in one call.
+
+`sound.align`
+
+| Parameter | Default  | Meaning                                       |
+| --------- | -------- | --------------------------------------------- |
+| `sound`   | required | The recording: an imported WAV file           |
+| `text`    | required | What is said in it, word for word, in English |
+| `speaker` |          | The role's name                               |
+
+It goes by loudness and brightness, not by understanding. `fit` says how well the text suits the
+recording; a wrong text also gives a middling value, so it is a hint only.
+
+`sound.score`
+
+| Parameter                                                                         | Default           | Meaning                                                                                 |
+| --------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
+| `mood`                                                                            | the scenes' words | Its mood where nothing else is said                                                     |
+| `from_shot`, `to_shot`                                                            | the whole film    | The stretch; to the last shot includes the credits                                      |
+| `by_scene`                                                                        | on                | The mood changes with the script's scenes, by their mood words (`film.scene`)           |
+| `sections`                                                                        | none              | `{shot, offset, mood, energy, lead, key}`: changes of mood by shot, `offset` in seconds |
+| `hits_on_cuts`                                                                    | `NONE`            | Shots whose first frame gets an accent, or `SCENES`, or `ALL`                           |
+| `markers`                                                                         | none              | Names of film markers that get an accent                                                |
+| `energy`, `tempo`, `key`, `theme`, `density`, `players`, `lead`, `ending`, `seed` | as `music.score`  | As in `music.score`                                                                     |
+| `gain_db`                                                                         | 0                 | 0 is right under dialogue, which ducks it                                               |
+| `replace`                                                                         | on                | Takes away the earlier scores that lie mostly in this stretch                           |
+| `name`                                                                            | "Score"           | Name of the sound and its strip                                                         |
+
+It returns the sections, the accents and the last chord with their film frames.
+
 `sound.remove_unused` takes `files` (on): off, it leaves imported files alone.
 
 ## Worked example
@@ -360,6 +512,39 @@ on 79 (scene frame 80 is the 80th frame, and film frames count from 0). The bird
 from frame 120. Mixed, the film has -19.7 LUFS: nobody speaks, and it is raised by the 8 dB it can
 be.
 
+A film with voices and a score: four shots at 24 frames per second, Storm (120 frames), Door (144),
+Sea (72) and Light (120), and a script in which Mila says "(whispering) Please. Help me bring him
+home." in scene 1 (Storm and Door) and Old Tom "(shouting) Hold on!" in scene 2 (Sea and Light).
+
+```json
+[
+  {
+    "op": "film.role",
+    "name": "MILA",
+    "voice": { "pitch": 245, "size": 0.83, "breath": 0.25 }
+  },
+  { "op": "film.role", "name": "OLD TOM", "voice": { "pitch": 94, "size": 1.04, "rough": 0.5 } },
+  { "op": "sound.speak_script" },
+  {
+    "op": "sound.score",
+    "theme": 2,
+    "key": "D",
+    "sections": [
+      { "shot": "Storm", "mood": "TENSE" },
+      { "shot": "Sea", "offset": -2, "mood": "SILENCE" },
+      { "shot": "Sea", "mood": "CHASE" },
+      { "shot": "Light", "mood": "WONDER", "lead": "MUSIC_BOX" }
+    ],
+    "hits_on_cuts": ["Sea", "Light"]
+  }
+]
+```
+
+Mila's line lands on film frame 61 and lasts 67 frames, whispered; the shout lands on frame 264, the
+first of Sea. The score is one piece of 19 seconds: it stops on frame 216, comes back with an accent
+on 264, changes with another on 336, and its last chord falls on 408 and dies away on the last frame
+of the film. `character.lipsync` with a line's strip then moves the mouth.
+
 ## Limits
 
 - Generators are synthesis, not recordings: machines, weather, impacts, cartoon and magic sounds are
@@ -367,7 +552,18 @@ be.
 - A bed of ambience is made for at most 60 seconds and goes round from there; the default lengths
   are long enough that the return is not noticed.
 - Making the sounds takes far longer than mixing them. Most need a tenth of their length or less;
-  crowds, cities and jungles up to half of it, once: the last 96 MB of made sounds are kept.
+  drones, crowds, cities and jungles, which are many sounds in one, up to a quarter of it, once: the
+  last 96 MB of made sounds are kept.
+- The voices are synthetic. Short lines are understood best, and the text belongs in the subtitles
+  too: a speech recogniser gets about four of ten words right in sentences it cannot guess, as many
+  as of another synthesizer of this kind. A leading part deserves a recording (`sound.import`, then
+  `sound.align`).
+- Speech is English. For any other language there is `BABBLE`, or a recording.
+- `sound.align` takes WAV files of at most a minute, one speaker, little noise. On clean speech half
+  of the shapes lie within 11 ms and nine of ten within 45 ms; next to an audible breath one can be
+  half a second off.
+- A piece of music has at most 300 seconds and takes a tenth of its length or less to make, a full
+  orchestra a quarter.
 - An imported file has at most 48 MB.
 - Six-channel files are folded to stereo, and the film is stereo.
 - `speed` changes the pitch with the length.
