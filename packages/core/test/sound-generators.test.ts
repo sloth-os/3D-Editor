@@ -28,7 +28,7 @@ describe('sound generators', () => {
     expect(SOUND_GENERATORS.length).toBeGreaterThanOrEqual(60);
     expect(new Set(SOUND_GENERATORS.map((g) => g.id)).size).toBe(SOUND_GENERATORS.length);
     for (const g of SOUND_GENERATORS) {
-      expect(g.id).toMatch(/^(sfx|ambience)\.[a-z_]+$/);
+      expect(g.id).toMatch(/^(sfx|ambience|voice|music)\.[a-z_]+$/);
       expect(g.about.length).toBeGreaterThan(30);
       // everything has a default, a description and a limit
       expect(g.params.safeParse({}).success, g.id).toBe(true);

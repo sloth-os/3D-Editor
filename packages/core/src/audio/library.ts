@@ -13,6 +13,8 @@ export interface SoundParamInfo {
   options?: string[];
   min?: number;
   max?: number;
+  /** Of a list of records: the fields each one has. */
+  fields?: string[];
 }
 
 /** The parameters of a generator in plain words. */
@@ -20,7 +22,14 @@ export function soundParams(g: SoundGenerator): SoundParamInfo[] {
   const schema = z.toJSONSchema(g.params, { io: 'input' }) as {
     properties?: Record<
       string,
-      { description?: string; default?: unknown; enum?: string[]; minimum?: number; maximum?: number }
+      {
+        description?: string;
+        default?: unknown;
+        enum?: string[];
+        minimum?: number;
+        maximum?: number;
+        items?: { properties?: Record<string, unknown> };
+      }
     >;
   };
   return Object.entries(schema.properties ?? {}).map(([name, p]) => ({
@@ -29,10 +38,14 @@ export function soundParams(g: SoundGenerator): SoundParamInfo[] {
     default: p.default,
     ...(p.enum ? { options: p.enum } : {}),
     ...(p.minimum !== undefined ? { min: p.minimum, max: p.maximum } : {}),
+    ...(p.items?.properties ? { fields: Object.keys(p.items.properties) } : {}),
   }));
 }
 
-/** Generators whose name, description or words have every word of `search`, the best first. */
+/**
+ * Generators that fit the words of `search`, the best first: those that have every word (in their name,
+ * their kinds or their description) when there are any, else those that have some of them.
+ */
 export function searchSounds(search: string): SoundGenerator[] {
   const words = search
     .toLowerCase()
@@ -48,13 +61,16 @@ export function searchSounds(search: string): SoundGenerator[] {
       .toLowerCase()
       .replace(/_/g, ' ');
     let score = 0;
+    let missed = 0;
     for (const w of words) {
       const stem = w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w;
       if (title.includes(stem)) score += 5;
       else if (kinds.includes(stem)) score += 3;
       else if (text.includes(stem)) score += 2;
+      else missed++;
     }
-    return { g, score };
+    return { g, score, missed };
   }).filter((x) => x.score > 0);
-  return scored.sort((a, b) => b.score - a.score).map((x) => x.g);
+  const whole = scored.filter((x) => !x.missed);
+  return (whole.length ? whole : scored).sort((a, b) => b.score - a.score).map((x) => x.g);
 }

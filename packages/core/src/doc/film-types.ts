@@ -485,6 +485,8 @@ export interface VoiceSettings {
   /** 0 clear … 1 breathy, and 0 even … 1 lively pitch. */
   breath: number;
   expression: number;
+  /** 0 smooth (absent) … 1 hoarse: an old or worn voice. */
+  rough?: number;
 }
 
 /** A character of the script: who plays it and how it sounds. */

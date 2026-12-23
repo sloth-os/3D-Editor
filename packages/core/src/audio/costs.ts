@@ -1,6 +1,9 @@
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
 import { findSoundGenerator, readSoundParams } from './generators';
+import { LONGEST_SCORE } from './music/score';
 import { SOUND_RATE } from './pcm';
+import { LONGEST_ALIGNED } from './voice/align';
+import { MAX_SPOKEN_LINES } from './voice/operators';
 
 /*
  * What the operators of sound cost (operators/memory-base.ts OperatorCosts). Samples lie outside the
@@ -33,10 +36,77 @@ const generate: Estimator = (_ctx, p) => {
   };
 };
 
+/** Bytes of a spoken line in the document: its text, a mouth shape and a word for every few letters. */
+const lineBytes = (letters: number): number => STRIP_BYTES + letters * 90;
+
+const speak: Estimator = (_ctx, p) => {
+  const letters = typeof p.text === 'string' ? p.text.length : 0;
+  const stored = lineBytes(letters);
+  // letters are spoken at 6 a second at the slowest usual pace; a slow voice takes three times as long
+  return {
+    bytes: OPERATOR_FIXED_BYTES + stored + (letters / 4) * BYTES_PER_SECOND,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored,
+    lower: 'the length of the text',
+  };
+};
+
+const speakScript: Estimator = (ctx, p) => {
+  const letters = ctx.doc.getScript().length;
+  // no more lines than a call takes, none shorter than a cue and a word
+  const lines = Math.min(MAX_SPOKEN_LINES, Math.ceil(letters / 6));
+  const stored = lines * STRIP_BYTES + letters * 90;
+  return {
+    bytes: OPERATOR_FIXED_BYTES + stored * 3,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored,
+    lower: p.scene ? 'the length of the script' : 'the lines: do it scene by scene',
+  };
+};
+
+/** Notes of the densest score in a second, and the bytes of one. */
+const NOTES_PER_SECOND = 40;
+const NOTE_BYTES = 200;
+
+const score: Estimator = () => ({
+  // it is composed at once; its samples are made when the film is played
+  bytes: OPERATOR_FIXED_BYTES + STRIP_BYTES + LONGEST_SCORE * NOTES_PER_SECOND * NOTE_BYTES,
+  faces: 0,
+  addedStoredBytes: STRIP_BYTES,
+  addedSaveBytes: STRIP_BYTES,
+  lower: 'the stretch between from_shot and to_shot',
+});
+
+const align: Estimator = (ctx, p) => {
+  const ref = typeof p.sound === 'string' ? p.sound : '';
+  const sound = ctx.doc.getSound(ref) ?? ctx.doc.listSounds().find((s) => s.name === ref);
+  const letters = typeof p.text === 'string' ? p.text.length : 0;
+  const seconds = Math.min(LONGEST_ALIGNED, sound?.duration ?? 0);
+  const stored = letters * 90;
+  return {
+    // the samples, mixed and filtered twice; and for every sound of the text a table of the recording's steps
+    bytes:
+      OPERATOR_FIXED_BYTES +
+      seconds * (sound?.sample_rate ?? SOUND_RATE) * 4 * ((sound?.channels ?? 1) + 3) +
+      letters * 1.5 * seconds * 100 * 4 +
+      stored,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored,
+    lower: 'the length of the recording',
+  };
+};
+
 export const SOUND_COSTS: OperatorCosts = {
   estimates: {
     'sound.generate': generate,
     'sound.place': generate,
+    'sound.speak': speak,
+    'sound.speak_script': speakScript,
+    'sound.score': score,
+    'sound.align': align,
     'sound.import': (_ctx, p) => {
       const text = typeof p.data_base64 === 'string' ? p.data_base64.length : 0;
       const file = text * 0.75;
