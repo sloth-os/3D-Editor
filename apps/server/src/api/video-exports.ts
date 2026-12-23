@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { filmExportParamsSchema } from '@3d-editor/core';
 import type { ServerServices } from '../services';
 import type { ExportFileRef } from '../video';
 import { etagMatches, parseRange } from '../video/files';
@@ -11,6 +12,7 @@ import { badRequest, sendRestError } from './errors';
 /*
  * REST routes of video exports (SPEC §9), the same jobs as the MCP export tools:
  *   POST   /api/projects/:id/video-exports            start an export (202 with the job)
+ *   POST   /api/projects/:id/film-exports             export the film with its sound (202 with the job)
  *   GET    /api/projects/:id/video-exports            the project's exports
  *   GET    /api/projects/:id/video-exports/:export    one export (?wait=<s> waits up to 50 s)
  *   GET    /api/projects/:id/video-exports/:export/files/*   a file (Range, ETag)
@@ -68,6 +70,17 @@ export function registerVideoExportRoutes(app: FastifyInstance, services: Server
       return reply.code(202).send(await services.exports.start(id, body.data));
     } catch (err) {
       return sendRestError(reply, err, 'video export');
+    }
+  });
+
+  app.post('/api/projects/:id/film-exports', async (request, reply) => {
+    const { id } = projectParams.parse(request.params);
+    const body = filmExportParamsSchema.safeParse(request.body ?? {});
+    if (!body.success) return badRequest(reply, body.error);
+    try {
+      return reply.code(202).send(await services.exports.startFilm(id, body.data));
+    } catch (err) {
+      return sendRestError(reply, err, 'film export');
     }
   });
 

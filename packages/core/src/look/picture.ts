@@ -43,6 +43,26 @@ export interface ShotPictureOptions {
 
 type ShotRef = Pick<ShotData, 'id' | 'camera'>;
 
+/**
+ * The scene frames a shot's picture at `sceneFrame` is drawn from: that frame, and with motion blur the
+ * moments the shutter is open, inside `range`. Whatever else a picture comes to be drawn from must be
+ * named here, because kept pictures are found again by what these moments show (film/picture-key.ts).
+ */
+export function pictureMoments(
+  doc: SceneDoc,
+  _shotId: string,
+  sceneFrame: number,
+  opts: Pick<ShotPictureOptions, 'range' | 'plain'>,
+): number[] {
+  const r = doc.getRender();
+  if (opts.plain || !r.use_motion_blur) return [sceneFrame];
+  const steps = Math.max(2, Math.min(64, Math.round(r.motion_blur_steps ?? 8)));
+  const open = Math.max(0, r.motion_blur_shutter ?? 0.5);
+  const [from, to] = opts.range ?? [-Infinity, Infinity];
+  const at = Array.from({ length: steps }, (_, i) => sceneFrame + open * ((i + 0.5) / steps - 0.5));
+  return [...new Set(at.map((f) => Math.min(to, Math.max(from, f))))];
+}
+
 /** The renderer's options for a shot of the film at a quality, without the frame and the camera. */
 function qualityOptions(
   opts: Pick<ShotPictureOptions, 'width' | 'height' | 'quality'>,

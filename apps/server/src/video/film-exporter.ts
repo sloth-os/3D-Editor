@@ -1,0 +1,610 @@
+import { rename, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  SOUND_BUSES,
+  downscaleRGBA,
+  estimateFilmFrameBytes,
+  estimateRenderMemory,
+  filmCreditsText,
+  filmCues,
+  filmFramePlan,
+  filmSheetFrames,
+  filmShotList,
+  planFilmExport,
+  renderInOrder,
+  round6,
+  simulatesRigidBodies,
+  writeSrt,
+  writeVtt,
+  type FilmExportParams,
+  type FilmExportPlan,
+  type FilmFramePlan,
+  type SceneDoc,
+  type SheetFrame,
+  type SoundBus,
+} from '@3d-editor/core';
+import { ToolError } from '../mcp/agent';
+import type { FilmFrameResult, FilmPictures, FilmSoundResult } from '../render/film';
+import { freeDisk } from '../render/picture-store';
+import type { RenderThread } from '../render/pool';
+import type { DocRef, PhysicsFrame, RawFrame } from '../render/protocol';
+import {
+  MAX_BYTES_AHEAD,
+  MAX_PROCESS_DEATHS,
+  SEGMENT_FRAMES,
+  SEGMENT_MS,
+  deathsWarning,
+  decideMemory,
+  mainThreadError,
+  notTheCause,
+  removeOutputs,
+  sha256File,
+  type ExportEnvironment,
+} from './exporter';
+import { FfmpegProcess, posterArgs, runFfmpeg } from './ffmpeg';
+import { checkFilm, type FilmCheck } from './film-check';
+import { FILM_ENCODER_MEMORY, filmEncoderArgs, filmMuxArgs } from './film-ffmpeg';
+import {
+  RENDER_PROCESS_SLACK_BYTES,
+  ffmpegBytes,
+  fewerProcessesWarning,
+  outOfMemoryMessage,
+  readMachineMemory,
+  renderInfo,
+  serverBytes,
+  type ExportNeeds,
+  type ExportRenderInfo,
+} from './memory';
+import { exportToolError } from './plan';
+import type { ExportFile, ExportProgress } from './index';
+
+/*
+ * One film export, run from its snapshot (docs/film-export.md): the mix first, then the pictures, each
+ * once (a frame that shows what the one before it shows is written again), drawn by the leased render
+ * processes and written in order into ffmpeg; then the file with both, a check of it, and what lies
+ * beside it. The render processes keep the pictures of shots they draw (render/picture-store.ts), so
+ * that the next export, and this one started again after the server stopped, draws only what is new.
+ *
+ * Leases, memory and render processes that die are treated as in a video export (exporter.ts).
+ */
+
+/** Free space on the disk below which no more pictures are kept. */
+const MIN_FREE_BYTES = 2 * 1024 ** 3;
+/** Pictures on a film's contact sheet at most, and how large (the longer side). */
+const MAX_SHEET = 60;
+const SHEET_SIDE = 400;
+/** Frames planned before other work of the server gets its turn. */
+const PLAN_AT_ONCE = 200;
+
+/** What a film export knows of itself (job status `film`). */
+export interface FilmJobInfo {
+  params: FilmExportParams;
+  title: string;
+  /** Film frames in the file: first, last (inclusive), how many. */
+  from: number;
+  to: number;
+  frames: number;
+  fps: number;
+  width: number;
+  height: number;
+  duration_s: number;
+  shots: number;
+  /**
+   * Pictures of shots drawn for it and taken from earlier exports, and frames that show the same as the
+   * frame before them.
+   */
+  pictures: { drawn: number; kept: number; repeated: number };
+  /** The mix (null before it is made, and without a sound track). */
+  sound: FilmSoundInfo | null;
+  /** What the finished file holds, and what to look at. */
+  check: FilmCheck | null;
+  /** How often it was taken up again after the server had stopped. */
+  resumed?: number;
+}
+
+export interface FilmSoundInfo {
+  /** Loudness of the film (LUFS; null: it is silent), what it aims at, its range (LU) and true peak (dBTP). */
+  loudness: number | null;
+  target: number;
+  range: number;
+  peak: number;
+  /** What the mix was raised by, and the most the limiter took away (dB). */
+  gain_db: number;
+  limited_db: number;
+  /** Loudness of every bus that sounds (LUFS). */
+  buses: Partial<Record<SoundBus, number>>;
+}
+
+export interface FilmEnvironment extends ExportEnvironment {
+  /** The folder of the project's kept pictures and the renderer's version; null keeps none. */
+  pictures: Pick<FilmPictures, 'dir' | 'version'> | null;
+  /** Pictures of shots drawn and taken from the kept ones (metrics). */
+  onPictures?(drawn: number, kept: number): void;
+}
+
+export interface FilmRunInput {
+  params: FilmExportParams;
+  snapshot: SceneDoc;
+  /** The job's directory (exists). */
+  dir: string;
+  signal: AbortSignal;
+  fileUrl(name: string): string;
+  onStatus(status: 'running' | 'encoding'): void;
+  onProgress(p: ExportProgress): void;
+  onRender?(info: ExportRenderInfo): void;
+  onWarning(message: string): void;
+  onFilm(patch: Partial<FilmJobInfo>): void;
+}
+
+export interface FilmRunResult {
+  files: ExportFile[];
+  plan: FilmExportPlan;
+  /** Milliseconds of the parts, and what the pictures' keys and drawing took all render processes (logs). */
+  timing: Record<string, number>;
+  /** Bytes of the pictures newly kept. */
+  stored: number;
+}
+
+/** The plan of a film export, its errors as the server's tool errors. */
+export function planFilm(doc: SceneDoc, params: FilmExportParams): FilmExportPlan {
+  try {
+    return planFilmExport(doc, params);
+  } catch (err) {
+    throw exportToolError(err);
+  }
+}
+
+/** What a film export needs of the machine (memory.ts). */
+export function filmNeeds(
+  doc: SceneDoc,
+  plan: FilmExportPlan,
+  params: FilmExportParams,
+  codec: 'h264' | 'vp9',
+  capacity: number,
+): ExportNeeds {
+  const { width, height } = plan;
+  const frame = width * height * 4;
+  const scene = estimateRenderMemory(doc).bytes;
+  const buffers = estimateFilmFrameBytes(doc, plan.options);
+  // the frame on its way to the server, and a kept picture being packed or unpacked
+  const flight = 2 * frame + 2 * width * height * 3;
+  // decoded sounds stay in the process that mixes them: two channels of 32-bit numbers
+  const sounds = params.audio
+    ? doc.listSounds().reduce((n, s) => n + (s.source === 'FILE' ? s.duration * 48000 * 8 : 0), 0)
+    : 0;
+  const small = 4 * SHEET_SIDE * SHEET_SIDE * MAX_SHEET;
+  return {
+    capacity: Math.max(1, capacity),
+    process: {
+      scene,
+      buffers,
+      textures: 0,
+      frame: flight,
+      total: scene + buffers + flight + RENDER_PROCESS_SLACK_BYTES,
+    },
+    ffmpeg: ffmpegBytes([{ codec }], FILM_ENCODER_MEMORY[params.video_quality], width, height),
+    server: serverBytes(Math.max(1, capacity), frame, MAX_BYTES_AHEAD) + sounds + small,
+    encoders: 1,
+  };
+}
+
+/** Frames of the file that show one picture. */
+interface Run {
+  /** First frame of the file, and how many. */
+  start: number;
+  count: number;
+  plan: FilmFramePlan;
+}
+
+/** The pictures of the film: equal ones next to each other are one. */
+async function planRuns(doc: SceneDoc, plan: FilmExportPlan, signal: AbortSignal) {
+  const runs: Run[] = [];
+  const frames: FilmFramePlan[] = [];
+  for (let i = 0; i < plan.frames; i++) {
+    const p = filmFramePlan(doc, plan.from + i, plan.options);
+    const last = runs[runs.length - 1];
+    if (last && last.plan.key === p.key) {
+      last.count++;
+      frames.push(last.plan);
+    } else {
+      runs.push({ start: i, count: 1, plan: p });
+      frames.push(p);
+    }
+    if (i % PLAN_AT_ONCE === PLAN_AT_ONCE - 1) {
+      await new Promise<void>((r) => setImmediate(r));
+      if (signal.aborted) throw cancelled();
+    }
+  }
+  return { runs, frames };
+}
+
+/** The frames of the contact sheet: several of each shot of a short film, one of a long one. */
+function sheetFrames(doc: SceneDoc, plan: FilmExportPlan): SheetFrame[] {
+  const per_shot = plan.shots.length <= 8 ? 3 : plan.shots.length <= 20 ? 2 : 1;
+  const all = filmSheetFrames(doc, { per_shot }).filter((f) => f.frame >= plan.from && f.frame <= plan.to);
+  if (!all.length) return filmSheetFrames(doc, { frames: [plan.poster] });
+  if (all.length <= MAX_SHEET) return all;
+  return Array.from({ length: MAX_SHEET }, (_, i) => all[Math.floor((i * all.length) / MAX_SHEET)]);
+}
+
+/** Frames per second of late: kept pictures come much faster than drawn ones, so an average misleads. */
+class Pace {
+  private readonly marks: [number, number][] = [];
+
+  add(done: number): number {
+    const now = performance.now();
+    this.marks.push([now, done]);
+    while (this.marks.length > 2 && now - this.marks[0][0] > 20_000) this.marks.shift();
+    const [t, d] = this.marks[0];
+    return now > t ? ((done - d) * 1000) / (now - t) : 0;
+  }
+}
+
+/** Runs a film export to its files; throws (after deleting partial outputs) when it fails or is cancelled. */
+export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): Promise<FilmRunResult> {
+  const { snapshot, params, dir, signal } = input;
+  const { renderer } = env;
+  const warn = input.onWarning;
+  const plan = planFilm(snapshot, params);
+  plan.warnings.forEach(warn);
+  const { width, height, fps } = plan;
+  const film = snapshot.getFilm();
+  let codec = params.codec;
+  let audio = params.audio;
+  if (codec === 'vp9' && !(env.encoders.has('libvpx-vp9') && (!audio || env.encoders.has('libopus')))) {
+    warn("codec vp9: this server's ffmpeg has no libvpx-vp9 or libopus encoder, so the film is an H.264 MP4");
+    codec = 'h264';
+  }
+  if (audio && codec === 'h264' && !env.encoders.has('aac')) {
+    warn("this server's ffmpeg has no AAC encoder: the film has no sound track, its mix is in the WAV file");
+    audio = false;
+  }
+  if (renderer.pool.mode === 'main-thread') throw mainThreadError();
+  const memory = await decideMemory(
+    renderer.pool,
+    filmNeeds(snapshot, plan, params, codec, renderer.pool.capacity),
+    { read: env.memory ?? readMachineMemory, contactSheet: false, signal },
+  );
+  input.onRender?.(renderInfo(memory));
+  if (memory.processes < 1) throw new ToolError(outOfMemoryMessage(memory, width, height), 'OUT_OF_MEMORY');
+  if (memory.processes < memory.capacity) warn(fewerProcessesWarning(memory));
+
+  const doc: DocRef = renderer.docRef('film', snapshot);
+  const used = new Set<RenderThread>();
+  const deaths: Error[] = [];
+  const keep = new Set(['job.json', 'snapshot.ybin']);
+  const file = (name: string) => path.join(dir, name);
+  const timing: Record<string, number> = {};
+  let lap = performance.now();
+  const mark = (name: string) => {
+    const now = performance.now();
+    timing[name] = Math.round(now - lap);
+    lap = now;
+  };
+  let encoder: FfmpegProcess | null = null;
+  let buffersReleased = false;
+  const releaseBuffers = () => {
+    if (buffersReleased) return;
+    buffersReleased = true;
+    const documents = !((renderer.pool.activeLongRenders || 0) > 0);
+    for (const t of used) if (t.alive) t.releaseBuffers?.({ documents });
+  };
+
+  /** Runs `job` on one render process, again on a new one when it died of something else. */
+  const onOne = async <T>(job: (t: RenderThread) => Promise<T>): Promise<T> => {
+    for (let caused = 0; ;) {
+      const lease = await renderer.pool.lease(1, signal);
+      const t = lease.threads[0];
+      used.add(t);
+      try {
+        return await job(t);
+      } catch (err) {
+        if (signal.aborted || t.alive) throw err;
+        const e = err instanceof Error ? err : new Error(String(err));
+        deaths.push(e);
+        if (!notTheCause(e) && ++caused >= MAX_PROCESS_DEATHS) throw err;
+      } finally {
+        lease.release();
+      }
+    }
+  };
+
+  try {
+    input.onStatus('running');
+    const files: ExportFile[] = [];
+    const add = async (name: string, f: Omit<ExportFile, 'name' | 'bytes' | 'url' | 'sha256'>) => {
+      const st = await stat(file(name));
+      files.push({
+        name,
+        ...f,
+        bytes: st.size,
+        url: input.fileUrl(name),
+        sha256: await sha256File(file(name)),
+      });
+      keep.add(name);
+    };
+    const { runs, frames } = await planRuns(snapshot, plan, signal);
+    mark('plan');
+
+    // ---------------------------------------------------------------- sound
+    let sound: FilmSoundResult | null = null;
+    const wantStems = params.files.includes('stems');
+    if (params.audio || params.files.includes('mix') || wantStems) {
+      const stopFile = file('.stop');
+      const stop = () => void writeFile(stopFile, '').catch(() => undefined);
+      signal.addEventListener('abort', stop, { once: true });
+      try {
+        sound = await onOne((t) =>
+          t.call<FilmSoundResult>({
+            type: 'film-sound',
+            doc,
+            from: plan.sampleFrom,
+            samples: plan.samples,
+            mix: file('mix.wav'),
+            ...(wantStems
+              ? {
+                  stems: Object.fromEntries(SOUND_BUSES.map((b) => [b, file(`stem-${b.toLowerCase()}.wav`)])),
+                }
+              : {}),
+            ffmpegPath: env.ffmpegPath,
+            stopFile,
+          }),
+        );
+      } finally {
+        signal.removeEventListener('abort', stop);
+      }
+      if (signal.aborted) throw cancelled();
+      for (const p of sound.problems) warn(`sound: ${p}`);
+      const { loudness, target, range, peak, gain_db, limited_db, buses } = sound;
+      const round = (v: number) => Math.round(v * 10) / 10;
+      input.onFilm({
+        sound: {
+          loudness: loudness === null ? null : round(loudness),
+          target,
+          range: round(range),
+          peak: round(peak),
+          gain_db: round(gain_db),
+          limited_db: round(limited_db),
+          buses: Object.fromEntries(Object.entries(buses).map(([b, v]) => [b, round(v)])),
+        },
+      });
+    }
+    mark('sound');
+
+    // ---------------------------------------------------------------- picture
+    const picture = `.picture.${codec === 'vp9' ? 'webm' : 'mp4'}`;
+    encoder = new FfmpegProcess(
+      env.ffmpegPath,
+      filmEncoderArgs({
+        width,
+        height,
+        fps,
+        codec,
+        video_quality: params.video_quality,
+        keyframes: plan.shots.map((s) => s.start),
+        output: file(picture),
+      }),
+    );
+    const enc = encoder;
+    const sheet = params.files.includes('contact_sheet') ? sheetFrames(snapshot, plan) : [];
+    const wantSmall = new Set(sheet.map((f) => f.frame - plan.from));
+    const small = new Map<number, RawFrame>();
+    const k = Math.min(1, SHEET_SIDE / Math.max(width, height));
+    const smallSize = {
+      width: Math.max(2, Math.round(width * k)),
+      height: Math.max(2, Math.round(height * k)),
+    };
+    const posterAt = params.files.includes('poster') ? plan.poster - plan.from : -1;
+    let poster: Promise<void> | null = null;
+    const pictures = { drawn: 0, kept: 0, repeated: plan.frames - runs.length };
+    const simulates = simulatesRigidBodies(snapshot);
+    const pace = new Pace();
+    pace.add(0);
+    let written = 0;
+    let stored = 0;
+    const progress = (run: Run) => {
+      const speed = pace.add(written);
+      input.onProgress({
+        frames_done: written,
+        frames_total: plan.frames,
+        fraction: written / plan.frames,
+        fps: Math.round(speed * 100) / 100,
+        eta_s: speed > 0 ? Math.round((plan.frames - written) / speed) : null,
+        shot: run.plan.shots[0]?.shot ?? null,
+      });
+    };
+
+    const writeRun = async (run: Run, img: FilmFrameResult) => {
+      const bytes = new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength);
+      for (let i = run.start; i < run.start + run.count; i++) {
+        await enc.write(bytes);
+        written++;
+        env.onFrames?.(1);
+        if (wantSmall.has(i))
+          small.set(i, {
+            ...smallSize,
+            data: downscaleRGBA(bytes, width, height, smallSize.width, smallSize.height),
+          });
+        if (i === posterAt) {
+          const p = new FfmpegProcess(
+            env.ffmpegPath,
+            posterArgs(width, height, file('poster.png'), file('poster.jpg')),
+          );
+          poster = p.write(bytes).then(() => p.finish());
+          // awaited at the end
+          poster.catch(() => undefined);
+        }
+      }
+      pictures.drawn += img.drawn;
+      pictures.kept += img.kept;
+      timing.keys = (timing.keys ?? 0) + img.key_ms;
+      timing.drawing = (timing.drawing ?? 0) + img.draw_ms;
+      stored += img.stored;
+      env.onPictures?.(img.drawn, img.kept);
+      if (img.problem) warn(`pictures could not be kept for the next export: ${img.problem}`);
+      input.onFilm({ pictures: { ...pictures } });
+      progress(run);
+    };
+
+    const deathsOf = new Map<number, number>();
+    const died = (key: number, err: Error): boolean => {
+      deaths.push(err);
+      if (notTheCause(err)) return true;
+      const n = (deathsOf.get(key) ?? 0) + 1;
+      deathsOf.set(key, n);
+      return n < MAX_PROCESS_DEATHS;
+    };
+    for (let r = 0; r < runs.length;) {
+      if (signal.aborted) throw cancelled();
+      let store: FilmPictures | undefined;
+      if (env.pictures) {
+        const room = (await freeDisk(env.pictures.dir)) > MIN_FREE_BYTES;
+        if (!room) warn('the disk is nearly full: pictures are not kept for the next export');
+        store = { ...env.pictures, read: params.reuse, write: room };
+      }
+      const lease = await renderer.pool.lease(memory.processes, signal);
+      for (const t of lease.threads) used.add(t);
+      try {
+        if (lease.threads.some((t) => t.kind === 'main')) throw mainThreadError();
+        const part = runs.slice(r, r + SEGMENT_FRAMES);
+        let physics: Map<number, PhysicsFrame> | null = null;
+        if (simulates) {
+          const first = lease.threads.find((t) => t.alive) ?? lease.threads[0];
+          const at = part.flatMap((x) =>
+            x.plan.shots.filter((s) => s.source === 'SHOT').map((s) => s.scene_frame),
+          );
+          if (at.length) physics = await renderer.physics(snapshot, doc, at, first, signal);
+          if (!first.alive) {
+            if (!died(-1, new Error('the simulation of rigid bodies ended its render process')))
+              throw new Error('the simulation of rigid bodies ended its render process again and again');
+            continue;
+          }
+        }
+        const base = r;
+        const done = await renderInOrder<FilmFrameResult, RenderThread>({
+          count: part.length,
+          threads: lease.threads,
+          maxAhead: 2 * lease.threads.length,
+          maxBytes: MAX_BYTES_AHEAD,
+          itemBytes: width * height * 4,
+          signal,
+          stopAfterMs: SEGMENT_MS,
+          retryAfterDeath: (i, err) => died(base + i, err),
+          render: (i, t) => {
+            const { start, plan: p } = part[i];
+            const simulated = physics ? p.shots.flatMap((s) => physics.get(s.scene_frame) ?? []) : undefined;
+            return t.call<FilmFrameResult>({
+              type: 'film-frame',
+              doc,
+              frame: plan.from + start,
+              options: plan.options,
+              ...(store ? { pictures: store } : {}),
+              ...(simulated?.length ? { physics: simulated } : {}),
+            });
+          },
+          write: (i, img) => writeRun(part[i], img),
+        });
+        r += done.done;
+      } finally {
+        lease.release();
+      }
+    }
+    mark('picture');
+    for (const k of ['keys', 'drawing']) timing[k] = Math.round(timing[k] ?? 0);
+
+    // ---------------------------------------------------------------- the file, and what lies beside it
+    input.onStatus('encoding');
+    await enc.finish();
+    encoder = null;
+    mark('encode');
+    const cues = plan.subtitles === 'NONE' ? [] : filmCues(snapshot, plan);
+    if (cues.length) {
+      await writeFile(file('subtitles.srt'), writeSrt(cues));
+      await writeFile(file('subtitles.vtt'), writeVtt(cues));
+    }
+    const soft = plan.subtitles === 'SOFT' && cues.length > 0;
+    if (plan.subtitles === 'SOFT' && !cues.length)
+      warn('the film has no subtitles for a track: make them first (film.subtitles)');
+    const name = `${plan.slug}.${codec === 'vp9' ? 'webm' : 'mp4'}`;
+    const muxed = `.film.${codec === 'vp9' ? 'webm' : 'mp4'}`;
+    await runFfmpeg(
+      env.ffmpegPath,
+      filmMuxArgs({
+        video: file(picture),
+        sound: audio ? file('mix.wav') : null,
+        subtitles: soft ? file('subtitles.srt') : null,
+        output: file(muxed),
+        codec,
+        audio_bitrate: params.audio_bitrate,
+        title: film.title,
+        author: film.author,
+      }),
+      { signal },
+    );
+    await rename(file(muxed), file(name));
+    await rm(file(picture), { force: true });
+    mark('mux');
+    const check = await checkFilm(
+      env.ffmpegPath,
+      file(name),
+      { plan, frames, audio, subtitles: soft, target: sound?.loudness == null ? null : sound.target },
+      signal,
+    );
+    input.onFilm({ check });
+    mark('check');
+
+    const duration_s = round6(plan.frames / fps);
+    await add(name, { kind: 'film', frames: plan.frames, duration_s });
+    if (cues.length) for (const ext of ['srt', 'vtt']) await add(`subtitles.${ext}`, { kind: 'subtitles' });
+    if (params.files.includes('mix') || (params.audio && !audio))
+      await add('mix.wav', { kind: 'sound', duration_s });
+    for (const bus of wantStems ? (sound?.stems ?? []) : [])
+      await add(`stem-${bus.toLowerCase()}.wav`, { kind: 'sound', duration_s });
+    if (poster) {
+      await (poster as Promise<void>);
+      for (const ext of ['png', 'jpg']) await add(`poster.${ext}`, { kind: 'poster' });
+    }
+    const shown = sheet.filter((f) => small.has(f.frame - plan.from));
+    if (shown.length) {
+      const laid = await onOne((t) =>
+        t.call<RawFrame>({
+          type: 'film-sheet',
+          frames: shown.map((f) => small.get(f.frame - plan.from)!),
+          labels: shown.map((f) => ({ name: f.name, timecode: f.timecode })),
+        }),
+      );
+      const p = new FfmpegProcess(
+        env.ffmpegPath,
+        posterArgs(laid.width, laid.height, file('contact-sheet.png'), file('.sheet.jpg')),
+      );
+      await p.write(new Uint8Array(laid.data.buffer, laid.data.byteOffset, laid.data.byteLength));
+      await p.finish();
+      await add('contact-sheet.png', { kind: 'contact_sheet' });
+    }
+    if (params.files.includes('shot_list')) {
+      await writeFile(file('shots.csv'), filmShotList(snapshot, plan));
+      await add('shots.csv', { kind: 'text' });
+    }
+    if (params.files.includes('credits')) {
+      await writeFile(file('credits.txt'), filmCreditsText(snapshot));
+      await add('credits.txt', { kind: 'text' });
+    }
+    releaseBuffers();
+    if (deaths.length) warn(deathsWarning(deaths));
+    // the mix that only the film needed, and everything in between
+    await removeOutputs(dir, keep);
+    mark('files');
+    return { files, plan, timing, stored };
+  } catch (err) {
+    releaseBuffers();
+    await encoder?.kill().catch(() => undefined);
+    await removeOutputs(dir, new Set(['job.json', 'snapshot.ybin']));
+    throw signal.aborted && !(err instanceof ToolError) ? cancelled() : err;
+  }
+}
+
+function cancelled(): Error {
+  const e = new Error('export cancelled');
+  e.name = 'ExportCancelledError';
+  return e;
+}

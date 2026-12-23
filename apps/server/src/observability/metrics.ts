@@ -391,6 +391,10 @@ export class ServerMetrics {
   readonly videoExportDuration: HistogramMetric;
   /** Video exports queued or running. */
   readonly videoExportsActive: GaugeMetric;
+  /** Pictures of films' shots exports needed: drawn, or taken from the kept ones. */
+  readonly filmPictures: CounterMetric<'source'>;
+  /** Bytes of the kept pictures on disk. */
+  readonly filmPictureBytes: GaugeMetric;
   readonly storeSearches: CounterMetric<'provider' | 'status'>;
   readonly storeDownloads: CounterMetric<'provider' | 'status'>;
   readonly storeDownloadBytes: CounterMetric;
@@ -476,6 +480,17 @@ export class ServerMetrics {
       's',
     );
     this.videoExportsActive = new GaugeMetric(r, 'video_exports_active', 'Video exports queued or running');
+    this.filmPictures = new CounterMetric(
+      r,
+      'film_pictures_total',
+      'Pictures of film shots, drawn or taken from earlier exports',
+      ['source'],
+    );
+    this.filmPictureBytes = new GaugeMetric(
+      r,
+      'film_picture_store_bytes',
+      'Disk space of the pictures of films kept between exports',
+    );
     this.storeSearches = new CounterMetric(r, 'store_searches_total', 'Model store provider searches', [
       'provider',
       'status',
@@ -515,6 +530,8 @@ export class ServerMetrics {
       this.videoExportFrames,
       this.videoExportDuration,
       this.videoExportsActive,
+      this.filmPictures,
+      this.filmPictureBytes,
       this.storeSearches,
       this.storeDownloads,
       this.storeDownloadBytes,

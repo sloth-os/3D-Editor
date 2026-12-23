@@ -88,6 +88,10 @@ export interface ServerConfig {
   exportDir: string;
   /** Most bytes all video exports may take on disk (`EXPORT_MAX_MB`, default 20480 MB). */
   exportMaxBytes: number;
+  /** Where the pictures of films are kept between exports (`<DATA_DIR>/film-cache`). */
+  filmCacheDir: string;
+  /** Most bytes they may take on disk (`FILM_CACHE_MB`, default 20480 MB; 0 keeps none). */
+  filmCacheMaxBytes: number;
   /** How long finished video exports are kept (`EXPORT_TTL_HOURS`, default 168 h). */
   exportTtlMs: number;
   /** Most video exports waiting to start (`EXPORT_MAX_QUEUED`, default 8; more answer QUEUE_FULL). */
@@ -198,6 +202,7 @@ const envSchema = z.object({
   FFMPEG_PATH: z.string().default('ffmpeg'),
   EXPORT_DIR: z.string().optional(),
   EXPORT_MAX_MB: z.coerce.number().positive().max(1_048_576).default(20480),
+  FILM_CACHE_MB: z.coerce.number().min(0).max(1_048_576).default(20480),
   EXPORT_TTL_HOURS: z.coerce.number().positive().max(87_600).default(168),
   EXPORT_MAX_QUEUED: z.coerce.number().int().min(1).max(1000).default(8),
   STORE_PROVIDERS: z.string().optional(),
@@ -394,6 +399,8 @@ export function loadConfig(
     ffmpegPath: resolveExecutable(e.FFMPEG_PATH, cwd),
     exportDir: e.EXPORT_DIR ? path.resolve(cwd, e.EXPORT_DIR) : path.join(dataDir, 'exports'),
     exportMaxBytes: Math.round(e.EXPORT_MAX_MB * 1024 * 1024),
+    filmCacheDir: path.join(dataDir, 'film-cache'),
+    filmCacheMaxBytes: Math.round(e.FILM_CACHE_MB * 1024 * 1024),
     exportTtlMs: Math.round(e.EXPORT_TTL_HOURS * 3_600_000),
     exportMaxQueued: e.EXPORT_MAX_QUEUED,
     storeProviders,

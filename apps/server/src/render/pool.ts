@@ -711,6 +711,12 @@ class MainThread implements RenderThread {
         return this.engine.deskShot(req.doc, req.options);
       case 'export':
         return this.engine.exportFile(req.doc, req.format, req.options);
+      case 'film-frame':
+        return this.engine.filmFrame(req.doc, req);
+      case 'film-sheet':
+        return this.engine.filmSheet(req.frames, req.labels);
+      case 'film-sound':
+        throw new Error('a film is mixed in a render process');
       case 'ping':
         return { ok: true };
       case 'memory': {

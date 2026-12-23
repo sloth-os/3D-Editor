@@ -19,3 +19,6 @@ export * from './memory';
 export * from './timing';
 export * from './job';
 export * from './png';
+export * from './film-params';
+export * from './film-plan';
+export * from './film-files';
