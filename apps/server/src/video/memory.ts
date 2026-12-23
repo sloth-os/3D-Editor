@@ -186,6 +186,8 @@ export interface RenderProcessEstimate {
   scene: number;
   /** The renderer's working buffers and returned image (core `estimateRenderBufferBytes`). */
   buffers: number;
+  /** The decoded pictures of its materials and world (core `estimateTextureBytes`). */
+  textures: number;
   /** The passes of the frame in flight, converted and copied for the server. */
   frame: number;
   /** All of it with RENDER_PROCESS_SLACK_BYTES (not counting the process's own RENDER_PROCESS_BASE_BYTES). */
@@ -194,8 +196,8 @@ export interface RenderProcessEstimate {
 
 /**
  * What one render process of an export takes on top of its base: the scene, the renderer's
- * working buffers (none when no pass needs rasterizing), the frame in flight and
- * RENDER_PROCESS_SLACK_BYTES. On the desk bench scene (two people, a dog, props; 17,700 triangles)
+ * working buffers and the decoded textures (none when no pass needs rasterizing), the frame in
+ * flight and RENDER_PROCESS_SLACK_BYTES. On the desk bench scene (two people, a dog, props; 17,700 triangles)
  * the render processes peaked at 385 and 432 MB exporting 1280×720 standard with beauty, depth and
  * pose, and at 571 and 577 MB at 1920×1080 with all six passes (development processes, 164 MiB
  * base): base + total says 447 and 675 MB there.
@@ -213,8 +215,9 @@ export function renderProcessBytes(
   },
 ): RenderProcessEstimate {
   // core's estimate (the browser export plans its render workers with it too)
-  const { scene, buffers, frame } = exportRenderEstimate(snapshot, o);
-  return { scene, buffers, frame, total: scene + buffers + frame + RENDER_PROCESS_SLACK_BYTES };
+  const { scene, buffers, textures, frame } = exportRenderEstimate(snapshot, o);
+  const total = scene + buffers + textures + frame + RENDER_PROCESS_SLACK_BYTES;
+  return { scene, buffers, textures, frame, total };
 }
 
 /**

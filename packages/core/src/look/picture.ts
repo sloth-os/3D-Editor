@@ -1,9 +1,10 @@
 import type { LookSettings, ShotData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
-import { shotLook } from '../eval/shot-scene';
+import { shotLook, shotScene } from '../eval/shot-scene';
 import type { ExportRenderDocument } from '../export/document';
 import {
   estimateRenderBufferBytes,
+  estimateTextureBytes,
   renderSceneSoftware,
   type RenderedImage,
   type SoftwareAovName,
@@ -57,6 +58,7 @@ function qualityOptions(
     ao: quality !== 'draft',
     resolve: 'tonemap',
     dither: true,
+    materialMaps: true,
   };
 }
 
@@ -126,7 +128,10 @@ export function renderShotPicture(
   };
 }
 
-/** Bytes a shot's picture needs besides the document: the renderer's buffers and those of its finish. */
+/**
+ * Bytes a shot's picture needs besides the document: the renderer's buffers, the decoded pictures of the
+ * materials it shows, and the buffers of its finish.
+ */
 export function estimateShotPictureBytes(
   doc: SceneDoc,
   shotId: string,
@@ -136,8 +141,12 @@ export function estimateShotPictureBytes(
   const look = finalLook(doc, shotId);
   const plan = planFinish(look, width, height, { lut: lookLut(doc, look) });
   const render = qualityOptions(opts);
-  if (isPlainFinish(plan) && plan.exposure === 1) return estimateRenderBufferBytes(render, doc);
+  const view = shotScene(doc, shotId);
+  const textures = estimateTextureBytes(doc, { maps: true, seen: (o) => !view?.hides(o) });
+  if (isPlainFinish(plan) && plan.exposure === 1) return textures + estimateRenderBufferBytes(render, doc);
   return (
-    estimateRenderBufferBytes({ ...render, linear: true }, doc) + estimateFinishBytes(look, width, height)
+    textures +
+    estimateRenderBufferBytes({ ...render, linear: true }, doc) +
+    estimateFinishBytes(look, width, height)
   );
 }

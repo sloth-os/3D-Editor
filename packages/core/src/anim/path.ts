@@ -9,8 +9,9 @@
  *   textures.base_color.procedural.scale  → nested plain objects
  *
  * Array elements can be addressed by name (`["name"]`, matching the element's `name`) or by
- * index (`[2]`). When a property is not found on an element but exists in its `params` or
- * `settings` bag (modifiers, constraints, particle systems), the bag is used transparently.
+ * index (`[2]`). When a property is not found on an element but exists in its `params`,
+ * `settings` or `emitter` bag (modifiers, constraints, particle systems), the bag is used
+ * transparently.
  */
 
 export type PathSegment =
@@ -69,7 +70,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Uint8Array);
 }
 
-const BAGS = ['params', 'settings'] as const;
+const BAGS = ['params', 'settings', 'emitter'] as const;
 
 /** Resolves one segment on a container; returns [value, accessor key info] or undefined. */
 function step(

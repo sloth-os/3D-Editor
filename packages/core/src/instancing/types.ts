@@ -17,4 +17,9 @@ export interface EvaluatedInstance {
   sourceId: string;
   /** Final world matrix of the instance. */
   matrix: Mat4;
+  /**
+   * A particle of an effect in flight (fx/evaluate.ts). It is drawn like any other instance, but the
+   * size of the scene is measured without it: flying debris must not move the shadows' resolution.
+   */
+  particle?: true;
 }

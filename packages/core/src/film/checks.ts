@@ -1,0 +1,689 @@
+import type { SceneDoc } from '../doc/scene-doc';
+import type { ShotData, StripData } from '../doc/types';
+import { SHOT_STATUSES } from '../doc/types';
+import { checkShots, type DeskIssueCode } from '../desk/checks';
+import { DeskScene } from '../desk/layout';
+import { getShots } from '../desk/shots';
+import { shotSets } from '../eval/shot-scene';
+import { filmBreakdown, type ScriptBreakdown } from './breakdown';
+import { isGroupName, isNarratorName } from './beats';
+import { READ_SECONDS } from './coverage';
+import { scriptLinePlaces } from './script-lines';
+import { actionSeconds, actionVerbs } from './script-words';
+import { roleActor, thingNamed } from './stage-shots';
+import { subtitleLetters, SUBTITLE_RULES } from './subtitles';
+import { layoutTitle, titlePlain, titleReadSeconds, TITLE_SAFE, type TitleLayout } from './title-layout';
+import { creditsOwed, filmFrameShape } from './titles';
+import {
+  filmShotAt,
+  filmStrips,
+  filmTimecode,
+  filmTimeline,
+  type FilmShot,
+  type FilmStrip,
+} from './timeline';
+
+/*
+ * What is missing or wrong in a film, each finding with what to do about it. The desk's continuity
+ * checks (desk/checks.ts) run here scene by scene of the script: the line of action, jump cuts and
+ * screen direction belong to one place and its people; a cut to another scene breaks none of them.
+ */
+
+export type FilmSeverity = 'error' | 'warning' | 'info';
+
+export const FILM_ISSUE_SEVERITY = {
+  no_script: 'info',
+  no_shots: 'warning',
+  scene_without_shots: 'warning',
+  scene_number_twice: 'warning',
+  role_not_cast: 'info',
+  no_scene: 'info',
+  unknown_scene: 'warning',
+  no_camera: 'error',
+  not_final: 'info',
+  set_missing: 'error',
+  image_missing: 'error',
+  sound_missing: 'error',
+  font_missing: 'warning',
+  shot_too_short: 'warning',
+  shot_too_long: 'warning',
+  line_cut_off: 'warning',
+  same_framing: 'warning',
+  transition_too_long: 'warning',
+  transition_no_handles: 'info',
+  strip_lost: 'warning',
+  strip_empty: 'warning',
+  strip_outside: 'warning',
+  strip_in_gap: 'info',
+  title_too_short: 'warning',
+  title_outside: 'warning',
+  titles_overlap: 'warning',
+  subtitle_too_fast: 'warning',
+  subtitle_too_long: 'warning',
+  subtitle_length: 'warning',
+  subtitles_overlap: 'warning',
+  dialogue_overlap: 'warning',
+  no_sound: 'warning',
+  uncredited: 'warning',
+  no_title: 'info',
+  no_credits: 'info',
+  length_off: 'info',
+  notes_open: 'info',
+} as const satisfies Record<string, FilmSeverity>;
+export type FilmIssueCode = keyof typeof FILM_ISSUE_SEVERITY;
+
+export interface FilmFinding {
+  code: FilmIssueCode | DeskIssueCode;
+  severity: FilmSeverity;
+  /** Ids; null when it is about something else. */
+  shot: string | null;
+  strip: string | null;
+  /** Film frame it is seen at, null for the whole film. */
+  frame: number | null;
+  message: string;
+  /** What to do. */
+  fix: string;
+}
+
+/** What to do about a finding of the desk. */
+const DESK_FIX: Partial<Record<DeskIssueCode, string>> = {
+  line_crossed: 'Solve its camera again (desk.shot_solve), or cut to a neutral shot in between',
+  jump_cut:
+    'Give one of the two another framing or angle with desk.shot_update, or put a reaction between them',
+  screen_direction: 'Turn the camera to the other side of the walk, or put a neutral shot in between',
+  subject_out_of_frame: 'Choose a wider framing or a move that follows (tracking_follow), or restage',
+  camera_inside: 'Solve the camera again (desk.shot_solve), or move what it stands in',
+  occluded_subject: 'Solve again from another angle or height, or move the one in front',
+  subject_blocked: 'Solve again from another angle, or move what stands in the way',
+  subjects_merged: 'Move them apart, or turn the camera with another angle',
+  stands_inside: 'Move the actor out of it (desk.actor_place)',
+  actors_overlap: 'Move them apart',
+  outside_set: 'Bring it back into the set, or build a larger one',
+  physics_unbaked: 'Bake the simulation with desk.physics_bake',
+};
+/** Findings of the desk a film has its own words for, or does not need. */
+const DESK_LEFT_OUT: ReadonlySet<DeskIssueCode> = new Set([
+  'missing_camera',
+  'empty_shot',
+  'shot_gap',
+  'duration_clamped',
+  'plan_mismatch',
+]);
+
+const RANK: Readonly<Record<FilmSeverity, number>> = { error: 0, warning: 1, info: 2 };
+const secondsOf = (frames: number, fps: number): string => `${(frames / fps).toFixed(1)} s`;
+const quoted = (text: string, most = 40): string => {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return `'${t.length > most ? `${t.slice(0, most - 1)}…` : t}'`;
+};
+const names = (list: readonly string[], most = 8): string =>
+  list.length > most ? `${list.slice(0, most).join(', ')} and ${list.length - most} more` : list.join(', ');
+
+export interface FilmCheckOptions {
+  /** Shot ids: only what is about them. */
+  shots?: readonly string[];
+  /** Numbers of script scenes: only what is about them. */
+  scenes?: readonly string[];
+  /** Whether the desk looks through the cameras too (it reads the scene at every shot). */
+  desk?: boolean;
+  breakdown?: ScriptBreakdown;
+}
+
+/** Looks through the film; the worst first, then in the film's order. */
+export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding[] {
+  const out: FilmFinding[] = [];
+  const film = filmTimeline(doc);
+  const { fps } = film;
+  const settings = doc.getFilm();
+  const script = o.breakdown ?? filmBreakdown(doc);
+  const all = getShots(doc);
+  const add = (
+    code: FilmIssueCode,
+    message: string,
+    fix: string,
+    at: { shot?: string | null; strip?: string | null; frame?: number | null } = {},
+  ) =>
+    out.push({
+      code,
+      severity: FILM_ISSUE_SEVERITY[code],
+      shot: at.shot ?? null,
+      strip: at.strip ?? null,
+      frame: at.frame == null ? null : Math.round(at.frame),
+      message,
+      fix,
+    });
+
+  checkScript();
+  checkFilmShots();
+  if (o.desk !== false) checkDesk();
+  checkStrips();
+  checkWhole();
+
+  const inScope = scope();
+  return out
+    .filter(inScope)
+    .sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.frame ?? 1e9) - (b.frame ?? 1e9));
+
+  /** Which findings the call asked for. */
+  function scope(): (f: FilmFinding) => boolean {
+    if (!o.shots?.length && !o.scenes?.length) return () => true;
+    const ids = new Set(o.shots ?? []);
+    for (const s of all) if (o.scenes?.includes(doc.getShotFilm(s.id).scene)) ids.add(s.id);
+    return (f) => {
+      if (f.shot) return ids.has(f.shot);
+      if (f.frame === null) return false;
+      const at = filmShotAt(film, f.frame);
+      return !!at && ids.has(at.shot.id);
+    };
+  }
+
+  function checkScript(): void {
+    if (!doc.getScript().trim()) {
+      if (all.length)
+        add(
+          'no_script',
+          'The film has shots but no script',
+          'Write it with film.script_set: breakdown, subtitles and lengths go by it',
+        );
+      return;
+    }
+    const seen = new Set<string>();
+    const shot = new Set(film.shots.map((s) => s.film.scene));
+    for (const s of script.scenes) {
+      if (!s.heading && !s.lines.length) continue;
+      if (seen.has(s.number))
+        add(
+          'scene_number_twice',
+          `Two scenes of the script have the number ${s.number}`,
+          'Give one of them another number between # marks in its heading',
+        );
+      seen.add(s.number);
+      if (all.length && !shot.has(s.number))
+        add(
+          'scene_without_shots',
+          `Scene ${s.number} (${s.heading || 'before the first heading'}) has no shots`,
+          `film.shots_from_script {"scene": "${s.number}"} proposes and makes them`,
+        );
+    }
+    if (!all.length)
+      add(
+        'no_shots',
+        `The script has ${script.scenes.length} scenes, the film no shots`,
+        'film.shots_from_script makes them',
+      );
+    const uncast = script.cast
+      .filter((r) => !isNarratorName(r.name) && !isGroupName(r.name) && !roleActor(doc, r.name))
+      .map((r) => r.name);
+    if (uncast.length)
+      add(
+        'role_not_cast',
+        `${names(uncast)} ${uncast.length > 1 ? 'have' : 'has'} no actor in the scene`,
+        'Add an actor of that name, or give it one with film.role',
+      );
+  }
+
+  function checkFilmShots(): void {
+    const numbers = new Set(script.scenes.map((s) => s.number));
+    const sets = new Set(settings.sets.filter((id) => doc.getCollection(id)));
+    for (const id of settings.sets)
+      if (!sets.has(id))
+        add(
+          'set_missing',
+          `The film names a set that is gone (${id})`,
+          'Set film.settings {"sets": […]} to the sets there are',
+        );
+    for (const [n, s] of Object.entries(settings.scenes))
+      if (s.set && !doc.getCollection(s.set))
+        add(
+          'set_missing',
+          `Scene ${n} plays in a set that is gone`,
+          `Give it another with film.scene {"number": "${n}", "set": …}`,
+        );
+
+    const unfinished = new Map<string, number>();
+    const loose: string[] = [];
+    film.shots.forEach((f, i) => {
+      const s = f.shot;
+      const at = { shot: s.id, frame: f.start };
+      if (f.film.status !== 'FINAL') unfinished.set(f.film.status, (unfinished.get(f.film.status) ?? 0) + 1);
+      if (!f.film.scene) loose.push(s.name);
+      else if (numbers.size && !numbers.has(f.film.scene))
+        add(
+          'unknown_scene',
+          `Shot ${s.name} belongs to scene ${f.film.scene}, which the script does not have`,
+          'Give it another scene with film.shot, or number the scene so in the script',
+          at,
+        );
+      if (!s.camera) {
+        const planned = f.film.status === 'PLANNED';
+        out.push({
+          code: 'no_camera',
+          severity: planned ? 'info' : 'error',
+          ...at,
+          strip: null,
+          message: `Shot ${s.name} has no camera`,
+          fix:
+            f.film.plan?.purpose === 'INSERT' && !thingNamed(doc, f.film.plan.what)
+              ? `Make an object called ${quoted(f.film.plan.what)} and call film.shots_from_script for its scene again`
+              : f.film.plan
+                ? 'Put its people into the scene and call film.shots_from_script for its scene again, or solve it with desk.shot_solve'
+                : 'Give it subjects and solve it with desk.shot_solve, or give it a camera with desk.shot_update',
+        });
+      }
+      const missing = (shotSets(settings, f.film) ?? []).filter((id) => !doc.getCollection(id));
+      if (missing.length && f.film.sets)
+        add(
+          'set_missing',
+          `Shot ${s.name} plays in a set that is gone`,
+          'Set its sets anew with film.shot, or clear them',
+          at,
+        );
+      if (f.film.board && !doc.getImage(f.film.board))
+        add(
+          'image_missing',
+          `The board of shot ${s.name} is gone`,
+          'Give it another image with film.shot {"board": …}, or clear it',
+          at,
+        );
+      checkLength(f, at);
+      if (i) checkCut(film.shots[i - 1], f, at);
+      checkTransition(f, i ? film.shots[i - 1] : null, at);
+      for (const n of f.film.notes)
+        if (!n.resolved)
+          add(
+            'notes_open',
+            `Shot ${s.name}, note${n.author ? ` of ${n.author}` : ''}: ${quoted(n.text, 120)}`,
+            'Settle it, then film.note_set {"resolved": true}',
+            { shot: s.id, frame: f.start + (n.frame ?? 0) },
+          );
+    });
+    if (loose.length && numbers.size)
+      add(
+        'no_scene',
+        `${names(loose)} ${loose.length > 1 ? 'belong' : 'belongs'} to no scene of the script`,
+        'Say which with film.shot {"scene": …}',
+      );
+    if (unfinished.size)
+      add(
+        'not_final',
+        `Not finished: ${SHOT_STATUSES.filter((x) => unfinished.has(x))
+          .map((x) => `${unfinished.get(x)} ${x.toLowerCase()}`)
+          .join(', ')} of ${film.shots.length} shots`,
+        'Set the status with film.shot as the work goes on',
+      );
+  }
+
+  function checkLength(f: FilmShot, at: { shot: string; frame: number }): void {
+    const s = f.shot;
+    const plan = f.film.plan;
+    const seconds = f.length / fps;
+    const read = s.framing ? READ_SECONDS[s.framing] : 1.4;
+    // what continues in the shot after it needs no time of its own
+    if (seconds < read * 0.55)
+      add(
+        'shot_too_short',
+        `Shot ${s.name} (${(s.framing ?? 'no framing').replace(/_/g, ' ')}) lasts ${seconds.toFixed(1)} s; an eye needs about ${read.toFixed(1)} s to read it`,
+        'Make it longer, hold its last frame (film.shot hold), or show less in it with a closer framing',
+        at,
+      );
+    const said = plan ? Math.max(0, ...plan.lines.map((l) => (l.frame + l.length) / f.speed)) / fps : 0;
+    const kind = plan ? actionVerbs(plan.text)[0]?.kind : undefined;
+    const acts = plan ? actionSeconds(plan.text, kind ?? 'STATE') : 0;
+    const needs = Math.max(said + 1, acts + (said ? said : 0), read * 2);
+    if (seconds > Math.max(12, needs * 2))
+      add(
+        'shot_too_long',
+        `Shot ${s.name} lasts ${seconds.toFixed(1)} s${plan ? `; what happens in it needs about ${needs.toFixed(0)} s` : ', a long time for one picture'}`,
+        'Cut it shorter, or cut away to a reaction or a detail and back',
+        at,
+      );
+    for (const l of plan?.lines ?? []) {
+      const over = (l.frame + l.length) / f.speed - f.length;
+      if (over > fps * 0.12)
+        add(
+          'line_cut_off',
+          `Shot ${s.name} ends ${secondsOf(over, fps)} before ${l.speaker} has said ${quoted(l.text)}`,
+          'Make the shot longer, or let the line go on over the next one (film.shot lines)',
+          { shot: s.id, frame: f.start + f.length - 1 },
+        );
+    }
+  }
+
+  function checkCut(a: FilmShot, b: FilmShot, at: { shot: string; frame: number }): void {
+    // with both cameras there the desk judges the pictures themselves
+    if ((a.shot.camera && b.shot.camera) || b.gap || a.film.scene !== b.film.scene) return;
+    const show = (f: FilmShot) =>
+      [...(f.film.plan?.who ?? f.shot.subjects), f.film.plan?.what ?? ''].sort().join('|');
+    if (!b.shot.framing || a.shot.framing !== b.shot.framing || show(a) !== show(b) || show(a) === '') return;
+    if ((a.shot.angle ?? '') !== (b.shot.angle ?? '')) return;
+    add(
+      'same_framing',
+      `Shots ${a.shot.name} and ${b.shot.name} show the same from the same side and distance: the cut would jump`,
+      'Give one of them another framing or angle, or put something else between them',
+      at,
+    );
+  }
+
+  function checkTransition(f: FilmShot, before: FilmShot | null, at: { shot: string; frame: number }): void {
+    const want = f.film.transition;
+    if (!want) return;
+    const has = f.transition;
+    if (!has || has.length < want.length - 1) {
+      add(
+        'transition_too_long',
+        `The ${want.type.toLowerCase()} into shot ${f.shot.name} is to last ${want.length} frames; its shots leave room for ${has?.length ?? 0}`,
+        'Make it shorter with film.transition, or the shots longer',
+        at,
+      );
+      if (!has) return;
+    }
+    if (!before || f.gap) return;
+    const half = Math.ceil(has.length / 2);
+    const after = before.hold ? 0 : (before.free[1] - before.shot.frame_end) / before.speed;
+    const ahead = (f.shot.frame_start - f.free[0]) / f.speed;
+    if (Math.min(after, ahead) >= half - 1) return;
+    const lacks = after < half - 1 ? before.shot.name : f.shot.name;
+    add(
+      'transition_no_handles',
+      `In the ${has.type.toLowerCase()} into shot ${f.shot.name} the picture of ${lacks} stands still: only ${Math.max(0, Math.floor(Math.min(after, ahead)))} of the ${half} frames it needs beyond its range are free`,
+      'Leave free frames between the two shots in the scene, or make the transition shorter',
+      at,
+    );
+  }
+
+  function checkDesk(): void {
+    const scene = new DeskScene(doc);
+    const groups = new Map<string, ShotData[]>();
+    for (const f of film.shots) {
+      const list = groups.get(f.film.scene) ?? [];
+      // two cameras make a cut, whatever goes on over it
+      const before = list[list.length - 1];
+      list.push(
+        before && f.shot.camera !== before.camera ? { ...f.shot, continuity: 'cut' as const } : f.shot,
+      );
+      groups.set(f.film.scene, list);
+    }
+    const starts = new Map(film.shots.map((f) => [f.shot.id, f.start]));
+    for (const cut of groups.values()) {
+      // a planned shot has no view to judge
+      const seen = cut.filter((s) => s.camera);
+      if (!seen.length) continue;
+      for (const i of checkShots(doc, { cut: seen, scene }).issues) {
+        if (DESK_LEFT_OUT.has(i.code)) continue;
+        // seen with somebody's eyes: the line runs through the camera, and who is there is seen
+        const pov = i.shot && cut.find((s) => s.id === i.shot)?.framing === 'pov';
+        if (pov && (i.code === 'line_crossed' || i.code === 'absent_in_frame')) continue;
+        out.push({
+          code: i.code,
+          severity: i.severity,
+          shot: i.shot,
+          strip: null,
+          frame: i.shot ? (starts.get(i.shot) ?? null) : null,
+          message: i.message,
+          fix: DESK_FIX[i.code] ?? 'Restage the shot, or solve its camera again with desk.shot_solve',
+        });
+      }
+    }
+  }
+
+  function checkStrips(): void {
+    const strips = filmStrips(doc, film);
+    const shape = filmFrameShape(doc);
+    const shown = new Set(strips.map((s) => s.strip.id));
+    const enabled = new Set(film.shots.map((s) => s.shot.id));
+    for (const s of doc.listStrips())
+      if (!s.mute && !shown.has(s.id) && s.shot && !enabled.has(s.shot))
+        add(
+          'strip_lost',
+          `Strip ${s.name} hangs on a shot that is not in the film`,
+          'Give it another shot or a place in the film with film.strip_move, or remove it',
+          { strip: s.id },
+        );
+    const boxes: { s: FilmStrip; box: NonNullable<TitleLayout['box']> }[] = [];
+    for (const f of strips) {
+      const s = f.strip;
+      const at = { strip: s.id, shot: s.shot, frame: Math.max(0, f.start) };
+      const empty = emptyStrip(s);
+      if (empty) add(empty.code, empty.message, empty.fix, at);
+      if (
+        f.start < 0 ||
+        (Number.isFinite(f.length) ? f.start + f.length > film.length + 1 : f.start >= film.length)
+      )
+        add(
+          'strip_outside',
+          f.start < 0
+            ? `Strip ${s.name} begins ${secondsOf(-f.start, fps)} before the film`
+            : `Strip ${s.name} ends ${secondsOf(f.start + f.length - film.length, fps)} after the film`,
+          f.start < 0
+            ? 'Move it (film.strip_move), or cut its start off with film.strip_split'
+            : 'Make it shorter, or the film longer with film.settings {"tail": …}',
+          at,
+        );
+      if (s.type === 'SUBTITLE' || s.type === 'ADJUSTMENT') {
+        const mid = f.start + Math.min(f.length, 1e6) / 2;
+        if (mid >= 0 && mid < film.length && !filmShotAt(film, mid))
+          add('strip_in_gap', `Strip ${s.name} lies over empty frames`, 'Move it onto a shot', at);
+      }
+      if ((s.type === 'TITLE' || s.type === 'SUBTITLE') && s.text.trim()) {
+        if (s.style.font && !doc.getFont(s.style.font))
+          add(
+            'font_missing',
+            `The font of ${s.name} is gone: the built-in one is drawn`,
+            'Give it another font, or null for the built-in one',
+            at,
+          );
+        const l = layoutTitle(s.text, s.style, shape.aspect);
+        if (l.box) {
+          checkSafe(f, l.box, shape, at);
+          // a roll moves through the picture: it is nowhere for long
+          if (s.style.animation !== 'ROLL') boxes.push({ s: f, box: l.box });
+        }
+        if (s.type === 'TITLE') checkReading(f, at);
+        else checkSubtitle(f, at);
+      }
+    }
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        const together =
+          Math.min(a.s.start + a.s.length, b.s.start + b.s.length) - Math.max(a.s.start, b.s.start);
+        if (together < 2) continue;
+        const both = [a, b].every((x) => x.s.strip.type === 'SUBTITLE');
+        if (!both) {
+          const w = Math.min(a.box.x1, b.box.x1) - Math.max(a.box.x0, b.box.x0);
+          const h = Math.min(a.box.y1, b.box.y1) - Math.max(a.box.y0, b.box.y0);
+          if (w <= 0 || h <= 0.004) continue;
+        }
+        add(
+          both ? 'subtitles_overlap' : 'titles_overlap',
+          `${a.s.strip.name} and ${b.s.strip.name} ${both ? 'are up at the same time' : 'lie on each other'} for ${secondsOf(together, fps)}`,
+          both
+            ? 'Make the first one shorter, or put both into one subtitle'
+            : 'Move one of them in time or in the picture',
+          { strip: b.s.strip.id, shot: b.s.strip.shot, frame: Math.max(a.s.start, b.s.start) },
+        );
+      }
+    const talk = strips
+      .filter((s) => s.strip.type === 'SOUND' && s.strip.bus === 'DIALOGUE' && s.strip.sound)
+      .sort((a, b) => a.start - b.start);
+    // two who are to speak at once do so in the script
+    const dual = scriptLinePlaces(doc, film, script.scenes).filter((l) => l.dual);
+    for (let i = 1; i < talk.length; i++) {
+      const [a, b] = [talk[i - 1], talk[i]];
+      const over = a.start + a.length - b.start;
+      if (over < fps * 0.25) continue;
+      if (dual.some((d) => Math.abs(d.start - b.start) < fps)) continue;
+      add(
+        'dialogue_overlap',
+        `${a.strip.name} is still speaking for ${secondsOf(over, fps)} when ${b.strip.name} begins`,
+        'Move one of them, or make the shot between them longer',
+        { strip: b.strip.id, shot: b.strip.shot, frame: b.start },
+      );
+    }
+  }
+
+  function emptyStrip(s: StripData): { code: FilmIssueCode; message: string; fix: string } | null {
+    if (s.type === 'SOUND' && (!s.sound || !doc.getSound(s.sound)))
+      return {
+        code: 'sound_missing',
+        message: `Strip ${s.name} has no sound`,
+        fix: 'Give it one with film.strip_update {"sound": …}, or remove it',
+      };
+    if (s.type === 'IMAGE' && (!s.image || !doc.getImage(s.image)))
+      return {
+        code: 'image_missing',
+        message: `Strip ${s.name} has no image`,
+        fix: 'Give it one with film.strip_update {"image": …}, or remove it',
+      };
+    if ((s.type === 'TITLE' || s.type === 'SUBTITLE') && !titlePlain(s.text).trim())
+      return {
+        code: 'strip_empty',
+        message: `Strip ${s.name} has no text`,
+        fix: 'Give it a text, or remove it',
+      };
+    if (s.type === 'ADJUSTMENT' && !Object.keys(s.look ?? {}).length)
+      return {
+        code: 'strip_empty',
+        message: `Strip ${s.name} changes nothing of the look`,
+        fix: 'Give it a look with film.strip_update, or remove it',
+      };
+    return null;
+  }
+
+  function checkSafe(
+    f: FilmStrip,
+    box: NonNullable<TitleLayout['box']>,
+    shape: ReturnType<typeof filmFrameShape>,
+    at: { strip: string; shot: string | null; frame: number },
+  ): void {
+    const eps = 0.004;
+    const mx = TITLE_SAFE * (shape.x1 - shape.x0) * shape.aspect;
+    const my = TITLE_SAFE * (shape.y1 - shape.y0);
+    const sides: string[] = [];
+    if (box.x0 < shape.x0 * shape.aspect + mx - eps) sides.push('left');
+    if (box.x1 > shape.x1 * shape.aspect - mx + eps) sides.push('right');
+    if (f.strip.style.animation !== 'ROLL') {
+      // letters rarely fill the whole height of their line: a quarter of it may stand over
+      const slack = f.strip.style.size * 0.25 + eps;
+      if (box.y0 < shape.y0 + my - slack) sides.push('top');
+      if (box.y1 > shape.y1 - my + slack) sides.push('bottom');
+    }
+    if (sides.length)
+      add(
+        'title_outside',
+        `${f.strip.name} comes closer than ${TITLE_SAFE * 100} % to the ${sides.join(' and ')} edge of the picture`,
+        'Make it smaller, break its lines, or move it with style x and y',
+        at,
+      );
+  }
+
+  function checkReading(f: FilmStrip, at: { strip: string; shot: string | null; frame: number }): void {
+    if (f.strip.style.animation === 'ROLL') return;
+    const need = titleReadSeconds(f.strip.text) * 0.8;
+    const seconds = (f.length - (f.strip.fade_in + f.strip.fade_out) / 2) / fps;
+    // one word is seen at a glance
+    const glance = subtitleLetters(titlePlain(f.strip.text)) <= 12;
+    if (seconds < (glance ? 0.6 : need))
+      add(
+        'title_too_short',
+        `${f.strip.name} stands ${secondsOf(f.length, fps)}; ${quoted(titlePlain(f.strip.text))} takes about ${titleReadSeconds(f.strip.text).toFixed(1)} s to read`,
+        `Give it ${Math.ceil(titleReadSeconds(f.strip.text) * fps)} frames`,
+        at,
+      );
+  }
+
+  function checkSubtitle(f: FilmStrip, at: { strip: string; shot: string | null; frame: number }): void {
+    const text = titlePlain(f.strip.text);
+    const seconds = f.length / fps;
+    const letters = subtitleLetters(text);
+    const fix = 'Make subtitles anew with film.subtitles, or break this one in two';
+    if (letters / Math.max(seconds, 0.01) > SUBTITLE_RULES.max_cps + 0.5 && letters > 8)
+      add(
+        'subtitle_too_fast',
+        `Subtitle ${quoted(text)} asks for ${Math.round(letters / seconds)} letters a second; ${SUBTITLE_RULES.max_cps} is the most an eye follows`,
+        'Give it more time, or fewer words',
+        at,
+      );
+    const lines = text.split('\n');
+    const longest = Math.max(...lines.map((l) => Array.from(l).length));
+    if (lines.length > SUBTITLE_RULES.max_lines || longest > SUBTITLE_RULES.max_chars)
+      add(
+        'subtitle_too_long',
+        `Subtitle ${quoted(text)} has ${lines.length} lines of up to ${longest} letters; ${SUBTITLE_RULES.max_lines} of ${SUBTITLE_RULES.max_chars} are the most`,
+        fix,
+        at,
+      );
+    if (
+      f.length < Math.floor(SUBTITLE_RULES.min_seconds * fps) - 1 ||
+      seconds > SUBTITLE_RULES.max_seconds + 0.1
+    )
+      add(
+        'subtitle_length',
+        `Subtitle ${quoted(text)} stands ${seconds.toFixed(1)} s; 0.8 s to ${SUBTITLE_RULES.max_seconds} s are good`,
+        seconds > 1 ? fix : 'Let it stand longer, or join it with its neighbour',
+        at,
+      );
+  }
+
+  function checkWhole(): void {
+    if (!film.shots.length) return;
+    const strips = filmStrips(doc, film);
+    const first = film.shots[0];
+    const last = film.shots[film.shots.length - 1];
+    const titles = strips.filter((s) => s.strip.type === 'TITLE');
+    if (!strips.some((s) => s.strip.type === 'SOUND' && s.strip.sound))
+      add(
+        'no_sound',
+        'The film is silent',
+        'Add sounds, voices or music (sound.*) and lay them in with film.strip_add',
+      );
+    const opening = Math.max(first.start + first.length, 15 * fps);
+    if (!titles.some((s) => s.start < opening))
+      add(
+        'no_title',
+        'The film begins without a title',
+        'film.title {"preset": "OPENING"} puts it over the first picture',
+      );
+    if (!titles.some((s) => s.start + s.length > last.start + last.length))
+      add('no_credits', 'Nothing stands after the last shot', 'film.credits makes the end credits');
+    const words = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
+    const shown = titles.map((s) => words(titlePlain(s.strip.text)));
+    const played = new Set(strips.map((s) => s.strip.sound));
+    const set = new Set(titles.map((s) => s.strip.style.font));
+    const owed = creditsOwed(doc).filter(
+      (c) =>
+        (c.kind === 'MODEL' || (c.kind === 'SOUND' ? played : set).has(c.id)) &&
+        !shown.some((t) => t.includes(words(c.credit))),
+    );
+    if (owed.length)
+      add(
+        'uncredited',
+        `No title names ${names(owed.map((c) => quoted(c.credit, 60)))}, whose makers ask for it`,
+        'film.credits with replace makes the credits anew with all of them',
+      );
+    const seconds = (last.start + last.length - first.start) / fps;
+    const covered = script.scenes.filter(
+      (s) => s.heading && film.shots.some((f) => f.film.scene === s.number),
+    );
+    if (
+      covered.length &&
+      covered.length === script.scenes.filter((s) => s.heading).length &&
+      script.seconds > 0
+    ) {
+      const ratio = seconds / script.seconds;
+      if (ratio > 1.6 || ratio < 0.6)
+        add(
+          'length_off',
+          `The shots last ${seconds.toFixed(0)} s; the script reads as ${script.seconds.toFixed(0)} s`,
+          ratio > 1
+            ? 'See which shots are longer than what happens in them'
+            : 'See whether every line and action has its time',
+        );
+    }
+  }
+}
+
+/** A finding in one line, with its place in the film. */
+export function findingLine(f: FilmFinding, fps: number): string {
+  return `${f.severity.toUpperCase()} ${f.code}${f.frame === null ? '' : ` @ ${filmTimecode(f.frame, fps)}`}: ${f.message}. ${f.fix}.`;
+}

@@ -28,16 +28,16 @@ The cut is the scene's shot list ([director-desk.md](director-desk.md)): the ena
 order, each a range of the scene's timeline seen by one camera. Everything else a film needs lies
 beside it and is absent from a project that is no film:
 
-| What           | Where                                         | Holds                                                                                                   |
-| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Film settings  | `film` (`getFilm`, `updateFilm`)              | Title, cast, the film's look, its sets, opening and closing fades, tail, mix levels, script scenes      |
-| Script         | `script` (`getScript`, `setScript`)           | A screenplay in [Fountain](https://fountain.io/syntax/); two people can type in it at once              |
-| Shot film data | `shot_film` (`getShotFilm`, `updateShotFilm`) | By shot id: script scene, status, sets, world, lights, look, transition, gap, speed, hold, board, notes |
-| Sounds         | `sounds`                                      | An audio file (its bytes are in the project), or a recipe a generator makes it from                     |
-| Fonts          | `fonts`                                       | A font file for titles                                                                                  |
-| Strips         | `strips`                                      | The edit over the cut: sounds, titles, subtitles, images, colours, look changes                         |
-| Actions        | `actions`, and `nla_tracks` of objects        | Animation clips, and the tracks that play them                                                          |
-| Markers        | `markers`                                     | Named frames of the scene or of the film                                                                |
+| What           | Where                                         | Holds                                                                                                                                          |
+| -------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Film settings  | `film` (`getFilm`, `updateFilm`)              | Title, cast, the film's look, its sets, opening and closing fades, tail, mix levels, script scenes                                             |
+| Script         | `script` (`getScript`, `setScript`)           | A screenplay in [Fountain](https://fountain.io/syntax/); two people can type in it at once                                                     |
+| Shot film data | `shot_film` (`getShotFilm`, `updateShotFilm`) | By shot id: script scene and what it wants of the shot (`plan`), status, sets, world, lights, look, transition, gap, speed, hold, board, notes |
+| Sounds         | `sounds`                                      | An audio file (its bytes are in the project), or a recipe a generator makes it from                                                            |
+| Fonts          | `fonts`                                       | A font file for titles                                                                                                                         |
+| Strips         | `strips`                                      | The edit over the cut: sounds, titles, subtitles, images, colours, look changes                                                                |
+| Actions        | `actions`, and `nla_tracks` of objects        | Animation clips, and the tracks that play them                                                                                                 |
+| Markers        | `markers`                                     | Named frames of the scene or of the film                                                                                                       |
 
 Types: `packages/core/src/doc/film-types.ts`; what a record without a field reads:
 `packages/core/src/doc/film-defaults.ts`. A shot's film data is kept apart from the shot so that

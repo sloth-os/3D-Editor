@@ -174,6 +174,7 @@ describe('export memory estimates', () => {
       ),
     );
     expect(e.frame).toBe(2 * rb);
+    expect(e.textures).toBe(0);
     expect(e.total).toBe(e.scene + e.buffers + e.frame + RENDER_PROCESS_SLACK_BYTES);
     // a 1280×720 frame at 2 × 2 samples with shadows and occlusion: over 100 MB of buffers
     expect(e.buffers).toBeGreaterThan(100 * MiB);
@@ -359,7 +360,7 @@ describe('export memory estimates', () => {
   });
 
   it('counts what a running process holds above its base, up to what an export needs but its scene', () => {
-    const e = { scene: 30 * MiB, buffers: 100 * MiB, frame: 10 * MiB, total: 268 * MiB };
+    const e = { scene: 30 * MiB, buffers: 100 * MiB, textures: 0, frame: 10 * MiB, total: 268 * MiB };
     expect(reusableBytes(0, e)).toBe(0);
     expect(reusableBytes(RENDER_PROCESS_BASE_BYTES - MiB, e)).toBe(0);
     expect(reusableBytes(RENDER_PROCESS_BASE_BYTES + 100 * MiB, e)).toBe(100 * MiB);

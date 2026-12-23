@@ -1,0 +1,1013 @@
+import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, TransitionType } from '../doc/types';
+import type { ScriptBeat } from './beats';
+import type { ScriptLine, ScriptScene } from './scenes';
+import { scriptWords, type ActKind } from './script-words';
+
+/*
+ * Coverage: which shots a scene of the script is seen in. A function of the script and a style alone,
+ * in names and seconds; stage-shots.ts finds the actors, the frames and the cameras for it.
+ *
+ * It goes through the scene as the script tells it and asks at each line and each action what an editor
+ * asks: does the picture that is up still show it well? If not, it cuts to the one that does. Who speaks
+ * is seen; who listens is seen when a line is long or a pause falls; the pictures come closer as a scene
+ * goes on, and open again before the eye tires; what somebody looks at follows the look. Afterwards two
+ * neighbours that look alike are told apart, and every shot gets the time its picture needs.
+ */
+
+export const COVERAGE_STYLES = ['CLASSIC', 'LYRICAL', 'DYNAMIC', 'COMEDY', 'SUSPENSE'] as const;
+export type CoverageStyle = (typeof COVERAGE_STYLES)[number];
+
+export const SHOT_PURPOSES = [
+  'ESTABLISH',
+  'MASTER',
+  'TWO_SHOT',
+  'OVER_SHOULDER',
+  'SINGLE',
+  'REACTION',
+  'INSERT',
+  'POV',
+  'ACTION',
+] as const;
+/** What a shot is for. */
+export type ShotPurpose = (typeof SHOT_PURPOSES)[number];
+
+/** A line of the scene heard in a planned shot; times in seconds. */
+export interface PlannedLine {
+  /** Its place among the scene's lines. */
+  line: number;
+  speaker: string;
+  /** The part of it heard here. */
+  text: string;
+  /** Seconds from the shot's start, and how long it is heard in this shot. */
+  at: number;
+  length: number;
+  /** Seconds of it heard in shots before. */
+  skip: number;
+}
+
+export interface CoverageShot {
+  purpose: ShotPurpose;
+  framing: DeskFraming;
+  /** Which side of the figure is seen; `toward`: a three-quarter view on the side its partner is on. */
+  angle: DeskAngle | 'toward';
+  height: DeskHeight;
+  move: DeskMove;
+  /** Whom it shows, the most important first; over a shoulder: the near one, then the one who is seen. */
+  who: string[];
+  /** The thing or place it shows ('' = people). */
+  what: string;
+  /** What happens in it, in the script's words. */
+  text: string;
+  seconds: number;
+  lines: PlannedLine[];
+  /** How it begins: only the first shot of a scene has one. */
+  transition: { type: TransitionType; seconds: number; color: [number, number, number] } | null;
+  /** A text the script wants on the picture ('SUPER:'). */
+  caption: string;
+}
+
+/** How a style covers a scene. */
+interface Style {
+  /** Factor of the time silent action gets. */
+  silent: number;
+  /** How much closer (+) or wider (−) dialogue is shown, in steps of size. */
+  close: number;
+  /** 0: no inserts, 1: of things in capitals and of what is looked at, 2: of all that is handled. */
+  inserts: 0 | 1 | 2;
+  /** 0: none, 1: at pauses and ends, 2: also after questions and answers. */
+  reactions: 0 | 1 | 2;
+  /** Seconds after which a line is cut to who listens. */
+  split: number;
+  /** Longest silent take, and longest exchange in one two-shot (seconds). */
+  take: number;
+  both: number;
+  /** Tight shots in a row before the scene opens again. */
+  again: number;
+  /** Seconds a scene stays on its last picture. */
+  end: number;
+  moves: Partial<Record<ShotPurpose | 'WALK' | 'CLOSE' | 'LAST', DeskMove>>;
+  /** Height of the camera for action. */
+  height: DeskHeight;
+}
+
+const STYLES: Readonly<Record<CoverageStyle, Style>> = {
+  CLASSIC: {
+    silent: 1,
+    close: 0,
+    inserts: 1,
+    reactions: 1,
+    split: 5.5,
+    take: 6,
+    both: 6,
+    again: 7,
+    end: 0.8,
+    moves: { ESTABLISH: 'push_in', WALK: 'tracking_follow', CLOSE: 'push_in', LAST: 'pull_out' },
+    height: 'eye',
+  },
+  LYRICAL: {
+    silent: 1.45,
+    close: -0.5,
+    inserts: 0,
+    reactions: 1,
+    split: 9,
+    take: 12,
+    both: 12,
+    again: 4,
+    end: 1.8,
+    moves: {
+      ESTABLISH: 'crane_down',
+      MASTER: 'push_in',
+      TWO_SHOT: 'push_in',
+      SINGLE: 'push_in',
+      REACTION: 'push_in',
+      WALK: 'tracking_follow',
+      CLOSE: 'push_in',
+      LAST: 'pull_out',
+    },
+    height: 'eye',
+  },
+  DYNAMIC: {
+    silent: 0.75,
+    close: 0.5,
+    inserts: 2,
+    reactions: 1,
+    split: 4,
+    take: 3.2,
+    both: 3,
+    again: 10,
+    end: 0.3,
+    moves: {
+      ESTABLISH: 'crane_down',
+      SINGLE: 'handheld',
+      ACTION: 'handheld',
+      WALK: 'tracking_follow',
+      CLOSE: 'push_in',
+      LAST: 'crane_up',
+    },
+    height: 'low',
+  },
+  COMEDY: {
+    silent: 1,
+    close: -0.6,
+    inserts: 1,
+    reactions: 2,
+    split: 6.5,
+    take: 7,
+    both: 9,
+    again: 4,
+    end: 1.2,
+    moves: { WALK: 'tracking_follow' },
+    height: 'eye',
+  },
+  SUSPENSE: {
+    silent: 1.35,
+    close: 0.4,
+    inserts: 2,
+    reactions: 2,
+    split: 5,
+    take: 8,
+    both: 5,
+    again: 9,
+    end: 1,
+    moves: {
+      ESTABLISH: 'push_in',
+      MASTER: 'push_in',
+      TWO_SHOT: 'push_in',
+      SINGLE: 'push_in',
+      REACTION: 'push_in',
+      INSERT: 'push_in',
+      POV: 'handheld',
+      WALK: 'tracking_follow',
+      CLOSE: 'push_in',
+      LAST: 'pull_out',
+    },
+    height: 'low',
+  },
+};
+
+/** Metres of the scene the height of the picture covers, by size: what two sizes are compared by. */
+const COVERS: Readonly<Record<DeskFraming, number>> = {
+  extreme_wide: 10,
+  wide: 4.2,
+  full: 2.05,
+  medium: 1.25,
+  medium_close: 0.85,
+  close_up: 0.45,
+  extreme_close_up: 0.22,
+  over_shoulder: 1.1,
+  pov: 2.5,
+  insert: 0.35,
+};
+
+/** Seconds an eye needs to read a picture of a size. */
+export const READ_SECONDS: Readonly<Record<DeskFraming, number>> = {
+  extreme_wide: 3,
+  wide: 2.4,
+  full: 1.8,
+  medium: 1.5,
+  medium_close: 1.2,
+  close_up: 1,
+  extreme_close_up: 0.8,
+  over_shoulder: 1.4,
+  pov: 1.6,
+  insert: 1.1,
+};
+
+/** The sizes from wide to close, for steps between them. */
+const LADDER: readonly DeskFraming[] = [
+  'extreme_wide',
+  'wide',
+  'full',
+  'medium',
+  'medium_close',
+  'close_up',
+  'extreme_close_up',
+];
+
+/** Seconds before a line begins in its shot, and after it ends. */
+const HEAD = 0.2;
+const TAIL = 0.3;
+
+export interface CoverageOptions {
+  style?: CoverageStyle;
+  /** 2 cuts twice as fast as 1; what is said keeps its time. */
+  pace?: number;
+  /** The scene before it in the script, and whether it is the film's last. */
+  before?: ScriptScene | null;
+  last?: boolean;
+}
+
+interface Draft extends CoverageShot {
+  /** Seconds filled so far. */
+  t: number;
+  /** Paragraph of the action it shows. */
+  paragraph: number;
+}
+
+/** What somebody does needs to be seen this wide, and may be seen in these. */
+const NEEDS: Readonly<Record<ActKind, { framing: DeskFraming; fits: readonly DeskFraming[] }>> = {
+  MOVE: { framing: 'full', fits: ['extreme_wide', 'wide', 'full'] },
+  ENTER: { framing: 'full', fits: ['extreme_wide', 'wide', 'full'] },
+  EXIT: { framing: 'full', fits: ['extreme_wide', 'wide', 'full'] },
+  HANDLE: { framing: 'medium', fits: ['full', 'medium'] },
+  TOUCH: { framing: 'medium', fits: ['full', 'medium'] },
+  IMPACT: { framing: 'medium', fits: ['wide', 'full', 'medium'] },
+  POSE: { framing: 'medium', fits: ['wide', 'full', 'medium', 'over_shoulder'] },
+  LOOK: { framing: 'medium_close', fits: ['medium', 'medium_close', 'close_up', 'over_shoulder'] },
+  FACE: { framing: 'close_up', fits: ['medium_close', 'close_up'] },
+  SPEAK: { framing: 'medium_close', fits: ['medium', 'medium_close', 'close_up', 'over_shoulder'] },
+  SOUND: { framing: 'medium', fits: ['wide', 'full', 'medium', 'medium_close', 'over_shoulder'] },
+  WAIT: { framing: 'medium', fits: ['wide', 'full', 'medium', 'medium_close', 'close_up', 'over_shoulder'] },
+  STATE: { framing: 'medium', fits: ['wide', 'full', 'medium', 'medium_close', 'over_shoulder'] },
+};
+
+/** What is far away when somebody looks at it: seen with their eyes, not as an insert. */
+const FAR =
+  /\b(?:horizon|sky|sea|ocean|city|town|village|mountains?|hills?|forest|woods|valley|road|street|ship|island|castle|tower|moon|stars?|sun|clouds?|river|field|desert|house|window|distance|light)\b/i;
+/** Weather and the like: the whole place shows it. */
+const WEATHER =
+  /\b(?:snow|rain|wind|storm|fog|mist|night|darkness|dawn|dusk|thunder|lightning|sun|sea|waves|silence|lights?)\b/i;
+const QUIET = /\b(?:whisper\w*|quiet\w*|soft\w*|low|tender\w*|sob\w*|cry\w*|breath\w*|to (?:him|her)self)\b/i;
+const LOUD = /\b(?:shout\w*|yell\w*|call\w*|scream\w*|from afar)\b/i;
+
+const lower = (s: string): string =>
+  /^(?:An?|The|His|Her|Its|Their)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase() ?? '';
+
+class Planner {
+  readonly shots: Draft[] = [];
+  private readonly style: Style;
+  private readonly pace: number;
+  /** Those who are seen in the scene, and the two it is mostly between. */
+  private readonly seen: string[];
+  private readonly pair: string[];
+  /** Tight shots since both or the place were seen. */
+  private tight = 0;
+  private lastSpeaker = '';
+  /** Things of the script an insert showed already, by their last word, and those still to be shown. */
+  private readonly shown = new Set<string>();
+  private pending: string[] = [];
+  /** Who has just looked at something. */
+  private looking = '';
+  private caption = '';
+
+  constructor(
+    private readonly scene: ScriptScene,
+    private readonly o: CoverageOptions,
+  ) {
+    this.style = STYLES[o.style ?? 'CLASSIC'];
+    this.pace = Math.min(4, Math.max(0.25, o.pace ?? 1));
+    this.seen = scene.characters.filter((n) => !scene.voices.includes(n));
+    const weight = new Map(this.seen.map((n) => [n, 0]));
+    const add = (n: string, w: number) => weight.has(n) && weight.set(n, weight.get(n)! + w);
+    for (const l of scene.lines) for (const n of l.who) add(n, 2);
+    for (const b of scene.beats) for (const n of [b.by, ...b.others]) if (n) add(n, 1);
+    // the two with the most to do, in the order they come in
+    const two = [...this.seen].sort((a, b) => weight.get(b)! - weight.get(a)!).slice(0, 2);
+    this.pair = this.seen.filter((n) => two.includes(n));
+  }
+
+  plan(): CoverageShot[] {
+    const { scene } = this;
+    let from = this.open();
+    for (; from < scene.parts.length; from++) {
+      const p = scene.parts[from];
+      const next = scene.parts[from + 1];
+      if (p.type === 'LINE')
+        this.say(p.line, next?.type === 'LINE' ? next.line : null, next?.type === 'BEAT' ? next.beat : null);
+      else this.act(p.beat, next?.type === 'BEAT' ? next.beat : null);
+    }
+    this.close();
+    this.vary();
+    return this.shots.map((d) => this.finish(d));
+  }
+
+  private get cur(): Draft | undefined {
+    return this.shots[this.shots.length - 1];
+  }
+
+  /** Whether a shot shows several people at once. */
+  private both(d: Draft): boolean {
+    if (d.purpose === 'TWO_SHOT' || d.purpose === 'MASTER') return true;
+    return d.who.length > 1 && !['OVER_SHOULDER', 'POV', 'INSERT'].includes(d.purpose);
+  }
+
+  private silent(seconds: number): number {
+    return (seconds * this.style.silent) / this.pace;
+  }
+
+  private cut(d: Pick<Draft, 'purpose' | 'framing'> & Partial<Draft>): Draft {
+    const s = this.style;
+    const draft: Draft = {
+      angle: 'toward',
+      height: 'eye',
+      move: s.moves[d.purpose] ?? 'locked_off',
+      who: [],
+      what: '',
+      text: '',
+      seconds: 0,
+      lines: [],
+      transition: null,
+      caption: '',
+      t: 0,
+      paragraph: -1,
+      ...d,
+    };
+    if (this.caption) {
+      draft.caption = this.caption;
+      this.caption = '';
+    }
+    this.shots.push(draft);
+    if (COVERS[draft.framing] >= 1.9 || this.both(draft)) this.tight = 0;
+    else this.tight++;
+    return draft;
+  }
+
+  private tell(d: Draft, text: string): void {
+    if (text && !d.text.includes(text)) d.text += `${d.text ? ' ' : ''}${text}`;
+  }
+
+  // -------------------------------------------------------------------------- the opening
+
+  /** The first pictures: the place when it is new, with what the script says of it. Gives the next part. */
+  private open(): number {
+    const { scene, style } = this;
+    const before = this.o.before;
+    const same = !!before && before.place === scene.place && before.int_ext === scene.int_ext;
+    const newTime = !!before && !!scene.daytime && before.daytime !== scene.daytime;
+    const parts = scene.parts;
+    let i = 0;
+    // what is told of the place before anybody does anything
+    while (i < parts.length) {
+      const p = parts[i];
+      if (p.type !== 'BEAT' || p.beat.by || p.beat.others.length || p.beat.camera || p.beat.super) break;
+      if (p.beat.kind !== 'STATE' && p.beat.kind !== 'MOVE') break;
+      i++;
+    }
+    const lead = parts.slice(0, i).map((p) => (p as { beat: ScriptBeat }).beat);
+    const first = parts[i];
+    const hint = first?.type === 'BEAT' ? first.beat.camera : null;
+    // the script opens with a picture of its own: 'CLOSE ON a hand'
+    if (!lead.length && hint?.framing && COVERS[hint.framing] < 2) return i;
+    const outside = scene.int_ext !== 'INT';
+    if (same && !newTime) {
+      if (!lead.length) return 0;
+      const d = this.cut({
+        purpose: 'MASTER',
+        framing: 'wide',
+        angle: 'front',
+        who: [...this.seen],
+        what: scene.place,
+      });
+      return this.lead(d, lead, i);
+    }
+    // a short scene does not stop for its place: the first action is seen in it
+    if (!lead.length && scene.seconds < 7 && first?.type === 'BEAT' && first.beat.by) {
+      const b = first.beat;
+      const d = this.cut({
+        purpose: 'ESTABLISH',
+        framing: 'wide',
+        angle: 'front',
+        who: [b.by!, ...b.others],
+        what: scene.place,
+        move: this.moveOf(b),
+      });
+      this.show(d, b);
+      return 1;
+    }
+    const d = this.cut({
+      purpose: 'ESTABLISH',
+      framing: outside ? 'extreme_wide' : 'wide',
+      angle: 'front',
+      height: outside || style.moves.ESTABLISH === 'crane_down' ? 'high' : 'eye',
+      who: [...this.seen],
+      what: scene.place,
+    });
+    return this.lead(d, lead, i);
+  }
+
+  /** Lays what is told of a place over its first picture, and the last of it over details. */
+  private lead(d: Draft, lead: readonly ScriptBeat[], next: number): number {
+    lead.forEach((b, k) => {
+      const detail = k > 0 && this.style.inserts > 0 && !!b.subject && !WEATHER.test(b.subject);
+      // one picture of the place, then what is in it
+      if (detail && (k === lead.length - 1 || this.style.inserts > 1)) this.insert(b.subject, b);
+      else if (this.cur === d) {
+        d.t += this.silent(k ? b.seconds * 0.7 : b.seconds);
+        this.tell(d, b.text);
+      } else this.insert(b.subject || this.scene.place, b);
+    });
+    return next;
+  }
+
+  // -------------------------------------------------------------------------- what is said
+
+  /** Whom a line is said to: who spoke last, else who answers, else the other of the two. */
+  private listener(line: ScriptLine): string {
+    const { lines } = this.scene;
+    const other = (l: ScriptLine | undefined) =>
+      l && !l.off ? l.who.find((n) => !line.who.includes(n) && this.seen.includes(n)) : undefined;
+    // somebody is called by name
+    const called = this.seen.find(
+      (n) => !line.who.includes(n) && new RegExp(`\\b${escape(lastWord(n))}\\b`, 'i').test(line.text),
+    );
+    if (called) return called;
+    for (let i = line.index - 1; i >= 0; i--) if (other(lines[i])) return other(lines[i])!;
+    for (let i = line.index + 1; i < lines.length; i++) if (other(lines[i])) return other(lines[i])!;
+    return this.pair.find((n) => !line.who.includes(n)) ?? this.seen.find((n) => !line.who.includes(n)) ?? '';
+  }
+
+  /** How close a line is seen: 0 both, 1 over the shoulder, 2 the head and shoulders, 3 the face. */
+  private closeness(line: ScriptLine): number {
+    const n = this.scene.lines.length;
+    const progress = n > 1 ? line.index / (n - 1) : 0.6;
+    let v = progress * 2.6 + this.style.close;
+    if (QUIET.test(line.parenthetical)) v += 0.7;
+    if (LOUD.test(line.parenthetical)) v -= 0.6;
+    // a short scene has no time to come all the way
+    return Math.max(0, Math.min(3, v, 0.9 + 0.45 * n + this.style.close));
+  }
+
+  private say(line: ScriptLine, next: ScriptLine | null, beat: ScriptBeat | null): void {
+    const { style, cur } = this;
+    const speakers = line.who.filter((n) => this.seen.includes(n));
+    this.looking = '';
+    if (line.off || !speakers.length) return this.over(line);
+    const speaker = speakers[0];
+    const other = this.listener(line);
+    const turn = this.lastSpeaker !== speaker;
+    this.lastSpeaker = speaker;
+
+    if (line.dual && cur?.lines.length) {
+      // two at once: both are seen
+      const with_ = cur.lines[cur.lines.length - 1];
+      cur.lines.push({ ...this.part(line, line.text, 0, line.seconds), at: with_.at });
+      cur.t = Math.max(cur.t, with_.at + line.seconds);
+      if (!this.both(cur) && cur.lines.length < 3)
+        Object.assign(cur, {
+          purpose: 'TWO_SHOT',
+          framing: 'medium',
+          angle: 'front',
+          who: this.two(speaker, other),
+        });
+      return;
+    }
+
+    const main = cur ? this.main(cur) : '';
+    const level = this.closeness(line);
+    if (cur && !this.stale(cur)) {
+      const fits = cur.t + line.seconds;
+      const seesBoth =
+        this.both(cur) && speakers.every((n) => cur.who.includes(n)) && COVERS[cur.framing] < 5;
+      // both are in the picture: it holds while the words are short
+      if (seesBoth && fits <= style.both && (level < 0.9 || line.seconds < 1.2)) return this.speak(cur, line);
+      // the same one goes on speaking
+      if (main === speaker && COVERS[cur.framing] <= 2.1 && cur.purpose !== 'ESTABLISH') {
+        if (line.pause && other && style.reactions && cur.lines.length) {
+          // a pause: who listens, and back, closer
+          this.react(other, line.pause + 0.4);
+          const d = this.single(speaker, Math.min(3, level + 1));
+          return this.speak(d, line);
+        }
+        if (fits <= style.split + 2.5) return this.speak(cur, line);
+      }
+    }
+
+    let d: Draft;
+    if (
+      speakers.length > 1 ||
+      (other && (level < 0.7 || (this.tight >= style.again && line.seconds < style.split)))
+    )
+      d = this.cut({
+        purpose: 'TWO_SHOT',
+        // it opens wide the first time, and to breathe
+        framing: this.tight >= style.again || this.style.close < -0.3 ? 'full' : 'medium',
+        angle: 'front',
+        who: speakers.length > 1 ? speakers : this.two(speaker, other),
+      });
+    else if (other && level < 1.6)
+      d = this.cut({
+        purpose: 'OVER_SHOULDER',
+        framing: 'over_shoulder',
+        angle: 'over_shoulder',
+        who: [other, speaker],
+      });
+    else d = this.single(speaker, level);
+
+    // a long line is cut to the one who hears it
+    if (line.seconds > style.split && other && style.reactions) this.split(d, line, speaker, other, level);
+    else this.speak(d, line, turn);
+
+    // the last word of an exchange lands on who heard it
+    const answered = next && next.who.some((n) => n !== speaker) && !next.off;
+    const does = beat && (beat.by === other || beat.by === speaker || beat.others.includes(other));
+    if (other && !answered && !does && !next && beat && style.reactions === 2) this.react(other, 1);
+    if (other && answered && style.reactions === 2 && /\?$/.test(line.text) && this.cur) this.cur.t += 0.4;
+  }
+
+  /** The two people of a shot, in the order they stand in the scene's pair. */
+  private two(a: string, b: string): string[] {
+    const order = this.seen.filter((n) => n === a || n === b);
+    return order.length > 1 ? order : [a];
+  }
+
+  private main(d: Draft): string {
+    return (d.purpose === 'OVER_SHOULDER' ? d.who[1] : d.who[0]) ?? '';
+  }
+
+  /** Whether a shot is over: it has been on long enough. */
+  private stale(d: Draft): boolean {
+    return d.t > this.style.take + 3;
+  }
+
+  private single(name: string, level: number): Draft {
+    const framing: DeskFraming = level < 2.35 ? 'medium_close' : 'close_up';
+    return this.cut({ purpose: 'SINGLE', framing, who: [name] });
+  }
+
+  private part(line: ScriptLine, text: string, skip: number, length: number): PlannedLine {
+    return { line: line.index, speaker: line.speaker, text, at: 0, length, skip };
+  }
+
+  private speak(d: Draft, line: ScriptLine, turn = false): void {
+    const wait = d.lines.length || d.t > 0 ? (turn ? 0.25 : 0.12) : HEAD;
+    const at = d.t + (wait + line.pause) / Math.sqrt(this.pace);
+    d.lines.push({ ...this.part(line, line.text, 0, line.seconds), at });
+    d.t = at + line.seconds;
+  }
+
+  /** Who listens, silent. */
+  private react(name: string, seconds: number): Draft {
+    const d = this.cut({
+      purpose: 'REACTION',
+      framing: this.cur && COVERS[this.cur.framing] < 0.6 ? 'close_up' : 'medium_close',
+      who: [name],
+    });
+    d.t = this.silent(seconds);
+    d.text = `${name} listens.`;
+    return d;
+  }
+
+  /** A long line over several pictures: who speaks, who listens, who speaks. */
+  private split(d: Draft, line: ScriptLine, speaker: string, other: string, level: number): void {
+    const parts = sentences(line.text);
+    const all = parts.reduce((n, p) => n + p.length, 0) || 1;
+    const groups: { text: string; seconds: number }[] = [];
+    // stretches of at least two seconds that end where a sentence ends
+    for (const p of parts) {
+      const seconds = (line.seconds * p.length) / all;
+      const g = groups[groups.length - 1];
+      if (g && (g.seconds < 2.2 || seconds < 1.1)) {
+        g.text += ` ${p}`;
+        g.seconds += seconds;
+      } else groups.push({ text: p, seconds });
+    }
+    let skip = 0;
+    let shot = d;
+    groups.forEach((g, i) => {
+      if (i) {
+        const hears = i % 2 === 1;
+        shot = hears
+          ? this.cut({
+              purpose: 'REACTION',
+              framing: 'medium_close',
+              who: [other],
+              text: `${other} listens.`,
+            })
+          : this.single(speaker, Math.min(3, level + 0.8));
+      }
+      const at = i ? 0 : HEAD + line.pause;
+      shot.lines.push({ ...this.part(line, g.text, skip, g.seconds), at });
+      shot.t = at + g.seconds;
+      skip += g.seconds;
+    });
+  }
+
+  /** A voice from off: it lies over what is seen, or over who hears it. */
+  private over(line: ScriptLine): void {
+    const cur = this.cur;
+    const hears = this.pair.find((n) => !line.who.includes(n)) ?? this.seen[0];
+    const room =
+      cur && !this.stale(cur) && cur.t + line.seconds <= Math.max(this.style.take, 4) && !cur.lines.length;
+    if (room && (cur.purpose !== 'INSERT' || line.seconds < 2)) return this.speak(cur, line, true);
+    const d = hears
+      ? this.cut({ purpose: 'REACTION', framing: 'medium_close', who: [hears] })
+      : this.cut({ purpose: 'MASTER', framing: 'wide', angle: 'front', what: this.scene.place });
+    if (hears) d.text = `${hears} hears it.`;
+    this.speak(d, line);
+  }
+
+  // -------------------------------------------------------------------------- what is done
+
+  private act(b: ScriptBeat, next: ScriptBeat | null): void {
+    const { style } = this;
+    const looked = this.looking;
+    this.looking = '';
+    if (b.super) {
+      const cur = this.cur;
+      if (cur && !cur.caption) {
+        cur.caption = b.super;
+        // it has to be read
+        cur.t = Math.max(cur.t, 1 + scriptWords(b.super).length * 0.35);
+      } else this.caption = b.super;
+      if (!b.seconds) return;
+    }
+    if (b.camera?.framing || b.camera?.pov) this.asked(b);
+    else if (!b.by) this.happens(b, looked);
+    else this.does(b);
+    if (b.by && b.kinds.includes('LOOK') && b.kind === 'LOOK') this.looks(b, next);
+
+    // things in capitals are seen close once, when nobody is running with them
+    for (const t of b.things)
+      if (!this.shown.has(lastWord(t)) && !this.pending.includes(t)) this.pending.push(t);
+    if (style.inserts && b.kind !== 'MOVE' && b.kind !== 'ENTER' && b.kind !== 'EXIT') {
+      const about = `${b.text} ${b.object}`.toLowerCase();
+      const now = this.pending.filter((t) => about.includes(lastWord(t)));
+      this.pending = this.pending.filter((t) => !now.includes(t));
+      for (const t of now) if (!this.shown.has(lastWord(t))) this.insert(t, null);
+      if (
+        !now.length &&
+        style.inserts === 2 &&
+        b.by &&
+        b.kind === 'HANDLE' &&
+        b.object &&
+        !this.shown.has(lastWord(b.object))
+      )
+        this.insert(b.object, null);
+    }
+  }
+
+  /** How the camera goes with an action. */
+  private moveOf(b: ScriptBeat): DeskMove {
+    if (b.camera?.move) return b.camera.move;
+    if (b.kind === 'MOVE') return this.style.moves.WALK ?? 'locked_off';
+    return this.style.moves.ACTION ?? 'locked_off';
+  }
+
+  /** Shows an action in a shot. */
+  private show(d: Draft, b: ScriptBeat, share = 1): void {
+    d.t += this.silent(b.seconds * share);
+    d.paragraph = b.paragraph;
+    this.tell(d, b.text);
+  }
+
+  /** The script says itself how it wants to see this. */
+  private asked(b: ScriptBeat): void {
+    const c = b.camera!;
+    const things = b.things.length ? b.things : [b.object || b.subject].filter(Boolean);
+    const who = [b.by, ...b.others].filter((n): n is string => !!n && this.seen.includes(n));
+    if (c.pov) {
+      const d = this.cut({
+        purpose: 'POV',
+        framing: 'pov',
+        angle: 'pov',
+        who: who.slice(0, 1),
+        what: things[0] ?? '',
+      });
+      return this.show(d, b);
+    }
+    const framing = c.framing!;
+    const near = COVERS[framing] < 0.5 && (!who.length || !b.by);
+    const d = near
+      ? this.cut({
+          purpose: 'INSERT',
+          framing: 'insert',
+          angle: 'front',
+          height: c.height ?? 'high',
+          what: things[0] ?? '',
+        })
+      : this.cut({
+          purpose: who.length > 1 && COVERS[framing] > 1 ? 'MASTER' : 'ACTION',
+          framing,
+          angle: who.length > 1 ? 'front' : 'toward',
+          who,
+          what: who.length ? '' : (things[0] ?? this.scene.place),
+        });
+    if (c.height) d.height = c.height;
+    d.move = c.move ?? (b.kind === 'MOVE' && b.by ? this.moveOf(b) : d.move);
+    if (near) for (const t of b.things) this.shown.add(lastWord(t));
+    this.show(d, b);
+  }
+
+  /** Somebody does something. */
+  private does(b: ScriptBeat): void {
+    const { style, cur } = this;
+    const by = b.by!;
+    const others = b.others.filter((n) => this.seen.includes(n));
+    if (!this.seen.includes(by)) return this.happens({ ...b, by: null, subject: by }, '');
+    // the widest any part of it needs
+    const needs = b.kinds.map((k) => NEEDS[k]).sort((x, y) => COVERS[y.framing] - COVERS[x.framing])[0];
+    const together =
+      b.kind === 'TOUCH' || (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
+    if (cur && !this.stale(cur) && cur.t + this.silent(b.seconds) <= style.take) {
+      const shows = together
+        ? this.both(cur) && [by, ...others].every((n) => cur.who.includes(n))
+        : this.both(cur)
+          ? cur.who.includes(by)
+          : this.main(cur) === by && cur.purpose !== 'POV';
+      const fits = b.kinds.every((k) => NEEDS[k].fits.includes(cur.framing));
+      const soon = cur.t < 2.2 || b.kind === 'STATE' || b.kind === 'WAIT';
+      if (shows && fits && (cur.paragraph === b.paragraph || soon)) return this.show(cur, b);
+    }
+    if (b.kind === 'WAIT' && others.length)
+      return this.show(
+        // nobody speaks: the distance between them tells it
+        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.two(by, others[0]) }),
+        b,
+      );
+    let framing = needs.framing;
+    // the same one again: a different size than before
+    if (cur && this.main(cur) === by && !together && near(cur.framing, framing))
+      framing = LADDER[LADDER.indexOf(framing) + (COVERS[framing] > 1.5 ? 1 : -1)] ?? framing;
+    if (this.style.close < -0.3 && framing === 'medium') framing = 'full';
+    const d = this.cut({
+      purpose: together ? 'TWO_SHOT' : b.kind === 'FACE' || b.kind === 'LOOK' ? 'REACTION' : 'ACTION',
+      framing,
+      angle: together || b.kind === 'ENTER' ? 'front' : b.kind === 'EXIT' ? 'back' : 'toward',
+      height: b.kind === 'MOVE' || b.kind === 'IMPACT' ? style.height : 'eye',
+      who: together ? this.two(by, others[0]) : [by],
+    });
+    d.move = b.kind === 'FACE' || b.kind === 'LOOK' ? d.move : this.moveOf(b);
+    this.show(d, b);
+  }
+
+  /** Something happens that nobody does: the place, a thing, a sound. */
+  private happens(b: ScriptBeat, looked: string): void {
+    const { style, cur } = this;
+    const others = b.others.filter((n) => this.seen.includes(n));
+    // it tells of whom we see: no other picture, and little more time
+    if (
+      cur &&
+      others.length &&
+      others.every((n) => cur.who.includes(n)) &&
+      b.kind === 'STATE' &&
+      !b.things.length
+    )
+      return this.show(cur, b, 0.5);
+    // or goes on about what we see
+    if (
+      cur &&
+      cur.what &&
+      b.subject &&
+      lastWord(cur.what) === lastWord(b.subject) &&
+      cur.t + b.seconds <= style.take
+    )
+      return this.show(cur, b);
+    const what = b.things[0] ?? (b.subject || b.object);
+    if (looked && what) {
+      const far = FAR.test(what) || FAR.test(b.text);
+      const d = far
+        ? this.cut({ purpose: 'POV', framing: 'pov', angle: 'pov', who: [looked], what: lower(what) })
+        : this.cut({
+            purpose: 'INSERT',
+            framing: 'insert',
+            angle: 'front',
+            height: 'high',
+            what: lower(what),
+          });
+      this.shown.add(lastWord(what));
+      return this.show(d, b);
+    }
+    if (b.kind === 'SOUND' || (b.sounds.length && b.kind !== 'MOVE')) {
+      // a thing that sounds is seen, a sound from afar is heard by somebody
+      const far = /\b(?:far|distant|outside|somewhere|off|away|behind)\b/i.test(b.text);
+      if (!far && b.subject && style.inserts) return void this.insert(b.subject, b);
+      if (this.seen.length) {
+        const d = this.cut({
+          purpose: 'REACTION',
+          framing: this.seen.length > 1 ? 'medium' : 'medium_close',
+          angle: this.seen.length > 1 ? 'front' : 'toward',
+          who: this.pair.length ? [...this.pair] : [this.seen[0]],
+        });
+        return this.show(d, b);
+      }
+    }
+    if (b.kind === 'IMPACT' && b.subject) {
+      const d = this.cut({ purpose: 'ACTION', framing: 'medium', angle: 'front', what: lower(b.subject) });
+      return this.show(d, b);
+    }
+    if (b.kind === 'MOVE' && b.subject) {
+      const d = this.cut({ purpose: 'ACTION', framing: 'wide', angle: 'front', what: lower(b.subject) });
+      return this.show(d, b);
+    }
+    const place = !b.subject || WEATHER.test(b.subject);
+    if (!place && style.inserts) return void this.insert(b.things[0] ?? b.subject, b);
+    if (b.things.length && style.inserts) return void this.insert(b.things[0], b);
+    if (cur && (COVERS[cur.framing] > 2 || cur.t < 1.2) && cur.t + this.silent(b.seconds) <= style.take)
+      return this.show(cur, b);
+    const d = this.cut({
+      purpose: 'MASTER',
+      framing: 'wide',
+      angle: 'front',
+      who: [...this.seen],
+      what: this.scene.place,
+    });
+    this.show(d, b);
+  }
+
+  /** After a look: what is looked at, unless the script tells of it itself. */
+  private looks(b: ScriptBeat, next: ScriptBeat | null): void {
+    const { style } = this;
+    if (next && !next.by && next.kind !== 'SOUND' && !next.super) {
+      this.looking = b.by!;
+      return;
+    }
+    if (!style.inserts || !b.object || b.others.some((n) => lastWord(n) === lastWord(b.object))) return;
+    if (/^(?:nothing|nowhere|anywhere|each|one another|away|back|up|down)\b/i.test(b.object)) return;
+    // at a person who has no name here: they are in the picture already
+    if (/\b(?:him|her|them|man|woman|boy|girl)\b/i.test(b.object)) return;
+    if (FAR.test(b.object)) {
+      const d = this.cut({
+        purpose: 'POV',
+        framing: 'pov',
+        angle: 'pov',
+        who: [b.by!],
+        what: lower(b.object),
+      });
+      d.t = this.silent(1.4);
+      d.text = `What ${b.by} sees: ${lower(b.object)}.`;
+    } else this.insert(b.object, null);
+  }
+
+  private insert(what: string, b: ScriptBeat | null): Draft {
+    const thing = lower(what);
+    this.shown.add(lastWord(what));
+    const d = this.cut({ purpose: 'INSERT', framing: 'insert', angle: 'front', height: 'high', what: thing });
+    if (b) this.show(d, b);
+    else {
+      d.t = this.silent(1.3);
+      d.text = `Close on ${thing}.`;
+    }
+    return d;
+  }
+
+  // -------------------------------------------------------------------------- the end
+
+  private close(): void {
+    const { style, scene } = this;
+    const last = scene.parts[scene.parts.length - 1];
+    if (last?.type === 'LINE' && style.reactions && scene.lines.length > 2 && !last.line.off) {
+      const other = this.listener(last.line);
+      if (other && this.cur && this.main(this.cur) !== other && !this.both(this.cur)) this.react(other, 1.5);
+    }
+    const cur = this.cur;
+    if (!cur) return;
+    cur.t += this.silent(style.end * (this.o.last ? 2 : 1));
+    if (this.o.last) cur.move = COVERS[cur.framing] > 1 ? (style.moves.LAST ?? cur.move) : cur.move;
+    // the closest picture of the scene is the one it all came to
+    const faces = this.shots.filter((d) => d.framing === 'close_up' && d.lines.length && d.t > 2);
+    const peak = faces[faces.length - 1];
+    if (peak && style.moves.CLOSE && peak !== cur) peak.move = style.moves.CLOSE;
+    if (this.caption && !cur.caption) cur.caption = this.caption;
+  }
+
+  /** Neighbours that look alike: they become one, or one of them another size. */
+  private vary(): void {
+    const { shots } = this;
+    for (let i = 1; i < shots.length; i++) {
+      const a = shots[i - 1];
+      const b = shots[i];
+      const same =
+        a.purpose !== 'INSERT' &&
+        b.purpose !== 'INSERT' &&
+        a.who.length > 0 &&
+        this.main(a) === this.main(b) &&
+        this.both(a) === this.both(b) &&
+        a.purpose !== 'POV' &&
+        b.purpose !== 'POV';
+      if (!same || !near(a.framing, b.framing)) continue;
+      const over = a.purpose === 'OVER_SHOULDER' || b.purpose === 'OVER_SHOULDER';
+      if (!over && a.t + b.t <= this.style.take && !b.caption) {
+        // the same picture twice is one shot
+        for (const l of b.lines) a.lines.push({ ...l, at: l.at + a.t });
+        a.t += b.t;
+        if (b.text && !b.text.endsWith('listens.')) this.tell(a, b.text);
+        shots.splice(i--, 1);
+        continue;
+      }
+      const turn = b.purpose === 'OVER_SHOULDER' ? a : b;
+      if (turn.purpose === 'OVER_SHOULDER') continue;
+      const step = LADDER.indexOf(turn.framing);
+      const next = shots[i + 1];
+      const wants = turn.lines.length || turn.purpose === 'REACTION' ? [1, -1, 2] : [-1, 1, -2];
+      const other = turn === b ? a : b;
+      const sizes = wants
+        .map((k) => LADDER[step + k])
+        .filter((f) => f && f !== 'extreme_wide' && f !== 'extreme_close_up' && !near(f, other.framing));
+      // one that differs from the shot after as well, when there is one
+      const after = turn === b && next?.who.length && this.main(next) === this.main(b) ? next : null;
+      const pick = sizes.find((f) => !after || !near(f, after.framing)) ?? sizes[0];
+      if (pick) turn.framing = pick;
+      else turn.angle = other.angle === 'front' ? 'toward' : 'front';
+    }
+  }
+
+  private finish(d: Draft): CoverageShot {
+    const { t, paragraph: _paragraph, ...shot } = d;
+    const slow = Math.sqrt(this.pace);
+    const end = Math.max(0, ...d.lines.map((l) => l.at + l.length));
+    // a line that goes on in the next shot is not held up by this one's end
+    const goesOn = this.shots[this.shots.indexOf(d) + 1]?.lines[0]?.skip;
+    const tail = d.lines.length && !goesOn ? TAIL / slow : 0;
+    const read = goesOn || d.lines.some((l) => l.skip) ? 0 : READ_SECONDS[d.framing] / slow;
+    shot.seconds = Math.max(
+      t,
+      end + tail,
+      read * (d.purpose === 'ESTABLISH' ? Math.sqrt(this.style.silent) : 1),
+    );
+    const said = shot.lines.map((l) => `${l.speaker}: “${l.text}”`).join(' ');
+    shot.text = [d.text || (d.lines.length ? '' : d.what), said].filter(Boolean).join(' ').trim();
+    return shot;
+  }
+}
+
+/** Sizes an eye takes for the same: less than a third apart. */
+function near(a: DeskFraming, b: DeskFraming): boolean {
+  const [x, y] = [COVERS[a], COVERS[b]];
+  return Math.min(x, y) / Math.max(x, y) > 0.7;
+}
+
+const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A line's sentences; one long sentence at its commas. */
+function sentences(text: string): string[] {
+  const parts = text.split(/(?<=[.!?…]["”'’)]*)\s+/).filter(Boolean);
+  return parts.length > 1 ? parts : text.split(/(?<=[,;:–—])\s+/).filter(Boolean);
+}
+
+/** What a script's transition means for the cut; null for a plain one. */
+export function scriptTransition(text: string): CoverageShot['transition'] {
+  const t = text.toUpperCase();
+  const make = (type: TransitionType, seconds: number, c: number) => ({
+    type,
+    seconds,
+    color: [c, c, c] as [number, number, number],
+  });
+  if (/WHITE/.test(t)) return make('DIP', 1.5, 1);
+  if (/IRIS/.test(t)) return make('IRIS', 1.5, 0);
+  if (/DISSOLVE|CROSS ?FADE|ÜBERBLENDUNG/.test(t)) return make('DISSOLVE', 1, 0);
+  if (/FADE|BLACK/.test(t)) return make('DIP', 1.5, 0);
+  if (/WIPE/.test(t)) return make('WIPE', 1, 0);
+  if (/WHIP/.test(t)) return make('WHIP', 0.5, 0);
+  return null;
+}
+
+/** Plans the shots of a scene. The same scene and options always give the same plan. */
+export function planCoverage(scene: ScriptScene, o: CoverageOptions = {}): CoverageShot[] {
+  const shots = new Planner(scene, o).plan();
+  const first = shots[0];
+  if (first) {
+    first.transition = scriptTransition(scene.transition);
+    const before = o.before;
+    // later in the same place, without a word about how: it dissolves
+    if (
+      !scene.transition &&
+      before &&
+      before.place === scene.place &&
+      /\b(?:LATER|SPÄTER|PLUS TARD|MÁS TARDE)\b/.test(scene.time) &&
+      o.style !== 'DYNAMIC'
+    )
+      first.transition = scriptTransition('DISSOLVE');
+  }
+  return shots;
+}

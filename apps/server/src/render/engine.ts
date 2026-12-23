@@ -5,6 +5,7 @@ import {
   SceneDoc,
   SceneEvaluator,
   TextureCache,
+  boxProjectionScale,
   autoFrameView,
   contactSheet,
   createExportRenderDocument,
@@ -112,6 +113,7 @@ function pathTraceInput(
     height,
     images: new TextureCache(doc),
     orco: (o) => evaluatedOrco(doc, scene, o.object, true),
+    boxScale: (o) => boxProjectionScale(doc, o.object),
     options: opts,
   };
 }

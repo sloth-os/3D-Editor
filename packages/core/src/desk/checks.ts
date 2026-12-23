@@ -408,9 +408,18 @@ function crossing(scene: DeskScene, shot: ShotData, id: string): -1 | 0 | 1 {
  * shots (the line's side, screen direction, jump cuts, gaps) are judged over the enabled shots in cut
  * order and reported on the checked ones.
  */
-export function checkShots(doc: SceneDoc, o: { shots?: readonly string[] } = {}): DeskCheckResult {
-  const scene = new DeskScene(doc);
-  const all = getShots(doc);
+export function checkShots(
+  doc: SceneDoc,
+  o: {
+    shots?: readonly string[];
+    /** The shots to judge by instead of the scene's cut, in their order (a film's script scene). */
+    cut?: readonly ShotData[];
+    /** A reading of the document made before (it has not changed since). */
+    scene?: DeskScene;
+  } = {},
+): DeskCheckResult {
+  const scene = o.scene ?? new DeskScene(doc);
+  const all = o.cut ? [...o.cut] : getShots(doc);
   const cut = all.filter((s) => s.enabled);
   let checked: ShotData[];
   if (o.shots?.length) {

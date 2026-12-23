@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FILM_ISSUE_SEVERITY,
+  describeFilm,
+  filmChecks,
+  filmTimeline,
+  getShots,
+  setShots,
+  type FilmFinding,
+  type FilmIssueCode,
+  type SceneDoc,
+} from '../src';
+import { filmEditor, harbourFilm, type FilmEditor } from './film-script-fixture';
+
+const SCRIPT = `INT. MILL - DAY #1#
+
+PIP
+Hello there, is anybody at home in this old mill tonight?
+
+EXT. SEA - NIGHT #2#
+
+Waves.
+`;
+
+/** Shots A, B, C of 48 frames each, planned, at 24 frames a second. */
+function cut(): FilmEditor {
+  const e = filmEditor();
+  e.doc.updateScene({ fps: 24 });
+  for (const [i, name] of ['A', 'B', 'C'].entries())
+    e.ok('desk.shot_add', { name, frame_start: 1 + i * 48, frame_end: 48 + i * 48 });
+  setShots(
+    e.doc,
+    getShots(e.doc).map((s) => ({ ...s, camera: null })),
+  );
+  return e;
+}
+const shot = (doc: SceneDoc, i: number) => filmTimeline(doc).shots[i].shot.id;
+const strip = (doc: SceneDoc, o: object) => doc.addStrip({ name: 'S', ...o } as never);
+
+/** What puts each finding into a film of three planned shots. */
+const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
+  no_script: () => {},
+  no_shots: (e) => {
+    e.ok('desk.shot_remove', { shots: ['A', 'B', 'C'] });
+    e.ok('film.script_set', { text: SCRIPT });
+  },
+  scene_without_shots: (e) => e.ok('film.script_set', { text: SCRIPT }),
+  scene_number_twice: (e) => e.ok('film.script_set', { text: SCRIPT.replace('#2#', '#1#') }),
+  role_not_cast: (e) => e.ok('film.script_set', { text: SCRIPT }),
+  no_scene: (e) => e.ok('film.script_set', { text: SCRIPT }),
+  unknown_scene: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    e.ok('film.shot', { shot: 'A', scene: '9' });
+  },
+  no_camera: (e) => e.ok('film.shot', { shot: 'A', status: 'ANIMATION' }),
+  not_final: () => {},
+  set_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { sets: ['gone'] }),
+  image_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { board: 'gone' }),
+  sound_missing: ({ doc }) => strip(doc, { type: 'SOUND', frame_length: 10 }),
+  font_missing: ({ doc, ok }) => {
+    const { strip: id } = ok('film.strip_add', { type: 'TITLE', text: 'Title' });
+    doc.updateStrip(id, { style: { ...doc.getStrip(id)!.style, font: 'gone' } });
+  },
+  shot_too_short: (e) => e.ok('desk.shot_update', { shot: 'A', frame_end: 6 }),
+  shot_too_long: (e) => e.ok('desk.shot_update', { shot: 'C', frame_end: 97 + 24 * 20 }),
+  line_cut_off: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    e.ok('film.shot', { shot: 'A', scene: '1', lines: [1] });
+  },
+  same_framing: (e) => {
+    setShots(
+      e.doc,
+      getShots(e.doc).map((s) => ({ ...s, framing: 'medium' as const })),
+    );
+    for (const i of [0, 1])
+      e.doc.updateShotFilm(shot(e.doc, i), {
+        plan: { purpose: '', who: ['PIP'], what: '', text: '', lines: [] },
+      });
+  },
+  transition_too_long: (e) => e.ok('film.transition', { shot: 'B', length: 400 }),
+  transition_no_handles: (e) => e.ok('film.transition', { shot: 'B', length: 12 }),
+  strip_lost: (e) => {
+    e.ok('film.strip_add', { type: 'TITLE', text: 'Title', shot: 'B' });
+    e.ok('desk.shot_update', { shot: 'B', enabled: false });
+  },
+  strip_empty: ({ doc }) => strip(doc, { type: 'TITLE', text: ' ', frame_length: 40 }),
+  strip_outside: (e) => e.ok('film.strip_add', { type: 'COLOR', frame_start: 130 }),
+  strip_in_gap: (e) => {
+    e.ok('film.shot', { shot: 'B', gap: 60 });
+    e.ok('film.strip_add', { type: 'SUBTITLE', text: 'Hello', frame_start: 55, frame_length: 40 });
+  },
+  title_too_short: (e) =>
+    e.ok('film.strip_add', { type: 'TITLE', text: 'A long title with many words', frame_length: 12 }),
+  title_outside: (e) => e.ok('film.strip_add', { type: 'TITLE', text: 'Title', style: { x: 0.02 } }),
+  titles_overlap: (e) => {
+    e.ok('film.strip_add', { type: 'TITLE', text: 'One' });
+    e.ok('film.strip_add', { type: 'TITLE', text: 'Two' });
+  },
+  subtitle_too_fast: (e) =>
+    e.ok('film.strip_add', { type: 'SUBTITLE', text: 'So many words in so little time', frame_length: 24 }),
+  subtitle_too_long: (e) => e.ok('film.strip_add', { type: 'SUBTITLE', text: 'word '.repeat(12).trim() }),
+  subtitle_length: (e) => e.ok('film.strip_add', { type: 'SUBTITLE', text: 'No.', frame_length: 8 }),
+  subtitles_overlap: (e) => {
+    e.ok('film.strip_add', { type: 'SUBTITLE', text: 'One' });
+    e.ok('film.strip_add', { type: 'SUBTITLE', text: 'Two', frame_start: 10 });
+  },
+  dialogue_overlap: (e) => {
+    e.doc.addSound({ name: 'Line', duration: 3 } as never);
+    for (const f of [0, 40])
+      e.ok('film.strip_add', { type: 'SOUND', sound: 'Line', bus: 'DIALOGUE', frame_start: f });
+  },
+  no_sound: () => {},
+  uncredited: (e) => {
+    e.doc.addSound({ name: 'Sea', duration: 3, credit: 'Waves by K. Strand' } as never);
+    e.ok('film.strip_add', { type: 'SOUND', sound: 'Sea' });
+  },
+  no_title: () => {},
+  no_credits: () => {},
+  length_off: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    e.ok('film.shot', { shot: 'A', scene: '1' });
+    e.ok('film.shot', { shot: ['B', 'C'], scene: '2' });
+    e.ok('desk.shot_update', { shot: 'C', frame_end: 97 + 24 * 60 });
+  },
+  notes_open: (e) => e.ok('film.note_set', { shot: 'A', text: 'Slower' }),
+};
+
+const codes = (f: readonly FilmFinding[]) => new Set(f.map((x) => x.code));
+
+describe('film.check', () => {
+  it('finds each fault where it is, with what to do, and not in a film without it', () => {
+    const clean = codes(filmChecks(cut().doc));
+    expect([...clean].sort()).toEqual([
+      'no_camera',
+      'no_credits',
+      'no_script',
+      'no_sound',
+      'no_title',
+      'not_final',
+    ]);
+    for (const [code, make] of Object.entries(CASES) as [FilmIssueCode, (e: FilmEditor) => void][]) {
+      const e = cut();
+      make(e);
+      const found = filmChecks(e.doc).filter((f) => f.code === code);
+      expect(found.length, code).toBeGreaterThan(0);
+      const planned = code === 'no_camera' ? 'error' : FILM_ISSUE_SEVERITY[code];
+      expect(found[0].severity, code).toBe(planned);
+      expect(found[0].message.length, code).toBeGreaterThan(10);
+      expect(found[0].fix.length, code).toBeGreaterThan(5);
+    }
+  });
+
+  it('says the worst first, and only what is asked for', () => {
+    const { doc, ok } = cut();
+    ok('film.shot', { shot: 'C', status: 'ANIMATION' });
+    ok('film.note_set', { shot: 'A', text: 'Slower' });
+    const all = ok('film.check', {});
+    expect(all.findings[0]).toMatchObject({ code: 'no_camera', severity: 'error', shot_name: 'C' });
+    expect(all.text.split('\n')[0]).toMatch(/^ERROR no_camera @ 00:00:04:00: Shot C has no camera\. /);
+    expect(all.errors).toBe(1);
+    expect(ok('film.check', { min_severity: 'warning' }).infos).toBe(0);
+    const a = ok('film.check', { shots: ['A'] });
+    expect(new Set(a.findings.map((f: { shot: string }) => f.shot))).toEqual(new Set([shot(doc, 0)]));
+  });
+
+  it('has nothing against a film whose credits name everybody', () => {
+    const e = cut();
+    CASES.uncredited(e);
+    e.ok('film.credits', {});
+    expect(codes(filmChecks(e.doc))).not.toContain('uncredited');
+    expect(codes(filmChecks(e.doc))).not.toContain('no_credits');
+  });
+
+  it('finds no fault in a film made with the operators alone', () => {
+    const { doc, ok } = harbourFilm();
+    ok('film.shots_from_script', {});
+    ok('film.title', { preset: 'OPENING' });
+    ok('film.title', { preset: 'THE_END' });
+    ok('film.credits', {});
+    ok('film.subtitles', {});
+    const found = filmChecks(doc).filter((f) => f.severity !== 'info');
+    expect(found.filter((f) => f.severity === 'error')).toEqual([]);
+    expect([...codes(found)].filter((c) => c !== 'absent_in_frame')).toEqual(['no_sound']);
+    const gull = filmChecks(doc).find((f) => f.code === 'no_camera')!;
+    expect(gull.fix).toMatch(/^Make an object called 'a gull'/);
+    // the same words every time
+    expect(filmChecks(doc)).toEqual(filmChecks(doc));
+  });
+});
+
+describe('film.describe', () => {
+  it('tells scenes, shots, strips and what is missing, whole or one scene', () => {
+    const { doc, ok } = harbourFilm();
+    ok('film.shots_from_script', { cameras: 'NONE' });
+    ok('film.title', { preset: 'OPENING' });
+    const d = describeFilm(doc);
+    for (const t of ['The Paper Boat', '1-010', '3-010', 'EXT. HARBOUR - DAWN']) expect(d.text).toContain(t);
+    const one = ok('film.describe', { scene: '2' });
+    expect(one.text).toContain('2-010');
+    expect(one.text).not.toContain('1-010');
+    expect(ok('film.describe', { detail: false }).text.length).toBeLessThan(d.text.length);
+    expect(describeFilm(filmEditor().doc).text.length).toBeGreaterThan(0);
+  });
+});

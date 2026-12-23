@@ -1,0 +1,971 @@
+import { z } from 'zod';
+import type { FilmSceneInfo, FilmSettings, ShotFilmData } from '../doc/types';
+import { SHOT_STATUSES, TRANSITION_TYPES } from '../doc/types';
+import { defaultRole, defaultSceneInfo, defaultShotFilm, defaultTransition } from '../doc/film-defaults';
+import { ACTOR_PALETTE } from '../desk/characters/types';
+import { getShots } from '../desk/shots';
+import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { applyBreakdown, filmBreakdown, roleVoice, renameInScript } from './breakdown';
+import { filmChecks, findingLine } from './checks';
+import { COVERAGE_STYLES } from './coverage';
+import { describeFilm } from './describe';
+import { MAX_NOTES, MAX_ROLES } from './edit';
+import { parseFountain } from './fountain';
+import {
+  asList,
+  blockOf,
+  colorParam,
+  frames,
+  lightsParam,
+  listed,
+  lookParam,
+  mergeLights,
+  mergeLook,
+  mergeWorld,
+  refs,
+  refuse,
+  rgb,
+  sceneNumberParam,
+  setOf,
+  shotOf,
+  worldParam,
+} from './params';
+import { scriptScenes, type ScriptScene } from './scenes';
+import { shotsFromScript } from './shots-from-script';
+import { SHOT_SPEEDS, filmTimecode, filmTimeline } from './timeline';
+import { newId } from '../util/id';
+
+/*
+ * The operators of the story side: the film's settings, the script and what it calls for, shots made
+ * from it, what the film adds to shots, review notes, and the checks.
+ */
+
+export const MAX_SCRIPT = 1_000_000;
+
+const aspectParam = z
+  .union([
+    z.number().min(0.2).max(5),
+    z.string().regex(/^\s*\d+(\.\d+)?\s*(:\s*\d+(\.\d+)?)?\s*$/, "a shape like '2.39:1' or '4:3'"),
+  ])
+  .nullable()
+  .optional()
+  .describe(
+    "Shape of the picture inside the frame: 2.39, '2.39:1', '4:3'; bars cover the rest. null: the whole frame",
+  );
+
+const settings = defineOperator({
+  id: 'film.settings',
+  label: 'Film Settings',
+  description:
+    'Sets what the film as a whole is: title, author, shape, opening and closing fades, the empty time after the last ' +
+    'shot, which collections are its sets. Only the fields given change; without any it tells the settings.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    title: z.string().max(200).optional().describe('The title'),
+    author: z.string().max(200).optional().describe('Who makes it, for title and credits'),
+    logline: z.string().max(1000).optional().describe('The story in a sentence'),
+    aspect: aspectParam,
+    fade_in: frames('Film frames over which the first shot comes from fade_color').optional(),
+    fade_out: frames('Film frames over which the last shot goes to fade_color').optional(),
+    fade_color: colorParam('Colour of these fades').optional(),
+    fade_shape: z
+      .enum(['FADE', 'IRIS'])
+      .optional()
+      .describe('FADE evenly, IRIS as a circle that opens and closes'),
+    tail: frames('Empty film frames after the last shot: the place of the credits').optional(),
+    burn_subtitles: z.boolean().optional().describe('Whether subtitles are drawn into the picture'),
+    sets: z
+      .array(z.string().min(1).max(200))
+      .max(200)
+      .optional()
+      .describe('The collections that are sets (names or ids): a shot shows only those it plays in'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const patch: Partial<FilmSettings> = {};
+    for (const k of [
+      'title',
+      'author',
+      'logline',
+      'fade_in',
+      'fade_out',
+      'fade_shape',
+      'tail',
+      'burn_subtitles',
+    ] as const)
+      if (p[k] !== undefined) Object.assign(patch, { [k]: p[k] });
+    if (p.fade_color !== undefined) patch.fade_color = rgb(p.fade_color);
+    if (p.aspect !== undefined) {
+      let a: number | null = null;
+      if (p.aspect !== null) {
+        const [w, h] = String(p.aspect).split(':').map(Number);
+        a = w / (h || 1);
+        if (!(a >= 0.2 && a <= 5))
+          refuse(`aspect ${p.aspect} is no shape of a picture: give 0.2 to 5, like '2.39:1'`);
+      }
+      patch.aspect = a;
+    }
+    if (p.sets) patch.sets = [...new Set(p.sets.map((s) => setOf(doc, s)))];
+    if (Object.keys(patch).length) doc.updateFilm(patch);
+    const f = doc.getFilm();
+    const film = filmTimeline(doc);
+    return {
+      title: f.title,
+      author: f.author,
+      logline: f.logline,
+      aspect: f.aspect,
+      fade_in: f.fade_in,
+      fade_out: f.fade_out,
+      fade_color: f.fade_color,
+      fade_shape: f.fade_shape,
+      tail: f.tail,
+      burn_subtitles: f.burn_subtitles,
+      sets: f.sets.map((id) => ({ id, name: doc.getCollection(id)?.name ?? null })),
+      frames: film.length,
+      timecode: filmTimecode(film.length, film.fps),
+      changed: Object.keys(patch),
+    };
+  },
+});
+
+const sceneSummary = (s: ScriptScene) => ({
+  number: s.number,
+  heading: s.heading,
+  characters: s.characters,
+  lines: s.lines.length,
+  seconds: Math.round(s.seconds * 10) / 10,
+});
+
+const scriptSet = defineOperator({
+  id: 'film.script_set',
+  label: 'Write Script',
+  description:
+    'Writes the script, a screenplay in Fountain: the whole of it, or a piece. Only the letters that differ change, so ' +
+    'others can type in it meanwhile. Answers with the scenes, the length estimate and the scenes that changed.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    text: z
+      .string()
+      .max(MAX_SCRIPT)
+      .describe(
+        'Fountain text: "Title: …" lines, an empty line, then headings (INT. KITCHEN - DAY), action, NAMES in capitals ' +
+          'on a line of their own with what they say under them. The whole script, or what comes in place of a piece',
+      ),
+    find: z
+      .string()
+      .min(1)
+      .max(MAX_SCRIPT)
+      .optional()
+      .describe('Replace this piece of the script by text; it must stand there exactly once'),
+    all: z.boolean().default(false).describe('With find: replace every place it stands at'),
+    from: z.number().int().min(0).max(MAX_SCRIPT).optional().describe('Replace from this character on'),
+    to: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_SCRIPT)
+      .optional()
+      .describe('… up to this one (not included). Without it nothing is taken away, text is inserted'),
+    append: z.boolean().default(false).describe('Put text at the end, after an empty line'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const old = doc.getScript();
+    const ways = [p.find !== undefined, p.from !== undefined, p.append].filter(Boolean).length;
+    if (ways > 1) refuse('Give one of find, from and append: they say where text goes');
+    if (p.to !== undefined && p.from === undefined)
+      refuse('to needs from: the character the piece begins at');
+    let next = p.text;
+    if (p.find !== undefined) {
+      const count = old.split(p.find).length - 1;
+      if (!count)
+        refuse(
+          `The script has no ${JSON.stringify(p.find.slice(0, 80))}; it must match letter by letter, line breaks too`,
+          'NOT_FOUND',
+        );
+      if (count > 1 && !p.all)
+        refuse(
+          `${JSON.stringify(p.find.slice(0, 80))} stands in the script ${count} times: give more of it, or all: true`,
+        );
+      next = p.all ? old.split(p.find).join(p.text) : old.replace(p.find, () => p.text);
+    } else if (p.from !== undefined) {
+      const to = p.to ?? p.from;
+      if (p.from > old.length || to > old.length || to < p.from)
+        refuse(`The script has ${old.length} characters: from ${p.from} to ${to} is no piece of it`);
+      next = old.slice(0, p.from) + p.text + old.slice(to);
+    } else if (p.append) next = old.trim() ? `${old.replace(/\s*$/, '')}\n\n${p.text}` : p.text;
+    if (next.length > MAX_SCRIPT)
+      refuse(`The script would have ${next.length} characters; it holds at most ${MAX_SCRIPT}`);
+
+    const before = new Map(scriptScenes(parseFountain(old)).map((s) => [s.number, old.slice(s.from, s.to)]));
+    doc.setScript(next);
+    const b = filmBreakdown(doc);
+    const now = new Map(b.scenes.map((s) => [s.number, next.slice(s.from, s.to)]));
+    const changed = [...now].filter(([n, t]) => before.get(n) !== t).map(([n]) => n);
+    const lost = getShots(doc)
+      .map((s) => ({ name: s.name, scene: doc.getShotFilm(s.id).scene }))
+      .filter((s) => s.scene && before.has(s.scene) && !now.has(s.scene));
+    if (lost.length)
+      ctx.report(
+        'WARNING',
+        `Shots ${listed(lost.map((s) => s.name))} belong to scene ${listed([...new Set(lost.map((s) => s.scene))])}, ` +
+          'which the script no longer has: give them another with film.shot, or the scene its number back',
+      );
+    return {
+      characters: next.length,
+      scenes: b.scenes.map(sceneSummary),
+      seconds: Math.round(b.seconds),
+      pages: Math.round((b.eighths / 8) * 10) / 10,
+      changed_scenes: changed,
+      removed_scenes: [...before.keys()].filter((n) => !now.has(n)),
+      shots_without_scene: lost.map((s) => s.name),
+    };
+  },
+});
+
+const scriptBreakdownOp = defineOperator({
+  id: 'film.script_breakdown',
+  label: 'Break Down Script',
+  description:
+    'What the script calls for: its scenes with place, time, characters, lines and seconds; the cast with what each ' +
+    'says; places, things and sounds. With apply it keeps this in the film: scene numbers, the cast with voices and ' +
+    'the actors of the same name, a record for each scene. What is there already stays.',
+  category: 'Film',
+  schema: z.object({
+    scene: sceneNumberParam.optional().describe('Only this scene of the script, with its lines and actions'),
+    apply: z.boolean().default(false).describe('Write cast, scenes, title and scene numbers into the film'),
+    number_scenes: z
+      .boolean()
+      .default(true)
+      .describe(
+        'With apply: number the headings that have no number (INT. SHED - DAY #2#); shots hang on them',
+      ),
+  }),
+  redoable: true,
+  execute(ctx, p) {
+    const { doc } = ctx;
+    if (!doc.getScript().trim())
+      refuse('The film has no script yet: write one with film.script_set', 'POLL_FAILED');
+    let b = filmBreakdown(doc);
+    const applied = p.apply
+      ? applyBreakdown(doc, b, { number_scenes: p.number_scenes, max_roles: MAX_ROLES })
+      : null;
+    // the voices given now change how long lines take, and the numbers where scenes stand
+    if (applied) b = filmBreakdown(doc);
+    const one = p.scene;
+    const scenes = one ? b.scenes.filter((s) => s.number === one) : b.scenes;
+    if (one && !scenes.length)
+      refuse(
+        `The script has no scene ${one}; its scenes are ${listed(b.scenes.map((s) => s.number))}`,
+        'NOT_FOUND',
+      );
+    if (applied) {
+      const uncast = applied.roles.filter((r) => !r.actor).map((r) => r.name);
+      if (uncast.length)
+        ctx.report(
+          'INFO',
+          `No actor yet for ${listed(uncast)}: add one of that name, or name it with film.role`,
+        );
+    }
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    return {
+      title: b.title,
+      author: b.author,
+      logline: b.logline,
+      seconds: r1(b.seconds),
+      pages: r1(b.eighths / 8),
+      words: b.words,
+      scenes: scenes.map((s) => ({
+        ...sceneSummary(s),
+        int_ext: s.int_ext,
+        place: s.place,
+        area: s.area,
+        time: s.time,
+        daytime: s.daytime,
+        synopsis: s.synopsis,
+        eighths: s.eighths,
+        ...(one
+          ? {
+              spoken: s.lines.map((l) => ({
+                line: l.index + 1,
+                speaker: l.speaker,
+                text: l.text,
+                parenthetical: l.parenthetical,
+                off: l.off,
+                seconds: r1(l.seconds),
+              })),
+              action: s.beats.map((x) => ({ text: x.text, kind: x.kind, seconds: r1(x.seconds) })),
+            }
+          : {}),
+      })),
+      ...(one
+        ? {}
+        : {
+            cast: b.cast.map((c) => ({ ...c, seconds: r1(c.seconds) })),
+            places: b.places.map((x) => ({ ...x, seconds: r1(x.seconds) })),
+            things: b.things,
+            sounds: b.sounds,
+          }),
+      applied,
+    };
+  },
+});
+
+const roleOp = defineOperator({
+  id: 'film.role',
+  label: 'Cast Role',
+  description:
+    'Adds or changes a character of the cast: which actor object plays it, its voice, its colour. rename changes the ' +
+    'name in the script too, in its cues and in the action.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    name: z.string().min(1).max(100).describe('The name as the script has it (capitals do not matter)'),
+    actor: z
+      .string()
+      .max(200)
+      .nullable()
+      .optional()
+      .describe('The actor object that plays it (name or id); null: nobody'),
+    voice: z
+      .strictObject({
+        style: z
+          .enum(['SPEECH', 'BABBLE'])
+          .optional()
+          .describe('SPEECH says the words, BABBLE a made-up tongue'),
+        pitch: z
+          .number()
+          .min(50)
+          .max(600)
+          .optional()
+          .describe('Hertz: about 115 a man, 200 a woman, 270 a child'),
+        size: z.number().min(0.4).max(1.6).optional().describe('Of the voice: 1 an adult, 0.78 a child'),
+        rate: z.number().min(60).max(400).optional().describe('Words a minute'),
+        breath: z.number().min(0).max(1).optional().describe('0 clear … 1 breathy'),
+        expression: z.number().min(0).max(1).optional().describe('0 even … 1 lively'),
+      })
+      .optional()
+      .describe('Its voice; only the fields given change. A line takes as long as its rate says'),
+    color: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i)
+      .optional()
+      .describe("Colour of its lines in the editor, '#rrggbb'"),
+    notes: z.string().max(2000).optional().describe('Who it is, what it wants'),
+    rename: z.string().min(1).max(100).optional().describe('A new name, changed in the script as well'),
+    remove: z.boolean().default(false).describe('Take it out of the cast (the script and the actor stay)'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const name = p.name.trim().toUpperCase();
+    const cast = doc.getFilm().cast;
+    const i = cast.findIndex((r) => r.name.toUpperCase() === name);
+    if (p.remove) {
+      if (i < 0) refuse(`The cast has no ${name}; it has ${listed(cast.map((r) => r.name))}`, 'NOT_FOUND');
+      doc.updateFilm({ cast: cast.filter((_r, k) => k !== i) });
+      return { removed: name, cast: cast.filter((_r, k) => k !== i).map((r) => r.name) };
+    }
+    if (i < 0 && cast.length >= MAX_ROLES) refuse(`A film has at most ${MAX_ROLES} roles`);
+    const known = filmBreakdown(doc).cast.find((r) => r.name === name);
+    const role =
+      i >= 0
+        ? cast[i]
+        : {
+            ...defaultRole(name),
+            color: ACTOR_PALETTE[cast.length % ACTOR_PALETTE.length],
+            notes: known?.description ?? '',
+            ...(known
+              ? {
+                  voice: roleVoice(
+                    known,
+                    cast.map((r) => r.voice),
+                  ),
+                }
+              : {}),
+          };
+    if (p.actor !== undefined)
+      role.actor =
+        p.actor === null
+          ? null
+          : blockOf(
+              doc.listObjects().filter((o) => o.type !== 'CAMERA' && o.type !== 'LIGHT'),
+              p.actor,
+              'Actor',
+              'desk.actor_add and character.create make actors',
+            );
+    if (p.voice) role.voice = { ...role.voice, ...p.voice };
+    if (p.color) role.color = p.color;
+    if (p.notes !== undefined) role.notes = p.notes;
+    let renamed = 0;
+    if (p.rename) {
+      const to = p.rename.trim().toUpperCase();
+      if (cast.some((r, k) => k !== i && r.name.toUpperCase() === to)) refuse(`The cast has a ${to} already`);
+      const r = renameInScript(doc.getScript(), name, to);
+      doc.setScript(r.text);
+      renamed = r.count;
+      for (const id of doc.shotFilmIds()) {
+        const plan = doc.getShotFilm(id).plan;
+        if (!plan) continue;
+        const swap = (n: string) => (n === name ? to : n);
+        doc.updateShotFilm(id, {
+          plan: {
+            ...plan,
+            who: plan.who.map(swap),
+            lines: plan.lines.map((l) => ({ ...l, speaker: swap(l.speaker) })),
+          },
+        });
+      }
+      role.name = to;
+    }
+    const next = [...cast];
+    if (i >= 0) next[i] = role;
+    else next.push(role);
+    doc.updateFilm({ cast: next });
+    if (!known && doc.getScript().trim() && !p.rename)
+      ctx.report('WARNING', `The script has no ${name}: a role is known by the name in its cues`);
+    return {
+      ...role,
+      actor_name: role.actor ? (doc.getObject(role.actor)?.name ?? null) : null,
+      ...(p.rename ? { places_renamed: renamed } : {}),
+    };
+  },
+});
+
+const CLEAR_SCENE = ['set', 'mood', 'palette', 'world', 'lights', 'look', 'notes'] as const;
+const sceneOp = defineOperator({
+  id: 'film.scene',
+  label: 'Script Scene',
+  description:
+    'Says what holds for all shots of a scene of the script: the set it plays in, its light, its look, its mood and ' +
+    'colours. A shot shows them unless it says otherwise itself (film.shot).',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    number: sceneNumberParam.describe('Number of the script scene'),
+    set: z
+      .string()
+      .max(200)
+      .nullable()
+      .optional()
+      .describe('The set it plays in: a collection (name or id); null: none'),
+    mood: z.string().max(500).optional().describe('How it feels, in words'),
+    palette: z
+      .array(z.string().regex(/^#[0-9a-f]{6}$/i))
+      .max(12)
+      .optional()
+      .describe("Its colours, '#rrggbb'"),
+    world: worldParam.nullable().optional(),
+    lights: lightsParam.nullable().optional(),
+    look: lookParam.nullable().optional(),
+    notes: z.string().max(4000).optional().describe('Notes for whoever works on it'),
+    clear: z.array(z.enum(CLEAR_SCENE)).max(7).default([]).describe('Fields to set back first'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const film = doc.getFilm();
+    const script = filmBreakdown(doc).scenes;
+    if (!script.some((s) => s.number === p.number) && !film.scenes[p.number]) {
+      if (script.length)
+        refuse(
+          `The script has no scene ${p.number}; its scenes are ${listed(script.map((s) => s.number))}`,
+          'NOT_FOUND',
+        );
+      ctx.report('WARNING', 'The film has no script: this scene is known by its number alone');
+    }
+    const d = defaultSceneInfo();
+    const next: FilmSceneInfo = { ...d, ...film.scenes[p.number] };
+    for (const k of p.clear) Object.assign(next, { [k]: d[k] });
+    if (p.set !== undefined) next.set = p.set === null ? null : setOf(doc, p.set);
+    if (p.mood !== undefined) next.mood = p.mood;
+    if (p.palette) next.palette = p.palette;
+    if (p.notes !== undefined) next.notes = p.notes;
+    next.world = mergeWorld(next.world, p.world);
+    next.lights = mergeLights(doc, next.lights, p.lights);
+    next.look = mergeLook(next.look, p.look);
+    // a set the film does not know as one yet would hide nothing in the other scenes
+    const sets = next.set && !film.sets.includes(next.set) ? [...film.sets, next.set] : film.sets;
+    doc.updateFilm({ scenes: { ...film.scenes, [p.number]: next }, ...(sets === film.sets ? {} : { sets }) });
+    return {
+      number: p.number,
+      heading: script.find((s) => s.number === p.number)?.heading ?? null,
+      ...next,
+      set_name: next.set ? (doc.getCollection(next.set)?.name ?? null) : null,
+      shots: getShots(doc)
+        .filter((s) => doc.getShotFilm(s.id).scene === p.number)
+        .map((s) => s.name),
+    };
+  },
+});
+
+const CLEAR_SHOT = [
+  'scene',
+  'status',
+  'lines',
+  'sets',
+  'world',
+  'lights',
+  'look',
+  'transition',
+  'gap',
+  'speed',
+  'hold',
+  'board',
+] as const;
+const shotOp = defineOperator({
+  id: 'film.shot',
+  label: 'Film Shot',
+  description:
+    'Changes what the film knows of one or several shots: script scene, status, sets, light, look, the pause before ' +
+    'it, slow motion, a held last frame, a storyboard image. Camera and scene frames are desk.shot_update, how it ' +
+    'begins is film.transition.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    shot: refs('Name or id of the shot, or a list of them'),
+    scene: sceneNumberParam.optional().describe('Number of the script scene it belongs to'),
+    status: z.enum(SHOT_STATUSES).optional().describe('How far the work on it is'),
+    lines: z
+      .array(z.number().int().min(1).max(10_000))
+      .max(50)
+      .optional()
+      .describe("The scene's lines heard in it, by number from 1, said one after the other"),
+    sets: z
+      .array(z.string().min(1).max(200))
+      .max(50)
+      .nullable()
+      .optional()
+      .describe("The sets it plays in (collections, names or ids); null: its scene's"),
+    world: worldParam.nullable().optional(),
+    lights: lightsParam.nullable().optional(),
+    look: lookParam.nullable().optional(),
+    gap: frames('Empty film frames before it: a card, a held breath').optional(),
+    speed: z
+      .number()
+      .min(SHOT_SPEEDS[0])
+      .max(SHOT_SPEEDS[1])
+      .optional()
+      .describe('Scene frames for each film frame: 0.5 is slow motion and lasts twice as long'),
+    hold: frames('Film frames it stays on its last frame').optional(),
+    board: z
+      .string()
+      .max(200)
+      .nullable()
+      .optional()
+      .describe('An image (name or id) that stands for it until it is drawn'),
+    clear: z.array(z.enum(CLEAR_SHOT)).max(12).default([]).describe('Fields to set back first'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const shots = getShots(doc);
+    const targets = asList(p.shot).map((r) => shotOf(doc, r, shots));
+    if (p.lines && targets.length > 1) refuse('lines are those of one shot: give a single shot');
+    const script = p.scene !== undefined || p.lines ? filmBreakdown(doc).scenes : [];
+    if (p.scene !== undefined && script.length && !script.some((s) => s.number === p.scene))
+      ctx.report(
+        'WARNING',
+        `The script has no scene ${p.scene}; its scenes are ${listed(script.map((s) => s.number))}`,
+      );
+    const d = defaultShotFilm();
+    const { fps } = filmTimeline(doc);
+    const sets = p.sets ? p.sets.map((s) => setOf(doc, s)) : p.sets;
+    const board =
+      typeof p.board === 'string'
+        ? blockOf(doc.listImages(), p.board, 'Image', 'Images are imported or painted first')
+        : p.board;
+    for (const s of targets) {
+      const old = doc.getShotFilm(s.id);
+      const patch: Partial<ShotFilmData> = {};
+      for (const k of p.clear)
+        if (k === 'lines') patch.plan = old.plan ? { ...old.plan, lines: [] } : null;
+        else Object.assign(patch, { [k]: d[k] });
+      const base = { ...old, ...patch };
+      if (p.scene !== undefined) patch.scene = p.scene;
+      for (const k of ['status', 'gap', 'speed', 'hold'] as const)
+        if (p[k] !== undefined) Object.assign(patch, { [k]: p[k] });
+      if (sets !== undefined) patch.sets = sets;
+      if (board !== undefined) patch.board = board;
+      if (p.world !== undefined) patch.world = mergeWorld(base.world, p.world);
+      if (p.lights !== undefined) patch.lights = mergeLights(doc, base.lights, p.lights);
+      if (p.look !== undefined) patch.look = mergeLook(base.look, p.look);
+      if (p.lines) {
+        const number = p.scene ?? base.scene;
+        const scene = script.find((x) => x.number === number);
+        if (!scene) refuse(`Shot ${s.name} belongs to no scene of the script: give scene with lines`);
+        let at = Math.round(0.2 * fps);
+        const lines = p.lines.map((n) => {
+          const l = scene!.lines[n - 1];
+          if (!l) refuse(`Scene ${number} has ${scene!.lines.length} lines, no line ${n}`);
+          at += Math.round(l.pause * fps);
+          const length = Math.max(1, Math.round(l.seconds * fps));
+          const out = { line: n - 1, speaker: l.speaker, text: l.text, frame: at, length, skip: 0 };
+          at += length + Math.round(0.25 * fps);
+          return out;
+        });
+        patch.plan = {
+          ...(base.plan ?? { purpose: '', who: [], what: '', text: s.notes }),
+          lines,
+        };
+        const over = (at - Math.round(0.25 * fps)) / (patch.speed ?? base.speed);
+        const has = s.frame_end - s.frame_start + 1;
+        if (over > has)
+          ctx.report(
+            'WARNING',
+            `Its lines take ${Math.ceil(over)} frames, shot ${s.name} has ${has}: make it longer`,
+          );
+      }
+      if (Object.keys(patch).length) doc.updateShotFilm(s.id, patch);
+    }
+    const film = filmTimeline(doc);
+    return {
+      shots: targets.map((s) => {
+        const f = doc.getShotFilm(s.id);
+        const at = film.shots.find((x) => x.shot.id === s.id);
+        return {
+          id: s.id,
+          name: s.name,
+          ...f,
+          notes: f.notes.length,
+          film_frames: at ? [at.start, at.start + at.length - 1] : null,
+          timecode: at ? filmTimecode(at.start, film.fps) : null,
+        };
+      }),
+      film_frames: film.length,
+    };
+  },
+});
+
+const transitionOp = defineOperator({
+  id: 'film.transition',
+  label: 'Transition',
+  description:
+    'How a shot begins from the one before it. The film gets no longer: half of the transition lies before the cut, ' +
+    'half after it. On the first shot, or after a gap, it comes from color.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    shot: refs('The shot that begins with it (name or id), or a list'),
+    type: z
+      .enum(['CUT', ...TRANSITION_TYPES])
+      .default('DISSOLVE')
+      .describe(
+        'CUT: none. DISSOLVE mixes both (time passes), DIP goes through color, WIPE uncovers along the angle, PUSH ' +
+          'moves the old picture out, IRIS opens a circle, WHIP blurs both along the angle',
+      ),
+    length: frames(
+      'Film frames it lasts, both sides together (default: 1 s, a whip 1/3 s)',
+      2,
+      2000,
+    ).optional(),
+    color: colorParam('What it goes through (DIP, and across a gap)').optional(),
+    angle_deg: z
+      .number()
+      .min(-360)
+      .max(360)
+      .optional()
+      .describe('Direction in degrees: 0 to the right, 90 up'),
+    softness: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe('Width of the soft edge (WIPE, IRIS), a share of the frame'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const shots = getShots(doc);
+    const targets = asList(p.shot).map((r) => shotOf(doc, r, shots));
+    const { fps } = filmTimeline(doc);
+    for (const s of targets) {
+      if (p.type === 'CUT') {
+        doc.updateShotFilm(s.id, { transition: null });
+        continue;
+      }
+      const old = doc.getShotFilm(s.id).transition;
+      const keep = old?.type === p.type ? old : null;
+      const t = keep ?? {
+        ...defaultTransition(p.type),
+        length: Math.max(2, Math.round((p.type === 'WHIP' ? 1 / 3 : 1) * (fps / 2)) * 2),
+      };
+      doc.updateShotFilm(s.id, {
+        transition: {
+          ...t,
+          ...(p.length === undefined ? {} : { length: p.length }),
+          ...(p.color === undefined ? {} : { color: rgb(p.color) }),
+          ...(p.angle_deg === undefined ? {} : { angle: (p.angle_deg * Math.PI) / 180 }),
+          ...(p.softness === undefined ? {} : { softness: p.softness }),
+        },
+      });
+    }
+    const film = filmTimeline(doc);
+    const found = filmChecks(doc, { shots: targets.map((s) => s.id), desk: false }).filter((f) =>
+      f.code.startsWith('transition_'),
+    );
+    for (const f of found) ctx.report('WARNING', `${f.message}. ${f.fix}`);
+    return {
+      shots: targets.map((s) => {
+        const at = film.shots.find((x) => x.shot.id === s.id);
+        const before = at && at.index > 0 && !at.gap ? film.shots[at.index - 1] : null;
+        return {
+          shot: s.name,
+          transition: doc.getShotFilm(s.id).transition,
+          // what the shots leave room for
+          length: at?.transition?.length ?? 0,
+          film_frames: at?.transition
+            ? [
+                Math.ceil(at.start - (before ? at.transition.length / 2 : 0)),
+                Math.ceil(at.start + at.transition.length / 2) - 1,
+              ]
+            : null,
+          free_frames_before: at ? at.shot.frame_start - at.free[0] : null,
+          free_frames_after_the_shot_before:
+            before && Number.isFinite(before.free[1]) ? before.free[1] - before.shot.frame_end : null,
+        };
+      }),
+    };
+  },
+});
+
+const shotsOp = defineOperator({
+  id: 'film.shots_from_script',
+  label: 'Shots from Script',
+  description:
+    'Covers scenes of the script with shots as a director and an editor would: the place, the master, over the ' +
+    'shoulder, singles by who speaks and who listens, inserts, reactions, each as long as it needs. Makes them in the ' +
+    'cut, with cameras where the actors are cast and stand in the scene, the others planned. Tells the scene frames ' +
+    'each line and action falls on: animate the actors there. Scenes that have shots keep them unless replace is true; ' +
+    'shots without a camera get one when it is called again.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    scene: z
+      .union([sceneNumberParam, z.array(sceneNumberParam).min(1).max(500)])
+      .optional()
+      .describe('Number of the scene, or a list; without it all scenes'),
+    style: z
+      .enum(COVERAGE_STYLES)
+      .default('CLASSIC')
+      .describe(
+        'CLASSIC; LYRICAL: few, long, wide, slowly moving; DYNAMIC: many, short, low and close; COMEDY: two-shots held ' +
+          'for the reaction; SUSPENSE: slow and close, creeping in',
+      ),
+    pace: z
+      .number()
+      .min(0.25)
+      .max(4)
+      .default(1)
+      .describe('2 cuts twice as fast, 0.5 half as fast; lines keep their time'),
+    cameras: z
+      .enum(['AUTO', 'AGAIN', 'NONE'])
+      .default('AUTO')
+      .describe(
+        'AUTO: for shots that have none yet; AGAIN: anew for all shots made from the script, after the actors moved; ' +
+          'NONE: plan only',
+      ),
+    handles: frames('Free scene frames between two script scenes, for dissolves', 0, 1000).default(12),
+    replace: z
+      .boolean()
+      .default(false)
+      .describe('Take out the shots these scenes have, with their cameras and strips'),
+    captions: z.boolean().default(true).describe("Make a title of each 'SUPER:' of the script"),
+    apply: z.boolean().default(true).describe('false: only tell the plan, change nothing'),
+  }),
+  execute(ctx, p) {
+    const r = shotsFromScript(ctx, {
+      ...p,
+      scenes: p.scene === undefined ? undefined : typeof p.scene === 'string' ? [p.scene] : p.scene,
+    });
+    const without = r.scenes.flatMap((s) => s.shots.filter((x) => x.no_camera));
+    if (without.length) {
+      const why = [...new Set(without.map((x) => x.no_camera!))];
+      ctx.report('WARNING', `${without.length} shots are planned without a camera: ${listed(why, 5)}`);
+    }
+    const kept = r.scenes.filter((s) => s.done === 'KEPT').map((s) => s.number);
+    if (kept.length && !p.replace)
+      ctx.report(
+        'INFO',
+        `Scene ${listed(kept)} ${kept.length > 1 ? 'have' : 'has'} shots already and keeps them (replace: true makes them anew)`,
+      );
+    return r;
+  },
+});
+
+const noteSet = defineOperator({
+  id: 'film.note_set',
+  label: 'Review Note',
+  description:
+    'Writes a note of a review to a shot, on one of its frames or on all of it; with note it changes one.',
+  category: 'Film',
+  schema: z.object({
+    shot: z.string().min(1).max(200).describe('Name or id of the shot'),
+    note: z.string().max(100).optional().describe('Id of the note to change'),
+    text: z.string().min(1).max(2000).optional().describe('What it says'),
+    author: z.string().max(100).optional().describe('Who says it'),
+    frame: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_000_000)
+      .nullable()
+      .optional()
+      .describe("Film frame counted from the shot's start; null or left out: the whole shot"),
+    resolved: z.boolean().optional().describe('true closes it'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const s = shotOf(doc, p.shot);
+    const notes = doc.getShotFilm(s.id).notes;
+    const i = p.note ? notes.findIndex((n) => n.id === p.note) : -1;
+    if (p.note && i < 0)
+      refuse(`Shot ${s.name} has no note '${p.note}'; it has ${listed(notes.map((n) => n.id))}`, 'NOT_FOUND');
+    if (i < 0 && !p.text) refuse('text is missing: what the note says');
+    if (i < 0 && notes.length >= MAX_NOTES)
+      refuse(`A shot has at most ${MAX_NOTES} notes: remove settled ones`);
+    const old =
+      i >= 0
+        ? notes[i]
+        : {
+            id: newId(),
+            author: '',
+            text: '',
+            frame: null,
+            resolved: false,
+            created_at: new Date().toISOString(),
+          };
+    const note = {
+      ...old,
+      ...(p.text === undefined ? {} : { text: p.text }),
+      ...(p.author === undefined ? {} : { author: p.author }),
+      ...(p.frame === undefined ? {} : { frame: p.frame }),
+      ...(p.resolved === undefined ? {} : { resolved: p.resolved }),
+    };
+    const next = [...notes];
+    if (i >= 0) next[i] = note;
+    else next.push(note);
+    doc.updateShotFilm(s.id, { notes: next });
+    const at = filmTimeline(doc).shots.find((x) => x.shot.id === s.id);
+    if (at && note.frame !== null && note.frame >= at.length)
+      ctx.report(
+        'WARNING',
+        `Shot ${s.name} has ${at.length} film frames: frame ${note.frame} lies after its end`,
+      );
+    return {
+      shot: s.name,
+      note,
+      film_frame: at ? at.start + (note.frame ?? 0) : null,
+      open: next.filter((n) => !n.resolved).length,
+    };
+  },
+});
+
+const noteRemove = defineOperator({
+  id: 'film.note_remove',
+  label: 'Remove Notes',
+  description: 'Deletes review notes of a shot: those named, or all that are resolved.',
+  category: 'Film',
+  schema: z.object({
+    shot: z.string().min(1).max(200).describe('Name or id of the shot'),
+    notes: z
+      .array(z.string().max(100))
+      .min(1)
+      .max(MAX_NOTES)
+      .optional()
+      .describe('Ids of the notes; without them the resolved ones'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const s = shotOf(doc, p.shot);
+    const notes = doc.getShotFilm(s.id).notes;
+    const lost = p.notes?.filter((id) => !notes.some((n) => n.id === id)) ?? [];
+    if (lost.length) refuse(`Shot ${s.name} has no note ${listed(lost)}`, 'NOT_FOUND');
+    const next = notes.filter((n) => (p.notes ? !p.notes.includes(n.id) : !n.resolved));
+    doc.updateShotFilm(s.id, { notes: next });
+    return { shot: s.name, removed: notes.length - next.length, left: next.length };
+  },
+});
+
+const describeOp = defineOperator({
+  id: 'film.describe',
+  label: 'Describe Film',
+  description:
+    'The whole film as text and as data: scenes, shots with film frames and timecode, strips, sounds, lengths, what is ' +
+    'missing. Call it first on a film you do not know.',
+  category: 'Film',
+  undo: false,
+  schema: z.object({
+    scene: sceneNumberParam.optional().describe('Only this scene of the script'),
+    detail: z.boolean().default(true).describe('false: only names, frames and framings of the shots'),
+  }),
+  execute: (ctx, p) => describeFilm(ctx.doc, p),
+});
+
+const checkOp = defineOperator({
+  id: 'film.check',
+  label: 'Check Film',
+  description:
+    'Looks through the film for what is missing or wrong, the worst first, each finding with its shot or strip, its film ' +
+    'frame and what to do: cameras, continuity (line of action, jump cuts, people out of frame), lengths, transitions, ' +
+    'titles and subtitles, sound, credits.',
+  category: 'Film',
+  undo: false,
+  schema: z.object({
+    scene: z
+      .union([sceneNumberParam, z.array(sceneNumberParam).min(1).max(500)])
+      .optional()
+      .describe('Only these scenes of the script'),
+    shots: z
+      .array(z.string().min(1).max(200))
+      .max(512)
+      .optional()
+      .describe('Only these shots (names or ids)'),
+    min_severity: z
+      .enum(['error', 'warning', 'info'])
+      .default('info')
+      .describe('error: faults only; warning: what probably shows; info: also what is not done yet'),
+    continuity: z
+      .boolean()
+      .default(true)
+      .describe('Look through the cameras too (reads the scene at every shot: the slow part)'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const all = getShots(doc);
+    const found = filmChecks(doc, {
+      shots: p.shots?.map((r) => shotOf(doc, r, all).id),
+      scenes: p.scene === undefined ? undefined : typeof p.scene === 'string' ? [p.scene] : p.scene,
+      desk: p.continuity,
+    }).filter((f) => p.min_severity === 'info' || f.severity === 'error' || f.severity === p.min_severity);
+    const film = filmTimeline(doc);
+    const count = (s: string) => found.filter((f) => f.severity === s).length;
+    const label = new Map(all.map((s) => [s.id, s.name]));
+    return {
+      errors: count('error'),
+      warnings: count('warning'),
+      infos: count('info'),
+      findings: found.map((f) => ({
+        ...f,
+        shot_name: f.shot ? (label.get(f.shot) ?? null) : null,
+        timecode: f.frame === null ? null : filmTimecode(f.frame, film.fps),
+      })),
+      text: found.length
+        ? found.map((f) => findingLine(f, film.fps)).join('\n')
+        : 'Nothing is missing or wrong.',
+    };
+  },
+});
+
+export function registerStoryOperators(reg: OperatorRegistry): void {
+  reg.register(settings);
+  reg.register(scriptSet);
+  reg.register(scriptBreakdownOp);
+  reg.register(roleOp);
+  reg.register(sceneOp);
+  reg.register(shotsOp);
+  reg.register(shotOp);
+  reg.register(transitionOp);
+  reg.register(noteSet);
+  reg.register(noteRemove);
+  reg.register(describeOp);
+  reg.register(checkOp);
+}

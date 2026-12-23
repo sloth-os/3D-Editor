@@ -33,6 +33,8 @@ import { evaluateCurveSplines } from '../curve/spline';
 import { expandInstances } from '../instancing/expand';
 import type { EvaluatedInstance } from '../instancing/types';
 import type { SpriteBatch } from '../fx/types';
+import { evaluateEffects, hasEmitters } from '../fx/evaluate';
+import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError } from './frame-state';
 import { shotScene } from './shot-scene';
@@ -124,6 +126,11 @@ interface CurveCacheEntry {
 
 const fmtMatrix = (m: Mat4 | null | undefined): string => (m ? m.map((x) => x.toFixed(5)).join(',') : 'none');
 
+/** Whether an object's particle systems draw copies of objects (scatters, or emitters of objects). */
+const copiesObjects = ({ particle_systems: list }: Pick<ObjectData, 'particle_systems'>): boolean =>
+  Array.isArray(list) &&
+  list.some((p) => !isEmitterSystem(p) || (p.emitter as { draw?: unknown } | undefined)?.draw === 'OBJECTS');
+
 /**
  * Whether the scene simulates rigid bodies: its world is enabled and an object has an enabled body.
  * The stored objects (Y.Maps of their fields, SceneDoc.createBlock) are read in place, not the frame
@@ -190,15 +197,17 @@ export class SceneEvaluator {
     const forRender = !!opts.forRender;
     let simulated: Map<string, Mat4> | null = null;
     const physicsErrors: EvalError[] = [];
+    const simulate = (at: number) =>
+      this.rigidBodies.evaluate(doc, at, {
+        transformsAt: (f) => this.transformsAt(f),
+        meshOf: (id) => {
+          const o = doc.getObject(id);
+          return o?.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
+        },
+      });
     if (!opts.noPhysics && hasRigidBodies(doc)) {
       try {
-        simulated = this.rigidBodies.evaluate(doc, frame, {
-          transformsAt: (f) => this.transformsAt(f),
-          meshOf: (id) => {
-            const o = doc.getObject(id);
-            return o?.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
-          },
-        });
+        simulated = simulate(frame);
         // per-object problems (bodies left out, shape fallbacks) do not stop the simulation
         for (const i of this.rigidBodies.issues)
           physicsErrors.push({ source: `rigidbody:${i.objectId}`, message: `${i.level}: ${i.message}` });
@@ -442,9 +451,7 @@ export class SceneEvaluator {
     // objects of sets the shot leaves out need no geometry, unless something still seen instances them
     const skipHidden =
       !!view?.hidesAny &&
-      !fs.objects.some(
-        (o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || o.particle_systems?.length),
-      );
+      !fs.objects.some((o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o)));
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {
@@ -527,6 +534,18 @@ export class SceneEvaluator {
         fs.errors.push({ source: 'instances', message: (e as Error).message });
       }
     }
+    let sprites: SpriteBatch[] = [];
+    if (hasEmitters(fs.objects)) {
+      try {
+        const simulatedAt = (f: number) => (simulated && f !== frame ? simulate(f) : simulated);
+        const res = evaluateEffects({ doc, frame, forRender, fs, objects: out, byId, simulatedAt });
+        sprites = res.sprites;
+        if (res.instances.length) instances = [...instances, ...res.instances];
+        fs.errors.push(...res.errors);
+      } catch (e) {
+        fs.errors.push({ source: 'fx', message: (e as Error).message });
+      }
+    }
     const scene = doc.getScene();
     const sceneWorld = fs.get<WorldSettings>('world', 'world') ?? doc.getWorld();
     const world = view ? view.world(sceneWorld) : sceneWorld;
@@ -540,7 +559,7 @@ export class SceneEvaluator {
       world,
       activeCamera,
       instances,
-      sprites: [],
+      sprites,
       errors: fs.errors,
     };
   }
