@@ -17,7 +17,6 @@ import { bodyArms } from './arms';
 import { footReach } from './foot';
 import { graspOf } from './grasp';
 import { poseHands } from './hand-shape';
-import { faceMarks } from './head';
 import { bodyShape, type BodyLoft, type BodyShape } from './shape';
 import { sectionAt } from './field';
 import { readCharacterSpec, resolveCharacter } from './spec';
@@ -180,7 +179,7 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
       { bone: `toe.${S}`, point: v(lx, reach.toe[1], 0.3 * m.ankleZ), radius: 0 },
     );
   }
-  const face = faceMarks(shape);
+  const face = sk.face;
   const clear = hangingArms(shape);
   const arms = bodyArms(shape);
   return {
@@ -191,10 +190,10 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
     probes,
     head: {
       nose: face.nose,
-      eyeL: v(face.eyeL[0], face.eyeL[1] - face.eyeR0, face.eyeL[2]),
-      eyeR: v(face.eyeR[0], face.eyeR[1] - face.eyeR0, face.eyeR[2]),
-      earL: face.earL,
-      earR: face.earR,
+      eyeL: v(face.eye.L[0], face.eye.L[1] - face.eyeR, face.eye.L[2]),
+      eyeR: v(face.eye.R[0], face.eye.R[1] - face.eyeR, face.eye.R[2]),
+      earL: face.ear.L,
+      earR: face.ear.R,
       top: v(0, 0, h),
     },
     chest: v(0, 0, m.hipZ + 0.66 * m.T),

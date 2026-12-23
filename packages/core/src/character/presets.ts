@@ -20,7 +20,7 @@ const preset = (label: string, about: string, spec: CharacterSpec): CharacterPre
 export const CHARACTER_PRESETS = {
   ben: preset('Ben', 'A young man of middle build in a T-shirt and jeans.', {
     kind: 'man',
-    skin: '#eab78f',
+    skin: '#f2ae7e',
     hair: { color: '#5b3423' },
     eyes: { color: '#3f6b4f' },
     clothes: [
@@ -32,7 +32,7 @@ export const CHARACTER_PRESETS = {
   amara: preset('Amara', 'A slender woman with dark skin, in mustard and teal.', {
     kind: 'woman',
     build: { weight: -0.2, legs: 0, bust: 0.4 },
-    skin: '#8a5638',
+    skin: '#8f5230',
     hair: { color: '#1f1714' },
     eyes: { color: '#3a2417' },
     clothes: [
@@ -45,7 +45,7 @@ export const CHARACTER_PRESETS = {
     kind: 'man',
     height: 1.84,
     build: { weight: 0.75, belly: 0.75, muscle: 0.4, hands: 1.1, feet: 1.1 },
-    skin: '#e3a883',
+    skin: '#ec9f72',
     hair: { color: '#8a4a24' },
     eyes: { color: '#4d6f8c' },
     clothes: [
@@ -56,7 +56,7 @@ export const CHARACTER_PRESETS = {
   }),
   mila: preset('Mila', 'A girl of about eight in a tank top and shorts.', {
     kind: 'child',
-    skin: '#f0c3a0',
+    skin: '#f8bb8f',
     hair: { color: '#c98a3c' },
     eyes: { color: '#3d6f9a' },
     clothes: [
@@ -69,7 +69,7 @@ export const CHARACTER_PRESETS = {
     kind: 'child',
     height: 1.28,
     build: { weight: 0.15 },
-    skin: '#e9bd93',
+    skin: '#efb67f',
     hair: { color: '#231c1b' },
     eyes: { color: '#2c1d15' },
     clothes: [
@@ -80,7 +80,7 @@ export const CHARACTER_PRESETS = {
   }),
   otto: preset('Otto', 'A toddler, barefoot.', {
     kind: 'toddler',
-    skin: '#f1c6a6',
+    skin: '#f9bf97',
     hair: { color: '#d8a45a' },
     eyes: { color: '#4b7aa6' },
     clothes: [
@@ -90,7 +90,7 @@ export const CHARACTER_PRESETS = {
   }),
   walter: preset('Walter', 'An old man with a small belly and white hair.', {
     kind: 'elder',
-    skin: '#e6b594',
+    skin: '#eeae86',
     hair: { color: '#e4e0d8' },
     eyes: { color: '#5b7f95' },
     clothes: [
@@ -103,7 +103,7 @@ export const CHARACTER_PRESETS = {
     kind: 'woman',
     height: 1.78,
     build: { muscle: 0.8, shoulders: 0.4, bust: 0.35, weight: 0.05 },
-    skin: '#b97a50',
+    skin: '#bd7440',
     hair: { color: '#2b1d18' },
     eyes: { color: '#6b4a24' },
     clothes: [

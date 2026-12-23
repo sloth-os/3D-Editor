@@ -1,4 +1,12 @@
-import type { ArmatureData, ConstraintData, FCurve, MaterialData, PoseBone } from '../doc/types';
+import type {
+  ArmatureData,
+  ConstraintData,
+  FCurve,
+  MaterialData,
+  PoseBone,
+  ShapeKeyData,
+} from '../doc/types';
+import { encodeFloat32 } from '../mesh/shape-keys';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { OperatorError } from '../operators/context';
@@ -20,7 +28,7 @@ import type { HumanoidKind } from '../desk/characters/mannequin';
 import { bonePath } from '../desk/characters/keys';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { characterBlueprint } from './blueprint';
-import { characterMeshes, type CharacterMeshes } from './build';
+import { characterMeshes, type CharacterMeshes, type CharacterPart } from './build';
 import { handRotations, type HandShape } from './hand-shape';
 import { bodyShape } from './shape';
 import type { CharacterSkeleton } from './skeleton';
@@ -68,8 +76,62 @@ const halfTurn = (actor: string, follows: string): ConstraintData => ({
   params: { target_space: 'POSE', owner_space: 'POSE' },
 });
 
+/** How much of an eye's glance up or down each lid follows. */
+const LID_FOLLOWS = { upper: 0.55, lower: 0.35 } as const;
+
+/** A lid's constraint: it goes along when the eye (or what turns the eye to its target) looks up or down. */
+const lidFollows = (actor: string, bone: 'gaze' | 'eye', side: Side, influence: number): ConstraintData => ({
+  id: `follow_${bone}`,
+  name: bone === 'gaze' ? 'Follow Gaze' : 'Follow Eye',
+  type: 'COPY_ROTATION',
+  target: actor,
+  subtarget: `${bone}.${side}`,
+  influence,
+  mute: false,
+  show_expanded: false,
+  params: {
+    use_y: false,
+    use_z: false,
+    mix_mode: 'ADD',
+    target_space: 'LOCAL',
+    owner_space: 'LOCAL',
+  },
+});
+
+/** The shape keys of a part, over the values they have. */
+function shapeKeysOf(p: CharacterPart, before: readonly ShapeKeyData[]): ShapeKeyData[] {
+  const values = new Map(before.map((k) => [k.name, k.value]));
+  return [...p.keys!].map(([name, shift]) => {
+    const at = new Float32Array(shift.length);
+    for (let i = 0; i < at.length; i++) at[i] = p.mesh.positions[i] + shift[i];
+    return {
+      name,
+      value: values.get(name) ?? 0,
+      slider_min: -0.3,
+      slider_max: 1.3,
+      mute: false,
+      relative_key: '',
+      data: encodeFloat32(at),
+    };
+  });
+}
+
 function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseBone> {
-  return Object.fromEntries(
+  const lids = SIDES.flatMap((S) =>
+    (['upper', 'lower'] as const).map((l): [string, PoseBone] => [
+      `lid_${l}.${S}`,
+      {
+        location: [0, 0, 0],
+        rotation_euler: [0, 0, 0],
+        scale: [1, 1, 1],
+        constraints: [
+          lidFollows(actor, 'gaze', S, LID_FOLLOWS[l]),
+          lidFollows(actor, 'eye', S, LID_FOLLOWS[l]),
+        ],
+      },
+    ]),
+  );
+  const helpers = Object.fromEntries(
     sk.helpers.map((x) => [
       x.name,
       {
@@ -80,6 +142,7 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
       } as PoseBone,
     ]),
   );
+  return { ...helpers, ...Object.fromEntries(lids) };
 }
 
 const bonesOf = (sk: CharacterSkeleton): ArmatureData['bones'] =>
@@ -138,7 +201,9 @@ function writeParts(
   const ids = new Map<string, string>();
   for (const m of meshes.materials) {
     const have = known.get(m.key);
-    const look: Partial<MaterialData> = { base_color: hexToLinear(m.color), roughness: m.roughness };
+    const look: Partial<MaterialData> = { base_color: hexToLinear(m.color), roughness: m.roughness,
+      ...(m.glow ? { emission_color: [1, 1, 1] as Vec3, emission_strength: m.glow } : {}),
+    };
     if (!have) ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));
     else {
       // what was changed on the material by hand stays
@@ -151,14 +216,19 @@ function writeParts(
     const slots = p.materials.map((k) => ids.get(k)!);
     let id = old.get(p.name);
     const data = id ? doc.getObject(id)?.data : null;
+    const keysOn = (mesh: string) => {
+      if (p.keys) doc.setShapeKeys(mesh, shapeKeysOf(p, doc.getShapeKeys(mesh)));
+    };
     if (id && data) {
       old.delete(p.name);
       doc.setMesh(data, p.mesh);
       doc.setVertexGroups(data, p.groups);
+      keysOn(data);
       doc.updateObject(id, { material_slots: slots });
     } else {
       const mesh = doc.addMesh(`${name}.${p.name}`, p.mesh);
       doc.setVertexGroups(mesh, p.groups);
+      keysOn(mesh);
       id = doc.addObject({
         type: 'MESH',
         name: `${name}.${p.name}`,
