@@ -177,7 +177,8 @@ export function presetTitle(
   const face = o.face ?? BUILT_IN_FACES[o.style?.font ?? p.style.font ?? 'SANS'] ?? SANS_FACE;
   // the picture inside the bars: its height gives the size, its edges the place
   const high = f.y1 - f.y0;
-  style.size *= Math.max(0.75, high) * (o.second ? 1 : (p.alone ?? 1));
+  // (what is small already must stay readable in a wide picture)
+  style.size *= Math.max(style.size < 0.1 ? 0.88 : 0.75, high) * (o.second ? 1 : (p.alone ?? 1));
   style.x = f.x0 + style.x * (f.x1 - f.x0);
   style.y = f.y0 + style.y * high;
   Object.assign(style, o.style);
@@ -196,7 +197,8 @@ export function presetTitle(
     } else {
       // smaller until it stands in few enough lines
       // (an upright picture has room for more of them)
-      const few = p.lines * ((f.x1 - f.x0) * f.aspect < high ? 2 : 1);
+      const upright = (f.x1 - f.x0) * f.aspect < high;
+      const few = p.lines + (p.lines > 1 && upright ? 1 : 0);
       const most = Math.max(few, text.split('\n').length) + (o.second ? o.second.split('\n').length : 0);
       for (let i = 0; i < 12; i++) {
         const l = layoutTitle(both(), style, f, face);
@@ -341,7 +343,7 @@ export function creditStrips(
   const style: TitleStyle = {
     ...defaultTitleStyle('TITLE'),
     // an upright picture has room for less in a line
-    size: 0.05 * Math.max(0.75, high) * Math.min(1, Math.max(0.6, ((f.x1 - f.x0) * f.aspect) / 1.2)),
+    size: 0.05 * Math.max(0.86, high) * Math.min(1, Math.max(0.6, ((f.x1 - f.x0) * f.aspect) / 1.2)),
     leading: 1.5,
     shadow: 0,
     x: (f.x0 + f.x1) / 2,
