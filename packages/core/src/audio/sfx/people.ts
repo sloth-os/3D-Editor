@@ -109,7 +109,7 @@ export function crowdTalk(
   children: number,
   db: number,
 ): void {
-  const people = Math.round(ratio(3, 26, many));
+  const people = Math.round(ratio(3, 17, many));
   for (let s = 0; s < people; s++) {
     const r = rng.fork(s + 1);
     const who = person(r, children);
@@ -165,7 +165,7 @@ const crowd = defineSound({
         for (let i = 0; i < n; i++) part.data[i] *= g * (0.72 + 0.28 * beat[i]);
         w.add(part);
       }
-      return w.loud(lerp(-16, p.place === 'STADIUM' ? 3 : -3, p.many));
+      return w.loud(lerp(-20, p.place === 'STADIUM' ? 2 : -8, p.many));
     };
     stage.wide(hum);
     if (p.place === 'PLAYGROUND' || p.place === 'STADIUM' || p.place === 'MARKET') {

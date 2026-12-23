@@ -157,7 +157,7 @@ const bells = defineSound({
       for (let i = 0; i < p.times; i++) {
         const pitch = second && i % 2 ? f * 1.189 : f;
         stage.add(
-          bell(rng.fork(second && i % 2 ? 2 : 1), pitch, 9 * (330 / f) ** 0.4, 0.5),
+          bell(rng.fork(second && i % 2 ? 2 : 1), pitch, 9 * (330 / f) ** 0.4, 0.9),
           i * (p.kind === 'CHURCH' ? 1.7 : 2.4) + rng.spread(0.03) + 0.04,
           rng.range(0.85, 1),
           second ? (i % 2 ? 0.2 : -0.2) : 0,
@@ -248,7 +248,7 @@ const bells = defineSound({
       stage.room('outdoors', 0.2);
       return;
     }
-    const f = { HAND: 1450, SHOP: 2100, DESK: 2350 }[p.kind] * deep;
+    const f = { HAND: 2100, SHOP: 3300, DESK: 3500 }[p.kind] * deep;
     const every = { HAND: 0.24, SHOP: 0.13, DESK: 0.5 }[p.kind];
     for (let i = 0; i < p.times; i++) {
       const g = p.kind === 'SHOP' ? 0.75 ** i : 1;

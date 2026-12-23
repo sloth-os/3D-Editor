@@ -15,6 +15,7 @@ import { HOUSEHOLD_SOUNDS } from './sfx/household';
 import { MACHINE_SOUNDS } from './sfx/machines';
 import { MAGIC_SOUNDS } from './sfx/magic';
 import { PEOPLE_SOUNDS } from './sfx/people';
+import { PLACE_SOUNDS } from './sfx/places';
 import { STEP_SOUNDS } from './sfx/steps';
 import { THING_SOUNDS } from './sfx/things';
 import { WATER_SOUNDS } from './sfx/water';
@@ -38,6 +39,7 @@ export const SOUND_GENERATORS: readonly SoundGenerator[] = [
   ...ANIMAL_SOUNDS,
   ...PEOPLE_SOUNDS,
   ...HOUSEHOLD_SOUNDS,
+  ...PLACE_SOUNDS,
 ];
 
 const byId = new Map(SOUND_GENERATORS.map((g) => [g.id, g]));
