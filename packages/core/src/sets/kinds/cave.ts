@@ -230,13 +230,15 @@ function plan(b: SetBasics, p: Params): SetPlan {
   const zM = site.height(M[0], M[1]);
   pl.mark('path', M[0], M[1], { radius: 1.1, note: 'on the path in the middle of the cave' });
   const W: Vec2 =
-    p.pond > 0 ? [L[0] - s * pond[0] * 0.35, L[1] - pond[1] - 1.35] : [M[0] + s * 3, M[1] + 0.8];
+    p.pond > 0
+      ? [L[0] - s * pond[0] * 0.35, L[1] - pond[1] - 1.35]
+      : [M[0] + (p.fire ? -s : s) * 3, M[1] + 0.8];
   pl.mark(p.pond > 0 ? 'pool' : 'side', W[0], W[1], {
     radius: 0.7,
     yaw: p.pond > 0 ? Math.PI : 0,
     note: p.pond > 0 ? 'at the edge of the pool, looking over it' : 'beside the path',
   });
-  const e = way(0.8).p;
+  const e: Vec2 = p.mine ? [M[0] + s * 2.6, hy * 0.62] : way(0.8).p;
   pl.mark(p.mouth ? 'mouth' : 'back', e[0], Math.min(e[1], hy * 0.72), {
     radius: 0.8,
     note: p.mouth ? 'in the mouth of the cave, the light behind' : 'at the back, where the path goes on',
@@ -519,7 +521,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       });
     }
     const c: Vec2 = [M[0], hy * 0.34];
-    pl.put('cart', 'mine_cart', { load: p.crystals > 0.1 ? 'CRYSTAL' : 'ORE', seed: 1 }, c[0], c[1], {
+    pl.put('mine_cart', 'mine_cart', { load: p.crystals > 0.1 ? 'CRYSTAL' : 'ORE', seed: 1 }, c[0], c[1], {
       label: 'Mine Cart',
       z: site.height(c[0], c[1]) + 0.15,
       solid: { half: [0.7, 1] },

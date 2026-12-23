@@ -179,6 +179,9 @@ export const SET_TOKENS = {
   coral_d: t('Yellow Coral', '#f2bd4a', 0.8, { accent: true }),
   kelp: t('Kelp', '#8f9f3c', 0.6),
   kelp_b: t('Kelp Stems', '#6b7a30', 0.7),
+  jelly: t('Jellyfish', '#e58fd0', 0.3, { alpha: 0.75, glow: 0.7 }),
+  jelly_b: t('Jellyfish Arms', '#ffd0ea', 0.3, { alpha: 0.9, glow: 0.9 }),
+  bubble: t('Bubbles', '#e4fbff', 0.05, { alpha: 0.5, glow: 0.25 }),
   fish: t('Fish', '#f2a53c', 0.35, { accent: true }),
   fish_b: t('Fish Bellies', '#f7ead2', 0.35),
   // the city
@@ -192,7 +195,7 @@ export const SET_TOKENS = {
   neon: t('Neon', '#ff4d7e', 0.5, { glow: 5, accent: true }),
   neon_b: t('Neon B', '#39d6ff', 0.5, { glow: 4.5, accent: true }),
   neon_c: t('Neon C', '#ffd24a', 0.5, { glow: 4.5, accent: true }),
-  shaft: t('Light Shafts', '#ffe9b8', 1, { alpha: 0.16, glow: 0.7 }),
+  shaft: t('Light Shafts', '#ffe9b8', 1, { alpha: 0.13, glow: 0.7 }),
   // sky
   star: t('Stars', '#eaf0ff', 1, { glow: 2.4 }),
   moon: t('Moon', '#fff6dc', 1, { glow: 2.2 }),

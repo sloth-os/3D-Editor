@@ -1246,8 +1246,8 @@ function buildKelp(o: { height: number; blades: number; detail: number; seed: nu
       const t = i / (n * 2);
       const p = at(t);
       const e = i * 2.4 + ph;
-      const l = h * (0.13 + 0.05 * Math.sin(t * Math.PI)) * (1.05 - t * 0.5);
-      const w = l * 0.17;
+      const l = Math.min(h, 4 + h * 0.3) * (0.17 + 0.07 * Math.sin(t * Math.PI)) * (1.05 - t * 0.5);
+      const w = l * 0.2;
       const [c, s] = [Math.cos(e), Math.sin(e)];
       const q = (u: number, v: number): Vec3 => [
         p[0] + c * l * u - s * w * v,
@@ -1555,6 +1555,91 @@ function buildFishSchool(o: { count: number; radius: number; fish: number; seed:
   return b;
 }
 
+/** A jellyfish that glows, its bell at the top, arms and threads below; the origin in its middle. */
+function buildJellyfish(o: { size: number; seed: number }): Shape {
+  const b = new Shape();
+  const rng = new Rng(o.seed, 0x6a66);
+  const S = o.size;
+  const n = 18;
+  const bell: Vec2[] = [
+    [0.5, 0],
+    [0.52, 0.08],
+    [0.47, 0.24],
+    [0.34, 0.38],
+    [0.18, 0.45],
+    [0, 0.47],
+  ];
+  const ring = bell.map(([r, z], j) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * TAU;
+      b.fade(j < 2 ? 0.9 : 0.62);
+      b.tint(i % 3 ? 0.86 : 1);
+      return b.vert([
+        Math.cos(a) * r * S * (j ? 1 : 0.94 + 0.08 * (i % 2)),
+        Math.sin(a) * r * S * (j ? 1 : 0.94 + 0.08 * (i % 2)),
+        z * S,
+      ]);
+    }),
+  );
+  for (let j = 0; j + 1 < ring.length; j++)
+    for (let i = 0; i < n; i++)
+      b.face(
+        j + 2 === ring.length
+          ? [ring[j][i], ring[j][(i + 1) % n], ring[j + 1][0]]
+          : [ring[j][i], ring[j][(i + 1) % n], ring[j + 1][(i + 1) % n], ring[j + 1][i]],
+        0,
+        true,
+      );
+  b.tint(1);
+  b.fade(0.9);
+  addIcoSphere(b, [0, 0, 0.18 * S], [0.2 * S, 0.2 * S, 0.14 * S], 2, { mat: 1, smooth: true });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU;
+    const [r, l, w] = i % 2 ? [0.42, 1.5, 0.008] : [0.14, 1, 0.035];
+    const ph = rng.range(0, 6);
+    b.fade(0.8);
+    addTube(
+      b,
+      Array.from({ length: 8 }, (_, j): Vec3 => {
+        const t = j / 7;
+        return [
+          (Math.cos(a) * r * (1 - 0.3 * t) + 0.05 * Math.sin(t * 6 + ph)) * S,
+          (Math.sin(a) * r * (1 - 0.3 * t) + 0.05 * Math.cos(t * 5 + ph)) * S,
+          (0.05 - l * t) * S,
+        ];
+      }),
+      (j) => S * w * (1 - 0.1 * j),
+      5,
+      { mat: i % 2 ? 0 : 1, smooth: true },
+    );
+  }
+  b.fade(1);
+  return b;
+}
+
+/** Bubbles that rise from z = 0. */
+function buildBubbles(o: { height: number; count: number; size: number; seed: number }): Shape {
+  const b = new Shape();
+  const rng = new Rng(o.seed, 0x6275);
+  for (let i = 0; i < o.count; i++) {
+    const t = i / o.count;
+    const r = o.size * rng.range(0.35, 1) * (0.5 + 0.5 * t);
+    const d = o.height * 0.09 * (0.3 + t);
+    addIcoSphere(
+      b,
+      [
+        Math.sin(t * 9 + o.seed) * d + rng.spread(d * 0.5),
+        Math.cos(t * 7) * d * 0.6 + rng.spread(d * 0.5),
+        t * o.height,
+      ],
+      [r, r, r * 0.88],
+      2,
+      { mat: 0, smooth: true },
+    );
+  }
+  return b;
+}
+
 /** Shafts of light that fall from the surface: at the top z = 0, downwards. */
 function buildSunRays(o: {
   length: number;
@@ -1571,10 +1656,10 @@ function buildSunRays(o: {
     const w = rng.range(0.25, 0.8) * (o.spread / o.count) * 0.8;
     const l = o.length * rng.range(0.6, 1);
     const n = 8;
-    const fade = [0.9, 0.62, 0.3, 0];
+    const fade = [0, 0.75, 0.6, 0.28, 0];
     const base = b.vertexCount;
     fade.forEach((f, j) => {
-      const t = j / 3;
+      const t = j / 4;
       b.fade(f);
       for (let k = 0; k < n; k++) {
         const a = (k / n) * TAU;
@@ -1582,7 +1667,7 @@ function buildSunRays(o: {
         b.vert([x + o.lean * l * t + Math.cos(a) * r, y + Math.sin(a) * r * 0.5, -l * t]);
       }
     });
-    for (let j = 0; j < 3; j++)
+    for (let j = 0; j < 4; j++)
       for (let k = 0; k < n; k++)
         b.face(
           [
@@ -1876,6 +1961,31 @@ export const WILD_PROPS: SetPropDef[] = [
     slots: ['fish', 'fish_b'],
     crease: 1.4,
     build: buildFishSchool,
+  }),
+  prop({
+    id: 'jellyfish',
+    name: 'Jellyfish',
+    category: 'SEA',
+    description: 'Jellyfish that glows softly, its bell at the top; one object to move about',
+    params: { size: metres(0.1, 6, 0.8, 'Width of its bell'), seed: seed() },
+    slots: ['jelly', 'jelly_b'],
+    crease: 1.6,
+    build: buildJellyfish,
+  }),
+  prop({
+    id: 'bubbles',
+    name: 'Bubbles',
+    category: 'SEA',
+    description: 'A string of bubbles that rises from its origin',
+    params: {
+      height: metres(0.3, 12, 3, 'Height of the string'),
+      count: count(2, 60, 16, 'How many'),
+      size: metres(0.01, 0.4, 0.06, 'Radius of the largest'),
+      seed: seed(),
+    },
+    slots: ['bubble'],
+    crease: 1.6,
+    build: buildBubbles,
   }),
   prop({
     id: 'sun_rays',
