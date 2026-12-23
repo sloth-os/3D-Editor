@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { exportGLTF } from '../src/io/gltf-export';
+import { importGLTF } from '../src/io/gltf-import';
+import { slotMapping } from '../src/render/textures';
 import { SceneDoc, base64Encode, createEditorState, createOperatorRegistry, encodePNG } from '../src';
 import type { OperatorContext } from '../src/operators';
 
@@ -16,7 +19,7 @@ function setup() {
     source: 'mcp',
     report: (level: string, message: string) => reports.push(`${level} ${message}`),
   } as unknown as OperatorContext;
-   
+
   const ok = (id: string, p?: unknown): any => {
     const r = reg.run(ctx, id, p);
     if (!r.ok) throw new Error(`${id}: ${r.error}`);
@@ -210,5 +213,52 @@ describe('texture.remove and texture.describe', () => {
     expect(ok('texture.remove', { material: m.id }).removed[0].channel).toBe('base_color');
     expect(doc.getMaterial(m.id)!.textures).toEqual({});
     expect(doc.listImages()).toHaveLength(2);
+  });
+});
+
+describe('glTF', () => {
+  it('carries turned pictures, strengths and occlusion there and back, and names what it leaves out', () => {
+    const { doc, ok } = setup();
+    ok('mesh.primitive_plane_add', {});
+    const { image } = ok('texture.image_import', { data_base64: png() });
+    const lay = { image, projection: 'UV', scale: 2, rotation: 0.4, offset: [0.1, 0.3] };
+    const id = ok('texture.assign', lay).material.id;
+    ok('texture.assign', { ...lay, channel: 'normal', strength: 1.5 });
+    ok('texture.assign', { ...lay, channel: 'occlusion', strength: 0.5 });
+    const file = exportGLTF(doc, {}, true);
+    expect(file.warnings).toEqual([]);
+    const bytes = file.data as Uint8Array;
+    const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + size)));
+    expect(json.materials[0].normalTexture.scale).toBeCloseTo(1.5);
+    expect(json.materials[0].occlusionTexture.strength).toBe(0.5);
+    // the point the format's own formula reads (v down) is the one read here (v up)
+    const t = json.materials[0].pbrMetallicRoughness.baseColorTexture.extensions.KHR_texture_transform;
+    const here = slotMapping(doc.getMaterial(id)!.textures.base_color!, 'base_color');
+    const cos = Math.cos(t.rotation);
+    const sin = Math.sin(t.rotation);
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [0.3, 0.8],
+    ] as const) {
+      const x = t.scale[0] * u;
+      const y = t.scale[1] * (1 - v);
+      expect(cos * x + sin * y + t.offset[0]).toBeCloseTo(here.a * u + here.b * v + here.ox, 5);
+      expect(1 - (-sin * x + cos * y + t.offset[1])).toBeCloseTo(here.c * u + here.d * v + here.oy, 5);
+    }
+    const back = SceneDoc.create({ empty: true });
+    importGLTF(back, bytes);
+    const m = back.listMaterials()[0]!;
+    expect(m.textures.base_color!.rotation).toBeCloseTo(0.4);
+    expect(m.textures.base_color!.offset[0]).toBeCloseTo(0.1);
+    expect(m.textures.base_color!.offset[1]).toBeCloseTo(0.3);
+    expect(m.textures.occlusion!.strength).toBe(0.5);
+
+    ok('texture.assign', { image, projection: 'BOX' });
+    ok('texture.assign', { image, channel: 'roughness', projection: 'UV', strength: 0.5 });
+    const warnings = (exportGLTF(doc, {}, true).warnings ?? []).join('\n');
+    expect(warnings).toMatch(/BOX/);
+    expect(warnings).toMatch(/roughness/);
   });
 });

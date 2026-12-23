@@ -80,6 +80,11 @@ Stills of `render_image` and the previews draw the same as soon as a material of
 slot's projection, which `texture.assign` always writes. In projects without one, the plain
 rasterizer goes on drawing PNG base colours only, and their pictures stay as they were.
 
+**Limits.** Textures that fill the picture add about a quarter to the time of a film frame, and
+layers of cut-out cards (a bush, grass) more, since each layer is looked up. The interactive
+viewport shows BOX pictures by the UV map and leaves out a slot's rotation, strength and occlusion:
+a rendered still shows how they lie. Blended materials cast no shadow in the rasterizer.
+
 ## Operators
 
 | Operator               | Parameters                                                                                                                                                                            | Does                                                                     |

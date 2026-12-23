@@ -691,7 +691,6 @@ export class MapSampler {
     b2: number,
   ): void {
     const L = this.layout;
-    const C = this.c;
     this.maps = maps;
     this.q[0] = q0;
     this.q[1] = q1;
