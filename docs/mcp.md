@@ -540,7 +540,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 380 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 383 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 

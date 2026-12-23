@@ -99,7 +99,7 @@ function storeCurve(doc: SceneDoc, fc: FCurve): void {
 }
 
 /** Warns when keys hide strips of an object, for operators that write keys. */
-function warnHidden(ctx: OperatorContext, w: Warnings, id: string): void {
+export function warnHidden(ctx: OperatorContext, w: Warnings, id: string): void {
   const o = ctx.doc.getObject(id)!;
   w.add(hiddenWarning(o, hiddenChannels(ctx.doc, o)));
 }
@@ -147,10 +147,10 @@ const keyEdit = z.object({
   period: z.number().min(0).max(10).optional().describe('ELASTIC: their length, as a share of the segment'),
   remove: z.boolean().optional().describe('Remove the key'),
 });
-type KeyEdit = z.output<typeof keyEdit>;
+export type KeyEdit = z.output<typeof keyEdit>;
 
 /** The keys of one curve or clip channel with edits applied; frames that no key is at are added. */
-function editKeys(
+export function editKeys(
   stored: Keyframe[],
   edits: readonly KeyEdit[],
   path: string,
@@ -326,7 +326,7 @@ function openEnds(keys: Keyframe[]): Keyframe[] {
  * Keys the pose of an armature at the last keyed pose before `frame` on the bone channels that have no
  * key up to there. Without it a bone first keyed at `frame` would stand in that pose from the start.
  */
-function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], frame: number): void {
+export function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], frame: number): void {
   const curves = objectCurves(doc, o).filter((c) => c.path.startsWith('pose.'));
   let before = -Infinity;
   const started = new Set<string>();
@@ -351,7 +351,7 @@ function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], fra
 }
 
 /** Puts keys on a channel of an object in place of those it has from `from` to `to`. */
-function pasteKeys(
+export function pasteKeys(
   doc: SceneDoc,
   o: ObjectData,
   c: ChannelRef,

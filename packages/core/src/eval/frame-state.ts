@@ -1,9 +1,9 @@
 import type { Mat4 } from '../math/types';
 import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
-import type { AnimTargetType, CurveData, ObjectData } from '../doc/types';
+import type { AnimTargetType, CurveData, FCurve, NlaTrackData, ObjectData, PoseBone } from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import { evaluateFCurve } from '../anim/fcurve';
-import { applyNla } from '../anim/nla';
+import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
+import { applyNla, dataAnimType } from '../anim/nla';
 import { readChannel, writeChannel } from '../anim/properties';
 import { evaluateDriver } from '../anim/drivers';
 import { createPoseEvaluation, type PoseEvaluation } from '../armature/pose';
@@ -13,7 +13,7 @@ import { constraintContextFor, constraintObjectInfo } from '../constraints/conte
 import { dependencyGraph, inParentLoop } from '../constraints/depgraph';
 import type { ConstraintContext, ConstraintError } from '../constraints/types';
 import { buildCurvePath, type CurvePath } from '../curve/path';
-import { frameInput, type FrameInput } from './frame-input';
+import { frameInput, type FrameInput, type NlaInput } from './frame-input';
 
 export interface EvalError {
   /** What failed, e.g. `driver:object:<id>:location:0`, `pose:<objectId>`. */
@@ -24,8 +24,25 @@ export interface EvalError {
 /** An object's location, rotation and scale. */
 type Channels = Pick<ObjectData, 'location' | 'rotation_euler' | 'scale'>;
 
+/**
+ * What an editor shows before it is stored: values in place of those the document gives. Drivers,
+ * parents and constraints act on them as they will on the stored ones.
+ */
+export interface FramePreview {
+  /** Objects by id: their location, rotation and scale. */
+  channels?: ReadonlyMap<string, Channels>;
+  /** Armature objects by id: the channels of some bones by name. */
+  poses?: ReadonlyMap<string, Readonly<Record<string, Channels>>>;
+  /** F-curves by key (fcurveKey): they take the place of the stored ones, or are added; null leaves one out. */
+  curves?: ReadonlyMap<string, FCurve | null>;
+  /** Objects by id: the tracks of clips they (and their data) play. */
+  tracks?: ReadonlyMap<string, readonly NlaTrackData[]>;
+}
+
 /** Options of a {@link FrameState}. */
 export interface FrameStateOptions {
+  /** Poses and curves shown in place of the stored ones (its `channels` are the option `channels`). */
+  preview?: Omit<FramePreview, 'channels'> | null;
   /**
    * A frame state of the same document whose reading of the document this one shares (the
    * document must not have changed since). Every frame state of an unchanged document shares its
@@ -80,6 +97,22 @@ interface Overlay {
 
 type Block = Record<string, unknown>;
 
+/** A pose with the channels of some bones replaced; their constraints and settings stay. */
+function withPose(
+  pose: ObjectData['pose'],
+  bones: Readonly<Record<string, Channels>>,
+): NonNullable<ObjectData['pose']> {
+  const out: Record<string, PoseBone> = { ...pose?.bones };
+  for (const [name, c] of Object.entries(bones))
+    out[name] = {
+      ...(Object.hasOwn(out, name) ? out[name] : { constraints: [] }),
+      location: c.location,
+      rotation_euler: c.rotation_euler,
+      scale: c.scale,
+    };
+  return { ...pose, bones: out };
+}
+
 /**
  * Lazily animated datablocks of one frame: the clips of the NLA first, then F-curves, then drivers.
  * A driver reading a datablock that is still being resolved (e.g. its own object) sees the values
@@ -108,7 +141,38 @@ class AnimatedStore {
       affected: ReadonlySet<string>;
       data: ReadonlySet<string> | null;
     } | null = null,
-  ) {}
+    private readonly preview: FrameStateOptions['preview'] = null,
+  ) {
+    for (const [key, curve] of preview?.curves ?? []) {
+      const at = curve ? `${curve.target_type}:${curve.target_id}` : key.split(':', 2).join(':');
+      this.previewed.set(at, (this.previewed.get(at) ?? new Map<string, FCurve | null>()).set(key, curve));
+    }
+  }
+
+  /** The preview's curves by the datablock they animate. */
+  private readonly previewed = new Map<string, Map<string, FCurve | null>>();
+
+  /** The curves of a datablock, with those of the preview in place of the stored ones. */
+  private curvesOf(k: string): readonly FCurve[] | undefined {
+    const stored = this.input.curves.get(k);
+    const own = this.previewed.get(k);
+    if (!own) return stored;
+    const kept = (stored ?? []).filter((c) => !own.has(fcurveKey(c)));
+    return [...kept, ...[...own.values()].filter((c) => c && !c.mute && c.keyframes.length > 0)] as FCurve[];
+  }
+
+  /** The tracks playing on a datablock, with those of the preview in place of the stored ones. */
+  private tracksOf(k: string): NlaInput | undefined {
+    const own = this.preview?.tracks;
+    if (!own?.size) return this.input.nla.get(k);
+    for (const [id, tracks] of own) {
+      if (k === `object:${id}`) return { tracks, target: 'OBJECT' };
+      const o = this.input.rawById.get(id);
+      const type = o?.data ? dataAnimType(o.type) : null;
+      if (o && type && k === `${type}:${o.data}`) return { tracks, target: 'DATA' };
+    }
+    return this.input.nla.get(k);
+  }
 
   private raw(type: AnimTargetType, id: string): Block | null {
     const d = this.doc;
@@ -136,8 +200,8 @@ class AnimatedStore {
     const k = `${type}:${id}`;
     if (this.animated.has(k)) return this.animated.get(k)!;
     const raw = this.raw(type, id);
-    const curves = raw ? this.input.curves.get(k) : undefined;
-    const nla = raw ? this.input.nla.get(k) : undefined;
+    const curves = raw ? this.curvesOf(k) : undefined;
+    const nla = raw ? this.tracksOf(k) : undefined;
     // an object is the shared input's: this frame state's is a copy (writeChannel replaces the
     // fields it writes, copying nested values along their paths, so the input is never written)
     let out = raw && (curves || nla || type === 'object') ? { ...raw } : raw;
@@ -145,11 +209,14 @@ class AnimatedStore {
     if (out && nla) applyNla(out, nla.tracks, frame, nla.target, this.input.action);
     if (out && curves)
       for (const fc of curves) {
-        const v = evaluateFCurve(fc, frame, this.input.keys(fc));
+        const shown = this.previewed.size > 0 && this.previewed.get(k)?.get(fcurveKey(fc)) === fc;
+        const v = evaluateFCurve(fc, frame, shown ? sortedKeyframes(fc) : this.input.keys(fc));
         if (v !== undefined) writeChannel(out, fc.path, fc.index, v);
       }
     const c = raw && type === 'object' ? this.channels?.get(id) : undefined;
     if (out && c) out = { ...out, location: c.location, rotation_euler: c.rotation_euler, scale: c.scale };
+    const posed = raw && type === 'object' ? this.preview?.poses?.get(id) : undefined;
+    if (out && posed) out = { ...out, pose: withPose(out.pose as ObjectData['pose'], posed) };
     this.animated.set(k, out);
     return out;
   }
@@ -242,7 +309,15 @@ export class FrameState {
       affected: this.over.affected,
       data: options.affectedData ?? null,
     };
-    this.store = new AnimatedStore(doc, frame, input, this.errors, options.channels, fallback);
+    this.store = new AnimatedStore(
+      doc,
+      frame,
+      input,
+      this.errors,
+      options.channels,
+      fallback,
+      options.preview,
+    );
     // an overlay lists the scene's objects only when asked for them
     if (!this.over) void this.byId;
   }

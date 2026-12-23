@@ -10,7 +10,7 @@ import { actionFromFCurves, channelKey, livesOn, rigOf, tracksOf, type ActionIni
 import { clipDataBlock, listChannels, objectCurves, type ChannelPicker, type ObjectCurve } from './channels';
 import { hiddenChannels, hiddenWarning } from './hidden';
 import { freeName, freeStripName, storeTracks } from './lookup';
-import { stripFit, stripRound, withStripLength } from './strips';
+import { shiftStrip, stripFit, stripRound, withStripLength } from './strips';
 import { actionChannelValue } from '../anim/nla';
 
 /*
@@ -59,6 +59,43 @@ export function repeatsUntil(s: NlaStripData, until: number): number {
     );
   if (!(round > 0)) throw new OperatorError('A clip of one frame has no length to repeat', 'INVALID_PARAMS');
   return (until - s.frame_start) / round;
+}
+
+/** What changes how a strip plays; what is left out stays. */
+export interface StripTiming {
+  /** Where it starts. */
+  frame?: number;
+  /** The part of its clip it plays. */
+  action_from?: number;
+  action_to?: number;
+  repeat?: number;
+  /** Instead of repeat: it goes on until this frame. */
+  until?: number;
+  scale?: number;
+  blend_in?: number;
+  blend_out?: number;
+}
+
+/** A strip played in another way: its end follows, and fades nobody asked for shrink with it. */
+export function retimedStrip(strip: NlaStripData, p: StripTiming): NlaStripData {
+  let s = { ...strip };
+  if (p.frame !== undefined) s = shiftStrip(s, p.frame - s.frame_start);
+  if (p.action_from !== undefined) s.action_frame_start = p.action_from;
+  if (p.action_to !== undefined) s.action_frame_end = p.action_to;
+  if (p.repeat !== undefined) s.repeat = p.repeat;
+  if (p.scale !== undefined) s.scale = p.scale;
+  if (p.until !== undefined) s.repeat = repeatsUntil(s, p.until);
+  if ([p.repeat, p.until, p.scale, p.action_from, p.action_to].some((v) => v !== undefined))
+    s = withStripLength(s);
+  if (p.blend_in !== undefined) s.blend_in = p.blend_in;
+  if (p.blend_out !== undefined) s.blend_out = p.blend_out;
+  const len = s.frame_end - s.frame_start;
+  const fades = s.blend_in + s.blend_out;
+  if (fades > len && p.blend_in === undefined && p.blend_out === undefined) {
+    s.blend_in *= len / fades;
+    s.blend_out *= len / fades;
+  }
+  return s;
 }
 
 /** The size of an armature against that of the one a clip was made on (NlaStripData.location_scale). */
@@ -119,7 +156,12 @@ export function placeStrip(
     if (curves.length && own === 'PUSH_DOWN') {
       // whole objects or whole bones, so that nothing of a pose is left behind on top
       const paths = new Set(curves.map((c) => `${c.target}:${c.path}`));
-      const pushed = pushDownKeys(doc, o, { pick: (c) => paths.has(`${c.target}:${c.path}`) });
+      // below the track the strip goes on, else it would go on hiding it
+      const at = opts.track !== undefined ? tracksOf(o).findIndex((t) => t.id === opts.track) : -1;
+      const pushed = pushDownKeys(doc, o, {
+        pick: (c) => paths.has(`${c.target}:${c.path}`),
+        ...(at >= 0 ? { index: at } : {}),
+      });
       o = pushed.object;
       warnings.push(...pushed.warnings);
     } else for (const c of curves) doc.removeFCurve(fcurveKey(c.fc));

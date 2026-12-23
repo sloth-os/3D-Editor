@@ -12,4 +12,44 @@
  *     load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
  *   });
  */
-export {};
+import { stageModule } from '../stage/hooks';
+import { registerPanel } from './panels';
+
+stageModule.load = () => import('../stage/stage');
+
+registerPanel({
+  id: 'pose',
+  label: 'Pose',
+  slot: 'right',
+  workspaces: ['Character', 'Animation'],
+  opens: true,
+  load: () => import('../stage/PosePanel').then((m) => m.PosePanel),
+});
+
+registerPanel({
+  id: 'graph',
+  label: 'Graph Editor',
+  slot: 'bottom',
+  workspaces: ['Character', 'Animation'],
+  before: 'uv',
+  minHeight: 260,
+  load: () => import('../stage/graph/GraphEditor').then((m) => m.GraphEditor),
+});
+
+registerPanel({
+  id: 'clips',
+  label: 'Clips',
+  slot: 'bottom',
+  workspaces: ['Character', 'Animation'],
+  before: 'uv',
+  minHeight: 260,
+  load: () => import('../stage/clips/ClipEditor').then((m) => m.ClipEditor),
+});
+
+registerPanel({
+  id: 'motion',
+  label: 'Motion',
+  slot: 'right',
+  workspaces: ['Character', 'Animation'],
+  load: () => import('../stage/MotionPanel').then((m) => m.MotionPanel),
+});

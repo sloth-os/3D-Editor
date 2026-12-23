@@ -45,6 +45,23 @@ export interface ModalResult {
   params: Record<string, unknown>;
 }
 
+/** A transform that runs while the pointer moves: of objects and mesh elements here, of bones in Pose Mode. */
+export interface ModalTool {
+  readonly kind: ModalKind;
+  /** The transform shown, in world space about its pivot; the gizmo sets it and calls {@link preview}. */
+  current: Mat4;
+  readonly isEmpty: boolean;
+  update(mouse: { x: number; y: number }, mods: { ctrl: boolean; shift: boolean }): void;
+  setAxis(axis: Axis, plane: boolean): void;
+  /** A digit, a point, a minus or Backspace of a typed value; false for another key. */
+  typeKey(key: string): boolean;
+  preview(): void;
+  /** The mouse wheel while it runs. */
+  wheel?(up: boolean): void;
+  /** Ends it: the operator call that stores what is shown, null when cancelled or nothing changed. */
+  finish(confirm: boolean): ModalResult | null;
+}
+
 /** The core transform mode of a modal kind. */
 const MODES: Record<ModalKind, TransformMode> = {
   translate: 'TRANSLATE',
@@ -66,7 +83,7 @@ const MODES: Record<ModalKind, TransformMode> = {
  * constraints, drivers or other datablocks (see ObjectTransform.worlds). Cancelling draws every
  * object as before and changes nothing.
  */
-export class ModalTransform {
+export class ModalTransform implements ModalTool {
   readonly pivot: THREE.Vector3;
   private pivotScreen: { x: number; y: number };
   private start: { x: number; y: number };
@@ -392,7 +409,7 @@ export class ModalTransform {
   }
   scaleValue: Vec3 = [1, 1, 1];
 
-  private preview(): void {
+  preview(): void {
     const { state } = this.session;
     const pivot: Vec3 = [this.pivot.x, this.pivot.y, this.pivot.z];
     if (this.editBase) {

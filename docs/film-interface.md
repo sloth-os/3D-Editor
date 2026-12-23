@@ -12,20 +12,20 @@ The tabs at the top follow the way a film is made, from left to right; on a phon
 workspace chooses the tab the area under the viewport opens on, the panels in the right column and,
 where it helps, how the viewport looks. Everything else stays where you put it.
 
-| Workspace | For                                            | Below the viewport                     | Right column         | Entering it               |
-| --------- | ---------------------------------------------- | -------------------------------------- | -------------------- | ------------------------- |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Info       | Director (Shots)     |                           |
-| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence           | Director             |                           |
-| Layout    | Building and placing                           | every tab, opens on the Timeline       | Properties           |                           |
-| Modeling  | Shapes                                         | every tab, opens on the Timeline       | Properties           |                           |
-| Shading   | Materials                                      | every tab, opens on the UV Editor      | Properties           | Material Preview          |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Timeline, Assets, Info     | Properties, Director |                           |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet     | Properties           |                           |
-| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info             | Properties           |                           |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info             | Properties           | Rendered, camera view     |
-| Edit      | The cut, sound, titles                         | Sequence, Timeline, Dope Sheet, Assets | Director (Shots)     | Camera view, Follow Shots |
-| Deliver   | Checks and the finished file                   | Sequence, Info, Diagnostics            | Properties (Render)  | Camera view, Follow Shots |
-| Scripting | The console and the log of what the editor did | every tab, opens on the Console        | Properties           |                           |
+| Workspace | For                                            | Below the viewport                                      | Right column                       | Entering it               |
+| --------- | ---------------------------------------------- | ------------------------------------------------------- | ---------------------------------- | ------------------------- |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Info                        | Director (Shots)                   |                           |
+| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                           |                           |
+| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Properties                         |                           |
+| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                         |                           |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                         | Material Preview          |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Pose, Motion, Director |                           |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | Properties, Pose, Motion           |                           |
+| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | Properties                         |                           |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | Properties                         | Rendered, camera view     |
+| Edit      | The cut, sound, titles                         | Sequence, Timeline, Dope Sheet, Assets                  | Director (Shots)                   | Camera view, Follow Shots |
+| Deliver   | Checks and the finished file                   | Sequence, Info, Diagnostics                             | Properties (Render)                | Camera view, Follow Shots |
+| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                         |                           |
 
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
@@ -126,6 +126,155 @@ const keys = doc
   .filter((c) => /bones\["(UpperArm|Forearm|Hand)\.R"\]/.test(c.path))
   .flatMap((c) => c.keyframes.map((k) => ({ fcurve: core.fcurveKey(c), frame: k.frame })));
 ops('anim.keyframes_move', { keys, scale: 0.7, round: true });
+```
+
+## Pose Mode
+
+The Character and Animation workspaces open on the panel **Pose**. Click any part of a character,
+then **Pose** (Ctrl + Tab in the viewport): its bones show over the picture, drawn as limbs, circles
+for hands, feet and hips, and pins for fingers.
+
+| To                    | Mouse                                              | Touch                       | Keys                                                                       |
+| --------------------- | -------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------- |
+| Choose a bone         | click the bone or that part of the body            | tap it                      | A all, Alt + A none, Ctrl + I the others, \[ and \] parent and child       |
+| Choose several        | Shift + click, or a box                            | the figure in the panel     | Shift + M the other side                                                   |
+| Move, turn, scale     | drag a bone; the gizmo of the tool Rotate or Scale | choose a bone, then drag it | G, R, S; then X, Y or Z for the bone's axis, again the world's, again none |
+| Give an exact value   |                                                    | the panel                   | a number while it moves, then Enter                                        |
+| Key the pose          | **Key pose**                                       | **Key pose**                | I; Alt + I deletes the keys at this frame                                  |
+| Copy, paste, mirrored | the buttons under **Keys**                         | the buttons under **Keys**  | Ctrl + C, Ctrl + V, Ctrl + Shift + V                                       |
+| Back to rest          | the menu **Pose**                                  | the menu **Pose**           | Alt + G location, Alt + R rotation, Alt + S scale                          |
+| Leave without change  | right click while it moves                         |                             | Escape while it moves; Tab leaves Pose Mode                                |
+
+- **Hands and feet** lead their limb: drag a hand and the elbow follows, turned the way it was; the
+  hand keeps its own direction. What is chosen as a hand counts for its arm when it is keyed, copied
+  or mixed.
+- **The hips** move the body while the feet stay where they stand. **Stays in place** says which
+  hands and feet do.
+- **Other bones** are led by their tip; the wheel makes the chain that follows longer or shorter.
+- **Auto key** stores every change as a key at the current frame. Without it, a pose without keys is
+  only stored, and one with keys is keyed where they are. A bone keyed for the first time also gets
+  a key at the pose before, so that it leaves that one.
+- Whatever moves is one step of the undo, however many bones take part, and what the viewport shows
+  during a drag is what is stored.
+
+**Between poses** is the slider of the in-between: at 50 % the pose at the current frame is halfway
+between the key before and the key after, at 80 % closer to the next; beyond the ends it goes past
+them.
+
+**Pose library** holds the poses the character knows, and the shapes of its hands, as small
+pictures. A click takes a pose; dragging sideways on a card mixes it in by as much as the hand goes.
+With bones chosen only those take it: a waving arm over a sitting body. **Save** keeps the pose of
+now under a name, as a clip of one frame with the tag `pose`, in this project.
+
+**Seen in the viewport** switches on the ghosts of the poses before (blue) and after (orange), by
+keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots
+close together are slow. **On twos** holds each pose for two frames
+([film-animation.md](film-animation.md)).
+
+## Graph Editor
+
+The curves of what is selected, over the same time as the Timeline; in Pose Mode those of the chosen
+bones. At the left are the channels with their colours: a click chooses one, the eye hides it, the
+lock keeps it from changes.
+
+| To                                | Mouse                                                       | Keys                            |
+| --------------------------------- | ----------------------------------------------------------- | ------------------------------- |
+| Choose keys                       | click, Shift + click, a box                                 | A all, Alt + A none             |
+| Move them                         | drag one; Shift keeps to one direction, Ctrl off the frames | Alt + arrows, with Shift by ten |
+| Bend a curve                      | drag a handle of a chosen key                               |                                 |
+| Scale keys in time or value       | an edge of the frame around two or more chosen keys         |                                 |
+| Add a key                         | double click, or Ctrl + click, on a curve                   |                                 |
+| Zoom the values                   | wheel, or drag, on the scale at the right                   |                                 |
+| Zoom the time                     | Ctrl + wheel                                                | + and −                         |
+| See everything, or the chosen     | double click on the ruler                                   | Home                            |
+| Compare large and small movements | **Normalize**                                               | N                               |
+| Delete keys                       | **Delete**                                                  | X                               |
+
+The header sets how the chosen keys lead to the next (constant, linear, Bézier, and the curves that
+overshoot, bounce or swing), at which end they ease, how their handles behave, and what a curve does
+before its first and after its last key: hold, run on, or repeat. One chosen key shows its frame and
+its value to type. A curve with modifiers (a shake) is drawn thin as it is without them, and as it
+plays.
+
+The viewport follows every drag; the drag is one `anim.keyframes_edit` when it ends.
+
+## Clips
+
+The tab **Clips** is the editor of the tracks of [film-animation.md](film-animation.md): under each
+object its own keys, below them its tracks, the one that wins at the top.
+
+| To                       | Mouse                                                                            | Touch                                               | Keys                         |
+| ------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------- |
+| Place a clip             | drag it from the panel Motion onto a track, or onto the name's row for a new one | tap it in the panel: it starts at the current frame |                              |
+| Choose a strip           | click, Shift + click                                                             | tap                                                 |                              |
+| Move it                  | drag it, also to another track                                                   | drag the chosen strip                               | Alt + ← →, with Shift by ten |
+| Trim or repeat it        | drag its end: shorter cuts, longer plays it again                                | drag an end of the chosen strip                     |                              |
+| Play it slower or faster | Shift + drag an end                                                              | **Speed** in the settings                           |                              |
+| Fade it in or out        | drag the dots at its upper corners                                               | drag the dots                                       |                              |
+| Cut it                   | **Cut**, at the current frame                                                    | **Cut**                                             | K                            |
+| Mute it, take it away    | **Settings**, **Delete**                                                         | **Settings**, **Delete**                            | M, X                         |
+
+Dragged strips stop at the current frame, at markers, shots and other strips; Ctrl moves them
+freely. Where one would lie on another it turns red, and letting go changes nothing. **M** and **S**
+beside a track mute it or play it alone; a double click on its name renames it.
+
+**Keys hide clips.** Keys of an object win over its tracks at every frame, also outside of their own
+range. Strips under them are striped, and a line above the tracks says so: **Put them below** turns
+the keys into a clip on the lowest track. A clip placed by hand does this by itself, so that it
+always shows. **Keys to clip** puts them on top; **Clips to keys** writes everything as plain keys
+and mutes the tracks.
+
+## Motion
+
+The panel **Motion** of the Character and Animation workspaces.
+
+**Clips** shows the clips of the project, each moving on the figure of the selected character. A
+click plays one on what is selected from the current frame on. **Save clip** keeps the motion
+between two frames as a new one, clips and keys together.
+
+**Record** turns what a hand does into keys while the film plays:
+
+| Button           | For         | How                                                                                                                                                                                         |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Move by hand     | any object  | Take hold of it in the viewport: the film starts, the object follows along the ground or in the plane of the picture, letting go ends the take                                              |
+| Carry the camera | a camera    | After a count of three: drag to look, W A S D to walk, Q and E down and up, Shift faster. With two thumbs: the left half of the picture walks, the right half looks. A gamepad: both sticks |
+| Walk it          | a character | After the count: W A S D or the arrows, a finger as a stick, or a gamepad; Shift runs. Its steps are planted when the take is stored                                                        |
+
+While a character is walked the view goes along with it, unless it looks through the camera.
+
+A take begins at the current frame and ends with **Done**, Enter, or the end of the scene; Escape
+throws it away. **Film speed** plays the film slower while recording; **Smoothing** is over how many
+frames the tremble of the hand is taken out. The take replaces the keys in its range and is one step
+of the undo.
+
+**Change motion** holds the operators that treat motion as a whole, as forms: shake and sway
+(`anim.noise`), on twos (`anim.step`), repeat (`anim.loop`), slower or faster (`anim.keys_retime`),
+copy to another time (`anim.keys_copy`), everything to keys (`nla.bake`).
+
+## Operators of posing and recording
+
+| Operator                 | Parameters                                                                                                     | What it does                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `pose.transforms_set`    | `object`, `bones` {name: {`location`, `rotation_euler`, `scale`}}, `keyframe`, `frame`                         | Poses many bones in one step                                                         |
+| `anim.record`            | `object`, `from`, `channels` [{`path`, `index`, `target`, `samples`, `tolerance`}], `smooth` (2), `detail` (1) | Turns one value a frame into few keys, the tremble smoothed out                      |
+| `anim.drive`             | `actor`, `from`, `path` [[x, y] a frame], `gait` (auto)                                                        | Walks an actor along a steered way, with planted steps, standing where the way rests |
+| `anim.extrapolation_set` | `curves` or `objects` or a target, `type`                                                                      | What curves do before their first and after their last key                           |
+
+### An example: a wave during a walk
+
+1. In the Animation workspace select the actor and press **Walk it** in the panel Motion. After the
+   count hold W for three seconds, then press Enter. Play: it walks where you led it.
+2. Go to the frame at which it should wave. Click the actor, then **Pose**; tap an upper arm.
+3. In the **Pose library** click **Wave**: only the arm takes it. **Key pose** (I). Two seconds
+   later take **Stand** for the arm and key it.
+4. Open the Graph Editor, choose the keys of the forearm and set **Interpolation** to Back: the arm
+   swings a little past the pose before it rests.
+
+The first step from a script, a walk of two seconds:
+
+```js
+const path = Array.from({ length: 49 }, (_, i) => [0, (-1.3 * i) / 24]);
+ops('anim.drive', { actor: 'Mara', from: 1, path });
 ```
 
 ## While it plays
@@ -345,5 +494,12 @@ commits it in batches; changes others make to the text meanwhile are merged into
 
 - The Dope Sheet moves, scales and deletes keys. Values and handles are the Graph Editor's.
 - Markers are shown on the rulers; they are made and named by the film's operators.
-- Clips on an object's tracks ([film-animation.md](film-animation.md)) are not keys and have no row
-  here.
+- Clips on an object's tracks are not keys: the Clip editor shows them, the Dope Sheet does not.
+- Pose Mode poses one character at a time. Bones that only follow others by a constraint cannot be
+  taken hold of: they show where they are led.
+- Ghosts are drawn after the hand rests, not during a drag. With many characters in a scene only the
+  active one has them.
+- A recorded camera or object that has constraints or drivers keeps them: they go on over the keys.
+  While a character is walked by hand its legs are a first idea; the planted steps come with the
+  stored take, and a turn on the spot may make it arrive a little later than the hand did.
+- The poses of the library that a project saves are clips of that project and travel with it.

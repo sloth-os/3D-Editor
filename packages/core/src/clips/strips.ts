@@ -95,6 +95,25 @@ export function splitNlaStrip(s: NlaStripData, frame: number): NlaStripData[] {
   ];
 }
 
+/** Tracks with strips moved by frames and, with `track`, onto it; the others stay as they are. */
+export function movedTracks(
+  tracks: readonly NlaTrackData[],
+  strips: ReadonlySet<string>,
+  delta: number,
+  track: string | null = null,
+): NlaTrackData[] {
+  const moved = tracks.flatMap((t) =>
+    t.strips.filter((s) => strips.has(s.id)).map((s) => ({ to: track ?? t.id, strip: shiftStrip(s, delta) })),
+  );
+  return tracks.map((t) => ({
+    ...t,
+    strips: [
+      ...t.strips.filter((s) => !strips.has(s.id)),
+      ...moved.filter((m) => m.to === t.id).map((m) => m.strip),
+    ],
+  }));
+}
+
 const byStart = (a: NlaStripData, b: NlaStripData) => a.frame_start - b.frame_start;
 
 /** A track with its strips in the order they start. */

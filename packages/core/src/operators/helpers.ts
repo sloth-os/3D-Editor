@@ -56,8 +56,9 @@ export function resolveObjectIds(ctx: OperatorContext, refs: string[] | undefine
   });
 }
 
+/** Object Mode, or Pose Mode, which changes no mesh and holds nothing that is not stored. */
 export function pollObjectMode(ctx: OperatorContext): true | string {
-  return ctx.state.mode === 'OBJECT' ? true : 'Operator requires Object Mode';
+  return ctx.state.mode === 'OBJECT' || ctx.state.mode === 'POSE' ? true : 'Operator requires Object Mode';
 }
 
 export function pollHasSelection(ctx: OperatorContext): true | string {

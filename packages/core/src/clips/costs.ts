@@ -22,6 +22,9 @@ const SAMPLE_PEAK = 8;
 /** Channels a bone has. */
 const BONE_CHANNELS = 9;
 
+/** Channels a walk keys: the turns of a body's bones, its hips and where it is. */
+const ACTOR_CHANNELS = 97;
+
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
@@ -202,6 +205,41 @@ const pose: Estimator = (ctx, p) => {
   });
 };
 
+/** Bones posed by hand: a key and at most another at the pose before, on each channel of each bone. */
+const setPose: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  const channels = BONE_CHANNELS * Object.keys((p.bones as object | undefined) ?? {}).length;
+  return writes(2 * channels, channels, 'the number of bones', {
+    rewritten: keysOf(ctx.doc, o ? [o] : []).keys,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+
+/** A take: at worst a key a frame on each of its channels. */
+const take: Estimator = (ctx, p) => {
+  let values = 0;
+  let curves = 0;
+  for (const c of list(p.channels) as { samples?: unknown }[]) {
+    const samples = list(c?.samples);
+    const width = Array.isArray(samples[0]) ? samples[0].length : 1;
+    values += samples.length * width;
+    curves += width;
+  }
+  return writes(values, curves, 'the number of samples', {
+    rewritten: keysOf(ctx.doc, refObjects(ctx, [p.object])).keys,
+    bytes: values * 24,
+  });
+};
+
+/** A walk: at worst every channel of the body keyed at half of the frames. */
+const drive: Estimator = (ctx, p) => {
+  const frames = list(p.path).length;
+  return writes(ACTOR_CHANNELS * (frames / 2 + 4), ACTOR_CHANNELS, 'the number of places', {
+    rewritten: keysOf(ctx.doc, refObjects(ctx, [p.actor])).keys,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+
 const retime: Estimator = (ctx, p) => {
   const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, p.objects));
   // two keys a curve where it is cut; repeating curves are written out over the scene
@@ -227,6 +265,9 @@ export const CLIP_COSTS: OperatorCosts = {
     'anim.keys_copy': copy,
     'anim.keys_retime': retime,
     'pose.copy': pose,
+    'pose.transforms_set': setPose,
+    'anim.record': take,
+    'anim.drive': drive,
   },
   unestimated: [
     { match: 'action.remove', reason: 'only removes clips and strips' },

@@ -48,7 +48,7 @@ const VIEWS = 'FRONT | BACK | RIGHT | LEFT | TOP | BOTTOM | CAMERA';
 /** The viewport shadings (view.shading, screenshot). */
 const SHADING_VALUES = ['WIREFRAME', 'SOLID', 'MATERIAL', 'RENDERED'] as const;
 const SHADINGS = SHADING_VALUES.join(' | ');
-const MODES = 'OBJECT | EDIT | SCULPT | VERTEX_PAINT';
+const MODES = 'OBJECT | EDIT | SCULPT | VERTEX_PAINT | POSE';
 /** Largest screenshot side (pixels). */
 const MAX_SCREENSHOT = 4096;
 

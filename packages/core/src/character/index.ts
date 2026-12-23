@@ -27,3 +27,4 @@ export {
   type SpeechEvent,
 } from './face-track';
 export { SPOKEN_TEXT_LIMIT, speechCues } from './speech-text';
+export { knownPoses, type KnownPose } from './known-poses';

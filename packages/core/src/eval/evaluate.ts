@@ -36,10 +36,10 @@ import type { SpriteBatch } from '../fx/types';
 import { evaluateEffects, hasEmitters } from '../fx/evaluate';
 import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
-import { FrameState, type EvalError } from './frame-state';
+import { FrameState, type EvalError, type FramePreview } from './frame-state';
 import { shotScene } from './shot-scene';
 
-export type { EvalError } from './frame-state';
+export type { EvalError, FramePreview } from './frame-state';
 
 export interface EvaluatedObject {
   id: string;
@@ -110,6 +110,10 @@ export interface EvaluateOptions {
    * world and lights (ShotFilmData, eval/shot-scene.ts). Without it the scene is seen as it is.
    */
   shot?: string | null;
+  /** What an editor shows before it is stored (a pose or a curve being dragged, a take being recorded). */
+  preview?: FramePreview | null;
+  /** Only these objects, without copies, particles and simulations: ghosts of other frames, small pictures. */
+  only?: ReadonlySet<string>;
 }
 
 interface MeshCacheEntry {
@@ -205,7 +209,7 @@ export class SceneEvaluator {
           return o?.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
         },
       });
-    if (!opts.noPhysics && hasRigidBodies(doc)) {
+    if (!opts.noPhysics && !opts.only && hasRigidBodies(doc)) {
       try {
         simulated = simulate(frame);
         // per-object problems (bodies left out, shape fallbacks) do not stop the simulation
@@ -215,9 +219,16 @@ export class SceneEvaluator {
         physicsErrors.push({ source: 'rigidbody', message: (e as Error).message });
       }
     }
-    const fs = new FrameState(doc, frame, simulated);
+    const { preview, only } = opts;
+    const fs = new FrameState(
+      doc,
+      frame,
+      simulated,
+      preview ? { channels: preview.channels, preview } : undefined,
+    );
     fs.errors.push(...physicsErrors);
-    for (const o of fs.objects) fs.world(o.id);
+    const shown = only ? fs.objects.filter((o) => only.has(o.id)) : fs.objects;
+    for (const o of shown) fs.world(o.id);
 
     const materialCache = new Map<string, MaterialData | null>();
     const material = (id: string | null): MaterialData | null => {
@@ -458,7 +469,7 @@ export class SceneEvaluator {
       if (!visibleCollections.has(cid)) visibleCollections.set(cid, doc.isCollectionVisible(cid));
       return visibleCollections.get(cid)!;
     };
-    for (const o of fs.objects) {
+    for (const o of shown) {
       const ev: EvaluatedObject = {
         id: o.id,
         name: o.name,
@@ -525,7 +536,7 @@ export class SceneEvaluator {
 
     const byId = new Map(out.map((o) => [o.id, o]));
     let instances: EvaluatedInstance[] = [];
-    if (fs.objects.some((o) => o.instance_type === 'COLLECTION' || o.particle_systems?.length)) {
+    if (!only && fs.objects.some((o) => o.instance_type === 'COLLECTION' || o.particle_systems?.length)) {
       try {
         const res = expandInstances({ doc, frame, forRender, objects: out, byId });
         instances = res.instances;
@@ -535,7 +546,7 @@ export class SceneEvaluator {
       }
     }
     let sprites: SpriteBatch[] = [];
-    if (hasEmitters(fs.objects)) {
+    if (!only && hasEmitters(fs.objects)) {
       try {
         const simulatedAt = (f: number) => (simulated && f !== frame ? simulate(f) : simulated);
         const res = evaluateEffects({ doc, frame, forRender, fs, objects: out, byId, simulatedAt });

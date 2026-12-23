@@ -29,6 +29,7 @@ import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from '.
 
 export * from './types';
 export { BUILT_KINDS, defaultHeight as defaultActorHeight } from './kinds';
+export { actorPosition } from './locomotion';
 export { OPENPOSE18_KEYPOINTS, QUADRUPED_KEYPOINTS } from './keypoints';
 export { isGesture } from './layers';
 export { MAX_ACTOR_HEIGHT, MIN_ACTOR_HEIGHT } from './actor';
