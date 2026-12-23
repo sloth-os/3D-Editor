@@ -11,8 +11,12 @@
  * - shot cameras: desk_role 'camera', desk_shot (the shot's id);
  * - rigid bodies desk.physics_bake let float on water: desk_floats (the frame they reached it);
  * - actors that belong in the water (swimmers, waders): desk_in_water, true or the frames they do
- *   (water.ts inWaterSpans), which desk.check's walks_on_water leaves alone.
+ *   (water.ts inWaterSpans), which desk.check's walks_on_water leaves alone;
+ * - actors that are film characters (docs/film-characters.md): film_character, what they are made from.
  */
+
+/** Custom property of a film character's armature object: its spec as JSON (character/spec.ts). */
+export const FILM_CHARACTER_PROP = 'film_character';
 
 export const DESK_PROPS = {
   role: 'desk_role',

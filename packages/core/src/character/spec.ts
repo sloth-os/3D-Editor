@@ -4,7 +4,8 @@ import {
   type HumanoidKind,
   type HumanoidLayout,
 } from '../desk/characters/mannequin';
-import { HUMANOID_KINDS } from '../desk/characters/types';
+
+import { FILM_CHARACTER_PROP } from '../desk/props';
 import { OperatorError } from '../operators/context';
 
 /*
@@ -14,8 +15,8 @@ import { OperatorError } from '../operators/context';
  * the character's source: the same spec builds the same bones and meshes, on every machine.
  */
 
-/** Custom property of a film character's armature object: its spec as JSON. */
-export const FILM_CHARACTER_PROP = 'film_character';
+/** The desk's kinds of people. */
+const PEOPLE = Object.keys(HUMANOID_DEFAULT_HEIGHTS) as [HumanoidKind, ...HumanoidKind[]];
 
 /** Clothes a character can wear, from the skin outwards. */
 export const CLOTHES_ITEMS = [
@@ -93,7 +94,7 @@ export type CharacterClothes = z.infer<typeof characterClothesSchema>;
 /** The fields a character is described with, every one optional (docs/film-characters.md). */
 export const characterSpecSchema = z.object({
   kind: z
-    .enum(HUMANOID_KINDS)
+    .enum(PEOPLE)
     .optional()
     .describe(
       'Kind of person: adult, man, woman, child, toddler, elder (stoops a little). It brings the proportions the ' +
@@ -153,6 +154,9 @@ export interface CharacterDesign {
   detail: 0 | 1 | 2;
   seed: number;
 }
+
+/** Whether two kinds of people have legs of the same proportions: what one walks, the other can. */
+export const sameLegs = (a: HumanoidKind, b: HumanoidKind): boolean => DESK_LEGS[a].hip === DESK_LEGS[b].hip;
 
 interface KindProportions {
   heads: number;

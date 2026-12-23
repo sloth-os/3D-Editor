@@ -330,9 +330,7 @@ export function addRoll(
     for (let k = 0; k < around; k++) {
       const c = Math.cos((2 * Math.PI * k) / around) * w;
       const d = Math.sin((2 * Math.PI * k) / around) * h;
-      s.positions.push(
-        ...([0, 1, 2].map((j) => line[i][j] + side[j] * c + up[j] * d) as Vec3),
-      );
+      s.positions.push(...([0, 1, 2].map((j) => line[i][j] + side[j] * c + up[j] * d) as Vec3));
     }
   }
   const put = (f: number[]) => {

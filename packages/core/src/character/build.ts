@@ -18,17 +18,9 @@ import {
   hairSurface,
   headSurface,
 } from './head';
-import { bodyField, bodyShape, neckSeam, type BodyShape } from './shape';
+import { bodyField, bodyShape, loftOf, neckSeam, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign } from './spec';
-import {
-  loopAt,
-  mergeSurface,
-  sewLoops,
-  sewOn,
-  surfaceOf,
-  trimSurface,
-  type Surface,
-} from './surface';
+import { loopAt, mergeSurface, sewLoops, sewOn, surfaceOf, trimSurface, type Surface } from './surface';
 import { WeightField, toRest, type SkinWeights, type WeightStyle } from './weights';
 
 /*
@@ -126,19 +118,23 @@ function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: bool
     const { from, to } = shape.arm[S].axis;
     const L = shape.skeleton.hands[S].length;
     const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const arm = loftOf(shape.arm[S]).value;
+    // how far past the seam, on the arm only (the plane of the cut meets the thigh too)
     const past = (p: Readonly<Vec3>) =>
-      (p[0] >= 0) === (S === 'L')
-        ? ((p[0] - from[0]) * (to[0] - from[0]) + (p[2] - from[2]) * (to[2] - from[2])) / len -
-          (len - HAND_SEAM * L)
-        : -1;
+      Math.min(
+        ((p[0] - from[0]) * (to[0] - from[0]) + (p[2] - from[2]) * (to[2] - from[2])) / len -
+          (len - HAND_SEAM * L),
+        0.03 * h - arm(p[0], p[1], p[2]),
+      );
     s = trimSurface(s, (p) => -past(p) - 0.45 * cell);
     sewOn(s, handSurface(shape, S, cells.hand * L), past, 0.6 * cell);
     if (shod) continue;
     const leg = shape.leg[S].axis;
     const long = Math.hypot(leg.to[0] - leg.from[0], leg.to[2] - leg.from[2]);
     const down = (p: Readonly<Vec3>) =>
-      (p[0] >= 0) === (S === 'L')
-        ? ((p[0] - leg.from[0]) * (leg.to[0] - leg.from[0]) + (p[2] - leg.from[2]) * (leg.to[2] - leg.from[2])) /
+      p[0] >= 0 === (S === 'L')
+        ? ((p[0] - leg.from[0]) * (leg.to[0] - leg.from[0]) +
+            (p[2] - leg.from[2]) * (leg.to[2] - leg.from[2])) /
             long -
           (m.hipZ - m.ankleZ - FOOT_SEAM * h)
         : -1;
@@ -240,7 +236,9 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     const title = TITLES[c.item];
     const cloth = material(c.item, title, c.color, slot === 'feet' ? 0.6 : 0.85);
     const trim =
-      c.trim === c.color ? cloth : material(`${c.item}_trim`, `${title} Trim`, c.trim, slot === 'feet' ? 0.7 : 0.85);
+      c.trim === c.color
+        ? cloth
+        : material(`${c.item}_trim`, `${title} Trim`, c.trim, slot === 'feet' ? 0.7 : 0.85);
     const mats: string[] = [cloth];
     mats[slot === 'feet' ? SHOE_TRIM : TRIM] = trim;
     if (slot === 'feet') {

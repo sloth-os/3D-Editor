@@ -21,7 +21,7 @@ import { uniqueName } from '../../util/names';
 import { DESK_PROPS } from '../props';
 import { keyPose, poseChannelPaths } from './actor';
 import { legFrame, legRigs, solveLeg, type LegSolution } from './gait';
-import { blueprintFor, isHumanoidKind, requireBuiltKind } from './kinds';
+import { blueprintOf, isHumanoidKind, onlyDeskBones, requireBuiltKind } from './kinds';
 import { KeyWriter, bonePath, channelKeys } from './keys';
 import { humanoidStoop } from './mannequin';
 import { HUMAN_POSE_SPECS, groundedPose, humanRotations, poseBones, type HumanPoseSpec } from './poses';
@@ -949,7 +949,7 @@ interface Barrel {
 }
 
 function mountBarrel(doc: SceneDoc, mount: ActorMeta): Barrel {
-  const b = blueprintFor(requireBuiltKind(mount.kind), mount.height).barrel;
+  const b = blueprintOf(mount).barrel;
   const saddle = doc.getArmature(mount.armature)?.bones.find((x) => x.name === 'saddle');
   if (!b || !saddle) {
     const g = mountGirth(doc, mount);
@@ -968,11 +968,12 @@ function ridePose(doc: SceneDoc, rider: ActorMeta, barrel: Barrel, k: number): R
   const kind = requireBuiltKind(rider.kind);
   if (!isHumanoidKind(kind))
     throw new OperatorError(`The rider must be a person (got a ${kind})`, 'INVALID_PARAMS');
-  const bp = blueprintFor(kind, rider.height);
+  const bp = blueprintOf(rider);
   const arm = doc.getArmature(rider.armature);
   if (!arm) throw new OperatorError(`Actor '${rider.name}' has no armature data`, 'FAILED');
   const h = rider.height;
   const { rot } = humanRotations(HUMAN_POSE_SPECS.ride, humanoidStoop(kind), h);
+  bp.fit?.('ride', rot);
   // the barrel in the rider's character space: an ellipse across, its axis below the seat
   const seat = riderSeat(arm, h);
   const W = barrel.halfWidth * k;
@@ -1019,7 +1020,7 @@ function ridePose(doc: SceneDoc, rider: ActorMeta, barrel: Barrel, k: number): R
     rot[leg.foot] = sol.foot;
     if (leg.toe) rot[leg.toe] = sol.toe;
   }
-  return groundedPose(arm, bp.probes, rot, [0, 0, 0], 'none');
+  return onlyDeskBones(bp, groundedPose(arm, bp.probes, rot, [0, 0, 0], 'none'));
 }
 
 /** Drops a rider's pose keys at `frame` (the ride pose or the stand keyed there, and the frame before). */

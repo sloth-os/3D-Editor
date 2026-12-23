@@ -1,14 +1,14 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { compose4, eulerFromRotation, invert4, multiply4 } from '../../math/mat4';
 import { cross3, dot3, normalize3, transformPoint3 } from '../../math/vec3';
-import type { BoneData, PoseBone } from '../../doc/types';
+import type { ArmatureData, BoneData, PoseBone } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { boneRestMatrix, rollFromZAxis } from '../../armature/bone-math';
 import { MeshBuilder, addIcoSphere, addRingSurface } from '../../generate/builder';
 import type { MeshData } from '../../mesh/types';
 import { srgbToLinear } from '../../render/color';
 import { OperatorError } from '../../operators/context';
-import { DESK_PROPS } from '../props';
+import { DESK_PROPS, FILM_CHARACTER_PROP } from '../props';
 
 /*
  * Shared rig vocabulary of the desk actors.
@@ -94,6 +94,23 @@ export interface Blueprint {
    * round it.
    */
   barrel?: { halfWidth: number; halfHeight: number; z: number };
+  /**
+   * Film characters (character/blueprint.ts): fits the rotations of a pose or a gait (radians, by bone)
+   * to the character's own body before they are used: the hands' shape, the arms clear of the trunk.
+   */
+  fit?(pose: string, rot: Record<string, Vec3>): void;
+  /**
+   * Whether the armature has bones the desk's poses and moves leave alone (the helpers, eyes and hair
+   * of a film character): every bone that is not one of `bones`.
+   */
+  ownBones?: boolean;
+}
+
+/** The bones of an actor's armature that the desk's poses and moves key. */
+export function deskBones(bp: Blueprint, arm: ArmatureData): readonly BoneData[] {
+  if (!bp.ownBones) return arm.bones;
+  const known = new Set(bp.bones.map((b) => b.name));
+  return arm.bones.filter((b) => known.has(b.name));
 }
 
 // ---------------------------------------------------------------- vectors
@@ -377,6 +394,8 @@ export interface ActorMeta {
   height: number;
   color: string;
   armature: string;
+  /** What a film character is made from (its film_character property); absent on a mannequin. */
+  film?: string;
 }
 
 /** The actor `ref` names (an id or exact name), or a NOT_FOUND / FAILED OperatorError. */
@@ -397,6 +416,7 @@ export function requireActor(doc: SceneDoc, ref: string): ActorMeta {
     height: Number.isFinite(height) && height > 0 ? height : 1.7,
     color: String(props[DESK_PROPS.color] ?? '#808080'),
     armature: o.data,
+    ...(typeof props[FILM_CHARACTER_PROP] === 'string' ? { film: props[FILM_CHARACTER_PROP] } : {}),
   };
 }
 

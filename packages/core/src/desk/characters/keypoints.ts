@@ -6,7 +6,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import type { FrameState } from '../../eval/frame-state';
 import { axisLengths } from '../../constraints/math';
 import { OperatorError } from '../../operators/context';
-import { blueprintFor, isHumanoidKind, requireBuiltKind } from './kinds';
+import { blueprintOf, isHumanoidKind, requireBuiltKind } from './kinds';
 import { actorParts, requireActor, restMatrices, type ActorMeta, type Blueprint } from './rig';
 import type { ActorInfo, ActorKeypoints, ActorKind } from './types';
 
@@ -135,7 +135,7 @@ class Measured {
     const arm = doc.getArmature(this.meta.armature);
     if (!arm) throw new OperatorError(`Actor '${this.meta.name}' has no armature data`, 'FAILED');
     this.arm = arm;
-    this.bp = blueprintFor(this.kind, this.meta.height);
+    this.bp = blueprintOf(this.meta);
     this.rest = restMatrices(arm.bones);
     const world = fs.world(this.meta.id);
     if (!world)

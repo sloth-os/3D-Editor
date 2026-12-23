@@ -1,3 +1,4 @@
+import { FILM_CHARACTER_PROP } from '../desk/props';
 import type { Vec3 } from '../math/types';
 import {
   MAT_BODY,
@@ -12,7 +13,12 @@ import {
   type PartSpec,
   type Section,
 } from '../desk/characters/rig';
-import type { BodyLoft, BodyShape } from './shape';
+import { footReach } from './foot';
+import { poseHands } from './hand-shape';
+import { faceMarks } from './head';
+import { bodyShape, type BodyLoft, type BodyShape } from './shape';
+import { sectionAt } from './field';
+import { readCharacterSpec, resolveCharacter } from './spec';
 
 /*
  * What the desk needs to know of a film character: the bones its poses move, a coarse copy of the body
@@ -77,13 +83,7 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
     {
       bone: 'head',
       build: (b) =>
-        ellipsoid(
-          b,
-          v(0, -0.03 * h * 0, m.chin + headR),
-          v(0.4 * m.headH, 0.44 * m.headH, headR),
-          MAT_BODY,
-          2,
-        ),
+        ellipsoid(b, v(0, 0, m.chin + headR), v(0.4 * m.headH, 0.44 * m.headH, headR), MAT_BODY, 2),
     },
   ];
   const probes: GroundProbe[] = [];
@@ -169,15 +169,17 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
         const along = 0.5 * Math.abs(bone.head[2] - bone.tail[2]) + 0.6 * r;
         parts.push({ bone: bone.name, build: (b) => ellipsoid(b, mid, v(r, r, along), MAT_BODY, 1) });
       }
+    const reach = footReach(shape, S);
     probes.push(
-      { bone: `foot.${S}`, point: v(lx, m.heelY - 0.006 * h, 0), radius: 0 },
-      { bone: `foot.${S}`, point: v(lx, m.heelY + 0.004 * h, 0.4 * m.ankleZ), radius: 0 },
+      { bone: `foot.${S}`, point: v(lx, reach.heel[1] - 0.008 * h, 0), radius: 0 },
+      { bone: `foot.${S}`, point: v(lx, reach.heel[1], 0.4 * m.ankleZ), radius: 0 },
       { bone: `foot.${S}`, point: v(lx, m.ballY, 0), radius: 0 },
-      { bone: `toe.${S}`, point: v(lx, m.toeY + 0.004 * h, 0.1 * m.ankleZ), radius: 0 },
+      { bone: `toe.${S}`, point: v(lx, reach.toe[1] + 0.008 * h, 0), radius: 0 },
+      { bone: `toe.${S}`, point: v(lx, reach.toe[1], 0.3 * m.ankleZ), radius: 0 },
     );
   }
-  const eyeZ = m.chin + 0.44 * m.headH;
-  const faceY = -0.4 * m.headH;
+  const face = faceMarks(shape);
+  const clear = hangingArms(shape);
   return {
     family: 'humanoid',
     height: h,
@@ -185,15 +187,66 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
     parts,
     probes,
     head: {
-      nose: v(0, faceY - 0.05 * m.headH, m.chin + 0.33 * m.headH),
-      eyeL: v(0.18 * m.headH, faceY, eyeZ),
-      eyeR: v(-0.18 * m.headH, faceY, eyeZ),
-      earL: v(0.4 * m.headH, 0, eyeZ - 0.02 * m.headH),
-      earR: v(-0.4 * m.headH, 0, eyeZ - 0.02 * m.headH),
+      nose: face.nose,
+      eyeL: v(face.eyeL[0], face.eyeL[1] - face.eyeR0, face.eyeL[2]),
+      eyeR: v(face.eyeR[0], face.eyeR[1] - face.eyeR0, face.eyeR[2]),
+      earL: face.earL,
+      earR: face.earR,
       top: v(0, 0, h),
     },
     chest: v(0, 0, m.hipZ + 0.66 * m.T),
     points: {},
     accent: false,
+    ownBones: true,
+    fit(pose, rot) {
+      poseHands(sk, pose, rot);
+      for (const S of SIDES) {
+        const arm = rot[`upper_arm.${S}`];
+        if (!arm) continue;
+        // an arm that swings well to the front or the back passes the hips
+        const swing = Math.abs(arm[0]);
+        const k = Math.min(1, Math.max(0, (1.1 - swing) / 0.5));
+        const out = sideSign(S) * -arm[2];
+        if (out < clear * k) rot[`upper_arm.${S}`] = [arm[0], arm[1], -sideSign(S) * clear * k];
+      }
+    },
   };
+}
+
+/** How far out (radians) a hanging arm must turn for it and the hand to clear the trunk, the seat and what is worn. */
+function hangingArms(shape: BodyShape): number {
+  const m = shape.skeleton.marks;
+  const h = shape.h;
+  const cloth = 0.014 * h;
+  const { from, to } = shape.torso.axis;
+  let most = 0;
+  for (let i = 0; i <= 24; i++) {
+    const z = m.tipZ + ((m.shZ - 0.12 * h - m.tipZ) * i) / 24;
+    const trunk = z > from[2] ? sectionAt(shape.torso.sections, (z - from[2]) / (to[2] - from[2])).w : 0;
+    const thigh =
+      z < m.hipZ + 0.03 * h
+        ? m.hipX +
+          sectionAt(shape.leg.L.sections, Math.min(1, Math.max(0, (m.hipZ - z) / (m.hipZ - m.ankleZ)))).w
+        : 0;
+    const down = (m.shZ - z) / (m.shZ - m.wristZ);
+    // below the wrist the back of the hand and the curl of the fingers
+    const arm = down < 1 ? sectionAt(shape.arm.L.sections, down).w : 0.012 * h;
+    const over = Math.max(trunk, thigh) + cloth + arm - m.shX;
+    if (over > 0) most = Math.max(most, Math.atan2(over, m.shZ - z));
+  }
+  return Math.min(0.6, most);
+}
+
+const blueprints = new Map<string, Blueprint | null>();
+
+/** The blueprint of the character a stored spec describes (cached), or null when the spec cannot be read. */
+export function filmBlueprint(film: string): Blueprint | null {
+  let bp = blueprints.get(film);
+  if (bp === undefined) {
+    const spec = readCharacterSpec({ [FILM_CHARACTER_PROP]: film });
+    bp = spec ? characterBlueprint(bodyShape(resolveCharacter(spec))) : null;
+    if (blueprints.size > 64) blueprints.clear();
+    blueprints.set(film, bp);
+  }
+  return bp;
 }

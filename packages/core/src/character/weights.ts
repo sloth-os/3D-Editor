@@ -94,7 +94,10 @@ export class WeightField {
   private readonly tally: Tally;
   private readonly trunk: ShapeField;
   private readonly skull: ShapeField;
-  private readonly limbs: Record<Side, { arm: SignedField; leg: SignedField; joints: Record<'arm' | 'leg' | 'shoe', Joint[]> }>;
+  private readonly limbs: Record<
+    Side,
+    { arm: SignedField; leg: SignedField; joints: Record<'arm' | 'leg' | 'shoe', Joint[]> }
+  >;
   private readonly spine: Joint[];
   private readonly fingers: Record<Side, FingerLine[]>;
   /** From the modelling pose back to the rest, for what hangs on the hand and the foot. */

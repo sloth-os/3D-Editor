@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../math/types';
 import type { ArmatureData, PoseBone } from '../../doc/types';
 import { OperatorError } from '../../operators/context';
+import { filmBlueprint } from '../../character/blueprint';
 import { HUMANOID_DEFAULT_HEIGHTS, humanoidBlueprint, humanoidStoop, type HumanoidKind } from './mannequin';
 import { QUADRUPED_DEFAULT_HEIGHTS, quadrupedBlueprint, type QuadrupedKind } from './quadruped';
 import {
@@ -14,7 +15,7 @@ import {
   posedPoint,
   type AnimalPoseSpec,
 } from './poses';
-import { partSurfaces, type Blueprint } from './rig';
+import { partSurfaces, type ActorMeta, type Blueprint } from './rig';
 import { ACTOR_KINDS, ANIMAL_POSES, HUMAN_POSES, HUMANOID_KINDS, type ActorKind } from './types';
 
 /*
@@ -87,6 +88,12 @@ export function blueprintFor(kind: ActorKind, height: number): Blueprint {
   return bp;
 }
 
+/** The blueprint of an actor: a film character's own, else that of its kind at its height. */
+export function blueprintOf(actor: Pick<ActorMeta, 'kind' | 'height' | 'film'>): Blueprint {
+  const film = actor.film ? filmBlueprint(actor.film) : null;
+  return film ?? blueprintFor(requireBuiltKind(actor.kind), actor.height);
+}
+
 /** Poses a kind accepts. */
 export function posesOf(kind: ActorKind): readonly string[] {
   return isHumanoidKind(kind) ? HUMAN_POSES : ANIMAL_POSES;
@@ -115,7 +122,8 @@ export function posedBones(
   if (isHumanoidKind(kind)) {
     const spec = HUMAN_POSE_SPECS[pose];
     const { rot, shift } = humanRotations(spec, humanoidStoop(kind), bp.height);
-    return groundedPose(
+    bp.fit?.(pose, rot);
+    const bones = groundedPose(
       arm,
       bp.probes,
       rot,
@@ -124,12 +132,19 @@ export function posedBones(
       (spec.lift ?? 0) * bp.height,
       surface,
     );
+    return onlyDeskBones(bp, bones);
   }
   let spec = animalPoseSpec(kind, pose);
   if (spec.seated) spec = { ...spec, body: seatedPitch(arm, bp, spec) };
   if (spec.graze) spec = { ...spec, ...grazingNeck(arm, bp, spec) };
   const { rot, shift } = animalRotations(spec);
   return groundedPose(arm, bp.probes, rot, shift, spec.ground ?? 'lowest', 0, surface);
+}
+
+/** Pose bones without those the desk leaves alone. */
+export function onlyDeskBones(bp: Blueprint, bones: Record<string, PoseBone>): Record<string, PoseBone> {
+  if (!bp.ownBones) return bones;
+  return Object.fromEntries(bp.bones.flatMap((b) => (bones[b.name] ? [[b.name, bones[b.name]]] : [])));
 }
 
 /** How steeply (degrees below the horizontal) a grazing animal's muzzle points: down, and forward. */

@@ -29,7 +29,7 @@ import {
 /** Where the bare foot is sewn to the leg: this far above the ankle (heights). */
 export const FOOT_SEAM = 0.022;
 /** How much larger than the desk's foot a stylised one is. */
-const LARGER = 1.12;
+const LARGER = 1.2;
 
 /** Material slots of a shoe. */
 export const SHOE = 0;
@@ -130,7 +130,10 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
     loftAlongFoot(f, 0, outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], -0.0025 * k).slice(0, 4), 0.01 * k),
     0,
   );
-  field.add(ellipsoidShape([f.x, f.heel - 0.026 * k, 0.018 * k], [0.0215 * k, 0.026 * k, 0.024 * k]), 0.02 * k);
+  field.add(
+    ellipsoidShape([f.x, f.heel - 0.026 * k, 0.018 * k], [0.0215 * k, 0.026 * k, 0.024 * k]),
+    0.02 * k,
+  );
   // the ankle: the leg's own section down into the foot
   const leg = shape.leg[S];
   const len = m.hipZ - m.ankleZ;
@@ -139,7 +142,11 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
   const mid = sectionAt(leg.sections, 1 - (FOOT_SEAM * h) / len);
   field.add(
     loftShape(
-      { from: [f.x, 0, m.ankleZ + 2.4 * FOOT_SEAM * h], to: [f.x, 0.002 * h, 0.4 * m.ankleZ], front: [0, -1, 0] },
+      {
+        from: [f.x, 0, m.ankleZ + 2.4 * FOOT_SEAM * h],
+        to: [f.x, 0.002 * h, 0.4 * m.ankleZ],
+        front: [0, -1, 0],
+      },
       [
         { ...top, t: 0 },
         { ...mid, t: 0.42 },
@@ -152,7 +159,10 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
   );
   for (const side of [1, -1])
     field.add(
-      ellipsoidShape([f.x + side * 0.0185 * h, 0.001 * h, m.ankleZ + 0.002 * h], [0.007 * h, 0.009 * h, 0.009 * h]),
+      ellipsoidShape(
+        [f.x + side * 0.0185 * h, 0.001 * h, m.ankleZ + 0.002 * h],
+        [0.007 * h, 0.009 * h, 0.009 * h],
+      ),
       0.012 * h,
     );
   // the big toe on the inside, four smaller ones in an arc
@@ -194,8 +204,24 @@ interface ShoeCut {
 }
 
 const SHOES: Partial<Record<ClothesItem, ShoeCut>> = {
-  sneakers: { sole: 0.0135, open: 0.057, slope: 0.12, heel: 0, up: [0.036, 0.043, 0.04, 0.0325, 0.0285], cap: true, laces: 3 },
-  boots: { sole: 0.012, open: 0.112, slope: 0.05, heel: 0.008, up: [0.04, 0.045, 0.042, 0.035, 0.031], cap: false, laces: 0 },
+  sneakers: {
+    sole: 0.016,
+    open: 0.057,
+    slope: 0.12,
+    heel: 0,
+    up: [0.038, 0.046, 0.045, 0.038, 0.034],
+    cap: true,
+    laces: 3,
+  },
+  boots: {
+    sole: 0.012,
+    open: 0.112,
+    slope: 0.05,
+    heel: 0.008,
+    up: [0.04, 0.045, 0.042, 0.035, 0.031],
+    cap: false,
+    laces: 0,
+  },
 };
 
 /** A shoe in the modelling pose: its upper, its sole, a padded edge at the opening, laces. */
@@ -243,15 +269,20 @@ export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: 
   // what the sole hides goes, but for an edge under it
   s = keepFaces(s, splitAlong(s, (p) => p[2] - sole * 0.72, onto).positive);
   const [edge] = openLoops(s).filter((l) =>
-    l.every((v) => Math.abs(opening([s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]])) < 1e-3 * h),
+    l.every(
+      (v) =>
+        Math.abs(opening([s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]])) < 1e-3 * h,
+    ),
   );
   if (cut.cap) {
     const toe = f.ball + (f.toe - f.ball) * 0.42;
-    const { negative } = splitAlong(s, (p) => p[1] - toe - 5 * (p[0] - f.x) ** 2 / k, onto);
+    const { negative } = splitAlong(s, (p) => p[1] - toe - (5 * (p[0] - f.x) ** 2) / k, onto);
     for (const i of negative) s.materials[i] = SHOE_TRIM;
   }
   if (edge) {
-    const line = edge.map((v) => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]] as Vec3);
+    const line = edge.map(
+      (v) => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]] as Vec3,
+    );
     const r = 0.0042 * h;
     addBand(s, evenLoop(line, 0.9 * cell), normal, {
       mat: cut.cap ? SHOE : SHOE_TRIM,

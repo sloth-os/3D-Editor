@@ -125,8 +125,8 @@ export function headSurface(shape: BodyShape, cell: number): Surface {
   const normal = (p: Readonly<Vec3>): Vec3 =>
     normalize3(fieldGradient(near(p), p[0], p[1], p[2], 0.2 * cell));
   // lids: a shell over the top of each eyeball, thick at its edge
-  for (const e of [m.eyeL, m.eyeR]) addLid(s, e, m.eyeR0, 0.3, 1);
-  for (const e of [m.eyeL, m.eyeR]) addLid(s, e, m.eyeR0, 0.72, -1);
+  for (const e of [m.eyeL, m.eyeR]) addLid(s, e, m.eyeR0, 0.56, 1);
+  for (const e of [m.eyeL, m.eyeR]) addLid(s, e, m.eyeR0, 0.8, -1);
   const mouth: Vec3[] = [];
   const z = m.chin + 0.185 * H;
   for (let i = 0; i <= 12; i++) {
@@ -170,7 +170,12 @@ function addLid(s: Surface, c: Readonly<Vec3>, r: number, open: number, way: 1 |
   const w = cols + 1;
   for (let i = 0; i + 1 < rows.length; i++)
     for (let j = 0; j < cols; j++) {
-      const q = [first + i * w + j, first + i * w + j + 1, first + (i + 1) * w + j + 1, first + (i + 1) * w + j];
+      const q = [
+        first + i * w + j,
+        first + i * w + j + 1,
+        first + (i + 1) * w + j + 1,
+        first + (i + 1) * w + j,
+      ];
       s.faces.push(way > 0 ? q : q.reverse());
       s.materials.push(HEAD_SKIN);
     }

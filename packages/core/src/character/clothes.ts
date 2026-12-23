@@ -132,7 +132,7 @@ interface TopCut {
 }
 
 const TOPS: Partial<Record<ClothesItem, TopCut>> = {
-  tshirt: { sleeve: 0.34, ease: 0.0075, fill: 0.75, neck: 0.007 },
+  tshirt: { sleeve: 0.36, ease: 0.0075, fill: 1, neck: 0.007 },
   longsleeve: { sleeve: 0.97, ease: 0.006, fill: 0.6, neck: 0.006 },
   tank: { sleeve: null, ease: 0.0045, fill: 0.5, neck: 0.02 },
 };
@@ -251,7 +251,11 @@ function bottom(shape: BodyShape, item: ClothesItem, cut: BottomCut): Garment {
 }
 
 /** The cut of a top or a bottom, `over` what is worn under it, or null for other items. */
-export function garmentOf(shape: BodyShape, item: ClothesItem, over: readonly Garment[] = []): Garment | null {
+export function garmentOf(
+  shape: BodyShape,
+  item: ClothesItem,
+  over: readonly Garment[] = [],
+): Garment | null {
   const t = TOPS[item];
   if (t) return top(shape, item, t, over);
   const b = BOTTOMS[item];
@@ -305,6 +309,12 @@ export function garmentSurface(
       );
       if (line.every((p) => Math.abs(o.g(p)) < 1e-3 * shape.h) && o.band) bands.push({ line, opening: o });
     }
+  }
+  // the cloth ends inside its bands, whose edges are smoother than its own
+  for (const o of g.openings) {
+    if (!o.band) continue;
+    const inside = 0.4 * o.band.height;
+    s = keepFaces(s, splitAlong(s, (p) => o.g(p) - inside, onto).positive);
   }
   s = showing(s, under, 0.03 * shape.h);
   const thick = 0.0024 * shape.h;

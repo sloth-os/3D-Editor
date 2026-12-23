@@ -8,7 +8,7 @@ import type { ArmaturePose } from '../../armature/types';
 import { compatibleEuler } from '../../constraints/math';
 import { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
-import { blueprintFor, isHumanoidKind, posedBones, requireBuiltKind, requirePose } from './kinds';
+import { blueprintOf, isHumanoidKind, posedBones, requireBuiltKind, requirePose } from './kinds';
 import { KeyWriter, bonePath, nextKey } from './keys';
 import { poseBones } from './poses';
 import { legsKeyedOver } from './layers';
@@ -27,7 +27,7 @@ import {
   type GaitName,
   type LegRig,
 } from './gait';
-import { DEG, requireActor, restMatrices } from './rig';
+import { DEG, deskBones, requireActor, restMatrices } from './rig';
 import type { ActorKind } from './types';
 
 /*
@@ -466,7 +466,8 @@ function moveSegment(
   const arm = doc.getArmature(meta.armature);
   if (!arm) throw new OperatorError(`Actor '${meta.name}' has no armature data`, 'FAILED');
   const family = isHumanoidKind(kind) ? 'humanoid' : 'quadruped';
-  const bp = blueprintFor(kind, meta.height);
+  const bp = blueprintOf(meta);
+  const keyed = deskBones(bp, arm);
   const endPose = requirePose(kind, o.end_pose ?? 'stand');
   if (!Number.isFinite(o.frame_start))
     throw new OperatorError('frame_start must be a number', 'INVALID_PARAMS');
@@ -805,7 +806,11 @@ function moveSegment(
   const rot0 = (b: string): Vec3 => (startPose[b]?.rotation_euler ?? zero) as Vec3;
   const legBones = new Set<string>();
   for (const leg of legs) for (const b of [leg.upper, leg.lower, leg.foot, leg.toe]) if (b) legBones.add(b);
-  const body = family === 'humanoid' ? humanBody : animalBody;
+  const body = (def: GaitDef, phi: number): Record<string, Vec3> => {
+    const rot = family === 'humanoid' ? humanBody(def, phi) : animalBody(def, phi);
+    bp.fit?.(def.name, rot);
+    return rot;
+  };
   // the hips location (rest axes): the start pose's, the gait's (rest), the end pose's
   const startHips = (startPose.hips?.location ?? zero) as Vec3;
   const endHips = (endBones.hips?.location ?? zero) as Vec3;
@@ -948,8 +953,7 @@ function moveSegment(
       }
       const yaw = legs.reduce((a, l) => a + headingAt(l, tau), 0) / Math.max(1, legs.length);
       const bodyRot: Record<string, Vec3> = {};
-      for (const b of arm.bones)
-        if (b.name !== 'root' && !legBones.has(b.name)) bodyRot[b.name] = rot0(b.name);
+      for (const b of keyed) if (b.name !== 'root' && !legBones.has(b.name)) bodyRot[b.name] = rot0(b.name);
       addState({
         t: tau,
         phi: Number.NaN,
@@ -971,7 +975,7 @@ function moveSegment(
     const wOut = blendOut(t);
     const gv = body(g, phi);
     const out: Record<string, Vec3> = {};
-    for (const b of arm.bones) {
+    for (const b of keyed) {
       if (b.name === 'root' || legBones.has(b.name)) continue;
       const s0 = rot0(b.name);
       const gb = gv[b.name] ?? zero;
@@ -1100,7 +1104,7 @@ function moveSegment(
   // a turn on the spot of an actor that does not stand on its feet: the pose holds through it
   if (turnT > 0 && !startStands) {
     putObject(f0, start, yaw0);
-    for (const b of arm.bones) if (b.name !== 'root') putRot(b.name, f0, rot0(b.name), 'BEZIER');
+    for (const b of keyed) if (b.name !== 'root') putRot(b.name, f0, rot0(b.name), 'BEZIER');
   }
 
   for (let ti = 0; ti < states.length; ti++) {
@@ -1148,7 +1152,7 @@ function moveSegment(
   // the end pose, once the steps have closed (a turn on the spot ends in the pose it started in)
   const fFinal = turnTo === null ? frameOf(tEnd) + Math.max(2, Math.round(0.25 * fps)) : frameOf(0);
   if (turnTo === null) {
-    for (const b of arm.bones)
+    for (const b of keyed)
       if (b.name !== 'root')
         putRot(b.name, fFinal, (endBones[b.name]?.rotation_euler ?? zero) as Vec3, 'BEZIER');
     for (let i = 0; i < 3; i++) put('hips', bonePath('hips', 'location'), i, fFinal, endHips[i], 'BEZIER');
