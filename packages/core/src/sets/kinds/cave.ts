@@ -692,7 +692,40 @@ function plan(b: SetBasics, p: Params): SetPlan {
       accept: (x, y) => free(x, y, 0.6, 1.4, 0.7),
       max: Math.round(46 * p.crystals),
     });
-    c.forEach((q, i) => {
+    // great ones behind the middle of the hall, where the pictures look
+    const great: Vec2[] = [];
+    for (const [x, y] of [
+      [0.42, 0.5],
+      [-0.3, 0.62],
+      [0.1, 0.74],
+      [-0.55, 0.3],
+    ]) {
+      const q: Vec2 = [s * hx * x, hy * y];
+      if (p.crystals <= 0.35 || great.length > 2 || out(q[0], q[1]) > 0.86) continue;
+      if (p.pond > 0 && onPond(q[0], q[1]) < 1.35) continue;
+      if (site.free(q[0], q[1], 1.1, 0.3, { way: 0.4, views: false })) great.push(q);
+    }
+    great.forEach((q, i) => {
+      const size = r2([2.8, 2.2, 1.7][i] * (0.7 + 0.4 * p.crystals) * (0.75 + H * 0.03));
+      pl.put('great_crystals', 'crystals', { size, count: 11 - i * 2, seed: 1 + i }, q[0], q[1], {
+        label: 'Great Crystals',
+        yaw: i * 2,
+        foot: 0.5,
+        sink: 0.12,
+        solid: size * 0.42,
+        height: size,
+      });
+      pl.lamp({
+        key: 'great_light',
+        label: 'Light of the Great Crystals',
+        at: [q[0] * 0.9, q[1] - size * 0.75, site.height(q[0], q[1]) + size * 0.8],
+        energy: (620 * p.crystals + 80) * (size / 2.4),
+        color: GLOW[p.glow][0],
+        size: 0.6,
+        shadow: false,
+      });
+    });
+    c.filter((q) => great.every((g) => Math.hypot(q[0] - g[0], q[1] - g[1]) > 2)).forEach((q, i) => {
       const size = [1.5, 0.7, 2.6, 0.5, 1.1][i % 5] * (0.75 + H * 0.03);
       const z = site.height(q[0], q[1]);
       pl.put(
@@ -709,7 +742,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     glows.sort((u, v) => Math.hypot(u[0] - M[0], u[1] - M[1]) - Math.hypot(v[0] - M[0], v[1] - M[1]));
     glows
       .filter((_, i) => i % 2 === 0 || glows.length < 5)
-      .slice(0, 6)
+      .slice(0, 6 - great.length)
       .forEach((q) =>
         pl.lamp({
           key: 'crystal_light',
