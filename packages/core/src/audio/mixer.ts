@@ -41,11 +41,14 @@ const NEAR = 20 * SOUND_RATE;
 /** How long a sound that is cut open or cut off takes to come and go, so that it does not click. */
 const EDGE = 0.004 * SOUND_RATE;
 /** The film is raised by at most this much (dB): a film of whispers and wind stays quiet. */
-export const MOST_BOOST_DB = 12;
+export const MOST_BOOST_DB = 8;
 /** What the limiter's work may add to that gain, so that a loudness out of reach is not forced (dB). */
 const MOST_PUSH_DB = 3;
-/** Kept free below the peak asked for: between cells and samples a peak can be a little higher. */
-const PEAK_MARGIN = dbToGain(-0.2);
+/**
+ * Kept free below the peak asked for: the filter of BS.1770 looks at four points a sample and reads
+ * sharp peaks a few tenths of a dB too low, which a stricter meter would find.
+ */
+const PEAK_MARGIN = dbToGain(-0.5);
 
 /** Seconds the music takes to go down before a word, to stay after it, and to come back. */
 export const DUCK_TIMES = { down: 0.35, hold: 0.25, up: 0.9 } as const;

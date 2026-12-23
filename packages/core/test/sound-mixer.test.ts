@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FilmMixer,
+  MOST_BOOST_DB,
   SceneDoc,
   createFilmMixer,
   filmSample,
@@ -62,6 +63,23 @@ const rms = (x: Float32Array, from: number, to: number): number => {
   for (let i = from; i < to; i++) sum += x[i] * x[i];
   return Math.sqrt(sum / (to - from));
 };
+
+/** The highest point between the samples from `from` to `to`, by exact interpolation at 16 points. */
+function exactPeak(x: Float32Array, from: number, to: number): number {
+  let top = 0;
+  for (let i = Math.max(64, from); i < Math.min(x.length - 65, to); i++) {
+    if (Math.max(Math.abs(x[i]), Math.abs(x[i + 1])) < 0.6) continue;
+    for (let p = 0; p < 16; p++) {
+      let sum = p ? 0 : x[i];
+      for (let k = -63; p && k <= 64; k++) {
+        const d = Math.PI * (k - p / 16);
+        sum += ((x[i + k] * Math.sin(d)) / d) * (0.5 + 0.5 * Math.cos(d / 65));
+      }
+      top = Math.max(top, Math.abs(sum));
+    }
+  }
+  return top;
+}
 
 describe('film mixer', () => {
   it('puts a click at a film frame on its exact sample at every frame rate', async () => {
@@ -228,11 +246,29 @@ describe('film mixer', () => {
       expect(all.reduce((sum, b) => sum + stems[b]!.channels[0][i], 0)).toBeCloseTo(sound!.channels[0][i], 5);
   });
 
+  it('holds the peak also for a stricter meter than its own: cracks, breaking glass, blasts', async () => {
+    const doc = film(4);
+    for (const [i, generator] of [
+      'sfx.impact',
+      'sfx.glass_break',
+      'sfx.explosion',
+      'sfx.thunder',
+    ].entries()) {
+      const recipe = { generator, params: {}, seed: 2 };
+      const sound = doc.addSound({ name: generator, source: 'RECIPE', recipe, duration: 3 });
+      place(doc, sound, { frame_start: i * 20, gain_db: 18 });
+    }
+    doc.updateFilm({ mix: { ...doc.getFilm().mix, loudness: -9 } });
+    const { sound, report } = await mixFilm(doc);
+    expect(report.limited_db).toBeGreaterThan(3);
+    for (const x of sound!.channels) expect(gainToDb(exactPeak(x, 0, x.length))).toBeLessThanOrEqual(-1);
+  });
+
   it('does not blow a quiet film up, and is silent without sounds', async () => {
     const doc = film(4);
     place(doc, addFile(doc, [tone(4, 500, 0.001)]));
     const { report } = await mixFilm(doc);
-    expect(report.gain_db).toBeCloseTo(12, 5);
+    expect(report.gain_db).toBeCloseTo(MOST_BOOST_DB, 5);
     const empty = await mixFilm(film(2));
     expect(empty.samples).toBe(2 * RATE);
     expect(empty.report.integrated).toBe(-70);

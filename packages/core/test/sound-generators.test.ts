@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   RECIPE_PEAK,
@@ -36,6 +37,11 @@ describe('sound generators', () => {
       expect(g.params.safeParse({ no_such_parameter: 1 }).success).toBe(false);
     }
     expect(new Set(SOUND_GENERATORS.map((g) => g.group))).toEqual(new Set(SOUND_GROUPS));
+  });
+
+  it('are all in the documentation', () => {
+    const page = readFileSync(new URL('../../../docs/film-sound.md', import.meta.url), 'utf8');
+    for (const g of SOUND_GENERATORS) expect(page).toContain(`\`${g.id}\``);
   });
 
   for (const group of SOUND_GROUPS)
