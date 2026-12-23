@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { SET_KINDS, planSet, type SetKindDef } from '../src/sets';
+import { SET_MOST } from '../src/sets/costs';
+import { SET_PROPS, buildProp, propKey } from '../src/sets/props';
+import { SET_TOKENS } from '../src/sets/palette';
+import { writeSet } from '../src/sets/write';
+import { SceneDoc } from '../src/doc/scene-doc';
+import type { SetPlan } from '../src/sets/types';
+import { ALL_VARIANTS, floating, inViews, onMarks, onWays } from './sets-helpers';
+
+/*
+ * The planner of the sets (docs/film-sets.md): the same input gives the same set; marks, paths and
+ * camera spots stay free, nothing floats, and the budgets hold at the ends of every parameter.
+ */
+
+const KINDS = Object.values(SET_KINDS);
+
+/** Faces a set stores: its surfaces and each different prop once. */
+function storedFaces(plan: SetPlan): number {
+  const props = new Map<string, number>();
+  for (const p of [...plan.pieces, ...plan.scatters])
+    props.set(propKey(p.model, p.params), buildProp(p.model, p.params).mesh.faces.length);
+  return (
+    plan.surfaces.reduce((n, s) => n + s.faces.length, 0) + [...props.values()].reduce((n, k) => n + k, 0)
+  );
+}
+
+/** A kind's own parameters all at one end of their ranges. */
+function extremes(kind: SetKindDef, high: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [name, field] of Object.entries(kind.schema.shape)) {
+    const inner = (field as unknown as { unwrap(): unknown }).unwrap() as {
+      maxValue?: number;
+      minValue?: number;
+      def: { type: string };
+    };
+    if (inner.def.type === 'number') out[name] = high ? inner.maxValue : inner.minValue;
+    if (inner.def.type === 'boolean') out[name] = high;
+  }
+  return out;
+}
+
+const numbers = (plan: SetPlan): number[] => [
+  ...plan.surfaces.flatMap((s) => s.positions),
+  ...plan.pieces.flatMap((p) => [...p.at, p.yaw]),
+  ...plan.scatters.flatMap((s) => s.points),
+  ...plan.spots.flatMap((s) => [...s.at, ...(s.look ?? [])]),
+];
+
+describe('kinds of sets', () => {
+  it('have 8 to 15 parameters of their own, each described, and three variants or more', () => {
+    for (const k of Object.values(SET_KINDS)) {
+      const names = Object.keys(k.schema.shape);
+      expect(names.length, k.id).toBeGreaterThanOrEqual(8);
+      expect(names.length, k.id).toBeLessThanOrEqual(15);
+      for (const n of names) {
+        const field = k.schema.shape[n] as unknown as { description?: string };
+        expect(field.description, `${k.id}.${n}`).toBeTruthy();
+      }
+      expect(Object.keys(k.variants).length, k.id).toBeGreaterThanOrEqual(3);
+      for (const [id, v] of Object.entries(k.variants)) {
+        expect(v.note, `${k.id} ${id}`).toBeTruthy();
+        expect(k.schema.safeParse(v.params ?? {}).success, `${k.id} ${id}`).toBe(true);
+      }
+    }
+  });
+
+  it.each(KINDS)('$id gives the same set for the same seed and another one for another', (k) => {
+    const plan = (seed: number) => JSON.stringify(planSet({ kind: k.id, seed, size: k.size[0] }));
+    const a = plan(4);
+    expect(plan(4) === a).toBe(true);
+    expect(plan(5) === a).toBe(false);
+  });
+
+  it.each(ALL_VARIANTS)(
+    '$kind $variant keeps marks, paths and views free and stands on its ground',
+    ({ kind, variant }) => {
+      // as it comes, and as small as it gets, where everything is close together
+      for (const [seed, size] of [[7], [1, SET_KINDS[kind].size[0]]]) {
+        const plan = planSet({ kind, variant, seed, ...(size ? { size } : {}) });
+        const marks = plan.spots.filter((s) => s.kind === 'mark');
+        const cameras = plan.spots.filter((s) => s.kind === 'camera');
+        expect(marks.length).toBeGreaterThanOrEqual(2);
+        for (const name of ['wide', 'medium', 'low', 'reverse'])
+          expect(cameras.map((s) => s.name)).toContain(name);
+        expect(new Set(plan.spots.map((s) => s.name)).size).toBe(plan.spots.length);
+        expect(onMarks(plan)).toEqual([]);
+        // a bridge carries the path; what a square is built round stands in the middle of its street
+        expect(
+          onWays(plan).filter((s) => !/^(bridge on path|(fountain|well|tree|bench)\S* on street)$/.test(s)),
+        ).toEqual([]);
+        // signs of the shops hang over the street, before the church far behind them
+        expect(inViews(plan).filter((s) => !(kind === 'VILLAGE_STREET' && s.startsWith('house')))).toEqual(
+          [],
+        );
+        if (kind !== 'INTERIOR') expect(floating(plan)).toEqual([]);
+        expect(storedFaces(plan)).toBeLessThan(300_000);
+      }
+    },
+  );
+
+  it.each(
+    KINDS.flatMap((k) => [true, false].map((high) => ({ id: k.id, end: high ? 'most' : 'least', high }))),
+  )('$id with the $end of everything is finite and within its budget', ({ id, high }) => {
+    const k = SET_KINDS[id];
+    const variants = Object.keys(k.variants);
+    const plan = planSet({
+      kind: id,
+      variant: variants[high ? 0 : variants.length - 1],
+      seed: 5,
+      size: k.size[high ? 1 : 0],
+      density: high ? 2 : 0,
+      age: high ? 1 : 0,
+      params: extremes(k, high),
+    });
+    expect(numbers(plan).every(Number.isFinite)).toBe(true);
+    const w = writeSet(SceneDoc.create({ empty: true }), plan, { name: 'Set', cameras: true });
+    const most = SET_MOST[id];
+    expect(w.faces).toBeLessThan(Math.min(most.faces, 300_000));
+    expect(w.objects.length).toBeLessThan(most.objects);
+    expect(w.instances).toBeLessThanOrEqual(most.instances);
+  });
+
+  it.each(KINDS)('$id plans in each of its seasons', (k) => {
+    for (const season of k.seasons) {
+      const plan = planSet({ kind: k.id, season, size: k.size[0] });
+      expect(plan.params.season).toBe(season);
+      expect(plan.pieces.length, season).toBeGreaterThan(5);
+    }
+  });
+});
+
+describe('props of the sets', () => {
+  it('build at their defaults and at both ends of their numbers, with a palette token for every part', () => {
+    for (const d of SET_PROPS.values()) {
+      expect(d.description, d.id).toBeTruthy();
+      for (const slot of d.slots) expect(Object.keys(SET_TOKENS), d.id).toContain(slot);
+      for (const params of [{}, ...[true, false].map((high) => propExtremes(d.schema, high))]) {
+        const b = buildProp(d.id, params);
+        expect(b.mesh.faces.length, d.id).toBeGreaterThan(0);
+        expect(b.mesh.faces.length, d.id).toBeLessThan(30_000);
+        expect(b.mesh.positions.every(Number.isFinite), `${d.id} ${JSON.stringify(params)}`).toBe(true);
+        expect(
+          b.mesh.faceMaterials.every((m) => m >= 0 && m < b.slots.length),
+          d.id,
+        ).toBe(true);
+        const n = b.mesh.positions.length / 3;
+        expect(
+          b.mesh.faces.every((f) => f.length >= 3 && f.every((v) => v >= 0 && v < n)),
+          d.id,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('build the same mesh again', () => {
+    for (const d of SET_PROPS.values()) {
+      const parsed = d.schema.parse({});
+      const a = d.build(parsed).finish({ crease: d.crease, uv: d.uv });
+      const b = d.build(d.schema.parse({})).finish({ crease: d.crease, uv: d.uv });
+      expect(a.positions.length, d.id).toBe(b.positions.length);
+      expect(
+        a.positions.every((v, i) => v === b.positions[i]),
+        d.id,
+      ).toBe(true);
+    }
+  });
+});
+
+function propExtremes(schema: SetKindDef['schema'], high: boolean): Record<string, unknown> {
+  return extremes({ schema } as SetKindDef, high);
+}
