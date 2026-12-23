@@ -55,6 +55,9 @@ const BAR_H = 13;
 const REACH = 7;
 const TOUCH_REACH = 18;
 
+/** Moves of the chosen keys that an undo finds them again after. */
+const MOVES_KEPT = 50;
+
 /** Rows are taller where fingers are the pointer. */
 const rowHeight = (): number => (window.matchMedia?.('(pointer: coarse)').matches ? 28 : 20);
 
@@ -70,9 +73,9 @@ interface Live {
 }
 
 /** The empty place of the sheet: what to do to see keys. */
-function Empty(p: { onlySelected: boolean; onShowAll: () => void }) {
+function Empty(p: { top: number; onlySelected: boolean; onShowAll: () => void }) {
   return (
-    <div class="dope-empty" data-testid="dopesheet-empty">
+    <div class="dope-empty" style={{ top: `${p.top}px` }} data-testid="dopesheet-empty">
       <p>
         {p.onlySelected
           ? 'Nothing that is selected is animated. Press I in the viewport to insert keyframes.'
@@ -116,24 +119,25 @@ export function DopeSheet({ session: s }: { session: ProjectSession }) {
 
   // ---------------------------------------------------------------- the chosen keys
 
-  // the last move: after an undo of it (and a redo) the same keys are chosen where they are then
-  const lastMove = useRef<{ before: KeySelection; after: KeySelection } | null>(null);
+  // where the last moves took the chosen keys: undone and redone, the same keys stay chosen
+  const moves = useRef<readonly KeySelection[]>([]);
   const present = (): KeySelection => {
     const sel = state.selection.peek();
     if (!sel.size) return NO_KEYS;
     const there = presentKeys(everything, sel);
-    const m = lastMove.current;
-    if (m && (sel === m.before || sel === m.after) && !choosesAll(there, sel)) {
-      const other = sel === m.after ? m.before : m.after;
-      if (choosesAll(presentKeys(everything, other), other)) return other;
-    }
-    return there;
+    if (choosesAll(there, sel)) return sel;
+    const at = moves.current.indexOf(sel);
+    if (at < 0) return there;
+    // (the nearest step whose keys are all there)
+    const near = moves.current
+      .map((keys, i) => ({ keys, away: Math.abs(i - at) }))
+      .sort((a, b) => a.away - b.away);
+    return near.find(({ keys }) => choosesAll(presentKeys(everything, keys), keys))?.keys ?? there;
   };
   const chosenSignal = state.selection.value;
   const selection = useMemo(present, [groups, everything, chosenSignal]);
   useEffect(() => {
-    const m = lastMove.current;
-    if (m && (selection === m.before || selection === m.after)) state.selection.value = selection;
+    if (moves.current.includes(selection)) state.selection.value = selection;
   }, [selection]);
   const extent = useMemo(() => extentOf(selection), [selection]);
   const pick = (more: KeySelection, mode: ChoiceMode) =>
@@ -147,7 +151,8 @@ export function DopeSheet({ session: s }: { session: ProjectSession }) {
       scale === 1 ? { keys: keyRefs(keys), delta } : { keys: keyRefs(keys), delta, scale, pivot, round };
     if (!run('anim.keyframes_move', params, 'ui')) return;
     const after = shiftedKeys(keys, shift);
-    lastMove.current = { before: keys, after };
+    const at = moves.current.indexOf(keys);
+    moves.current = [...(at < 0 ? [keys] : moves.current.slice(0, at + 1)), after].slice(-MOVES_KEPT);
     state.selection.value = after;
   };
   const remove = () => {
@@ -594,7 +599,11 @@ export function DopeSheet({ session: s }: { session: ProjectSession }) {
             onFrame={(f) => (s.state.frame = f)}
           />
           {!rows.length && (
-            <Empty onlySelected={onlySelected} onShowAll={() => (state.onlySelected.value = false)} />
+            <Empty
+              top={top + 12}
+              onlySelected={onlySelected}
+              onShowAll={() => (state.onlySelected.value = false)}
+            />
           )}
         </TimeCanvasView>
       </div>

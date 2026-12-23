@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
-import { fieldNumber, newProject, setNumberField } from './helpers';
+import { PLAIN, fieldNumber, newProject, setNumberField } from './helpers';
 
 /*
  * The film's workspaces and the time canvas (docs/film-interface.md) in a real browser, on a wide screen
@@ -18,8 +18,17 @@ const run = (page: Page, id: string, params: Record<string, unknown>) =>
 
 /** The cube with keys at 20, 40 and 60, two shots and a marker, in a range of a hundred frames. */
 async function scene(page: Page): Promise<void> {
-  await newProject(page);
-  await page.getByTestId('outliner-Cube').first().click();
+  if (page.viewportSize()!.width > 760) {
+    await newProject(page);
+    await page.getByTestId('outliner-Cube').first().click();
+  } else {
+    // the Outliner is a tab here
+    await page.goto(`${PLAIN}/`);
+    await page.getByTestId('new-project').click();
+    await page.getByTestId('bottom-tab-outliner').click();
+    await page.getByTestId('outliner-Cube').first().click();
+    await page.getByTestId('bottom-tab-timeline').click();
+  }
   const steps: [string, Record<string, unknown>][] = [
     ['data.set_property', { kind: 'scene', values: { frame_start: 1, frame_end: 100 } }],
     ['anim.keyframes_insert_many', { path: 'location', index: 0, frames: [20, 40, 60], values: [0, 1, 3] }],
@@ -68,6 +77,10 @@ test.describe('on a wide screen', () => {
       const r = await box(page.getByTestId(`dope-row-${name}`));
       return r.y + r.height / 2;
     };
+    // with nothing chosen in the scene the sheet offers everything that moves
+    await page.getByTestId('outliner-Camera').first().click();
+    await page.getByRole('button', { name: 'Show everything animated' }).click();
+    await expect(page.getByTestId('dope-row-Location X')).toBeVisible();
     const y = await row('Location X');
 
     await page.mouse.move(frameX(b, 30), y - 6);
@@ -180,6 +193,7 @@ test.describe('on a phone', () => {
       return Number(await slider.getAttribute('aria-valuenow'));
     };
     const b = await box(sheet);
+    await page.getByRole('button', { name: 'Show everything animated' }).tap();
     const row = await box(page.getByTestId('dope-row-Location X'));
     const y = row.y + row.height / 2;
 

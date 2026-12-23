@@ -84,8 +84,9 @@ become a bar.
 
 **Selecting.** Click a key (Shift adds it or takes it out), drag over an empty place to draw a box
 (Shift adds, Ctrl takes away), click a row's name for all of its keys, press A for every key and Alt
-+ A for none. With a finger: tap a key; hold it for half a second to add it to the selection, or
-hold an empty place and drag to draw a box.
+
+- A for none. With a finger: tap a key; hold it for half a second to add it to the selection, or
+  hold an empty place and drag to draw a box.
 
 **Moving.** Drag a selected key: all selected keys move by whole frames and stop at the current
 frame, at markers, at the ends of shots and at other keys when they come near; Ctrl (or ⌘) moves
@@ -136,49 +137,184 @@ at the latest every few seconds, each one step of the undo.
 
 ## For those who build panels
 
-### A workspace or a panel
+### A panel
 
-`apps/web/src/ui/workspaces.ts` is the table above as data; the tabs, the phone's list and
-`screen.workspace_set` read it. A panel joins it with one line in `apps/web/src/ui/film-panels.ts`:
+One line in `apps/web/src/ui/film-panels.ts` adds a panel to the workspaces it names:
 
 ```ts
 registerPanel({
   id: 'script',
   label: 'Script',
-  slot: 'right', // or 'bottom'
+  slot: 'right', // the right column; 'bottom': a tab under the viewport
   workspaces: ['Story'], // where it is offered
-  before: 'director', // its place among the workspace's panels: before this one; none: at the end
+  before: 'director', // the tab it stands before; without it: at the end
+  opens: true, // its workspaces open on it
   load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
 });
 ```
 
-- The component gets `{ s }`, the open project's session. Its code is loaded when its tab is first
-  opened, so that the first start of the editor stays small; while it loads the panel says so, and a
-  failed load offers another try.
-- `opens: true` makes it the tab its workspaces open on. `minHeight` is the least height of the
-  bottom area while it shows. On a phone every panel is a bottom tab.
+The panel is a component that gets the open project's session. Words typed here reach the project in
+batches:
+
+```tsx
+export function ScriptPanel({ s }: PanelProps) {
+  void filmRevisionOf(s).value; // renders when the film changes, not with every object moved
+  const field = useTextDraft(s.doc.getScript(), (text) => run('film.script_set', { text }, 'ui'));
+  return <textarea class="script" aria-label="Script" {...field.props} />;
+}
+```
+
+- Its code is loaded when its tab is first opened, so that the first start of the editor stays
+  small; while it loads the panel says so, and a failed load offers another try. A panel that throws
+  says what happened and leaves the rest of the editor alone.
+- With `slot: 'right'` it stands under the Outliner; two or more panels there are tabs
+  (`right-tab-<id>`). On a phone every panel is a tab below the viewport (`bottom-tab-<id>`).
+- A component that reads any signal is rendered for its own signals and for changed properties only,
+  not with its parent. Read the counter ([What changed](#what-changed)) in every component that
+  shows something of the document, or hand the values down as properties.
 - The embedded director's desk loads neither `film-panels.ts` nor any of these panels, and must not:
-  after its start it loads no code ([embedding.md](embedding.md)). What a panel shared with the desk
-  gains is shown only where `isDeskRuntime()` is false.
+  after its start it loads no code ([embedding.md](embedding.md)). What a component shared with the
+  desk gains is shown only where `isDeskRuntime()` is false.
+
+### A tab below the viewport, and a workspace
+
+The same line with `slot: 'bottom'` makes a tab in the area under the viewport. `minHeight` is the
+least height of that area while the tab shows, in pixels:
+
+```ts
+registerPanel({
+  id: 'graph',
+  label: 'Graph Editor',
+  slot: 'bottom',
+  workspaces: ['Animation', 'Character'],
+  before: 'uv',
+  minHeight: 300,
+  load: () => import('./graph/GraphEditor').then((m) => m.GraphEditor),
+});
+```
+
+The workspaces themselves are the table `WORKSPACES` in `apps/web/src/ui/workspaces.ts`; the tabs at
+the top, the phone's list and `screen.workspace_set` read it. A new one is its name in
+`WORKSPACE_IDS`, at its place in the order, and its entry:
+
+```ts
+Deliver: {
+  hint: 'Checks and the finished film', // the tooltip of its tab
+  bottom: 'sequence', // the tab it opens on, unless a registered panel `opens`
+  tabs: ['sequence', 'info', 'diagnostics'], // without it: every tab
+  minBottom: 200, // the least height of the area under the viewport
+  side: ['properties'],
+  enter: { cameraView: true, followShots: true, propertiesTab: 'render' },
+},
+```
+
+What `enter` sets is put back when the workspace is left. The table under [Workspaces](#workspaces)
+and `apps/web/test/film-workspaces.test.tsx` follow a change here.
 
 ### A time editor
 
 `useTimeCanvas` (`apps/web/src/ui/time/use-time-canvas.ts`) gives a panel two canvases, one for what
 it draws and one above it for what moves (the current frame, a box being drawn), sized to the
 screen's pixels and painted at most once per animation frame. The panel says what to paint, what
-lies under a point and what a drag of it does; the zooming, scrolling, pinching, scrubbing and
-cancelling are done for it.
+lies under a point and what a drag of it does; zooming, scrolling, pinching, turning the page at the
+edges and cancelling are done for it.
 
-| Module           | What it holds                                                                                                                 |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `time-view.ts`   | The mapping of frames to pixels and back: `zoomAt`, `panBy`, `fitRange`, `ticks` in frames, seconds and timecode, `snapFrame` |
-| `gesture.ts`     | A pure reducer from pointer events to `press`, `drag`, `commit`, `cancel`, `click`, `hold` and `pinch`                        |
-| `time-canvas.ts` | The canvases, the merging of paints, the wheel, the gestures                                                                  |
-| `paint.ts`       | The ruler, the shots and markers on it, keys, the current frame's line                                                        |
-| `TimeSlider.tsx` | The ruler as a slider for keyboards and screen readers                                                                        |
+| Module               | What it holds                                                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `time-view.ts`       | The mapping of frames to pixels and back: `zoomAt`, `panBy`, `fitRange`, `ticks` in frames, seconds and timecode, `snapFrame` |
+| `gesture.ts`         | A pure reducer from pointer events to `press`, `drag`, `commit`, `cancel`, `click`, `hold` and `pinch`                        |
+| `time-canvas.ts`     | The canvases, the merging of paints, the wheel, the gestures; `TimeCanvasSpec`: everything a panel can say                    |
+| `paint.ts`           | The ruler, the shots and markers on it, keys, the current frame's line                                                        |
+| `ruler-marks.ts`     | `sceneMarks(doc)`: the shots and markers for a ruler that counts the scene's frames                                           |
+| `TimeCanvasView.tsx` | The elements: `TimeCanvasView`, `TimeSlider` (the ruler for keyboards and screen readers), `TimeUnitButton`                   |
 
-Panels that show the same time (`scene` frames or `film` frames) give the same `time` and then share
-their place in it.
+An editor that shows the scene's markers and drags them (it runs as a test:
+`apps/web/test/film-interface-examples.test.tsx`):
+
+```tsx
+function MarkerEditor({ s }: PanelProps) {
+  const changed = filmRevisionOf(s).value;
+  void sceneRevisionOf(s).value; // the frame range
+  const scene = s.doc.getScene();
+  const range = { start: scene.frame_start, end: scene.frame_end };
+  const count = { unit: timeUnit.value, fps: scene.fps, origin: scene.frame_start };
+  const markers = useMemo(() => s.doc.listMarkers().filter((k) => k.space === 'SCENE'), [s, changed]);
+  const top = rulerHeight(NO_MARKS);
+  const scrub = (p: { frame: number }) => (s.state.frame = Math.round(p.frame));
+  // what is dragged is drawn from here, and stored on release
+  const live = useMemo(() => ({ id: '', frame: 0 }), []);
+  const frameOf = (k: { id: string; frame: number }) => (k.id === live.id ? live.frame : k.frame);
+
+  const refs = useTimeCanvas(
+    {
+      view: timeViewOf(s, 'scene'), // or 'film': editors of one time share their place in it
+      range,
+      zooms: true,
+      top,
+      paint(g, m) {
+        paintGround(g, m, count);
+        paintRuler(g, m, count, NO_MARKS);
+        const frames = markers.map(frameOf).sort((a, b) => a - b);
+        paintKeys(g, m, frames, m.top + 20, TIME_COLORS.key);
+      },
+      paintOver: (g, m) => paintPlayhead(g, m, s.state.$frame.peek(), count),
+      press: (p) => p.rowY < 0 && scrub(p),
+      drag(from, m) {
+        if (from.rowY < 0) return { move: scrub, commit: () => undefined };
+        const near = nearest(
+          markers.map((k) => k.frame).sort((a, b) => a - b),
+          from.frame,
+          7 / m.view.ppf,
+        );
+        const marker = markers.find((k) => k.frame === near);
+        if (!marker) return null; // a finger then moves the view
+        const end = () => {
+          live.id = '';
+          refs.canvas.current?.invalidate();
+        };
+        return {
+          move(p, now) {
+            live.id = marker.id;
+            live.frame = snapFrame(p.frame, [s.state.frame], now.view.ppf).frame;
+            refs.canvas.current?.invalidate();
+          },
+          commit() {
+            run('film.marker_set', { marker: marker.id, frame: live.frame }, 'ui');
+            end();
+          },
+          cancel: end,
+        };
+      },
+    },
+    () => ({ frame: s.state.$frame.value, playing: s.view.playing.value }),
+  );
+  return (
+    <TimeCanvasView refs={refs} testId="marker-editor" label="Markers over time">
+      <TimeSlider
+        frame={() => shownFrame(s)}
+        range={range}
+        count={count}
+        height={top}
+        onFrame={(f) => (s.state.frame = f)}
+      />
+    </TimeCanvasView>
+  );
+}
+```
+
+- Editors that show the same time (`'scene'` or `'film'` frames) take the same `timeViewOf(s, …)`
+  and then share their zoom and place in it.
+- `paint` reads what the component's last rendering found; a drag keeps what it changes outside the
+  document, calls `invalidate()` and paints it, and stores it with **one** operator in `commit`.
+  After `cancel` nothing may have changed. A drag without `cancel` (the scrubbing) ignores Escape.
+- The current frame is read with `peek()` in `paintOver`: playing paints that canvas alone. Do not
+  read `s.state.$frame.value` in a component that draws an editor.
+- Rows: `rows: { height, scroll }` with the height of all rows in pixels; a point's `rowY` counts
+  from the first row, whatever is scrolled out. The wheel then scrolls, and zooms with Ctrl.
+- `wheel` sees the wheel first, for an axis of the panel's own (the values of a curve).
+- Buttons and fields put over the canvas as children of `TimeCanvasView` work as anywhere.
+- What a finger does differently: `p.touch` is true, a drag begins after 8 pixels, a drag that
+  returns `null` moves the view, `hold` comes after half a second and the drag after it says `held`.
 
 ### Rows
 

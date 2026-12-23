@@ -83,6 +83,8 @@ export interface TimeCanvasSpec {
   hold?(p: TimePoint, m: TimeMap): void;
   /** The drag that begins at `from`; none: a finger moves the view, a mouse does nothing. */
   drag?(from: TimePoint, m: TimeMap, held: boolean): TimeDrag | null;
+  /** The wheel at a place, before the canvas takes it (a scale of values beside the time): true when it was used. */
+  wheel?(e: WheelEvent, p: { x: number; y: number }, m: TimeMap): boolean;
   /** CSS cursor over a place. */
   cursor?(p: TimePoint, m: TimeMap): string;
 }
@@ -286,6 +288,8 @@ export class TimeCanvas {
   private onDown(e: PointerEvent): void {
     if (e.button > 1) return;
     e.stopPropagation();
+    // buttons and fields that lie over the canvas keep their own clicks
+    if ((e.target as HTMLElement).closest('button, input, select, textarea, a')) return;
     const target = (e.target as HTMLElement).closest<HTMLElement>('[tabindex]');
     (target && this.host.contains(target) ? target : this.host).focus?.({ preventScroll: true });
     try {
@@ -411,12 +415,17 @@ export class TimeCanvas {
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.height : 1;
     let dx = e.deltaX * unit;
     let dy = e.deltaY * unit;
-    const { zooms, rows } = this.spec;
+    const { zooms, rows, wheel } = this.spec;
+    const r = this.host.getBoundingClientRect();
+    if (wheel?.(e, { x: e.clientX - r.left, y: e.clientY - r.top }, this.map())) {
+      e.preventDefault();
+      this.invalidate();
+      return;
+    }
     if (!zooms && !rows) return;
     // (the page itself never zooms or goes back a page over the canvas)
     e.preventDefault();
     if (e.ctrlKey || e.metaKey || (!rows && !e.shiftKey && Math.abs(dy) >= Math.abs(dx))) {
-      const r = this.host.getBoundingClientRect();
       // a trackpad's pinch comes in small steps, a wheel in notches of a hundred
       const d = Math.max(-50, Math.min(50, dy));
       this.zoom(Math.exp(-d * (Math.abs(d) < 20 ? 0.01 : 0.005)), e.clientX - r.left);

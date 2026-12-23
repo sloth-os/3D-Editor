@@ -1053,7 +1053,8 @@ select.select {
 }
 .dope-empty {
   position: absolute;
-  inset: 40px 12px auto;
+  left: 12px;
+  right: 12px;
   color: var(--text-dim);
   text-align: center;
 }

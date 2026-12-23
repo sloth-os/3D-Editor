@@ -163,6 +163,21 @@ describe('the Dope Sheet', () => {
     expect(status()).toBe('1 key, frame 20');
   });
 
+  it('finds the chosen keys again through several undos and redos', async () => {
+    const r = render(<DopeSheet session={s} />);
+    const sheet = r.getByTestId('dopesheet');
+    await click(sheet, { x: x(40), y: rowY(CHANNEL) });
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(sheet, { key: 'ArrowRight', altKey: true });
+    const status = r.getByTestId('dopesheet-status');
+    await vi.waitFor(() => expect(status.textContent).toBe('1 key, frame 43'));
+    for (const frame of [42, 41, 40]) {
+      await act(() => void s.undo.undo());
+      expect(status.textContent).toBe(`1 key, frame ${frame}`);
+    }
+    await act(() => void s.undo.redo());
+    expect(status.textContent).toBe('1 key, frame 41');
+  });
+
   it('stops at other keys and at the current frame unless Ctrl is held', async () => {
     s.state.frame = 1;
     const { el } = sheet();
