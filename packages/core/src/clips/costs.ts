@@ -208,6 +208,67 @@ const retime: Estimator = (ctx, p) => {
   return writes(keys + 2 * curves, 0, 'the number of objects', { rewritten: keys });
 };
 
+/** Clips of the library: keys on the bones they move, about one in four frames. */
+const acted: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.actor]);
+  if (!o) return null;
+  const bones = Object.keys(o.pose?.bones ?? {}).length;
+  const fps = ctx.doc.getScene().fps;
+  const round = (12 * fps) / Math.max(0.1, num(p.speed, 1));
+  const frames = Math.min(
+    14_400,
+    Math.max(round, num(p.until, 0) - num(p.frame, 0), round * num(p.repeat, 1)) + num(p.hold, 0),
+  );
+  const channels = 3 * bones + 6;
+  const faces = Object.keys(o.custom_props ?? {}).length ? 60 : 0;
+  return writes(
+    p.as === 'strip' ? channels : (frames / 4) * (channels + faces),
+    channels + faces,
+    'until, repeat or hold',
+    {
+      samples: p.as === 'strip' ? Math.min(frames, round) * channels : 0,
+      rewritten: keysOf(ctx.doc, [o]).keys,
+      bytes: frames * bones * 200,
+    },
+  );
+};
+
+/** Frames of the range of an operator, the scene without one. */
+const rangeFrames = (ctx: OperatorContext, p: Record<string, unknown>): number => {
+  const s = ctx.doc.getScene();
+  return Math.min(14_401, Math.max(1, num(p.to, s.frame_end) - num(p.from, s.frame_start) + 1));
+};
+
+const ground: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.actor]);
+  if (!o) return null;
+  const frames = rangeFrames(ctx, p);
+  // four legs of four bones at most
+  return writes((frames / 3) * 48, 48, 'the range (from, to)', {
+    rewritten: keysOf(ctx.doc, [o]).keys,
+    bytes: frameSamplingBytes(ctx.doc, 2) + frames * 20 * 200,
+  });
+};
+
+const follow: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  if (!o) return null;
+  const frames = rangeFrames(ctx, p);
+  const bones = Object.keys(o.pose?.bones ?? {}).length;
+  const { keys, curves } = keysOf(ctx.doc, [o]);
+  return writes(keys, curves, 'the range (from, to), or name fewer chains', {
+    samples: frames * 3 * bones,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+
+const motion: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  if (!o) return null;
+  const frames = num(p.length, Math.min(14_400, 5 * ctx.doc.getScene().fps * num(p.times, 6)));
+  return writes((frames / 2) * 9, 9, 'length', { rewritten: keysOf(ctx.doc, [o]).keys, bytes: frames * 300 });
+};
+
 const REWRITES =
   'rewrites keys the project keeps (KEYFRAME_REWRITE_BYTES each) and adds at most one or two to a curve';
 const READS = 'reads the clips and tracks, changes nothing';
@@ -227,11 +288,17 @@ export const CLIP_COSTS: OperatorCosts = {
     'anim.keys_copy': copy,
     'anim.keys_retime': retime,
     'pose.copy': pose,
+    'action.apply': acted,
+    'anim.jump': acted,
+    'anim.ground': ground,
+    'anim.follow_through': follow,
+    'anim.motion': motion,
   },
   unestimated: [
     { match: 'action.remove', reason: 'only removes clips and strips' },
     { match: 'action.list', reason: READS },
     { match: 'action.describe', reason: READS },
+    { match: 'action.library', reason: READS },
     { match: 'nla.describe', reason: READS },
     { match: 'nla.strip_update', reason: TRACKS },
     { match: 'nla.strip_move', reason: TRACKS },
@@ -242,6 +309,7 @@ export const CLIP_COSTS: OperatorCosts = {
     { match: 'nla.track_remove', reason: TRACKS },
     { match: 'anim.tween', reason: REWRITES },
     { match: 'anim.loop', reason: REWRITES },
+    { match: 'anim.overlap', reason: 'moves keys of the bones named, adds none' },
     { match: 'anim.step', reason: 'sets one number of each object' },
     { match: 'anim.noise', reason: 'adds one or two modifiers and at most one key to a channel' },
   ],
@@ -254,6 +322,7 @@ export const CLIP_COSTS: OperatorCosts = {
     'anim.tween.channels': 'picks among the curves there are',
     'anim.loop.objects': 'at most 500, whose curves are rewritten',
     'anim.loop.channels': 'picks among the curves there are',
+    'anim.overlap.bones': 'at most 100, whose keys are moved',
     'anim.step.objects': 'at most 500, one number each',
     'anim.step.step': 'one number stored',
     'anim.noise.objects': 'at most 500, a modifier or two on each channel',

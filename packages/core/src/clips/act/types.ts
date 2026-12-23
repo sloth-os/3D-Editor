@@ -166,16 +166,7 @@ export interface ClipParts {
 }
 
 export type ClipGroup =
-  | 'idle'
-  | 'talk'
-  | 'gesture'
-  | 'feeling'
-  | 'stance'
-  | 'action'
-  | 'reaction'
-  | 'move'
-  | 'dance'
-  | 'animal';
+  'idle' | 'talk' | 'gesture' | 'feeling' | 'stance' | 'action' | 'reaction' | 'move' | 'dance' | 'animal';
 
 export interface HumanClip extends ClipParts {
   id: string;

@@ -6,7 +6,8 @@ export const ACTION_CLIPS: HumanClip[] = [
   {
     id: 'pick_up',
     family: 'humanoid',
-    about: 'Picks something up from the ground ahead with the right hand and stands with it before the belly.',
+    about:
+      'Picks something up from the ground ahead with the right hand and stands with it before the belly.',
     group: 'action',
     verbs: ['pick up', 'pick', 'take', 'grab', 'collect', 'lift', 'fetch'],
     tags: ['ground', 'prop'],
@@ -76,7 +77,10 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 2.4, shape: 'grip' },
     ],
     hits: [{ t: 1.2, what: 'grab' }],
-    face: [{ t: 0.12, blink: 0.03 }, { t: 1.8, blink: 0 }],
+    face: [
+      { t: 0.12, blink: 0.03 },
+      { t: 1.8, blink: 0 },
+    ],
   },
   {
     id: 'put_down',
@@ -147,7 +151,10 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 1.8, shape: 'relaxed' },
     ],
     hits: [{ t: 1.05, what: 'put down' }],
-    face: [{ t: 0.12, blink: 0.03 }, { t: 1.7, blink: 0 }],
+    face: [
+      { t: 0.12, blink: 0.03 },
+      { t: 1.7, blink: 0 },
+    ],
   },
   {
     id: 'hug',
@@ -219,8 +226,18 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 3.42, to: [0.42, 0.6, -0.3], elbow: 40, palm: [-0.7, 0.3, 0.2], bend: 0 },
       { t: 4.05, to: 'hang' },
     ],
-    handL: [{ t: 0.2, shape: 'relaxed' }, { t: 0.6, shape: 'open' }, { t: 3.4, shape: 'open' }, { t: 3.9, shape: 'relaxed' }],
-    handR: [{ t: 0.2, shape: 'relaxed' }, { t: 0.6, shape: 'open' }, { t: 3.4, shape: 'open' }, { t: 3.9, shape: 'relaxed' }],
+    handL: [
+      { t: 0.2, shape: 'relaxed' },
+      { t: 0.6, shape: 'open' },
+      { t: 3.4, shape: 'open' },
+      { t: 3.9, shape: 'relaxed' },
+    ],
+    handR: [
+      { t: 0.2, shape: 'relaxed' },
+      { t: 0.6, shape: 'open' },
+      { t: 3.4, shape: 'open' },
+      { t: 3.9, shape: 'relaxed' },
+    ],
     face: [
       { t: 0.1, expression: 'joy', amount: 0.9, in: 0.3 },
       { t: 1, expression: 'love', amount: 0.8, in: 0.3 },
@@ -257,7 +274,12 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 3.05, lean: 6 },
       { t: 3.5, lean: 0, turn: 0 },
     ],
-    shoulders: [{ t: 0.4, up: 0 }, { t: 1, up: 10 }, { t: 2.6, up: 12 }, { t: 3.3, up: 0 }],
+    shoulders: [
+      { t: 0.4, up: 0 },
+      { t: 1, up: 10 },
+      { t: 2.6, up: 12 },
+      { t: 3.3, up: 0 },
+    ],
     head: [
       { t: 0, nod: 0, tilt: 0, turn: 0 },
       { t: 0.5, nod: 6 },
@@ -309,8 +331,18 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 3.1, to: [0.14, 0.5, -0.5], elbow: 34, palm: 'in', bend: 0 },
       { t: 3.55, to: 'free' },
     ],
-    handL: [{ t: 0.3, shape: 'relaxed' }, { t: 0.6, shape: 'flat' }, { t: 2.8, shape: 'flat' }, { t: 3.3, shape: 'relaxed' }],
-    handR: [{ t: 0.3, shape: 'relaxed' }, { t: 0.6, shape: 'flat' }, { t: 2.8, shape: 'flat' }, { t: 3.3, shape: 'relaxed' }],
+    handL: [
+      { t: 0.3, shape: 'relaxed' },
+      { t: 0.6, shape: 'flat' },
+      { t: 2.8, shape: 'flat' },
+      { t: 3.3, shape: 'relaxed' },
+    ],
+    handR: [
+      { t: 0.3, shape: 'relaxed' },
+      { t: 0.6, shape: 'flat' },
+      { t: 2.8, shape: 'flat' },
+      { t: 3.3, shape: 'relaxed' },
+    ],
     face: [
       { t: 0.6, expression: 'determined', amount: 1, in: 0.3 },
       { t: 1.3, expression: 'pain', amount: 0.55, in: 0.2 },
@@ -349,7 +381,12 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 4.1, lean: 16, turn: -7 },
       { t: 5.1, lean: 0, turn: 0 },
     ],
-    shoulders: [{ t: 0.1, up: 0 }, { t: 0.6, up: 14 }, { t: 4.3, up: 13 }, { t: 5.1, up: 0 }],
+    shoulders: [
+      { t: 0.1, up: 0 },
+      { t: 0.6, up: 14 },
+      { t: 4.3, up: 13 },
+      { t: 5.1, up: 0 },
+    ],
     head: [
       { t: 0, nod: 0, turn: 0 },
       { t: 0.35, nod: 2, turn: 24 },
@@ -411,8 +448,16 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 4.2, to: [0.1, 0.42, -0.24], elbow: 26, palm: [0, 0.6, -0.8], bend: 40 },
       { t: 5.1, to: 'free', bend: 0 },
     ],
-    handL: [{ t: 0.1, shape: 'relaxed' }, { t: 0.5, shape: 'soft', amount: 0.6 }, { t: 5, shape: 'relaxed' }],
-    handR: [{ t: 0.1, shape: 'relaxed' }, { t: 0.5, shape: 'soft', amount: 0.6 }, { t: 5, shape: 'relaxed' }],
+    handL: [
+      { t: 0.1, shape: 'relaxed' },
+      { t: 0.5, shape: 'soft', amount: 0.6 },
+      { t: 5, shape: 'relaxed' },
+    ],
+    handR: [
+      { t: 0.1, shape: 'relaxed' },
+      { t: 0.5, shape: 'soft', amount: 0.6 },
+      { t: 5, shape: 'relaxed' },
+    ],
     hits: [
       { t: 1.3, what: 'soft step' },
       { t: 2.24, what: 'soft step' },
@@ -429,7 +474,8 @@ export const ACTION_CLIPS: HumanClip[] = [
   {
     id: 'run_stop',
     family: 'humanoid',
-    about: 'Comes to a stop out of a run: the last strides, heels in, leans back, tips forward on the toes, settles.',
+    about:
+      'Comes to a stop out of a run: the last strides, heels in, leans back, tips forward on the toes, settles.',
     group: 'move',
     verbs: ['stop', 'halt', 'brake', 'skid'],
     tags: ['run'],
@@ -507,15 +553,28 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 1.48, to: [0.24, 0.16, -0.88], elbow: 36, palm: 'in', bend: 0 },
       { t: 1.98, to: 'free' },
     ],
-    handL: [{ t: 0, shape: 'soft' }, { t: 0.5, shape: 'spread', amount: 0.8 }, { t: 1.2, shape: 'open' }, { t: 1.7, shape: 'relaxed' }],
-    handR: [{ t: 0, shape: 'soft' }, { t: 0.5, shape: 'spread', amount: 0.8 }, { t: 1.2, shape: 'open' }, { t: 1.7, shape: 'relaxed' }],
+    handL: [
+      { t: 0, shape: 'soft' },
+      { t: 0.5, shape: 'spread', amount: 0.8 },
+      { t: 1.2, shape: 'open' },
+      { t: 1.7, shape: 'relaxed' },
+    ],
+    handR: [
+      { t: 0, shape: 'soft' },
+      { t: 0.5, shape: 'spread', amount: 0.8 },
+      { t: 1.2, shape: 'open' },
+      { t: 1.7, shape: 'relaxed' },
+    ],
     hits: [
       { t: 0.1, what: 'step' },
       { t: 0.34, what: 'step' },
       { t: 0.68, what: 'skid' },
       { t: 1.02, what: 'step' },
     ],
-    face: [{ t: 0.45, expression: 'surprise', amount: 0.5, hold: 0.5 }, { t: 1.2, blink: 0 }],
+    face: [
+      { t: 0.45, expression: 'surprise', amount: 0.5, hold: 0.5 },
+      { t: 1.2, blink: 0 },
+    ],
   },
   {
     id: 'jump',
@@ -590,8 +649,18 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 1.32, to: [0.38, 0.46, -0.46], elbow: 48, palm: 'down', bend: -12 },
       { t: 1.82, to: 'free', bend: 0 },
     ],
-    handL: [{ t: 0.1, shape: 'relaxed' }, { t: 0.45, shape: 'fist', amount: 0.6 }, { t: 0.85, shape: 'open' }, { t: 1.6, shape: 'relaxed' }],
-    handR: [{ t: 0.1, shape: 'relaxed' }, { t: 0.45, shape: 'fist', amount: 0.6 }, { t: 0.85, shape: 'open' }, { t: 1.6, shape: 'relaxed' }],
+    handL: [
+      { t: 0.1, shape: 'relaxed' },
+      { t: 0.45, shape: 'fist', amount: 0.6 },
+      { t: 0.85, shape: 'open' },
+      { t: 1.6, shape: 'relaxed' },
+    ],
+    handR: [
+      { t: 0.1, shape: 'relaxed' },
+      { t: 0.45, shape: 'fist', amount: 0.6 },
+      { t: 0.85, shape: 'open' },
+      { t: 1.6, shape: 'relaxed' },
+    ],
     hits: [
       { t: 0.73, what: 'take off' },
       { t: 1.13, what: 'land' },

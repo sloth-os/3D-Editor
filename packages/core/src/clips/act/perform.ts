@@ -20,17 +20,15 @@ import {
   type ArmAim,
   type Place,
 } from './body';
+import { betweenVec, beyondNumber, beyondVec, knotsOf, spanAt, valueAt, type Knot, type Span } from './track';
 import {
-  betweenVec,
-  beyondNumber,
-  beyondVec,
-  knotsOf,
-  spanAt,
-  valueAt,
-  type Knot,
-  type Span,
-} from './track';
-import { HAND_PLACES, type ArmKey, type FootKey, type HipsRest, type HumanClip, type PalmDirection } from './types';
+  HAND_PLACES,
+  type ArmKey,
+  type FootKey,
+  type HipsRest,
+  type HumanClip,
+  type PalmDirection,
+} from './types';
 
 /*
  * A clip acted out by a body: the joints at any second of it. Hips, legs, back, head and arms are solved
@@ -61,7 +59,11 @@ export interface PerformOptions {
 type Num = Knot<number>[];
 
 const numbers = <K extends { t: number }>(keys: readonly K[] | undefined, name: keyof K): Num =>
-  knotsOf(keys as never, (k) => (k as unknown as Record<string, unknown>)[name as string] as number | undefined, beyondNumber);
+  knotsOf(
+    keys as never,
+    (k) => (k as unknown as Record<string, unknown>)[name as string] as number | undefined,
+    beyondNumber,
+  );
 
 const PALMS: Readonly<Record<Exclude<PalmDirection, Vec3 | 'self'>, Vec3>> = {
   in: [-1, 0, 0],
@@ -354,9 +356,7 @@ export class Performance {
     let low = Infinity;
     for (const p of b.soles[S]) {
       const q =
-        p.bone === 'foot'
-          ? turnDir(R, vsub(p.point, ankle0))
-          : vadd(toeAt, turnDir(Rt, vsub(p.point, toe0)));
+        p.bone === 'foot' ? turnDir(R, vsub(p.point, ankle0)) : vadd(toeAt, turnDir(Rt, vsub(p.point, toe0)));
       low = Math.min(low, q[2] - p.radius);
     }
     if (!Number.isFinite(low)) low = -ankle0[2];
@@ -469,7 +469,9 @@ export class Performance {
 
   /** The rotation of a bone whose points are turned from rest as `delta` turns them. */
   private turnTo(bone: string, posed: ReadonlyMap<string, Mat4>, delta: Readonly<Mat4>): Vec3 {
-    return eulerOf(multiply4(invert4(frameUnder(this.body, posed, bone)), multiply4(delta, this.body.rest.get(bone)!)));
+    return eulerOf(
+      multiply4(invert4(frameUnder(this.body, posed, bone)), multiply4(delta, this.body.rest.get(bone)!)),
+    );
   }
 
   // ---------------------------------------------------------------- arms
@@ -641,7 +643,8 @@ export class Performance {
       )[0];
       const len = length3(way);
       const flat = B.flat + (C.flat - B.flat) * smooth(s.u);
-      const wrist = len > 0.05 * b.armLen ? vadd(o, vscale(way, (0.7 * long + 0.3 * len) / len)) : vadd(o, way);
+      const wrist =
+        len > 0.05 * b.armLen ? vadd(o, vscale(way, (0.7 * long + 0.3 * len) / len)) : vadd(o, way);
       return { wrist, pole: mix((x) => x.pole), palm: mix((x) => x.palm), bend, thumb, flat };
     };
     let aim = aimNow();
@@ -710,7 +713,10 @@ export class Performance {
     if (base && (this.opts.upper || !legs)) {
       hips = [...base.hips] as Vec3;
       for (const [bone, r] of Object.entries(base.rot)) rot[bone] = r;
-      for (const bone of ['hips', ...SIDES.flatMap((S) => [`thigh.${S}`, `shin.${S}`, `foot.${S}`, `toe.${S}`])])
+      for (const bone of [
+        'hips',
+        ...SIDES.flatMap((S) => [`thigh.${S}`, `shin.${S}`, `foot.${S}`, `toe.${S}`]),
+      ])
         if (was!.has(bone)) posed.set(bone, was!.get(bone)!);
     } else hips = this.poseLegs(t, posed, rot);
     this.poseBack(t, posed, rot, base);
@@ -725,7 +731,10 @@ export class Performance {
   /** The body at evenly spaced times, with hands that trail behind what moves them. */
   sample(times: readonly number[], dt: number): BodyPose[] {
     const frames = times.map((t, i) => {
-      this.now = i && times[i] === times[i - 1] ? (this.now ?? times[i - 1]) + dt : (this.now ?? t) + (i ? t - times[i - 1] : 0);
+      this.now =
+        i && times[i] === times[i - 1]
+          ? (this.now ?? times[i - 1]) + dt
+          : (this.now ?? t) + (i ? t - times[i - 1] : 0);
       return this.at(t);
     });
     this.now = null;

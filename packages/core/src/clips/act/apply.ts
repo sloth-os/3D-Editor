@@ -33,8 +33,11 @@ export interface ApplyClipOptions {
   /** For clips that loop: how many times, or up to which frame. */
   repeat?: number;
   until?: number;
-  /** 'full': all the clip moves; 'upper': back, head and arms over what hips and legs do; 'auto' chooses. */
-  layer?: 'auto' | 'full' | 'upper';
+  /**
+   * 'full': all the clip moves; 'upper': back, head and arms over what hips and legs do; 'lower': hips and legs
+   * under what the rest does; 'auto' chooses between the first two.
+   */
+  layer?: 'auto' | 'full' | 'upper' | 'lower';
   mirror?: boolean;
   /** Frames in which it comes in from the pose before, and goes back at the end. */
   blend_in?: number;
@@ -57,7 +60,7 @@ export interface AppliedClip {
   actor: string;
   /** First and last frame. */
   frames: [number, number];
-  layer: 'full' | 'upper';
+  layer: 'full' | 'upper' | 'lower';
   as: 'keys' | 'strip';
   /** Bones it moves. */
   bones: string[];
@@ -140,8 +143,12 @@ function shiftClip(c: HumanClip, x: number, y: number): HumanClip {
     hips: both(c.hips, 1),
     footL: both(c.footL, 1),
     footR: both(c.footR, -1),
-    armL: c.armL?.map((k): ArmKey => (k.ground ? { ...k, ground: [k.ground[0] + x, k.ground[1] + y, k.ground[2]] } : k)),
-    armR: c.armR?.map((k): ArmKey => (k.ground ? { ...k, ground: [k.ground[0] - x, k.ground[1] + y, k.ground[2]] } : k)),
+    armL: c.armL?.map((k): ArmKey =>
+      k.ground ? { ...k, ground: [k.ground[0] + x, k.ground[1] + y, k.ground[2]] } : k,
+    ),
+    armR: c.armR?.map((k): ArmKey =>
+      k.ground ? { ...k, ground: [k.ground[0] - x, k.ground[1] + y, k.ground[2]] } : k,
+    ),
   };
 }
 
@@ -311,13 +318,13 @@ export function writeValues(
         handle_right_type: 'FREE',
       };
     }
-    keys = [
-      ...cut.filter((k) => k.frame < from - 1e-3),
-      ...fresh,
-      ...cut.filter((k) => k.frame > to + 1e-3),
-    ];
+    keys = [...cut.filter((k) => k.frame < from - 1e-3), ...fresh, ...cut.filter((k) => k.frame > to + 1e-3)];
   }
-  doc.setFCurve({ ...(old ?? emptyCurve(ref)), keyframes: keys, extrapolation: old?.extrapolation ?? 'CONSTANT' });
+  doc.setFCurve({
+    ...(old ?? emptyCurve(ref)),
+    keyframes: keys,
+    extrapolation: old?.extrapolation ?? 'CONSTANT',
+  });
   return fresh.length;
 }
 
@@ -336,17 +343,21 @@ function continuous(poses: readonly BodyPose[], bone: string, near: Readonly<Vec
 
 // ------------------------------------------------------------------ face
 
-function faceEventsOf(clip: HumanClip, at: (t: number) => number, last: number, fps: number, k: number): FaceEvent[] {
+function faceEventsOf(
+  clip: HumanClip,
+  at: (t: number) => number,
+  last: number,
+  fps: number,
+  k: number,
+): FaceEvent[] {
   const list = [...(clip.face ?? [])].sort((a, b) => a.t - b.t);
   const frames = (s: number) => Math.max(1, Math.round((s * fps) / k));
   const out: FaceEvent[] = [];
   const end = at(clip.seconds);
   list.forEach((f: FaceAct, i) => {
     const frame = Math.round(at(f.t));
-    if (f.blink !== undefined)
-      out.push({ ...blinkAt(frame, fps), shut: f.blink > 0 ? frames(f.blink) : 0 });
-    if (f.controls)
-      out.push({ type: 'key', frame, values: f.controls, blend: frames(f.in ?? 0.2) });
+    if (f.blink !== undefined) out.push({ ...blinkAt(frame, fps), shut: f.blink > 0 ? frames(f.blink) : 0 });
+    if (f.controls) out.push({ type: 'key', frame, values: f.controls, blend: frames(f.in ?? 0.2) });
     if (!f.expression) return;
     const inn = frames(f.in ?? 0.25);
     const next = list.slice(i + 1).find((x) => x.expression);
@@ -407,8 +418,24 @@ export const MAX_CLIP_FRAMES = 14_400;
 export const returns = (c: HumanClip): boolean =>
   !c.loop && !c.keeps && (c.from ?? 'stand') === 'stand' && (c.to ?? 'stand') === 'stand';
 
+/** What the lower body alone leaves out. */
+const NO_UPPER: Partial<HumanClip> = {
+  chest: undefined,
+  head: undefined,
+  shoulders: undefined,
+  armL: undefined,
+  armR: undefined,
+  handL: undefined,
+  handR: undefined,
+};
+
 /** Has an actor act a clip out. */
-export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: ApplyClipOptions): AppliedClip {
+export function applyClip(
+  doc: SceneDoc,
+  actor: string,
+  clip: HumanClip,
+  opts: ApplyClipOptions,
+): AppliedClip {
   const meta: ActorMeta = requireActor(doc, actor);
   const arm = doc.getArmature(meta.armature);
   if (!arm) throw new OperatorError(`Actor '${meta.name}' has no armature data`, 'FAILED');
@@ -424,11 +451,17 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   if (clip.loop) {
     if (opts.until !== undefined) total = Math.round(opts.until - from);
     else total = Math.round(one * (opts.repeat ?? 1));
-    if (total < 2) throw new OperatorError(`'until' (${opts.until}) must lie after 'frame' (${from})`, 'INVALID_PARAMS');
+    if (total < 2)
+      throw new OperatorError(`'until' (${opts.until}) must lie after 'frame' (${from})`, 'INVALID_PARAMS');
   } else if ((opts.repeat ?? 1) !== 1 || opts.until !== undefined)
-    warnings.push(`'${clip.id}' has a beginning and an end: it is played once ('repeat' and 'until' are for loops)`);
+    warnings.push(
+      `'${clip.id}' has a beginning and an end: it is played once ('repeat' and 'until' are for loops)`,
+    );
   if (total > MAX_CLIP_FRAMES)
-    throw new OperatorError(`${total} frames are more than one call fills (${MAX_CLIP_FRAMES})`, 'INVALID_PARAMS');
+    throw new OperatorError(
+      `${total} frames are more than one call fills (${MAX_CLIP_FRAMES})`,
+      'INVALID_PARAMS',
+    );
   const held = Math.max(0, Math.round(opts.hold ?? 0));
   if (held && clip.holdAt === undefined)
     throw new OperatorError(
@@ -448,15 +481,26 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   const before = under.at(from);
   const upright = stands(body, before);
   const stance = clip.from ?? 'stand';
+  if (opts.layer === 'lower' && !(clip.hips || clip.footL || clip.footR))
+    throw new OperatorError(
+      `'${clip.id}' moves only the upper body: it has nothing for the legs`,
+      'INVALID_PARAMS',
+    );
   const partial = !!(clip.chest || clip.head || clip.armL || clip.armR || clip.shoulders);
   const legs = !!(clip.hips || clip.footL || clip.footR);
   const own = !legs || (stance === 'stand' && (clip.to ?? 'stand') === 'stand');
   let layer = opts.layer ?? 'auto';
   if (layer === 'auto')
-    layer = legs && own && partial && clip.group !== 'move' && (!upright || legsMove(under, from, end)) ? 'upper' : 'full';
+    layer =
+      legs && own && partial && clip.group !== 'move' && (!upright || legsMove(under, from, end))
+        ? 'upper'
+        : 'full';
   if (layer === 'upper' && !partial)
-    throw new OperatorError(`'${clip.id}' moves hips and legs only: it has no upper body to layer`, 'INVALID_PARAMS');
-  const lower = layer === 'full' && legs;
+    throw new OperatorError(
+      `'${clip.id}' moves hips and legs only: it has no upper body to layer`,
+      'INVALID_PARAMS',
+    );
+  const lower = layer !== 'upper' && legs;
   if (lower && stance !== 'stand' && upright)
     warnings.push(
       `'${clip.id}' begins ${stance === 'lie' ? 'lying' : stance === 'sit' ? 'seated' : stance === 'kneel' ? 'kneeling' : 'crouching'} and ${meta.name} stands at frame ${from}: bring it there first (sit_down, kneel …)`,
@@ -467,9 +511,13 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   let def = opts.mirror ? mirrorClip(clip) : clip;
   if (opts.travel !== undefined) {
     if (!clip.travel)
-      throw new OperatorError(`'${clip.id}' stays where it is: 'travel' is for clips that go somewhere`, 'INVALID_PARAMS');
+      throw new OperatorError(
+        `'${clip.id}' stays where it is: 'travel' is for clips that go somewhere`,
+        'INVALID_PARAMS',
+      );
     def = stretchTravel(def, Math.abs(opts.travel) / body.legLen / Math.abs(clip.travel));
   }
+  if (opts.layer === 'lower') def = { ...def, ...NO_UPPER };
   const gesture = returns(clip) || (layer === 'upper' && !clip.loop);
   const phase = seedOf(meta.name);
   const make = (c: HumanClip, based: boolean) =>
@@ -494,7 +542,10 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   const perf = make(def, based);
   // seconds of the clip at each frame
   const times = Array.from({ length: total + 1 }, (_v, i) =>
-    Math.min(clip.loop ? Infinity : clip.seconds, ((i <= holdFrame ? i : Math.max(holdFrame, i - held)) * k) / fps),
+    Math.min(
+      clip.loop ? Infinity : clip.seconds,
+      ((i <= holdFrame ? i : Math.max(holdFrame, i - held)) * k) / fps,
+    ),
   );
   const poses = perf.sample(times, 1 / fps);
 
@@ -538,7 +589,13 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
   if (opts.mirror) name += ' mirrored';
   if (strip) {
     const cycle = clip.loop ? one : total;
-    const poses1 = poses.length > cycle ? poses.slice(0, cycle + 1) : perf.sample(Array.from({ length: cycle + 1 }, (_v, i) => (i * k) / fps), 1 / fps);
+    const poses1 =
+      poses.length > cycle
+        ? poses.slice(0, cycle + 1)
+        : perf.sample(
+            Array.from({ length: cycle + 1 }, (_v, i) => (i * k) / fps),
+            1 / fps,
+          );
     const channels: ActionChannel[] = [];
     const channel = (bone: string, prop: string, index: number, v: number[]): ActionChannel => ({
       target: 'OBJECT',
@@ -551,11 +608,27 @@ export function applyClip(doc: SceneDoc, actor: string, clip: HumanClip, opts: A
     const shown = poses1.map(local);
     for (const bone of bones) {
       const v = continuous(shown, bone, before.rot[bone] ?? [0, 0, 0]);
-      for (let i = 0; i < 3; i++) channels.push(channel(bone, 'rotation_euler', i, v.map((x) => x[i])));
+      for (let i = 0; i < 3; i++)
+        channels.push(
+          channel(
+            bone,
+            'rotation_euler',
+            i,
+            v.map((x) => x[i]),
+          ),
+        );
     }
     if (bones.includes('hips')) {
       const v = shown.map((p) => transformDirection3(body.inv.get('hips')!, p.hips));
-      for (let i = 0; i < 3; i++) channels.push(channel('hips', 'location', i, v.map((x) => x[i])));
+      for (let i = 0; i < 3; i++)
+        channels.push(
+          channel(
+            'hips',
+            'location',
+            i,
+            v.map((x) => x[i]),
+          ),
+        );
     }
     const made: ActionData = {
       id: newId(),

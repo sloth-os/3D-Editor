@@ -4,3 +4,18 @@ export * from './action';
 export * from './hidden';
 export * from './shake';
 export * from './place';
+export * from './library';
+export * from './follow';
+export * from './ground';
+export * from './motion';
+export { parseFollow } from './library-operators';
+export {
+  applyClip,
+  clipFrames,
+  mirrorClip,
+  MAX_CLIP_FRAMES,
+  type AppliedClip,
+  type ApplyClipOptions,
+} from './act/apply';
+export { flightSeconds, jumpClip } from './act/jump';
+export type { ClipGroup, HandPlace, HumanClip, Stance } from './act/types';

@@ -1,13 +1,6 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { compose4, invert4, multiply4 } from '../../math/mat4';
-import {
-  cross3,
-  dot3,
-  length3,
-  normalize3,
-  transformDirection3,
-  transformPoint3,
-} from '../../math/vec3';
+import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
 import type { ArmatureData, PoseBone } from '../../doc/types';
 import {
   SIDES,
@@ -100,8 +93,7 @@ const bodies = new WeakMap<Blueprint, { arm: ArmatureData; body: ActBody }>();
 /** The body of a humanoid actor (cached as long as its armature stays the same). */
 export function actBody(meta: ActorMeta, arm: ArmatureData): ActBody {
   const kind = requireBuiltKind(meta.kind);
-  if (!isHumanoidKind(kind))
-    throw new OperatorError(`'${meta.name}' is no human figure`, 'INVALID_PARAMS');
+  if (!isHumanoidKind(kind)) throw new OperatorError(`'${meta.name}' is no human figure`, 'INVALID_PARAMS');
   const bp = blueprintOf(meta);
   const had = bodies.get(bp);
   if (had && had.arm === arm) return had.body;
@@ -242,7 +234,11 @@ function setPlaces(b: ActBody, kind: HumanoidKind): void {
     set(S, 'brow', at([eye[0] * 0.8, eye[1] - 0.012 * h, eyeZ + 0.03 * h], 0.8, 66, [-0.2, -1, -0.4]));
     set(S, 'temple', at([ear[0] * 0.98, front * 0.35, eyeZ + 0.016 * h], 0.92, 62, [-1, -0.2, -0.1]));
     set(S, 'ear', at([ear[0] * 1.08, ear[1] - 0.008 * h, ear[2]], 0.66, 74, [-0.6, 0.8, 0]));
-    set(S, 'crown', at([ear[0] * 0.55, ear[1] - 0.01 * h, head.top[2] - 0.008 * h], 0.62, 92, [-0.35, 0, -1]));
+    set(
+      S,
+      'crown',
+      at([ear[0] * 0.55, ear[1] - 0.01 * h, head.top[2] - 0.008 * h], 0.62, 92, [-0.35, 0, -1]),
+    );
     set(S, 'nape', at([ear[0] * 0.35, -front * 0.8, mouthZ], 0.62, 96, [-0.3, 1, 0]));
     // on the trunk: the point on its surface
     const chestAt = (x: number, z: number, touch: number, pole: number, palm: Vec3): Place => {

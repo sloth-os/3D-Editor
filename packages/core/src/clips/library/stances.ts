@@ -9,7 +9,8 @@ export const STANCE_CLIPS: HumanClip[] = [
   {
     id: 'sit_down',
     family: 'humanoid',
-    about: 'Sits down on a seat behind it: a glance back, the hips go back and down, a small settle, hands to the thighs.',
+    about:
+      'Sits down on a seat behind it: a glance back, the hips go back and down, a small settle, hands to the thighs.',
     group: 'stance',
     verbs: ['sit', 'sit down', 'settle', 'slump', 'perch'],
     tags: ['chair'],

@@ -70,7 +70,8 @@ export const STORY_CLIPS: HumanClip[] = [
   {
     id: 'shake_lever',
     family: 'humanoid',
-    about: 'Takes a lever before the belly with both hands, pulls and shakes it with the whole body: it will not move.',
+    about:
+      'Takes a lever before the belly with both hands, pulls and shakes it with the whole body: it will not move.',
     group: 'action',
     verbs: ['shake', 'rattle', 'jerk', 'yank', 'tug'],
     tags: ['strain', 'lever', 'machine', 'angry'],
@@ -191,7 +192,8 @@ export const STORY_CLIPS: HumanClip[] = [
   {
     id: 'hear_turn',
     family: 'humanoid',
-    about: 'Hears something behind the left shoulder: freezes, the eyes go first, then the head, then the body.',
+    about:
+      'Hears something behind the left shoulder: freezes, the eyes go first, then the head, then the body.',
     group: 'reaction',
     verbs: ['hear', 'turn', 'notice', 'perk up', 'look back'],
     tags: ['sound', 'attention'],
@@ -334,7 +336,8 @@ export const STORY_CLIPS: HumanClip[] = [
   {
     id: 'plead',
     family: 'humanoid',
-    about: 'Falls on the knees and pleads: the hands folded before the chest go up and shake with every word.',
+    about:
+      'Falls on the knees and pleads: the hands folded before the chest go up and shake with every word.',
     group: 'feeling',
     verbs: ['plead', 'beg', 'implore', 'pray', 'beseech'],
     tags: ['sad', 'ground'],
@@ -442,7 +445,8 @@ export const STORY_CLIPS: HumanClip[] = [
   {
     id: 'wonder',
     family: 'humanoid',
-    about: 'Sees something wonderful: the breath stops, the mouth opens, a slow step nearer, a hand comes up.',
+    about:
+      'Sees something wonderful: the breath stops, the mouth opens, a slow step nearer, a hand comes up.',
     group: 'feeling',
     verbs: ['wonder', 'marvel', 'gaze', 'stare', 'gasp', 'admire'],
     tags: ['awe', 'joy', 'light'],
@@ -791,7 +795,8 @@ export const STORY_CLIPS: HumanClip[] = [
   {
     id: 'raise_head',
     family: 'humanoid',
-    about: 'The head comes up out of sadness into the light, the eyes close, a deep breath, the shoulders let go.',
+    about:
+      'The head comes up out of sadness into the light, the eyes close, a deep breath, the shoulders let go.',
     group: 'feeling',
     verbs: ['look up', 'hope', 'raise the head', 'bask'],
     tags: ['light', 'calm', 'hope', 'relief'],

@@ -104,9 +104,7 @@ export function between(s: Span<unknown>, a: number, b: number, c: number, d: nu
       const m0 = s.b.ease === 'hit' ? 0 : slope(a, b, c, s.a.t, s.b.t, s.c.t) * w;
       const m1 = s.d.ease === 'hit' ? 0 : slope(b, c, d, s.b.t, s.c.t, s.d.t) * w;
       const [u2, u3] = [u * u, u * u * u];
-      return (
-        (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * c + (u3 - u2) * m1
-      );
+      return (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * c + (u3 - u2) * m1;
     }
   }
 }

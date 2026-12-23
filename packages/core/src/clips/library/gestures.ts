@@ -96,7 +96,15 @@ export const GESTURE_CLIPS: HumanClip[] = [
     armR: [
       { t: 0.12, to: 'hang' },
       { t: 0.36, to: [0.16, 0.12, -0.62], elbow: 34, palm: 'in', bend: 14 },
-      { t: 0.7, to: [0.3, 0.92, 0.1], elbow: 40, palm: [-0.75, 0, -0.65], over: 0.05, settle: 0.12, bend: -4 },
+      {
+        t: 0.7,
+        to: [0.3, 0.92, 0.1],
+        elbow: 40,
+        palm: [-0.75, 0, -0.65],
+        over: 0.05,
+        settle: 0.12,
+        bend: -4,
+      },
       { t: 1.75, to: [0.31, 0.92, 0.07], elbow: 40, palm: [-0.75, 0, -0.65], bend: 0 },
       { t: 2.1, to: [0.26, 0.42, -0.62], elbow: 26 },
       { t: 2.5, to: 'hang' },
@@ -254,7 +262,8 @@ export const GESTURE_CLIPS: HumanClip[] = [
   {
     id: 'think',
     family: 'humanoid',
-    about: 'Thinks: one arm across, a hand comes to the chin, the eyes go up and away; a small nod at the end.',
+    about:
+      'Thinks: one arm across, a hand comes to the chin, the eyes go up and away; a small nod at the end.',
     group: 'gesture',
     verbs: ['think', 'ponder', 'consider', 'wonder', 'reflect', 'plan', 'hesitate'],
     tags: ['thinking'],

@@ -159,7 +159,8 @@ export const FEELING_CLIPS: HumanClip[] = [
   {
     id: 'scared',
     family: 'humanoid',
-    about: 'Afraid: shrinks back with the hands drawn up before the chest, trembling, looks this way and that.',
+    about:
+      'Afraid: shrinks back with the hands drawn up before the chest, trembling, looks this way and that.',
     group: 'feeling',
     verbs: ['fear', 'cower', 'tremble', 'shiver', 'shrink', 'panic'],
     tags: ['fear', 'loop'],
@@ -375,7 +376,15 @@ export const FEELING_CLIPS: HumanClip[] = [
     armR: [
       { t: 0.03, to: 'hang' },
       { t: 0.14, to: [0.16, 0.24, -0.72], elbow: 40, palm: 'in', bend: 14 },
-      { t: 0.36, to: [0.36, 0.52, 0.12], elbow: 48, palm: [-0.2, 1, 0.1], bend: -22, over: 0.1, settle: 0.14 },
+      {
+        t: 0.36,
+        to: [0.36, 0.52, 0.12],
+        elbow: 48,
+        palm: [-0.2, 1, 0.1],
+        bend: -22,
+        over: 0.1,
+        settle: 0.14,
+      },
       { t: 1.4, to: [0.22, 0.5, 0], elbow: 32, palm: [-0.3, 1, 0], bend: -14 },
       { t: 1.8, to: 'heart', elbow: 22, bend: 4 },
       { t: 2.15, to: 'heart', elbow: 18, bend: 6 },
