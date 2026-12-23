@@ -18,6 +18,7 @@ import { createCube } from '../mesh/primitives';
 import { newId } from '../util/id';
 import { uniqueName } from '../util/names';
 import { cloneJson, base64Decode, base64Encode } from '../util/json';
+import { changedSceneInfo } from './changes';
 import {
   defaultArmature,
   defaultCurve,
@@ -128,7 +129,10 @@ export interface DocChanges {
   changed: Map<ChangeKind, Set<string>>;
   added: Map<ChangeKind, Set<string>>;
   removed: Map<ChangeKind, Set<string>>;
-  /** Changed field names per kind+id (`${kind}:${id}` → keys). */
+  /**
+   * Changed field names per kind+id (`${kind}:${id}` → keys), and of the settings per kind (`film` →
+   * keys, 'script' for the film's script, 'scenes.notes' for a part of what it knows of its scenes).
+   */
   fields: Map<string, Set<string>>;
   settings: Set<SettingsKind>;
 }
@@ -273,15 +277,34 @@ export class SceneDoc {
       if (!s) m.set(kind, (s = new Set()));
       s.add(id);
     };
+    const setting = (kind: SettingsKind, fields: Iterable<string>) => {
+      const c = ensure();
+      c.settings.add(kind);
+      let fs = c.fields.get(kind);
+      if (!fs) c.fields.set(kind, (fs = new Set()));
+      for (const f of fields) fs.add(f);
+    };
     for (const kind of SETTINGS_KINDS) {
       const ymap = this.map(kind);
-      const h = () => ensure().settings.add(kind);
+      const h = (events: Y.YEvent<any>[]) => {
+        for (const ev of events) {
+          if (ev.target !== ymap) setting(kind, [String(ev.path[0])]);
+          else
+            for (const [key, change] of (ev as Y.YMapEvent<any>).changes.keys)
+              setting(
+                kind,
+                kind === 'film' && key === 'scenes'
+                  ? changedSceneInfo(change.oldValue, ymap.get(key))
+                  : [key],
+              );
+        }
+      };
       ymap.observeDeep(h);
       this.unobserve.push(() => ymap.unobserveDeep(h));
     }
     // the script is the film's: a change of it is one of the film's settings
     const script = this.scriptText();
-    const onScript = () => ensure().settings.add('film');
+    const onScript = () => setting('film', ['script']);
     script.observe(onScript);
     this.unobserve.push(() => script.unobserve(onScript));
     for (const kind of [...BLOCK_KINDS, ...CURVE_MAPS, SHOT_FILM_MAP] as ChangeKind[]) {
