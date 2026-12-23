@@ -101,16 +101,16 @@ Each department is a folder of `packages/core/src` with its operators in `operat
 cost in `costs.ts` (every operator has a memory estimate or a reason why it needs none,
 `packages/core/src/operators/memory-base.ts`), and its public functions in `index.ts`.
 
-| Folder       | Operators                      | Gives the others                                                             |
-| ------------ | ------------------------------ | ---------------------------------------------------------------------------- |
-| `film/`      | `film.*`                       | `filmTimeline`, `filmPictureAt`, `filmStrips`, `renderFilmFrame`, edit lists |
-| `audio/`     | `sound.*`                      | `renderRecipe`, `mixFilm`, `measureLoudness`, `soundPeaks`, `speechCues`     |
-| `clips/`     | `action.*`, `nla.*`, `mocap.*` | `actionFromFCurves`, `bakeAction`, the clip library, retargeting             |
-| `character/` | `character.*`                  | `createCharacter`, `FACE_CONTROLS`, `visemeControls`                         |
-| `fx/`        | `fx.*`                         | `EFFECT_PRESETS`, the sprites of an evaluated scene                          |
-| `look/`      | `look.*`                       | `renderShotPicture`, `LOOK_PRESETS`                                          |
-| `sets/`      | `set.*`, `light_rig.*`         | `SET_KINDS`, `LIGHT_RIGS`, `TIMES_OF_DAY`                                    |
-| `paint/`     | `texture.*`                    | `decodeImage`, painting, baking, unwrapping                                  |
+| Folder       | Operators           | Gives the others                                                               |
+| ------------ | ------------------- | ------------------------------------------------------------------------------ |
+| `film/`      | `film.*`            | `filmTimeline`, `filmPictureAt`, `filmStrips`, `renderFilmFrame`, `filmChecks` |
+| `audio/`     | `sound.*`           | `renderRecipe`, `mixFilm`, `createFilmMixer`, `measureLoudness`, `soundPeaks`  |
+| `clips/`     | `action.*`, `nla.*` | `actionFromFCurves`, `bakeAction`                                              |
+| `character/` | `character.*`       | `createCharacter`, `FACE_CONTROLS`, `visemeControls`, `speechCues`             |
+| `fx/`        | `fx.*`              | `EFFECT_PRESETS`, the sprites of an evaluated scene                            |
+| `look/`      | `look.*`            | `renderShotPicture`, `finalLook`, `LOOK_PRESETS`                               |
+| `sets/`      | `set.*`             | `SET_KINDS`, `SET_PROPS`, `planSet`, `readSet`                                 |
+| `paint/`     | `texture.*`         | `decodeImage`, `readImagePixels`                                               |
 
 ### Rules
 
