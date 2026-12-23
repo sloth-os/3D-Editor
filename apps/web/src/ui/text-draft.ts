@@ -57,11 +57,16 @@ export function mergeText(
     const inMine = { from: t.from + shift, to: t.to + shift, text: t.text };
     return { text, at: at.map((i) => placeAfter(inMine, i)) };
   }
-  const from = Math.min(m.from, t.from);
-  const to = Math.max(m.to, t.to);
+  // whole words: two halves of a word would make one that nobody wrote
+  let from = Math.min(m.from, t.from);
+  while (from > 0 && !/\s/.test(base[from - 1])) from--;
+  let to = Math.max(m.to, t.to);
+  while (to < base.length && !/\s/.test(base[to])) to++;
   // both stretches widened to the same one of the base
   const wide = (e: Edit) => base.slice(from, e.from) + e.text + base.slice(e.to, to);
-  const [mineWide, theirsWide] = [wide(m), wide(t)];
+  const mineWide = wide(m);
+  const other = wide(t);
+  const theirsWide = other && mineWide && !/\s$/.test(other) ? `${other} ` : other;
   const text = base.slice(0, from) + theirsWide + mineWide + base.slice(to);
   return { text, at: at.map((i) => (i >= from ? i + theirsWide.length : i)) };
 }

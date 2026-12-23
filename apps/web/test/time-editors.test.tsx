@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
-import { SceneDoc, emptyFCurve, fcurveKey, setKeyframe, setShots } from '@3d-editor/core';
+import { SceneDoc, createFCurve, fcurveKey, insertKeyframe, setShots } from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import type { ProjectSession } from '../src/project/session';
 import { DopeSheet } from '../src/ui/DopeSheet';
@@ -38,8 +38,8 @@ beforeEach(() => {
   const doc = SceneDoc.create();
   doc.updateScene({ frame_start: 1, frame_end: 95 });
   id = doc.objectIds()[0];
-  let fc = emptyFCurve('object', id, 'location', 0);
-  for (const f of [10, 20, 40]) fc = setKeyframe(fc, f, f);
+  let fc = createFCurve({ target_type: 'object', target_id: id, path: 'location', index: 0 });
+  for (const f of [10, 20, 40]) fc = insertKeyframe(fc, f, f);
   doc.setFCurve(fc);
   key = fcurveKey(fc);
   s = filmSession(doc);
@@ -101,7 +101,9 @@ describe('the Timeline', () => {
     expect(s.state.frame).toBe(52);
     const view = timeViewOf(s, 'scene');
     expect(view.value).toBeNull();
-    act(() => void fireEvent.wheel(ruler, { deltaY: -100, clientX: x(52) }));
+    // (happy-dom's wheel events know no place)
+    const wheel = new MouseEvent('wheel', { bubbles: true, cancelable: true, clientX: x(52) });
+    act(() => void ruler.dispatchEvent(Object.assign(wheel, { deltaX: 0, deltaY: -100, deltaMode: 0 })));
     expect(view.value!.ppf).toBeGreaterThan(10);
     expect(frameToX(view.value!, 52)).toBeCloseTo(x(52), 3);
   });

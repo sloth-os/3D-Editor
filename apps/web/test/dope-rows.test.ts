@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SceneDoc, channelsOf, emptyFCurve, fcurveKey, setKeyframe } from '@3d-editor/core';
+import { SceneDoc, channelsOf, createFCurve, fcurveKey, insertKeyframe } from '@3d-editor/core';
 import {
   NO_KEYS,
   choose,
@@ -22,8 +22,8 @@ function scene() {
   const doc = SceneDoc.create();
   const id = doc.objectIds()[0];
   const curve = (index: number, keys: [number, number][]) => {
-    let fc = emptyFCurve('object', id, 'location', index);
-    for (const [frame, value] of keys) fc = setKeyframe(fc, frame, value);
+    let fc = createFCurve({ target_type: 'object', target_id: id, path: 'location', index });
+    for (const [frame, value] of keys) fc = insertKeyframe(fc, frame, value);
     doc.setFCurve(fc);
     return fcurveKey(fc);
   };

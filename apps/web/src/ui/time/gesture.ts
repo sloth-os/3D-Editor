@@ -152,7 +152,7 @@ export function gesture(s: GestureState, e: GestureEvent): [GestureState, Gestur
         ];
       }
       if (e.type === 'up' || e.type === 'cancel') {
-        const gone = e.type === 'up' ? e.p.id : e.id;
+        const gone = 'p' in e ? e.p.id : e.id;
         return [rest([s.a.id, s.b.id].filter((id) => id !== gone)), []];
       }
       return none;
@@ -160,7 +160,7 @@ export function gesture(s: GestureState, e: GestureEvent): [GestureState, Gestur
 
     case 'resting': {
       if (e.type === 'up' || (e.type === 'cancel' && e.id !== undefined)) {
-        const gone = e.type === 'up' ? e.p.id : e.id;
+        const gone = 'p' in e ? e.p.id : e.id;
         return [rest(s.down.filter((id) => id !== gone)), []];
       }
       if (e.type === 'down') {
