@@ -1,5 +1,6 @@
 export * from './types';
 export * from './pose';
+export * from './pose-transform';
 export { alignYToVector, boneRestMatrix, boneRotation, rollFromMatrix, rollFromZAxis } from './bone-math';
 export {
   BONE_CONSTRAINT_LABELS,
@@ -38,3 +39,4 @@ export {
   syncPoseChannels,
   uniqueBoneName,
 } from './edit';
+export * from './rig';

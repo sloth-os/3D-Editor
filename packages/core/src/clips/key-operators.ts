@@ -99,7 +99,7 @@ function storeCurve(doc: SceneDoc, fc: FCurve): void {
 }
 
 /** Warns when keys hide strips of an object, for operators that write keys. */
-function warnHidden(ctx: OperatorContext, w: Warnings, id: string): void {
+export function warnHidden(ctx: OperatorContext, w: Warnings, id: string): void {
   const o = ctx.doc.getObject(id)!;
   w.add(hiddenWarning(o, hiddenChannels(ctx.doc, o)));
 }
@@ -326,7 +326,7 @@ function openEnds(keys: Keyframe[]): Keyframe[] {
  * Keys the pose of an armature at the last keyed pose before `frame` on the bone channels that have no
  * key up to there. Without it a bone first keyed at `frame` would stand in that pose from the start.
  */
-function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], frame: number): void {
+export function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], frame: number): void {
   const curves = objectCurves(doc, o).filter((c) => c.path.startsWith('pose.'));
   let before = -Infinity;
   const started = new Set<string>();
@@ -351,7 +351,7 @@ function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef[], fra
 }
 
 /** Puts keys on a channel of an object in place of those it has from `from` to `to`. */
-function pasteKeys(
+export function pasteKeys(
   doc: SceneDoc,
   o: ObjectData,
   c: ChannelRef,

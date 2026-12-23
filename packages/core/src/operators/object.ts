@@ -28,6 +28,7 @@ import { SceneEvaluator, type EvaluatedScene } from '../eval/evaluate';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
 import { editModeMemoryRefusal } from './memory';
+import { armatureOf } from '../armature/rig';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   activeObject,
@@ -1394,11 +1395,12 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       id: 'object.mode_set',
       label: 'Set Object Mode',
       description:
-        'Switch interaction mode (OBJECT, EDIT, SCULPT, VERTEX_PAINT). toggle=true switches back to OBJECT if already in the mode.',
+        'Switch interaction mode (OBJECT, EDIT, SCULPT, VERTEX_PAINT; POSE to pose the bones of an armature). ' +
+        'toggle=true switches back to OBJECT if already in the mode.',
       category: 'Object',
       undo: false,
       schema: z.object({
-        mode: z.enum(['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT']).default('OBJECT'),
+        mode: z.enum(['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT', 'POSE']).default('OBJECT'),
         toggle: z.boolean().default(false),
       }),
       execute(ctx, p) {
@@ -1409,6 +1411,18 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           return;
         }
         const a = activeObject(ctx);
+        if (mode === 'POSE') {
+          const rig = a && armatureOf(ctx.doc, a);
+          if (!rig)
+            throw new OperatorError(
+              'Pose Mode needs a character: select its armature, or a part that follows its bones',
+              'POLL_FAILED',
+            );
+          ctx.state.mode = 'POSE';
+          ctx.state.activeId = rig.id;
+          if (!ctx.state.selectedIds.includes(rig.id)) ctx.state.selectedIds = [rig.id];
+          return;
+        }
         if (!a || a.type !== 'MESH')
           throw new OperatorError(`${mode} mode requires an active mesh object`, 'POLL_FAILED');
         if (mode === 'EDIT') enterEditMode(ctx, a.id);

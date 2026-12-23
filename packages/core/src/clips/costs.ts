@@ -202,6 +202,32 @@ const pose: Estimator = (ctx, p) => {
   });
 };
 
+/** Bones posed by hand: a key and at most another at the pose before, on each channel of each bone. */
+const setPose: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  const channels = BONE_CHANNELS * Object.keys((p.bones as object | undefined) ?? {}).length;
+  return writes(2 * channels, channels, 'the number of bones', {
+    rewritten: keysOf(ctx.doc, o ? [o] : []).keys,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+
+/** A take: at worst a key a frame on each of its channels. */
+const take: Estimator = (ctx, p) => {
+  let values = 0;
+  let curves = 0;
+  for (const c of list(p.channels) as { samples?: unknown }[]) {
+    const samples = list(c?.samples);
+    const width = Array.isArray(samples[0]) ? samples[0].length : 1;
+    values += samples.length * width;
+    curves += width;
+  }
+  return writes(values, curves, 'the number of samples', {
+    rewritten: keysOf(ctx.doc, refObjects(ctx, [p.object])).keys,
+    bytes: values * 24,
+  });
+};
+
 const retime: Estimator = (ctx, p) => {
   const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, p.objects));
   // two keys a curve where it is cut; repeating curves are written out over the scene
@@ -227,6 +253,8 @@ export const CLIP_COSTS: OperatorCosts = {
     'anim.keys_copy': copy,
     'anim.keys_retime': retime,
     'pose.copy': pose,
+    'pose.transforms_set': setPose,
+    'anim.record': take,
   },
   unestimated: [
     { match: 'action.remove', reason: 'only removes clips and strips' },

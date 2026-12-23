@@ -9,3 +9,5 @@ export * from './channels';
 export * from './key-shift';
 export * from './keys';
 export * from './mirror';
+export * from './motion-path';
+export * from './record';
