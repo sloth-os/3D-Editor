@@ -14,7 +14,9 @@ import {
   normalizeEmitterSettings,
   overLife,
   swirl,
+  SceneEvaluator,
   type EmitterPatch,
+  type ParticleSystemData,
 } from '../src/index';
 import { addEmitters, fxScene, points, shown } from './fx-helpers';
 
@@ -411,4 +413,22 @@ describe('small parts', () => {
     expect(coverAt(map, 0, 0)).toBeCloseTo(5, 3);
     expect(coverAt(map, 3, 0)).toBe(-Infinity);
   });
+});
+
+it('a shot leaves out the emitters of the sets it does not play in, also beside damaged data', () => {
+  const s = fxScene();
+  const [here, away] = ['Here', 'Away'].map((name) => s.doc.addCollection({ name }));
+  const fires = [here, away].map((collection, i) => {
+    const id = addEmitters(s, { a: { rate: 50 } }, { name: `Fire ${i}` });
+    s.doc.updateObject(id, { collection });
+    return id;
+  });
+  const damaged = s.doc.addObject({ type: 'EMPTY', name: 'Damaged' });
+  s.doc.updateObject(damaged, { particle_systems: 'x' as unknown as ParticleSystemData[] });
+  s.doc.updateFilm({ sets: [here, away] });
+  s.doc.updateShotFilm('shot', { sets: [here] });
+  const owners = (shot?: string) =>
+    new SceneEvaluator(s.doc).evaluate(30, { forRender: true, shot }).sprites.map((b) => b.ownerId);
+  expect(owners().sort()).toEqual([...fires].sort());
+  expect(owners('shot')).toEqual([fires[0]]);
 });

@@ -278,7 +278,7 @@ there are none.
   other, and nothing pushes them but wind and eddies.
 - On a character (`surface`) flames and glints are born on the skin as it is bent at that moment.
 
-A frame costs as much more as the pixels its smoke covers. Measured at 1280 × 720 in the renderer,
-on one processor: rain 0.07 s, an explosion ten metres away 0.16 s, a campfire that fills half the
-height of the picture 0.27 s, and 2,000 puffs of smoke 100 pixels wide 0.6 s, as much as the plain
-ground under them.
+A frame costs more the more pixels its smoke covers. In the renderer at 1280 × 720, on one processor
+of a busy machine, 2,000 puffs of smoke 100 pixels wide took between 0.3 and 0.6 s, an explosion ten
+metres away 0.2 to 0.3 s and a campfire that fills half the height of the picture up to 0.3 s; rain
+took less than 0.1 s.

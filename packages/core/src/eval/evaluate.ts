@@ -10,7 +10,6 @@ import type {
   MaterialData,
   ObjectData,
   ObjectType,
-  ParticleSystemData,
   RenderSettings,
   SceneSettings,
   ShapeKeyData,
@@ -34,7 +33,7 @@ import { evaluateCurveSplines } from '../curve/spline';
 import { expandInstances } from '../instancing/expand';
 import type { EvaluatedInstance } from '../instancing/types';
 import type { SpriteBatch } from '../fx/types';
-import { evaluateEffects } from '../fx/evaluate';
+import { evaluateEffects, hasEmitters } from '../fx/evaluate';
 import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError } from './frame-state';
@@ -127,9 +126,10 @@ interface CurveCacheEntry {
 
 const fmtMatrix = (m: Mat4 | null | undefined): string => (m ? m.map((x) => x.toFixed(5)).join(',') : 'none');
 
-/** Whether a particle system draws copies of objects (a scatter, or an emitter of objects). */
-const copiesObjects = (p: ParticleSystemData): boolean =>
-  !isEmitterSystem(p) || (p.emitter as { draw?: unknown } | undefined)?.draw === 'OBJECTS';
+/** Whether an object's particle systems draw copies of objects (scatters, or emitters of objects). */
+const copiesObjects = ({ particle_systems: list }: Pick<ObjectData, 'particle_systems'>): boolean =>
+  Array.isArray(list) &&
+  list.some((p) => !isEmitterSystem(p) || (p.emitter as { draw?: unknown } | undefined)?.draw === 'OBJECTS');
 
 /**
  * Whether the scene simulates rigid bodies: its world is enabled and an object has an enabled body.
@@ -451,10 +451,7 @@ export class SceneEvaluator {
     // objects of sets the shot leaves out need no geometry, unless something still seen instances them
     const skipHidden =
       !!view?.hidesAny &&
-      !fs.objects.some(
-        (o) =>
-          !view.hides(o) && (o.instance_type === 'COLLECTION' || o.particle_systems?.some(copiesObjects)),
-      );
+      !fs.objects.some((o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o)));
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {
@@ -538,7 +535,7 @@ export class SceneEvaluator {
       }
     }
     let sprites: SpriteBatch[] = [];
-    if (fs.objects.some((o) => o.particle_systems?.some(isEmitterSystem))) {
+    if (hasEmitters(fs.objects)) {
       try {
         const simulatedAt = (f: number) => (simulated && f !== frame ? simulate(f) : simulated);
         const res = evaluateEffects({ doc, frame, forRender, fs, objects: out, byId, simulatedAt });
