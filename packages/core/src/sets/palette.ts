@@ -199,6 +199,15 @@ export const SET_TOKENS = {
   planet_gas: t('Gas Bands', '#e0a36b', 0.9, { glow: 0.12 }),
   planet_gas_b: t('Pale Gas Bands', '#f0d3a0', 0.9, { glow: 0.12 }),
   planet_gas_c: t('Dark Gas Bands', '#b86a4b', 0.9, { glow: 0.12 }),
+  // the theatre
+  canvas: t('Painted Canvas', '#ffffff', 0.95),
+  stage_curtain: t('Curtain', '#b3242f', 0.75, { accent: true }),
+  curtain_b: t('Side Curtains', '#3a3346', 0.9),
+  beam_red: t('Red Beam', '#ff4f6d', 1, { alpha: 0.11, glow: 0.9 }),
+  beam_blue: t('Blue Beam', '#4f8dff', 1, { alpha: 0.13, glow: 1 }),
+  beam_violet: t('Violet Beam', '#b04fff', 1, { alpha: 0.11, glow: 0.9 }),
+  beam_green: t('Green Beam', '#2fe0b0', 1, { alpha: 0.1, glow: 0.8 }),
+  sweep: t('Studio Sweep', '#dfe7ee', 0.9),
   // the city
   asphalt: t('Asphalt', '#696d74', 0.88),
   asphalt_wet: t('Wet Asphalt', '#3f444d', 0.16),

@@ -13,6 +13,7 @@ import { SEA_PROPS } from './sea';
 import { STREET_PROPS } from './street';
 import { THING_PROPS } from './things';
 import { SPACE_PROPS } from './space';
+import { STAGE_PROPS } from './stage';
 import { WILD_PROPS } from './wild';
 import type { SetPropDef } from './define';
 
@@ -35,6 +36,7 @@ export const SET_PROPS: ReadonlyMap<string, SetPropDef> = new Map(
     ...CASTLE_PROPS,
     ...WILD_PROPS,
     ...SPACE_PROPS,
+    ...STAGE_PROPS,
     ...FURNITURE_PROPS,
     ...THING_PROPS,
   ].map((d) => [d.id, d]),

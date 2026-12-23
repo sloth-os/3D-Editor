@@ -59,6 +59,8 @@ export function onMarks(plan: SetPlan): string[] {
   const out: string[] = [];
   const marks = plan.spots.filter((s) => s.kind === 'mark' && (s.radius ?? 0) > 0);
   for (const p of plan.pieces) {
+    // light in the air: one walks through it
+    if (p.model === 'light_beam' || p.model === 'sun_rays') continue;
     const reach = marks.filter((m) => Math.hypot(p.at[0] - m.at[0], p.at[1] - m.at[1]) < 14);
     if (!reach.length) continue;
     for (const v of placeVertices(p))
@@ -97,7 +99,7 @@ export function onWays(plan: SetPlan): string[] {
 
 /** Things that stand on others, hang, float on water or belong up in the air. */
 const NOT_ON_GROUND =
-  /^(windmill_sails|asteroid|planet|captain_seat|mine_cart|frame|fish_school|jellyfish|bubbles|hanging_stone|sun_rays|throne|banner|torch|pier.*|tower_door|beam|quay|buoy|rowing_boat|bunting|line|laundry|cloud|bridge|landing_stage|boat|.*_light|thing|cup|.*sign.*|creeper)/;
+  /^(windmill_sails|hung_flat|truss.*|stage_lamp|light_beam|seats|asteroid|planet|captain_seat|mine_cart|frame|fish_school|jellyfish|bubbles|hanging_stone|sun_rays|throne|banner|torch|pier.*|tower_door|beam|quay|buoy|rowing_boat|bunting|line|laundry|cloud|bridge|landing_stage|boat|.*_light|thing|cup|.*sign.*|creeper)/;
 
 /** Pieces whose foot hangs in the air: how far, in metres. */
 export function floating(plan: SetPlan): string[] {

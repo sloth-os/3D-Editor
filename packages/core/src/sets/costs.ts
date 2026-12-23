@@ -25,6 +25,7 @@ export const SET_MOST: Readonly<Record<string, { faces: number; objects: number;
   CAVE: { faces: 250_000, objects: 400, instances: 2_000 },
   UNDERWATER: { faces: 250_000, objects: 500, instances: 6_000 },
   SPACE: { faces: 300_000, objects: 400, instances: 2_000 },
+  STAGE: { faces: 120_000, objects: 300, instances: 0 },
   COAST: { faces: 250_000, objects: 400, instances: 17_000 },
 };
 

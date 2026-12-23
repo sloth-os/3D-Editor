@@ -2,6 +2,7 @@ import { CASTLE } from './kinds/castle';
 import { CAVE } from './kinds/cave';
 import { UNDERWATER } from './kinds/undersea';
 import { SPACE } from './kinds/space';
+import { STAGE } from './kinds/stage';
 import { DESERT } from './kinds/desert';
 import { SNOWFIELD } from './kinds/snow';
 import { CITY_STREET } from './kinds/city';
@@ -34,6 +35,7 @@ export const SET_KINDS: Readonly<Record<string, SetKindDef>> = {
   CAVE,
   UNDERWATER,
   SPACE,
+  STAGE,
 };
 
 /** What a set is planned from; everything but the kind has a default (its variant's, then its kind's). */
