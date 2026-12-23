@@ -15,6 +15,7 @@ import {
   transformPoint3,
   type EvaluatedObject,
   type EvaluatedScene,
+  type FramePreview,
   type MeshData,
   type RenderEngine,
   type Vec3,
@@ -1007,7 +1008,11 @@ export class ViewportEngine {
     const v = s.view;
     const span = telemetry.startSpan('viewport.sync');
     const editId = st.mode === 'EDIT' ? st.activeId : null;
-    this.ev = s.evaluator.evaluate(st.frame, { editObjectId: editId, meshOverrides: this.meshOverrides });
+    this.ev = s.evaluator.evaluate(st.frame, {
+      editObjectId: editId,
+      meshOverrides: this.meshOverrides,
+      ...(this.preview ? { preview: this.preview } : {}),
+    });
     for (const [id, m] of this.matrixOverrides) {
       const o = this.ev.byId.get(id);
       if (o) o.worldMatrix = m;
@@ -1092,6 +1097,14 @@ export class ViewportEngine {
     if (mesh) this.meshOverrides.set(id, mesh);
     else this.meshOverrides.delete(id);
     this.overrideToken++;
+    this.invalidate();
+  }
+
+  private preview: FramePreview | null = null;
+  /** Shows channels, poses or curves in place of the stored ones: what a gesture would store. */
+  setPreview(preview: FramePreview | null): void {
+    if (!preview && !this.preview) return;
+    this.preview = preview;
     this.invalidate();
   }
 

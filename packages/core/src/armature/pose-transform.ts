@@ -357,7 +357,7 @@ export function applyPoseGesture(
         'matrix' in g
           ? g.matrix
           : axisAngle4(
-              own ? normalize3([m[g.own * 4], m[g.own * 4 + 1], m[g.own * 4 + 2]]) : g.axis,
+              normalize3(own ? [m[g.own * 4], m[g.own * 4 + 1], m[g.own * 4 + 2]] : g.axis),
               g.angle,
             );
       edit.turn(n, r);

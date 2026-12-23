@@ -15,20 +15,27 @@ import {
 } from '@3d-editor/core';
 import type { ViewportEngine } from './engine';
 import type { ProjectSession } from '../project/session';
-import { ModalTransform, type ModalKind } from './modal-transform';
+import { ModalTransform, type ModalKind, type ModalTool } from './modal-transform';
 import { clonePose, poseBasis } from './navigation';
 import { nearestEdge, nearestVertex, objectsInRect, pickFace, pickObject, projectEditVerts } from './picking';
 import { prefs } from '../app/prefs';
 import { telemetry } from '../telemetry/telemetry';
 import { continueRepeat, type RepeatAction } from '../editor/runner';
 import { BrushStroke } from './brush';
+import type { StageTools } from '../stage/hooks';
 
 export interface InteractionHost {
   run(id: string, params?: unknown, source?: 'hotkey' | 'ui' | 'toolbar'): boolean;
   openContextMenu(x: number, y: number): void;
 }
 
-type DragMode = 'orbit' | 'pan' | 'zoom' | 'box' | 'none';
+type DragMode = 'orbit' | 'pan' | 'zoom' | 'box' | 'pose' | 'none';
+
+const GIZMO_KINDS: Record<'translate' | 'rotate' | 'scale', ModalKind> = {
+  translate: 'translate',
+  rotate: 'rotate',
+  scale: 'resize',
+};
 
 /**
  * Pointer/touch handling for the viewport: Blender-style navigation (MMB / Alt+LMB emulation /
@@ -37,7 +44,9 @@ type DragMode = 'orbit' | 'pan' | 'zoom' | 'box' | 'none';
  */
 export class ViewportInteraction {
   readonly boxRect = signal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  modal: ModalTransform | null = null;
+  modal: ModalTool | null = null;
+  /** The animation tools, once loaded (stage/hooks.ts); Pose Mode's pointer and keys go to them. */
+  stage: StageTools | null = null;
   private stroke: BrushStroke | null = null;
   private drag: {
     mode: DragMode;
@@ -55,7 +64,7 @@ export class ViewportInteraction {
   readonly mouse = { x: 0, y: 0, inside: false };
   private gizmo: TransformControls;
   private gizmoProxy = new THREE.Object3D();
-  private gizmoStart: { matrix: THREE.Matrix4; modal: ModalTransform } | null = null;
+  private gizmoStart: { matrix: THREE.Matrix4; modal: ModalTool } | null = null;
   private disposers: (() => void)[] = [];
 
   constructor(
@@ -70,7 +79,10 @@ export class ViewportInteraction {
     el.addEventListener('pointercancel', this.onPointerUp);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('pointerleave', () => (this.mouse.inside = false));
+    el.addEventListener('pointerleave', () => {
+      this.mouse.inside = false;
+      this.stage?.hover(null);
+    });
     el.addEventListener('pointerenter', () => (this.mouse.inside = true));
 
     // transform gizmo
@@ -98,7 +110,13 @@ export class ViewportInteraction {
     };
     const gmode = modeMap[tool];
     const st = this.session.state;
-    const hasSel = st.mode === 'EDIT' ? st.meshSelection.verts.size > 0 : st.selectedIds.length > 0;
+    const posed = st.mode === 'POSE' && gmode ? this.stage?.gizmo(GIZMO_KINDS[gmode]) : null;
+    const hasSel =
+      st.mode === 'EDIT'
+        ? st.meshSelection.verts.size > 0
+        : st.mode === 'POSE'
+          ? !!posed
+          : st.selectedIds.length > 0;
     if (!gmode || !hasSel || this.modal || st.mode === 'SCULPT' || st.mode === 'VERTEX_PAINT') {
       if (this.gizmo.object) {
         this.gizmo.detach();
@@ -114,9 +132,14 @@ export class ViewportInteraction {
     this.gizmo.setTranslationSnap(snap ? (this.engine.shownPose.distance > 4 ? 1 : 0.1) : null);
     this.gizmo.setRotationSnap(snap ? THREE.MathUtils.degToRad(5) : null);
     this.gizmo.setScaleSnap(snap ? 0.1 : null);
-    const p = this.gizmoPivot(gmode === 'translate' ? 'TRANSLATE' : gmode === 'rotate' ? 'ROTATE' : 'RESIZE');
+    const p =
+      posed?.position ??
+      this.gizmoPivot(gmode === 'translate' ? 'TRANSLATE' : gmode === 'rotate' ? 'ROTATE' : 'RESIZE');
     this.gizmoProxy.position.set(p[0], p[1], p[2]);
-    this.gizmoProxy.quaternion.identity();
+    if (posed) this.gizmoProxy.quaternion.fromArray(posed.quaternion);
+    else this.gizmoProxy.quaternion.identity();
+    // bones turn about their own axes
+    this.gizmo.setSpace(posed && gmode === 'rotate' ? 'local' : 'world');
     this.gizmoProxy.scale.set(1, 1, 1);
     this.gizmoProxy.updateMatrixWorld(true);
     if (this.gizmo.object !== this.gizmoProxy) {
@@ -155,9 +178,8 @@ export class ViewportInteraction {
 
   private onGizmoDragging(dragging: boolean): void {
     if (dragging) {
-      const kind: ModalKind =
-        this.gizmo.mode === 'translate' ? 'translate' : this.gizmo.mode === 'rotate' ? 'rotate' : 'resize';
-      const modal = new ModalTransform(this.engine, this.session, kind, { x: this.mouse.x, y: this.mouse.y });
+      const modal = this.newModal(GIZMO_KINDS[this.gizmo.mode]);
+      if (!modal) return;
       this.gizmoStart = { matrix: this.gizmoProxy.matrixWorld.clone(), modal };
       return;
     }
@@ -165,7 +187,9 @@ export class ViewportInteraction {
     this.gizmoStart = null;
     if (!g) return;
     const res = g.modal.finish(true);
-    if (res) {
+    // a pose is stored as it was shown
+    if (res && this.session.state.mode === 'POSE') this.host.run(res.operator, res.params, 'toolbar');
+    else if (res) {
       const p = res.params;
       if (this.gizmo.mode === 'translate')
         p.value = this.gizmoProxy.position
@@ -194,10 +218,16 @@ export class ViewportInteraction {
     const pos = this.gizmoProxy.position.clone().sub(new THREE.Vector3().setFromMatrixPosition(g.matrix));
     const mat = new THREE.Matrix4();
     if (this.gizmo.mode === 'translate') mat.makeTranslation(pos.x, pos.y, pos.z);
-    else if (this.gizmo.mode === 'rotate') mat.makeRotationFromQuaternion(this.gizmoProxy.quaternion);
+    else if (this.gizmo.mode === 'rotate')
+      // from where it was turned at the start: the identity except on a bone
+      mat.makeRotationFromQuaternion(
+        this.gizmoProxy.quaternion
+          .clone()
+          .multiply(new THREE.Quaternion().setFromRotationMatrix(g.matrix).invert()),
+      );
     else mat.makeScale(this.gizmoProxy.scale.x, this.gizmoProxy.scale.y, this.gizmoProxy.scale.z);
     m.current = mat.toArray();
-    (m as unknown as { preview(): void }).preview();
+    m.preview();
   }
 
   /** True while the gizmo handles the pointer. */
@@ -218,8 +248,9 @@ export class ViewportInteraction {
   startModal(kind: ModalKind, continues: RepeatAction | null = null): void {
     if (this.modal) return;
     const st = this.session.state;
-    if (st.mode !== 'OBJECT' && st.mode !== 'EDIT') return;
-    const m = new ModalTransform(this.engine, this.session, kind, { x: this.mouse.x, y: this.mouse.y });
+    if (st.mode !== 'OBJECT' && st.mode !== 'EDIT' && st.mode !== 'POSE') return;
+    const m = this.newModal(kind);
+    if (!m) return;
     if (m.isEmpty) {
       m.finish(false);
       return;
@@ -228,6 +259,13 @@ export class ViewportInteraction {
     this.modalContinues = continues;
     this.el.focus();
     telemetry.count('editor.modal.started', 1, { kind });
+  }
+
+  /** A transform of what the mode is about; null in Pose Mode without a chosen bone. */
+  private newModal(kind: ModalKind): ModalTool | null {
+    const mouse = { x: this.mouse.x, y: this.mouse.y };
+    if (this.session.state.mode === 'POSE') return this.stage?.transform(kind, mouse) ?? null;
+    return new ModalTransform(this.engine, this.session, kind, mouse);
   }
 
   finishModal(confirm: boolean): void {
@@ -271,10 +309,7 @@ export class ViewportInteraction {
       const kind: ModalKind = up === 'G' ? 'translate' : up === 'R' ? 'rotate' : 'resize';
       if (kind !== m.kind) {
         m.finish(false);
-        this.modal = new ModalTransform(this.engine, this.session, kind, {
-          x: this.mouse.x,
-          y: this.mouse.y,
-        });
+        this.modal = this.newModal(kind);
       }
       return true;
     }
@@ -333,8 +368,11 @@ export class ViewportInteraction {
     }
     let mode: DragMode = 'none';
     if (e.button === 1 || emulate) mode = e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
-    else if (e.button === 0) mode = e.pointerType === 'touch' ? 'orbit' : 'box';
-    else if (e.button === 2) {
+    else if (e.button === 0) {
+      const touch = e.pointerType === 'touch';
+      mode = touch ? 'orbit' : 'box';
+      if (st.mode === 'POSE' && !e.shiftKey && !e.ctrlKey && this.stage?.grabs(p, touch)) mode = 'pose';
+    } else if (e.button === 2) {
       if (e.shiftKey) this.placeCursor(p.x, p.y);
       else this.host.openContextMenu(e.clientX, e.clientY);
       return;
@@ -380,12 +418,29 @@ export class ViewportInteraction {
       }
     }
     const d = this.drag;
-    if (!d) return;
+    if (!d) {
+      if (this.session.state.mode === 'POSE' && e.pointerType !== 'touch') this.stage?.hover(p);
+      return;
+    }
     const dx = p.x - d.x;
     const dy = p.y - d.y;
     if (!d.moved && Math.hypot(p.x - d.startX, p.y - d.startY) > 4) d.moved = true;
     d.x = p.x;
     d.y = p.y;
+    if (d.mode === 'pose') {
+      // a bone that is dragged is posed at once: moved, or turned and scaled with those tools
+      if (!d.moved) return;
+      this.drag = null;
+      this.mouse.x = d.startX;
+      this.mouse.y = d.startY;
+      const tool = this.session.view.tool.value;
+      this.startModal(tool === 'rotate' ? 'rotate' : tool === 'scale' ? 'resize' : 'translate');
+      this.posing = !!this.modal;
+      this.mouse.x = p.x;
+      this.mouse.y = p.y;
+      this.modal?.update(p, { ctrl: e.ctrlKey || this.session.view.snapping.value, shift: e.shiftKey });
+      return;
+    }
     if (d.mode === 'orbit' && d.moved) this.orbit(dx, dy);
     else if (d.mode === 'pan') this.pan(dx, dy);
     else if (d.mode === 'zoom') this.zoomBy(Math.pow(1.01, dy));
@@ -398,7 +453,16 @@ export class ViewportInteraction {
       };
   };
 
+  /** The running transform was begun by dragging a bone and ends when the button or finger goes up. */
+  private posing = false;
+
   private onPointerUp = (e: PointerEvent) => {
+    if (this.posing) {
+      this.posing = false;
+      this.pointers.delete(e.pointerId);
+      this.finishModal(e.type !== 'pointercancel');
+      return;
+    }
     if (this.stroke) {
       const stroke = this.stroke;
       this.stroke = null;
@@ -424,9 +488,13 @@ export class ViewportInteraction {
     this.drag = null;
     if (!d) return;
     const p = this.local(e);
+    if (d.mode === 'pose') {
+      this.clickSelect(p.x, p.y, false, false, false, e.pointerType === 'touch');
+      return;
+    }
     if (d.mode === 'orbit' || d.mode === 'pan' || d.mode === 'zoom') {
       if (d.mode === 'orbit' && !d.moved && e.pointerType === 'touch')
-        this.clickSelect(p.x, p.y, false, false);
+        this.clickSelect(p.x, p.y, false, false, false, true);
       this.engine.persistPose();
       return;
     }
@@ -445,7 +513,8 @@ export class ViewportInteraction {
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
     if (this.modal) {
-      if (this.session.state.proportionalEditing) {
+      if (this.modal.wheel) this.modal.wheel(e.deltaY < 0);
+      else if (this.session.state.proportionalEditing) {
         const st = this.session.state;
         st.proportionalSize = Math.max(0.001, st.proportionalSize * (e.deltaY > 0 ? 1.1 : 1 / 1.1));
         this.modal.update(this.mouse, { ctrl: false, shift: false });
@@ -514,8 +583,9 @@ export class ViewportInteraction {
     if (pt) this.host.run('view3d.cursor_set', { location: [pt.x, pt.y, pt.z] }, 'ui');
   }
 
-  clickSelect(x: number, y: number, extend: boolean, alt = false, ctrl = false): void {
+  clickSelect(x: number, y: number, extend: boolean, alt = false, ctrl = false, touch = false): void {
     const st = this.session.state;
+    if (st.mode === 'POSE') return this.stage?.click({ x, y }, extend, touch);
     if (st.mode === 'EDIT') return this.clickSelectEdit(x, y, extend, alt, ctrl);
     if (st.mode !== 'OBJECT') return;
     const id = pickObject(this.engine, x, y);
@@ -601,6 +671,7 @@ export class ViewportInteraction {
   boxSelect(r: { x0: number; y0: number; x1: number; y1: number }, extend: boolean, subtract: boolean): void {
     const st = this.session.state;
     telemetry.count('editor.select.box', 1, { mode: st.mode });
+    if (st.mode === 'POSE') return this.stage?.box(r, extend, subtract);
     if (st.mode === 'OBJECT') {
       const ids = objectsInRect(this.engine, r);
       if (subtract) st.selectedIds = st.selectedIds.filter((id) => !ids.includes(id));

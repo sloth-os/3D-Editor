@@ -1049,8 +1049,34 @@ export function registerDriverOperators(reg: OperatorRegistry): void {
           .describe(
             "Also the curves of the objects' data (light, camera, curve, mesh) and of their materials",
           ),
+        curves: z
+          .array(z.string())
+          .min(1)
+          .max(20_000)
+          .optional()
+          .describe(
+            "Only these curves, by key ('<type>:<id>:<path>:<index>', as anim.keyframes_edit takes them); instead " +
+              'of all the other choices',
+          ),
       }),
       execute(ctx, p) {
+        if (p.curves) {
+          if (p.objects || p.target_type !== undefined || p.target !== undefined || p.path !== undefined)
+            throw new OperatorError(
+              'Pass either curves or objects / target / path, not both',
+              'INVALID_PARAMS',
+            );
+          let changed = 0;
+          const keys = [...new Set(p.curves)];
+          for (const key of keys) {
+            const fc = ctx.doc.getFCurve(key);
+            if (!fc) throw new OperatorError(`No curve '${key}'`, 'NOT_FOUND');
+            if (fc.extrapolation === p.type) continue;
+            ctx.doc.setFCurve({ ...fc, extrapolation: p.type });
+            changed++;
+          }
+          return { type: p.type, fcurves: keys.length, changed };
+        }
         const targets = new Map<string, Target>();
         if (p.target_type !== undefined) {
           if (p.objects !== undefined || p.include_data)

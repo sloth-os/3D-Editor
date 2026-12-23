@@ -31,6 +31,7 @@ import { followedShot, shotPin } from '../viewport/follow-shots';
 import { workspace } from '../app/store';
 import { isDeskRuntime } from '../app/runtime';
 import { useTabStrip } from './tab-strip';
+import { stageModule } from '../stage/hooks';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
   const b = s.view.brush.value;
@@ -65,11 +66,11 @@ function BrushSettings({ s }: { s: ProjectSession }) {
 }
 
 const TOOLS: { id: ToolId; icon: IconName; title: string; modes: string[] }[] = [
-  { id: 'select', icon: 'select', title: 'Select Box (W)', modes: ['OBJECT', 'EDIT'] },
+  { id: 'select', icon: 'select', title: 'Select Box (W)', modes: ['OBJECT', 'EDIT', 'POSE'] },
   { id: 'cursor', icon: 'cursor', title: '3D Cursor', modes: ['OBJECT', 'EDIT'] },
-  { id: 'move', icon: 'move', title: 'Move', modes: ['OBJECT', 'EDIT'] },
-  { id: 'rotate', icon: 'rotate', title: 'Rotate', modes: ['OBJECT', 'EDIT'] },
-  { id: 'scale', icon: 'scale', title: 'Scale', modes: ['OBJECT', 'EDIT'] },
+  { id: 'move', icon: 'move', title: 'Move', modes: ['OBJECT', 'EDIT', 'POSE'] },
+  { id: 'rotate', icon: 'rotate', title: 'Rotate', modes: ['OBJECT', 'EDIT', 'POSE'] },
+  { id: 'scale', icon: 'scale', title: 'Scale', modes: ['OBJECT', 'EDIT', 'POSE'] },
   { id: 'sculpt_draw', icon: 'brush', title: 'Draw (Ctrl: subtract)', modes: ['SCULPT'] },
   { id: 'sculpt_inflate', icon: 'solid', title: 'Inflate', modes: ['SCULPT'] },
   { id: 'sculpt_smooth', icon: 'wire', title: 'Smooth', modes: ['SCULPT'] },
@@ -146,6 +147,7 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
           { value: 'EDIT', label: 'Edit Mode' },
           { value: 'SCULPT', label: 'Sculpt Mode' },
           { value: 'VERTEX_PAINT', label: 'Vertex Paint' },
+          ...(stageModule.load ? [{ value: 'POSE' as const, label: 'Pose Mode' }] : []),
         ]}
         onChange={(v) => run('object.mode_set', { mode: v }, 'ui')}
       />
@@ -164,6 +166,7 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
         </div>
       )}
       <MenuButton label="View" items={VIEW_MENU} />
+      {mode === 'POSE' && <MenuButton label="Pose" items={() => viewport.interaction?.stage?.menu() ?? []} />}
       {(mode === 'SCULPT' || mode === 'VERTEX_PAINT') && <BrushSettings s={s} />}
       {(mode === 'OBJECT' || mode === 'EDIT') && (
         <MenuButton label="Select" items={mode === 'EDIT' ? SELECT_MENU_EDIT : SELECT_MENU_OBJECT} />
@@ -259,7 +262,11 @@ export function Sidebar({ s }: { s: ProjectSession }) {
           <TransformFields key={o.id} s={s} o={o} />
         ) : (
           <div class="hint">
-            {st.mode === 'EDIT' ? 'Edit-mode transforms: use G/R/S' : 'Nothing selected'}
+            {st.mode === 'EDIT'
+              ? 'Edit-mode transforms: use G/R/S'
+              : st.mode === 'POSE'
+                ? 'Bones: drag them, or use G/R/S'
+                : 'Nothing selected'}
           </div>
         )}
       </Panel>
@@ -531,6 +538,7 @@ export function PeerCursors({ s, engine }: { s: ProjectSession; engine: Viewport
 export function Viewport({ session: s }: { session: ProjectSession }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<ViewportEngine | null>(null);
   const [interaction, setInteraction] = useState<ViewportInteraction | null>(null);
   useEffect(() => {
@@ -554,7 +562,13 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
     s.thumbnailProvider = () => e.thumbnail();
     setEngine(e);
     setInteraction(it);
+    let open = true;
+    void stageModule.load?.().then(({ createStage }) => {
+      if (open && stageRef.current) it.stage = createStage(e, s, stageRef.current);
+    });
     return () => {
+      open = false;
+      it.stage?.dispose();
       it.dispose();
       e.dispose();
       if (viewport.engine === e) viewport.engine = null;
@@ -594,6 +608,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
         style={{ cursor: tool === 'cursor' ? 'crosshair' : 'default' }}
       >
         <canvas ref={canvasRef} />
+        {stageModule.load && <div class="stage-host" ref={stageRef} />}
         {s.view.toolbar.value && (
           <div class="toolbar" onPointerDown={(e) => e.stopPropagation()} data-testid="toolbar">
             {TOOLS.filter((t) => t.modes.includes(mode)).map((t) => (

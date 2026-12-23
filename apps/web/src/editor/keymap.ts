@@ -1,4 +1,6 @@
+import { armatureOf } from '@3d-editor/core';
 import { session, openDialog, dialog } from '../app/store';
+import { stageModule } from '../stage/hooks';
 import { hoveredArea, paletteOpen, popupMenu, run, viewport } from './editor';
 
 /**
@@ -101,9 +103,20 @@ const VIEWPORT_COMMON: Record<string, Handler> = {
     run('view3d.view_all', {}, 'hotkey');
   },
   'Shift+Tab': () => run('view3d.toggle_snapping', {}, 'hotkey'),
-  Tab: () => run('object.mode_set', { mode: 'EDIT', toggle: true }, 'hotkey'),
+  Tab: () => {
+    const s = session.value;
+    if (s?.state.mode === 'POSE') return run('object.mode_set', { mode: 'OBJECT' }, 'hotkey');
+    // a rig has no mesh to edit: its bones are posed
+    const o = s?.state.activeId ? s.doc.getObject(s.state.activeId) : null;
+    const mode = o?.type === 'ARMATURE' && stageModule.load ? 'POSE' : 'EDIT';
+    return run('object.mode_set', { mode, toggle: true }, 'hotkey');
+  },
   'Ctrl+Tab': () => {
-    const m = session.value?.state.mode;
+    const s = session.value;
+    const m = s?.state.mode;
+    const o = s?.state.activeId ? s.doc.getObject(s.state.activeId) : null;
+    if (s && stageModule.load && (m === 'POSE' || (o && armatureOf(s.doc, o))))
+      return run('object.mode_set', { mode: m === 'POSE' ? 'OBJECT' : 'POSE' }, 'hotkey');
     run('object.mode_set', { mode: m === 'SCULPT' ? 'OBJECT' : 'SCULPT' }, 'hotkey');
   },
   W: () => {
@@ -317,14 +330,18 @@ export function installKeymap(
       e.preventDefault();
       return;
     }
-    if (mode === 'OBJECT') {
+    if (mode === 'POSE' && viewport.interaction?.stage?.key(key)) {
+      e.preventDefault();
+      return;
+    }
+    if (mode === 'OBJECT' || mode === 'POSE') {
       const emu = EMULATED_NUMPAD[key];
       if (emu && NUMPAD_VIEWS[emu]) {
         NUMPAD_VIEWS[emu]();
         e.preventDefault();
         return;
       }
-      if (handle(OBJECT_MODE, key, e)) {
+      if (mode === 'OBJECT' && handle(OBJECT_MODE, key, e)) {
         e.preventDefault();
         return;
       }
@@ -372,6 +389,10 @@ export const SHORTCUT_HELP: [string, string][] = [
   [
     'Edit Mode',
     'Tab toggle · 1/2/3 vert/edge/face · E extrude · I inset · Ctrl+B bevel · Ctrl+R loop cut · F fill · M merge · X delete',
+  ],
+  [
+    'Pose Mode',
+    'Ctrl+Tab on a character · click a part or bone · drag it, G/R/S, X/Y/Z own axis (again: world) · A all · Alt+A none · Shift+M mirror · [ ] parent, child · I key · Ctrl+C, Ctrl+V, Ctrl+Shift+V mirrored · Alt+G/R/S clear',
   ],
   [
     'Animation',

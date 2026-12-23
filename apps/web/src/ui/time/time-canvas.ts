@@ -71,6 +71,8 @@ export interface TimeCanvasSpec {
   zooms: boolean;
   /** Rows in pixels, all of them; the wheel scrolls them (without rows it zooms). */
   rows?: { height: number; scroll: Signal<number> };
+  /** A scale of values down the canvas in place of rows: what moves the picture up and down. */
+  values?: { pan(dy: number): void };
   /** Height of the ruler in pixels. */
   top: number;
   paint(g: CanvasRenderingContext2D, m: TimeMap): void;
@@ -216,7 +218,8 @@ export class TimeCanvas {
   }
 
   scrollBy(dy: number): void {
-    const { rows } = this.spec;
+    const { rows, values } = this.spec;
+    if (values) values.pan(dy);
     if (rows) rows.scroll.value = this.clampScroll(rows.scroll.peek() + dy);
   }
 
@@ -399,14 +402,14 @@ export class TimeCanvas {
     if (last.button === 1 || !drag.cancel) return;
     const over = (at: number, from: number, to: number) => (at < from ? at - from : at > to ? at - to : 0);
     const dx = spec.zooms && spec.view.peek() ? over(last.x, EDGE, this.width - EDGE) : 0;
-    const dy = spec.rows ? over(last.y, spec.top, this.height - 4) : 0;
+    const dy = spec.rows || spec.values ? over(last.y, spec.top, this.height - 4) : 0;
     if (!dx && !dy) return;
     const step = (d: number) => Math.sign(d) * Math.min(18, 1 + Math.abs(d) * 0.35);
     const before = this.map();
     if (dx) this.show(panBy(before.view, -step(dx)));
     if (dy) this.scrollBy(step(dy));
     const m = this.map();
-    if (m.view.t0 === before.view.t0 && m.scroll === before.scroll) return;
+    if (m.view.t0 === before.view.t0 && m.scroll === before.scroll && !(dy && spec.values)) return;
     drag.move(this.point(last, m), m);
     this.invalidate();
   }

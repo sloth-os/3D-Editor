@@ -92,7 +92,7 @@ export function rpcRenderShading(shading: unknown): 'RENDERED' | 'SOLID' | null 
 const VIEW_TYPES = ['FRONT', 'BACK', 'RIGHT', 'LEFT', 'TOP', 'BOTTOM', 'CAMERA'] as const;
 const SHADING_TYPES = ['WIREFRAME', 'SOLID', 'MATERIAL', 'RENDERED'] as const;
 /** Modes of `set_mode` (object.mode_set). */
-const MODES = ['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT'] as const satisfies readonly EditorMode[];
+const MODES = ['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT', 'POSE'] as const satisfies readonly EditorMode[];
 
 /**
  * An enum parameter of a UI command, read from the first of `keys` that is given (MCP documents

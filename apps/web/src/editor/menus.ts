@@ -6,7 +6,7 @@ import {
   type ConstraintCategory,
 } from '@3d-editor/core';
 import { session } from '../app/store';
-import { registry } from './editor';
+import { registry, viewport } from './editor';
 import { lastRepeat } from './runner';
 import { readableBones } from '../ui/properties/bones';
 
@@ -888,6 +888,7 @@ export function menuByName(name: string): MenuItem[] {
     case 'view':
       return VIEW_PIE();
     case 'context':
+      if (s?.state.mode === 'POSE') return viewport.interaction?.stage?.menu() ?? [];
       return s?.state.mode === 'EDIT' ? MESH_CONTEXT() : OBJECT_CONTEXT();
     case 'apply':
       return [{ title: 'Apply' }, ...APPLY_MENU()];

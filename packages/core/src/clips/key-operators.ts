@@ -147,10 +147,10 @@ const keyEdit = z.object({
   period: z.number().min(0).max(10).optional().describe('ELASTIC: their length, as a share of the segment'),
   remove: z.boolean().optional().describe('Remove the key'),
 });
-type KeyEdit = z.output<typeof keyEdit>;
+export type KeyEdit = z.output<typeof keyEdit>;
 
 /** The keys of one curve or clip channel with edits applied; frames that no key is at are added. */
-function editKeys(
+export function editKeys(
   stored: Keyframe[],
   edits: readonly KeyEdit[],
   path: string,

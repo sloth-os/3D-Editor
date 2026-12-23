@@ -250,6 +250,8 @@ export function registerUiOperators(reg: OperatorRegistry): void {
             if (!box.isEmpty()) return e.frameSphere(box.getBoundingSphere(new THREE.Sphere()));
           }
         }
+        const posed = ctx.state.mode === 'POSE' ? viewport.interaction?.stage?.sphere() : null;
+        if (posed) return e.frameSphere(new THREE.Sphere(new THREE.Vector3(...posed.center), posed.radius));
         e.frameSphere(e.boundsOf(ctx.state.selectedIds.length ? ctx.state.selectedIds : undefined));
       },
     }),
