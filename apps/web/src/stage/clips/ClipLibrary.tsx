@@ -25,10 +25,7 @@ export function ClipLibrary({ s }: { s: ProjectSession }) {
   const ids = s.state.$selectedIds.value;
   const scene = s.doc.getScene();
   const [search, setSearch] = useState('');
-  const clips = useMemo(
-    () => s.doc.listActions().filter((a) => !a.tags?.includes(POSE_TAG)),
-    [s, revision],
-  );
+  const clips = useMemo(() => s.doc.listActions().filter((a) => !a.tags?.includes(POSE_TAG)), [s, revision]);
   const owner: ObjectData | null = ids.length ? (clipOwners(s.doc, ids)[0] ?? null) : null;
   // a rig to show them on: the active one, else the first of the scene
   const rig = useMemo(() => {
@@ -155,8 +152,18 @@ function SaveClip({ s, object }: { s: ProjectSession; object: ObjectData }) {
       />
       <div class="clip-save-range">
         <span class="hint">Frames</span>
-        <NumberField integer value={from} testId="clip-save-from" onChange={(v) => setOwn([Math.min(v, to - 1), to])} />
-        <NumberField integer value={to} testId="clip-save-to" onChange={(v) => setOwn([from, Math.max(v, from + 1)])} />
+        <NumberField
+          integer
+          value={from}
+          testId="clip-save-from"
+          onChange={(v) => setOwn([Math.min(v, to - 1), to])}
+        />
+        <NumberField
+          integer
+          value={to}
+          testId="clip-save-to"
+          onChange={(v) => setOwn([from, Math.max(v, from + 1)])}
+        />
         <button type="submit" class="btn" data-testid="clip-save">
           Save clip
         </button>

@@ -481,6 +481,11 @@
 .take-bar i {
   flex: none;
 }
+.take-layer[data-phase='RUN'] .take-bar span {
+  /* the buttons keep their place while it counts */
+  min-width: 104px;
+  font-variant-numeric: tabular-nums;
+}
 .take-layer[data-phase='RUN'] .take-bar i {
   animation: take-blink 1s infinite;
 }

@@ -221,4 +221,3 @@ export class ActorMover implements Mover {
     return { id: 'anim.drive', params: { actor: this.o.id, from, path: rows.map((r) => [r[0], r[1]]) } };
   }
 }
-

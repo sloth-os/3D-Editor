@@ -32,7 +32,14 @@ export function StripDetails(p: {
     label: string,
     value: number,
     put: (v: number) => Record<string, unknown>,
-    more: { min?: number; max?: number; step?: number; unit?: string; precision?: number; slider?: boolean } = {},
+    more: {
+      min?: number;
+      max?: number;
+      step?: number;
+      unit?: string;
+      precision?: number;
+      slider?: boolean;
+    } = {},
     testId?: string,
   ) => (
     <Row label={label}>
@@ -49,7 +56,11 @@ export function StripDetails(p: {
   return (
     <div class="clip-details" data-testid="clip-details">
       <Row label="Name">
-        <TextField value={x.name} ariaLabel="Name of the strip" onChange={(name) => name.trim() && set({ name })} />
+        <TextField
+          value={x.name}
+          ariaLabel="Name of the strip"
+          onChange={(name) => name.trim() && set({ name })}
+        />
       </Row>
       <Row label="Clip">
         <SelectField
@@ -59,8 +70,20 @@ export function StripDetails(p: {
         />
       </Row>
       {number('Starts', x.frame_start, (frame) => ({ frame }), {}, 'clip-start')}
-      {number('Ends', x.frame_end, (until) => ({ until: Math.max(x.frame_start + 1, until) }), {}, 'clip-end')}
-      {number('Repeats', x.repeat, (repeat) => ({ repeat }), { min: 0.01, step: 0.1, precision: 2 }, 'clip-repeat')}
+      {number(
+        'Ends',
+        x.frame_end,
+        (until) => ({ until: Math.max(x.frame_start + 1, until) }),
+        {},
+        'clip-end',
+      )}
+      {number(
+        'Repeats',
+        x.repeat,
+        (repeat) => ({ repeat }),
+        { min: 0.01, step: 0.1, precision: 2 },
+        'clip-repeat',
+      )}
       {number(
         'Speed',
         100 / x.scale,
@@ -68,7 +91,13 @@ export function StripDetails(p: {
         { min: 5, max: 2000, unit: ' %', precision: 0 },
         'clip-speed',
       )}
-      {number('Fade in', x.blend_in, (blend_in) => ({ blend_in }), { min: 0, max: length - x.blend_out }, 'clip-fade-in')}
+      {number(
+        'Fade in',
+        x.blend_in,
+        (blend_in) => ({ blend_in }),
+        { min: 0, max: length - x.blend_out },
+        'clip-fade-in',
+      )}
       {number(
         'Fade out',
         x.blend_out,
@@ -84,7 +113,11 @@ export function StripDetails(p: {
         'clip-influence',
       )}
       <Row label="Blending" title="How it joins what the tracks below give">
-        <SelectField value={x.blend_type} options={[...BLENDS]} onChange={(blend_type) => set({ blend_type })} />
+        <SelectField
+          value={x.blend_type}
+          options={[...BLENDS]}
+          onChange={(blend_type) => set({ blend_type })}
+        />
       </Row>
       <Row label="Outside" title="What it does before its start and after its end">
         <SelectField

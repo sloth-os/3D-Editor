@@ -164,7 +164,10 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
           .min(2)
           .max(MAX_TAKE_FRAMES)
           .describe('Places [x, y] in metres, one a frame; the first is where the actor stands'),
-        gait: z.enum(['auto', 'walk', 'run', 'trot', 'gallop']).default('auto').describe('auto: by its speed'),
+        gait: z
+          .enum(['auto', 'walk', 'run', 'trot', 'gallop'])
+          .default('auto')
+          .describe('auto: by its speed'),
       }),
       execute(ctx, p) {
         const o = findObject(ctx, p.actor);
@@ -292,7 +295,10 @@ function driveActor(
 ): { moves: number; end: number; length: number } {
   const stretches = driveStretches(path, doc.getScene().fps);
   if (!stretches.length)
-    throw new OperatorError('The path goes nowhere: it takes at least a third of a second of walking', 'INVALID_PARAMS');
+    throw new OperatorError(
+      'The path goes nowhere: it takes at least a third of a second of walking',
+      'INVALID_PARAMS',
+    );
   let end = -Infinity;
   let length = 0;
   for (const s of stretches) {
@@ -302,7 +308,10 @@ function driveActor(
     const o = { frame_start: start, gait };
     let r: { frame_end: number; length_m: number };
     try {
-      r = moveAlongPath(doc, actor, points, { ...o, frame_end: Math.max(start + 1, Math.round(from + s.end)) });
+      r = moveAlongPath(doc, actor, points, {
+        ...o,
+        frame_end: Math.max(start + 1, Math.round(from + s.end)),
+      });
     } catch (e) {
       // sharp turns take time: then it goes at its own speed, and arrives later
       if (!(e instanceof OperatorError)) throw e;

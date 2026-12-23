@@ -13,14 +13,7 @@ import { toast } from '../../app/store';
 import { run, viewport } from '../../editor/editor';
 import type { ProjectSession } from '../../project/session';
 import type { ViewportEngine } from '../../viewport/engine';
-import {
-  ActorMover,
-  CameraMover,
-  ObjectMover,
-  type HandInput,
-  type Mover,
-  type TakeSamples,
-} from './movers';
+import { ActorMover, CameraMover, ObjectMover, type HandInput, type Mover, type TakeSamples } from './movers';
 
 /*
  * Recording (docs/film-interface.md): the film plays while a hand moves an object, carries a camera or
@@ -109,7 +102,10 @@ class Recorder {
   private look: [number, number] = [0, 0];
   private point: Vec3 | null = null;
   private grip: { plane: THREE.Plane; offset: THREE.Vector3 } | null = null;
-  private readonly fingers = new Map<number, { x0: number; y0: number; x: number; y: number; stick: boolean }>();
+  private readonly fingers = new Map<
+    number,
+    { x0: number; y0: number; x: number; y: number; stick: boolean }
+  >();
   private done = false;
 
   constructor(
@@ -172,10 +168,8 @@ class Recorder {
     );
     layer.append(bar);
     host.append(layer);
-    const listen = <K extends keyof HTMLElementEventMap>(
-      type: K,
-      f: (e: HTMLElementEventMap[K]) => void,
-    ) => layer.addEventListener(type, f as EventListener);
+    const listen = <K extends keyof HTMLElementEventMap>(type: K, f: (e: HTMLElementEventMap[K]) => void) =>
+      layer.addEventListener(type, f as EventListener);
     listen('pointerdown', this.onDown);
     listen('pointermove', this.onMove);
     listen('pointerup', this.onUp);
@@ -443,4 +437,3 @@ class Recorder {
     s.state.frame = stored ? from : this.before.frame;
   }
 }
-

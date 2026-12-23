@@ -83,16 +83,14 @@ export function clipRows(doc: SceneDoc, owners: readonly ObjectData[]): ClipRow[
     };
     return [
       { kind: 'object', id: object.id, object, keys: [...frames].sort((a, b) => a - b), over },
-      ...[...tracks].reverse().map(
-        (track): ClipRow => ({
-          kind: 'track',
-          id: `${object.id}/${track.id}`,
-          object,
-          track,
-          silent: track.mute || (solo && !track.solo),
-          over: (id) => over.strips.get(id),
-        }),
-      ),
+      ...[...tracks].reverse().map((track): ClipRow => ({
+        kind: 'track',
+        id: `${object.id}/${track.id}`,
+        object,
+        track,
+        silent: track.mute || (solo && !track.solo),
+        over: (id) => over.strips.get(id),
+      })),
     ];
   });
 }

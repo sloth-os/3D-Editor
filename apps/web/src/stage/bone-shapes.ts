@@ -172,6 +172,24 @@ export function nearestShape(
   return best;
 }
 
+/**
+ * The chosen shape at a place of the screen: it goes before its neighbours there, so that what was chosen is
+ * what a drag moves. A hand or a foot counts at its joint too, which it shares with the limb.
+ */
+export function chosenShapeAt(
+  shapes: readonly ProjectedShape[],
+  chosen: readonly string[],
+  x: number,
+  y: number,
+  reach: number,
+): string | null {
+  const mine = shapes.filter((s) => chosen.includes(s.name));
+  const joint = mine.find(
+    (s) => roleOf(s.name) === 'end' && seen(s.head) && Math.hypot(s.head.x - x, s.head.y - y) <= reach * 1.5,
+  );
+  return joint?.name ?? nearestShape(mine, x, y, reach)?.name ?? null;
+}
+
 /** The shapes whose bone lies in a rectangle of the screen: its middle, or either end. */
 export function shapesInRect(
   shapes: readonly ProjectedShape[],

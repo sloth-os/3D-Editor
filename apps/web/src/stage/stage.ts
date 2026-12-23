@@ -9,12 +9,14 @@ import {
   type VertexGroupData,
 } from '@3d-editor/core';
 import { toast } from '../app/store';
+import { lastOperator } from '../editor/runner';
 import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import type { ViewportEngine } from '../viewport/engine';
 import type { ModalKind, ModalTool } from '../viewport/modal-transform';
 import {
   boneShapes,
+  chosenShapeAt,
   followedBone,
   nearestShape,
   projectShapes,
@@ -87,6 +89,8 @@ class Stage implements StageTools {
         const mode = s.state.$mode.value;
         const id = s.state.$activeId.value;
         if (mode !== 'POSE') return;
+        // the panel of an operator that ran before would lie over the character
+        lastOperator.value = null;
         untracked(() => {
           const o = id ? s.doc.getObject(id) : null;
           if (o?.type === 'ARMATURE') return;
@@ -292,7 +296,10 @@ class Stage implements StageTools {
   /** The bone at a place of the screen: its shape, or the part of a body that follows it. */
   private at(p: ScreenPoint, touch: boolean): { rig: ObjectData; bone: string } | null {
     const rig = this.rig();
-    const near = nearestShape(this.pixels, p.x, p.y, touch ? TOUCH_REACH : REACH);
+    const reach = touch ? TOUCH_REACH : REACH;
+    const chosen = chosenShapeAt(this.pixels, poseStateOf(this.session).bones.peek(), p.x, p.y, reach);
+    if (rig && chosen) return { rig, bone: chosen };
+    const near = nearestShape(this.pixels, p.x, p.y, reach);
     if (rig && near && near.distance <= (touch ? 10 : 4)) return { rig, bone: near.name };
     const body = this.bodyAt(p);
     if (body) return body;

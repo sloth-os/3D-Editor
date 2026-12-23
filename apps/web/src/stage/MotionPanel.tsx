@@ -57,12 +57,22 @@ function Recording({ s }: { s: ProjectSession }) {
     ? []
     : [
         ...(o.type === 'CAMERA'
-          ? [{ kind: 'CAMERA' as const, label: 'Carry the camera', title: 'Walk and turn it while the film plays' }]
+          ? [
+              {
+                kind: 'CAMERA' as const,
+                label: 'Carry the camera',
+                title: 'Walk and turn it while the film plays',
+              },
+            ]
           : []),
         ...(isActor(s.doc, o.id)
           ? [{ kind: 'ACTOR' as const, label: 'Walk it', title: 'Steer it with keys, a stick or a finger' }]
           : []),
-        { kind: 'OBJECT' as const, label: 'Move by hand', title: 'It follows the pointer while the film plays' },
+        {
+          kind: 'OBJECT' as const,
+          label: 'Move by hand',
+          title: 'It follows the pointer while the film plays',
+        },
       ];
   return (
     <Panel title="Record" id="record">
@@ -103,7 +113,14 @@ function Recording({ s }: { s: ProjectSession }) {
             <EnumButtons value={plane} options={[...PLANES]} onChange={setPlane} />
           </Row>
           <Row label="Smoothing" title="Frames over which the tremble of the hand is taken out">
-            <NumberField integer value={smooth} min={0} max={24} testId="record-smooth" onChange={setSmooth} />
+            <NumberField
+              integer
+              value={smooth}
+              min={0}
+              max={24}
+              testId="record-smooth"
+              onChange={setSmooth}
+            />
           </Row>
         </>
       )}

@@ -55,8 +55,7 @@ function filmOf(clip: ActionData, arm: ArmatureData | null, skip: (bone: string)
   return { poses, frame: frameOf(poses, height * 1.02) };
 }
 
-const heightOf = (arm: ArmatureData) =>
-  arm.bones.reduce((h, b) => Math.max(h, b.head[2], b.tail[2]), 0.1);
+const heightOf = (arm: ArmatureData) => arm.bones.reduce((h, b) => Math.max(h, b.head[2], b.tail[2]), 0.1);
 
 export function ClipPreview(p: {
   clip: ActionData;

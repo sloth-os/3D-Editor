@@ -207,10 +207,7 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
         delta: frameNumber.optional().describe('Frames to move by'),
         frame: frameNumber.optional().describe('Where the first of them shall start'),
         track: trackParam.optional(),
-        new_track: z
-          .boolean()
-          .optional()
-          .describe('To a track added on top, named after the first of them'),
+        new_track: z.boolean().optional().describe('To a track added on top, named after the first of them'),
       }),
       execute(ctx, p) {
         const o = findObject(ctx, p.object);

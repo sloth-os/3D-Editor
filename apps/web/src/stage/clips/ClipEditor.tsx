@@ -128,7 +128,8 @@ export function ClipEditor({ s }: PanelProps) {
     live.current = {};
     viewport.engine?.setPreview(null);
     if (store && tracks) {
-      if (blocked) toast(`'${blocked.name}' is there already: strips fade over at their ends, or use another track`);
+      if (blocked)
+        toast(`'${blocked.name}' is there already: strips fade over at their ends, or use another track`);
       else store();
     }
     redraw();
@@ -333,7 +334,8 @@ export function ClipEditor({ s }: PanelProps) {
       const near = Math.min(reach, (x1 - x0) / 4);
       let part: Hit['part'] = 'body';
       if (on && wide && inRow < ROW * 0.45) {
-        if (Math.abs(p.x - Math.max(x0 + 5, m.toX(strip.frame_start + strip.blend_in))) <= reach) part = 'fadeIn';
+        if (Math.abs(p.x - Math.max(x0 + 5, m.toX(strip.frame_start + strip.blend_in))) <= reach)
+          part = 'fadeIn';
         else if (Math.abs(p.x - Math.min(x1 - 5, m.toX(strip.frame_end - strip.blend_out))) <= reach)
           part = 'fadeOut';
       }
@@ -518,7 +520,8 @@ export function ClipEditor({ s }: PanelProps) {
     const start = Math.round(frame);
     const end = start + Math.max(1, clip.frame_end - clip.frame_start);
     const taken =
-      r.kind === 'track' && r.track.strips.some((x) => x.frame_start < end - 1e-6 && x.frame_end > start + 1e-6);
+      r.kind === 'track' &&
+      r.track.strips.some((x) => x.frame_start < end - 1e-6 && x.frame_end > start + 1e-6);
     return { clip, r, row, start, end, ok: !taken };
   };
   const onDragOver = (e: DragEvent) => {
@@ -562,7 +565,8 @@ export function ClipEditor({ s }: PanelProps) {
       state.chosen.value = null;
   };
   const mute = () => {
-    if (one) run('nla.strip_update', { object: one.object.id, strip: one.strip.id, mute: !one.strip.mute }, 'ui');
+    if (one)
+      run('nla.strip_update', { object: one.object.id, strip: one.strip.id, mute: !one.strip.mute }, 'ui');
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, select, textarea') || e.ctrlKey || e.metaKey) return;
@@ -676,8 +680,9 @@ export function ClipEditor({ s }: PanelProps) {
         <div class="clip-notice" key={r.id} role="status" data-testid="clips-hidden">
           <Icon name="warning" size={13} />
           <span>
-            Keys of {r.object.name} lie over {r.over.strips.size === 1 ? 'a clip' : `${r.over.strips.size} clips`}
-            , at every frame: what they move, the clip does not.
+            Keys of {r.object.name} lie over{' '}
+            {r.over.strips.size === 1 ? 'a clip' : `${r.over.strips.size} clips`}, at every frame: what they
+            move, the clip does not.
           </span>
           <button
             type="button"
@@ -695,11 +700,16 @@ export function ClipEditor({ s }: PanelProps) {
           <div style={{ height: `${top}px` }} class="dope-names-top" />
           <Names rows={rows} height={ROW} scroll={state.scroll.value} />
         </div>
-        <div class="clip-canvas" onDragOver={onDragOver} onDrop={onDrop} onDragLeave={() => {
-          if (!live.current.drop) return;
-          live.current = {};
-          redraw();
-        }}>
+        <div
+          class="clip-canvas"
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+          onDragLeave={() => {
+            if (!live.current.drop) return;
+            live.current = {};
+            redraw();
+          }}
+        >
           <TimeCanvasView refs={refs} testId="clips" label="Clips on tracks">
             <TimeSlider
               frame={() => shownFrame(s)}
@@ -709,7 +719,11 @@ export function ClipEditor({ s }: PanelProps) {
               onFrame={(f) => (s.state.frame = f)}
             />
             {!rows.some((r) => r.kind === 'track') && (
-              <div class="dope-empty" style={{ top: `${top + heads.length * ROW + 12}px` }} data-testid="clips-empty">
+              <div
+                class="dope-empty"
+                style={{ top: `${top + heads.length * ROW + 12}px` }}
+                data-testid="clips-empty"
+              >
                 <p>
                   {rows.length
                     ? 'No clips on it yet: drag one here from the Motion panel, or turn its keys into one.'
@@ -720,7 +734,15 @@ export function ClipEditor({ s }: PanelProps) {
           </TimeCanvasView>
         </div>
         {details && one && (
-          <StripDetails s={s} key={one.strip.id} object={one.object} track={one.track} strip={one.strip} onSplit={split} onRemove={remove} />
+          <StripDetails
+            s={s}
+            key={one.strip.id}
+            object={one.object}
+            track={one.track}
+            strip={one.strip}
+            onSplit={split}
+            onRemove={remove}
+          />
         )}
       </div>
     </div>
@@ -762,7 +784,11 @@ function Names({ rows, height, scroll }: { rows: readonly ClipRow[]; height: num
                   onChange={(name) => {
                     setNaming(null);
                     if (name.trim())
-                      run('nla.track_update', { object: r.object.id, track: r.track.id, name: name.trim() }, 'ui');
+                      run(
+                        'nla.track_update',
+                        { object: r.object.id, track: r.track.id, name: name.trim() },
+                        'ui',
+                      );
                   }}
                 />
               ) : (

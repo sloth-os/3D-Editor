@@ -39,7 +39,9 @@ export function placeClip(
   );
   if (!done) return false;
   const now = s.doc.getObject(object.id);
-  const added = now ? tracksOf(now).flatMap((t) => t.strips.filter((x) => !before.has(x.id) && x.action === clip.id)) : [];
+  const added = now
+    ? tracksOf(now).flatMap((t) => t.strips.filter((x) => !before.has(x.id) && x.action === clip.id))
+    : [];
   if (added.length) clipStateOf(s).chosen.value = { object: object.id, ids: [added[added.length - 1].id] };
   toast(
     `'${clip.name}' plays on ${object.name} from frame ${Math.round(frame)}${
