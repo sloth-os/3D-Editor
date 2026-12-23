@@ -173,7 +173,7 @@ class Performance {
     const seen = b.kind !== 'WAIT' && !!what && this.gaze.shown(what, t.from, b.text);
     if (LOUD.test(b.text))
       for (const p of this.s.players.values()) {
-        const clip = p.here && p.stance !== 'lie' ? this.o.clip('startle', '', p.stance) : null;
+        const clip = p.here && p.stance !== 'lie' ? this.o.clip(p.b.who, 'startle', '', p.stance) : null;
         if (clip && p.free <= t.from + 4) this.play(p, clip, t.from + 2, t.to, b.text, 0.8);
       }
     if (b.kind === 'STATE' || b.kind === 'WAIT' || b.kind === 'SOUND') return;
@@ -627,7 +627,7 @@ class Performance {
     text: string,
     at = p.free,
   ): string | null {
-    const clip = this.o.clip(d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
     if (!clip)
       return d.mood || d.kind === 'STATE' || d.kind === 'WAIT'
         ? null
@@ -744,7 +744,7 @@ class Performance {
       this.gaze.sees(target);
       this.look(p, target, from - 3, b.text);
     } else if (d.partner) this.look(p, { type: 'WHO', who: d.partner }, from - 3, b.text);
-    const clip = this.o.clip(d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
     let arrives = from + this.frames(0.5);
     if (clip) {
       const speed = this.play(p, clip, from, t.to, b.text);
@@ -795,7 +795,9 @@ class Performance {
       const later = t.from + (x === listener ? 7 : 12);
       this.look(x, { type: 'WHO', who: p.b.who }, later, l.text);
       const nods =
-        x === listener && t.to - t.from > this.frames(2.5) ? this.o.clip('listen', '', x.stance) : null;
+        x === listener && t.to - t.from > this.frames(2.5)
+          ? this.o.clip(x.b.who, 'listen', '', x.stance)
+          : null;
       if (nods && x.free <= later) this.play(x, nods, later, t.to, l.text, 0.8);
     }
   }

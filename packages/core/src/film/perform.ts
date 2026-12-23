@@ -1,100 +1,40 @@
-import { applyPose, cutActor, faceTo, holdProp, isActor, lookAt, refreshAttached } from '../desk/characters';
+import { isActor } from '../desk/characters';
 import { isHumanoidKind } from '../desk/characters/kinds';
-import { moveActor } from '../desk/characters/locomotion';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { DeskScene } from '../desk/layout';
+import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
-import { FrameState } from '../eval/frame-state';
+import type { SceneActing } from '../doc/types';
 import type { Vec3 } from '../math/types';
-import { withKeysAt } from '../anim/keys';
-import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
-import type { ExpressionName } from '../character/face-controls';
-import { applyAnimalClip } from '../clips/act/animals';
-import { applyClip } from '../clips/act/apply';
-import { animalClip, animalClipsForVerb, clipsForVerb, libraryClip } from '../clips/library';
+import { ContentHash } from '../util/content-hash';
+import { filmBreakdown, spokenKey } from './breakdown';
+import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
-import type { Act, ActClip, BodyStance, NotActed, Performer, PerformThing } from './perform-stage';
-import type { ScriptLine, ScriptScene } from './scenes';
+import type { Act, NotActed, Performer, PerformThing } from './perform-stage';
+import { PerformWriter } from './perform-write';
+import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSpan } from './scene-keys';
+import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
+import { scriptLinePlaces } from './script-lines';
 import { isCalled, mainMark } from './stage-marks';
 import { stageRoom } from './stage-room';
-import { roleActor } from './stage-shots';
-import { stageMarks, sceneCast, sceneFrames, stageBody } from './staging';
+import { stageMarks, sceneCast, stageBody } from './staging';
+import { filmTimeline, stripStart } from './timeline';
 
 /*
  * Has the people of a script scene act it: what perform-plan.ts plans becomes walks, clips, looks, expressions and
- * lip-sync on the characters, as keys anybody can change afterwards. Whoever is animated in the scene already keeps
- * what they do.
+ * lip-sync on the characters (perform-write.ts), as keys anybody can change afterwards. What was written is marked
+ * in the scene (FilmSceneInfo.acting): whoever was animated or changed by hand keeps what they do.
  */
 
-/** Clips by the words after a verb, before the library is asked for the verb alone; '' has none. */
-const BY_WORDS: readonly [verb: RegExp, rest: RegExp, clip: string][] = [
-  [/^shake$/, /\bhead\b/i, 'shake_head'],
-  [/^shake$/, /\b(?:hands?|fist)\b/i, 'talk_firm'],
-  [/^(?:tap|knock|rap)$/, /./, 'tap_glass'],
-  [/^(?:lift|raise|hold)$/, /\b(?:lamps?|lanterns?|lights?|torch|candle)\b/i, 'lift_lamp'],
-  [/^(?:lift|raise)$/, /\bhead\b/i, 'raise_head'],
-  [/^(?:lift|raise|hold)$/, /\b(?:hands?|arms?|finger)\b/i, 'halt'],
-  [/^(?:open|spread)$/, /\b(?:hands?|arms?|palms?)\b/i, 'open_hands'],
-  [/^(?:fold|cross)$/, /\barms\b/i, 'pose:arms_crossed'],
-  [/^(?:give|hand|offer|pass|hold|show)$/, /./, 'pose:offer_hand'],
-  [/^(?:reach|stretch)$/, /\b(?:for|out|to|towards?)\b/i, 'pose:reach'],
-  [/^(?:put|set|lay|place)$/, /\bhand\b/i, 'pose:reach'],
-  [/^(?:touch|stroke|pat)$/, /./, 'pose:reach'],
-  [/^(?:put|set|lay|place|hang)$/, /./, 'put_down'],
-  [/^(?:turn|steer)$/, /\b(?:wheel|crank|handle)\b/i, 'turn_wheel'],
-  [/^(?:clutch|hug|embrace|cuddle)$/, /./, 'hug'],
-  // no movement of the hands shows these
-  [/^(?:sigh|hold|freeze|stop|write|open|close|shut|smile|grin|drop|stretch)$/, /^\s*(?!out\b)/, ''],
-];
-/** The clip for doing nothing, by how one is. */
-const IDLES: Readonly<Partial<Record<BodyStance, string>>> = {
-  stand: 'idle',
-  sit: 'sit_idle',
-  kneel: 'kneel_idle',
-  lie: '',
-};
-/** The clip that leads into a stance from standing, and out of it. */
-const INTO: Readonly<Partial<Record<BodyStance, string>>> = {
-  sit: 'sit_down',
-  kneel: 'kneel',
-  lie: 'lie_down',
-};
-const OUT_OF: Readonly<Partial<Record<BodyStance, string>>> = {
-  sit: 'stand_up',
-  kneel: 'rise',
-  lie: 'wake_up',
-  ground: 'stand_from_ground',
-};
-/** The desk's poses for what has no clip. */
-const POSES: Readonly<Record<BodyStance, string>> = {
-  stand: 'stand',
-  sit: 'sit',
-  ground: 'sit_ground',
-  kneel: 'kneel',
-  crouch: 'crouch',
-  lie: 'lie',
-};
-const STANCE_OF: Readonly<Record<string, BodyStance>> = {
-  sit: 'sit',
-  sit_ground: 'ground',
-  kneel: 'kneel',
-  crouch: 'crouch',
-  half_crouch: 'crouch',
-  lie: 'lie',
-};
-/** Seconds a pose of the desk takes and stays. */
-const POSE_S = 1.6;
-/** Gaps shorter than this between two things somebody does are left as they are (s). */
-const IDLE_S = 0.8;
 /** A thing larger than this is not taken into a hand (m). */
 const IN_HAND_M = 0.6;
 
 /** How the scene is acted. */
 export interface PerformOptions {
-  /** Whoever acts in the scene already does so anew. */
+  /** Whoever was animated by hand acts anew as well. */
   replace: boolean;
-  /** Only these people, by the script's names. */
+  /** Only these people, by the script's names (absent: everybody). */
   who?: readonly string[];
   /** false: nothing is written. */
   apply: boolean;
@@ -102,6 +42,7 @@ export interface PerformOptions {
 
 export interface PerformedScene {
   number: string;
+  /** First and last frame of its shots. */
   start: number;
   end: number;
   acts: Act[];
@@ -111,68 +52,17 @@ export interface PerformedScene {
   warnings: string[];
 }
 
-/** The clip for a verb and what follows it. */
-function clipFor(person: boolean, verb: string, rest: string, stance: BodyStance): ActClip | null {
-  if (!person) {
-    const c = animalClipsForVerb(verb)[0];
-    return c
-      ? {
-          id: c.id,
-          seconds: c.seconds,
-          from: 'stand',
-          to: 'stand',
-          reach: null,
-          holds: false,
-          loops: !!c.loop,
-        }
-      : null;
-  }
-  const words = BY_WORDS.find(([v, r]) => v.test(verb) && r.test(rest))?.[2];
-  if (words === '') return null;
-  if (words?.startsWith('pose:'))
-    return { id: words, seconds: POSE_S, from: 'stand', to: 'stand', reach: 0.5, holds: true, loops: false };
-  const [particle] = rest.trim().split(/\s+/);
-  const clip = words
-    ? libraryClip(words)
-    : (clipsForVerb(`${verb} ${particle}`, stanceOfClip(stance))[0] ??
-      clipsForVerb(verb, stanceOfClip(stance))[0]);
-  return clip ? asAct(clip) : null;
-}
-
-const stanceOfClip = (s: BodyStance) => (s === 'crouch' ? 'kneel' : s);
-
-function asAct(c: NonNullable<ReturnType<typeof libraryClip>>): ActClip {
-  const touch = c.hits?.find((h) => /grab|put down|let go|catch|tap|rattle/.test(h.what));
-  return {
-    id: c.id,
-    seconds: c.seconds,
-    from: c.from ?? 'stand',
-    to: c.to ?? c.from ?? 'stand',
-    reach: touch?.t ?? null,
-    holds: c.holdAt !== undefined,
-    loops: !!c.loop,
-  };
-}
-
-/** How somebody's hands talk. */
-function talkClip(l: ScriptLine, mood: ExpressionName | null): ActClip | null {
-  const how = l.parenthetical;
-  const id = /\bwhisper/i.test(how)
-    ? 'whisper'
-    : mood === 'anger' || mood === 'rage' || mood === 'determined'
-      ? 'talk_firm'
-      : /!/.test(l.text) || mood === 'joy' || mood === 'laugh'
-        ? 'talk_excited'
-        : 'talk';
-  const clip = libraryClip(id);
-  return clip ? asAct(clip) : null;
+/** The parts of an earlier performance whose keys nobody has touched since. */
+function untouched(doc: SceneDoc, acting: SceneActing | undefined, span: SceneSpan): Set<string> {
+  const parts = acting?.parts ?? [];
+  return new Set(parts.filter((p) => doneInSpan(doc, p.object, span) === p.mark).map((p) => p.object));
 }
 
 /** Plans, and unless told otherwise writes, how a scene is acted; null while it has no shots. */
 export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOptions): PerformedScene | null {
   const times = sceneTimes(doc, scene);
-  const frames = sceneFrames(doc, scene.number);
-  if (!times || !frames) return null;
+  const span = sceneSpan(doc, scene.number);
+  if (!times || !span) return null;
   const out: PerformedScene = {
     number: scene.number,
     start: times.start,
@@ -183,333 +73,184 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     warnings: [],
   };
   const info = doc.getFilm().scenes[scene.number];
-  const set = info?.set ?? null;
+  const ours = untouched(doc, info?.acting, span);
+  /** Whether what an object does in the scene may be written anew; else why not. */
+  const kept = (id: string): string | null => {
+    if (o.replace || ours.has(id) || doneInSpan(doc, id, span) === null) return null;
+    return info?.acting?.parts.some((p) => p.object === id)
+      ? 'was changed by hand since'
+      : 'is animated already';
+  };
+
   const desk = new DeskScene(doc, { physics: false });
-  const marks = stageMarks(doc, set);
   const people: Performer[] = [];
   const metas = new Map<string, ActorMeta>();
+  /** Those whose acts are written. */
+  const plays = new Set<string>();
   for (const { who, actor } of sceneCast(doc, scene)) {
-    if (!actor) out.left.push({ who, why: 'nobody plays them' });
-    else if (!isActor(doc, actor)) out.left.push({ who, why: 'is played by a thing, not an actor' });
-    else {
-      const meta = requireActor(doc, actor);
-      const place = info?.staging?.places.find((p) => p.actor === actor);
-      const m = desk.world(actor, times.start);
-      metas.set(who, meta);
-      people.push({
-        ...stageBody(doc, desk, who, actor, times.start),
-        face: !!meta.film,
-        at: place ? [...place.at] : [m[12], m[13], m[14]],
-        yaw: place?.yaw ?? Math.atan2(-m[4], m[5]),
-        floor: place?.floor ?? null,
-        stance: place ? (STANCE_OF[place.pose] ?? 'stand') : 'stand',
-        frame: place && place.from > 0 ? times.start + Math.round(place.from * times.fps) : null,
-      });
+    const asked = !o.who || o.who.includes(who);
+    if (!actor || !isActor(doc, actor)) {
+      if (asked)
+        out.left.push({ who, why: actor ? 'is played by a thing, not an actor' : 'nobody plays them' });
+      continue;
     }
+    const why = kept(actor);
+    if (asked && why) out.left.push({ who, why });
+    else if (asked) plays.add(who);
+    const meta = requireActor(doc, actor);
+    metas.set(who, meta);
+    people.push(performerOf(doc, desk, who, meta, times, info?.staging?.places));
   }
-  const room = stageRoom(doc, desk, set, times.start, mainMark(scene, marks)?.at ?? null);
   const plan = planPerformance({
     scene,
     times,
     people,
-    marks,
-    room,
-    things: (word, near) => {
-      const objects = doc
-        .listObjects()
-        .filter((x) => x.type === 'MESH' && !x.hide_render && isCalled(x.name, word) === 2);
-      return (room.things?.(word) ?? [])
-        .map((t): PerformThing => {
-          const size = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i]));
-          const own = size < IN_HAND_M ? objects.find((x) => x.name === t.label) : undefined;
-          return { ...t, id: own?.id ?? null, small: size < IN_HAND_M };
-        })
-        .sort((a, b) => far(a, near) - far(b, near));
-    },
-    clip: (verb, rest, stance) => clipFor(true, verb, rest, stance),
-    talk: (l, _stance, mood) => talkClip(l, mood),
+    ...placeOf(doc, desk, scene, info?.set ?? null, times.start),
+    clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
+    talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
-  out.acts = plan.acts;
+  /** Things that stay as they are. */
+  const stays = new Set<string>();
+  for (const a of plan.acts) {
+    if (a.type !== 'HOLD' || !plays.has(a.who) || stays.has(a.thing)) continue;
+    const why = kept(a.thing);
+    if (!why) continue;
+    stays.add(a.thing);
+    out.left.push({ who: a.what, why });
+  }
+  out.acts = plan.acts.filter((a) => plays.has(a.who) && !(a.type === 'HOLD' && stays.has(a.thing)));
   out.not = plan.not;
-  if (!o.apply) return out;
+  if (!o.apply || !plays.size) return out;
+
+  const parts = new Map<string, string>();
+  for (const p of people) if (plays.has(p.who)) parts.set(p.actor, p.who);
+  for (const a of out.acts) if (a.type === 'HOLD') parts.set(a.thing, a.who);
   doc.transact(() => {
-    for (const p of people) writeBody(doc, p, metas.get(p.who)!, out, frames.frame, times);
+    const before = (info?.acting?.parts ?? []).filter((p) => plays.has(p.who) && ours.has(p.object));
+    const ids = [...new Set([...parts.keys(), ...before.map((p) => p.object)])];
+    for (const id of ids) clearSpan(doc, id, span);
+    for (const id of ids) dropUnused(doc, id);
+    const restore = workInScene(doc, ids, span);
+    const writer = new PerformWriter(doc, times, span, spokenLines(doc, scene), out.warnings);
+    const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
+    const cast = people.filter((p) => plays.has(p.who));
+    for (const p of cast) writer.body(p, metas.get(p.who)!, mine(p));
     // eyes and faces once everybody is where they are
-    for (const p of people) writeFace(doc, p, scene, out, frames.frame, times);
+    for (const p of cast) writer.face(p, mine(p));
+    restore();
+    record(doc, scene.number, {
+      made_from: madeFrom(doc, scene, times),
+      parts: [
+        ...(info?.acting?.parts ?? []).filter((p) => !plays.has(p.who) && !parts.has(p.object)),
+        ...[...parts].map(([object, who]) => ({ who, object, mark: doneInSpan(doc, object, span) ?? '' })),
+      ],
+    });
   });
   return out;
 }
 
-const far = (t: PerformThing, p: Readonly<Vec3>): number =>
-  Math.hypot((t.min[0] + t.max[0]) / 2 - p[0], (t.min[1] + t.max[1]) / 2 - p[1]);
+function record(doc: SceneDoc, number: string, acting: SceneActing): void {
+  const { scenes } = doc.getFilm();
+  doc.updateFilm({
+    scenes: { ...scenes, [number]: { ...(scenes[number] ?? defaultSceneInfo()), acting } },
+  });
+}
 
-const degrees = (yaw: number): number => (yaw * 180) / Math.PI;
-
-/** What a body does, in the order of time: from place to place and stance to stance, then what the arms do over it. */
-function writeBody(
+/** Somebody as the scene finds them. */
+function performerOf(
   doc: SceneDoc,
-  p: Performer,
+  desk: DeskScene,
+  who: string,
   meta: ActorMeta,
-  out: PerformedScene,
-  first: number,
   times: SceneTimes,
-): void {
-  const id = p.actor;
-  const person = isHumanoidKind(meta.kind);
-  const mine = out.acts.filter((a) => a.who === p.who);
-  const warn = (e: unknown, a: Act): void => {
-    out.warnings.push(
-      `${p.who} at frame ${a.from} (${a.text}): ${e instanceof Error ? e.message : String(e)}`,
-    );
+  places: readonly {
+    actor: string;
+    at: Vec3;
+    yaw: number;
+    floor: number | null;
+    pose: string;
+    from: number;
+  }[] = [],
+): Performer {
+  const place = places.find((p) => p.actor === meta.id);
+  const m = desk.world(meta.id, times.start);
+  const stance = place ? (STANCE_OF[place.pose] ?? 'stand') : 'stand';
+  const usual = poseOf(isHumanoidKind(meta.kind), stance);
+  return {
+    ...stageBody(doc, desk, who, meta.id, times.start),
+    face: !!meta.film,
+    at: place ? [...place.at] : [m[12], m[13], m[14]],
+    yaw: place?.yaw ?? Math.atan2(-m[4], m[5]),
+    floor: place?.floor ?? null,
+    stance,
+    ...(place && place.pose !== usual ? { pose: place.pose } : {}),
+    frame: place && place.from > 0 ? times.start + Math.round(place.from * times.fps) : null,
   };
-  let stance = p.stance;
-  let seat = p.floor === null ? undefined : p.at[2] - p.floor;
-  let free = first + 1;
-  const idle = (to: number): void => {
-    const clip = libraryClip(IDLES[stance] ?? '');
-    if (!person || !clip || to - free < IDLE_S * times.fps) return;
-    applyClip(doc, id, clip, {
-      frame: free,
-      until: to,
-      face: false,
-      ...(stance === 'sit' && seat ? { seat } : {}),
-    });
-  };
-  for (const a of mine) {
-    if (a.type !== 'WALK' && a.type !== 'CUT' && a.type !== 'TURN' && a.type !== 'STANCE') {
-      if (a.type !== 'CLIP' || a.upper) continue;
-    }
-    try {
-      idle(Math.max(free, a.from));
-      switch (a.type) {
-        case 'WALK': {
-          const r = moveActor(doc, id, a.points, {
-            frame_start: a.from,
-            frame_end: a.to,
-            gait: person ? a.gait : 'auto',
-            end_pose: 'stand',
-          });
-          refreshAttached(doc, id);
-          free = Math.ceil(r.frame_settled);
-          break;
-        }
-        case 'CUT':
-          cutActor(doc, id, {
-            frame: a.from,
-            shown: a.shown,
-            ...(a.shown ? { at: a.at, yaw: a.yaw, pose: POSES[a.stance] } : {}),
-          });
-          stance = a.stance;
-          free = a.from + 1;
-          break;
-        case 'TURN':
-          faceTo(doc, id, { facing_deg: degrees(a.yaw), frame: a.to, turn_frames: a.to - a.from });
-          free = a.to;
-          break;
-        case 'STANCE':
-          free = writeStance(doc, id, a, person);
-          stance = a.stance;
-          seat = a.stance === 'sit' ? a.at[2] - a.floor : undefined;
-          break;
-        case 'CLIP':
-          free = playClip(doc, meta, a, person);
-          stance = libraryClip(a.clip)?.to ?? stance;
-          break;
-      }
-    } catch (e) {
-      warn(e, a);
-    }
-  }
-  idle(times.end + 1);
-  for (const a of mine)
-    try {
-      if (a.type === 'CLIP' && a.upper) playClip(doc, meta, a, person);
-      else if (a.type === 'HOLD')
-        holdProp(doc, id, a.thing, {
-          hand: 'right',
-          frame: a.from,
-          ...(a.let_go === null ? {} : { release_frame: Math.max(a.from + 1, a.let_go) }),
-        });
-    } catch (e) {
-      warn(e, a);
-    }
 }
 
-/** Plays a clip, or a pose of the desk; the answer: the frame it is over at. */
-function playClip(
-  doc: SceneDoc,
-  meta: ActorMeta,
-  a: Extract<Act, { type: 'CLIP' }>,
-  person: boolean,
-): number {
-  if (a.clip.startsWith('pose:')) {
-    const blend = Math.max(4, Math.round(0.35 * doc.getScene().fps));
-    const stays = Math.max(2, a.to - a.from - 2 * blend);
-    applyPose(doc, meta.id, a.clip.slice(5), {
-      frame: a.from + blend,
-      blend_frames: blend,
-      hold_frames: stays,
-      layer: 'auto',
-    });
-    return a.to;
-  }
-  const o = {
-    frame: a.from,
-    speed: a.speed,
-    ...(a.until === null ? {} : { until: a.until }),
-    ...(a.hold ? { hold: a.hold } : {}),
+/** The set of a scene as its people find it: marks, room, and the things the script calls by a word. */
+function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string | null, frame: number) {
+  const marks = stageMarks(doc, set);
+  const room = stageRoom(doc, desk, set, frame, mainMark(scene, marks)?.at ?? null);
+  const objects = doc.listObjects().filter((x) => x.type === 'MESH' && !x.hide_render);
+  const far = (t: PerformThing, p: Readonly<Vec3>): number =>
+    Math.hypot((t.min[0] + t.max[0]) / 2 - p[0], (t.min[1] + t.max[1]) / 2 - p[1]);
+  return {
+    marks,
+    room,
+    things: (word: string, near: Readonly<Vec3>): PerformThing[] =>
+      (room.things?.(word) ?? [])
+        .map((t): PerformThing => {
+          const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < IN_HAND_M;
+          const own = small
+            ? objects.find((x) => x.name === t.label && isCalled(x.name, word) === 2)
+            : undefined;
+          return { ...t, id: own?.id ?? null, small };
+        })
+        .sort((a, b) => far(a, near) - far(b, near)),
   };
-  if (!person) {
-    const clip = animalClip(a.clip);
-    return clip ? applyAnimalClip(doc, meta, clip, o).frames[1] : a.to;
-  }
-  const clip = libraryClip(a.clip);
-  if (!clip) return a.to;
-  return applyClip(doc, meta.id, clip, {
-    ...o,
-    layer: a.upper ? 'upper' : 'auto',
-    strength: a.strength,
-    face: false,
-  }).frames[1];
 }
 
-/** Sits somebody down, on their seat to the centimetre, and gets them up again. */
-function writeStance(
-  doc: SceneDoc,
-  id: string,
-  a: Extract<Act, { type: 'STANCE' }>,
-  person: boolean,
-): number {
-  if (a.turned > a.from)
-    faceTo(doc, id, { facing_deg: degrees(a.yaw), frame: a.turned, turn_frames: a.turned - a.from });
-  const clip = person
-    ? libraryClip((a.stance === 'stand' ? OUT_OF[a.was] : INTO[a.stance]) ?? '')
-    : undefined;
-  if (!clip) {
-    const blend = Math.max(4, a.to - a.turned);
-    applyPose(doc, id, POSES[a.stance], { frame: a.to, blend_frames: blend, hold_frames: 0 });
-    return a.to;
-  }
-  const own = clip.seconds * doc.getScene().fps;
-  const seat = a.stance === 'sit' ? a.at[2] - a.floor : a.was === 'sit' ? undefined : undefined;
-  const r = applyClip(doc, id, clip, {
-    frame: a.turned,
-    speed: Math.max(0.8, Math.min(1.6, own / Math.max(1, a.to - a.turned))),
-    layer: 'full',
-    face: false,
-    ...(seat && seat > 0.1 ? { seat } : {}),
+/** Which sound strip says a line of a scene: the one with its words, the nearest to where the line is heard. */
+function spokenLines(doc: SceneDoc, scene: ScriptScene): (line: number) => string | null {
+  const film = filmTimeline(doc);
+  const strips = doc.listStrips().flatMap((s) => {
+    const speech = s.type === 'SOUND' && !s.mute && s.sound ? doc.getSound(s.sound)?.speech : null;
+    const start = speech ? stripStart(film, s) : null;
+    return speech && start !== null ? [{ id: s.id, key: spokenKey(speech.speaker, speech.text), start }] : [];
   });
-  // the clip knows how far a body goes back to sit; the seat is where it is
-  const end = r.frames[1];
-  const state = new FrameState(doc, end);
-  const at = a.stance === 'stand' ? state.world(id) : state.boneMatrix(id, 'hips')?.matrix;
-  if (at) shift(doc, id, a.turned, end, [a.at[0] - at[12], a.at[1] - at[13]]);
-  return end;
-}
-
-/** Moves the way of somebody's location between two frames so that it ends `by` farther. */
-function shift(doc: SceneDoc, id: string, from: number, to: number, by: readonly [number, number]): void {
-  if (Math.hypot(...by) < 0.004) return;
-  for (const c of doc.listFCurves(id)) {
-    if (c.target_type !== 'object' || c.path !== 'location' || c.index > 1) continue;
-    const keyframes = withKeysAt(
-      c.keyframes,
-      Array.from({ length: 7 }, (_x, i) => from + ((to - from) * i) / 6),
-    );
-    doc.setFCurve({
-      ...c,
-      keyframes: keyframes.map((k) => {
-        if (k.frame <= from) return k;
-        const t = Math.min(1, (k.frame - from) / Math.max(1, 0.6 * (to - from)));
-        const d = by[c.index] * t * t * (3 - 2 * t);
-        return {
-          ...k,
-          value: k.value + d,
-          ...(k.handle_left ? { handle_left: [k.handle_left[0], k.handle_left[1] + d] } : {}),
-          ...(k.handle_right ? { handle_right: [k.handle_right[0], k.handle_right[1] + d] } : {}),
-        };
-      }),
-    });
-  }
-}
-
-/** Looks, expressions and speech; a mannequin only turns its head. */
-function writeFace(
-  doc: SceneDoc,
-  p: Performer,
-  scene: ScriptScene,
-  out: PerformedScene,
-  first: number,
-  times: SceneTimes,
-): void {
-  const mine = out.acts.filter((a) => a.who === p.who);
-  const looks = mine.filter((a) => a.type === 'LOOK');
-  const k = times.fps / 24;
-  const tried = (a: Act, f: () => void): void => {
-    try {
-      f();
-    } catch (e) {
-      out.warnings.push(
-        `${p.who} at frame ${a.from} (${a.text}): ${e instanceof Error ? e.message : String(e)}`,
-      );
-    }
+  if (!strips.length) return () => null;
+  const places = scriptLinePlaces(doc, film, [scene]);
+  return (line) => {
+    const at = places.find((p) => p.line === line)?.start ?? 0;
+    const l = scene.lines[line];
+    const key = spokenKey(l.speaker, l.text);
+    const mine = strips.filter((s) => s.key === key);
+    return mine.sort((a, b) => Math.abs(a.start - at) - Math.abs(b.start - at))[0]?.id ?? null;
   };
-  looks.forEach((a, i) => {
-    const next = looks[i + 1];
-    // straight from one thing to the next, not over the front
-    const lets = !next || next.from - a.to > 14 * k;
-    if (next && next.from - a.from < 3) return;
-    const { target } = a;
-    tried(a, () => {
-      const to = Math.min(a.to, times.end);
-      if (!p.face) {
-        const id =
-          target.type === 'WHO' ? actorOf(doc, target.who) : target.type === 'OBJECT' ? target.id : null;
-        if (!id) return;
-        lookAt(doc, p.actor, id, { frame: a.from });
-        if (lets && to < times.end) lookAt(doc, p.actor, null, { frame: to });
-        return;
-      }
-      const at =
-        target.type === 'POINT'
-          ? { point: target.at }
-          : { target: target.type === 'WHO' ? actorOf(doc, target.who)! : target.id };
-      lookFace(doc, p.actor, {
-        ...at,
-        from: a.from,
-        ...(lets && to < times.end ? { to: Math.max(to, a.from + 4) } : {}),
-      });
-    });
-  });
-  if (!p.face) return;
-  const faces = mine.filter((a) => a.type === 'FACE');
-  faces.forEach((a, i) => {
-    const next = faces[i + 1];
-    const [comes, goes] = [Math.round(6 * k), Math.round(10 * k)];
-    const to = Math.min(a.to, next ? next.from + comes : Infinity);
-    tried(a, () =>
-      expressFace(doc, p.actor, a.expression, {
-        amount: a.amount,
-        frame: a.from,
-        in: comes,
-        hold: Math.max(0, to - a.from - comes - goes),
-        out: goes,
-      }),
-    );
-  });
-  for (const a of mine)
-    if (a.type === 'SPEAK')
-      tried(a, () => {
-        const strip = spokenBy(doc, scene.number, a.line);
-        if (strip) lipsyncStrip(doc, p.actor, strip);
-        else lipsyncText(doc, p.actor, a.text, a.from, { seconds: (a.to - a.from) / times.fps });
-      });
-  idleFace(doc, p.actor, { from: first, to: times.end });
 }
 
-const actorOf = (doc: SceneDoc, who: string): string | null => roleActor(doc, who);
+/** A mark of what a scene's acting is made from. */
+function madeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
+  const info = doc.getFilm().scenes[scene.number];
+  return new ContentHash()
+    .value(scene.beats.map((b) => b.text))
+    .value(scene.lines.map((l) => [l.speaker, l.parenthetical, l.text]))
+    .value([times.start, times.end, times.beats, times.lines, times.shots.map((s) => [s.start, s.end])])
+    .value([
+      info?.set ?? null,
+      (info?.staging?.places ?? []).map((p) => [p.actor, p.at, p.yaw, p.pose, p.from]),
+    ])
+    .digest();
+}
 
-/** The strip in which a line of a scene is heard, null when nobody has spoken it yet. */
-function spokenBy(_doc: SceneDoc, _scene: string, _line: number): string | null {
-  return null;
+/** Numbers of the scenes whose script, shots or places changed since their people were told to act. */
+export function outdatedActing(doc: SceneDoc): string[] {
+  const { scenes } = doc.getFilm();
+  if (!Object.values(scenes).some((s) => s.acting)) return [];
+  return filmBreakdown(doc).scenes.flatMap((scene) => {
+    const { acting } = scenes[scene.number] ?? {};
+    const times = acting && sceneTimes(doc, scene);
+    return times && madeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
+  });
 }

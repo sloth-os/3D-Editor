@@ -4,8 +4,11 @@ import { readChannel } from '../anim/properties';
 import { clearFace } from '../character/face-actions';
 import { faceEvents } from '../character/face-curves';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { FCurve, FModifierData, Keyframe } from '../doc/types';
+import type { ConstraintData, FCurve, FModifierData, Keyframe, ObjectData } from '../doc/types';
+import { LOOK_POINT_PROP } from '../character/face-actions';
+import { getShots } from '../desk/shots';
 import { ContentHash } from '../util/content-hash';
+import { sceneFrames } from './staging';
 
 /*
  * The keys of one scene among those of a film. All scenes lie one after the other in one timeline, so what somebody
@@ -19,6 +22,26 @@ export interface SceneSpan {
   to: number;
   first: boolean;
   last: boolean;
+}
+
+/** Seconds after the last scene in which its people still move: a film may end on a dissolve or a held shot. */
+const AFTER_S = 0.5;
+
+/** The frames a script scene has for itself: from the cut to it up to the cut to the next; null without shots. */
+export function sceneSpan(doc: SceneDoc, number: string): SceneSpan | null {
+  const own = sceneFrames(doc, number);
+  if (!own) return null;
+  const others = getShots(doc).filter((s) => s.enabled && doc.getShotFilm(s.id).scene !== number);
+  const first = !others.some((s) => s.frame_end < own.start);
+  const next = others.filter((s) => s.frame_start > own.end).sort((a, b) => a.frame_start - b.frame_start)[0];
+  if (!next) {
+    const after = Math.round(AFTER_S * (doc.getScene().fps || 24));
+    return { from: own.frame, to: own.end + after, first, last: true };
+  }
+  const { scene } = doc.getShotFilm(next.id);
+  const cut = scene ? sceneFrames(doc, scene)!.frame : 0;
+  const to = cut > own.end ? cut - 1 : next.frame_start - next.pre_roll - 1;
+  return { from: own.frame, to: Math.max(own.end, to), first, last: false };
 }
 
 /** What a scene's action moves: places, bones, and how much looks and hands hold. */
@@ -70,9 +93,12 @@ function plain(keys: Keyframe[]): Keyframe[] {
   );
 }
 
+const isInfluence = (path: string): boolean => path.endsWith('.influence');
+
 /** Writes a curve that is `now` in the scene and `was` before and after it. */
 function splice(doc: SceneDoc, base: Base, was: FCurve | null, now: Keyframe[], s: SceneSpan): void {
-  const stored = storedAt(doc, base);
+  // a look or a hold that is of this scene has none elsewhere
+  const stored = !was && isInfluence(base.path) ? 0 : storedAt(doc, base);
   const all: Keyframe[] = [];
   if (!s.first)
     all.push(
@@ -104,18 +130,32 @@ const sameKeys = (a: readonly Keyframe[], b: readonly Keyframe[]): boolean =>
   a.length === b.length && a.every((k, i) => k.frame === b[i].frame && k.value === b[i].value);
 
 /**
- * Remembers what objects do outside a scene; the function it gives puts that back once the scene's keys are
- * written.
+ * Takes what objects do outside a scene away while its keys are written, so that nothing blends into other
+ * scenes; the function it gives puts that back round what the scene has by then.
  */
-export function keepOutside(doc: SceneDoc, ids: readonly string[], span: SceneSpan): () => void {
-  const before = new Map(ids.flatMap((id) => actedCurves(doc, id)).map((c) => [fcurveKey(c), c]));
+export function workInScene(doc: SceneDoc, ids: readonly string[], span: SceneSpan): () => void {
+  const all = () =>
+    new Map(
+      ids
+        .flatMap((id) => actedCurves(doc, id))
+        .filter((c) => c.extrapolation !== 'CYCLIC')
+        .map((c) => [fcurveKey(c), c]),
+    );
+  const before = all();
+  for (const c of before.values())
+    if (c.keyframes.length)
+      doc.setFCurve({ ...c, keyframes: part(c, span.from, span.to, 0), extrapolation: 'CONSTANT' });
+  const empty = all();
   return () => {
-    const after = new Map(ids.flatMap((id) => actedCurves(doc, id)).map((c) => [fcurveKey(c), c]));
+    const after = all();
     for (const key of new Set([...before.keys(), ...after.keys()])) {
       const [was, now] = [before.get(key) ?? null, after.get(key) ?? null];
       const base = (now ?? was)!;
-      if (was?.extrapolation === 'CYCLIC' || (was && now && sameKeys(was.keyframes, now.keyframes))) continue;
-      splice(doc, base, was, part(now, span.from, span.to, storedAt(doc, base)), span);
+      const left = empty.get(key);
+      const mods = (c: FCurve) => JSON.stringify(c.modifiers ?? []);
+      if (was && now && left && sameKeys(left.keyframes, now.keyframes) && mods(was) === mods(now))
+        doc.setFCurve(was);
+      else splice(doc, base, was, part(now, span.from, span.to, storedAt(doc, base)), span);
     }
   };
 }
@@ -135,10 +175,10 @@ export function clearSpan(doc: SceneDoc, id: string, span: SceneSpan): void {
     if (sways.length) doc.setFCurve({ ...c, modifiers: c.modifiers!.filter((m) => !sways.includes(m)) });
     if (
       !c.keyframes.some((k) => k.frame > span.from + NEAR && k.frame <= span.to + NEAR) &&
-      !/influence$/.test(c.path)
+      !isInfluence(c.path)
     )
       continue;
-    const value = /influence$/.test(c.path) ? 0 : part(c, span.from, span.to, 0)[0].value;
+    const value = isInfluence(c.path) ? 0 : part(c, span.from, span.to, 0)[0].value;
     splice(doc, c, c, [hold(span.from, value)], span);
   }
   if (faceEvents(doc.getObject(id)).some((e) => e.frame >= span.from && e.frame <= span.to))
@@ -163,4 +203,38 @@ export function doneInSpan(doc: SceneDoc, id: string, span: SceneSpan): string |
     h.value({ ...e, frame: e.frame - span.from });
   }
   return some ? h.digest() : null;
+}
+
+/** The constraints of looks and holds, whose keyed influence says when they count. */
+const LENT = /^(?:Look|Gaze|Hold) (?!Limit$)/;
+
+/** Takes the looks and holds off an object that no scene uses any more, and the points nobody looks at. */
+export function dropUnused(doc: SceneDoc, id: string): void {
+  const o = doc.getObject(id);
+  if (!o) return;
+  const unused = (c: ConstraintData, path: string): boolean => {
+    if (!LENT.test(c.name) || c.influence !== 0) return false;
+    const key = fcurveKey({ target_type: 'object', target_id: id, path, index: 0 });
+    const curve = doc.getFCurve(key);
+    if (curve?.keyframes.some((k) => Math.abs(k.value) > ALIKE)) return false;
+    if (curve) doc.removeFCurve(key);
+    return true;
+  };
+  const at = (bone: string, name: string): string =>
+    `${bone && `pose.bones[${JSON.stringify(bone)}].`}constraints[${JSON.stringify(name)}].influence`;
+  const constraints = o.constraints.filter((c) => !unused(c, at('', c.name)));
+  const change: Partial<ObjectData> = constraints.length < o.constraints.length ? { constraints } : {};
+  const bones = { ...o.pose.bones };
+  let fewer = false;
+  for (const [bone, pb] of Object.entries(bones)) {
+    const list = pb.constraints?.filter((c) => !unused(c, at(bone, c.name)));
+    if (!list || list.length === pb.constraints!.length) continue;
+    bones[bone] = { ...pb, constraints: list };
+    fewer = true;
+  }
+  if (fewer) change.pose = { ...o.pose, bones };
+  if (Object.keys(change).length) doc.updateObject(id, change);
+  const seen = new Set(Object.values(bones).flatMap((pb) => (pb.constraints ?? []).map((c) => c.target)));
+  for (const p of doc.listObjects())
+    if (p.custom_props?.[LOOK_POINT_PROP] === id && !seen.has(p.id)) doc.removeObject(p.id);
 }

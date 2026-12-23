@@ -223,7 +223,7 @@ export function scriptBreakdown(script: FountainScript, timing: ScriptTiming = {
 // ---------------------------------------------------------------------------- the film's script
 
 /** Words of a line, to tell whether a sound says it. */
-const spokenKey = (speaker: string, text: string): string =>
+export const spokenKey = (speaker: string, text: string): string =>
   `${speaker.toUpperCase()}|${scriptWords(text)
     .map((w) => w.word.toLowerCase())
     .join(' ')}`;

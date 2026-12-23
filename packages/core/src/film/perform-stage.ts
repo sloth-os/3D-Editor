@@ -22,6 +22,8 @@ export interface Performer extends StageBody {
   yaw: number;
   floor: number | null;
   stance: BodyStance;
+  /** The desk's pose they begin in, when it is another than that of the stance. */
+  pose?: string;
   frame: number | null;
 }
 
@@ -110,8 +112,8 @@ export interface PerformInput {
   room: StageRoom;
   /** What the script calls so, the nearest to a place first. */
   things(word: string, near: Readonly<Vec3>): readonly PerformThing[];
-  /** The clip for a verb, `rest` the words after it; null when there is none. */
-  clip(verb: string, rest: string, stance: BodyStance): ActClip | null;
+  /** Somebody's clip for a verb, `rest` the words after it; null when there is none. */
+  clip(who: string, verb: string, rest: string, stance: BodyStance): ActClip | null;
   /** Somebody's way to talk: a clip for a line of so many seconds. */
   talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
 }

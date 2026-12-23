@@ -301,7 +301,7 @@ const GAZE = 'Gaze ';
 const GAZE_LIMIT = 'Gaze Limit';
 const DEG = Math.PI / 180;
 /** Custom property of the empties made for looks at a point. */
-const LOOK_POINT_PROP = 'look_point';
+export const LOOK_POINT_PROP = 'look_point';
 
 const influencePath = (bone: string, name: string) =>
   `pose.bones[${JSON.stringify(bone)}].constraints[${JSON.stringify(name)}].influence`;
