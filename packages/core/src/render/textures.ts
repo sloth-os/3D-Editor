@@ -1,8 +1,8 @@
 import type { SceneDoc } from '../doc/scene-doc';
-import type { MaterialData, MaterialMapChannel, TextureSlot } from '../doc/types';
-import { sniffImageMime } from '../io/image-info';
+import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot } from '../doc/types';
+import { readImageInfo, sniffImageMime } from '../io/image-info';
 import type { Vec3 } from '../math/types';
-import { decodeImage } from '../paint/decode';
+import { MAX_IMAGE_PIXELS, decodeImage } from '../paint/decode';
 import { linearToSrgb } from './color';
 import type { SampledTexture } from './raster';
 
@@ -85,6 +85,86 @@ export function decodedTextureBytes(): number {
   return keptBytes;
 }
 
+/**
+ * What the pictures of a document's materials and of its world take while it is drawn (bytes), by the sizes
+ * their files state: 4 per pixel, and a third of that for each kind of mip levels made from them. A project
+ * without `usesMaterialMaps` has only its PNG base colours decoded (`maps` false; film pictures draw all maps
+ * of any project). `seen`: the objects of one shot. What it does not use of the rest stays for the next
+ * renders only as far as there is room, `KEPT_BYTES_MAX` in all.
+ */
+export function estimateTextureBytes(
+  doc: SceneDoc,
+  opts: { maps?: boolean; seen?: (o: ObjectData) => boolean } = {},
+): number {
+  const { seen } = opts;
+  const maps = opts.maps ?? usesMaterialMaps(doc);
+  const world = doc.getWorld();
+  const sky = world.environment === 'IMAGE' ? world.environment_image : null;
+  const slots = seen
+    ? new Set(
+        doc
+          .listObjects()
+          .filter(seen)
+          .flatMap((o) => o.material_slots),
+      )
+    : null;
+  const all = materialPictureBytes(doc, doc.listMaterials(), sky, maps);
+  if (!slots) return all;
+  const used = materialPictureBytes(
+    doc,
+    doc.listMaterials().filter((m) => slots.has(m.id)),
+    sky,
+    maps,
+  );
+  return Math.max(used, Math.min(all, KEPT_BYTES_MAX));
+}
+
+function materialPictureBytes(
+  doc: SceneDoc,
+  materials: readonly MaterialData[],
+  sky: string | null | undefined,
+  maps: boolean,
+): number {
+  /** What each picture is reduced for; none: only its pixels are kept. */
+  const uses = new Map<string, Set<string>>();
+  const add = (image: string, use: string | null) => {
+    const list = uses.get(image) ?? new Set();
+    if (use) list.add(use);
+    uses.set(image, list);
+  };
+  if (sky) add(sky, null);
+  for (const m of materials)
+    for (const [channel, s] of Object.entries(m.textures ?? {}) as [MaterialMapChannel, TextureSlot][]) {
+      if (!s?.image || (s.procedural && typeof s.procedural === 'object')) continue;
+      if (!maps) {
+        if (channel === 'base_color') add(s.image, null);
+        continue;
+      }
+      const colour = channel === 'base_color' || channel === 'emission';
+      const cut = channel === 'base_color' || channel === 'alpha' ? `:${m.blend_method}` : '';
+      const at = cut && m.blend_method === 'CLIP' ? `:${m.alpha_threshold}` : '';
+      add(s.image, (colour ? 'colour' : channel === 'normal' ? channel : 'data') + cut + at);
+    }
+  let bytes = 0;
+  for (const [image, list] of uses) {
+    const file = doc.getImageBytes(image);
+    const info = file && readImageInfo(file);
+    if (!info || !(info.mime === 'image/png' || (maps && info.mime === 'image/jpeg'))) continue;
+    const pixels = info.width * info.height;
+    if (pixels <= MAX_IMAGE_PIXELS) bytes += Math.ceil(pixels * 4 * (1 + list.size / 3));
+  }
+  return bytes;
+}
+
+/** Drops the pictures of files nobody holds any more: those of closed projects. */
+function dropForgotten(): void {
+  for (const d of kept) {
+    if (d.file.deref()) continue;
+    kept.delete(d);
+    keptBytes -= d.bytes;
+  }
+}
+
 /** Drops the decoded pictures (the next render decodes what it needs again). */
 export function releaseTextures(): void {
   for (const d of kept) {
@@ -119,6 +199,7 @@ export class TextureCache {
   ) {
     this.jpeg = opts.jpeg;
     renderSerial++;
+    dropForgotten();
   }
 
   private entry(imageId: string | undefined): Decoded | null {

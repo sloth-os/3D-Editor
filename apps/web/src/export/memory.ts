@@ -19,9 +19,9 @@ import { i420Size } from './yuv';
  * MAX_EXPORT_WORKERS and as many as can render at once (the frames rendered ahead are capped at
  * MAX_BYTES_AHEAD: framesInFlight), and refuses at once, with the figures, when not even one fits:
  * - each render worker: its base, the snapshot's scene evaluated in its JavaScript heap, the
- *   renderer's working buffers at the export's size and passes, the frame in flight (core
- *   `exportRenderEstimate`, as the server's render processes are estimated) and some slack; the
- *   first worker also the rigid body simulation it runs for all of them, every frame of which it
+ *   renderer's working buffers at the export's size and passes, the decoded textures, the frame in
+ *   flight (core `exportRenderEstimate`, as the server's render processes are estimated) and some
+ *   slack; the first worker also the rigid body simulation it runs for all of them, every frame of which it
  *   keeps to the export's end (core `documentSimulationBytes`; in its heap only the part V8 keeps
  *   there); before the plan is made, the first worker is held at prepareNeeds;
  * - the page: one video encoder per stream, the frames rendered ahead of encoding, a segment's rigid
@@ -97,7 +97,7 @@ export function prepareNeeds(snapshotBytes: number): { total: number; heap: numb
 /** What one render worker of an export holds (bytes): in all, and in its JavaScript heap. */
 export function workerNeeds(e: ExportRenderEstimate): { total: number; heap: number } {
   return {
-    total: WORKER_BASE_BYTES + e.scene + e.buffers + e.frame + WORKER_SLACK_BYTES,
+    total: WORKER_BASE_BYTES + e.scene + e.buffers + e.textures + e.frame + WORKER_SLACK_BYTES,
     heap: WORKER_BASE_BYTES + e.scene,
   };
 }

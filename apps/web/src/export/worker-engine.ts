@@ -19,6 +19,7 @@ import {
   poseActorsOf,
   qualityPreset,
   releaseRenderBuffers,
+  releaseTextures,
   renderExportFrame,
   resultBytes,
   rgbaToRGB,
@@ -247,6 +248,7 @@ export class ExportWorkerEngine {
 
   release(): { ok: true } {
     releaseRenderBuffers();
+    releaseTextures();
     return { ok: true };
   }
 

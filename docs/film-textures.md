@@ -74,7 +74,8 @@ The film's rasterizer reads all channels (`materialMaps`, which `look/picture.ts
 - **Cut-outs** are smooth at their edges (tested per sample) and cut out of the shadows too.
 - **Decoded once.** Pixels and mip levels are kept from frame to frame, up to 512 MB; what one frame
   needs is never dropped for it. A picture takes 4 bytes per pixel, and a third more for its mip
-  levels: 5.6 MB at 1024 × 1024, 22 MB at 2048 × 2048.
+  levels: 5.6 MB at 1024 × 1024, 22 MB at 2048 × 2048. Exports count them (`estimateTextureBytes`)
+  when they decide how many frames to render side by side, and let go of them at their end.
 
 Stills of `render_image` and the previews draw the same as soon as a material of the project names a
 slot's projection, which `texture.assign` always writes. In projects without one, the plain

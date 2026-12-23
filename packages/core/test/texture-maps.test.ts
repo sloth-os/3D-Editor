@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SceneDoc, encodePNG, renderSceneSoftware, type TextureSlot } from '../src';
 import { defaultMaterial } from '../src/doc/defaults';
-import { TextureCache, decodedTextureBytes, releaseTextures, usesMaterialMaps } from '../src/render';
+import {
+  TextureCache,
+  decodedTextureBytes,
+  estimateTextureBytes,
+  releaseTextures,
+  usesMaterialMaps,
+} from '../src/render';
+import { estimateShotPictureBytes } from '../src/look';
 import {
   MapSampler,
   boxShares,
@@ -471,5 +478,72 @@ describe('projects from before', () => {
     expect(decodedTextureBytes()).toBe(bytes);
     releaseTextures();
     expect(shoot(doc, { materialMaps: true }).data).toEqual(cold.data);
+  });
+});
+
+describe('the memory estimate of textures', () => {
+  const MB = 1024 * 1024;
+  /** The start of a PNG file of a size: all an estimate reads. */
+  const pngOf = (width: number, height: number): Uint8Array => {
+    const b = new Uint8Array(33);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(b.buffer).setUint32(16, width);
+    new DataView(b.buffer).setUint32(20, height);
+    b.set([8, 6], 24);
+    return b;
+  };
+
+  it('is what a render keeps of the pictures, each picture once with the levels its channels need', () => {
+    const { doc } = scene({});
+    const colour = addImage(doc, checker(64, 3));
+    const surface = addImage(doc, checker(32, 5), 'surface');
+    const unused = addImage(doc, checker(128, 5), 'unused');
+    expect(unused).not.toBe(surface);
+    doc.updateMaterial(doc.listMaterials()[0]!.id, {
+      textures: { base_color: slot(colour), roughness: slot(surface), metallic: slot(surface) },
+    });
+    releaseTextures();
+    shoot(doc, { materialMaps: true });
+    const kept = decodedTextureBytes();
+    const estimate = estimateTextureBytes(doc, { maps: true });
+    expect(estimate).toBeGreaterThanOrEqual(kept);
+    expect(estimate).toBeLessThan(kept * 1.02);
+    // without the maps of the film only the base colour is decoded, and no levels are made
+    releaseTextures();
+    shoot(doc);
+    expect(estimateTextureBytes(doc)).toBe(64 * 64 * 4);
+    expect(decodedTextureBytes()).toBe(64 * 64 * 4);
+    releaseTextures();
+  });
+
+  it('counts for a shot what it shows, and the rest only as far as it is kept', () => {
+    const { doc, object } = scene({});
+    const large = () => {
+      const data = pngOf(8192, 8192);
+      return doc.addImage({ name: 'large', mime: 'image/png', width: 1, height: 1, data });
+    };
+    const each = Math.ceil(8192 * 8192 * 4 * (4 / 3));
+    doc.updateMaterial(doc.listMaterials()[0]!.id, { textures: { base_color: slot(large()) } });
+    expect(estimateTextureBytes(doc, { maps: true, seen: () => false })).toBe(each);
+    for (let i = 0; i < 3; i++) {
+      const m = doc.addMaterial({
+        ...defaultMaterial('', `far ${i}`),
+        textures: { emission: slot(large()) },
+      });
+      doc.addObject({ name: 'far', type: 'MESH', data: null, material_slots: [m] });
+    }
+    expect(estimateTextureBytes(doc, { maps: true })).toBe(4 * each);
+    expect(estimateTextureBytes(doc, { maps: true, seen: (o) => o.id === object })).toBe(512 * MB);
+    expect(estimateTextureBytes(doc, { maps: true, seen: (o) => o.id !== object })).toBe(3 * each);
+  });
+
+  it('is part of what a picture of the film needs', () => {
+    const { doc } = scene({});
+    const size = { width: 64, height: 36, quality: 'draft' as const };
+    const plain = estimateShotPictureBytes(doc, '', size);
+    const id = addImage(doc, checker(64, 3));
+    doc.updateMaterial(doc.listMaterials()[0]!.id, { textures: { normal: slot(id) } });
+    const more = estimateShotPictureBytes(doc, '', size) - plain;
+    expect(more).toBe(Math.ceil(64 * 64 * 4 * (4 / 3)));
   });
 });
