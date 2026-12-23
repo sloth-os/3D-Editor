@@ -93,6 +93,20 @@ export interface ObjectData {
   anim_step?: number;
   /** Force field that this object exerts on particles, cloth and hair (physics/fields.ts); absent: none. */
   force_field?: ForceFieldData | null;
+  /** The effect this object carries: how it was asked for, and what belongs to it (fx/effects.ts). */
+  effect?: EffectRecord | null;
+}
+
+/** An effect made from a preset (fx/presets.ts), kept so that it can be changed and made again. */
+export interface EffectRecord {
+  preset: string;
+  /** What it was made with (fx/effects.ts EffectOptions). */
+  options: Record<string, unknown>;
+  /** Settings of its emitters changed by hand, by the emitter's name. */
+  emitters: Record<string, Record<string, unknown>>;
+  /** Object ids of its light and of the pieces it throws about: children of the object. */
+  light: string | null;
+  pieces: string[];
 }
 
 export const FORCE_FIELD_TYPES = ['WIND', 'FORCE', 'VORTEX', 'TURBULENCE', 'DRAG'] as const;

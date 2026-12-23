@@ -38,7 +38,7 @@ const MOVING = new Set<SpriteShape>(['SPARK', 'STREAK', 'DROP', 'FLAME']);
 /** Shapes with an upright. */
 const UPRIGHT = new Set<SpriteShape>(['FLAME', 'STAR', 'BUBBLE']);
 /** Thin things that turn over as they fall. */
-const SHEETS = new Set<SpriteShape>(['LEAF', 'PETAL']);
+const SHEETS = new Set<SpriteShape>(['LEAF', 'PETAL', 'PAPER']);
 
 /** What the sprite writer needs to know of a particle at the frame shown. */
 export interface ParticleNow {
@@ -233,13 +233,7 @@ export function particleSize(s: EmitterSettings, key: number, t: number): number
 }
 
 /** Which way a turning leaf faces after `aloft` seconds in the air and `lying` on the ground. */
-function sheetNormal(
-  s: EmitterSettings,
-  key: number,
-  aloft: number,
-  lying: number,
-  out: Float64Array,
-): void {
+function sheetNormal(s: EmitterSettings, key: number, aloft: number, lying: number, out: Float64Array): void {
   direction(hash01(key, 0, CH.AXIS1), hash01(key, 0, CH.AXIS2), out);
   // it turns over about an axis that lies rather flat, and that axis wanders
   const a = TAU * hash01(key, 1, CH.AXIS1) + 0.37 * s.tumble * aloft * (hash01(key, 1, CH.AXIS2) - 0.5);

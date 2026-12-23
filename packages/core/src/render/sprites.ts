@@ -2,7 +2,14 @@ import { evalSkyIrradiance } from './sky';
 import { environmentIrradiance } from './env-light';
 import { shadowVisibility } from './shadows';
 import { pooledFloat32 } from './buffers';
-import { LIGHT_AREA, LIGHT_SPOT, LIGHT_STRIDE, LIGHT_SUN, type Rasterizer, type SeeThroughLayer } from './raster';
+import {
+  LIGHT_AREA,
+  LIGHT_SPOT,
+  LIGHT_STRIDE,
+  LIGHT_SUN,
+  type Rasterizer,
+  type SeeThroughLayer,
+} from './raster';
 import { NOISE_TILE, noiseTiles } from '../fx/noise';
 import { placeSprites } from '../fx/weather';
 import type { SpriteBatch, SpriteShape } from '../fx/types';
@@ -925,6 +932,12 @@ export class SpritePainter implements SeeThroughLayer {
             return;
           }
           set(x, (e >= 1 ? 1 : e) * alpha, 0.72 + 0.4 * t + 0.12 * u);
+        };
+      case 'PAPER':
+        return (x, u, v, alpha) => {
+          // (its corners lie within the circle all shapes are drawn in)
+          const e = Math.min(0.46 - Math.abs(u), 0.86 - Math.abs(v)) / Math.max(px, 0.03);
+          set(x, e > 0 ? (e >= 1 ? 1 : e) * alpha : 0, 1);
         };
       default:
         return (x, u, v, alpha) => {

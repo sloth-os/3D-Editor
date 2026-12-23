@@ -42,6 +42,11 @@ export interface EmitterInput {
   gravity: readonly [number, number, number];
   /** Mesh of the object (SURFACE, VOLUME), object space. */
   mesh: MeshData | null;
+  /**
+   * That mesh as it is bent at the frame shown (a character in its pose), null when it always looks the
+   * same: SURFACE births lie on it, so that what burns on an arm stays on the arm.
+   */
+  posed?: MeshData | null;
   /** What stands still in the scene (collide SCENE). */
   cover: CoverMap | null;
   /** The emitter whose particles this one's are born from (settings.source). */
@@ -184,7 +189,14 @@ export function emissionProblem(s: EmitterSettings, mesh: MeshData | null): stri
 
 /** A place of birth and the way out from there, in the object's space. */
 const place = new Float64Array(6);
-function birthPlace(s: EmitterSettings, mesh: MeshData | null, key: number, t0: number, fps: number): void {
+function birthPlace(
+  s: EmitterSettings,
+  mesh: MeshData | null,
+  posed: MeshData | null,
+  key: number,
+  t0: number,
+  fps: number,
+): void {
   const u = hash01(key, 0, CH.PX);
   const v = hash01(key, 0, CH.PY);
   const w = hash01(key, 0, CH.PZ);
@@ -198,16 +210,21 @@ function birthPlace(s: EmitterSettings, mesh: MeshData | null, key: number, t0: 
   if ((kind === 'SURFACE' || kind === 'VOLUME') && mesh) {
     if (kind === 'SURFACE') {
       const sums = areaSums(mesh);
-      const tris = surfaceTriangles(mesh).verts;
+      const pick = hash01(key, 0, CH.TRI);
+      // the areas of the unbent mesh choose the triangle: they do not change from frame to frame
+      const same = !posed || posed.positions.length === mesh.positions.length;
+      const tris = surfaceTriangles(same ? mesh : posed).verts;
       let lo = 0;
-      let hi = sums.length - 1;
-      const want = hash01(key, 0, CH.TRI) * (sums[hi] ?? 0);
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (sums[mid] > want) hi = mid;
-        else lo = mid + 1;
-      }
-      const p = mesh.positions;
+      if (same) {
+        let hi = sums.length - 1;
+        const want = pick * (sums[hi] ?? 0);
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (sums[mid] > want) hi = mid;
+          else lo = mid + 1;
+        }
+      } else lo = Math.min(tris.length / 3 - 1, Math.floor((pick * tris.length) / 3));
+      const p = (posed ?? mesh).positions;
       const a = tris[lo * 3] * 3;
       const b = tris[lo * 3 + 1] * 3;
       const c = tris[lo * 3 + 2] * 3;
@@ -295,7 +312,8 @@ export class ParticleEmitter {
     private readonly input: EmitterInput,
     depth = 0,
   ) {
-    this.parent = input.parent && depth < MAX_SOURCE_DEPTH ? new ParticleEmitter(input.parent, depth + 1) : null;
+    this.parent =
+      input.parent && depth < MAX_SOURCE_DEPTH ? new ParticleEmitter(input.parent, depth + 1) : null;
     this.state = {
       x: 0,
       y: 0,
@@ -387,7 +405,7 @@ export class ParticleEmitter {
       const alive = s.rate * s.lifetime;
       const room = Math.min(share, alive > MAX_EMITTER_PARTICLES ? MAX_EMITTER_PARTICLES / alive : 1);
       const frameKey = mix32(key ^ Math.imul(f, 0x2545f491));
-      const n = Math.floor(((s.rate * room) / fps / slow) + hash01(frameKey, 0, CH.TIME));
+      const n = Math.floor((s.rate * room) / fps / slow + hash01(frameKey, 0, CH.TIME));
       for (let k = 0; k < n; k++) {
         const particle = mix32(frameKey ^ Math.imul(k + 1, 0x9e3779b1));
         const t0 = f + (k + hash01(particle, 0, CH.TIME)) / n;
@@ -463,7 +481,7 @@ export class ParticleEmitter {
       this.cut++;
       return false;
     }
-    const { mesh, fps } = this.input;
+    const { mesh, posed, fps } = this.input;
     const f = Math.floor(t0);
     const m = this.at(f);
     const s = m.settings;
@@ -472,7 +490,7 @@ export class ParticleEmitter {
     // directions keep their length: only the sizes of the effect grow with the emitter
     const inv = 1 / (matrixScale(M) || 1);
     const slow = Math.sqrt(scale);
-    birthPlace(s, mesh, key, t0, fps);
+    birthPlace(s, mesh, posed ?? null, key, t0, fps);
     const [x, y, z, nx, ny, nz] = place;
     const turnX = (a: number, b: number, c: number) => (M[0] * a + M[4] * b + M[8] * c) * inv;
     const turnY = (a: number, b: number, c: number) => (M[1] * a + M[5] * b + M[9] * c) * inv;
@@ -798,4 +816,9 @@ export function emitterKey(seed: number, ownerId: string, name: string): number 
   for (const text of [ownerId, '\u0000', name])
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return streamKey(seed, h >>> 0);
+}
+
+/** Area of a mesh's surface (its own units, squared). */
+export function surfaceArea(mesh: MeshData): number {
+  return areaSums(mesh).at(-1) ?? 0;
 }

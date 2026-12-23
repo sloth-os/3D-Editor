@@ -20,6 +20,7 @@ export const SPRITE_SHAPES = [
   'RING', // ring growing outwards: ripples, shock waves
   'LEAF', // pointed leaf with a midrib
   'PETAL', // rounded petal
+  'PAPER', // oblong slip of paper: confetti
 ] as const;
 export type SpriteShape = (typeof SPRITE_SHAPES)[number];
 

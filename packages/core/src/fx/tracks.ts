@@ -36,7 +36,10 @@ export function emitterSettingsOf(p: ParticleSystemData): { settings: EmitterSet
 
 /** Settings already read, by the stored record: an unchanged document hands out the same ones. */
 const read = new WeakMap<object, { settings: EmitterSettings; errors: string[] }>();
-export function storedEmitterSettings(p: ParticleSystemData): { settings: EmitterSettings; errors: string[] } {
+export function storedEmitterSettings(p: ParticleSystemData): {
+  settings: EmitterSettings;
+  errors: string[];
+} {
   let r = read.get(p);
   if (!r) read.set(p, (r = emitterSettingsOf(p)));
   return r;
@@ -131,7 +134,8 @@ export class EmitterTracks {
       return () => moment;
     }
     const key = systemKey(id, p.id);
-    return (frame) => this.frame(frame).get(key) ?? { matrix: identity4(), settings: storedEmitterSettings(p).settings };
+    return (frame) =>
+      this.frame(frame).get(key) ?? { matrix: identity4(), settings: storedEmitterSettings(p).settings };
   }
 
   /** The moving emitters at a frame. */

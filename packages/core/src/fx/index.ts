@@ -7,3 +7,5 @@ export * from './life';
 export * from './tracks';
 export * from './weather';
 export * from './evaluate';
+export * from './effects';
+export * from './presets';

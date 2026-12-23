@@ -7,6 +7,7 @@ import type { EvaluatedObject } from '../eval/evaluate';
 import type { EvalError, FrameState } from '../eval/frame-state';
 import { frameInput } from '../eval/frame-input';
 import { sameGeometry } from '../instancing/mesh-compare';
+import { invertAffine, mulAffine } from '../instancing/matrix';
 import type { EvaluatedInstance } from '../instancing/types';
 import type { MeshData } from '../mesh/types';
 import { isModifierEnabled, isModifierTimeDependent, modifierDependencies } from '../modifiers';
@@ -262,6 +263,10 @@ class EffectRun {
     for (let p: System | null = s, n = 0; p && n <= MAX_SOURCE_DEPTH; p = p.parent, n++)
       parts.push(p.stored.name, p.stored.emitter ?? null);
     parts.push(s.object.meshKey ?? '');
+    for (let p: System | null = s, n = 0; p && n <= MAX_SOURCE_DEPTH; p = p.parent, n++) {
+      const other = p.settings.mesh_of ? this.meshObject(p) : null;
+      if (other) parts.push(other.id, other.meshKey ?? '', other.worldMatrix);
+    }
     for (const name of s.settings.draw === 'OBJECTS' ? this.things(s.settings.objects, s, null) : [])
       parts.push(name.id, name.data.scale);
     const key = JSON.stringify(parts);
@@ -315,7 +320,7 @@ class EffectRun {
       });
       return out;
     }
-    const problem = s.settings.source ? null : emissionProblem(settings, this.emissionMesh(s.object));
+    const problem = s.settings.source ? null : emissionProblem(settings, this.emissionMesh(s));
     if (problem) {
       out.errors.push(`'${s.stored.name}': ${problem}`);
       return out;
@@ -420,8 +425,27 @@ class EffectRun {
   }
 
   /** The surface particles start from: before the deformation that changes from frame to frame. */
-  private emissionMesh(o: EvaluatedObject): MeshData | null {
-    return (this.meshStill(o) ? o.mesh : o.baseMesh) ?? o.baseMesh ?? null;
+  private emissionMesh(s: System): MeshData | null {
+    const o = this.meshObject(s);
+    if (!o) return null;
+    const mesh = (this.meshStill(o) ? o.mesh : o.baseMesh) ?? o.baseMesh ?? null;
+    return mesh && o !== s.object ? seenFrom(mesh, o.worldMatrix, s.object.worldMatrix) : mesh;
+  }
+
+  /** The same surface as it is bent at this frame, null when it always looks the same. */
+  private posedMesh(s: System): MeshData | null {
+    if (s.settings.emit_from !== 'SURFACE') return null;
+    const o = this.meshObject(s);
+    if (!o?.mesh || this.meshStill(o)) return null;
+    return o !== s.object ? seenFrom(o.mesh, o.worldMatrix, s.object.worldMatrix) : o.mesh;
+  }
+
+  /** The object whose mesh an emitter's particles start from. */
+  private meshObject(s: System): EvaluatedObject | null {
+    const name = s.settings.mesh_of;
+    if (!name) return s.object;
+    const { byId, objects } = this.ctx;
+    return byId.get(name) ?? objects.find((o) => o.name === name) ?? null;
   }
 
   private inputOf(s: System, share: number, depth: number): EmitterInput | null {
@@ -437,7 +461,8 @@ class EffectRun {
       key: emitterKey(settings.seed, object.id, stored.name),
       fps: this.fps,
       gravity: this.gravity,
-      mesh: this.emissionMesh(object),
+      mesh: this.emissionMesh(s),
+      posed: this.posedMesh(s),
       cover: settings.collide === 'SCENE' ? this.landing(s) : null,
       parent,
       share,
@@ -548,3 +573,25 @@ const PARTICLE: ParticleNow = {
   key: 0,
   scale: 1,
 };
+
+/** Meshes moved into another object's space, by that move: an emitter asks for the same one every frame. */
+const moved = new WeakMap<MeshData, { key: string; mesh: MeshData }>();
+
+/** `mesh` of an object at `from` in the space of one at `to`. */
+function seenFrom(mesh: MeshData, from: Readonly<Mat4>, to: Readonly<Mat4>): MeshData {
+  const inv = invertAffine(to);
+  if (!inv) return mesh;
+  const M = mulAffine(inv, from);
+  // (what moves together stands still to each other but for rounding)
+  const key = Array.from(M, (v) => v.toFixed(5)).join();
+  const kept = moved.get(mesh);
+  if (kept?.key === key) return kept.mesh;
+  const p = mesh.positions;
+  const positions = new Array<number>(p.length);
+  for (let i = 0; i < p.length; i += 3)
+    for (let a = 0; a < 3; a++)
+      positions[i + a] = M[a] * p[i] + M[4 + a] * p[i + 1] + M[8 + a] * p[i + 2] + M[12 + a];
+  const out: MeshData = { ...mesh, positions };
+  moved.set(mesh, { key, mesh: out });
+  return out;
+}

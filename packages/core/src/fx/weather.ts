@@ -92,11 +92,7 @@ const TAU = 2 * Math.PI;
 /** Mean speed of an emitter's particles around the viewer (m/s), e.g. of falling rain. */
 export function driftOf(s: EmitterSettings): [number, number, number] {
   const k = 1 - s.speed_random / 2;
-  return [
-    s.velocity[0] * k + s.wind[0],
-    s.velocity[1] * k + s.wind[1],
-    s.velocity[2] * k + s.wind[2],
-  ];
+  return [s.velocity[0] * k + s.wind[0], s.velocity[1] * k + s.wind[1], s.velocity[2] * k + s.wind[2]];
 }
 
 export interface AroundInput {

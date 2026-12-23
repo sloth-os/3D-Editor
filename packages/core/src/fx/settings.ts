@@ -13,16 +13,7 @@ import { MAX_EMITTER_PARTICLES, SPRITE_SHAPES, type SpriteShape } from './types'
  */
 
 /** Where the particles are born. */
-export const EMITTER_SHAPES = [
-  'POINT',
-  'BOX',
-  'SPHERE',
-  'DISC',
-  'SURFACE',
-  'VOLUME',
-  'VIEW',
-  'SKY',
-] as const;
+export const EMITTER_SHAPES = ['POINT', 'BOX', 'SPHERE', 'DISC', 'SURFACE', 'VOLUME', 'VIEW', 'SKY'] as const;
 export type EmitterShape = (typeof EMITTER_SHAPES)[number];
 
 /** What a sub-emitter's particles are born from: along the other's flight, at its end, where it lands. */
@@ -62,6 +53,7 @@ export interface EmitterSettings {
   emit_from: EmitterShape;
   extent: V3;
   fill: number;
+  mesh_of: string;
   offset: V3;
   arms: number;
   arm_speed: number;
@@ -159,14 +151,18 @@ const FIELDS = {
     .number()
     .min(0)
     .max(600)
-    .describe('Seconds a particle lives. VIEW and SKY: seconds until it comes again elsewhere (0: it stays).'),
+    .describe(
+      'Seconds a particle lives. VIEW and SKY: seconds until it comes again elsewhere (0: it stays).',
+    ),
   lifetime_random: z.number().min(0).max(1).describe('Share by which a life may be shorter.'),
   source: z
     .strictObject({
       system: z.string().min(1).describe('Name of the other emitter, on the same object.'),
       on: z
         .enum(EMITTER_EVENTS)
-        .describe('TRAIL: along its flight, by `rate`; DEATH: where it ends; HIT: where it meets the ground.'),
+        .describe(
+          'TRAIL: along its flight, by `rate`; DEATH: where it ends; HIT: where it meets the ground.',
+        ),
       count: z.number().int().min(0).max(5000).default(1).describe('Particles per death or hit.'),
     })
     .nullable()
@@ -185,6 +181,9 @@ const FIELDS = {
     .min(0)
     .max(1)
     .describe('SPHERE, DISC: 1 = anywhere inside, 0 = on the outside only (a ring, a shell).'),
+  mesh_of: z
+    .string()
+    .describe("SURFACE, VOLUME: id or name of another object whose mesh is meant ('': the object's own)."),
   offset: vec3(1e5).describe("Moves the place of birth, along the object's axes."),
   arms: z
     .number()
@@ -217,7 +216,11 @@ const FIELDS = {
   turbulence_size: z.number().min(0.001).max(1000).describe('Size of the eddies (m).'),
   turbulence_speed: z.number().min(0).max(20).describe('How fast the eddies change (per second).'),
   orbit: z.number().min(-200).max(200).describe("Turns around the object's Z axis (radians per second)."),
-  pull: z.number().min(-20).max(20).describe('Drawn towards that axis, by this share per second (< 0: away).'),
+  pull: z
+    .number()
+    .min(-20)
+    .max(20)
+    .describe('Drawn towards that axis, by this share per second (< 0: away).'),
   sway: z.number().min(0).max(100).describe('Swings from side to side by this many metres, as leaves do.'),
   sway_rate: z.number().min(0).max(50).describe('Swings per second.'),
   collide: z
@@ -239,7 +242,9 @@ const FIELDS = {
   aspect: z.number().min(0.05).max(20).describe('FLAME: height over width.'),
   stretch: z.number().min(0).max(10).describe('SPARK, STREAK, DROP: seconds of its motion it is drawn over.'),
   spin: z.number().min(-200).max(200).describe('Turns by up to this (radians per second), either way.'),
-  flat: z.boolean().describe("The sprites lie in the object's XY plane (rings) instead of facing the viewer."),
+  flat: z
+    .boolean()
+    .describe("The sprites lie in the object's XY plane (rings) instead of facing the viewer."),
   colors: z
     .array(colour)
     .min(1)
@@ -266,7 +271,11 @@ const FIELDS = {
     .array(z.string())
     .max(64)
     .describe('OBJECTS: ids (or names) of objects or collections; each particle is a copy of one of them.'),
-  tumble: z.number().min(0).max(200).describe('OBJECTS, LEAF, PETAL: how fast it turns over (radians per second).'),
+  tumble: z
+    .number()
+    .min(0)
+    .max(200)
+    .describe('OBJECTS, LEAF, PETAL, PAPER: how fast it turns over (radians per second).'),
   settle: z.boolean().describe('OBJECTS: comes to lie flat on the ground (leaves, coins, paper).'),
 } as const;
 
@@ -287,6 +296,7 @@ export const EMITTER_DEFAULTS: Readonly<EmitterSettings> = Object.freeze({
   emit_from: 'POINT',
   extent: [0.5, 0.5, 0.5] as V3,
   fill: 1,
+  mesh_of: '',
   offset: [0, 0, 0] as V3,
   arms: 0,
   arm_speed: 0,
