@@ -60,7 +60,7 @@ function through(who: Person, vowels: readonly (readonly [number, Vowel])[]): Fo
 }
 
 /** A piece of talk without words: syllables with a melody that falls, and the noises between them. */
-function mumble(rng: Rng, who: Person, long: number, lively = 0.5): Wave {
+function mumble(rng: Rng, who: Person, long: number, lively: number, top: number): Wave {
   const vowels: [number, Vowel][] = [];
   const level: [number, number][] = [[0, 0]];
   const pitch: [number, number][] = [];
@@ -87,6 +87,7 @@ function mumble(rng: Rng, who: Person, long: number, lively = 0.5): Wave {
     tilt: -8,
     rough: who.rough,
     breath: 0.06,
+    top,
   }).loud(0);
   for (const [at, s] of noises)
     w.add(
@@ -116,7 +117,7 @@ export function crowdTalk(
     const far = s < 2 ? 0.35 : r.range(0.4, 1);
     const cut = ratio(4200, 1100, far);
     // three pieces said again and again in another order
-    const said = takes(r, 3, (q) => mumble(q, who, q.range(0.8, 2.4), lively).low(cut));
+    const said = takes(r, 3, (q) => mumble(q, who, q.range(0.8, 2.4), lively, cut * 1.7).low(cut));
     const pan = r.spread(0.95);
     const g = 10 ** ((db - 12 * far) / 20);
     for (let t = r.range(0, 3); t < stage.seconds;) {
@@ -330,6 +331,7 @@ const reaction = defineSound({
           tilt: more.tilt ?? -6,
           rough: more.rough ?? who.rough + 0.1,
           breath: more.breath ?? 0.08,
+          top: cut * 1.8,
         })
           .low(cut)
           .loud(0);

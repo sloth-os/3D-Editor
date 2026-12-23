@@ -588,7 +588,7 @@ const typing = defineSound({
     });
     const every = ratio(0.36, 0.095, p.speed) * (old ? 1.25 : 1);
     let line = 0;
-    for (let at = 0; at < t - (old ? 0.3 : 0.12);) {
+    for (let at = 0; at === 0 || at < t - (old ? 0.3 : 0.12);) {
       const space = rng.chance(0.17);
       stage.add(space ? keys[0] : rng.pick(keys), at, rng.range(0.6, 1));
       at += every * rng.range(0.55, 1.5) + (space && rng.chance(0.25) ? rng.range(0.15, 0.6) : 0);

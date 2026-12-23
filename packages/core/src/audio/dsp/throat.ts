@@ -33,6 +33,8 @@ export interface Throat {
   trill?: readonly [number, number, number];
   /** Level of sound that no resonance colours, 0…1. */
   open?: number;
+  /** Overtones above this are left out (Hz): a voice heard from afar needs none, and is made faster. */
+  top?: number;
 }
 
 const value = (p: Points | number, t: number): number =>
@@ -53,7 +55,7 @@ export function throat(rng: Rng, v: Throat): Wave {
   const [trillRate, trillPitch, trillLevel] = v.trill ?? [0, 0, 0];
   const trillPhase = rng.next();
   const lowest = Math.min(...v.pitch.map((p) => p[1]));
-  const most = Math.max(1, Math.min(90, Math.floor(15000 / Math.max(20, lowest * 0.9))));
+  const most = Math.max(1, Math.min(90, Math.floor((v.top ?? 15000) / Math.max(20, lowest * 0.9))));
   const now = new Float64Array(most + 1);
   const next = new Float64Array(most + 1);
   const turn = (t: number) => Math.sin(2 * Math.PI * (trillRate * t + trillPhase));
