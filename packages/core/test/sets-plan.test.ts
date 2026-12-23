@@ -101,25 +101,30 @@ describe('kinds of sets', () => {
 
   it.each(
     KINDS.flatMap((k) => [true, false].map((high) => ({ id: k.id, end: high ? 'most' : 'least', high }))),
-  )('$id with the $end of everything is finite and within its budget', ({ id, high }) => {
-    const k = SET_KINDS[id];
-    const variants = Object.keys(k.variants);
-    const plan = planSet({
-      kind: id,
-      variant: variants[high ? 0 : variants.length - 1],
-      seed: 5,
-      size: k.size[high ? 1 : 0],
-      density: high ? 2 : 0,
-      age: high ? 1 : 0,
-      params: extremes(k, high),
-    });
-    expect(numbers(plan).every(Number.isFinite)).toBe(true);
-    const w = writeSet(SceneDoc.create({ empty: true }), plan, { name: 'Set', cameras: true });
-    const most = SET_MOST[id];
-    expect(w.faces).toBeLessThan(Math.min(most.faces, 300_000));
-    expect(w.objects.length).toBeLessThan(most.objects);
-    expect(w.instances).toBeLessThanOrEqual(most.instances);
-  });
+  )(
+    '$id with the $end of everything is finite and within its budget',
+    ({ id, high }) => {
+      const k = SET_KINDS[id];
+      const variants = Object.keys(k.variants);
+      const plan = planSet({
+        kind: id,
+        variant: variants[high ? 0 : variants.length - 1],
+        seed: 5,
+        size: k.size[high ? 1 : 0],
+        density: high ? 2 : 0,
+        age: high ? 1 : 0,
+        params: extremes(k, high),
+      });
+      expect(numbers(plan).every(Number.isFinite)).toBe(true);
+      const w = writeSet(SceneDoc.create({ empty: true }), plan, { name: 'Set', cameras: true });
+      const most = SET_MOST[id];
+      expect(w.faces).toBeLessThan(Math.min(most.faces, 300_000));
+      expect(w.objects.length).toBeLessThan(most.objects);
+      expect(w.instances).toBeLessThanOrEqual(most.instances);
+      // the largest valley takes 8 s to plan on an idle machine
+    },
+    120_000,
+  );
 
   it.each(KINDS)('$id plans in each of its seasons', (k) => {
     for (const season of k.seasons) {
