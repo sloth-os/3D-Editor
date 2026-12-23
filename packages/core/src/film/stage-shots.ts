@@ -719,6 +719,18 @@ const SHOULDER_MOST_M = 6;
 /** So near to those who do something somebody stands with them (m). */
 const COMPANY_M = 5;
 
+/** So far somebody goes in a near picture and stays in it (m). */
+const GOES_M = 0.7;
+
+/** How far from where a shot finds somebody they get in it (m). */
+function goesIn(scene: DeskScene, id: string, s: Pick<ShotData, 'frame_start' | 'frame_end'>): number {
+  const at = shotSamples(s).flatMap((f) => {
+    const x = scene.subject(id, f);
+    return x && !x.hidden ? [x.feet] : [];
+  });
+  return Math.max(0, ...at.map((p) => Math.hypot(p[0] - at[0][0], p[1] - at[0][1])));
+}
+
 /** What became of the shots given to stageCameras. */
 export interface StagedCameras {
   /**
@@ -912,6 +924,9 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     const away = !!line && looksAway(scene, line, id, s);
     const partner = away ? null : (partners.get(s.id) ?? null);
     const pts = away ? null : linePointsAt(scene, line, s.frame_start);
+    // who goes somewhere in a near picture would leave it: it shows them whole, where they go
+    if (NEAR_FRAMINGS.has(s.framing ?? 'medium') && !(s.move && FOLLOW_MOVES.has(s.move)))
+      if (goesIn(scene, id, s) > GOES_M) s.framing = 'full';
     const near = NEAR_FRAMINGS.has(s.framing ?? 'medium');
     const t = towardAngle(scene, id, partner, s.frame_start, pts, near ? shotSamples(s) : []);
     s.angle = t.angle;

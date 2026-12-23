@@ -10,7 +10,7 @@ import { performScene } from './perform';
 import type { ScriptScene } from './scenes';
 import { sceneTimes } from './scene-times';
 import { camerasOfScene, framingOfThing, shotsOfPlan, thingHasCome } from './stage-shots';
-import { refreshStaging, stageForShots, type StagedPlaces } from './staging';
+import { comeWithShots, refreshStaging, stageForShots, type StagedPlaces } from './staging';
 import { filmTimeline } from './timeline';
 import { filmFrameShape, presetTitle } from './titles';
 
@@ -167,19 +167,16 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
 
   const plans = new Map<string, CoverageShot[]>();
   const now = new DeskScene(doc);
-  for (const s of scenes) {
-    if (existing.get(s.number)?.length && !o.replace) continue;
-    plans.set(
-      s.number,
-      planCoverage(s, {
-        style: o.style,
-        pace: o.pace,
-        before: all[s.index - 1] ?? null,
-        last: s.index === all.length - 1,
-        sizeOf: (thing) => framingOfThing(now, thing, doc.getFilm().scenes[s.number]?.set ?? null),
-      }),
-    );
-  }
+  const planOf = (s: ScriptScene, takes?: ReadonlyMap<number, number>): CoverageShot[] =>
+    planCoverage(s, {
+      style: o.style,
+      pace: o.pace,
+      before: all[s.index - 1] ?? null,
+      last: s.index === all.length - 1,
+      sizeOf: (thing) => framingOfThing(now, thing, doc.getFilm().scenes[s.number]?.set ?? null),
+      takes,
+    });
+  for (const s of scenes) if (!existing.get(s.number)?.length || o.replace) plans.set(s.number, planOf(s));
   const removed = new Set([...plans.keys()].flatMap((n) => (existing.get(n) ?? []).map((s) => s.id)));
   const coming = [...plans.values()].reduce((n, p) => n + p.length, 0);
   const count = getShots(doc).length - removed.size + coming;
@@ -285,10 +282,14 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   // the places follow the shots, and who has none gets one before a camera looks for them
   const placed = o.stage === 'AUTO' && o.cameras !== 'NONE' ? stageForShots(doc, scenes) : [];
   if (!placed.length) refreshStaging(doc);
-  // what people do takes its time: a shot is not over before they are done
-  for (let k = 0; k < ROUNDS && takeTheirTime(doc, scenes, plans, o.pace); k++) {
+  // what people do takes its time: the scene is cut anew by how long it is, and no shot is over before they are done
+  const found = new Set(
+    placed.flatMap((r) => r.places.flatMap((p) => (p.kept ? [] : [`${r.number} ${p.who}`]))),
+  );
+  for (let k = 0; k < ROUNDS && takeTheirTime(doc, scenes, plans, o.pace, k ? null : planOf); k++) {
     removeFilmShots(doc, new Set([...made.values()].flat()));
     put();
+    comeWithShots(doc, scenes, (number, who) => found.has(`${number} ${who}`));
     refreshStaging(doc);
   }
 
@@ -360,27 +361,38 @@ const ROUNDS = 3;
 const MISSED_S = 0.15;
 const GIVEN_S = 4;
 
-/** Lengthens planned shots in which people have more to do than there is time for; false when there are none. */
+/**
+ * Gives sentences the time people need for them where they have less; false when none does. `anew`: plans a scene's
+ * shots again by how long things take, so that a long one is cut; without it its shots get longer.
+ */
 function takeTheirTime(
   doc: SceneDoc,
   scenes: readonly ScriptScene[],
   plans: Map<string, CoverageShot[]>,
   pace: number,
+  anew: ((s: ScriptScene, takes: ReadonlyMap<number, number>) => CoverageShot[]) | null,
 ): boolean {
   let some = false;
+  let room = MAX_SHOTS - getShots(doc).length;
   for (const s of scenes) {
     const plan = plans.get(s.number);
     const times = plan && sceneTimes(doc, s);
     const acted = times && performScene(doc, s, { replace: true, apply: false });
     if (!plan || !times || !acted) continue;
     const more = new Map<number, number>();
+    const takes = new Map<number, number>();
     for (const [beat, seconds] of acted.needs) {
       const has = (times.beats[beat].to - times.beats[beat].from) / times.fps;
       const lacks = Math.min(GIVEN_S, seconds - has) / Math.max(1, Math.sqrt(pace));
-      if (lacks > MISSED_S) more.set(beat, lacks);
+      if (lacks <= MISSED_S) continue;
+      more.set(beat, lacks);
+      takes.set(beat, has + lacks);
     }
     if (!more.size) continue;
-    plans.set(s.number, giveTime(plan, more));
+    const cut = anew?.(s, takes);
+    const fits = !!cut && cut.length - plan.length <= room;
+    if (fits) room -= cut.length - plan.length;
+    plans.set(s.number, fits ? cut : giveTime(plan, more));
     some = true;
   }
   return some;

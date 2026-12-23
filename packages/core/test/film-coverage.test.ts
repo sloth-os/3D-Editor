@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COVERAGE_STYLES,
   READ_SECONDS,
+  giveTime,
   parseFountain,
   planCoverage,
   scriptScenes,
@@ -81,5 +82,68 @@ describe('the shots of a scene', () => {
   it('looks out of a window with the eyes of who stands there', () => {
     const shots = plan('ANNA (9) waits.\n\nShe turns to the window.\n\nA small boat with a red sail.');
     expect(of(shots, 'red sail')).toMatchObject({ purpose: 'POV', who: ['ANNA'], what: 'a small boat' });
+  });
+});
+
+describe('who comes in, and what goes over', () => {
+  it('shows nobody before they come in, and cuts to them when they do', () => {
+    const shots = plan(
+      'ANNA sits on the steps, a book in her lap. She turns a page.\n\nBEN comes in from the left.\n\nBEN\nThere you are.',
+    );
+    const comes = shots.findIndex((s) => s.text.includes('comes in'));
+    expect(comes).toBeGreaterThan(0);
+    for (const s of shots.slice(0, comes)) expect(s.who, s.text).not.toContain('BEN');
+    expect(shots[comes].who[0]).toBe('BEN');
+    // from the first frame of the picture on
+    expect(shots[comes].beats[0].at).toBeLessThan(0.1);
+  });
+
+  it('shows both when one gives the other something, and all of the way when it is thrown', () => {
+    const start = 'ANNA and BEN stand in the yard. Anna holds a BALL.\n\n';
+    const gives = of(plan(`${start}Anna gives the ball to Ben.`), 'gives');
+    expect(gives).toMatchObject({ purpose: 'TWO_SHOT', framing: 'medium', angle: 'front' });
+    expect([...gives.who].sort()).toEqual(['ANNA', 'BEN']);
+    const shots = plan(`${start}Anna throws the ball to Ben.\n\nBen catches the ball.`);
+    const throws = of(shots, 'throws');
+    expect(throws).toMatchObject({ purpose: 'TWO_SHOT', framing: 'full' });
+    // and it is caught in the same picture
+    expect(of(shots, 'catches')).toBe(throws);
+    // the same when it is taken from somebody
+    const takes = of(plan(`${start}Ben takes the ball from Anna.`), 'takes');
+    expect([takes.purpose, [...takes.who].sort()]).toEqual(['TWO_SHOT', ['ANNA', 'BEN']]);
+    // what is put somewhere is about who does it
+    expect(of(plan(`${start}Anna puts the ball on the steps.`), 'puts').who).toEqual(['ANNA']);
+  });
+});
+
+describe('more time for a sentence', () => {
+  const shots = plan(
+    'ANNA and BEN stand in the yard.\n\nAnna picks up a stone.\n\nBen laughs.\n\nBEN\nYou and your stones.',
+  );
+  const total = (l: readonly CoverageShot[]) => l.reduce((n, s) => n + s.seconds, 0);
+
+  it('has its shot last longer, and moves what comes after it in that shot', () => {
+    const picks = shots.find((s) => s.text.includes('picks up'))!;
+    const beat = picks.beats.find((b) => b.length > 0 && of(shots, 'picks up').beats.includes(b))!.beat;
+    const more = giveTime(shots, new Map([[beat, 2]]));
+    expect(total(more)).toBeCloseTo(total(shots) + 2, 6);
+    expect(more).toHaveLength(shots.length);
+    const changed = more.filter((s, i) => s.seconds !== shots[i].seconds);
+    expect(changed).toHaveLength(1);
+    const [own] = changed;
+    const was = shots[more.indexOf(own)];
+    const at = was.beats.find((b) => b.beat === beat)!;
+    expect(own.beats.find((b) => b.beat === beat)!.length).toBeCloseTo(at.length + 2, 6);
+    own.beats.forEach((b, i) => {
+      const later = was.beats[i].at >= at.at + at.length - 0.05;
+      expect(b.at).toBeCloseTo(was.beats[i].at + (later ? 2 : 0), 6);
+    });
+  });
+
+  it('leaves the plan it is given alone, and forgets a sentence nobody sees', () => {
+    const before = JSON.stringify(shots);
+    expect(giveTime(shots, new Map([[99, 3]]))).toEqual(shots);
+    giveTime(shots, new Map([[0, 3]]));
+    expect(JSON.stringify(shots)).toBe(before);
   });
 });

@@ -183,7 +183,7 @@ export class PerformHands extends PerformMoves {
 
   protected handles(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
     const { verb } = d;
-    const what = d.object || (/\bit\b/i.test(d.rest) || !d.rest ? b.about : '');
+    const what = d.object || (/\bit\b/i.test(d.rest) || !d.rest ? this.itOf(p, d, b) : '');
     const word = what ? headNoun(what) : '';
     if (OWN.test(word)) return this.gesture(p, d, t, b.text);
     const own = !!p.holds && (!word || isCalled(p.holds.act.what, word) > 0);
@@ -199,6 +199,16 @@ export class PerformHands extends PerformMoves {
     if (HOLDS.test(verb) && !own && thing && this.inHand(p, thing, word, b.text))
       return this.shows(p, d, b, t, thing);
     return this.takes(p, d, b, t, what, own ? null : (thing ?? null));
+  }
+
+  /** What 'it' is: what one has in the hand to give or to put down, what the sentence named last, or the one before. */
+  private itOf(p: Player, d: ScriptDeed, b: ScriptBeat): string {
+    if (p.holds && !TAKES.test(d.verb)) return b.about;
+    for (const x of b.deeds.slice(0, b.deeds.indexOf(d)).reverse()) {
+      const named = x.object || x.ways.find((w) => w.where && !w.who && !/^its?\b/i.test(w.where))?.where;
+      if (named) return named;
+    }
+    return b.about;
   }
 
   /** Has somebody hold a small thing from when the scene has them, unless the script told of it before. */

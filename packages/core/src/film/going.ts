@@ -219,8 +219,8 @@ export function metBy(scene: Pick<ScriptScene, 'parts'>, who: string, part: numb
   for (const x of scene.parts.slice(part + 1, part + 1 + MEETS_WITHIN)) {
     const [deed] = x.type === 'BEAT' && x.beat.by !== who ? x.beat.deeds : [];
     if (!deed || !goesSomewhere(deed)) continue;
-    if (deed.partner === who || deed.ways.some((w) => w.who === who && w.how !== 'from'))
-      return (x.type === 'BEAT' && x.beat.by) || null;
+    const way = deed.ways.find((w) => w.who === who);
+    if (way ? way.how !== 'from' : deed.partner === who) return (x.type === 'BEAT' && x.beat.by) || null;
   }
   return null;
 }
@@ -229,8 +229,14 @@ export function metBy(scene: Pick<ScriptScene, 'parts'>, who: string, part: numb
 export const THROWS = /^(?:throw|toss|hurl|fling|pitch|lob|cast|kick)$/;
 
 /** To whom somebody gives, hands or throws something by a deed. */
-export const goesTo = (d: Pick<ScriptDeed, 'partner' | 'ways'>): string | null =>
-  d.partner ?? d.ways.find((w) => w.who && /^(?:to|over|at)$/.test(w.how))?.who ?? null;
+export function goesTo(d: Pick<ScriptDeed, 'partner' | 'ways'>): string | null {
+  const way = d.ways.find((w) => w.who);
+  return way ? (/^(?:to|over|at)$/.test(way.how) ? way.who! : null) : d.partner;
+}
+
+/** With whom something changes hands by a deed: who gets it, or who it is taken from. */
+export const passesWith = (d: Pick<ScriptDeed, 'partner' | 'ways'>): string | null =>
+  goesTo(d) ?? d.ways.find((w) => w.who && w.how === 'from')?.who ?? null;
 
 /** Whether one of two people throws something to the other in a scene. */
 export const throwsTo = (scene: Pick<ScriptScene, 'beats'>, a: string, b: string): boolean =>

@@ -1,6 +1,6 @@
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, TransitionType } from '../doc/types';
 import type { ScriptBeat } from './beats';
-import { goesTo, presenceOf, THROWS, type ScenePresence } from './going';
+import { passesWith, presenceOf, THROWS, type ScenePresence } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { scriptWords, type ActKind } from './script-words';
 
@@ -251,6 +251,8 @@ export interface CoverageOptions {
   last?: boolean;
   /** How large a thing of the script is: the framing that shows it whole. Null when nothing is it yet. */
   sizeOf?: (thing: string) => DeskFraming | null;
+  /** Seconds its sentences take at least, by their place among them, where that is known: the people went through it. */
+  takes?: ReadonlyMap<number, number>;
 }
 
 interface Draft extends CoverageShot {
@@ -295,6 +297,8 @@ const lower = (s: string): string =>
   /^(?:An?|The|His|Her|Its|Their)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase() ?? '';
 
+const paceIn = (o: CoverageOptions): number => Math.min(4, Math.max(0.25, o.pace ?? 1));
+
 class Planner {
   readonly shots: Draft[] = [];
   private readonly style: Style;
@@ -326,7 +330,7 @@ class Planner {
     private readonly o: CoverageOptions,
   ) {
     this.style = STYLES[o.style ?? 'CLASSIC'];
-    this.pace = Math.min(4, Math.max(0.25, o.pace ?? 1));
+    this.pace = paceIn(o);
     this.cast = scene.characters.filter((n) => !scene.voices.includes(n));
     this.presence = presenceOf(scene);
     const weight = new Map(this.cast.map((n) => [n, 0]));
@@ -797,8 +801,8 @@ class Planner {
     // everybody who does it is seen doing it
     const crew = this.seen.filter((n) => n === by || b.with.includes(n));
     // what goes from one to the other shows both, and all of its way when it is thrown
-    const goes = b.deeds.filter((d) => d.kind === 'HANDLE' && others.includes(goesTo(d) ?? ''));
-    const other = goes.length > 0 ? goesTo(goes[0])! : others[0];
+    const goes = b.deeds.filter((d) => d.kind === 'HANDLE' && others.includes(passesWith(d) ?? ''));
+    const other = goes.length > 0 ? passesWith(goes[0])! : others[0];
     const together =
       crew.length > 1 ||
       b.kind === 'TOUCH' ||
@@ -829,8 +833,10 @@ class Planner {
       );
     let framing = needs.framing;
     // the same one again: a different size than before
-    if (cur && this.main(cur) === by && !together && near(cur.framing, framing))
-      framing = LADDER[LADDER.indexOf(framing) + (COVERS[framing] > 1.5 ? 1 : -1)] ?? framing;
+    if (cur && this.main(cur) === by && !together && near(cur.framing, framing)) {
+      const [at, step] = [LADDER.indexOf(framing), COVERS[framing] > 1.5 ? 1 : -1];
+      framing = [LADDER[at + step], LADDER[at - step]].find((f) => needs.fits.includes(f)) ?? framing;
+    }
     if (this.style.close < -0.3 && framing === 'medium') framing = 'full';
     if (goes.some((d) => THROWS.test(d.verb)) && COVERS[framing] < COVERS.full) framing = 'full';
     // three and more need room, two not less than to the waist
@@ -1139,9 +1145,22 @@ export function scriptTransition(text: string): CoverageShot['transition'] {
   return null;
 }
 
+/** A scene whose sentences last in the plan as long as they take at least. */
+function taking(scene: ScriptScene, takes: ReadonlyMap<number, number>, o: CoverageOptions): ScriptScene {
+  const per = paceIn(o) / STYLES[o.style ?? 'CLASSIC'].silent;
+  const beats = scene.beats.map((b, i) => {
+    const seconds = Math.max(b.seconds, (takes.get(i) ?? 0) * per);
+    return seconds === b.seconds ? b : { ...b, seconds };
+  });
+  const parts = scene.parts.map((p) =>
+    p.type === 'BEAT' ? { ...p, beat: beats[scene.beats.indexOf(p.beat)] } : p,
+  );
+  return { ...scene, beats, parts };
+}
+
 /** Plans the shots of a scene. The same scene and options always give the same plan. */
 export function planCoverage(scene: ScriptScene, o: CoverageOptions = {}): CoverageShot[] {
-  const shots = new Planner(scene, o).plan();
+  const shots = new Planner(o.takes?.size ? taking(scene, o.takes, o) : scene, o).plan();
   const first = shots[0];
   if (first) {
     first.transition = scriptTransition(scene.transition);
