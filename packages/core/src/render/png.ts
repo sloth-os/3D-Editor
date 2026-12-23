@@ -1,4 +1,4 @@
-import { unzlibSync, zlibSync } from 'fflate';
+import { Unzlib, unzlibSync, zlibSync } from 'fflate';
 
 /*
  * Minimal PNG codec. The encoder writes 8-bit RGBA with adaptive per-row filtering and zlib
@@ -109,8 +109,69 @@ export function encodePNG(img: PNGImage): Uint8Array {
 
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
-/** Decodes a PNG file to RGBA8. Throws on malformed files or CRC mismatches. */
-export function decodePNG(bytes: Uint8Array): PNGImage {
+/** Column and row of the first pixel of each Adam7 pass, and its steps. */
+const ADAM7: readonly [number, number, number, number][] = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+];
+const WHOLE: readonly [number, number, number, number][] = [[0, 0, 1, 1]];
+
+/** Bytes of compressed data inflated at a time by `inflateAtMost`; deflate gives at most 1032 per byte. */
+const INFLATE_STEP = 1 << 16;
+const MAX_DEFLATE_RATIO = 1032;
+
+/** The first `size` bytes of zlib data; what a hostile file would expand to beyond them is never made. */
+function inflateAtMost(data: Uint8Array, size: number): Uint8Array {
+  if (size > data.length * MAX_DEFLATE_RATIO) throw new Error('PNG image data is truncated');
+  const out = new Uint8Array(size);
+  let n = 0;
+  const z = new Unzlib((part) => {
+    const fits = part.length > size - n ? part.subarray(0, size - n) : part;
+    out.set(fits, n);
+    n += fits.length;
+  });
+  // (a small picture is read in small steps: a step may expand a thousandfold before it is seen)
+  const step = Math.max(1024, Math.min(INFLATE_STEP, size));
+  for (let i = 0; i < data.length && n < size; i += step)
+    z.push(data.subarray(i, i + step), i + step >= data.length);
+  return out.subarray(0, n);
+}
+
+/** Undoes row filter `type` of the bytes at `o`: `cur` from them and the row above (`bpp` bytes a pixel). */
+function unfilter(
+  type: number,
+  raw: Uint8Array,
+  o: number,
+  prev: Uint8Array,
+  cur: Uint8Array,
+  bpp: number,
+): void {
+  const n = cur.length;
+  // (bytes: every sum is taken modulo 256 when it is stored)
+  if (type === 0) cur.set(raw.subarray(o, o + n));
+  else if (type === 1) {
+    for (let i = 0; i < bpp && i < n; i++) cur[i] = raw[o + i];
+    for (let i = bpp; i < n; i++) cur[i] = raw[o + i] + cur[i - bpp];
+  } else if (type === 2) for (let i = 0; i < n; i++) cur[i] = raw[o + i] + prev[i];
+  else if (type === 3) {
+    for (let i = 0; i < bpp && i < n; i++) cur[i] = raw[o + i] + (prev[i] >> 1);
+    for (let i = bpp; i < n; i++) cur[i] = raw[o + i] + ((cur[i - bpp] + prev[i]) >> 1);
+  } else {
+    for (let i = 0; i < bpp && i < n; i++) cur[i] = raw[o + i] + prev[i];
+    for (let i = bpp; i < n; i++) cur[i] = raw[o + i] + paeth(cur[i - bpp], prev[i], prev[i - bpp]);
+  }
+}
+
+/**
+ * Decodes a PNG file to RGBA8. Throws on malformed files or CRC mismatches. With `maxPixels` also on
+ * larger pictures, and nothing is allocated that the header does not account for (untrusted files).
+ */
+export function decodePNG(bytes: Uint8Array, maxPixels?: number): PNGImage {
   for (let i = 0; i < 8; i++) if (bytes[i] !== SIGNATURE[i]) throw new Error('Not a PNG file');
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let o = 8;
@@ -161,6 +222,8 @@ export function decodePNG(bytes: Uint8Array): PNGImage {
   if (!width || !height || !channels) throw new Error('PNG has a missing or invalid IHDR');
   if (![1, 2, 4, 8, 16].includes(depth)) throw new Error(`Unsupported PNG bit depth ${depth}`);
   if (colorType === 3 && !palette) throw new Error('Palette PNG without PLTE');
+  if (maxPixels !== undefined && width * height > maxPixels)
+    throw new Error(`PNG of ${width} × ${height} pixels is too large`);
   let total = 0;
   for (const c of idat) total += c.length;
   const compressed = new Uint8Array(total);
@@ -169,9 +232,21 @@ export function decodePNG(bytes: Uint8Array): PNGImage {
     compressed.set(c, p);
     p += c.length;
   }
-  const raw = unzlibSync(compressed);
-  const out = new Uint8ClampedArray(width * height * 4);
   const bitsPerPixel = channels * depth;
+  const passes = interlace === 1 ? ADAM7 : WHOLE;
+  let raw: Uint8Array;
+  if (maxPixels === undefined) raw = unzlibSync(compressed);
+  else {
+    let size = 0;
+    for (const [x0, y0, dx, dy] of passes) {
+      const pw = Math.ceil((width - x0) / dx);
+      const ph = Math.ceil((height - y0) / dy);
+      if (pw > 0 && ph > 0) size += (1 + Math.ceil((pw * bitsPerPixel) / 8)) * ph;
+    }
+    raw = inflateAtMost(compressed, size);
+    if (raw.length < size) throw new Error('PNG image data is truncated');
+  }
+  const out = new Uint8ClampedArray(width * height * 4);
   const bpp = Math.max(1, bitsPerPixel >> 3);
   const maxV = (1 << Math.min(depth, 8)) - 1;
   /** Sample `idx` of a row (8-bit value: high byte for 16-bit images, raw value for < 8 bits). */
@@ -190,6 +265,53 @@ export function decodePNG(bytes: Uint8Array): PNGImage {
       : null;
   let rp = 0;
 
+  /** Writes `pw` pixels of an unfiltered row to row `y`, from column `x0` on in steps of `dx`. */
+  const expand = (cur: Uint8Array, y: number, x0: number, dx: number, pw: number) => {
+    for (let rx = 0; rx < pw; rx++) {
+      const q = (y * width + x0 + rx * dx) * 4;
+      const si = rx * channels;
+      switch (colorType) {
+        case 0: {
+          const raw0 = readSample(cur, si);
+          out[q] = out[q + 1] = out[q + 2] = to8(raw0);
+          out[q + 3] = trnsGray >= 0 && (depth === 16 ? read16(cur, si) : raw0) === trnsGray ? 0 : 255;
+          break;
+        }
+        case 2: {
+          out[q] = to8(readSample(cur, si));
+          out[q + 1] = to8(readSample(cur, si + 1));
+          out[q + 2] = to8(readSample(cur, si + 2));
+          let alpha = 255;
+          if (trnsRGB) {
+            const r = depth === 16 ? read16(cur, si) : readSample(cur, si);
+            const g = depth === 16 ? read16(cur, si + 1) : readSample(cur, si + 1);
+            const b = depth === 16 ? read16(cur, si + 2) : readSample(cur, si + 2);
+            if (r === trnsRGB[0] && g === trnsRGB[1] && b === trnsRGB[2]) alpha = 0;
+          }
+          out[q + 3] = alpha;
+          break;
+        }
+        case 3: {
+          const idx = readSample(cur, si);
+          out[q] = palette![idx * 3] ?? 0;
+          out[q + 1] = palette![idx * 3 + 1] ?? 0;
+          out[q + 2] = palette![idx * 3 + 2] ?? 0;
+          out[q + 3] = trns && idx < trns.length ? trns[idx] : 255;
+          break;
+        }
+        case 4:
+          out[q] = out[q + 1] = out[q + 2] = to8(readSample(cur, si));
+          out[q + 3] = to8(readSample(cur, si + 1));
+          break;
+        default:
+          out[q] = to8(readSample(cur, si));
+          out[q + 1] = to8(readSample(cur, si + 1));
+          out[q + 2] = to8(readSample(cur, si + 2));
+          out[q + 3] = to8(readSample(cur, si + 3));
+      }
+    }
+  };
+
   const pass = (x0: number, y0: number, dx: number, dy: number) => {
     const pw = Math.ceil((width - x0) / dx);
     const ph = Math.ceil((height - y0) / dy);
@@ -200,92 +322,27 @@ export function decodePNG(bytes: Uint8Array): PNGImage {
     for (let ry = 0; ry < ph; ry++) {
       if (rp + 1 + rowBytes > raw.length) throw new Error('PNG image data is truncated');
       const filter = raw[rp++];
-      for (let i = 0; i < rowBytes; i++) {
-        const x = raw[rp + i];
-        const a = i >= bpp ? cur[i - bpp] : 0;
-        const b = prev[i];
-        const c = i >= bpp ? prev[i - bpp] : 0;
-        let v: number;
-        switch (filter) {
-          case 0:
-            v = x;
-            break;
-          case 1:
-            v = x + a;
-            break;
-          case 2:
-            v = x + b;
-            break;
-          case 3:
-            v = x + ((a + b) >> 1);
-            break;
-          case 4:
-            v = x + paeth(a, b, c);
-            break;
-          default:
-            throw new Error(`Bad PNG filter type ${filter}`);
-        }
-        cur[i] = v & 0xff;
-      }
+      if (filter > 4) throw new Error(`Bad PNG filter type ${filter}`);
+      unfilter(filter, raw, rp, prev, cur, bpp);
       rp += rowBytes;
       const y = y0 + ry * dy;
-      for (let rx = 0; rx < pw; rx++) {
-        const q = (y * width + x0 + rx * dx) * 4;
-        const si = rx * channels;
-        switch (colorType) {
-          case 0: {
-            const raw0 = readSample(cur, si);
-            out[q] = out[q + 1] = out[q + 2] = to8(raw0);
-            out[q + 3] = trnsGray >= 0 && (depth === 16 ? read16(cur, si) : raw0) === trnsGray ? 0 : 255;
-            break;
-          }
-          case 2: {
-            out[q] = to8(readSample(cur, si));
-            out[q + 1] = to8(readSample(cur, si + 1));
-            out[q + 2] = to8(readSample(cur, si + 2));
-            let alpha = 255;
-            if (trnsRGB) {
-              const r = depth === 16 ? read16(cur, si) : readSample(cur, si);
-              const g = depth === 16 ? read16(cur, si + 1) : readSample(cur, si + 1);
-              const b = depth === 16 ? read16(cur, si + 2) : readSample(cur, si + 2);
-              if (r === trnsRGB[0] && g === trnsRGB[1] && b === trnsRGB[2]) alpha = 0;
-            }
-            out[q + 3] = alpha;
-            break;
-          }
-          case 3: {
-            const idx = readSample(cur, si);
-            out[q] = palette![idx * 3] ?? 0;
-            out[q + 1] = palette![idx * 3 + 1] ?? 0;
-            out[q + 2] = palette![idx * 3 + 2] ?? 0;
-            out[q + 3] = trns && idx < trns.length ? trns[idx] : 255;
-            break;
-          }
-          case 4:
-            out[q] = out[q + 1] = out[q + 2] = to8(readSample(cur, si));
-            out[q + 3] = to8(readSample(cur, si + 1));
-            break;
-          default:
-            out[q] = to8(readSample(cur, si));
-            out[q + 1] = to8(readSample(cur, si + 1));
-            out[q + 2] = to8(readSample(cur, si + 2));
-            out[q + 3] = to8(readSample(cur, si + 3));
+      // whole rows of 8-bit colours, by far the most common pictures, without the general reader
+      const plain = depth === 8 && dx === 1 && !trnsRGB;
+      if (plain && colorType === 6) out.set(cur, y * width * 4);
+      else if (plain && colorType === 2)
+        for (let i = 0, q = y * width * 4; i < rowBytes; i += 3, q += 4) {
+          out[q] = cur[i];
+          out[q + 1] = cur[i + 1];
+          out[q + 2] = cur[i + 2];
+          out[q + 3] = 255;
         }
-      }
+      else expand(cur, y, x0, dx, pw);
       const t = prev;
       prev = cur;
       cur = t;
     }
   };
 
-  if (interlace === 1) {
-    pass(0, 0, 8, 8);
-    pass(4, 0, 8, 8);
-    pass(0, 4, 4, 8);
-    pass(2, 0, 4, 4);
-    pass(0, 2, 2, 4);
-    pass(1, 0, 2, 2);
-    pass(0, 1, 1, 2);
-  } else pass(0, 0, 1, 1);
+  for (const [x0, y0, dx, dy] of passes) pass(x0, y0, dx, dy);
   return { width, height, data: out };
 }
