@@ -340,7 +340,7 @@ function surfaceMesh(s: SetSurface): MeshData {
   mesh.positions = s.positions.slice();
   mesh.faces = s.faces.map((f) => f.slice());
   mesh.faceMaterials = s.face_slots.slice();
-  mesh.faceSmooth = s.faces.map(() => s.smooth);
+  mesh.faceSmooth = s.faces.map((_, i) => s.smooth && !s.flat?.[i]);
   const n = s.positions.length / 3;
   const colors = new Array<number>(n * 4);
   for (let i = 0; i < n; i++) {

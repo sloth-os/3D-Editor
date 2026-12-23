@@ -8,7 +8,16 @@ import { Site, dist, smoothLine, type GroundPaint } from '../site';
 import type { SetPlan } from '../types';
 import { finish, r2, seasonColors, setKind, type SetBasics } from './define';
 import { clouds, footShade, grassland, nearness } from './land';
-import { hasStars, isDark, lightChoice, nightPalette, nightSky, placeLight, type SetLight } from './light';
+import {
+  hasStars,
+  cloudColor,
+  isDark,
+  lightChoice,
+  nightPalette,
+  nightSky,
+  placeLight,
+  type SetLight,
+} from './light';
 import { sea } from './sea';
 
 /*
@@ -104,6 +113,7 @@ function colors(b: SetBasics, p: Params): Palette {
   };
   const c = seas[p.light];
   if (c) [own.sea, own.water] = c;
+  own.cloud = cloudColor(p.light);
   own.foam = nightPalette(p.light, own.foam, p.light === 'NIGHT' ? 0.9 : 0.7);
   return own;
 }
@@ -116,7 +126,7 @@ function sky(pl: Planner, p: Params, towards: number, distance: number, moonAt: 
   if (hasStars(p.light))
     nightSky(pl, {
       stars: 0.75,
-      moon: { azimuth: towards + moonAt, height: 0.36, size: distance * 0.034, phase: 0.72 },
+      moon: { azimuth: towards + moonAt, height: 0.36, size: distance * 0.034, phase: 1 },
       aurora: p.aurora,
       towards,
       distance,
@@ -147,6 +157,7 @@ function tower(
       radius,
       bands: p.tower > 12 ? 2 : 1,
       lit: dark,
+      lamp: p.beam,
       age: b.age,
       detail: o.near ? 0 : 1,
       seed: rng.int(1, 9999),
@@ -196,7 +207,7 @@ function tower(
     key: 'tower_light',
     label: 'Tower Light',
     at: lamp,
-    energy: p.beam ? 260 : 0,
+    energy: p.beam ? 70 : 0,
     color: '#ffdf9a',
     size: 0.2,
     night: true,
@@ -330,6 +341,71 @@ function shoreRocks(
   });
 }
 
+/**
+ * Rocks along the line where land meets the sea, all about `mid`: tall ones lean against the slope,
+ * broken ones lie before them. Returns where the sea breaks.
+ */
+function rockyShore(
+  pl: Planner,
+  p: Params,
+  o: {
+    mid: Vec2;
+    /** Height of the cliff they stand against (m). */
+    high: number;
+    /** Radius to look within. */
+    reach: number;
+    count: number;
+    size: number;
+    skip: (x: number, y: number) => boolean;
+    winter: boolean;
+  },
+): [number, number, number][] {
+  const site = pl.site!;
+  const rng = pl.rng(0x7273);
+  const breaks: [number, number, number][] = [];
+  const n = Math.round(o.count * p.rocks);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + rng.spread(0.35)) / n) * Math.PI * 2;
+    const level = [0.1, 0.5 * o.high, 0.3, 0.28 * o.high, -0.9][i % 5];
+    let r = o.reach;
+    while (r > 2 && site.height(o.mid[0] + Math.cos(a) * r, o.mid[1] + Math.sin(a) * r) < level) r -= 0.35;
+    const [x, y] = [o.mid[0] + Math.cos(a) * r, o.mid[1] + Math.sin(a) * r];
+    if (r <= 2 || o.skip(x, y)) continue;
+    const size = o.size * rng.range(0.7, 1.25);
+    const tower = i % 5 === 0 || i % 5 === 2;
+    const wall = i % 5 === 1 || i % 5 === 3;
+    const w = r2(tower ? size * 1.15 : wall ? size * 1.5 : size);
+    const h = r2(tower ? Math.min(o.high * 0.95, size * 1.7) : wall ? size * 0.9 : size * 0.6);
+    if (!site.free(x, y, w * 0.42, 9, { way: 0.7, gap: -w * 0.35 })) continue;
+    pl.put(
+      'sea_rock',
+      'rock',
+      {
+        size: [w, r2(w * rng.range(0.62, 0.85)), h],
+        cuts: 0.85,
+        moss: 0,
+        snow: o.winter ? 0.5 : 0,
+        detail: 0,
+        seed: 1 + (i % 7),
+      },
+      x,
+      y,
+      {
+        label: 'Sea Rock',
+        layer: 'structures',
+        // its long side along the shore
+        yaw: a + Math.PI / 2 + rng.spread(0.3),
+        foot: w * 0.3,
+        sink: h * 0.12,
+        solid: w * 0.4,
+        height: h,
+      },
+    );
+    if (level < 0.5) breaks.push([x, y, w * 0.42]);
+  }
+  return breaks;
+}
+
 /** Tall grass over a place: thick where people and cameras are, in few broad sheaves farther off. */
 function tallGrass(
   pl: Planner,
@@ -442,7 +518,11 @@ function island(b: SetBasics, p: Params): SetPlan {
     const steep = smoothstep(0.6, 0.78, e) * smoothstep(1.12, 0.95, e);
     const crag = (1 - Math.abs(n.fractal(x / 5.5, y / 5.5, 7, { octaves: 3 })) * 2.2) * 1.5;
     const ledge = Math.abs(n.fractal(x / 3.1, y / 3.1, 11, { octaves: 2 })) * 2.4 - 0.7;
-    let z = -4 + (top + 4) * body + steep * (0.32 * top) * (0.6 * crag + 0.35 * ledge);
+    // beds of rock: the slope goes down in steps
+    const bed = 1.5 + 0.2 * n.fractal(x / 9, y / 9, 13);
+    const rise = (top + 4) * body;
+    const step = (Math.floor(rise / bed) + smoothstep(0.25, 0.85, (rise / bed) % 1)) * bed;
+    let z = -4 + rise + (step - rise) * 0.8 * steep + steep * (0.3 * top) * (0.6 * crag + 0.35 * ledge);
     z += 0.55 * n.fractal(x / 8, y / 8, 0.4, { octaves: 2 }) * body;
     // the rim of rock that shelters the hollow, open towards the tower
     const d = dist([x, y], H);
@@ -667,13 +747,19 @@ function island(b: SetBasics, p: Params): SetPlan {
       g[0] - side[0] + ((lookAt[0] - T[0]) / dl) * (gr.galleryRadius - 0.45),
       g[1] - side[1] + ((lookAt[1] - T[1]) / dl) * (gr.galleryRadius - 0.45),
     ];
-    pl.camera('reverse', [e[0], e[1], t.gallery + 1.75], [lookAt[0], lookAt[1], 0], {
-      shot: 'REVERSE',
-      lens: 24,
-      note: 'from the gallery down to the pier and out to sea',
-      free: 0.3,
-      reach: 0.6,
-    });
+    const far = 2;
+    pl.camera(
+      'reverse',
+      [e[0], e[1], t.gallery + 1.75],
+      [T[0] + (lookAt[0] - T[0]) * far, T[1] + (lookAt[1] - T[1]) * far, 0],
+      {
+        shot: 'REVERSE',
+        lens: 24,
+        note: 'from the gallery over the pier and out to sea',
+        free: 0.3,
+        reach: 0.3,
+      },
+    );
   } else {
     pl.camera('medium', eye(at(-1, -9), 1.5), eye(at(1, -2), 1.2), {
       shot: 'MEDIUM',
@@ -738,7 +824,20 @@ function island(b: SetBasics, p: Params): SetPlan {
   });
 
   // ------------------------------------------------------------ rock, grass, water
-  const breaks = shoreRocks(pl, p, {
+  const nearCove = (x: number, y: number): boolean =>
+    dist([x, y], Q) < 5.6 * k ||
+    ((x - Q[0]) * seaward[0] + (y - Q[1]) * seaward[1] > -3 &&
+      Math.abs((x - Q[0]) * seaward[1] - (y - Q[1]) * seaward[0]) < 5);
+  const breaks = rockyShore(pl, p, {
+    mid: [0, 2 * k],
+    high: top,
+    reach: half * 1.1,
+    count: 74,
+    size: 3 * Math.sqrt(k),
+    skip: nearCove,
+    winter,
+  });
+  const stacks = shoreRocks(pl, p, {
     level: 0,
     half: [half * 1.1, half * 1.1],
     where: (x, y) => {
@@ -750,10 +849,11 @@ function island(b: SetBasics, p: Params): SetPlan {
       const front = (x - Q[0]) * seaward[0] + (y - Q[1]) * seaward[1] > -2 ? alongPier : 1;
       return smoothstep(-3.2, -1.2, z) * smoothstep(1.4, 0, z) * clear * front * 0.8;
     },
-    size: 2.7 * Math.sqrt(k),
-    max: 46,
+    size: 2.4 * Math.sqrt(k),
+    max: 26,
     winter,
   });
+  breaks.push(...stacks);
   const steep = (x: number, y: number): number => site.slope(x, y, 0.7);
   const rocky = (x: number, y: number): number =>
     clampNum(
@@ -837,7 +937,7 @@ function island(b: SetBasics, p: Params): SetPlan {
     breaks,
     palette,
   });
-  sky(pl, p, s * 0.28, 1250, s * 0.24);
+  sky(pl, p, s * 0.28, 950, s * 0.24);
 
   // ------------------------------------------------------------ colours
   const base = pl.addGround(
@@ -845,6 +945,7 @@ function island(b: SetBasics, p: Params): SetPlan {
     coastPaints(site, { winter, rocky, sand: (x, y) => smoothstep(7.2 * k, 5.4 * k, dist([x, y], Q)) }),
     footShade(site),
     (x, y) => site.height(x, y) < -3.4,
+    (x, y) => rocky(x, y) > 0.35 && dist([x, y], Q) > 5.2 * k,
   );
   palette.ground = linearHex(base);
   return finish(
@@ -875,6 +976,14 @@ function coastPaints(
       mask: (x, y) => (o.winter ? 0.1 : 0.45) * smoothstep(0.45, 0.75, site.patch(x, y, 2.6, 3)),
     },
     { token: 'rock', mask: (x, y) => o.rocky(x, y) },
+    // beds of darker stone
+    {
+      token: 'stone_b',
+      mask: (x, y, z) =>
+        0.5 *
+        o.rocky(x, y) *
+        smoothstep(0.35, 0.8, 0.5 + 0.5 * Math.sin(z * 3.1 + 3 * site.patch(x, y, 7, 23))),
+    },
     { token: 'sand', mask: (x, y) => o.sand(x, y) },
     { token: 'path', mask: (x, y) => 0.9 * smoothstep(0.35, -0.3, site.toWay(x, y, ['path', 'road'])) },
     { token: 'stone_b', mask: (x, y, z) => wet(x, y, z) * (1 - 0.75 * o.sand(x, y)) },
@@ -1343,7 +1452,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     where: (_x, y) => y < quayY + 0.4 || y < 40 * k,
     palette,
   });
-  sky(pl, p, s * 0.4, 1250, s * 0.2);
+  sky(pl, p, s * 0.4, 950, s * 0.2);
 
   const winterRoad = winter ? 'path' : 'cobble';
   const paintsG = coastPaints(site, {
@@ -1358,7 +1467,13 @@ function harbour(b: SetBasics, p: Params): SetPlan {
       (1 - headland(px, py)) *
       0.95,
   });
-  const base = pl.addGround(palette, paintsG, footShade(site), (px, py) => site.height(px, py) < -3.3);
+  const base = pl.addGround(
+    palette,
+    paintsG,
+    footShade(site),
+    (px, py) => site.height(px, py) < -3.3,
+    (px, py) => headland(px, py) > 0.1 && rocky(px, py) > 0.35,
+  );
   palette.ground = linearHex(base);
   return finish(
     pl,
@@ -1482,13 +1597,13 @@ function beach(b: SetBasics, p: Params): SetPlan {
 
   // ------------------------------------------------------------ huts, boats, fence
   for (let i = 0; i < p.houses; i++) {
-    const q = at(11.5 + i * 3.1, -11.5 - i * 0.5);
+    const q = at(10.5 + i * 2.75, -1.4 - i * 0.35 + (i % 2) * 0.3);
     if (Math.abs(q[0]) > half[0] - 2) break;
     if (!site.free(q[0], q[1], 1.4, 3, { gap: 0.2 })) continue;
     pl.put('beach_hut', 'beach_hut', { lit: dark, seed: 1 + i }, q[0], q[1], {
       label: 'Beach Hut',
       layer: 'structures',
-      yaw: -s * 0.35 + Math.PI,
+      yaw: Math.PI + s * (0.42 - 0.05 * i),
       foot: 1.2,
       sink: 0,
       solid: 1.45,
@@ -1497,7 +1612,7 @@ function beach(b: SetBasics, p: Params): SetPlan {
     });
   }
   for (let i = 0; i < Math.min(3, p.boats); i++) {
-    const q = at(9 + i * 5, 0.5 - i);
+    const q = at(6.2 + i * 4.6, 3 + i * 0.6);
     if (!site.free(q[0], q[1], 1.6, 1)) continue;
     pl.put('rowing_boat', 'boat', { length: 3.8, seed: 2 + i }, q[0], q[1], {
       label: 'Rowing Boat',
@@ -1598,7 +1713,7 @@ function beach(b: SetBasics, p: Params): SetPlan {
     where: (x, y) => y > line(site, x) - 12,
     palette,
   });
-  sky(pl, p, s * 0.2, 1250, s * 0.18);
+  sky(pl, p, s * 0.2, 950, s * 0.18);
 
   const paints = coastPaints(site, {
     winter,

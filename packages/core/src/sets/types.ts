@@ -67,6 +67,8 @@ export interface SetSurface {
   /** Opacity per vertex, for materials one sees through. */
   opacity?: number[];
   smooth: boolean;
+  /** Faces of a smooth surface that are drawn flat all the same: broken rock. */
+  flat?: boolean[];
   /** Texture coordinates in metres (top view). */
   uv?: boolean;
   /** Faces are seen from their front only: a wall that is no obstacle for a camera behind it. */

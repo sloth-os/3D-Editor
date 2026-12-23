@@ -43,12 +43,12 @@ const LIGHTS: Record<SetLight, LightRecipe> = {
   DAY: {
     elevation: 42,
     sun: '#fff0cc',
-    zenith: '#1f6fdc',
-    horizon: '#b4d9f2',
+    zenith: '#1763d6',
+    horizon: '#a6d3f2',
     ground: '#8d927a',
-    intensity: 7,
-    ambient: 1.4,
-    haze: 1,
+    intensity: 7.6,
+    ambient: 1.35,
+    haze: 0.7,
     floor: 0,
   },
   GOLDEN: {
@@ -90,10 +90,10 @@ const LIGHTS: Record<SetLight, LightRecipe> = {
     zenith: '#0b1c40',
     horizon: '#23466a',
     ground: '#18222e',
-    intensity: 1.35,
-    ambient: 0.78,
-    haze: 1.2,
-    floor: 0.0003,
+    intensity: 1.7,
+    ambient: 0.82,
+    haze: 0.5,
+    floor: 0.0002,
   },
   OVERCAST: {
     elevation: 55,
@@ -149,6 +149,19 @@ export function placeLight(
 /** Colours of a place as the light of the hour leaves them: snow and foam are not white at night. */
 export function nightPalette(light: SetLight, hex: string, amount = 1): string {
   return isDark(light) ? mixHex(hex, '#31465f', 0.35 * amount) : hex;
+}
+
+/** Colour of the clouds in this light. */
+export function cloudColor(light: SetLight): string {
+  return {
+    DAY: '#ffffff',
+    GOLDEN: '#ffe3c2',
+    DAWN: '#ffd9cf',
+    DUSK: '#b98f9c',
+    NIGHT: '#40587f',
+    OVERCAST: '#c3cacd',
+    STORM: '#3d4c5a',
+  }[light];
 }
 
 // ---------------------------------------------------------------- the night sky

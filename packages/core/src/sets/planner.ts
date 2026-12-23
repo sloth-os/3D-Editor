@@ -596,6 +596,7 @@ export class Planner {
     paints: readonly GroundPaint[],
     shade?: (x: number, y: number) => number,
     skip?: (x: number, y: number) => boolean,
+    broken?: (x: number, y: number) => boolean,
   ): [number, number, number] {
     const { surface, base } = this.site!.surface({
       key: 'ground',
@@ -604,6 +605,7 @@ export class Planner {
       color: (t) => hexLinear(palette[t]),
       shade,
       skip,
+      broken,
     });
     this.surfaces.push(surface);
     this.key('ground');

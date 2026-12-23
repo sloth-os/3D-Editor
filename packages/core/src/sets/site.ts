@@ -559,6 +559,8 @@ export class Site {
     shade?: (x: number, y: number) => number;
     /** Leaves out cells (under water that is opaque, inside houses). */
     skip?: (x: number, y: number) => boolean;
+    /** Where the rock is broken: its faces are cut in two and drawn flat. */
+    broken?: (x: number, y: number) => boolean;
   }): { surface: SetSurface; base: [number, number, number] } {
     const zs = this.build();
     const W = this.xs.length;
@@ -592,11 +594,19 @@ export class Site {
         for (let k = 0; k < 3; k++) shades.push(clampNum((c[k] / base[k]) * s, 0, 1));
       }
     const faces: number[][] = [];
+    const flat: boolean[] = [];
     for (let j = 0; j + 1 < H; j++)
       for (let i = 0; i + 1 < W; i++) {
-        if (o.skip?.((this.xs[i] + this.xs[i + 1]) / 2, (this.ys[j] + this.ys[j + 1]) / 2)) continue;
+        const [x, y] = [(this.xs[i] + this.xs[i + 1]) / 2, (this.ys[j] + this.ys[j + 1]) / 2];
+        if (o.skip?.(x, y)) continue;
         const n = j * W + i;
-        faces.push([n, n + 1, n + W + 1, n + W]);
+        if (o.broken?.(x, y)) {
+          faces.push([n, n + 1, n + W + 1], [n, n + W + 1, n + W]);
+          flat.push(true, true);
+        } else {
+          faces.push([n, n + 1, n + W + 1, n + W]);
+          flat.push(false);
+        }
       }
     return {
       base,
@@ -610,6 +620,7 @@ export class Site {
         slots: ['ground'],
         shades,
         smooth: true,
+        ...(o.broken ? { flat } : {}),
         uv: true,
       },
     };

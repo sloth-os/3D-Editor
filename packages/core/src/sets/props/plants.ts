@@ -1013,7 +1013,7 @@ export function buildTallGrass(o: {
     b.face([v[1][0], v[1][1], v[2][1], v[2][0]], 1, true);
     // the head: a plume of two crossed leaves
     const [q0, q1, q2] = [at(0.76), at(0.9), at(1.02)];
-    const f = 0.02 * (o.detail === 2 ? 1.7 : 1) * (0.7 + 0.5 * o.height);
+    const f = 0.011 * [1, 1.3, 2.6][o.detail] * (0.7 + 0.5 * o.height);
     for (const [cx, cy] of [
       [f, 0],
       [0, f],

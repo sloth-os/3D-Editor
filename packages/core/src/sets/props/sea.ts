@@ -294,6 +294,7 @@ interface TowerOptions {
   radius: number;
   bands: number;
   lit: boolean;
+  lamp: boolean;
   age: number;
   detail: 0 | 1;
   seed: number;
@@ -565,7 +566,14 @@ export function buildLighthouse(o: TowerOptions): Shape {
   addOptic(b, {
     radius: R * 0.56,
     height: hi * 0.8,
-    slots: { brass: W.brass, iron: W.iron, lens: W.lens, bulb: W.bulb, wood: W.iron, paint: W.iron },
+    slots: {
+      brass: W.brass,
+      iron: W.iron,
+      lens: W.lens,
+      bulb: o.lamp ? W.lamp : W.bulb,
+      wood: W.iron,
+      paint: W.iron,
+    },
     detail: 1,
   });
   offset(b, c, [0, 0, 0.35]);
@@ -751,11 +759,10 @@ export function buildLightBeam(o: { length: number; spread: number; start: numbe
   const n = 16;
   const m = 10;
   for (const dir of o.both ? [-1, 1] : [-1])
-    for (const [size, strength] of [
-      [1, 0.45],
-      [0.62, 0.6],
-      [0.3, 0.9],
-    ] as const) {
+    // shells inside each other: brightest along the middle, no edge
+    for (let q = 0; q < 9; q++) {
+      const size = 1 - q * 0.108;
+      const strength = 0.1 + 0.05 * q;
       const rings: number[][] = [];
       for (let j = 0; j <= m; j++) {
         const t = (j / m) ** 1.6;
@@ -1968,6 +1975,7 @@ export const SEA_PROPS: readonly SetPropDef[] = [
       radius: metres(1.8, 5, 2.9, 'Radius of its foot'),
       bands: count(0, 5, 2, 'Coloured bands'),
       lit: flag(false, 'Light in the windows and over the door'),
+      lamp: flag(false, 'The great lamp burns'),
       age: share(0.4, 'How weathered it is'),
       detail: detail01(),
       seed: seed(),
