@@ -155,6 +155,7 @@ describe('a render thread of a video export', () => {
       resultBytes: resultBytes(['pose'], 640, 360),
     });
     expect(e.buffers).toBe(0);
+    expect(e.textures).toBe(0);
     // a string in the pose pass is depth-tested: the depth pass is rasterized for it
     const withString = exportRenderEstimate(doc, {
       width: 640,

@@ -48,6 +48,7 @@ import {
 } from '../render';
 import { SceneObjects, drawContext, type SyncOptions } from './scene-objects';
 import { ViewportSky } from './sky';
+import { ViewportSprites } from './sprites';
 import { ViewTransformPass } from './view-transform';
 import { STUDIO_RIG, STUDIO_RIG_AMBIENT, WorldEnvironment, aimStudioRig, needsStudioRig } from './world-env';
 import { EditOverlay } from './edit-overlay';
@@ -478,6 +479,8 @@ export class ViewportEngine {
   readonly orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 1000);
   readonly sceneCam = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
   readonly objects: SceneObjects;
+  /** Smoke, fire, sparks, rain (sprites.ts). */
+  private readonly sprites: ViewportSprites;
   readonly edit = new EditOverlay();
   /**
    * The view: what the viewport shows, or, while an animated view change runs ({@link setPose}),
@@ -592,6 +595,7 @@ export class ViewportEngine {
     this.sky = new ViewportSky(this.pmrem);
     this.worldEnv = new WorldEnvironment(this.pmrem);
     this.objects = new SceneObjects(this.scene, this.overlay, () => this.requestRender());
+    this.sprites = new ViewportSprites(this.scene);
     this.scene.add(this.ambient);
     this.overlay.add(this.grid, this.edit.group, this.peerBoxes);
     this.cursor = new THREE.Sprite(
@@ -1188,6 +1192,10 @@ export class ViewportEngine {
     }
     // procedural sky (Rendered) and mist (Material Preview / Rendered) override the above
     this.sky.apply(this.scene, ev, shading, r.shadowMap.enabled);
+    const content = env && this.worldEnv.content;
+    // (a clay render has no effects in it, like the core renderer's)
+    const clay = this.finalShading && shading === 'SOLID';
+    this.sprites.sync(ev, clay ? 'WIREFRAME' : shading, content ? { content, scale: env.scale } : null);
   }
 
   /** Whether the studio rig lights the scene (see `needsStudioRig`), set by `applyShading`. */
@@ -1364,6 +1372,7 @@ export class ViewportEngine {
     this.fitShadows(cam);
     this.drawShadows();
     const pr = this.renderer.getPixelRatio();
+    this.sprites.prepare(this.renderer, cam, this.width * pr, this.height * pr);
     this.transmission.prepare(
       this.renderer,
       this.scene,
@@ -1699,6 +1708,7 @@ export class ViewportEngine {
       const cam = this.renderCamera(ev, opts, aspect);
       this.aimRig(cam);
       this.fitShadows(cam);
+      this.sprites.prepare(this.renderer, cam, width, height);
       const final = opts.useViewport ? null : this.finalSampling(shading, opts.animation === true);
       const samples = final ? final.samples : this.captureSamples();
       const target = new THREE.WebGLRenderTarget(width, height, { samples, type: THREE.HalfFloatType });
@@ -2271,6 +2281,7 @@ export class ViewportEngine {
     this.resizeObserver.disconnect();
     for (const d of this.disposers) d();
     this.objects.dispose();
+    this.sprites.dispose();
     this.transmission.dispose();
     this.edit.dispose();
     this.composer.dispose();

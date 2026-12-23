@@ -170,6 +170,10 @@ export class PathIntegrator {
   private sz = 1;
   private hitMat: PTMaterial | null = null;
   private smoothTri = false;
+  /** The normal `turnNormal` made. */
+  private mnx = 0;
+  private mny = 0;
+  private mnz = 1;
   /** World ∂p/∂u, ∂p/∂v of the current triangle (`uvTangents`). */
   private tux = 0;
   private tuy = 0;
@@ -269,6 +273,17 @@ export class PathIntegrator {
       c.gx = c.px;
       c.gy = c.py;
       c.gz = c.pz;
+    }
+    const bi = s.instances.boxNormal[inst];
+    if (bi >= 0) {
+      const N = s.instances.boxNormals[bi];
+      const K = s.instances.boxScale;
+      c.bsx = K[inst * 3];
+      c.bsy = K[inst * 3 + 1];
+      c.bsz = K[inst * 3 + 2];
+      c.bnx = (b0 * N[i0 * 3] + b1 * N[i1 * 3] + b2 * N[i2 * 3]) * (c.bsx < 0 ? -1 : 1);
+      c.bny = (b0 * N[i0 * 3 + 1] + b1 * N[i1 * 3 + 1] + b2 * N[i2 * 3 + 1]) * (c.bsy < 0 ? -1 : 1);
+      c.bnz = (b0 * N[i0 * 3 + 2] + b1 * N[i1 * 3 + 2] + b2 * N[i2 * 3 + 2]) * (c.bsz < 0 ? -1 : 1);
     }
     const uv = g.uvs;
     if (uv) {
@@ -470,8 +485,6 @@ export class PathIntegrator {
     const g = s.geometries[s.instances.geom[inst]];
     const uv = g.uvs;
     if (!uv) return false;
-    const V = g.verts;
-    const o = tri * 9;
     const i0 = g.vidx[tri * 3];
     const i1 = g.vidx[tri * 3 + 1];
     const i2 = g.vidx[tri * 3 + 2];
@@ -479,6 +492,30 @@ export class PathIntegrator {
     const dv1 = uv[i1 * 2 + 1] - uv[i0 * 2 + 1];
     const du2 = uv[i2 * 2] - uv[i0 * 2];
     const dv2 = uv[i2 * 2 + 1] - uv[i0 * 2 + 1];
+    return this.tangentsOf(inst, tri, du1, dv1, du2, dv2);
+  }
+
+  /** `uvTangents` for side `k` of a BOX projection: its coordinates across and up the undeformed triangle. */
+  private boxTangents(inst: number, tri: number, k: number): boolean {
+    const s = this.scene;
+    const g = s.geometries[s.instances.geom[inst]];
+    const oi = s.instances.orco[inst];
+    const O = oi >= 0 ? s.instances.orcos[oi] : null;
+    const at = (corner: number, axis: number) =>
+      (O ? O[g.vidx[tri * 3 + corner] * 3 + axis] : g.verts[tri * 9 + corner * 3 + axis]) *
+      s.instances.boxScale[inst * 3 + axis];
+    const u = k === 0 ? 1 : 0;
+    const v = k === 2 ? 1 : 2;
+    const u0 = at(0, u);
+    const v0 = at(0, v);
+    return this.tangentsOf(inst, tri, at(1, u) - u0, at(1, v) - v0, at(2, u) - u0, at(2, v) - v0);
+  }
+
+  /** World ∂p/∂u and ∂p/∂v from how much u and v change along the triangle's first and last edge. */
+  private tangentsOf(inst: number, tri: number, du1: number, dv1: number, du2: number, dv2: number): boolean {
+    const s = this.scene;
+    const V = s.geometries[s.instances.geom[inst]].verts;
+    const o = tri * 9;
     const det = du1 * dv2 - du2 * dv1;
     if (!(Math.abs(det) > 1e-20)) return false;
     const r = 1 / det;
@@ -514,20 +551,67 @@ export class PathIntegrator {
    * the shader, using the triangle's UV tangent frame.
    */
   private applyNormalMap(inst: number, tri: number, flip: number): void {
-    if (!this.uvTangents(inst, tri)) return;
-    // Gram–Schmidt against the (unflipped) shading normal
     const nx = this.sx * flip;
     const ny = this.sy * flip;
     const nz = this.sz * flip;
-    let tx = this.tux;
-    let ty = this.tuy;
-    let tz = this.tuz;
+    const sh = this.shader;
+    let mx = 0;
+    let my = 0;
+    let mz = 0;
+    if (sh.boxNormal) {
+      // each side of the box in its own frame, then their mean
+      const S = sh.sides;
+      for (let k = 0; k < 3; k++) {
+        const w = S[k * 5];
+        if (!(w > 0)) continue;
+        const on =
+          this.boxTangents(inst, tri, k) &&
+          this.turnNormal(nx, ny, nz, S[k * 5 + 1], S[k * 5 + 2], S[k * 5 + 3], S[k * 5 + 4]);
+        mx += (on ? this.mnx : nx) * w;
+        my += (on ? this.mny : ny) * w;
+        mz += (on ? this.mnz : nz) * w;
+      }
+      const l = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
+      mx /= l;
+      my /= l;
+      mz /= l;
+    } else {
+      if (!this.uvTangents(inst, tri) || !this.turnNormal(nx, ny, nz, 1, sh.nmx, sh.nmy, sh.nmz)) return;
+      mx = this.mnx;
+      my = this.mny;
+      mz = this.mnz;
+    }
+    const k = this.hitMat!.normalStrength;
+    mx = nx + (mx - nx) * k;
+    my = ny + (my - ny) * k;
+    mz = nz + (mz - nz) * k;
+    const l2 = Math.sqrt(mx * mx + my * my + mz * mz);
+    if (!(l2 > 0)) return;
+    this.sx = (mx / l2) * flip;
+    this.sy = (my / l2) * flip;
+    this.sz = (mz / l2) * flip;
+  }
+
+  /** The direction (x, y, z) in the frame of the normal and the current tangents, into mnx, mny, mnz. */
+  private turnNormal(
+    nx: number,
+    ny: number,
+    nz: number,
+    sign: number,
+    x: number,
+    y: number,
+    z: number,
+  ): boolean {
+    // Gram–Schmidt against the (unflipped) shading normal
+    let tx = this.tux * sign;
+    let ty = this.tuy * sign;
+    let tz = this.tuz * sign;
     const d = tx * nx + ty * ny + tz * nz;
     tx -= nx * d;
     ty -= ny * d;
     tz -= nz * d;
     const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
-    if (!(tl > 0)) return;
+    if (!(tl > 0)) return false;
     tx /= tl;
     ty /= tl;
     tz /= tl;
@@ -540,24 +624,15 @@ export class PathIntegrator {
       qy = -qy;
       qz = -qz;
     }
-    const sh = this.shader;
-    let mx = tx * sh.nmx + qx * sh.nmy + nx * sh.nmz;
-    let my = ty * sh.nmx + qy * sh.nmy + ny * sh.nmz;
-    let mz = tz * sh.nmx + qz * sh.nmy + nz * sh.nmz;
+    const mx = tx * x + qx * y + nx * z;
+    const my = ty * x + qy * y + ny * z;
+    const mz = tz * x + qz * y + nz * z;
     const ml = Math.sqrt(mx * mx + my * my + mz * mz);
-    if (!(ml > 0)) return;
-    mx /= ml;
-    my /= ml;
-    mz /= ml;
-    const k = this.hitMat!.normalStrength;
-    mx = nx + (mx - nx) * k;
-    my = ny + (my - ny) * k;
-    mz = nz + (mz - nz) * k;
-    const l2 = Math.sqrt(mx * mx + my * my + mz * mz);
-    if (!(l2 > 0)) return;
-    this.sx = (mx / l2) * flip;
-    this.sy = (my / l2) * flip;
-    this.sz = (mz / l2) * flip;
+    if (!(ml > 0)) return false;
+    this.mnx = mx / ml;
+    this.mny = my / ml;
+    this.mnz = mz / ml;
+    return true;
   }
 
   /**

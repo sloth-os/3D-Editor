@@ -222,7 +222,15 @@ function systemShown(p: ParticleSystemData, mode: Mode): boolean {
 function enabledSystems(o: EvaluatedObject, mode: Mode): ParticleSystemData[] {
   const list = o.data.particle_systems;
   if (!Array.isArray(list)) return [];
-  return list.filter((p) => !!p && typeof p === 'object' && typeof p.id === 'string' && systemShown(p, mode));
+  // (an emitter's particles fly, fx/evaluate.ts: it scatters nothing)
+  return list.filter(
+    (p) =>
+      !!p &&
+      typeof p === 'object' &&
+      typeof p.id === 'string' &&
+      p.type !== 'EMITTER' &&
+      systemShown(p, mode),
+  );
 }
 
 /** True when the object generates instances in this evaluation mode. */

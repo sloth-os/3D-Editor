@@ -1,4 +1,4 @@
-import type { Vec4 } from '../../math/types';
+import type { Vec3, Vec4 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { CameraData, ViewTransform } from '../../doc/types';
 import type { EvaluatedScene } from '../../eval/evaluate';
@@ -65,6 +65,8 @@ export interface PathTraceRenderInput {
    * `CompileInput.orco`; e.g. `evaluatedOrco(doc, scene, item.object, true)`).
    */
   orco?: (item: RenderItem) => ArrayLike<number> | null;
+  /** Scale of BOX projected images' coordinates (`boxProjectionScale`; see `CompileInput.boxScale`). */
+  boxScale?: (item: RenderItem) => Vec3;
   options?: PathTraceRenderOptions;
 }
 
@@ -136,6 +138,7 @@ export function preparePathTrace(input: PathTraceRenderInput): PreparedPathTrace
     height: input.height,
     image: (id) => input.images.get(id),
     orco: input.orco,
+    boxScale: input.boxScale,
   });
   let background: PathTracerSettings['background'] = 'COLOR';
   let displayBackground: DisplayBackground | null = null;

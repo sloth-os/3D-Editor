@@ -14,6 +14,7 @@ import {
 } from './env-light';
 import type { RenderView } from './view';
 import { shadowVisibility, type ShadowMap } from './shadows';
+import { MapSampler, SRGB_TO_LINEAR, spreadRoughness, undeformedNormals, type SurfaceMaps } from './textures';
 
 /*
  * Z-buffered triangle rasterizer with perspective-correct attribute interpolation.
@@ -106,6 +107,11 @@ export interface SurfaceMaterial {
   ior?: number;
   /** The texture only gives alpha (its colour is ignored: the clay look keeps alpha clipping). */
   alphaOnly?: boolean;
+  /**
+   * Image maps of the channels, filtered by mip levels (`SoftwareRenderOptions.materialMaps`); `tex` is
+   * then null. They multiply the values above, like the path tracer's.
+   */
+  maps?: SurfaceMaps | null;
 }
 
 /** Per-object state the shading of a deferred (transparent) triangle needs. */
@@ -129,12 +135,6 @@ export interface SampledTexture {
   data: Uint8ClampedArray;
 }
 
-/** sRGB byte → linear lookup. */
-const SRGB_TO_LINEAR = new Float32Array(256).map((_, i) => {
-  const c = i / 255;
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-});
-
 /** The linear value of an sRGB byte. */
 export function srgbByteToLinear(v: number): number {
   return SRGB_TO_LINEAR[v]!;
@@ -150,9 +150,10 @@ export const LIGHT_STRIDE = 13;
 
 /**
  * Vertex record in screen space: sx, sy, depthKey, 1/w, normal xyz, world position xyz, rgba, uv,
- * undeformed object-space position xyz (GENERATED procedural coordinates).
+ * undeformed object-space position xyz (GENERATED procedural coordinates, BOX projection) and normal
+ * xyz (BOX projection).
  */
-const VS = 19;
+const VS = 22;
 const GUARD = 64;
 /**
  * Cached procedural values per output pixel: base rgb, alpha factor, metallic, roughness, emission
@@ -160,6 +161,17 @@ const GUARD = 64;
  */
 const PROC_VALUES = 13;
 const INV_PI = 1 / Math.PI;
+/**
+ * Soft particles drawn between the see-through triangles (render/sprites.ts): what lies farther than a
+ * distance is asked for before a triangle at that distance is drawn over part of the samples.
+ */
+export interface SeeThroughLayer {
+  /** Draws everything farther than `z` (view depth) over the samples x0…x1, y0…y1 at least. */
+  upTo(z: number, x0: number, y0: number, x1: number, y1: number): void;
+  /** Draws the rest. */
+  finish(): void;
+}
+
 /** Stand-in for buffers a rasterizer does not have (keeps the hot loops' types fixed). */
 const NO_FLOATS = new Float32Array(0);
 /** Angular radius of a sun lamp's disc for its highlight (Blender's default sun angle 0.526°). */
@@ -339,6 +351,8 @@ export class Rasterizer {
   private readonly skyTmp = new Float64Array(3);
   private readonly skyTmp2 = new Float64Array(3);
   private readonly brdfTmp = new Float64Array(2);
+  /** Reads the image maps of `SurfaceMaterial.maps`. */
+  private readonly mapSampler = new MapSampler({ world: 7, uv: 14, object: 16, normal: 19 });
   private readonly scr = new Float64Array(VS * 16);
   private clipA = new Float64Array(VS * 16);
   private clipB = new Float64Array(VS * 16);
@@ -409,6 +423,7 @@ export class Rasterizer {
   ): void {
     if (!mesh.faces.length || this.offscreen(mesh, world)) return;
     const procedural = materials.some((m) => m?.procedural);
+    const boxed = materials.some((m) => m?.maps?.box);
     if (this.msaa && this.mode !== SHADE_DEPTH) {
       const cols = Math.ceil(this.width / Math.max(1, this.shadingBlock | 0)) + 1;
       if (this.shTri.length < cols) {
@@ -468,9 +483,10 @@ export class Rasterizer {
     let og: Float64Array | null = null;
     // (depth passes evaluate procedural textures only for the alpha of alpha-clipped materials)
     if (
-      procedural &&
+      (procedural || boxed) &&
       (this.mode === SHADE_MATERIAL ||
-        (this.mode === SHADE_DEPTH && materials.some((m) => !!m?.procedural && m.blend === 1)))
+        (this.mode === SHADE_DEPTH &&
+          materials.some((m) => (!!m?.procedural || !!m?.maps?.box) && m.blend === 1)))
     ) {
       const orco = texSpace?.orco && texSpace.orco.length === mesh.positions.length ? texSpace.orco : null;
       if (ws.og && ws.ogSource === orco) og = ws.og;
@@ -487,8 +503,11 @@ export class Rasterizer {
         }
         ws.og = og;
         ws.ogSource = orco;
+        ws.on = undefined;
       }
+      if (boxed) ws.on ??= orco ? undeformedNormals(rb.indices, og) : rb.normals;
     }
+    const on = boxed && og ? (ws.on ?? null) : null;
     const cl = scratchF64('cl', nv * 4);
     const oc = scratchU8('oc', nv);
     const gc = scratchU8('gc', nv);
@@ -609,16 +628,16 @@ export class Rasterizer {
       // alpha-blended and transmissive surfaces wait for the sorted transparent pass
       const deferred = this.mode === SHADE_MATERIAL && (mat.blend === 2 || (mat.transmission ?? 0) > 0);
       if (!clipped) {
-        this.loadScreen(0, i0, cl, wn, wp, colors, uvs, og);
-        this.loadScreen(1, i1, cl, wn, wp, colors, uvs, og);
-        this.loadScreen(2, i2, cl, wn, wp, colors, uvs, og);
+        this.loadScreen(0, i0, cl, wn, wp, colors, uvs, og, on);
+        this.loadScreen(1, i1, cl, wn, wp, colors, uvs, og, on);
+        this.loadScreen(2, i2, cl, wn, wp, colors, uvs, og, on);
         if (deferred) this.defer(0, 1, 2, mat, back, wire);
         else this.fill(0, 1, 2, mat, back, wire);
       } else {
         const A = this.clipA;
-        loadClip(A, 0, i0, cl, wn, wp, colors, uvs, og);
-        loadClip(A, 1, i1, cl, wn, wp, colors, uvs, og);
-        loadClip(A, 2, i2, cl, wn, wp, colors, uvs, og);
+        loadClip(A, 0, i0, cl, wn, wp, colors, uvs, og, on);
+        loadClip(A, 1, i1, cl, wn, wp, colors, uvs, og, on);
+        loadClip(A, 2, i2, cl, wn, wp, colors, uvs, og, on);
         const n2 = this.clipPolygon(3);
         for (let j = 0; j < n2; j++) this.projectClip(j);
         for (let j = 1; j + 1 < n2; j++)
@@ -658,11 +677,15 @@ export class Rasterizer {
    * Draws the transparent triangles collected by `drawMesh` (call after every mesh is drawn):
    * sorted far to near by their mean depth and blended over what is already in the buffers —
    * smooth alpha blending (BLEND) and see-through glass (transmission) instead of screen-door
-   * dithering. They test against but do not write the depth buffer.
+   * dithering. They test against but do not write the depth buffer. `layer`: soft particles, drawn
+   * between them by their distance.
    */
-  flushTransparent(): void {
+  flushTransparent(layer: SeeThroughLayer | null = null): void {
     const n = this.tCount;
-    if (!n) return;
+    if (!n) {
+      layer?.finish();
+      return;
+    }
     const V = this.tVerts;
     const keys = new Float64Array(n);
     for (let t = 0; t < n; t++) {
@@ -686,6 +709,7 @@ export class Rasterizer {
         const t = order[k];
         const info = this.tInfo[t];
         S.set(V.subarray(t * VS * 3, (t + 1) * VS * 3), 0);
+        if (layer) this.layerBehind(layer, keys[t] / 3);
         if (info.state) {
           this.invWorld = info.state.invWorld;
           this.texMin = info.state.texMin;
@@ -706,6 +730,21 @@ export class Rasterizer {
       this.tCount = 0;
       this.tInfo = [];
     }
+    layer?.finish();
+  }
+
+  /** Has `layer` draw what lies behind the triangle in slots 0…2, whose mean depth key is `key`. */
+  private layerBehind(layer: SeeThroughLayer, key: number): void {
+    const S = this.scr;
+    const { near, far, ortho } = this.view;
+    const z = ortho ? ((1 - key) * (far - near) + far + near) / 2 : 1 / key;
+    layer.upTo(
+      z,
+      Math.max(0, Math.floor(Math.min(S[0], S[VS], S[2 * VS]))),
+      Math.max(0, Math.floor(Math.min(S[1], S[VS + 1], S[2 * VS + 1]))),
+      Math.min(this.width - 1, Math.ceil(Math.max(S[0], S[VS], S[2 * VS]))),
+      Math.min(this.height - 1, Math.ceil(Math.max(S[1], S[VS + 1], S[2 * VS + 1]))),
+    );
   }
 
   /** Whole-object frustum rejection from the transformed bounding box. */
@@ -746,6 +785,7 @@ export class Rasterizer {
     colors: Float32Array | null,
     uvs: Float32Array | null,
     og: Float64Array | null,
+    on: Float32Array | null,
   ): void {
     const S = this.scr;
     const o = slot * VS;
@@ -773,6 +813,11 @@ export class Rasterizer {
       S[o + 16] = og[v * 3];
       S[o + 17] = og[v * 3 + 1];
       S[o + 18] = og[v * 3 + 2];
+    }
+    if (on) {
+      S[o + 19] = on[v * 3];
+      S[o + 20] = on[v * 3 + 1];
+      S[o + 21] = on[v * 3 + 2];
     }
   }
 
@@ -883,6 +928,9 @@ export class Rasterizer {
     const textured = this.mode === SHADE_MATERIAL || (depthOnly && blend === 1);
     const tex = textured ? mat.tex : null;
     const proc = textured ? (mat.procedural ?? null) : null;
+    const maps = textured ? (mat.maps ?? null) : null;
+    const ms = this.mapSampler;
+    let mapsReady = false;
     const serial = proc ? (this.triSerial = (this.triSerial + 1) | 0) : 0;
     // barycentric increments per pixel row (neighbour pixels for the procedural bump)
     const b0 = (x2 - x1) * inv;
@@ -901,7 +949,8 @@ export class Rasterizer {
     // the samples' alpha decides their coverage (clip, or blend in the transparent pass)
     const needAlpha = blend === 1 || (blend === 2 && this.blendPass);
     const amb = this.blendPass ? null : this.ambientShare;
-    this.trackAmbient = amb !== null;
+    const occluded = maps?.occlusion ?? null;
+    this.trackAmbient = amb !== null || occluded !== null;
     const pix = this.pixels;
     const pixW = pix ? pix.width : 0;
     // (the opaque pass records each pixel's nearest sample inline: a call per sample costs more)
@@ -999,6 +1048,16 @@ export class Rasterizer {
             pm.transmission = mat.transmission;
             pm.ior = mat.ior;
             sm = pm;
+          }
+          if (maps) {
+            if (!mapsReady) {
+              mapsReady = true;
+              ms.triangle(maps, S, oa, ob, oc, q0, q1, q2, a0, a1, a2, b0, b1, b2);
+            }
+            if (needAlpha && (maps.base || maps.alpha)) {
+              // (per sample: a cut-out's outline is as smooth as a triangle's)
+              ca *= ms.opacity(l0, l1, l2);
+            }
           }
         }
         // coverage: alpha clip (binary) or, in the transparent pass, alpha blending
@@ -1108,6 +1167,59 @@ export class Rasterizer {
               pv[po + 11] = nz;
             }
           }
+          // the surface's own normal: what the passes and the ambient occlusion go by (a normal map's
+          // grain would only make them noisy)
+          const ux = nx;
+          const uy = ny;
+          const uz = nz;
+          let open = 1;
+          if (maps) {
+            const pm = this.pm;
+            if (sm !== pm) {
+              pm.metallic = mat.metallic;
+              pm.roughness = mat.roughness;
+              pm.er = mat.er;
+              pm.eg = mat.eg;
+              pm.eb = mat.eb;
+              pm.transmission = mat.transmission;
+              pm.ior = mat.ior;
+              sm = pm;
+            }
+            ms.at(l0, l1, l2, msaa ? blk : 1);
+            if (maps.base) {
+              const k = maps.base.strength;
+              ms.read(maps.base);
+              br *= 1 + (ms.r - 1) * k;
+              bg *= 1 + (ms.g - 1) * k;
+              bb *= 1 + (ms.b - 1) * k;
+            }
+            if (maps.metallic) {
+              ms.read(maps.metallic);
+              pm.metallic *= 1 + (ms.b - 1) * maps.metallic.strength;
+            }
+            if (maps.roughness) {
+              ms.read(maps.roughness);
+              pm.roughness *= 1 + (ms.g - 1) * maps.roughness.strength;
+            }
+            if (maps.emission) {
+              const k = maps.emission.strength;
+              ms.read(maps.emission);
+              pm.er *= 1 + (ms.r - 1) * k;
+              pm.eg *= 1 + (ms.g - 1) * k;
+              pm.eb *= 1 + (ms.b - 1) * k;
+            }
+            if (occluded) {
+              ms.read(occluded);
+              open = 1 + (ms.r - 1) * occluded.strength;
+            }
+            if (maps.normal) {
+              ms.bend(maps.normal, maps.normalStrength, nx, ny, nz);
+              nx = ms.nx;
+              ny = ms.ny;
+              nz = ms.nz;
+              pm.roughness = spreadRoughness(pm.roughness, ms.spread);
+            }
+          }
           if (shadowed) {
             // the shadow filter's rotation: per sample, or per pixel when shading per pixel
             this.shadeX = msaa ? slot : px;
@@ -1115,6 +1227,19 @@ export class Rasterizer {
           }
           if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
           else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
+          if (maps) {
+            nx = ux;
+            ny = uy;
+            nz = uz;
+            if (open < 1) {
+              this.outR -= this.outAR * (1 - open);
+              this.outG -= this.outAG * (1 - open);
+              this.outB -= this.outAB * (1 - open);
+              this.outAR *= open;
+              this.outAG *= open;
+              this.outAB *= open;
+            }
+          }
           r = this.outR;
           g = this.outG;
           b = this.outB;
@@ -1892,6 +2017,8 @@ export interface WorldVertices {
   wn: Float64Array;
   og?: Float64Array;
   ogSource?: ArrayLike<number> | null;
+  /** Undeformed normals of the render vertices (BOX projection), made from `og`. */
+  on?: Float32Array;
 }
 
 function worldVertices(rb: RenderBuffers, M: Mat4): { wp: Float64Array; wn: Float64Array } {
@@ -1960,6 +2087,7 @@ function loadClip(
   colors: Float32Array | null,
   uvs: Float32Array | null,
   og: Float64Array | null,
+  on: Float32Array | null,
 ): void {
   const o = slot * VS;
   A[o] = cl[v * 4];
@@ -1984,6 +2112,11 @@ function loadClip(
     A[o + 16] = og[v * 3];
     A[o + 17] = og[v * 3 + 1];
     A[o + 18] = og[v * 3 + 2];
+  }
+  if (on) {
+    A[o + 19] = on[v * 3];
+    A[o + 20] = on[v * 3 + 1];
+    A[o + 21] = on[v * 3 + 2];
   }
 }
 

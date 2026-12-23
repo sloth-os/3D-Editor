@@ -1,6 +1,6 @@
 import v8 from 'node:v8';
 import { Worker } from 'node:worker_threads';
-import { releaseRenderBuffers } from '@3d-editor/core';
+import { releaseRenderBuffers, releaseTextures } from '@3d-editor/core';
 import { MissingDocumentError, RenderEngine } from './engine';
 import { lowerProcessPriority, preferOomKill, renderThreadNice } from './priority';
 import type { ProcessMemory, WorkerErrorKind, WorkerRequest, WorkerResponse, WorkerResult } from './protocol';
@@ -87,16 +87,17 @@ function processMemory(): ProcessMemory {
 let collecting = false;
 
 /**
- * Gives the memory of the renderer's pooled working buffers back: they are held through WeakRefs
- * only, so they would go with some later garbage collection, which an idle process may not run
- * for a long time; dropping them and collecting returns about 140 MB at 720p, 300 MB at 1080p (the
- * pool starts render processes with --expose-gc, and with a glibc mmap threshold that unmaps them
- * when they are freed). The collection runs once the messages read with this one are handled: a
- * buffer a render used in the same turn is kept alive until that turn ends (WeakRef semantics),
- * and a collection before would leave it.
+ * Gives the memory of the renderer's pooled working buffers and of the textures it keeps back. The
+ * buffers are held through WeakRefs only, so they would go with some later garbage collection,
+ * which an idle process may not run for a long time; dropping them and collecting returns about
+ * 140 MB at 720p, 300 MB at 1080p (the pool starts render processes with --expose-gc, and with a
+ * glibc mmap threshold that unmaps them when they are freed). The collection runs once the messages
+ * read with this one are handled: a buffer a render used in the same turn is kept alive until that
+ * turn ends (WeakRef semantics), and a collection before would leave it.
  */
 function releaseBuffers(): void {
   releaseRenderBuffers();
+  releaseTextures();
   if (collecting) return;
   collecting = true;
   setImmediate(() => {

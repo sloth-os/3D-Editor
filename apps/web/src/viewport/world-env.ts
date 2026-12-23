@@ -142,6 +142,11 @@ export class WorldEnvironment {
     };
   }
 
+  /** The environment the last {@link maps} gave (its strength left out), null without one. */
+  get content(): EnvironmentLighting | null {
+    return this.env;
+  }
+
   dispose(): void {
     this.lighting?.dispose();
     this.backgroundTexture?.dispose();

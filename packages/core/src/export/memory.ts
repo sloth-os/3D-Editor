@@ -1,7 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { estimateModifier, meshSize, type MeshSize } from '../eval/memory';
 import { modifierContext, modifierRuns } from '../operators/memory';
-import { estimateRenderBufferBytes } from '../render';
+import { estimateRenderBufferBytes, estimateTextureBytes } from '../render';
 import type { ScreenLine } from '../render/lines';
 import { deskAovs } from './desk-frame';
 import type { QualityPreset, VideoExportParams } from './params';
@@ -84,14 +84,16 @@ export interface ExportRenderEstimate {
   scene: number;
   /** The renderer's working buffers and returned image (core `estimateRenderBufferBytes`). */
   buffers: number;
+  /** The decoded pictures of its materials and world (core `estimateTextureBytes`). */
+  textures: number;
   /** The passes of the frame in flight, converted and copied for the coordinating side (twice its result). */
   frame: number;
 }
 
 /**
  * What one render thread of an export holds besides its own base and slack: the scene, the
- * renderer's working buffers (none when no pass needs rasterizing, as `renderDeskFrame` renders)
- * and the frame in flight (`resultBytes`: what the thread sends per frame).
+ * renderer's working buffers and the textures (none when no pass needs rasterizing, as
+ * `renderDeskFrame` renders) and the frame in flight (`resultBytes`: what the thread sends per frame).
  */
 export function exportRenderEstimate(
   snapshot: SceneDoc,
@@ -108,21 +110,26 @@ export function exportRenderEstimate(
   const set = new Set(o.passes);
   const beauty = set.has('beauty');
   const aovs = deskAovs(set, o.strings);
-  const buffers =
-    beauty || aovs.length
-      ? estimateRenderBufferBytes(
-          {
-            width: o.width,
-            height: o.height,
-            samples: o.preset.samples,
-            look: o.look,
-            shadows: beauty && o.preset.shadows,
-            ao: beauty && o.preset.ao,
-            aovs,
-            lines: beauty && o.strings ? SOME_LINE : undefined,
-          },
-          snapshot,
-        )
-      : 0;
-  return { scene: estimateRenderMemory(snapshot).bytes, buffers, frame: 2 * o.resultBytes };
+  const drawn = beauty || aovs.length > 0;
+  const buffers = drawn
+    ? estimateRenderBufferBytes(
+        {
+          width: o.width,
+          height: o.height,
+          samples: o.preset.samples,
+          look: o.look,
+          shadows: beauty && o.preset.shadows,
+          ao: beauty && o.preset.ao,
+          aovs,
+          lines: beauty && o.strings ? SOME_LINE : undefined,
+        },
+        snapshot,
+      )
+    : 0;
+  return {
+    scene: estimateRenderMemory(snapshot).bytes,
+    buffers,
+    textures: drawn ? estimateTextureBytes(snapshot) : 0,
+    frame: 2 * o.resultBytes,
+  };
 }

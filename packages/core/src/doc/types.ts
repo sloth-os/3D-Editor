@@ -93,6 +93,20 @@ export interface ObjectData {
   anim_step?: number;
   /** Force field that this object exerts on particles, cloth and hair (physics/fields.ts); absent: none. */
   force_field?: ForceFieldData | null;
+  /** The effect this object carries: how it was asked for, and what belongs to it (fx/effects.ts). */
+  effect?: EffectRecord | null;
+}
+
+/** An effect made from a preset (fx/presets.ts), kept so that it can be changed and made again. */
+export interface EffectRecord {
+  preset: string;
+  /** What it was made with (fx/effects.ts EffectOptions). */
+  options: Record<string, unknown>;
+  /** Settings of its emitters changed by hand, by the emitter's name. */
+  emitters: Record<string, Record<string, unknown>>;
+  /** Object ids of its light and of the pieces it throws about: children of the object. */
+  light: string | null;
+  pieces: string[];
 }
 
 export const FORCE_FIELD_TYPES = ['WIND', 'FORCE', 'VORTEX', 'TURBULENCE', 'DRAG'] as const;
@@ -163,6 +177,13 @@ export interface ParticleSystemData {
   show_render: boolean;
   /** Distribution / instancing settings (validated by the particle system schema). */
   settings: Record<string, unknown>;
+  /**
+   * EMITTER: its particles are born, fly and die (fx/settings.ts), by the settings in `emitter`; it
+   * scatters nothing (`settings.instance_type` NONE). Absent: a scatter over the object's surface.
+   */
+  type?: 'EMITTER';
+  /** Settings of an EMITTER that differ from its defaults (fx/settings.ts EmitterSettings). */
+  emitter?: Record<string, unknown>;
 }
 
 export interface PoseBone {
@@ -436,10 +457,23 @@ export interface TextureSlot {
   offset: Vec2;
   /** When set, the slot uses this procedural texture instead of the image. */
   procedural?: ProceduralTexture | null;
+  /** Turns the picture counter-clockwise on the surface (radians, default 0), about the coordinates' origin. */
+  rotation?: number;
+  /**
+   * Where the image's coordinates come from: the mesh's UV map (default), or BOX: from the three axes of
+   * the object (undeformed position × the object's own scale, so `scale` counts repeats per metre).
+   */
+  projection?: 'UV' | 'BOX';
+  /** BOX: how softly the three sides run into each other, 0 (a hard edge) … 1 (default 0.25). */
+  blend?: number;
+  /** How much of the image counts, 0 (the plain value) … 1 (default); a normal map's bumps up to 10. */
+  strength?: number;
 }
 
 export type MaterialTextureChannel =
   'base_color' | 'metallic' | 'roughness' | 'normal' | 'emission' | 'alpha';
+/** What an image may drive: the channels, and how much ambient light reaches the surface (red; images only). */
+export type MaterialMapChannel = MaterialTextureChannel | 'occlusion';
 export type BlendMethod = 'OPAQUE' | 'CLIP' | 'BLEND';
 
 /** Principled-BSDF style physically based material. Colors are linear RGB(A). */
@@ -462,7 +496,7 @@ export interface MaterialData {
   sheen_tint: Vec3;
   normal_strength: number;
   use_backface_culling: boolean;
-  textures: Partial<Record<MaterialTextureChannel, TextureSlot | null>>;
+  textures: Partial<Record<MaterialMapChannel, TextureSlot | null>>;
 }
 
 export interface ImageData {

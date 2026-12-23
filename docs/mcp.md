@@ -540,13 +540,13 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 293 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 314 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
-- a **registry category**: Add, Animation, Armature, Collection, Curve, Data, Export, Import,
-  Layout, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt, Select, Snap, Text,
-  Transform, UV, World;
+- a **registry category**: Add, Animation, Armature, Collection, Curve, Data, Desk, Effects, Export,
+  Import, Layout, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt, Select, Snap,
+  Sound, Store, Text, Transform, UV, World;
 - a **feature group**, which collects the operators of one feature across categories: Curves,
   Text, Constraints, Rigging, Shape Keys, Vertex Groups, Instancing, Particles, Generators, Drivers,
   Shading, Modifiers, Lights and Cameras (also `Lights`, `Cameras`, `Lighting`), Rendering (also

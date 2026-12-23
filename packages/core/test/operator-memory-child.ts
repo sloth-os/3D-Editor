@@ -82,6 +82,26 @@ const gc = (globalThis as { gc?: () => void }).gc!;
 const used = () => v8.getHeapStatistics().used_heap_size;
 const MB = 1024 * 1024;
 
+gc();
+gc();
+/** Heap the library takes once it is loaded, and what it took when the estimates were measured. */
+const LIBRARY = used();
+const LIBRARY_THEN = 50 * MB;
+
+/**
+ * Collects the garbage before a run is measured. V8 then lets the heap grow to four times what is in use
+ * before it collects again: every module added to the library would raise the garbage in the peaks of
+ * operators that have not changed. What the library has grown by is taken out of that threshold.
+ */
+function settle(): void {
+  gc();
+  gc();
+  const now = used();
+  const grown = Math.max(0, LIBRARY - LIBRARY_THEN);
+  v8.setFlagsFromString(`--heap-growing-percent=${Math.round(100 * ((4 * (now - grown)) / now - 1))}`);
+  gc();
+}
+
 if (op === 'curve') {
   // __zigzag: n points of a POLY spline that turns sharply at every point; __wave: n points of a
   // Bezier spline; __text: a text of that many characters
@@ -129,8 +149,7 @@ if (op === 'curve') {
   doc.addObject({ type: mode as 'CURVE' | 'FONT', name: 'Curve', data: id });
   const curve = doc.getCurve(id)!;
   const estimate = estimateCurveSurface(curve, { isText: mode === 'FONT', forRender: false });
-  gc();
-  gc();
+  settle();
   console.log(`#MARK before ${(used() / MB).toFixed(1)}`);
   const ev = new SceneEvaluator(doc).evaluate(1);
   console.log(`#MARK done ${(used() / MB).toFixed(1)}`);
@@ -264,8 +283,7 @@ if (op === 'curve') {
   }
   const params = JSON.parse(paramsText || '{}') as Record<string, unknown>;
   const estimate = estimateOperator(op, ctx, reg.parseParams(op, params));
-  gc();
-  gc();
+  settle();
   console.log(`#MARK before ${(used() / MB).toFixed(1)}`);
   const res = reg.run(ctx, op, params);
   console.log(`#MARK done ${(used() / MB).toFixed(1)}`);
