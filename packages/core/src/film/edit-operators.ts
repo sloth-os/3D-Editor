@@ -34,6 +34,7 @@ import {
   type FilmStrip,
   type FilmTimeline,
 } from './timeline';
+import { BUILT_IN_FACES, titleFace } from './fonts/face';
 import { MAX_TITLE_TEXT, layoutTitle, titlePlain, titleReadSeconds } from './title-layout';
 import {
   autoCredits,
@@ -56,7 +57,9 @@ const styleParam = z
       .max(200)
       .nullable()
       .optional()
-      .describe('A font of the project (name or id); null: the built-in one'),
+      .describe(
+        `A font of the project (name or id), or a built-in one: ${Object.keys(BUILT_IN_FACES).join(', ')}; null = SANS`,
+      ),
     size: z
       .number()
       .min(0.005)
@@ -92,14 +95,21 @@ const styleParam = z
   })
   .describe('How the text looks; only the fields given change');
 
+/** A font by name or id: a file's, a built-in one, null for the built-in sans serif. */
+function fontOf(doc: SceneDoc, ref: string | null): string | null {
+  if (ref === null || ref.toUpperCase() === 'SANS') return null;
+  const own = ref.toUpperCase();
+  if (own in BUILT_IN_FACES) return own;
+  const built = Object.keys(BUILT_IN_FACES).join(', ');
+  return blockOf(doc.listFonts(), ref, 'Font', `Built in: ${built}; film.font_import takes a font file`);
+}
+
 function styleOf(doc: SceneDoc, s: z.infer<typeof styleParam> | undefined): Partial<TitleStyle> {
   if (!s) return {};
   const { font, color, outline_color, background, ...rest } = s;
   return {
     ...rest,
-    ...(font === undefined
-      ? {}
-      : { font: font === null ? null : blockOf(doc.listFonts(), font, 'Font', 'null is the built-in one') }),
+    ...(font === undefined ? {} : { font: fontOf(doc, font) }),
     ...(color === undefined ? {} : { color: rgba(color) }),
     ...(outline_color === undefined ? {} : { outline_color: rgba(outline_color) }),
     ...(background === undefined ? {} : { background: rgba(background, 0.6) }),
@@ -135,7 +145,8 @@ const fields = {
     .max(MAX_TITLE_TEXT)
     .optional()
     .describe(
-      'TITLE, SUBTITLE: the text. A line that begins with {0.5} is half the size; a tab parts two columns',
+      'TITLE, SUBTITLE: the text. A line that begins with {0.5} is half the size, with {2 ROUNDED} twice and in that ' +
+        'built-in face; a tab parts two columns',
     ),
   speaker: z.string().max(200).optional().describe('SUBTITLE: who says it'),
   style: styleParam.optional(),
@@ -149,6 +160,21 @@ const fields = {
     .tuple([z.number().min(-10).max(10), z.number().min(-10).max(10)])
     .optional()
     .describe('IMAGE: moved right and up, shares of the frame’s height'),
+  motion: z
+    .object({
+      scale: z.number().min(0.01).max(100).optional().describe('The size it ends with'),
+      shift: z
+        .tuple([z.number().min(-10).max(10), z.number().min(-10).max(10)])
+        .optional()
+        .describe('Where it ends'),
+    })
+    .strict()
+    .nullable()
+    .optional()
+    .describe(
+      'IMAGE: a slow move over the whole strip, from scale and shift to these: {scale: 1.12} pushes in, {shift: [0.1, 0]} ' +
+        'drifts to the right (with a scale that leaves no edge free); null = it stands still',
+    ),
   color: colorParam('COLOR: its colour').optional(),
   look: lookParam.optional(),
 };
@@ -160,7 +186,7 @@ const OWN: Readonly<Record<StripType, readonly string[]>> = {
   SOUND: ['sound', 'bus', 'gain_db', 'pan', 'offset', 'speed', 'loop', 'envelope'],
   TITLE: ['text', 'style', ...PICTURE],
   SUBTITLE: ['text', 'speaker', 'style', ...PICTURE],
-  IMAGE: ['image', 'fit', 'scale', 'shift', ...PICTURE],
+  IMAGE: ['image', 'fit', 'scale', 'shift', 'motion', ...PICTURE],
   COLOR: ['color', ...PICTURE],
   ADJUSTMENT: ['look', ...PICTURE],
 };
@@ -182,6 +208,11 @@ function patchOf(doc: SceneDoc, type: StripType, p: FieldParams, old: StripData)
     );
   if (p.image !== undefined)
     out.image = blockOf(doc.listImages(), p.image, 'Image', 'Images are imported or painted first');
+  if (p.motion) {
+    // what is not given stays as the image stands
+    const ends = { scale: p.scale ?? old.scale, shift: p.shift ?? old.shift, ...old.motion, ...p.motion };
+    out.motion = { scale: ends.scale, shift: ends.shift };
+  }
   if (p.style !== undefined) out.style = { ...old.style, ...styleOf(doc, p.style) };
   if (p.color !== undefined) out.color = rgba(p.color);
   if (p.look !== undefined) out.look = mergeLook(old.look, p.look);
@@ -525,9 +556,11 @@ const titleOp = defineOperator({
     const by =
       p.preset === 'OPENING' && p.text === undefined && settings.author ? `by ${settings.author}` : undefined;
     const second = p.second ?? by;
+    const own = styleOf(doc, p.style);
     const title = presetTitle(p.preset, text, {
       second: second || undefined,
-      style: styleOf(doc, p.style),
+      style: own,
+      face: own.font === undefined ? undefined : titleFace(doc, { font: own.font }),
       frame: filmFrameShape(doc),
       fps,
       length: p.length,
@@ -655,10 +688,14 @@ const creditsOp = defineOperator({
     const old = doc.listStrips().filter((s) => s.type === 'TITLE' && s.name.startsWith(CREDITS_NAME));
     if (p.replace) for (const s of old) doc.removeStrip(s.id);
     const style = p.style ?? (lines > 12 ? 'ROLL' : 'CARDS');
+    const own = styleOf(doc, p.title_style);
+    const render = doc.getRender();
     const strips = creditStrips(sections, {
       title: p.title ?? settings.title,
       style,
-      title_style: styleOf(doc, p.title_style),
+      title_style: own,
+      face: own.font === undefined ? undefined : titleFace(doc, { font: own.font }),
+      lines: Math.round((render.resolution_y * render.resolution_percentage) / 100),
       frame: filmFrameShape(doc),
       fps: film.fps,
       length: p.length,
@@ -824,18 +861,28 @@ const subtitlesOp = defineOperator({
     const style: TitleStyle = {
       ...base,
       x: (shape.x0 + shape.x1) / 2,
-      y: shape.y0 + 0.94 * (shape.y1 - shape.y0),
+      y: 0.94,
+      size: 0.05,
+      outline: 0.055,
+      shadow: 0.09,
       ...styleOf(doc, p.style),
     };
     let max_chars = p.max_chars;
     let cues = makeSubtitles(lines, fps, { max_chars, max_lines: p.max_lines, cps: p.cps });
     // an upright picture has room for fewer letters in a line
-    const inner = (shape.x1 - shape.x0) * shape.aspect;
-    const local = { ...style, x: (style.x - shape.x0) / (shape.x1 - shape.x0) };
-    while (max_chars > 12 && cues.some((c) => layoutTitle(c.text, local, inner).wrapped)) {
+    const face = titleFace(doc, style);
+    while (max_chars > 12 && cues.some((c) => layoutTitle(c.text, style, shape, face).wrapped)) {
       max_chars = Math.max(12, Math.floor(max_chars * 0.92));
       cues = makeSubtitles(lines, fps, { max_chars, max_lines: p.max_lines, cps: p.cps });
     }
+    // the last line always stands on the same height above the picture's lower edge
+    const floor = shape.y0 + 0.945 * (shape.y1 - shape.y0);
+    const styleFor = (text: string): TitleStyle => {
+      if (p.style?.y !== undefined) return style;
+      const box = layoutTitle(text, style, shape, face).box;
+      const high = box ? box.y1 - box.y0 : 0;
+      return high < 0.9 ? { ...style, y: Math.round(((floor - high) / (1 - high)) * 1e4) / 1e4 } : style;
+    };
     if (p.replace)
       for (const s of doc.listStrips())
         if (s.type === 'SUBTITLE' && (p.scene === undefined || (s.shot && sceneShots.has(s.shot))))
@@ -856,7 +903,7 @@ const subtitlesOp = defineOperator({
         channel,
         text: c.text,
         speaker: c.speaker,
-        style,
+        style: styleFor(c.text),
       });
       return {
         strip: id,

@@ -115,7 +115,7 @@ export type TitleAnimation = (typeof TITLE_ANIMATIONS)[number];
 
 /** How a TITLE or SUBTITLE strip's text looks. Sizes are shares of the picture's height. */
 export interface TitleStyle {
-  /** A font datablock (null: the built-in sans serif). */
+  /** A font datablock, or a built-in face by its name (film/fonts/face.ts); null: the built-in sans serif. */
   font: string | null;
   size: number;
   color: Vec4;
@@ -186,6 +186,8 @@ export interface StripData {
   fit: 'CONTAIN' | 'COVER' | 'STRETCH';
   scale: number;
   shift: [number, number];
+  /** IMAGE: a slow pan or zoom: the scale and shift it ends with (absent or null: it stands still). */
+  motion?: { scale: number; shift: [number, number] } | null;
   color: Vec4;
   /** ADJUSTMENT: what of the look it changes (mixed in by its opacity and fades). */
   look: Partial<LookSettings> | null;
