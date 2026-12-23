@@ -46,14 +46,24 @@ export const LID_OVER = 7 * (Math.PI / 180);
 
 /** The shape keys that lay the skin of a shut lid smoothly on its ball: blended straight, it would fold. */
 export const LID_KEYS = { L: 'lidShutLeft', R: 'lidShutRight' } as const;
+/** The same for lids torn open, by LID_WIDE. */
+export const LID_WIDE_KEYS = { L: 'lidWideLeft', R: 'lidWideRight' } as const;
+export const LID_WIDE = 20 * (Math.PI / 180);
+
+/** How much of an eye's glance up or down each lid follows. */
+export const LID_FOLLOWS = { upper: 0.55, lower: 0.35 } as const;
 
 export function lidShifts(
   face: FaceMesh,
   groups: ReadonlyMap<string, Float32Array>,
 ): Map<string, Float32Array> {
   const { info, measures: m, surface } = face;
-  const full = lidTurns(m.lids).upper + LID_OVER;
   const out = new Map<string, Float32Array>();
+  const turns = [
+    { full: lidTurns(m.lids).upper + LID_OVER, keys: LID_KEYS },
+    { full: -LID_WIDE, keys: LID_WIDE_KEYS },
+  ];
+  for (const { full, keys } of turns)
   for (const S of SIDES) {
     const d = new Float32Array(info.zone.length * 3);
     const upper = groups.get(`lid_upper.${S}`)!;
@@ -97,7 +107,7 @@ export function lidShifts(
         d[v * 3 + 2] = (move[2] * re - move[1] * im) / l;
       }
     });
-    out.set(LID_KEYS[S], d);
+    out.set(keys[S], d);
   }
   return out;
 }

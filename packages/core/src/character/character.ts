@@ -33,6 +33,7 @@ import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
 import { bodyShape } from './shape';
+import { LID_FOLLOWS } from './face-skin';
 import type { CharacterSkeleton } from './skeleton';
 import {
   checkCharacterSpec,
@@ -76,9 +77,6 @@ const halfTurn = (actor: string, follows: string): ConstraintData => ({
   show_expanded: true,
   params: { target_space: 'POSE', owner_space: 'POSE' },
 });
-
-/** How much of an eye's glance up or down each lid follows. */
-const LID_FOLLOWS = { upper: 0.55, lower: 0.35 } as const;
 
 /** A lid's constraint: it goes along when the eye (or what turns the eye to its target) looks up or down. */
 const lidFollows = (actor: string, bone: 'gaze' | 'eye', side: Side, influence: number): ConstraintData => ({

@@ -1,6 +1,6 @@
 import type { Viseme } from '../doc/film-types';
 import type { FaceMeasures } from './face-measures';
-import { LID_KEYS, LID_OVER as OVER, lidTurns } from './face-skin';
+import { LID_FOLLOWS, LID_KEYS, LID_OVER as OVER, LID_WIDE, LID_WIDE_KEYS, lidTurns } from './face-skin';
 
 /*
  * What a face is acted with: named controls, each a number, and what they do to the shape keys of the
@@ -291,7 +291,10 @@ export function faceChannels(m: FaceMeasures, values: ReadonlyMap<string, number
     put(u, upper + (turns.upper + OVER - upper) * b);
     // the lower lid comes up to the edge of the upper one, which stays in sight with its lashes
     put(l, lower + (Math.min(lower, 0.58 * turns.lower) - lower) * b);
-    put(LID_KEYS[S], Math.max(0, (out.get(u) ?? 0) / (turns.upper + OVER)));
+// the lids go along with the eye by their constraint: the skin has to know
+    const turn = (out.get(u) ?? 0) + LID_FOLLOWS.upper * (out.get(`eye.${S}:x`) ?? 0);
+    put(LID_KEYS[S], Math.max(0, turn / (turns.upper + OVER)));
+    put(LID_WIDE_KEYS[S], Math.max(0, -turn / LID_WIDE));
     put(`lid_upper.${S}:y`, (out.get(`lid_upper.${S}:y`) ?? 0) * (1 - 0.7 * b));
   }
   for (const [k, v] of out) if (!k.includes(':')) out.set(k, Math.min(1.3, Math.max(-0.3, v)));
