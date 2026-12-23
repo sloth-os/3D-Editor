@@ -1,6 +1,6 @@
 import type { Vec2 } from '../../math/types';
 import { smoothstep } from '../../generate/builder';
-import { choice, count, flag, metres, share } from '../props/define';
+import { count, flag, metres, share } from '../props/define';
 import { linearHex, makePalette, mixHex, type Palette } from '../palette';
 import { Planner, facing } from '../planner';
 import { Site, smoothLine, type GroundPaint } from '../site';

@@ -1,7 +1,6 @@
 import type { Vec2, Vec3 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
-import { Rng } from '../generate/random';
 import { clouds } from './kinds/land';
 import { cloudColor, hasStars, isDark, nightSky, placeLight, type SetLight } from './kinds/light';
 import { hexLinear, mixHex, type SetToken } from './palette';

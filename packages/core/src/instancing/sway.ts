@@ -53,11 +53,7 @@ export function leanAt(w: Wind, x: number, y: number, seconds: number, own: numb
 const last = new WeakMap<readonly EvaluatedInstance[], { key: string; list: EvaluatedInstance[] }>();
 
 /** The copies as the wind bends them at a time. */
-export function swayed(
-  list: EvaluatedInstance[],
-  wind: Wind | null,
-  seconds: number,
-): EvaluatedInstance[] {
+export function swayed(list: EvaluatedInstance[], wind: Wind | null, seconds: number): EvaluatedInstance[] {
   if (!wind || !list.length) return list;
   const key = `${wind.lean}|${wind.yaw}|${wind.strength}|${seconds}`;
   const known = last.get(list);

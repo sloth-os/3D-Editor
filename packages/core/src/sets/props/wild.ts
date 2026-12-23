@@ -2,7 +2,7 @@ import type { Vec2, Vec3 } from '../../math/types';
 import { addIcoSphere, addLathe, addPrism, addTube, smoothstep } from '../../generate/builder';
 import { GradientNoise } from '../../generate/noise';
 import { Rng } from '../../generate/random';
-import { Shape, addBeam, addBevelBox, addDrum, addPanel, arc } from '../shape';
+import { Shape, addBeam, addBevelBox, addDrum, arc } from '../shape';
 import { setFlame } from './castle';
 import { choice, count, flag, metres, prop, seed, share, type SetPropDef } from './define';
 

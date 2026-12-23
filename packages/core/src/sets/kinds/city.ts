@@ -1,6 +1,6 @@
 import type { Vec2, Vec3 } from '../../math/types';
 import { addPrism, clampNum, smoothstep } from '../../generate/builder';
-import { choice, count, flag, metres, share } from '../props/define';
+import { count, flag, metres, share } from '../props/define';
 import { cityHeight, type CityShop, type CityStyle, type Motif } from '../props/city';
 import { linearHex, makePalette, mixHex, type Palette, type SetToken } from '../palette';
 import { Planner, mistDensity } from '../planner';

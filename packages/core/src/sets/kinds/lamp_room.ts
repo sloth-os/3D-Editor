@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../../math/types';
-import { addBox, addTube, clampNum, smoothstep } from '../../generate/builder';
+import { addBox, addTube, clampNum } from '../../generate/builder';
 import { mixHex, makePalette, type Palette, type SetToken } from '../palette';
 import { Planner, facing } from '../planner';
 import { Shape, addBevelBox, addDrum } from '../shape';
