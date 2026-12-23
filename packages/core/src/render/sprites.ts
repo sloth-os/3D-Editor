@@ -55,6 +55,11 @@ const COARSE = 36;
 const COARSER = 150;
 /** Opacity from which what lies behind the layer is not seen any more. */
 const SOLID = 0.996;
+/**
+ * Sprites are drawn from this near on (m), also where the view's near plane is farther away: that may
+ * have been moved up to the solid surfaces, and smoke and rain are in front of them.
+ */
+const NEAR = 0.05;
 const TILE_MASK = NOISE_TILE - 1;
 
 /** How the sprites of a batch are drawn. */
@@ -108,6 +113,8 @@ export class SpritePainter implements SeeThroughLayer {
   private y0 = Infinity;
   private x1 = -1;
   private y1 = -1;
+  /** Least distance of a sprite: NEAR, or the near plane where that is nearer. */
+  private readonly near: number;
   private readonly parts: Prepared[] = [];
   /** Per sprite in the picture: batch, index in it, distance; sorted from the back to the front. */
   private readonly partOf: Uint32Array;
@@ -140,6 +147,7 @@ export class SpritePainter implements SeeThroughLayer {
     this.h = Math.floor(r.height / k);
     const n = this.w * this.h;
     const view = r.view;
+    this.near = view.ortho ? view.near : Math.min(view.near, NEAR);
     let total = 0;
     for (const batch of batches) {
       if (!(batch.count > 0)) continue;
@@ -167,7 +175,7 @@ export class SpritePainter implements SeeThroughLayer {
         if (!(batch.colors[i * 4 + 3] > 0) || !(batch.sizes[i] > 0) || (fade && !(fade[i] > 0))) continue;
         const z =
           (positions[i * 3] - ex) * fx + (positions[i * 3 + 1] - ey) * fy + (positions[i * 3 + 2] - ez) * fz;
-        if (!(z > view.near) || !(z < Infinity)) continue;
+        if (!(z > this.near) || !(z < Infinity)) continue;
         this.partOf[m] = part;
         this.indexOf[m] = i;
         this.zOf[m++] = z;
@@ -216,7 +224,8 @@ export class SpritePainter implements SeeThroughLayer {
 
   /** Distance at which a fire is drawn: the mean of its tongues'. */
   private middle(batch: SpriteBatch, positions: Float32Array): number {
-    const { eye, forward, near } = this.r.view;
+    const { eye, forward } = this.r.view;
+    const { near } = this;
     let sum = 0;
     let n = 0;
     for (let i = 0; i < batch.count; i++) {
@@ -574,7 +583,7 @@ export class SpritePainter implements SeeThroughLayer {
     const stretched = batch.shape === 'SPARK' || batch.shape === 'STREAK' || batch.shape === 'DROP';
     // what comes very close to the lens goes soft and vanishes instead of filling the picture
     if (!v.ortho && !stretched) {
-      const near = z / (size * 1.5 + v.near);
+      const near = z / (size * 1.5 + this.near);
       if (near < 1) return;
       if (near < 2) alpha *= near - 1;
     }
@@ -1125,7 +1134,7 @@ export class SpritePainter implements SeeThroughLayer {
       const py = y + ay * u + by * w;
       const pz = zw + az * u + bz * w;
       const cw = v.ortho ? 1 : VP[3] * px + VP[7] * py + VP[11] * pz + VP[15];
-      if (!(cw > v.near)) {
+      if (!(cw > this.near)) {
         x0 = y0 = 0;
         x1 = this.w - 1;
         y1 = this.h - 1;
@@ -1189,7 +1198,7 @@ export class SpritePainter implements SeeThroughLayer {
         }
         const d = dx * nx + dy * ny + dz * nz;
         const t = (reach - sx * nx - sy * ny - sz * nz) / d;
-        if (!(t > v.near) || !(t < Infinity)) {
+        if (!(t > this.near) || !(t < Infinity)) {
           ra[px] = 0;
           continue;
         }
@@ -1252,7 +1261,7 @@ export class SpritePainter implements SeeThroughLayer {
       const zw = positions[i * 3 + 2];
       const d =
         (x - v.eye[0]) * v.forward[0] + (y - v.eye[1]) * v.forward[1] + (zw - v.eye[2]) * v.forward[2];
-      if (!(d > v.near)) continue;
+      if (!(d > this.near)) continue;
       const cw = v.ortho ? 1 : VP[3] * x + VP[7] * y + VP[11] * zw + VP[15];
       const sx = ((VP[0] * x + VP[4] * y + VP[8] * zw + VP[12]) / cw) * 0.5 * w + 0.5 * w;
       const sy = 0.5 * h - ((VP[1] * x + VP[5] * y + VP[9] * zw + VP[13]) / cw) * 0.5 * h;

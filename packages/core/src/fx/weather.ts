@@ -2,7 +2,7 @@ import { hash01, mix32 } from '../instancing/random';
 import { coverAt } from './cover';
 import { SpriteWriter, type ParticleNow } from './life';
 import type { EmitterSettings } from './settings';
-import type { CoverMap, SpriteBatch } from './types';
+import { MAX_EMITTER_PARTICLES, type CoverMap, type SpriteBatch } from './types';
 
 /*
  * Particles all around the viewer (emit_from VIEW and SKY): rain, snow, dust in the air, stars.
@@ -110,8 +110,8 @@ export interface AroundInput {
   fps: number;
   /** Size of the emitting object: 1 is the setting's own. */
   scale: number;
-  /** Most sprites there is room for. */
-  room: number;
+  /** Share of its particles there is room for in the scene. */
+  share: number;
   /** What the scene covers along the fall (shelter, on_ground). */
   cover: CoverMap | null;
 }
@@ -178,7 +178,7 @@ const mod = (a: number, n: number) => (n > 0 ? a - n * Math.floor(a / n) : 0);
 export function aroundBatch(input: AroundInput): SpriteBatch | null {
   const { settings: s, key, frame, fps, scale } = input;
   const time = frame / fps;
-  let amount = Math.min(s.count, input.room);
+  let amount = Math.min(s.count, MAX_EMITTER_PARTICLES) * input.share;
   if (s.frame_start !== null) amount *= Math.min(1, Math.max(0, (frame - s.frame_start) / fps / ONSET));
   if (s.frame_end !== null) amount *= Math.min(1, Math.max(0, (s.frame_end - frame) / fps / ONSET));
   const n = Math.ceil(amount);

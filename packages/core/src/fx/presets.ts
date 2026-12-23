@@ -548,7 +548,7 @@ const DEFS = {
       'flash of light.',
     kind: 'ONCE',
     size: 'fireball 3 m high; debris to 10 m; smoke to 7 m',
-    seconds: 6,
+    seconds: 7.2,
     anchor: 'ORIGIN',
     build: (p) => {
       const n = p.intensity;
@@ -2017,7 +2017,7 @@ const DEFS = {
     description: 'Coloured paper shot up twice from one place; it flutters down and stays on the ground.',
     kind: 'ONCE',
     size: 'shot 4 m high, falls within 3 m',
-    seconds: 9,
+    seconds: 9.5,
     anchor: 'ORIGIN',
     build: (p) => ({
       emitters: {

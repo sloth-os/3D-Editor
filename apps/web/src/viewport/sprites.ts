@@ -43,6 +43,8 @@ const ROOT = 0.72;
 /** Fires whose heat is kept apart (two pictures of four channels); more share the channels. */
 const FIRES = 8;
 const RAMP_WIDTH = 64;
+/** Sprites are drawn from this near on (m). */
+const NEAR = 0.05;
 /** Shapes that show where a surface cuts them. */
 const SOFT = new Set(['SOFT', 'SMOKE', 'MIST', 'FLAME']);
 const LINES = new Set(['SPARK', 'STREAK', 'DROP']);
@@ -153,7 +155,7 @@ export function writeSprites(
   const eye = [m[12], m[13], m[14]];
   const P = camera.projectionMatrix.elements;
   const ortho = P[15] === 1;
-  const near = ortho ? -Infinity : 0.01;
+  const near = ortho ? -Infinity : NEAR;
   const pixels = P[5] * 0.5 * height;
   const placed: PlacedSprites[] = [];
   let total = 0;

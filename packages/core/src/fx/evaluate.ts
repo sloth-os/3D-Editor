@@ -315,7 +315,7 @@ class EffectRun {
         frame: ctx.frame,
         fps: this.fps,
         scale,
-        room: Math.floor(MAX_EMITTER_PARTICLES * share),
+        share,
         cover,
       });
       return out;

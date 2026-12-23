@@ -7,7 +7,7 @@ import { hash01 } from '../instancing/random';
 import { createIcoSphere } from '../mesh/primitives';
 import { meshBounds, type MeshData } from '../mesh/types';
 import { newId } from '../util/id';
-import { matrixScale, surfaceArea } from './emitter';
+import { emitterKey, matrixScale, surfaceArea } from './emitter';
 import { expectedParticles } from './evaluate';
 import {
   DEBRIS,
@@ -132,9 +132,11 @@ export function planEffect(
     }
     if (o.wind) {
       if (e.emit_from === 'VIEW') {
-        // the weather goes the way the wind blows instead of its own
-        if (!(e.velocity![2] === 0 && e.lifetime === 0 && e.flat)) e.velocity = [0, 0, e.velocity?.[2] ?? 0];
-        e.wind = o.wind;
+        // the weather goes the way the wind blows instead of its own; what lies on the ground stays there
+        if (!(e.on_ground && (e.flat || e.shape === 'RING' || !e.velocity))) {
+          e.velocity = [0, 0, e.velocity?.[2] ?? 0];
+          e.wind = o.wind;
+        }
       } else if ((e.drag ?? 0) > 0) e.wind = o.wind;
     }
     emitters[name] = e;
@@ -185,13 +187,13 @@ export function writeEffect(
   const pieces = (before?.pieces ?? []).filter((id) => own(id));
   if (plan.debris && !pieces.length)
     pieces.push(...addPieces(doc, root, object.name, object.collection, plan.debris));
-  if (!plan.debris && pieces.length) doc.removeObjects(pieces.splice(0));
+  if (!plan.debris && pieces.length) removePieces(doc, pieces.splice(0));
 
   let light = own(before?.light);
   if (plan.light && o.light)
     light = writeLight(doc, root, light, plan.light, plan, o, object.name, object.collection);
   else if (light) {
-    doc.removeObjects([light]);
+    removeLight(doc, light);
     light = null;
   }
 
@@ -229,7 +231,9 @@ export function removeEffect(doc: SceneDoc, root: string): number {
   if (!o?.effect) return 0;
   const { light, pieces } = o.effect;
   const mine = [light, ...pieces].filter((id): id is string => !!id && doc.getObject(id)?.parent === root);
-  doc.removeObjects([...mine, root]);
+  removePieces(doc, mine.slice(light && mine[0] === light ? 1 : 0));
+  if (light && mine[0] === light) removeLight(doc, light);
+  doc.removeObjects([root]);
   return mine.length + 1;
 }
 
@@ -264,7 +268,7 @@ function writeLight(
     shadow_soft_size: light.radius * scale,
     use_shadow: false,
   });
-  const curve = lightCurve(doc, data, light, plan, o, watts);
+  const curve = lightCurve(doc, data, light, plan, o, watts, name);
   if (curve) doc.setFCurve(curve);
   else doc.removeFCurve(fcurveKey({ ...ENERGY, target_id: data }));
   return id;
@@ -278,6 +282,7 @@ function lightCurve(
   { scale, frames }: EffectPlan,
   o: EffectOptions,
   watts: number,
+  name: string,
 ): FCurve | null {
   const fps = doc.getScene().fps || 24;
   const second = fps * Math.sqrt(scale);
@@ -305,7 +310,7 @@ function lightCurve(
       scale: Math.max(1.2, light.flicker.seconds * second),
       // the noise stays mostly within a seventh of its strength either way
       strength: watts * light.flicker.share * 3,
-      phase: 1 + (Math.abs(o.seed) % 997) + (target_id.charCodeAt(0) % 61) * 3.7,
+      phase: 1 + (Math.abs(o.seed) % 997) + hash01(emitterKey(0, name, 'light'), 0, 0) * 230,
       depth: 1,
     };
     if (from !== null) {
@@ -321,7 +326,23 @@ function lightCurve(
   return { ...base, keyframes, extrapolation: 'CONSTANT', ...(modifiers.length && { modifiers }) };
 }
 
+/** Removes the light of an effect with the curve of its flicker. */
+function removeLight(doc: SceneDoc, id: string): void {
+  const data = doc.getObject(id)?.data;
+  doc.removeObjects([id]);
+  if (data && !doc.getLight(data)) doc.removeFCurve(fcurveKey({ ...ENERGY, target_id: data }));
+}
+
 // -------------------------------------------------------------------------- pieces
+
+/** Removes pieces, and their material once nothing else has it. */
+function removePieces(doc: SceneDoc, ids: string[]): void {
+  const materials = new Set(ids.flatMap((id) => doc.getObject(id)?.material_slots ?? []));
+  doc.removeObjects(ids);
+  if (!materials.size) return;
+  const used = new Set(doc.listObjects().flatMap((o) => o.material_slots ?? []));
+  for (const m of materials) if (m && !used.has(m)) doc.removeMaterial(m);
+}
 
 /** Broken stones of three shapes, about 12 cm in radius, hidden: only their copies are seen. */
 function addPieces(doc: SceneDoc, root: string, name: string, collection: string, color: Vec3): string[] {
