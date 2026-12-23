@@ -151,10 +151,20 @@ export function nlaStripInfluence(s: NlaStripData, frame: number): number {
   return w;
 }
 
+/** How far a strip has come in at a scene frame, by its fade alone (1 when it has none). */
+const fadedIn = (s: NlaStripData, frame: number): number =>
+  s.blend_in > 0 ? smooth((frame - s.frame_start) / s.blend_in) : 1;
+
+/** Whether a strip follows the one before it at once: they share a frame, or play on frames in a row. */
+const follows = (s: NlaStripData, before: NlaStripData): boolean =>
+  s.frame_start - before.frame_end <= 1 + 1e-6;
+
 /**
  * The strips of a track that count at a frame, in the order they are applied, each with the frame it
  * is evaluated at: those the frame is in (they may overlap to blend into one another), else the one
- * before it, held at its end, or the first one held at its start.
+ * before it, held at its end, or the first one held at its start. While a strip fades in, the one before
+ * it is still held under it, also one that shows nothing after its end when the two follow each other at
+ * once: the pose goes from the end of one clip into the next.
  */
 export function nlaStripsAt(track: NlaTrackData, frame: number): { strip: NlaStripData; frame: number }[] {
   const inside: NlaStripData[] = [];
@@ -167,9 +177,14 @@ export function nlaStripsAt(track: NlaTrackData, frame: number): { strip: NlaStr
       if (!before || s.frame_end > before.frame_end) before = s;
     } else if (!after || s.frame_start < after.frame_start) after = s;
   }
-  if (inside.length)
-    return inside.sort((a, b) => a.frame_start - b.frame_start).map((strip) => ({ strip, frame }));
-  if (before) return before.extrapolation === 'NOTHING' ? [] : [{ strip: before, frame: before.frame_end }];
+  const held = before && { strip: before, frame: before.frame_end };
+  if (inside.length) {
+    const now = inside.sort((a, b) => a.frame_start - b.frame_start).map((strip) => ({ strip, frame }));
+    const first = now[0].strip;
+    if (!held || fadedIn(first, frame) >= 1) return now;
+    return held.strip.extrapolation !== 'NOTHING' || follows(first, held.strip) ? [held, ...now] : now;
+  }
+  if (held) return held.strip.extrapolation === 'NOTHING' ? [] : [held];
   return after?.extrapolation === 'HOLD' ? [{ strip: after, frame: after.frame_start }] : [];
 }
 
@@ -179,7 +194,7 @@ const isScale = (path: string) => /(^|\.)scale$/.test(path);
 const isEuler = (path: string) => /(^|\.)rotation_euler$/.test(path);
 
 /** Turns an Euler triple into the equal one nearest to `near`, so that later sums stay continuous. */
-function nearestEuler(e: Vec3, near: readonly number[]): Vec3 {
+export function nearestEuler(e: Vec3, near: readonly number[]): Vec3 {
   const turn = 2 * Math.PI;
   const wrap = (v: number, n: number) => v + turn * Math.round((n - v) / turn);
   const a: Vec3 = [wrap(e[0], near[0]), wrap(e[1], near[1]), wrap(e[2], near[2])];
@@ -193,10 +208,28 @@ function nearestEuler(e: Vec3, near: readonly number[]): Vec3 {
   return d(b) < d(a) - 1e-9 ? b : a;
 }
 
+/** The channels a clip has (`path:index`), by what they are on. */
+const names = new WeakMap<ActionChannel[], Record<ActionChannel['target'], Set<string>>>();
+
+function channelNames(action: ActionData, target: ActionChannel['target']): ReadonlySet<string> {
+  let p = names.get(action.channels);
+  if (!p) {
+    p = { OBJECT: new Set(), DATA: new Set() };
+    for (const ch of action.channels) p[ch.target]?.add(`${ch.path}:${ch.index}`);
+    names.set(action.channels, p);
+  }
+  return p[target];
+}
+
+const NO_CHANNELS: ReadonlySet<string> = new Set();
+
 /**
  * Applies the strips that play at `frame` to `block`, a copy of what the target stores: the object's
  * own fields (`target` 'OBJECT') or its data's ('DATA'). `block` is written (writeChannel copies what
  * it nests).
+ *
+ * A strip that fades in takes the track over from the one before it: channels both clips have go from
+ * one to the other, those the coming clip has no value for fade to what is below the track.
  */
 export function applyNla(
   block: Record<string, unknown>,
@@ -208,10 +241,19 @@ export function applyNla(
   const solo = tracks.some((t) => t.solo && !t.mute);
   for (const track of tracks) {
     if (track.mute || (solo && !track.solo)) continue;
-    for (const { strip, frame: at } of nlaStripsAt(track, frame)) {
+    const playing = nlaStripsAt(track, frame);
+    for (let i = 0; i < playing.length; i++) {
+      const { strip, frame: at } = playing[i];
       const w = nlaStripInfluence(strip, at);
       const act = w > 0 ? action(strip.action) : null;
-      if (act) applyStrip(block, act, nlaStripActionFrame(strip, at), strip.blend_type, w, target);
+      if (!act) continue;
+      const next = playing[i + 1]?.strip;
+      let leaving: Leaving | undefined;
+      if (next && next.blend_in > 0) {
+        const to = next.blend_type === 'REPLACE' ? action(next.action) : null;
+        leaving = { kept: to ? channelNames(to, target) : NO_CHANNELS, left: 1 - fadedIn(next, frame) };
+      }
+      applyStrip(block, act, nlaStripActionFrame(strip, at), strip, w, target, leaving);
     }
   }
 }
@@ -224,31 +266,44 @@ export function applyAction(
   target: ActionChannel['target'] = 'OBJECT',
   influence = 1,
 ): void {
-  applyStrip(block, action, frame, 'REPLACE', influence, target);
+  applyStrip(block, action, frame, { blend_type: 'REPLACE' }, influence, target);
 }
+
+/** How a strip gives way to the next one of its track: `kept` channels stay (the next one mixes over them). */
+interface Leaving {
+  kept: ReadonlySet<string>;
+  /** Share of the other channels that is left. */
+  left: number;
+}
+
+const isBoneLocation = (path: string) => path.startsWith('pose.bones[') && path.endsWith('.location');
 
 function applyStrip(
   block: Record<string, unknown>,
   action: ActionData,
   frame: number,
-  blend: NlaStripData['blend_type'],
-  w: number,
+  strip: Pick<NlaStripData, 'blend_type' | 'location_scale'>,
+  influence: number,
   target: ActionChannel['target'],
+  leaving?: Leaving,
 ): void {
-  /** Rotations mixed as a whole: by path, the action's angles (undefined: a channel it lacks). */
-  let turns: Map<string, (number | undefined)[]> | null = null;
+  const blend = strip.blend_type;
+  const size = strip.location_scale ?? 1;
+  /** Rotations mixed as a whole, by path and influence: the action's angles (undefined: a channel it lacks). */
+  let turns: Map<string, { path: string; angles: (number | undefined)[]; w: number }> | null = null;
   for (const ch of action.channels) {
     if (ch.target !== target) continue;
-    const v = actionChannelValue(action, ch, frame);
+    let v = actionChannelValue(action, ch, frame);
     if (v === undefined || !Number.isFinite(v)) continue;
+    if (size !== 1 && isBoneLocation(ch.path)) v *= size;
+    const w = leaving && !leaving.kept.has(`${ch.path}:${ch.index}`) ? influence * leaving.left : influence;
+    if (!(w > 0)) continue;
     if (blend === 'REPLACE' && w < 1 && isEuler(ch.path)) {
-      const t = (turns ??= new Map()).get(ch.path);
-      if (t) t[ch.index] = v;
-      else {
-        const e: (number | undefined)[] = [undefined, undefined, undefined];
-        e[ch.index] = v;
-        turns.set(ch.path, e);
-      }
+      turns ??= new Map();
+      const key = w === influence ? ch.path : `${ch.path} ${w}`;
+      let t = turns.get(key);
+      if (!t) turns.set(key, (t = { path: ch.path, angles: [undefined, undefined, undefined], w }));
+      t.angles[ch.index] = v;
       continue;
     }
     if (blend === 'REPLACE' && w >= 1) {
@@ -264,7 +319,7 @@ function applyStrip(
     writeChannel(block, ch.path, ch.index, out);
   }
   if (!turns) return;
-  for (const [path, e] of turns) {
+  for (const { path, angles: e, w } of turns.values()) {
     const base = [0, 1, 2].map((i) => readChannel(block, path, i) ?? 0) as Vec3;
     const to: Vec3 = [e[0] ?? base[0], e[1] ?? base[1], e[2] ?? base[2]];
     const q: Quat = slerpQuat(quatFromEuler(base), quatFromEuler(to), w);
