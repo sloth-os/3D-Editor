@@ -108,6 +108,12 @@ describe('the Timeline', () => {
     expect(frameToX(view.value!, 52)).toBeCloseTo(x(52), 3);
   });
 
+  it('shows a frame range that something else changed', async () => {
+    const r = render(<Timeline session={s} />);
+    await act(() => s.doc.updateScene({ frame_end: 240 }));
+    expect(r.getByTestId('frame-end').textContent).toContain('240');
+  });
+
   it('is a slider for the keyboard', () => {
     const r = render(<Timeline session={s} />);
     const slider = r.getByRole('slider', { name: 'Current frame' });

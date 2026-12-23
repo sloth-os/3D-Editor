@@ -21,7 +21,7 @@ import {
 } from './time/paint';
 import { sceneMarks } from './time/ruler-marks';
 import type { TimePoint } from './time/time-canvas';
-import { nearest, sortedFrames, type TimeCount } from './time/time-view';
+import { nearest, sortedFrames, type FrameRange, type TimeCount } from './time/time-view';
 import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from './time/TimeCanvasView';
 import { timeViewOf, useTimeCanvas } from './time/use-time-canvas';
 
@@ -39,10 +39,9 @@ function CurrentFrame({ s }: { s: ProjectSession }) {
 }
 
 /** Playback, the current frame, auto keying and the frame range. */
-function TimelineHeader({ s, desk }: { s: ProjectSession; desk: boolean }) {
+function TimelineHeader({ s, desk, range }: { s: ProjectSession; desk: boolean; range: FrameRange }) {
   const st = s.state;
   const playing = s.view.playing.value;
-  const scene = s.doc.getScene();
   return (
     <div class="area-header time-header" style={{ gap: '6px' }}>
       <button
@@ -104,7 +103,8 @@ function TimelineHeader({ s, desk }: { s: ProjectSession; desk: boolean }) {
         <span class="hint">Start</span>
         <div style={{ width: '64px' }}>
           <NumberField
-            value={scene.frame_start}
+            value={range.start}
+            testId="frame-start"
             integer
             step={1}
             onChange={(v, f) =>
@@ -115,7 +115,8 @@ function TimelineHeader({ s, desk }: { s: ProjectSession; desk: boolean }) {
         <span class="hint">End</span>
         <div style={{ width: '64px' }}>
           <NumberField
-            value={scene.frame_end}
+            value={range.end}
+            testId="frame-end"
             integer
             step={1}
             onChange={(v, f) =>
@@ -203,7 +204,7 @@ export function Timeline({ session: s }: { session: ProjectSession }) {
 
   return (
     <div class="timeline" onPointerDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
-      <TimelineHeader s={s} desk={desk} />
+      <TimelineHeader s={s} desk={desk} range={range} />
       <TimeCanvasView refs={refs} class="timeline-ruler" testId="timeline-ruler">
         <TimeSlider
           frame={() => shownFrame(s)}

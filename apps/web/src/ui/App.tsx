@@ -172,7 +172,7 @@ function StatusBar() {
     <div class="statusbar" data-testid="statusbar">
       {s ? (
         <>
-          <span>
+          <span class="hide-mobile">
             <kbd>LMB</kbd> Select <kbd>MMB</kbd> Rotate View <kbd>RMB</kbd> Context Menu
           </span>
           {mode === 'EDIT' && (

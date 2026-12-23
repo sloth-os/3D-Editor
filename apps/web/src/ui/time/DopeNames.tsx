@@ -117,7 +117,7 @@ export function DopeNames(p: {
                 aria-selected={p.chosen(r)}
                 data-testid={`dope-row-${r.label}`}
                 title={r.driven ? `${r.label}: a driver sets it, its keys do nothing` : r.label}
-                style={{ height: `${H}px`, paddingLeft: `${4 + r.depth * 11}px` }}
+                style={{ height: `${H}px`, paddingLeft: `calc(4px + ${r.depth} * var(--dope-indent))` }}
                 onClick={(e) => {
                   if (finger.current?.moved) return;
                   setAt(r.id);

@@ -98,6 +98,7 @@ export const WORKSPACES: Readonly<Record<Workspace, WorkspaceDef>> = {
     hint: 'Bodies, faces, clothes, poses',
     bottom: 'dopesheet',
     tabs: ['timeline', 'assets', 'dopesheet', 'info'],
+    minBottom: 240,
     side: ['properties', 'director'],
   },
   Animation: { hint: 'Keys and curves', bottom: 'dopesheet', minBottom: 260, side: ['properties'] },

@@ -967,6 +967,7 @@ select.select {
   min-height: 0;
 }
 .dope-names {
+  --dope-indent: 11px;
   display: flex;
   flex-direction: column;
   flex: none;
@@ -1059,14 +1060,21 @@ select.select {
 .dope-empty p {
   margin: 0 0 8px;
 }
-@media (max-width: 760px) {
-  .dope-names {
-    width: 116px;
-  }
-}
 @media (pointer: coarse) {
   .dope-twist {
     width: 24px;
+  }
+  .dope-twist:empty {
+    width: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .dope-names {
+    --dope-indent: 6px;
+    width: 122px;
+  }
+  .dope-twist:empty {
+    width: 8px;
   }
 }
 
@@ -1365,5 +1373,9 @@ select.select {
   }
   .mobile-only {
     display: inline-block;
+  }
+  /* the workspaces' names need the room more than the first letters of the project's */
+  .topbar .project-title {
+    display: none;
   }
 }

@@ -29,6 +29,8 @@ import { fps, slowFrameCompiled, slowFrameMs } from '../telemetry/perf';
 import type { ToolId } from '../editor/state';
 import { followedShot, shotPin } from '../viewport/follow-shots';
 import { workspace } from '../app/store';
+import { isDeskRuntime } from '../app/runtime';
+import { useTabStrip } from './tab-strip';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
   const b = s.view.brush.value;
@@ -127,8 +129,15 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
       <Icon name={icon} />
     </button>
   );
+  // on a narrow screen it scrolls sideways, like the tabs
+  const strip = useRef<HTMLDivElement>(null);
+  useTabStrip(strip, `${mode} ${s.view.cameraView.value}`);
   return (
-    <div class="area-header" onPointerDown={(e) => e.stopPropagation()}>
+    <div
+      class={`area-header ${isDeskRuntime() ? '' : 'tab-strip'}`}
+      ref={strip}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <SelectField
         value={mode}
         testId="mode-select"

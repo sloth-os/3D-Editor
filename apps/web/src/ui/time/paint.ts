@@ -205,7 +205,7 @@ export function paintKeys(
     let j = i;
     const x0 = frameToX(view, frames[i]);
     let x1 = x0;
-    while (j + 1 < frames.length && frameToX(view, frames[j + 1]) - x1 < 4 && x1 < m.width + r)
+    while (j + 1 < frames.length && frameToX(view, frames[j + 1]) - x1 < 5 && x1 < m.width + r)
       x1 = frameToX(view, frames[++j]);
     if (j - i >= 3) {
       g.beginPath();
