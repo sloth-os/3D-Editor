@@ -197,7 +197,7 @@ export function exposureFindings(s: PictureStats, faces: readonly FaceBrightness
   const out: ExposureFinding[] = [];
   for (const f of faces) {
     if (f.size < 0.06) continue;
-    if (f.brightness < 0.15)
+    if (f.brightness < 0.18)
       out.push({
         code: 'FACE_DARK',
         message: `The face of ${f.name} is hard to read: ${percent(f.brightness)} bright`,
@@ -210,17 +210,22 @@ export function exposureFindings(s: PictureStats, faces: readonly FaceBrightness
         fix: 'Dim the light on it or lower the exposure',
       });
   }
-  if (s.mean < 0.09)
+  // a dim picture is a night as long as something in it is lit; without that it is only dark
+  const dark = s.mean < 0.09 || (s.mean < 0.16 && s.p95 < 0.3);
+  const bright = s.mean > 0.8;
+  if (dark) {
+    // display values go with the light to the power of about 1 / 2.2
+    const stops = Math.min(6, Math.max(1, Math.round(2.2 * Math.log2(0.25 / Math.max(0.02, s.mean)))));
     out.push({
       code: 'TOO_DARK',
       message: `The picture is very dark: ${percent(s.mean)} bright on average`,
-      fix: 'Raise the exposure by about one stop, or add light; a night still needs something to see',
+      fix: `Raise the exposure by about ${stops} stop${stops === 1 ? '' : 's'}, or add light; a night still needs something to see`,
     });
-  else if (s.mean > 0.8)
+  } else if (bright)
     out.push({
       code: 'TOO_BRIGHT',
       message: `The picture is very bright: ${percent(s.mean)} bright on average`,
-      fix: 'Lower the exposure by about half a stop',
+      fix: 'Lower the exposure by one stop, then check again',
     });
   if (s.clipped > 0.06)
     out.push({
@@ -234,7 +239,7 @@ export function exposureFindings(s: PictureStats, faces: readonly FaceBrightness
       message: `${percent(s.crushed)} of the picture is black without any drawing`,
       fix: 'Add a dim fill light or a lighter world, or lower the contrast; a little fade also opens blacks',
     });
-  if (s.p95 - s.p5 < 0.16)
+  if (!dark && !bright && s.p95 - s.p5 < 0.16)
     out.push({
       code: 'FLAT',
       message: 'The picture has hardly any contrast',

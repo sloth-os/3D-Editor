@@ -225,6 +225,8 @@ function givenValue(doc: SceneDoc, f: LookField, value: unknown): unknown {
       `Image '${image.name}' (${image.width} × ${image.height}) is no look-up table: one is n × n by n pixels, ` +
         `n up to ${MAX_LUT_SIZE}; look.lut_import makes one from a .cube file`,
     );
+  if (!lookLut(doc, { lut: image.id }))
+    return fail(`Image '${image.name}' cannot be read as a look-up table: it must be a PNG`);
   return image.id;
 }
 
@@ -462,8 +464,15 @@ const matchShots = defineOperator({
       doc.updateShotFilm(shot.id, { look: { ...own, ...change } });
     }
     const words = changed.map((k) => `${k} ${rounded(from[k as LookFieldName] as number)} → ${change[k]}`);
+    const after = changed.length ? sample.stats({ ...from, ...change }) : found.before;
+    const gap = after.mean - target.mean;
+    if (p.amount === 1 && p.parts.includes('exposure') && Math.abs(gap) > 0.05)
+      ctx.report(
+        'WARNING',
+        `${shot.name} stays ${Math.round(Math.abs(gap) * 100)} % ${gap < 0 ? 'darker' : 'brighter'} than ${reference.name}: change its lights`,
+      );
     const summary = changed.length
-      ? `${shot.name} now looks like ${reference.name}: ${words.join(', ')}`
+      ? `${shot.name} matched to ${reference.name}: ${words.join(', ')}`
       : `${shot.name} matches ${reference.name} already: nothing changed`;
     ctx.report('INFO', summary);
     return {
@@ -474,7 +483,7 @@ const matchShots = defineOperator({
         changed.map((k) => [k, { from: rounded(from[k as LookFieldName] as number), to: change[k] }]),
       ),
       before: statsReport(found.before),
-      after: statsReport(changed.length ? sample.stats({ ...from, ...change }) : found.before),
+      after: statsReport(after),
       reference: statsReport(target),
     };
   },

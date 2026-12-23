@@ -307,7 +307,7 @@ export const LOOK_PRESETS: readonly LookPreset[] = [
       bloom: 0.55,
       bloom_threshold: 0.5,
       bloom_radius: 0.16,
-      diffusion: 0.55,
+      diffusion: 0.45,
       vignette: 0.1,
       vignette_softness: 1,
       aberration: 0.12,

@@ -90,7 +90,8 @@ but the renderer does not draw them yet; those presets show only their colours.
 and the lean of the pale surfaces, and moves `exposure`, `temperature`, `tint`, `contrast` and
 `saturation` as far as that helps. `parts` limits what it may move. Two shots never show the same
 things, so it stops short of forcing equal numbers, and shots that match already stay as they are.
-Use it within one scene; a day and a night shot should differ.
+When the light is still off by more than 5 % it warns. Use it within one scene; a day and a night
+shot should differ.
 
 `look.exposure_check` reports these findings, each with a way out: `TOO_DARK`, `TOO_BRIGHT`,
 `CRUSHED` (more than 40 % black), `CLIPPED` (more than 6 % white), `FLAT`, `FACE_DARK`,
@@ -117,7 +118,7 @@ A warm film with a cold flashback in its scene 4, whose shot 4B came out too dar
   gives the numbers and tables of each step for drawing on a graphics card.
 - `gradePicture(image, look, amount, filmFrame, { lut })` lays a look over a finished picture in
   place, as adjustment strips do. Its light part works on light worked out from the display values,
-  so what was burnt out stays white. `lookLut(doc, look)` gives the table that `look.lut` names.
+  so what was burnt out stays white. `lookLut(doc, look)` gives the table a look names in `lut`.
 - `mixLooks(a, b, t)` is the look between two looks.
 
 ## Limits and cost

@@ -102,10 +102,10 @@ export type MatchPart = (typeof MATCH_PARTS)[number];
 
 /** The fields a match may move: the part they belong to, how far, and how much a unit of them costs. */
 const MATCH_FIELDS = [
-  { key: 'exposure', part: 'exposure', reach: 2.5, cost: 0.012 },
+  { key: 'exposure', part: 'exposure', reach: 6, cost: 0.012 },
   { key: 'temperature', part: 'white_balance', reach: 0.6, cost: 0.02 },
   { key: 'tint', part: 'white_balance', reach: 0.5, cost: 0.03 },
-  { key: 'contrast', part: 'contrast', reach: 0.45, cost: 0.05 },
+  { key: 'contrast', part: 'contrast', reach: 0.3, cost: 0.08 },
   { key: 'saturation', part: 'saturation', reach: 0.5, cost: 0.03 },
 ] as const satisfies readonly { key: keyof LookSettings; part: MatchPart; reach: number; cost: number }[];
 
@@ -174,17 +174,31 @@ export function matchLook(
     ...Object.fromEntries(fields.map((f, i) => [f.key, x[i]])),
   });
   const before = sample.stats(from);
-  const off = MATCH_NUMBERS.map(([k, , slack]) =>
-    Math.min(1, Math.max(0, Math.abs(before[k] - target[k]) / slack - 1)),
-  );
+  /** How far each number is off beyond what two shots differ by anyway (0…1). */
+  const faults = (now: PictureStats) =>
+    MATCH_NUMBERS.map(([k, , slack]) => Math.min(1, Math.max(0, Math.abs(now[k] - target[k]) / slack - 1)));
+  let off = faults(before);
   if (!fields.length || !off.some((v) => v > 0)) return { look: {}, before, after: before };
   const measure = (x: readonly number[]) => {
     const s = sample.stats(lookOf(x));
     return MATCH_NUMBERS.map(([k, w], i) => w * (0.2 + 0.8 * off[i]) * (s[k] - target[k]));
   };
   const total = (r: readonly number[], x: readonly number[]) =>
-    r.reduce((s, v) => s + v * v, 0) + x.reduce((s, v, i) => s + (fields[i].cost * (v - start[i])) ** 2, 0);
+    r.reduce((s, v) => s + v * v, 0) + x.reduce((s, v, i) => s + (fields[i].cost * (v - origin[i])) ** 2, 0);
   let x = [...start];
+  // The brightness first, by halving: from far off, the other fields would try to stand in for light.
+  const light = fields.findIndex((f) => f.key === 'exposure');
+  if (light >= 0 && Math.abs(before.mean - target.mean) > 0.05) {
+    let [lo, hi] = limits[light];
+    for (let i = 0; i < 9; i++) {
+      x[light] = (lo + hi) / 2;
+      if (sample.stats(lookOf(x)).mean < target.mean) lo = x[light];
+      else hi = x[light];
+    }
+    // colours and contrast are judged in the right light: a dark picture has little of either
+    off = faults(sample.stats(lookOf(x)));
+  }
+  const origin = [...x];
   let r = measure(x);
   let best = total(r, x);
   for (let round = 0; round < 6; round++) {
@@ -198,7 +212,7 @@ export function matchLook(
       fields.map((_, k) => J[i].reduce((s, v, m) => s + v * J[k][m], 0) + (i === k ? f.cost ** 2 + 1e-9 : 0)),
     );
     const g = fields.map(
-      (f, i) => -J[i].reduce((s, v, m) => s + v * r[m], 0) - f.cost ** 2 * (x[i] - start[i]),
+      (f, i) => -J[i].reduce((s, v, m) => s + v * r[m], 0) - f.cost ** 2 * (x[i] - origin[i]),
     );
     const step = solve(A, g);
     // the whole step, or half of it … when that is no better
