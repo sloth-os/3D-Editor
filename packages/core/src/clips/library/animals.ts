@@ -177,9 +177,9 @@ export const ANIMAL_CLIPS: readonly AnimalClip[] = [
     trunk: [
       { t: 0.1, rump: 1, front: 1, y: 0 },
       { t: 0.35, rump: 0.96, front: 0.97, arch: 6 },
-      { t: 0.95, rump: 0.3, front: 0.98, y: 0.16, arch: 9, ease: 'hit' },
-      { t: 1.1, rump: 0.33 },
-      { t: 1.3, rump: 0.31, front: 1, y: 0.16, arch: 6 },
+      { t: 0.95, rump: 0.38, front: 0.98, y: 0.16, arch: 9, ease: 'hit' },
+      { t: 1.1, rump: 0.42 },
+      { t: 1.3, rump: 0.4, front: 1, y: 0.16, arch: 6 },
     ],
     neck: [
       { t: 0.1, nod: 0 },
@@ -216,9 +216,9 @@ export const ANIMAL_CLIPS: readonly AnimalClip[] = [
     to: 'sit',
     strokeRate: 6,
     trunk: [
-      { t: 0, rump: 0.31, front: 1, y: 0.16, arch: 6, roll: 0, x: 0 },
-      { t: 0.5, roll: 9, x: -0.1, arch: 14 },
-      { t: 2, roll: 9, x: -0.1, arch: 14 },
+      { t: 0, rump: 0.4, front: 1, y: 0.16, arch: 6, roll: 0, x: 0 },
+      { t: 0.5, roll: 5, x: -0.05, rump: 0.44, arch: 14 },
+      { t: 2, roll: 5, x: -0.05, rump: 0.44, arch: 14 },
       { t: 2.5, roll: 0, x: 0, arch: 6 },
     ],
     neck: [

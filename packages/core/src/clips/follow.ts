@@ -137,10 +137,12 @@ export function springStep(
     const B = (v + y * j0) / w;
     return [e * (j0 * c + B * q) + goal, e * ((B * w - y * j0) * c - (j0 * w + y * B) * q)];
   }
+  // two decays, a slow and a fast one
   const w = Math.sqrt(-w2);
-  const [c, q] = [Math.cosh(w * t), Math.sinh(w * t)];
   const B = (v + y * j0) / w;
-  return [e * (j0 * c + B * q) + goal, e * ((B * w - y * j0) * c + (j0 * w - y * B) * q)];
+  const [slow, fast] = [Math.exp((w - y) * t) / 2, Math.exp((-w - y) * t) / 2];
+  const [p, q] = [(j0 + B) * slow, (j0 - B) * fast];
+  return [p + q + goal, (w - y) * p - (w + y) * q];
 }
 
 /** Rotation that turns direction a onto b, applied to v. */

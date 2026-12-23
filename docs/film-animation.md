@@ -1,9 +1,9 @@
 # Animating
 
-Keyframes, handles and easing, clips and the tracks that play them, poses and a pose library, motion
-capture, retargeting, and motion that follows by itself. Code: `packages/core/src/clips` and
-`packages/core/src/anim`; operators: `action.*`, `nla.*`, `mocap.*` and the animation tools of
-`anim.*` and `pose.*`.
+Keyframes, handles and easing, clips and the tracks that play them, a library of acting for people
+and animals, and motion that follows by itself. Code: `packages/core/src/clips` and
+`packages/core/src/anim`; operators: `action.*`, `nla.*` and the animation tools of `anim.*` and
+`pose.*`.
 
 Part of [making an animated film](film.md).
 
@@ -116,6 +116,138 @@ On an armature a clip takes the **pose only** unless `channels` says otherwise. 
 stands and faces is the object's own location and heading, and stays in its keys: a walk's feet are
 planted by both together, so two walks mixed as strips would slide.
 
+## The motion library
+
+Ready clips of acting. A clip says what the body does, not which joint turns how far: where the hips
+go, what the feet stand on, what the hands touch, how back and head follow. `action.apply` solves it
+for the body the figure has, so the same `sit_down` fits a tall man, a child, a heavy figure and the
+desk's mannequins, and a hand laid on the chin arrives at the chin.
+
+| Operator         | What it does                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `action.library` | Lists the clips: what each shows, seconds and frames, how it begins and ends, verbs, tags, and the frames at which it is heard |
+| `action.apply`   | Has a person or an animal on four legs act a clip from a frame on                                                              |
+
+`action.library` takes `who` (`person` or `animal`), `search` (words that must all be found), `verb`
+(a verb of a script in any form, `sat down`, `begs`; the best clip first) and `group`.
+
+| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                            |
+| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                   |
+| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                               |
+| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                            |
+| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                     |
+| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                      |
+| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
+| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                |
+| `dance`    | `dance`, `dance_twist`                                                                                                                                              |
+
+Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`, `sniff`, `wag`,
+`shake_dry`, `sit`, `scratch` (sit), `lie`, `sleep` (lie), `get_up` (lie), `hop_up`, `play_bow`,
+`paw_ground`, `call` (barks, neighs), `look_up`, `rear`.
+
+| Parameter of `action.apply` | Default          | Meaning                                                                                                                                                                                                            |
+| --------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `actor`                     |                  | A mannequin of the desk, a film character, or an animal                                                                                                                                                            |
+| `clip`                      |                  | Id of the clip. An unknown one is refused with the clips that come near                                                                                                                                            |
+| `frame`                     | current          | Where it begins                                                                                                                                                                                                    |
+| `speed`                     | 1                | 2: twice as fast                                                                                                                                                                                                   |
+| `repeat`, `until`           | once             | Loops: rounds, or the frame they go on to                                                                                                                                                                          |
+| `hold`                      | 0                | Frames to stay longer at the clip's height, breathing on: `point`, `think`, `hug`, `lift_lamp`, `plead`, `wonder`, `open_hands`, `raise_head`, `bow`, `halt`, `facepalm`, `whisper`; animals `play_bow`, `look_up` |
+| `layer`                     | `auto`           | `upper`: back, head and arms over what the legs do; `lower`: hips and legs under what the arms do; `full`; `auto`: `upper` for a gesture when the figure walks or sits, else `full`                                |
+| `mirror`                    | false            | Left and right exchanged                                                                                                                                                                                           |
+| `blend_in`, `blend_out`     | a quarter second | Frames from the pose there is into the clip and back. A foot that has to go elsewhere is lifted, not dragged                                                                                                       |
+| `as`                        | `keys`           | `keys` on the figure, or a `strip` on its tracks (people only)                                                                                                                                                     |
+| `strength`                  | 1                | Size of what back, head and hips do                                                                                                                                                                                |
+| `face`                      | true             | The face acts too, on characters that have one                                                                                                                                                                     |
+| `seat`                      | knee height      | Height of the seat in metres, for clips that sit                                                                                                                                                                   |
+| `travel`                    | the clip's       | Metres to go, for `run_stop`, `sneak`, `push`, `jump` and `startle`                                                                                                                                                |
+
+- A gesture gives the figure back to what it did before. Clips of the group `stance` stay in the
+  pose they end in, and so do `plead`, `fall`, `pick_up`, `put_down`, `catch`, `hear_turn` and
+  `raise_head`; the next clip blends from there.
+- A clip that goes somewhere carries the figure: its location gets keys, and `stands_at` tells where
+  it ends. `sit_down` moves it back onto the seat.
+- `hits` are the frames at which something is heard: a clap, a landing, a knock on the glass.
+- For parts of the program: `clipsForVerb('begged')` gives the clips for a word of a script, and
+  each clip is plain data in `packages/core/src/clips/library`.
+
+### Example: a scene of two
+
+| Step                        | Call                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------- |
+| Lena sits down and waits    | `action.apply {actor: "Lena", clip: "sit_down", frame: 1}`, then `sit_idle` from 54, `until: 140` |
+| Tom knocks on the glass     | `action.apply {actor: "Tom", clip: "tap_glass", frame: 100}`; its `hits` place the sound          |
+| She starts up               | `action.apply {actor: "Lena", clip: "jump_up", frame: 140}`                                       |
+| He waves while he walks off | `desk.actor_move`, then `action.apply {actor: "Tom", clip: "wave"}`: only the upper body          |
+
+## Life
+
+| Operator              | Main parameters                                                                                          | What it does                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `anim.jump`           | `actor`, `to`, `height` (0.35 m), `frame`, `turn`, `face`                                                | A person jumps to a point, also up onto something or down: gathers, flies as long as gravity asks for the height, lands in the knees |
+| `anim.ground`         | `actor`, `from`, `to`, `ground`, `hold`, `slide` (0.9 m/s), `ease` (4)                                   | Finds where each foot stands, holds it there and lifts it out of the ground; the knee follows                                        |
+| `anim.follow_through` | `object`, `chains`, `bones`, `stiffness`, `damping`, `gravity`, `wind`, `limit`, `collide`, `from`, `to` | What hangs on a figure swings after it                                                                                               |
+| `anim.overlap`        | `object`, `bones`, `delay` (2), `first`, `from`, `to`                                                    | The keys of each bone of a list come a little after those of the bone before it                                                      |
+| `anim.motion`         | `object`, `preset`, `frame`, `length`, `amount`, `times`, `squash`, `decay`, `axis`, `to`, `path`        | A ready movement with weight for a prop                                                                                              |
+
+### Follow-through
+
+Every bone of a chain has a damped spring at its tip that pulls it to where the pose has it. When
+the figure starts, the chain stays behind; when it stops, the chain swings past and settles. The
+result is one sampled clip on the track `Follow-through`, on top of the others, which
+`nla.track_update` mutes. Running the operator again for the same bones replaces it; run it after
+the acting is done, because it does not follow later changes by itself.
+
+| Parameter   | Default     | Meaning                                                                       |
+| ----------- | ----------- | ----------------------------------------------------------------------------- |
+| `stiffness` | by the name | Swings a second: hair and tails 1.5, coat hems 2, ears 2.5, antennas 3        |
+| `damping`   | by the name | 0.15 swings long, 0.5 heavy cloth, 1 does not swing                           |
+| `gravity`   | 0.5         | How much a chain hangs down when the figure bends. Upright, it hangs as built |
+| `wind`      | none        | World direction and strength, m/s, in gusts that run along the chain          |
+| `limit`     | 45          | Most degrees a bone leaves its pose                                           |
+| `collide`   | true        | Chains stay out of the body, for the desk's actors and characters             |
+
+Which bones are chains: the ones named in `bones` (from root to tip); or the custom property
+`follow` of the armature object, a JSON list of `{"name", "bones": [], "stiffness", "damping"}`; or
+bones named for what they are (tail, ear, hair, pony, braid, cape, cloak, scarf, coat, skirt, hem,
+belly, antenna, feather, strap, trunk). `chains` picks some of them by name.
+
+### Motion for props
+
+| Preset     | Movement                                                    | `amount` (default)        | `times` |
+| ---------- | ----------------------------------------------------------- | ------------------------- | ------- |
+| `bounce`   | Bounces on the spot, each time lower (`decay` 0.55)         | metres high (1)           | 4       |
+| `hop`      | Hops to `to`, squashing before and after                    | metres high (0.4)         | 3       |
+| `drop`     | Falls from above to where it stands, and settles            | metres high (2)           | 3       |
+| `wobble`   | Rocks over the edges of its foot and comes to rest          | degrees (14)              | 4       |
+| `pendulum` | Swings about its origin, as fast as its length asks         | degrees (25)              | 3       |
+| `float`    | Rises and sinks softly; a loop                              | metres up and down (0.12) | 2       |
+| `spin`     | Turns about `axis` (up)                                     | degrees a turn (360)      | 1       |
+| `shake`    | Trembles and dies down                                      | metres (0.03)             | 12      |
+| `pop_in`   | Appears from nothing with a jolt past its size              | of its size (0.18)        |         |
+| `pop_out`  | Swells a little and is gone                                 | of its size (0.15)        |         |
+| `roll`     | Rolls to `to` or along the curve `path`, turning as it goes | of the true turning (1)   |         |
+| `spring`   | Squashes, stretches and settles                             | of its height (0.3)       | 4       |
+
+Flights follow gravity unless `length` stretches them. Squash and stretch keep the volume and the
+foot on the ground; `squash: 0` is stone. The movement is laid on where the object is at `frame` and
+replaces its keys on location, rotation and scale in that range. `hits` are the frames at which it
+lands.
+
+### Limits of the library
+
+- Hands do not reach for objects: `pick_up`, `push` and `turn_wheel` go to places in front of the
+  body. Stand the figure so that they fit, or key the hand after.
+- Two figures do not solve each other: for a hug give both the clip and stand them about 0.45 m
+  apart.
+- Clips of animals fit the kinds the desk builds (horse, pony, dog); birds are not built, so there
+  are no clips to peck and flap.
+- Film characters have no bones in hair, scarves and coats: `anim.follow_through` moves them once
+  their rig has such chains.
+- `anim.follow_through` bumps chains into thick parts of the figure's own body, not into the set.
+
 ## Tracks and strips
 
 | Operator           | Main parameters                                                                                                                                                                            | What it does                                                                                                                                                                                                         |
@@ -219,4 +351,7 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `placeStrip(doc, object, action, options)`          | Puts a clip on an object as `nla.strip_add` does, and says what to warn about                    |
 | `pushDownKeys(doc, object, options)`                | The object's keys as a clip on a track                                                           |
 | `clipMotions(doc, match)`                           | What strips move, and between which frames: for whoever goes through the F-curves to find motion |
+| `applyClip(doc, actor, clip, options)`              | Acts a clip of the library, as `action.apply` does                                               |
+| `clipsForVerb`, `searchClips`, `libraryClip`        | Clips by a verb, by words, by id; `animalClip` … for animals                                     |
+| `followThrough`, `groundFeet`, `applyMotion`        | The operators of 'Life' as functions                                                             |
 | `hiddenChannels(doc, object)`                       | The keys that hide strips                                                                        |
