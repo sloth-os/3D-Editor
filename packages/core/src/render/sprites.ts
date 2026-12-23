@@ -25,8 +25,11 @@ import type { SceneDoc } from '../doc/scene-doc';
  * triangle before it draws it). A sprite is painted once per output pixel, into a layer of its own
  * (premultiplied, scene-linear), and that layer is laid over the pixel's samples in the end, so
  * supersampling costs sprites nothing. Pixels in which the surfaces' distance jumps (the outline of
- * something) are the exception: there each sample is painted by itself, against its own distance, so
+ * something) are the exception: there each sample has a layer of its own, against its own distance, so
  * that smoke behind a figure leaves no fringe around it.
+ *
+ * Within one turn the nearest sprite is painted first and the others under it: where the layer has
+ * become solid nothing more needs painting, and thick smoke costs little more than thin.
  *
  * What a sprite looks like is computed, not looked up in pictures: puffs of smoke are balls whose edge
  * and relief come from two noise tiles that drift through each other as the puff ages, lit by one
@@ -47,6 +50,11 @@ const MIN_RADIUS = 0.75;
 const MAX_RADIUS = 6000;
 /** How far the middle of a tongue of fire is from its root (share of half its length). */
 const ROOT = 0.72;
+/** Radii (pixels) from which puffs are worked out at every second and every fourth pixel. */
+const COARSE = 36;
+const COARSER = 150;
+/** Opacity from which what lies behind the layer is not seen any more. */
+const SOLID = 0.996;
 const TILE_MASK = NOISE_TILE - 1;
 
 /** How the sprites of a batch are drawn. */
@@ -71,8 +79,8 @@ export function spriteBufferBytes(doc: SceneDoc, width: number, height: number):
     for (const p of emittersOf(o)) {
       if (p.show_render === false || o.hide_render) continue;
       const n = width * height * 4;
-      // the layer (rgba) and the distances behind it; the heat of fires
-      bytes = Math.max(bytes, storedEmitterSettings(p).settings.shape === 'FLAME' ? n * 6 : n * 5);
+      // the layer (rgba), the distances behind it and about as much for outlines; the heat of fires
+      bytes = Math.max(bytes, storedEmitterSettings(p).settings.shape === 'FLAME' ? n * 7 : n * 6);
     }
   return bytes;
 }
@@ -83,8 +91,16 @@ export class SpritePainter implements SeeThroughLayer {
   private readonly k: number;
   /** The painted layer: rgb premultiplied, and how much it covers. */
   private readonly over: Float32Array;
-  /** Distance of the surface behind each pixel: 0 not looked up yet, −1 the samples differ. */
+  /**
+   * Distance of the surface behind each pixel: 0 not looked up yet; where the samples differ, −1 − the
+   * number of the pixel in `split`.
+   */
   private readonly behind: Float32Array;
+  /** Layers (rgba) of the single samples of the pixels at outlines, k × k each. */
+  private split = new Float32Array(0);
+  private splits = 0;
+  /** Whether sprites are painted under what the layer holds (nearest first) instead of over it. */
+  private under = false;
   /** Heat of the fire being drawn (FLAME). */
   private heat: Float32Array | null = null;
   /** Part of the layer painted since it was last laid over the samples. */
@@ -107,6 +123,9 @@ export class SpritePainter implements SeeThroughLayer {
   private readonly rb: Float32Array;
   private readonly rz: Float32Array;
   private readonly rowBefore: Float32Array;
+  /** Two rows of points of a puff: opacity and colour each. */
+  private readonly gridA: Float32Array;
+  private readonly gridB: Float32Array;
   /** The world's light: a constant and its change along x, y and z (rgb each). */
   private readonly ambient = new Float64Array(12);
   /** Light at a sprite: a constant and its change along the picture's right, up and towards the eye. */
@@ -166,6 +185,8 @@ export class SpritePainter implements SeeThroughLayer {
     this.rb = new Float32Array(row);
     this.rz = new Float32Array(row);
     this.rowBefore = new Float32Array(row);
+    this.gridA = new Float32Array(row * 4);
+    this.gridB = new Float32Array(row * 4);
     if (m) this.lookAtWorld();
   }
 
@@ -184,10 +205,12 @@ export class SpritePainter implements SeeThroughLayer {
   }
 
   private drawFartherThan(z: number): void {
-    while (this.next < this.count) {
-      const s = this.order[this.next];
-      if (this.zOf[s] <= z) return;
-      this.next++;
+    const from = this.next;
+    while (this.next < this.count && this.zOf[this.order[this.next]] > z) this.next++;
+    // on an empty layer the nearest goes first; one that still holds what lies farther is painted over
+    this.under = this.x1 < this.x0;
+    for (let i = from; i < this.next; i++) {
+      const s = this.order[this.under ? this.next - 1 - (i - from) : i];
       this.draw(this.parts[this.partOf[s]], this.indexOf[s], this.zOf[s]);
     }
   }
@@ -211,7 +234,7 @@ export class SpritePainter implements SeeThroughLayer {
 
   // ---------------------------------------------------------------- layer
 
-  /** Distance of the surface a pixel shows, −1 where its samples show several. */
+  /** Distance of the surface a pixel shows, below 0 where its samples show several (see `behind`). */
   private look(p: number): number {
     const { r, k, w } = this;
     const depth = r.depth;
@@ -228,9 +251,20 @@ export class SpritePainter implements SeeThroughLayer {
       }
     const z0 = this.distance(near);
     const z1 = this.distance(far);
-    const z = z0 === z1 || z1 - z0 <= FLAT_SHARE * z0 ? (z0 === z1 ? z0 : (z0 + z1) / 2) : -1;
+    const z = z0 === z1 || z1 - z0 <= FLAT_SHARE * z0 ? (z0 === z1 ? z0 : (z0 + z1) / 2) : this.splitPixel();
     this.behind[p] = z;
     return z;
+  }
+
+  /** Makes room for the samples of a pixel at an outline; what `behind` says of it. */
+  private splitPixel(): number {
+    const size = this.k * this.k * 4;
+    if ((this.splits + 1) * size > this.split.length) {
+      const more = new Float32Array(Math.max(4096 * size, this.split.length * 2));
+      more.set(this.split);
+      this.split = more;
+    }
+    return -1 - this.splits++;
   }
 
   /** Distance from the camera plane of a depth key (1/w, or 1 − z_ndc without perspective). */
@@ -249,7 +283,7 @@ export class SpritePainter implements SeeThroughLayer {
 
   /** Lays the painted layer over the samples of a part of the picture and clears it there. */
   private settle(x0: number, y0: number, x1: number, y1: number): void {
-    const { over, w, k, r } = this;
+    const { over, w, k, r, behind, split } = this;
     const color = r.color;
     const cov = r.cov;
     x0 = Math.max(x0, this.x0);
@@ -258,7 +292,23 @@ export class SpritePainter implements SeeThroughLayer {
     y1 = Math.min(y1, this.y1);
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
-        const o = (y * w + x) * 4;
+        const p = y * w + x;
+        if (behind[p] < 0) {
+          let q = (-1 - behind[p]) * k * k * 4;
+          let s1 = y * k * r.width + x * k;
+          for (let sy = 0; sy < k; sy++, s1 += r.width)
+            for (let s = s1; s < s1 + k; s++, q += 4) {
+              const t = 1 - split[q + 3];
+              const c = s * 3;
+              color[c] = color[c] * t + split[q];
+              color[c + 1] = color[c + 1] * t + split[q + 1];
+              color[c + 2] = color[c + 2] * t + split[q + 2];
+              cov[s] = cov[s] * t + split[q + 3];
+              split[q] = split[q + 1] = split[q + 2] = split[q + 3] = 0;
+            }
+          continue;
+        }
+        const o = p * 4;
         const cr = over[o];
         const cg = over[o + 1];
         const cb = over[o + 2];
@@ -293,16 +343,19 @@ export class SpritePainter implements SeeThroughLayer {
     slack: number,
     flat: boolean,
   ): void {
-    const { over, behind, ra, rr, rg, rb, rz } = this;
+    const { over, behind, ra, rr, rg, rb, rz, under } = this;
     let p = y * this.w + xa;
     for (let x = xa; x <= xb; x++, p++) {
       let a = ra[x];
       if (!(a > 0.0015)) continue;
+      const o = p * 4;
+      const covered = over[o + 3];
+      if (under && covered > SOLID) continue;
       let s = behind[p];
       if (s === 0) s = this.look(p);
       if (flat) z = rz[x];
       if (s < 0) {
-        this.paintSamples(p, x, y, z, inv, cover, slack, a, rr[x], rg[x], rb[x]);
+        this.paintSamples(-1 - s, x, y, z, inv, cover, slack, a, rr[x], rg[x], rb[x]);
         continue;
       }
       const d = (s - z + slack) * inv;
@@ -310,19 +363,26 @@ export class SpritePainter implements SeeThroughLayer {
         if (!(d > 0)) continue;
         a *= d < 0.5 ? 2 * d * d : 1 - 2 * (1 - d) * (1 - d);
       }
-      const o = p * 4;
       const c = a * cover;
+      if (under) {
+        a *= 1 - covered;
+        over[o] += rr[x] * a;
+        over[o + 1] += rg[x] * a;
+        over[o + 2] += rb[x] * a;
+        over[o + 3] = covered + c * (1 - covered);
+        continue;
+      }
       const t = 1 - c;
       over[o] = over[o] * t + rr[x] * a;
       over[o + 1] = over[o + 1] * t + rg[x] * a;
       over[o + 2] = over[o + 2] * t + rb[x] * a;
-      over[o + 3] = over[o + 3] * t + c;
+      over[o + 3] = covered * t + c;
     }
   }
 
-  /** Paints one pixel of a sprite over an outline: into each sample, against its own distance. */
+  /** Paints pixel `n` of those at outlines: each sample against its own distance. */
   private paintSamples(
-    p: number,
+    n: number,
     x: number,
     y: number,
     z: number,
@@ -334,22 +394,37 @@ export class SpritePainter implements SeeThroughLayer {
     cg: number,
     cb: number,
   ): void {
-    const { k, r } = this;
-    const { color, cov, depth } = r;
+    const { k, r, split, under } = this;
+    const { depth } = r;
     let s0 = y * k * r.width + x * k;
+    let q = n * k * k * 4;
     for (let sy = 0; sy < k; sy++, s0 += r.width)
-      for (let s = s0; s < s0 + k; s++) {
+      for (let s = s0; s < s0 + k; s++, q += 4) {
         const d = (this.distance(depth[s]) - z + slack) * inv;
         if (!(d > 0)) continue;
         const f = d >= 1 ? a : a * (d < 0.5 ? 2 * d * d : 1 - 2 * (1 - d) * (1 - d));
         const c = f * cover;
-        const t = 1 - c;
-        const o = s * 3;
-        color[o] = color[o] * t + cr * f;
-        color[o + 1] = color[o + 1] * t + cg * f;
-        color[o + 2] = color[o + 2] * t + cb * f;
-        cov[s] = cov[s] * t + c;
+        // under what is there: only what it lets through; over it: it lets less through
+        const mine = under ? f * (1 - split[q + 3]) : f;
+        const t = under ? 1 : 1 - c;
+        split[q] = split[q] * t + cr * mine;
+        split[q + 1] = split[q + 1] * t + cg * mine;
+        split[q + 2] = split[q + 2] * t + cb * mine;
+        split[q + 3] = split[q + 3] * t + mine * cover;
       }
+  }
+
+  /** Whether the layer is solid all over a part of the picture (looked at in a few places). */
+  private hidden(x0: number, y0: number, x1: number, y1: number): boolean {
+    if (!this.under) return false;
+    for (let j = 0; j <= 4; j++)
+      for (let i = 0; i <= 4; i++) {
+        const x = x0 + Math.round(((x1 - x0) * i) / 4);
+        const y = y0 + Math.round(((y1 - y0) * j) / 4);
+        const p = y * this.w + x;
+        if (!(this.over[p * 4 + 3] > SOLID) && !(this.behind[p] < 0)) return false;
+      }
+    return this.over[(y0 * this.w + x0) * 4 + 3] > SOLID;
   }
 
   // ---------------------------------------------------------------- light
@@ -576,18 +651,35 @@ export class SpritePainter implements SeeThroughLayer {
     const y0 = Math.max(0, Math.ceil(cy - radius - 0.5));
     const y1 = Math.min(this.h - 1, Math.floor(cy + radius - 0.5));
     if (x1 < x0 || y1 < y0) return;
+    if (this.hidden(x0, y0, x1, y1)) return;
     this.touch(x0, y0, x1, y1);
-    for (let x = x0; x <= x1; x++) rowBefore[x] = -1;
+    // smoke is smooth: a large puff is worked out at every second or fourth pixel, and between them
+    const step = radius >= COARSER ? 4 : radius >= COARSE ? 2 : 1;
+    const columns = Math.ceil((x1 - x0) / step) + 1;
+    const slope = relief / step;
+    for (let q = 0; q < columns; q++) rowBefore[q] = -1;
     const [lr, lg, lb, rRight, gRight, bRight, rUp, gUp, bUp, rEye, gEye, bEye] = light;
-    for (let y = y0; y <= y1; y++) {
+    const last = Math.ceil((y1 - y0) / step);
+    let above = this.gridA;
+    let grid = this.gridB;
+    for (let j = 0; j <= last; j++) {
+      const y = y0 + j * step;
       const dy = y + 0.5 - cy;
       const Y = dy * inv;
-      const half = radius * Math.sqrt(Math.max(0, 1 - Y * Y));
-      const xa = Math.max(x0, Math.ceil(cx - half - 0.5));
-      const xb = Math.min(x1, Math.floor(cx + half - 0.5));
       let before = -1;
-      for (let x = xa; x <= xb; x++) {
-        const dx = x + 0.5 - cx;
+      for (let q = 0, g = 0; q < columns; q++, g += 4) {
+        const dx = x0 + q * step + 0.5 - cx;
+        const X = dx * inv;
+        const r2 = X * X + Y * Y;
+        if (r2 > 1.3) {
+          grid[g] = 0;
+          grid[g + 1] = lr;
+          grid[g + 2] = lg;
+          grid[g + 3] = lb;
+          before = -1;
+          rowBefore[q] = -1;
+          continue;
+        }
         const u = dx * cos + dy * sin;
         const v = dy * cos - dx * sin;
         // both tiles, between their four nearest values
@@ -621,43 +713,80 @@ export class SpritePainter implements SeeThroughLayer {
         hi = wisps[row2 + iu];
         hi += (wisps[row2 + iu2] - hi) * tu;
         n += (lo + (hi - lo) * tv) * (1 - weight);
-        const X = dx * inv;
-        const r2 = X * X + Y * Y;
-        // the slope of the noise, from the pixels before it in the row and the column
-        const gx = before < 0 ? 0 : (n - before) * relief;
-        const up = rowBefore[x];
-        const gy = up < 0 ? 0 : (n - up) * relief;
+        // the slope of the noise, from the points before it in the row and the column
+        const gx = before < 0 ? 0 : (n - before) * slope;
+        const up = rowBefore[q];
+        const gy = up < 0 ? 0 : (n - up) * slope;
         before = n;
-        rowBefore[x] = n;
-        const body = 1 - r2 * (1 + depth * 0.5) + depth * (n - 0.5) - fray;
-        if (!(body > 0)) {
-          ra[x] = 0;
-          continue;
-        }
-        const s = body * invEdge;
-        const a = s >= 1 ? 1 : s * s * (3 - 2 * s);
-        ra[x] = a * alpha;
+        rowBefore[q] = n;
+        const s = (1 - r2 * (1 + depth * 0.5) + depth * (n - 0.5) - fray) * invEdge;
+        grid[g] = s <= 0 ? 0 : s >= 1 ? alpha : s * s * (3 - 2 * s) * alpha;
         const nx = X - gx;
         const ny = -Y + gy;
-        const q = 1 - nx * nx - ny * ny;
-        const nz = q > 0.02 ? Math.sqrt(q) : 0.14;
-        let cr = lr + rRight * nx + rUp * ny + rEye * nz;
-        let cg = lg + gRight * nx + gUp * ny + gEye * nz;
-        let cb = lb + bRight * nx + bUp * ny + bEye * nz;
-        if (cr < 0) cr = 0;
-        if (cg < 0) cg = 0;
-        if (cb < 0) cb = 0;
-        rr[x] = cr;
-        rg[x] = cg;
-        rb[x] = cb;
-        if (heat > 0) this.glow(batch, x, heat * (0.35 + 1.3 * n) - r2 * 0.35 - 0.3);
+        const k = 1 - nx * nx - ny * ny;
+        const nz = k > 0.02 ? Math.sqrt(k) : 0.14;
+        const cr = lr + rRight * nx + rUp * ny + rEye * nz;
+        const cg = lg + gRight * nx + gUp * ny + gEye * nz;
+        const cb = lb + bRight * nx + bUp * ny + bEye * nz;
+        grid[g + 1] = cr > 0 ? cr : 0;
+        grid[g + 2] = cg > 0 ? cg : 0;
+        grid[g + 3] = cb > 0 ? cb : 0;
+        if (heat > 0) this.glow(batch, grid, g + 1, heat * (0.35 + 1.3 * n) - r2 * 0.35 - 0.3);
       }
-      if (xb >= xa) this.paint(y, xa, xb, z, invSoft, cover, 0, false);
+      // the rows since the one worked out before
+      for (let t = j === 0 ? step : 1; t <= step; t++) {
+        const py = y - step + t;
+        if (py > y1) break;
+        const f = t / step;
+        const Q = (py + 0.5 - cy) * inv;
+        const half = radius * Math.sqrt(Math.max(0, 1 - Q * Q));
+        const xa = Math.max(x0, Math.ceil(cx - half - 0.5));
+        const xb = Math.min(x1, Math.floor(cx + half - 0.5));
+        if (xb < xa) continue;
+        if (step === 1) {
+          for (let x = xa, g = (xa - x0) * 4; x <= xb; x++, g += 4) {
+            ra[x] = grid[g];
+            rr[x] = grid[g + 1];
+            rg[x] = grid[g + 2];
+            rb[x] = grid[g + 3];
+          }
+        } else {
+          let q = Math.floor((xa - x0) / step);
+          let x = x0 + q * step;
+          for (; x <= xb; q++) {
+            const g = q * 4;
+            const h = q + 1 < columns ? g + 4 : g;
+            const a0 = above[g] + (grid[g] - above[g]) * f;
+            const a1 = above[h] + (grid[h] - above[h]) * f;
+            if (a0 === 0 && a1 === 0) {
+              for (let e = 0; e < step && x <= xb; e++, x++) ra[x] = 0;
+              continue;
+            }
+            const r0 = above[g + 1] + (grid[g + 1] - above[g + 1]) * f;
+            const g0 = above[g + 2] + (grid[g + 2] - above[g + 2]) * f;
+            const b0 = above[g + 3] + (grid[g + 3] - above[g + 3]) * f;
+            const da = (a1 - a0) / step;
+            const dr = (above[h + 1] + (grid[h + 1] - above[h + 1]) * f - r0) / step;
+            const dg = (above[h + 2] + (grid[h + 2] - above[h + 2]) * f - g0) / step;
+            const db = (above[h + 3] + (grid[h + 3] - above[h + 3]) * f - b0) / step;
+            for (let e = 0; e < step && x <= xb; e++, x++) {
+              ra[x] = a0 + da * e;
+              rr[x] = r0 + dr * e;
+              rg[x] = g0 + dg * e;
+              rb[x] = b0 + db * e;
+            }
+          }
+        }
+        this.paint(py, xa, xb, z, invSoft, cover, 0, false);
+      }
+      const swap = above;
+      above = grid;
+      grid = swap;
     }
   }
 
-  /** Adds the glow of heat `h` to column `x` of the row. */
-  private glow(batch: SpriteBatch, x: number, h: number): void {
+  /** Adds the glow of heat `h` to the colour at `o`. */
+  private glow(batch: SpriteBatch, out: Float32Array, o: number, h: number): void {
     if (!(h > 0)) return;
     const ramp = batch.ramp!;
     const last = ramp.length / 4 - 1;
@@ -665,9 +794,7 @@ export class SpritePainter implements SeeThroughLayer {
     const j = Math.min(last - 1, Math.floor(at)) * 4;
     const f = at - j / 4;
     const e = h < 0.25 ? h * 4 : 1;
-    this.rr[x] += (ramp[j] + (ramp[j + 4] - ramp[j]) * f) * e;
-    this.rg[x] += (ramp[j + 1] + (ramp[j + 5] - ramp[j + 1]) * f) * e;
-    this.rb[x] += (ramp[j + 2] + (ramp[j + 6] - ramp[j + 2]) * f) * e;
+    for (let c = 0; c < 3; c++) out[o + c] += (ramp[j + c] + (ramp[j + 4 + c] - ramp[j + c]) * f) * e;
   }
 
   /** SPARK, STREAK and DROP: a line along the motion, round at its ends. */

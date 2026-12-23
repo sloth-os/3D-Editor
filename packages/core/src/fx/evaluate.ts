@@ -262,7 +262,7 @@ class EffectRun {
     }
     for (let p: System | null = s, n = 0; p && n <= MAX_SOURCE_DEPTH; p = p.parent, n++)
       parts.push(p.stored.name, p.stored.emitter ?? null);
-    parts.push(s.object.meshKey ?? '');
+    parts.push(s.object.name, s.object.meshKey ?? '');
     for (let p: System | null = s, n = 0; p && n <= MAX_SOURCE_DEPTH; p = p.parent, n++) {
       const other = p.settings.mesh_of ? this.meshObject(p) : null;
       if (other) parts.push(other.id, other.meshKey ?? '', other.worldMatrix);
@@ -311,7 +311,7 @@ class EffectRun {
         id,
         ownerId: s.object.id,
         settings,
-        key: emitterKey(settings.seed, s.object.id, s.stored.name),
+        key: emitterKey(settings.seed, s.object.name, s.stored.name),
         frame: ctx.frame,
         fps: this.fps,
         scale,
@@ -458,7 +458,7 @@ class EffectRun {
     }
     return {
       at: this.tracks.of(object.id, stored),
-      key: emitterKey(settings.seed, object.id, stored.name),
+      key: emitterKey(settings.seed, object.name, stored.name),
       fps: this.fps,
       gravity: this.gravity,
       mesh: this.emissionMesh(s),

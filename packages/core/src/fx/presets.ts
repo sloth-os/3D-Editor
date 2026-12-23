@@ -372,7 +372,7 @@ const DEFS = {
     anchor: 'TOP',
     build: (p) => ({
       emitters: {
-        Flames: { ...flames(p, 0.42, 0.045, 0.045, 85), pull: 1.5 },
+        Flames: { ...flames(p, 0.42, 0.045, 0.045, 95), pull: 1.5, inherit_velocity: 0.8 },
         Smoke: { ...smoke(p, 0.7, 0.13, 10, 1.6, [0.08, 0.07, 0.06]), offset: [0, 0, 0.3], opacity: 0.1 },
         Sparks: embers(p, 4, 0.9, 0.04, 0.003),
       },

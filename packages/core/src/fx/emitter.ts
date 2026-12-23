@@ -810,10 +810,13 @@ export class ParticleEmitter {
   }
 }
 
-/** Random stream of an emitter from its seed, object and name. */
-export function emitterKey(seed: number, ownerId: string, name: string): number {
+/**
+ * Random stream of an emitter from its seed, its object's name and its own: names, not ids, so that a
+ * scene made again by the same steps looks the same, and a copy of a torch burns differently.
+ */
+export function emitterKey(seed: number, owner: string, name: string): number {
   let h = 0x811c9dc5;
-  for (const text of [ownerId, '\u0000', name])
+  for (const text of [owner, '\u0000', name])
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return streamKey(seed, h >>> 0);
 }
