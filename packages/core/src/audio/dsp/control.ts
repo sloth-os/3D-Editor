@@ -63,11 +63,18 @@ export function drift(n: number, rng: Rng, hz: number, loop = false): Float32Arr
   const knots = Array.from({ length: spans + 4 }, () => rng.next() * 2 - 1);
   const knot = (i: number) => knots[loop ? (i + spans) % spans : Math.min(spans + 3, i + 1)];
   const scale = spans / n;
+  let [at, a, b, c, d] = [-1, 0, 0, 0, 0];
   return controlOf(n, (i) => {
     const x = i * scale;
     const k = Math.floor(x);
     const t = x - k;
-    const [a, b, c, d] = [knot(k - 1), knot(k), knot(k + 1), knot(k + 2)];
+    if (k !== at) {
+      at = k;
+      a = knot(k - 1);
+      b = knot(k);
+      c = knot(k + 1);
+      d = knot(k + 2);
+    }
     // a cubic B-spline: no corners, and never outside the values it runs between
     const v =
       ((1 - t) ** 3 * a +

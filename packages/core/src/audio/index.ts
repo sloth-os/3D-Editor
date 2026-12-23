@@ -7,3 +7,5 @@ export * from './generators';
 export * from './mixer';
 export * from './library';
 export * from './files';
+export * from './voice';
+export * from './music';

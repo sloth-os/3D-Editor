@@ -121,6 +121,56 @@ const BLUR = [
   [151, 353, 113, 293],
 ];
 
+/** Blurs a block by one all-pass; gives the delay's new place. */
+function allPass(y: Float64Array, size: number, line: Float64Array, at: number): number {
+  for (let j = 0; j < size; j++) {
+    const old = line[at];
+    const w = y[j] + 0.6 * old;
+    line[at] = calm(w);
+    y[j] = old - 0.6 * w;
+    if (++at === line.length) at = 0;
+  }
+  return at;
+}
+
+/** Reads a block out of a delay through its filter and adds it to `sum`; gives the filter's state. */
+function drain(
+  out: Float64Array,
+  sum: Float64Array,
+  size: number,
+  line: Float64Array,
+  at: number,
+  state: number,
+  open: number,
+  gain: number,
+): number {
+  for (let j = 0; j < size; j++) {
+    state += open * (line[at] - state);
+    const v = state * gain;
+    out[j] = v;
+    sum[j] += v;
+    if (++at === line.length) at = 0;
+  }
+  return state;
+}
+
+/** Writes a block into a delay: what came out of it, less a share of all, and what enters. */
+function fill(
+  line: Float64Array,
+  at: number,
+  size: number,
+  read: Float64Array,
+  sum: Float64Array,
+  enter: Float64Array,
+  sign: number,
+): number {
+  for (let j = 0; j < size; j++) {
+    line[at] = calm(read[j] - sum[j] + enter[j] * sign);
+    if (++at === line.length) at = 0;
+  }
+  return at;
+}
+
 /** The echo of a room to a sound of one or two channels, as many samples and channels as it has. */
 export function reverb(input: readonly Float32Array[], room: Room, loop = false): Float32Array[] {
   const n = input[0].length;
@@ -131,70 +181,68 @@ export function reverb(input: readonly Float32Array[], room: Room, loop = false)
   const lines = LINES.map((d) => new Float64Array(Math.max(16, Math.round(d * room.size))));
   const at = new Int32Array(count);
   const damp = new Float64Array(count);
-  const gain = new Float64Array(count);
-  const pole = new Float64Array(count);
-  lines.forEach((line, i) => {
-    gain[i] = 10 ** ((-3 * line.length) / (room.seconds * SOUND_RATE));
-    // high tones die sooner: a one-pole filter in every delay
-    const high = gain[i] ** (1 / Math.max(0.1, room.bright));
-    const g = high / gain[i];
-    pole[i] = (1 - g) / (1 + g);
-  });
   const blur = BLUR.map((list) =>
     list.map((d) => ({ line: new Float64Array(Math.max(4, Math.round(d * (0.5 + room.size / 2)))), at: 0 })),
   );
   const before = Math.round(room.before * SOUND_RATE);
-  const early = room.early.map(([t, level], i) => ({ d: Math.round(t * SOUND_RATE), level, side: i % 2 }));
-  const read = new Float64Array(count);
   const scale = Math.sqrt(1 - 10 ** (-6 * 0.045 * (room.size / room.seconds))) * room.tail * 0.9;
 
-  const sample = (x: Float32Array, i: number): number => (i >= 0 ? x[i] : loop ? x[i + n] : 0);
-  const enter = new Float64Array(2);
-  for (let i = -warm; i < n; i++) {
+  // in blocks no longer than the shortest delay, what comes out of a delay does not depend on what goes
+  // in meanwhile: each delay can be read through at once, and then written
+  const block = Math.min(...lines.map((l) => l.length));
+  const enter = [new Float64Array(block), new Float64Array(block)];
+  const read = lines.map(() => new Float64Array(block));
+  const sum = new Float64Array(block);
+  for (let from = -warm; from < n; from += block) {
+    const size = Math.min(block, n - from);
     for (let s = 0; s < 2; s++) {
       const x = input[Math.min(s, sides - 1)];
-      let v = sample(x, i - before);
-      // four all-passes in a row
-      for (const b of blur[s]) {
-        const old = b.line[b.at];
-        const w = v + 0.6 * old;
-        b.line[b.at] = calm(w);
-        v = old - 0.6 * w;
-        if (++b.at === b.line.length) b.at = 0;
+      const y = enter[s];
+      for (let j = 0; j < size; j++) {
+        const i = from + j - before;
+        y[j] = i >= 0 ? x[i] : loop ? x[i + n] : 0;
       }
-      enter[s] = v;
+      // four all-passes in a row
+      for (const b of blur[s]) b.at = allPass(y, size, b.line, b.at);
     }
-    let sum = 0;
-    for (let k = 0; k < count; k++) {
-      const v = lines[k][at[k]];
-      damp[k] += (1 - pole[k]) * (v - damp[k]);
-      read[k] = damp[k] * gain[k];
-      sum += read[k];
-    }
-    sum *= 2 / count;
-    for (let k = 0; k < count; k++) {
-      lines[k][at[k]] = calm(read[k] - sum + (k & 1 ? enter[1] : enter[0]) * (k & 2 ? -1 : 1));
-      if (++at[k] === lines[k].length) at[k] = 0;
-    }
-    if (i < 0) continue;
-    const l = read[0] - read[2] + read[4] - read[6];
-    const r = read[1] - read[3] + read[5] - read[7];
-    if (sides === 1) out[0][i] = (l + r) * 0.5 * scale;
-    else {
-      out[0][i] = l * scale;
-      out[1][i] = r * scale;
-    }
+    sum.fill(0);
+    lines.forEach((line, k) => {
+      const gain = 10 ** ((-3 * line.length) / (room.seconds * SOUND_RATE));
+      // high tones die sooner: a one-pole filter in every delay
+      const g = gain ** (1 / Math.max(0.1, room.bright)) / gain;
+      damp[k] = drain(read[k], sum, size, line, at[k], damp[k], 1 - (1 - g) / (1 + g), gain);
+    });
+    for (let j = 0; j < size; j++) sum[j] *= 2 / count;
+    lines.forEach((line, k) => {
+      at[k] = fill(line, at[k], size, read[k], sum, enter[k & 1], k & 2 ? -1 : 1);
+    });
+    const skip = Math.max(0, -from);
+    if (sides === 1)
+      for (let j = skip; j < size; j++) {
+        const l = read[0][j] - read[2][j] + read[4][j] - read[6][j];
+        const r = read[1][j] - read[3][j] + read[5][j] - read[7][j];
+        out[0][from + j] = (l + r) * 0.5 * scale;
+      }
+    else
+      for (let s = 0; s < 2; s++) {
+        const [a, b, c, d] = [read[s], read[s + 2], read[s + 4], read[s + 6]];
+        const y = out[s];
+        for (let j = skip; j < size; j++) y[from + j] = (a[j] - b[j] + c[j] - d[j]) * scale;
+      }
   }
-  for (const { d, level, side } of early)
+  room.early.forEach(([seconds, level], e) => {
+    const side = e % 2;
+    const d = Math.round(seconds * SOUND_RATE);
+    const x = input[Math.min(side, sides - 1)];
     for (let s = 0; s < sides; s++) {
       // an echo is stronger on its own side and reaches the other one from there
       const own = sides === 1 || s === side;
-      const x = input[Math.min(side, sides - 1)];
       const y = out[s];
       const g = level * (own ? 1 : 0.45);
       const late = own ? d : d + 13;
-      if (loop) for (let i = 0; i < n; i++) y[i] += g * x[(((i - late) % n) + n) % n];
-      else for (let i = late; i < n; i++) y[i] += g * x[i - late];
+      if (loop) for (let i = 0; i < Math.min(late, n); i++) y[i] += g * x[(((i - late) % n) + n) % n];
+      for (let i = late; i < n; i++) y[i] += g * x[i - late];
     }
+  });
   return out;
 }

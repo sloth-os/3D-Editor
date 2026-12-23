@@ -303,7 +303,7 @@ export function roleVoice(
     pitch: Math.round(base.pitch * (1 + step * 0.07)),
     size: Math.round(base.size * (1 - step * 0.03) * 100) / 100,
     rate: old ? 140 : base.rate,
-    ...(old ? { breath: 0.3 } : {}),
+    ...(old ? { breath: 0.3, rough: 0.4 } : {}),
   };
 }
 
