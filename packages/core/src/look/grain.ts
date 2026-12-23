@@ -121,32 +121,44 @@ export function displayToBytes(
 ): void {
   const noise = grain ? grainRows(width, height, grain) : null;
   const strength = grain?.strength ?? 0;
-  for (let y = 0, p = 0; y < height; y++) {
-    const n = noise?.(y);
-    for (let x = 0, o = 0; x < width; x++, p += 4, o += 3) {
-      const a = px[p + 3];
-      if (!(a > 0)) {
-        out[p] = out[p + 1] = out[p + 2] = out[p + 3] = 0;
-        continue;
-      }
-      const t = ditherThreshold(x, y);
-      let r = px[p];
-      let g = px[p + 1];
-      let b = px[p + 2];
-      if (n) {
-        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        const m = l > 0 ? (l < 1 ? 4 * l * (1 - l) : 0) : 0;
-        // broad over the midtones, gone at black and white
-        const s = strength * m * (1.6 - 0.6 * m);
-        r += s * n[o];
-        g += s * n[o + 1];
-        b += s * n[o + 2];
-      }
-      // (the clamped array clamps to 0..255 and maps NaN to 0)
-      out[p] = Math.floor(r * 255 + t);
-      out[p + 1] = Math.floor(g * 255 + t);
-      out[p + 2] = Math.floor(b * 255 + t);
-      out[p + 3] = Math.round(a * 255);
+  for (let y = 0; y < height; y++)
+    rowToBytes(px, y * width * 4, width, y, noise ? noise(y) : null, strength, out);
+}
+
+/** Row `y` of `displayToBytes`, from `at` on in `px`; `noise` is its row of the grain. */
+export function rowToBytes(
+  px: Float32Array,
+  at: number,
+  width: number,
+  y: number,
+  noise: Float32Array | null,
+  strength: number,
+  out: Uint8ClampedArray,
+): void {
+  const n = noise;
+  for (let x = 0, o = 0, p = at, q = y * width * 4; x < width; x++, p += 4, q += 4, o += 3) {
+    const a = px[p + 3];
+    if (!(a > 0)) {
+      out[q] = out[q + 1] = out[q + 2] = out[q + 3] = 0;
+      continue;
     }
+    const t = ditherThreshold(x, y);
+    let r = px[p];
+    let g = px[p + 1];
+    let b = px[p + 2];
+    if (n) {
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const m = l > 0 ? (l < 1 ? 4 * l * (1 - l) : 0) : 0;
+      // broad over the midtones, gone at black and white
+      const s = strength * m * (1.6 - 0.6 * m);
+      r += s * n[o];
+      g += s * n[o + 1];
+      b += s * n[o + 2];
+    }
+    // (the clamped array clamps to 0..255 and maps NaN to 0)
+    out[q] = Math.floor(r * 255 + t);
+    out[q + 1] = Math.floor(g * 255 + t);
+    out[q + 2] = Math.floor(b * 255 + t);
+    out[q + 3] = Math.round(a * 255);
   }
 }

@@ -6,7 +6,7 @@ import { filmToDisplayValues, filmToRGBA8 } from '../render/pathtrace/display';
 import { whiteBalanceMatrix } from './balance';
 import { addGlow, glowBufferBytes, planGlow, type GlowPlan } from './glow';
 import { applyGrade, applySharpen, planGrade, type GradePlan } from './grade';
-import { displayToBytes, planGrain, type GrainPlan } from './grain';
+import { displayToBytes, grainRows, planGrain, rowToBytes, type GrainPlan } from './grain';
 import { applyLens, applyVignette, planLens, vignetteTable, type LensPlan } from './lens';
 import type { LookLut } from './lut';
 import { completeLook } from './settings';
@@ -223,6 +223,97 @@ function showLight(T: Float32Array, x: number): number {
   return T[i] + (T[i + 1] - T[i]) * (t - i);
 }
 
+/** Colours whose grade is remembered (a power of two). */
+const KEPT_COLOURS = 1 << 14;
+
+/**
+ * `gradePicture` for a look that makes of a colour the same colour everywhere: row by row, every colour
+ * once as long as it is remembered.
+ */
+function gradeColours(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  plan: FinishPlan,
+  share: number,
+): void {
+  const light = !!plan.balance || plan.exposure !== 1;
+  const T = byteLight();
+  const S = lightTable();
+  // colour → its place here, the row it was met in, and its place in that row's list
+  const keys = new Int32Array(KEPT_COLOURS).fill(-1);
+  const met = new Int32Array(KEPT_COLOURS).fill(-1);
+  const place = new Int32Array(KEPT_COLOURS);
+  const kept = new Float32Array(KEPT_COLOURS * 3);
+  // the colours of the row that have to be graded, and for each pixel which of them it has (−1: none)
+  const list = new Float32Array(width * 4);
+  const homes = new Int32Array(width);
+  const which = new Int32Array(width);
+  const row = new Float32Array(width * 4);
+  const noise = plan.grain && grainRows(width, height, plan.grain);
+  const strength = plan.grain ? plan.grain.strength * share : 0;
+  for (let y = 0; y < height; y++) {
+    const at = y * width * 4;
+    let count = 0;
+    for (let x = 0, p = at, o = 0; x < width; x++, p += 4, o += 4) {
+      const key = (data[p] << 16) | (data[p + 1] << 8) | data[p + 2];
+      const home = (Math.imul(key, 0x9e3779b1) >>> 18) & (KEPT_COLOURS - 1);
+      if (keys[home] === key) {
+        if (met[home] === y) which[x] = place[home];
+        else {
+          which[x] = -1;
+          row[o] = kept[home * 3];
+          row[o + 1] = kept[home * 3 + 1];
+          row[o + 2] = kept[home * 3 + 2];
+        }
+        continue;
+      }
+      keys[home] = key;
+      met[home] = y;
+      place[home] = count;
+      which[x] = count;
+      homes[count] = home;
+      const q = count++ * 4;
+      list[q] = light ? T[data[p]] : data[p] / 255;
+      list[q + 1] = light ? T[data[p + 1]] : data[p + 1] / 255;
+      list[q + 2] = light ? T[data[p + 2]] : data[p + 2] / 255;
+      list[q + 3] = 1;
+    }
+    if (light) {
+      applyLight(list, count, plan.exposure, plan.balance);
+      for (let q = 0; q < count * 4; q += 4) {
+        list[q] = showLight(S, list[q]);
+        list[q + 1] = showLight(S, list[q + 1]);
+        list[q + 2] = showLight(S, list[q + 2]);
+      }
+    }
+    if (plan.grade) applyGrade(list, count, plan.grade);
+    for (let c = 0; c < count; c++) {
+      const home = homes[c];
+      if (place[home] !== c) continue;
+      met[home] = -1;
+      kept[home * 3] = list[c * 4];
+      kept[home * 3 + 1] = list[c * 4 + 1];
+      kept[home * 3 + 2] = list[c * 4 + 2];
+    }
+    for (let x = 0, p = at, o = 0; x < width; x++, p += 4, o += 4) {
+      const q = which[x] * 4;
+      if (q >= 0) {
+        row[o] = list[q];
+        row[o + 1] = list[q + 1];
+        row[o + 2] = list[q + 2];
+      }
+      if (share < 1)
+        for (let k = 0; k < 3; k++) {
+          const was = data[p + k] / 255;
+          row[o + k] = was + (row[o + k] - was) * share;
+        }
+      row[o + 3] = data[p + 3] / 255;
+    }
+    rowToBytes(row, 0, width, y, noise && noise(y), strength, data);
+  }
+}
+
 /**
  * Lays a look over a finished picture, in place: over the edit under an adjustment strip, over a still.
  * `amount` mixes it in (0…1, the grain with it), `filmFrame` moves its grain. The light part of the look
@@ -241,6 +332,8 @@ export function gradePicture(
   const { width, height, data } = image;
   const plan = planFinish(completeLook(look), width, height, { ...opts, filmFrame });
   if (isPlainFinish(plan) && plan.exposure === 1) return;
+  if (!plan.lens && !plan.glow && !plan.vignette && !(plan.sharpen > 0))
+    return gradeColours(data, width, height, plan, share);
   const n = width * height * 4;
   const picture = pooledFloat32('look picture', n);
   let px = picture;
