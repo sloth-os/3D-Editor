@@ -33,8 +33,8 @@ const AHEAD = 0.32;
 /** Share of the box's half size at which its particles start to fade. */
 const CLEAR = 0.8;
 /** Particles fade out between these distances from the lens (m). */
-const NEAR_GONE = 0.25;
-const NEAR_CLEAR = 0.9;
+const NEAR_GONE = 0.35;
+const NEAR_CLEAR = 1.5;
 
 /** Where the sprites of a batch are for one viewer (SpriteBatch.around). */
 export function placeSprites(batch: SpriteBatch, view: Viewpoint): PlacedSprites {
@@ -61,8 +61,12 @@ export function placeSprites(batch: SpriteBatch, view: Viewpoint): PlacedSprites
     let f = edge((Math.abs(x - cx) * 2) / sx) * edge((Math.abs(y - cy) * 2) / sy);
     if (use === 'GROUND') {
       const h = m ? coverAt(m, x, y) : -Infinity;
-      if (h === -Infinity) f = 0;
-      else z += h;
+      // (nor on roofs above the viewer, where only wisps that hang over their edges would be seen)
+      if (h === -Infinity || h > eye[2] + 0.5) f = 0;
+      else {
+        z += h;
+        if (h > eye[2]) f *= 1 - (h - eye[2]) / 0.5;
+      }
     } else {
       z += sz * Math.round((cz - z) / sz);
       f *= edge((Math.abs(z - cz) * 2) / sz);

@@ -45,6 +45,8 @@ const FLAT_SHARE = 0.05;
 const MIN_RADIUS = 0.75;
 /** Sprites larger than this many pixels are drawn at most this large (the camera is inside them). */
 const MAX_RADIUS = 6000;
+/** How far the middle of a tongue of fire is from its root (share of half its length). */
+const ROOT = 0.72;
 const TILE_MASK = NOISE_TILE - 1;
 
 /** How the sprites of a batch are drawn. */
@@ -561,9 +563,9 @@ export class SpritePainter implements SeeThroughLayer {
     const bv = seed * 1759 - age * 12;
     const weight = smoke ? 0.62 : 0.55;
     // edge: from a soft falloff to a crisp torn outline
-    const depth = 0.75 * ragged;
-    const fray = age * age * depth * 1.1;
-    const edge = smoke ? 0.62 - 0.42 * ragged : 1;
+    const depth = (smoke ? 1.5 : 0.75) * ragged;
+    const fray = (smoke ? 0.12 + 0.5 * age * age : 1.1 * age * age) * depth;
+    const edge = smoke ? 0.85 - 0.3 * ragged : 1;
     const relief = smoke ? 0.045 * (0.4 + ragged) * radius : 0;
     const invEdge = 1 / edge;
     const invSoft = this.inverseSoftness(batch);
@@ -900,7 +902,7 @@ export class SpritePainter implements SeeThroughLayer {
           rb[x] = b0 * (1 + 0.5 * k * Math.cos(w + 4.2)) + spot * 0.6 * b0;
         };
       case 'RING': {
-        const width = Math.max(px, 0.05 + 0.13 * (1 - age));
+        const width = Math.max(px, 0.035 + 0.1 * (1 - age));
         return (x, u, v, alpha) => {
           const d = (Math.sqrt(u * u + v * v) - (1 - width)) / width;
           const f = 1 - d * d;
@@ -940,10 +942,17 @@ export class SpritePainter implements SeeThroughLayer {
           set(x, e > 0 ? (e >= 1 ? 1 : e) * alpha : 0, 1);
         };
       default:
-        return (x, u, v, alpha) => {
-          const f = 1 - u * u - v * v;
-          set(x, f > 0 ? f * f * alpha : 0, 1);
-        };
+        // what glows has a small bright middle in a faint halo, not the look of a disc
+        return batch.emission > 1
+          ? (x, u, v, alpha) => {
+              const f = Math.max(0, 1 - u * u - v * v);
+              const g = f * f;
+              set(x, g * (0.18 + 0.82 * g * g) * alpha, 1);
+            }
+          : (x, u, v, alpha) => {
+              const f = 1 - u * u - v * v;
+              set(x, f > 0 ? f * f * alpha : 0, 1);
+            };
     }
   }
 
@@ -1188,6 +1197,9 @@ export class SpritePainter implements SeeThroughLayer {
     const ux = (ax * c - ay * s) / l;
     const uy = (ay * c + ax * s) / l;
     const long = wide + (tall - wide) * flatness;
+    // the particle is where it burns, near the root; the tongue stands above it
+    cx += ux * long * ROOT * flatness;
+    cy -= uy * long * ROOT * flatness;
     // across: (uy, −ux) on a picture whose y points up
     const ex = Math.abs(uy) * wide + Math.abs(ux) * long;
     const ey = Math.abs(ux) * wide + Math.abs(uy) * long;
