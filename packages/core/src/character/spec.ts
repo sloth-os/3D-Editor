@@ -316,7 +316,7 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     return { item: c.item, color, trim: trim.toLowerCase() };
   });
   const own = FACES[kind];
-  const skin = (spec.skin ?? '#efb185').toLowerCase();
+  const skin = (spec.skin ?? '#f4a670').toLowerCase();
   const face: Required<CharacterFace> = {
     shape: 'oval',
     jaw: 0,

@@ -117,7 +117,7 @@ export function faceMeasures(design: CharacterDesign, marks: HumanoidMarks): Fac
     chin,
     eye: both((s): Vec3 => [s * x, eyeY, z]),
     eyeR,
-    lidR: 1.1 * eyeR,
+    lidR: 1.075 * eyeR,
     lids: {
       corner: 60 * DEG,
       upper: (28 - 9 * eyes.lids) * DEG,
@@ -140,7 +140,7 @@ export function faceMeasures(design: CharacterDesign, marks: HumanoidMarks): Fac
     ear: both((s): Vec3 => [s * 0.388 * H, 0.035 * H, chin + 0.42 * H]),
     earK: 1 + 0.22 * face.ears,
     brow: (0.212 + 0.02 * eyes.size) * H,
-    jaw: { head: [0, 0.0 * H, chin + 0.3 * H], tail: [0, -0.34 * H, chin + 0.02 * H] },
+    jaw: { head: [0, 0.0 * H, chin + 0.3 * H], tail: [0, -0.34 * H, chin + 0.3 * H] },
   };
 }
 
@@ -154,6 +154,19 @@ export function lidEdge(l: LidOpening, psi: number, open = 1): [number, number] 
   const side = Math.abs(s) ** (s > 0 ? 0.8 : 0.95) * (1 + peak * c * Math.abs(s));
   const e = s > 0 ? l.upper : -l.lower;
   return [l.corner * c, base + (s >= 0 ? 1 : -1) * e * side * open];
+}
+
+/** An angle about the eyeball's X axis: that of a place at azimuth `a` and elevation `e`. */
+const aboutX = (a: number, e: number): number => Math.atan2(Math.sin(e), Math.cos(a) * Math.cos(e));
+
+/**
+ * How far the lids' edge at angle `psi` turns about the eyeball's X axis until the eye is shut (upper lid
+ * positive, downwards): the lids meet on a curve that hangs between the corners, which stay in place.
+ */
+export function lidTurn(l: LidOpening, psi: number): number {
+  const c = Math.cos(psi);
+  const shut = aboutX(l.corner * c, l.tilt * c) + l.closed * Math.max(0, 1 - c * c) ** 0.75;
+  return aboutX(...lidEdge(l, psi)) - shut;
 }
 
 /** A place on a ball about an eye: `a` outwards (away from the nose), `e` up. */

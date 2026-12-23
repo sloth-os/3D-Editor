@@ -1,6 +1,6 @@
 import type { Viseme } from '../doc/film-types';
 import type { FaceMeasures } from './face-measures';
-import { lidTurns } from './face-skin';
+import { LID_KEYS, LID_OVER as OVER, lidTurns } from './face-skin';
 
 /*
  * What a face is acted with: named controls, each a number, and what they do to the shape keys of the
@@ -34,7 +34,8 @@ export const FACE_CONTROLS = {
   sneer: { about: 'nose wrinkled, the lip under it raised', sided: true, min: 0, keys: { noseSneer: 1 }, bones: { lid_lower: -2 } },
   cheekRaise: { about: 'cheeks pushed up under the eyes, as in a real smile', sided: true, min: 0, keys: { cheekSquint: 1 }, bones: { lid_lower: -8 } },
   squint: { about: 'lids drawn together', sided: true, min: 0, keys: { cheekSquint: 0.35 }, bones: { lid_upper: 13, lid_lower: -10 } },
-  wide: { about: 'lids wide open', sided: true, min: 0, bones: { lid_upper: -15, lid_lower: 5 } },
+  wide: { about: 'lids wide open', sided: true, min: 0, bones: { lid_upper: -12, lid_lower: 5 } },
+  smileEyes: { about: 'eyes laughed shut: the lower lids pushed up into arcs', sided: true, min: 0, keys: { cheekSquint: 0.6 }, bones: { lid_upper: 25, lid_lower: -42 } },
   lidDrop: { about: 'upper lids hang: tired, bored', sided: true, min: 0, bones: { lid_upper: 24 } },
   lidAngle: { about: 'upper lids slanted: 1 towards the nose (anger), −1 towards the temples (grief)', sided: true, min: -1, bones: { lid_tilt: 13 } },
   blink: { about: 'eye shut', sided: true, min: 0 },
@@ -115,9 +116,6 @@ export const FACE_BONE_CHANNELS = [
   'jaw:ty',
 ] as const;
 
-/** How far past the line on which they meet the upper lids go, so that a glance up leaves no gap. */
-const OVER = 7 * DEG;
-
 export function faceChannels(m: FaceMeasures, values: ReadonlyMap<string, number>): FaceChannels {
   const out: FaceChannels = new Map();
   const add = (k: string, v: number) => {
@@ -167,11 +165,12 @@ export function faceChannels(m: FaceMeasures, values: ReadonlyMap<string, number
     const u = `lid_upper.${S}:x`;
     const l = `lid_lower.${S}:x`;
     const upper = Math.min(turns.upper + OVER, out.get(u) ?? 0);
-    const lower = Math.max(turns.lower - 4 * DEG, out.get(l) ?? 0);
+    const lower = Math.max(turns.lower - 28 * DEG, out.get(l) ?? 0);
     const b = shut[S];
     const put = (k: string, v: number) => (v ? out.set(k, v) : out.delete(k));
     put(u, upper + (turns.upper + OVER - upper) * b);
     put(l, lower + (turns.lower - lower) * b);
+    put(LID_KEYS[S], Math.max(0, (out.get(u) ?? 0) / (turns.upper + OVER)));
     put(`lid_upper.${S}:y`, (out.get(`lid_upper.${S}:y`) ?? 0) * (1 - 0.7 * b));
   }
   for (const [k, v] of out) if (!k.includes(':')) out.set(k, Math.min(1.3, Math.max(-0.3, v)));
@@ -183,11 +182,11 @@ export const EXPRESSIONS = {
   neutral: { about: 'at rest', controls: {} },
   joy: {
     about: 'a warm, open smile',
-    controls: { smile: 0.85, 'smile.L': 0.92, cheekRaise: 0.55, upperLip: 0.35, jawOpen: 0.3, browRaise: 0.35, squint: 0.1 },
+    controls: { smile: 0.85, 'smile.L': 0.92, cheekRaise: 0.45, smileEyes: 0.2, upperLip: 0.7, jawOpen: 0.32, browRaise: 0.4 },
   },
   laugh: {
     about: 'a big laugh, eyes nearly shut',
-    controls: { smile: 1, cheekRaise: 1, upperLip: 0.6, lowerLip: 0.25, jawOpen: 0.95, browRaise: 0.55, 'browRaise.L': 0.65, squint: 0.75, blink: 0.35 },
+    controls: { smile: 1, cheekRaise: 0.5, smileEyes: 1, upperLip: 0.85, lowerLip: 0.2, jawOpen: 0.95, browRaise: 0.6, 'browRaise.L': 0.7 },
   },
   content: { about: 'a small closed smile', controls: { smile: 0.55, 'smile.R': 0.62, cheekRaise: 0.3, squint: 0.15, browRaise: 0.15 } },
   sad: {

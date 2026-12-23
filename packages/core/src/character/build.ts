@@ -11,7 +11,7 @@ import { HAND_SEAM, handSurface } from './hand';
 import { EYE_GLINT, EYE_IRIS, EYE_PUPIL, EYE_WHITE, eyeSurface } from './eyes';
 import { HEAD_SLOTS, faceMesh, type FaceMesh, type HeadSlot } from './face';
 import { faceShifts } from './face-keys';
-import { bodyColors, faceColors, faceGroups } from './face-skin';
+import { bodyColors, faceColors, faceGroups, lidShifts } from './face-skin';
 import { hairSurface } from './hair';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign } from './spec';
@@ -269,24 +269,27 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     brows: material('brows', 'Brows', browColour(design.hair.color, design.skin), 0.7),
     lashes: material('lashes', 'Lashes', dark, 0.6),
     mouth: material('mouth', 'Mouth', '#7c2226', 0.6),
-    teeth: material('teeth', 'Teeth', '#f6f0e4', 0.25),
+    teeth: material('teeth', 'Teeth', '#fffaf0', 0.25),
     tongue: material('tongue', 'Tongue', '#d0626a', 0.4),
   };
+  const groups = faceGroups(face, field.weights(head.positions));
   put(
     'Head',
     head,
     HEAD_SLOTS.map((k) => slots[k]),
     head.positions,
-    [...faceGroups(face, field.weights(head.positions))],
+    [...groups],
     faceColors(face, design),
   );
-  parts[parts.length - 1].keys = faceShifts(face);
+  parts[parts.length - 1].keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
   const eyes: string[] = [];
   eyes[EYE_WHITE] = material('eye_white', 'Eye White', '#f7f4ee', 0.22);
   eyes[EYE_IRIS] = material('iris', 'Iris', design.eyes.color, 0.22);
   eyes[EYE_PUPIL] = material('pupil', 'Pupil', '#0b0908', 0.16);
   eyes[EYE_GLINT] = material('glint', 'Glint', '#ffffff', 0.3);
   materials.find((x) => x.key === 'glint')!.glow = 0.75;
+  // a little light of their own: the lips' shade would make them grey
+  materials.find((x) => x.key === 'teeth')!.glow = 0.1;
   const eye = eyeSurface(face.measures, design.detail);
   const bone = (name: string, on: (s: Side | null) => boolean): [string, Float32Array] => [
     name,

@@ -82,7 +82,9 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
   const up = Math.max(0, half);
   const down = Math.max(0, -half);
   /** Weight of the corner of one side: grows along the lips, fades in the cheek. */
-  const corner = t <= 0 ? 0 : t < 1 ? t ** 1.8 : bell((t - 1) * M.half, 0.105 * H);
+  const corner = t <= 0 ? 0 : t < 1 ? t * t * (1.6 - 0.6 * t * t) : bell((t - 1) * M.half, 0.12 * H);
+  /** How far a lip moves up or down along the mouth: most in the middle, nothing past the corners. */
+  const across = Math.abs(t) < 1 ? 1 - 0.7 * t * t : 0.3 * bell((Math.abs(t) - 1) * M.half, 0.05 * H);
   const tall = (above: number, below: number) => bell(dz, (dz > 0 ? above : below) * H);
   const middle = (r: number) => bell(p[0], r * M.half);
   const front = ease(0.02 * H, -0.12 * H, p[1]);
@@ -120,12 +122,12 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
       break;
     }
     case 'mouthUpperUp': {
-      const w = bell(t - 0.42, 0.5) * ease(-0.55, 0.1, t) * up * (dz > 0.02 * H ? tall(0.085, 1) : 1) * front;
-      out = { x: 0, z: 0.05 * H * w, out: 0.006 * H * w };
+      const w = ease(-0.6, 0.6, t) * across * up * (dz > 0.02 * H ? tall(0.085, 1) : 1) * front;
+      out = { x: 0, z: 0.06 * H * w, out: 0.006 * H * w };
       break;
     }
     case 'mouthLowerDown': {
-      const w = bell(t - 0.42, 0.5) * ease(-0.55, 0.1, t) * down * (dz < -0.03 * H ? tall(1, 0.09) : 1) * front;
+      const w = ease(-0.6, 0.6, t) * across * down * (dz < -0.03 * H ? tall(1, 0.09) : 1) * front;
       out = { x: 0, z: -0.05 * H * w, out: 0.008 * H * w };
       break;
     }
@@ -150,7 +152,7 @@ function moveOf(key: string, face: FaceMesh, info: FaceInfo, v: number, p: Reado
       const near =
         zone === 'brow'
           ? s * p[0] > 0 ? 1 : 0
-          : 0.8 * front * bell(p[2] - line, (p[2] > line ? 0.1 : 0.075) * H) * ease(-0.03 * H, 0.03 * H, s * p[0]) * ease(2.3, 1.1, a);
+          : 0.62 * front * bell(p[2] - line, (p[2] > line ? 0.11 : 0.1) * H) * ease(-0.03 * H, 0.03 * H, s * p[0]) * ease(2.3, 1.1, a);
       if (base === 'browDown') {
         const inner = 1 - ease(-1.1, 0.75, a);
         out = { x: -s * 0.024 * H * inner * near, z: -H * (0.054 * inner + 0.01 - 0.012 * ease(0.2, 1, a)) * near, out: 0.012 * H * inner * near };

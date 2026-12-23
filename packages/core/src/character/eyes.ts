@@ -43,7 +43,7 @@ export function eyeSurface(m: FaceMeasures, detail: 0 | 1 | 2): EyeMesh {
   };
   const white = (a: number) => (up: number): [number, number, number] => {
     const e = Math.sin(a) * up;
-    const shade = 1 - 0.34 * smooth(0.12, 0.62, e) - 0.05 * smooth(0.75, 1.1, a);
+    const shade = 1 - 0.24 * smooth(0.12, 0.62, e) - 0.05 * smooth(0.75, 1.1, a);
     return [shade, shade * (1 - 0.02 * (1 - shade)), shade];
   };
   rings.push({ a: pupil * 0.55, mat: EYE_PUPIL, tint: () => [1, 1, 1] });
@@ -104,10 +104,10 @@ export function eyeSurface(m: FaceMeasures, detail: 0 | 1 | 2): EyeMesh {
         side.push(null);
         colors.push(1, 1, 1, 1);
       };
-      put(0, 0, 1.016);
+      put(0, 0, 1.007);
       for (let k = 0; k < n; k++) {
         const b = (2 * Math.PI * k) / n;
-        put(r * Math.cos(b), r * 1.1 * Math.sin(b), 1.008);
+        put(r * Math.cos(b), r * 1.1 * Math.sin(b), 1.004);
       }
       for (let k = 0; k < n; k++) face([base, base + 1 + k, base + 1 + ((k + 1) % n)], EYE_GLINT);
     }

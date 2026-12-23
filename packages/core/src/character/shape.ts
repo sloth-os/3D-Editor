@@ -290,7 +290,17 @@ export function neckSeam(shape: BodyShape): number {
 export function pastNeck(shape: BodyShape): (p: Readonly<Vec3>) => number {
   const seam = neckSeam(shape);
   const r = 1.1 * shape.neck.sections[0].w;
-  return (p) => p[2] - seam - 0.6 * Math.max(0, Math.abs(p[0]) - r);
+  const neck = new ShapeField();
+  for (const S of SIDES) neck.add(loftOf(shape.slope[S]), shape.seam.neck);
+  neck.add(loftOf(shape.neck), shape.seam.neck);
+  const skull = new ShapeField();
+  for (const m of shape.skull) skull.add(massOf(m), m.k);
+  // a jaw that hangs beside the neck, lower than the seam, is the head's
+  return (p) =>
+    Math.max(
+      p[2] - seam - 0.6 * Math.max(0, Math.abs(p[0]) - r),
+      p[2] > seam - 0.1 * shape.h ? neck.value(p[0], p[1], p[2]) - skull.value(p[0], p[1], p[2]) : -Infinity,
+    );
 }
 
 /** The skin's field in the modelling pose, without hands and feet, the head only roughly. */
