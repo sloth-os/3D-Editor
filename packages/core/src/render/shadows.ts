@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/types';
 import { invert4, lookAt4 } from '../math/mat4';
 import type { Bounds, RenderView } from './view';
+import type { FilmShadow } from './film-shadows';
 import { orthoView, viewFromSpec } from './view';
 
 /*
@@ -88,6 +89,8 @@ export interface ShadowMap {
   /** Filter radius bounds in texels. */
   minRadius: number;
   maxRadius: number;
+  /** The shadows of the film camera, which answer in this map's place (film-shadows.ts). */
+  film?: FilmShadow;
 }
 
 /** What a shadow map's depth pass draws: a view and a texel size; returns depth keys per texel. */
@@ -105,7 +108,8 @@ function upFor(forward: Vec3): Vec3 {
   return Math.abs(forward[2]) > 0.99 ? [0, 1, 0] : [0, 0, 1];
 }
 
-function emptyMap(
+/** A map of a light's view without its depths. */
+export function emptyMap(
   ortho: boolean,
   view: RenderView,
   width: number,
@@ -640,6 +644,7 @@ export function shadowVisibility(
   hx: number,
   hy: number,
 ): number {
+  if (m.film) return m.film.visibility(px, py, pz, gx, gy, gz, sx, sy, sz);
   // world size of a texel at the point
   let texel: number;
   let towards: number;

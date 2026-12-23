@@ -123,6 +123,29 @@ function finish(view: Mat4, proj: Mat4, eye: Vec3, ortho: boolean, near: number,
   };
 }
 
+/** The eight corners of a box. */
+export function cornersOf(b: Bounds): Vec3[] {
+  return Array.from({ length: 8 }, (_, i) => [
+    i & 1 ? b.max[0] : b.min[0],
+    i & 2 ? b.max[1] : b.min[1],
+    i & 4 ? b.max[2] : b.min[2],
+  ]);
+}
+
+/** Perspective view from `eye` along `forward` that sees the depths `near` to `far`. */
+export function perspectiveView(
+  eye: Vec3,
+  forward: Vec3,
+  up: Vec3,
+  fovY: number,
+  aspect: number,
+  near: number,
+  far: number,
+): RenderView {
+  const view = lookAt4(eye, [eye[0] + forward[0], eye[1] + forward[1], eye[2] + forward[2]], up);
+  return finish(view, perspective4(fovY, aspect, near, far), [...eye] as Vec3, false, near, far);
+}
+
 /** Perspective view from a look-at specification. */
 export function viewFromSpec(spec: ViewSpec, aspect: number, bounds: Bounds | null): RenderView {
   const view = lookAt4(spec.position, spec.target, spec.up);

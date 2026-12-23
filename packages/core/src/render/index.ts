@@ -46,7 +46,7 @@ import {
 } from './view';
 import type { RenderEngine } from '../doc/types';
 import { pooledFloat32, pooledUint32 } from './buffers';
-import { SpritePainter, spriteBufferBytes, visibleSprites } from './sprites';
+import { SpritePainter, spriteBufferBytes, visibleSprites, type AirLayer } from './sprites';
 import {
   SPOT_SHADOW_MAP_SIZE,
   SUN_SHADOW_MAP_SIZE,
@@ -56,7 +56,28 @@ import {
   type ShadowCaster,
   type ShadowMap,
 } from './shadows';
+import {
+  BOUNCE_CELLS,
+  BOUNCE_CELLS_DRAFT,
+  BounceField,
+  bouncePatches,
+  type BounceLight,
+  type CoarsePass,
+} from './film-bounce';
+import {
+  filmShadowBytes,
+  filmShadowSizes,
+  lampShadow,
+  spotShadow,
+  sunShadow,
+  MAX_SHADOW_LAMPS,
+  type FilmDepthPass,
+  type FilmLamp,
+  type FilmShadow,
+} from './film-shadows';
 import { aoBufferBytes, ambientOcclusion, applyAmbientOcclusion, linearDepths } from './ao';
+import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
+import { pixelMotion } from './film-motion';
 import { drawLines, type ScreenLine } from './lines';
 import { renderPathTracedImage, viewCameraData, viewTransformOf, type PathTraceProgress } from './pathtrace';
 import { filmRowsToRGBA8 } from './pathtrace/display';
@@ -212,7 +233,8 @@ export interface SoftwareRenderOptions {
   // ------------------------------------------------------------------ RASTER quality (opt-in)
   // Every option below defaults to off and leaves the image exactly as without it.
   /**
-   * RASTER: shadows of sun and spot lights (shadow maps; point and area lights cast none). `true`
+   * RASTER: shadows of sun and spot lights (shadow maps; point and area lights
+   * cast some with `filmLight` only). `true`
    * shadows every sun and spot light (the SKY world's sun included); `'scene'` follows the scene's
    * `render.use_shadows` and each light's `use_shadow` (the sky sun follows `use_shadows`). The
    * camera-relative studio rig never casts shadows. Default false.
@@ -256,6 +278,12 @@ export interface SoftwareRenderOptions {
    */
   look?: SoftwareLook;
   /**
+   * RASTER with `shadows`: the light of the film camera at a quality. Point and area lights cast shadows
+   * too, all of them as soft as their light is large and sharp at the contact, and nothing swims while the
+   * camera moves (film-shadows.ts). `shadowFit` is not needed and does nothing then.
+   */
+  filmLight?: 'draft' | 'standard' | 'high';
+  /**
    * RASTER: world-space box the sun shadow map covers (else fitted to what the view shows). Pass
    * the same box for every frame of a shot so the map does not move (no shadow swimming).
    */
@@ -273,6 +301,17 @@ export interface SoftwareRenderOptions {
    * applied. The film's look (look/) is made from it.
    */
   linear?: boolean;
+  /**
+   * RASTER with `linear`: scene frames at which the shutter opens and closes, around `frame`. What moves
+   * meanwhile, or the camera past it, is smeared along its way (film-blur.ts). The scene is evaluated at
+   * both, drawn once.
+   */
+  shutter?: readonly [number, number];
+  /**
+   * RASTER with `linear` and a perspective camera: what is out of the camera's focus (`dof_use`, its focus
+   * distance or object, f-stop) is seen as discs of light (film-blur.ts).
+   */
+  lensBlur?: boolean;
   /**
    * RASTER: draw every image map of the materials like the path tracer (base colour, metallic,
    * roughness, normal, emission, alpha; occlusion darkens the ambient light), from PNG and JPEG files, by
@@ -533,6 +572,7 @@ function buildLights(
   envLit = false,
   otherLight = false,
   skyCaster: LightCaster | null = null,
+  film = false,
 ): { data: Float64Array; count: number; studio: boolean; casters: (LightCaster | null)[] } {
   const out: number[] = [];
   // per packed light: how it casts shadows (`SoftwareRenderOptions.shadows`), or null
@@ -575,6 +615,26 @@ function buildLights(
       (1 - cosHalf) * Math.min(1, Math.max(0, l.spot_blend)),
       radius * radius * 0.25,
     );
+    if (film && kind !== LIGHT_SUN) {
+      const axis = (k: number) => normalize3([M[k], M[k + 1], M[k + 2]]);
+      casters.push({
+        kind: kind === LIGHT_SPOT ? 'film spot' : 'lamp',
+        lamp: {
+          position: [M[12], M[13], M[14]],
+          right: axis(0),
+          up: axis(4),
+          back: axis(8),
+          radius: Math.max(0, l.type === 'AREA' ? l.size / 2 : l.shadow_soft_size),
+          power:
+            Math.max(0, l.color[0], l.color[1], l.color[2]) *
+            intensity *
+            Math.pow(2, scene.render.exposure ?? 0),
+        },
+        angle: l.spot_size,
+        use: l.use_shadow,
+      });
+      continue;
+    }
     casters.push(
       kind === LIGHT_SUN
         ? {
@@ -616,7 +676,10 @@ function buildLights(
 }
 
 /** A packed light's shadow caster and whether the light's own `use_shadow` is on. */
-type LightCaster = ShadowCaster & { use: boolean };
+type LightCaster = (ShadowCaster | FilmCaster) & { use: boolean };
+
+/** A lamp that casts the shadows of the film camera. */
+type FilmCaster = { kind: 'lamp' | 'film spot'; lamp: FilmLamp; angle: number };
 
 /** Blender's default sun angle (angular diameter, 0.526°) for SUN lamps without one. */
 const DEFAULT_SUN_ANGLE = (0.526 * Math.PI) / 180;
@@ -712,15 +775,26 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       ));
   const lights = solid
     ? null
-    : buildLights(scene, view, sky?.sunLight ?? null, !!env, otherLight, sky?.sunCaster ?? null);
+    : buildLights(
+        scene,
+        view,
+        sky?.sunLight ?? null,
+        !!env,
+        otherLight,
+        sky?.sunCaster ?? null,
+        !!opts.filmLight,
+      );
   /** Shadow maps of the packed lights (built below, before anything is shaded). */
   let shadowMaps: (ShadowMap | null)[] | null = null;
+  /** Light that lit surfaces give back (`filmLight`). */
+  let bounce: BounceField | null = null;
   /** World lighting of a rasterizer (the main view and the reflection probe faces). */
   const light = (ras: Rasterizer) => {
     if (!lights) return;
     ras.lights = lights.data;
     ras.lightCount = lights.count;
     ras.shadowMaps = shadowMaps;
+    ras.bounce = bounce;
     const boost = lights.studio ? 0.03 : 0;
     ras.ambient = env
       ? [0, 0, 0]
@@ -757,7 +831,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const objectIndex = new Map(objectTable?.map((id, i) => [id, i]) ?? []);
   // materials and GENERATED texture spaces once per item (shared by the probe faces and the view)
   const texSpaces = new Map<MeshData, Bounds | null>();
-  const draws = meshes.map((o) => {
+  const draws = meshes.map((o, n) => {
     const mesh = o.mesh!;
     const hasColors = !!mesh.colors && mesh.colors.length === (mesh.positions.length / 3) * 4;
     let mats: SurfaceMaterial[];
@@ -797,12 +871,14 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         : null;
       if (ts) texSpace = { min: ts.min, max: ts.max, orco };
     }
-    return { o, mesh, mats, fallback, texSpace, objIndex: objectIndex.get(o.object.id) ?? 0 };
+    const objIndex = objectIndex.get(o.object.id) ?? 0;
+    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1 };
   });
   // world-space vertices per item, shared by the main view, the shadow maps and the probe's faces
   const worldCache = new Map<Mat4, WorldVertices>();
   const drawItem = (ras: Rasterizer, d: (typeof draws)[number]) => {
     ras.objectIndex = d.objIndex;
+    ras.itemIndex = d.itemIndex;
     if (d.texSpace) ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback, d.texSpace);
     else ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback);
   };
@@ -836,29 +912,103 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         drawOpaque(ras);
         return ras.depth;
       };
+    /** The depths a lamp of the film sees, without its own glowing parts: bulbs, shades, flames. */
+    const lampPass: FilmDepthPass = (role, lamp) => (v, w, h) => {
+      const ras = new Rasterizer(w, h, v, {
+        color: NO_SAMPLES,
+        cov: NO_SAMPLES,
+        depth: pooledFloat32(`film shadow:${role}`, w * h),
+      });
+      ras.mode = SHADE_DEPTH;
+      ras.sortTriangles = false;
+      ras.nested = true;
+      ras.bufferCache = RENDER_BUFFERS;
+      ras.worldCache = worldCache;
+      for (const d of draws)
+        if (!(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp)))
+          drawItem(ras, d);
+      return ras.depth;
+    };
+    const lamps = lights.casters.filter((c) => c?.kind === 'lamp' && (c.use || shadowMode === true));
+    const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
     let boxes: Bounds[] | null = null;
     const maps = lights.casters.map((c, i) => {
       if (!c || (shadowMode === 'scene' && !c.use)) return null;
+      if (c.kind === 'lamp')
+        return lamps.indexOf(c) < MAX_SHADOW_LAMPS
+          ? filmMap(lampShadow(c.lamp, sizes.side, lampPass, String(i)))
+          : null;
+      if (c.kind === 'film spot')
+        return filmMap(spotShadow(c.lamp, c.angle, sizes.spot, lampPass, String(i)));
+      if (c.kind === 'sun' && opts.filmLight)
+        return bounds
+          ? filmMap(sunShadow(c.toLight, c.angularRadius, view, bounds, sizes.sun, lampPass, String(i)))
+          : null;
       if (c.kind === 'sun') {
         boxes ??= draws
           .map((d) => (d.o.particle ? null : itemBounds(d.mesh, d.o.worldMatrix)))
           .filter((b): b is Bounds => !!b);
         return buildSunShadow(c, view, boxes, opts.shadowFit ?? null, depthPass(`shadow:${i}`));
       }
-      return buildSpotShadow(c, bounds, depthPass(`shadow:${i}`));
+      return c.kind === 'spot' ? buildSpotShadow(c, bounds, depthPass(`shadow:${i}`)) : null;
     });
     if (maps.some((m) => m)) shadowMaps = maps;
     r.shadowMaps = shadowMaps;
+    if (opts.filmLight && bounds && shadowMaps) {
+      const packed = lights.data;
+      const casting = lights.casters.flatMap((c, i): BounceLight[] => {
+        if (!c || !maps[i]) return [];
+        const o = i * LIGHT_STRIDE;
+        const color: Vec3 = [packed[o + 7], packed[o + 8], packed[o + 9]];
+        if (c.kind === 'sun') return [{ kind: 'sun', toLight: c.toLight, color }];
+        if (c.kind === 'spot') return [];
+        if (c.kind === 'lamp')
+          return [{ kind: packed[o] === LIGHT_AREA ? 'area' : 'point', lamp: c.lamp, color }];
+        const [cosHalf, smooth] = [packed[o + 10], packed[o + 11]];
+        return [{ kind: 'spot', lamp: c.lamp, color, angle: c.angle, cosHalf, smooth }];
+      });
+      /** Surface colours under an even white light, without the lamps' own glowing parts. */
+      const coarse =
+        (lamp: Vec3 | null): CoarsePass =>
+        (v, w, h) => {
+          const ras = new Rasterizer(w, h, v);
+          ras.mode = SHADE_MATERIAL;
+          ras.sortTriangles = false;
+          ras.lodCells = PROBE_LOD_CELLS;
+          ras.ambient = [1, 1, 1];
+          ras.bufferCache = RENDER_BUFFERS;
+          ras.worldCache = worldCache;
+          const key = new Float32Array(w * h);
+          const normal = new Float32Array(w * h * 3);
+          ras.pixels = { width: w, height: h, key, normal, object: null };
+          for (const d of draws) if (!(lamp && d.mats.some(glows))) drawItem(ras, d);
+          return { key, normal, color: ras.color };
+        };
+      const patches = bouncePatches(casting, view, bounds, Math.pow(2, scene.render.exposure ?? 0), coarse);
+      if (patches.length)
+        bounce = new BounceField(
+          patches,
+          view.eye,
+          opts.filmLight === 'draft' ? BOUNCE_CELLS_DRAFT : BOUNCE_CELLS,
+        );
+      r.bounce = bounce;
+    }
   }
   // the nearest sample of every output pixel: AOV passes, ambient occlusion and line occlusion
+  const shutter = linear && !solid && opts.shutter && opts.shutter[1] > opts.shutter[0] ? opts.shutter : null;
+  const lens = linear && !solid && opts.lensBlur ? lensBlurOf(doc, scene, opts, view, height) : null;
   const pixels: PixelBuffers | null =
-    aovNames.size || opts.ao || lines
+    aovNames.size || opts.ao || lines || shutter || lens
       ? {
           width,
           height,
           key: pooledFloat32('pixels:key', width * height),
           normal: pooledFloat32('pixels:normal', width * height * 3),
           object: objectTable ? pooledUint32('pixels:object', width * height) : null,
+          ...((shutter || lens) && {
+            tri: pooledUint32('pixels:tri', width * height),
+            item: pooledUint32('pixels:item', width * height),
+          }),
         }
       : null;
   r.pixels = pixels;
@@ -884,6 +1034,16 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       }
     });
   }
+  if (opts.filmLight && !solid && !(r.wireHalfWidth > 0)) {
+    // the light of the film is dear: what is hidden is not worked out
+    const mode = r.mode;
+    r.mode = SHADE_DEPTH;
+    r.depthsFirst = true;
+    r.sortTriangles = false;
+    drawOpaque(r);
+    r.mode = mode;
+    r.depthsFirst = false;
+  }
   drawOpaque(r);
   // how far the opaque surface each pixel shows lies (once for ambient occlusion and lines; lines
   // are hidden by opaque surfaces only: seen through glass)
@@ -902,9 +1062,17 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     r.ambientShare = null;
   }
   // the see-through surfaces and the effects' soft particles between them, back to front
-  r.flushTransparent(
-    !solid && !clay && scene.sprites.length ? new SpritePainter(r, visibleSprites(scene)) : null,
-  );
+  const particles = !solid && !clay && scene.sprites.length ? visibleSprites(scene) : null;
+  // (a film camera's blur takes those before the scene for themselves, by their own distances)
+  const air: AirLayer | null =
+    particles && (shutter || lens)
+      ? {
+          film: pooledFloat32('air:film', width * height * 4),
+          near: pooledFloat32('air:near', width * height),
+          weight: pooledFloat32('air:weight', width * height),
+        }
+      : null;
+  r.flushTransparent(particles ? new SpritePainter(r, particles, air) : null);
 
   // ---------------------------------------------------------------- resolve (box filter, display)
   const exposure = Math.pow(2, scene.render.exposure ?? 0);
@@ -1105,6 +1273,33 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     if (film && !linear) filmRowsToRGBA8(film, width, y, 1, out, exposure, vt, explicit, dither);
   }
   const data = out;
+  if (film && pixels && (shutter || lens)) {
+    const depth = linearDepths(pixels.key, view, pooledFloat32('blur:depth', width * height));
+    // what the shutter sees: the scene when it opens and when it closes
+    const end = (at: number) => {
+      const s = (opts.evaluator ?? new SceneEvaluator(doc)).evaluate(at, {
+        forRender: true,
+        shot: opts.shot,
+      });
+      const items = renderItems(s, { forRender: true });
+      return { view: resolveView(doc, s, opts, aspect, bounds), items: new Map(items.map((o) => [o.id, o])) };
+    };
+    const arrives = !!shutter && shutter[1] === frame;
+    const ends = shutter && [end(shutter[0]), end(arrives ? shutter[1] - JUST_BEFORE : shutter[1])];
+    const moving = draws.map((d) => ({ item: d.o, vertices: worldCache.get(d.o.worldMatrix) }));
+    const motionOf = (role: string, far: Float32Array, pix: PixelBuffers | null) =>
+      ends && pixelMotion(role, width, height, far, view, ends[0], ends[1], pix, moving, arrives);
+    let airDepth: Float32Array | null = null;
+    if (air) {
+      airDepth = air.near;
+      for (let i = 0; i < airDepth.length; i++)
+        airDepth[i] = air.weight[i] > 0 ? air.weight[i] / airDepth[i] : Infinity;
+    }
+    const base = { film, depth, motion: motionOf('', depth, pixels) };
+    const loose = air &&
+      airDepth && { film: air.film, depth: airDepth, motion: motionOf('air ', airDepth, null) };
+    if (lens || base.motion || loose) blurFilm(base, loose, width, height, lens);
+  }
   const image: RenderedImage = { width, height, data };
   if (linear) image.film = film!.subarray(0, width * height * 4);
   if (lines && opaqueDepth) drawLines(data, width, height, lines, view, { depth: opaqueDepth });
@@ -1113,10 +1308,43 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   return image;
 }
 
+/** Part of a frame before a moment at which what jumps there is still at its old place. */
+const JUST_BEFORE = 1 / 512;
+
+/** The discs of what is out of focus as the camera of a render sees them; null when all is sharp. */
+function lensBlurOf(
+  doc: SceneDoc,
+  scene: EvaluatedScene,
+  opts: SoftwareRenderOptions,
+  view: RenderView,
+  height: number,
+): LensBlur | null {
+  if (opts.view || view.ortho) return null;
+  const at = opts.cameraId ? doc.resolveObject(opts.cameraId)?.id : scene.activeCamera?.id;
+  const cam = at ? scene.byId.get(at)?.camera : null;
+  if (!cam?.dof_use || !(cam.dof_aperture_fstop > 0) || !(cam.lens > 0)) return null;
+  const focus = Math.max(1e-3, Number.isFinite(cam.dof_focus_distance) ? cam.dof_focus_distance : 10);
+  // the radius of the opening in metres, seen on the film from a metre away
+  const scale = ((0.5 * cam.lens * 1e-3) / cam.dof_aperture_fstop) * Math.abs(view.proj[5]) * 0.5 * height;
+  return { scale, focus };
+}
+
 /** What `estimateRenderBufferBytes` reads of a render's options. */
 export type RenderBufferOptions = Pick<
   SoftwareRenderOptions,
-  'width' | 'height' | 'samples' | 'shading' | 'look' | 'shadows' | 'ao' | 'aovs' | 'lines' | 'linear'
+  | 'width'
+  | 'height'
+  | 'samples'
+  | 'shading'
+  | 'look'
+  | 'shadows'
+  | 'ao'
+  | 'aovs'
+  | 'lines'
+  | 'linear'
+  | 'shutter'
+  | 'lensBlur'
+  | 'filmLight'
 >;
 
 /** Bytes of a sun's shadow map (its longer side 2048 texels) and of a spot light's. */
@@ -1161,8 +1389,14 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   const vt = solid ? 'STANDARD' : doc ? viewTransformOf(doc.getRender().view_transform) : 'AGX';
   if (opts.linear) bytes += n * 16;
   else if (vt !== 'STANDARD') bytes += width * 16;
-  if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc);
+  if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc, opts.filmLight);
   if (!solid && opts.look !== 'clay' && doc) bytes += spriteBufferBytes(doc, width, height);
+  if (opts.linear && !solid && (opts.shutter || opts.lensBlur)) {
+    const sprites = doc ? spriteBufferBytes(doc, width, height) > 0 : false;
+    // the triangle and item of every pixel (and its normal and depth key), its distance
+    bytes += n * 4 * 3 + (aovs.size || ao || lines ? 0 : n * 16) + (sprites ? n * 24 : 0);
+    bytes += blurBufferBytes(width, height, !!opts.shutter, sprites);
+  }
   // returned: the RGBA8 image (`linear`: the film, counted above) and the passes
   if (!opts.linear) bytes += n * 4;
   if (aovs.has('depth')) bytes += n * 4;
@@ -1172,8 +1406,13 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
 }
 
 /** Bytes of the shadow maps a render with `shadows` builds (at most; see `estimateRenderBufferBytes`). */
-function shadowMapBytes(shadows: boolean | 'scene', doc: SceneDoc | undefined): number {
+function shadowMapBytes(
+  shadows: boolean | 'scene',
+  doc: SceneDoc | undefined,
+  film: SoftwareRenderOptions['filmLight'],
+): number {
   if (!shadows) return 0;
+  if (film) return filmShadowMapBytes(shadows, doc, film);
   if (!doc) return SUN_MAP_BYTES;
   const scene = shadows === 'scene';
   if (scene && doc.getRender().use_shadows === false) return 0;
@@ -1188,12 +1427,48 @@ function shadowMapBytes(shadows: boolean | 'scene', doc: SceneDoc | undefined): 
   return bytes;
 }
 
+/** `shadowMapBytes` for the light of the film camera: as if every map were asked for. */
+function filmShadowMapBytes(
+  shadows: boolean | 'scene',
+  doc: SceneDoc | undefined,
+  film: 'draft' | 'standard' | 'high',
+): number {
+  if (!doc) return filmShadowBytes('SUN', filmShadowSizes(film, 0));
+  if (shadows === 'scene' && doc.getRender().use_shadows === false) return 0;
+  const kinds = doc.listObjects().flatMap((o) => {
+    if (o.type !== 'LIGHT' || !o.data || o.hide_render) return [];
+    const light = doc.getLight(o.data);
+    return light && (shadows !== 'scene' || light.use_shadow) ? [light.type] : [];
+  });
+  const lamps = kinds.filter((k) => k === 'POINT' || k === 'AREA');
+  const sizes = filmShadowSizes(film, lamps.length);
+  const seen = [...kinds.filter((k) => k === 'SUN' || k === 'SPOT'), ...lamps.slice(0, MAX_SHADOW_LAMPS)];
+  if (doc.getWorld().environment === 'SKY') seen.push('SUN');
+  return seen.reduce((sum, k) => sum + filmShadowBytes(k, sizes), 0);
+}
+
 /** Samples per pixel side of a RASTER render: `samples` as 1, 2 or 4, less when the buffer would be too large. */
 function supersampling(width: number, height: number, samples: number | undefined): number {
   let k = samples ?? 2;
   k = k >= 4 ? 4 : k >= 2 ? 2 : 1;
   while (k > 1 && width * height * k * k > MAX_SAMPLES) k = k === 4 ? 2 : 1;
   return k;
+}
+
+/** The place of a shadow map for shadows of the film camera. */
+const filmMap = (film: FilmShadow) => ({ film }) as ShadowMap;
+
+/** Whether a surface gives light of its own. */
+const glows = (m: SurfaceMaterial) => m.er > 0 || m.eg > 0 || m.eb > 0;
+
+/** Whether a point lies in a box or close around it (a quarter of its size, 5 cm). */
+function holds(b: Bounds | null, p: Vec3): boolean {
+  if (!b) return false;
+  for (let k = 0; k < 3; k++) {
+    const room = 0.25 * (b.max[k] - b.min[k]) + 0.05;
+    if (p[k] < b.min[k] - room || p[k] > b.max[k] + room) return false;
+  }
+  return true;
 }
 
 /** Empty colour and coverage buffers of depth-only rasterizers (shadow maps). */
