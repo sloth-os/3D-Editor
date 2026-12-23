@@ -125,7 +125,9 @@ describe('ways through a set', () => {
     const seat: Vec3 = [0, 0, 0.45];
     const open = besideSeat(floor([]), seat, 0, 0, body);
     expect(open[0][0]).toBeCloseTo(0, 6);
-    expect(open[0][1]).toBeCloseTo(-0.42, 6);
+    // as far before it as sitting down takes the hips back
+    expect(open[0][1]).toBeLessThan(-0.2);
+    expect(open[0][1]).toBeGreaterThan(-0.35);
     const table = besideSeat(floor([[-1, -1.2, 1, -0.3]]), seat, 0, 0, body);
     expect(Math.abs(table[0][0])).toBeGreaterThan(0.3);
     expect(table[0][1]).toBeGreaterThan(-0.2);

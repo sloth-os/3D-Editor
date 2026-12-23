@@ -11,7 +11,6 @@ import {
   type Act,
   type ActClip,
   type ActTarget,
-  type Goal,
   type PerformThing,
   type Player,
 } from './perform-stage';

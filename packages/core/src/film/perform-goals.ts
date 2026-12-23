@@ -8,7 +8,6 @@ import {
   middle,
   wrap,
   yawTo,
-  type BodyStance,
   type Goal,
   type PerformStage,
   type PerformThing,

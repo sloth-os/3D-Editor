@@ -1,11 +1,10 @@
 import { createFCurve } from '../anim/fcurve';
-import { cutCurve } from '../anim/keys';
+import { curveValue, cutCurve } from '../anim/keys';
 import { readChannel } from '../anim/properties';
-import { clearFace } from '../character/face-actions';
-import { faceEvents } from '../character/face-curves';
+import { clearFace, LOOK_POINT_PROP } from '../character/face-actions';
+import { faceCurveKeys, faceEvents } from '../character/face-curves';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, FCurve, FModifierData, Keyframe, ObjectData } from '../doc/types';
-import { LOOK_POINT_PROP } from '../character/face-actions';
 import { getShots } from '../desk/shots';
 import { ContentHash } from '../util/content-hash';
 import { sceneFrames } from './staging';
@@ -47,14 +46,24 @@ export function sceneSpan(doc: SceneDoc, number: string): SceneSpan | null {
 /** What a scene's action moves: places, bones, and how much looks and hands hold. */
 const ACTED =
   /^(?:location|rotation_euler|scale|pose\.bones\[.+\]\.(?:location|rotation_euler)|(?:pose\.bones\[.+\]\.)?constraints\[.+\]\.influence)$/;
+/** So long before a scene looks and holds may come up that it begins with (s). */
+const AHEAD_S = 3;
 /** Farther apart than this two values differ. */
 const ALIKE = 1e-6;
 const NEAR = 1e-3;
+/** How often in a second, and how finely, curves are looked at to tell whether somebody changed them. */
+const LOOKS_PER_S = 8;
+const MARKS = 1e4;
 
 type Base = Pick<FCurve, 'target_type' | 'target_id' | 'path' | 'index'>;
 
-const actedCurves = (doc: SceneDoc, id: string): FCurve[] =>
-  doc.listFCurves(id).filter((c) => c.target_type === 'object' && ACTED.test(c.path));
+/** The curves of what an object does; those of a face are made from its events, which are kept by themselves. */
+function actedCurves(doc: SceneDoc, id: string): FCurve[] {
+  const face = faceCurveKeys(doc, id);
+  return doc
+    .listFCurves(id)
+    .filter((c) => c.target_type === 'object' && ACTED.test(c.path) && !face.has(fcurveKey(c)));
+}
 
 /** What a channel is without keys. */
 function storedAt(doc: SceneDoc, c: Base): number {
@@ -142,9 +151,16 @@ export function workInScene(doc: SceneDoc, ids: readonly string[], span: SceneSp
         .map((c) => [fcurveKey(c), c]),
     );
   const before = all();
-  for (const c of before.values())
-    if (c.keyframes.length)
-      doc.setFCurve({ ...c, keyframes: part(c, span.from, span.to, 0), extrapolation: 'CONSTANT' });
+  const ahead = Math.round(AHEAD_S * (doc.getScene().fps || 24));
+  for (const c of before.values()) {
+    if (!c.keyframes.length) continue;
+    // without a key at the scene's end that only says again what holds: it would outlast what is written
+    const keys = plain(part(c, span.from, span.to, 0));
+    // a look that is there when the picture begins comes up before it: nothing may hold it down then
+    const still = isInfluence(c.path) && keys.every((k) => Math.abs(k.value - keys[0].value) <= ALIKE);
+    const keyframes = still ? [hold(span.from - ahead, keys[0].value)] : keys;
+    doc.setFCurve({ ...c, keyframes, extrapolation: 'CONSTANT' });
+  }
   const empty = all();
   return () => {
     const after = all();
@@ -185,17 +201,25 @@ export function clearSpan(doc: SceneDoc, id: string, span: SceneSpan): void {
     clearFace(doc, id, { from: span.from, to: span.to });
 }
 
-/** What somebody does after the first frame of a scene: a mark of it, null when it is nothing. */
+/**
+ * What somebody does after the first frame of a scene: a mark of it, null when it is nothing. By where the curves
+ * go, not by their keys: writing the scene after this one puts keys at its end that change nothing.
+ */
 export function doneInSpan(doc: SceneDoc, id: string, span: SceneSpan): string | null {
   const h = new ContentHash();
   let some = false;
+  const step = Math.max(1, Math.round((doc.getScene().fps || 24) / LOOKS_PER_S));
   const curves = actedCurves(doc, id).sort((a, b) => (fcurveKey(a) < fcurveKey(b) ? -1 : 1));
   for (const c of curves) {
-    const keys = c.keyframes.filter((k) => k.frame > span.from + NEAR && k.frame <= span.to + NEAR);
-    if (!keys.length) continue;
-    if (keys.some((k) => Math.abs(k.value - keys[0].value) > ALIKE)) some = true;
-    h.value(c.path).value(c.index);
-    for (const k of keys) h.value(k.frame - span.from).value(k.value);
+    if (!c.keyframes.some((k) => k.frame > span.from + NEAR && k.frame <= span.to + NEAR)) continue;
+    // without its modifiers: a sway goes by the frame, and the scene may lie elsewhere by then
+    const { keyframes } = c;
+    const values: number[] = [];
+    for (let f = span.from; f <= span.to; f += step)
+      values.push(Math.round((curveValue({ keyframes }, f) ?? 0) * MARKS) / MARKS);
+    if (values.every((v) => Math.abs(v - values[0]) <= 1 / MARKS)) continue;
+    some = true;
+    h.value(c.path).value(c.index).value(values);
   }
   for (const e of faceEvents(doc.getObject(id))) {
     if (e.frame < span.from || e.frame > span.to) continue;
