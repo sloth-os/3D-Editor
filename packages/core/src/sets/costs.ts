@@ -46,6 +46,25 @@ const createEstimate: Estimator = (_ctx, p) => {
   );
 };
 
+/** Faces a layer of dressing adds at most: its models, and its copies as stored points. */
+const LAYER_FACES = 60_000;
+
+/** What a set of the largest kind takes when it is planned and written over: the old one goes. */
+const changeEstimate: Estimator = (_ctx, p) => {
+  const faces = Math.max(...Object.values(SET_MOST).map((m) => m.faces)) + LAYER_FACES;
+  const objects = Math.max(...Object.values(SET_MOST).map((m) => m.objects)) + 400;
+  const stored = decodedFaces(faces) + decodedFaces(24_000, 0);
+  return withObjects(
+    {
+      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * faces + stored,
+      faces,
+      addedStoredBytes: stored,
+      lower: p.theme || p.model ? 'density or radius' : 'size or density',
+    },
+    { objects, datablocks: { meshes: objects, materials: 80, cameras: 8, lights: 24 } },
+  );
+};
+
 const propEstimate: Estimator = () => {
   const stored = decodedFaces(PROP_MOST_FACES);
   return withObjects(
@@ -61,7 +80,14 @@ const propEstimate: Estimator = () => {
 
 /** What the operators of sets and light cost (operators/memory-base.ts OperatorCosts). */
 export const SET_COSTS: OperatorCosts = {
-  estimates: { 'set.create': createEstimate, 'set.prop': propEstimate },
+  estimates: {
+    'set.create': createEstimate,
+    'set.prop': propEstimate,
+    'set.update': changeEstimate,
+    'set.dress': changeEstimate,
+    'set.ground': changeEstimate,
+    'set.sky': changeEstimate,
+  },
   unestimated: [
     { match: 'set.describe', reason: 'reads the document and returns a list' },
     { match: 'set.catalog', reason: 'returns the catalogue, which does not depend on the document' },

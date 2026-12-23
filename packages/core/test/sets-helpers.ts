@@ -91,7 +91,7 @@ export function onWays(plan: SetPlan): string[] {
 
 /** Things that stand on others, hang, float on water or belong up in the air. */
 const NOT_ON_GROUND =
-  /^(windmill_sails|bunting|line|laundry|cloud|bridge|landing_stage|boat|.*_light|thing|cup|.*sign.*|creeper)/;
+  /^(windmill_sails|pier.*|tower_door|beam|quay|buoy|rowing_boat|bunting|line|laundry|cloud|bridge|landing_stage|boat|.*_light|thing|cup|.*sign.*|creeper)/;
 
 /** Pieces whose foot hangs in the air: how far, in metres. */
 export function floating(plan: SetPlan): string[] {

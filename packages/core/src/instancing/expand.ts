@@ -14,6 +14,7 @@ import {
   registerBuiltinModifiers,
 } from '../modifiers';
 import { stableStringify } from '../util/json';
+import { swayed, windOf } from './sway';
 import type { EvaluatedInstance } from './types';
 import { MAX_INSTANCES, normalizeParticleSettings, type ParticleSettings } from './settings';
 import { scatterParticles, type ScatterResult } from './sampling';
@@ -427,10 +428,12 @@ class Expander {
       }
       // a duplicated system id on one object (hand-edited data) gets an index suffix to stay unique
       const seen = new Set<string>();
+      const wind = windOf(d.custom_props, d.parent ? this.ctx.byId.get(d.parent)?.data.custom_props : null);
+      const seconds = wind ? this.ctx.frame / this.ctx.doc.getScene().fps : 0;
       enabledSystems(o, this.mode).forEach((ps, i) => {
         const systemId = seen.has(ps.id) ? `${ps.id}#${i}` : ps.id;
         seen.add(ps.id);
-        parts.push(this.particlePart(o, ps, systemId, budget, state));
+        parts.push(swayed(this.particlePart(o, ps, systemId, budget, state), wind, seconds));
       });
     } finally {
       this.stack.delete(o.id);

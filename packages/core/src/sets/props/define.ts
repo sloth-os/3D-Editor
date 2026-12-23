@@ -49,6 +49,8 @@ export interface SetPropDef {
   uv: boolean;
   /** Where one can stand and sit on it, in its own coordinates. */
   places?: (params: Record<string, unknown>) => PropPlace[];
+  /** How far copies of it lean in the wind, as a share of their height (instancing/sway.ts). */
+  sway?: number;
   /** Builds it from parameters the schema has parsed. */
   build(params: Record<string, unknown>): Shape;
 }
@@ -65,6 +67,7 @@ export function prop<S extends z.ZodRawShape>(d: {
   crease?: number;
   uv?: boolean;
   places?: (p: z.output<z.ZodObject<S>>) => PropPlace[];
+  sway?: number;
   build: (p: z.output<z.ZodObject<S>>) => Shape;
 }): SetPropDef {
   const schema = z.strictObject(d.params);
@@ -79,6 +82,7 @@ export function prop<S extends z.ZodRawShape>(d: {
     crease: d.crease ?? 0.7,
     uv: d.uv ?? false,
     ...(d.places ? { places: (p) => d.places!(p as z.output<z.ZodObject<S>>) } : {}),
+    ...(d.sway ? { sway: d.sway } : {}),
     build: (params) => d.build(params as z.output<z.ZodObject<S>>),
   };
 }

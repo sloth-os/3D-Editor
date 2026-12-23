@@ -2037,7 +2037,7 @@ const boatPlaces = (p: { length: number }): PropPlace[] => {
       name: 'helm',
       at: [0, q.wheel[1] + 0.32, q.deck],
       yaw: 0,
-      radius: 0.35,
+      radius: 0.2,
       note: 'at the wheel, looking to the bow',
     },
     { name: 'boat_bench', at: q.bench, yaw: 0, radius: 0, note: 'on the bench of the boat behind the wheel' },

@@ -672,12 +672,16 @@ function island(b: SetBasics, p: Params): SetPlan {
         );
     // what lies about on the landing
     const things: [string, string, Record<string, unknown>, number, number, number][] = [
-      ['crate', 'crate', { size: [0.7, 0.5, 0.42], seed: 2 }, p.pier - 0.7, 0.9, 0.3],
-      ['barrel', 'barrel', { seed: 3 }, p.pier - 1.9, 1.05, 0],
-      ['lobster_pots', 'lobster_pots', { count: 5, seed: 2 }, p.pier - 0.9, -1.05, Math.PI / 2],
+      ['pier_crate', 'crate', { size: [0.7, 0.5, 0.42], seed: 2 }, p.pier - 0.7, 0.9, 0.3],
+      ['pier_barrel', 'barrel', { seed: 3 }, p.pier - 1.9, 1.05, 0],
+      ['pier_pots', 'lobster_pots', { count: 5, seed: 2 }, p.pier - 0.9, -1.05, Math.PI / 2],
     ];
     for (const [key, model, spec, along, across, yaw] of things)
-      pl.put(key, model, spec, ...pr.at(along, across * s), { yaw: out + yaw, z: deck });
+      pl.put(key, model, spec, ...pr.at(along, across * s), {
+        label: { crate: 'Crate', barrel: 'Barrel', lobster_pots: 'Lobster Pots' }[model],
+        yaw: out + yaw,
+        z: deck,
+      });
   }
 
   // ------------------------------------------------------------ places and views
@@ -697,7 +701,7 @@ function island(b: SetBasics, p: Params): SetPlan {
   });
   const cliff = at(3, -8.6);
   pl.mark('cliff', ...cliff, { radius: 1, note: 'on the rock over the sea' });
-  pl.mark('beach', Q[0] + s * 2.6 * k, Q[1] - 0.6 * k, {
+  pl.mark('beach', Q[0] + s * Math.max(2.6 * k, 2.5), Q[1] - 0.6 * k, {
     radius: 0.9,
     note: 'on the sand of the cove, beside the pier',
   });
@@ -1130,7 +1134,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     seed: b.seed,
     half,
     reach: b.size * 2.4,
-    cell: b.size / 100,
+    cell: Math.min(b.size / 100, 0.72),
     land: (x, y) => land(site, x, y),
   });
   const pl = new Planner(b.seed, site);
@@ -1149,8 +1153,17 @@ function harbour(b: SetBasics, p: Params): SetPlan {
       quayY + 0.34,
       { label: 'Quay', layer: 'structures', z: deck + 0.02 },
     );
+  // the quay is as deep in a small harbour as in a large one
+  const quayside = (x: number, out: number): Vec2 => [s * x * k, quayY + out];
   const street: Vec2[] = smoothLine(
-    [at(-70, 7.6), at(-20, 7.4), at(0, 7.2), at(22, 7.6), at(33, 8.6), at(42, 8)],
+    [
+      quayside(-70, 3.6),
+      quayside(-20, 3.4),
+      quayside(0, 3.2),
+      quayside(22, 3.6),
+      quayside(31, 4),
+      quayside(42, 4.0),
+    ],
     1,
   );
   site.addWay(
@@ -1158,6 +1171,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     { depth: 0, shoulder: 1, ease: 5 },
   );
 
+  if (p.tower) site.addPad({ at: L, half: [7, 0], yaw: 0, round: true, shoulder: 3, z: p.height * 0.85 });
   const P0 = at(-3, 4);
   const root: Vec2 = [P0[0], quayY + 0.1];
   const pr = p.pier
@@ -1256,7 +1270,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
   }
 
   // ------------------------------------------------------------ places and views
-  pl.mark('quay', ...at(-9, 6.2), { radius: 1.3, note: 'on the quay, houses behind' });
+  pl.mark('quay', ...quayside(-9, 2.2), { radius: 1.3, note: 'on the quay, houses behind' });
   if (pr) {
     pl.mark('pier', ...pr.at(p.pier * 0.45, 0), {
       yaw: yawP - s * 1.2,
@@ -1272,7 +1286,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     });
     pl.mark('landing', ...pr.at(1.6, 0), { yaw: yawP, radius: 0.9, z: deck, note: 'where the pier begins' });
   }
-  const bench = at(6.4, 11.2);
+  const bench = quayside(6.4, 10 * Math.min(1.1, k) - 1.2);
   pl.put('bench', 'bench', { width: 1.7, seed: 2 }, bench[0], bench[1], { yaw: 0, solid: 0.9, height: 0.8 });
   pl.mark('bench', bench[0], bench[1] - 0.02, {
     radius: 0,
@@ -1311,7 +1325,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
       free: 0.5,
     });
   } else {
-    const q = at(-9, 6.2);
+    const q = quayside(-9, 2.2);
     pl.camera('medium', [q[0] + 1.5, quayY - 1.4, deck + 1.5], [q[0], q[1], deck + 1.2], {
       shot: 'MEDIUM',
       lens: 40,
@@ -1368,7 +1382,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
   }
   const gear: [string, Record<string, unknown>, number, number, number, number][] = [
     ['net_rack', { width: 3, seed: 2 }, -16.5, 5.6, 0.05, 1.6],
-    ['lobster_pots', { count: 6, seed: 3 }, -12.4, 5.4, 0.2, 1],
+    ['lobster_pots', { count: 6, seed: 3 }, -12.4, 6.1, 0.2, 1],
     ['crate', { size: [0.8, 0.56, 0.46], lid: true, seed: 1 }, 1.2, 5.4, 0.3, 0.6],
     ['crate', { size: [0.6, 0.42, 0.34], seed: 4 }, 2.1, 5.3, -0.4, 0.5],
     ['barrel', { seed: 2 }, 2.9, 5.5, 0, 0.5],
@@ -1382,13 +1396,12 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     ['bollard', {}, 12.6, 4.9, 0, 0.3],
   ];
   for (const [model, spec, gx, gy, yaw, r] of gear) {
-    const q = at(gx, gy);
-    q[1] = Math.max(q[1], quayY + 1);
+    const q = quayside(gx, gy - 4);
     if (b.density < 0.3 || !site.free(q[0], q[1], r * 0.8, 1, { way: -9, views: true })) continue;
     pl.put(model, model, spec, q[0], q[1], { yaw: yaw * s, solid: r, height: 1 });
   }
   for (let i = 0; i < 4; i++) {
-    const q = at(-24 + i * 14.5, 10.4);
+    const q = quayside(-24 + i * 14.5, 10 * Math.min(1.1, k) - 1.3);
     if (!site.free(q[0], q[1], 0.2, 1, { way: -9, views: false })) continue;
     pl.put('street_lamp', 'street_lamp', { height: 3.4, lit: dark }, q[0], q[1], {
       label: 'Street Lamp',
@@ -1533,6 +1546,7 @@ function beach(b: SetBasics, p: Params): SetPlan {
     { key: 'path', kind: 'path', points: path, width: 1.6 },
     { depth: 0.12, shoulder: 1.6, ease: 5 },
   );
+  if (p.tower) site.addPad({ at: L, half: [4.2, 0], yaw: 0, round: true, shoulder: 3, z: 10 });
   if (p.tower)
     tower(pl, b, p, {
       at: L,

@@ -534,7 +534,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     size: 0.25,
     night: true,
   });
-  const lever: Vec2 = [s * (lensR + 0.42), -lensR * 0.62];
+  const lever: Vec2 = [s * (lensR + 0.42), -lensR * 0.42];
   pl.put('lever', 'lever', { height: 1.02 }, ...lever, { label: 'Lever', yaw: s * 0.3 });
 
   const taken: { a: number; w: number }[] = [];
@@ -605,7 +605,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
   pl.put('mug', 'tableware', { item: 'MUG', seed: 1 }, mug[0], mug[1], { z: mug[2], yaw: 1 });
 
   // a seat along the wall with cushions, on the lit side
-  const seatA = 1.2;
+  const seatA = 1.12;
   const seat = against('chest', 'trunk', { width: 1.1 }, seatA, 0.42, 1.1, {
     label: 'Sea Chest',
     always: true,
@@ -616,17 +616,12 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     z: 0.5,
     note: 'on the sea chest under the windows',
   });
-  const table = against(
-    'table',
-    'table',
-    { width: 0.72, depth: 0.72, round: true, seed: 2 },
-    5.05,
-    0.62,
-    0.8,
-    {
-      label: 'Chart Table',
-    },
-  );
+  const table =
+    R < 2.65
+      ? null
+      : against('table', 'table', { width: 0.72, depth: 0.72, round: true, seed: 2 }, 5.05, 0.62, 0.8, {
+          label: 'Chart Table',
+        });
   if (table) {
     const book = on(table, -0.08, -0.05, 0.75);
     pl.put('log_book', 'thing', { item: 'OPEN_BOOK', seed: 1 }, book[0], book[1], {
@@ -650,7 +645,8 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     turn: 0.3 * s,
   });
   against('rope_coil', 'rope_coil', { radius: 0.26 }, 2.68, 0.32, 0.55, { label: 'Coil of Rope' });
-  against('oil_can', 'thing', { item: 'PAINT_TINS', seed: 2 }, 0.62, 0.3, 0.45, { label: 'Oil Cans' });
+  if (R >= 2.65)
+    against('oil_can', 'thing', { item: 'PAINT_TINS', seed: 2 }, 0.62, 0.3, 0.45, { label: 'Oil Cans' });
   if (dark && p.lamps) {
     const a = s * 5.35;
     const at = P(a, R - 0.4, 0);
@@ -670,7 +666,8 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
   }
 
   // ------------------------------------------------------------ places
-  const L: Vec2 = [s * (lensR + 0.62), -lensR - 0.62];
+  const reach = Math.min(1, (R - 1.05) / Math.hypot(lensR + 0.62, lensR + 0.62));
+  const L: Vec2 = [s * (lensR + 0.62) * reach, (-lensR - 0.62) * reach];
   pl.mark('lever', ...L, { yaw: facing(L, lever), radius: 0.4, note: 'at the lever of the great lens' });
   const F: Vec2 = [-s * (lensR + 0.42), -lensR * 1.05 - 0.4];
   pl.mark('lens', ...F, {
@@ -743,7 +740,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     lens: 42,
     note: 'from outside, somebody at the glass looking out',
   });
-  pl.camera('sea_view', eye(1.9, 0.95, 1.5), P(s * 1.75, 40, -6), {
+  pl.camera('sea_view', eye(1.9, Math.min(R - 0.75, lensR + 0.5), 1.5), P(s * 1.75, 40, -6), {
     shot: 'REVERSE',
     lens: 24,
     note: 'out through the windows to the sea',

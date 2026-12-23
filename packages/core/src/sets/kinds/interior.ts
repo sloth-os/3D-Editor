@@ -130,7 +130,7 @@ export const INTERIOR = setKind({
   plan: (b, p) => {
     if (b.variant !== 'LAMP_ROOM') return plan(b, { ...p, evening: p.evening || isDark(p.light) }, p);
     const light = p.evening && p.light === 'DAY' ? 'DUSK' : p.light;
-    return lampRoom({ ...b, size: Math.max(b.size, 4.4) }, { ...p, light }, { ...p });
+    return lampRoom({ ...b, size: Math.max(b.size, 5) }, { ...p, light }, { ...p });
   },
 });
 

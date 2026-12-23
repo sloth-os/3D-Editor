@@ -328,7 +328,7 @@ function aurora(pl: Planner, o: SkyOptions): void {
     const wide = rng.range(0.7, 1.15);
     const base = 0.16 + 0.12 * q + rng.spread(0.03);
     const [f1, f2, p1, p2] = [rng.range(2, 4), rng.range(6, 10), rng.range(0, 6), rng.range(0, 6)];
-    const W = 4;
+    const W = 6;
     const first = positions.length / 3;
     for (let i = 0; i <= n; i++) {
       const u = i / n;
@@ -339,17 +339,17 @@ function aurora(pl: Planner, o: SkyOptions): void {
       const tall = (0.2 + 0.16 * Math.sin(u * 5 + p1) ** 2) * (0.6 + 0.6 * ray);
       const end = Math.min(1, 6 * u, 6 * (1 - u));
       for (let k = 0; k < W; k++) {
-        const t = [0, 0.12, 0.45, 1][k];
+        const t = [0, 0.07, 0.22, 0.45, 0.72, 1][k];
         positions.push(...onSky(az, foot + tall * t, d * (1 + 0.01 * q)));
         shades.push(1, 1, 1);
-        opacity.push([0, 1, 0.42, 0][k] * ray * end * (0.5 + 0.5 * o.aurora));
+        opacity.push([0, 1, 0.62, 0.3, 0.1, 0][k] * ray * end * (0.5 + 0.5 * o.aurora));
       }
     }
     for (let i = 0; i < n; i++)
       for (let k = 0; k + 1 < W; k++) {
         const a = first + i * W + k;
         faces.push([a, a + 1, a + W + 1, a + W]);
-        slots.push(k === 2 ? 1 : 0);
+        slots.push(k > 2 ? 1 : 0);
       }
   }
   pl.surfaces.push(

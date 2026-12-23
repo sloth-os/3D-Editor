@@ -1346,6 +1346,7 @@ const HABITS = ['ROUND', 'TALL', 'FLAT'] as const;
 export const PLANT_PROPS: readonly SetPropDef[] = [
   prop({
     id: 'tall_grass',
+    sway: 0.42,
     name: 'Tall Grass',
     category: 'PLANTS',
     description: 'A sheaf of grass that reaches to the hips, its blades bent over, with feathery heads',
@@ -1364,6 +1365,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'conifer',
+    sway: 0.025,
     name: 'Conifer',
     category: 'PLANTS',
     description: 'Spruce or pine with hanging tiers of branches; age makes it ragged, snow lies on it',
@@ -1381,6 +1383,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'broadleaf',
+    sway: 0.035,
     name: 'Broadleaf Tree',
     category: 'PLANTS',
     description: 'Tree with a leafy crown on branches: round (oak, lime), tall (poplar) or flat (umbrella)',
@@ -1400,6 +1403,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'birch',
+    sway: 0.05,
     name: 'Birch',
     category: 'PLANTS',
     description: 'Slender white trunk with dark scars and an airy hanging crown',
@@ -1416,6 +1420,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'palm',
+    sway: 0.06,
     name: 'Palm',
     category: 'PLANTS',
     description: 'Leaning ringed trunk with a head of feathered fronds',
@@ -1446,6 +1451,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'bush',
+    sway: 0.06,
     name: 'Bush',
     category: 'PLANTS',
     description: 'Leafy shrub, with berries or snow if wanted',
@@ -1462,6 +1468,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'fern',
+    sway: 0.12,
     name: 'Fern',
     category: 'PLANTS',
     description: 'Rosette of arching fronds',
@@ -1476,6 +1483,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'broad_plant',
+    sway: 0.1,
     name: 'Broad-leaved Plant',
     category: 'PLANTS',
     description: 'Banana- or taro-like plant with big folded leaves',
@@ -1491,6 +1499,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'grass',
+    sway: 0.3,
     name: 'Grass Tuft',
     category: 'PLANTS',
     description: 'Patch of bent blades, with dry seed stalks if wanted',
@@ -1508,6 +1517,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'flowers',
+    sway: 0.32,
     name: 'Flowers',
     category: 'PLANTS',
     description: 'Patch of flowers: daisies, poppies, bells or tall spikes',
