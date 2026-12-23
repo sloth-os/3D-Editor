@@ -172,6 +172,7 @@ export const SET_TOKENS = {
   neon: t('Neon', '#ff4d7e', 0.5, { glow: 5, accent: true }),
   neon_b: t('Neon B', '#39d6ff', 0.5, { glow: 4.5, accent: true }),
   neon_c: t('Neon C', '#ffd24a', 0.5, { glow: 4.5, accent: true }),
+  shaft: t('Light Shafts', '#ffe9b8', 1, { alpha: 0.16, glow: 0.7 }),
   // sky
   star: t('Stars', '#eaf0ff', 1, { glow: 2.4 }),
   moon: t('Moon', '#fff6dc', 1, { glow: 2.2 }),

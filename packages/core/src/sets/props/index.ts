@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { MeshData } from '../../mesh/types';
 import type { Vec3 } from '../../math/types';
 import { CABIN_PROPS } from './cabin';
+import { CASTLE_PROPS } from './castle';
 import { CITY_PROPS } from './city';
 import { COUNTRY_PROPS } from './country';
 import { FURNITURE_PROPS } from './furniture';
@@ -29,6 +30,7 @@ export const SET_PROPS: ReadonlyMap<string, SetPropDef> = new Map(
     ...COUNTRY_PROPS,
     ...SEA_PROPS,
     ...CITY_PROPS,
+    ...CASTLE_PROPS,
     ...FURNITURE_PROPS,
     ...THING_PROPS,
   ].map((d) => [d.id, d]),

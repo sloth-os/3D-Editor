@@ -1,3 +1,4 @@
+import { CASTLE } from './kinds/castle';
 import { CITY_STREET } from './kinds/city';
 import { COAST } from './kinds/coast';
 import { FOREST } from './kinds/forest';
@@ -22,6 +23,7 @@ export const SET_KINDS: Readonly<Record<string, SetKindDef>> = {
   MOUNTAIN_VALLEY,
   COAST,
   CITY_STREET,
+  CASTLE,
 };
 
 /** What a set is planned from; everything but the kind has a default (its variant's, then its kind's). */
