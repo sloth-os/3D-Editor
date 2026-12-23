@@ -3,6 +3,7 @@ import { addIcoSphere, addLathe, addPrism, addTube, smoothstep } from '../../gen
 import { GradientNoise } from '../../generate/noise';
 import { Rng } from '../../generate/random';
 import { Shape, addBeam, addBevelBox, addDrum, addPanel, arc } from '../shape';
+import { setFlame } from './castle';
 import { choice, count, flag, metres, prop, seed, share, type SetPropDef } from './define';
 
 /*
@@ -304,7 +305,7 @@ function buildBones(o: { size: number; form: 'SKULL' | 'RIBS'; seed: number }): 
   const [bone, dark] = [0, 1];
   const S = o.size;
   if (o.form === 'RIBS') {
-    const n = 7;
+    const n = 8;
     addTube(
       b,
       Array.from({ length: 10 }, (_, i): Vec3 => [
@@ -318,14 +319,16 @@ function buildBones(o: { size: number; form: 'SKULL' | 'RIBS'; seed: number }): 
     );
     for (let i = 0; i < n; i++) {
       const y = (i / (n - 1) - 0.55) * S * 0.72;
-      const k = Math.sin(((i + 1.2) / (n + 1)) * Math.PI);
+      const k = 0.45 + 0.55 * Math.sin(((i + 1.4) / (n + 1.5)) * Math.PI);
+      const gone = i === 1 || i === 5;
       for (const q of [-1, 1]) {
+        if (gone && q > 0) continue;
         b.tint(0.85 + (0.15 * ((i * 3) % 4)) / 3);
         addTube(
           b,
-          arc(0, 0.36, 0.3 * k + 0.05, Math.PI / 2, -0.5, 7, 0.36).map(([x, z]): Vec3 => [
+          arc(0, 0.36, 0.34 * k, Math.PI / 2, -0.5, 7, 0.36).map(([x, z]): Vec3 => [
             q * x * S,
-            y + 0.02 * S * x,
+            y + 0.34 * S * x * x,
             Math.max(-0.02, z - 0.02) * S,
           ]),
           (j) => S * (0.018 - 0.0014 * j),
@@ -508,6 +511,98 @@ function buildTent(o: { form: 'ROUND' | 'RIDGE'; size: number; open: boolean; se
       { mat: rope },
     );
   }
+  return b;
+}
+
+function buildCampfire(o: { radius: number; lit: boolean; seed: number }): Shape {
+  const b = new Shape();
+  const rng = new Rng(o.seed, 0x6361);
+  const [rock, wood, coal, fire, hot] = [0, 1, 2, 3, 4];
+  const R = o.radius;
+  const n = Math.max(7, Math.round((TAU * R) / 0.26));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + rng.spread(0.06);
+    const r = 0.13 * rng.range(0.8, 1.2);
+    b.tint(rng.range(0.7, 1));
+    addIcoSphere(b, [Math.cos(a) * R, Math.sin(a) * R, r * 0.35], [r, r * 0.9, r * 0.75], 1, {
+      mat: rock,
+      smooth: false,
+      displace: () => rng.range(0.86, 1.1),
+    });
+  }
+  b.tint(0.5);
+  addDrum(b, [0, 0, -0.02], R * 0.92, R * 0.8, 0.05, 14, { mat: coal });
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rng.spread(0.15);
+    b.tint(rng.range(0.55, 1));
+    addTube(
+      b,
+      [
+        [Math.cos(a) * R * 0.82, Math.sin(a) * R * 0.82, 0.05],
+        [Math.cos(a + 0.2) * R * 0.08, Math.sin(a + 0.2) * R * 0.08, R * 0.72],
+      ],
+      (j) => 0.045 - j * 0.012,
+      6,
+      { mat: j7(i) ? coal : wood },
+    );
+  }
+  b.tint(1);
+  if (o.lit) setFlame(b, [0, 0, 0.06], R * 1.9, [fire, hot]);
+  return b;
+}
+const j7 = (i: number): boolean => i % 3 === 1;
+
+/** A wooden post with a lantern on its arm, the arm towards −Y. */
+function buildLanternPost(o: { height: number; snow: number; seed: number }): Shape {
+  const b = new Shape();
+  const [wood, iron, glass, snow] = [0, 1, 2, 3];
+  const H = o.height;
+  addBeam(b, [0, 0, -0.3], [0.01, 0, H + 0.12], 0.11, 0.11, { mat: wood });
+  addBeam(b, [0, 0.1, H - 0.06], [0, -0.46, H - 0.02], 0.07, 0.08, { mat: wood });
+  addBeam(b, [0, -0.02, H - 0.42], [0, -0.3, H - 0.08], 0.05, 0.05, { mat: wood });
+  const [y, z] = [-0.38, H - 0.44];
+  addTube(
+    b,
+    [
+      [0, y, H - 0.04],
+      [0, y, z + 0.3],
+    ],
+    0.008,
+    4,
+    { mat: iron },
+  );
+  addDrum(b, [0, y, z - 0.03], 0.09, 0.085, 0.03, 6, { mat: iron });
+  addDrum(b, [0, y, z], 0.066, 0.075, 0.18, 6, { mat: glass });
+  addDrum(b, [0, y, z + 0.18], 0.115, 0.03, 0.09, 6, { mat: iron });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    addBeam(
+      b,
+      [Math.cos(a) * 0.072, y + Math.sin(a) * 0.072, z],
+      [Math.cos(a) * 0.082, y + Math.sin(a) * 0.082, z + 0.18],
+      0.012,
+      0.012,
+      { mat: iron },
+    );
+  }
+  if (o.snow > 0) {
+    addIcoSphere(b, [0.01, 0, H + 0.12], [0.085, 0.085, 0.06], 2, { mat: snow, smooth: true });
+    addIcoSphere(b, [0, -0.2, H + 0.02], [0.045, 0.2, 0.035], 2, { mat: snow, smooth: true });
+    addIcoSphere(b, [0, y, z + 0.25], [0.085, 0.085, 0.045], 2, { mat: snow, smooth: true });
+  }
+  return b;
+}
+
+/** A block of cut stone with worn edges. */
+function buildStoneBlock(o: { width: number; depth: number; height: number; seed: number }): Shape {
+  const b = new Shape();
+  const size = [o.width, o.depth, o.height];
+  const [x, y, z] = size;
+  addBevelBox(b, [-x / 2, -y / 2, 0], [x / 2, y / 2, z], Math.min(x, y, z) * 0.12, { mat: 0 });
+  const rng = new Rng(o.seed, 0x7362);
+  for (let v = 0; v < b.vertexCount; v++)
+    for (let k = 0; k < 3; k++) b.positions[v * 3 + k] += rng.spread(0.022) * size[k];
+  b.ground(0, 0.75, 0, z * 0.7);
   return b;
 }
 
@@ -1565,6 +1660,44 @@ export const WILD_PROPS: SetPropDef[] = [
     },
     slots: ['cloth_b', 'cloth', 'wood', 'rope', 'fabric_b'],
     build: buildTent,
+  }),
+  prop({
+    id: 'campfire',
+    name: 'Camp Fire',
+    category: 'LAMPS',
+    description: 'Ring of stones with logs that burn',
+    params: { radius: metres(0.2, 2, 0.5, 'Radius of the ring'), lit: flag(true, 'It burns'), seed: seed() },
+    slots: ['rock', 'timber', 'black', 'ember', 'lamp'],
+    build: buildCampfire,
+  }),
+  prop({
+    id: 'lantern_post',
+    name: 'Lantern on a Post',
+    category: 'LAMPS',
+    description: 'Post of wood with a lantern on its arm (towards −Y)',
+    params: {
+      height: metres(0.8, 4, 2.1, 'Height'),
+      lit: flag(false, 'It burns'),
+      snow: share(0, 'Snow on it'),
+      seed: seed(),
+    },
+    slots: ['timber', 'iron', 'lamp', 'snow'],
+    recolor: (p): Record<string, string> => (p.lit ? {} : { lamp: 'bulb' }),
+    build: buildLanternPost,
+  }),
+  prop({
+    id: 'stone_block',
+    name: 'Block of Stone',
+    category: 'GROUND',
+    description: 'Worn block of cut stone, as it lies in ruins',
+    params: {
+      width: metres(0.1, 6, 1, 'Width'),
+      depth: metres(0.1, 6, 0.6, 'Depth'),
+      height: metres(0.1, 4, 0.5, 'Height'),
+      seed: seed(),
+    },
+    slots: ['stone'],
+    build: buildStoneBlock,
   }),
   prop({
     id: 'snowman',

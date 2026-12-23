@@ -26,6 +26,7 @@ export function openSky(
     elevation?: number;
     mist?: number;
     distance?: number;
+    /** Size against the usual moon; null: none. */
     moon?: { azimuth: number; height: number; size: number } | null;
     change?: Parameters<typeof placeLight>[1]['change'];
   },
@@ -35,9 +36,15 @@ export function openSky(
   if (hasStars(o.light) || (o.aurora ?? 0) > 0 || (o.stars ?? 0) > 0)
     nightSky(pl, {
       stars: o.stars ?? (hasStars(o.light) ? 0.75 : 0),
-      moon: hasStars(o.light)
-        ? { phase: 0.8, ...(o.moon ?? { azimuth: -o.s * 0.42, height: 0.42, size: 1 }) }
-        : null,
+      moon:
+        hasStars(o.light) && o.moon !== null
+          ? {
+              phase: 0.8,
+              azimuth: o.moon?.azimuth ?? -o.s * 0.42,
+              height: o.moon?.height ?? 0.42,
+              size: far * 0.026 * (o.moon?.size ?? 1),
+            }
+          : null,
       aurora: o.aurora ?? 0,
       towards: 0,
       distance: far,

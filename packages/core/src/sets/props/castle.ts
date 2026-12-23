@@ -960,7 +960,8 @@ function buildBanner(o: {
   return b;
 }
 
-function flame(b: Shape, at: Vec3, h: number, mats: [number, number]): void {
+/** Tongues of fire over a point: slots of the outer and the hot inner ones. */
+export function setFlame(b: Shape, at: Vec3, h: number, mats: [number, number]): void {
   for (const [k, m, turn] of [
     [1, mats[0], 0],
     [0.62, mats[1], 0.4],
@@ -1014,7 +1015,7 @@ function buildTorch(o: { lit: boolean }): Shape {
   );
   const v = b.vertexCount;
   for (let i = v - 32; i < v; i++) b.positions[i * 3 + 1] -= 0.22;
-  if (o.lit) flame(b, [0, -0.22, 0.17], 0.42, [fire, hot]);
+  if (o.lit) setFlame(b, [0, -0.22, 0.17], 0.42, [fire, hot]);
   return b;
 }
 
@@ -1067,7 +1068,7 @@ function buildBrazier(o: { height: number; lit: boolean }): Shape {
       { mat: o.lit && i % 2 ? hot : coal },
     );
   }
-  if (o.lit) flame(b, [0, 0, H], 0.75, [fire, hot]);
+  if (o.lit) setFlame(b, [0, 0, H], 0.75, [fire, hot]);
   return b;
 }
 

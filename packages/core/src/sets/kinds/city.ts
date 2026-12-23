@@ -1011,7 +1011,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
   if (hasStars(p.light))
     nightSky(pl, {
       stars: 0.5,
-      moon: { azimuth: s * 0.05, height: 0.62, size: 1, phase: 0.75 },
+      moon: { azimuth: s * 0.05, height: 0.62, size: b.size * 0.26, phase: 0.75 },
       aurora: 0,
       towards: 0,
       distance: b.size * 10,
