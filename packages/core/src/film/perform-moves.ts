@@ -26,6 +26,8 @@ import { besideSeat, firstWay, type InTheWay, type StageWay } from './ways';
 
 /** Faster than this one runs (m/s, by the root of the height over 1.7 m). */
 const RUNS = 2.2;
+/** So long the picture shows a way to something else than the way itself, when it is cut where they set off (s). */
+const SHOWN_S = 1.6;
 /** A walk goes this much faster when time is short, before anything else gives. */
 const HURRIES = 1.35;
 /** Seconds to set off and to come to a stand. */
@@ -50,6 +52,8 @@ const STANCE_SECONDS: Readonly<Record<BodyStance, number>> = {
 export interface ActTime {
   from: number;
   to: number;
+  /** Frames of what they do where they go: the feet have so much less. */
+  rest?: number;
 }
 
 /** How fast somebody walks without a word about it (m/s). */
@@ -135,23 +139,23 @@ export class PerformMoves {
     const up = p.stance === 'stand' ? 0 : this.frames(STANCE_SECONDS.stand);
     const down = goal.seat ? this.frames(STANCE_SECONDS.sit + 0.6) : 0;
     /** The time there is for the feet: up to what comes next, and the end of what the picture shows. */
-    const room_ = Math.max(t.to, Math.min(soft, hard)) - t.from - up - down;
+    const room_ = Math.max(t.to, Math.min(soft, hard)) - t.from - up - down - (t.rest ?? 0);
     const time = (speed: number, metres = length) => this.frames(metres / speed + SETS_OFF);
     let speed = v;
     // whoever leaves is cut away from on the way
-    if (!goal.out && time(v) > room_) {
-      speed = Math.min(HURRIES * v, Math.max(v, length / Math.max(0.2, room_ / this.s.fps - SETS_OFF)));
-      if (time(speed) > room_ && this.s.unseen(who, t.from)) {
-        // the picture is cut where they set off: it finds them on the way
-        const most = Math.max(1.2, speed * Math.max(0.4, room_ / this.s.fps - SETS_OFF));
-        if (most < length - 0.5) {
-          const cut = along(start, points, length - most);
-          points = cut.after;
-          start = cut.at;
-          length = most;
-          this.put(p, t.from, start, yawTo(start, points[0]), text);
-        }
-      }
+    if (!goal.out) {
+      if (time(v) > room_)
+        speed = Math.min(HURRIES * v, Math.max(v, length / Math.max(0.2, room_ / this.s.fps - SETS_OFF)));
+      // the picture is cut where they set off: it finds them on the way
+      const shown = Math.min(room_ / this.s.fps - SETS_OFF, t.rest ? SHOWN_S : Infinity);
+      const most = Math.max(1.2, speed * Math.max(0.4, shown));
+      if (most < length - 0.5 && this.s.unseen(who, t.from)) {
+        const cut = along(start, points, length - most);
+        points = cut.after;
+        start = cut.at;
+        length = most;
+        this.put(p, t.from, start, yawTo(start, points[0]), text);
+      } else this.s.hurried += Math.max(0, time(v) - time(speed));
     }
     if (p.stance !== 'stand') this.rise(p, t.from, text, start);
     let from = Math.max(t.from, p.free);
@@ -405,7 +409,12 @@ export class PerformMoves {
   /** Eyes and head on something; the body too, when it is beside or behind them and they are free to turn. */
   protected look(p: Player, target: ActTarget, from: number, text: string, o: { until?: number } = {}): void {
     const off = this.gaze.look(p, target, from, text, { ...o, turns: p.free <= from + 2 });
-    if (off) this.turn(p, wrap(p.yaw + off - Math.sign(off) * 0.25), from + 2, text);
+    if (off) this.turnsBy(p, off, from, text);
+  }
+
+  /** The body follows the eyes, nearly as far as they went. */
+  protected turnsBy(p: Player, off: number, frame: number, text: string): void {
+    this.turn(p, wrap(p.yaw + off - Math.sign(off) * 0.25), frame + 2, text);
   }
 
   protected partnerTarget(p: Player): ActTarget | null {

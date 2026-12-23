@@ -203,6 +203,10 @@ export class PerformStage {
   readonly fps: number;
   /** Where the middle of a thing is that somebody took elsewhere, by its object. */
   readonly moved = new Map<string, Vec3>();
+  /** By how many frames people were hurried, as there was no time to take it easy. */
+  hurried = 0;
+  /** From which frame on the picture may leave somebody who is not done with an act yet. */
+  readonly enough = new Map<Act, number>();
   private readonly came = new Set<string>();
 
   constructor(readonly o: PerformInput) {
@@ -261,13 +265,19 @@ export class PerformStage {
     return this.o
       .things(word, near)
       .map((t) => {
-        const at = t.id ? this.moved.get(t.id) : undefined;
+        const at = t.id ? (this.handAt(t.id) ?? this.moved.get(t.id)) : undefined;
         if (!at) return t;
         const by = middle(t).map((v, i) => at[i] - v);
         const [min, max] = [t.min, t.max].map((c) => c.map((v, i) => v + by[i]) as Vec3);
         return { ...t, min, max, floor: min[2] };
       })
       .sort((a, b) => off(a) - off(b));
+  }
+
+  /** Where a thing is that somebody has in the hand. */
+  private handAt(thing: string): Vec3 | null {
+    const p = [...this.players.values()].find((x) => x.holds?.act.thing === thing);
+    return p ? this.ahead(p, 0.15 * p.b.height, -0.35 * p.b.height) : null;
   }
 
   /** Who holds what the script calls so, null when nobody does. */
@@ -324,8 +334,8 @@ export class PerformStage {
 
   /** Where a target is, as far as that is known. */
   pointOf(t: ActTarget): Vec3 | null {
-    if (t.type !== 'WHO') return t.at;
-    return this.players.get(t.who)?.at ?? null;
+    if (t.type === 'WHO') return this.players.get(t.who)?.at ?? null;
+    return (t.type === 'OBJECT' ? this.handAt(t.id) : null) ?? t.at;
   }
 
   /** Whom somebody has to do with now: whom they last looked at or spoke with, else who is nearest. */

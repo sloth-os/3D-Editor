@@ -55,6 +55,10 @@ const FROM = /^(?:from|off|out|away)$/;
 /** What one goes to for a thing that lies there. */
 const FETCHES = /^(?:pick|take|grab|lift|snatch|fetch|get)$/;
 
+/** What takes a body, or a thing it threw, its time. */
+const BUSY: ReadonlySet<Act['type']> = new Set(['WALK', 'TURN', 'STANCE', 'CLIP', 'FLY']);
+/** A moment after what somebody did, before the picture goes on (s). */
+const REST_S = 0.2;
 /** Shorter lines than this are said without hands (s). */
 const HANDS_S = 1.3;
 /** So near where the words lead a seat, or a thing to take, is meant by them (m). */
@@ -66,6 +70,8 @@ export interface Performed {
   acts: Act[];
   not: NotActed[];
   late: LateAct[];
+  /** By the place of a sentence among the scene's: the seconds its people need for it, where that is known. */
+  needs: Map<number, number>;
 }
 
 /** Plans the acts of a scene. */
@@ -76,6 +82,7 @@ export function planPerformance(o: PerformInput): Performed {
 class Performance extends PerformHands {
   /** The frame the last thing of the sentence before began at: what follows does not come before it. */
   private order = 0;
+  private readonly needs = new Map<number, number>();
 
   plan(): Performed {
     const { scene, times } = this.o;
@@ -89,7 +96,7 @@ class Performance extends PerformHands {
     });
     const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
     acts.sort((a, b) => a.from - b.from);
-    return { acts, not: this.s.not, late: this.s.late };
+    return { acts, not: this.s.not, late: this.s.late, needs: this.needs };
   }
 
   // ------------------------------------------------------------------------------------ the action
@@ -104,6 +111,8 @@ class Performance extends PerformHands {
       return;
     }
     if (!b.deeds.length) return;
+    const already = this.s.acts.length;
+    this.s.hurried = 0;
     const shares = deedShares(b.deeds);
     const wait = this.frames(WAITS_S);
     let at = Math.max(t.from, Math.min(this.order, t.to + wait));
@@ -113,7 +122,7 @@ class Performance extends PerformHands {
       const to = i === b.deeds.length - 1 ? Math.max(t.to, at + own / 2) : at + own;
       const time = { from: Math.round(at), to: Math.round(to) };
       const before = this.s.acts.length;
-      const busy = first.free;
+      const engaged = first.free;
       players.forEach((p, k) => {
         const done = this.deed(p, d, b, time, k ? first : null);
         if (done && !k) this.s.leave(b.text, time.from, done);
@@ -121,15 +130,36 @@ class Performance extends PerformHands {
       // when it really begins: its first act by whoever it is about
       const acts = this.s.acts.slice(before).filter((a) => a.who === first.b.who && a.type !== 'LOOK');
       const began = acts.length ? Math.min(...acts.map((a) => a.from)) : Math.max(time.from, 0);
-      if (acts.length && (busy > planned || at > planned)) this.s.delay(b.text, planned, began);
+      if (acts.length && (engaged > planned || at > planned)) this.s.delay(b.text, planned, began);
       this.order = Math.max(this.order, began);
       const { free } = first;
-      if (NOTICED.has(d.kind)) this.gaze.noticed(first, players, time.from, Math.max(to, free), b.text);
-      // who goes somewhere needs their time, and what follows comes when they are there
+      if (NOTICED.has(d.kind))
+        for (const x of this.gaze.noticed(first, players, time.from, Math.max(to, free), b.text))
+          this.turnsBy(x.p, x.off, x.at, b.text);
+      // what follows comes when they are there, or their hands are done; else it has its own time
       const done = Math.min(free, t.to + wait);
-      at = goesSomewhere(d) && free > time.from ? done : Math.max(to, d.kind === 'FACE' ? to : done);
+      const busy = free > time.from && (goesSomewhere(d) || d.kind === 'HANDLE' || d.kind === 'TOUCH');
+      at = busy ? done : Math.max(to, d.kind === 'FACE' ? to : done);
       planned += own;
     });
+    const seconds = this.busyWith(this.s.acts.slice(already));
+    if (seconds) this.needs.set(this.o.scene.beats.indexOf(b), seconds);
+  }
+
+  /** How long bodies need for what a sentence has them do (s): to its end, not in a hurry. */
+  private busyWith(acts: readonly Act[]): number {
+    let from = Infinity;
+    let to = 0;
+    for (const a of acts) {
+      if (!BUSY.has(a.type)) continue;
+      // whoever goes away does so out of the picture
+      if (a.type === 'WALK' && this.s.players.get(a.who)?.here === false) continue;
+      const enough = this.s.enough.get(a) ?? a.to;
+      if (enough <= a.from) continue;
+      from = Math.min(from, a.from);
+      to = Math.max(to, enough);
+    }
+    return to > from ? (to - from + this.s.hurried) / this.s.fps + REST_S : 0;
   }
 
   /** Something happens that nobody does: whoever is there sees it, and starts at a loud one. */

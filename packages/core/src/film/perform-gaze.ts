@@ -227,13 +227,24 @@ export class PerformGaze {
 
   // ----------------------------------------------------------------------------- what draws the eyes
 
-  /** Others see what somebody does: whoever is not busy looking at something the script says turns the eyes there. */
-  noticed(by: Player, crew: readonly Player[], from: number, to: number, text: string): void {
+  /**
+   * Others see what somebody does: whoever is not busy looking at something the script says turns the eyes there. The
+   * answer: who has to turn the body for it, from which frame on and how far (radians).
+   */
+  noticed(
+    by: Player,
+    crew: readonly Player[],
+    from: number,
+    to: number,
+    text: string,
+  ): { p: Player; at: number; off: number }[] {
     const later = this.s.frames(NOTICES_S);
-    this.s.others(by).forEach((x, i) => {
-      if (crew.includes(x) || x.stance === 'lie' || x.free > from + later) return;
-      if (to - from < later + SHORTEST) return;
-      this.look(x, { type: 'WHO', who: by.b.who }, from + later + 3 * i, text);
+    return this.s.others(by).flatMap((p, i) => {
+      if (crew.includes(p) || p.stance === 'lie' || p.free > from + later) return [];
+      if (to - from < later + SHORTEST) return [];
+      const at = from + later + 3 * i;
+      const off = this.look(p, { type: 'WHO', who: by.b.who }, at, text, { turns: true });
+      return off ? [{ p, at, off }] : [];
     });
   }
 

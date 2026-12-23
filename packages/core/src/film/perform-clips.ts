@@ -111,7 +111,7 @@ export function clipFor(person: boolean, verb: string, rest: string, stance: Bod
 const stanceOfClip = (s: BodyStance) => (s === 'crouch' ? 'kneel' : s);
 
 function asAct(c: NonNullable<ReturnType<typeof libraryClip>>): ActClip {
-  const touch = c.hits?.find((h) => /grab|put down|let go|catch|tap|rattle/.test(h.what));
+  const touch = c.hits?.find((h) => /grab|put down|let go|catch|kick|tap|rattle/.test(h.what));
   return {
     id: c.id,
     seconds: c.seconds,

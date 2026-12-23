@@ -50,6 +50,8 @@ export interface PerformedScene {
   acts: Act[];
   not: NotActed[];
   late: LateAct[];
+  /** By the place of a sentence among the scene's: the seconds its people need for it, where that is known. */
+  needs: Map<number, number>;
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
   warnings: string[];
@@ -73,6 +75,7 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     acts: [],
     not: [],
     late: [],
+    needs: new Map(),
     left: [],
     warnings: [],
   };
@@ -127,6 +130,7 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
   out.acts = plan.acts.filter((a) => plays.has(a.who) && !stays.has(moved(a) ?? ''));
   out.not = plan.not;
   out.late = plan.late;
+  out.needs = plan.needs;
   if (!o.apply || !plays.size) return out;
 
   const parts = new Map<string, string>();
@@ -147,6 +151,7 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
         const p = cast.find((x) => x.who === a.who);
         return p && (a.type === 'HOLD' || a.type === 'FLY') ? [{ p, a }] : [];
       }),
+      out.acts,
     );
     // eyes and faces once everybody is where they are
     for (const p of cast) writer.face(p, mine(p));

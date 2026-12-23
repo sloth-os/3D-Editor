@@ -2,6 +2,7 @@ import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import type { ScriptDeed } from './deeds';
 import { THROWS } from './going';
+import { isLow } from './perform-goals';
 import { PerformMoves, type ActTime } from './perform-moves';
 import {
   flat,
@@ -27,6 +28,8 @@ import { isCalled } from './stage-marks';
 const TAKES = /^(?:pick|take|grab|lift|hold|carry|catch|snatch|fetch|raise|grasp|seize|get|pull|clutch)$/;
 /** What one has in the hand while one does it. */
 const HOLDS = /^(?:hold|carry|clutch|read|eat|drink|sip|bite|unfold|polish|wave|swing)$/;
+/** What needs no movement: the arm keeps it before the body. */
+const CARRIES = /^(?:hold|carry|clutch)$/;
 const PUTS = /^(?:put|drop|set|lay|place|hang|release)$/;
 const GIVES = /^(?:give|hand|pass|offer|bring)$/;
 /** How fast it flies, by the verb (m/s). */
@@ -37,6 +40,12 @@ const FLIGHT_S = [0.4, 2] as const;
 const OWN = /^(?:hands?|arms?|fingers?|head|eyes?|fists?|palms?|shoulders?|face|chin|hair|nose|foot|feet)$/i;
 /** Holding somebody. */
 const HUGS = /^(?:hug|embrace|hold|cuddle)$/;
+/** A movement played so much faster than the library has it looks as it should still. */
+const EASY = 1.2;
+/** So long a gesture is seen at least (s). */
+const UNDERSTOOD_S = 1.8;
+/** What a hand needs for something where somebody went for it (s). */
+const HANDS_ON_S = 1.6;
 /** Who does not get what is thrown to them. */
 const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
 
@@ -45,8 +54,6 @@ const TOUCH_M = 0.42;
 const REACH_M = 0.75;
 /** From one's hand into another's (m). */
 const GIVES_M = 0.95;
-/** What stands higher over the floor than this, by one's own height, is taken without bending down. */
-const LOW = 0.33;
 const G = 9.81;
 
 export class PerformHands extends PerformMoves {
@@ -73,8 +80,9 @@ export class PerformHands extends PerformMoves {
       ? 1
       : Math.min(1.35, Math.max(1, own / Math.max(1, to - from + this.frames(0.6))));
     const length = clip.loops ? Math.max(6, to - from) : Math.round(own / speed);
+    if (speed > EASY) this.s.hurried += Math.round(own / EASY) - length;
     const hold = clip.holds ? Math.max(0, to - from - length) : 0;
-    this.s.acts.push({
+    const act: Act = {
       type: 'CLIP',
       who: p.b.who,
       from,
@@ -86,7 +94,11 @@ export class PerformHands extends PerformMoves {
       hold,
       until: clip.loops ? from + length : null,
       strength,
-    });
+    };
+    this.s.acts.push(act);
+    // a gesture is understood soon; what the hands do to something is seen to its end
+    const enough = clip.reach === null ? Math.min(length, this.frames(UNDERSTOOD_S)) : length;
+    this.s.enough.set(act, from + (clip.loops ? 0 : enough));
     if (!upper) {
       p.free = Math.max(p.free, from + length + hold);
       p.stance = clip.to;
@@ -139,6 +151,11 @@ export class PerformHands extends PerformMoves {
     return done;
   }
 
+  /** The time of a deed when one has to go there first. */
+  private forHands(t: ActTime): ActTime {
+    return { ...t, rest: this.frames(HANDS_ON_S) };
+  }
+
   /** Goes up to somebody until they are `reach` apart, when they are farther than `more` from that. */
   private stepsTo(
     p: Player,
@@ -150,7 +167,7 @@ export class PerformHands extends PerformMoves {
   ): string | null {
     if (flat(p.at, other.at) <= reach + more || p.stance !== 'stand') return null;
     const goal = this.goals.closeTo(p, other, reach);
-    return goal && this.walk(p, goal, t, 1.1 * Math.sqrt(p.b.height / 1.7), text, 'walk');
+    return goal && this.walk(p, goal, this.forHands(t), 1.1 * Math.sqrt(p.b.height / 1.7), text, 'walk');
   }
 
   /** As near as one is to somebody one touches (m). */
@@ -167,7 +184,9 @@ export class PerformHands extends PerformMoves {
     if (OWN.test(word)) return this.gesture(p, d, t, b.text);
     const own = !!p.holds && (!word || isCalled(p.holds.act.what, word) > 0);
     const thing = word && !own ? this.s.things(word, p.at)[0] : undefined;
-    if (thing?.id && this.caught.get(thing.id) === p.b.who) return null;
+    // caught already as it was thrown
+    const has = thing?.id ?? (own ? p.holds?.act.thing : undefined);
+    if (has && TAKES.test(verb) && this.caught.get(has) === p.b.who) return null;
     if (THROWS.test(verb) && (own || thing?.small)) return this.throws(p, d, b, t, word, thing ?? null);
     const to = d.partner ?? d.ways.find((w) => w.who && w.how === 'to')?.who;
     if (GIVES.test(verb) && to && (own || thing?.small)) return this.gives(p, to, b, t, word, d);
@@ -228,14 +247,16 @@ export class PerformHands extends PerformMoves {
   private shows(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, thing: PerformThing): string | null {
     const from = Math.max(t.from, p.free);
     if (d.verb !== 'carry') this.seesThing(p, thing, from - 3, b.text);
+    // who only has it carries it before them
+    if (CARRIES.test(d.verb) && !/\b(?:up|high|out)\b/i.test(d.rest)) return null;
     const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
     if (clip) this.play(p, clip, from, t.to, b.text);
     return null;
   }
 
-  /** Whether a thing lies so low that one bends down for it. */
+  /** Whether something lies so low that one bends down for it. */
   private isLow(p: Player, z: number): boolean {
-    return p.stance === 'stand' && z - p.at[2] < LOW * p.b.height;
+    return p.stance === 'stand' && isLow(p.b, p.at[2], z);
   }
 
   /** Goes to a thing, looks at it, does something with the hand there; keeps what is small. */
@@ -252,12 +273,17 @@ export class PerformHands extends PerformMoves {
     if (holder && holder !== p) {
       const why = this.stepsTo(p, holder, GIVES_M, 0.2, t, b.text);
       if (why) return why;
-    } else if (thing && flat(middle(thing), p.at) > REACH_M + p.b.radius && p.stance === 'stand') {
-      const at = this.goals.atThing(p, thing, 'to');
-      if (at) {
-        const why = this.walk(p, at, t, 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
+    } else if (thing && p.stance === 'stand') {
+      const c = middle(thing);
+      const far =
+        this.isLow(p, c[2]) && thing.small ? this.goals.reachDown(p, thing) + 0.2 : REACH_M + p.b.radius;
+      if (flat(c, p.at) > far) {
+        const at = this.goals.atThing(p, thing, 'to');
+        const why =
+          at && this.walk(p, at, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
         if (why) return why;
-      }
+      } else if (Math.abs(wrap(yawTo(p.at, c) - p.yaw)) > TURNS_FROM)
+        this.turn(p, yawTo(p.at, c), Math.max(t.from, p.free), b.text);
     }
     const from = Math.max(t.from, p.free);
     if (thing) this.seesThing(p, thing, from - 3, b.text);
@@ -311,14 +337,20 @@ export class PerformHands extends PerformMoves {
       goal.places.length &&
       Math.min(...goal.places.map((q) => flat(q, p.at))) > 0.6
     ) {
-      const stuck = this.walk(p, goal, t, 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
+      const stuck = this.walk(p, goal, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
       if (stuck) return stuck;
+    }
+    const onto = on && place && !/^(?:by|under)$/.test(on.how) ? place : null;
+    // with one's face to where it goes
+    if (onto && p.stance === 'stand') {
+      const yaw = yawTo(p.at, this.restingPlace(p, onto));
+      if (Math.abs(wrap(yaw - p.yaw)) > TURNS_FROM) this.turn(p, yaw, Math.max(t.from, p.free), b.text);
     }
     const from = Math.max(t.from, p.free);
     const { act } = p.holds!;
     const [thing] = this.o.things(act.what, p.at).filter((x) => x.id === act.thing);
     const half = thing ? (thing.max[2] - thing.min[2]) / 2 : 0.1;
-    const at = this.restingPlace(p, on && place && !/^(?:by|under)$/.test(on.how) ? place : null);
+    const at = this.restingPlace(p, onto);
     const falls = d.verb === 'drop';
     const clip = falls
       ? null
@@ -423,7 +455,14 @@ export class PerformHands extends PerformMoves {
       ]);
       if (z === null) return `there is no room to kick ${thing!.label}`;
       const place: Vec3 = [c[0] - far * Math.sin(a), c[1] + far * Math.cos(a), z];
-      const why = this.walk(p, { places: [place], yaw: () => a, what: '' }, t, 1.25, b.text, 'walk');
+      const why = this.walk(
+        p,
+        { places: [place], yaw: () => a, what: '' },
+        this.forHands(t),
+        1.25,
+        b.text,
+        'walk',
+      );
       if (why) return why;
     } else if (p.stance === 'stand') this.turn(p, yawTo(p.at, target), Math.max(t.from, p.free), b.text);
     const from = Math.max(t.from, p.free);

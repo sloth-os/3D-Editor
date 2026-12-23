@@ -1081,6 +1081,28 @@ class Planner {
   }
 }
 
+/**
+ * Gives sentences of a scene, by their place among them, so many seconds more in the last shot that shows them;
+ * what comes after them in it moves.
+ */
+export function giveTime(plan: readonly CoverageShot[], more: ReadonlyMap<number, number>): CoverageShot[] {
+  const out = plan.map((p) => ({
+    ...p,
+    beats: p.beats.map((b) => ({ ...b })),
+    lines: p.lines.map((l) => ({ ...l })),
+  }));
+  for (const [beat, seconds] of more) {
+    const shot = [...out].reverse().find((p) => p.beats.some((b) => b.beat === beat));
+    const own = shot?.beats.find((b) => b.beat === beat);
+    if (!shot || !own) continue;
+    const end = own.at + own.length - 0.05;
+    for (const x of [...shot.beats, ...shot.lines]) if (x !== own && x.at >= end) x.at += seconds;
+    own.length += seconds;
+    shot.seconds += seconds;
+  }
+  return out;
+}
+
 /** Sizes an eye takes for the same: less than a third apart. */
 function near(a: DeskFraming, b: DeskFraming): boolean {
   const [x, y] = [COVERS[a], COVERS[b]];

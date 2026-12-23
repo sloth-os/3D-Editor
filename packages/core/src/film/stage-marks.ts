@@ -358,7 +358,10 @@ export function scriptedStart(
   };
   let first = true;
   for (const b of scene.beats) {
-    if (!doesIt(b, who)) continue;
+    if (!doesIt(b, who)) {
+      if (inTouch(b, who)) return out;
+      continue;
+    }
     const kind = b.kinds[0] ?? b.kind;
     const [deed] = b.deeds;
     if (first && deed && goesSomewhere(deed)) {
@@ -383,7 +386,7 @@ export function scriptedStart(
       },
     );
     if (o.there && !(hit?.mark && (isSeat(hit.mark) || hit.score >= MEANT))) {
-      const thing = thingIn(b.text, kind === 'LOOK', o.there) ?? inHand(b, o.there);
+      const thing = thingIn(b.text, kind === 'LOOK', o.there) ?? inHand(scene, b, who, o.there);
       if (thing) hit = { mark: null, thing, score: MEANT };
     }
     if (!hit && out.enters && !SIDE.test(b.text)) {
@@ -394,11 +397,17 @@ export function scriptedStart(
     // a mark is turned to what one looks at there; at a thing one looks about
     const busy = alone && b.kinds.some((k) => k === 'HANDLE' || (k === 'LOOK' && !hit?.thing));
     if (hit) return { ...out, ...hit, busy, text: b.text };
-    // from here on they are elsewhere than where they began
-    if (b.kinds.some((k) => LEAVES.has(k))) return out;
+    // from here on they are elsewhere than where they began, or with somebody
+    if (b.kinds.some((k) => LEAVES.has(k)) || inTouch(b, who)) return out;
   }
   return out;
 }
+
+/** Whether somebody gives another something or touches them, so that both are at one place. */
+const inTouch = (b: ScriptBeat, who: string): boolean =>
+  b.deeds.some(
+    (d) => (d.kind === 'HANDLE' || d.kind === 'TOUCH') && !!d.partner && (b.by === who || d.partner === who),
+  );
 
 /** From a side of the picture one comes in, not by a door. */
 const SIDE = /\bfrom (?:the )?(left|right)\b/i;
@@ -408,12 +417,23 @@ export const sideOf = (text: string): -1 | 0 | 1 => {
   return side === 'left' ? -1 : side === 'right' ? 1 : 0;
 };
 
-/** What somebody takes, when it is there: 'picks up the ball' is beside the ball. */
-function inHand(b: ScriptBeat, there: (word: string) => boolean): ScriptedThing | null {
+/** What one has in the hand when the script first tells of it, wherever one is. */
+const HELD = /^(?:hold|carry|clutch|catch|wave|swing)$/;
+
+/** The thing somebody takes, when it is there and nobody had it before: 'picks up the ball' is beside the ball. */
+function inHand(
+  scene: Pick<ScriptScene, 'beats'>,
+  b: ScriptBeat,
+  who: string,
+  there: (word: string) => boolean,
+): ScriptedThing | null {
   const [deed] = b.deeds;
-  if (deed?.kind !== 'HANDLE' || !deed.object) return null;
+  if (deed?.kind !== 'HANDLE' || !deed.object || HELD.test(deed.verb)) return null;
   const word = headNoun(deed.object);
-  return there(word) ? { way: 'by', word } : null;
+  const had = scene.beats
+    .slice(0, scene.beats.indexOf(b))
+    .some((x) => x.deeds.some((d) => d.kind === 'HANDLE' && headNoun(d.object) === word));
+  return !had && there(word) ? { way: 'by', word } : null;
 }
 
 /** The mark the heading of a scene names ('EXT. VILLAGE - CHURCH DOOR'), null when it names none. */

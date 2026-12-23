@@ -4,9 +4,11 @@ import { DeskScene } from '../desk/layout';
 import { getShots, MAX_SHOTS, setShots } from '../desk/shots';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { filmBreakdown, numberScenes } from './breakdown';
-import { planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
+import { giveTime, planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
+import { performScene } from './perform';
 import type { ScriptScene } from './scenes';
+import { sceneTimes } from './scene-times';
 import { camerasOfScene, framingOfThing, shotsOfPlan, thingHasCome } from './stage-shots';
 import { refreshStaging, stageForShots, type StagedPlaces } from './staging';
 import { filmTimeline } from './timeline';
@@ -223,49 +225,58 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     [...existing].map(([n, list]) => [n, Math.min(...list.map((s) => s.frame_start))]),
   );
   if (removed.size) removeFilmShots(doc, removed);
-  let made = 0;
   const why = new Map<string, string>();
   const place = new Map(all.map((s) => [s.number, s.index]));
-  for (const s of scenes) {
-    const plan = plans.get(s.number);
-    if (!plan?.length) continue;
-    const others = getShots(doc);
-    const frames = Math.round(plan.reduce((n, p) => n + p.seconds, 0) * fps);
-    // what dissolves shows both scenes at once: each goes on for half of it into the free frames between them
-    const over = plan[0].transition ? Math.round(plan[0].transition.seconds * fps) : 0;
-    const start = sceneStart(
-      others,
-      frames,
-      { before: Math.max(o.handles, over), after: o.handles },
-      scene.frame_start,
-      startsBefore.get(s.number) ?? null,
-    );
-    const staged = shotsOfPlan(
-      {
-        number: s.number,
-        beats: s.beats,
-        plan,
-        start,
-        names: shotNames(s.number, plan.length, new Set(others.map((x) => x.name))),
-      },
-      fps,
-    );
-    // before the first shot of a later scene
-    let at = others.findIndex((x) => (place.get(doc.getShotFilm(x.id).scene) ?? -1) > s.index);
-    if (at < 0) at = others.length;
-    setShots(doc, [...others.slice(0, at), ...staged.map((x) => x.shot), ...others.slice(at)]);
-    for (const x of staged)
-      doc.updateShotFilm(x.shot.id, {
-        scene: s.number,
-        plan: x.plan,
-        ...(x.transition ? { transition: x.transition } : {}),
-      });
-    made += staged.length;
-    const end = staged[staged.length - 1].shot.frame_end;
-    if (end > doc.getScene().frame_end) doc.updateScene({ frame_end: end });
-    if (o.captions)
-      for (const x of staged) if (x.planned.caption) addCaption(doc, x.shot.id, x.planned.caption, fps);
-  }
+  /** The shots made, by the number of their scene. */
+  const made = new Map<string, readonly string[]>();
+  /** Puts the planned shots into the film and into the scene's timeline. */
+  const put = (): void => {
+    for (const s of scenes) {
+      const plan = plans.get(s.number);
+      if (!plan?.length) continue;
+      const others = getShots(doc);
+      const frames = Math.round(plan.reduce((n, p) => n + p.seconds, 0) * fps);
+      // what dissolves shows both scenes at once: each goes on for half of it into the free frames between them
+      const over = plan[0].transition ? Math.round(plan[0].transition.seconds * fps) : 0;
+      const start = sceneStart(
+        others,
+        frames,
+        { before: Math.max(o.handles, over), after: o.handles },
+        scene.frame_start,
+        startsBefore.get(s.number) ?? null,
+      );
+      const staged = shotsOfPlan(
+        {
+          number: s.number,
+          beats: s.beats,
+          plan,
+          start,
+          names: shotNames(s.number, plan.length, new Set(others.map((x) => x.name))),
+          ids: made.get(s.number),
+        },
+        fps,
+      );
+      // before the first shot of a later scene
+      let at = others.findIndex((x) => (place.get(doc.getShotFilm(x.id).scene) ?? -1) > s.index);
+      if (at < 0) at = others.length;
+      setShots(doc, [...others.slice(0, at), ...staged.map((x) => x.shot), ...others.slice(at)]);
+      for (const x of staged)
+        doc.updateShotFilm(x.shot.id, {
+          scene: s.number,
+          plan: x.plan,
+          ...(x.transition ? { transition: x.transition } : {}),
+        });
+      made.set(
+        s.number,
+        staged.map((x) => x.shot.id),
+      );
+      const end = staged[staged.length - 1].shot.frame_end;
+      if (end > doc.getScene().frame_end) doc.updateScene({ frame_end: end });
+      if (o.captions)
+        for (const x of staged) if (x.planned.caption) addCaption(doc, x.shot.id, x.planned.caption, fps);
+    }
+  };
+  put();
   // a film whose script fades out at its end does
   const last = all[all.length - 1];
   if (plans.has(last.number) && /\bFADE|BLACK|ABBLENDE/i.test(last.ending) && !doc.getFilm().fade_out)
@@ -274,6 +285,12 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   // the places follow the shots, and who has none gets one before a camera looks for them
   const placed = o.stage === 'AUTO' && o.cameras !== 'NONE' ? stageForShots(doc, scenes) : [];
   if (!placed.length) refreshStaging(doc);
+  // what people do takes its time: a shot is not over before they are done
+  for (let k = 0; k < ROUNDS && takeTheirTime(doc, scenes, plans, o.pace); k++) {
+    removeFilmShots(doc, new Set([...made.values()].flat()));
+    put();
+    refreshStaging(doc);
+  }
 
   const cameras = new Set<string>();
   const blocked = new Set<string>();
@@ -329,12 +346,44 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   }
   return {
     scenes: reports,
-    made,
+    made: [...made.values()].flat().length,
     with_camera: cameras.size,
     removed: removed.size,
     film_seconds: round(film.length / film.fps),
     staged: placed,
   };
+}
+
+/** So often shots are given the time that their people need. */
+const ROUNDS = 3;
+/** Shorter than this nobody misses anything (s), and the most a sentence is given. */
+const MISSED_S = 0.15;
+const GIVEN_S = 4;
+
+/** Lengthens planned shots in which people have more to do than there is time for; false when there are none. */
+function takeTheirTime(
+  doc: SceneDoc,
+  scenes: readonly ScriptScene[],
+  plans: Map<string, CoverageShot[]>,
+  pace: number,
+): boolean {
+  let some = false;
+  for (const s of scenes) {
+    const plan = plans.get(s.number);
+    const times = plan && sceneTimes(doc, s);
+    const acted = times && performScene(doc, s, { replace: true, apply: false });
+    if (!plan || !times || !acted) continue;
+    const more = new Map<number, number>();
+    for (const [beat, seconds] of acted.needs) {
+      const has = (times.beats[beat].to - times.beats[beat].from) / times.fps;
+      const lacks = Math.min(GIVEN_S, seconds - has) / Math.max(1, Math.sqrt(pace));
+      if (lacks > MISSED_S) more.set(beat, lacks);
+    }
+    if (!more.size) continue;
+    plans.set(s.number, giveTime(plan, more));
+    some = true;
+  }
+  return some;
 }
 
 const round = (v: number): number => Math.round(v * 100) / 100;

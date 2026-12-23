@@ -21,6 +21,8 @@ export interface SceneSpan {
   to: number;
   first: boolean;
   last: boolean;
+  /** Who comes in later than the scene begins, by their places in it: the frame they are shown from. */
+  comes: ReadonlyMap<string, number>;
 }
 
 /** Seconds after the last scene in which its people still move: a film may end on a dissolve or a held shot. */
@@ -32,15 +34,21 @@ export function sceneSpan(doc: SceneDoc, number: string): SceneSpan | null {
   if (!own) return null;
   const others = getShots(doc).filter((s) => s.enabled && doc.getShotFilm(s.id).scene !== number);
   const first = !others.some((s) => s.frame_end < own.start);
+  const fps = doc.getScene().fps || 24;
+  const places = doc.getFilm().scenes[number]?.staging?.places ?? [];
+  const comes = new Map(
+    places.flatMap((p) =>
+      p.from > 0 ? [[p.actor, own.start + Math.max(1, Math.round(p.from * fps))] as const] : [],
+    ),
+  );
   const next = others.filter((s) => s.frame_start > own.end).sort((a, b) => a.frame_start - b.frame_start)[0];
   if (!next) {
-    const after = Math.round(AFTER_S * (doc.getScene().fps || 24));
-    return { from: own.frame, to: own.end + after, first, last: true };
+    return { from: own.frame, to: own.end + Math.round(AFTER_S * fps), first, last: true, comes };
   }
   const { scene } = doc.getShotFilm(next.id);
   const cut = scene ? sceneFrames(doc, scene)!.frame : 0;
   const to = cut > own.end ? cut - 1 : next.frame_start - next.pre_roll - 1;
-  return { from: own.frame, to: Math.max(own.end, to), first, last: false };
+  return { from: own.frame, to: Math.max(own.end, to), first, last: false, comes };
 }
 
 /** What a scene's action moves: places, bones, and how much looks and hands hold. */
@@ -211,7 +219,11 @@ export function doneInSpan(doc: SceneDoc, id: string, span: SceneSpan): string |
   const step = Math.max(1, Math.round((doc.getScene().fps || 24) / LOOKS_PER_S));
   const curves = actedCurves(doc, id).sort((a, b) => (fcurveKey(a) < fcurveKey(b) ? -1 : 1));
   for (const c of curves) {
-    if (!c.keyframes.some((k) => k.frame > span.from + NEAR && k.frame <= span.to + NEAR)) continue;
+    const later = c.keyframes.filter((k) => k.frame > span.from + NEAR && k.frame <= span.to + NEAR);
+    if (!later.length) continue;
+    // that they come in is of their place in the scene
+    if (c.path === 'scale' && later.every((k) => Math.abs(k.frame - (span.comes.get(id) ?? NaN)) < NEAR))
+      continue;
     // without its modifiers: a sway goes by the frame, and the scene may lie elsewhere by then
     const { keyframes } = c;
     const values: number[] = [];

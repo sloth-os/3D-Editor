@@ -2,7 +2,7 @@ import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import type { DeedWay, ScriptDeed } from './deeds';
 import { isSeat, markCalled, type StageMark } from './stage-marks';
-import { hipsOnSeat, talkDistance, type StageBody } from './stage-plan';
+import { hipsOnSeat, REACHES, talkDistance, type StageBody } from './stage-plan';
 import {
   flat,
   middle,
@@ -26,6 +26,12 @@ import { besideSeat } from './ways';
 const MET_M = 2.4;
 /** How far before a thing or somebody a walk ends (m). */
 const BEFORE_THING_M = 0.3;
+/** What is higher over the floor than this, by one's own height, is taken without bending down. */
+const LOW = 0.33;
+
+/** Whether something at a height is so near to the floor somebody stands on that they bend down for it. */
+export const isLow = (b: Pick<StageBody, 'height'>, floor: number, z: number): boolean =>
+  z - floor < LOW * b.height;
 
 export class PerformGoals {
   constructor(private readonly s: PerformStage) {}
@@ -288,13 +294,14 @@ export class PerformGoals {
     }
     if (how === 'past') return this.beyond(p, c, t.label);
     const start = how === 'behind' ? come + Math.PI : come;
+    const down = t.small && isLow(p.b, t.floor, c[2]);
     const places: Vec3[] = [];
     // in a door, or so large that one is in it: 'into the clearing'
     for (const off of [0, 0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.6, -2.6, Math.PI]) {
       const [dx, dy] = [Math.cos(start + off), Math.sin(start + off)];
       const edge = Math.min(half[0] / Math.max(1e-6, Math.abs(dx)), half[1] / Math.max(1e-6, Math.abs(dy)));
-      for (const gap of [BEFORE_THING_M, 0.6, 1]) {
-        const r = edge + p.b.radius + gap;
+      for (const gap of down ? [0, 0.15, 0.4] : [BEFORE_THING_M, 0.6, 1]) {
+        const r = (down ? this.reachDown(p, t) : edge + p.b.radius) + gap;
         const at = this.s.roomAt(p, c[0] + dx * r, c[1] + dy * r, t.floor, Math.atan2(-dx, dy));
         if (!at) continue;
         places.push(at);
@@ -303,6 +310,11 @@ export class PerformGoals {
     }
     if (!places.length) return null;
     return { places: places.slice(0, 5), yaw: (at) => yawTo(at, c), what: t.label };
+  }
+
+  /** How far from the middle of a small thing on the ground one stands to pick it up (m). */
+  reachDown(p: Player, t: PerformThing): number {
+    return (t.max[0] - t.min[0] + t.max[1] - t.min[1]) / 4 + REACHES * p.b.height;
   }
 
   /** Once round a thing. */
@@ -384,7 +396,10 @@ export class PerformGoals {
   comesTo(p: Player, part: number): Goal | null {
     const { scene } = this.s.o;
     const comer = this.s.players.get(metBy(scene, p.b.who, part) ?? '');
-    if (comer?.here && comer !== p) return this.someSteps(p, comer.at);
+    if (comer?.here && comer !== p) {
+      const some = this.someSteps(p, comer.at);
+      return some && { ...some, what: comer.b.who };
+    }
     const next = scene.parts
       .slice(part + 1)
       .flatMap((x) => (x.type === 'LINE' && x.line.speaker !== p.b.who ? [x.line.speaker] : []))

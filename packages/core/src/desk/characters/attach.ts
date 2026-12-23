@@ -492,7 +492,7 @@ function holdArms(doc: SceneDoc, s: AttachSpan): ArmPart[] {
 /**
  * Adds the carrying posture's constraints to one arm of a humanoid actor (named `Hold <prop>`, ids
  * from hold `holdId`), their influence keyed in `w`: up over HOLD_BLEND frames before `frame`, down
- * after `release`.
+ * after `release`, and down where the arm is `free`.
  */
 function holdArm(
   doc: SceneDoc,
@@ -502,16 +502,43 @@ function holdArm(
   holdId: string,
   frame: number,
   release: number,
+  free: readonly (readonly [number, number])[],
   w: KeyWriter,
 ): void {
   const kind = requireBuiltKind(meta.kind);
   if (!isHumanoidKind(kind)) return;
   const { rot } = humanRotations(HOLD_ARM, humanoidStoop(kind), meta.height);
   const arm = Object.fromEntries(['upper_arm', 'forearm'].map((b) => [`${b}.${side}`, rot[`${b}.${side}`]]));
-  keepBones(doc, meta, arm, propName, holdId, frame, release, w);
+  const keys = carryKeys(frame, release, free);
+  if (keys.length) keepBones(doc, meta, arm, propName, holdId, frame, release, keys, w);
 }
 
-/** Keeps bones at rotations (radians) while a hold lasts: holdArm's constraints, on any bones. */
+type InfluenceKey = readonly [frame: number, value: number];
+
+/** How much the carrying posture counts over a hold: fully between where the arm is free, with a way in and out. */
+function carryKeys(
+  grab: number,
+  release: number,
+  free: readonly (readonly [number, number])[],
+): InfluenceKey[] {
+  const keys: InfluenceKey[] = [];
+  let from = grab;
+  const spans = free.filter(([a, b]) => b > grab && a < release && b > a).sort((a, b) => a[0] - b[0]);
+  for (const [a, b] of [...spans, [release, Infinity] as const]) {
+    const to = Math.min(a, release);
+    const [up, down] = [from === grab ? grab : from + HOLD_BLEND, to === release ? release : to - HOLD_BLEND];
+    // too short between two movements to come up and go down again
+    if (down > up || (from === grab && to === release)) {
+      keys.push([up - HOLD_BLEND, 0], [up, 1]);
+      if (Number.isFinite(down)) keys.push([down, 1], [down + HOLD_BLEND, 0]);
+    }
+    from = Math.max(from, b);
+    if (from >= release) break;
+  }
+  return keys;
+}
+
+/** Keeps bones at rotations (radians) by keys of how much: holdArm's constraints, on any bones. */
 function keepBones(
   doc: SceneDoc,
   meta: ActorMeta,
@@ -520,6 +547,7 @@ function keepBones(
   holdId: string,
   frame: number,
   release: number,
+  keys: readonly InfluenceKey[],
   w: KeyWriter,
 ): void {
   const obj = doc.getObject(meta.id)!;
@@ -551,12 +579,7 @@ function keepBones(
     const path = boneInfluence(bone, name);
     const end = Number.isFinite(release) ? release : frame;
     w.clear(meta.id, path, 0, frame - HOLD_BLEND - 1, end + HOLD_BLEND);
-    w.key(meta.id, path, 0, frame - HOLD_BLEND, 0);
-    w.key(meta.id, path, 0, frame, 1);
-    if (Number.isFinite(release)) {
-      w.key(meta.id, path, 0, release, 1);
-      w.key(meta.id, path, 0, release + HOLD_BLEND, 0);
-    }
+    for (const [f, value] of keys) w.key(meta.id, path, 0, f, value);
   }
   doc.updateObject(meta.id, { pose: { ...obj.pose, bones } });
 }
@@ -761,6 +784,7 @@ export function rekeyHolds(doc: SceneDoc, propId: string): void {
   }
 
   const w = new KeyWriter();
+  const flights = spans.map((s, j) => flightFrom(doc, propId, s.release, spans[j + 1]?.start ?? Infinity));
   const list = [...(doc.getObject(propId)?.constraints ?? [])];
   let changed = false;
   let rest: { frame: number; matrix: Mat4 } | null = null;
@@ -800,6 +824,43 @@ export function rekeyHolds(doc: SceneDoc, propId: string): void {
   });
   w.commit(doc);
   if (changed) doc.updateObject(propId, { constraints: list });
+  for (const f of flights) f?.();
+}
+
+/**
+ * What a prop does once it is let go at `release`, when it was keyed to move on from there before `next` (thrown, put
+ * down): the function has it do so again from where the release is keyed by then. Null when it only lies there.
+ */
+function flightFrom(doc: SceneDoc, propId: string, release: number, next: number): (() => void) | null {
+  if (!Number.isFinite(release) || !ownKeysBetween(doc, propId, release, next)) return null;
+  const keyAt = (path: string, i: number): Keyframe | undefined =>
+    channelKeys(doc, propId, path, i).find((k) => Math.abs(k.frame - release) <= FRAME_EPS);
+  const was = OWN.flatMap((path) => [0, 1, 2].map((i) => ({ path, i, k: keyAt(path, i) })));
+  if (was.every(({ k }) => !k || k.interpolation === 'CONSTANT')) return null;
+  return () => {
+    for (const { path, i, k } of was) {
+      const c =
+        k && k.interpolation !== 'CONSTANT'
+          ? doc.getFCurve(fcurveKey({ target_type: 'object', target_id: propId, path, index: i }))
+          : null;
+      if (!c) continue;
+      const keyframes = c.keyframes.map((x) =>
+        Math.abs(x.frame - release) <= FRAME_EPS ? { ...k!, value: x.value } : x,
+      );
+      doc.setFCurve({ ...c, keyframes });
+    }
+  };
+}
+
+export interface HoldOptions {
+  hand?: 'right' | 'left';
+  /** Frame it is in the hand at. */
+  frame: number;
+  release_frame?: number;
+  /** Frames it glides into the hand before that (HOLD_BLEND); 0: it comes there by itself, as a ball that is caught. */
+  glide?: number;
+  /** Frames in which the arm moves as it is keyed to and not in the carrying posture: a clip uses it. */
+  free?: readonly (readonly [from: number, to: number])[];
 }
 
 /** What a hold did: its constraint, the bone, how far the prop glides into the hand, and warnings. */
@@ -822,12 +883,7 @@ export interface HoldResult {
  * same hand replaces the hold; see settleHolds for other hands. Warns when the prop lies beyond the
  * actor's reach (walk the actor to it first).
  */
-export function holdObject(
-  doc: SceneDoc,
-  actorId: string,
-  propId: string,
-  o: { hand?: 'right' | 'left'; frame: number; release_frame?: number },
-): HoldResult {
+export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: HoldOptions): HoldResult {
   const meta = requireActor(doc, actorId);
   const human = isHumanoidKind(requireBuiltKind(meta.kind));
   const prop = requireObject(doc, propId, 'Prop');
@@ -845,7 +901,7 @@ export function holdObject(
 
   settleHolds(doc, prop.id, meta.id, bone, grab, release);
   // the glide starts HOLD_BLEND frames before the grab, or when another hand lets go of it
-  let start = grab - HOLD_BLEND;
+  let start = grab - (o.glide ?? HOLD_BLEND);
   for (const s of attachSpans(doc, prop.id, HOLD_PREFIX))
     if (s.release <= grab + FRAME_EPS && s.release > start) start = s.release;
 
@@ -862,7 +918,7 @@ export function holdObject(
   });
   if (human) {
     const wa = new KeyWriter();
-    holdArm(doc, meta, side, prop.name, c.id, grab, release, wa);
+    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa);
     wa.commit(doc);
   }
 
@@ -896,7 +952,7 @@ export function holdObject(
     : undefined;
   if (grasp) {
     const wf = new KeyWriter();
-    keepBones(doc, meta, grasp.rot, prop.name, c.id, grab, release, wf);
+    keepBones(doc, meta, grasp.rot, prop.name, c.id, grab, release, carryKeys(grab, release, []), wf);
     wf.commit(doc);
     grip = transformPoint3(hand.matrix, [sign * grasp.off, grasp.along, 0]);
   }

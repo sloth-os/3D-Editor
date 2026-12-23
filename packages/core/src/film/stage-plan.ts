@@ -193,6 +193,10 @@ const OFF_SHARES: readonly number[] = [1, 0.75, 1.3, 0.55];
 const MET_M = 3;
 /** So far apart are people of whom one throws something to another (m). */
 const THROW_M = 3.2;
+/** Smaller things lie about: one steps over them (m). */
+const SMALL_M = 0.6;
+/** How far before the feet the hand is of somebody who bends down for something, by their height. */
+export const REACHES = 0.17;
 /** Seconds of a walk's time that go into setting off and stopping. */
 const SETS_OFF_S = 0.55;
 /** Whether a way straight on is free is looked at so often (m). */
@@ -390,8 +394,11 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   ): Vec3 | null => {
     const [cx, cy] = [(t.min[0] + t.max[0]) / 2, (t.min[1] + t.max[1]) / 2];
     const half = (Math.abs(x) * (t.max[0] - t.min[0]) + Math.abs(y) * (t.max[1] - t.min[1])) / 2;
+    // what lies on the ground is no obstacle, but nobody stands on it: an arm's length off, they reach it
+    const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < SMALL_M;
+    const least = small ? half + REACHES * b.height : 0;
     let last: Vec3 | null = null;
-    for (let d = half + b.radius + 0.6; d >= 0; d -= 0.1) {
+    for (let d = half + b.radius + 0.6; d >= least; d -= 0.1) {
       const [px, py] = [cx + x * d, cy + y * d];
       const z = room.stand(px, py, [cx, cy, t.floor]);
       if (z !== null && !inWay(b, [px, py, z], yaw)) last = [px, py, z];

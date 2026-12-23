@@ -178,6 +178,8 @@ export interface StagedScene {
   /** First scene frame. */
   start: number;
   names: readonly string[];
+  /** The ids of its shots, when they have any (else new ones). */
+  ids?: readonly string[];
 }
 
 /** Frames of planned shots: their ends are rounded from the scene's start, so nothing adds up. */
@@ -254,7 +256,7 @@ export function shotsOfPlan(
       })),
     },
     shot: {
-      id: newShotId(),
+      id: s.ids?.[i] ?? newShotId(),
       name: s.names[i],
       enabled: true,
       camera: null,

@@ -1,25 +1,17 @@
 import { applyPose, cutActor, faceTo, lookAt, refreshAttached } from '../desk/characters';
-import { holdObject } from '../desk/characters/attach';
 import { isHumanoidKind } from '../desk/characters/kinds';
 import { moveActor } from '../desk/characters/locomotion';
 import type { ActorMeta } from '../desk/characters/rig';
-import { DeskScene } from '../desk/layout';
-import type { SceneDoc } from '../doc/scene-doc';
+import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
 import { cutCurve, withKeysAt } from '../anim/keys';
-import { createFCurve } from '../anim/fcurve';
-import { matrixToCompatibleEuler } from '../constraints/math';
-import { fcurveKey } from '../doc/scene-doc';
-import type { Keyframe } from '../doc/types';
-import { invert4, multiply4 } from '../math/mat4';
-import type { Mat4, Vec3 } from '../math/types';
-import { transformPoint3 } from '../math/vec3';
 import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip } from '../clips/act/apply';
 import { animalClip, libraryClip } from '../clips/library';
 import { idleClip, INTO, OUT_OF, poseOf } from './perform-clips';
 import type { Act, ActType, BodyStance, Performer } from './perform-stage';
+import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
 import { roleActor } from './stage-shots';
@@ -37,9 +29,6 @@ const SWAY = 0.3;
 const LOOKED = 16;
 /** What a cut ends: the way somebody goes and how their bones move, not whom they look at or what they hold. */
 const MOVES = /^(?:location|rotation_euler|pose\.bones\[.+\]\.(?:location|rotation_euler))$/;
-const G = 9.81;
-/** Turns a second of what is thrown. */
-const SPINS = 0.9;
 
 type ActOfType<T extends ActType> = Extract<Act, { type: T }>;
 /** What takes the whole body, one after the other. */
@@ -98,17 +87,21 @@ export class PerformWriter {
 
     this.enter(p, person);
     const idle = (to: number): void => {
-      const clip = person && shown ? idleClip(stance, round++) : undefined;
-      if (!clip || to - free < (sudden ? 2 : IDLE_S * times.fps)) return;
-      applyClip(doc, id, clip, {
-        frame: free,
-        until: to,
-        face: false,
-        ...(sudden ? { blend_in: 0 } : {}),
-        ...(stance === 'sit' && seat ? { seat } : {}),
-      });
-      if (sudden && p.floor !== null && free === (p.frame ?? span.from)) this.restAt(p, free);
-      sudden = false;
+      while (person && shown && to - free >= (sudden ? 2 : IDLE_S * times.fps)) {
+        const clip = idleClip(stance, round++);
+        if (!clip) return;
+        const { frames } = applyClip(doc, id, clip, {
+          frame: free,
+          until: to,
+          face: false,
+          ...(sudden ? { blend_in: 0 } : {}),
+          ...(stance === 'sit' && seat ? { seat } : {}),
+        });
+        if (sudden && p.floor !== null && free === (p.frame ?? span.from)) this.restAt(p, free);
+        sudden = false;
+        // one that does not go round is over sooner
+        free = clip.loop ? to : Math.max(free + 1, frames[1]);
+      }
     };
     // a pose they were given to begin in lasts until they do something
     let waits = !!p.pose;
@@ -146,8 +139,8 @@ export class PerformWriter {
             sudden = true;
             return;
           case 'TURN':
-            faceTo(doc, id, { facing_deg: degrees(a.yaw), frame: a.to, turn_frames: a.to - a.from });
-            free = a.to;
+            this.turn(id, a.yaw, a.from, a.to);
+            free = Math.max(free, a.to);
             break;
           case 'STANCE':
             free = this.stance(id, a, person, seat);
@@ -155,7 +148,7 @@ export class PerformWriter {
             seat = a.stance === 'sit' ? a.at[2] - a.floor : undefined;
             break;
           case 'CLIP':
-            free = this.clip(meta, a, person);
+            free = this.clip(meta, a, person, stance);
             stance = (person && libraryClip(a.clip)?.to) || stance;
             break;
         }
@@ -164,7 +157,17 @@ export class PerformWriter {
     }
     if (!waits) idle(span.to);
     for (const a of acts)
-      if (a.type === 'CLIP' && a.upper) this.tried(p, a, () => this.clip(meta, a, person));
+      if (a.type === 'CLIP' && a.upper)
+        this.tried(p, a, () => this.clip(meta, a, person, this.stanceAt(p, acts, a)));
+  }
+
+  /** Turns somebody on the spot. The feet may still close the last step of a walk: from here on they face this way. */
+  private turn(id: string, yaw: number, from: number, to: number): void {
+    faceTo(this.doc, id, { facing_deg: degrees(yaw), frame: to, turn_frames: to - from });
+    const key = fcurveKey({ target_type: 'object', target_id: id, path: 'rotation_euler', index: 2 });
+    const c = this.doc.getFCurve(key);
+    if (c?.keyframes.some((k) => k.frame > to + 1e-3))
+      this.doc.setFCurve({ ...c, keyframes: c.keyframes.filter((k) => k.frame <= to + 1e-3) });
   }
 
   /** Ends what somebody does at a frame that another act begins at with a cut. */
@@ -180,80 +183,11 @@ export class PerformWriter {
 
   // --------------------------------------------------------------------------------- what they hold
 
-  /** Things in the order of time: taken, let go, put down, thrown, caught by somebody else. */
-  things(acts: readonly { p: Performer; a: ActOfType<'HOLD' | 'FLY'> }[]): void {
-    const { doc } = this;
-    /** How each lies before anybody takes it. */
-    const lay = new Map<string, Mat4 | null>();
-    for (const { p, a } of acts) {
-      if (!lay.has(a.thing)) lay.set(a.thing, new FrameState(doc, this.span.from).world(a.thing) ?? null);
-      this.tried(p, a, () => {
-        if (a.type === 'FLY') return this.fly(a, lay.get(a.thing)!);
-        const release = a.let_go === null ? {} : { release_frame: Math.max(a.from + 1, a.let_go) };
-        const r = holdObject(doc, p.actor, a.thing, { hand: 'right', frame: a.from, ...release });
-        refreshAttached(doc, p.actor);
-        // from the start of a scene it is in the hand: nobody sees it come there
-        if (a.from > (p.frame ?? this.span.from) + 1) this.warnings.push(...r.warnings);
-      });
-    }
-  }
-
-  /** Has something that nobody holds go through the air, or down to where it is put. */
-  private fly(a: ActOfType<'FLY'>, lay: Mat4 | null): void {
-    const { doc, times } = this;
-    const o = doc.getObject(a.thing);
-    if (!o || !lay) return;
-    const state = new FrameState(doc, a.from);
-    const parent = invert4(state.parent(a.thing));
-    const now = state.world(a.thing) ?? lay;
-    // where its origin is from its middle, as it lies
-    const box = thingBoxAt(doc, a.thing, this.span.from);
-    const off = [0, 1, 2].map((i) => lay[12 + i] - (box ? box[i] : lay[12 + i]));
-    const end = [0, 1, 2].map((i) => a.at[i] + off[i]) as Vec3;
-    const begin: Vec3 = [now[12], now[13], now[14]];
-    const span = Math.max(1, a.to - a.from);
-    const seconds = span / times.fps;
-    const local = (q: Readonly<Vec3>): Vec3 => transformPoint3(parent, q);
-    const [p0, p1] = [local(begin), local(end)];
-    // up and down it goes as things fall: a parabola is one Bézier piece, whose handles its slopes give
-    const rise = a.arc ? (0.5 * G * seconds * seconds) / 3 : 0;
-    const up = local([begin[0], begin[1], begin[2] + rise]).map((v, i) => v - p0[i]);
-    for (let i = 0; i < 3; i++) {
-      const third = (p1[i] - p0[i]) / 3;
-      const slope = a.arc ? [third + up[i], third - up[i]] : [third * 0.3, third * 0.3];
-      this.piece(a.thing, 'location', i, [
-        {
-          frame: a.from,
-          value: p0[i],
-          interpolation: 'BEZIER',
-          handle_left: [a.from - span / 3, p0[i]],
-          handle_right: [a.from + span / 3, p0[i] + slope[0]],
-        },
-        {
-          frame: a.to,
-          value: p1[i],
-          interpolation: 'CONSTANT',
-          handle_left: [a.to - span / 3, p1[i] - slope[1]],
-          handle_right: [a.to + span / 3, p1[i]],
-        },
-      ]);
-    }
-    const turned = matrixToCompatibleEuler(multiply4(parent, now), o.rotation_euler);
-    const flat = matrixToCompatibleEuler(multiply4(parent, lay), turned);
-    const spins = a.arc && seconds > 0.3 ? SPINS * seconds * 2 * Math.PI : 0;
-    for (let i = 0; i < 3; i++)
-      this.piece(a.thing, 'rotation_euler', i, [
-        { frame: a.from, value: turned[i], interpolation: 'LINEAR' },
-        { frame: a.to, value: (a.arc ? turned : flat)[i] + (i === 0 ? spins : 0), interpolation: 'CONSTANT' },
-      ]);
-  }
-
-  /** Puts keys into a channel in place of those from the first one on. */
-  private piece(id: string, path: string, index: number, keys: Keyframe[]): void {
-    const base = { target_type: 'object' as const, target_id: id, path, index };
-    const c = this.doc.getFCurve(fcurveKey(base)) ?? createFCurve(base);
-    const before = c.keyframes.filter((k) => k.frame < keys[0].frame - 1e-3);
-    this.doc.setFCurve({ ...c, keyframes: [...before, ...keys], extrapolation: 'CONSTANT' });
+  /** Who has which thing when, and where it goes in between, once all bodies are written. */
+  things(list: readonly ThingAct[], acts: readonly Act[]): void {
+    const { doc, span, times, warnings } = this;
+    const tried = (p: Performer, a: Act, f: () => void) => void this.tried(p, a, f);
+    writeThings({ doc, span, fps: times.fps, acts, warnings, tried }, list);
   }
 
   /** Where and how the scene finds them. */
@@ -279,21 +213,44 @@ export class PerformWriter {
     if (Math.hypot(...by) < 0.01) return;
     for (const c of this.doc.listFCurves(p.actor))
       if (c.target_type === 'object' && c.path === 'location' && c.index < 2)
-        this.doc.setFCurve({ ...c, keyframes: c.keyframes.map((k) => movedKey(k, by[c.index])) });
+        this.doc.setFCurve({
+          ...c,
+          keyframes: c.keyframes.map((k) => ({ ...k, value: k.value + by[c.index] })),
+        });
+  }
+
+  /** How somebody is held as an act of theirs begins. */
+  private stanceAt(p: Performer, acts: readonly Act[], a: Act): BodyStance {
+    let stance = p.stance;
+    for (const x of acts) {
+      if (x.from >= a.from) break;
+      if (x.type === 'STANCE' || (x.type === 'CUT' && x.shown)) stance = x.stance;
+      else if (x.type === 'WALK') stance = 'stand';
+      else if (x.type === 'CLIP' && !x.upper) stance = libraryClip(x.clip)?.to ?? stance;
+    }
+    return stance;
   }
 
   /** Plays a clip, or a pose of the desk; the answer: the frame it is over at. */
-  private clip(meta: ActorMeta, a: ActOfType<'CLIP'>, person: boolean): number {
+  private clip(meta: ActorMeta, a: ActOfType<'CLIP'>, person: boolean, stance: BodyStance): number {
     const { doc } = this;
     if (a.clip.startsWith('pose:')) {
       const blend = Math.max(4, Math.round(0.35 * this.times.fps));
+      const top = Math.max(a.from + blend + 2, a.to - blend);
       applyPose(doc, meta.id, a.clip.slice(5), {
         frame: a.from + blend,
         blend_frames: blend,
-        hold_frames: Math.max(2, a.to - a.from - 2 * blend),
+        hold_frames: top - a.from - blend,
         layer: 'auto',
       });
-      return a.to;
+      // and the arms down again
+      applyPose(doc, meta.id, poseOf(person, stance), {
+        frame: top + blend,
+        blend_frames: blend,
+        hold_frames: 0,
+        layer: 'upper',
+      });
+      return Math.max(a.to, top + blend);
     }
     const o = {
       frame: a.from,
@@ -318,8 +275,7 @@ export class PerformWriter {
   /** Sits somebody down, on their seat to the centimetre, or gets them up again. */
   private stance(id: string, a: ActOfType<'STANCE'>, person: boolean, sat: number | undefined): number {
     const { doc } = this;
-    if (a.turned > a.from)
-      faceTo(doc, id, { facing_deg: degrees(a.yaw), frame: a.turned, turn_frames: a.turned - a.from });
+    if (a.turned > a.from) this.turn(id, a.yaw, a.from, a.turned);
     const clip = person ? libraryClip((a.stance === 'stand' ? OUT_OF[a.was] : INTO[a.stance]) ?? '') : null;
     if (!clip) {
       applyPose(doc, id, poseOf(person, a.stance), {
@@ -355,7 +311,7 @@ export class PerformWriter {
       const keyframes = withKeysAt(c.keyframes, at).map((k) => {
         if (k.frame <= from) return k;
         const t = Math.min(1, (k.frame - from) / Math.max(1, 0.6 * (to - from)));
-        return movedKey(k, by[c.index] * t * t * (3 - 2 * t));
+        return { ...k, value: k.value + by[c.index] * t * t * (3 - 2 * t) };
       });
       this.doc.setFCurve({ ...c, keyframes });
     }
@@ -423,22 +379,4 @@ export class PerformWriter {
       ...(already ? { blink: false } : {}),
     });
   }
-}
-
-/** A key with its handles, higher by so much. */
-function movedKey<
-  K extends { value: number; handle_left?: [number, number]; handle_right?: [number, number] },
->(k: K, by: number): K {
-  return {
-    ...k,
-    value: k.value + by,
-    ...(k.handle_left ? { handle_left: [k.handle_left[0], k.handle_left[1] + by] } : {}),
-    ...(k.handle_right ? { handle_right: [k.handle_right[0], k.handle_right[1] + by] } : {}),
-  };
-}
-
-/** The middle of a thing at a frame, null for one without a surface. */
-function thingBoxAt(doc: SceneDoc, id: string, frame: number): Vec3 | null {
-  const b = new DeskScene(doc, { physics: false }).bounds(id, frame);
-  return b.min.every(Number.isFinite) ? (b.min.map((v, i) => (v + b.max[i]) / 2) as Vec3) : null;
 }

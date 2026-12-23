@@ -261,6 +261,9 @@ export function moodOf(text: string): ScriptDeed['mood'] {
 }
 const FEELS = /^(?:|smile|grin|face|look|eyes|laugh|voice|nod|wave)$/;
 
+/** What one does with a thing for somebody, whom the sentence may name before it. */
+const GIVES = /^(?:give|hand|pass|offer|bring|show|lend|fetch|throw|toss|lob|fling|slide)$/;
+
 /** Somebody named in a sentence, by the place of the word. */
 interface Somebody {
   name: string;
@@ -416,8 +419,17 @@ export function readDeed(
     const before = i;
     const what = phrase();
     if (first) {
-      if (what.who) partner(what.who);
-      else if (what.where && !SELF.test(what.where.toLowerCase())) out.object = what.where;
+      if (what.who) {
+        partner(what.who);
+        // 'gives Anna the lamp', 'throws him a rope'
+        if (GIVES.test(verb.base) && !gap(i) && DETERMINER.test(low(i))) {
+          const thing = phrase();
+          if (thing.where) {
+            Object.assign(out, { object: thing.where, kind: 'HANDLE' });
+            if (what.who !== by) out.ways.push({ how: 'to', where: '', who: what.who });
+          }
+        }
+      } else if (what.where && !SELF.test(what.where.toLowerCase())) out.object = what.where;
       if (what.owner) partner(what.owner);
     }
     // 'He sits by the window, his back to them': what is said of something else goes on to the next comma
