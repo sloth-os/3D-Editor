@@ -4,6 +4,7 @@ import { compose4, invert4, multiply4, translation4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import { changedChannels, transformedChannels, transformTolerance } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
+import { copyNlaTracks } from '../anim/nla';
 import type {
   EmptyDisplayType,
   LightData,
@@ -773,6 +774,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
               ...m,
               id: `${m.id}_${Math.random().toString(36).slice(2, 7)}`,
             })),
+            ...(o.nla_tracks ? { nla_tracks: copyNlaTracks(o.nla_tracks) } : {}),
           });
           map.set(o.id, nid);
           copies.set(`object:${o.id}`, nid);

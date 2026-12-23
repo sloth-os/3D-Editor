@@ -46,6 +46,7 @@ import {
   refObjects,
   withObjects,
   type Estimator,
+  type OperatorCosts,
   type OperatorEstimate,
 } from './memory-base';
 import {
@@ -56,6 +57,14 @@ import {
   DESK_UNESTIMATED_OPERATORS,
   STORE_ESTIMATES,
 } from './memory-desk';
+import { FILM_COSTS } from '../film/costs';
+import { SOUND_COSTS } from '../audio/costs';
+import { CLIP_COSTS } from '../clips/costs';
+import { CHARACTER_COSTS } from '../character/costs';
+import { FX_COSTS } from '../fx/costs';
+import { LOOK_COSTS } from '../look/costs';
+import { SET_COSTS } from '../sets/costs';
+import { PAINT_COSTS } from '../paint/costs';
 import { isGLB } from '../io/glb';
 import { sanitizeRigidBodyWorld } from '../physics/settings';
 import {
@@ -1884,6 +1893,18 @@ const editIds = [
   'paint.vertex_color_set_data',
 ];
 
+/** What the operators of the film's departments cost. */
+const DEPARTMENT_COSTS: readonly OperatorCosts[] = [
+  FILM_COSTS,
+  SOUND_COSTS,
+  CLIP_COSTS,
+  CHARACTER_COSTS,
+  FX_COSTS,
+  LOOK_COSTS,
+  SET_COSTS,
+  PAINT_COSTS,
+];
+
 /** Estimators by operator id. */
 export const OPERATOR_ESTIMATES: Readonly<Record<string, Estimator>> = {
   ...Object.fromEntries(editIds.map((id) => [id, edit(id)])),
@@ -2047,6 +2068,8 @@ export const OPERATOR_ESTIMATES: Readonly<Record<string, Estimator>> = {
   ...DESK_MOTION_ESTIMATES,
   ...STORE_ESTIMATES,
   'store.insert_files': storeInsertFiles,
+  // the film's departments (film/costs.ts, audio/costs.ts …)
+  ...Object.assign({}, ...DEPARTMENT_COSTS.map((c) => c.estimates)),
 };
 
 /** Operators sharing one reason (see {@link UNESTIMATED_OPERATORS}). */
@@ -2228,6 +2251,7 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
   ]),
   // the director's desk and the model store (memory-desk.ts)
   ...DESK_UNESTIMATED_OPERATORS,
+  ...DEPARTMENT_COSTS.flatMap((c) => c.unestimated),
 ];
 
 /**
@@ -2333,7 +2357,7 @@ export const BOUNDED_GROWTH_PARAMETERS: Readonly<Record<string, string>> = (() =
     out[`render.render_animation.${param}`] = render;
   for (const param of ['width', 'height', 'samples', 'frame'])
     out[`render.render_software.${param}`] = render;
-  return { ...out, ...DESK_BOUNDED_GROWTH_PARAMETERS };
+  return Object.assign(out, DESK_BOUNDED_GROWTH_PARAMETERS, ...DEPARTMENT_COSTS.map((c) => c.boundedGrowth));
 })();
 
 /** Why operator `id` has no estimate (null when it has one or is not listed). */

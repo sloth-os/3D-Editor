@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { SceneDoc, fcurveKey } from '../src/doc/scene-doc';
 import { createConstraint } from '../src/constraints/catalogue';
+import { defaultNlaStrip, defaultNlaTrack } from '../src/doc/film-defaults';
 import { applyPose, holdProp } from '../src/desk/characters';
 import { getShots } from '../src/desk/shots';
 import { FrameState } from '../src/eval/frame-state';
@@ -233,6 +234,49 @@ describe('updateUnit', () => {
       desk_color: '#00ff00',
     });
     expect(doc.getObject(head)).toMatchObject({ name: 'Noggin', show_in_front: true });
+  });
+
+  it("keeps the scene's clips on its parts, which do not make them edited; a unit never carries any", () => {
+    const { doc, v1, mira, id } = instanceScene();
+    const action = doc.addAction({ name: 'Wave' });
+    const clips = (o: string) => {
+      doc.updateObject(o, {
+        anim_step: 2,
+        nla_tracks: [
+          { ...defaultNlaTrack(`t${o}`, 'Track'), strips: [defaultNlaStrip(`s${o}`, 'S', action)] },
+        ],
+      });
+      return doc.getObject(o)!.nla_tracks;
+    };
+    const part = doc.listObjects().find((o) => o.name === 'Mira.chest')!.id;
+    const [onRoot, onPart] = [clips(mira), clips(part)];
+    expect(unitStatus(doc, mira)).toEqual({ edited: [], missing: [] });
+    const chest = srcNamed(v1.body, 'Mira.chest');
+    const v2 = editedUnit(v1, (b) => {
+      recolour(b);
+      b.blocks.objects![chest].color = [0.5, 0.5, 0.5, 1];
+    });
+    const report = updateUnit(doc, mira, v2, pin(2, SHA2));
+    expect(report.kept).toEqual([]);
+    expect(report.updated.map((p) => p.id).sort()).toEqual([id('Mira Body', 'materials'), part].sort());
+    expect(doc.getObject(mira)).toMatchObject({ anim_step: 2, nla_tracks: onRoot });
+    expect(doc.getObject(part)).toMatchObject({
+      anim_step: 2,
+      nla_tracks: onPart,
+      color: [0.5, 0.5, 0.5, 1],
+    });
+    // a unit made of it
+    const { ex, unit } = unitFrom(doc, { kind: 'figure', actor: mira });
+    expect(JSON.stringify(unit.body)).not.toMatch(/nla_tracks|anim_step/);
+    expect(ex.warnings.some((w) => /2 object\(s\) lost their animation clips/.test(w))).toBe(true);
+    // a crafted one that has them names an action it does not hold
+    expect(
+      code(() =>
+        editedUnit(unit, (b) => {
+          b.blocks.objects![UNIT_ROOT].nla_tracks = onRoot;
+        }),
+      ),
+    ).toBe('UNIT_BAD_RECORD');
   });
 
   it('is a noop for the same content (only the provenance moves), one undo step otherwise', () => {

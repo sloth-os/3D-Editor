@@ -32,8 +32,10 @@ import { curveToMesh, type CurveMeshResult } from '../curve/to-mesh';
 import { evaluateCurveSplines } from '../curve/spline';
 import { expandInstances } from '../instancing/expand';
 import type { EvaluatedInstance } from '../instancing/types';
+import type { SpriteBatch } from '../fx/types';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError } from './frame-state';
+import { shotScene } from './shot-scene';
 
 export type { EvalError } from './frame-state';
 
@@ -87,6 +89,8 @@ export interface EvaluatedScene {
   activeCamera: EvaluatedObject | null;
   /** Instances from collection instances and particle systems (see `renderItems`). */
   instances: EvaluatedInstance[];
+  /** Soft particles of effects (smoke, fire, rain …), drawn over the solid surfaces. */
+  sprites: SpriteBatch[];
   /** Non-fatal evaluation problems (drivers, poses, curves, instancing, physics). */
   errors: EvalError[];
 }
@@ -99,6 +103,11 @@ export interface EvaluateOptions {
   meshOverrides?: Map<string, MeshData>;
   /** Skip the rigid body simulation (transforms as animated). */
   noPhysics?: boolean;
+  /**
+   * The shot (id) the scene is evaluated for: only the sets it plays in are visible, with its own
+   * world and lights (ShotFilmData, eval/shot-scene.ts). Without it the scene is seen as it is.
+   */
+  shot?: string | null;
 }
 
 interface MeshCacheEntry {
@@ -429,6 +438,13 @@ export class SceneEvaluator {
       }
     };
 
+    const view = shotScene(doc, opts.shot);
+    // objects of sets the shot leaves out need no geometry, unless something still seen instances them
+    const skipHidden =
+      !!view?.hidesAny &&
+      !fs.objects.some(
+        (o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || o.particle_systems?.length),
+      );
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {
@@ -450,6 +466,12 @@ export class SceneEvaluator {
         simulated: !!simulated?.has(o.id),
         materials: o.material_slots.map((s) => material(s)),
       };
+      const away = !!view?.hides(o);
+      if (away) ev.visible = ev.renderVisible = false;
+      if (away && skipHidden) {
+        out.push(ev);
+        continue;
+      }
       if (o.type === 'MESH' || o.type === 'CURVE' || o.type === 'FONT') {
         const r = evalMesh(o.id);
         const c = o.type !== 'MESH' && o.data ? evalCurve(o) : null;
@@ -476,7 +498,10 @@ export class SceneEvaluator {
           }
         }
       } else if (o.type === 'LIGHT' && o.data) {
-        ev.light = fs.get<LightData>('light', o.data) ?? undefined;
+        const light = fs.get<LightData>('light', o.data) ?? undefined;
+        const lit = light && view ? view.light(o.id, light) : light;
+        ev.light = lit ?? light;
+        if (light && !lit) ev.visible = ev.renderVisible = false;
       } else if (o.type === 'CAMERA' && o.data) {
         const cam = fs.get<CameraData>('camera', o.data);
         ev.camera = cam ? withFocusObject(cam, ev.worldMatrix, fs, o.id) : undefined;
@@ -503,7 +528,8 @@ export class SceneEvaluator {
       }
     }
     const scene = doc.getScene();
-    const world = fs.get<WorldSettings>('world', 'world') ?? doc.getWorld();
+    const sceneWorld = fs.get<WorldSettings>('world', 'world') ?? doc.getWorld();
+    const world = view ? view.world(sceneWorld) : sceneWorld;
     const activeCamera = scene.camera ? (byId.get(scene.camera) ?? null) : null;
     return {
       frame,
@@ -514,6 +540,7 @@ export class SceneEvaluator {
       world,
       activeCamera,
       instances,
+      sprites: [],
       errors: fs.errors,
     };
   }

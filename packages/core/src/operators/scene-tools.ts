@@ -32,6 +32,7 @@ import {
   type TransformChannels,
 } from '../doc/scene-doc';
 import { invertSafe, linearPart, matrixFromAxes, matrixToStoredEuler } from '../constraints/math';
+import { copyNlaTracks } from '../anim/nla';
 import type { DatablockKind, ObjectData, ObjectType } from '../doc/types';
 import { defaultObject } from '../doc/defaults';
 import { meshStats, type MeshData, type MeshStats } from '../mesh/types';
@@ -703,7 +704,7 @@ function transformFields(local: Mat4, like: Pick<ObjectData, 'rotation_euler' | 
   return { location: clean3(r.location), rotation_euler: clean3(r.rotation), scale: clean3(r.scale) };
 }
 
-/** Fields of a duplicate of `o` (modifiers, constraints and particle systems get fresh ids). */
+/** Fields of a duplicate of `o` (modifiers, constraints, particle systems and clips get fresh ids). */
 function duplicateFields(o: ObjectData): Partial<ObjectData> & { type: ObjectType; name: string } {
   const { id: _id, ...rest } = cloneJson(o);
   return {
@@ -711,6 +712,7 @@ function duplicateFields(o: ObjectData): Partial<ObjectData> & { type: ObjectTyp
     modifiers: rest.modifiers.map((m) => ({ ...m, id: newId() })),
     constraints: rest.constraints.map((c) => ({ ...c, id: newId() })),
     particle_systems: rest.particle_systems.map((s) => ({ ...s, id: newId() })),
+    ...(rest.nla_tracks ? { nla_tracks: copyNlaTracks(rest.nla_tracks) } : {}),
   };
 }
 

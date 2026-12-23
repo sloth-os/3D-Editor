@@ -6,6 +6,7 @@ import type { CollectionData, DriverData, ObjectData, ObjectType, ParticleSystem
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultObject } from '../doc/defaults';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import { copyNlaTracks } from '../anim/nla';
 import { parseDataPath, type PathSegment } from '../anim/path';
 import { SceneEvaluator } from '../eval/evaluate';
 import { expandInstances } from '../instancing/expand';
@@ -437,6 +438,7 @@ function linkedDuplicate(doc: SceneDoc, src: ObjectData, cid: string): string {
     modifiers: (rest.modifiers ?? []).map((m) => ({ ...m, id: newId() })),
     constraints: (rest.constraints ?? []).map((c) => ({ ...c, id: newId() })),
     particle_systems: (rest.particle_systems ?? []).map((s) => ({ ...s, id: newId() })),
+    ...(rest.nla_tracks ? { nla_tracks: copyNlaTracks(rest.nla_tracks) } : {}),
   });
 }
 
@@ -705,7 +707,8 @@ export function registerInstancingOperators(reg: OperatorRegistry): void {
             }
           }
           const d = decompose4(m);
-          const { id: _id, ...rest } = src;
+          // (it stands where the instance was: no clip moves it, and it gets no keyframes either)
+          const { id: _id, nla_tracks: _tracks, anim_step: _step, ...rest } = src;
           inits.push({
             ...cloneJson(rest),
             name: src.name,

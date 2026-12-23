@@ -24,6 +24,14 @@ import { registerDeskActorOperators } from './desk-actors';
 import { registerDeskMotionOperators } from './desk-motion';
 import { registerDeskBriefOperators } from './desk-brief';
 import { registerStoreOperators } from './store';
+import { registerFilmOperators } from '../film/operators';
+import { registerSoundOperators } from '../audio/operators';
+import { registerClipOperators } from '../clips/operators';
+import { registerCharacterOperators } from '../character/operators';
+import { registerFxOperators } from '../fx/operators';
+import { registerLookOperators } from '../look/operators';
+import { registerSetOperators } from '../sets/operators';
+import { registerPaintOperators } from '../paint/operators';
 
 export * from './context';
 export * from './registry';
@@ -61,5 +69,13 @@ export function createOperatorRegistry(): OperatorRegistry {
   registerDeskMotionOperators(reg);
   registerDeskBriefOperators(reg);
   registerStoreOperators(reg);
+  registerFilmOperators(reg);
+  registerSoundOperators(reg);
+  registerClipOperators(reg);
+  registerCharacterOperators(reg);
+  registerFxOperators(reg);
+  registerLookOperators(reg);
+  registerSetOperators(reg);
+  registerPaintOperators(reg);
   return reg;
 }

@@ -77,6 +77,14 @@ renderers and the importers/exporters are isomorphic (no DOM, no Node APIs).
 | Video export of server and browser: parameters, plan, desk frames, passes, frame loop, manifest, estimates                                                                            | `packages/core/src/export`                                    |
 | Browser video export: render workers, WebCodecs encoders, MP4/WebM muxing, files, memory plan                                                                                         | `apps/web/src/export`                                         |
 | Built-in thumbnails in the browser: thumbnail workers, queue, IndexedDB cache                                                                                                         | `apps/web/src/assets/thumbnails`                              |
+| Film ([film.md](film.md)): script, film time, the edit's strips, titles, checks, edit lists                                                                                           | `packages/core/src/film`                                      |
+| Film: sounds, voices, music, the mix and its loudness                                                                                                                                 | `packages/core/src/audio`                                     |
+| Film: animation clips, motion capture, retargeting                                                                                                                                    | `packages/core/src/clips`                                     |
+| Film: characters with faces, hair and clothes, their expressions and speech                                                                                                           | `packages/core/src/character`                                 |
+| Film: effects (particles, weather, cloth, water, fire, destruction, crowds)                                                                                                           | `packages/core/src/fx`                                        |
+| Film: the finished picture of a shot, looks and grades                                                                                                                                | `packages/core/src/look`                                      |
+| Film: sets, light rigs, times of day                                                                                                                                                  | `packages/core/src/sets`                                      |
+| Film: images, painting, unwrapping, baking                                                                                                                                            | `packages/core/src/paint`                                     |
 | Video export jobs: queue, render processes, ffmpeg encoders, memory                                                                                                                   | `apps/server/src/video`                                       |
 | Model store: providers, search, downloads, cache, thumbnails                                                                                                                          | `apps/server/src/store`                                       |
 
@@ -90,7 +98,10 @@ properties of the same object merge without conflict. Mesh geometry is stored as
 blob per mesh (`mesh/codec.ts`), replaced atomically on each edit; shape keys and vertex groups
 are stored next to it as binary arrays. Object-level lists (modifiers, constraints, particle
 systems, the pose of an armature object, rigid body settings) are fields of the object, so
-concurrent edits to the same list are last-writer-wins.
+concurrent edits to the same list are last-writer-wins. A project that is a film
+([film.md](film.md)) also has `film` settings, a `script` (a text type, so typing merges), what the
+film adds to each shot (`shot_film`, one register per shot and field) and the datablocks `sounds`,
+`fonts`, `strips`, `actions` and `markers`; none of them is written before it is used.
 
 Field names follow Blender's Python API (`location`, `rotation_euler`, `hide_viewport`,
 `base_color`, `energy`, `lens`, `bevel_depth`, …) and the coordinate system is Blender's: Z up,
@@ -198,10 +209,10 @@ render process, and keeps its caches between calls. The MCP inspection tools kee
 until the document changes, fewer where they would take more of the server's heap than it keeps for
 them (`apps/server/src/mcp/eval-cache.ts`; see Scene evaluations in the server's process below).
 
-In short, per frame: F-curves → drivers → parenting → armature poses → constraints (in dependency
-order) → rigid body overrides, then shape keys → curves and text → modifier stacks → instancing.
-The rigid body simulation itself is stepped before everything else, because its passive and
-animated bodies need the unsimulated transforms. The steps, in order:
+In short, per frame: animation clips → F-curves → drivers → parenting → armature poses →
+constraints (in dependency order) → rigid body overrides, then shape keys → curves and text →
+modifier stacks → instancing. The rigid body simulation itself is stepped before everything else,
+because its passive and animated bodies need the unsimulated transforms. The steps, in order:
 
 1. **Rigid body simulation** (when the rigid body world is enabled and has bodies):
    `RigidBodySimulator` (`packages/core/src/physics`) steps the simulation from the world's start
@@ -209,6 +220,8 @@ animated bodies need the unsimulated transforms. The steps, in order:
    follow their unsimulated transforms (a `FrameState` without physics). The cache is shared per
    document and invalidated only when an input of the simulation changes.
 2. **Frame state** (`eval/frame-state.ts`), computed lazily per datablock and memoised:
+   - **animation clips** (`anim/nla.ts`): the strips on an object's `nla_tracks` play their actions,
+     from the lowest track up, on the object and its data;
    - **F-curves**: keyframes (Bezier, linear or constant), extrapolation and F-curve modifiers
      (`anim/fcurve.ts`, `anim/fmodifiers.ts`) are applied to objects, materials, lights, cameras,
      the world, shape key values and curve data;
@@ -240,6 +253,10 @@ animated bodies need the unsimulated transforms. The steps, in order:
 4. **Cameras** with a depth-of-field focus object get the focus distance of that frame.
 5. **Instancing** (`instancing/expand.ts`): collection instances and particle systems expand into
    instance matrices referencing source objects (content-keyed caches; at most 200,000 instances).
+
+Asked for a shot of the film (`EvaluateOptions.shot`), the evaluation leaves out the sets the shot
+does not play in and applies its world and lights (`eval/shot-scene.ts`); without it the scene is
+seen as it is.
 
 Operators that need the scene at another frame (`scene.measure` with `frame`,
 `anim.bake_transforms`) evaluate those frames without changing the current one.
@@ -280,6 +297,8 @@ There are two render engines (`render.engine`):
   also reflect the lit scene through one 32 px cube-map probe placed in front of what the image
   centre shows and looked up by direction only (no parallax); meshes over 20,000 triangles are
   drawn into it from coarse stand-ins. Neither rasterizer lights surfaces with emissive meshes.
+  The CPU rasterizer can also return the picture in scene-linear light (`linear`), from which the
+  film's look is made ([film-look.md](film-look.md)).
 - **PATHTRACER**: the CPU path tracer in `packages/core/src/render/pathtrace`. `preparePathTrace`
   evaluates the scene and compiles it (one BVH per distinct mesh plus a top-level BVH over the
   instances, compiled materials, lamps and emissive triangles as light sources, an importance

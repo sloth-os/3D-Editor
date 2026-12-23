@@ -55,6 +55,7 @@ import {
   symmetrize,
   trisToQuads,
 } from '../mesh/ops';
+import { copyNlaTracks } from '../anim/nla';
 import { newId } from '../util/id';
 import type { OperatorContext } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
@@ -653,6 +654,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
               data,
               material_slots: [...t.object.material_slots],
               modifiers: t.object.modifiers.map((m) => ({ ...m, params: { ...m.params }, id: newId() })),
+              ...(t.object.nla_tracks ? { nla_tracks: copyNlaTracks(t.object.nla_tracks) } : {}),
             }),
           );
         }

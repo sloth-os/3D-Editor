@@ -1443,6 +1443,7 @@ function sceneSummary(scene: SceneDoc, opts: SceneSummaryOptions) {
   }
   const rigidBodies = objects.filter((o) => o.rigid_body).length;
   const drivers = scene.listDrivers().length;
+  const size = (kind: 'actions' | 'strips' | 'sounds') => scene.map(kind).size;
   return {
     project: { id: opts.projectId, name: scene.name },
     units: { up_axis: 'Z', length: 'meters', angles: 'radians' },
@@ -1466,6 +1467,10 @@ function sceneSummary(scene: SceneDoc, opts: SceneSummaryOptions) {
       ...(ctx.viewport ? { viewport_instances: ctx.viewport.total } : {}),
       ...(drivers ? { drivers } : {}),
       ...(rigidBodies ? { rigid_bodies: rigidBodies } : {}),
+      // the film's: animation clips, the edit's strips, sounds
+      ...(size('actions') ? { actions: size('actions') } : {}),
+      ...(size('strips') ? { strips: size('strips') } : {}),
+      ...(size('sounds') ? { sounds: size('sounds') } : {}),
     },
     active_camera: settings.camera ? { id: settings.camera, name: nameOf(scene, settings.camera) } : null,
     ...settingsSummary(scene, world, rigidBodies),

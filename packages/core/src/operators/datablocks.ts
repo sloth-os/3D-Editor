@@ -28,6 +28,11 @@ export const KIND_LABEL: Record<DatablockKind, string> = {
   collections: 'collection',
   curves: 'curve',
   armatures: 'armature',
+  sounds: 'sound',
+  fonts: 'font',
+  strips: 'strip',
+  actions: 'action',
+  markers: 'marker',
 };
 
 function blockList(doc: SceneDoc, kind: DatablockKind): { id: string; name: string }[] {
@@ -50,6 +55,16 @@ function blockList(doc: SceneDoc, kind: DatablockKind): { id: string; name: stri
       return doc.listCurves();
     case 'armatures':
       return doc.listArmatures();
+    case 'sounds':
+      return doc.listSounds();
+    case 'fonts':
+      return doc.listFonts();
+    case 'strips':
+      return doc.listStrips();
+    case 'actions':
+      return doc.listActions();
+    case 'markers':
+      return doc.listMarkers();
   }
 }
 

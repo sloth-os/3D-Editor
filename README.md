@@ -263,6 +263,10 @@ images to GHCR on `main` and version tags.
 - [Building projects through MCP: a guide for AI agents](docs/agent-guide.md)
 - [The director's desk](docs/director-desk.md), [video export](docs/video-export.md),
   [model store](docs/model-store.md) and [embedding the desk](docs/embedding.md)
+- [Making an animated film](docs/film.md): [the edit](docs/film-editing.md),
+  [animation](docs/film-animation.md), [characters](docs/film-characters.md),
+  [sets and light](docs/film-sets.md), [textures](docs/film-textures.md),
+  [effects](docs/film-effects.md), [the look](docs/film-look.md) and [sound](docs/film-sound.md)
 - [Serving under a subpath](docs/subpath.md) behind a reverse proxy
 - [Observability](docs/observability.md)
 - [Example projects](examples/README.md)

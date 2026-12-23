@@ -156,22 +156,32 @@ describe('anim.fmodifier_add', () => {
     expect(all.driven_channels).toEqual([2]);
   });
 
-  it('explains that custom properties can be driven but not keyframed', () => {
+  it('keyframes the numbers of custom properties, and drivers win over their keys', () => {
     const { doc, run, reg, ctx } = setup();
-    const a = doc.addObject({ type: 'EMPTY', name: 'A', custom_props: { amount: 2 } });
+    const a = doc.addObject({ type: 'EMPTY', name: 'A', custom_props: { amount: 2, note: 'text' } });
     ctx.state.activeId = a;
     ctx.state.selectedIds = [a];
     const path = 'custom_props["amount"]';
-    for (const [id, params] of [
-      ['anim.keyframes_insert_many', { path, frames: [1, 10], values: [0, 1] }],
-      ['anim.fmodifier_add', { path, type: 'NOISE' }],
-    ] as const) {
-      const r = run(id, params);
-      expect(r.ok).toBe(false);
-      expect(r.error).toMatch(/custom properties can be driven \(anim\.driver_add\) but not keyframed/);
-    }
+    const at = (frame: number) =>
+      new SceneEvaluator(doc).evaluate(frame).byId.get(a)!.data.custom_props!.amount;
+    expect(
+      run('anim.keyframes_insert_many', { path, frames: [1, 10], values: [0, 1], interpolation: 'LINEAR' })
+        .ok,
+    ).toBe(true);
+    expect([at(1), at(10)]).toEqual([0, 1]);
+    expect(at(5.5)).toBeCloseTo(0.5);
+    // the stored value stays
+    expect(doc.getObject(a)!.custom_props!.amount).toBe(2);
+    expect(run('anim.fmodifier_add', { path, type: 'NOISE' }).ok).toBe(true);
+    // only numbers, and only properties the object has
+    for (const name of ['note', 'missing'])
+      expect(
+        run('anim.keyframes_insert_many', { path: `custom_props["${name}"]`, frames: [1], values: [0] }).ok,
+        name,
+      ).toBe(false);
     expect(run('anim.driver_add', { path, expression: 'frame * 2' }).ok).toBe(true);
-    // the keyframe operators do not advertise custom properties as example paths; drivers do
+    expect(at(7)).toBe(14);
+    // the descriptions name them as paths
     const desc = (id: string) =>
       (
         reg.describe().find((i) => i.id === id)!.parameters as {
@@ -179,8 +189,7 @@ describe('anim.fmodifier_add', () => {
         }
       ).properties.path.description;
     for (const id of ['anim.keyframes_insert_many', 'anim.fmodifier_add']) {
-      expect(desc(id)).toMatch(/cannot be keyframed/);
-      expect(desc(id)).not.toMatch(/'custom_props\["amount"\]'/);
+      expect(desc(id)).toMatch(/custom properties that are numbers \('custom_props\["amount"\]'\)/);
     }
     expect(desc('anim.driver_add')).toMatch(/custom_props\["amount"\]/);
     // other unanimatable paths name the animatable properties

@@ -26,7 +26,7 @@ import {
  * project, in the terms the server's memory checks count a project (core operators/memory-objects.ts:
  * OBJECT_STORED_BYTES per object, DATABLOCK_STORED_BYTES per datablock, the characters of their JSON
  * beyond the defaults, FCURVE_STORED_BYTES and KEYFRAME_STORED_BYTES per F-curve and keyframe,
- * DRIVER_STORED_BYTES per driver, the decoded size of meshes, the bytes of images; a save takes
+ * DRIVER_STORED_BYTES per driver, the decoded size of meshes, the bytes of images and sound files; a save takes
  * SAVE_BYTES_PER_KEPT_BYTE times the objects' part and SAVE_BYTES_PER_IMAGE_BYTE times the images
  * more). The update is read in place, struct by struct (Yjs's update format v1), without building
  * its items: Y.decodeUpdate keeps about 530 bytes of heap per item it decodes (160 MB for an update
@@ -56,7 +56,7 @@ const COUNTED: ReadonlySet<string> = new Set(Object.keys(DATABLOCK_STORED_BYTES)
 export interface UpdateSize {
   /** New objects. */
   objects: number;
-  /** New datablocks by kind (meshes, materials, lights, cameras, curves, armatures). */
+  /** New datablocks by kind (meshes, materials, lights, cameras, curves, armatures, sounds, strips …). */
   datablocks: Partial<Record<CountedKind, number>>;
   /** New keyframes (of new F-curves, and those added to existing ones). */
   keyframes: number;
@@ -65,7 +65,7 @@ export interface UpdateSize {
    * vertex groups (core storedMeshBytes).
    */
   meshBytes: number;
-  /** Bytes of images added. */
+  /** Bytes of images and sound files added. */
   imageBytes: number;
   /** What the project keeps of the objects, datablocks, keyframes and drivers added (bytes). */
   objectsPart: number;
@@ -391,7 +391,7 @@ class Walk {
     }
     if (c.ref === 1) return; // deleted content
     let amount: number;
-    if (field === DATA && c.binary) amount = b.kind === 'images' ? c.binary.byteLength : meshBytes(c.binary);
+    if (field === DATA && c.binary) amount = b.kind === 'meshes' ? meshBytes(c.binary) : c.binary.byteLength;
     else if (field === SHAPE_KEYS) amount = c.shapeBytes;
     else if (field === VERTEX_GROUPS) amount = c.groupBytes;
     // a field of the JSON of a datablock: "key":value,
@@ -798,9 +798,22 @@ function projectGroupBytes(scene: SceneDoc, id: string): number {
   return ofProject(() => vertexGroupBytes(scene, id));
 }
 
-/** Bytes of the project's image `id` (0 when it has none). */
-function projectImageBytes(scene: SceneDoc, id: string): number {
-  return ofProject(() => scene.getImageBytes(id)?.byteLength ?? 0);
+/** The kinds whose datablocks hold a file (its bytes in `data`). */
+const FILE_KINDS = ['images', 'sounds', 'fonts'] as const;
+type FileKind = (typeof FILE_KINDS)[number];
+const isFileKind = (kind: string | undefined): kind is FileKind => FILE_KINDS.includes(kind as FileKind);
+
+/** Bytes of the project's image, sound or font file `id` (0 when it has none). */
+function projectFileBytes(scene: SceneDoc, kind: FileKind, id: string): number {
+  return ofProject(
+    () =>
+      (kind === 'images'
+        ? scene.getImageBytes(id)
+        : kind === 'sounds'
+          ? scene.getSoundBytes(id)
+          : scene.getFontBytes(id)
+      )?.byteLength ?? 0,
+  );
 }
 
 /** A JSON value (an F-curve's, a driver's): content of format JSON (2) or any (8). */
@@ -866,8 +879,8 @@ function total(walk: Walk, ds: DeleteSet): UpdateSize {
       if (b.data >= 0) mesh += b.data - (isNew || !scene ? 0 : projectMeshBytes(scene, b.key));
       if (b.shape >= 0) mesh += b.shape - (isNew || !scene ? 0 : projectShapeBytes(scene, b.key));
       if (b.groups >= 0) mesh += b.groups - (isNew || !scene ? 0 : projectGroupBytes(scene, b.key));
-    } else if (b.kind === 'images' && b.data >= 0) {
-      images += b.data - (isNew || !scene ? 0 : projectImageBytes(scene, b.key));
+    } else if (isFileKind(b.kind) && b.data >= 0) {
+      images += b.data - (isNew || !scene ? 0 : projectFileBytes(scene, b.kind, b.key));
     }
   }
   let objectsPart =
@@ -942,8 +955,9 @@ function removedByUpdate(
           keyframes += keyframesOf(scene, key);
         } else if (kind === 'drivers') drivers++;
         else if (kind === 'objects') objects++;
-        else if (kind === 'images') imageBytes += projectImageBytes(scene, key);
+        else if (kind === 'images') imageBytes += projectFileBytes(scene, kind, key);
         else if (COUNTED.has(kind)) {
+          if (isFileKind(kind)) imageBytes += projectFileBytes(scene, kind, key);
           datablocks[kind as CountedKind] = (datablocks[kind as CountedKind] ?? 0) + 1;
           if (kind === 'meshes')
             meshBytesRemoved +=

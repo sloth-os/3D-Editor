@@ -1167,7 +1167,8 @@ export function meshJsonChars(mesh: MeshData, budget = Infinity): number {
  * Why the server does not build the snapshot of `scene` (GET /api/projects/:id/snapshot; null:
  * build it). The snapshot copies every mesh decoded and the server serializes it to one JSON
  * string, all in its own heap: a copy of the meshes plus the JSON (one byte per character), at
- * most {@link snapshotMeshChars} per mesh and base64 of the shape keys, vertex groups and images
+ * most {@link snapshotMeshChars} per mesh and base64 of the shape keys, vertex groups and files (images,
+ * sounds, fonts)
  * (a grid of 640,000 faces took 1.93 times its decoded size at the peak, measured; this estimate
  * gives 2.24). Refused when that does not fit into the free heap less the reserve,
  * when the JSON would be longer than a JavaScript string can be, or when a stored mesh is not
@@ -1189,7 +1190,7 @@ export function snapshotRefusal(
   const maxChars = opts.maxChars ?? MAX_STRING_CHARS;
   let copies = 0;
   let chars = 0;
-  /** Characters of everything but the meshes' own arrays (shape keys, vertex groups, images). */
+  /** Characters of everything but the meshes' own arrays (shape keys, vertex groups, files). */
   let other = 0;
   const meshes: MeshData[] = [];
   try {
@@ -1216,6 +1217,9 @@ export function snapshotRefusal(
   }
   for (const im of scene.listImages())
     other += base64Chars(scene.getImageBytes(im.id)?.byteLength ?? 0) + 256;
+  for (const s of scene.listSounds())
+    other += base64Chars(scene.getSoundBytes(s.id)?.byteLength ?? 0) + JSON.stringify(s).length;
+  for (const f of scene.listFonts()) other += base64Chars(scene.getFontBytes(f.id)?.byteLength ?? 0) + 256;
   chars += other;
   const advice =
     'Export the meshes instead (GET /api/projects/:id/export builds the file in a render process), or delete ' +

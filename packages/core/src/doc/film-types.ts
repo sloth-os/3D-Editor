@@ -1,0 +1,514 @@
+import type { Vec3, Vec4 } from '../math/types';
+import type { FModifierData, Keyframe, WorldSettings } from './types';
+
+/*
+ * What a film has besides its scene and its shots (docs/film.md): the script, sounds, the strips of
+ * the edit, animation clips (actions) and the tracks that play them, markers, the film's look and
+ * what each shot changes of it.
+ *
+ * The cut itself stays the scene's shots (SceneSettings.shots, desk/shots.ts): nothing here repeats
+ * it. What a film adds to a shot is kept apart from it, by the shot's id (ShotFilmData), so the shots
+ * a host stages and reads back (desk/brief) never change shape.
+ *
+ * Times: a *scene frame* is a frame of the timeline; a *film frame* counts the frames of the cut from
+ * 0 (the first frame of the first enabled shot), at the scene's frame rate.
+ */
+
+// ---------------------------------------------------------------------------- sounds
+
+/** What a sound is in the mix: levels, ducking and stems go by it. */
+export const SOUND_BUSES = ['DIALOGUE', 'MUSIC', 'EFFECTS', 'AMBIENCE'] as const;
+export type SoundBus = (typeof SOUND_BUSES)[number];
+
+/** How a sound is made when it has no file: a generator of audio/ with its parameters. */
+export interface SoundRecipe {
+  /** Generator id, e.g. 'sfx.footsteps', 'music.score', 'voice.speech' (audio/generators.ts). */
+  generator: string;
+  params: Record<string, unknown>;
+  seed: number;
+}
+
+/** The mouth shapes of speech (visemes), as film characters have them (docs/film-characters.md). */
+export const VISEMES = [
+  'REST', // closed, relaxed
+  'MBP', // m b p
+  'AI', // a i (open)
+  'E', // e
+  'O', // o
+  'U', // u oo w q
+  'FV', // f v
+  'L', // l th
+  'ETC', // c d g k n r s t y z
+] as const;
+export type Viseme = (typeof VISEMES)[number];
+
+/** One mouth shape of a line, from `time` (seconds from the sound's start) to the next cue. */
+export interface SpeechCue {
+  time: number;
+  viseme: Viseme;
+  /** How far the mouth goes into the shape, 0…1. */
+  strength: number;
+}
+
+/** A word of a line, for subtitles and captions. */
+export interface SpeechWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** What is said in a sound. */
+export interface SpeechData {
+  /** The character's name as the script has it ('' = narrator). */
+  speaker: string;
+  text: string;
+  cues: SpeechCue[];
+  words: SpeechWord[];
+}
+
+/** A sound datablock: an encoded audio file (its bytes: SceneDoc.getSoundBytes), or a recipe. */
+export interface SoundData {
+  id: string;
+  name: string;
+  source: 'FILE' | 'RECIPE';
+  /** MIME type of the file ('' for a recipe). */
+  mime: string;
+  recipe: SoundRecipe | null;
+  /** Seconds. */
+  duration: number;
+  sample_rate: number;
+  channels: number;
+  speech: SpeechData | null;
+  /** Where the file comes from and its licence (listed by the film's credits). */
+  credit: string;
+}
+
+/**
+ * A typeface for titles and text objects: a font file (TrueType or OpenType outlines, also in a WOFF 1
+ * file; its bytes: SceneDoc.getFontBytes).
+ */
+export interface FontData {
+  id: string;
+  name: string;
+  family: string;
+  /** 'Regular', 'Bold Italic' … as the file says. */
+  style: string;
+  mime: string;
+  /** Its author and licence (listed by the film's credits). */
+  credit: string;
+}
+
+// ---------------------------------------------------------------------------- the edit
+
+export const STRIP_TYPES = ['SOUND', 'TITLE', 'SUBTITLE', 'IMAGE', 'COLOR', 'ADJUSTMENT'] as const;
+export type StripType = (typeof STRIP_TYPES)[number];
+
+export const STRIP_BLENDS = ['OVER', 'ADD', 'MULTIPLY', 'SCREEN'] as const;
+export type StripBlend = (typeof STRIP_BLENDS)[number];
+
+export const TITLE_ANIMATIONS = ['NONE', 'FADE', 'RISE', 'TYPE', 'TRACK', 'ROLL'] as const;
+/**
+ * How a title comes and goes: FADE in and out; RISE fades while moving up; TYPE letter by letter;
+ * TRACK opens the letter spacing slowly; ROLL scrolls the text up through the frame (end credits).
+ */
+export type TitleAnimation = (typeof TITLE_ANIMATIONS)[number];
+
+/** How a TITLE or SUBTITLE strip's text looks. Sizes are shares of the picture's height. */
+export interface TitleStyle {
+  /** A font datablock (null: the built-in sans serif). */
+  font: string | null;
+  size: number;
+  color: Vec4;
+  align: 'LEFT' | 'CENTER' | 'RIGHT';
+  /** Where the text block's anchor is in the picture, 0…1 from the left and from the top. */
+  x: number;
+  y: number;
+  /** Extra space between letters (shares of the size) and lines (1 = single). */
+  tracking: number;
+  leading: number;
+  /** Outline and drop shadow, shares of the size (0 = none). */
+  outline: number;
+  outline_color: Vec4;
+  shadow: number;
+  /** A box behind the text (alpha 0 = none). */
+  background: Vec4;
+  animation: TitleAnimation;
+}
+
+/**
+ * A strip of the edit, over the cut the shots make. SOUND plays a sound; TITLE and SUBTITLE draw
+ * text; IMAGE lays an image over the picture; COLOR a flat colour; ADJUSTMENT changes the look of the
+ * picture under it. Fields a type does not use keep their defaults.
+ */
+export interface StripData {
+  id: string;
+  name: string;
+  type: StripType;
+  /** Track, from 1. Picture strips draw over the shots from the lowest channel up. */
+  channel: number;
+  /**
+   * The shot the strip moves with: `frame_start` then counts from the shot's first film frame (it may
+   * be negative: a sound leading into the shot). Null: it counts from the film's start.
+   */
+  shot: string | null;
+  frame_start: number;
+  /** Frames it lasts. SOUND: 0 plays the sound to its end. */
+  frame_length: number;
+  mute: boolean;
+  lock: boolean;
+  /** Frames to fade in from and out to nothing (sound: silence). */
+  fade_in: number;
+  fade_out: number;
+
+  // SOUND
+  sound: string | null;
+  bus: SoundBus;
+  gain_db: number;
+  /** −1 left … 1 right. */
+  pan: number;
+  /** Seconds skipped at the sound's start. */
+  offset: number;
+  /** Playback rate (pitch changes with it, as tape does). */
+  speed: number;
+  loop: boolean;
+  /** Level changes over the strip: [frame from the strip's start, dB], linear in dB between them. */
+  envelope: [number, number][];
+
+  // pictures (TITLE, SUBTITLE, IMAGE, COLOR, ADJUSTMENT)
+  opacity: number;
+  blend: StripBlend;
+  text: string;
+  /** SUBTITLE: who speaks. */
+  speaker: string;
+  style: TitleStyle;
+  image: string | null;
+  /** IMAGE: how it fills the frame, its scale and its shift (shares of the frame's height). */
+  fit: 'CONTAIN' | 'COVER' | 'STRETCH';
+  scale: number;
+  shift: [number, number];
+  color: Vec4;
+  /** ADJUSTMENT: what of the look it changes (mixed in by its opacity and fades). */
+  look: Partial<LookSettings> | null;
+}
+
+export const TRANSITION_TYPES = ['DISSOLVE', 'DIP', 'WIPE', 'PUSH', 'IRIS', 'WHIP'] as const;
+/**
+ * DISSOLVE mixes the two shots; DIP goes through a colour; WIPE uncovers the new shot along
+ * `angle`; PUSH moves the old shot out as the new one comes in; IRIS opens a circle; WHIP blurs both
+ * along `angle`.
+ */
+export type TransitionType = (typeof TRANSITION_TYPES)[number];
+
+/**
+ * How a shot begins from the one before it, centred on the cut (the film's length does not change).
+ * Across a gap (ShotFilmData.gap), or before the first shot, it goes through `color`: its first half
+ * ends the shot before the gap, its second begins the shot after it.
+ */
+export interface TransitionData {
+  type: TransitionType;
+  /** Film frames it lasts, half of them on each side of the cut. */
+  length: number;
+  color: Vec3;
+  /** Direction in radians: 0 = towards the right, π/2 = up. */
+  angle: number;
+  /** Width of the soft edge, a share of the frame (WIPE, IRIS). */
+  softness: number;
+}
+
+export const MARKER_SPACES = ['SCENE', 'FILM'] as const;
+
+/** A named frame: of the scene's timeline, or of the film (a beat of the music, a turn of the story). */
+export interface MarkerData {
+  id: string;
+  name: string;
+  space: (typeof MARKER_SPACES)[number];
+  frame: number;
+  color: string;
+}
+
+// ---------------------------------------------------------------------------- animation clips
+
+/**
+ * One animated channel of an action: a data path on the object that plays it ('OBJECT'), or on its
+ * data ('DATA': a mesh's shape keys, a light, a camera, a curve).
+ */
+export interface ActionChannel {
+  target: 'OBJECT' | 'DATA';
+  path: string;
+  index: number;
+  keyframes: Keyframe[];
+  /**
+   * Instead of keyframes, one value per frame from the action's frame_start on (linear between them):
+   * what motion capture and bakes give. Packed as base64 of little endian 32-bit floats
+   * (anim/nla.ts encodeSamples), a tenth of what keyframes take.
+   */
+  samples?: string;
+  extrapolation: 'CONSTANT' | 'LINEAR' | 'CYCLIC';
+  modifiers?: FModifierData[];
+}
+
+/** An animation clip, played by the NLA strips of any object that has its channels. */
+export interface ActionData {
+  id: string;
+  name: string;
+  channels: ActionChannel[];
+  frame_start: number;
+  frame_end: number;
+  /** Its last frame leads back into its first (walks, idles). */
+  use_cyclic: boolean;
+  /** The rig it was made for: 'humanoid', 'quadruped', another rig's name, '' for any object. */
+  rig: string;
+  tags: string[];
+  description: string;
+}
+
+export const NLA_BLENDS = ['REPLACE', 'ADD', 'COMBINE'] as const;
+/**
+ * How a strip's values join what is below it: REPLACE mixes towards them by the influence; ADD adds
+ * them; COMBINE adds their change from the rest value (scales multiply).
+ */
+export type NlaBlend = (typeof NLA_BLENDS)[number];
+
+/** A clip placed on an object's timeline (scene frames). */
+export interface NlaStripData {
+  id: string;
+  name: string;
+  action: string;
+  frame_start: number;
+  frame_end: number;
+  /** The part of the action it plays. */
+  action_frame_start: number;
+  action_frame_end: number;
+  /** Time scale: 2 plays the action at half speed. */
+  scale: number;
+  /** Times the action's part plays (may be fractional). */
+  repeat: number;
+  use_reverse: boolean;
+  blend_type: NlaBlend;
+  influence: number;
+  /** Frames over which its influence grows from 0 and falls back to 0. */
+  blend_in: number;
+  blend_out: number;
+  /** Outside its frames: HOLD both ends, HOLD_FORWARD after it, or NOTHING. */
+  extrapolation: 'HOLD' | 'HOLD_FORWARD' | 'NOTHING';
+  mute: boolean;
+}
+
+/** A track of an object's NLA, evaluated from the first (lowest) to the last. */
+export interface NlaTrackData {
+  id: string;
+  name: string;
+  mute: boolean;
+  /** When any track of the object is solo, only solo tracks play. */
+  solo: boolean;
+  strips: NlaStripData[];
+}
+
+// ---------------------------------------------------------------------------- the look
+
+/**
+ * The finish of the picture, the same in every renderer (render/look): exposure and white balance on
+ * the rendered light, lens effects, then the view transform, the grade and the film's grain. Each
+ * field's neutral value leaves the picture as it is.
+ */
+export interface LookSettings {
+  /** The preset it was set from ('' = none); a name only, its values are the fields below. */
+  preset: string;
+
+  // light (scene-linear, before the view transform)
+  /** Stops, on top of the render settings' exposure. */
+  exposure: number;
+  /** −1 cool … 1 warm, and −1 green … 1 magenta. */
+  temperature: number;
+  tint: number;
+
+  // lens (scene-linear)
+  /** Glow of bright areas: its strength (0…1), the brightness it starts at and its reach (share of the height). */
+  bloom: number;
+  bloom_threshold: number;
+  bloom_radius: number;
+  /** Red glow around highlights, as film has (0…1). */
+  halation: number;
+  /** Light scattered over the whole picture, as a mist filter does (0…1). */
+  diffusion: number;
+  /** Darkening towards the corners (0…1), and how soft it starts. */
+  vignette: number;
+  vignette_softness: number;
+  /** Colour fringes towards the edges (0…1) and barrel (+) or pincushion (−) distortion. */
+  aberration: number;
+  distortion: number;
+
+  // grade (display values, after the view transform)
+  contrast: number;
+  saturation: number;
+  /** Saturation of the less saturated colours only (−1…1). */
+  vibrance: number;
+  /** Per channel: added to the blacks (0), exponent of the midtones (1) and factor of the whites (1). */
+  lift: Vec3;
+  gamma: Vec3;
+  gain: Vec3;
+  /** Colours mixed into the shadows and the highlights, and how much (0…1). */
+  shadow_color: Vec3;
+  shadow_amount: number;
+  highlight_color: Vec3;
+  highlight_amount: number;
+  /** Lifts the blacks to a soft grey (0…1). */
+  fade: number;
+  /** A 3D look-up table: an image of n blue slices of n × n side by side; how much of it (0…1). */
+  lut: string | null;
+  lut_amount: number;
+  sharpen: number;
+  /** Film grain (0…1) and its size (1 = one pixel at 1080 lines). */
+  grain: number;
+  grain_size: number;
+
+  // drawing
+  /** Steps of light of a cartoon shade (0 = smooth shading; 2…8), and how soft the steps are (0…1). */
+  toon: number;
+  toon_softness: number;
+  /** Ink lines: width in pixels at 1080 lines (0 = none), colour, and how strong inner lines are (0…1). */
+  outline: number;
+  outline_color: Vec3;
+  outline_inner: number;
+
+  // air
+  /** Visible beams of the shadowed lights in the scene's mist (0…1). */
+  shafts: number;
+}
+
+// ---------------------------------------------------------------------------- what a shot changes
+
+export const SHOT_STATUSES = ['PLANNED', 'BLOCKING', 'ANIMATION', 'LIGHTING', 'EFFECTS', 'FINAL'] as const;
+/** How far a shot's work is. */
+export type ShotStatus = (typeof SHOT_STATUSES)[number];
+
+/** What a shot does to one light: off, dimmed or brightened, coloured. */
+export interface ShotLight {
+  mute?: boolean;
+  /** Factor of its energy. */
+  gain?: number;
+  color?: Vec3;
+}
+
+/** A note of a review of the shot. */
+export interface ReviewNote {
+  id: string;
+  author: string;
+  text: string;
+  /** Film frame of the shot it is about (from the shot's start), null for the whole shot. */
+  frame: number | null;
+  resolved: boolean;
+  created_at: string;
+}
+
+/**
+ * What the film adds to a shot, kept by the shot's id (the shot itself stays as it is). Its set, world,
+ * lights and look start from those of its script scene (FilmSceneInfo), so a change of the scene
+ * reaches every shot of it that does not say otherwise (eval/shot-scene.ts).
+ */
+export interface ShotFilmData {
+  /** Number of the script's scene it belongs to ('' = none). */
+  scene: string;
+  status: ShotStatus;
+  /** The sets it plays in (FilmSettings.sets): the others are hidden. Null: its scene's. */
+  sets: string[] | null;
+  /** World settings that replace the scene's in this shot (time of day, mist, sky). */
+  world: Partial<WorldSettings> | null;
+  /** Lights this shot changes, by light object id. */
+  lights: Record<string, ShotLight>;
+  /** What this shot changes of the film's look. */
+  look: Partial<LookSettings> | null;
+  /** How it begins from the shot before it (null: a cut). */
+  transition: TransitionData | null;
+  /** Film frames with nothing in them before it: the place of a title card, or of a held breath. */
+  gap: number;
+  /** Scene frames per film frame: 0.5 is slow motion, twice as long in the film. */
+  speed: number;
+  /** Film frames it stays on its last frame at its end. */
+  hold: number;
+  /** An image that stands for it until it is drawn (a storyboard panel). */
+  board: string | null;
+  notes: ReviewNote[];
+}
+
+// ---------------------------------------------------------------------------- the film
+
+/** A voice of the built-in speech synthesis (audio/voice). */
+export interface VoiceSettings {
+  /** SPEECH says the words; BABBLE speaks a made-up tongue with their rhythm. */
+  style: 'SPEECH' | 'BABBLE';
+  /** Hertz of the speaking pitch. */
+  pitch: number;
+  /** 1 = an adult's vocal tract; smaller is a child's or a small creature's. */
+  size: number;
+  /** Words per minute. */
+  rate: number;
+  /** 0 clear … 1 breathy, and 0 even … 1 lively pitch. */
+  breath: number;
+  expression: number;
+}
+
+/** A character of the script: who plays it and how it sounds. */
+export interface FilmRole {
+  /** The name as the script's cues have it (upper case). */
+  name: string;
+  /** The actor object (null: not cast yet). */
+  actor: string | null;
+  voice: VoiceSettings;
+  /** Colour of its lines and cards in the editor. */
+  color: string;
+  notes: string;
+}
+
+/** What the film knows of a script scene beyond its text, by scene number: its shots start from it. */
+export interface FilmSceneInfo {
+  /** The set it plays in (a collection of FilmSettings.sets; null: every set is seen). */
+  set: string | null;
+  mood: string;
+  /** Its colours, '#rrggbb' (the film's colour script). */
+  palette: string[];
+  /** Its light: what it changes of the world, of the lamps (by object id) and of the film's look. */
+  world: Partial<WorldSettings> | null;
+  lights: Record<string, ShotLight>;
+  look: Partial<LookSettings> | null;
+  notes: string;
+}
+
+/** Levels of the mix. */
+export interface FilmMix {
+  /** Loudness of the finished film (LUFS, integrated) and its highest true peak (dBTP). */
+  loudness: number;
+  peak: number;
+  /** Level of each bus (dB). */
+  gain_db: Record<SoundBus, number>;
+  mute: SoundBus[];
+  /** How much music and ambience go down under dialogue (dB ≥ 0). */
+  duck_db: number;
+}
+
+/** The film's settings: one record per project. */
+export interface FilmSettings {
+  title: string;
+  logline: string;
+  author: string;
+  look: LookSettings;
+  /** Collections that are sets: a shot shows only those it names (ShotFilmData.sets). */
+  sets: string[];
+  /** Width / height of the picture inside the frame, the rest black (null: the whole frame). */
+  aspect: number | null;
+  /**
+   * Film frames over which the picture comes from `fade_color` at the first shot and goes to it at the
+   * last one, evenly (FADE) or in a circle that opens and closes (IRIS). Strips have their own fades.
+   */
+  fade_in: number;
+  fade_out: number;
+  fade_color: Vec3;
+  fade_shape: 'FADE' | 'IRIS';
+  /** Film frames after the last shot with nothing but strips: the end credits. */
+  tail: number;
+  /** Whether subtitle strips are drawn into the picture (they are always written as files). */
+  burn_subtitles: boolean;
+  mix: FilmMix;
+  cast: FilmRole[];
+  scenes: Record<string, FilmSceneInfo>;
+}

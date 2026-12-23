@@ -169,8 +169,57 @@ export const OPERATOR_GROUPS: readonly OperatorGroup[] = [
     name: 'Actors',
     aliases: ['Characters'],
     description:
-      "Rigged mannequin people (adult, man, woman, child, toddler, elder) and animals (horse, pony, donkey, cow, dog, small_dog, cat, sheep, pig, deer, bear) of the director's desk: add, pose (gestures over the legs they have), walk, run, trot or gallop along paths, face, look at, hold props and ride the four mounts",
-    match: prefix('desk.actor_'),
+      "Rigged mannequin people (adult, man, woman, child, toddler, elder) and animals (horse, pony, donkey, cow, dog, small_dog, cat, sheep, pig, deer, bear) of the director's desk: add, pose (gestures over the legs they have), walk, run, trot or gallop along paths, face, look at, hold props and ride the four mounts; and the characters of a film (character.*), which are actors with a face, hair and clothes",
+    match: prefix('desk.actor_', 'character.'),
+  },
+  {
+    name: 'Film',
+    aliases: ['Edit', 'Story', 'Script', 'Titles', 'Subtitles'],
+    description:
+      "The animated film of the project (docs/film.md): its script and scenes, what the film adds to each shot (sets, world, lights, look, transition, timing, notes), the edit's strips (sounds, titles, subtitles, pictures, adjustments), and the checks before it is delivered",
+    match: prefix('film.'),
+  },
+  {
+    name: 'Sound',
+    aliases: ['Audio', 'Music', 'Voices', 'Dialogue'],
+    description:
+      'Sound for the film: effects, ambience and music made from recipes, spoken lines with lip sync, imported files, and where they play in the edit',
+    match: prefix('sound.'),
+  },
+  {
+    name: 'Clips',
+    aliases: ['Actions', 'NLA', 'Mocap'],
+    description:
+      'Reusable animation: actions, the tracks of strips that play them on objects and characters, and motion capture files',
+    match: prefix('action.', 'nla.', 'mocap.'),
+  },
+  {
+    name: 'Effects',
+    aliases: ['FX', 'VFX', 'Simulation', 'Weather'],
+    description:
+      'Particles, weather, fire and smoke, water, cloth, breaking things and force fields: the same at every frame however it is reached',
+    match: prefix('fx.'),
+  },
+  {
+    name: 'Look',
+    aliases: ['Grading', 'Grade', 'Film Look'],
+    description:
+      'The look of the film, of a script scene or of one shot: exposure and colour, contrast, bloom, depth of field, motion blur, grain, fog, toon shading and outlines',
+    match: prefix('look.'),
+  },
+  {
+    name: 'Sets',
+    aliases: ['Environments', 'Set Dressing', 'Light Rigs', 'Time of Day'],
+    description:
+      'Places for the film built and dressed in one step (interiors, streets, landscapes), and rigs of lights for a time of day, a mood or a subject',
+    match: prefix('set.', 'light_rig.'),
+  },
+  {
+    name: 'Textures',
+    aliases: ['Texture Painting', 'Paint', 'Baking', 'Texturing'],
+    description:
+      'Pictures on surfaces: loading and making images, laying out UV maps, painting on the model, layered materials and baking',
+    match: prefix('texture.'),
   },
   {
     name: 'Model Store',

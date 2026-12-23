@@ -1,8 +1,10 @@
 import type * as Y from 'yjs';
-import type { DriverData, FCurve, Keyframe, ObjectData } from '../doc/types';
+import type { ActionData, DriverData, FCurve, Keyframe, NlaTrackData, ObjectData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { defaultAction } from '../doc/film-defaults';
 import { ydocChangeToken } from '../doc/change-token';
 import { sortedKeyframes } from '../anim/fcurve';
+import { dataAnimType } from '../anim/nla';
 
 /*
  * What every frame state of a document reads from it (eval/frame-state.ts): its objects, the
@@ -36,6 +38,12 @@ import { sortedKeyframes } from '../anim/fcurve';
 /** `${target_type}:${target_id}` → the target's unmuted F-curves with keys, in the document's order. */
 export type CurveIndex = ReadonlyMap<string, readonly FCurve[]>;
 
+/** The tracks of animation clips playing on a datablock, and whose channels of the clips are its. */
+export interface NlaInput {
+  tracks: readonly NlaTrackData[];
+  target: 'OBJECT' | 'DATA';
+}
+
 /** What a frame state reads from the document (see the module comment). Treat it as immutable. */
 export interface FrameInput {
   /** Copies of the document's objects (SceneDoc.listObjects, in its order). */
@@ -46,6 +54,13 @@ export interface FrameInput {
   readonly drivers: ReadonlyMap<string, readonly DriverData[]>;
   /** `fc`'s keyframes in frame order (anim/fcurve.ts sortedKeyframes), found once per curve. */
   keys(fc: FCurve): Keyframe[];
+  /**
+   * `<type>:<id>` → the NLA tracks playing on the object, or on its data (of the first object using
+   * the data that has any), see anim/nla.ts.
+   */
+  readonly nla: ReadonlyMap<string, NlaInput>;
+  /** The action with an id as stored (never copied, like the F-curves), null when there is none. */
+  action(id: string): ActionData | null;
   /** Estimated heap this input keeps (bytes), see {@link frameInputCacheBytes}. */
   readonly bytes: number;
 }
@@ -109,6 +124,15 @@ function readInput(doc: SceneDoc, stored: boolean): FrameInput {
   for (const l of curves.values()) entries += l.length;
   for (const l of drivers.values()) entries += l.length;
   const sorted = new Map<FCurve, Keyframe[]>();
+  const nla = new Map<string, NlaInput>();
+  for (const o of raw) {
+    if (!Array.isArray(o.nla_tracks) || !o.nla_tracks.length) continue;
+    nla.set(`object:${o.id}`, { tracks: o.nla_tracks, target: 'OBJECT' });
+    const type = o.data ? dataAnimType(o.type) : null;
+    if (type && !nla.has(`${type}:${o.data}`))
+      nla.set(`${type}:${o.data}`, { tracks: o.nla_tracks, target: 'DATA' });
+  }
+  const actions = new Map<string, ActionData | null>();
   const input: FrameInput = {
     raw,
     rawById: new Map(raw.map((o) => [o.id, o])),
@@ -118,6 +142,17 @@ function readInput(doc: SceneDoc, stored: boolean): FrameInput {
       let k = sorted.get(fc);
       if (!k) sorted.set(fc, (k = sortedKeyframes(fc)));
       return k;
+    },
+    nla,
+    action(id) {
+      let a = actions.get(id);
+      if (a === undefined) {
+        const y = doc.map('actions').get(id) as Y.Map<unknown> | undefined;
+        a = y ? ({ ...defaultAction(id, ''), ...Object.fromEntries(y.entries()), id } as ActionData) : null;
+        if (a && frozen) deepFreeze(a);
+        actions.set(id, a);
+      }
+      return a;
     },
     bytes:
       FRAME_INPUT_BYTES_PER_OBJECT * raw.length +

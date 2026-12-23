@@ -58,6 +58,17 @@ export interface OperatorEstimate {
 export type Estimator = (ctx: OperatorContext, params: Record<string, unknown>) => OperatorEstimate | null;
 
 /**
+ * What the operators of one of the film's departments cost (film/costs.ts, audio/costs.ts …), spread
+ * into operators/memory.ts OPERATOR_ESTIMATES, UNESTIMATED_OPERATORS and BOUNDED_GROWTH_PARAMETERS:
+ * every operator is in `estimates` or in `unestimated`, never in both.
+ */
+export interface OperatorCosts {
+  estimates: Readonly<Record<string, Estimator>>;
+  unestimated: readonly { match: string; reason: string }[];
+  boundedGrowth: Readonly<Record<string, string>>;
+}
+
+/**
  * Garbage an operator's run leaves in V8's young generation before a scavenge collects it, part of
  * every peak measured with --trace-gc (bytes): what small runs show beyond their per-face cost.
  * Every estimate includes it.

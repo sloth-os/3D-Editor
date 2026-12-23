@@ -10,6 +10,7 @@ import type {
   Spline,
   SplinePoint,
   CollectionData,
+  ForceFieldData,
   LightData,
   LightType,
   MaterialData,
@@ -169,6 +170,19 @@ export function defaultRigidBody(type: RigidBodyData['type'] = 'ACTIVE'): RigidB
     initial_linear_velocity: [0, 0, 0],
     initial_angular_velocity: [0, 0, 0],
     inherit_velocity: true,
+  };
+}
+
+export function defaultForceField(type: ForceFieldData['type'] = 'WIND'): ForceFieldData {
+  return {
+    type,
+    strength: type === 'DRAG' ? 1 : 5,
+    distance_max: 0,
+    falloff_power: 0,
+    size: 1,
+    flow: 0.5,
+    noise: type === 'WIND' ? 0.3 : 0,
+    seed: 0,
   };
 }
 

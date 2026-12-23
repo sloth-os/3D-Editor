@@ -33,7 +33,18 @@ export const OBJECT_STORED_BYTES = 11_000;
 export const OBJECT_ADD_BYTES = 18_000;
 
 /** Datablock kinds an object brings or an operator adds, counted in the estimates. */
-export type CountedKind = 'meshes' | 'curves' | 'materials' | 'lights' | 'cameras' | 'armatures';
+export type CountedKind =
+  | 'meshes'
+  | 'curves'
+  | 'materials'
+  | 'lights'
+  | 'cameras'
+  | 'armatures'
+  | 'sounds'
+  | 'fonts'
+  | 'strips'
+  | 'actions'
+  | 'markers';
 
 const COUNTED_KINDS: readonly CountedKind[] = [
   'meshes',
@@ -42,13 +53,19 @@ const COUNTED_KINDS: readonly CountedKind[] = [
   'lights',
   'cameras',
   'armatures',
+  'sounds',
+  'fonts',
+  'strips',
+  'actions',
+  'markers',
 ];
 
 /**
  * Heap one datablock keeps in the document, besides its object and (meshes) its decoded mesh,
  * which mesh/memory.ts counts: measured on 10,000 of each, rounded up: a mesh 1.0–2.6 KB, a
  * material 6.9 KB, a light 4.6 KB, a camera 5.0 KB, a curve (a Bézier curve primitive) 11.5 KB and
- * a text 10.6 KB, an armature of one bone 3.4 KB.
+ * a text 10.6 KB, an armature of one bone 3.4 KB. The film's kinds are not measured: they are taken
+ * at what a field of the measured ones keeps (about 320 bytes), rounded up.
  */
 export const DATABLOCK_STORED_BYTES: Readonly<Record<CountedKind, number>> = {
   meshes: 3_000,
@@ -57,6 +74,11 @@ export const DATABLOCK_STORED_BYTES: Readonly<Record<CountedKind, number>> = {
   lights: 5_000,
   cameras: 5_500,
   armatures: 4_000,
+  sounds: 5_000,
+  fonts: 3_000,
+  strips: 13_000,
+  actions: 4_500,
+  markers: 3_000,
 };
 
 /**
@@ -72,6 +94,11 @@ export const DATABLOCK_ADD_BYTES: Readonly<Record<CountedKind, number>> = {
   lights: 6_000,
   cameras: 5_500,
   armatures: 5_000,
+  sounds: 6_500,
+  fonts: 4_000,
+  strips: 16_000,
+  actions: 6_000,
+  markers: 4_000,
 };
 
 /**
@@ -169,6 +196,11 @@ export const DATABLOCK_BASE_JSON_CHARS: Readonly<Record<Exclude<CountedKind, 'me
   lights: 300,
   cameras: 300,
   armatures: 400,
+  sounds: 250,
+  fonts: 150,
+  strips: 900,
+  actions: 200,
+  markers: 100,
 };
 
 /**
@@ -177,8 +209,13 @@ export const DATABLOCK_BASE_JSON_CHARS: Readonly<Record<Exclude<CountedKind, 'me
  */
 export function datablockExtraJsonChars(doc: SceneDoc, kind: CountedKind, id: string): number {
   if (kind === 'meshes') return 0;
-  const y = doc.map(kind).get(id) as { toJSON(): unknown } | undefined;
-  return y ? Math.max(0, JSON.stringify(y.toJSON()).length - DATABLOCK_BASE_JSON_CHARS[kind]) : 0;
+  // the file of a sound or a font counts by its bytes (storedImageBytes), not as JSON
+  const y = (
+    kind === 'sounds' ? doc.getSound(id) : kind === 'fonts' ? doc.getFont(id) : doc.map(kind).get(id)
+  ) as { toJSON?(): unknown } | null;
+  if (!y) return 0;
+  const json = JSON.stringify(y.toJSON ? y.toJSON() : y);
+  return Math.max(0, json.length - DATABLOCK_BASE_JSON_CHARS[kind]);
 }
 
 /** Characters of the JSON of driver `key` beyond {@link DRIVER_BASE_JSON_CHARS} (0 when it is missing). */
@@ -403,13 +440,15 @@ export function projectObjects(doc: SceneDoc): {
 export const SAVE_BYTES_PER_IMAGE_BYTE = 5;
 
 /**
- * Bytes of the document's images (their data, read in place). The document keeps them as they are,
- * outside the JavaScript heap but in the server's memory all the same, so a project counts them with
+ * Bytes of the document's images, sound files and fonts (their data, read in place). The document keeps
+ * them as they are, outside the JavaScript heap but in the server's memory all the same, so a project counts them with
  * what it keeps, and a save of it with what it copies ({@link SAVE_BYTES_PER_IMAGE_BYTE}).
  */
 export function storedImageBytes(doc: SceneDoc): number {
   let bytes = 0;
   for (const id of doc.map('images').keys()) bytes += doc.getImageBytes(id)?.byteLength ?? 0;
+  for (const id of doc.map('sounds').keys()) bytes += doc.getSoundBytes(id)?.byteLength ?? 0;
+  for (const id of doc.map('fonts').keys()) bytes += doc.getFontBytes(id)?.byteLength ?? 0;
   return bytes;
 }
 

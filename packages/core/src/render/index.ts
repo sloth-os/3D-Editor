@@ -190,6 +190,11 @@ export interface SoftwareRenderOptions {
    * frame of an animation reuses its geometry and simulation caches.
    */
   evaluator?: SceneEvaluator;
+  /**
+   * Shot (id) of the film the scene is seen as: its sets, world and lights (`EvaluateOptions.shot`;
+   * the caller names its camera). Default: the scene as it is.
+   */
+  shot?: string | null;
   // ------------------------------------------------------------------ RASTER quality (opt-in)
   // Every option below defaults to off and leaves the image exactly as without it.
   /**
@@ -248,6 +253,12 @@ export interface SoftwareRenderOptions {
    * pixels over the image (strings, tethers), hidden where opaque geometry is in front.
    */
   lines?: ScreenLine[];
+  /**
+   * RASTER: return the picture in scene-linear light (`RenderedImage.film`) instead of 8-bit pixels:
+   * `data` is then empty, and exposure, view transform, `background`, `dither` and `lines` are not
+   * applied. The film's look (look/) is made from it.
+   */
+  linear?: boolean;
 }
 
 /** How a RASTER render averages its samples into pixels (`SoftwareRenderOptions.resolve`). */
@@ -280,8 +291,14 @@ export interface RenderAovs {
 export interface RenderedImage {
   width: number;
   height: number;
-  /** RGBA8 pixels, row-major, top row first. */
+  /** RGBA8 pixels, row-major, top row first (empty with `SoftwareRenderOptions.linear`). */
   data: Uint8ClampedArray;
+  /**
+   * RASTER with `linear`: the picture in scene-linear Rec. 709 before exposure, four values per pixel,
+   * premultiplied by alpha (1 everywhere but with Film > Transparent). A buffer of the renderer's own:
+   * the next render writes over it, so copy what must outlive it.
+   */
+  film?: Float32Array;
   /** RASTER: the passes asked for with `SoftwareRenderOptions.aovs`. */
   aovs?: RenderAovs;
   /**
@@ -650,7 +667,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     throw new Error(`Render size ${width}×${height} exceeds the ${MAX_PIXELS} pixel limit`);
   const k = supersampling(width, height, opts.samples);
   const frame = opts.frame ?? doc.getScene().frame_start;
-  const scene = (opts.evaluator ?? new SceneEvaluator(doc)).evaluate(frame, { forRender: true });
+  const scene = (opts.evaluator ?? new SceneEvaluator(doc)).evaluate(frame, {
+    forRender: true,
+    shot: opts.shot,
+  });
   const aspect = width / height;
   const meshes = renderItems(scene, { forRender: true }).filter((o) => o.mesh.faces.length > 0);
   const bounds = evaluatedBounds(meshes);
@@ -681,7 +701,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const clay = !solid && look === 'clay';
   const colour = !solid && look === 'colour';
   const aovNames = new Set(opts.aovs ?? []);
-  const lines = opts.lines?.length ? opts.lines : null;
+  const linear = !!opts.linear;
+  const lines = !linear && opts.lines?.length ? opts.lines : null;
   // the sample buffers are reused from render to render (buffers.ts)
   const r = new Rasterizer(W, H, view, {
     color: pooledFloat32('main:color', W * H * 3),
@@ -907,22 +928,18 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // shading keeps Standard, like the viewport's Solid mode)
   const vt = solid ? 'STANDARD' : viewTransformOf(scene.render.view_transform);
   // Film > Transparent (like the path tracer): nothing behind the surfaces, alpha = their coverage
-  const transparent = !opts.background && !!scene.render.film_transparent;
+  const background = linear ? undefined : opts.background;
+  const transparent = !background && !!scene.render.film_transparent;
   // an explicit background: display values, composited behind the surfaces as they are (no
   // exposure, no view transform)
-  const explicit: [number, number, number, number] | null = opts.background
-    ? [
-        clamp01(opts.background[0]),
-        clamp01(opts.background[1]),
-        clamp01(opts.background[2]),
-        clamp01(opts.background[3] ?? 1),
-      ]
+  const explicit: [number, number, number, number] | null = background
+    ? [clamp01(background[0]), clamp01(background[1]), clamp01(background[2]), clamp01(background[3] ?? 1)]
     : null;
   // the world behind uncovered samples (scene-linear, before exposure)
   const bg: [number, number, number] = [world.color[0] * ws, world.color[1] * ws, world.color[2] * ws];
   // the procedural sky / studio / image as background, per pixel along the camera ray
   const skyBg =
-    (sky || env) && !opts.background && !transparent && world.show_environment_background
+    (sky || env) && !background && !transparent && world.show_environment_background
       ? pixelRays(view, width, height)
       : null;
   const skyPx = [0, 0, 0];
@@ -951,9 +968,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // Standard keeps the exact sRGB conversion and linear compositing of an explicit background; the
   // other view transforms go through a linear film, a row at a time (no image-sized film), and the
   // path tracer's display conversion
-  const standard = vt === 'STANDARD';
-  const film = standard ? null : pooledFloat32('film', width * 4);
-  const out = new Uint8ClampedArray(width * height * 4);
+  // (`linear`: an image-sized film is the result, and nothing is converted)
+  const standard = vt === 'STANDARD' && !linear;
+  const film = standard ? null : pooledFloat32('film', width * (linear ? height : 1) * 4);
+  const out = new Uint8ClampedArray(linear ? 0 : width * height * 4);
   const explicitLin = explicit
     ? [srgbToLinear(explicit[0]), srgbToLinear(explicit[1]), srgbToLinear(explicit[2]), explicit[3]]
     : null;
@@ -965,6 +983,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // what lies behind the uncovered part: the world (alpha 1), or nothing
   const behind = !explicit && !transparent;
   for (let y = 0; y < height; y++) {
+    /** Where row `y` starts in the film. */
+    const filmRow = linear ? y * width * 4 : 0;
     for (let x = 0; x < width; x++) {
       let cr = 0;
       let cg = 0;
@@ -1058,7 +1078,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         if (cv < 1) sampleBackground(x, y);
       }
       if (film) {
-        const f = x * 4;
+        const f = filmRow + x * 4;
         film[f] = cr + (behind ? bg[0] * (1 - cv) : 0);
         film[f + 1] = cg + (behind ? bg[1] * (1 - cv) : 0);
         film[f + 2] = cb + (behind ? bg[2] * (1 - cv) : 0);
@@ -1098,10 +1118,11 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       }
       out[o + 3] = Math.round(a * 255);
     }
-    if (film) filmRowsToRGBA8(film, width, y, 1, out, exposure, vt, explicit, dither);
+    if (film && !linear) filmRowsToRGBA8(film, width, y, 1, out, exposure, vt, explicit, dither);
   }
   const data = out;
   const image: RenderedImage = { width, height, data };
+  if (linear) image.film = film!.subarray(0, width * height * 4);
   if (lines && opaqueDepth) drawLines(data, width, height, lines, view, { depth: opaqueDepth });
   if (pixels && aovNames.size) image.aovs = renderAovs(pixels, view, aovNames, objectTable);
   if (aovNames.size || lines) image.view = view;
@@ -1111,7 +1132,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
 /** What `estimateRenderBufferBytes` reads of a render's options. */
 export type RenderBufferOptions = Pick<
   SoftwareRenderOptions,
-  'width' | 'height' | 'samples' | 'shading' | 'look' | 'shadows' | 'ao' | 'aovs' | 'lines'
+  'width' | 'height' | 'samples' | 'shading' | 'look' | 'shadows' | 'ao' | 'aovs' | 'lines' | 'linear'
 >;
 
 /** Bytes of a sun's shadow map (its longer side 2048 texels) and of a spot light's. */
@@ -1153,10 +1174,11 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   if (ao) bytes += aoBufferBytes(width, height);
   // one row of display film for view transforms other than Standard
   const vt = solid ? 'STANDARD' : doc ? viewTransformOf(doc.getRender().view_transform) : 'AGX';
-  if (vt !== 'STANDARD') bytes += width * 16;
+  if (opts.linear) bytes += n * 16;
+  else if (vt !== 'STANDARD') bytes += width * 16;
   if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc);
-  // returned: the RGBA8 image and the passes
-  bytes += n * 4;
+  // returned: the RGBA8 image (`linear`: the film, counted above) and the passes
+  if (!opts.linear) bytes += n * 4;
   if (aovs.has('depth')) bytes += n * 4;
   if (aovs.has('normal')) bytes += n * 12;
   if (aovs.has('object')) bytes += n * 4;

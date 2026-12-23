@@ -1,4 +1,16 @@
 import type { Vec2, Vec3, Vec4 } from '../math/types';
+import type {
+  ActionData,
+  FilmSettings,
+  FontData,
+  MarkerData,
+  NlaTrackData,
+  ShotFilmData,
+  SoundData,
+  StripData,
+} from './film-types';
+
+export * from './film-types';
 
 /*
  * Document datablock types. Field names intentionally mirror Blender's RNA/Python API
@@ -69,6 +81,42 @@ export interface ObjectData {
   pose: { bones: Record<string, PoseBone> };
   /** Rigid body physics settings (null = not simulated). */
   rigid_body: RigidBodyData | null;
+  /**
+   * Tracks of animation clips playing on this object (anim/nla.ts), below its own keyframes: a
+   * channel the object's F-curves key is theirs. Absent: none.
+   */
+  nla_tracks?: NlaTrackData[];
+  /**
+   * Frames each of its poses is held: 2 animates it "on twos", as drawn and stop-motion films do (its
+   * own keys, clips and pose; what it is parented to still moves every frame). Absent or 1: every frame.
+   */
+  anim_step?: number;
+  /** Force field that this object exerts on particles, cloth and hair (physics/fields.ts); absent: none. */
+  force_field?: ForceFieldData | null;
+}
+
+export const FORCE_FIELD_TYPES = ['WIND', 'FORCE', 'VORTEX', 'TURBULENCE', 'DRAG'] as const;
+export type ForceFieldType = (typeof FORCE_FIELD_TYPES)[number];
+
+/**
+ * A force field (Blender's object.field), acting from the object's origin: WIND blows along its local
+ * +Z, FORCE pushes away from it (negative strength pulls), VORTEX turns about its Z axis, TURBULENCE
+ * stirs by noise and DRAG slows things down.
+ */
+export interface ForceFieldData {
+  type: ForceFieldType;
+  /** Newtons on a kilogram (m/s²); WIND: the wind's speed in m/s; DRAG: 1/s. */
+  strength: number;
+  /** Metres from the origin where it has fallen to nothing (0 = no limit). */
+  distance_max: number;
+  /** Power of its fall-off with the distance (0 = none). */
+  falloff_power: number;
+  /** Size of the swirls of TURBULENCE (m), and how fast they change (Hz). */
+  size: number;
+  flow: number;
+  /** Gusts: how much WIND varies over time (0…1). */
+  noise: number;
+  seed: number;
 }
 
 export type ConstraintType =
@@ -454,6 +502,13 @@ export interface RenderSettings {
   /** Path tracer: maximum light bounces and denoising. */
   max_bounces: number;
   use_denoising: boolean;
+  /**
+   * Motion blur (absent: off): the shutter is open for `motion_blur_shutter` of a frame (default 0.5,
+   * the 180° shutter of film), centred on it, sampled at `motion_blur_steps` moments (default 8).
+   */
+  use_motion_blur?: boolean;
+  motion_blur_shutter?: number;
+  motion_blur_steps?: number;
 }
 
 export type EnvironmentType = 'NONE' | 'STUDIO' | 'SKY' | 'IMAGE';
@@ -664,14 +719,46 @@ export interface RigidBodyWorld {
   time_scale: number;
 }
 
-export type Interpolation = 'CONSTANT' | 'LINEAR' | 'BEZIER';
+/** Interpolations that ease between two keys by a formula (Blender's easing equations). */
+export const EASING_INTERPOLATIONS = [
+  'SINE',
+  'QUAD',
+  'CUBIC',
+  'QUART',
+  'QUINT',
+  'EXPO',
+  'CIRC',
+  'BACK',
+  'BOUNCE',
+  'ELASTIC',
+] as const;
+export type EasingInterpolation = (typeof EASING_INTERPOLATIONS)[number];
+export type Interpolation = 'CONSTANT' | 'LINEAR' | 'BEZIER' | EasingInterpolation;
 export type Easing = 'AUTO' | 'EASE_IN' | 'EASE_OUT' | 'EASE_IN_OUT';
+
+export const KEYFRAME_HANDLE_TYPES = ['AUTO_CLAMPED', 'AUTO', 'VECTOR', 'ALIGNED', 'FREE'] as const;
+/**
+ * How a key's Bezier handle is placed: AUTO_CLAMPED (the default) smooth without overshooting, AUTO
+ * smooth, VECTOR towards the neighbouring key, ALIGNED in line with the key's other handle, FREE
+ * where it was put.
+ */
+export type KeyframeHandleType = (typeof KEYFRAME_HANDLE_TYPES)[number];
 
 export interface Keyframe {
   frame: number;
   value: number;
   interpolation: Interpolation;
   easing?: Easing;
+  /** Bezier handles; absent: AUTO_CLAMPED. */
+  handle_left_type?: KeyframeHandleType;
+  handle_right_type?: KeyframeHandleType;
+  /** Where an ALIGNED or FREE handle is, from the key: [frames, value] (the left one's frames ≤ 0). */
+  handle_left?: [number, number];
+  handle_right?: [number, number];
+  /** BACK: how far it overshoots (default 1.70158); ELASTIC: height and period of its swings. */
+  back?: number;
+  amplitude?: number;
+  period?: number;
 }
 
 /** 'mesh' targets shape key values, 'curve' targets curve/text data. */
@@ -755,6 +842,16 @@ export interface SceneSnapshot {
   curves?: CurveData[];
   armatures?: ArmatureData[];
   drivers?: DriverData[];
+  /** The film's parts (absent in a project that has none). */
+  film?: FilmSettings;
+  script?: string;
+  sounds?: (SoundData & { data_base64?: string })[];
+  fonts?: (FontData & { data_base64: string })[];
+  strips?: StripData[];
+  actions?: ActionData[];
+  markers?: MarkerData[];
+  /** What the film adds to each shot, by shot id. */
+  shot_film?: Record<string, ShotFilmData>;
 }
 
 export type DatablockKind =
@@ -766,4 +863,9 @@ export type DatablockKind =
   | 'images'
   | 'collections'
   | 'curves'
-  | 'armatures';
+  | 'armatures'
+  | 'sounds'
+  | 'fonts'
+  | 'strips'
+  | 'actions'
+  | 'markers';

@@ -83,10 +83,10 @@ const PATH_HELP =
   `Data path in Blender syntax, e.g. ${PATH_EXAMPLES}; also custom properties ('custom_props["amount"]') ` +
   'and other numeric properties';
 
-/** Paths that can get keyframes (animatable properties; custom properties can only be driven). */
+/** Paths that can get keyframes: animatable properties and the numbers of an object's custom properties. */
 const KEYFRAME_PATH_HELP =
-  `Animatable property, data path in Blender syntax, e.g. ${PATH_EXAMPLES}. Custom properties ` +
-  '(custom_props) cannot be keyframed: drive them with anim.driver_add instead';
+  `Animatable property, data path in Blender syntax, e.g. ${PATH_EXAMPLES}; also an object's custom ` +
+  'properties that are numbers (\'custom_props["amount"]\')';
 
 const KIND: Record<AnimTargetType, DatablockKind | null> = {
   object: 'objects',
@@ -218,11 +218,9 @@ function channelCount(data: Record<string, unknown>, t: Target, path: string): n
 /** INVALID_PARAMS error for a data path that cannot get keyframes, with a hint at what can. */
 function notAnimatableError(t: Target, path: string, consequence?: string): OperatorError {
   const known = Object.keys(ANIMATABLE[t.type] ?? {});
-  const hint = /^custom_props\s*\[/.test(path)
-    ? ': custom properties can be driven (anim.driver_add) but not keyframed'
-    : known.length
-      ? ` (animatable ${t.type} properties: ${known.join(', ')}, or nested paths as in the path description)`
-      : ' (see the path description for animatable paths)';
+  const hint = known.length
+    ? ` (animatable ${t.type} properties: ${known.join(', ')}, or nested paths as in the path description)`
+    : ' (see the path description for animatable paths)';
   return new OperatorError(
     `Property '${path}' of ${t.type} is not animatable${consequence ? `, ${consequence}` : ''}${hint}`,
     'INVALID_PARAMS',

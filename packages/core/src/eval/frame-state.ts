@@ -3,6 +3,7 @@ import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
 import type { AnimTargetType, CurveData, ObjectData } from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { evaluateFCurve } from '../anim/fcurve';
+import { applyNla } from '../anim/nla';
 import { readChannel, writeChannel } from '../anim/properties';
 import { evaluateDriver } from '../anim/drivers';
 import { createPoseEvaluation, type PoseEvaluation } from '../armature/pose';
@@ -66,6 +67,11 @@ export interface FrameStateOptions {
   unsimulated?: ReadonlySet<string>;
 }
 
+/** The frame whose pose an object holds at `frame` when it is animated every `step` frames. */
+export function heldFrame(frame: number, step: unknown): number {
+  return typeof step === 'number' && step > 1 ? Math.floor(frame / step + 1e-6) * step : frame;
+}
+
 /** A frame state that evaluates only some objects anew (FrameStateOptions.affected). */
 interface Overlay {
   base: FrameState;
@@ -75,10 +81,10 @@ interface Overlay {
 type Block = Record<string, unknown>;
 
 /**
- * Lazily animated datablocks of one frame: F-curves first, then drivers. A driver reading a
- * datablock that is still being resolved (e.g. its own object) sees the F-curve values. Objects
- * are copies of the shared input's (eval/frame-input.ts): a caller changing an object it gets
- * changes this frame state's copy only.
+ * Lazily animated datablocks of one frame: the clips of the NLA first, then F-curves, then drivers.
+ * A driver reading a datablock that is still being resolved (e.g. its own object) sees the values
+ * before drivers. Objects are copies of the shared input's (eval/frame-input.ts): a caller changing
+ * an object it gets changes this frame state's copy only.
  */
 class AnimatedStore {
   private readonly animated = new Map<string, Block | null>();
@@ -131,12 +137,15 @@ class AnimatedStore {
     if (this.animated.has(k)) return this.animated.get(k)!;
     const raw = this.raw(type, id);
     const curves = raw ? this.input.curves.get(k) : undefined;
+    const nla = raw ? this.input.nla.get(k) : undefined;
     // an object is the shared input's: this frame state's is a copy (writeChannel replaces the
     // fields it writes, copying nested values along their paths, so the input is never written)
-    let out = raw && (curves || type === 'object') ? { ...raw } : raw;
+    let out = raw && (curves || nla || type === 'object') ? { ...raw } : raw;
+    const frame = type === 'object' ? heldFrame(this.frame, raw?.anim_step) : this.frame;
+    if (out && nla) applyNla(out, nla.tracks, frame, nla.target, this.input.action);
     if (out && curves)
       for (const fc of curves) {
-        const v = evaluateFCurve(fc, this.frame, this.input.keys(fc));
+        const v = evaluateFCurve(fc, frame, this.input.keys(fc));
         if (v !== undefined) writeChannel(out, fc.path, fc.index, v);
       }
     const c = raw && type === 'object' ? this.channels?.get(id) : undefined;

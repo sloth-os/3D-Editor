@@ -1,10 +1,19 @@
-import type { Easing, FCurve, Interpolation, Keyframe } from '../doc/types';
+import type {
+  Easing,
+  EasingInterpolation,
+  FCurve,
+  Interpolation,
+  Keyframe,
+  KeyframeHandleType,
+} from '../doc/types';
+import { ease } from './easing';
 import { applyFModifiers } from './fmodifiers';
 
 /*
  * Animation curve evaluation. Bezier segments use automatically computed, clamped handles
  * (Blender's default "Auto Clamped" handle type): extremes and plateaus get flat tangents, so
- * curves never overshoot neighbouring key values.
+ * curves never overshoot neighbouring key values. Keys may place their handles instead
+ * (Keyframe.handle_left_type / handle_right_type), or ease by an equation (anim/easing.ts).
  */
 
 /**
@@ -31,6 +40,42 @@ function autoSlope(keys: Keyframe[], i: number): number {
   if ((k.value >= prev.value && k.value >= next.value) || (k.value <= prev.value && k.value <= next.value))
     return 0;
   return (next.value - prev.value) / (next.frame - prev.frame);
+}
+
+export type HandleSide = 'left' | 'right';
+
+/**
+ * A key's Bezier handle as an offset from the key, [frames, value]: the left one's frames ≤ 0, the
+ * right one's ≥ 0. A handle of a key without a neighbour on its side is flat, as long as the other.
+ */
+export function keyframeHandle(keys: Keyframe[], i: number, side: HandleSide): [number, number] {
+  const k = keys[i];
+  const right = side === 'right';
+  const near = keys[right ? i + 1 : i - 1];
+  const far = keys[right ? i - 1 : i + 1];
+  const sign = right ? 1 : -1;
+  const span = near ? Math.abs(near.frame - k.frame) : far ? Math.abs(far.frame - k.frame) : 1;
+  const h = (sign * span) / 3;
+  const type: KeyframeHandleType = (right ? k.handle_right_type : k.handle_left_type) ?? 'AUTO_CLAMPED';
+  const own = right ? k.handle_right : k.handle_left;
+  if (type === 'VECTOR') return [h, near ? (near.value - k.value) / 3 : 0];
+  if (type === 'AUTO') {
+    const a = keys[i - 1] ?? k;
+    const b = keys[i + 1] ?? k;
+    return [h, b.frame > a.frame ? ((b.value - a.value) / (b.frame - a.frame)) * h : 0];
+  }
+  if ((type === 'FREE' || type === 'ALIGNED') && own) {
+    const dx = sign * Math.max(0, sign * own[0]);
+    // no longer than the way to the neighbour: the curve stays one value per frame
+    const f = near && Math.abs(dx) > span ? span / Math.abs(dx) : 1;
+    return [dx * f, own[1] * f];
+  }
+  if (type === 'ALIGNED') {
+    // in line with the key's other handle
+    const [ox, oy] = (right ? k.handle_left : k.handle_right) ?? [0, 0];
+    if (ox !== 0) return [h, (oy / ox) * h];
+  }
+  return [h, autoSlope(keys, i) * h];
 }
 
 function cubicBezier(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -142,22 +187,18 @@ function evaluateKeys(fc: FCurve, keys: Keyframe[], frame: number): number {
       const t = easeValue((frame - a.frame) / span, a.easing);
       return a.value + (b.value - a.value) * t;
     }
-    case 'BEZIER':
-    default: {
-      const sa = autoSlope(keys, lo);
-      const sb = autoSlope(keys, hi);
-      const h = span / 3;
-      const x0 = a.frame;
-      const x1 = a.frame + h;
-      const x2 = b.frame - h;
-      const x3 = b.frame;
-      const y0 = a.value;
-      const y1 = a.value + sa * h;
-      const y2 = b.value - sb * h;
-      const y3 = b.value;
-      const t = solveBezierT(x0, x1, x2, x3, frame);
-      return cubicBezier(y0, y1, y2, y3, t);
+    case 'BEZIER': {
+      const [ax, ay] = keyframeHandle(keys, lo, 'right');
+      const [bx, by] = keyframeHandle(keys, hi, 'left');
+      const t = solveBezierT(a.frame, a.frame + ax, b.frame + bx, b.frame, frame);
+      return cubicBezier(a.value, a.value + ay, b.value + by, b.value, t);
     }
+    default:
+      return (
+        a.value +
+        (b.value - a.value) *
+          ease(a.interpolation as EasingInterpolation, (frame - a.frame) / span, a.easing, a)
+      );
   }
 }
 
@@ -169,13 +210,13 @@ export function insertKeyframe(
   interpolation: Interpolation = 'BEZIER',
 ): FCurve {
   const keys = fc.keyframes.filter((k) => Math.abs(k.frame - frame) > 1e-3);
+  // a key set again keeps how it leaves for the next one: its interpolation, easing and handles
   const existing = fc.keyframes.find((k) => Math.abs(k.frame - frame) <= 1e-3);
-  keys.push({
-    frame,
-    value,
-    interpolation: existing?.interpolation ?? interpolation,
-    easing: existing?.easing,
-  });
+  keys.push(
+    existing
+      ? { ...existing, frame, value, easing: existing.easing }
+      : { frame, value, interpolation, easing: undefined },
+  );
   keys.sort((x, y) => x.frame - y.frame);
   return { ...fc, keyframes: keys };
 }

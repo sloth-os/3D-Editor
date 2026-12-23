@@ -37,6 +37,7 @@ const NESTED_PATHS: Partial<Record<AnimTargetType, string[]>> = {
     'constraints["Name"].influence (or a numeric constraint parameter)',
     'modifiers["Name"].<parameter>',
     'particle_systems["Name"].<setting>',
+    'custom_props["name"] (a number)',
   ],
   mesh: ['shape_keys["Key"].value'],
   curve: ['splines[i].points[j].co|handle_left|handle_right|radius|tilt|weight'],
@@ -50,8 +51,7 @@ export function notAnimatable(t: KeyframeTarget): string {
   const all = [...flat, ...nested].join(', ') || 'nothing';
   return (
     `'${t.path}' is not animatable on ${t.type}. Animatable: ${all}. ` +
-    "Prefix 'data.' for the object's light/camera/curve/mesh data and 'material.' for its material; " +
-    'custom properties can be driven with anim.driver_add.'
+    "Prefix 'data.' for the object's light/camera/curve/mesh data and 'material.' for its material."
   );
 }
 

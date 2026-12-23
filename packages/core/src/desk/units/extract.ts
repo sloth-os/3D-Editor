@@ -67,7 +67,7 @@ import {
  * Then the closure: object data, materials, images, the collections instancing needs (with their
  * objects), and the objects modifiers, bevels and particles use (unless they are of the scene's
  * action: those references are cut, with a warning). Constraints targeting outside the unit go
- * (holds, rides and looks are the scene's); every F-curve goes (units carry no animation); drivers
+ * (holds, rides and looks are the scene's); every F-curve and clip goes (units carry no animation); drivers
  * are kept when their target and every variable lie inside. An object whose parent is outside hangs
  * from the root, its transform kept relative to it.
  *
@@ -474,6 +474,7 @@ export function extractUnit(doc: SceneDoc, spec: UnitSpec, o: { deskVersion: str
   const rootWorld: Mat4 | null = m.root ? doc.worldMatrix(m.root) : null;
   const blocks: UnitBody['blocks'] = {};
   let droppedConstraints = 0;
+  let droppedClips = 0;
   for (const k of kinds) {
     const ids = ordered(k);
     if (!ids.length) continue;
@@ -499,8 +500,11 @@ export function extractUnit(doc: SceneDoc, spec: UnitSpec, o: { deskVersion: str
         for (const [pk, v] of Object.entries((mapped.custom_props as Record<string, unknown>) ?? {}))
           if (!isSceneProp(pk, place)) props[pk] = v;
         mapped.custom_props = props;
-        // physics is the scene's on every object: a unit holds no rigid body
+        // physics and animation are the scene's on every object: a unit holds no rigid body and no clips
         mapped.rigid_body = null;
+        if (Array.isArray(rec.nla_tracks) && rec.nla_tracks.length) droppedClips++;
+        delete mapped.nla_tracks;
+        delete mapped.anim_step;
         if (isRoot) {
           Object.assign(mapped, {
             parent: null,
@@ -564,6 +568,8 @@ export function extractUnit(doc: SceneDoc, spec: UnitSpec, o: { deskVersion: str
     if (kindOf && has(kindOf, fc.target_id)) curves++;
   }
   if (curves) warnings.push(`${curves} animation curve(s) were left out: library units carry no animation`);
+  if (droppedClips)
+    warnings.push(`${droppedClips} object(s) lost their animation clips: library units carry no animation`);
   const body: UnitBody = { root: UNIT_ROOT, blocks, drivers };
 
   // ---- the probe: the unit alone at the origin

@@ -30,7 +30,23 @@ import {
   defaultSceneSettings,
   defaultWorldSettings,
 } from './defaults';
+import {
+  defaultAction,
+  defaultFilmSettings,
+  defaultFont,
+  defaultLook,
+  defaultMarker,
+  defaultMix,
+  defaultRole,
+  defaultSceneInfo,
+  defaultShotFilm,
+  defaultSound,
+  defaultStrip,
+  defaultTitleStyle,
+  defaultVoice,
+} from './film-defaults';
 import type {
+  ActionData,
   ArmatureData,
   CameraData,
   CollectionData,
@@ -38,11 +54,14 @@ import type {
   DatablockKind,
   DriverData,
   FCurve,
+  FilmSettings,
+  FontData,
   ShapeKeyData,
   VertexGroupData,
   ImageData,
   LightData,
   LightType,
+  MarkerData,
   MaterialData,
   MeshBlock,
   ObjectData,
@@ -51,11 +70,15 @@ import type {
   RenderSettings,
   SceneSettings,
   SceneSnapshot,
+  ShotFilmData,
+  SoundData,
+  StripData,
+  StripType,
   WorldSettings,
 } from './types';
 import { ROOT_COLLECTION_ID, SCHEMA_VERSION } from './types';
 
-export const SETTINGS_KINDS = ['meta', 'scene', 'render', 'world'] as const;
+export const SETTINGS_KINDS = ['meta', 'scene', 'render', 'world', 'film'] as const;
 export type SettingsKind = (typeof SETTINGS_KINDS)[number];
 export const BLOCK_KINDS: DatablockKind[] = [
   'objects',
@@ -67,10 +90,22 @@ export const BLOCK_KINDS: DatablockKind[] = [
   'collections',
   'curves',
   'armatures',
+  'sounds',
+  'fonts',
+  'strips',
+  'actions',
+  'markers',
 ];
 /** Keyed maps that are not datablocks (animation curves and drivers). */
 export const CURVE_MAPS = ['fcurves', 'drivers'] as const;
-export type ChangeKind = DatablockKind | 'fcurves' | 'drivers';
+/**
+ * What the film adds to each shot: one entry per shot and field (`<shot id>:<field>`), so that two
+ * people changing different things of a shot both keep their change, also on a shot that had none.
+ */
+export const SHOT_FILM_MAP = 'shot_film';
+export type ChangeKind = DatablockKind | 'fcurves' | 'drivers' | typeof SHOT_FILM_MAP;
+/** The root text of the film's script (Fountain; a Y.Text: edits of different places merge). */
+export const SCRIPT_TEXT = 'script';
 
 /** The names of one kind of datablock while a transaction runs (see SceneDoc.names). */
 interface BlockNames {
@@ -180,8 +215,17 @@ export class SceneDoc {
   }
 
   /** All top-level shared types (for undo managers). */
-  sharedTypes(): Y.Map<any>[] {
-    return [...SETTINGS_KINDS, ...BLOCK_KINDS, ...CURVE_MAPS].map((k) => this.map(k));
+  sharedTypes(): Y.AbstractType<any>[] {
+    return [
+      ...[...SETTINGS_KINDS, ...BLOCK_KINDS, ...CURVE_MAPS, SHOT_FILM_MAP].map((k) =>
+        this.map(k as SettingsKind | ChangeKind),
+      ),
+      this.scriptText(),
+    ];
+  }
+
+  private scriptText(): Y.Text {
+    return this.ydoc.getText(SCRIPT_TEXT);
   }
 
   transact<T>(fn: () => T, origin: unknown = this.origin): T {
@@ -235,7 +279,12 @@ export class SceneDoc {
       ymap.observeDeep(h);
       this.unobserve.push(() => ymap.unobserveDeep(h));
     }
-    for (const kind of [...BLOCK_KINDS, ...CURVE_MAPS]) {
+    // the script is the film's: a change of it is one of the film's settings
+    const script = this.scriptText();
+    const onScript = () => ensure().settings.add('film');
+    script.observe(onScript);
+    this.unobserve.push(() => script.unobserve(onScript));
+    for (const kind of [...BLOCK_KINDS, ...CURVE_MAPS, SHOT_FILM_MAP] as ChangeKind[]) {
       const ymap = this.map(kind);
       const h = (events: Y.YEvent<any>[]) => {
         const c = ensure();
@@ -295,6 +344,26 @@ export class SceneDoc {
       if (k === 'id' || v === undefined) continue;
       ymap.set(k, v instanceof Uint8Array ? v : cloneJson(v));
     }
+  }
+
+  /**
+   * Removes optional fields of a datablock, so that they read as absent again (a patch leaves the
+   * fields it gives as `undefined` as they are).
+   */
+  clearFields(kind: DatablockKind, id: string, fields: readonly string[]): void {
+    const ymap = this.map(kind).get(id) as Y.Map<any> | undefined;
+    if (!ymap) throw new Error(`${kind} ${id} not found`);
+    this.clearKeys(ymap, fields);
+  }
+
+  /** Removes optional fields of the scene, render, world or film settings (see {@link clearFields}). */
+  clearSettings(kind: Exclude<SettingsKind, 'meta'>, fields: readonly string[]): void {
+    this.clearKeys(this.map(kind), fields);
+  }
+
+  private clearKeys(ymap: Y.Map<any>, fields: readonly string[]): void {
+    const present = fields.filter((f) => f !== 'id' && f !== 'name' && ymap.has(f));
+    if (present.length) this.transact(() => present.forEach((f) => ymap.delete(f)));
   }
 
   /**
@@ -1022,6 +1091,16 @@ export class SceneDoc {
         return this.getCurve(id) as unknown as Record<string, unknown> | null;
       case 'armatures':
         return this.getArmature(id) as unknown as Record<string, unknown> | null;
+      case 'sounds':
+        return this.getSound(id) as unknown as Record<string, unknown> | null;
+      case 'fonts':
+        return this.getFont(id) as unknown as Record<string, unknown> | null;
+      case 'strips':
+        return this.getStrip(id) as unknown as Record<string, unknown> | null;
+      case 'actions':
+        return this.getAction(id) as unknown as Record<string, unknown> | null;
+      case 'markers':
+        return this.getMarker(id) as unknown as Record<string, unknown> | null;
     }
   }
 
@@ -1162,6 +1241,251 @@ export class SceneDoc {
     this.transact(() => this.map('fcurves').delete(key));
   }
 
+  // ---------------------------------------------------------------- film (docs/film.md)
+
+  /** The film's settings, with the defaults of what is not stored (also inside look, mix and cast). */
+  getFilm(): FilmSettings {
+    const f = this.readBlock(this.map('film'), defaultFilmSettings())!;
+    const mix = defaultMix();
+    f.look = { ...defaultLook(), ...f.look };
+    f.mix = { ...mix, ...f.mix, gain_db: { ...mix.gain_db, ...f.mix?.gain_db } };
+    f.cast = f.cast.map((r) => ({
+      ...defaultRole(r.name),
+      ...r,
+      voice: { ...defaultVoice(), ...r.voice },
+    }));
+    for (const [k, v] of Object.entries(f.scenes)) f.scenes[k] = { ...defaultSceneInfo(), ...v };
+    return f;
+  }
+
+  updateFilm(patch: Partial<FilmSettings>): void {
+    this.transact(() => this.writeFields(this.map('film'), patch));
+  }
+
+  /** The film's script (Fountain text; '' = none). */
+  getScript(): string {
+    return this.scriptText().toString();
+  }
+
+  /** Makes the script `text`, writing only the part that differs (edits elsewhere in it merge). */
+  setScript(text: string): void {
+    const y = this.scriptText();
+    const old = y.toString();
+    if (old === text) return;
+    let a = 0;
+    const max = Math.min(old.length, text.length);
+    while (a < max && old.charCodeAt(a) === text.charCodeAt(a)) a++;
+    // never between the halves of a surrogate pair
+    if (a > 0 && (old.charCodeAt(a - 1) & 0xfc00) === 0xd800) a--;
+    let b = 0;
+    while (b < max - a && old.charCodeAt(old.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+    if (b > 0 && (old.charCodeAt(old.length - b) & 0xfc00) === 0xdc00) b--;
+    this.transact(() => {
+      if (old.length - b > a) y.delete(a, old.length - b - a);
+      if (text.length - b > a) y.insert(a, text.slice(a, text.length - b));
+    });
+  }
+
+  /** What the film adds to shot `shotId` (the defaults when nothing is stored). */
+  getShotFilm(shotId: string): ShotFilmData {
+    const out = defaultShotFilm();
+    const map = this.map(SHOT_FILM_MAP);
+    for (const k of Object.keys(out)) {
+      const v = map.get(`${shotId}:${k}`) as unknown;
+      if (v !== undefined) (out as unknown as Record<string, unknown>)[k] = cloneJson(v);
+    }
+    return out;
+  }
+
+  /** The ids of the shots the film adds something to. */
+  shotFilmIds(): string[] {
+    const out = new Set<string>();
+    for (const k of this.map(SHOT_FILM_MAP).keys()) out.add(k.slice(0, k.indexOf(':')));
+    return [...out];
+  }
+
+  updateShotFilm(shotId: string, patch: Partial<ShotFilmData>): void {
+    const map = this.map(SHOT_FILM_MAP);
+    this.transact(() => {
+      for (const [k, v] of Object.entries(patch))
+        if (v !== undefined) map.set(`${shotId}:${k}`, cloneJson(v));
+    });
+  }
+
+  removeShotFilm(shotId: string): void {
+    const map = this.map(SHOT_FILM_MAP);
+    this.transact(() => {
+      for (const k of [...map.keys()]) if (k.startsWith(`${shotId}:`)) map.delete(k);
+    });
+  }
+
+  /** Adds a sound: `data`, the bytes of its encoded file (none for a recipe). */
+  addSound(init: Partial<SoundData>, data: Uint8Array | null = null, id = newId()): string {
+    const { id: _i, ...fields } = { ...defaultSound(id, 'Sound'), ...init };
+    return this.createBlock('sounds', { ...fields, ...(data ? { data } : {}) }, id);
+  }
+
+  getSound(id: string): SoundData | null {
+    const y = this.map('sounds').get(id) as Y.Map<any> | undefined;
+    if (!y) return null;
+    const out: any = defaultSound(id, '');
+    for (const [k, v] of y.entries()) if (k !== 'data') out[k] = cloneJson(v);
+    return out as SoundData;
+  }
+
+  /** The bytes of a sound's encoded file (the stored ones: never change them); null for a recipe. */
+  getSoundBytes(id: string): Uint8Array | null {
+    const d = (this.map('sounds').get(id) as Y.Map<any> | undefined)?.get('data');
+    return d instanceof Uint8Array ? d : null;
+  }
+
+  listSounds(): SoundData[] {
+    return [...this.map('sounds').keys()]
+      .map((id) => this.getSound(id)!)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  updateSound(id: string, patch: Partial<SoundData>, data?: Uint8Array): void {
+    this.updateBlock('sounds', id, { ...patch, ...(data ? { data } : {}) });
+  }
+
+  /** Removes a sound and the strips that play it. */
+  removeSound(id: string): void {
+    this.transact(() => {
+      for (const s of this.listStrips()) if (s.sound === id) this.removeStrip(s.id);
+      this.map('sounds').delete(id);
+    });
+    this.forgetNames('sounds');
+  }
+
+  /** Adds a typeface: `data`, the bytes of its font file. */
+  addFont(init: Partial<FontData>, data: Uint8Array, id = newId()): string {
+    const { id: _i, ...fields } = { ...defaultFont(id, init.family || 'Font'), ...init };
+    return this.createBlock('fonts', { ...fields, data }, id);
+  }
+
+  getFont(id: string): FontData | null {
+    const y = this.map('fonts').get(id) as Y.Map<any> | undefined;
+    if (!y) return null;
+    const out: any = defaultFont(id, '');
+    for (const [k, v] of y.entries()) if (k !== 'data') out[k] = cloneJson(v);
+    return out as FontData;
+  }
+
+  /** The bytes of a font's file (the stored ones: never change them). */
+  getFontBytes(id: string): Uint8Array | null {
+    const d = (this.map('fonts').get(id) as Y.Map<any> | undefined)?.get('data');
+    return d instanceof Uint8Array ? d : null;
+  }
+
+  listFonts(): FontData[] {
+    return [...this.map('fonts').keys()]
+      .map((id) => this.getFont(id)!)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  updateFont(id: string, patch: Partial<FontData>): void {
+    this.updateBlock('fonts', id, patch);
+  }
+
+  /** Removes a font; titles set in it are drawn in the built-in one. */
+  removeFont(id: string): void {
+    this.transact(() => this.map('fonts').delete(id));
+    this.forgetNames('fonts');
+  }
+
+  addStrip(init: Partial<StripData> & { type: StripType }, id = newId()): string {
+    const { id: _i, ...fields } = {
+      ...defaultStrip(init.type, id, init.type.charAt(0) + init.type.slice(1).toLowerCase()),
+      ...init,
+    };
+    return this.createBlock('strips', fields, id);
+  }
+
+  getStrip(id: string): StripData | null {
+    const y = this.map('strips').get(id) as Y.Map<any> | undefined;
+    const type = (y?.get('type') as StripType) ?? 'COLOR';
+    const s = this.readBlock(y, defaultStrip(type, id, ''));
+    if (s) s.style = { ...defaultTitleStyle(type), ...s.style };
+    return s;
+  }
+
+  /** The strips of the edit by channel, then start, then name. */
+  listStrips(): StripData[] {
+    return [...this.map('strips').keys()]
+      .map((id) => this.getStrip(id)!)
+      .sort((a, b) => a.channel - b.channel || a.frame_start - b.frame_start || a.name.localeCompare(b.name));
+  }
+
+  updateStrip(id: string, patch: Partial<StripData>): void {
+    this.updateBlock('strips', id, patch);
+  }
+
+  removeStrip(id: string): void {
+    this.transact(() => this.map('strips').delete(id));
+    this.forgetNames('strips');
+  }
+
+  addAction(init: Partial<ActionData> = {}, id = newId()): string {
+    const { id: _i, ...fields } = { ...defaultAction(id, 'Action'), ...init };
+    return this.createBlock('actions', fields, id);
+  }
+
+  getAction(id: string): ActionData | null {
+    return this.readBlock(this.map('actions').get(id), defaultAction(id, ''));
+  }
+
+  listActions(): ActionData[] {
+    return [...this.map('actions').keys()]
+      .map((id) => this.getAction(id)!)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  updateAction(id: string, patch: Partial<ActionData>): void {
+    this.updateBlock('actions', id, patch);
+  }
+
+  /** Removes an action and the NLA strips that play it. */
+  removeAction(id: string): void {
+    this.transact(() => {
+      for (const [oid, y] of this.map('objects').entries()) {
+        const tracks = (y as Y.Map<any>).get('nla_tracks') as ObjectData['nla_tracks'];
+        if (!tracks?.some((t) => t.strips.some((s) => s.action === id))) continue;
+        this.updateObject(oid, {
+          nla_tracks: tracks.map((t) => ({ ...t, strips: t.strips.filter((s) => s.action !== id) })),
+        });
+      }
+      this.map('actions').delete(id);
+    });
+    this.forgetNames('actions');
+  }
+
+  addMarker(init: Partial<MarkerData> = {}, id = newId()): string {
+    const { id: _i, ...fields } = { ...defaultMarker(id, 'Marker'), ...init };
+    return this.createBlock('markers', fields, id);
+  }
+
+  getMarker(id: string): MarkerData | null {
+    return this.readBlock(this.map('markers').get(id), defaultMarker(id, ''));
+  }
+
+  /** The markers in frame order. */
+  listMarkers(space?: MarkerData['space']): MarkerData[] {
+    return [...this.map('markers').keys()]
+      .map((id) => this.getMarker(id)!)
+      .filter((m) => !space || m.space === space)
+      .sort((a, b) => a.frame - b.frame || a.name.localeCompare(b.name));
+  }
+
+  updateMarker(id: string, patch: Partial<MarkerData>): void {
+    this.updateBlock('markers', id, patch);
+  }
+
+  removeMarker(id: string): void {
+    this.transact(() => this.map('markers').delete(id));
+    this.forgetNames('markers');
+  }
+
   // ---------------------------------------------------------------- default scene
 
   /** Adds Blender's familiar startup content: a cube, a camera and a light. */
@@ -1227,7 +1551,36 @@ export class SceneDoc {
       curves: this.listCurves(),
       armatures: this.listArmatures(),
       drivers: this.listDrivers(),
+      ...this.filmSnapshot(),
     };
+  }
+
+  /** The film's part of a snapshot: only what the project has of it. */
+  private filmSnapshot(): Partial<SceneSnapshot> {
+    const script = this.getScript();
+    const shots = this.shotFilmIds();
+    const some = <T>(list: T[]): T[] | undefined => (list.length ? list : undefined);
+    const out: Partial<SceneSnapshot> = {
+      film: this.map('film').size ? this.getFilm() : undefined,
+      script: script || undefined,
+      sounds: some(
+        this.listSounds().map((s) => {
+          const data = this.getSoundBytes(s.id);
+          return data ? { ...s, data_base64: base64Encode(data) } : s;
+        }),
+      ),
+      fonts: some(
+        this.listFonts().map((f) => ({
+          ...f,
+          data_base64: base64Encode(this.getFontBytes(f.id) ?? new Uint8Array(0)),
+        })),
+      ),
+      strips: some(this.listStrips()),
+      actions: some(this.listActions()),
+      markers: some(this.listMarkers()),
+      shot_film: shots.length ? Object.fromEntries(shots.map((id) => [id, this.getShotFilm(id)])) : undefined,
+    };
+    return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
   }
 
   static fromSnapshot(s: SceneSnapshot): SceneDoc {
@@ -1277,6 +1630,20 @@ export class SceneDoc {
       for (const o of s.objects) put('objects', o.id, o as unknown as Record<string, unknown>);
       for (const fc of s.fcurves) doc.map('fcurves').set(fcurveKey(fc), cloneJson(fc));
       for (const d of s.drivers ?? []) doc.map('drivers').set(fcurveKey(d), cloneJson(d));
+      if (s.film) doc.writeFields(doc.map('film'), s.film as unknown as Record<string, unknown>);
+      for (const sound of s.sounds ?? []) {
+        const { data_base64, ...rest } = sound;
+        put('sounds', sound.id, { ...rest, ...(data_base64 ? { data: base64Decode(data_base64) } : {}) });
+      }
+      for (const font of s.fonts ?? []) {
+        const { data_base64, ...rest } = font;
+        put('fonts', font.id, { ...rest, data: base64Decode(data_base64) });
+      }
+      for (const st of s.strips ?? []) put('strips', st.id, st as unknown as Record<string, unknown>);
+      for (const a of s.actions ?? []) put('actions', a.id, a as unknown as Record<string, unknown>);
+      for (const m of s.markers ?? []) put('markers', m.id, m as unknown as Record<string, unknown>);
+      for (const [id, f] of Object.entries(s.shot_film ?? {})) doc.updateShotFilm(id, f);
+      if (s.script) doc.setScript(s.script);
     }, SYSTEM_ORIGIN);
     return doc;
   }

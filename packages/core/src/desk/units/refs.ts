@@ -20,7 +20,7 @@ import { DESK_PROPS } from '../props';
  *   offset, Boolean, Cast, Curve, Mirror, Screw, Shrinkwrap, Simple Deform, Wave); constraints[]
  *   target and object params (IK pole_target); pose.bones[*].constraints[] likewise;
  *   instance_collection; particle_systems[].settings instance_object, instance_collection and
- *   instance_weights[].object; custom_props.desk_actor.
+ *   instance_weights[].object; nla_tracks[].strips[].action; custom_props.desk_actor.
  * - CurveData.bevel_object, CameraData.dof_focus_object, MaterialData.textures[channel].image
  *   ('' is none), CollectionData.parent.
  * - Drivers: target_id and variables[].target_id, by their target type.
@@ -28,7 +28,7 @@ import { DESK_PROPS } from '../props';
  * F-curve paths; ids inside desk_tether_flights (a scene-owned prop, never in a unit).
  *
  * Cutting a reference (the map gives null): a parent goes (parent null), a constraint whose target
- * is cut goes, a weight entry goes, desk_actor goes, a collection becomes the scene collection, a
+ * is cut goes, a weight entry goes, an NLA strip goes, desk_actor goes, a collection becomes the scene collection, a
  * texture's image becomes '' and every other field becomes null.
  */
 
@@ -50,6 +50,7 @@ export type RefSite =
   | 'particle_object'
   | 'particle_collection'
   | 'particle_weight'
+  | 'nla_action'
   | 'desk_actor'
   | 'bevel_object'
   | 'dof_focus_object'
@@ -184,6 +185,16 @@ export function mapRecordRefs(kind: DatablockKind, record: UnitRecord, map: RefM
               return o === null ? [] : [{ ...w, object: o }];
             });
           return { ...ps, settings: s };
+        });
+      if (Array.isArray(r.nla_tracks))
+        r.nla_tracks = r.nla_tracks.map((t) => {
+          if (!isRecord(t) || !Array.isArray(t.strips)) return t;
+          const strips = t.strips.flatMap((s) => {
+            if (!isRecord(s) || typeof s.action !== 'string' || !s.action) return [s];
+            const a = map('actions', s.action, 'nla_action');
+            return a === null ? [] : [{ ...s, action: a }];
+          });
+          return { ...t, strips };
         });
       if (isRecord(r.custom_props) && typeof r.custom_props[DESK_PROPS.actor] === 'string') {
         const props: Record<string, unknown> = { ...r.custom_props };

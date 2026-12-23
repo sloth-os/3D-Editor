@@ -3,7 +3,15 @@ import { getPathValue, parseDataPath, setPathValue } from './path';
 
 /** Animatable top-level properties per target type, with their vector length (1 for scalars). */
 export const ANIMATABLE: Record<AnimTargetType, Record<string, number>> = {
-  object: { location: 3, rotation_euler: 3, scale: 3, color: 4 },
+  object: {
+    location: 3,
+    rotation_euler: 3,
+    scale: 3,
+    color: 4,
+    // whether it is seen: hidden from 0.5 up (keys hold their value, CONSTANT)
+    hide_viewport: 1,
+    hide_render: 1,
+  },
   material: {
     base_color: 4,
     metallic: 1,
@@ -66,6 +74,9 @@ const PATTERNS: Partial<Record<AnimTargetType, RegExp[]>> = {
     /^constraints\[(["']).+\1\]\.(influence|\w+)$/,
     /^modifiers\[(["']).+\1\]\.\w+$/,
     /^particle_systems\[(["']).+\1\]\.\w+$/,
+    /^force_field\.\w+$/,
+    // numbers of custom properties: a character's face controls (docs/film-characters.md)
+    /^custom_props\[(["']).+\1\]$/,
   ],
   mesh: [/^shape_keys\[(["']).+\1\]\.value$/],
   curve: [/^splines\[\d+\]\.points\[\d+\]\.(co|handle_left|handle_right|radius|tilt|weight)$/],
