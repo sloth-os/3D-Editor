@@ -3,12 +3,14 @@ import {
   DeskScene,
   checkShots,
   createOperatorRegistry,
+  fcurveKey,
   filmChecks,
   getShots,
   lineOfAction,
   lineOfShot,
   projectPoint,
   setShots,
+  thingBox,
   thingNamed,
   type SceneDoc,
   type ShotData,
@@ -425,6 +427,8 @@ describe('shots from the script in a set', () => {
     expect(room.off).toBeLessThan(0.05);
     expect(thingNamed(room.doc, 'the living room', room.id)).toBeNull();
     expect(thingNamed(room.doc, 'the armchair', room.id)).not.toBeNull();
+    const called = (word: string) => room.doc.getObject(thingNamed(room.doc, word, room.id)!)?.name;
+    expect(['the fire', 'the couch'].map(called)).toEqual(['Fireplace', 'Sofa']);
     const village = place('EXT. CHURCH - DAY', { kind: 'VILLAGE_STREET' });
     const church = thingNamed(village.doc, 'church', village.id)!;
     expect(village.s.subjects).toEqual([church]);
@@ -434,6 +438,97 @@ describe('shots from the script in a set', () => {
       expect(Math.abs(p.x)).toBeLessThan(1);
       expect(Math.abs(p.y)).toBeLessThan(1);
     }
+  });
+
+  it('takes what bears the whole name of the set for the place, and a part of the name for a thing', () => {
+    const y = yardFilm(QUIET);
+    y.doc.updateCollection(y.yard, { name: 'Lighthouse Island' });
+    const tower = y.box('Lighthouse', [0, 0, 5], [3, 3, 10]);
+    y.box('Lighthouse Island.001', [0, 0, 0], [20, 20, 1]);
+    expect(thingNamed(y.doc, 'the lighthouse', y.yard)).toBe(tower);
+    expect(thingNamed(y.doc, 'the lighthouse island', y.yard)).toBeNull();
+    expect(thingNamed(y.doc, 'the island', y.yard)).toBeNull();
+  });
+
+  /** The shots a script gives in the clearing of a small forest, and where their cameras stand at first. */
+  const forest = (action: string) => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: `EXT. FOREST - NIGHT\n\nTrees all around.\n\n${action}\n` });
+    e.ok('set.create', { kind: 'FOREST', size: 24, density: 0.5, scene: '1' });
+    const made = () => {
+      e.reports.length = 0;
+      const r = e.ok('film.shots_from_script', {});
+      const scene = new DeskScene(e.doc);
+      return getShots(e.doc).map((s) => ({
+        s,
+        at: scene.camera(s.camera!, s.frame_start)!,
+        told: r.scenes[0].shots.find((x: { id: string }) => x.id === s.id),
+      }));
+    };
+    return { ...e, made };
+  };
+  const what = (doc: SceneDoc, id: string) => doc.getShotFilm(id).plan!.what;
+
+  it('shows the place where nobody has made a thing yet, says so, and the thing when it has come', () => {
+    const e = forest('A LETTER lies on the ground.');
+    const first = e.made();
+    const letter = first.find((x) => /letter/i.test(what(e.doc, x.s.id)))!;
+    expect(letter.told).toMatchObject({ missing: expect.stringMatching(/letter/i) });
+    expect(e.reports.join()).toMatch(/No object is called '.*letter' .*shows the place instead/i);
+    expect(filmChecks(e.doc).find((f) => f.code === 'missing_thing')?.message).toMatch(/letter/i);
+    // calling again changes nothing …
+    expect(e.made().map((x) => x.at.position)).toEqual(first.map((x) => x.at.position));
+    // … until somebody has made it
+    e.ok('mesh.primitive_plane_add', { size: 0.3, location: [2, 1, 0.3] });
+    const sheet = e.doc.listObjects().find((o) => o.name === 'Plane')!;
+    e.doc.updateObject(sheet.id, { name: 'Letter' });
+    const then = e.made().find((x) => x.s.id === letter.s.id)!;
+    expect(then.told.missing).toBeUndefined();
+    expect(then.s.subjects).toEqual([sheet.id]);
+    expect(Math.hypot(then.at.position[0] - 2, then.at.position[1] - 1)).toBeLessThan(3);
+    expect(filmChecks(e.doc).map((f) => f.code)).not.toContain('missing_thing');
+    // what somebody has moved by hand stays
+    const e2 = forest('A LETTER lies on the ground.');
+    const own = e2.made().find((x) => /letter/i.test(what(e2.doc, x.s.id)))!;
+    e2.doc.updateObject(own.s.camera!, { location: [4, 4, 2] });
+    for (const c of e2.doc.listFCurves(own.s.camera!)) e2.doc.removeFCurve(fcurveKey(c));
+    e2.ok('mesh.primitive_plane_add', { size: 0.3, location: [2, 1, 0.3] });
+    e2.doc.updateObject(e2.doc.listObjects().find((o) => o.name === 'Plane')!.id, { name: 'Letter' });
+    expect(e2.made().find((x) => x.s.id === own.s.id)!.at.position).toEqual([4, 4, 2]);
+  });
+
+  it('frames an effect by what is seen of it, and shows the place for one that is all around', () => {
+    const fire = forest('A FIRE burns.');
+    fire.ok('fx.add', { preset: 'campfire', name: 'Fire', location: [2, 1, 0.3] });
+    const shot = fire.made().find((x) => /fire/i.test(what(fire.doc, x.s.id)))!;
+    const root = fire.doc.listObjects().find((o) => o.name === 'Fire')!.id;
+    const box = thingBox(new DeskScene(fire.doc), root, shot.s)!;
+    const height = box.max[2] - box.min[2];
+    // the flames, not the smoke over the trees
+    expect(height).toBeGreaterThan(0.3);
+    expect(height).toBeLessThan(2.5);
+    expect(shot.s.subjects).toEqual([root]);
+    const [top, foot] = [box.max[2], box.min[2]].map(
+      (z) => projectPoint(shot.at, [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, z]).y,
+    );
+    expect(top - foot).toBeGreaterThan(0.6);
+    expect(Math.max(Math.abs(top), Math.abs(foot))).toBeLessThan(1);
+
+    const flies = forest('FIREFLIES glow.');
+    flies.ok('fx.add', { preset: 'fireflies', name: 'Fireflies' });
+    const all = flies.made();
+    const swarm = all.find((x) => /fireflies/i.test(what(flies.doc, x.s.id)))!;
+    expect(swarm.told.missing).toBeUndefined();
+    expect(swarm.s.subjects).toEqual([]);
+    const near = flies
+      .ok('set.describe', { set: flies.doc.getFilm().scenes['1'].set! })
+      .camera_spots.map((p: any) =>
+        Math.hypot(...p.at.map((x: number, i: number) => x - swarm.at.position[i])),
+      );
+    expect(Math.min(...near)).toBeLessThan(0.05);
+    // the place from two sides
+    expect(all[0].at.position).not.toEqual(swarm.at.position);
+    expect(flies.made().map((x) => x.at.position)).toEqual(all.map((x) => x.at.position));
   });
 
   it('knows the pieces of a set from those of another', () => {

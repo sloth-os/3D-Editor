@@ -53,6 +53,13 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     e.ok('film.shot', { shot: 'A', scene: '9' });
   },
   no_camera: (e) => e.ok('film.shot', { shot: 'A', status: 'ANIMATION' }),
+  missing_thing: (e) => {
+    e.ok('film.script_set', {
+      text: 'INT. LIVING ROOM - DAY\n\nThe room is dark.\n\nA PAPER BOAT lies on the floor.\n',
+    });
+    e.ok('set.create', { kind: 'INTERIOR', variant: 'LIVING_ROOM', scene: '1' });
+    e.ok('film.shots_from_script', { style: 'SUSPENSE' });
+  },
   not_final: () => {},
   set_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { sets: ['gone'] }),
   scene_without_set: (e) => {

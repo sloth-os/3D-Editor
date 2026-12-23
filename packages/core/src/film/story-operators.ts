@@ -788,6 +788,15 @@ const shotsOp = defineOperator({
       const why = [...new Set(without.map((x) => x.no_camera!))];
       ctx.report('WARNING', `${without.length} shots are planned without a camera: ${listed(why, 5)}`);
     }
+    const unmade = r.scenes.flatMap((s) =>
+      s.shots.flatMap((x) => (x.missing ? [`'${x.missing}' (${x.name})`] : [])),
+    );
+    if (unmade.length)
+      ctx.report(
+        'WARNING',
+        `No object is called ${listed(unmade, 5)}: ${unmade.length > 1 ? 'these shots show' : 'this shot shows'} the ` +
+          'place instead. Make it, as an object or an effect (fx.add), and call this again',
+      );
     const kept = r.scenes.filter((s) => s.done === 'KEPT').map((s) => s.number);
     if (kept.length && !p.replace)
       ctx.report(

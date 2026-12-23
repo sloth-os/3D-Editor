@@ -7,7 +7,7 @@ import { filmBreakdown, numberScenes } from './breakdown';
 import { planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
 import type { ScriptScene } from './scenes';
-import { framingOfThing, shotsOfPlan, stageCameras } from './stage-shots';
+import { framingOfThing, shotsOfPlan, stageCameras, thingHasCome } from './stage-shots';
 import { refreshStaging, stageForShots, type StagedPlaces } from './staging';
 import { filmTimeline } from './timeline';
 import { filmFrameShape, presetTitle } from './titles';
@@ -23,7 +23,10 @@ export interface ShotsFromScriptOptions {
   scenes?: readonly string[];
   style: CoverageStyle;
   pace: number;
-  /** AUTO: cameras for shots that have none; AGAIN: also anew for those made from the script; NONE. */
+  /**
+   * AUTO: cameras for shots that have none, and for those of a thing that was not there before; AGAIN: also
+   * anew for those made from the script; NONE.
+   */
   cameras: 'AUTO' | 'AGAIN' | 'NONE';
   /** Whether who is not in a scene yet is put on the marks of its set. */
   stage: 'AUTO' | 'NONE';
@@ -53,6 +56,8 @@ export interface ShotReport {
   no_camera?: string;
   /** Its camera sees them only past what stands in the way. */
   blocked?: true;
+  /** The thing it is to show that no object is called: it shows the place. */
+  missing?: string;
   /** What is said in it, and from which scene frame. */
   lines: { speaker: string; text: string; frame: number }[];
   shows: string;
@@ -265,21 +270,27 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
 
   const cameras = new Set<string>();
   const blocked = new Set<string>();
+  const unmade = new Map<string, string>();
   if (o.cameras !== 'NONE')
     for (const s of scenes) {
       const list = getShots(doc).filter((x) => x.enabled && doc.getShotFilm(x.id).scene === s.number);
+      const set = doc.getFilm().scenes[s.number]?.set ?? null;
       const ids = list
-        .filter((x) => doc.getShotFilm(x.id).plan && (!x.camera || o.cameras === 'AGAIN'))
+        .filter(
+          (x) =>
+            doc.getShotFilm(x.id).plan && (!x.camera || o.cameras === 'AGAIN' || thingHasCome(doc, x, set)),
+        )
         .map((x) => x.id);
       if (!ids.length) continue;
       const r = stageCameras(ctx, ids, {
-        set: doc.getFilm().scenes[s.number]?.set ?? null,
+        set,
         everybody: s.characters.filter((n) => !s.voices.includes(n)),
         place: s.place,
       });
       for (const x of r.solved) {
         cameras.add(x.id);
         if (x.blocked) blocked.add(x.id);
+        if (x.missing) unmade.set(x.id, x.missing);
       }
       for (const x of r.planned) why.set(x.id, x.why);
     }
@@ -309,6 +320,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
           why.get(x.id) ?? null,
         ),
         ...(blocked.has(x.id) ? { blocked: true as const } : {}),
+        ...(unmade.has(x.id) ? { missing: unmade.get(x.id)! } : {}),
       })),
     });
   }
