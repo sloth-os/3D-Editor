@@ -33,6 +33,7 @@ const params = {
 export const UNDERWATER = setKind({
   id: 'UNDERWATER',
   name: 'Under Water',
+  own_sky: 'lies under water: `depth`, `water` and `rays` of set.update light it',
   description:
     'The floor of the sea in blue light: a reef with corals and fish, a forest of kelp, a shipwreck in ' +
     'the sand, or the dark deep with jellyfish that glow',

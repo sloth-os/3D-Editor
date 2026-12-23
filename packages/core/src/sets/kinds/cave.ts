@@ -39,6 +39,7 @@ const params = {
 export const CAVE = setKind({
   id: 'CAVE',
   name: 'Cave',
+  own_sky: 'lies under the ground: `shaft`, `glow` and `brightness` of set.update light it',
   description:
     'A hall under the ground: glowing crystals about a pool, a shaft of daylight on a green island, a ' +
     'mine with rails and lanterns, or a shelter with a fire near the mouth',
@@ -490,7 +491,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       pl.put('rails', 'rails', { length: 3.42, seed: 1 + (i % 3) }, M[0], y, {
         label: 'Rails',
         layer: 'ground',
-        z: base - 0.01,
+        z: base - 0.03,
       });
       if (y < -hy * 0.25 || y > hy * 0.96) continue;
       // frames stand behind where people act

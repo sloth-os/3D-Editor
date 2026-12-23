@@ -44,6 +44,7 @@ const params = {
 export const STAGE = setKind({
   id: 'STAGE',
   name: 'Stage',
+  own_sky: 'lies in a hall: `backdrop` and `colored` of set.update change it',
   description:
     'A theatre stage with a red curtain, painted backdrop and flats, a concert stage under coloured ' +
     'light, or a photo studio with a seamless sweep for titles and for showing one thing',
@@ -436,14 +437,14 @@ function theatre(b: SetBasics, p: Params): SetPlan {
       slots: ['stone_c', 'brass', 'wood_b'],
     });
 
-    const cloth = new Shape();
     const open = p.curtain;
     for (const q of [-1, 1]) {
+      // two objects: scaled about their outer edges they open and close
+      const cloth = new Shape();
       // the inner edge: a straight fall when closed, bound to the side when open
       const inner = (t: number): number => {
         const bound = 0.34 + 0.66 * smoothstep(0.3, 1, t) ** 1.2 + 0.16 * smoothstep(0.26, 0, t);
-        const away = hx * (1 - (0.42 * open + 0.02) * 0) - 0;
-        const w0 = away * (1 - open * (1 - 0.42 * bound));
+        const w0 = hx * (1 - open * (1 - 0.42 * bound));
         return q * (hx + 0.3 - w0 - 0.3 * (1 - open));
       };
       const outer = (): number => q * (hx + 0.3);
@@ -469,7 +470,15 @@ function theatre(b: SetBasics, p: Params): SetPlan {
           { mat: 1 },
         );
       }
+      pl.shape({
+        key: q < 0 ? 'curtain_left' : 'curtain_right',
+        label: q < 0 ? 'Left Curtain' : 'Right Curtain',
+        layer: 'dressing',
+        shape: cloth,
+        slots: ['stage_curtain', 'brass'],
+      });
     }
+    const cloth = new Shape();
     // the short curtain on top, in bows with a golden hem
     const bows = Math.max(3, Math.round(hx * 0.9)) | 1;
     for (let i = 0; i < bows; i++) {
@@ -500,8 +509,8 @@ function theatre(b: SetBasics, p: Params): SetPlan {
       cloth.tint(1);
     }
     pl.shape({
-      key: 'curtain',
-      label: 'Curtain',
+      key: 'valance',
+      label: 'Short Curtain',
       layer: 'dressing',
       shape: cloth,
       slots: ['stage_curtain', 'brass'],

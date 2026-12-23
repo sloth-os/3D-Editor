@@ -44,6 +44,7 @@ const params = {
 export const SPACE = setKind({
   id: 'SPACE',
   name: 'Space',
+  own_sky: 'has the sky of space: `air`, `stars` and `planet` of set.update change it',
   description:
     'Places between the stars: a moon base with a rocket, a red planet, a small rock among asteroids, ' +
     'the bridge of a ship before its window, a laboratory on board',
@@ -196,7 +197,17 @@ function outside(basics: SetBasics, p: Params): SetPlan {
   const K: Vec2 = small ? [s * hx * 0.36, hy * 0.24] : [s * hx * 0.4, hy * 0.42];
   const D: Vec2 = [-s * hx * 0.34, hy * 0.36];
   if (p.rocket) site.addPad({ at: K, half: [tall * 0.32, tall * 0.32], yaw: 0, round: true, shoulder: 2.5 });
-  if (p.domes > 0) site.addPad({ at: D, half: [4.4, 4.6], yaw: 0, round: true, shoulder: 3.5, wavy: 0.2 });
+  // the domes, the main one first
+  const domes: [Vec2, number, number][] = [
+    [[D[0] + s * 0.6, D[1] - 0.2], 6, s * 0.12],
+    [[D[0] - s * 7, D[1] + 3.4], 4.6, s * 0.5],
+    [[D[0] + s * 1.5, D[1] + 9], 5, -s * 0.2],
+    [[D[0] + s * 9.5, D[1] + 11], 4, -s * 0.4],
+  ];
+  domes.slice(0, p.domes).forEach(([at, size], i) => {
+    if (!i || (Math.abs(at[0]) < hx && at[1] < hy * 1.1))
+      site.addPad({ at, half: [size * 0.75, size * 0.8], yaw: 0, round: true, shoulder: 3.5, wavy: 0.05 });
+  });
   const lock: Vec2 = [D[0] + s * 1.3, D[1] - 5.9];
   const goal: Vec2 = p.domes > 0 ? lock : p.rocket ? [K[0] - s * 0.2, K[1] - tall * 0.36] : [0, hy * 0.5];
   const line = smoothLine(
@@ -238,13 +249,7 @@ function outside(basics: SetBasics, p: Params): SetPlan {
   }
   if (p.domes > 0) {
     pl.mark('door', lock[0], lock[1], { radius: 0.9, note: 'before the lock of the dome' });
-    const at: [Vec2, number, number][] = [
-      [[D[0] + s * 0.6, D[1] - 0.2], 6, s * 0.12],
-      [[D[0] - s * 7, D[1] + 3.4], 4.6, s * 0.5],
-      [[D[0] + s * 1.5, D[1] + 9], 5, -s * 0.2],
-      [[D[0] + s * 9.5, D[1] + 11], 4, -s * 0.4],
-    ];
-    at.slice(0, p.domes).forEach(([q, size, yaw], i) => {
+    domes.slice(0, p.domes).forEach(([q, size, yaw], i) => {
       if (
         i &&
         (Math.abs(q[0]) > hx ||

@@ -501,8 +501,6 @@ const groundSchema = z.object({
 function shapeSet(ctx: OperatorContext, p: z.output<typeof groundSchema>) {
   const { doc } = ctx;
   const set = findSet(doc, p.set);
-  if (set.info.kind === 'INTERIOR')
-    throw new OperatorError(`'${set.name}' is a room: it has no ground to shape`, 'INVALID_PARAMS');
   const extras = set.info.extras ?? {};
   const works = extras.ground ?? [];
   const names = works.map((g) => g.name);
@@ -539,6 +537,8 @@ function shapeSet(ctx: OperatorContext, p: z.output<typeof groundSchema>) {
   };
   if (work.kind === 'STREAM' && work.height <= 0)
     throw new OperatorError('A STREAM needs a `height` above 0: how deep its bed is', 'INVALID_PARAMS');
+  if (!planSet(requestOf(set)).surfaces.some((s) => s.key === 'ground'))
+    throw new OperatorError(`'${set.name}' is a room: it has no ground to shape`, 'INVALID_PARAMS');
   const ground = names.includes(work.name)
     ? works.map((g) => (g.name === work.name ? work : g))
     : [...works, work];
@@ -584,6 +584,7 @@ function skyOverSet(ctx: OperatorContext, p: z.output<typeof skySchema>) {
   const { sky: _old, ...rest } = set.info.extras ?? {};
   const request = requestOf(set);
   const kind = SET_KINDS[request.kind];
+  if (kind.own_sky) throw new OperatorError(`'${set.name}' ${kind.own_sky}`, 'INVALID_PARAMS');
   // the kind lights its own windows and lamps when it knows how
   const own: Record<string, unknown> = {};
   if (!p.remove) {

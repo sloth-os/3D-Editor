@@ -10,9 +10,10 @@ import {
   projectStoredBytes,
   type OperatorContext,
 } from '../src/operators';
-import { listSets, readSet } from '../src/sets';
+import { SET_KINDS, listSets, planSet, readSet } from '../src/sets';
 import { DRESS_THEMES } from '../src/sets/extras';
 import { SET_PROPS } from '../src/sets/props';
+import { Site } from '../src/sets/site';
 import { SET_PROPS_KEYS, pieceOf } from '../src/sets/write';
 
 /* set.update, set.dress, set.ground, set.sky, places on pieces and plants in the wind (docs/film-sets.md). */
@@ -251,6 +252,48 @@ describe('set.sky', () => {
   });
 });
 
+describe('kinds with a light of their own', () => {
+  it.each(['CAVE', 'UNDERWATER', 'SPACE', 'STAGE'])(
+    '%s refuses another sky and says what lights it',
+    (kind) => {
+      const { doc, run, fail } = setup();
+      const a = run('set.create', { kind });
+      const before = JSON.stringify(doc.getWorld());
+      expect(fail('set.sky', { set: a.root, light: 'NIGHT' })).toMatch(/set\.update/);
+      expect(JSON.stringify(doc.getWorld())).toBe(before);
+      // the parameters it names exist
+      const own = Object.keys(SET_KINDS[kind].schema.shape);
+      for (const [, name] of SET_KINDS[kind].own_sky!.matchAll(/`(\w+)`/g)) expect(own).toContain(name);
+    },
+  );
+
+  it('rooms, ships and halls have no ground to shape', () => {
+    const { run, fail } = setup();
+    for (const [kind, variant] of [
+      ['INTERIOR', 'KITCHEN'],
+      ['SPACE', 'BRIDGE'],
+      ['STAGE', 'THEATRE'],
+    ]) {
+      const a = run('set.create', { kind, variant });
+      expect(fail('set.ground', { set: a.root, kind: 'HILL', points: [[0, 0]] })).toMatch(/no ground/);
+    }
+  });
+
+  it('a stage hangs its curtain as two objects that close at 0 and leave the middle free at 1', () => {
+    const reach = (curtain: number) => {
+      const plan = planSet({ kind: 'STAGE', seed: 1, params: { curtain } });
+      const x = (key: string) =>
+        plan.surfaces.find((s) => s.key === key)!.positions.filter((_, i) => i % 3 === 0);
+      return [Math.max(...x('curtain_left')), Math.min(...x('curtain_right'))];
+    };
+    const [l0, r0] = reach(0);
+    expect(l0).toBeGreaterThan(-0.05);
+    expect(r0).toBeLessThan(0.05);
+    const [l1, r1] = reach(1);
+    expect(r1 - l1).toBeGreaterThan(5.5);
+  });
+});
+
 describe('places on pieces', () => {
   it('go where the piece has been moved', () => {
     const { doc, run } = setup();
@@ -311,5 +354,41 @@ describe('plants in the wind', () => {
     run('set.update', { set: a.root, wind: 0 });
     expect(at(1)).toBe(at(9));
     expect(listSets(doc)).toHaveLength(1);
+  });
+});
+
+describe('the ground a set is planned on', () => {
+  const site = new Site({ seed: 3, half: [10, 10], reach: 30, cell: 0.5, land: (x) => x * 0.02 });
+  site.addWay(
+    {
+      key: 'path',
+      kind: 'path',
+      points: [
+        [-9, -2],
+        [0, 1],
+        [9, -1],
+      ],
+      width: 1.4,
+    },
+    { depth: 0, shoulder: 1, ease: 2 },
+  );
+
+  it('answers whether a way is near like it measures the distance', () => {
+    for (let i = 0; i < 200; i++) {
+      const [x, y] = [((i * 7) % 200) / 10 - 10, ((i * 13) % 200) / 10 - 10];
+      const far = site.toWay(x, y);
+      const near = site.toWay(x, y, undefined, 1.5);
+      expect(near < 1.5).toBe(far < 1.5);
+      if (near < 1.5) expect(near).toBe(far);
+    }
+  });
+
+  it('strews the same points when the density gives up early', () => {
+    const slow = (x: number, y: number) => 0.5 + 0.4 * Math.sin(x) * Math.cos(y);
+    const o = { salt: 5, half: [8, 8] as [number, number], spacing: 0.7 };
+    const a = site.strew({ ...o, density: slow });
+    const b = site.strew({ ...o, density: (x, y, luck) => (slow(x, y) < luck ? 0 : slow(x, y)) });
+    expect(a.length).toBeGreaterThan(50);
+    expect(b).toEqual(a);
   });
 });

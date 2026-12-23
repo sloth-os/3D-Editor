@@ -686,8 +686,8 @@ export function registerSetOperators(reg: OperatorRegistry): void {
       id: 'set.create',
       label: 'Create Set',
       description:
-        'Build a whole place to film in, in one step: a forest, a village street, a room, a meadow, a mountain ' +
-        'valley, a coast with a lighthouse. Plans ground, paths, buildings, things, plants and a background from a kind, a variant, ' +
+        'Build a whole place to film in, in one step: forest, village, room, meadow, mountains, coast, city street, ' +
+        'castle, snow, desert, cave, sea floor, space, stage. Plans ground, paths, buildings, things, plants and a background from a kind, a variant, ' +
         'parameters and a seed, with free marks for actors and cameras at places with a good view. The ' +
         'objects lie in a collection of their own that is entered in the film’s sets; with `scene`, the shots ' +
         'of that script scene play in it and see no other set. The audience stands at −Y. ' +

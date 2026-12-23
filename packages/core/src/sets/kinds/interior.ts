@@ -756,15 +756,16 @@ const kitchen = (c: Ctx): Dressed => {
       room.on(table, sx, sy, 0.757, 'plate', 'tableware', { item: 'PLACE_SETTING' }, a);
     room.on(table, 0, 0.03, 0.757, 'flowers', 'tableware', { item: 'VASE', seed: 1 });
     if (p.lamps) {
-      const drop = r2(Math.max(0.4, room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) - 1.72));
+      const [lx, ly, z] = room.hook(table.x, table.y);
+      const drop = r2(Math.max(0.4, z - 1.72));
       const lamp = room.place(
         'hanging_lamp',
         'lamp',
         { form: 'PENDANT', height: drop, lit: p.evening },
-        table.x,
-        table.y,
+        lx,
+        ly,
         0,
-        { z: room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) },
+        { z },
       );
       c.light(lamp, 1.66, 46);
     }
@@ -937,15 +938,10 @@ const bedroom = (c: Ctx): Dressed => {
   );
   plant(c, w - 0.36, d - 0.36, 1.1, 'BUSHY', 1.2);
   if (p.lamps && p.evening) {
-    const lamp = room.place(
-      'hanging_lamp',
-      'lamp',
-      { form: 'PENDANT', height: 0.6, lit: true },
-      0,
-      -0.1 * d,
-      0,
-      { z: room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) },
-    );
+    const [lx, ly, z] = room.hook(0, -0.1 * d);
+    const lamp = room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.6, lit: true }, lx, ly, 0, {
+      z,
+    });
     c.light(lamp, room.h - 0.75, 30);
   }
   return { focus: [bx, d - 1.4, 0.75], detail: bed ? [bed.x + wide / 2 + 0.3, d - 0.35, 0.72] : null };
@@ -1068,14 +1064,14 @@ const classroom = (c: Ctx): Dressed => {
   if (p.lamps)
     for (const y of [-d * 0.45, d * 0.3])
       for (const x of [-w * 0.42, w * 0.42]) {
-        const z = room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0);
+        const [lx, ly, z] = room.hook(x, y);
         c.light(
           room.place(
             'hanging_lamp',
             'lamp',
             { form: 'PENDANT', height: r2(Math.max(0.4, room.h - 2.55)), lit: p.evening },
-            x,
-            y,
+            lx,
+            ly,
             0,
             { z },
           ),
@@ -1191,9 +1187,9 @@ const shop = (c: Ctx): Dressed => {
   room.hang('sun', 0, Math.min(room.h - 0.35, 2.75), 'clock', 'wall_clock', { radius: 0.17 }, { slide: 0.6 });
   if (p.lamps)
     for (const x of [-w * 0.4, w * 0.4]) {
-      const z = room.h - (p.ceiling === 'BEAMS' ? 0.33 : 0);
+      const [lx, ly, z] = room.hook(x, 0.1 * d);
       c.light(
-        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.6, lit: p.evening }, x, 0.1 * d, 0, {
+        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.6, lit: p.evening }, lx, ly, 0, {
           z,
         }),
         z - 0.72,
@@ -1373,18 +1369,19 @@ const workshop = (c: Ctx): Dressed => {
   }
   room.hang('shade', -0.55 * d, 2.35, 'clock', 'wall_clock', { radius: 0.18 }, { slide: 1.4 });
   if (p.lamps) {
-    const z = room.h - (p.ceiling === 'BEAMS' ? 0.33 : 0);
     for (const [x, y] of [
       [bx, d - 0.95],
       [0.45 * w, 0.1 * d],
-    ])
+    ]) {
+      const [lx, ly, z] = room.hook(x, y);
       c.light(
-        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.62, lit: p.evening }, x, y, 0, {
-          z: y > d * 0.3 ? room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) : z,
+        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.62, lit: p.evening }, lx, ly, 0, {
+          z,
         }),
         z - 0.74,
         46,
       );
+    }
   }
   // on the sill of the window over the bench
   if (Math.floor((2 * w) / 1.4) >= 1 && c.p.back_windows === 1)
