@@ -120,6 +120,7 @@ export function defaultShotFilm(): ShotFilmData {
     hold: 0,
     board: null,
     notes: [],
+    plan: null,
   };
 }
 

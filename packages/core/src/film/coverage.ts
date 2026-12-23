@@ -45,7 +45,7 @@ export interface PlannedLine {
   skip: number;
 }
 
-export interface PlannedShot {
+export interface CoverageShot {
   purpose: ShotPurpose;
   framing: DeskFraming;
   /** Which side of the figure is seen; `toward`: a three-quarter view on the side its partner is on. */
@@ -237,7 +237,7 @@ export interface CoverageOptions {
   last?: boolean;
 }
 
-interface Draft extends PlannedShot {
+interface Draft extends CoverageShot {
   /** Seconds filled so far. */
   t: number;
   /** Paragraph of the action it shows. */
@@ -307,7 +307,7 @@ class Planner {
     this.pair = this.seen.filter((n) => two.includes(n));
   }
 
-  plan(): PlannedShot[] {
+  plan(): CoverageShot[] {
     const { scene } = this;
     let from = this.open();
     for (; from < scene.parts.length; from++) {
@@ -952,7 +952,7 @@ class Planner {
     }
   }
 
-  private finish(d: Draft): PlannedShot {
+  private finish(d: Draft): CoverageShot {
     const { t, paragraph: _paragraph, ...shot } = d;
     const slow = Math.sqrt(this.pace);
     const end = Math.max(0, ...d.lines.map((l) => l.at + l.length));
@@ -986,7 +986,7 @@ function sentences(text: string): string[] {
 }
 
 /** What a script's transition means for the cut; null for a plain one. */
-export function scriptTransition(text: string): PlannedShot['transition'] {
+export function scriptTransition(text: string): CoverageShot['transition'] {
   const t = text.toUpperCase();
   const make = (type: TransitionType, seconds: number, c: number) => ({
     type,
@@ -1003,7 +1003,7 @@ export function scriptTransition(text: string): PlannedShot['transition'] {
 }
 
 /** Plans the shots of a scene. The same scene and options always give the same plan. */
-export function planCoverage(scene: ScriptScene, o: CoverageOptions = {}): PlannedShot[] {
+export function planCoverage(scene: ScriptScene, o: CoverageOptions = {}): CoverageShot[] {
   const shots = new Planner(scene, o).plan();
   const first = shots[0];
   if (first) {
