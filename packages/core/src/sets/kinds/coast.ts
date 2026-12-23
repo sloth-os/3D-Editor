@@ -1110,11 +1110,12 @@ function harbour(b: SetBasics, p: Params): SetPlan {
   const half: Vec2 = [b.size / 2, b.size / 2];
   const quayY = 4 * k;
   const deck = 1.35;
-  const L = at(46, 6);
+  const kl = Math.max(k, 0.85);
+  const L: Vec2 = [s * 46 * kl, 6 * k];
   const land = (site: Site, x: number, y: number): number => {
     const n = site.noise;
     const back = y - quayY - 0.35;
-    if (back < 0 && dist([x, y], L) > 22 * k) return -3.6;
+    if (back < 0 && dist([x, y], L) > 22 * kl) return -3.6;
     // the town climbs, the hill behind it
     const hill =
       p.height * smoothstep(8 * k, 30 * k, back) +
@@ -1125,7 +1126,7 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     const town = back < 0 ? -3.6 : deck + hill + 0.12 * n.fractal(x / 6, y / 6, 1) * smoothstep(7, 14, back);
     // the headland of the tower
     const e =
-      Math.hypot((x - L[0]) / (15 * k), (y - L[1]) / (13 * k)) +
+      Math.hypot((x - L[0]) / (15 * kl), (y - L[1]) / (13 * kl)) +
       0.2 * n.fractal(x / 9, y / 9, 5, { octaves: 3 });
     const head = -3.6 + (p.height * 0.85 + 3.6) * (1 - smoothstep(0.55, 1.02, e));
     return Math.max(town, head);
@@ -1160,8 +1161,8 @@ function harbour(b: SetBasics, p: Params): SetPlan {
       quayside(-70, 3.6),
       quayside(-20, 3.4),
       quayside(0, 3.2),
-      quayside(22, 3.6),
-      quayside(31, 4),
+      quayside(18, 3.5),
+      quayside(27, 3.8),
       quayside(42, 4.0),
     ],
     1,
@@ -1422,11 +1423,11 @@ function harbour(b: SetBasics, p: Params): SetPlan {
     const buoy = at(17, -20);
     pl.put('buoy', 'buoy', { size: 1.1, lit: dark }, buoy[0], buoy[1], { z: 0, tilt: [0.08, 0.1] });
   }
-  const headland = (px: number, py: number): number => smoothstep(24 * k, 18 * k, dist([px, py], L));
+  const headland = (px: number, py: number): number => smoothstep(24 * kl, 18 * kl, dist([px, py], L));
   const breaks = shoreRocks(pl, p, {
     level: 0,
     mid: L,
-    half: [20 * k, 18 * k],
+    half: [20 * kl, 18 * kl],
     where: (px, py) => {
       const z = site.height(px, py);
       return py < quayY + 6 || s * px > 30 * k
