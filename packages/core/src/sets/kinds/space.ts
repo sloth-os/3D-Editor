@@ -261,6 +261,7 @@ function outside(basics: SetBasics, p: Params): SetPlan {
         label: 'Dome',
         layer: 'structures',
         yaw,
+        sink: i ? 0.08 : 0,
         foot: size * 0.6,
         solid: size * 0.58,
         height: size * 0.6,
