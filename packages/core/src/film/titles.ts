@@ -2,7 +2,8 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { StripData, TitleStyle } from '../doc/types';
 import { defaultTitleStyle } from '../doc/film-defaults';
 import { credits as modelCredits } from '../export/manifest';
-import { layoutTitle, titlePlain, titleReadSeconds, titleWidth, TITLE_SAFE } from './title-layout';
+import { SANS_FACE, titleFace, type Typeface } from './fonts/face';
+import { layoutTitle, titlePlain, titleReadSeconds, titleWidth, TITLE_SAFE, type TitleLayout } from './title-layout';
 
 /*
  * The titles a film needs, as presets of the title strip, and the text of its credits. Sizes are made
@@ -120,71 +121,51 @@ const PRESETS: Readonly<Record<TitlePreset, Preset>> = {
   },
 };
 
-/** A text with the line breaks that keep it off the bars beside a picture narrower than the frame. */
-function brokenTitle(text: string, style: TitleStyle, f: FilmFrame): string {
-  const share = f.x1 - f.x0;
-  if (share > 0.995) return text;
-  const inner = { ...style, x: (style.x - f.x0) / share };
-  return text
-    .split('\n')
-    .map((line) => {
-      if (!line.trim() || line.includes('\t')) return line;
-      const mark = /^\{[\d.]+\}/.exec(line)?.[0] ?? '';
-      return layoutTitle(line, inner, share * f.aspect)
-        .runs.map((r) => mark + r.text)
-        .join('\n');
-    })
-    .join('\n');
-}
-
 /** A title strip of a preset: its text with the second line, its style, its length and fades in frames. */
 export function presetTitle(
   preset: TitlePreset,
   text: string,
-  o: { second?: string; style?: Partial<TitleStyle>; frame: FilmFrame; fps: number; length?: number },
+  o: { second?: string; style?: Partial<TitleStyle>; frame: FilmFrame; fps: number; length?: number; face?: Typeface },
 ): Pick<StripData, 'text' | 'style' | 'frame_length' | 'fade_in' | 'fade_out'> {
   const p = PRESETS[preset];
   const style: TitleStyle = { ...defaultTitleStyle('TITLE'), ...p.style };
   const f = o.frame;
+  const face = o.face ?? SANS_FACE;
   // the picture inside the bars: its height gives the size, its edges the place
   const high = f.y1 - f.y0;
   style.size *= Math.max(0.75, high);
   style.x = f.x0 + style.x * (f.x1 - f.x0);
   style.y = f.y0 + style.y * high;
   Object.assign(style, o.style);
-  const narrow = f.x1 - f.x0 < 0.995;
-  const broken = (t: string): string => brokenTitle(t, style, f);
   const both = o.second ? `${text}\n{${p.second}}${o.second}` : text;
   if (o.style?.size === undefined) {
     const room = Math.max(0.2, f.x1 - f.x0 - 2 * TITLE_SAFE) * f.aspect;
     if (preset === 'BIG_WORD') {
       // as wide as the picture has room for, and never taller than half of it
-      const widest = Math.max(...text.split('\n').map((l) => titleWidth(l, style.tracking)), 0.1);
+      const widest = Math.max(...text.split('\n').map((l) => titleWidth(l, style.tracking, face)), 0.1);
       style.size = Math.min(0.55 * high, (room * 0.94) / widest);
     } else
       // smaller until it stands in few enough lines
       for (let i = 0; i < 12; i++) {
-        const l = layoutTitle(broken(text), style, f.aspect);
+        const l = layoutTitle(text, style, f, face);
         const tall = l.box ? l.box.y1 - l.box.y0 : 0;
         if (
           l.lines <= Math.max(p.lines, text.split('\n').length) &&
           !l.too_wide &&
-          tall < high * 0.8 &&
-          !(l.box && narrow && l.box.x1 - l.box.x0 > room + 1e-6)
+          tall < high * 0.8
         )
           break;
         style.size *= 0.92;
       }
   }
   style.size = Math.round(style.size * 1e4) / 1e4;
-  const whole = broken(both);
   const fade = Math.round(p.fade * o.fps);
-  const reads = titleReadSeconds(whole) + p.fade;
+  const reads = titleReadSeconds(both) + p.fade;
   const length = o.length ?? Math.round(Math.max(p.seconds, reads) * o.fps);
   const f2 = Math.min(fade, Math.floor(length / 3));
   // a text typed letter by letter comes by itself
   return {
-    text: whole,
+    text: both,
     style,
     frame_length: length,
     fade_in: style.animation === 'TYPE' ? 0 : f2,
@@ -281,6 +262,11 @@ export function creditTexts(sections: readonly CreditSection[]): string[] {
     .filter((t) => titlePlain(t).trim());
 }
 
+/** The way of a roll, in heights of the picture: from below it until its last line is out at the top. */
+export function rollWay(l: TitleLayout): number {
+  return 1 + (l.box ? l.box.y1 - l.box.y0 : 0);
+}
+
 /** Heights of the picture a roll moves in a second: four lines of 1080 a frame at 24. */
 const ROLL_SPEED = (4 * 24) / 1080;
 
@@ -294,6 +280,9 @@ export function creditStrips(
     frame: FilmFrame;
     fps: number;
     length?: number;
+    face?: Typeface;
+    /** Lines of the film's pictures: a roll moves by whole ones, or it would shiver. */
+    lines?: number;
   },
 ): Pick<StripData, 'text' | 'style' | 'frame_length' | 'fade_in' | 'fade_out'>[] {
   const texts = creditTexts(sections);
@@ -308,16 +297,18 @@ export function creditStrips(
     x: (f.x0 + f.x1) / 2,
     ...o.title_style,
   };
+  const face = o.face ?? SANS_FACE;
   if (o.style === 'ROLL') {
-    const text = brokenTitle([...(o.title ? [`{1.9}${o.title}`] : []), ...texts].join('\n\n\n'), style, f);
+    const text = [...(o.title ? [`{1.9}${o.title}`] : []), ...texts].join('\n\n\n');
     const rolls: TitleStyle = { ...style, animation: 'ROLL' };
-    const box = layoutTitle(text, rolls, f.aspect).box;
-    const way = 1 + (box ? box.y1 - box.y0 : 0);
+    const way = rollWay(layoutTitle(text, rolls, f, face));
+    const lines = o.lines && o.lines > 0 ? o.lines : 1080;
+    const step = Math.max(1, Math.round((ROLL_SPEED * lines) / o.fps));
     return [
       {
         text,
         style: rolls,
-        frame_length: o.length ?? Math.ceil((way / ROLL_SPEED) * o.fps),
+        frame_length: o.length ?? Math.ceil((way * lines) / step),
         fade_in: 0,
         fade_out: 0,
       },
@@ -326,7 +317,7 @@ export function creditStrips(
   // short sections share a card
   const cards: string[] = [];
   for (const t of texts) {
-    const lines = brokenTitle(t, style, f).split('\n');
+    const lines = t.split('\n');
     const head = lines[0].startsWith('{') ? [lines[0]] : [];
     for (let i = head.length; i < lines.length; i += 9)
       cards.push([...head, ...lines.slice(i, i + 9)].join('\n'));

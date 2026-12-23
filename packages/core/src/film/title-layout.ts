@@ -1,5 +1,5 @@
 import type { TitleStyle } from '../doc/types';
-import { FONT_ASCENT, FONT_DESCENT, FONT_UNITS_PER_EM, glyphAdvance } from '../curve/font';
+import { SANS_FACE, type TitleMetrics } from './fonts/face';
 
 /*
  * Where the words of a title stand in the picture. Everything that draws, checks or times a title uses
@@ -19,23 +19,15 @@ export const MAX_TITLE_TEXT = 20_000;
 /** Free width between the two columns of a line, in ems of the line. */
 const GUTTER = 0.9;
 
-/** What the layout needs of a typeface, in its own units. */
-export interface TitleMetrics {
-  units_per_em: number;
-  ascent: number;
-  descent: number;
-  advance(ch: string): number;
-  /** Added between two letters (negative: closer). */
-  kern?(left: string, right: string): number;
+/**
+ * The picture a title stands in: the frame's shape (width / height), and the part of its width the
+ * film's picture takes (shares from the left) when bars beside it cover the rest.
+ */
+export interface TitlePicture {
+  aspect: number;
+  x0: number;
+  x1: number;
 }
-
-/** The built-in sans serif (curve/font.ts). */
-export const BUILT_IN_METRICS: TitleMetrics = {
-  units_per_em: FONT_UNITS_PER_EM,
-  ascent: FONT_ASCENT,
-  descent: FONT_DESCENT,
-  advance: glyphAdvance,
-};
 
 /** A piece of a line that is set in one go: the line, or one of its two columns. */
 export interface TitleRun {
@@ -71,7 +63,7 @@ export function titlePlain(text: string): string {
 }
 
 /** Width of a text in ems. */
-export function titleWidth(text: string, tracking = 0, font: TitleMetrics = BUILT_IN_METRICS): number {
+export function titleWidth(text: string, tracking = 0, font: TitleMetrics = SANS_FACE): number {
   let w = 0;
   let before = '';
   let n = 0;
@@ -116,22 +108,27 @@ function wrapLine(text: string, max: number, measure: (t: string) => number): st
   return out;
 }
 
-/** Lays a title out in a picture of `aspect` (width / height). */
+/**
+ * Lays a title out in a picture: its shape (width / height), or a frame with the picture inside it.
+ * `font` is the face it is set in (fonts/face.ts titleFace).
+ */
 export function layoutTitle(
   text: string,
   style: TitleStyle,
-  aspect: number,
-  font: TitleMetrics = BUILT_IN_METRICS,
+  picture: number | TitlePicture,
+  font: TitleMetrics = SANS_FACE,
 ): TitleLayout {
+  const { aspect, x0, x1 } = typeof picture === 'number' ? { aspect: picture, x0: 0, x1: 1 } : picture;
+  const inner = (x1 - x0) * aspect;
   const ax = style.x * aspect;
-  const [safeL, safeR] = [TITLE_SAFE * aspect, (1 - TITLE_SAFE) * aspect];
+  const [safeL, safeR] = [x0 * aspect + TITLE_SAFE * inner, x1 * aspect - TITLE_SAFE * inner];
   const room =
     style.align === 'LEFT'
       ? safeR - ax
       : style.align === 'RIGHT'
         ? ax - safeL
         : 2 * Math.min(ax - safeL, safeR - ax);
-  const width = Math.max(aspect * 0.2, room);
+  const width = Math.max(inner * 0.2, room);
   const up = font.ascent / font.units_per_em;
   const down = font.descent / font.units_per_em;
 
