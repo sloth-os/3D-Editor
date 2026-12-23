@@ -56,8 +56,10 @@ export interface ActClip {
   to: Stance;
   /** Seconds after it begins at which the hands arrive, null when nothing is touched. */
   reach: number | null;
-  /** It can be held at its height, or goes round. */
+  /** It can be held at its height. */
   holds: boolean;
+  /** It goes round, as long as wanted. */
+  loops: boolean;
 }
 
 interface ActOf {
@@ -74,8 +76,8 @@ export type Act = ActOf &
     /** Elsewhere from `from` on, where nobody sees it happen. */
     | { type: 'CUT'; at: Vec3; yaw: number; floor: number | null; stance: Stance; shown: boolean }
     | { type: 'TURN'; yaw: number }
-    /** Sits down, gets up, kneels: `at` and `seat` where a seat is meant. */
-    | { type: 'STANCE'; stance: Stance; was: Stance; at: Vec3; yaw: number; floor: number }
+    /** Sits down, gets up, kneels: `at` is where the hips are then, or the feet; `turned`: they face the way. */
+    | { type: 'STANCE'; turned: number; stance: Stance; was: Stance; at: Vec3; yaw: number; floor: number }
     | {
         type: 'CLIP';
         clip: string;
@@ -173,7 +175,7 @@ const SETS_OFF = 0.55;
 /** Seconds of getting down and up. */
 const STANCE_SECONDS: Readonly<Record<Stance, number>> = {
   stand: 1.1,
-  sit: 1.3,
+  sit: 1.6,
   ground: 1.6,
   kneel: 1.1,
   crouch: 0.8,
@@ -822,7 +824,7 @@ class Performance {
       return goal.out ? this.gone(p, p.free, text) : null;
     }
     const up = p.stance === 'stand' ? 0 : this.frames(STANCE_SECONDS.stand);
-    const down = goal.seat ? this.frames(STANCE_SECONDS.sit) : 0;
+    const down = goal.seat ? this.frames(STANCE_SECONDS.sit + 0.6) : 0;
     /** The time there is for the feet: up to what comes next, and the end of what the picture shows. */
     const room_ = Math.max(t.to, Math.min(soft, hard)) - t.from - up - down;
     const time = (speed: number, metres = length) => this.frames(metres / speed + SETS_OFF);
@@ -976,6 +978,7 @@ class Performance {
       who: p.b.who,
       from,
       to,
+      turned: from,
       text,
       stance,
       was: p.stance,
@@ -996,12 +999,15 @@ class Performance {
   }
 
   private sitDown(p: Player, s: NonNullable<Goal['seat']>, frame: number, text: string): void {
-    const to = frame + this.frames(STANCE_SECONDS.sit);
+    const by = Math.abs(wrap(s.yaw - p.yaw));
+    const turned = by < 0.2 ? frame : frame + this.frames(0.25 + 0.17 * by);
+    const to = turned + this.frames(STANCE_SECONDS.sit);
     this.acts.push({
       type: 'STANCE',
       who: p.b.who,
       from: frame,
       to,
+      turned,
       text,
       stance: s.stance,
       was: p.stance,
@@ -1025,6 +1031,7 @@ class Performance {
       who: p.b.who,
       from,
       to,
+      turned: from,
       text,
       stance: 'stand',
       was: p.stance,
@@ -1204,8 +1211,10 @@ class Performance {
   private play(p: Player, clip: ActClip, from: number, to: number, text: string, strength = 1): number {
     const upper = clip.from !== p.stance || p.stance !== 'stand' || (p.way !== null && p.way.to > from + 4);
     const own = this.frames(clip.seconds);
-    const speed = Math.min(1.35, Math.max(1, own / Math.max(1, to - from + this.frames(0.6))));
-    const length = Math.round(own / speed);
+    const speed = clip.loops
+      ? 1
+      : Math.min(1.35, Math.max(1, own / Math.max(1, to - from + this.frames(0.6))));
+    const length = clip.loops ? Math.max(6, to - from) : Math.round(own / speed);
     const hold = clip.holds ? Math.max(0, to - from - length) : 0;
     this.acts.push({
       type: 'CLIP',
@@ -1217,7 +1226,7 @@ class Performance {
       upper,
       speed,
       hold,
-      until: null,
+      until: clip.loops ? from + length : null,
       strength,
     });
     if (!upper) {
@@ -1371,6 +1380,9 @@ class Performance {
       if (x === p || !x.here || !p?.here || l.off) continue;
       const later = x === listener ? 7 : 12;
       this.look(x, { type: 'WHO', who: p.b.who }, t.from + later, t.to + 4, l.text);
+      const nods =
+        x === listener && t.to - t.from > this.frames(2.5) ? this.o.clip('listen', '', x.stance) : null;
+      if (nods && x.free <= t.from + later) this.play(x, nods, t.from + later, t.to, l.text, 0.8);
     }
   }
 

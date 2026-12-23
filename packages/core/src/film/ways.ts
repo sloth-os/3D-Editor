@@ -194,6 +194,8 @@ const dist = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => Math.hypot(a[0] -
 /** Where somebody stands before they sit down, and after they got up: angles off the seat's front, and how far (m). */
 const SEAT_ANGLES = [0, 35, -35, 70, -70, 100, -100, 135, -135, 180];
 const SEAT_REACH = [0.42, 0.55, 0.7, 0.85, 1.05];
+/** How far behind their feet somebody's hips are who sits, as a share of the height. */
+const SITS_BACK = 0.21;
 
 /**
  * The places on the floor from which somebody sits down on a seat, the best first: before it, else beside it,
@@ -208,8 +210,10 @@ export function besideSeat(
 ): Vec3[] {
   const found: { at: Vec3; score: number }[] = [];
   const slim = { ...body, radius: 0.6 * body.radius };
+  // sitting down takes the hips so far back
+  const back = SITS_BACK * body.height;
   for (const angle of SEAT_ANGLES)
-    for (const reach of SEAT_REACH) {
+    for (const reach of [...(angle ? [] : [back]), ...SEAT_REACH]) {
       const a = yaw + (angle * Math.PI) / 180;
       const [x, y] = [at[0] + Math.sin(a) * reach, at[1] - Math.cos(a) * reach];
       const z = room.stand(x, y, [x, y, floor], 0.15);
