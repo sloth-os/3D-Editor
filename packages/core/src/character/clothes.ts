@@ -343,17 +343,16 @@ export function garmentSurface(
   for (const { line, opening } of bands) {
     if (under.some((u) => line.every((p) => coveredBy(u, p) > 0.03 * shape.h))) continue;
     const { height: H, stand: b, trim } = opening.band!;
-    addBand(s, evenLoop(line, 0.8 * cell).map(onto), normal, {
-      mat: trim ? TRIM : CLOTH,
-      profile: [
-        [-H, -0.2 * b],
-        [-0.93 * H, b],
-        [-0.12 * H, b],
-        [0.05 * H, (b - thick) / 2],
-        [-0.12 * H, -thick],
-        [-1.8 * H, -thick],
-      ],
-    });
+    const profile: [number, number][] = [
+      [-H, -0.2 * b],
+      [-0.93 * H, b],
+      [-0.12 * H, b],
+      [0.05 * H, (b - thick) / 2],
+      [-0.12 * H, -thick],
+      [-1.8 * H, -thick],
+    ];
+    const edge = evenLoop(line, 0.8 * cell).map(onto);
+    addBand(s, edge, normal, { mat: trim ? TRIM : CLOTH, profile }, onto);
   }
   return s;
 }

@@ -207,13 +207,15 @@ export interface Band {
 
 /**
  * Adds a band along an open edge: its section swept round the line. `normal` gives the surface's
- * direction outwards. Returns the vertices of the line each new vertex belongs to.
+ * direction outwards. With `onto`, what reaches back over the surface follows its curve instead of
+ * lying flat, so that neither side of the band comes through it.
  */
 export function addBand(
   s: Surface,
   line: readonly Vec3[],
   normal: (p: Readonly<Vec3>) => Vec3,
   band: Band,
+  onto?: (p: Vec3) => Vec3,
 ): void {
   const n = line.length;
   const m = band.profile.length;
@@ -227,12 +229,15 @@ export function addBand(
     // past the edge: the surface lies to the left of the line
     const past = normalize3(cross3(t, out));
     const up = cross3(past, t);
-    for (const [u, v] of band.profile)
-      s.positions.push(
-        p[0] + past[0] * u + up[0] * v,
-        p[1] + past[1] * u + up[1] * v,
-        p[2] + past[2] * u + up[2] * v,
-      );
+    for (const [u, v] of band.profile) {
+      let q: Vec3 = [p[0] + past[0] * u, p[1] + past[1] * u, p[2] + past[2] * u];
+      let away = up;
+      if (onto && u < 0) {
+        q = onto(q);
+        away = normal(q);
+      }
+      s.positions.push(q[0] + away[0] * v, q[1] + away[1] * v, q[2] + away[2] * v);
+    }
   }
   for (let i = 0; i < n; i++)
     for (let k = 0; k + 1 < m; k++) {

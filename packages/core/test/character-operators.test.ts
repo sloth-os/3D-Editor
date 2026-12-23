@@ -28,7 +28,6 @@ function scene() {
     source: 'test',
     report: (level, message) => void reports.push(`${level}: ${message}`),
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (id: string, p: unknown = {}): any => {
     const r = reg.run(ctx, id, p);
     if (!r.ok) throw new Error(r.error);

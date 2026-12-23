@@ -129,8 +129,8 @@ show on it, and says so.
 - **Helpers.** `deltoid`, `elbow`, `buttock` and `knee` follow half of the turn of their joint with
   a Copy Rotation constraint, which keeps the limbs round when they bend. They need no keys, and the
   desk never sets any on them or on bones added by hand.
-- **Poses fit the body.** Arms hang clear of a broad trunk; folded arms, a hug, carrying and hands
-  in the lap are solved to the chest and the thighs the character has.
+- **Poses fit the body.** Arms hang clear of a broad trunk; folded arms, a hug, carrying, hands on
+  the hips and hands in the lap are solved to the chest, the waist and the thighs the character has.
 - **Parts.** The skin, the head, the eyes, the brows, the hair and every garment are meshes of their
   own, children of the armature. The skin under clothes is left out.
 - **Copies.** `object.duplicate` of a character with its parts gives a second one, independent of
@@ -152,6 +152,6 @@ three seconds to build and 10 to 15 milliseconds a frame to pose and bind.
   turns with `desk.actor_look_at`.
 - Hair is one short cut or none.
 - Clothes follow the body; they do not swing. A long top bends with the thigh when the character
-  sits.
+  sits, and a short sleeve shows a sharp crease under an arm that is stretched forward.
 - Hands hold one prop each; a prop held by two hands follows the hand it was given to.
 - Characters are people. Animals stay the desk's own.

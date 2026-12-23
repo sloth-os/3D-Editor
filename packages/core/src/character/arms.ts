@@ -98,12 +98,19 @@ function places(shape: BodyShape): Record<string, (S: Side) => HandPlace> {
     },
     hands_on_hips: (S) => {
       const s = sideSign(S);
-      const z = up(0.34);
+      // the middle of the palm lies on the side of the waist, the hand along the slope it has there
+      const [y, z] = [-0.3 * L, up(0.34)];
+      const e = 0.3 * L;
+      const slopeY = (side(y + e, z) - side(y - e, z)) / (2 * e);
+      const slopeZ = (side(y, z + e) - side(y, z - e)) / (2 * e);
+      const out = normalize3([s, -slopeY, -slopeZ]);
+      const fingers = normalize3([-s * (slopeY + 0.22 * slopeZ), -1, -0.22]);
+      const palm: Vec3 = [s * side(y, z), y, z];
       return {
         on: 'hips',
-        wrist: [s * (side(0, z) + 0.02 * h + 0.09 * L), 0.2 * L, z + 0.1 * L],
-        fingers: [-s * 0.3, -1, -0.22],
-        palm: [-s, 0.3, 0],
+        wrist: vadd(vadd(palm, vscale(out, 0.036 * h)), vscale(fingers, -0.5 * L)),
+        fingers,
+        palm: vscale(out, -1),
         elbow: [s, 0.45, -0.1],
       };
     },

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from '../src/character/build';
 import { characterBlueprint } from '../src/character/blueprint';
+import { TRIM, garmentOf, garmentSurface } from '../src/character/clothes';
 import { ShapeField, ellipsoidShape } from '../src/character/field';
 import { graspOf } from '../src/character/grasp';
 import { HAND_SHAPE_NAMES, handRotations } from '../src/character/hand-shape';
@@ -170,6 +171,26 @@ describe('the ends of the dials', () => {
       if (same && TOPS.has(p.name)) expect(pieces(p), p.name).toBe(pieces(same));
       // a waistband that the top hides is left out
       if (BOTTOMS.has(p.name)) expect([3, 4], p.name).toContain(pieces(p));
+    }
+  });
+});
+
+describe('a collar', () => {
+  it('has its inner side under the cloth all the way round', () => {
+    for (const name of ['jun', 'ben'] as const) {
+      const spec = { ...CHARACTER_PRESETS[name].spec, detail: 0 as const };
+      const shape = bodyShape(resolveCharacter(spec));
+      const g = garmentOf(shape, 'tshirt')!;
+      const s = garmentSurface(shape, g, 0.012 * shape.h, []);
+      const band = new Set(s.faces.filter((_, i) => s.materials[i] === TRIM).flat());
+      const first = Math.min(...band);
+      // a ring of the band has six points, the last two on its inner side
+      const inner = [...band].filter((v) => (v - first) % 6 >= 4);
+      expect(inner.length).toBeGreaterThan(20);
+      for (const v of inner) {
+        const [x, y, z] = s.positions.slice(v * 3, v * 3 + 3);
+        expect(g.field.value(x, y, z), name).toBeLessThan(0);
+      }
     }
   });
 });

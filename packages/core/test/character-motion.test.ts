@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { characterMeshes, type CharacterPart } from '../src/character/build';
 import { createCharacter } from '../src/character/character';
-import type { CharacterSpec } from '../src/character/spec';
+import { CHARACTER_PRESETS } from '../src/character/presets';
+import { resolveCharacter, type CharacterSpec } from '../src/character/spec';
 import { HUMAN_POSES, applyPose, createActor, moveAlongPath } from '../src/desk/characters';
 import { SceneDoc } from '../src/doc/scene-doc';
 import { SceneEvaluator } from '../src/eval/evaluate';
 import { FrameState } from '../src/eval/frame-state';
+import type { Vec3 } from '../src/math/types';
 import type { MeshData } from '../src/mesh/types';
 
 /*
@@ -52,6 +55,31 @@ function volume(m: MeshData): number {
   return v / 6;
 }
 
+/** How far along +X from a point the last face of a mesh lies, at the point's height and depth (0: none). */
+function clothBeyond(m: MeshData, q: Readonly<Vec3>): number {
+  const p = m.positions;
+  let far = 0;
+  for (const f of m.faces)
+    for (let i = 1; i + 1 < f.length; i++) {
+      const [a, b, c] = [f[0] * 3, f[i] * 3, f[i + 1] * 3];
+      const cross = (u: number, v: number) =>
+        (p[u + 1] - q[1]) * (p[v + 2] - q[2]) - (p[u + 2] - q[2]) * (p[v + 1] - q[1]);
+      const [wa, wb, wc] = [cross(b, c), cross(c, a), cross(a, b)];
+      if (Math.min(wa, wb, wc) < 0 && Math.max(wa, wb, wc) > 0) continue;
+      const sum = wa + wb + wc;
+      if (sum) far = Math.max(far, (wa * p[a] + wb * p[b] + wc * p[c]) / sum - q[0]);
+    }
+  return far;
+}
+
+/** How much of each vertex of a part the bones of these names carry. */
+function carriedBy(part: CharacterPart, bones: RegExp): Float32Array {
+  const out = new Float32Array(part.mesh.positions.length / 3);
+  for (const g of part.groups)
+    if (bones.test(g.name)) new Float32Array(g.weights.slice().buffer).forEach((w, v) => (out[v] += w));
+  return out;
+}
+
 const make = (spec: CharacterSpec = {}) => {
   const doc = SceneDoc.create({ empty: true });
   const id = createCharacter(doc, { detail: 0, ...spec }, { location: [0, 0, 0] }).character;
@@ -93,6 +121,38 @@ describe('every built-in pose', () => {
       const v = volume(meshesAt(ev, 10 + 20 * i).get('Adult.Body')!);
       expect(v / v0, `pose ${i}`).toBeGreaterThan(0.85);
       expect(v / v0, `pose ${i}`).toBeLessThan(1.2);
+    }
+  });
+});
+
+describe('hands on hips', () => {
+  it('lie on the clothes, whatever the build', () => {
+    for (const name of ['amara', 'tom', 'jun'] as const) {
+      const spec: CharacterSpec = { ...CHARACTER_PRESETS[name].spec, detail: 0 };
+      const { doc, id } = make(spec);
+      applyPose(doc, id, 'hands_on_hips', { frame: 10, blend_frames: 0 });
+      const meshes = [...meshesAt(new SceneEvaluator(doc), 10)];
+      const parts = characterMeshes(resolveCharacter(spec)).parts;
+      const isTop = /T-shirt|Longsleeve|Tank/;
+      const skin = meshes.find(([n]) => /\.Body$/.test(n))![1].positions;
+      const top = meshes.find(([n]) => isTop.test(n))![1];
+      const inHand = carriedBy(
+        parts.find((p) => p.name === 'Body')!,
+        /^(hand|thumb|index|middle|ring|pinky)\b.*L$/,
+      );
+      const inArm = carriedBy(
+        parts.find((p) => isTop.test(p.name))!,
+        /^(upper_arm|elbow|forearm|hand)\b/,
+      );
+      const trunk = { ...top, faces: top.faces.filter((f) => f.every((v) => inArm[v] < 0.2)) };
+      const hand: Vec3[] = [];
+      inHand.forEach((w, v) => {
+        if (w > 0.95) hand.push([skin[v * 3], skin[v * 3 + 1], skin[v * 3 + 2]]);
+      });
+      expect(hand.length, name).toBeGreaterThan(100);
+      // the palm presses into the cloth by some millimetres and a thumb may dip in; the fingers show
+      const deep = hand.filter((p) => clothBeyond(trunk, p) > 0.006).length;
+      expect(deep / hand.length, name).toBeLessThan(0.08);
     }
   });
 });
