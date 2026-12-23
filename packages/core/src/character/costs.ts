@@ -90,15 +90,10 @@ export const CHARACTER_COSTS: OperatorCosts = {
   ],
   boundedGrowth: {
     'character.expression.frame': 'one frame, not a count',
-    'character.expression.in': 'a distance between two keys, not a count of keys',
-    'character.expression.hold': 'a distance between two keys, not a count of keys',
-    'character.expression.out': 'a distance between two keys, not a count of keys',
     'character.face_key.frame': 'one frame, not a count',
     'character.face_key.blend_frames': 'a distance between two keys, not a count of keys',
     'character.blink.frame': 'one frame, not a count',
     'character.blink.frames': 'at most 200 blinks of five keys on ten curves',
-    'character.blink.shut': 'a distance between two keys, not a count of keys',
-
     'character.hands.frame': 'one frame, not a count',
     'character.hands.blend_frames': 'a distance between two keys, not a count of keys',
     'character.hands.hold_frames': 'a distance between two keys, not a count of keys',
