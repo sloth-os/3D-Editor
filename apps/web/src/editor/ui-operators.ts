@@ -7,6 +7,7 @@ import {
   parseEdgeKey,
   type OperatorRegistry,
 } from '@3d-editor/core';
+import { filmModule } from '../playback/hooks';
 import { session, openDialog, toast, workspace } from '../app/store';
 import { enterWorkspace } from '../ui/enter-workspace';
 import { WORKSPACE_IDS } from '../ui/workspaces';
@@ -457,13 +458,15 @@ export function registerUiOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'screen.animation_play',
       label: 'Play Animation',
-      description: 'Start or stop animation playback (Space).',
+      description:
+        'Start or stop playback: of the film while the viewport shows it, else of the timeline (Space).',
       category: 'Animation',
       ...ui,
       schema: z.object({}),
       execute() {
-        const v = session.value!.view;
-        v.playing.value = !v.playing.value;
+        const s = session.value!;
+        if (filmModule.player?.toggle(s)) return;
+        s.view.playing.value = !s.view.playing.value;
       },
     }),
   );

@@ -94,3 +94,63 @@ export function splitStrip(
     b.style = { ...s.style, animation: 'NONE' };
   return [a, b];
 }
+
+/** How far an end of a strip can be dragged, and what the strip then is. */
+export interface TrimmedStrip {
+  /** Frames the end really moved. */
+  by: number;
+  patch: Partial<StripData>;
+}
+
+/**
+ * A strip of `length` frames whose first frame moves by `by` (positive: later, it gets shorter). A sound
+ * goes on being heard at the same moments: more or less of its beginning is left out. Fades and levels
+ * stay where they are in time.
+ */
+export function trimStripStart(s: StripData, by: number, length: number, o: { fps: number }): TrimmedStrip {
+  let d = Math.min(Math.round(by), Number.isFinite(length) ? Math.max(0, Math.ceil(length) - 1) : Infinity);
+  // nothing of a sound lies before its beginning
+  if (s.type === 'SOUND' && !s.loop) d = Math.max(d, -Math.floor((s.offset * o.fps) / s.speed + 1e-6));
+  if (!d) return { by: 0, patch: {} };
+  const patch: Partial<StripData> = { frame_start: s.frame_start + d };
+  if (s.frame_length > 0) patch.frame_length = Math.max(1, s.frame_length - d);
+  const left = Number.isFinite(length) ? length - d : Infinity;
+  if (s.fade_in > left) patch.fade_in = Math.max(0, Math.floor(left));
+  if (s.type === 'SOUND') {
+    patch.offset = Math.max(0, s.offset + (d / o.fps) * s.speed);
+    if (s.envelope.length) patch.envelope = cutEnvelope(s.envelope, d);
+  }
+  return { by: d, patch };
+}
+
+/** An envelope counted from `at` frames later: what lies before is left out, the level there kept. */
+function cutEnvelope(envelope: readonly [number, number][], at: number): [number, number][] {
+  const moved = envelope.map((p): [number, number] => [p[0] - at, p[1]]);
+  if (moved.every((p) => p[0] >= 0)) return moved;
+  return [[0, envelopeAt(envelope, at)], ...moved.filter((p) => p[0] > 0)];
+}
+
+/**
+ * A strip of `length` frames whose last frame moves by `by` (negative: earlier, it gets shorter). A sound
+ * that does not go round ends where it has no more to play.
+ */
+export function trimStripEnd(
+  s: StripData,
+  by: number,
+  length: number,
+  o: { fps: number; sound_seconds?: number },
+): TrimmedStrip {
+  const from = Number.isFinite(length) ? length : 0;
+  const all =
+    s.type === 'SOUND' && !s.loop && o.sound_seconds
+      ? Math.max(1, ((o.sound_seconds - s.offset) / s.speed) * o.fps)
+      : Infinity;
+  const want = Math.max(1, Math.round(from + by));
+  const next = Math.min(want, all);
+  if (Math.abs(next - from) < 1e-6) return { by: 0, patch: {} };
+  // 0: to the end of the sound, also when it is changed later
+  const patch: Partial<StripData> = { frame_length: next >= all - 0.5 ? 0 : next };
+  if (s.fade_out > next) patch.fade_out = Math.max(0, Math.floor(next));
+  if (s.fade_in > next) patch.fade_in = Math.max(0, Math.floor(next));
+  return { by: next - from, patch };
+}

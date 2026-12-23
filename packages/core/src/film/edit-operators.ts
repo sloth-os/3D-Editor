@@ -422,12 +422,27 @@ const stripMove = defineOperator({
         "The shot to move with, name or id; 'AT' takes the shot it stands on; null: none, it counts from the film's start",
       ),
     channel: channelParam,
+    channel_by: z
+      .number()
+      .int()
+      .min(-MAX_CHANNEL)
+      .max(MAX_CHANNEL)
+      .optional()
+      .describe('Instead of channel: tracks up (negative: down); several strips keep their distances'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
     if (p.to !== undefined && p.by !== undefined) refuse('Give either to or by');
-    if (p.to === undefined && p.by === undefined && p.shot === undefined && p.channel === undefined)
-      refuse('Give to, by, shot or channel: where it is to go');
+    if (p.channel !== undefined && p.channel_by !== undefined) refuse('Give either channel or channel_by');
+    const up = p.channel_by;
+    if (
+      p.to === undefined &&
+      p.by === undefined &&
+      p.shot === undefined &&
+      p.channel === undefined &&
+      up === undefined
+    )
+      refuse('Give to, by, shot, channel or channel_by: where it is to go');
     const film = filmTimeline(doc);
     const list = stripsOf(doc, p.strip);
     const at = list.map((s) => {
@@ -450,6 +465,7 @@ const stripMove = defineOperator({
         shot,
         frame_start: start - (on?.start ?? 0),
         ...(p.channel === undefined ? {} : { channel: p.channel }),
+        ...(up === undefined ? {} : { channel: Math.min(MAX_CHANNEL, Math.max(1, s.channel + up)) }),
       });
     });
     for (const s of list) warnPlace(ctx, film, s.id);

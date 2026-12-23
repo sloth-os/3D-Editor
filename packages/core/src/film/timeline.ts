@@ -137,18 +137,44 @@ export function shotHandles(
   });
 }
 
-/** The timeline of a document's film (read anew at each call). */
-export function filmTimeline(doc: SceneDoc): FilmTimeline {
+/** What the film's timeline is laid from: the cut with what the film adds to its shots. */
+export interface FilmCut {
+  shots: readonly { shot: ShotData; film: ShotFilmData }[];
+  fps: number;
+  /** The scene's first frame, and the frames at which everybody is put elsewhere (film.stage). */
+  sceneStart: number;
+  jumps: readonly number[];
+  tail: number;
+}
+
+/** The cut of a document, read anew at each call. */
+export function filmCut(doc: SceneDoc): FilmCut {
   const scene = doc.getScene();
-  const fps = scene.fps > 0 && Number.isFinite(scene.fps) ? scene.fps : 24;
-  const all = getShots(doc);
-  const cuts = Object.values(doc.getFilm().scenes).flatMap((s) => s.staging?.frame ?? []);
-  const handles = shotHandles(all, scene.frame_start, cuts);
+  const film = doc.getFilm();
+  return {
+    shots: getShots(doc).map((shot) => ({ shot, film: doc.getShotFilm(shot.id) })),
+    fps: scene.fps > 0 && Number.isFinite(scene.fps) ? scene.fps : 24,
+    sceneStart: scene.frame_start,
+    jumps: Object.values(film.scenes).flatMap((s) => s.staging?.frame ?? []),
+    tail: whole(film.tail),
+  };
+}
+
+/** The timeline of a document's film (read anew at each call). */
+export const filmTimeline = (doc: SceneDoc): FilmTimeline => layFilm(filmCut(doc));
+
+/** The timeline a cut makes: that of a document, or of one as it would be after an edit. */
+export function layFilm(cut: FilmCut): FilmTimeline {
+  const { fps } = cut;
+  const handles = shotHandles(
+    cut.shots.map((s) => s.shot),
+    cut.sceneStart,
+    cut.jumps,
+  );
   const shots: FilmShot[] = [];
   let at = 0;
-  all.forEach((shot, i) => {
+  cut.shots.forEach(({ shot, film }, i) => {
     if (!shot.enabled) return;
-    const film = doc.getShotFilm(shot.id);
     const speed = speedOf(film);
     const played = playedFrames(shot, speed);
     if (!played) return;
@@ -181,7 +207,7 @@ export function filmTimeline(doc: SceneDoc): FilmTimeline {
     if (over > 0) b.length = Math.max(0, b.length - Math.ceil(over) * 2);
     if (b.length < 2) shots[i + 1].transition = null;
   }
-  const tail = shots.length ? whole(doc.getFilm().tail) : 0;
+  const tail = shots.length ? cut.tail : 0;
   return { shots, length: at + tail, tail, fps };
 }
 

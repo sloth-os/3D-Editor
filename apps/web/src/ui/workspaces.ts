@@ -51,6 +51,8 @@ export interface WorkspaceEntry {
   cameraView?: true;
   /** Looks through the camera of the shot at the current frame. */
   followShots?: true;
+  /** Shows the film, when it has shots. */
+  filmView?: true;
   propertiesTab?: PropertiesTabId;
   directorTab?: DirectorTab;
   /** What it set stays when the workspace is left (else it is put back, see enter-workspace.ts). */
@@ -120,14 +122,14 @@ export const WORKSPACES: Readonly<Record<Workspace, WorkspaceDef>> = {
     bottom: 'sequence',
     tabs: ['timeline', 'sequence', 'assets', 'dopesheet'],
     side: ['director'],
-    enter: { cameraView: true, followShots: true, directorTab: 'shots' },
+    enter: { filmView: true, cameraView: true, followShots: true, directorTab: 'shots' },
   },
   Deliver: {
     hint: 'Checks and the finished film',
     bottom: 'sequence',
     tabs: ['sequence', 'info', 'diagnostics'],
     side: ['properties'],
-    enter: { cameraView: true, followShots: true, propertiesTab: 'render' },
+    enter: { filmView: true, cameraView: true, followShots: true, propertiesTab: 'render' },
   },
   Scripting: {
     hint: 'The console and the log of what the editor did',

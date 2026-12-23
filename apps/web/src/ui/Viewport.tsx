@@ -5,6 +5,7 @@ import type { ProjectSession } from '../project/session';
 import { ViewportEngine } from '../viewport/engine';
 import { ViewportInteraction } from '../viewport/interaction';
 import { clonePose } from '../viewport/navigation';
+import { filmModule, type FilmPlayer } from '../playback/hooks';
 import { canRun, hoveredArea, popupMenu, run, viewport } from '../editor/editor';
 import { MenuButton } from './Menu';
 import {
@@ -110,10 +111,27 @@ function CameraViewButtons({ s }: { s: ProjectSession }) {
   );
 }
 
+/** Shows the film in the viewport, or the scene again (docs/film-interface.md, "The film in the viewport"). */
+function FilmViewButton({ s }: { s: ProjectSession }) {
+  const on = s.view.filmView.value;
+  return (
+    <button
+      class={`btn ${on ? 'active' : ''}`}
+      title={on ? 'Back to the scene' : 'Show the film: its shots, titles and transitions as they play'}
+      aria-pressed={on}
+      data-testid="toggle-film-view"
+      onClick={() => (s.view.filmView.value = !on)}
+    >
+      <Icon name="film" /> Film
+    </button>
+  );
+}
+
 /** The viewport's header: mode, select mode, menus, pivot, snapping, overlays, X-ray, shading. */
 export function ViewportHeader({ s }: { s: ProjectSession }) {
   const mode = s.state.$mode.value;
-  const shading = s.view.shading.value;
+  const filming = s.view.filmPicture.value !== null;
+  const shading = filming ? s.view.filmShading.value : s.view.shading.value;
   const selectMode = s.state.$selectMode.value;
   const xrayInactive = xrayInactiveReason(shading, mode);
   const shadingBtn = (
@@ -125,7 +143,10 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
       class={`btn icon ${shading === type ? 'active' : ''}`}
       title={title}
       data-testid={`shading-${type.toLowerCase()}`}
-      onClick={() => run('view3d.toggle_shading', { type }, 'ui')}
+      onClick={() => {
+        if (filming) s.view.filmShading.value = type;
+        else run('view3d.toggle_shading', { type }, 'ui');
+      }}
     >
       <Icon name={icon} />
     </button>
@@ -210,7 +231,10 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
           </button>
         )}
       </span>
-      {(s.view.cameraView.value || workspace.value === 'Director') && <CameraViewButtons s={s} />}
+      {filmModule.load && <FilmViewButton s={s} />}
+      {(s.view.cameraView.value || workspace.value === 'Director') && !s.view.filmView.value && (
+        <CameraViewButtons s={s} />
+      )}
       <button
         class={`btn icon ${s.view.overlays.value ? 'active' : ''}`}
         title="Overlays"
@@ -541,6 +565,21 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<ViewportEngine | null>(null);
   const [interaction, setInteraction] = useState<ViewportInteraction | null>(null);
+  const [film, setFilm] = useState<FilmPlayer | null>(filmModule.player);
+  useEffect(() => {
+    let open = true;
+    let leave: (() => void) | null = null;
+    void filmModule.load?.().then((m) => {
+      filmModule.player = m;
+      if (!open) return;
+      leave = m.attach(s);
+      setFilm(m);
+    });
+    return () => {
+      open = false;
+      leave?.();
+    };
+  }, [s]);
   useEffect(() => {
     const canvas = canvasRef.current!;
     const host = hostRef.current!;
@@ -585,6 +624,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
   }, [mode, s]);
   const box = interaction?.boxRect.value;
   const hud = s.view.hud.value;
+  const filming = s.view.filmPicture.value !== null;
   return (
     <div class="area" style={{ flex: 1 }}>
       <ViewportHeader s={s} />
@@ -609,7 +649,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
       >
         <canvas ref={canvasRef} />
         {stageModule.load && <div class="stage-host" ref={stageRef} />}
-        {s.view.toolbar.value && (
+        {s.view.toolbar.value && !filming && (
           <div class="toolbar" onPointerDown={(e) => e.stopPropagation()} data-testid="toolbar">
             {TOOLS.filter((t) => t.modes.includes(mode)).map((t) => (
               <button
@@ -643,11 +683,16 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
             )}
           </div>
         )}
-        {engine && <InfoOverlay s={s} />}
-        {engine && <CameraFrame engine={engine} />}
-        {engine && <PeerCursors s={s} engine={engine} />}
-        {engine && <NavGizmo engine={engine} />}
-        <div class="nav-buttons" onPointerDown={(e) => e.stopPropagation()}>
+        {engine && !filming && <InfoOverlay s={s} />}
+        {engine && !filming && <CameraFrame engine={engine} />}
+        {engine && !filming && <PeerCursors s={s} engine={engine} />}
+        {engine && !filming && <NavGizmo engine={engine} />}
+        {engine && film && <film.FilmView s={s} engine={engine} />}
+        <div
+          class="nav-buttons"
+          style={filming ? { display: 'none' } : undefined}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <button title="Frame all (Home)" onClick={() => run('view3d.view_all', {}, 'ui')}>
             <Icon name="home" />
           </button>

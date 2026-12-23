@@ -12,10 +12,12 @@
  *     load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
  *   });
  */
+import { filmModule } from '../playback/hooks';
 import { stageModule } from '../stage/hooks';
 import { registerPanel } from './panels';
 
 stageModule.load = () => import('../stage/stage');
+filmModule.load = () => import('../playback/player').then((m) => m.filmPlayer);
 
 registerPanel({
   id: 'pose',

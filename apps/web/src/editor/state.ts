@@ -3,6 +3,7 @@ import {
   emptySelection,
   type EditorMode,
   type EditorState,
+  type FilmPicture,
   type MeshSelection,
   type PivotPoint,
   type SelectMode,
@@ -127,6 +128,11 @@ export type ToolId =
   | 'sculpt_flatten'
   | 'paint';
 
+/** The film's picture at a film frame. */
+export interface ShownPicture extends FilmPicture {
+  frame: number;
+}
+
 /** Per-session viewport/UI state (local only). */
 export class ViewState {
   readonly shading = signal<ShadingMode>('SOLID');
@@ -161,6 +167,21 @@ export class ViewState {
   readonly followShots = signal(false);
   /** Director desk: thirds and action-safe guides over the camera view. */
   readonly cameraGuides = signal(false);
+  /**
+   * The viewport shows the film: each shot with its own sets, world and lights through its camera, with
+   * what lies over it (playback/transport.ts keeps `filmPicture`). Never on in the embedded desk.
+   */
+  readonly filmView = signal(false);
+  /** What the film shows now; null while the film view is off or the film has no shots. */
+  readonly filmPicture = signal<ShownPicture | null>(null);
+  /** How the film is drawn there; the scene keeps its own shading. */
+  readonly filmShading = signal<ShadingMode>('RENDERED');
+  /** A picture of the scene is taken at another frame: the film keeps its own meanwhile. */
+  filmHeld = false;
+  /** Whether the film plays (the timeline: `playing`). */
+  readonly filmPlaying = signal(false);
+  /** The clock the timeline plays by while its sound is heard (ms), the page's without one. */
+  playClock: ((now: number) => number) | null = null;
 }
 
 export function sig<T>(s: Signal<T>): T {

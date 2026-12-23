@@ -22,7 +22,7 @@ export function shownFrame(s: Shown): number {
   if (!frame) {
     // it is computed anew when playing starts and stops, not with the frames played in between
     frame = computed(() =>
-      !isDeskRuntime() && (s.view.playing.value || sequencePlaying.value)
+      !isDeskRuntime() && (s.view.playing.value || s.view.filmPlaying.value || sequencePlaying.value)
         ? s.state.$frame.peek()
         : s.state.$frame.value,
     );

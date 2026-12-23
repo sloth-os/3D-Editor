@@ -32,6 +32,7 @@ export * from './titles';
 export * from './script-lines';
 export * from './subtitles';
 export * from './edit';
+export * from './cut';
 export * from './checks';
 export * from './shots-from-script';
 export * from './describe';

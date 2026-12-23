@@ -189,6 +189,12 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.strip_update', reason: FEW_VALUES },
     { match: 'film.strip_move', reason: FEW_VALUES },
     { match: 'film.strip_split', reason: 'adds one strip' },
+    {
+      match: 'film.strip_copy',
+      reason: 'adds strips that point to sounds and images there are, at most 2000',
+    },
+    { match: 'film.trim', reason: FEW_VALUES },
+    { match: 'film.shot_split', reason: 'adds one shot' },
     { match: 'film.strip_remove', reason: 'takes strips out' },
     { match: 'film.title', reason: 'adds one strip with a short text' },
     {
@@ -209,6 +215,7 @@ export const FILM_COSTS: OperatorCosts = {
     'film.strip_add.frame_start': PLACE,
     'film.strip_add.frame_length': LENGTH,
     'film.strip_split.frame': PLACE,
+    'film.shot_split.frame': PLACE,
     'film.strip_update.frame_start': PLACE,
     'film.strip_update.frame_length': LENGTH,
     'film.title.frame': PLACE,
