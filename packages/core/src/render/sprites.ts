@@ -54,7 +54,7 @@ const ROOT = 0.72;
 const COARSE = 36;
 const COARSER = 150;
 /** Opacity from which what lies behind the layer is not seen any more. */
-const SOLID = 0.996;
+const SOLID = 0.99;
 /**
  * Sprites are drawn from this near on (m), also where the view's near plane is farther away: that may
  * have been moved up to the solid surfaces, and smoke and rain are in front of them.
@@ -615,7 +615,7 @@ export class SpritePainter implements SeeThroughLayer {
     radius: number,
     alpha: number,
   ): void {
-    const { ra, rr, rg, rb, rowBefore, light } = this;
+    const { ra, rr, rg, rb, rowBefore, light, over, under } = this;
     const smoke = batch.shape === 'SMOKE';
     const { lumps, wisps } = noiseTiles();
     const first = smoke ? lumps : wisps;
@@ -670,6 +670,16 @@ export class SpritePainter implements SeeThroughLayer {
         const r2 = X * X + Y * Y;
         if (r2 > 1.3) {
           grid[g] = 0;
+          grid[g + 1] = lr;
+          grid[g + 2] = lg;
+          grid[g + 3] = lb;
+          before = -1;
+          rowBefore[q] = -1;
+          continue;
+        }
+        if (under && y <= y1 && x0 + q * step <= x1 && over[(y * this.w + x0 + q * step) * 4 + 3] > SOLID) {
+          // nothing of it is seen here: it only has to go on smoothly to where something is
+          grid[g] = (r2 < 0.5 ? 1 : r2 < 1 ? 2 - 2 * r2 : 0) * alpha;
           grid[g + 1] = lr;
           grid[g + 2] = lg;
           grid[g + 3] = lb;

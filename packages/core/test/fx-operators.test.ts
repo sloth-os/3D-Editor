@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import * as Y from 'yjs';
 import { describe, expect, it } from 'vitest';
 import {
   EFFECT_PRESETS,
   EFFECT_PRESET_NAMES,
+  EMITTER_SETTING_NAMES,
   createOperatorRegistry,
   emittersOf,
   fcurveKey,
@@ -272,4 +274,14 @@ it('a light of an effect has its curves on its own data', () => {
   const curves = s.doc.listFCurves(data);
   expect(curves.length).toBeGreaterThan(0);
   expect(new Set(curves.map(fcurveKey)).size).toBe(curves.length);
+});
+
+it('docs/film-effects.md lists every preset with its size and every setting', () => {
+  const page = readFileSync(new URL('../../../docs/film-effects.md', import.meta.url), 'utf8');
+  for (const n of EFFECT_PRESET_NAMES) {
+    const row = page.split('\n').find((l) => l.startsWith(`| \`${n}\` `));
+    expect(row, n).toContain(EFFECT_PRESETS[n].size);
+    expect(row, n).toContain(` ${EFFECT_PRESETS[n].kind} `);
+  }
+  for (const n of EMITTER_SETTING_NAMES) expect(page, n).toMatch(new RegExp(`^\\| \`${n}\` `, 'm'));
 });
