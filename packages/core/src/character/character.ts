@@ -63,6 +63,7 @@ const halfTurn = (actor: string, follows: string): ConstraintData => ({
   subtarget: follows,
   influence: 0.5,
   mute: false,
+  show_expanded: true,
   params: { target_space: 'POSE', owner_space: 'POSE' },
 });
 
@@ -171,6 +172,8 @@ function writeParts(
             type: 'ARMATURE',
             show_viewport: true,
             show_render: true,
+            show_in_editmode: true,
+            show_expanded: true,
             params: { object: actor },
           },
         ],

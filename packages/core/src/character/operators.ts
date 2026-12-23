@@ -102,7 +102,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           .default(0)
           .describe('Heading in degrees about +Z: 0 faces the front (−Y), 90 faces +X'),
         pose: z
-          .enum(HUMAN_POSES as [string, ...string[]])
+          .enum(HUMAN_POSES)
           .default('stand')
           .describe('Pose to start in'),
       }),

@@ -89,13 +89,19 @@ function outline(f: FootMeasures, up: readonly number[], more: number): LoftSect
   ];
 }
 
-const loftAlongFoot = (f: FootMeasures, z: number, sections: LoftSection[], cap: number): Shape => {
+const loftAlongFoot = (
+  f: FootMeasures,
+  z: number,
+  sections: LoftSection[],
+  cap: number,
+  reach = 1,
+): Shape => {
   const [t0, t1] = [sections[0].t, sections[sections.length - 1].t];
   const y = (t: number) => f.heel + (f.toe - f.heel) * t;
   return loftShape(
     { from: [f.x, y(t0), z], to: [f.x, y(t1), z], front: [0, 0, 1] },
     sections.map((s) => ({ ...s, t: (s.t - t0) / (t1 - t0) })),
-    [Math.abs(y(t0) - f.heel) + cap, Math.abs(y(t1) - f.toe) + cap],
+    [Math.abs(y(t0) - f.heel) + cap, Math.abs(y(t1) - f.toe) * reach + cap],
   );
 };
 
@@ -127,7 +133,13 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
   const field = new ShapeField();
   const inner = -f.outer;
   field.add(
-    loftAlongFoot(f, 0, outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], -0.0025 * k).slice(0, 4), 0.01 * k),
+    loftAlongFoot(
+      f,
+      0,
+      outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], -0.0025 * k).slice(0, 4),
+      0.004 * k,
+      0.45,
+    ),
     0,
   );
   field.add(
@@ -167,11 +179,11 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
     );
   // the big toe on the inside, four smaller ones in an arc
   const toes: [number, number, number, number][] = [
-    [0.0175, 0, 0.0105, 0.019],
-    [0.0035, 0.002, 0.0076, 0.0165],
-    [-0.0085, 0.006, 0.0071, 0.015],
-    [-0.0185, 0.011, 0.0067, 0.014],
-    [-0.0265, 0.017, 0.0064, 0.013],
+    [0.018, 0, 0.0108, 0.02],
+    [0.0025, 0.002, 0.0074, 0.018],
+    [-0.0108, 0.006, 0.0069, 0.017],
+    [-0.0232, 0.012, 0.0065, 0.016],
+    [-0.0342, 0.0195, 0.006, 0.015],
   ];
   for (const [across, back, r, long] of toes)
     field.add(
@@ -267,7 +279,7 @@ export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: 
   const opening = (p: Readonly<Vec3>) => openZ - cut.slope * (p[1] + 0.01 * h) - p[2];
   s = keepFaces(s, splitAlong(s, opening, onto).positive);
   // what the sole hides goes, but for an edge under it
-  s = keepFaces(s, splitAlong(s, (p) => p[2] - sole * 0.72, onto).positive);
+  s = keepFaces(s, splitAlong(s, (p) => p[2] - sole * 0.8, onto).positive);
   const [edge] = openLoops(s).filter((l) =>
     l.every(
       (v) =>
@@ -309,12 +321,12 @@ export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: 
     addRoll(s, line, normal, (t) => [0.0026 * k, 0.0019 * k * (0.5 + 2 * t * (1 - t))], SHOE_TRIM, 6);
   }
   // the sole: the outline a little wider, flat below, with a heel under a boot
-  // (round the heel as wide as the shaft that comes down to it)
-  const heelW = at(0).w + room;
-  const edges = outline(f, [1, 1, 1, 1, 1], 0.0032 * k).map((s2, i) =>
-    i < 3 ? { ...s2, w: Math.max(s2.w, heelW * [1.02, 1.1, 1.04][i]) } : s2,
-  );
-  const print = loftAlongFoot(f, 0, edges, 0.0042 * k);
+  const plan = loftAlongFoot(f, 0, outline(f, [1, 1, 1, 1, 1], 0.0032 * k), 0.0042 * k);
+  // never narrower than the upper that stands on it
+  const print: Shape = {
+    ...plan,
+    value: (x, y, z) => Math.min(plan.value(x, y, z), upper.value(x, y, sole * 1.05) - 0.0046 * k),
+  };
   const soles = new ShapeField().add(slab(print, lift, sole, 0.0045 * k), 0);
   if (lift > 0) {
     const block = slab(print, 0, sole * 0.9, 0.003 * k);
