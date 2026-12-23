@@ -10,6 +10,7 @@ import { createPoseEvaluation, type PoseEvaluation } from '../armature/pose';
 import type { ArmaturePose } from '../armature/types';
 import { solveConstraints } from '../constraints/solve';
 import { constraintContextFor, constraintObjectInfo } from '../constraints/context';
+import { floating, type FloatScene } from '../fx/water/float';
 import { dependencyGraph, inParentLoop } from '../constraints/depgraph';
 import type { ConstraintContext, ConstraintError } from '../constraints/types';
 import { buildCurvePath, type CurvePath } from '../curve/path';
@@ -419,11 +420,24 @@ export class FrameState {
         m = res.matrix;
         if (res.errors.length) this.constraintErrors.set(id, res.errors);
       }
+      if (!sim && o.float) m = floating(this.floatScene, m, o.float);
       this.worldM.set(id, m);
       return m;
     } finally {
       this.computing.delete(id);
     }
+  }
+
+  private seaScene: FloatScene | null = null;
+  /** What a floating object reads of the scene: its water and what stands in that. */
+  private get floatScene(): FloatScene {
+    return (this.seaScene ??= {
+      frame: this.frame,
+      fps: this.doc.getScene().fps || 24,
+      object: (id) => this.object(id),
+      world: (id) => this.world(id),
+      mesh: (o) => (o.data ? this.doc.getMesh(o.data) : null),
+    });
   }
 
   /**

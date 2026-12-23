@@ -349,6 +349,7 @@ export function animationInputsKey(
         if (o.parent) out.push(`object:${o.parent}`);
         visitIdsIn(o.constraints, out);
         visitIdsIn(o.pose, out);
+        if (o.float) out.push(`object:${o.float.water}`);
         if (o.data && o.type === 'ARMATURE') out.push(`armature:${o.data}`);
         if (o.data && o.type === 'CURVE') out.push(`curve:${o.data}`);
         // the clips its strips play (where they lie on the timeline is a field of the object)

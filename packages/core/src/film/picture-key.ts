@@ -59,6 +59,7 @@ const OBJECT_AWAY = new Set([
   'nla_tracks',
   'anim_step',
   'force_field',
+  'float',
   'effect',
 ]);
 const NAMES = new Set(['id', 'name']);

@@ -10,3 +10,4 @@ export * from './evaluate';
 export * from './seen';
 export * from './effects';
 export * from './presets';
+export * from './water';

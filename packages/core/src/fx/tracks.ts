@@ -113,6 +113,7 @@ export class EmitterTracks {
       !this.input.drivers.has(k) &&
       !this.input.nla.has(k) &&
       !o.constraints?.length &&
+      !o.float &&
       !this.ctx.fs.simulated?.has(id) &&
       (!o.parent || (o.parent_type !== 'BONE' && this.isStill(o.parent)));
     this.still.set(id, still);

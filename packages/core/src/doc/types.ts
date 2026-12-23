@@ -93,8 +93,24 @@ export interface ObjectData {
   anim_step?: number;
   /** Force field that this object exerts on particles, cloth and hair (physics/fields.ts); absent: none. */
   force_field?: ForceFieldData | null;
+  /** The water it floats on, which moves it up and down (fx/water/float.ts); absent: it stands still. */
+  float?: FloatData | null;
   /** The effect this object carries: how it was asked for, and what belongs to it (fx/effects.ts). */
   effect?: EffectRecord | null;
+}
+
+/** How an object rides the waves of a water: its own place and keys say where on the water it is. */
+export interface FloatData {
+  /** Object with the modifier OCEAN. */
+  water: string;
+  /** Size of the hull (m): waves shorter than it pass underneath. */
+  length: number;
+  width: number;
+  /** Which of its axes the length lies along. */
+  along: 'X' | 'Y';
+  /** How far it follows the slope of the waves (0…1.5), and how far the water carries it to and fro (0…1). */
+  tilt: number;
+  drift: number;
 }
 
 /** An effect made from a preset (fx/presets.ts), kept so that it can be changed and made again. */

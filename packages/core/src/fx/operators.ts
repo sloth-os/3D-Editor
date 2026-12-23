@@ -24,6 +24,8 @@ import { effectBounds } from './seen';
 import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPresetName } from './presets';
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
 import { emittersOf, storedEmitterSettings } from './tracks';
+import { oceanOf } from './water/float';
+import { registerWaterOperators, removeWater } from './water/operators';
 import { MAX_EMITTER_PARTICLES, MAX_SCENE_PARTICLES } from './types';
 
 /*
@@ -232,6 +234,7 @@ function seenAt(doc: SceneDoc, id: string, frame: number) {
 }
 
 export function registerFxOperators(reg: OperatorRegistry): void {
+  registerWaterOperators(reg);
   reg.register(
     defineOperator({
       id: 'fx.add',
@@ -429,17 +432,22 @@ export function registerFxOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'fx.remove',
       label: 'Remove Effect',
-      description: 'Removes effects made by fx.add, with their lights and hidden pieces.',
+      description:
+        'Removes effects made by fx.add, with their lights and hidden pieces, and moving waters of fx.ocean_add ' +
+        '(the still water they stood for is seen again, what floated on them stands still).',
       category: 'Effects',
       schema: z.object({
         effects: z.array(effectRef).min(1).max(500).describe('The effects: ids or names of their objects'),
       }),
       execute(ctx, p) {
-        const list = p.effects.map((ref) => resolveEffect(ctx, ref));
+        const list = p.effects.map((ref) => {
+          const o = ctx.doc.resolveObject(ref);
+          return o && oceanOf(o) ? o : resolveEffect(ctx, ref);
+        });
         const names = [...new Set(list.map((o) => o.name))];
         const ids = new Set(list.map((o) => o.id));
         let removed = 0;
-        for (const id of ids) removed += removeEffect(ctx.doc, id);
+        for (const id of ids) removed += removeWater(ctx.doc, id) || removeEffect(ctx.doc, id);
         const left = ctx.state.selectedIds.filter((id) => ctx.doc.getObject(id));
         const active = ctx.state.activeId;
         setSelection(ctx, left, active && ctx.doc.getObject(active) ? active : null);

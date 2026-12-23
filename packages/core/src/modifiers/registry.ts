@@ -39,6 +39,29 @@ export interface ModifierContext {
   getObjectType?(id: string): string | null;
   /** Vertex groups of the owner's mesh; only meaningful while the vertex count is unchanged. */
   vertexGroups?: readonly VertexGroupData[];
+  /** Optional: frames per second of the scene (24 when it is not known). */
+  fps?: number;
+  /** Optional: what a modifier that depends on earlier frames reads (ModifierDef.history). */
+  history?: ModifierHistory;
+}
+
+/** The scene at other whole frames, for modifiers whose result has a past (simulations, trails). */
+export interface ModifierHistory {
+  /** Changes when anything the modifier reads through this, at any frame, has changed. */
+  key: string;
+  /** Where the results of a simulation are kept: an object that lives as long as the document. */
+  owner: object;
+  ownerId: string;
+  modifierId: string;
+  frameStart: number;
+  /** World matrix of an object (null: the owner of the modifier) at a frame. */
+  worldAt(id: string | null, frame: number): Mat4 | null;
+  /** The mesh the modifier is given at a frame: what comes before it in the stack. */
+  inputAt(frame: number): MeshData | null;
+  /** An armature's pose at a frame. */
+  armatureAt(id: string, frame: number): { pose: ArmaturePose; matrix: Mat4 } | null;
+  /** A mesh object as it is at a frame, before anything that is simulated. */
+  meshAt(id: string, frame: number): { mesh: MeshData; matrix: Mat4 } | null;
 }
 
 /**
@@ -76,6 +99,11 @@ export interface ModifierDef<S extends z.ZodObject<any> = z.ZodObject<any>> {
   timeDependent?: boolean | ((params: z.infer<S>) => boolean);
   /** Object ids this modifier reads (e.g. Boolean operand, Mirror object). */
   dependencies?: (params: z.infer<S>) => string[];
+  /**
+   * For a modifier whose result has a past: the objects it reads at other frames (ModifierContext.history);
+   * null when it reads none with these parameters. `input`: it reads its own input there too.
+   */
+  history?: (params: z.infer<S>) => { objects: string[]; input: boolean } | null;
   /**
    * Blender's is_disabled of the type (MOD_*.cc; types without one are never disabled): why the
    * modifier can do nothing with its parameters (no object of the type it needs, a factor of 0,
@@ -238,6 +266,14 @@ export function modifierDependencies(mod: ModifierData): string[] {
   }
 }
 
+/** What a modifier reads at other frames (ModifierDef.history), null for nothing. */
+export function modifierHistory(mod: ModifierData): { objects: string[]; input: boolean } | null {
+  const def = registry.get(mod.type);
+  if (!def?.history) return null;
+  const parsed = def.schema.safeParse(mod.params ?? {});
+  return parsed.success ? def.history(parsed.data) : null;
+}
+
 export interface ModifierStackResult {
   mesh: MeshData;
   errors: { modifierId: string; message: string }[];
@@ -261,8 +297,10 @@ export function isModifierEnabled(
  */
 export function evaluateModifierStack(
   mesh: MeshData,
-  modifiers: ModifierData[],
+  modifiers: readonly ModifierData[],
   ctx: ModifierContext,
+  /** The past a modifier of the stack reads (ModifierDef.history), by its place in `modifiers`. */
+  historyOf?: (index: number) => ModifierHistory | undefined,
 ): ModifierStackResult {
   let cur = mesh;
   const errors: ModifierStackResult['errors'] = [];
@@ -270,7 +308,7 @@ export function evaluateModifierStack(
     forRender: ctx.forRender,
     objectType: (id) => objectTypeIn(ctx, id),
   };
-  for (const mod of modifiers) {
+  for (const [index, mod] of modifiers.entries()) {
     if (!isModifierEnabled(mod, ctx)) continue;
     const def = registry.get(mod.type);
     if (!def) {
@@ -287,7 +325,7 @@ export function evaluateModifierStack(
     }
     if (def.disabled?.(parsed.data, disabledCtx)) continue;
     try {
-      cur = def.apply(cur, parsed.data, ctx);
+      cur = def.apply(cur, parsed.data, def.history ? { ...ctx, history: historyOf?.(index) } : ctx);
     } catch (err) {
       errors.push({ modifierId: mod.id, message: err instanceof Error ? err.message : String(err) });
     }
