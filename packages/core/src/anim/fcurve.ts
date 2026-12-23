@@ -16,16 +16,23 @@ import { applyFModifiers } from './fmodifiers';
  * (Keyframe.handle_left_type / handle_right_type), or ease by an equation (anim/easing.ts).
  */
 
+/** What evaluating a curve reads of it: F-curves have it, and so do the channels of clips. */
+export type KeyedCurve = Pick<FCurve, 'keyframes' | 'extrapolation' | 'modifiers'>;
+
+/** `keys` in frame order: the list itself when it is, else a sorted copy. */
+export function inFrameOrder(keys: Keyframe[]): Keyframe[] {
+  for (let i = 1; i < keys.length; i++)
+    if (keys[i].frame < keys[i - 1].frame) return [...keys].sort((a, b) => a.frame - b.frame);
+  return keys;
+}
+
 /**
  * The keyframes of `fc` in frame order: `fc.keyframes` itself when they are (as SceneDoc stores
  * them), else a sorted copy. Checking the order reads every key: callers evaluating a curve at many
  * frames find them once and pass them to {@link evaluateFCurve}.
  */
 export function sortedKeyframes(fc: FCurve): Keyframe[] {
-  const k = fc.keyframes;
-  for (let i = 1; i < k.length; i++)
-    if (k[i].frame < k[i - 1].frame) return [...k].sort((a, b) => a.frame - b.frame);
-  return k;
+  return inFrameOrder(fc.keyframes);
 }
 
 /** Auto-clamped tangent (slope dv/dframe) at key i. */
@@ -119,9 +126,9 @@ function easeValue(t: number, easing: Easing | undefined): number {
  * O(log n) in the keys instead of the O(n) check of their order, with the same result.
  */
 export function evaluateFCurve(
-  fc: FCurve,
+  fc: KeyedCurve,
   frame: number,
-  keys: Keyframe[] = sortedKeyframes(fc),
+  keys: Keyframe[] = inFrameOrder(fc.keyframes),
 ): number | undefined {
   if (keys.length === 0) return undefined;
   const cycle = fc.extrapolation === 'CYCLIC' ? cycleTime(keys) : undefined;
@@ -149,7 +156,7 @@ function cycleTime(keys: Keyframe[]): ((frame: number) => number) | undefined {
   };
 }
 
-function evaluateKeys(fc: FCurve, keys: Keyframe[], frame: number): number {
+function evaluateKeys(fc: KeyedCurve, keys: Keyframe[], frame: number): number {
   const first = keys[0];
   const last = keys[keys.length - 1];
   if (frame <= first.frame) {

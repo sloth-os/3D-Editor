@@ -258,6 +258,11 @@ export interface ActionData {
   use_cyclic: boolean;
   /** The rig it was made for: 'humanoid', 'quadruped', another rig's name, '' for any object. */
   rig: string;
+  /**
+   * How high the hips of the armature it was made on are at rest (metres): bone locations are scaled by
+   * the ratio when it plays on a larger or smaller one (NlaStripData.location_scale). Absent: unknown.
+   */
+  rig_size?: number;
   tags: string[];
   description: string;
 }
@@ -286,6 +291,11 @@ export interface NlaStripData {
   use_reverse: boolean;
   blend_type: NlaBlend;
   influence: number;
+  /**
+   * Factor on the bone locations of its action (the hips of a sit, a jump): a clip made on a large body
+   * played by a small one. Absent: 1.
+   */
+  location_scale?: number;
   /** Frames over which its influence grows from 0 and falls back to 0. */
   blend_in: number;
   blend_out: number;
