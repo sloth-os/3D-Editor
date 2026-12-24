@@ -442,6 +442,7 @@ interface CrownCut {
 /** The crown of a hat as rings of points from the edge to the top; `edgeAt` gives the height of its edge. */
 function crown(shape: BodyShape, cut: CrownCut, columns: number, rows: number) {
   const { H, chin } = shape.skeleton.face;
+  const scalp = new Scalp(shape);
   const f = new ShapeField();
   for (const b of shape.skull.slice(0, 2)) f.add(massOf(b), b.k);
   const c: Vec3 = [0, 0.03 * H, chin + 0.62 * H];
@@ -473,7 +474,15 @@ function crown(shape: BodyShape, cut: CrownCut, columns: number, rows: number) {
       const [r0, r1, r2] = cut.room;
       const room = t < 0.5 ? lerp(r0, r1, ease(0, 0.5, t)) : lerp(r1, r2, ease(0.5, 1, t));
       const rib = cut.ribs && i % 2 ? cut.ribs * (1 - ease(0.8, 1, t)) : 0;
-      return add(p, n, (room - rib) * H);
+      // the temples stand out from the skull: hair has its room there too
+      const q = add(p, n, (room - rib) * H);
+      const least = Math.min(room, 0.036) * H;
+      for (let k = 0; k < 3; k++) {
+        const short = least - scalp.over(q);
+        if (short < 1e-4 * H) break;
+        for (let d = 0; d < 3; d++) q[d] += n[d] * short;
+      }
+      return q;
     });
   return { rings: Array.from({ length: rows + 1 }, (_, j) => ring(j)), edgeAt, skull, H, chin };
 }
@@ -639,7 +648,7 @@ function helmet(w: Worn, shape: BodyShape): (deg: number) => number {
   };
   const { H } = shape.skeleton.face;
   const columns = 2 * [24, 36, 56][shape.design.detail];
-  const c = crown(shape, { edge, room: [0.1, 0.115, 0.075] }, columns, 14);
+  const c = crown(shape, { edge, room: [0.1, 0.15, 0.08] }, columns, 14);
   lay(w, c.rings, MAIN);
   const push = (out: number, up: number): Vec3[] =>
     Array.from({ length: columns }, (_, i) => {

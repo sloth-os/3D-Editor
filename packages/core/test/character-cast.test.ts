@@ -5,6 +5,7 @@ import { CHARACTER_COSTS } from '../src/character/costs';
 import { FACE_KEYS } from '../src/character/face-keys';
 import { faceMesh } from '../src/character/face';
 import { CHARACTER_PRESETS } from '../src/character/presets';
+import { Scalp } from '../src/character/hair-lock';
 import { randomCharacterSpec } from '../src/character/random';
 import { bodyShape } from '../src/character/shape';
 import {
@@ -130,6 +131,23 @@ describe('clothes', () => {
     expect(a.clothes.findIndex((c) => c.item === 'coat')).toBeGreaterThan(
       a.clothes.findIndex((c) => c.item === 'shirt'),
     );
+  });
+
+  it.each([['cap'], ['hat'], ['sou_wester']] as const)('no hair comes through a %s', (item) => {
+    const m = build({ hair: { style: 'tousled', volume: 1 }, clothes: [{ item }] });
+    const { H, chin } = m.shape.skeleton.face;
+    const scalp = new Scalp(m.shape);
+    const rooms = (name: string, from: number) => {
+      const { positions: q } = part(m, name).mesh;
+      const out: number[] = [];
+      for (let i = 0; i < q.length; i += 3)
+        if (q[i + 2] > chin + from * H) out.push(scalp.over([q[i], q[i + 1], q[i + 2]]) / H);
+      return out;
+    };
+    // over its edge all round every lock lies closer to the head than any part of the hat, bands included
+    const hat = rooms(m.parts.at(-1)!.name, 0.84);
+    expect(hat.length).toBeGreaterThan(50);
+    expect(Math.min(...hat)).toBeGreaterThan(Math.max(...rooms('Hair', 0.84)) + 0.003);
   });
 
   it.each([['stripes'], ['checks'], ['dots']] as const)('%s are a second material', (pattern) => {
@@ -338,7 +356,8 @@ describe('what it costs', () => {
   it('counts the clothes an update keeps', () => {
     const { ctx, create } = scene();
     const c = create({ clothes: [{ item: 'dress', pattern: 'dots' }] });
-    const cost = (p: Record<string, unknown>) => CHARACTER_COSTS.estimates!['character.update'](ctx, p)!.faces;
+    const cost = (p: Record<string, unknown>) =>
+      CHARACTER_COSTS.estimates!['character.update'](ctx, p)!.faces;
     expect(cost({ character: c.character, skin: '#ffddcc' })).toBeGreaterThan(
       cost({ character: c.character, clothes: [{ item: 'dress' }] }) + 20_000,
     );
