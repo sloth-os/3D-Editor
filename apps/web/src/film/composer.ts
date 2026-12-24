@@ -70,6 +70,10 @@ export class FilmComposer {
   ): Composed {
     const { doc } = this;
     const { frame, view, mix } = picture;
+    if (picture.edge) {
+      this.sides.FROM = this.sides.TO = null;
+      return this.keep('edge', { image: null, whole: false, wants: null });
+    }
     const plan = filmFramePlan(doc, frame, { subtitles: true });
     const shots = plan.shots.filter((s) => s.source === 'SHOT');
     const whole =

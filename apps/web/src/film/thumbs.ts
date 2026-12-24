@@ -1,0 +1,131 @@
+import { signal } from '@preact/signals';
+import type { FilmShot } from '@3d-editor/core';
+import type { ProjectSession } from '../project/session';
+import { sceneRevisionOf } from '../project/revisions';
+import { Dropped, URGENCY } from './frames/pool';
+import { picturesOf } from './pictures';
+
+/*
+ * The shots' little pictures: drawn in workers when the timeline shows them, kept with the shot's range,
+ * and drawn anew some time after the last change of the scene, the old picture standing meanwhile.
+ */
+
+const HEIGHT = 96;
+/** Quiet time after a change of the scene before pictures are drawn anew. */
+const AFTER_MS = 1500;
+
+interface Thumb {
+  /** Range, camera and scene it was asked for. */
+  key: string;
+  canvas: HTMLCanvasElement | null;
+  busy: boolean;
+}
+
+export class ShotThumbs {
+  /** Goes up when a picture came. */
+  readonly revision = signal(0);
+  private readonly thumbs = new Map<string, Thumb>();
+  private wanted = new Map<string, FilmShot>();
+  private readonly images = new Map<string, ImageBitmap | null>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private settled = -1;
+
+  constructor(private readonly s: ProjectSession) {}
+
+  private keyOf(x: FilmShot): string {
+    const { frame_start, frame_end, camera } = x.shot;
+    return `${frame_start}-${frame_end} ${camera} ${this.settled}`;
+  }
+
+  /** The picture of a shot as far as there is one; a missing one is asked for. */
+  get(x: FilmShot): HTMLCanvasElement | null {
+    const t = this.thumbs.get(x.shot.id);
+    if (!t || t.key !== this.keyOf(x) || this.settled !== sceneRevisionOf(this.s).peek()) {
+      this.wanted.set(x.shot.id, x);
+      this.later(this.settled < 0 ? 50 : AFTER_MS);
+    }
+    return t?.canvas ?? null;
+  }
+
+  /** The picture of an image of the project, once it is read. */
+  image(id: string): ImageBitmap | null {
+    const had = this.images.get(id);
+    if (had !== undefined) return had;
+    this.images.set(id, null);
+    const info = this.s.doc.getImage(id);
+    const bytes = this.s.doc.getImageBytes(id);
+    if (info && bytes)
+      createImageBitmap(new Blob([bytes as BlobPart], { type: info.mime })).then(
+        (b) => {
+          this.images.set(id, b);
+          this.revision.value++;
+        },
+        () => undefined,
+      );
+    return null;
+  }
+
+  private later(ms: number): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      // not while it plays: the picture and the sound need the computer
+      if (this.s.view.filmPlaying.peek() || this.s.view.playing.peek()) return this.later(AFTER_MS);
+      this.settled = sceneRevisionOf(this.s).peek();
+      const list = [...this.wanted.values()];
+      this.wanted = new Map();
+      for (const x of list) this.draw(x);
+    }, ms);
+  }
+
+  private draw(x: FilmShot): void {
+    const { id } = x.shot;
+    const key = this.keyOf(x);
+    const old = this.thumbs.get(id);
+    if (old?.key === key && (old.busy || old.canvas)) return;
+    const t: Thumb = { key, canvas: old?.canvas ?? null, busy: true };
+    this.thumbs.set(id, t);
+    const r = this.s.doc.getRender();
+    const width = Math.max(16, Math.round((HEIGHT * r.resolution_x) / Math.max(1, r.resolution_y)));
+    picturesOf(this.s)
+      .pool.draw(
+        {
+          // past a transition, where the shot is itself
+          frame: x.start + Math.floor((x.length - x.hold) / 2),
+          width: Math.min(256, width),
+          height: HEIGHT,
+          quality: 'draft',
+          bare: true,
+        },
+        URGENCY.THUMB,
+      )
+      .then(
+        (p) => {
+          t.busy = false;
+          if (this.thumbs.get(id) !== t || !p.data) return;
+          const c = document.createElement('canvas');
+          c.width = p.width;
+          c.height = p.height;
+          c.getContext('2d')?.putImageData(
+            new ImageData(p.data as Uint8ClampedArray<ArrayBuffer>, p.width, p.height),
+            0,
+            0,
+          );
+          t.canvas = c;
+          this.revision.value++;
+        },
+        (e: unknown) => {
+          t.busy = false;
+          if (e instanceof Dropped) t.key = '';
+        },
+      );
+  }
+}
+
+const all = new WeakMap<object, ShotThumbs>();
+
+export function thumbsOf(s: ProjectSession): ShotThumbs {
+  let t = all.get(s);
+  if (!t) all.set(s, (t = new ShotThumbs(s)));
+  return t;
+}

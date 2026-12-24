@@ -1,4 +1,4 @@
-import type { MixMeasurement, SoundBus } from '@3d-editor/core';
+import type { MixMeasurement, SoundBus, SoundRecipe } from '@3d-editor/core';
 import type { DocPayload } from '../render/protocol';
 import type { Answer } from './doc-thread';
 
@@ -29,6 +29,8 @@ export type SoundRequest = { id: number } & (
   | { type: 'measure' }
   | { type: 'levels'; levels: MixMeasurement | null }
   | { type: 'peaks'; wish: PeaksWish }
+  /** The sound of a recipe that is not in the document. */
+  | { type: 'sound'; recipe: SoundRecipe }
   /** The page decoded a file the worker asked for (null: it could not). */
   | { type: 'decoded'; file: number; rate: number; channels: Float32Array[]; error?: string }
 );

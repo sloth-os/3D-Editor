@@ -334,6 +334,26 @@ export class SoundPlayer {
     else s.start(when);
   }
 
+  private once: AudioBufferSourceNode | null = null;
+  /** Plays a sound by itself, in place of the one that played so before; without channels: stops it. */
+  playOnce(channels: readonly Float32Array[] = [], rate = SOUND_RATE): void {
+    try {
+      this.once?.stop();
+    } catch {
+      /* it is over */
+    }
+    this.once = null;
+    const ctx = this.wake();
+    if (!ctx || !channels.length || !channels[0].length) return;
+    const buffer = ctx.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((c, i) => buffer.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    const s = ctx.createBufferSource();
+    s.buffer = buffer;
+    s.connect(this.out!);
+    s.start();
+    this.once = s;
+  }
+
   /** A short piece of the film at a frame, while it is scrubbed; the last place asked for wins. */
   scrub(film: number, fps: number): void {
     if (this.run || !this.volume || this.wake()?.state !== 'running') return;

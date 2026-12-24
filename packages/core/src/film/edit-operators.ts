@@ -442,7 +442,7 @@ const stripMove = defineOperator({
       p.channel === undefined &&
       up === undefined
     )
-      refuse('Give to, by, shot, channel or channel_by: where it is to go');
+      refuse('Give to, by, shot or channel (or channel_by): where it is to go');
     const film = filmTimeline(doc);
     const list = stripsOf(doc, p.strip);
     const at = list.map((s) => {

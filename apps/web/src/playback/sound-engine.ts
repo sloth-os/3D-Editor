@@ -153,6 +153,11 @@ export class SoundEngine {
         const result = await this.peaks(req.wish);
         return { result, transfer: result ? [result.top.buffer, result.body.buffer] : [] };
       }
+      case 'sound': {
+        const { rate, channels } = atMostStereo(this.render(req.recipe));
+        const result: PcmSound = { rate, channels: channels.map((c) => c.slice()) };
+        return { result, transfer: result.channels.map((c) => c.buffer) };
+      }
       case 'decoded':
         return { result: null, transfer: [] };
     }

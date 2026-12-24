@@ -727,7 +727,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
           </div>
         )}
         {s.view.sidebar.value && <Sidebar s={s} />}
-        <RedoPanel s={s} />
+        {!filming && <RedoPanel s={s} />}
       </div>
     </div>
   );

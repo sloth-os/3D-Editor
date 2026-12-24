@@ -4,7 +4,10 @@ import {
   filmPictureAt,
   type FilmShot,
   type FilmTimeline,
+  type FilmView,
   type MixMeasurement,
+  type PcmSound,
+  type SoundRecipe,
 } from '@3d-editor/core';
 import { readStorage, writeStorage } from '../app/safe-storage';
 import type { ProjectSession } from '../project/session';
@@ -72,6 +75,7 @@ export class Transport {
   private readonly measuring: SoundThread;
   private run: FilmRun | null = null;
   private raf = 0;
+  private looking = false;
   /** The scene frame this transport set last. */
   private set = NaN;
   /** The timeline of the scene as it plays with the film's sound. */
@@ -260,6 +264,23 @@ export class Transport {
       }
       s.view.filmPicture.value = picture && { ...picture, frame: f };
     });
+  }
+
+  /** Shows a frame of a shot that is being trimmed, without moving the film; null: the film again. */
+  look(view: FilmView | null): void {
+    const { filmPicture, filmView } = this.s.view;
+    if (!filmView.peek() || !filmPicture.peek()) return;
+    if (view) filmPicture.value = { frame: this.frame.peek(), view, mix: null, edge: true };
+    else if (this.looking) this.show(this.frame.peek());
+    this.looking = !!view;
+  }
+
+  /** Lets a sound be heard by itself: one of the generators, before it is laid into the film. */
+  async listen(recipe: SoundRecipe): Promise<number> {
+    this.pause();
+    const p = await this.measuring.ask<PcmSound>({ type: 'sound', recipe });
+    this.player.playOnce(p.channels, p.rate);
+    return p.channels[0].length / p.rate;
   }
 
   /** Moves to a film frame; playing goes on from there. */

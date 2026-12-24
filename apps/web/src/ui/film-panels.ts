@@ -55,3 +55,34 @@ registerPanel({
   workspaces: ['Character', 'Animation'],
   load: () => import('../stage/MotionPanel').then((m) => m.MotionPanel),
 });
+
+registerPanel({
+  id: 'edit',
+  label: 'Edit',
+  slot: 'bottom',
+  workspaces: ['Edit', 'Deliver'],
+  before: 'timeline',
+  opens: true,
+  minHeight: 320,
+  load: () => import('../film/edit/EditTimeline').then((m) => m.EditTimeline),
+});
+
+registerPanel({
+  id: 'clip',
+  label: 'Clip',
+  slot: 'right',
+  workspaces: ['Edit'],
+  before: 'director',
+  opens: true,
+  load: () => import('../film/edit/ClipInspector').then((m) => m.ClipInspector),
+});
+
+registerPanel({
+  id: 'filmexport',
+  label: 'Export',
+  slot: 'right',
+  workspaces: ['Deliver'],
+  before: 'properties',
+  opens: true,
+  load: () => import('../film/deliver/ExportPanel').then((m) => m.ExportPanel),
+});

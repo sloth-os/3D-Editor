@@ -131,6 +131,8 @@ export type ToolId =
 /** The film's picture at a film frame. */
 export interface ShownPicture extends FilmPicture {
   frame: number;
+  /** The edge of a shot being trimmed: without titles and fades, which belong to `frame`. */
+  edge?: boolean;
 }
 
 /** Per-session viewport/UI state (local only). */
