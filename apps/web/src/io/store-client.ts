@@ -1,4 +1,4 @@
-import type { StoreCategory, StoreResult } from '@3d-editor/core';
+import type { FilmExportInput, StoreCategory, StoreResult } from '@3d-editor/core';
 import { apiUrl, authHeaders } from '../app/server-config';
 
 /*
@@ -9,6 +9,7 @@ import { apiUrl, authHeaders } from '../app/server-config';
  *   GET    /api/store/models/:model/thumbnail           its thumbnail (proxied, cached)
  *   GET    /api/store/models/:model/files/*             its files (a cached download proxy)
  *   POST   /api/projects/:id/video-exports              start an export (202)
+ *   POST   /api/projects/:id/film-exports               start an export of the film with its sound (202)
  *   GET    /api/projects/:id/video-exports              the project's exports, newest first
  *   GET    /api/projects/:id/video-exports/:export      one export (?wait=<s>: until it changes)
  *   DELETE /api/projects/:id/video-exports/:export      cancel it and delete its files
@@ -276,7 +277,17 @@ export interface VideoExportParams {
 }
 
 export type ExportStatus = 'queued' | 'running' | 'encoding' | 'done' | 'failed' | 'cancelled';
-export type ExportFileKind = 'sequence' | 'clip' | 'poster' | 'manifest' | 'contact_sheet' | 'pass';
+export type ExportFileKind =
+  | 'sequence'
+  | 'clip'
+  | 'poster'
+  | 'manifest'
+  | 'contact_sheet'
+  | 'pass'
+  | 'film'
+  | 'subtitles'
+  | 'sound'
+  | 'text';
 
 /** A file an export wrote. */
 export interface ExportFile {
@@ -307,6 +318,23 @@ export interface ExportProgress {
   shot: string | null;
 }
 
+/** What a job says of the film it exports (docs/film-export.md). */
+export interface FilmJob {
+  title: string;
+  /** Film frames in the file: first, last (inclusive), how many. */
+  from: number;
+  to: number;
+  frames: number;
+  fps: number;
+  width: number;
+  height: number;
+  duration_s: number;
+  shots: number;
+  pictures: { drawn: number; kept: number; repeated: number };
+  sound: { loudness: number | null; target: number; peak: number; range: number } | null;
+  check: { findings: string[] } | null;
+}
+
 /** An export job of the server. */
 export interface ExportJob {
   id: string;
@@ -321,6 +349,8 @@ export interface ExportJob {
   error: string | null;
   warnings: string[];
   files: ExportFile[];
+  /** The export of a film: absent on one of single shots. */
+  film?: FilmJob;
 }
 
 /** Whether a job has ended (it changes no more). */
@@ -345,6 +375,19 @@ export async function startVideoExport(
     body: params,
     signal,
   });
+}
+
+/** Starts an export of the film with its sound (202: the job, queued or running). */
+export async function startFilmExport(
+  project: string,
+  params: FilmExportInput,
+  signal?: AbortSignal,
+): Promise<ExportJob> {
+  return requestJson<ExportJob>(
+    `/api/projects/${encodeURIComponent(project)}/film-exports`,
+    'Starting the export',
+    { method: 'POST', body: params, signal },
+  );
 }
 
 /** The project's exports, newest first. */

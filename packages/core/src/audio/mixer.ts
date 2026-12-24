@@ -1,4 +1,11 @@
-import { SOUND_BUSES, type FilmMix, type SoundBus, type SoundData, type StripData } from '../doc/film-types';
+import {
+  SOUND_BUSES,
+  type FilmMix,
+  type SoundBus,
+  type SoundData,
+  type SoundRecipe,
+  type StripData,
+} from '../doc/film-types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { fpsRational } from '../export/timing';
 import { filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../film/timeline';
@@ -68,6 +75,15 @@ export interface FilmMixerOptions {
   decode?: SoundDecoder;
   /** Only these buses (default: all that are not muted). They keep the level they have in the whole. */
   buses?: readonly SoundBus[];
+  /** Makes the sound of a recipe (default: renderRecipe): a host that keeps made sounds gives one it has. */
+  render?: (recipe: SoundRecipe) => PcmSound;
+}
+
+/** What measuring a film found: another mixer of the same document can go on with it. */
+export interface MixMeasurement {
+  levels: MixLevels;
+  /** The limiter's level at the start of every cell. */
+  limit: Float32Array | null;
 }
 
 export interface PrepareOptions {
@@ -78,6 +94,8 @@ export interface PrepareOptions {
   measure?: boolean;
   /** The gain to use without measuring (dB), e.g. the one found before a small change. */
   gain_db?: number;
+  /** Levels another mixer of the same document has measured (`measurement`): nothing is measured again. */
+  measured?: MixMeasurement;
   onProgress?: (share: number) => void;
   /** Awaited every few seconds of film: lets a page or a server breathe. */
   pause?: () => Promise<void>;
@@ -175,9 +193,22 @@ export class FilmMixer {
     this.limit = null;
     this.gain = dbToGain(opts.gain_db ?? 0);
     this.levels = { gain_db: opts.gain_db ?? 0, before: -70, limited_db: 0 };
-    if (opts.measure !== false && this.voices.length) await this.measure(opts);
+    if (opts.measured) this.use(opts.measured);
+    else if (opts.measure !== false && this.voices.length) await this.measure(opts);
     opts.onProgress?.(1);
     return this.levels;
+  }
+
+  /** What `prepare` measured, for another mixer of the same document. */
+  get measurement(): MixMeasurement | null {
+    return this.levels && { levels: this.levels, limit: this.limit };
+  }
+
+  /** Takes over levels measured elsewhere for the same document; the film can already be playing. */
+  use(m: MixMeasurement): void {
+    this.levels = m.levels;
+    this.limit = m.limit;
+    this.gain = dbToGain(m.levels.gain_db);
   }
 
   private async load(): Promise<void> {
@@ -223,7 +254,7 @@ export class FilmMixer {
   private source(data: SoundData): PcmSound {
     if (data.source === 'FILE') return this.files.get(data.id)!;
     let s = this.sources.get(data.id);
-    if (!s) this.sources.set(data.id, (s = renderRecipe(data.recipe!)));
+    if (!s) this.sources.set(data.id, (s = (this.opts.render ?? renderRecipe)(data.recipe!)));
     return s;
   }
 

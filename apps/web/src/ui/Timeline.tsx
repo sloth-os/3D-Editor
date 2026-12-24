@@ -189,7 +189,7 @@ export function Timeline({ session: s }: { session: ProjectSession }) {
       },
       drag: () => ({ move: scrub, commit: () => undefined }),
     },
-    () => ({ frame: s.state.$frame.value, playing: s.view.playing.value }),
+    () => ({ frame: s.state.$frame.value, playing: s.view.playing.value || s.view.filmPlaying.value }),
   );
 
   const onKeyDown = (e: KeyboardEvent) => {

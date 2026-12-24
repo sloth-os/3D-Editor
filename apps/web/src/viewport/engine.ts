@@ -15,11 +15,13 @@ import {
   transformPoint3,
   type EvaluatedObject,
   type EvaluatedScene,
+  type FilmView,
   type FramePreview,
   type MeshData,
   type RenderEngine,
   type Vec3,
 } from '@3d-editor/core';
+import type { ShadingMode } from '../editor/state';
 import type { ProjectSession } from '../project/session';
 import { sceneRevisionOf } from '../project/revisions';
 import { followedCameraId, shotPin } from './follow-shots';
@@ -471,6 +473,9 @@ function cursorTexture(): THREE.Texture {
   return t;
 }
 
+/** The camera's frame while the viewport shows the film: nearly all of it. */
+const FILM_FRAME_SHARE = 0.985;
+
 /** WebGL viewport: owns the three.js renderer and mirrors the evaluated scene. */
 export class ViewportEngine {
   readonly renderer: THREE.WebGLRenderer;
@@ -498,6 +503,12 @@ export class ViewportEngine {
   /** Live world-matrix overrides (interactive object transforms). */
   readonly matrixOverrides = new Map<string, number[]>();
   readonly onAfterRender = new Set<() => void>();
+  /** In a transition of the film: which of its two pictures is drawn (film/FilmView.tsx takes both in turn). */
+  filmSide: 'FROM' | 'TO' = 'FROM';
+  /** The film's picture comes from elsewhere for now (film/preview.ts): nothing is drawn. */
+  covered = false;
+  /** The shot of the film the canvas shows; null while it shows the scene. */
+  drawnFilm: FilmView | null = null;
   private composer: EffectComposer;
   private outlineSel: OutlinePass;
   private outlineActive: OutlinePass;
@@ -671,6 +682,8 @@ export class ViewportEngine {
         void v.showGrid.value;
         void v.tool.value;
         void v.snapping.value;
+        void v.filmPicture.value;
+        void v.filmShading.value;
         this.invalidate();
       }),
       // other people's selections only move their boxes: no scene sync (a full one redraws the
@@ -784,12 +797,14 @@ export class ViewportEngine {
     const v = this.session.view;
     // (a take that is recorded moves the frame itself)
     if (v.playing.value && !v.recording.peek()) {
+      // the sound heard with it leads
+      const at = v.playClock ? v.playClock(now) : now;
       const fps = this.ev?.scene.fps ?? this.session.doc.getScene().fps;
-      if (!this.lastFrameTime) this.lastFrameTime = now;
+      if (!this.lastFrameTime) this.lastFrameTime = at;
       const step = 1000 / Math.max(1, fps);
-      if (now - this.lastFrameTime >= step) {
+      if (at - this.lastFrameTime >= step) {
         const sc = this.session.doc.getScene();
-        const frames = Math.floor((now - this.lastFrameTime) / step);
+        const frames = Math.floor((at - this.lastFrameTime) / step);
         this.lastFrameTime += frames * step;
         let f = this.session.state.frame + frames;
         if (f > sc.frame_end)
@@ -797,6 +812,7 @@ export class ViewportEngine {
         this.session.state.frame = f;
       }
     } else this.lastFrameTime = 0;
+    if (this.covered) return;
     // an animated view change draws a frame on every animation frame until it ends (framePose)
     if (this.animating) this.dirty = true;
     if (!this.frameDone()) return;
@@ -1009,7 +1025,10 @@ export class ViewportEngine {
     const v = s.view;
     const span = telemetry.startSpan('viewport.sync');
     const editId = st.mode === 'EDIT' ? st.activeId : null;
-    this.ev = s.evaluator.evaluate(st.frame, {
+    const film = this.filmShown();
+    this.drawnFilm = film;
+    this.ev = s.evaluator.evaluate(film ? film.sceneFrame : st.frame, {
+      ...(film ? { shot: film.shot.shot.id } : {}),
       editObjectId: editId,
       meshOverrides: this.meshOverrides,
       ...(this.preview ? { preview: this.preview } : {}),
@@ -1019,12 +1038,12 @@ export class ViewportEngine {
       if (o) o.worldMatrix = m;
     }
     const render = this.ev.render;
-    const shading = v.shading.value;
+    const shading = this.shading;
     // Overlays off hides everything Blender's overlay engine draws: helpers (cameras, lights,
     // empties, bones, wire curves), wireframe overlays, the edit-mode cage display, outlines,
     // origins, the grid, the 3D cursor, peers' boxes (and, in Viewport.tsx, the text info,
     // statistics and camera frame). Wireframe shading itself stays.
-    const overlays = v.overlays.value;
+    const overlays = v.overlays.value && !film;
     const opts: SyncOptions = {
       shading,
       showWireOverlay: v.showWireframe.value,
@@ -1120,7 +1139,7 @@ export class ViewportEngine {
       this.peerBoxes.remove(c);
       (c as THREE.Box3Helper).geometry?.dispose();
     }
-    if (!this.ev || !this.session.view.overlays.value) return;
+    if (!this.ev || !this.session.view.overlays.value || this.drawnFilm) return;
     for (const peer of this.session.peers.value) {
       for (const id of peer.state.selection ?? []) {
         const o = this.ev.byId.get(id);
@@ -1146,7 +1165,7 @@ export class ViewportEngine {
   }
 
   /** Lighting, background and colour management of `shading` (default: the viewport's) for `ev`. */
-  private applyShading(ev: EvaluatedScene = this.ev!, shading = this.session.view.shading.value): void {
+  private applyShading(ev: EvaluatedScene = this.ev!, shading = this.shading): void {
     const world = ev.world;
     const r = this.renderer;
     // Colour management (exposure, view transform, sRGB) is the output pass's, with the core
@@ -1277,12 +1296,36 @@ export class ViewportEngine {
     const ev = this.ev;
     if (!ev) return null;
     const v = this.session.view;
+    if (this.drawnFilm) {
+      const id = this.drawnFilm.shot.shot.camera;
+      const cam = id ? ev.byId.get(id) : null;
+      if (cam?.camera) return cam;
+    }
     if (v.followShots.value) {
       const id = followedCameraId(this.session.doc, this.session.state.frame, shotPin(v).value);
       const shot = id ? ev.byId.get(id) : null;
       if (shot?.camera) return shot;
     }
     return ev.activeCamera?.camera ? ev.activeCamera : null;
+  }
+
+  /** The shot of the film to draw, at its scene frame; null while the viewport shows the scene. */
+  private filmShown(): FilmView | null {
+    const v = this.session.view;
+    const p = v.filmPicture.value;
+    if (!p || v.filmHeld) return null;
+    return (this.filmSide === 'TO' ? p.mix?.to : null) ?? p.view ?? p.mix?.to ?? null;
+  }
+
+  /** The film is seen in Rendered shading unless the person chose another one for it. */
+  private get shading(): ShadingMode {
+    const v = this.session.view;
+    return this.drawnFilm ? v.filmShading.value : v.shading.value;
+  }
+
+  /** How much of the viewport's height or width the camera's frame takes. */
+  private frameShare(): number {
+    return this.drawnFilm ? FILM_FRAME_SHARE : 0.88;
   }
 
   /**
@@ -1319,8 +1362,7 @@ export class ViewportEngine {
     const render = this.ev!.render;
     const renderAspect = render.resolution_x / Math.max(1, render.resolution_y);
     const viewAspect = this.width / Math.max(1, this.height);
-    const margin = 0.88;
-    const fitScale = Math.max(1, renderAspect / viewAspect) / margin;
+    const fitScale = Math.max(1, renderAspect / viewAspect) / this.frameShare();
     // lens shift moves the image inside the centred camera frame (see cameraFrameRect), as in renders:
     // the frame's half size in viewport NDC scales the render's shift
     const shiftX = cam.shift_x * (renderAspect / (viewAspect * fitScale));
@@ -1361,7 +1403,7 @@ export class ViewportEngine {
     const render = this.ev.render;
     const renderAspect = render.resolution_x / Math.max(1, render.resolution_y);
     const viewAspect = this.width / Math.max(1, this.height);
-    const fitScale = Math.max(1, renderAspect / viewAspect) / 0.88;
+    const fitScale = Math.max(1, renderAspect / viewAspect) / this.frameShare();
     const h = this.height / fitScale;
     const w = h * renderAspect;
     return { x: (this.width - w) / 2, y: (this.height - h) / 2, w, h };
@@ -1713,6 +1755,8 @@ export class ViewportEngine {
       // frame (stale in hidden tabs, which get none) and at the viewport's frame.
       let ev: EvaluatedScene;
       if (opts.useViewport) {
+        // another frame or shading than the one shown is the scene's: the film stays where it is
+        view.filmHeld = !!opts.shading || frame !== prevFrame;
         state.frame = frame;
         view.shading.value = shading;
         view.overlays.value = false;
@@ -1829,6 +1873,7 @@ export class ViewportEngine {
       view.shading.value = prevShading;
       view.overlays.value = prevOverlays;
       state.frame = prevFrame;
+      view.filmHeld = false;
       this.invalidate();
     }
   }

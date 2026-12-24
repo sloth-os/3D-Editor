@@ -1,0 +1,97 @@
+/* the export of the film (ExportPanel.tsx) */
+.deliver-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px;
+}
+.deliver-presets .btn {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  height: auto;
+  padding: 7px 9px;
+  text-align: left;
+  white-space: normal;
+}
+.deliver-presets span {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.deliver > .hint {
+  padding: 8px 10px 0;
+}
+.deliver-error {
+  margin: 6px 10px;
+  color: #ff9a8f;
+}
+.deliver-job {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.deliver-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 10px 2px;
+}
+.deliver-progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent-hi);
+}
+.deliver-job video {
+  display: block;
+  width: calc(100% - 20px);
+  max-height: 46vh;
+  margin: 10px;
+  background: #000;
+  border-radius: 4px;
+}
+.deliver-job .hint {
+  padding: 0 10px 4px;
+  margin: 0;
+}
+.deliver-found {
+  margin: 0 10px 8px;
+  padding: 7px 9px;
+  border-left: 3px solid var(--warn);
+  background: rgba(217, 163, 58, 0.1);
+}
+.deliver-found ul {
+  margin: 3px 0 0;
+  padding-left: 16px;
+}
+.deliver-files {
+  list-style: none;
+  margin: 4px 10px;
+  padding: 0;
+}
+.deliver-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+}
+.deliver-files a {
+  color: #9cc0ff;
+}
+.deliver-files span {
+  color: var(--text-dim);
+}
+.deliver-old {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.deliver-old.active,
+.deliver-old:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}

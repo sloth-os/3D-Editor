@@ -394,6 +394,19 @@ one before it: `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRI
 answers with the length the shots allow and the scene frames each side has to spare; without any,
 the transition shows a held frame.
 
+### Trimming and splitting shots
+
+| Operator          | Parameters                                         | What it does                                                                  |
+| ----------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `film.trim`       | `shot`, `start_by`, `end_by` (film frames), `mode` | Moves the ends of a shot; the action and the camera moves stay where they are |
+| `film.shot_split` | `frame` (film frame), `name`                       | Cuts the shot there in two, which play on as if there were no cut             |
+
+A trim is one of three kinds. `RIPPLE`: the shot gets longer or shorter, and what follows moves
+along. `ROLL`: only the cut moves, and the neighbour gives or takes the frames. `SLIP`: the shot
+stays as long as it is and shows the action `start_by` frames later. Lines, effects and subtitles
+tied to the shot stay with the action. The answer says by how many frames the ends really moved, and
+a warning when the shot now shows scene frames another shot shows too.
+
 `scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.
 Subtitles and spoken lines go by it. `heardLines(doc, scene)` says where the sounds that say them
@@ -405,13 +418,14 @@ A strip lies over the cut: a sound, a title, a subtitle, an image, a flat colour
 look. It counts from the film's start, or moves with a shot (`shot`): then it stays on its place
 when the shots before it get longer. Times are film frames.
 
-| Operator            | Parameters                                                                      |
-| ------------------- | ------------------------------------------------------------------------------- |
-| `film.strip_add`    | `type`, `frame_start`, `frame_length`, `shot`, `channel`, and the type's fields |
-| `film.strip_update` | `strip` (or a list), any field, `clear`                                         |
-| `film.strip_move`   | `strip` (or a list), `to` (film frame) or `by`, `shot`, `channel`               |
-| `film.strip_split`  | `strip`, `frame` (film frame)                                                   |
-| `film.strip_remove` | `strip` (or a list)                                                             |
+| Operator            | Parameters                                                                        |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `film.strip_add`    | `type`, `frame_start`, `frame_length`, `shot`, `channel`, and the type's fields   |
+| `film.strip_update` | `strip` (or a list), any field, `clear`                                           |
+| `film.strip_move`   | `strip` (or a list), `to` (film frame) or `by`, `shot`, `channel` or `channel_by` |
+| `film.strip_copy`   | `strip` (or a list), `to` (film frame) or `by`                                    |
+| `film.strip_split`  | `strip`, `frame` (film frame)                                                     |
+| `film.strip_remove` | `strip` (or a list)                                                               |
 
 | Type         | Fields                                                                          |
 | ------------ | ------------------------------------------------------------------------------- |
