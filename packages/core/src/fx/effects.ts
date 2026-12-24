@@ -4,7 +4,7 @@ import type { EffectRecord, FCurve, FModifierData, Keyframe, ParticleSystemData 
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { hash01 } from '../instancing/random';
 
-import { createIcoSphere } from '../mesh/primitives';
+import { createIcoSphere, createPlane } from '../mesh/primitives';
 import { meshBounds, type MeshData } from '../mesh/types';
 import { newId } from '../util/id';
 import { emitterKey, matrixScale, surfaceArea } from './emitter';
@@ -187,7 +187,11 @@ export function writeEffect(
   const pieces = (before?.pieces ?? []).filter((id) => own(id));
   if (plan.debris && !pieces.length)
     pieces.push(...addPieces(doc, root, object.name, object.collection, plan.debris));
-  if (!plan.debris && pieces.length) removePieces(doc, pieces.splice(0));
+  if (!plan.debris && !plan.water && pieces.length) removePieces(doc, pieces.splice(0));
+  if (plan.water) {
+    if (!pieces.length) pieces.push(addWater(doc, root, object.name, object.collection));
+    writeWater(doc, pieces[0], plan, o);
+  }
 
   let light = own(before?.light);
   if (plan.light && o.light)
@@ -342,6 +346,51 @@ function removePieces(doc: SceneDoc, ids: string[]): void {
   if (!materials.size) return;
   const used = new Set(doc.listObjects().flatMap((o) => o.material_slots ?? []));
   for (const m of materials) if (m && !used.has(m)) doc.removeMaterial(m);
+}
+
+/** The mesh of the water an effect throws up: a hidden seed from which its modifier makes the water. */
+function addWater(doc: SceneDoc, root: string, name: string, collection: string): string {
+  const material = doc.addMaterial({ name: `${name} Water`, ...THROWN_LOOK });
+  return doc.addObject({
+    type: 'MESH',
+    name: `${name} Water`,
+    data: doc.addMesh(`${name} Water`, createPlane({ size: 0.02 })),
+    parent: root,
+    collection,
+    material_slots: [material],
+    hide_select: true,
+  });
+}
+
+/** Clear water in the air: it shines, and what is behind it shows through. */
+const THROWN_LOOK = { roughness: 0.06, metallic: 0, ior: 1.333, alpha: 0.62, blend_method: 'BLEND' as const };
+
+function writeWater(doc: SceneDoc, id: string, plan: EffectPlan, o: EffectOptions): void {
+  const { params, color } = plan.water!;
+  const object = doc.getObject(id)!;
+  const kept = object.modifiers.find((m) => m.type === 'THROWN_WATER');
+  doc.updateObject(id, {
+    modifiers: [
+      {
+        id: kept?.id ?? newId(),
+        name: 'Thrown Water',
+        type: 'THROWN_WATER',
+        show_viewport: true,
+        show_render: true,
+        show_in_editmode: true,
+        show_expanded: true,
+        params: {
+          ...params,
+          end: plan.frames[1],
+          amount: Math.min(4, o.intensity),
+          slow: Math.sqrt(plan.scale),
+          seed: o.seed,
+        },
+      },
+    ],
+  });
+  const material = object.material_slots[0];
+  if (material) doc.updateMaterial(material, { base_color: [...color, 1] });
 }
 
 /** Broken stones of three shapes, about 12 cm in radius, hidden: only their copies are seen. */

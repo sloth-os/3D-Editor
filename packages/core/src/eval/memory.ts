@@ -1,3 +1,4 @@
+import { THROWN_FACES } from '../fx/water/thrown';
 import type { CurveData, ModifierData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { waterCells } from '../fx/water/mesh';
@@ -255,6 +256,10 @@ function estimateParsed(
         bytes: K.OCEAN * cells,
         lower: 'the areas of the water, or a larger cell',
       };
+    }
+    case 'THROWN_WATER': {
+      const faces = THROWN_FACES[p.kind === 'FOUNTAIN' ? 'FOUNTAIN' : 'CROWN'];
+      return { result: { faces, corners: 4 * faces, vertices: faces }, bytes: K.OCEAN * faces, lower: '' };
     }
     case 'SOLIDIFY': {
       const rimOnly = !!p.use_rim_only;
