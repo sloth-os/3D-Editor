@@ -14,6 +14,7 @@ import {
 } from './env-light';
 import type { RenderView } from './view';
 import type { BounceField } from './film-bounce';
+import { sampleMirror, type MirrorField } from './film-mirror';
 import { shadowVisibility, type ShadowMap } from './shadows';
 import { MapSampler, SRGB_TO_LINEAR, spreadRoughness, undeformedNormals, type SurfaceMaps } from './textures';
 
@@ -217,6 +218,8 @@ export class Rasterizer {
    * floor and objects around them (one bounce, like the path tracer's first reflection).
    */
   probe: EnvironmentLighting | null = null;
+  /** The reflection probe of film pictures, which knows how far away what it sees is; used before `probe`. */
+  mirror: MirrorField | null = null;
   /** World mist (MATERIAL shading): 1 − exp(−(density·depth)²) towards `mistColor`; 0 disables. */
   mistDensity = 0;
   mistColor: [number, number, number] = [0, 0, 0];
@@ -1759,9 +1762,11 @@ export class Rasterizer {
     if (this.bounce) {
       const back = this.bounceTmp;
       this.bounce.at(px, py, pz, nx, ny, nz, back);
-      r += back[0] * (dr + f0r);
-      g += back[1] * (dg + f0g);
-      b += back[2] * (db + f0b);
+      // (a probe has it in what it mirrors)
+      const shine = this.probe ? 0 : 1;
+      r += back[0] * (dr + f0r * shine);
+      g += back[1] * (dg + f0g * shine);
+      b += back[2] * (db + f0b * shine);
     }
     // the ambient / environment part (ambient occlusion darkens it): diffuse so far, reflections next
     const track = this.trackAmbient;
@@ -1775,7 +1780,8 @@ export class Rasterizer {
     if (probe) {
       // the radiance prefiltered for the roughness in the mirror direction (reflection probe: the
       // lit scene around the camera; else the studio / image) with the split-sum BRDF
-      sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
+      if (this.mirror) sampleMirror(this.mirror, px, py, pz, rx, ry, rz, rough, sp);
+      else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       const ab = this.brdfTmp;
       envBRDF(rough, ndv, ab);
       r += sp[0] * (f0r * ab[0] + ab[1]);

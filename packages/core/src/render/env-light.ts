@@ -21,7 +21,7 @@ import { studioRadiance } from './pathtrace/environment';
  */
 
 /** One equirectangular level (rgb floats, row 0 = nadir, u = 0.5 − atan2(y, x)/2π like Cycles). */
-interface EnvLevel {
+export interface EnvLevel {
   width: number;
   height: number;
   data: Float32Array;
@@ -54,8 +54,9 @@ export interface EnvironmentLighting {
 const LEVEL_ROUGHNESS = [0, 0.1, 0.2, 0.35, 0.5, 0.75, 1];
 /** Size (width; height = width / 2) of each level of the world environment (built once). */
 const LEVEL_WIDTH = [256, 128, 64, 64, 32, 32, 32];
-/** Level sizes of a reflection probe (built for every render: cheaper). */
+/** Level sizes of a reflection probe (built for every render: cheaper), and of one with larger faces. */
 const PROBE_LEVEL_WIDTH = [128, 64, 64, 32, 32, 32, 32];
+const FINE_PROBE_LEVEL_WIDTH = [256, 128, 64, 32, 32, 32, 32];
 
 const SRGB_LUT = new Float32Array(256).map((_, i) => {
   const c = i / 255;
@@ -229,6 +230,8 @@ export interface ProbeFace {
   right: Readonly<Vec3>;
   up: Readonly<Vec3>;
   forward: Readonly<Vec3>;
+  /** One over the distance along `forward` of what each pixel shows, 0 for nothing (film-mirror.ts). */
+  inverseDepth?: Float32Array;
 }
 
 /**
@@ -241,63 +244,107 @@ export function probeLighting(
   faces: readonly ProbeFace[],
   background: (x: number, y: number, z: number, out: Float64Array) => void,
 ): EnvironmentLighting {
-  const w = PROBE_LEVEL_WIDTH[0];
+  const bg = new Float64Array(3);
+  const widths = faces[0].size > 32 ? FINE_PROBE_LEVEL_WIDTH : PROBE_LEVEL_WIDTH;
+  return probeMaps(widths, (d, out) => {
+    const cover = sampleFaces(faces, d, 'color', out);
+    if (cover < 1) {
+      background(d[0], d[1], d[2], bg);
+      const rest = 1 - cover;
+      out[0] += bg[0] * rest;
+      out[1] += bg[1] * rest;
+      out[2] += bg[2] * rest;
+    }
+  });
+}
+
+/** The world alone as the lighting of a probe that sees nothing else. */
+export function backgroundLighting(
+  background: (x: number, y: number, z: number, out: Float64Array) => void,
+): EnvironmentLighting {
+  return probeMaps(PROBE_LEVEL_WIDTH, (d, out) => background(d[0], d[1], d[2], out));
+}
+
+/**
+ * How near the things around a probe are, prefiltered like its lighting: per direction the share of it that
+ * shows something, that share over its distance, and 0. The faces carry their `inverseDepth`.
+ */
+export function probeNearness(faces: readonly ProbeFace[]): readonly EnvLevel[] {
+  return probeMaps(PROBE_LEVEL_WIDTH, (d, out) => {
+    const cover = sampleFaces(faces, d, 'inverseDepth', out);
+    out[1] = out[0];
+    out[0] = cover;
+    out[2] = 0;
+  }).maps.levels;
+}
+
+/** The prefiltered maps of a probe, of which `fill` gives the value of every direction. */
+function probeMaps(
+  widths: readonly number[],
+  fill: (d: Float64Array, out: Float64Array) => void,
+): EnvironmentLighting {
+  const w = widths[0];
   const h = w / 2;
   const data = new Float32Array(w * h * 3);
   const d = new Float64Array(3);
-  const bg = new Float64Array(3);
+  const rgb = new Float64Array(3);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       equirectDir((i + 0.5) / w, (j + 0.5) / h, d);
-      // the face the direction points into most directly (its projection lies within the face)
-      let best = faces[0];
-      let bestDot = -Infinity;
-      for (const f of faces) {
-        const c = d[0] * f.forward[0] + d[1] * f.forward[1] + d[2] * f.forward[2];
-        if (c > bestDot) {
-          bestDot = c;
-          best = f;
-        }
-      }
-      const f = best;
-      const N = f.size;
-      const x = (d[0] * f.right[0] + d[1] * f.right[1] + d[2] * f.right[2]) / bestDot;
-      const y = (d[0] * f.up[0] + d[1] * f.up[1] + d[2] * f.up[2]) / bestDot;
-      // bilinear within the face (pixel centres at (k + 0.5) / N of the [-1, 1] square)
-      const fx = Math.min(N - 1, Math.max(0, (x * 0.5 + 0.5) * N - 0.5));
-      const fy = Math.min(N - 1, Math.max(0, (0.5 - y * 0.5) * N - 0.5));
-      const x0 = Math.floor(fx);
-      const y0 = Math.floor(fy);
-      const x1 = Math.min(N - 1, x0 + 1);
-      const y1 = Math.min(N - 1, y0 + 1);
-      const ax = fx - x0;
-      const ay = fy - y0;
-      const wts = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay];
-      const px = [y0 * N + x0, y0 * N + x1, y1 * N + x0, y1 * N + x1];
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let cv = 0;
-      for (let k = 0; k < 4; k++) {
-        const p = px[k];
-        r += f.color[p * 3] * wts[k];
-        g += f.color[p * 3 + 1] * wts[k];
-        b += f.color[p * 3 + 2] * wts[k];
-        cv += f.cov[p] * wts[k];
-      }
-      const o = (j * w + i) * 3;
-      if (cv < 1) {
-        background(d[0], d[1], d[2], bg);
-        const rest = 1 - cv;
-        r += bg[0] * rest;
-        g += bg[1] * rest;
-        b += bg[2] * rest;
-      }
-      data[o] = r;
-      data[o + 1] = g;
-      data[o + 2] = b;
+      fill(d, rgb);
+      data.set(rgb, (j * w + i) * 3);
     }
-  return { maps: prefilter({ width: w, height: h, data }, PROBE_LEVEL_WIDTH), cosR: 1, sinR: 0, scale: 1 };
+  return { maps: prefilter({ width: w, height: h, data }, widths), cosR: 1, sinR: 0, scale: 1 };
+}
+
+/**
+ * What a probe's faces show in direction `d`, into out: their colour, or in the first number how near it is
+ * (one over the distance, 0 for nothing). Returns the coverage.
+ */
+function sampleFaces(
+  faces: readonly ProbeFace[],
+  d: Float64Array,
+  what: 'color' | 'inverseDepth',
+  out: Float64Array,
+): number {
+  // the face the direction points into most directly (its projection lies within the face)
+  let f = faces[0];
+  let bestDot = -Infinity;
+  for (const face of faces) {
+    const c = d[0] * face.forward[0] + d[1] * face.forward[1] + d[2] * face.forward[2];
+    if (c > bestDot) {
+      bestDot = c;
+      f = face;
+    }
+  }
+  const N = f.size;
+  const x = (d[0] * f.right[0] + d[1] * f.right[1] + d[2] * f.right[2]) / bestDot;
+  const y = (d[0] * f.up[0] + d[1] * f.up[1] + d[2] * f.up[2]) / bestDot;
+  // bilinear within the face (pixel centres at (k + 0.5) / N of the [-1, 1] square)
+  const fx = Math.min(N - 1, Math.max(0, (x * 0.5 + 0.5) * N - 0.5));
+  const fy = Math.min(N - 1, Math.max(0, (0.5 - y * 0.5) * N - 0.5));
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const x1 = Math.min(N - 1, x0 + 1);
+  const y1 = Math.min(N - 1, y0 + 1);
+  const ax = fx - x0;
+  const ay = fy - y0;
+  const wts = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay];
+  const px = [y0 * N + x0, y0 * N + x1, y1 * N + x0, y1 * N + x1];
+  out[0] = out[1] = out[2] = 0;
+  let cover = 0;
+  for (let k = 0; k < 4; k++) {
+    const p = px[k];
+    cover += f.cov[p] * wts[k];
+    if (what === 'color') {
+      out[0] += f.color[p * 3] * wts[k];
+      out[1] += f.color[p * 3 + 1] * wts[k];
+      out[2] += f.color[p * 3 + 2] * wts[k];
+    } else if (f.cov[p] > 0) out[0] += Math.max(0, f.inverseDepth?.[p] ?? 0) * wts[k];
+  }
+  // the depth is that along the axis of the face, the distance longer towards its corners
+  if (what === 'inverseDepth') out[0] /= Math.sqrt(1 + x * x + y * y);
+  return cover;
 }
 
 /** Direction (unit) of an equirectangular coordinate (Cycles' convention, see environment.ts). */
@@ -515,19 +562,38 @@ export function sampleEnvironmentLighting(
 ): void {
   const lx = env.cosR * x + env.sinR * y;
   const ly = -env.sinR * x + env.cosR * y;
+  equirectOf(lx, ly, z, uvTmp);
+  lookupLevels(env.maps.levels, uvTmp, roughness, out, env.scale);
+}
+
+const uvTmp = new Float64Array(2);
+
+/** The equirectangular coordinates of a direction (unit), into uv: the way back from `equirectDir`. */
+export function equirectOf(x: number, y: number, z: number, uv: Float64Array): void {
+  uv[0] = 0.5 - Math.atan2(y, x) / (2 * Math.PI);
+  uv[1] = 0.5 + Math.asin(z > 1 ? 1 : z < -1 ? -1 : z) / Math.PI;
+}
+
+/** The value (× scale) of prefiltered levels at equirectangular coordinates, for a roughness, into out. */
+export function lookupLevels(
+  levels: readonly EnvLevel[],
+  uv: Float64Array,
+  roughness: number,
+  out: Float64Array,
+  scale = 1,
+): void {
+  const u = uv[0];
+  const v = uv[1];
   out[0] = 0;
   out[1] = 0;
   out[2] = 0;
-  const u = 0.5 - Math.atan2(ly, lx) / (2 * Math.PI);
-  const v = 0.5 + Math.asin(z > 1 ? 1 : z < -1 ? -1 : z) / Math.PI;
   if (!(u === u && v === v)) return;
   const r = roughness < 0 ? 0 : roughness > 1 ? 1 : roughness;
   let k = 0;
   while (k < LEVEL_ROUGHNESS.length - 2 && r > LEVEL_ROUGHNESS[k + 1]) k++;
   const t = (r - LEVEL_ROUGHNESS[k]) / (LEVEL_ROUGHNESS[k + 1] - LEVEL_ROUGHNESS[k]);
-  const levels = env.maps.levels;
-  if (t < 1) lookup(levels[k], u, v, (1 - t) * env.scale, out);
-  if (t > 0) lookup(levels[k + 1], u, v, t * env.scale, out);
+  if (t < 1) lookup(levels[k], u, v, (1 - t) * scale, out);
+  if (t > 0) lookup(levels[k + 1], u, v, t * scale, out);
 }
 
 /** Diffuse irradiance / π (× scale) for a world-space unit normal, into out (clamped at 0). */

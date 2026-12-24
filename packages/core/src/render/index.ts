@@ -13,7 +13,6 @@ import {
   probeLighting,
   sampleEnvironmentBackground,
   sampleEnvironmentLighting,
-  type EnvironmentLighting,
   type ProbeFace,
 } from './env-light';
 import type { RenderBuffers } from '../mesh/render-buffers';
@@ -78,6 +77,7 @@ import {
 import { aoBufferBytes, ambientOcclusion, applyAmbientOcclusion, linearDepths } from './ao';
 import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
 import { pixelMotion } from './film-motion';
+import { mirrorField } from './film-mirror';
 import { drawLines, type ScreenLine } from './lines';
 import { renderPathTracedImage, viewCameraData, viewTransformOf, type PathTraceProgress } from './pathtrace';
 import { filmRowsToRGBA8 } from './pathtrace/display';
@@ -1017,10 +1017,11 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // what the camera looks at
   const probeAt =
     !solid && draws.some((d) => !d.o.particle && d.mats.some(reflective))
-      ? probePosition(view, bounds, drawAll)
+      ? probePosition(view, bounds, drawAll, !!opts.filmLight)
       : null;
   if (probeAt) {
-    r.probe = reflectionProbe(probeAt, bounds, light, drawAll, (x, y, z, out) => {
+    const faces = probeFaces(probeAt, bounds, light, drawAll, opts.filmLight ? PROBE_FACE_FILM : PROBE_FACE);
+    const background = (x: number, y: number, z: number, out: Float64Array) => {
       if (sky) {
         sampleSkyModel(sky.model, x, y, z, false, out);
         out[0] *= sky.scale;
@@ -1032,7 +1033,11 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         out[1] = world.color[1] * ws;
         out[2] = world.color[2] * ws;
       }
-    });
+    };
+    if (opts.filmLight) {
+      r.mirror = mirrorField(probeAt, faces, background);
+      r.probe = r.mirror.seen;
+    } else r.probe = probeLighting(faces, background);
   }
   if (opts.filmLight && !solid && !(r.wireHalfWidth > 0)) {
     // the light of the film is dear: what is hidden is not worked out
@@ -1589,6 +1594,8 @@ function reflective(m: SurfaceMaterial): boolean {
 
 /** Size (pixels) of a reflection probe cube face. */
 const PROBE_FACE = 32;
+/** The same of the film camera, whose mirror rays are followed (film-mirror.ts). */
+const PROBE_FACE_FILM = 64;
 /**
  * Grid cells per axis of the coarse proxies that the reflection probe's faces and its depth
  * pre-pass draw instead of dense meshes (`Rasterizer.lodCells`): about one cell per face pixel
@@ -1633,8 +1640,16 @@ const PROBE_PREPASS = 48;
  * pixels of a small pre-render), so the probe sees the surroundings much like the objects the
  * camera looks at; the centre of the scene bounds when the centre of the image shows no geometry.
  * Null without geometry.
+ *
+ * `amid` (the film camera): not farther away than a third of what the image shows is, so that a street or a
+ * sea that runs to the horizon in the centre is mirrored from where most of it is seen.
  */
-function probePosition(view: RenderView, bounds: Bounds | null, draw: (r: Rasterizer) => void): Vec3 | null {
+function probePosition(
+  view: RenderView,
+  bounds: Bounds | null,
+  draw: (r: Rasterizer) => void,
+  amid: boolean,
+): Vec3 | null {
   if (!bounds) return null;
   const aspect = Math.abs(view.proj[5] / (view.proj[0] || 1)) || 1;
   const w = PROBE_PREPASS;
@@ -1649,14 +1664,17 @@ function probePosition(view: RenderView, bounds: Bounds | null, draw: (r: Raster
   const cy = h >> 1;
   for (let y = cy - 2; y <= cy + 2; y++)
     for (let x = cx - 2; x <= cx + 2; x++) if (pre.cov[y * w + x] > 0) depths.push(pre.depth[y * w + x]);
-  if (!depths.length)
+  const shown = amid ? pre.depth.filter((_, i) => pre.cov[i] > 0).sort((a, b) => b - a) : null;
+  if (!depths.length && !shown?.length)
     return [
       (bounds.min[0] + bounds.max[0]) / 2,
       (bounds.min[1] + bounds.max[1]) / 2,
       (bounds.min[2] + bounds.max[2]) / 2,
     ];
   depths.sort((a, b) => a - b);
-  const key = depths[depths.length >> 1];
+  // (larger keys are nearer)
+  const centre = depths.length ? depths[depths.length >> 1] : -Infinity;
+  const key = shown ? Math.max(centre, shown[Math.floor(shown.length / 3)]) : centre;
   // depth keys: 1/w (perspective), 1 − z_ndc (orthographic)
   const n = view.near;
   const f = view.far;
@@ -1670,28 +1688,28 @@ function probePosition(view: RenderView, bounds: Bounds | null, draw: (r: Raster
 }
 
 /**
- * A reflection probe at `at`: the scene rendered with its direct lighting into the six faces of a
- * small cube map (`light` sets up a rasterizer's lighting, `draw` draws every item; back faces are
- * culled, so a probe on or in an object sees past it), resampled and prefiltered by roughness
- * (env-light.ts). Directions without geometry see the world (`background`). Reflections then show
+ * The pictures of a reflection probe at `at`: the scene rendered with its direct lighting into the six
+ * faces of a small cube map (`light` sets up a rasterizer's lighting, `draw` draws every item; back faces
+ * are culled, so a probe on or in an object sees past it). `probeLighting` (env-light.ts) resamples and
+ * prefilters them by roughness, with the world where a direction shows nothing. Reflections then show
  * the lit floor, walls and objects around — what a metal or glossy surface mostly reflects in the
  * path tracer — instead of only the world.
  */
-function reflectionProbe(
+function probeFaces(
   at: Vec3,
   bounds: Bounds | null,
   light: (r: Rasterizer) => void,
   draw: (r: Rasterizer) => void,
-  background: (x: number, y: number, z: number, out: Float64Array) => void,
-): EnvironmentLighting {
+  size: number,
+): ProbeFace[] {
   const eye = at;
-  const faces: ProbeFace[] = PROBE_DIRS.map(([dir, up]) => {
+  return PROBE_DIRS.map(([dir, up]) => {
     const fv = viewFromSpec(
       { position: eye, target: [eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]], up, fovY: Math.PI / 2 },
       1,
       bounds,
     );
-    const ras = new Rasterizer(PROBE_FACE, PROBE_FACE, fv);
+    const ras = new Rasterizer(size, size, fv);
     ras.mode = SHADE_MATERIAL;
     ras.cullBackFaces = true;
     ras.sortTriangles = false;
@@ -1699,15 +1717,16 @@ function reflectionProbe(
     light(ras);
     draw(ras);
     return {
-      size: PROBE_FACE,
+      size,
       color: ras.color,
       cov: ras.cov,
       right: fv.right,
       up: fv.up,
       forward: fv.forward,
+      // the depth keys of a perspective view
+      inverseDepth: ras.depth,
     };
   });
-  return probeLighting(faces, background);
 }
 
 /** Procedural sky of a SKY world: model, diffuse SH, scale and its sun as a packed SUN light. */
