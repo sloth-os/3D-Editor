@@ -23,9 +23,17 @@ export function SoundPicker({ s, onClose }: { s: ProjectSession; onClose: () => 
   useEffect(() => {
     if (!matchMedia('(pointer: coarse)').matches) input.current?.focus({ preventScroll: true });
     const away = (e: Event) => !root.current?.contains(e.target as Node) && onClose();
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onClose();
+    };
     window.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', escape, true);
     return () => {
       window.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', escape, true);
       turn.current++;
       t.player.playOnce();
     };

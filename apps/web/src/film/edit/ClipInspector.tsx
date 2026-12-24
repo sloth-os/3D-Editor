@@ -33,10 +33,10 @@ import './edit.css';
  */
 
 const BUSES = [
-  { value: 'DIALOGUE', label: 'Speech' },
+  { value: 'DIALOGUE', label: 'Dialogue' },
   { value: 'MUSIC', label: 'Music' },
   { value: 'EFFECTS', label: 'Effects' },
-  { value: 'AMBIENCE', label: 'Atmosphere' },
+  { value: 'AMBIENCE', label: 'Ambience' },
 ] as const;
 const BLENDS = [
   { value: 'OVER', label: 'Over the picture' },
@@ -244,7 +244,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             set={(v) => style({ size: v / 100 })}
             testId="clip-size"
           />
-          <Row label="Face">
+          <Row label="Font">
             <SelectField
               value={x.style.font ?? 'SANS'}
               options={[
@@ -256,7 +256,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             />
           </Row>
           <FilmColor label="Colour" value={x.style.color} set={(color) => style({ color })} />
-          <Row label="Lines">
+          <Row label="Align">
             <EnumButtons
               value={x.style.align}
               options={[
@@ -269,7 +269,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             />
           </Row>
           <Num
-            label="Across"
+            label="Position X"
             value={x.style.x * 100}
             min={-50}
             max={150}
@@ -279,7 +279,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             set={(v) => style({ x: v / 100 })}
           />
           <Num
-            label="Down"
+            label="Position Y"
             value={x.style.y * 100}
             min={-50}
             max={150}
@@ -288,7 +288,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             title="0 is the top of the picture"
             set={(v) => style({ y: v / 100 })}
           />
-          <Row label="Comes">
+          <Row label="Animation">
             <SelectField
               value={x.style.animation}
               options={TITLE_ANIMATIONS.map((value) => ({ value, label: ANIMATIONS[value] }))}
@@ -335,7 +335,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             testId="clip-gain"
           />
           <Num
-            label="Side"
+            label="Pan"
             value={x.pan * 100}
             min={-100}
             max={100}
@@ -343,7 +343,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             title="−100 left, 100 right"
             set={(v) => set({ pan: v / 100 })}
           />
-          <Row label="In the mix" title="Music goes down under speech">
+          <Row label="Bus" title="Music goes down under speech">
             <SelectField
               value={x.bus}
               options={[...BUSES]}
@@ -352,7 +352,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             />
           </Row>
           <Num
-            label="Starts at"
+            label="Start at"
             value={x.offset}
             min={0}
             max={100_000}
@@ -374,7 +374,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
           <Row label="Repeat">
             <Checkbox
               value={x.loop}
-              label="Goes round"
+              label="Loop"
               onChange={(loop) =>
                 set({
                   loop,
@@ -401,7 +401,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
               onChange={(image) => set({ image })}
             />
           </Row>
-          <Row label="In the frame">
+          <Row label="Fit">
             <EnumButtons value={x.fit} options={[...FITS]} onChange={(fit) => set({ fit })} compact />
           </Row>
           <Num
@@ -429,7 +429,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             set={(v) => set({ shift: [x.shift[0], v / 100] })}
           />
           <Num
-            label="Pushes in"
+            label="Zoom"
             value={((x.motion?.scale ?? x.scale) / x.scale - 1) * 100}
             min={-90}
             max={400}
@@ -479,7 +479,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
         {ids.length === 1 && (
           <>
             <Num
-              label="From"
+              label="Start"
               value={start}
               min={-100_000}
               title={filmTimecode(Math.max(0, start), film.fps)}
@@ -497,7 +497,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
           </>
         )}
         <Num
-          label="Comes in"
+          label="Fade in"
           value={x.fade_in}
           min={0}
           unit=" frames"
@@ -505,26 +505,26 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
           testId="clip-fade-in"
         />
         <Num
-          label="Goes in"
+          label="Fade out"
           value={x.fade_out}
           min={0}
           unit=" frames"
           set={(v) => set({ fade_out: Math.round(v) })}
           testId="clip-fade-out"
         />
-        <Row label="Goes with" title="Moves along when the shots before it get longer or shorter">
+        <Row label="Anchor" title="Moves along when the shots before it get longer or shorter">
           <Checkbox
             value={!!x.shot}
-            label={shot ?? 'The film'}
+            label={shot ? `To shot ${shot}` : 'To the shot at its start'}
             testId="clip-tied"
             onChange={(on) => void run('film.strip_move', { strip: ids, shot: on ? 'AT' : null }, 'ui')}
           />
         </Row>
       </Panel>
       {kind !== 'SOUND' && kind !== null && (
-        <Panel title="Over the picture" id="clip-over" defaultOpen={kind === 'IMAGE' || kind === 'COLOR'}>
+        <Panel title="Blending" id="clip-over" defaultOpen={kind === 'IMAGE' || kind === 'COLOR'}>
           <Num
-            label="Strength"
+            label="Opacity"
             value={x.opacity * 100}
             min={0}
             max={100}
@@ -533,7 +533,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
             set={(v) => set({ opacity: v / 100 })}
           />
           {kind !== 'ADJUSTMENT' && (
-            <Row label="Joins">
+            <Row label="Blend">
               <SelectField value={x.blend} options={[...BLENDS]} onChange={(blend) => set({ blend })} />
             </Row>
           )}
@@ -650,7 +650,7 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
           testId="shot-speed"
         />
         <Num
-          label="Holds"
+          label="Hold last frame"
           value={shot.hold}
           min={0}
           unit=" frames"
@@ -669,8 +669,8 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
         />
       </Panel>
       {!many && (
-        <Panel title="How it begins" id="shot-transition">
-          <Row label="With">
+        <Panel title="Transition" id="shot-transition">
+          <Row label="Type">
             <SelectField
               value={tr?.type ?? 'CUT'}
               testId="shot-transition"
@@ -687,7 +687,7 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
           {tr && (
             <>
               <Num
-                label="Lasts"
+                label="Length"
                 value={tr.length}
                 min={2}
                 unit=" frames"
@@ -696,11 +696,11 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
                 testId="shot-transition-length"
               />
               {(tr.type === 'DIP' || shot.gap > 0 || !shot.index) && (
-                <FilmColor label="Through" value={tr.color} set={(color) => trans({ color })} />
+                <FilmColor label="Colour" value={tr.color} set={(color) => trans({ color })} />
               )}
               {turned && (
                 <Num
-                  label="Towards"
+                  label="Direction"
                   value={(tr.angle * 180) / Math.PI}
                   min={-360}
                   max={360}

@@ -105,7 +105,7 @@ export function FilmSettingsPanel({ s }: { s: ProjectSession }) {
       </Panel>
       <Panel title="Beginning and end" id="film-ends">
         <Num
-          label="Opens in"
+          label="Fade in"
           value={f.fade_in}
           min={0}
           unit=" frames"
@@ -113,14 +113,14 @@ export function FilmSettingsPanel({ s }: { s: ProjectSession }) {
           testId="film-fade-in"
         />
         <Num
-          label="Closes in"
+          label="Fade out"
           value={f.fade_out}
           min={0}
           unit=" frames"
           set={(v) => set({ fade_out: Math.round(v) })}
           testId="film-fade-out"
         />
-        <Row label="As">
+        <Row label="Style">
           <EnumButtons
             value={f.fade_shape}
             options={[
@@ -131,13 +131,13 @@ export function FilmSettingsPanel({ s }: { s: ProjectSession }) {
             compact
           />
         </Row>
-        <FilmColor label="From and to" value={f.fade_color} set={(fade_color) => set({ fade_color })} />
+        <FilmColor label="Fade colour" value={f.fade_color} set={(fade_color) => set({ fade_color })} />
         <Num
-          label="After the last shot"
+          label="Tail"
           value={f.tail}
           min={0}
           unit=" frames"
-          title="Room for the end credits"
+          title="Frames after the last shot: room for the end credits"
           set={(v) => set({ tail: Math.round(v) })}
           testId="film-tail"
         />
@@ -146,7 +146,7 @@ export function FilmSettingsPanel({ s }: { s: ProjectSession }) {
         <Row full>
           <Checkbox
             value={f.burn_subtitles}
-            label="Drawn into the picture"
+            label="Burned into the picture"
             onChange={(burn_subtitles) => set({ burn_subtitles })}
           />
         </Row>

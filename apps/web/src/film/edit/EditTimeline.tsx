@@ -433,12 +433,12 @@ export function EditTimeline({ s }: PanelProps) {
         } else if (h.part === 'FADE_IN') {
           const v = Math.max(0, Math.min(x.length - x.strip.fade_out, Math.round(p.frame - x.start)));
           patch = { fade_in: v };
-          note = `Comes in ${v} frames`;
+          note = `Fade in ${v} frames`;
           snapped = null;
         } else if (h.part === 'FADE_OUT') {
           const v = Math.max(0, Math.min(end - x.start - x.strip.fade_in, Math.round(end - p.frame)));
           patch = { fade_out: v };
-          note = `Goes in ${v} frames`;
+          note = `Fade out ${v} frames`;
           snapped = null;
         } else {
           snapped = null;
@@ -704,7 +704,7 @@ export function EditTimeline({ s }: PanelProps) {
         },
         { sep: true },
         {
-          label: 'Goes with its shot',
+          label: 'Anchored to its shot',
           checked: () => !!x.shot,
           action: () => run('film.strip_move', { strip: ids, shot: x.shot ? null : 'AT' }, 'ui'),
         },
@@ -772,7 +772,7 @@ export function EditTimeline({ s }: PanelProps) {
         ...(h.on === 'SHOT'
           ? [
               { label: 'Split here', shortcut: 'S', action: () => (t.seek(at), split(s)) },
-              { label: 'Begins with', submenu: () => transitionItems(s, id) },
+              { label: 'Transition in', submenu: () => transitionItems(s, id) },
               {
                 label: 'Speed',
                 submenu: [0.25, 0.5, 1, 2, 4].map((v) => ({
@@ -991,7 +991,7 @@ export function EditTimeline({ s }: PanelProps) {
     t.range.value = side === 'in' ? [f, b > f ? b : film.length] : [a < f + 1 ? a : 0, f + 1];
   };
   const menuOpen = useRef(false);
-  menuOpen.current = !!menu;
+  menuOpen.current = !!menu || picking;
   const latest = useRef(onKey);
   latest.current = onKey;
   useEffect(() => {

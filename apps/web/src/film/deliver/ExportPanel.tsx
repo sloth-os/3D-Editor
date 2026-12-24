@@ -62,8 +62,8 @@ const START: DeliverChoice = {
 const PRESETS: readonly { id: string; label: string; about: string; set: Partial<DeliverChoice> }[] = [
   {
     id: 'look',
-    label: 'A look',
-    about: 'Small and quick, to see how it runs',
+    label: 'Draft',
+    about: 'Small and quick, to check the cut',
     set: { size: '720p', quality: 'draft', codec: 'h264', video_quality: 'small', files: [] },
   },
   {
@@ -116,10 +116,10 @@ const SIZES: readonly { value: DeliverChoice['size']; label: string }[] = [
 ];
 const FILES: readonly { id: FilmFileName; label: string }[] = [
   { id: 'poster', label: 'Poster' },
-  { id: 'contact_sheet', label: 'All shots on a sheet' },
+  { id: 'contact_sheet', label: 'Contact sheet' },
   { id: 'mix', label: 'Sound alone (WAV)' },
-  { id: 'stems', label: 'Speech, music and effects apart' },
-  { id: 'shot_list', label: 'List of the shots' },
+  { id: 'stems', label: 'Stems: speech, music, effects' },
+  { id: 'shot_list', label: 'Shot list' },
   { id: 'credits', label: 'Credits as text' },
 ];
 
@@ -261,20 +261,20 @@ export function ExportPanel({ s }: PanelProps) {
             onChange={(v) => set({ size: v })}
           />
         </Row>
-        <Row label="Pictures" title="How well the shots are drawn">
+        <Row label="Quality" title="How well the shots are drawn">
           <EnumButtons
             value={choice.quality}
             testId="film-export-quality"
             options={[
               { value: 'draft', label: 'Draft' },
               { value: 'standard', label: 'Good' },
-              { value: 'high', label: 'Finest' },
+              { value: 'high', label: 'Best' },
             ]}
             onChange={(quality) => set({ quality })}
             compact
           />
         </Row>
-        <Row label="File">
+        <Row label="Format">
           <EnumButtons
             value={choice.codec}
             options={[
@@ -285,7 +285,7 @@ export function ExportPanel({ s }: PanelProps) {
             compact
           />
         </Row>
-        <Row label="Weight" title="How finely the video is encoded">
+        <Row label="File size" title="How finely the video is encoded">
           <EnumButtons
             value={choice.video_quality}
             options={[
@@ -302,21 +302,21 @@ export function ExportPanel({ s }: PanelProps) {
             value={choice.subtitles}
             options={[
               { value: 'own', label: 'As the film says' },
-              { value: 'BURN', label: 'In the picture' },
-              { value: 'SOFT', label: 'To switch on and off' },
+              { value: 'BURN', label: 'Burned in' },
+              { value: 'SOFT', label: 'Switchable track' },
               { value: 'FILES', label: 'Only as files' },
               { value: 'NONE', label: 'None' },
             ]}
             onChange={(subtitles) => set({ subtitles })}
           />
         </Row>
-        <Row label="Part">
+        <Row label="Range">
           <EnumButtons
             value={range ? choice.part : 'ALL'}
             testId="film-export-part"
             title={range ? undefined : 'Set In and Out over the timeline to export a part'}
             options={[
-              { value: 'ALL', label: 'All of it' },
+              { value: 'ALL', label: 'Whole film' },
               { value: 'RANGE', label: 'In to Out' },
             ]}
             onChange={(v) => set({ part: range ? v : 'ALL' })}
@@ -324,7 +324,7 @@ export function ExportPanel({ s }: PanelProps) {
           />
         </Row>
       </Panel>
-      <Panel title="Files beside it" id="deliver-files" defaultOpen={false}>
+      <Panel title="More files" id="deliver-files" defaultOpen={false}>
         {FILES.map((f) => (
           <Row key={f.id} full>
             <Checkbox
