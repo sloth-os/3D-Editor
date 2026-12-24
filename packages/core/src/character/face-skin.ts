@@ -127,7 +127,11 @@ export function faceGroups(face: FaceMesh, body: SkinWeights): Map<string, Float
   const { info, measures: m, surface } = face;
   const turns = lidTurns(m.lids);
   for (let v = 0; v < n; v++) {
-    const p: Vec3 = [surface.positions[v * 3], surface.positions[v * 3 + 1], surface.positions[v * 3 + 2]];
+    const p: Vec3 = info.root[v] ?? [
+      surface.positions[v * 3],
+      surface.positions[v * 3 + 1],
+      surface.positions[v * 3 + 2],
+    ];
     let head = 0;
     const inside = info.zone[v] !== 'skin' && info.zone[v] !== 'ear';
     if (inside) head = 1;
@@ -215,13 +219,28 @@ export function flush(skin: string): Vec3 {
   return [1.04, 0.74 - 0.2 * k, 0.72 - 0.2 * k];
 }
 
+const beardShade = ({ beard }: FaceMesh, v: number): Vec3 => {
+  const i = 4 * (v - beard!.first);
+  return [beard!.colors[i], beard!.colors[i + 1], beard!.colors[i + 2]];
+};
+
 /** Vertex colours of the head over its materials (linear RGBA). */
-export function faceColors(face: FaceMesh, design: CharacterDesign): number[] {
+export function faceColors(
+  face: FaceMesh,
+  design: CharacterDesign,
+  beard: (p: Readonly<Vec3>) => number = () => 0,
+): number[] {
   const { info, measures: m, surface } = face;
   const { H, chin } = m;
   const red = flush(design.skin);
   const skin = linear(design.skin);
   const lip = linear(design.face.lip_color).map((x, i) => x / Math.max(0.004, skin[i])) as Vec3;
+  // the shade of a beard on the skin: thin hair on it, or the roots of thick hair
+  const ratio = linear(design.hair.beard_color).map((x, i) => (0.75 * x) / Math.max(0.004, skin[i])) as Vec3;
+  const bright = Math.max(...ratio);
+  // light hair makes the skin paler, never another colour than the two
+  const grown = (design.hair.beard === 'stubble' ? 0.5 : 0.85) * (bright > 1.25 ? 0.45 : 1);
+  const roots = ratio.map((x) => x * Math.min(1, 1.25 / bright)) as Vec3;
   const blush = design.face.blush;
   const spot = (p: Vec3, c: Vec3, r: Vec3): number =>
     Math.exp(-(((p[0] - c[0]) / r[0]) ** 2) - ((p[1] - c[1]) / r[1]) ** 2 - ((p[2] - c[2]) / r[2]) ** 2);
@@ -245,6 +264,8 @@ export function faceColors(face: FaceMesh, design: CharacterDesign): number[] {
       }
       a = Math.min(1, a);
       c = red.map((x) => 1 + (x - 1) * a) as Vec3;
+      const hair = zone === 'ear' ? 0 : grown * beard(p) * (1 - Math.min(1, info.lip[v]));
+      if (hair > 0) c = c.map((x, i) => x + (Math.min(1.6, roots[i]) - x) * hair) as Vec3;
       const l = info.lip[v];
       if (l > 0) {
         // over 1: into the shade between the lips
@@ -260,6 +281,7 @@ export function faceColors(face: FaceMesh, design: CharacterDesign): number[] {
       const k = 1 - 0.8 * ease(0.02 * H, 0.14 * H, p[1] - face.front(p[0], m.mouth.z));
       c = [k, k, k];
     }
+    if (zone === 'beard') c = beardShade(face, v);
     out.push(c[0], c[1], c[2], 1);
   }
   return out;

@@ -5,7 +5,7 @@ import type { VertexGroupData } from '../doc/types';
 import { transformPoint3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
-import { TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
+import { MIXED, SECOND, TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
 import { FOOT_SEAM, SHOE_TRIM, footSurface, shoeSurface } from './foot';
 import { HAND_SEAM, handSurface } from './hand';
 import { EYE_GLINT, EYE_IRIS, EYE_PUPIL, EYE_WHITE, eyeSurface } from './eyes';
@@ -13,10 +13,12 @@ import { HEAD_SLOTS, faceMesh, type FaceMesh, type HeadSlot } from './face';
 import { faceShifts } from './face-keys';
 import { bodyColors, faceColors, faceGroups, lidShifts } from './face-skin';
 import { hairSurface } from './hair';
+import { beardArea } from './beard';
 import { alongChain } from './chains';
 import type { HairHold } from './hair-lock';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
-import { CLOTHES_SLOT, type CharacterDesign } from './spec';
+import { CLOTHES_SLOT, type CharacterDesign, type ClothesItem, type ClothesSlot } from './spec';
+import { hatOf, wornSurface } from './wear';
 import { loopAt, mergeSurface, sewLoops, sewOn, surfaceOf, trimSurface, type Surface } from './surface';
 import { WeightField, toRest, type SkinWeights, type WeightStyle } from './weights';
 
@@ -77,14 +79,27 @@ function shaded(hex: string, k: number, towards: readonly [number, number, numbe
 const blended = (a: string, b: string, t: number): string =>
   shaded(a, t, [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16)) as [number, number, number]);
 
-const TITLES: Record<string, string> = {
+const ones = (n: number): Float32Array => new Float32Array(n).fill(1);
+
+const TITLES: Partial<Record<ClothesItem, string>> = {
   tshirt: 'T-shirt',
-  longsleeve: 'Longsleeve',
   tank: 'Tank Top',
-  trousers: 'Trousers',
-  shorts: 'Shorts',
-  sneakers: 'Sneakers',
-  boots: 'Boots',
+  sou_wester: "Sou'wester",
+  wellies: 'Rubber Boots',
+};
+/** The name of an item as people read it. */
+const clothesTitle = (item: ClothesItem): string =>
+  TITLES[item] ?? item.charAt(0).toUpperCase() + item.slice(1);
+
+/** Roughness of what is not made of cloth. */
+const SHINE: Partial<Record<ClothesItem, number>> = {
+  sneakers: 0.6,
+  boots: 0.55,
+  wellies: 0.32,
+  raincoat: 0.38,
+  sou_wester: 0.38,
+  glasses: 0.35,
+  backpack: 0.7,
 };
 
 /** Vertex groups of weights, only of the bones that carry something. */
@@ -128,6 +143,25 @@ function swingGroups(
     rest[v] = Math.max(0, rest[v]);
   });
   return [...out];
+}
+
+/** Gives the vertices from `first` on, as far as they are held by chains, from the bones they have to those. */
+function hangOn(
+  shape: BodyShape,
+  groups: Map<string, Float32Array>,
+  positions: readonly number[],
+  first: number,
+  holds: readonly HairHold[],
+): void {
+  const swing = swingGroups(shape, positions.slice(3 * first, 3 * (first + holds.length)), holds, '');
+  const keep = swing.find(([b]) => b === '')![1];
+  for (const g of groups.values()) keep.forEach((k, i) => (g[first + i] *= k));
+  for (const [bone, w] of swing) {
+    if (!bone) continue;
+    const g = groups.get(bone) ?? new Float32Array(positions.length / 3);
+    w.forEach((x, i) => (g[first + i] += x));
+    groups.set(bone, g);
+  }
 }
 
 const vertexAt = (s: Surface, v: number): Vec3 => [
@@ -175,7 +209,12 @@ function redness(shape: BodyShape): (p: Readonly<Vec3>) => number {
 }
 
 /** The skin of body, hands and feet as one surface, open at the neck. */
-function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: boolean): Surface {
+function skinSurface(
+  shape: BodyShape,
+  cells: (typeof CELLS)[number],
+  shod: boolean,
+  gloved = false,
+): Surface {
   const h = shape.h;
   const cell = cells.body * h;
   const f = bodyField(shape);
@@ -198,7 +237,9 @@ function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: bool
         0.03 * h - arm(p[0], p[1], p[2]),
       );
     s = trimSurface(s, (p) => -past(p) - 0.45 * cell);
-    sewOn(s, handSurface(shape, S, cells.hand * L), past, 0.6 * cell);
+    const hand = handSurface(shape, S, cells.hand * L);
+    if (gloved) hand.materials.fill(1);
+    sewOn(s, hand, past, 0.6 * cell);
     if (shod) continue;
     const leg = shape.leg[S].axis;
     const long = Math.hypot(leg.to[0] - leg.from[0], leg.to[2] - leg.from[2]);
@@ -272,32 +313,42 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     );
   };
 
-  // from the skin outwards: a top hangs over the trousers
-  const worn = new Map(design.clothes.map((c) => [CLOTHES_SLOT[c.item], c]));
-  const low = worn.get('bottom');
-  const high = worn.get('top');
-  const bottom = low ? garmentOf(shape, low.item) : null;
-  const top = high ? garmentOf(shape, high.item, bottom ? [bottom] : []) : null;
-  const garments = [bottom, top].filter((g): g is Garment => !!g);
-  const feet = worn.get('feet');
+  // from the skin outwards, each over what is under it
+  const garments: Garment[] = [];
+  const cutOf = new Map<string, Garment>();
+  for (const c of design.clothes) {
+    const g = garmentOf(shape, c.item, garments, c);
+    if (!g) continue;
+    garments.push(g);
+    cutOf.set(c.item, g);
+  }
+  const has = (slot: ClothesSlot) => design.clothes.find((c) => CLOTHES_SLOT[c.item] === slot);
+  const feet = has('feet');
+  const gloved = has('hands');
+  const headgear = hatOf(shape);
+  /** What hair and beards lie on. */
+  const around = garments.map((g) => ({ field: g.field, gap: 0.004 * h }));
 
   const skin = material('skin', 'Skin', design.skin, 0.55);
-  let body = skinSurface(shape, cells, !!feet);
+  let body = skinSurface(shape, cells, !!feet, !!gloved);
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
   // far enough in that nobody sees its end in the mouth of a wide sleeve
   body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
-  add('Body', body, [skin], 'skin', bodyColors(body.positions, design, redness(shape)));
+  const hands = gloved ? material('gloves', 'Gloves', gloved.color, 0.8) : skin;
+  add('Body', body, [skin, hands], 'skin', bodyColors(body.positions, design, redness(shape)));
 
   // ---- the head: one mesh with all that the face moves
-  const face = faceMesh(shape, cells.head * H);
+  const face = faceMesh(shape, cells.head * H, around);
   const head = face.surface;
   if (edge.length) {
     // the edge of the body, taken over point by point
     const first = mergeSurface(head, { positions: edge.flat(), faces: [], materials: [] });
     for (const list of Object.values(face.info) as unknown[][])
       for (let i = 0; i < edge.length; i++)
-        list.push(list === face.info.zone ? 'skin' : list === face.info.side ? null : 0);
+        list.push(
+          list === face.info.zone ? 'skin' : list === face.info.side || list === face.info.root ? null : 0,
+        );
     sewLoops(
       head,
       face.neck,
@@ -314,15 +365,17 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     mouth: material('mouth', 'Mouth', '#7c2226', 0.6),
     teeth: material('teeth', 'Teeth', '#fffaf0', 0.25),
     tongue: material('tongue', 'Tongue', '#d0626a', 0.4),
+    beard: material('beard', 'Beard', design.hair.beard_color, 0.55),
   };
   const groups = faceGroups(face, field.weights(head.positions));
+  if (face.beard) hangOn(shape, groups, head.positions, face.beard.first, face.beard.holds);
   put(
     'Head',
     head,
     HEAD_SLOTS.map((k) => slots[k]),
     head.positions,
     [...groups],
-    faceColors(face, design),
+    faceColors(face, design, beardArea(shape)),
   );
   parts[parts.length - 1].keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
   const eyes: string[] = [];
@@ -346,7 +399,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     [bone('eye.L', (x) => x === 'L'), bone('eye.R', (x) => x === 'R'), bone('head', (x) => x === null)],
     eye.colors,
   );
-  const hair = hairSurface(shape, cells.hair * H);
+  const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room });
   if (hair)
     put(
       'Hair',
@@ -368,12 +421,12 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
 
   for (const c of design.clothes) {
     const slot = CLOTHES_SLOT[c.item];
-    const title = TITLES[c.item];
-    const cloth = material(c.item, title, c.color, slot === 'feet' ? 0.6 : 0.85);
-    const trim =
-      c.trim === c.color
-        ? cloth
-        : material(`${c.item}_trim`, `${title} Trim`, c.trim, slot === 'feet' ? 0.7 : 0.85);
+    if (slot === 'hands') continue;
+    const title = clothesTitle(c.item);
+    const rough = SHINE[c.item] ?? 0.85;
+    const cloth = material(c.item, title, c.color, rough);
+    const trim = c.trim === c.color ? cloth : material(`${c.item}_trim`, `${title} Trim`, c.trim, rough);
+    const second = () => material(`${c.item}_pattern`, `${title} Pattern`, c.pattern_color, rough);
     const mats: string[] = [cloth];
     mats[slot === 'feet' ? SHOE_TRIM : TRIM] = trim;
     if (slot === 'feet') {
@@ -382,8 +435,34 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       add(title, both, mats, 'shoe');
       continue;
     }
-    const g = slot === 'top' ? top! : bottom!;
-    add(title, garmentSurface(shape, g, cell, slot === 'bottom' && top ? [top] : []), mats, g.bind);
+    const g = cutOf.get(c.item);
+    if (g) {
+      if (c.pattern !== 'plain') {
+        mats[SECOND] = second();
+        if (c.pattern === 'checks')
+          mats[MIXED] = material(
+            `${c.item}_mixed`,
+            `${title} Mixed`,
+            blended(c.color, c.pattern_color, 0.5),
+            rough,
+          );
+      }
+      const pattern = c.pattern === 'plain' ? null : { kind: c.pattern, width: c.pattern_size };
+      const over = garments.slice(garments.indexOf(g) + 1);
+      add(title, garmentSurface(shape, g, cell, over, pattern), mats, g.bind);
+      continue;
+    }
+    const w = slot === 'head' && headgear ? headgear.worn : wornSurface(shape, c.item, garments, cell);
+    if (!w || !w.surface.faces.length) continue;
+    mats[2] = trim;
+    const skirted = garments.some((x) => x.bind === 'skirt');
+    const base = w.bone ? null : field.weights(w.surface.positions, skirted ? 'skirt' : 'cloth');
+    const groups = base ? new Map(groupsOf(base)) : new Map([[w.bone!, ones(w.holds.length)]]);
+    hangOn(shape, groups, w.surface.positions, 0, w.holds);
+    const rest = base
+      ? toRest(w.surface.positions, base, shape.skeleton.model as ReadonlyMap<string, Mat4>)
+      : w.surface.positions;
+    put(title, w.surface, mats, rest, [...groups]);
   }
   const seen = new Set(parts.flatMap((p) => p.materials));
   return {

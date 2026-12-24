@@ -37,6 +37,7 @@ import { bodyShape } from './shape';
 import { LID_FOLLOWS } from './face-skin';
 import type { CharacterSkeleton } from './skeleton';
 import {
+  CLOTHES_SLOT,
   checkCharacterSpec,
   mergeCharacterSpec,
   readCharacterSpec,
@@ -45,6 +46,7 @@ import {
   writeCharacterSpec,
   type CharacterDesign,
   type CharacterSpec,
+  type ClothesSlot,
 } from './spec';
 
 /*
@@ -150,20 +152,21 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
   return { ...Object.fromEntries(rest), ...helpers, ...Object.fromEntries(lids) };
 }
 
-const withoutGaps = (o: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
+type Props = Record<string, string | number | boolean>;
+const withoutGaps = (o: Record<string, Props[string] | undefined>): Props =>
+  Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as Props;
 
 const bonesOf = (sk: CharacterSkeleton): ArmatureData['bones'] =>
   boneData([...sk.bones, ...sk.extra]).map((b) => ({ ...b, use_deform: true }));
 
 /** The colour the desk's plans show a character in: that of its largest garment. */
 function plainColour(design: CharacterDesign): string {
-  const item = (names: readonly string[]) => design.clothes.find((c) => names.includes(c.item))?.color;
-  return item(['tshirt', 'longsleeve', 'tank']) ?? item(['trousers', 'shorts']) ?? design.skin;
+  const item = (slot: ClothesSlot) => design.clothes.find((c) => CLOTHES_SLOT[c.item] === slot)?.color;
+  return item('outer') ?? item('top') ?? item('bottom') ?? design.skin;
 }
 
 /** The custom property that lists what swings: the character's own chains, then those somebody added. */
-function followProp(sk: CharacterSkeleton, before: unknown): Record<string, unknown> {
+function followProp(sk: CharacterSkeleton, before: unknown): Record<string, string | undefined> {
   const own = sk.chains.map(({ name, bones, stiffness, damping }) => ({
     name,
     bones,

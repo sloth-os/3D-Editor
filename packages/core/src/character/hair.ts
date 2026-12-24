@@ -2,7 +2,7 @@ import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
 import { ellipsoidShape, ShapeField } from './field';
-import { addLock, ease, lockLine, Scalp, type HairHold, type HairSurface } from './hair-lock';
+import { addLock, ease, lockLine, Scalp, type HairHold, type HairSurface, type HatRoom } from './hair-lock';
 import { hairPlan, lineHeight, type Hairline, type HairPlan } from './hair-styles';
 import { massOf, type BodyShape } from './shape';
 import { addBand, evenLoop, keepFaces, mergeSurface, openLoops, splitAlong, surfaceOf, type Surface } from './surface';
@@ -17,12 +17,6 @@ export const HAIR_LOCKS = 0;
 export const HAIR_TIE = 1;
 /** The layer under the locks: matt, and the skin shining through where it is shaved. */
 export const HAIR_CAP = 2;
-
-/** What a hat does to the hair: how far a place lies under it (m, negative outside) and the room it leaves. */
-export interface HatRoom {
-  under: (p: Readonly<Vec3>) => number;
-  room: number;
-}
 
 /** Fineness by detail: vertices round a strand, rows a head height. */
 const GRAINS = [
@@ -271,8 +265,9 @@ function pressUnder(s: Surface, scalp: Scalp, hat: HatRoom): void {
   for (let v = 0; v < p.length; v += 3) {
     let q: Vec3 = [p[v], p[v + 1], p[v + 2]];
     const deep = hat.under(q);
-    if (deep <= 0) continue;
-    const w = ease(0, 0.05 * scalp.H, deep);
+    // it is flat at the edge already and stands off again below it
+    if (deep <= -0.13 * scalp.H) continue;
+    const w = ease(-0.13 * scalp.H, -0.01 * scalp.H, deep);
     for (let i = 0; i < 3; i++) {
       const high = scalp.over(q) - hat.room;
       if (high <= 0) break;

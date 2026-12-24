@@ -271,7 +271,8 @@ export function faceShifts(face: FaceMesh): Map<string, Float32Array> {
   for (const key of FACE_KEYS) {
     const d = new Float32Array(n * 3);
     for (let v = 0; v < n; v++) {
-      const p: Vec3 = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+      // hair moves with the skin it grows in
+      const p: Vec3 = face.info.root[v] ?? [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
       if (p[1] > 0.12 * face.measures.H && face.info.zone[v] !== 'tongue') continue;
       const m = moveOf(key, face, face.info, v, p);
       if (!m || Math.abs(m.x) + Math.abs(m.z) + Math.abs(m.out) < least) continue;

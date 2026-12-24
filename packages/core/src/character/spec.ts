@@ -18,28 +18,47 @@ import { OperatorError } from '../operators/context';
 /** The desk's kinds of people. */
 const PEOPLE = Object.keys(HUMANOID_DEFAULT_HEIGHTS) as [HumanoidKind, ...HumanoidKind[]];
 
-/** Clothes a character can wear, from the skin outwards. */
-export const CLOTHES_ITEMS = [
-  'tshirt',
-  'longsleeve',
-  'tank',
-  'trousers',
-  'shorts',
-  'sneakers',
-  'boots',
-] as const;
-export type ClothesItem = (typeof CLOTHES_ITEMS)[number];
+/** Parts of the body a piece of clothing covers: only one of each is worn. */
+export type ClothesSlot =
+  'bottom' | 'top' | 'outer' | 'feet' | 'hands' | 'apron' | 'neck' | 'back' | 'cape' | 'eyes' | 'head';
 
-/** Which part of the body an item covers: only one item of each is worn. */
-export const CLOTHES_SLOT: Readonly<Record<ClothesItem, 'top' | 'bottom' | 'feet'>> = {
+/** Everything that can be worn, by what it covers; in the order it is put on. */
+const WARDROBE = {
+  trousers: 'bottom',
+  shorts: 'bottom',
   tshirt: 'top',
   longsleeve: 'top',
   tank: 'top',
-  trousers: 'bottom',
-  shorts: 'bottom',
+  shirt: 'top',
+  skirt: 'bottom',
+  dungarees: 'bottom',
+  sweater: 'top',
+  hoodie: 'top',
+  dress: 'top',
+  jacket: 'outer',
+  coat: 'outer',
+  raincoat: 'outer',
+  apron: 'apron',
   sneakers: 'feet',
   boots: 'feet',
-};
+  wellies: 'feet',
+  gloves: 'hands',
+  backpack: 'back',
+  cape: 'cape',
+  scarf: 'neck',
+  glasses: 'eyes',
+  headband: 'head',
+  beanie: 'head',
+  cap: 'head',
+  hat: 'head',
+  sou_wester: 'head',
+} as const satisfies Record<string, ClothesSlot>;
+export type ClothesItem = keyof typeof WARDROBE;
+export const CLOTHES_ITEMS = Object.keys(WARDROBE) as [ClothesItem, ...ClothesItem[]];
+export const CLOTHES_SLOT: Readonly<Record<ClothesItem, ClothesSlot>> = WARDROBE;
+
+export const PATTERNS = ['plain', 'stripes', 'checks', 'dots'] as const;
+export type PatternName = (typeof PATTERNS)[number];
 
 export const HAIR_STYLES = [
   'side_part',
@@ -59,6 +78,8 @@ export const HAIR_STYLES = [
   'wreath',
   'none',
 ] as const;
+export const BEARDS = ['none', 'stubble', 'moustache', 'goatee', 'short', 'full', 'long'] as const;
+export type BeardStyle = (typeof BEARDS)[number];
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
 /** Shapes of the face, seen from the front. */
@@ -115,7 +136,20 @@ export type CharacterBuild = z.infer<typeof characterBuildSchema>;
 export const characterClothesSchema = z.object({
   item: z.enum(CLOTHES_ITEMS).describe(`What is worn: ${CLOTHES_ITEMS.join(', ')}`),
   color: colour('Its colour').optional(),
-  trim: colour('Colour of its hems, collar or sole').optional(),
+  trim: colour('Colour of its collar, buttons, brim, waistband or sole').optional(),
+  pattern: z
+    .enum(PATTERNS)
+    .optional()
+    .describe(`Pattern of tops, coats, skirts and trousers: ${PATTERNS.join(', ')}`),
+  pattern_color: colour('Second colour of the pattern (default: the trim, else white)').optional(),
+  pattern_size: z
+    .number()
+    .min(0.01)
+    .max(0.2)
+    .optional()
+    .describe('Width of a stripe, a check or the way from dot to dot in metres (default: 1/45 of the height)'),
+  fit: dial('How a garment sits: −1 tight … 1 far too large'),
+  length: dial('Length of coats, tops, sleeves, skirts, trousers, capes and scarves: −1 shorter … 1 longer'),
 });
 export type CharacterClothes = z.infer<typeof characterClothesSchema>;
 
@@ -181,6 +215,11 @@ export const characterSpecSchema = z.object({
       color: colour('Hair and brows').optional(),
       length: dial('Length within the style: −1 shorter … 1 longer (bob, long, ponytail, braids, curls, afro, …)'),
       volume: dial('−1 lying close … 1 full'),
+      beard: z
+        .enum(BEARDS)
+        .optional()
+        .describe(`Beard: ${BEARDS.join(', ')}`),
+      beard_color: colour('Beard (default: the hair)').optional(),
       tie: colour('Bands that hold a ponytail, a bun or braids').optional(),
     })
     .optional()
@@ -192,7 +231,7 @@ export const characterSpecSchema = z.object({
     .max(12)
     .optional()
     .describe(
-      'What the character wears: a top, trousers or shorts, shoes (an empty list: nothing, barefoot)',
+      'What the character wears, one item for each part of the body (an empty list: nothing, barefoot)',
     ),
   detail: z
     .number()
@@ -205,6 +244,19 @@ export const characterSpecSchema = z.object({
 });
 export type CharacterSpec = z.infer<typeof characterSpecSchema>;
 
+/** A piece of clothing, nothing left open. */
+export interface WornItem {
+  item: ClothesItem;
+  color: string;
+  trim: string;
+  pattern: PatternName;
+  pattern_color: string;
+  /** Metres. */
+  pattern_size: number;
+  fit: number;
+  length: number;
+}
+
 /** Everything a character is built from, nothing left open. */
 export interface CharacterDesign {
   kind: HumanoidKind;
@@ -213,10 +265,10 @@ export interface CharacterDesign {
   /** The desk's bone layout for these proportions. */
   layout: HumanoidLayout & { arms: number; hands: number; drop: number };
   skin: string;
-  hair: { style: HairStyle; color: string; length: number; volume: number; tie: string };
+  hair: { style: HairStyle; color: string; length: number; volume: number; beard: BeardStyle; beard_color: string; tie: string };
   face: Required<CharacterFace>;
   eyes: Required<CharacterEyes>;
-  clothes: { item: ClothesItem; color: string; trim: string }[];
+  clothes: WornItem[];
   detail: 0 | 1 | 2;
   seed: number;
 }
@@ -321,6 +373,27 @@ const DEFAULT_COLOURS: Readonly<Record<ClothesItem, { color: string; trim: strin
   shorts: { color: '#35507a', trim: '#35507a' },
   sneakers: { color: '#f3efe6', trim: '#ffffff' },
   boots: { color: '#6b4630', trim: '#3a2a22' },
+  wellies: { color: '#39594a', trim: '#27392f' },
+  shirt: { color: '#e9e4d8', trim: '#c9c0ae' },
+  sweater: { color: '#3b6690', trim: '#3b6690' },
+  hoodie: { color: '#7a8f6a', trim: '#f0eadc' },
+  dress: { color: '#b8505a', trim: '#f0eadc' },
+  skirt: { color: '#4a5f82', trim: '#4a5f82' },
+  dungarees: { color: '#41618c', trim: '#d8b04a' },
+  jacket: { color: '#6a7d8c', trim: '#4d5c68' },
+  coat: { color: '#5c4a42', trim: '#2c2320' },
+  raincoat: { color: '#f2b51d', trim: '#3a3f4a' },
+  apron: { color: '#efe9dc', trim: '#cfc5b0' },
+  gloves: { color: '#a5473a', trim: '#a5473a' },
+  backpack: { color: '#b0633a', trim: '#7a4025' },
+  cape: { color: '#a5323a', trim: '#7a2029' },
+  scarf: { color: '#c8452f', trim: '#f0dfc0' },
+  glasses: { color: '#2b2320', trim: '#2b2320' },
+  headband: { color: '#d8574d', trim: '#d8574d' },
+  beanie: { color: '#2f4a68', trim: '#2f4a68' },
+  cap: { color: '#3b6690', trim: '#2f4f70' },
+  hat: { color: '#8a6a48', trim: '#4a3527' },
+  sou_wester: { color: '#f2b51d', trim: '#c98f12' },
 };
 
 /** Clothes of a character that says nothing about them. */
@@ -376,8 +449,20 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     const own = DEFAULT_COLOURS[c.item];
     const color = (c.color ?? own.color).toLowerCase();
     const trim = c.trim ?? (c.color && own.trim === own.color ? c.color : own.trim);
-    return { item: c.item, color, trim: trim.toLowerCase() };
+    const second = c.pattern_color ?? (trim.toLowerCase() === color ? '#f4efe4' : trim);
+    return {
+      item: c.item,
+      color,
+      trim: trim.toLowerCase(),
+      pattern: c.pattern ?? 'plain',
+      pattern_color: second.toLowerCase(),
+      pattern_size: Math.max(c.pattern_size ?? height / 45, height / 110),
+      fit: c.fit ?? 0,
+      length: c.length ?? 0,
+    };
   });
+  const order = (i: ClothesItem) => CLOTHES_ITEMS.indexOf(i);
+  clothes.sort((a, b) => order(a.item) - order(b.item));
   const own = FACES[kind];
   const skin = (spec.skin ?? '#f4a670').toLowerCase();
   const face: Required<CharacterFace> = {
@@ -418,6 +503,8 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
       color: (spec.hair?.color ?? '#5b3a29').toLowerCase(),
       length: spec.hair?.length ?? 0,
       volume: spec.hair?.volume ?? 0,
+      beard: spec.hair?.beard ?? 'none',
+      beard_color: (spec.hair?.beard_color ?? spec.hair?.color ?? '#5b3a29').toLowerCase(),
       tie: (spec.hair?.tie ?? '#c8453b').toLowerCase(),
     },
     face: { ...face, lip_color: face.lip_color.toLowerCase() },

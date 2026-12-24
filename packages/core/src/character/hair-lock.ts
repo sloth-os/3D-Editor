@@ -29,10 +29,13 @@ export const ease = (a: number, b: number, x: number): number => {
 /**
  * A place of a lock, in degrees and head heights. On the head: `a` round it (0 the front, 90 the
  * character's left, ±180 the back), `up` from the horizon through its middle to the crown, `lift` over the skin.
- * Off the head: at `a`, `r` from its axis, `z` over the chin.
+ * On the face: at `a` and the height `at` over the chin. Off the head: at `a`, `r` from its axis, `z` over the chin.
  */
 export type LockPoint =
-  { a: number; up: number; lift?: number } | { a: number; r: number; z: number } | { p: Readonly<Vec3> };
+  | { a: number; up: number; lift?: number }
+  | { a: number; at: number; lift?: number }
+  | { a: number; r: number; z: number }
+  | { p: Readonly<Vec3> };
 
 export interface Lock {
   /** From the root to the tip. */
@@ -141,9 +144,26 @@ export class Scalp {
     return [p[0] + n[0] * lift * H, p[1] + n[1] * lift * H, p[2] + n[2] * lift * H];
   }
 
+  /** The skin at a height over the chin, seen from the side `a` degrees round the head's axis. */
+  private atHeight(a: number, z: number, lift: number): Vec3 {
+    const t = (a * Math.PI) / 180;
+    const d: Vec3 = [Math.sin(t), -Math.cos(t), 0];
+    const h = this.chin + z * this.H;
+    let s = 0.75 * this.H;
+    for (let i = 0; i < 24; i++) {
+      const v = this.skin.value(d[0] * s, this.O[1] + d[1] * s, h);
+      if (Math.abs(v) < 2e-4 * this.H) break;
+      s -= 0.8 * v;
+    }
+    const p: Vec3 = [d[0] * s, this.O[1] + d[1] * s, h];
+    const n = this.out(p);
+    return [0, 1, 2].map((k) => p[k] + n[k] * lift * this.H) as Vec3;
+  }
+
   place(k: LockPoint): Vec3 {
     if ('p' in k) return [k.p[0] * this.H, k.p[1] * this.H, this.chin + k.p[2] * this.H];
     if ('up' in k) return this.on(k.a, k.up, k.lift ?? 0.02);
+    if ('at' in k) return this.atHeight(k.a, k.at, k.lift ?? 0.02);
     const t = (k.a * Math.PI) / 180;
     return [
       k.r * Math.sin(t) * this.H,
@@ -189,7 +209,7 @@ export interface LockGrain {
   along: number;
 }
 
-const liftOf = (k: LockPoint): number => ('up' in k ? (k.lift ?? 0.02) : 0.02);
+const liftOf = (k: LockPoint): number => ('up' in k || 'at' in k ? (k.lift ?? 0.02) : 0.02);
 
 /** A place on the line of a lock with its frame: along it, across it, away from the head. */
 export interface LinePlace {
@@ -237,14 +257,21 @@ export function lockLine(
   return mids;
 }
 
-/** Adds a lock to the hair. */
-export function addLock(h: HairSurface, scalp: Scalp, k: Lock, grain: LockGrain): void {
+/** Adds a lock to the hair. With `rootAt`, `roots` gets the place of the skin each vertex moves with. */
+export function addLock(
+  h: HairSurface & { roots?: Vec3[] },
+  scalp: Scalp,
+  k: Lock,
+  grain: LockGrain,
+  rootAt?: (p: Readonly<Vec3>) => Vec3,
+): void {
   const { H } = scalp;
   const turns = k.curl?.turns ?? 0;
   const mids = lockLine(scalp, k.path, (long) =>
-    Math.max(4, Math.min(48, Math.round((grain.along * long) / H + 5 * turns))),
+    Math.max(6, Math.min(48, Math.round((grain.along * long) / H + 5 * turns))),
   );
   const rows = mids.length - 1;
+  const roots = rootAt ? mids.map((m) => rootAt(m.p)) : null;
   const strands = k.strands ?? 3;
   const fan = k.fan ?? 0.2;
   const w0 = k.width * H;
@@ -298,6 +325,7 @@ export function addLock(h: HairSurface, scalp: Scalp, k: Lock, grain: LockGrain)
         const deep = strands === 1 ? 1 : 1 - 0.1 * Math.abs(o);
         const v = bright * deep * (0.66 + 0.34 * Math.max(0, z)) * (0.8 + 0.3 * ease(0.05, 0.8, t));
         h.colors.push(v, v, v, 1);
+        if (roots) h.roots!.push(roots[Math.min(rows, Math.round(g))]);
         const swing = k.chain ? ease(k.hold ?? 0.3, 1, t) : 0;
         h.holds.push(
           swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null,
@@ -317,4 +345,10 @@ export function addLock(h: HairSurface, scalp: Scalp, k: Lock, grain: LockGrain)
     put(Array.from({ length: across }, (_, j) => first + j));
     put(Array.from({ length: across }, (_, j) => first + rows * across + across - 1 - j));
   }
+}
+
+/** What a hat does to the hair: how far a place lies under it (m, negative outside) and the room it leaves. */
+export interface HatRoom {
+  under: (p: Readonly<Vec3>) => number;
+  room: number;
 }

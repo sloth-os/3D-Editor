@@ -283,6 +283,13 @@ export function neckSeam(shape: BodyShape): number {
   return neckBase + Math.min(0.012 * shape.h, 0.4 * (chin - neckBase));
 }
 
+/** The skull with its jaw and cheeks. */
+export function skullField(shape: BodyShape): ShapeField {
+  const f = new ShapeField();
+  for (const m of shape.skull) f.add(massOf(m), m.k);
+  return f;
+}
+
 /**
  * The seam as a surface: positive on the head's side of it. Outside the neck it climbs, so that broad
  * shoulders under a short neck stay with the body.
@@ -293,8 +300,7 @@ export function pastNeck(shape: BodyShape): (p: Readonly<Vec3>) => number {
   const neck = new ShapeField();
   for (const S of SIDES) neck.add(loftOf(shape.slope[S]), shape.seam.neck);
   neck.add(loftOf(shape.neck), shape.seam.neck);
-  const skull = new ShapeField();
-  for (const m of shape.skull) skull.add(massOf(m), m.k);
+  const skull = skullField(shape);
   // a jaw that hangs beside the neck, lower than the seam, is the head's
   return (p) =>
     Math.max(

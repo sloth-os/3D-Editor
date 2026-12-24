@@ -203,6 +203,8 @@ export interface Band {
   profile: readonly (readonly [number, number])[];
   /** Material slot. */
   mat: number;
+  /** Knitted in ribs: how much lower every other row stands (0 … 1). */
+  ribs?: number;
 }
 
 /**
@@ -236,7 +238,8 @@ export function addBand(
         q = onto(q);
         away = normal(q);
       }
-      s.positions.push(q[0] + away[0] * v, q[1] + away[1] * v, q[2] + away[2] * v);
+      const w = i % 2 && v > 0 ? v * (1 - (band.ribs ?? 0)) : v;
+      s.positions.push(q[0] + away[0] * w, q[1] + away[1] * w, q[2] + away[2] * w);
     }
   }
   for (let i = 0; i < n; i++)

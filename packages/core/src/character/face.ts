@@ -2,6 +2,8 @@ import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { SIDES, sideSign, type Side } from '../desk/characters/rig';
 import { fieldGradient, projectToField, surfaceNet, type SignedField } from '../generate/surface-nets';
+import { beardSurface } from './beard';
+import type { HairHold } from './hair-lock';
 import { ShapeField, ellipsoidShape } from './field';
 import { lidEdge, lidTurn, onEyeball, type FaceMeasures } from './face-measures';
 import { loftOf, massOf, pastNeck, type BodyShape } from './shape';
@@ -16,12 +18,12 @@ import { mergeSurface, openLoops, surfaceOf, type Surface } from './surface';
  */
 
 /** Material slots of the head. */
-export const HEAD_SLOTS = ['skin', 'brows', 'lashes', 'mouth', 'teeth', 'tongue'] as const;
+export const HEAD_SLOTS = ['skin', 'brows', 'lashes', 'mouth', 'teeth', 'tongue', 'beard'] as const;
 export type HeadSlot = (typeof HEAD_SLOTS)[number];
 const slot = (s: HeadSlot): number => HEAD_SLOTS.indexOf(s);
 
 export type FaceZone =
-  'skin' | 'lid' | 'lip' | 'bag' | 'brow' | 'lash' | 'teeth_upper' | 'teeth_lower' | 'tongue' | 'ear';
+  'skin' | 'lid' | 'lip' | 'bag' | 'brow' | 'lash' | 'teeth_upper' | 'teeth_lower' | 'tongue' | 'ear' | 'beard';
 
 /** What the vertices of the head are part of. */
 export interface FaceInfo {
@@ -36,6 +38,8 @@ export interface FaceInfo {
   turn: number[];
   /** Lips: how much lip there is (its colour). */
   lip: number[];
+  /** Beard: the place of the skin a vertex moves with. */
+  root: (Vec3 | null)[];
 }
 
 export interface FaceMesh {
@@ -48,6 +52,8 @@ export interface FaceMesh {
   lids: Record<Side, number[][]>;
   /** The open edge at the neck. */
   neck: number[];
+  /** The beard's vertices: the first, their colours and what they swing with. */
+  beard: { first: number; colors: number[]; holds: HairHold[] } | null;
 }
 
 /** Fineness by detail: columns, rows, rings of skin round eye and mouth. */
@@ -196,7 +202,7 @@ function frontSurface(f: ShapeField, m: FaceMeasures): (x: number, z: number) =>
 /** Collects vertices with what they are part of. */
 class FaceBuilder {
   readonly s = surfaceOf([], []);
-  readonly info: FaceInfo = { zone: [], side: [], near: [], half: [], turn: [], lip: [] };
+  readonly info: FaceInfo = { zone: [], side: [], near: [], half: [], turn: [], lip: [], root: [] };
 
   vertex(
     p: Readonly<Vec3>,
@@ -219,6 +225,7 @@ class FaceBuilder {
     i.half.push(x.half ?? 0);
     i.turn.push(x.turn ?? 0);
     i.lip.push(x.lip ?? 0);
+    i.root.push(null);
   }
 
   face(f: number[], mat: HeadSlot): void {
@@ -252,7 +259,11 @@ class FaceBuilder {
 }
 
 /** The whole head at rest, open at the neck. */
-export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
+export function faceMesh(
+  shape: BodyShape,
+  neckCell: number,
+  clothes: readonly { field: ShapeField; gap: number }[] = [],
+): FaceMesh {
   const m = shape.skeleton.face;
   const { H, chin } = m;
   const grid = GRIDS[shape.design.detail];
@@ -395,7 +406,14 @@ export function faceMesh(shape: BodyShape, neckCell: number): FaceMesh {
   teeth(b, m, front, 1);
   teeth(b, m, front, -1);
   tongue(b, m, front);
+  const locks = beardSurface(shape, clothes);
+  const first = b.s.positions.length / 3;
+  if (locks) {
+    b.add(locks.surface, 'beard', 'beard');
+    locks.roots.forEach((r, i) => (b.info.root[first + i] = r));
+  }
   return {
+    beard: locks ? { first, colors: locks.colors, holds: locks.holds } : null,
     surface: b.s,
     info: b.info,
     measures: m,
