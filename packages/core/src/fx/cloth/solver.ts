@@ -28,6 +28,8 @@ export interface ClothBody {
   held: Float32Array;
   /** Mass of each point (kg). */
   mass: Float64Array;
+  /** Points with something of their own on the wind and the gravity: m² the wind meets, share of gravity (−1 floats up). */
+  loads: { point: number; area: number; gravity: number }[];
 }
 
 export interface ClothSettings {
@@ -51,6 +53,8 @@ export interface ClothSettings {
   /** Whether the cloth keeps clear of itself. */
   self: boolean;
   seed: number;
+  /** A body that goes back to its shape: how often a second it swings to and fro, how far it gives; null: cloth. */
+  soft: { hertz: number; squash: number } | null;
 }
 
 /** Contacts are looked for this many times a frame. */
@@ -61,6 +65,60 @@ const LOOK = 0.03;
 const DEEP = 0.3;
 /** Metres round a sharp corner in which faces are kept off it. */
 const NEAR = 0.08;
+
+const TAU = 2 * Math.PI;
+/** Give of the lengths of a soft body, against the give of its points. */
+const SKIN = 6;
+
+// 3 × 3 matrices, row after row
+const det3 = (m: ArrayLike<number>): number =>
+  m[0] * (m[4] * m[8] - m[5] * m[7]) -
+  m[1] * (m[3] * m[8] - m[5] * m[6]) +
+  m[2] * (m[3] * m[7] - m[4] * m[6]);
+
+function inverse3(m: ArrayLike<number>): Float64Array {
+  const d = 1 / det3(m);
+  return Float64Array.of(
+    (m[4] * m[8] - m[5] * m[7]) * d,
+    (m[2] * m[7] - m[1] * m[8]) * d,
+    (m[1] * m[5] - m[2] * m[4]) * d,
+    (m[5] * m[6] - m[3] * m[8]) * d,
+    (m[0] * m[8] - m[2] * m[6]) * d,
+    (m[2] * m[3] - m[0] * m[5]) * d,
+    (m[3] * m[7] - m[4] * m[6]) * d,
+    (m[1] * m[6] - m[0] * m[7]) * d,
+    (m[0] * m[4] - m[1] * m[3]) * d,
+  );
+}
+
+function times3(a: ArrayLike<number>, b: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(9);
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++)
+      out[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+  return out;
+}
+
+/** The turn in a matrix (its polar decomposition, by Newton's method); none in one that is folded flat. */
+function turnOf(m: Float64Array): Float64Array {
+  let r = Float64Array.from(m);
+  const size = Math.cbrt(Math.abs(det3(r)));
+  if (!(det3(r) > 0) || !(size > 1e-12)) return Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
+  for (let i = 0; i < 9; i++) r[i] /= size;
+  for (let k = 0; k < 24; k++) {
+    const v = inverse3(r);
+    const next = new Float64Array(9);
+    let moved = 0;
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) {
+        next[i * 3 + j] = 0.5 * (r[i * 3 + j] + v[j * 3 + i]);
+        moved = Math.max(moved, Math.abs(next[i * 3 + j] - r[i * 3 + j]));
+      }
+    r = next;
+    if (moved < 1e-9) break;
+  }
+  return r;
+}
 
 export class ClothSolver {
   /** The state: places and speeds. */
@@ -79,6 +137,9 @@ export class ClothSolver {
   /** Distance kept from sharp edges. */
   private readonly edge: number;
   private pairs: Int32Array = new Int32Array(0);
+  /** Gravity of each point as a share of the scene's. */
+  private readonly falls: Float64Array;
+  private readonly kilos: number;
 
   constructor(
     readonly body: ClothBody,
@@ -94,6 +155,9 @@ export class ClothSolver {
     this.most = new Float64Array(n);
     this.air = new Float64Array(n * 6);
     this.push = new Float64Array(n * 3);
+    this.kilos = body.mass.reduce((a, b) => a + b, 0) || 1;
+    this.falls = new Float64Array(n).fill(1);
+    for (const l of body.loads) this.falls[l.point] = l.gravity;
     const lengths = body.edgeLength;
     const mean = lengths.length ? lengths.reduce((a, b) => a + b, 0) / lengths.length : 0;
     this.edge = Math.max(s.thickness, Math.min(0.1, 0.5 * mean));
@@ -150,13 +214,15 @@ export class ClothSolver {
           continue;
         }
         const w = this.weight[i];
-        v[c] = (v[c] + h * (gx + this.push[c] * w)) * keep;
-        v[c + 1] = (v[c + 1] + h * (gy + this.push[c + 1] * w)) * keep;
-        v[c + 2] = (v[c + 2] + h * (gz + this.push[c + 2] * w)) * keep;
+        const g = this.falls[i];
+        v[c] = (v[c] + h * (gx * g + this.push[c] * w)) * keep;
+        v[c + 1] = (v[c + 1] + h * (gy * g + this.push[c + 1] * w)) * keep;
+        v[c + 2] = (v[c + 2] + h * (gz * g + this.push[c + 2] * w)) * keep;
         x[c] += v[c] * h;
         x[c + 1] += v[c + 1] * h;
         x[c + 2] += v[c + 2] * h;
       }
+      if (s.soft) this.match(from, to, share, h);
       this.lengths(h, (q & 1) === 1);
       if (s.self) this.apart();
       this.limits(from, to, share);
@@ -273,6 +339,25 @@ export class ClothSolver {
       push[c + 1] += fy;
       push[c + 2] += fz;
     }
+    if (this.s.soft) {
+      // a body is blown along as a whole: its skin does not flutter
+      const f = [0, 0, 0];
+      let all = 0;
+      for (let i = 0; i < body.n; i++) {
+        all += body.mass[i];
+        for (let a = 0; a < 3; a++) f[a] += push[i * 3 + a];
+      }
+      for (let i = 0; i < push.length; i++) push[i] = (f[i % 3] * body.mass[(i / 3) | 0]) / all;
+    }
+    for (const l of body.loads) {
+      if (!(l.area > 0)) continue;
+      const [c, p] = [l.point * 3, l.point * 6];
+      const r = [0, 1, 2].map((a) => air[p + a] * (1 - t) + air[p + 3 + a] * t - v[c + a]);
+      const speed = Math.hypot(r[0], r[1], r[2]);
+      // ½ρ·c·A·v², at most what takes it along with the air
+      const k = Math.min(0.32 * l.area * speed, (0.5 * body.mass[l.point]) / h);
+      for (let a = 0; a < 3; a++) push[c + a] += k * r[a];
+    }
     const { fields } = this;
     if (!fields) return;
     const o = new Float64Array(3);
@@ -303,10 +388,79 @@ export class ClothSolver {
     }
   }
 
+  // ------------------------------------------------------------------ the shape of a soft body
+
+  /**
+   * Draws the points towards the shape they were given, turned and pressed as they are now: the best linear
+   * map from the shape to the points (Müller and others, Meshless Deformations Based on Shape Matching, 2005).
+   */
+  private match(from: Float64Array, to: Float64Array, t: number, h: number): void {
+    const { x, weight, body } = this;
+    const { hertz, squash } = this.s.soft!;
+    const { n, mass } = body;
+    const shape = (i: number) => from[i] + (to[i] - from[i]) * t;
+    const c = [0, 0, 0];
+    const q = [0, 0, 0];
+    let all = 0;
+    for (let i = 0; i < n; i++) {
+      const m = mass[i];
+      all += m;
+      for (let a = 0; a < 3; a++) {
+        c[a] += m * x[i * 3 + a];
+        q[a] += m * shape(i * 3 + a);
+      }
+    }
+    for (let a = 0; a < 3; a++) {
+      c[a] /= all;
+      q[a] /= all;
+    }
+    const P = new Float64Array(9);
+    const Q = new Float64Array(9);
+    for (let i = 0; i < n; i++) {
+      const m = mass[i];
+      for (let a = 0; a < 3; a++) {
+        const p = m * (x[i * 3 + a] - c[a]);
+        const s = m * (shape(i * 3 + a) - q[a]);
+        for (let b = 0; b < 3; b++) {
+          const o = shape(i * 3 + b) - q[b];
+          P[a * 3 + b] += p * o;
+          Q[a * 3 + b] += s * o;
+        }
+      }
+    }
+    // a flat shape has no thickness to work with
+    const some = 1e-6 * (Q[0] + Q[4] + Q[8]) + 1e-15;
+    for (let a = 0; a < 3; a++) Q[a * 4] += some;
+    const A = times3(P, inverse3(Q));
+    const R = turnOf(P);
+    // the volume stays: what is pressed flat gets wide
+    const d = det3(A);
+    const even = d > 0.05 ? 1 / Math.cbrt(d) : 0;
+    const M = new Float64Array(9);
+    for (let k = 0; k < 9; k++) M[k] = even ? squash * even * A[k] + (1 - squash) * R[k] : R[k];
+    // the farther it is pressed out of its shape, the harder it pushes back
+    let strain = 0;
+    for (let i = 0; i < 9; i++) strain += (A[i] - R[i]) ** 2;
+    const k = Math.min(0.9, (TAU * hertz * h) ** 2 * (1 + 7 * Math.min(4, strain)));
+    for (let i = 0; i < n; i++) {
+      if (weight[i] === 0) continue;
+      const o = i * 3;
+      const [a, b, e] = [shape(o) - q[0], shape(o + 1) - q[1], shape(o + 2) - q[2]];
+      for (let r = 0; r < 3; r++)
+        x[o + r] += k * (c[r] + M[r * 3] * a + M[r * 3 + 1] * b + M[r * 3 + 2] * e - x[o + r]);
+    }
+  }
+
   // ------------------------------------------------------------------ lengths
 
   private lengths(h: number, back: boolean): void {
     const { body, s } = this;
+    if (s.soft) {
+      // its skin only keeps neighbours together: the same for a light body as for a heavy one
+      const give = (2 * body.n * SKIN) / this.kilos;
+      this.hold(body.edges, body.edgeLength, give, false, back);
+      return;
+    }
     this.hold(body.folds, body.foldLength, s.foldGive / (h * h), true, back);
     this.hold(body.edges, body.edgeLength, s.stretchGive / (h * h), false, back);
     // no point gets farther from what holds it than the cloth is long

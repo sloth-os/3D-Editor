@@ -13,8 +13,12 @@ export const clothModifier: ModifierDef<typeof clothSchema> = {
   description: 'Cloth that hangs from where it is held, lies on things and flies in the wind',
   schema: clothSchema,
   timeDependent: true,
-  dependencies: (p) => [...p.colliders, ...p.wearer],
-  history: (p) => ({ objects: [...p.colliders, ...p.wearer], input: true, air: true }),
+  dependencies: (p) => [...p.colliders, ...p.wearer, ...p.follow.map((f) => f.object)],
+  history: (p) => ({
+    objects: [...p.colliders, ...p.wearer, ...p.follow.map((f) => f.object)],
+    input: true,
+    air: true,
+  }),
   apply(mesh, p, ctx) {
     const at = clothAt(mesh, p, ctx);
     const m = at && invert4(ctx.objectMatrix);

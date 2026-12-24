@@ -76,6 +76,8 @@ export function clothBody(
   held: Float32Array,
   weight: number,
   size: number,
+  line = { weight: 0, area: 0 },
+  loads: readonly { point: number; kg: number; area: number }[] = [],
 ): ClothBody {
   const n = rest.length / 3;
   const length = (i: number, j: number) =>
@@ -136,6 +138,29 @@ export function clothBody(
       }
     }
   }
+  // lines: ropes, strings, the threads of a net
+  const hung: ClothBody['loads'] = [];
+  const next: number[][] = [];
+  for (let k = 0; k + 1 < mesh.looseEdges.length; k += 2) {
+    const [i, j] = [mesh.looseEdges[k], mesh.looseEdges[k + 1]];
+    add(edges, i, j);
+    (next[i] ??= []).push(j);
+    (next[j] ??= []).push(i);
+    const l = length(i, j);
+    for (const p of [i, j]) {
+      mass[p] += (l * line.weight) / 2;
+      if (line.area > 0) hung.push({ point: p, area: (l * line.area) / 2, gravity: 1 });
+    }
+  }
+  next.forEach((ends) => {
+    for (let a = 0; a < ends.length; a++)
+      for (let b = a + 1; b < ends.length; b++) add(folds, ends[a], ends[b]);
+  });
+  for (const { point, kg, area } of loads) {
+    if (!(point >= 0 && point < n)) continue;
+    mass[point] += Math.abs(kg);
+    hung.push({ point, area, gravity: kg < 0 ? -1 : 1 });
+  }
   const heldNow = Float32Array.from(held);
   let total = 0;
   let count = 0;
@@ -162,6 +187,7 @@ export function clothBody(
     tetherLength,
     held: heldNow,
     mass,
+    loads: hung,
   };
 }
 

@@ -38,8 +38,10 @@ import { clothSchema, type ClothParams } from './simulate';
 
 /** Custom properties of a cloth (its preset) and of what was made with it (the cloth's id). */
 export const CLOTH_PROP = 'fx_cloth';
-const CLOTH_PART_PROP = 'fx_cloth_of';
-const PINS = 'Cloth Pins';
+export const CLOTH_PART_PROP = 'fx_cloth_of';
+/** Custom property of a rope: the objects whose copy hangs on it, hidden meanwhile. */
+export const TAKEN_PROP = 'fx_rope_took';
+export const PINS = 'Cloth Pins';
 
 export const FABRICS = {
   SILK: { weight: 0.07, stiffness: 0.03, damping: 0.15, friction: 0.25 },
@@ -148,13 +150,13 @@ function chosen(p: ClothFields): Partial<ClothParams> {
   return out as Partial<ClothParams>;
 }
 
-function objectOf(doc: SceneDoc, ref: string): ObjectData {
+export function objectOf(doc: SceneDoc, ref: string): ObjectData {
   const o = doc.resolveObject(ref);
   if (!o) throw new OperatorError(`There is no object '${ref}'`, 'NOT_FOUND');
   return o;
 }
 
-function meshesOf(doc: SceneDoc, refs: readonly string[]): string[] {
+export function meshesOf(doc: SceneDoc, refs: readonly string[]): string[] {
   return refs.flatMap((r) => {
     const o = objectOf(doc, r);
     if (o.type === 'MESH') return [o.id];
@@ -192,7 +194,7 @@ function boxOf(doc: SceneDoc, ids: readonly string[]): { min: Vec3; max: Vec3 } 
   return min[0] <= max[0] ? { min, max } : null;
 }
 
-const modifier = (type: string, name: string, params: Record<string, unknown>): ModifierData => ({
+export const modifier = (type: string, name: string, params: Record<string, unknown>): ModifierData => ({
   id: newId(),
   name,
   type,
@@ -203,7 +205,8 @@ const modifier = (type: string, name: string, params: Record<string, unknown>): 
   params,
 });
 
-const clothOf = (o: ObjectData): ModifierData | undefined => o.modifiers.find((m) => m.type === 'CLOTH');
+export const clothOf = (o: ObjectData): ModifierData | undefined =>
+  o.modifiers.find((m) => m.type === 'CLOTH');
 
 /** An upright rod of `length` along an axis from the origin. */
 function rod(radius: number, length: number, along: 'X' | 'Z', sag = 0): MeshData {
@@ -247,12 +250,20 @@ export function removeCloth(doc: SceneDoc, id: string): number {
   const o = doc.getObject(id);
   const c = o && clothOf(o);
   if (!o || !c) return 0;
-  if (o.custom_props[CLOTH_PROP] === 'CUSTOM' || o.custom_props[CLOTH_PROP] === undefined) {
+  if (
+    o.custom_props[CLOTH_PROP] === 'CUSTOM' ||
+    o.custom_props[CLOTH_PROP] === 'SOFT' ||
+    o.custom_props[CLOTH_PROP] === undefined
+  ) {
     const { [CLOTH_PROP]: _gone, ...props } = o.custom_props;
     doc.updateObject(id, { modifiers: o.modifiers.filter((m) => m !== c), custom_props: props });
     return 1;
   }
   const parts = doc.listObjects().filter((x) => x.custom_props[CLOTH_PART_PROP] === id);
+  // what hung on a rope is seen again
+  const taken = o.custom_props[TAKEN_PROP];
+  for (const x of typeof taken === 'string' ? taken.split(' ') : [])
+    if (doc.getObject(x)) doc.updateObject(x, { hide_viewport: false, hide_render: false });
   const ids = [id, ...parts.map((x) => x.id)];
   doc.removeObjects(ids);
   return ids.length;
@@ -641,7 +652,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
       id: 'fx.cloth_update',
       label: 'Change Cloth',
       description:
-        'Changes a cloth: what it is made of, what it touches (`touches` adds, `not_touches` takes away), where it ' +
+        'Changes a cloth, a rope or a soft body: what it is made of, what it touches (`touches` adds, `not_touches` takes away), where it ' +
         'starts. fx.remove takes it away (an object of your own stays, without cloth). Returns what fx.cloth_add returns.',
       category: 'Effects',
       redoable: true,
@@ -649,6 +660,13 @@ export function registerClothOperators(reg: OperatorRegistry): void {
         cloth: z.string().describe('The cloth (id or name)'),
         touches: z.array(z.string()).max(20).default([]).describe('Objects it touches from now on'),
         not_touches: z.array(z.string()).max(20).default([]).describe('Objects it passes through again'),
+        wobble: z
+          .number()
+          .min(0.5)
+          .max(25)
+          .optional()
+          .describe('Soft bodies: how often a second they swing to and fro'),
+        squash: z.number().min(0).max(0.95).optional().describe('Soft bodies: how far they are pressed flat'),
         set: setField,
         ...clothFields,
       }),
@@ -672,7 +690,18 @@ export function registerClothOperators(reg: OperatorRegistry): void {
         const colliders = [...new Set([...was.colliders, ...meshesOf(doc, p.touches)])].filter(
           (x) => !out.has(x) && x !== o.id && !was.wearer.includes(x),
         );
-        const params = clothSchema.parse({ ...was, colliders, ...chosen(p) });
+        if ((p.wobble !== undefined || p.squash !== undefined) && !was.soft)
+          throw new OperatorError(
+            `'${o.name}' is no soft body: \`wobble\` and \`squash\` belong to those of fx.soft_add`,
+            'INVALID_PARAMS',
+          );
+        const params = clothSchema.parse({
+          ...was,
+          colliders,
+          ...chosen(p),
+          ...(p.wobble !== undefined && { soft: p.wobble }),
+          ...(p.squash !== undefined && { squash: p.squash }),
+        });
         doc.updateObject(o.id, { modifiers: o.modifiers.map((m) => (m === c ? { ...m, params } : m)) });
         if (p.set !== undefined)
           for (const x of [o, ...doc.listObjects().filter((x) => x.custom_props[CLOTH_PART_PROP] === o.id)])

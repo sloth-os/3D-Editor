@@ -261,6 +261,16 @@ function estimateParsed(
       const faces = THROWN_FACES[p.kind === 'FOUNTAIN' ? 'FOUNTAIN' : 'CROWN'];
       return { result: { faces, corners: 4 * faces, vertices: faces }, bytes: K.OCEAN * faces, lower: '' };
     }
+    case 'ROPE': {
+      // a line has at most 420 rows of nine faces or 260 links of fifty, a bridge its planks and posts
+      const lines = Math.max(1, Math.floor(V / Math.max(2, num(p.points, 24))));
+      const faces = lines * 13_200 + 10 * num(p.planks, 20);
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: K.OCEAN * faces,
+        lower: 'the lines of the mesh',
+      };
+    }
     case 'SOLIDIFY': {
       const rimOnly = !!p.use_rim_only;
       const result = rimOnly ? same(input) : { faces: 2 * F, corners: 2 * C, vertices: 2 * V };

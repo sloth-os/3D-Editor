@@ -27,6 +27,7 @@ import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch
 import { emittersOf, storedEmitterSettings } from './tracks';
 import { oceanOf } from './water/float';
 import { registerClothOperators, removeCloth } from './cloth/operators';
+import { registerRopeOperators } from './cloth/rope-operators';
 import { registerWaterOperators, removeWater } from './water/operators';
 import { describeSwarm, registerSwarmOperator, removeSwarm } from './swarm-operator';
 import { registerWindOperator } from './wind-operator';
@@ -246,6 +247,7 @@ function seenAt(doc: SceneDoc, id: string, frame: number) {
 export function registerFxOperators(reg: OperatorRegistry): void {
   registerWaterOperators(reg);
   registerClothOperators(reg);
+  registerRopeOperators(reg);
   registerWindOperator(reg);
   registerSwarmOperator(reg);
   reg.register(

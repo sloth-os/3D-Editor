@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Mat4, Vec3 } from '../../math/types';
+import { multiply4 } from '../../math/mat4';
 import type { VertexGroupData } from '../../doc/types';
 import { vertexGroupWeights } from '../../mesh/shape-keys';
 import type { MeshData } from '../../mesh/types';
@@ -58,6 +59,43 @@ export const clothSchema = z.object({
   settle: z.number().min(0).max(20).default(2).describe('Seconds it hangs before the first frame shows it'),
   start: z.number().nullable().default(null).describe('Frame it starts at (default: the first of the scene)'),
   seed: z.number().int().min(0).max(1e6).default(0),
+  line: z.number().min(0).max(100).default(0.1).describe('kg for a metre of its loose edges: ropes, strings'),
+  line_width: z.number().min(0).max(2).default(0).describe('How wide a rope is to the wind (m)'),
+  loads: z
+    .array(
+      z.object({
+        point: z.number().int().min(0),
+        kg: z.number().min(-1000).max(10_000),
+        area: z.number().min(0).max(1000).default(0),
+      }),
+    )
+    .max(64)
+    .default([])
+    .describe('Weights that hang on points; negative ones float up. `area`: m² the wind meets'),
+  follow: z
+    .array(
+      z.object({
+        object: z.string(),
+        bone: z.string().default(''),
+        point: z.number().int().min(0),
+        at: z.tuple([z.number(), z.number(), z.number()]),
+      }),
+    )
+    .max(64)
+    .default([])
+    .describe('Held points that go along with other objects or bones: where in their space'),
+  soft: z
+    .number()
+    .min(0)
+    .max(30)
+    .default(0)
+    .describe('A body that goes back to its shape: how often a second it swings to and fro; 0: cloth'),
+  squash: z
+    .number()
+    .min(0)
+    .max(0.95)
+    .default(0.5)
+    .describe('With `soft`: how far it is pressed flat and long'),
 });
 export type ClothParams = z.infer<typeof clothSchema>;
 
@@ -80,6 +118,9 @@ interface Run {
   places: Map<number, Float32Array>;
   states: Map<number, { x: Float32Array; v: Float32Array }>;
   parts: Collider[];
+  follow: ClothParams['follow'];
+  /** Nothing holds it: how its shape is moved after its start does not matter. */
+  free: boolean;
 }
 
 interface Collider {
@@ -117,13 +158,43 @@ const settingsOf = (p: ClothParams, h: ModifierHistory): ClothSettings => ({
   loose: p.loose,
   self: p.self,
   seed: p.seed,
+  soft: p.soft > 0 ? { hertz: p.soft, squash: p.squash } : null,
 });
 
-function shapeAt(h: ModifierHistory, frame: number, points: number): Float64Array | null {
+function shapeAt(
+  h: ModifierHistory,
+  frame: number,
+  points: number,
+  follow: ClothParams['follow'],
+): Float64Array | null {
   const mesh = h.inputAt(frame);
   const matrix = h.worldAt(null, frame);
   if (!mesh || !matrix || mesh.positions.length !== points * 3) return null;
-  return placed([{ mesh, matrix }]);
+  const shape = placed([{ mesh, matrix }]);
+  const moved: Vec3 = [0, 0, 0];
+  const own = new Set<number>();
+  for (const f of follow) {
+    const m = f.bone ? boneAt(h, f.object, f.bone, frame) : h.worldAt(f.object, frame);
+    if (!m || f.point >= points) continue;
+    const [x, y, zz] = f.at;
+    own.add(f.point);
+    for (let k = 0; k < 3; k++) {
+      const to = m[k] * x + m[4 + k] * y + m[8 + k] * zz + m[12 + k];
+      moved[k] += to - shape[f.point * 3 + k];
+      shape[f.point * 3 + k] = to;
+    }
+  }
+  // the rest of the shape goes along with them
+  if (own.size)
+    for (let i = 0; i < points; i++)
+      if (!own.has(i)) for (let k = 0; k < 3; k++) shape[i * 3 + k] += moved[k] / own.size;
+  return shape;
+}
+
+function boneAt(h: ModifierHistory, id: string, bone: string, frame: number): Mat4 | null {
+  const a = h.armatureAt(id, frame);
+  const b = a?.pose.bones.get(bone);
+  return a && b ? multiply4(a.matrix, b.matrix) : null;
 }
 
 function partsAt(h: ModifierHistory, ids: readonly string[], frame: number) {
@@ -143,7 +214,7 @@ function begin(
 ): Run | null {
   const start = Math.floor(p.start ?? h.frameStart);
   const n = input.positions.length / 3;
-  const shape = shapeAt(h, start, n);
+  const shape = shapeAt(h, start, n, p.follow);
   if (!shape || !n) return null;
   const m = h.worldAt(null, start)!;
   const scale = Math.cbrt(
@@ -158,7 +229,8 @@ function begin(
   const flat = own && own.positions.length === n * 3 ? own : null;
   const rest = flat ? Float64Array.from(flat.positions, (v) => v * scale) : shape;
   const held = heldPoints(p, flat ?? input, ctx.vertexGroups);
-  const body = clothBody(input, rest, held, p.weight, p.size);
+  const line = { weight: p.line, area: p.line_width };
+  const body = clothBody(input, rest, held, p.weight, p.size, line, p.loads);
   const parts: Collider[] = [
     ...p.colliders.map((id) => [id]),
     ...(p.wearer.length ? [p.wearer] : []),
@@ -173,6 +245,12 @@ function begin(
     parts.map((c) => c.mesh),
   );
   const seconds = 1 / (ctx.fps ?? 24);
+  const free = !body.held.some((w) => w > 0);
+  if (p.soft > 0 && free) {
+    // it goes on as it was moved until now
+    const before = shapeAt(h, start - 1, n, p.follow);
+    if (before) for (let i = 0; i < before.length; i++) solver.v[i] = (shape[i] - before[i]) / seconds;
+  }
   const settle = Math.round(p.settle / seconds);
   let air = h.airAt(start - settle);
   for (let k = settle; k > 0; k--) {
@@ -190,6 +268,8 @@ function begin(
     places: new Map(),
     states: new Map(),
     parts,
+    follow: p.follow,
+    free,
   };
   run.places.set(start, solver.x.slice());
   run.states.set(start, { x: solver.x.slice(), v: solver.v.slice() });
@@ -203,7 +283,7 @@ function rewind(run: Run, h: ModifierHistory, frame: number): void {
   const s = run.states.get(from)!;
   run.solver.restore(s.x, s.v);
   run.frame = from;
-  run.shape = shapeAt(h, from, run.size) ?? run.shape;
+  if (!run.free) run.shape = shapeAt(h, from, run.size, run.follow) ?? run.shape;
   for (const c of run.parts) {
     const seen = partsAt(h, c.ids, from);
     if (!c.mesh.fits(seen)) continue;
@@ -239,7 +319,7 @@ function advance(run: Run, h: ModifierHistory, seconds: number): void {
   const frame = run.frame + 1;
   const { solver } = run;
   let from = run.shape;
-  const to = shapeAt(h, frame, run.size) ?? from;
+  const to = (run.free ? null : shapeAt(h, frame, run.size, run.follow)) ?? from;
   const cut = cutBetween(from, to);
   const jumped = cut !== null;
   if (cut) {
@@ -315,6 +395,8 @@ export function clothAt(input: MeshData, p: ClothParams, ctx: ModifierContext): 
     if (!made) return null;
     store.set(slot, (run = made));
   }
+  // what is let go at its start is moved by hand until then
+  if (run.free && p.soft > 0 && ctx.frame < run.start) return null;
   const seconds = 1 / (ctx.fps ?? 24);
   const frame = Math.max(run.start, ctx.frame);
   const f0 = Math.floor(frame);
