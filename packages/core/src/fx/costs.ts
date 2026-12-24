@@ -12,6 +12,16 @@ import type { Estimator } from '../operators/memory-base';
 const effectObjects: Estimator = () =>
   withObjects(null, { objects: 5, datablocks: { lights: 1, meshes: 3, materials: 1 }, extraJson: 16_000 });
 
+/** A cloth: up to 120 × 120 faces, a pole and a line, a colour for each piece of washing. */
+const clothObject: Estimator = (_ctx, p) => {
+  const fine = typeof p.fineness === 'number' ? p.fineness : 1;
+  return withObjects(null, {
+    objects: 3,
+    datablocks: { meshes: 3, materials: 8 },
+    extraJson: Math.round(1_500_000 * Math.max(1, fine * fine)),
+  });
+};
+
 /** Looks at one frame of the scene: its evaluation, and the particles it may have. */
 const PARTICLE_BYTES = 200;
 const lookAtFrame: Estimator = (ctx) => {
@@ -28,9 +38,32 @@ export const FX_COSTS: OperatorCosts = {
   estimates: {
     'fx.add': effectObjects,
     'fx.update': effectObjects,
+    'fx.ocean_add': effectObjects,
+    'fx.cloth_add': clothObject,
+    'fx.rope_add': clothObject,
     'fx.describe': lookAtFrame,
     'fx.emitter': lookAtFrame,
   },
-  unestimated: [{ match: 'fx.remove', reason: 'removes objects' }],
-  boundedGrowth: {},
+  unestimated: [
+    { match: 'fx.remove', reason: 'removes objects' },
+    { match: 'fx.ocean_update', reason: 'changes numbers of a water, whose grid has a fixed most' },
+    { match: 'fx.cloth_update', reason: 'changes numbers of a cloth' },
+    { match: 'fx.soft_add', reason: 'one modifier with a few numbers' },
+    { match: 'fx.wind', reason: 'one empty with a few numbers' },
+    { match: 'fx.swarm', reason: 'one object that holds its way; at most 5,000 lights' },
+    { match: 'fx.float', reason: 'a few numbers on at most twelve objects' },
+  ],
+  boundedGrowth: {
+    'fx.cloth_update.steps': 'steps of the simulation a frame, at most 60: time, not memory',
+    'fx.float.objects': 'at most twelve objects with a few numbers each',
+    'fx.float.length': 'length of a hull in metres, not a count',
+    'fx.float.width': 'width of a hull in metres, not a count',
+    'fx.ocean_update.height': 'height of the waves in metres, not a count',
+    'fx.ocean_update.length': 'length of the waves in metres, not a count',
+    'fx.swarm.path.frame': 'at most 8 lamps, each keyed at no more than 4,000 frames whatever the length',
+    'fx.swarm.path.height': 'height of a form in metres, not a count',
+    'fx.swarm.count': 'at most 5,000 lights, worked out when a frame is drawn',
+    'fx.swarm.width': 'width of the ribbon in metres, not a count',
+    'fx.wind.frame': 'one or two keyframes at a frame',
+  },
 };

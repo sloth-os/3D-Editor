@@ -7,6 +7,8 @@ import type { MeshData } from '../mesh/types';
 import { meshBounds } from '../mesh/types';
 import { proceduralSurface, type ProceduralSurface } from '../material/surface';
 import { evaluatedOrco } from '../material/orco';
+import { waterOf } from '../fx/water/surface';
+import { WaterShade, mirrorView } from './water';
 import { prepareSky, sampleSkyModel, sampleSkyPixel, skyIrradianceSH, skySun, type SkyModel } from './sky';
 import {
   environmentLighting,
@@ -450,6 +452,13 @@ const CLAY_ALBEDO = 0.5;
 const CLAY_ROUGHNESS = 0.85;
 const CLAY_WATER_ALBEDO = 0.16;
 const CLAY_WATER_ROUGHNESS = 0.2;
+const CLAY_WATER = {
+  r: CLAY_WATER_ALBEDO,
+  g: CLAY_WATER_ALBEDO,
+  b: CLAY_WATER_ALBEDO,
+  roughness: CLAY_WATER_ROUGHNESS,
+  vertexColors: false,
+};
 
 /**
  * Whether the clay look shows a material as water: smooth, non-metallic, clear-less and blue (the
@@ -704,9 +713,18 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const meshes = renderItems(scene, { forRender: true }).filter((o) => o.mesh.faces.length > 0);
   // the size of the scene, for shadows and the like: without the flying particles of effects, whose
   // comings and goings must change nothing but themselves
-  const lasting = meshes.some((o) => o.particle) ? meshes.filter((o) => !o.particle) : meshes;
+  // (nor open water, which reaches to the horizon)
+  const lasting = meshes.some((o) => o.particle || waterOf(o.mesh))
+    ? meshes.filter((o) => !o.particle && !waterOf(o.mesh))
+    : meshes;
   const bounds = evaluatedBounds(lasting.length ? lasting : meshes);
-  const view = resolveView(doc, scene, opts, aspect, bounds);
+  const view = resolveView(
+    doc,
+    scene,
+    opts,
+    aspect,
+    meshes.some((o) => waterOf(o.mesh)) ? evaluatedBounds(meshes.filter((o) => !o.particle)) : bounds,
+  );
   if (
     (opts.engine ?? doc.getRender().engine) === 'PATHTRACER' &&
     opts.shading !== 'SOLID' &&
@@ -872,7 +890,30 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       if (ts) texSpace = { min: ts.min, max: ts.max, orco };
     }
     const objIndex = objectIndex.get(o.object.id) ?? 0;
-    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1 };
+    const wet = solid ? null : waterOf(mesh);
+    if (wet && clay) fallback = { ...fallback, ...CLAY_WATER };
+    else if (wet && colour) {
+      const s = wet.surface.s;
+      const [r, g, b] = [0, 1, 2].map((k) => (s.deep[k] + s.shallow[k]) / 2);
+      fallback = { ...fallback, r, g, b, vertexColors: false };
+    } else if (wet) {
+      // (a boat keeps the water out of its inside: holes, as in a cut-out)
+      const holes = wet.surface.hulls.length > 0;
+      fallback = {
+        ...fallback,
+        alpha: 1,
+        threshold: 0.5,
+        blend: holes ? 1 : 0,
+        vertexColors: false,
+        tex: null,
+        procedural: null,
+        maps: null,
+      };
+      fallback.water = new WaterShade(wet.surface, wet.rest, o.worldMatrix, view, height, fallback);
+      fallback.water.material.water = fallback.water;
+    }
+    if (wet) mats = [];
+    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet };
   });
   // world-space vertices per item, shared by the main view, the shadow maps and the probe's faces
   const worldCache = new Map<Mat4, WorldVertices>();
@@ -909,7 +950,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         });
         ras.mode = SHADE_DEPTH;
         ras.sortTriangles = false;
-        drawOpaque(ras);
+        ras.bufferCache = RENDER_BUFFERS;
+        ras.worldCache = worldCache;
+        for (const d of draws) if (!d.wet) drawItem(ras, d);
         return ras.depth;
       };
     /** The depths a lamp of the film sees, without its own glowing parts: bulbs, shades, flames. */
@@ -925,7 +968,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       ras.bufferCache = RENDER_BUFFERS;
       ras.worldCache = worldCache;
       for (const d of draws)
-        if (!(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp)))
+        if (!d.wet && !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp)))
           drawItem(ras, d);
       return ras.depth;
     };
@@ -946,7 +989,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           : null;
       if (c.kind === 'sun') {
         boxes ??= draws
-          .map((d) => (d.o.particle ? null : itemBounds(d.mesh, d.o.worldMatrix)))
+          .map((d) => (d.o.particle || d.wet ? null : itemBounds(d.mesh, d.o.worldMatrix)))
           .filter((b): b is Bounds => !!b);
         return buildSunShadow(c, view, boxes, opts.shadowFit ?? null, depthPass(`shadow:${i}`));
       }
@@ -981,7 +1024,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           const key = new Float32Array(w * h);
           const normal = new Float32Array(w * h * 3);
           ras.pixels = { width: w, height: h, key, normal, object: null };
-          for (const d of draws) if (!(lamp && d.mats.some(glows))) drawItem(ras, d);
+          for (const d of draws) if (!d.wet && !(lamp && d.mats.some(glows))) drawItem(ras, d);
           return { key, normal, color: ras.color };
         };
       const patches = bouncePatches(casting, view, bounds, Math.pow(2, scene.render.exposure ?? 0), coarse);
@@ -1039,6 +1082,37 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       r.probe = r.mirror.seen;
     } else r.probe = probeLighting(faces, background);
   }
+  // the scene upside down in every water that is not too rough to show it
+  if (!view.ortho)
+    for (const d of draws) {
+      const water = d.fallback.water;
+      if (!water || water.surface.s.height > MIRROR_WAVES || !(d.o.worldMatrix[10] > 0)) continue;
+      const level = d.o.worldMatrix[14];
+      if (!(view.eye[2] > level)) continue;
+      const below = mirrorView(view, level);
+      const w = Math.max(16, Math.round(Math.min(width / 2, 640)));
+      const h = Math.max(9, Math.round((w * height) / width));
+      const ras = new Rasterizer(w, h, below);
+      ras.mode = SHADE_MATERIAL;
+      ras.nested = true;
+      ras.sortTriangles = false;
+      ras.probe = r.probe;
+      ras.bufferCache = RENDER_BUFFERS;
+      ras.worldCache = worldCache;
+      ras.mistDensity = r.mistDensity;
+      ras.mistColor = r.mistColor;
+      light(ras);
+      for (const e of draws) if (!e.wet) drawItem(ras, e);
+      ras.flushTransparent();
+      water.mirror = {
+        width: w,
+        height: h,
+        color: ras.color,
+        cov: ras.cov,
+        key: ras.depth,
+        viewProj: below.viewProj,
+      };
+    }
   if (opts.filmLight && !solid && !(r.wireHalfWidth > 0)) {
     // the light of the film is dear: what is hidden is not worked out
     const mode = r.mode;
@@ -1596,6 +1670,8 @@ function reflective(m: SurfaceMaterial): boolean {
 const PROBE_FACE = 32;
 /** The same of the film camera, whose mirror rays are followed (film-mirror.ts). */
 const PROBE_FACE_FILM = 64;
+/** Waters with higher waves (m) mirror the sky and the lamps, not the things around them. */
+const MIRROR_WAVES = 2.2;
 /**
  * Grid cells per axis of the coarse proxies that the reflection probe's faces and its depth
  * pre-pass draw instead of dense meshes (`Rasterizer.lodCells`): about one cell per face pixel

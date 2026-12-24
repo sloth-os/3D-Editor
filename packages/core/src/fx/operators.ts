@@ -20,10 +20,17 @@ import {
   type WrittenEffect,
 } from './effects';
 import { matrixScale } from './emitter';
+import { homeOf, moveHome, setAround, setField } from './home';
 import { effectBounds } from './seen';
 import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPresetName } from './presets';
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
 import { emittersOf, storedEmitterSettings } from './tracks';
+import { oceanOf } from './water/float';
+import { registerClothOperators, removeCloth } from './cloth/operators';
+import { registerRopeOperators } from './cloth/rope-operators';
+import { registerWaterOperators, removeWater } from './water/operators';
+import { describeSwarm, registerSwarmOperator, removeSwarm } from './swarm-operator';
+import { registerWindOperator } from './wind-operator';
 import { MAX_EMITTER_PARTICLES, MAX_SCENE_PARTICLES } from './types';
 
 /*
@@ -119,6 +126,11 @@ function resolveEffect(ctx: OperatorContext, ref: string): ObjectData {
 
 const rounded = (v: readonly number[]): number[] => v.map((x) => Math.round(x * 1000) / 1000);
 
+const setNameOf = (doc: SceneDoc, o: ObjectData): string | null => {
+  const id = setAround(doc, o.collection);
+  return id && (doc.getCollection(id)?.name ?? null);
+};
+
 /** What an operator says of an effect it made. */
 function report(doc: SceneDoc, id: string, preset: EffectPreset, w: WrittenEffect, warnings: string[]) {
   const o = doc.getObject(id)!;
@@ -138,6 +150,7 @@ function report(doc: SceneDoc, id: string, preset: EffectPreset, w: WrittenEffec
     ...(preset.kind !== 'AROUND' && { location: rounded([M[12], M[13], M[14]]) }),
     scale: rounded([w.plan.scale])[0],
     size: preset.size + (Math.abs(w.plan.scale - 1) > 0.01 ? ` (times ${rounded([w.plan.scale])[0]})` : ''),
+    set: setNameOf(doc, o),
     frames: w.plan.frames,
     emitters: w.systems.map((s) => s.name),
     most_particles: n,
@@ -232,6 +245,11 @@ function seenAt(doc: SceneDoc, id: string, frame: number) {
 }
 
 export function registerFxOperators(reg: OperatorRegistry): void {
+  registerWaterOperators(reg);
+  registerClothOperators(reg);
+  registerRopeOperators(reg);
+  registerWindOperator(reg);
+  registerSwarmOperator(reg);
   reg.register(
     defineOperator({
       id: 'fx.add',
@@ -285,6 +303,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           .max(200)
           .default(1)
           .describe('Size: 3 is three times as large and slower, as large things are; 1 as described'),
+        set: setField,
         ...optionFields,
       }),
       execute(ctx, p) {
@@ -354,12 +373,18 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           parent && !p.surface && (p.anchor === 'TOP' || (p.anchor === 'AUTO' && preset.anchor === 'TOP'))
             ? topOf(doc, parent.id)
             : [0, 0, 0];
+        const home = homeOf(doc, p.set, {
+          at: preset.kind === 'AROUND' ? null : at,
+          frame: o.frame ?? ctx.state.frame,
+          object: parent,
+        });
+        warnings.push(...home.warnings);
         const root = doc.addObject({
           type: 'EMPTY',
           name: p.name ?? preset.label,
+          ...(home.collection && { collection: home.collection }),
           ...(parent && {
             parent: parent.id,
-            collection: parent.collection,
             ...(p.bone && { parent_type: 'BONE' as const, parent_bone: p.bone }),
           }),
           location: [top[0] + at[0] / s, top[1] + at[1] / s, top[2] + at[2] / s],
@@ -390,6 +415,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
         preset: z.enum(EFFECT_PRESET_NAMES).optional().describe('Another effect in its place'),
         location: vec3.optional().describe('New place, in the space of what it is attached to'),
         scale: z.number().min(0.01).max(200).optional().describe('New size in the world'),
+        set: setField,
         ...optionFields,
       }),
       execute(ctx, p) {
@@ -415,6 +441,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           else place.rotation_euler = turnTowards(p.direction);
         }
         if (Object.keys(place).length) doc.updateObject(o.id, place);
+        if (p.set !== undefined) moveHome(doc, o.id, p.set);
         const w = writeEffect(doc, o.id, {
           preset: name,
           options: { ...options },
@@ -429,17 +456,29 @@ export function registerFxOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'fx.remove',
       label: 'Remove Effect',
-      description: 'Removes effects made by fx.add, with their lights and hidden pieces.',
+      description:
+        'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, swarms of fx.swarm, and moving waters of fx.ocean_add ' +
+        '(the still water they stood for is seen again, what floated on them stands still).',
       category: 'Effects',
       schema: z.object({
         effects: z.array(effectRef).min(1).max(500).describe('The effects: ids or names of their objects'),
       }),
       execute(ctx, p) {
-        const list = p.effects.map((ref) => resolveEffect(ctx, ref));
+        const list = p.effects.map((ref) => {
+          const o = ctx.doc.resolveObject(ref);
+          return o && (o.swarm || oceanOf(o) || o.modifiers.some((m) => m.type === 'CLOTH'))
+            ? o
+            : resolveEffect(ctx, ref);
+        });
         const names = [...new Set(list.map((o) => o.name))];
         const ids = new Set(list.map((o) => o.id));
         let removed = 0;
-        for (const id of ids) removed += removeEffect(ctx.doc, id);
+        for (const id of ids)
+          removed +=
+            removeWater(ctx.doc, id) ||
+            removeCloth(ctx.doc, id) ||
+            removeSwarm(ctx.doc, id) ||
+            removeEffect(ctx.doc, id);
         const left = ctx.state.selectedIds.filter((id) => ctx.doc.getObject(id));
         const active = ctx.state.activeId;
         setSelection(ctx, left, active && ctx.doc.getObject(active) ? active : null);
@@ -478,6 +517,8 @@ export function registerFxOperators(reg: OperatorRegistry): void {
         if (p.effect) {
           const o = doc.resolveObject(p.effect);
           if (!o) throw new OperatorError(`There is no object '${p.effect}'`, 'NOT_FOUND');
+          if (o.swarm)
+            return { ...describeSwarm(doc, o), seen: seenAt(doc, o.id, p.frame ?? ctx.state.frame) };
           const systems = emittersOf(o);
           if (!systems.length) throw new OperatorError(`'${o.name}' has no emitters`, 'INVALID_PARAMS');
           return {
@@ -524,11 +565,12 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           }),
           effects: doc
             .listObjects()
-            .filter((o) => emittersOf(o).length)
+            .filter((o) => emittersOf(o).length || o.swarm)
             .map((o) => ({
               effect: o.id,
               name: o.name,
-              preset: o.effect?.preset ?? null,
+              preset: o.swarm ? 'fx.swarm' : (o.effect?.preset ?? null),
+              set: setNameOf(doc, o),
               ...(o.effect && { options: o.effect.options }),
               emitters: emittersOf(o).map((s) => s.name),
             })),
