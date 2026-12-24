@@ -6,7 +6,8 @@ import { Rng } from '../generate/random';
 import { prepareSky, sampleSkyModel } from '../render/sky';
 import { hexLinear } from './palette';
 import type { SetToken } from './palette';
-import { buildProp, fitProp } from './props';
+import type { Shape } from './shape';
+import { SET_PROPS, buildProp, fitProp } from './props';
 import { Site, dist, lineAt, lineLength, type GroundPaint } from './site';
 import type {
   SetLamp,
@@ -15,6 +16,7 @@ import type {
   SetScatter,
   SetSpot,
   SetSurface,
+  SetWater,
   SetWay,
   TokenSwap,
 } from './types';
@@ -64,6 +66,7 @@ export class Planner {
   readonly scatters: SetScatter[] = [];
   readonly lamps: SetLamp[] = [];
   readonly spots: SetSpot[] = [];
+  readonly waters: SetWater[] = [];
   readonly warnings: string[] = [];
   private readonly names = new Map<string, number>();
 
@@ -200,6 +203,42 @@ export class Planner {
     );
   }
 
+  /** A surface of the set from a shape: its shades, its smooth and flat faces, its slots by token. */
+  shape(o: {
+    key: string;
+    label: string;
+    layer?: SetLayer;
+    shape: Shape;
+    slots: readonly SetToken[];
+    /** Seen from its front only. */
+    one_sided?: boolean;
+  }): SetSurface {
+    const b = o.shape;
+    const used = [...new Set(b.faceMats)].sort((x, y) => x - y);
+    const shades: number[] = [];
+    const opacity: number[] = [];
+    for (let i = 0; i < b.vertexCount; i++) {
+      for (let k = 0; k < 3; k++) shades.push(clampNum(b.shades[i * 4 + k], 0, 1));
+      opacity.push(b.shades[i * 4 + 3]);
+    }
+    const s: SetSurface = {
+      key: this.key(o.key),
+      label: o.label,
+      layer: o.layer ?? 'structures',
+      positions: b.positions.map((v) => round(v, 1e5)),
+      faces: b.faces.map((f) => [...f]),
+      face_slots: b.faceMats.map((m) => used.indexOf(m)),
+      slots: used.map((m) => o.slots[m]),
+      shades,
+      smooth: true,
+      flat: b.faceSmooth.map((v) => !v),
+      ...(opacity.some((v) => v < 1) ? { opacity } : {}),
+      ...(o.one_sided ? { one_sided: true } : {}),
+    };
+    this.surfaces.push(s);
+    return s;
+  }
+
   // ------------------------------------------------------------- places
 
   /** A free place on the ground for an actor. */
@@ -207,7 +246,7 @@ export class Planner {
     name: string,
     x: number,
     y: number,
-    o: { yaw?: number; radius?: number; z?: number; note: string },
+    o: { yaw?: number; radius?: number; z?: number; note: string; on?: string },
   ): SetSpot {
     const spot: SetSpot = {
       name: this.spotName(name),
@@ -216,10 +255,32 @@ export class Planner {
       yaw: o.yaw ?? 0,
       radius: o.radius ?? 0.9,
       note: o.note,
+      ...(o.on ? { on: o.on } : {}),
     };
     this.spots.push(spot);
     this.site?.keepFree({ at: [x, y], radius: spot.radius!, above: 0.32 });
     return spot;
+  }
+
+  /** Marks for the places a prop has: its seats, its deck. They move with it. */
+  placesOf(piece: SetPiece): void {
+    const k = typeof piece.scale === 'number' ? piece.scale : piece.scale[0];
+    const [c, s] = [Math.cos(piece.yaw), Math.sin(piece.yaw)];
+    for (const q of SET_PROPS.get(piece.model)?.places?.(
+      SET_PROPS.get(piece.model)!.schema.parse(piece.params),
+    ) ?? [])
+      this.mark(
+        q.name,
+        piece.at[0] + (q.at[0] * c - q.at[1] * s) * k,
+        piece.at[1] + (q.at[0] * s + q.at[1] * c) * k,
+        {
+          yaw: q.yaw + piece.yaw,
+          radius: q.radius,
+          z: piece.at[2] + q.at[2] * k,
+          note: q.note,
+          on: piece.key,
+        },
+      );
   }
 
   /**
@@ -572,6 +633,7 @@ export class Planner {
     paints: readonly GroundPaint[],
     shade?: (x: number, y: number) => number,
     skip?: (x: number, y: number) => boolean,
+    broken?: (x: number, y: number) => boolean,
   ): [number, number, number] {
     const { surface, base } = this.site!.surface({
       key: 'ground',
@@ -580,6 +642,7 @@ export class Planner {
       color: (t) => hexLinear(palette[t]),
       shade,
       skip,
+      broken,
     });
     this.surfaces.push(surface);
     this.key('ground');

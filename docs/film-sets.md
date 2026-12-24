@@ -51,18 +51,143 @@ and no other set. It is one step for undo.
 | `name`       | text                                   | the kind's name            | Name of the set, its collection and its root                                  |
 | `location`   | x, y, z                                | 0, 0, 0                    | Where its middle lies                                                         |
 | `rotation_z` | radians                                | 0                          | Turns the set; its sun turns with it                                          |
+| `wind`       | 0 … 1                                  | 0.3; 0.9 in a storm        | How strongly grass, flowers and leaves sway                                   |
 | `cameras`    | true, false                            | true                       | Makes a camera at every camera spot                                           |
 | `scene`      | number of a script scene               | none                       | The scene that plays in it                                                    |
 | `world`      | `AUTO`, `PROJECT`, `SCENE`, `NONE`     | `AUTO`                     | Who gets its sky, sun and mist: the scene when one is named, else the project |
 
 It returns the ids of the collection and the root, how many objects, faces and instances the set
 has, its marks `{name, at, yaw, radius, note}` and its camera spots
-`{name, at, look, lens, shot, note, camera}`. When the project has no camera yet, the first one of
-the set becomes the scene's camera. A wrong name is refused with the names that exist, and nothing
-changes.
+`{name, at, look, lens, shot, note, camera}`. A mark in a boat or on another thing that moves names
+that object as `on`: parent who stands there to it. `waters` lists open water as
+`{object, name, level}`, so that a [moving sea](film-effects.md) can take its place. When the
+project has no camera yet, the first one of the set becomes the scene's camera. A wrong name is
+refused with the names that exist, and nothing changes.
 
 Sets may lie on top of each other at the origin when each belongs to a scene: a shot sees only its
 own. Without scenes, put them apart with `location`.
+
+## Changing a set
+
+A set keeps what it was planned from. The operators below plan it again with something changed and
+write only what differs: objects keep their ids, pieces somebody moved stay where they are (`kept`
+names them), pieces somebody deleted stay away (`left_out`), colours and lamps somebody changed stay
+changed. Each is one step for undo.
+
+### Another version of the same place
+
+`set.update {set: "Meadow", season: "AUTUMN"}` changes what is named and leaves the rest. Another
+`seed` is a variation, another `palette` another style.
+
+| Parameter                                  | Values             | Default     | Meaning                                                                    |
+| ------------------------------------------ | ------------------ | ----------- | -------------------------------------------------------------------------- |
+| `set`                                      | id or name         | (needed)    | The set                                                                    |
+| `seed`                                     | 0 … 1000000        | as it is    | Another seed: a variation of the same place                                |
+| `variant`                                  | of the kind        | as it is    | Another variant; its defaults come with it                                 |
+| `size`, `season`, `density`, `age`, `mist` | as in `set.create` | as they are | What all kinds take                                                        |
+| `palette`, `colors`                        | as in `set.create` | as they are | Another style                                                              |
+| `params`                                   | an object          | {}          | The kind's own parameters that change                                      |
+| `wind`                                     | 0 … 1              | as it is    | How strongly plants sway                                                   |
+| `wind_yaw`                                 | radians            | as it is    | Where the wind blows to, from +X towards +Y                                |
+| `reset`                                    | true, false        | false       | Puts pieces back that somebody moved and brings back what somebody deleted |
+| `world`                                    | true, false        | true        | Also gives the scenes that play in it (else the project) its new sky       |
+
+### Dressing in layers
+
+`set.dress {set: "Forest", theme: "MUSHROOMS", spot: "clearing", radius: 4}` strews things over a
+place, along a line or on top of something. They keep off paths, marks, camera views and each other.
+Every run is a layer with a name: the same name lays it anew, `remove` takes it away, and
+`set.update` lays it again on the changed ground.
+
+| Parameter         | Values                        | Default                 | Meaning                                                    |
+| ----------------- | ----------------------------- | ----------------------- | ---------------------------------------------------------- |
+| `set`             | id or name                    | (needed)                | The set                                                    |
+| `theme`           | see below                     | one of the two          | What is strewn                                             |
+| `model`, `params` | a prop and its parameters     | one of the two          | In place of a theme: one prop of the catalogue             |
+| `layer`           | text                          | the theme's name        | Name of the layer                                          |
+| `remove`          | true, false                   | false                   | Takes the layer away                                       |
+| `where`           | `GROUND`, `ALONG`, `ON`       | by the other parameters | Over a place; beside a path or a line; on top of an object |
+| `spot`, `at`      | name of a mark; x, y          | the whole playing area  | `GROUND`: about this place                                 |
+| `radius`          | 0.3 … 100                     | 3                       | `GROUND`: how far about it (m)                             |
+| `way`, `points`   | key of a path; 2 to 64 points | the first path          | `ALONG`: which line                                        |
+| `offset`          | -30 … 30                      | beside the path         | `ALONG`: how far to the left of the line (m)               |
+| `object`          | id, key or name               | (needed for `ON`)       | `ON`: the table, shelf or wall                             |
+| `spacing`         | 0.1 … 30                      | the theme's             | Distance between two things (m)                            |
+| `density`         | 0 … 2                         | 1                       | How much of it                                             |
+| `max_slope`       | 0 … 5                         | 0.7                     | Steepest ground it lies on (rise over run)                 |
+| `heights`         | lowest, highest               | all                     | Heights it lies on (m, in the set)                         |
+| `clear`           | 0 … 20                        | 0.2                     | Free distance to paths and roads (m)                       |
+| `size`            | 0.2 … 5                       | 1                       | Size of the things                                         |
+| `seed`            | 0 … 1000000                   | 1                       | Another arrangement                                        |
+
+| Theme        | What it is                                                     | Where                   |
+| ------------ | -------------------------------------------------------------- | ----------------------- |
+| `FLOWERS`    | daisies, bells and poppies in patches                          | `GROUND`, `ALONG`       |
+| `TALL_GRASS` | grass that reaches to the hips                                 | `GROUND`, `ALONG`       |
+| `LEAVES`     | fallen leaves, thicker in hollows and along walls              | `GROUND`, `ALONG`       |
+| `STONES`     | stones of all sizes                                            | `GROUND`, `ALONG`       |
+| `BUSHES`     | bushes and ferns                                               | `GROUND`, `ALONG`       |
+| `TREES`      | broad trees and birches                                        | `GROUND`, `ALONG`       |
+| `PINES`      | firs and pines                                                 | `GROUND`, `ALONG`       |
+| `MUSHROOMS`  | mushrooms in rings and groups                                  | `GROUND`, `ALONG`       |
+| `CARGO`      | crates, barrels and sacks                                      | `GROUND`, `ALONG`       |
+| `TOYS`       | blocks, a teddy bear, a drum of pencils, cushions on the floor | `GROUND`, `ON`          |
+| `TEA`        | a teapot, cups, bread and a vase on a table                    | `ON`                    |
+| `DESK`       | books, papers, pencils, a globe, an open book on a table       | `ON`                    |
+| `CANDLES`    | candles and lanterns                                           | `ON`, `GROUND`, `ALONG` |
+| `FENCE`      | a wooden fence                                                 | `ALONG`                 |
+| `HEDGE`      | a clipped hedge                                                | `ALONG`                 |
+| `WALL`       | a low wall of field stones                                     | `ALONG`                 |
+| `LAMPS`      | street lamps                                                   | `ALONG`                 |
+| `BENCHES`    | benches and tubs of flowers                                    | `ALONG`                 |
+
+It returns `placed`, how many things there are, and `things`, the single objects among them with
+their ids.
+
+### Paths, streams and hills
+
+`set.ground {set: "Meadow", kind: "PATH", points: [[-12, -8], [-2, 1], [6, 9]]}` shapes the ground
+of an outdoor set. What stands there is lifted with the ground, marks and cameras too; grass and
+small things in the way of a path go. A big thing in the way is named in a warning.
+
+| Parameter | Values                                    | Default                    | Meaning                                                                  |
+| --------- | ----------------------------------------- | -------------------------- | ------------------------------------------------------------------------ |
+| `set`     | id or name                                | (needed)                   | The set                                                                  |
+| `kind`    | `PATH`, `ROAD`, `STREAM`, `HILL`, `LEVEL` | (needed)                   | Worn ground, a bed with water, a rise (below 0: a hollow), an even place |
+| `points`  | 1 to 64 points                            | (needed)                   | The line of a way, or the middle of a hill or an even place              |
+| `spot`    | name of a mark                            | none                       | In place of `points`: about this mark                                    |
+| `width`   | 0.4 … 80                                  | 1.4, 3.6, 2, 10, 6 by kind | Width of the way or diameter of the place (m)                            |
+| `height`  | -12 … 20                                  | 0, 0, 0.7, 1.5, 0 by kind  | Height over the middle, or depth of the stream (m)                       |
+| `name`    | text                                      | the kind                   | The same name does the work anew                                         |
+| `remove`  | true, false                               | false                      | Undoes the work of that name                                             |
+
+### Hours and weather
+
+`set.sky {set: "Harbour", light: "NIGHT", moon: true}` gives a set that stands another sky. Lamps
+and windows burn when it is dark, and the scenes that play in the set get its sun, colours and mist.
+
+| Parameter         | Values                                                        | Default                               | Meaning                                                             |
+| ----------------- | ------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------- |
+| `set`             | id or name                                                    | (needed)                              | The set                                                             |
+| `light`           | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`                                 | The hour or the weather                                             |
+| `sun_azimuth`     | -360 … 360                                                    | to the right; the moon behind the set | Where sun or moon stand: 0 in front, 90 right, 180 behind (degrees) |
+| `sun_elevation`   | 1 … 89                                                        | by `light`                            | How high it stands (degrees)                                        |
+| `mist`            | 0 … 1                                                         | 0.1                                   | Clear air to thick fog                                              |
+| `clouds`          | 0 … 1                                                         | 0.4                                   | How many clouds                                                     |
+| `stars`, `aurora` | 0 … 1                                                         | some at night, 0                      | Stars and northern lights                                           |
+| `moon`            | true, false                                                   | at night                              | A moon in the sky                                                   |
+| `wind`            | 0 … 1                                                         | as it is; 0.9 in a storm              | How strongly plants sway                                            |
+| `world`           | true, false                                                   | true                                  | Gives the scenes that play in the set (else the project) its sky    |
+| `remove`          | true, false                                                   | false                                 | Back to the sky the set was planned with                            |
+
+Kinds with a parameter `light` can be made with it at once. Caves, the sea floor, space and the
+stage bring their own light: `set.sky` refuses them and names the parameters that change it.
+
+### Wind
+
+Grass, flowers, ferns, reeds, bushes, kelp and the leaves of trees lean and sway. How far a plant
+leans follows from its place and the time alone, so any frame can be drawn by itself. The set's root
+carries the strength; `set.update {set, wind: 0}` holds everything still.
 
 ## Reading a set
 
@@ -158,34 +283,37 @@ otherwise.
 ### Interior (`INTERIOR`)
 
 A furnished room with real windows, seen from its open side: living room, kitchen, bedroom,
-classroom, shop, attic or workshop; small things on tables and shelves, daylight or lamplight. 3 to
-18 m wide, 6.4 m unless told otherwise.
+classroom, shop, attic, workshop or the lamp room of a lighthouse; small things on tables and
+shelves, daylight or lamplight. 3 to 18 m wide, 6.4 m unless told otherwise.
 
-| Variant       | What it is                                                                              |
-| ------------- | --------------------------------------------------------------------------------------- |
-| `LIVING_ROOM` | sofa and armchair at the fireplace, bookshelves, a rug, pictures                        |
-| `KITCHEN`     | cupboards with sink and cooker along the back wall, a laid table in the middle          |
-| `BEDROOM`     | a bed under the window, wardrobe, night lamps, toys                                     |
-| `CLASSROOM`   | rows of desks before the blackboard, tall windows, maps, a globe                        |
-| `SHOP`        | an old general store: counter with a till, tall shelves of goods, barrels and sacks     |
-| `ATTIC`       | under a gable roof: trunks, boxes, a rocking horse, a round window and one in the slope |
-| `WORKSHOP`    | brick walls, a workbench under the tools, shelves, a bicycle in repair                  |
+| Variant       | What it is                                                                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIVING_ROOM` | sofa and armchair at the fireplace, bookshelves, a rug, pictures                                                                                     |
+| `KITCHEN`     | cupboards with sink and cooker along the back wall, a laid table in the middle                                                                       |
+| `BEDROOM`     | a bed under the window, wardrobe, night lamps, toys                                                                                                  |
+| `CLASSROOM`   | rows of desks before the blackboard, tall windows, maps, a globe                                                                                     |
+| `SHOP`        | an old general store: counter with a till, tall shelves of goods, barrels and sacks                                                                  |
+| `ATTIC`       | under a gable roof: trunks, boxes, a rocking horse, a round window and one in the slope                                                              |
+| `LAMP_ROOM`   | the round room at the top of a lighthouse: glass on all sides, the great lens in the middle, a lever, a hand lamp on a shelf, a hatch, the sea below |
+| `WORKSHOP`    | brick walls, a workbench under the tools, shelves, a bicycle in repair                                                                               |
 
-| Parameter      | Values                                              | Default    | Meaning                                                                              |
-| -------------- | --------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| `depth`        | 2.5 … 16                                            | 5          | Depth of the room (m)                                                                |
-| `height`       | 2.2 … 6                                             | 2.8        | Height of the room (to the ridge in an attic) (m)                                    |
-| `walls`        | `PLAIN`, `WAINSCOT`, `WALLPAPER`, `BRICK`, `PLANKS` | `WAINSCOT` | Walls: painted, with a panelled lower part, papered in stripes, of brick, of boards  |
-| `floor`        | `BOARDS`, `TILES`, `FLAGSTONES`                     | `BOARDS`   | Floor                                                                                |
-| `ceiling`      | `FLAT`, `BEAMS`, `NONE`                             | `FLAT`     | Ceiling; NONE leaves the room open from above                                        |
-| `front_wall`   | true, false                                         | true       | The wall towards the audience: seen from inside only, so cameras may stand behind it |
-| `back_windows` | 0 … 4                                               | 2          | Windows in the back wall                                                             |
-| `side_windows` | 0 … 5                                               | 2          | Windows in the side wall the sun comes through                                       |
-| `curtains`     | `NONE`, `OPEN`, `HALF`                              | `OPEN`     | Curtains                                                                             |
-| `fireplace`    | true, false                                         | false      | A fireplace                                                                          |
-| `plants`       | 0 … 1                                               | 0.5        | How many plants in pots                                                              |
-| `lamps`        | true, false                                         | true       | Lamps in the room; they burn in the evening                                          |
-| `evening`      | true, false                                         | false      | Dusk outside, lamplight inside                                                       |
+| Parameter      | Values                                                        | Default    | Meaning                                                                                                        |
+| -------------- | ------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `depth`        | 2.5 … 16                                                      | 5          | Depth of the room (m)                                                                                          |
+| `height`       | 2.2 … 6                                                       | 2.8        | Height of the room (to the ridge in an attic) (m)                                                              |
+| `walls`        | `PLAIN`, `WAINSCOT`, `WALLPAPER`, `BRICK`, `PLANKS`           | `WAINSCOT` | Walls: painted, with a panelled lower part, papered in stripes, of brick, of boards                            |
+| `floor`        | `BOARDS`, `TILES`, `FLAGSTONES`                               | `BOARDS`   | Floor                                                                                                          |
+| `ceiling`      | `FLAT`, `BEAMS`, `NONE`                                       | `FLAT`     | Ceiling; NONE leaves the room open from above                                                                  |
+| `front_wall`   | true, false                                                   | true       | The wall towards the audience: seen from inside only, so cameras may stand behind it                           |
+| `back_windows` | 0 … 4                                                         | 2          | Windows in the back wall                                                                                       |
+| `side_windows` | 0 … 5                                                         | 2          | Windows in the side wall the sun comes through                                                                 |
+| `curtains`     | `NONE`, `OPEN`, `HALF`                                        | `OPEN`     | Curtains                                                                                                       |
+| `fireplace`    | true, false                                                   | false      | A fireplace                                                                                                    |
+| `plants`       | 0 … 1                                                         | 0.5        | How many plants in pots                                                                                        |
+| `lamps`        | true, false                                                   | true       | Lamps in the room; they burn in the evening                                                                    |
+| `evening`      | true, false                                                   | false      | Dusk outside, lamplight inside                                                                                 |
+| `light`        | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`      | Light: a clear day, a low golden sun, the pink before sunrise, dusk, a moonlit night, a grey sky, a dark storm |
+| `great_lamp`   | true, false                                                   | false      | The great lamp of a lamp room burns                                                                            |
 
 ### Meadow (`MEADOW`)
 
@@ -245,6 +373,271 @@ otherwise.
 | `clouds`    | 0 … 1                   | 0.4     | How many clouds stand in the sky                |
 | `evening`   | true, false             | false   | Low, golden sun and light in the windows        |
 
+### Coast (`COAST`)
+
+A place at the sea: a rocky island with a lighthouse, a pier and a hollow of tall grass; a harbour
+with painted houses and boats; or a beach with dunes, driftwood and surf. 36 to 130 m wide, 60 m
+unless told otherwise.
+
+| Variant             | What it is                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `LIGHTHOUSE_ISLAND` | a lighthouse on its rock in the sea, a pier in a cove, behind the tower a sheltered hollow of tall grass     |
+| `HARBOUR`           | a long wooden pier before a quay with painted houses, boats, nets and crates, the lighthouse on its headland |
+| `BEACH`             | dunes with grass, wide sand with driftwood, the open sea behind                                              |
+
+| Parameter | Values                                                        | Default | Meaning                                                                                                        |
+| --------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `light`   | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`   | Light: a clear day, a low golden sun, the pink before sunrise, dusk, a moonlit night, a grey sky, a dark storm |
+| `waves`   | 0 … 1                                                         | 0.22    | How rough the sea is: 0 a mirror, 1 a storm                                                                    |
+| `height`  | 1 … 14                                                        | 6.5     | Height of the rock, the quay’s hill or the dunes (m)                                                           |
+| `tower`   | 0 … 30                                                        | 15      | Height of the lighthouse; 0: none (m)                                                                          |
+| `beam`    | true, false                                                   | false   | The light of the tower burns and throws its beam over the sea                                                  |
+| `cottage` | true, false                                                   | true    | The keeper’s cottage beside the tower (island)                                                                 |
+| `pier`    | 0 … 40                                                        | 15      | Length of the pier; 0: none (m)                                                                                |
+| `boats`   | 0 … 6                                                         | 1       | Boats at the pier, at the quay or on the sand                                                                  |
+| `grass`   | 0.3 … 2                                                       | 1.05    | Height of the tall grass (m)                                                                                   |
+| `rocks`   | 0 … 1                                                         | 0.6     | Rocks along the shore                                                                                          |
+| `houses`  | 0 … 9                                                         | 6       | Houses at the harbour, or huts on the beach                                                                    |
+| `trees`   | `NONE`, `PINES`, `PALMS`                                      | `NONE`  | Trees at the shore                                                                                             |
+| `clouds`  | 0 … 1                                                         | 0.4     | How many clouds stand in the sky                                                                               |
+| `aurora`  | 0 … 1                                                         | 0       | Northern lights over a night sea                                                                               |
+
+### City Street (`CITY_STREET`)
+
+A street of a big town: houses of brick, stone and glass with shops, signs, fire escapes, parked
+cars, trees, a crossing with traffic lights, a tower at its end. 28 to 110 m wide, 42 m unless told
+otherwise.
+
+| Variant       | What it is                                                              |
+| ------------- | ----------------------------------------------------------------------- |
+| `OLD_QUARTER` | brick and stone, fire escapes, shops with awnings, trees at the kerb    |
+| `DOWNTOWN`    | wide, high and new: glass towers, few trees, a tower over all           |
+| `NEON`        | night after the rain: signs of coloured light over a wet, narrow street |
+| `SIDE_STREET` | low houses with stoops of stone, many trees, quiet; no crossing         |
+
+| Parameter  | Values                                                        | Default | Meaning                                                                                                        |
+| ---------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `light`    | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`   | Light: a clear day, a low golden sun, the pink before sunrise, dusk, a moonlit night, a grey sky, a dark storm |
+| `street`   | 6 … 18                                                        | 9       | Width of the roadway (m)                                                                                       |
+| `pavement` | 2 … 7                                                         | 3.4     | Width of the pavements (m)                                                                                     |
+| `floors`   | 2 … 16                                                        | 5       | Floors of most houses                                                                                          |
+| `glass`    | 0 … 1                                                         | 0.15    | Share of towers of glass and concrete among houses of brick and stone                                          |
+| `shops`    | 0 … 1                                                         | 0.75    | How many houses have a shop                                                                                    |
+| `signs`    | 0 … 1                                                         | 0.5     | How many signs hang at the houses, bright when it is dark; billboards from 0.6 on                              |
+| `cars`     | 0 … 1                                                         | 0.5     | How many cars are parked at the kerb                                                                           |
+| `trees`    | 0 … 1                                                         | 0.5     | How many trees stand in the pavement                                                                           |
+| `crossing` | true, false                                                   | true    | Another street crosses it, with traffic lights and white stripes                                               |
+| `escapes`  | true, false                                                   | true    | Iron stairs before the houses of brick                                                                         |
+| `wet`      | 0 … 1                                                         | 0       | Rain has fallen: dark, shining roadway and puddles                                                             |
+| `tower`    | 0 … 40                                                        | 24      | Floors of the tower at the end of the street; 0: none                                                          |
+| `clouds`   | 0 … 1                                                         | 0.45    | How many clouds stand in the sky                                                                               |
+
+### Castle (`CASTLE`)
+
+A castle of cut stone: its court with well, stalls and stairs to the great door, the castle on a
+hill above the road, a ruin with trees between broken arches, or the hall with columns, banners and
+a throne. 22 to 120 m wide, 44 m unless told otherwise.
+
+| Variant       | What it is                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `COURTYARD`   | inside the walls: the main building, a great tower, a well, carts and stalls              |
+| `ON_THE_HILL` | from the road: walls and towers on a hill, a path that climbs to the gate                 |
+| `RUIN`        | long abandoned: broken walls and arches, fallen columns, birches, moss and high grass     |
+| `GREAT_HALL`  | the hall: two rows of columns, tall windows with shafts of light, long tables, the throne |
+
+| Parameter   | Values                                                        | Default | Meaning                                                                                                        |
+| ----------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `light`     | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`   | Light: a clear day, a low golden sun, the pink before sunrise, dusk, a moonlit night, a grey sky, a dark storm |
+| `place`     | `COURT`, `ROAD`, `HALL`                                       | `COURT` | Where the scene plays: in the court, on the road before the gate, or in the hall                               |
+| `walls`     | 3 … 11                                                        | 5.4     | Height of the walls (m)                                                                                        |
+| `towers`    | 1 … 5                                                         | 4       | How many towers                                                                                                |
+| `tower`     | 6 … 30                                                        | 15      | Height of the great tower beside the main building; in the hall the height of its columns is a third of it (m) |
+| `roofs`     | true, false                                                   | true    | Pointed roofs on the towers, or open platforms                                                                 |
+| `ruin`      | 0 … 1                                                         | 0       | How much of it has fallen                                                                                      |
+| `hill`      | 0 … 24                                                        | 9       | Height of the hill it stands on, seen from the road (m)                                                        |
+| `banners`   | 0 … 1                                                         | 0.6     | How many banners and pennants                                                                                  |
+| `torches`   | true, false                                                   | true    | Torches and fire baskets; they burn when it is dark                                                            |
+| `yard`      | 0 … 1                                                         | 0.6     | How much stands about in the court: carts, barrels, stalls, hay                                                |
+| `trees`     | 0 … 1                                                         | 0.35    | How many trees grow in it and before it                                                                        |
+| `grass`     | 0.05 … 0.8                                                    | 0.22    | Height of the grass (m)                                                                                        |
+| `mountains` | 0 … 1                                                         | 0.5     | How high the mountains behind it are                                                                           |
+| `clouds`    | 0 … 1                                                         | 0.45    | How many clouds stand in the sky                                                                               |
+
+### Snowfield (`SNOWFIELD`)
+
+Open land in deep snow with a trodden path: a cabin at the edge of a fir wood, a camp on the ice
+under northern lights, or a pass between peaks. 18 to 120 m wide, 40 m unless told otherwise.
+
+| Variant       | What it is                                                                          |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `CABIN`       | a cabin with smoke, a fence, a snowman, firs with snow on them                      |
+| `POLAR_CAMP`  | night on the ice: an igloo, a sledge, blocks of blue ice, stars and northern lights |
+| `PASS`        | high up: steep snow, rocks, a tent, peaks all around in the light of the morning    |
+| `FROZEN_LAKE` | a lake of ice between firs at dusk, no house near                                   |
+
+| Parameter   | Values                                                        | Default | Meaning                                                                                                        |
+| ----------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `light`     | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`   | Light: a clear day, a low golden sun, the pink before sunrise, dusk, a moonlit night, a grey sky, a dark storm |
+| `home`      | `CABIN`, `IGLOO`, `TENT`, `NONE`                              | `CABIN` | Where somebody lives: a cabin with smoke and light, an igloo, a tent, or nobody                                |
+| `snowman`   | true, false                                                   | true    | A snowman beside the path                                                                                      |
+| `drifts`    | 0 … 1                                                         | 0.5     | Height of the drifts of snow, up to 1.6 m                                                                      |
+| `slope`     | 0 … 1                                                         | 0.3     | How much the land rises to the back and to one side                                                            |
+| `trees`     | 0 … 1                                                         | 0.55    | How many firs stand at the sides                                                                               |
+| `snow_on`   | 0 … 1                                                         | 0.8     | How much snow lies on trees and roofs                                                                          |
+| `lake`      | 0 … 14                                                        | 0       | Half length of a frozen lake; 0: none (m)                                                                      |
+| `ice`       | 0 … 1                                                         | 0       | Blocks of blue ice, up to a field of them                                                                      |
+| `rocks`     | 0 … 1                                                         | 0.35    | Rocks that look out of the snow                                                                                |
+| `mountains` | 0 … 1                                                         | 0.65    | How high the mountains behind are                                                                              |
+| `aurora`    | 0 … 1                                                         | 0       | Northern lights                                                                                                |
+| `lamps`     | 0 … 5                                                         | 2       | Lanterns on posts along the path                                                                               |
+| `clouds`    | 0 … 1                                                         | 0.35    | How many clouds stand in the sky                                                                               |
+
+### Desert (`DESERT`)
+
+Dry land under a wide sky: red table rocks and cactus, a sea of dunes, the ruin of a temple in the
+sand, or an oasis with palms and tents. 22 to 160 m wide, 48 m unless told otherwise.
+
+| Variant     | What it is                                                       |
+| ----------- | ---------------------------------------------------------------- |
+| `RED_ROCKS` | a track between tall cactus, table rocks and towers of red stone |
+| `DUNES`     | nothing but sand in long waves, footprints of the wind, a skull  |
+| `OASIS`     | a pond with palms and reeds, round tents and a fire              |
+| `TEMPLE`    | columns, arches and a figure half in the sand                    |
+
+| Parameter | Values                                                        | Default | Meaning                                                                                                        |
+| --------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `light`   | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | `DAY`   | Light: a clear day, a low golden sun, the pink before sunrise, dusk, a moonlit night, a grey sky, a dark storm |
+| `dunes`   | 0 … 1                                                         | 0.5     | Height of the dunes, up to 7 m behind the place                                                                |
+| `mesas`   | 0 … 9                                                         | 4       | Red table rocks and towers behind the place                                                                    |
+| `arch`    | true, false                                                   | false   | An arch of rock beside the track                                                                               |
+| `cactus`  | 0 … 1                                                         | 0.6     | How many cactus and dry bushes grow                                                                            |
+| `oasis`   | 0 … 11                                                        | 0       | Half length of a pond with palms and reeds; 0: none (m)                                                        |
+| `palms`   | 0 … 24                                                        | 0       | Palms, at the pond or beside the track                                                                         |
+| `tents`   | 0 … 5                                                         | 0       | Round tents of a caravan, a fire before them                                                                   |
+| `ruins`   | 0 … 1                                                         | 0       | Columns, arches and a figure of an old temple                                                                  |
+| `bones`   | true, false                                                   | true    | Bones in the sand                                                                                              |
+| `rocks`   | 0 … 1                                                         | 0.45    | How many rocks lie about                                                                                       |
+| `track`   | true, false                                                   | true    | A track with old ruts                                                                                          |
+| `clouds`  | 0 … 1                                                         | 0.2     | How many clouds stand in the sky                                                                               |
+
+### Cave (`CAVE`)
+
+A hall under the ground: glowing crystals about a pool, a shaft of daylight on a green island, a
+mine with rails and lanterns, or a shelter with a fire near the mouth. 12 to 70 m wide, 26 m unless
+told otherwise.
+
+| Variant        | What it is                                                    |
+| -------------- | ------------------------------------------------------------- |
+| `CRYSTAL_HALL` | crystals glow about a still pool, pillars and hanging stones  |
+| `LIGHT_SHAFT`  | the day falls through a hole in the roof on grass and flowers |
+| `MINE`         | frames of timber, rails, a cart with ore, lanterns            |
+| `SHELTER`      | a low cave with a fire, the evening before its mouth          |
+
+| Parameter    | Values                             | Default | Meaning                                                                       |
+| ------------ | ---------------------------------- | ------- | ----------------------------------------------------------------------------- |
+| `height`     | 3.2 … 24                           | 9       | Height of the hall (m)                                                        |
+| `shaft`      | 0 … 1                              | 0       | Daylight that falls through a hole in the roof, on grass and flowers below it |
+| `crystals`   | 0 … 1                              | 0.7     | Crystals that glow, and the light they give                                   |
+| `dripstones` | 0 … 1                              | 0.6     | Stones that grow from the floor and hang from the roof                        |
+| `columns`    | 0 … 1                              | 0.5     | Pillars from floor to roof                                                    |
+| `pond`       | 0 … 9                              | 4.2     | Half length of a pool; 0: none (m)                                            |
+| `mouth`      | true, false                        | false   | The mouth of the cave at the back, with the day before it                     |
+| `mine`       | true, false                        | false   | Frames of timber, rails and a cart, with lanterns                             |
+| `fire`       | true, false                        | false   | A fire with stones to sit on                                                  |
+| `glow`       | `BLUE`, `VIOLET`, `GREEN`, `AMBER` | `BLUE`  | Colour of the crystals and of their light                                     |
+| `brightness` | 0 … 1                              | 0.5     | How bright the dark is: light that is there without a source                  |
+| `moss`       | 0 … 1                              | 0.25    | Moss on the rock                                                              |
+| `rocks`      | 0 … 1                              | 0.5     | How many rocks lie on the floor                                               |
+
+### Under Water (`UNDERWATER`)
+
+The floor of the sea in blue light: a reef with corals and fish, a forest of kelp, a shipwreck in
+the sand, or the dark deep with jellyfish that glow. 16 to 100 m wide, 36 m unless told otherwise.
+
+| Variant       | What it is                                                     |
+| ------------- | -------------------------------------------------------------- |
+| `REEF`        | corals of all colours about a sandy way, an arch of rock, fish |
+| `KELP_FOREST` | tall kelp that sways, green light between the stems            |
+| `WRECK`       | a wooden ship lies broken in the sand                          |
+| `DEEP`        | nearly dark: jellyfish and corals that glow                    |
+
+| Parameter     | Values                                 | Default | Meaning                                                          |
+| ------------- | -------------------------------------- | ------- | ---------------------------------------------------------------- |
+| `depth`       | 0 … 1                                  | 0.3     | How deep: 0 just under the surface, bright turquoise; 1 the dark |
+| `water`       | `BLUE`, `TURQUOISE`, `GREEN`, `VIOLET` | `BLUE`  | Colour of the water                                              |
+| `corals`      | 0 … 1                                  | 0.75    | How many corals                                                  |
+| `kelp`        | 0 … 1                                  | 0.25    | How much seaweed, up to a forest of it                           |
+| `kelp_height` | 0.5 … 12                               | 3.4     | Height of the seaweed (m)                                        |
+| `rocks`       | 0 … 1                                  | 0.55    | How many rocks, some of them high                                |
+| `arch`        | true, false                            | true    | An arch of rock to swim through                                  |
+| `wreck`       | true, false                            | false   | A wooden ship on the ground, broken open                         |
+| `fish`        | 0 … 9                                  | 4       | Schools of fish                                                  |
+| `jellyfish`   | 0 … 24                                 | 0       | Jellyfish that glow                                              |
+| `shells`      | 0 … 1                                  | 0.5     | Shells and starfish on the sand                                  |
+| `rays`        | 0 … 1                                  | 0.7     | Shafts of light from the surface                                 |
+| `bubbles`     | true, false                            | true    | Strings of bubbles                                               |
+
+### Space (`SPACE`)
+
+Places between the stars: a moon base with a rocket, a red planet, a small rock among asteroids, the
+bridge of a ship before its window, a laboratory on board. 6 to 120 m wide, 40 m unless told
+otherwise.
+
+| Variant      | What it is                                                                       |
+| ------------ | -------------------------------------------------------------------------------- |
+| `MOON_BASE`  | domes, a rocket, a rover on grey ground, the Earth in a black sky                |
+| `RED_PLANET` | red dust, towers of rock, a hazy sky, a dome and a rover                         |
+| `ASTEROID`   | a small rock one can walk around, others float about it, a planet with rings     |
+| `BRIDGE`     | the bridge of a ship: consoles, seats, stars and a planet before the wide window |
+| `LABORATORY` | on board: tanks with plants, a table, screens, a round window                    |
+
+| Parameter     | Values                                          | Default   | Meaning                                                                                                     |
+| ------------- | ----------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------- |
+| `place`       | `SURFACE`, `ASTEROID`, `BRIDGE`, `LAB`          | `SURFACE` | Where the scene plays: on open ground, on a small rock in space, on the bridge of a ship, in its laboratory |
+| `soil`        | `GREY`, `RED`, `ICE`, `VIOLET`                  | `GREY`    | What the ground is made of                                                                                  |
+| `air`         | 0 … 1                                           | 0         | Air that hides the stars and hazes what is far: 0 a moon, 1 a dusty planet                                  |
+| `planet`      | `EARTH`, `GAS`, `RINGED`, `ROCK`, `ICE`, `NONE` | `EARTH`   | The planet that stands in the sky                                                                           |
+| `planet_size` | 0 … 1                                           | 0.4       | How large it stands there                                                                                   |
+| `stars`       | 0 … 1                                           | 0.85      | How many stars                                                                                              |
+| `craters`     | 0 … 1                                           | 0.6       | Craters on the ground                                                                                       |
+| `rocks`       | 0 … 1                                           | 0.5       | Rocks; towers of rock where there is air                                                                    |
+| `asteroids`   | 0 … 1                                           | 0         | Rocks that float in the sky                                                                                 |
+| `rocket`      | true, false                                     | true      | A rocket with its ladder down                                                                               |
+| `domes`       | 0 … 4                                           | 2         | Domes to live in                                                                                            |
+| `vehicles`    | true, false                                     | true      | A rover and a radio dish                                                                                    |
+| `consoles`    | 0 … 6                                           | 4         | Consoles on board                                                                                           |
+| `lights`      | `WHITE`, `BLUE`, `RED`, `AMBER`                 | `BLUE`    | Colour of the lights on board                                                                               |
+
+### Stage (`STAGE`)
+
+A theatre stage with a red curtain, painted backdrop and flats, a concert stage under coloured
+light, or a photo studio with a seamless sweep for titles and for showing one thing. 5 to 30 m wide,
+11 m unless told otherwise.
+
+| Variant          | What it is                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `THEATRE`        | red curtain, painted sky, hills and trees of board, clouds on strings              |
+| `CLOSED_CURTAIN` | before the closed curtain, one spot of light: for openings and titles              |
+| `STARRY_NIGHT`   | a night of paint and paper: moon and stars on strings, waves of board              |
+| `CONCERT`        | a truss with lamps in all colours, loudspeakers, a microphone, drums               |
+| `STUDIO`         | a seamless sweep in one colour with soft light: titles, credits, one thing on show |
+
+| Parameter    | Values                                                     | Default   | Meaning                                                                                          |
+| ------------ | ---------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `place`      | `THEATRE`, `CONCERT`, `STUDIO`                             | `THEATRE` | A theatre with a curtain, a concert stage under a truss, or a photo studio with a seamless sweep |
+| `curtain`    | 0 … 1                                                      | 0.85      | How far the curtain is open: 0 closed, 1 drawn to the sides                                      |
+| `backdrop`   | `SKY`, `SUNSET`, `NIGHT`, `FOREST`, `TOWN`, `SEA`, `PLAIN` | `SKY`     | What is painted at the back; in a studio only its colours count                                  |
+| `flats`      | 0 … 12                                                     | 6         | Cut-outs of painted board on the stage, that go with the backdrop                                |
+| `hung`       | 0 … 10                                                     | 3         | Clouds, stars or a moon on strings                                                               |
+| `floor`      | `BOARDS`, `BLACK`, `CHECK`                                 | `BOARDS`  | The floor of the stage                                                                           |
+| `height`     | 3 … 12                                                     | 5.4       | Height of the opening (m)                                                                        |
+| `lamps`      | 0 … 14                                                     | 6         | Lamps that hang over the stage                                                                   |
+| `spot`       | 0 … 1                                                      | 0.7       | A spot of light on the middle of the stage                                                       |
+| `colored`    | `WARM`, `WHITE`, `BLUE`, `PINK`, `SHOW`                    | `WARM`    | Colour of the light; SHOW: every lamp another                                                    |
+| `footlights` | true, false                                                | true      | Lamps along the edge of the stage                                                                |
+| `seats`      | 0 … 8                                                      | 4         | Rows of seats before the stage, seen from the stage                                              |
+| `music`      | true, false                                                | false     | Loudspeakers, a microphone and drums                                                             |
+
 ## Colours
 
 Every material of a set belongs to a token. A palette grades all of them together; `colors` draws
@@ -269,17 +662,21 @@ material: it is named after the set and the token (`Meadow Roof Tiles`).
 `set.prop {model: "barrel", set: "Forest", location: [2, -3]}` adds one thing. Props are built in
 metres, stand on their foot and face the audience.
 
-| Sort        | Models                                                                                                                                                                                                |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PLANTS`    | `conifer`, `broadleaf`, `birch`, `palm`, `giant`, `bush`, `fern`, `broad_plant`, `grass`, `flowers`, `creeper`, `potted_plant`                                                                        |
-| `GROUND`    | `rock`, `rock_group`, `pebbles`, `log`, `stump`, `mushrooms`, `litter`, `twigs`, `reeds`, `mound`                                                                                                     |
-| `BUILDINGS` | `cabin`, `house`, `church`, `room_window`, `room_door`                                                                                                                                                |
-| `STREET`    | `street_lamp`, `bench`, `barrel`, `crate`, `market_stall`, `well`, `fountain`, `picket_fence`, `stone_wall`, `hedge`, `flower_tub`, `cart`, `bicycle`, `car`, `line`, `signpost`, `post_box`, `sacks` |
-| `COUNTRY`   | `cloud`, `stone_bridge`, `windmill`, `windmill_sails`, `hay`, `boat`, `jetty`, `beehives`, `footbridge`, `rail_fence`                                                                                 |
-| `FURNITURE` | `table`, `chair`, `sofa`, `bed`, `cabinet`, `bookshelf`, `fireplace`, `blackboard`, `school_desk`, `counter`, `shop_shelf`, `workbench`, `trunk`, `rug`                                               |
-| `KITCHEN`   | `kitchen_unit`, `stove`, `fridge`, `tableware`                                                                                                                                                        |
-| `THINGS`    | `tool_board`, `ladder`, `boxes`, `rocking_horse`, `thing`, `picture`, `wall_clock`, `wall_shelf`                                                                                                      |
-| `LAMPS`     | `lamp`                                                                                                                                                                                                |
+| Sort        | Models                                                                                                                                                                                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PLANTS`    | `tall_grass`, `conifer`, `broadleaf`, `birch`, `palm`, `giant`, `bush`, `fern`, `broad_plant`, `grass`, `flowers`, `creeper`, `cactus`, `potted_plant`                                                                                                                                                                                   |
+| `GROUND`    | `rock`, `rock_group`, `pebbles`, `log`, `stump`, `mushrooms`, `litter`, `twigs`, `reeds`, `mound`, `butte`, `stone_block`, `iceberg`, `dripstone`, `crystals`, `crater`                                                                                                                                                                  |
+| `BUILDINGS` | `cabin`, `house`, `church`, `city_building`, `castle_wall`, `castle_tower`, `gatehouse`, `keep`, `lean_to`, `column`, `arch`, `tent`, `igloo`, `mine_frame`, `room_window`, `room_door`                                                                                                                                                  |
+| `STREET`    | `street_lamp`, `bench`, `barrel`, `crate`, `market_stall`, `well`, `fountain`, `picket_fence`, `stone_wall`, `hedge`, `flower_tub`, `cart`, `bicycle`, `car`, `line`, `signpost`, `post_box`, `sacks`, `neon_sign`, `billboard`, `traffic_light`, `city_lamp`, `hydrant`, `litter_bin`, `phone_box`, `bus_shelter`, `rails`, `mine_cart` |
+| `COUNTRY`   | `cloud`, `stone_bridge`, `windmill`, `windmill_sails`, `hay`, `boat`, `jetty`, `beehives`, `footbridge`, `rail_fence`                                                                                                                                                                                                                    |
+| `SEA`       | `lighthouse`, `door_leaf`, `light_beam`, `great_lens`, `lever`, `pier`, `fishing_boat`, `buoy`, `lobster_pots`, `net_rack`, `driftwood`, `beach_hut`, `telescope`, `rope_coil`, `parasol`, `sandcastle`, `quay`, `bollard`, `anchor`, `life_ring`, `coral`, `kelp`, `seashell`, `wreck`, `fish_school`, `jellyfish`, `bubbles`           |
+| `FURNITURE` | `throne`, `table`, `chair`, `sofa`, `bed`, `cabinet`, `bookshelf`, `fireplace`, `blackboard`, `school_desk`, `counter`, `shop_shelf`, `workbench`, `trunk`, `rug`                                                                                                                                                                        |
+| `KITCHEN`   | `kitchen_unit`, `stove`, `fridge`, `tableware`                                                                                                                                                                                                                                                                                           |
+| `THINGS`    | `banner`, `statue`, `bones`, `snowman`, `sledge`, `tool_board`, `ladder`, `boxes`, `rocking_horse`, `thing`, `picture`, `wall_clock`, `wall_shelf`                                                                                                                                                                                       |
+| `LAMPS`     | `torch`, `brazier`, `campfire`, `lantern_post`, `sun_rays`, `lamp`                                                                                                                                                                                                                                                                       |
+| `SPACE`     | `rocket`, `habitat`, `rover`, `dish`, `console`, `pilot_seat`, `lab_tank`                                                                                                                                                                                                                                                                |
+| `STAGE`     | `stage_flat`, `stage_lamp`, `truss`, `speaker`, `microphone`, `theatre_seats`                                                                                                                                                                                                                                                            |
+| `SKY`       | `planet`                                                                                                                                                                                                                                                                                                                                 |
 
 | Parameter    | Values                    | Default                            | Meaning                                                           |
 | ------------ | ------------------------- | ---------------------------------- | ----------------------------------------------------------------- |
@@ -297,7 +694,7 @@ metres, stand on their foot and face the audience.
 ## The catalogue
 
 `set.catalog` lists the kinds of sets, the palettes, the seasons and how many props there are of
-each sort. It reads nothing from the project and changes nothing.
+each sort, and the themes of `set.dress`. It reads nothing from the project and changes nothing.
 
 | Parameter  | Values          | Default | Meaning                                                              |
 | ---------- | --------------- | ------- | -------------------------------------------------------------------- |
@@ -316,8 +713,10 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
 2. `set.create {kind: "INTERIOR", scene: "2", params: {walls: "PLANKS", evening: true}}` makes its
    living room.
 3. `set.prop {model: "barrel", set: "Mountain Valley", spot: "door"}` puts a barrel before the
-   cabin.
-4. `film.shots_from_script` puts the characters of each scene on the marks of its set and makes the
+   cabin, and `set.dress {set: "Mountain Valley", theme: "FLOWERS", spot: "meadow", radius: 6}`
+   flowers into the meadow.
+4. `set.sky {set: "Mountain Valley", light: "GOLDEN", clouds: 0.6}` lowers the sun.
+5. `film.shots_from_script` puts the characters of each scene on the marks of its set and makes the
    shots; `film.stage {scene: "1", places: [{who: "ANNA", mark: "landing_stage"}]}` says where
    somebody stands ([who stands where](film-editing.md#who-stands-where)).
 
@@ -325,11 +724,17 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
 
 - A set stores at most 300,000 faces, at the largest size and density too. Usual sets have 15,000 (a
   room) to 215,000 (an old town). What repeats is instanced: up to 17,000 plants and stones.
-- Planning and building take 0.2 seconds (a room) to 4 (a mountain valley), the largest valleys 8.
-- Changing a set's parameters means making a new one: delete its collection and call `set.create`
-  again with the same seed. What was moved by hand is not carried over.
+- Planning and building take 0.2 seconds (a room) to 4 (a mountain valley), the largest valleys 7.
+  Each operator that changes a set plans all of it again and takes as long.
+- What sways is placed anew at every frame that is drawn. Where a cache of still instances matters
+  more than the movement, set `wind` to 0.
+- `set.ground` works on land. A street, a square or a river that belongs to the kind stays where the
+  kind puts it; its parameters move it.
 - The numbers of a kind that do not go together are brought within what the props allow: a birch is
   at most 25 m high, whatever `tree_height` says.
-- Windmill sails stand still. They are an object of their own: keyframe its rotation about Y.
-- Rigs of lights and changing the time of day of a set that stands are not built yet: `evening` and
-  `season` are chosen when the set is made.
+- Windmill sails, the great lens, boats, fish, jellyfish, rover, rocket and mine cart stand still.
+  They are objects of their own: animate them.
+- To open the curtain of the stage in a shot, make the set with `curtain: 0` and animate the objects
+  `Left Curtain` and `Right Curtain`: scale X from 1 to 0.25 while X moves outwards by 0.75 × (half
+  the size of the set + 0.3 m), so that the outer edges stay where they hang.
+- Rigs of lights are not built yet.

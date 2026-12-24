@@ -11,7 +11,13 @@ export const ALL_VARIANTS = Object.values(SET_KINDS).flatMap((k) =>
 
 /** Height of the plan's ground at a place (null: no ground there), by cells of its faces. */
 export function groundOf(plan: SetPlan): (x: number, y: number) => number | null {
-  const s = plan.surfaces.find((q) => q.key === 'ground' || q.key === 'floor')!;
+  const s = { positions: [] as number[], faces: [] as number[][] };
+  for (const q of plan.surfaces)
+    if (q.key === 'ground' || q.key === 'floor' || q.key === 'pavement') {
+      const from = s.positions.length / 3;
+      for (const v of q.positions) s.positions.push(v);
+      for (const f of q.faces) s.faces.push(f.map((v) => v + from));
+    }
   const P = s.positions;
   const cell = 2;
   const cells = new Map<string, number[][]>();
@@ -53,6 +59,8 @@ export function onMarks(plan: SetPlan): string[] {
   const out: string[] = [];
   const marks = plan.spots.filter((s) => s.kind === 'mark' && (s.radius ?? 0) > 0);
   for (const p of plan.pieces) {
+    // light in the air: one walks through it
+    if (p.model === 'light_beam' || p.model === 'sun_rays') continue;
     const reach = marks.filter((m) => Math.hypot(p.at[0] - m.at[0], p.at[1] - m.at[1]) < 14);
     if (!reach.length) continue;
     for (const v of placeVertices(p))
@@ -91,7 +99,7 @@ export function onWays(plan: SetPlan): string[] {
 
 /** Things that stand on others, hang, float on water or belong up in the air. */
 const NOT_ON_GROUND =
-  /^(windmill_sails|bunting|line|laundry|cloud|bridge|landing_stage|boat|.*_light|thing|cup|.*sign.*|creeper)/;
+  /^(windmill_sails|hung_flat|truss.*|stage_lamp|light_beam|seats|asteroid|planet|captain_seat|mine_cart|frame|fish_school|jellyfish|bubbles|hanging_stone|sun_rays|throne|banner|torch|pier.*|tower_door|beam|quay|buoy|rowing_boat|bunting|line|laundry|cloud|bridge|landing_stage|boat|.*_light|thing|cup|.*sign.*|creeper)/;
 
 /** Pieces whose foot hangs in the air: how far, in metres. */
 export function floating(plan: SetPlan): string[] {
@@ -126,6 +134,62 @@ export function inViews(plan: SetPlan): string[] {
     const vs = placeVertices(p);
     const { mesh } = buildProp(p.model, p.params);
     for (const s of cameras) if (blocksView(s, vs, mesh.faces)) out.push(`${p.key} before ${s.name}`);
+  }
+  return out;
+}
+
+/**
+ * Pieces of a room that hang in the air: they reach neither the floor, nor the top of another piece, nor
+ * a wall or the roof.
+ */
+export function unsupported(plan: SetPlan): string[] {
+  const near = 0.035;
+  type Box = { lo: number[]; hi: number[] };
+  const things = plan.pieces
+    .filter((p) => p.layer !== 'backdrop')
+    .map((p) => {
+      const vs = placeVertices(p);
+      const box: Box = { lo: [0, 1, 2].map(() => Infinity), hi: [0, 1, 2].map(() => -Infinity) };
+      for (const v of vs)
+        for (let k = 0; k < 3; k++) {
+          box.lo[k] = Math.min(box.lo[k], v[k]);
+          box.hi[k] = Math.max(box.hi[k], v[k]);
+        }
+      return { p, vs, faces: buildProp(p.model, p.params).mesh.faces, ...box };
+    });
+  // walls, roofs, stairs and shelves that belong to the room
+  const solid: { vs: number[][]; faces: readonly number[][] }[] = plan.surfaces.map((s) => ({
+    vs: Array.from({ length: s.positions.length / 3 }, (_, i) =>
+      [0, 1, 2].map((k) => s.positions[i * 3 + k]),
+    ),
+    faces: s.faces,
+  }));
+  const touches = (v: readonly number[], vs: readonly (readonly number[])[], faces: readonly number[][]) =>
+    faces.some((f) => {
+      const c = f.map((i) => vs[i]);
+      return [0, 1, 2].every((k) => {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const q of c) {
+          lo = Math.min(lo, q[k]);
+          hi = Math.max(hi, q[k]);
+        }
+        return v[k] > lo - near && v[k] < hi + near;
+      });
+    });
+  const out: string[] = [];
+  for (const t of things) {
+    if (t.lo[2] < near) continue;
+    const others = [
+      ...solid,
+      ...things.filter(
+        (q) => q !== t && [0, 1, 2].every((k) => q.lo[k] < t.hi[k] + near && q.hi[k] > t.lo[k] - near),
+      ),
+    ];
+    // its corners at the edges of its box are enough to ask about
+    const edge = t.vs.filter((v) => [0, 1, 2].some((k) => v[k] < t.lo[k] + 0.02 || v[k] > t.hi[k] - 0.02));
+    if (!edge.some((v) => others.some((q) => touches(v, q.vs, q.faces))))
+      out.push(`${t.p.key} at ${t.lo[2].toFixed(2)}`);
   }
   return out;
 }

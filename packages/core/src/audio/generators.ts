@@ -19,6 +19,8 @@ import { PLACE_SOUNDS } from './sfx/places';
 import { STEP_SOUNDS } from './sfx/steps';
 import { THING_SOUNDS } from './sfx/things';
 import { WATER_SOUNDS } from './sfx/water';
+import { MUSIC_SOUNDS } from './music/score';
+import { VOICE_SOUNDS } from './voice/voices';
 
 /*
  * The library of sounds a film can be made with: every generator, and how a recipe becomes samples.
@@ -40,6 +42,8 @@ export const SOUND_GENERATORS: readonly SoundGenerator[] = [
   ...PEOPLE_SOUNDS,
   ...HOUSEHOLD_SOUNDS,
   ...PLACE_SOUNDS,
+  ...VOICE_SOUNDS,
+  ...MUSIC_SOUNDS,
 ];
 
 const byId = new Map(SOUND_GENERATORS.map((g) => [g.id, g]));
@@ -108,7 +112,8 @@ const RENDERED_BYTES = 96 * 1024 * 1024;
 const bytesOf = (s: PcmSound): number => s.channels.reduce((sum, c) => sum + c.byteLength, 0);
 
 /**
- * The samples of a recipe, the same on every machine and in any order. The last ones used are kept:
+ * The samples of a recipe, the same whenever and in whatever order it is made. Sines and powers are those
+ * of the engine: Node and Chromium agree, another browser may differ in the last bit. The last ones used are kept:
  * treat the result as read-only. Throws when the generator is unknown.
  */
 export function renderRecipe(recipe: SoundRecipe): RecipeSound {
@@ -142,9 +147,12 @@ export function clearRenderedRecipes(): void {
 const saltOf = (id: string): number =>
   [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
 
+/** The random numbers a generator makes a sound of this seed with. */
+export const recipeRng = (id: string, seed: number): Rng => new Rng(seed, saltOf(id));
+
 function make({ generator, params, seconds, channels, loop }: RecipeInfo, seed: number): RecipeSound {
   const stage = new Stage(seconds, channels === 2, loop);
-  const accent = generator.make(stage, params, new Rng(seed, saltOf(generator.id))) ?? 0;
+  const accent = generator.make(stage, params, recipeRng(generator.id, seed)) ?? 0;
   const waves = stage.waves.map((w) => w.data);
   finish(waves, generator.level(params), loop);
   return { rate: SOUND_RATE, channels: waves, accent: Math.min(Math.max(0, accent), seconds), loop };

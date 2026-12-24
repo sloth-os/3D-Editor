@@ -93,8 +93,8 @@ export interface ScriptScene {
 export interface ScriptTiming {
   /** Words a minute of a character's voice. */
   rate?: (speaker: string) => number;
-  /** Seconds of a recording of the line, null without one. */
-  spoken?: (speaker: string, text: string) => number | null;
+  /** Seconds a sound or a voice takes for the line (`how`: the words in its brackets), null when none is known. */
+  spoken?: (speaker: string, text: string, how: string) => number | null;
   /** Names known to be characters, besides those the script shows to be. */
   cast?: readonly string[];
 }
@@ -345,7 +345,8 @@ export function scenesOf(script: FountainScript, timing: ScriptTiming, book: Nam
           off: extensions.some((x) => OFF.test(x)) || isNarratorName(speaker),
           dual: !!(cue as FountainElement).dual && !!before,
           lyrics: e.type === 'LYRICS',
-          seconds: timing.spoken?.(speaker, text) ?? speechSeconds(text, timing.rate?.(speaker)),
+          seconds:
+            timing.spoken?.(speaker, text, parenthetical) ?? speechSeconds(text, timing.rate?.(speaker)),
           pause,
           from: e.from ?? 0,
           to: e.to ?? 0,

@@ -44,8 +44,15 @@ export interface SceneTimes {
 /** What is said and done may take this much longer than the script has it, where shots were made by hand. */
 const STRETCH = 1.5;
 
-/** The frames of a scene's action and lines; null while it has no shots. */
-export function sceneTimes(doc: SceneDoc, scene: ScriptScene): SceneTimes | null {
+/**
+ * The frames of a scene's action and lines; null while it has no shots. `heard`: lines that sounds say
+ * (script-lines.ts heardLines) are when they are heard, wherever the shots have them.
+ */
+export function sceneTimes(
+  doc: SceneDoc,
+  scene: ScriptScene,
+  heard?: ReadonlyMap<number, { from: number; to: number }>,
+): SceneTimes | null {
   const mine = getShots(doc)
     .filter((s) => s.enabled && doc.getShotFilm(s.id).scene === scene.number)
     .sort((a, b) => a.frame_start - b.frame_start);
@@ -76,6 +83,8 @@ export function sceneTimes(doc: SceneDoc, scene: ScriptScene): SceneTimes | null
       if (at !== null) add(lines, at, s, l.frame, l.length);
     }
   }
+  for (const [line, { from, to }] of heard ?? [])
+    if (from <= end) lines.set(line, { from, to: Math.min(end + 1, to), planned: true });
   return {
     start,
     end,

@@ -346,6 +346,7 @@ const roleOp = defineOperator({
         rate: z.number().min(60).max(400).optional().describe('Words a minute'),
         breath: z.number().min(0).max(1).optional().describe('0 clear … 1 breathy'),
         expression: z.number().min(0).max(1).optional().describe('0 even … 1 lively'),
+        rough: z.number().min(0).max(1).optional().describe('0 smooth … 1 hoarse, an old or worn voice'),
       })
       .optional()
       .describe('Its voice; only the fields given change. A line takes as long as its rate says'),

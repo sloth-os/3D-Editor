@@ -23,6 +23,8 @@ export const SOUND_GROUPS = [
   'People',
   'Household',
   'Places',
+  'Voices',
+  'Music',
 ] as const;
 export type SoundGroup = (typeof SOUND_GROUPS)[number];
 

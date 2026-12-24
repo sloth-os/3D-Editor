@@ -15,6 +15,7 @@ import { sanitizeRigidBodyWorld } from '../physics/settings';
 import { sunDirection } from '../render/sky';
 import {
   filmSetIds,
+  isFilm,
   joinCasters,
   readSetPieces,
   type SetPieces,
@@ -26,7 +27,7 @@ import { RIDE_PREFIX } from './characters/rig';
 import { collapsedBox, hiddenByScale, maybeCollapsed } from './hide';
 import { DESK_PROPS } from './props';
 import { getDeskSettings, getShots } from './shots';
-import { SEATED_HIPS, pointInside, type BodySeat } from './stand';
+import { SEATED_HIPS, THIGH_DOWN, pointInside, type BodySeat } from './stand';
 
 /*
  * Screen-space and scene-reading helpers of the director's desk, shared by the solver, plan
@@ -446,6 +447,8 @@ export class DeskScene {
   private readonly lastOwn = new Map<string, { frame: number; world: Mat4 | null }>();
   private readonly physics: boolean;
   private readonly sim = new RigidBodySimulator();
+  /** Whether the scene is a film's, once asked. */
+  private film: boolean | null = null;
   /** The reading subjects, set pieces and other objects than cameras come from (this one, or `subjects`). */
   private readonly reading: DeskScene;
 
@@ -1026,6 +1029,35 @@ export class DeskScene {
   }
 
   /**
+   * Where actor `id` sits at `frame` (stand.ts BodySeat): its hips (its 'hips' bone) when they rest lower over
+   * its soles than SEATED_HIPS of its built height (sitting, crouching, kneeling, lying), else null. In a film also
+   * when neither thigh points down: the feet of a child on a bench hang, its hips are as high as when it stands.
+   */
+  seat(id: string, frame: number): BodySeat | null {
+    const sub = this.subject(id, frame);
+    if (!sub?.actor || !isActor(this.doc, id)) return null;
+    const state = this.frameState(frame);
+    const hips = state.boneMatrix(id, 'hips')?.matrix;
+    if (!hips) return null;
+    let height: number;
+    try {
+      height = actorInfo(state, this.doc, id).height_m;
+    } catch {
+      return null;
+    }
+    const at: Vec3 = [hips[12]!, hips[13]!, hips[14]!];
+    if (!Number.isFinite(height) || height <= 0) return null;
+    const low = at[2] - sub.feet[2] < SEATED_HIPS * height;
+    this.film ??= isFilm(this.doc);
+    return low || (this.film && this.thighsLevel(id, state)) ? { hips: at, height } : null;
+  }
+
+  private thighsLevel(id: string, state: FrameState): boolean {
+    const thighs = ['thigh.L', 'thigh.R'].map((b) => state.boneMatrix(id, b)?.matrix);
+    return thighs.every((m) => !!m && m[6]! > THIGH_DOWN * Math.hypot(m[4]!, m[5]!, m[6]!));
+  }
+
+  /**
    * Subject `id` at `frame`. Actors are measured by CHARACTERS' actorInfo (head, eyes, chest,
    * facing), standing on their mark: the armature object's origin (not the middle of their soles,
    * which a seated or lying pose puts well away from the body), at the height of their soles, or of
@@ -1034,27 +1066,6 @@ export class DeskScene {
    * bounds), facing its −Y. Other subjects stand on the bottom of their bounds and are as tall as
    * them. Null when the object is gone.
    */
-  /**
-   * Where actor `id` sits at `frame` (stand.ts BodySeat): its hips (its 'hips' bone) when they rest lower over
-   * its soles than SEATED_HIPS of its built height (sitting, crouching, kneeling, lying), else null.
-   */
-  seat(id: string, frame: number): BodySeat | null {
-    const sub = this.subject(id, frame);
-    if (!sub?.actor || !isActor(this.doc, id)) return null;
-    const hips = this.frameState(frame).boneMatrix(id, 'hips')?.matrix;
-    if (!hips) return null;
-    let height: number;
-    try {
-      height = actorInfo(this.frameState(frame), this.doc, id).height_m;
-    } catch {
-      return null;
-    }
-    const at: Vec3 = [hips[12]!, hips[13]!, hips[14]!];
-    return Number.isFinite(height) && height > 0 && at[2] - sub.feet[2] < SEATED_HIPS * height
-      ? { hips: at, height }
-      : null;
-  }
-
   subject(id: string, frame: number): DeskSubject | null {
     if (this.shared(id)) return this.reading.subject(id, frame);
     const key = `${id}@${frame}`;

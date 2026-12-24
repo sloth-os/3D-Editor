@@ -3,11 +3,14 @@ import type { Vec3 } from '../math/types';
 import { cloneJson } from '../util/json';
 import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
+import type { ObjectData } from '../doc/types';
+import { registerSetChanges, setWind } from './change-operators';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
 import { SET_PALETTES, SET_PALETTE_NAMES, makePalette } from './palette';
+import { DRESS_THEMES } from './extras';
 import { SEASONS, titleOf } from './planner';
 import { SET_KINDS, planSet } from './plan';
 import type { SetKindDef } from './kinds/define';
@@ -18,6 +21,7 @@ import {
   SET_PROPS_KEYS,
   groundHeight,
   listSets,
+  pieceOf,
   readSet,
   tokenMaterial,
   writeSet,
@@ -70,7 +74,7 @@ function parameters(schema: z.ZodObject<z.ZodRawShape>): Record<string, Paramete
 }
 
 /** Checks the free-form parameters of a kind or a prop, with the names it knows when one is wrong. */
-function checkParams(
+export function checkSetParams(
   of: string,
   schema: z.ZodObject<z.ZodRawShape>,
   params: Record<string, unknown>,
@@ -90,7 +94,7 @@ function checkParams(
 }
 
 /** A set by the id of its collection or its root, or by its name. */
-function findSet(doc: SceneDoc, ref: string): SetRecord {
+export function findSet(doc: SceneDoc, ref: string): SetRecord {
   const byId = readSet(doc, ref);
   if (byId) return byId;
   const all = listSets(doc);
@@ -108,8 +112,9 @@ function findSet(doc: SceneDoc, ref: string): SetRecord {
 const round = (v: number): number => Math.round(v * 1e3) / 1e3;
 const roundAll = (v: readonly number[]): Vec3 => [round(v[0]), round(v[1]), round(v[2])];
 
-/** A place of a set as the operators return it. */
-function spotInfo(s: SetSpot) {
+/** A place of a set as the operators return it; `on`: the object that carries it. */
+function spotInfo(s: SetSpot, carrier: (key: string) => string | undefined) {
+  const on = s.on === undefined ? undefined : carrier(s.on);
   return {
     name: s.name,
     at: roundAll(s.at),
@@ -118,14 +123,26 @@ function spotInfo(s: SetSpot) {
     ...(s.look ? { look: roundAll(s.look) } : {}),
     ...(s.lens ? { lens: s.lens } : {}),
     ...(s.shot ? { shot: s.shot } : {}),
+    ...(on ? { on } : {}),
     note: s.note,
   };
 }
 
-const spotLists = (spots: readonly SetSpot[]) => ({
-  marks: spots.filter((s) => s.kind === 'mark').map(spotInfo),
-  camera_spots: spots.filter((s) => s.kind === 'camera').map(spotInfo),
-});
+function spotLists(doc: SceneDoc, set: SetRecord) {
+  const carrier = (key: string): string | undefined => pieceOf(doc, set.root, key)?.id;
+  const of = (kind: SetSpot['kind']) =>
+    set.spots.filter((s) => s.kind === kind).map((s) => spotInfo(s, carrier));
+  return { marks: of('mark'), camera_spots: of('camera') };
+}
+
+/** The open waters of a set: their planes and levels in the scene. */
+function watersOf(doc: SceneDoc, set: SetRecord) {
+  const z = doc.worldMatrix(set.root)[14];
+  return (set.info.waters ?? []).flatMap((w) => {
+    const o = pieceOf(doc, set.root, w.key);
+    return o ? [{ object: o.id, name: o.name, level: round(w.level + z) }] : [];
+  });
+}
 
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a colour is written '#rrggbb'");
 const sceneNumber = z
@@ -141,6 +158,13 @@ const freeParams = z
     z.union([z.number(), z.string(), z.boolean(), z.array(z.number()), z.array(z.string())]),
   )
   .default({});
+
+const windParam = z
+  .number()
+  .min(0)
+  .max(1)
+  .optional()
+  .describe('How strongly grass, flowers and leaves sway: 0 still air … 1 a storm');
 
 const createSchema = z.object({
   kind: z.enum(KIND_IDS).describe('What place it is; set.catalog lists the kinds with their parameters'),
@@ -168,6 +192,7 @@ const createSchema = z.object({
     .max(8)
     .optional()
     .describe("Key colours '#rrggbb' that every colour is drawn towards, in place of `palette`"),
+  wind: windParam,
   params: freeParams.describe("The kind's own parameters by name (set.catalog {kind} lists them)"),
   name: z
     .string()
@@ -189,7 +214,7 @@ const createSchema = z.object({
 });
 
 /** Largest playing area, or the refusal in words. */
-function checkSize(kind: SetKindDef, size: number | undefined): void {
+export function checkSetSize(kind: SetKindDef, size: number | undefined): void {
   if (size === undefined || (size >= kind.size[0] && size <= kind.size[1])) return;
   throw new OperatorError(
     `${kind.id} can be ${kind.size[0]} to ${kind.size[1]} m wide, not ${size}`,
@@ -220,8 +245,8 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     );
   if (p.world === 'SCENE' && !p.scene)
     throw new OperatorError("world 'SCENE' needs `scene`, the number of the script scene", 'INVALID_PARAMS');
-  checkSize(kind, p.size);
-  const own = checkParams(`${kind.id}`, kind.schema, p.params);
+  checkSetSize(kind, p.size);
+  const own = checkSetParams(`${kind.id}`, kind.schema, p.params);
 
   const plan: SetPlan = planSet({
     kind: kind.id,
@@ -244,6 +269,7 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     yaw: p.rotation_z,
     cameras: p.cameras,
   });
+  setWind(doc, made.root, p.wind ?? (own.light === 'STORM' ? 0.9 : 0.3));
 
   const film = doc.getFilm();
   const target = p.world === 'AUTO' ? (p.scene ? 'SCENE' : 'PROJECT') : p.world;
@@ -275,7 +301,8 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
   const camera = new Map(
     made.cameras.map((id) => [String(doc.getObject(id)!.custom_props[SET_PROPS_KEYS.key]), id]),
   );
-  const lists = spotLists(record.spots);
+  const lists = spotLists(doc, record);
+  const waters = watersOf(doc, record);
   return {
     collection: made.collection,
     root: made.root,
@@ -289,6 +316,7 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     instances: made.instances,
     marks: lists.marks,
     camera_spots: lists.camera_spots.map((s) => ({ ...s, camera: camera.get(`camera:${s.name}`) ?? null })),
+    ...(waters.length ? { waters } : {}),
     ...(p.scene ? { scene: p.scene } : {}),
     world: target,
     ...(warnings.length ? { warnings } : {}),
@@ -353,7 +381,8 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
     const l = layers.get(o.collection);
     if (l) counts[l] = (counts[l] ?? 0) + 1;
   }
-  const lists = spotLists(s.spots);
+  const lists = spotLists(doc, s);
+  const waters = watersOf(doc, s);
   const cameras = new Map(
     parts.filter((o) => o.type === 'CAMERA').map((o) => [String(o.custom_props[SET_PROPS_KEYS.key]), o.id]),
   );
@@ -370,7 +399,26 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
     scenes: scenesOf(s.collection),
     marks: lists.marks,
     camera_spots: lists.camera_spots.map((q) => ({ ...q, camera: cameras.get(`camera:${q.name}`) ?? null })),
+    ...(waters.length ? { waters } : {}),
     objects_by_layer: counts,
+    ...measure(doc, parts),
+    ...(s.info.extras
+      ? {
+          ground_works: (s.info.extras.ground ?? []).map((g) => ({
+            name: g.name,
+            kind: g.kind,
+            width: g.width,
+          })),
+          dressing: (s.info.extras.dress ?? []).map((d) => ({
+            layer: d.name,
+            where: d.where,
+            what: d.theme ?? d.model,
+            density: d.density,
+            seed: d.seed,
+          })),
+          sky: s.info.extras.sky?.light ?? null,
+        }
+      : {}),
     colors: Object.fromEntries(Object.entries(s.info.palette).sort(([a], [b]) => (a < b ? -1 : 1))),
     ...(p.objects
       ? {
@@ -387,6 +435,19 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
         }
       : {}),
   };
+}
+
+/** Faces stored in the meshes of some objects, and the copies they are drawn with. */
+function measure(doc: SceneDoc, parts: readonly ObjectData[]) {
+  const seen = new Set<string>();
+  let [faces, instances] = [0, 0];
+  for (const o of parts) {
+    for (const ps of o.particle_systems) instances += Number(ps.settings.count ?? 0);
+    if (o.type !== 'MESH' || !o.data || seen.has(o.data)) continue;
+    seen.add(o.data);
+    faces += doc.meshCounts(o.data)?.faces ?? 0;
+  }
+  return { objects: parts.length + 1, faces, instances };
 }
 
 const propSchema = z.object({
@@ -420,7 +481,7 @@ const propSchema = z.object({
 function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
   const { doc } = ctx;
   const def = SET_PROPS.get(p.model)!;
-  const params = checkParams(def.id, def.schema, p.params);
+  const params = checkSetParams(def.id, def.schema, p.params);
   const set = p.set ? findSet(doc, p.set) : null;
   if (p.spot && !set)
     throw new OperatorError('`spot` needs `set`, the set it is a mark of', 'INVALID_PARAMS');
@@ -482,6 +543,18 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
   setSelection(ctx, [id]);
   for (const w of warnings) ctx.report('WARNING', w);
   const size = built.max.map((v, i) => round((v - built.min[i]) * p.scale));
+  const [c, n] = [Math.cos(yaw) * p.scale, Math.sin(yaw) * p.scale];
+  const places = (def.places?.(def.schema.parse(params)) ?? []).map((q) => ({
+    name: q.name,
+    at: roundAll([
+      at[0] + q.at[0] * c - q.at[1] * n,
+      at[1] + q.at[0] * n + q.at[1] * c,
+      at[2] + q.at[2] * p.scale,
+    ]),
+    yaw: round(q.yaw + yaw),
+    radius: round(q.radius),
+    note: q.note,
+  }));
   return {
     object: id,
     name: doc.getObject(id)!.name,
@@ -491,6 +564,7 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     location: roundAll(at),
     dimensions: size,
     slots: built.slots.map((token, i) => ({ part: token, material: materials[i] })),
+    ...(places.length ? { places } : {}),
     ...(set ? { set: set.collection } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
@@ -582,6 +656,9 @@ function catalog(p: z.output<typeof catalogSchema>) {
   if (p.category) return { props: defs.filter((d) => d.category === p.category).map(propInfo) };
   return {
     kinds: Object.values(SET_KINDS).map(kindInfo),
+    dressing: Object.fromEntries(
+      Object.entries(DRESS_THEMES).map(([id, t]) => [id, { note: t.note, where: t.where }]),
+    ),
     palettes: Object.fromEntries(SET_PALETTE_NAMES.map((n) => [n, SET_PALETTES[n].note])),
     seasons: SEASONS,
     prop_categories: Object.fromEntries(
@@ -609,13 +686,13 @@ export function registerSetOperators(reg: OperatorRegistry): void {
       id: 'set.create',
       label: 'Create Set',
       description:
-        'Build a whole place to film in, in one step: a forest, a village street, a room, a meadow, a mountain ' +
-        'valley. Plans ground, paths, buildings, things, plants and a background from a kind, a variant, ' +
+        'Build a whole place to film in, in one step: forest, village, room, meadow, mountains, coast, city street, ' +
+        'castle, snow, desert, cave, sea floor, space, stage. Plans ground, paths, buildings, things, plants and a background from a kind, a variant, ' +
         'parameters and a seed, with free marks for actors and cameras at places with a good view. The ' +
         'objects lie in a collection of their own that is entered in the film’s sets; with `scene`, the shots ' +
         'of that script scene play in it and see no other set. The audience stands at −Y. ' +
         'Returns {collection, root, name, kind, variant, seed, size, objects, faces, instances, marks: [{name, ' +
-        'at, yaw, radius, note}], camera_spots: [{name, at, look, lens, shot, note, camera}], world, warnings?}.',
+        'at, yaw, radius, note, on?: the object that carries it}], camera_spots: [{name, at, look, lens, shot, note, camera}], waters?: [{object, name, level}], world, warnings?}.',
       category: 'Sets',
       redoable: true,
       schema: createSchema,
@@ -629,7 +706,8 @@ export function registerSetOperators(reg: OperatorRegistry): void {
       label: 'Describe Set',
       description:
         'What a set is made of and where one can stand and film in it: kind, parameters, colours, its marks and ' +
-        'camera spots in the scene’s coordinates as the set lies now, the script scenes that play in it and, ' +
+        'camera spots in the scene’s coordinates as the set lies now, its open waters, its ground works and layers ' +
+        'of dressing, how many objects, faces and instances it has, the script scenes that play in it and, ' +
         'with `objects`, its single objects. Without `set`: a line for every set. Changes nothing.',
       category: 'Sets',
       undo: false,
@@ -645,7 +723,8 @@ export function registerSetOperators(reg: OperatorRegistry): void {
         'Add one thing from the catalogue of props: furniture, crockery, lamps, trees, rocks, fences, barrels, ' +
         'carts, a windmill, a house … in the right size, standing on its foot, its front to −Y. In a set it ' +
         'takes the set’s colours, stands on its ground or at one of its marks and moves with it. ' +
-        'Returns {object, name, model, mesh, faces, location, dimensions, slots, set?, warnings?}.',
+        'Returns {object, name, model, mesh, faces, location, dimensions, slots, places?: where one can stand ' +
+        'or sit on it, set?, warnings?}.',
       category: 'Sets',
       redoable: true,
       schema: propSchema,
@@ -667,4 +746,5 @@ export function registerSetOperators(reg: OperatorRegistry): void {
       execute: (_ctx, p) => catalog(p),
     }),
   );
+  registerSetChanges(reg);
 }

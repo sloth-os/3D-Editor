@@ -1,12 +1,14 @@
-import type { Vec3, Vec4 } from '../math/types';
+import type { Mat4, Vec3, Vec4 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { createMesh } from '../mesh/types';
-import { invert4 } from '../math/mat4';
+import { compose4, invert4, multiply4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import { SET_TOKENS, hexLinear, type SetToken, type TokenDef } from './palette';
-import { buildProp, propKey } from './props';
+import type { SetExtras } from './extras';
+import { SET_PROPS, buildProp, propKey } from './props';
+import { SWAY_PROP } from '../instancing/sway';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
@@ -15,6 +17,7 @@ import {
   type SetScatter,
   type SetSpot,
   type SetSurface,
+  type SetWater,
   type TokenSwap,
 } from './types';
 
@@ -36,6 +39,12 @@ export const SET_PROPS_KEYS = {
   key: 'set_key',
   /** The transform it was given (JSON): another one now means that somebody moved it. */
   placed: 'set_placed',
+  /** Lamps and camera spots: the same for them, a lamp's strength and colour with it (JSON). */
+  given: 'set_given',
+  /** What the object was made from, as a short number: the same, and an update leaves it alone. */
+  made: 'set_made',
+  /** The root: the keys of everything that was written (JSON): one that is missing was deleted by hand. */
+  keys: 'set_keys',
 } as const;
 
 export interface WrittenSet {
@@ -47,6 +56,10 @@ export interface WrittenSet {
   /** Faces stored in its meshes. */
   faces: number;
   instances: number;
+  /** An update: what stayed as somebody had put it, what was deleted by hand and stays away, what went. */
+  kept: string[];
+  left_out: string[];
+  removed: string[];
 }
 
 const LAYER_NAMES: Record<SetLayer, string> = {
@@ -65,6 +78,21 @@ export interface SetInfo {
   params: Record<string, unknown>;
   size: [number, number];
   palette: Record<string, string>;
+  /** Its sea, lakes and ponds: the key of the plane and its level (m, in the set's own coordinates). */
+  waters?: SetWater[];
+  /** What was done to it after it was planned: ground works, layers of dressing, another sky. */
+  extras?: SetExtras;
+}
+
+/** A short number of anything that is data. */
+function markOf(v: unknown): string {
+  const s = JSON.stringify(v);
+  let [a, b] = [0x811c9dc5, 0x9e3779b9];
+  for (let i = 0; i < s.length; i++) {
+    a = Math.imul(a ^ s.charCodeAt(i), 0x01000193);
+    b = Math.imul(b ^ s.charCodeAt(i), 0x85ebca6b) + a;
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
 /** The material of a palette token: its colour (default: the token's own) and how its surface behaves. */
@@ -89,10 +117,38 @@ export function tokenMaterial(prefix: string, token: string, color?: string): Pa
 export function writeSet(
   doc: SceneDoc,
   plan: SetPlan,
-  o: { name: string; location?: Vec3; yaw?: number; cameras?: boolean },
+  o: {
+    name: string;
+    location?: Vec3;
+    yaw?: number;
+    cameras?: boolean;
+    extras?: SetExtras;
+    /** Writes over this set: what is the same stays, what somebody moved keeps its place. */
+    into?: SetRecord;
+    /** Brings back what somebody deleted, and puts everything back to its place. */
+    reset?: boolean;
+  },
 ): WrittenSet {
-  const collection = doc.addCollection({ name: o.name });
+  const into = o.into;
+  const collection = into?.collection ?? doc.addCollection({ name: o.name });
   const layers = new Map<SetLayer, string>();
+  if (into)
+    for (const c of doc.listCollections())
+      if (c.parent === collection)
+        for (const l of SET_LAYERS) if (c.name.endsWith(` ${LAYER_NAMES[l]}`)) layers.set(l, c.id);
+  /** The objects of the set as it was, by key. */
+  const old = new Map<string, ObjectData>();
+  if (into)
+    for (const q of doc.listObjects()) {
+      const key = q.custom_props[SET_PROPS_KEYS.key];
+      if (q.parent === into.root && typeof key === 'string') old.set(key, q);
+    }
+  const oldKeys = new Set(
+    into ? (parse<string[]>(doc.getObject(into.root)?.custom_props[SET_PROPS_KEYS.keys]) ?? []) : [],
+  );
+  const kept: string[] = [];
+  const leftOut: string[] = [];
+  const written: string[] = [];
   const layer = (l: SetLayer): string => {
     let id = layers.get(l);
     if (!id)
@@ -109,10 +165,25 @@ export function writeSet(
   for (const l of SET_LAYERS) if (used.has(l)) layer(l);
 
   const materials = new Map<string, string>();
+  /** The material a set already has for a token, in its colour of now unless somebody gave it another. */
+  const renewed = (token: string, entry: string): string | null => {
+    const id = into?.materials[entry];
+    const has = id ? doc.getMaterial(id) : null;
+    if (!id || !has) return null;
+    const was = tokenMaterial(o.name, token, into!.info.palette[token]);
+    const now = tokenMaterial(o.name, token, plan.palette[token]);
+    const own = has.base_color.some((v, i) => Math.abs(v - was.base_color![i]) > 1e-4);
+    if (!own && now.base_color!.some((v, i) => Math.abs(v - has.base_color[i]) > 1e-4))
+      doc.updateMaterial(id, {
+        base_color: now.base_color,
+        ...(now.emission_color ? { emission_color: now.emission_color } : {}),
+      });
+    return id;
+  };
   const material = (token: string): string => {
     let id = materials.get(token);
     if (!id) {
-      id = doc.addMaterial(tokenMaterial(o.name, token, plan.palette[token]));
+      id = renewed(token, token) ?? doc.addMaterial(tokenMaterial(o.name, token, plan.palette[token]));
       materials.set(token, id);
     }
     return id;
@@ -124,7 +195,9 @@ export function writeSet(
     if (!id) {
       const from = doc.getMaterial(material(token))!;
       const { id: _id, ...fields } = from;
-      id = doc.addMaterial({ ...fields, name: `${from.name} Front`, use_backface_culling: true });
+      id =
+        renewed(token, `${token}|front`) ??
+        doc.addMaterial({ ...fields, name: `${from.name} Front`, use_backface_culling: true });
       oneSided.set(token, id);
       materials.set(`${token}|front`, id);
     }
@@ -133,14 +206,16 @@ export function writeSet(
   const slotsOf = (slots: readonly string[], swap?: TokenSwap): string[] =>
     slots.map((s) => material(swap?.[s] ?? s));
 
-  const root = doc.addObject({
-    type: 'EMPTY',
-    name: o.name,
-    collection,
-    location: o.location ?? [0, 0, 0],
-    rotation_euler: [0, 0, o.yaw ?? 0],
-    empty_display_size: 1,
-  });
+  const root =
+    into?.root ??
+    doc.addObject({
+      type: 'EMPTY',
+      name: o.name,
+      collection,
+      location: o.location ?? [0, 0, 0],
+      rotation_euler: [0, 0, o.yaw ?? 0],
+      empty_display_size: 1,
+    });
   const objects: string[] = [root];
   let faces = 0;
   let instances = 0;
@@ -148,20 +223,64 @@ export function writeSet(
     init: Partial<ObjectData> & { type: ObjectData['type'] },
     key: string,
     l: SetLayer | null,
+    made: string,
   ): string => {
-    const id = doc.addObject({
-      ...init,
-      parent: root,
-      collection: l ? layer(l) : collection,
-      custom_props: { [SET_PROPS_KEYS.key]: key, ...init.custom_props },
-    });
+    const was = old.get(key);
+    const props = { [SET_PROPS_KEYS.key]: key, [SET_PROPS_KEYS.made]: made, ...init.custom_props };
+    let id: string;
+    if (was) {
+      id = was.id;
+      const { location, rotation_euler, scale, ...rest } = init;
+      const moved = !o.reset && isMoved(was);
+      if (moved) kept.push(key);
+      const data = was.data;
+      doc.updateObject(id, {
+        ...(moved ? init : { ...rest, location, rotation_euler, ...(scale ? { scale } : {}) }),
+        ...(moved ? { location: was.location, rotation_euler: was.rotation_euler, scale: was.scale } : {}),
+        collection: l ? layer(l) : collection,
+        custom_props: { ...was.custom_props, ...props },
+      });
+      if (data && init.data && data !== init.data && doc.dataUsers(data) === 0) {
+        if (was.type === 'MESH') doc.removeMesh(data);
+      }
+      old.delete(key);
+    } else
+      id = doc.addObject({
+        ...init,
+        parent: root,
+        collection: l ? layer(l) : collection,
+        custom_props: props,
+      });
     objects.push(id);
     return id;
   };
+  /** Whether an object needs no writing: it is there and was made from the same, or was deleted by hand. */
+  const settled = (key: string, made: string): boolean => {
+    written.push(key);
+    const was = old.get(key);
+    if (!was) {
+      if (!into || o.reset || !oldKeys.has(key)) return false;
+      leftOut.push(key);
+      return true;
+    }
+    if (was.custom_props[SET_PROPS_KEYS.made] !== made) return false;
+    if (isMoved(was)) {
+      if (o.reset) return false;
+      kept.push(key);
+    }
+    old.delete(key);
+    objects.push(was.id);
+    return true;
+  };
 
   for (const s of plan.surfaces) {
-    const id = doc.addMesh(`${o.name} ${s.label}`, surfaceMesh(s));
+    const made = markOf([s, s.slots]);
     faces += s.faces.length;
+    for (const t of s.slots)
+      if (s.one_sided) frontOnly(t);
+      else material(t);
+    if (settled(s.key, made)) continue;
+    const id = doc.addMesh(`${o.name} ${s.label}`, surfaceMesh(s));
     hang(
       {
         type: 'MESH',
@@ -171,6 +290,7 @@ export function writeSet(
       },
       s.key,
       s.layer,
+      made,
     );
   }
 
@@ -181,13 +301,23 @@ export function writeSet(
     if (!id) {
       const built = buildProp(model, params);
       id = doc.addMesh(`${o.name} ${label}`, built.mesh);
-      faces += built.mesh.faces.length;
       meshes.set(k, id);
     }
     return id;
   };
+  const counted = new Set<string>();
+  const countFaces = (model: string, params: Record<string, unknown>): void => {
+    const k = propKey(model, params);
+    if (counted.has(k)) return;
+    counted.add(k);
+    faces += buildProp(model, params).mesh.faces.length;
+  };
   for (const p of plan.pieces) {
     const built = buildProp(p.model, p.params);
+    countFaces(p.model, p.params);
+    const slots = slotsOf(built.slots, p.tokens);
+    const made = markOf(p);
+    if (settled(p.key, made)) continue;
     const place = {
       location: roundVec(p.at),
       rotation_euler: roundVec([p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.yaw]),
@@ -198,7 +328,7 @@ export function writeSet(
         type: 'MESH',
         name: p.label,
         data: meshOf(p.model, p.params, p.label),
-        material_slots: slotsOf(built.slots, p.tokens),
+        material_slots: slots,
         ...place,
         custom_props: {
           [SET_PROPS_KEYS.placed]: JSON.stringify([
@@ -210,24 +340,33 @@ export function writeSet(
       },
       p.key,
       p.layer,
+      made,
     );
   }
 
   for (const s of plan.scatters) {
     const built = buildProp(s.model, s.params);
     const count = s.points.length / 3;
+    countFaces(s.model, s.params);
+    const slots = slotsOf(built.slots, s.tokens);
+    const made = markOf(s);
+    instances += count;
+    const known = settled(`${s.key}:source`, made);
+    if (settled(s.key, made) && known) continue;
     const source = hang(
       {
         type: 'MESH',
         name: `${s.label} Source`,
         data: meshOf(s.model, s.params, s.label),
-        material_slots: slotsOf(built.slots, s.tokens),
+        material_slots: slots,
         hide_render: true,
         hide_viewport: true,
       },
       `${s.key}:source`,
       s.layer,
+      made,
     );
+    const sway = SET_PROPS.get(s.model)?.sway;
     hang(
       {
         type: 'MESH',
@@ -253,15 +392,21 @@ export function writeSet(
             },
           },
         ],
+        ...(sway ? { custom_props: { [SWAY_PROP]: sway } } : {}),
       },
       s.key,
       s.layer,
+      made,
     );
-    instances += count;
   }
 
   for (const l of plan.lamps) {
-    const data = doc.addLight({
+    const made = markOf(l);
+    if (settled(l.key, made)) continue;
+    const place = { location: roundVec(l.at), rotation_euler: roundVec(l.rotation) };
+    const was = old.get(l.key);
+    const wasLight = was?.type === 'LIGHT' && was.data ? doc.getLight(was.data) : null;
+    const init = {
       name: `${o.name} ${l.label}`,
       type: l.type,
       energy: l.energy,
@@ -269,11 +414,35 @@ export function writeSet(
       ...(l.type === 'AREA' ? { size: l.size } : { shadow_soft_size: l.size }),
       ...(l.spot_deg ? { spot_size: (l.spot_deg * Math.PI) / 180 } : {}),
       ...(l.shadow === false ? { use_shadow: false } : {}),
-    });
+    };
+    let data = was?.data ?? null;
+    if (!wasLight) data = doc.addLight(init);
+    else {
+      // a light somebody has changed keeps its strength and colour
+      const given = parse<number[]>(was!.custom_props[SET_PROPS_KEYS.given]);
+      const now = [wasLight.energy, ...wasLight.color];
+      if (o.reset || !given || now.every((v, i) => Math.abs(v - given[6 + i]) < 1e-3))
+        doc.updateLight(data!, init);
+      else kept.push(l.key);
+    }
     hang(
-      { type: 'LIGHT', name: l.label, data, location: roundVec(l.at), rotation_euler: roundVec(l.rotation) },
+      {
+        type: 'LIGHT',
+        name: l.label,
+        data: data!,
+        ...place,
+        custom_props: {
+          [SET_PROPS_KEYS.given]: JSON.stringify([
+            ...place.location,
+            ...place.rotation_euler,
+            l.energy,
+            ...l.color,
+          ]),
+        },
+      },
       l.key,
       'structures',
+      made,
     );
   }
 
@@ -281,26 +450,51 @@ export function writeSet(
   if (o.cameras)
     for (const s of plan.spots) {
       if (s.kind !== 'camera' || !s.look) continue;
-      const data = doc.addCamera({
+      const made = markOf(s);
+      const key = `camera:${s.name}`;
+      if (settled(key, made)) {
+        if (!leftOut.includes(key)) cameras.push(objects[objects.length - 1]);
+        continue;
+      }
+      const was = old.get(key);
+      const init = {
         name: `${o.name} ${titleOf(s.name)}`,
         lens: s.lens ?? 35,
         clip_start: 0.05,
         clip_end: 2000,
-      });
+      };
+      const place = {
+        location: roundVec(s.at),
+        rotation_euler: roundVec(cameraRotation(s.at, s.look)),
+      };
+      const data = was?.data && doc.getCamera(was.data) ? was.data : doc.addCamera(init);
+      if (was && (o.reset || !isMoved(was))) doc.updateCamera(data, { lens: init.lens });
       cameras.push(
         hang(
           {
             type: 'CAMERA',
             name: `${o.name} ${titleOf(s.name)}`,
             data,
-            location: roundVec(s.at),
-            rotation_euler: roundVec(cameraRotation(s.at, s.look)),
+            ...place,
+            custom_props: {
+              [SET_PROPS_KEYS.given]: JSON.stringify([...place.location, ...place.rotation_euler]),
+            },
           },
-          `camera:${s.name}`,
+          key,
           null,
+          made,
         ),
       );
     }
+
+  // what the plan no longer has goes, unless somebody has given it a place of its own
+  const gone: string[] = [];
+  for (const [key, was] of old) {
+    if (!o.cameras && was.type === 'CAMERA') continue;
+    if (!o.reset && isMoved(was)) kept.push(key);
+    else gone.push(key);
+  }
+  if (gone.length) doc.removeObjects(gone.map((k) => old.get(k)!.id));
 
   const info: SetInfo = {
     kind: plan.kind,
@@ -308,18 +502,33 @@ export function writeSet(
     seed: plan.seed,
     params: plan.params,
     size: plan.size,
+    ...(plan.waters.length ? { waters: plan.waters } : {}),
+    ...(o.extras && Object.keys(o.extras).length ? { extras: o.extras } : {}),
     palette: Object.fromEntries(
       [...materials.keys()].filter((t) => !t.includes('|')).map((t) => [t, plan.palette[t]]),
     ),
   };
   doc.updateObject(root, {
     custom_props: {
+      ...(into ? doc.getObject(root)!.custom_props : {}),
+      [SET_PROPS_KEYS.keys]: JSON.stringify(written),
       [SET_PROPS_KEYS.info]: JSON.stringify(info),
       [SET_PROPS_KEYS.spots]: JSON.stringify(plan.spots.map(roundSpot)),
       [SET_PROPS_KEYS.materials]: JSON.stringify(Object.fromEntries(materials)),
     },
   });
-  return { collection, root, objects, cameras, faces, instances };
+  return { collection, root, objects, cameras, faces, instances, kept, left_out: leftOut, removed: gone };
+}
+
+/** Whether somebody has moved, turned or scaled an object since it was written. */
+function isMoved(o: ObjectData): boolean {
+  const at =
+    parse<number[]>(o.custom_props[SET_PROPS_KEYS.placed]) ??
+    parse<number[]>(o.custom_props[SET_PROPS_KEYS.given])?.slice(0, 6);
+  if (!at) return false;
+  return [...o.location, ...o.rotation_euler, ...o.scale].some(
+    (v, i) => i < at.length && Math.abs(v - at[i]) > 1e-3,
+  );
 }
 
 const roundVec = (v: Readonly<Vec3>): Vec3 => [r4(v[0]), r4(v[1]), r4(v[2])];
@@ -336,14 +545,14 @@ function surfaceMesh(s: SetSurface): MeshData {
   mesh.positions = s.positions.slice();
   mesh.faces = s.faces.map((f) => f.slice());
   mesh.faceMaterials = s.face_slots.slice();
-  mesh.faceSmooth = s.faces.map(() => s.smooth);
+  mesh.faceSmooth = s.faces.map((_, i) => s.smooth && !s.flat?.[i]);
   const n = s.positions.length / 3;
   const colors = new Array<number>(n * 4);
   for (let i = 0; i < n; i++) {
     colors[i * 4] = s.shades[i * 3];
     colors[i * 4 + 1] = s.shades[i * 3 + 1];
     colors[i * 4 + 2] = s.shades[i * 3 + 2];
-    colors[i * 4 + 3] = 1;
+    colors[i * 4 + 3] = s.opacity?.[i] ?? 1;
   }
   mesh.colors = colors;
   mesh.uvs = s.uv ? s.faces.map((f) => f.flatMap((v) => [s.positions[v * 3], s.positions[v * 3 + 1]])) : null;
@@ -385,12 +594,20 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
   if (!info || typeof info.kind !== 'string') return null;
   const m = doc.worldMatrix(root.id);
   const turn = Math.atan2(m[1], m[0]);
-  const spots = (parse<SetSpot[]>(root.custom_props[SET_PROPS_KEYS.spots]) ?? []).map((s) => ({
-    ...s,
-    at: transformPoint3(m, s.at),
-    yaw: s.yaw + turn,
-    ...(s.look ? { look: transformPoint3(m, s.look) } : {}),
-  }));
+  const carriers = new Map<string, Mat4 | null>();
+  const spots = (parse<SetSpot[]>(root.custom_props[SET_PROPS_KEYS.spots]) ?? []).map((s) => {
+    if (s.on === undefined)
+      return {
+        ...s,
+        at: transformPoint3(m, s.at),
+        yaw: s.yaw + turn,
+        ...(s.look ? { look: transformPoint3(m, s.look) } : {}),
+      };
+    // a place on a piece goes where the piece has been moved
+    if (!carriers.has(s.on)) carriers.set(s.on, movedBy(doc, root, s.on));
+    const by = carriers.get(s.on) ?? m;
+    return { ...s, at: transformPoint3(by, s.at), yaw: s.yaw + Math.atan2(by[1], by[0]) };
+  });
   return {
     collection: root.collection,
     root: root.id,
@@ -399,6 +616,20 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
     spots,
     materials: parse<Record<string, string>>(root.custom_props[SET_PROPS_KEYS.materials]) ?? {},
   };
+}
+
+/** From the set's own coordinates to the scene, by way of a piece: as if it still stood where it was put. */
+function movedBy(doc: SceneDoc, root: ObjectData, key: string): Mat4 | null {
+  const o = pieceOf(doc, root.id, key);
+  const at = o && parse<number[]>(o.custom_props[SET_PROPS_KEYS.placed]);
+  if (!o || !at) return null;
+  const was = invert4(compose4([at[0], at[1], at[2]], [at[3], at[4], at[5]], [at[6], at[7], at[8]]));
+  return was && multiply4(doc.worldMatrix(o.id), was);
+}
+
+/** The object of a set that has a key of its plan. */
+export function pieceOf(doc: SceneDoc, root: string, key: string): ObjectData | undefined {
+  return doc.listObjects().find((o) => o.parent === root && o.custom_props[SET_PROPS_KEYS.key] === key);
 }
 
 /** Every set of the document that set.create made. */

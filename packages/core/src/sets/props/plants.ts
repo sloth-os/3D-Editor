@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../math/types';
+import type { Vec2, Vec3 } from '../../math/types';
 import { cross3, normalize3 } from '../../math/vec3';
 import {
   add,
@@ -933,6 +933,103 @@ export function buildGrass(o: GrassOptions & { stalks?: number }): Shape {
   return b;
 }
 
+/**
+ * Slots of tall grass: grass, seed. Blades as high as a child rise from a tuft and bend over at their
+ * tips, with feathery heads between them. `detail` 2 is a sheaf of a few broad blades for the distance.
+ */
+export function buildTallGrass(o: {
+  height: number;
+  radius: number;
+  blades: number;
+  heads: number;
+  lean: number;
+  detail: Detail;
+  seed: number;
+}): Shape {
+  const rng = new Rng(o.seed, 0x7467);
+  const b = new Shape();
+  const cuts = o.detail === 0 ? 4 : o.detail === 1 ? 3 : 2;
+  const n = Math.round(o.blades * [1, 0.7, 0.36][o.detail]);
+  const fat = [1, 1.35, 2.6][o.detail];
+  /** Height of a stem that bends over, and how far it has gone out, at `t` along it. */
+  const bow = (t: number, rise: number, out: number): Vec2 => [out * t ** 2.1, rise * (t - 0.2 * t ** 4)];
+  for (let i = 0; i < n; i++) {
+    const a = rng.range(0, TAU);
+    const r = o.radius * Math.sqrt(rng.next());
+    const [x, y] = [Math.cos(a) * r, Math.sin(a) * r];
+    // the outer blades lean out, all of them a little one way
+    const h = a + rng.spread(0.9);
+    const rise = o.height * rng.range(0.55, 1.05);
+    const out = rise * (0.12 + 0.5 * (r / o.radius) * rng.range(0.4, 1.2)) + rise * o.lean * 0.5;
+    const dir: Vec2 = [
+      Math.cos(h) * (1 - o.lean) + o.lean * 0.94,
+      Math.sin(h) * (1 - o.lean) + o.lean * 0.34,
+    ];
+    const w = 0.011 * fat * rng.range(0.75, 1.3) * (0.6 + 0.4 * o.height);
+    // turned any way about its stem, so that some show their edge
+    const turn = h + Math.PI / 2 + rng.spread(0.9);
+    const side: Vec2 = [Math.cos(turn) * w, Math.sin(turn) * w];
+    const s = rng.range(0.74, 1);
+    const root: Vec3 = [0.3 * s, 0.38 * s, 0.34 * s];
+    const top: Vec3 = [s, s, s * rng.range(0.66, 0.96)];
+    let last: number[] | null = null;
+    for (let k = 0; k <= cuts; k++) {
+      const t = k / cuts;
+      const [u, z] = bow(t, rise, out);
+      const q = 1 - 0.72 * t;
+      const p: Vec3 = [x + dir[0] * u, y + dir[1] * u, z - (k ? 0 : 0.04)];
+      b.tint(...mix(root, top, smoothstep(0, 0.8, t)));
+      if (k === cuts) {
+        b.face([last![0], last![1], b.vert(p)], 0, true);
+        break;
+      }
+      const row = [
+        b.vert([p[0] - side[0] * q, p[1] - side[1] * q, p[2]]),
+        b.vert([p[0] + side[0] * q, p[1] + side[1] * q, p[2]]),
+      ];
+      if (last) b.face([last[0], last[1], row[1], row[0]], 0, true);
+      last = row;
+    }
+  }
+  const heads = Math.round(o.heads * (o.detail === 2 ? 0.6 : 1));
+  for (let i = 0; i < heads; i++) {
+    const a = rng.range(0, TAU);
+    const r = o.radius * 0.8 * Math.sqrt(rng.next());
+    const rise = o.height * rng.range(0.98, 1.3);
+    const out = rise * (0.1 + 0.24 * rng.next() + o.lean * 0.45);
+    const dir: Vec2 = [
+      Math.cos(a) * (1 - o.lean) + o.lean * 0.94,
+      Math.sin(a) * (1 - o.lean) + o.lean * 0.34,
+    ];
+    const at = (t: number): Vec3 => {
+      const [u, z] = bow(t, rise, out);
+      return [Math.cos(a) * r + dir[0] * u, Math.sin(a) * r + dir[1] * u, z];
+    };
+    const w = 0.004 * fat;
+    b.tint(0.62);
+    const [p0, p1, p2] = [at(0), at(0.5), at(0.82)];
+    const v = [p0, p1, p2].map((p) => [b.vert([p[0] - w, p[1], p[2]]), b.vert([p[0] + w, p[1], p[2]])]);
+    b.face([v[0][0], v[0][1], v[1][1], v[1][0]], 1, true);
+    b.face([v[1][0], v[1][1], v[2][1], v[2][0]], 1, true);
+    // the head: a plume of two crossed leaves
+    const [q0, q1, q2] = [at(0.76), at(0.9), at(1.02)];
+    const f = 0.011 * [1, 1.3, 2.6][o.detail] * (0.7 + 0.5 * o.height);
+    for (const [cx, cy] of [
+      [f, 0],
+      [0, f],
+    ]) {
+      b.tint(0.82);
+      const foot = b.vert(q0);
+      b.tint(1);
+      const l = b.vert([q1[0] - cx, q1[1] - cy, q1[2]]);
+      const m = b.vert([q1[0] + cx, q1[1] + cy, q1[2]]);
+      b.face([foot, m, b.vert(q2), l], 1, false);
+    }
+  }
+  b.tint(1);
+  return b;
+}
+
 /** Slots of a palm: bark, palm, snow (unused), nut. */
 export function buildPalm(o: {
   height: number;
@@ -1248,7 +1345,27 @@ const HABITS = ['ROUND', 'TALL', 'FLAT'] as const;
 /** The plants of the catalogue. */
 export const PLANT_PROPS: readonly SetPropDef[] = [
   prop({
+    id: 'tall_grass',
+    sway: 0.42,
+    name: 'Tall Grass',
+    category: 'PLANTS',
+    description: 'A sheaf of grass that reaches to the hips, its blades bent over, with feathery heads',
+    params: {
+      height: metres(0.3, 2.4, 1.05, 'Height'),
+      radius: metres(0.1, 1.2, 0.34, 'Radius of the tuft'),
+      blades: count(4, 120, 46, 'Blades'),
+      heads: count(0, 30, 5, 'Feathery heads'),
+      lean: share(0.15, 'How much all of it leans to +X, as grass at the sea does'),
+      detail: detail(),
+      seed: seed(),
+    },
+    slots: ['grass', 'seed'],
+    crease: 3,
+    build: (p) => buildTallGrass(p as Parameters<typeof buildTallGrass>[0]),
+  }),
+  prop({
     id: 'conifer',
+    sway: 0.025,
     name: 'Conifer',
     category: 'PLANTS',
     description: 'Spruce or pine with hanging tiers of branches; age makes it ragged, snow lies on it',
@@ -1266,6 +1383,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'broadleaf',
+    sway: 0.035,
     name: 'Broadleaf Tree',
     category: 'PLANTS',
     description: 'Tree with a leafy crown on branches: round (oak, lime), tall (poplar) or flat (umbrella)',
@@ -1285,6 +1403,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'birch',
+    sway: 0.05,
     name: 'Birch',
     category: 'PLANTS',
     description: 'Slender white trunk with dark scars and an airy hanging crown',
@@ -1301,6 +1420,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'palm',
+    sway: 0.06,
     name: 'Palm',
     category: 'PLANTS',
     description: 'Leaning ringed trunk with a head of feathered fronds',
@@ -1331,6 +1451,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'bush',
+    sway: 0.06,
     name: 'Bush',
     category: 'PLANTS',
     description: 'Leafy shrub, with berries or snow if wanted',
@@ -1347,6 +1468,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'fern',
+    sway: 0.12,
     name: 'Fern',
     category: 'PLANTS',
     description: 'Rosette of arching fronds',
@@ -1361,6 +1483,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'broad_plant',
+    sway: 0.1,
     name: 'Broad-leaved Plant',
     category: 'PLANTS',
     description: 'Banana- or taro-like plant with big folded leaves',
@@ -1376,6 +1499,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'grass',
+    sway: 0.3,
     name: 'Grass Tuft',
     category: 'PLANTS',
     description: 'Patch of bent blades, with dry seed stalks if wanted',
@@ -1393,6 +1517,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'flowers',
+    sway: 0.32,
     name: 'Flowers',
     category: 'PLANTS',
     description: 'Patch of flowers: daisies, poppies, bells or tall spikes',

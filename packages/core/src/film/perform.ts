@@ -7,7 +7,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { SceneActing } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import { ContentHash } from '../util/content-hash';
-import { filmBreakdown, spokenKey } from './breakdown';
+import { filmBreakdown } from './breakdown';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
@@ -15,13 +15,13 @@ import { PerformWriter } from './perform-write';
 import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSpan } from './scene-keys';
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
-import { scriptLinePlaces } from './script-lines';
+import { heardLines, type HeardLine } from './script-lines';
 import { isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
 import { stageMarks, sceneCast, stageBody } from './staging';
-import { filmTimeline, stripStart } from './timeline';
+import { filmTimeline } from './timeline';
 
 /*
  * Has the people of a script scene act it: what perform-plan.ts plans becomes walks, clips, looks, expressions and
@@ -40,6 +40,8 @@ export interface PerformOptions {
   who?: readonly string[];
   /** false: nothing is written. */
   apply: boolean;
+  /** Lines are when a sound says them; false: when the shots have them (while shots are being made). */
+  heard?: boolean;
 }
 
 export interface PerformedScene {
@@ -65,7 +67,8 @@ function untouched(doc: SceneDoc, acting: SceneActing | undefined, span: SceneSp
 
 /** Plans, and unless told otherwise writes, how a scene is acted; null while it has no shots. */
 export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOptions): PerformedScene | null {
-  const times = sceneTimes(doc, scene);
+  const heard = o.heard === false ? new Map<number, HeardLine>() : heardLines(doc, scene);
+  const times = sceneTimes(doc, scene, heard);
   const span = sceneSpan(doc, scene.number);
   if (!times || !span) return null;
   const out: PerformedScene = {
@@ -142,7 +145,8 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     for (const id of ids) clearSpan(doc, id, span);
     for (const id of ids) dropUnused(doc, id);
     const restore = workInScene(doc, ids, span);
-    const writer = new PerformWriter(doc, times, span, spokenLines(doc, scene), out.warnings);
+    const spoken = (line: number) => heard.get(line)?.strip ?? null;
+    const writer = new PerformWriter(doc, times, span, spoken, out.warnings);
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
     for (const p of cast) writer.body(p, metas.get(p.who)!, mine(p));
@@ -262,25 +266,6 @@ function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string
   };
 }
 
-/** Which sound strip says a line of a scene: the one with its words, the nearest to where the line is heard. */
-function spokenLines(doc: SceneDoc, scene: ScriptScene): (line: number) => string | null {
-  const film = filmTimeline(doc);
-  const strips = doc.listStrips().flatMap((s) => {
-    const speech = s.type === 'SOUND' && !s.mute && s.sound ? doc.getSound(s.sound)?.speech : null;
-    const start = speech ? stripStart(film, s) : null;
-    return speech && start !== null ? [{ id: s.id, key: spokenKey(speech.speaker, speech.text), start }] : [];
-  });
-  if (!strips.length) return () => null;
-  const places = scriptLinePlaces(doc, film, [scene]);
-  return (line) => {
-    const at = places.find((p) => p.line === line)?.start ?? 0;
-    const l = scene.lines[line];
-    const key = spokenKey(l.speaker, l.text);
-    const mine = strips.filter((s) => s.key === key);
-    return mine.sort((a, b) => Math.abs(a.start - at) - Math.abs(b.start - at))[0]?.id ?? null;
-  };
-}
-
 /** A mark of what a scene's acting is made from. */
 function madeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
   const info = doc.getFilm().scenes[scene.number];
@@ -299,9 +284,10 @@ function madeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string 
 export function outdatedActing(doc: SceneDoc): string[] {
   const { scenes } = doc.getFilm();
   if (!Object.values(scenes).some((s) => s.acting)) return [];
+  const film = filmTimeline(doc);
   return filmBreakdown(doc).scenes.flatMap((scene) => {
     const { acting } = scenes[scene.number] ?? {};
-    const times = acting && sceneTimes(doc, scene);
+    const times = acting && sceneTimes(doc, scene, heardLines(doc, scene, film));
     return times && madeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
   });
 }
