@@ -53,5 +53,17 @@ export const FX_COSTS: OperatorCosts = {
     { match: 'fx.swarm', reason: 'one object that holds its way; at most 5,000 lights' },
     { match: 'fx.float', reason: 'a few numbers on at most twelve objects' },
   ],
-  boundedGrowth: {},
+  boundedGrowth: {
+    'fx.cloth_update.steps': 'steps of the simulation a frame, at most 60: time, not memory',
+    'fx.float.objects': 'at most twelve objects with a few numbers each',
+    'fx.float.length': 'length of a hull in metres, not a count',
+    'fx.float.width': 'width of a hull in metres, not a count',
+    'fx.ocean_update.height': 'height of the waves in metres, not a count',
+    'fx.ocean_update.length': 'length of the waves in metres, not a count',
+    'fx.swarm.path.frame': 'at most 8 lamps, each keyed at no more than 4,000 frames whatever the length',
+    'fx.swarm.path.height': 'height of a form in metres, not a count',
+    'fx.swarm.count': 'at most 5,000 lights, worked out when a frame is drawn',
+    'fx.swarm.width': 'width of the ribbon in metres, not a count',
+    'fx.wind.frame': 'one or two keyframes at a frame',
+  },
 };
