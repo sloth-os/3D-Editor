@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { FrameState, swarmBatch, swarmLight, swarmOf, swarmSchema, type SwarmData } from '../src/index';
+import {
+  FrameState,
+  swarmOrder,
+  swarmPointSchema,
+  swarmBatch,
+  swarmLight,
+  swarmOf,
+  swarmSchema,
+  type SwarmData,
+} from '../src/index';
 import { fxScene } from './fx-helpers';
 
 const FPS = 24;
+const point = (p: Record<string, unknown>) => swarmPointSchema.parse(p);
 const at = (s: SwarmData, i: number, frame: number) => {
   const out = new Float64Array(4);
   swarmLight(s, i, frame, FPS, null, out);
@@ -64,6 +74,33 @@ describe('the way of a swarm', () => {
     const climbing = reach.filter((p) => p[2] > 4 && p[2] < 9);
     expect(climbing.length).toBeGreaterThan(5);
     for (const p of climbing) expect(Math.abs(Math.hypot(p[0] - 10, p[1]) - 2)).toBeLessThan(0.7);
+  });
+
+  it('streams through a window without stopping there, whatever the delays of the places', () => {
+    const w = swarmSchema.parse({
+      count: 150,
+      points: swarmOrder([
+        point({ frame: 1, at: [0, 0, 1], after: 80 }),
+        point({ frame: 60, at: [6, 0, 1.5], form: 'STREAM', radius: 0.25, after: 20 }),
+        point({ frame: 100, at: [10, 3, 1], radius: 1, after: 70 }),
+      ]),
+    });
+    expect(w.points[1].after).toBeGreaterThan(40);
+    for (let i = 0; i < w.count; i++) {
+      let last = at(w, i, 1);
+      let through = 0;
+      for (let f = 1.5; f < 260; f += 0.5) {
+        const now = at(w, i, f);
+        expect(apart(last, now)).toBeLessThan(0.7);
+        if (last[0] < 6 !== now[0] < 6) {
+          through++;
+          expect(Math.hypot(now[1], now[2] - 1.5)).toBeLessThan(0.75);
+        }
+        last = now;
+      }
+      expect(through).toBeLessThan(4);
+      expect(through % 2).toBe(1);
+    }
   });
 
   it('never jumps', () => {

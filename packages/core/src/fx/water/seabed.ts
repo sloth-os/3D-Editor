@@ -99,7 +99,8 @@ function build(
       const minY = Math.max(0, Math.ceil(Math.min(Y[a], Y[b], Y[c])));
       const maxY = Math.min(ny - 1, Math.floor(Math.max(Y[a], Y[b], Y[c])));
       if (minX > maxX || minY > maxY) continue;
-      let [i0, i1, i2] = [a, b, c];
+      const i0 = a;
+      let [i1, i2] = [b, c];
       let area2 = (X[i1] - X[i0]) * (Y[i2] - Y[i0]) - (X[i2] - X[i0]) * (Y[i1] - Y[i0]);
       if (area2 === 0) continue;
       if (area2 < 0) {

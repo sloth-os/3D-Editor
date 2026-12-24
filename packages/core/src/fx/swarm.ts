@@ -67,6 +67,17 @@ export type SwarmData = z.infer<typeof swarmSchema>;
 
 const read = new WeakMap<object, SwarmData | null>();
 
+/** The points by their frames; the last light needs some of the time from one to the next as well. */
+export function swarmOrder(points: readonly SwarmPoint[]): SwarmPoint[] {
+  let before: SwarmPoint | null = null;
+  return [...points]
+    .sort((a, b) => a.frame - b.frame)
+    .map((p) => {
+      const least = before ? before.after - 0.6 * (p.frame - before.frame) : 0;
+      return (before = p.after < least ? { ...p, after: least } : p);
+    });
+}
+
 /** The swarm of an object as it was stored; null when it has none that makes sense. */
 export function swarmOf(o: { swarm?: unknown }): SwarmData | null {
   const raw = o.swarm;
@@ -74,7 +85,7 @@ export function swarmOf(o: { swarm?: unknown }): SwarmData | null {
   let s = read.get(raw);
   if (s === undefined) {
     const r = swarmSchema.safeParse(raw);
-    s = r.success ? { ...r.data, points: [...r.data.points].sort((a, b) => a.frame - b.frame) } : null;
+    s = r.success ? { ...r.data, points: swarmOrder(r.data.points) } : null;
     read.set(raw, s);
   }
   return s;
@@ -136,7 +147,8 @@ export function swarmWay(points: readonly SwarmPoint[]): Knot[] {
       in: p.frame,
       out: leave,
       after: p.after,
-      afterOut: next ? next.after : 0,
+      // (what only passes goes on as it came)
+      afterOut: !next ? 0 : leave === p.frame ? p.after : next.after,
       x,
       y,
       z: zz,

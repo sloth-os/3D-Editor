@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Mat4, Vec3 } from '../../math/types';
-import { invert4, multiply4 } from '../../math/mat4';
+import { invert4 } from '../../math/mat4';
 import { transformPoint3 } from '../../math/vec3';
 import type { ModifierData, ObjectData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';

@@ -347,7 +347,6 @@ export class OpenWater {
     nx /= nz;
     ny /= nz;
     // ripples in patches, as gusts brush over the water
-    let wind = 1;
     if (this.tile) {
       let gusts = 0;
       for (const [metres, strong, pace] of PATCHES) {
@@ -356,7 +355,7 @@ export class OpenWater {
         gradientNoise(X / metres, Y / metres, this.t * pace, s.seed ^ 0x9a7, this.noise);
         gusts += strong * share * this.noise[0];
       }
-      wind = Math.max(0.15, 1 + gusts);
+      const wind = Math.max(0.15, 1 + gusts);
       const strength = 0.17 * s.ripples * wind * (0.45 + 0.55 * calm);
       const size = Math.sqrt(along * across);
       const a = rippleAt(this.tile, X, Y, size);

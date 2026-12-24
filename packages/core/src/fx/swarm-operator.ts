@@ -15,6 +15,7 @@ import {
   swarmLegs,
   swarmOf,
   swarmSchema,
+  swarmOrder,
   type SwarmData,
   type SwarmForm,
   type SwarmPoint,
@@ -399,7 +400,7 @@ export function registerSwarmOperator(reg: OperatorRegistry): void {
           );
         const fps = doc.getScene().fps || 24;
         const was = old && swarmOf(old);
-        const points = p.path ? pointsOf(doc, p.path, old, fps) : was!.points;
+        const points = p.path ? swarmOrder(pointsOf(doc, p.path, old, fps)) : was!.points;
         const warnings: string[] = [];
         let id = old?.id;
         if (!id) {
