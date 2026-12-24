@@ -10,7 +10,9 @@ import { OperatorError, type OperatorContext } from '../../operators/context';
 import { setSelection, vec3 } from '../../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { newId } from '../../util/id';
+import { groundHeight, readSet } from '../../sets/write';
 import { sceneAir } from '../fields';
+import { homeOf, moveHome, setAround, setField } from '../home';
 import { PIN_PLACES } from './body';
 import { GARMENTS, cutGarment, type GarmentKind } from './garments';
 import {
@@ -268,6 +270,7 @@ function report(ctx: OperatorContext, id: string, warnings: string[]) {
     weight: p.weight,
     stiffness: p.stiffness,
     touches: [...names(p.colliders), ...names(p.wearer)],
+    set: doc.getCollection(setAround(doc, o.collection) ?? '')?.name ?? null,
     starts_at_frame: p.start ?? doc.getScene().frame_start,
     in_wind: sceneAir(doc) !== null,
     parts: doc
@@ -336,6 +339,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
           .string()
           .optional()
           .describe('What it goes along with: a boat, a mast (it stays where it is put)'),
+        set: setField,
         touches: z
           .array(z.string())
           .max(20)
@@ -412,7 +416,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
           name: string,
           made: Sheet,
           groups: Parameters<SceneDoc['setVertexGroups']>[1],
-          place: { location: Vec3; turn: number; parent: string | null },
+          place: { location: Vec3; turn: number; parent: string | null; collection?: string },
           materials: string[],
           modifiers: ModifierData[],
         ): string => {
@@ -425,6 +429,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             location: place.location,
             rotation_euler: [0, 0, place.turn],
             parent: place.parent,
+            ...(place.collection && { collection: place.collection }),
             material_slots: materials,
             modifiers,
             custom_props: { [CLOTH_PROP]: p.preset },
@@ -499,7 +504,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             p.name ?? `${actor.name}.${label}`,
             cut,
             cut.groups,
-            { location: [0, 0, 0], turn: 0, parent: actor.id },
+            { location: [0, 0, 0], turn: 0, parent: actor.id, collection: actor.collection },
             [material(`${actor.name} ${label}`, colour)],
             [modifier('ARMATURE', 'Armature', { object: actor.id }), modifier('CLOTH', 'Cloth', params)],
           );
@@ -531,8 +536,12 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             : [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.max[2] + 0.03];
           made = flatSheet(w, h, Math.max(0.02, Math.min(0.07, Math.max(w, h) / 45)) * cell, p.round);
           extra.colliders = [...new Set([...ids, ...touches])];
-          extra.floor = Math.min(box.min[2], at[2]);
+          const around = setAround(doc, under.collection);
+          const set = around ? readSet(doc, around) : null;
+          const ground = set && groundHeight(doc, set, at[0], at[1]);
+          extra.floor = Math.min(ground ?? 0, box.min[2]);
           extra.thickness = 0.015;
+          extra.self = true;
           extra.settle = 3;
         } else if (p.preset === 'LAUNDRY') {
           let long = w;
@@ -590,6 +599,12 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             rods.push({ name: 'Rod', mesh: rod(r, long, 'X'), at: start, turn, color: wood });
           }
         }
+        const home = homeOf(doc, p.set, {
+          at,
+          frame: ctx.state.frame,
+          object: parent ?? (p.on ? doc.resolveObject(p.on) : null),
+        });
+        warnings.push(...home.warnings);
         const local = (v: Vec3): Vec3 => (inv ? transformPoint3(inv, v) : v);
         const lt = parent && inv ? turn + Math.atan2(inv[1], inv[0]) : turn;
         const params = clothSchema.parse({ ...base, colliders: touches, ...extra, ...chosen(p) });
@@ -597,7 +612,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
           label,
           made,
           [],
-          { location: local(at), turn: lt, parent: parent?.id ?? null },
+          { location: local(at), turn: lt, parent: parent?.id ?? null, collection: home.collection },
           materials.length ? materials : [material(label, colour)],
           [modifier('CLOTH', 'Cloth', params)],
         );
@@ -609,6 +624,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             location: local(r.at),
             rotation_euler: [0, 0, parent && inv ? r.turn + Math.atan2(inv[1], inv[0]) : r.turn],
             parent: parent?.id ?? null,
+            ...(home.collection && { collection: home.collection }),
             material_slots: [material(`${label} ${r.name}`, r.color, 0.6)],
             custom_props: { [CLOTH_PART_PROP]: id },
           });
@@ -633,6 +649,7 @@ export function registerClothOperators(reg: OperatorRegistry): void {
         cloth: z.string().describe('The cloth (id or name)'),
         touches: z.array(z.string()).max(20).default([]).describe('Objects it touches from now on'),
         not_touches: z.array(z.string()).max(20).default([]).describe('Objects it passes through again'),
+        set: setField,
         ...clothFields,
       }),
       execute(ctx, p) {
@@ -657,6 +674,9 @@ export function registerClothOperators(reg: OperatorRegistry): void {
         );
         const params = clothSchema.parse({ ...was, colliders, ...chosen(p) });
         doc.updateObject(o.id, { modifiers: o.modifiers.map((m) => (m === c ? { ...m, params } : m)) });
+        if (p.set !== undefined)
+          for (const x of [o, ...doc.listObjects().filter((x) => x.custom_props[CLOTH_PART_PROP] === o.id)])
+            moveHome(doc, x.id, p.set);
         return report(ctx, o.id, []);
       },
     }),

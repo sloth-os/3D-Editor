@@ -4,11 +4,13 @@ import { invert4, multiply4 } from '../../math/mat4';
 import { transformPoint3 } from '../../math/vec3';
 import type { FloatData, ObjectData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
+import { ROOT_COLLECTION_ID } from '../../doc/types';
 import { OperatorError, type OperatorContext } from '../../operators/context';
 import { setSelection, vec3 } from '../../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { listSets, readSet, type SetRecord } from '../../sets/write';
 import { FrameState } from '../../eval/frame-state';
+import { homeOf, setAround } from '../home';
 import { oceanOf, floatWater } from './float';
 import { waterCells } from './mesh';
 import {
@@ -376,14 +378,17 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           return report(doc, id, warnings);
         }
         const floating = new Set(floats.map((f) => f.id));
+        const home = homeOf(doc, set?.collection, { at: p.location ?? null, frame: ctx.state.frame });
         const ground = groundOf(
           doc,
           level,
           new Set([...floating, ...(replaces ? [replaces.id] : [])]),
           p.location ? { x: p.location[0], y: p.location[1], r: 90 } : null,
+          home.collection ?? null,
         );
         if (ground.left)
           warnings.push(`${ground.left} small things that stand in it are not known to it (no foam at them)`);
+        warnings.push(...home.warnings);
         const at: Vec3 = [p.location?.[0] ?? 0, p.location?.[1] ?? 0, level];
         const parent = set ? set.root : null;
         const local = parent
@@ -397,7 +402,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           name: p.name ?? (set ? `${set.name} ${WATER_KINDS[kind].label}` : WATER_KINDS[kind].label),
           location: local,
           parent,
-          collection: replaces?.collection ?? doc.listCollections()[0]?.id ?? 'root',
+          collection: replaces?.collection ?? home.collection ?? ROOT_COLLECTION_ID,
           record: { kind, set: set?.root ?? null, replaces: replaces?.id ?? null },
           params: kindParams(kind, own),
         });
@@ -479,6 +484,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
             world[14],
             new Set([o.id, ...(record?.replaces ? [record.replaces] : [])]),
             null,
+            setAround(doc, o.collection),
           );
           const places = (p.focus ?? []).map((f) => {
             const t = doc.resolveObject(f);

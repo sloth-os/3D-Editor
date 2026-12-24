@@ -61,6 +61,7 @@ const OBJECT_AWAY = new Set([
   'force_field',
   'float',
   'effect',
+  'swarm',
 ]);
 const NAMES = new Set(['id', 'name']);
 /** Settings of other renders: a film's size and samples come with the options. */

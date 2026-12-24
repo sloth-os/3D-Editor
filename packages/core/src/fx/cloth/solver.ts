@@ -59,6 +59,8 @@ const LOOKS = 3;
 const LOOK = 0.03;
 /** Deepest a point may be under a surface and still be brought out (m). */
 const DEEP = 0.3;
+/** Metres round a sharp corner in which faces are kept off it. */
+const NEAR = 0.08;
 
 export class ClothSolver {
   /** The state: places and speeds. */
@@ -134,6 +136,7 @@ export class ClothSolver {
         const t = Math.min(1, (q + every / 2) / s.substeps);
         for (const c of this.colliders) c.at(t);
         this.look(every * h);
+        this.lookAtSpikes();
       }
       this.blow((q + 0.5) / s.substeps, h);
       const share = (q + 1) / s.substeps;
@@ -158,6 +161,7 @@ export class ClothSolver {
       if (s.self) this.apart();
       this.limits(from, to, share);
       this.touch(share);
+      if (this.spikes.length) this.pierce();
       for (let i = 0; i < n * 3; i++) v[i] = (x[i] - before[i]) / h;
       this.calm(h);
     }
@@ -430,6 +434,69 @@ export class ClothSolver {
         );
       }
     });
+  }
+
+  /** Finds the faces near the sharp corners of what the cloth lies on. */
+  private lookAtSpikes(): void {
+    const { x, body, spikes } = this;
+    const { tris } = body;
+    spikes.length = 0;
+    const p = this.point;
+    this.colliders.forEach((c) => {
+      for (let k = 0; k < c.spikes.length; k++) {
+        c.spike(k, p);
+        const [px, py, pz] = p;
+        for (let t = 0; t < tris.length; t += 3) {
+          const [i, j, l] = [tris[t] * 3, tris[t + 1] * 3, tris[t + 2] * 3];
+          if (
+            Math.min(x[i], x[j], x[l]) - NEAR < px &&
+            Math.max(x[i], x[j], x[l]) + NEAR > px &&
+            Math.min(x[i + 1], x[j + 1], x[l + 1]) - NEAR < py &&
+            Math.max(x[i + 1], x[j + 1], x[l + 1]) + NEAR > py &&
+            Math.min(x[i + 2], x[j + 2], x[l + 2]) - NEAR < pz &&
+            Math.max(x[i + 2], x[j + 2], x[l + 2]) + NEAR > pz
+          )
+            spikes.push(px, py, pz, p[3], p[4], p[5], i, j, l);
+        }
+      }
+    });
+  }
+  private readonly spikes: number[] = [];
+  private readonly point = new Float64Array(6);
+
+  /** Lifts a face that a sharp corner pierces off its tip. */
+  private pierce(): void {
+    const { x, weight, spikes, s } = this;
+    for (let q = 0; q < spikes.length; q += 9) {
+      const [px, py, pz, nx, ny, nz, i, j, l] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => spikes[q + k]);
+      // the line through the tip along its way out, against the face
+      const [ux, uy, uz] = [x[j] - x[i], x[j + 1] - x[i + 1], x[j + 2] - x[i + 2]];
+      const [vx, vy, vz] = [x[l] - x[i], x[l + 1] - x[i + 1], x[l + 2] - x[i + 2]];
+      const [hx, hy, hz] = [ny * vz - nz * vy, nz * vx - nx * vz, nx * vy - ny * vx];
+      const det = ux * hx + uy * hy + uz * hz;
+      if (Math.abs(det) < 1e-12) continue;
+      const [sx, sy, sz] = [px - x[i], py - x[i + 1], pz - x[i + 2]];
+      const b = (sx * hx + sy * hy + sz * hz) / det;
+      if (b < 0 || b > 1) continue;
+      const [kx, ky, kz] = [sy * uz - sz * uy, sz * ux - sx * uz, sx * uy - sy * ux];
+      const c = (nx * kx + ny * ky + nz * kz) / det;
+      if (c < 0 || b + c > 1) continue;
+      const out = (vx * kx + vy * ky + vz * kz) / det;
+      const lift = s.thickness - out;
+      if (lift <= 0 || lift > NEAR) continue;
+      const share = [1 - b - c, b, c];
+      const at = [i, j, l];
+      let sum = 0;
+      for (let k = 0; k < 3; k++) if (weight[at[k] / 3] > 0) sum += share[k] * share[k];
+      if (sum < 1e-9) continue;
+      for (let k = 0; k < 3; k++) {
+        if (weight[at[k] / 3] === 0) continue;
+        const f = (lift * share[k]) / Math.max(sum, 0.2);
+        x[at[k]] += nx * f;
+        x[at[k] + 1] += ny * f;
+        x[at[k] + 2] += nz * f;
+      }
+    }
   }
 
   private touch(share: number): void {

@@ -97,6 +97,8 @@ export interface ObjectData {
   float?: FloatData | null;
   /** The effect this object carries: how it was asked for, and what belongs to it (fx/effects.ts). */
   effect?: EffectRecord | null;
+  /** A swarm of small lights with its way through the scene (fx/swarm.ts SwarmData); absent: none. */
+  swarm?: Record<string, unknown> | null;
 }
 
 /** How an object rides the waves of a water: its own place and keys say where on the water it is. */

@@ -11,4 +11,8 @@ export * from './seen';
 export * from './effects';
 export * from './presets';
 export * from './water';
+export * from './swarm';
+export { homeOf, setAround, type Home } from './home';
+export { CLOTH_PRESETS, FABRICS } from './cloth/operators';
+export { WINDS } from './wind-operator';
 export { Air, SceneAir, sceneAir, windAt } from './fields';

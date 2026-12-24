@@ -5,6 +5,7 @@ import type { ObjectData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { newId } from '../../util/id';
 import { SET_PROPS_KEYS, type SetRecord } from '../../sets/write';
+import { setAround } from '../home';
 import { WATER_KINDS, type WaterKindName } from './presets';
 import { oceanSchema, type OceanParams } from './settings';
 
@@ -76,6 +77,8 @@ export function groundOf(
   level: number,
   without: ReadonlySet<string>,
   about: { x: number; y: number; r: number } | null,
+  /** The set (collection) the water is in: what stands in another one is not there. */
+  home: string | null = null,
 ): { ids: string[]; boxes: Map<string, Box>; left: number } {
   const all = doc.listObjects();
   const byId = new Map(all.map((o) => [o.id, o]));
@@ -103,6 +106,8 @@ export function groundOf(
   for (const o of all) {
     if (o.type !== 'MESH' || without.has(o.id) || o.hide_render || moving(o.id)) continue;
     if (waterRecord(o) || o.modifiers.some((m) => m.type === 'OCEAN')) continue;
+    const set = home && setAround(doc, o.collection);
+    if (set && set !== home) continue;
     const b = worldBox(doc, o);
     if (!b || b.min[2] > level - 0.02 || b.max[2] < level - 25) continue;
     if (about) {

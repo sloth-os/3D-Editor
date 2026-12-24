@@ -9,6 +9,8 @@ import { closestPointOnTriangle } from '../../modifiers/bvh';
  */
 
 const LEAF = 4;
+/** Sharp corners a collider knows, at most; a mesh with more is round enough where it matters. */
+const MOST_SPIKES = 64;
 
 export class MeshCollider {
   readonly tris: Int32Array;
@@ -24,6 +26,8 @@ export class MeshCollider {
   private readonly left: number[] = [];
   private readonly right: number[] = [];
   private readonly boxes: Float64Array;
+  /** Its sharp corners, as at a box: for each the points that lie there. */
+  readonly spikes: readonly (readonly number[])[];
   /** The box of the whole. */
   readonly box = new Float64Array(6);
 
@@ -45,6 +49,51 @@ export class MeshCollider {
     this.build(0, n);
     this.boxes = new Float64Array(this.first.length * 6);
     this.refit();
+    this.spikes = this.corners();
+  }
+
+  /** Points where all faces lean far away from the way out: a cloth between its own points lets them through. */
+  private corners(): number[][] {
+    const { now, tris } = this;
+    const at = new Map<string, { points: Set<number>; faces: number[][] }>();
+    for (let t = 0; t < tris.length; t += 3) {
+      const [a, b, c] = [tris[t] * 3, tris[t + 1] * 3, tris[t + 2] * 3];
+      const u = [0, 1, 2].map((k) => now[b + k] - now[a + k]);
+      const v = [0, 1, 2].map((k) => now[c + k] - now[a + k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n);
+      if (l < 1e-12) continue;
+      for (const i of [a, b, c]) {
+        const key = [0, 1, 2].map((k) => Math.round(now[i + k] * 1e4)).join();
+        let e = at.get(key);
+        if (!e) at.set(key, (e = { points: new Set(), faces: [] }));
+        e.points.add(i / 3);
+        e.faces.push(n.map((x) => x / l));
+      }
+    }
+    const out: number[][] = [];
+    for (const { points, faces } of at.values()) {
+      // the faces' directions, each once
+      const own = faces.filter((f, i) => !faces.slice(0, i).some((g) => dot(f, g) > 0.99));
+      if (own.length < 3) continue;
+      const sum = [0, 1, 2].map((k) => own.reduce((q, f) => q + f[k], 0));
+      const l = Math.hypot(...sum) || 1;
+      if (own.every((f) => dot(f, sum) / l < 0.75)) out.push([...points]);
+      if (out.length > MOST_SPIKES) return [];
+    }
+    return out;
+  }
+
+  /** Where a sharp corner is and which way it points (unit), into `out`. */
+  spike(k: number, out: Float64Array): void {
+    const { now, normals } = this;
+    out.fill(0);
+    for (const i of this.spikes[k]) for (let a = 0; a < 3; a++) out[3 + a] += normals[i * 3 + a];
+    const l = Math.hypot(out[3], out[4], out[5]) || 1;
+    for (let a = 0; a < 3; a++) {
+      out[a] = now[this.spikes[k][0] * 3 + a];
+      out[3 + a] /= l;
+    }
   }
 
   /** The number of points these parts have together; another number means another collider. */
@@ -259,6 +308,8 @@ export class MeshCollider {
     if (l > 1e-9) for (let k = 6; k < 9; k++) hit[k] /= l;
   }
 }
+
+const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The points of parts in the world. */
 export function placed(parts: readonly { mesh: MeshData; matrix: Mat4 }[]): Float64Array {

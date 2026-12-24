@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { FrameState, swarmBatch, swarmLight, swarmOf, swarmSchema, type SwarmData } from '../src/index';
+import { fxScene } from './fx-helpers';
+
+const FPS = 24;
+const at = (s: SwarmData, i: number, frame: number) => {
+  const out = new Float64Array(4);
+  swarmLight(s, i, frame, FPS, null, out);
+  return [...out];
+};
+const middle = (s: SwarmData, frame: number, from = 0, to = s.count) => {
+  const sum = [0, 0, 0];
+  for (let i = from; i < to; i++) at(s, i, frame).forEach((v, c) => c < 3 && (sum[c] += v / (to - from)));
+  return sum;
+};
+const apart = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+describe('the way of a swarm', () => {
+  const s = swarmSchema.parse({
+    count: 200,
+    points: [
+      { frame: 1, at: [0, 0, 0], form: 'REST', radius: 4, height: 0.3, wake: 20, wake_over: 60, until: 120 },
+      { frame: 160, at: [0, 0, 1], form: 'RING', radius: 1, after: 30, until: 230 },
+      {
+        frame: 330,
+        at: [10, 0, 12],
+        form: 'FILL',
+        radius: 0.4,
+        after: 40,
+        turns: 3,
+        round: [10, 0],
+        turn_radius: 2,
+      },
+    ],
+  });
+
+  it('sleeps, and wakes light after light', () => {
+    const lit = (f: number) =>
+      Array.from({ length: s.count }, (_, i) => at(s, i, f)[3]).filter((g) => g > 0).length;
+    const counts = [10, 21, 40, 60, 81].map(lit);
+    expect(counts[0]).toBe(0);
+    for (let k = 1; k < counts.length; k++) expect(counts[k]).toBeGreaterThan(counts[k - 1]);
+    expect(counts[4]).toBe(s.count);
+  });
+
+  it('gathers round its places at their frames', () => {
+    for (let i = 0; i < s.count; i++) {
+      const [x, y, z] = at(s, i, 200);
+      expect(Math.hypot(x, y)).toBeGreaterThan(0.4);
+      expect(Math.hypot(x, y)).toBeLessThan(1.7);
+      expect(Math.abs(z - 1)).toBeLessThan(1);
+      expect(apart(at(s, i, 380), [10, 0, 12])).toBeLessThan(0.9);
+    }
+  });
+
+  it('flies as one ribbon: those in front first, near to its middle, round the tower', () => {
+    const f = 290;
+    // the first are higher up the tower than the last
+    expect(middle(s, f, 0, 20)[2]).toBeGreaterThan(middle(s, f, 180, 200)[2] + 1);
+    const near = Array.from({ length: 199 }, (_, i) => apart(at(s, i, f), at(s, i + 1, f)));
+    expect(Math.max(...near)).toBeLessThan(2);
+    // about two metres from the axis while it climbs
+    const reach = Array.from({ length: 40 }, (_, k) => middle(s, 270 + k, 0, 3));
+    const climbing = reach.filter((p) => p[2] > 4 && p[2] < 9);
+    expect(climbing.length).toBeGreaterThan(5);
+    for (const p of climbing) expect(Math.abs(Math.hypot(p[0] - 10, p[1]) - 2)).toBeLessThan(0.7);
+  });
+
+  it('never jumps', () => {
+    for (const i of [0, 57, 199])
+      for (let f = 1; f < 400; f += 0.5) expect(apart(at(s, i, f), at(s, i, f + 0.5))).toBeLessThan(0.9);
+  });
+
+  it('moves, scales and stays finite with its object, and one light alone is on the place itself', () => {
+    const m = [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 5, 0, 0, 1];
+    const b = swarmBatch(s, { id: 'a', ownerId: 'a', matrix: m, frame: 380, fps: FPS, ground: null })!;
+    expect(b.count).toBe(600);
+    expect(b.positions.every(Number.isFinite)).toBe(true);
+    expect(apart([...b.positions.subarray(0, 3)], [25, 0, 24])).toBeLessThan(2);
+    const one = swarmSchema.parse({
+      count: 1,
+      wander: 0,
+      points: [{ frame: 1, at: [1, 2, 3], form: 'FILL' }],
+    });
+    expect(at(one, 0, 40).slice(0, 3)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('fx.swarm', () => {
+  const film = () => {
+    const s = fxScene();
+    s.doc.addObject({ type: 'EMPTY', name: 'Tower', location: [8, 0, 5] });
+    return s;
+  };
+  const path = [
+    { frame: 1, at: [0, 0, 0], form: 'REST', radius: 3, wake: 10 },
+    { frame: 120, object: 'Tower', at: [0, 0, 3], form: 'CLOUD', turns: 2, round: 'Tower', turn_radius: 2 },
+  ];
+
+  it('makes a swarm with lamps that go along, says when it is where, and changes and removes it', () => {
+    const { ok, run, doc } = film();
+    const before = doc.listObjects().length;
+    const r = ok('fx.swarm', { count: 80, path, lamps: 2 });
+    expect(r.lights).toHaveLength(2);
+    expect(r.way[1].at).toEqual([8, 0, 8]);
+    expect(r.way[0].leaves).toBeGreaterThan(10);
+    expect(r.way[1].speed).toBeGreaterThan(1);
+    const lamp = (f: number) => new FrameState(doc, f).world(r.lights[0])!.slice(12, 15);
+    expect(apart(lamp(1) as number[], [0, 0, 0.5])).toBeLessThan(2);
+    expect(apart(lamp(170) as number[], [8, 0, 8])).toBeLessThan(1);
+    // dark for as long as all sleep
+    const energy = doc.listFCurves().find((c) => c.path === 'energy')!.keyframes;
+    expect(energy[0].value).toBe(0);
+    expect(energy[energy.length - 1].value).toBeGreaterThan(5);
+
+    const ten = ok('fx.swarm', { swarm: r.swarm, count: 10, color: [0.2, 1, 0.4] });
+    expect(ten.swarm).toBe(r.swarm);
+    expect(ten.lights).toHaveLength(2);
+    expect(swarmOf(doc.getObject(r.swarm)!)!.points).toHaveLength(2);
+    expect(ok('fx.describe', {}).effects.map((e: any) => e.preset)).toContain('fx.swarm');
+    expect(run('fx.swarm', { swarm: 'Tower' }).error).toMatch(/no swarm 'Tower'/);
+    expect(run('fx.swarm', { path: [{ frame: 1, at: [0, 0, 0], turns: 1 }] }).error).toMatch(/first place/);
+    ok('fx.remove', { effects: [r.swarm] });
+    expect(doc.listObjects().map((o) => o.name)).toHaveLength(before);
+    expect(doc.listFCurves()).toHaveLength(0);
+  });
+
+  it('shows the same lights at a frame whichever way it is reached', () => {
+    const s = film();
+    s.ok('fx.swarm', { count: 50, path });
+    for (let f = 1; f < 90; f += 11) s.at(f);
+    const [a, b] = [s.at(90).sprites[0], s.cold(90).sprites[0]];
+    expect(a.count).toBeGreaterThan(20);
+    expect(a.key).toBe(b.key);
+    expect([...a.positions]).toEqual([...b.positions]);
+  });
+});
