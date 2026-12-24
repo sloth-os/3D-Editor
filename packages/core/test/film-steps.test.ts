@@ -145,6 +145,32 @@ describe('the steps of a film', () => {
     expect(step(e.doc, 'effects').calls.map((c) => c.params.preset)).toEqual(['explosion']);
   });
 
+  it('ask for an effect in the scenes that speak of it, one for all where it is all around', () => {
+    const e = filmEditor();
+    e.ok('film.script_set', {
+      text:
+        'EXT. HILL - NIGHT #1#\n\nRain. A campfire.\n\nEXT. HILL - DAY #2#\n\nDry grass. A campfire.\n\n' +
+        'EXT. ROAD - NIGHT #3#\n\nRain.\n',
+    });
+    const place = '<[x, y, z]>';
+    expect(step(e.doc, 'effects').calls).toEqual([
+      { operator: 'fx.add', params: { preset: 'rain', scene: ['1', '3'] } },
+      { operator: 'fx.add', params: { preset: 'campfire', location: place, scene: '1' } },
+      { operator: 'fx.add', params: { preset: 'campfire', location: place, scene: '2' } },
+    ]);
+    e.ok('fx.add', { preset: 'campfire', scene: '1' });
+    e.ok('fx.add', { preset: 'rain', scene: '3' });
+    expect(step(e.doc, 'effects')).toMatchObject({ state: 'partly' });
+    expect(step(e.doc, 'effects').calls.map((c) => [c.params.preset, c.params.scene])).toEqual([
+      ['rain', '1'],
+      ['campfire', '2'],
+    ]);
+    // one that is seen everywhere does for all
+    e.ok('fx.add', { preset: 'fire' });
+    e.ok('fx.add', { preset: 'downpour' });
+    expect(step(e.doc, 'effects')).toMatchObject({ state: 'done', calls: [] });
+  });
+
   it('give a second scene at a place the set of the first', () => {
     const e = filmEditor();
     e.ok('film.script_set', { text: 'INT. ATTIC - DAY #1#\n\nDust.\n\nINT. ATTIC - NIGHT #2#\n\nDark.\n' });

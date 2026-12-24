@@ -305,7 +305,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           message: `Shot ${s.name} has no camera`,
           fix:
             f.film.plan?.purpose === 'INSERT' &&
-            !thingNamed(doc, f.film.plan.what, settings.scenes[f.film.scene]?.set)
+            !thingNamed(doc, f.film.plan.what, settings.scenes[f.film.scene]?.set, f.film.scene)
               ? `Make an object called ${quoted(f.film.plan.what)} and call film.shots_from_script for its scene again`
               : f.film.plan
                 ? 'Put its people into the scene and call film.shots_from_script for its scene again, or solve it with desk.shot_solve'
@@ -322,6 +322,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           ? missingThing(doc, s, plan, {
               set: settings.scenes[f.film.scene]?.set ?? null,
               place: about?.place ?? '',
+              scene: f.film.scene,
             })
           : null;
       if (thing)
@@ -901,6 +902,28 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     }
   }
 }
+
+/** Findings as film.check answers: counted, each with its shot's name and its timecode, and in words. */
+export function checkReport(doc: SceneDoc, found: readonly FilmFinding[]) {
+  const { fps } = filmTimeline(doc);
+  const count = (s: FilmSeverity) => found.filter((f) => f.severity === s).length;
+  const names = new Map(getShots(doc).map((s) => [s.id, s.name]));
+  return {
+    errors: count('error'),
+    warnings: count('warning'),
+    infos: count('info'),
+    findings: found.map((f) => ({
+      ...f,
+      shot_name: f.shot ? (names.get(f.shot) ?? null) : null,
+      timecode: f.frame === null ? null : filmTimecode(f.frame, fps),
+    })),
+    text: found.length ? found.map((f) => findingLine(f, fps)).join('\n') : 'Nothing is missing or wrong.',
+  };
+}
+
+/** Whether a finding is at least as bad as asked for. */
+export const isAsBad = (f: Pick<FilmFinding, 'severity'>, least: FilmSeverity): boolean =>
+  least === 'info' || f.severity === 'error' || f.severity === least;
 
 /** A finding in one line, with its place in the film. */
 export function findingLine(f: FilmFinding, fps: number): string {

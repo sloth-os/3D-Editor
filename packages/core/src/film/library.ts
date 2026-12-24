@@ -22,7 +22,11 @@ import {
   type DeskHeight,
   type DeskMove,
 } from '../doc/types';
+import { GARMENTS } from '../fx/cloth/garments';
+import { CLOTH_PRESETS } from '../fx/cloth/operators';
 import { EFFECT_PRESETS } from '../fx/presets';
+import { WATER_KINDS, type WaterKindName } from '../fx/water/presets';
+import { WINDS } from '../fx/wind-operator';
 import { LOOK_PRESETS } from '../look/presets';
 import { MATERIAL_PRESETS } from '../material/presets';
 import { SET_LIGHTS, type SetLight } from '../sets/kinds/light';
@@ -62,7 +66,12 @@ export const LIBRARY_KINDS = {
   height: 'From how high a shot looks',
   camera_move: 'How the camera moves during a shot',
   transition: 'How one shot goes over into the next',
-  effect: 'Fire, smoke, water, weather, magic',
+  effect: 'Fire, smoke, splashes, weather, magic, a swarm of lights',
+  water: 'A sea, a lake or a river that moves',
+  wind: 'The wind of the whole scene',
+  cloth: 'Cloth that hangs, flies and swings: flags, curtains, sails, clothes over the clothes',
+  rope: 'What hangs on a line: ropes, chains, bridges, balloons',
+  soft: 'What makes a thing soft: it is pressed flat, wobbles and springs back',
   look: 'A colour grade with its lens and grain',
   sound: 'A sound or an ambience the editor makes itself',
   speech: 'A spoken line, a sigh, a laugh, a scream in the voice of a role',
@@ -238,6 +247,64 @@ const SHAKE_WORDS: Readonly<Record<ShakePreset, Told>> = {
   float: ['Adrift in water or in space', 'space water hover drift'],
   flicker: ['A flame, a broken tube (for lights)', 'light candle lamp fire broken'],
 };
+
+const WIND_WORDS: Readonly<Record<keyof typeof WINDS, Told>> = {
+  CALM: ['Hardly a breath of air', 'still quiet windless'],
+  BREEZE: ['A light breeze: leaves and hems move', 'light soft air'],
+  WIND: ['A real wind: flags stand out, trees sway', 'windy blow blows'],
+  STORM: ['A storm: everything bends', 'gale hurricane tempest stormy'],
+};
+
+const WATER_WORDS: Readonly<Record<WaterKindName, string>> = {
+  CALM: 'sea ocean waves beach bay swell quiet still',
+  BREEZE: 'sea ocean waves',
+  ROUGH: 'sea ocean waves high',
+  STORM: 'sea ocean waves stormy high tempest',
+  LAKE: 'water ripples harbour',
+  POND: 'pool puddle water mirror well',
+  RIVER: 'stream brook creek flow flows water',
+};
+
+const CLOTH_WORDS: Readonly<Record<keyof typeof CLOTH_PRESETS, Told>> = {
+  FLAG: ['A flag on a pole', 'flutter waves pole'],
+  PENNANT: ['A flag with two tails', 'streamer flutter knight'],
+  BANNER: ['A banner that hangs from its top', 'hanging castle sign'],
+  CURTAIN: ['A curtain in folds', 'drape window stage'],
+  TABLECLOTH: ['A cloth over a table', 'table spread'],
+  BLANKET: ['A blanket over a bed, a sofa, somebody asleep', 'cover quilt duvet bed sheet'],
+  SAIL: ['A square sail on a yard', 'ship boat mast'],
+  JIB: ['A three-cornered sail', 'ship boat mast triangle'],
+  LAUNDRY: ['Washing on a line', 'clothesline clothes shirts sheets'],
+  COAT: ['A wide coat that swings with who wears it', 'cloak robe raincoat mantle'],
+  CAPE: ['A cape', 'cloak superhero mantle'],
+  SKIRT: ['A skirt', 'dress'],
+  SCARF: ['A scarf', 'shawl neck winter'],
+  CUSTOM: ['Any thin mesh becomes cloth', 'fabric simulate paper net'],
+};
+/** What a cloth of the list needs to be told. */
+const clothNeeds = (id: keyof typeof CLOTH_PRESETS): Record<string, unknown> =>
+  (GARMENTS as readonly string[]).includes(id)
+    ? { wearer: '<character>' }
+    : id === 'TABLECLOTH' || id === 'BLANKET'
+      ? { on: '<object>' }
+      : id === 'CUSTOM'
+        ? { object: '<object>' }
+        : { location: '<[x, y, z]>' };
+
+const ROPE_WORDS = {
+  ROPE: ['A rope that hangs or swings, with or without something on it', 'cord line swing hang tyre tie'],
+  CHAIN: ['A chain', 'links iron anchor hang'],
+  STRING: ['A string', 'thread wire cord thin'],
+  BRIDGE: ['A hanging bridge of planks between ropes', 'rope suspension gorge planks'],
+  BALLOON: ['A balloon on a string', 'party float string'],
+} as const satisfies Record<string, Told>;
+
+const SOFT_WORDS = {
+  JELLY: ['Soft as jelly: it wobbles for long', 'pudding slime wobble blob'],
+  RUBBER: ['Springy as a ball', 'ball bounce bouncy'],
+  CUSHION: ['Gives way and comes back slowly', 'pillow sofa soft'],
+  BALLOON: ['Light and round, full of air', 'air beach ball'],
+} as const satisfies Record<string, Told>;
 
 const POSE_WORDS: Partial<Record<ActorPose, Told>> = {
   stand: ['Stands upright'],
@@ -469,6 +536,48 @@ function items(): Item[] {
         ...(e.kind === 'ONCE' ? { frame: '<scene frame>' } : {}),
       },
     );
+  add(
+    'effect',
+    'swarm',
+    'swarm of lights',
+    'Many small lights that act as one creature: they wake in the grass, rise round somebody, fly as a ribbon, fill a lamp; `count` 1 is a single firefly',
+    'firefly fireflies glow worms sparks spirits fairies ribbon flock magic lights fly',
+    'fx.swarm',
+    { path: ['<{frame, object or at, form: REST|CLOUD|RING|STREAM|FILL}>'] },
+  );
+  for (const [id, w] of Object.entries(WATER_KINDS))
+    add(
+      'water',
+      id,
+      w.label,
+      `${w.label}: ${w.description}`,
+      WATER_WORDS[id as WaterKindName],
+      'fx.ocean_add',
+      {
+        kind: id,
+        ...(id === 'RIVER' || id === 'POND' ? { surface: '<object>' } : { set: '<set>' }),
+      },
+    );
+  told('wind', Object.keys(WINDS) as (keyof typeof WINDS)[], WIND_WORDS, 'fx.wind', (wind) => ({ wind }));
+  told(
+    'cloth',
+    Object.keys(CLOTH_PRESETS) as (keyof typeof CLOTH_PRESETS)[],
+    CLOTH_WORDS,
+    'fx.cloth_add',
+    (id) => ({
+      preset: id,
+      ...clothNeeds(id),
+    }),
+  );
+  told('rope', Object.keys(ROPE_WORDS) as (keyof typeof ROPE_WORDS)[], ROPE_WORDS, 'fx.rope_add', (kind) => ({
+    kind,
+    from: '<{at: [x, y, z]} or {object, bone}>',
+    ...(kind === 'BRIDGE' ? { to: '<{at: [x, y, z]}>' } : {}),
+  }));
+  told('soft', Object.keys(SOFT_WORDS) as (keyof typeof SOFT_WORDS)[], SOFT_WORDS, 'fx.soft_add', (kind) => ({
+    object: '<object>',
+    kind,
+  }));
   for (const l of LOOK_PRESETS)
     add('look', l.id, l.label, l.description, 'grade colour color', 'look.apply_preset', {
       preset: l.id,

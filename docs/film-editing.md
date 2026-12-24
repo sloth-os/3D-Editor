@@ -119,10 +119,16 @@ settings of which only those given change (`{"rate": 110}`), with `like` those o
 (`{"like": "OLD_MAN", "rough": 0.6}`). `rename` changes the name in the script too, in cues and in
 the action.
 
-`film.scene {number, set?, mood?, palette?, world?, lights?, look?, notes?, clear?}` says what holds
-for all shots of a scene: its set, its light, its look
+`film.scene {number, set?, only?, not_only?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
+says what holds for all shots of a scene: its set, its light, its look
 ([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
 of that set with it, unless somebody has given it others; `world` changes single values of them.
+
+Where several scenes share a set, `only` names the things that are there in this scene alone: the
+boat that lies on the beach in the last one. What hangs from them goes with them. A thing may be
+kept to several scenes, one call each; `not_only` takes it back, and a thing kept to no scene is
+seen wherever its set is. The planner looks for the things of a scene among those that are there.
+(It stands in the custom property `film_scenes` of the object: `"2, 5"`.)
 
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
@@ -669,7 +675,7 @@ first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first o
 | `shots`     | Scenes without shots, shots without a camera                   |
 | `voices`    | Lines of the script nobody has spoken                          |
 | `acting`    | Scenes in which nobody moves                                   |
-| `effects`   | Rain, fire, fireflies, steam and the like the script speaks of |
+| `effects`   | Rain, fire, fireflies, steam …, in the scenes that speak of it |
 | `look`      | Whether the film has a look                                    |
 | `music`     | Whether there is a score                                       |
 | `ambience`  | Scenes whose place cannot be heard                             |
@@ -684,8 +690,9 @@ there, to be looked at and made better.
 `filmLibrary({search?, kind?, limit?})` finds everything ready-made by plain words: "waves", "it
 rains", "spooky", "sits down". An entry is `{kind, id, about, use}`; `use` is the call that brings
 it in, with what it still needs in angle brackets (`<character>`, `<shot>`). It covers movements and
-faces, characters, voices, props and places, effects, sounds and music, looks, framings, camera
-moves, transitions and titles. Without `search` it tells the kinds and how many there are of each.
+faces, characters, voices, props and places, effects, moving water, wind, cloth, ropes, soft things,
+sounds and music, looks, framings, camera moves, transitions and titles. Without `search` it tells
+the kinds and how many there are of each.
 
 ## The picture of a film frame
 

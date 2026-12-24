@@ -5,7 +5,9 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { invert4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import { getShots } from '../desk/shots';
-import { shotSets } from '../eval/shot-scene';
+import { SCENES_PROP, shotSets } from '../eval/shot-scene';
+import { parseFountain } from '../film/fountain';
+import { scriptScenes } from '../film/scenes';
 import { OperatorError } from '../operators/context';
 import { filmSetIds } from '../sets/space';
 import { listSets, type SetRecord } from '../sets/write';
@@ -26,6 +28,48 @@ export const setField = z
       'scene. Left out: the set of `object`, else the set it stands in (where several stand at one place, the one ' +
       'the shot at its frame plays in)',
   );
+
+/** The parameter `scene` of the operators whose effects may be of one scene alone. */
+export const sceneField = z
+  .union([z.string().trim().min(1).max(32), z.array(z.string().trim().min(1).max(32)).min(1).max(100)])
+  .nullable()
+  .optional()
+  .describe(
+    'Number of the script scene it is seen in alone, "3", or several. Where scenes share a set, the rain of one ' +
+      'does not fall in the others so. It belongs to their set unless `set` says otherwise; null: to be seen in all',
+  );
+
+/** The numbers of script scenes as an operator was given them; refuses one there is not. */
+export function scenesNamed(doc: SceneDoc, ref: string | readonly string[] | null | undefined): string[] {
+  const list = [...new Set(typeof ref === 'string' ? [ref] : (ref ?? []))];
+  if (!list.length) return list;
+  const known = new Set([
+    ...scriptScenes(parseFountain(doc.getScript())).map((s) => s.number),
+    ...Object.keys(doc.getFilm().scenes),
+    ...doc.shotFilmIds().map((id) => doc.getShotFilm(id).scene),
+  ]);
+  known.delete('');
+  const lost = list.find((n) => !known.has(n));
+  if (lost !== undefined)
+    throw new OperatorError(
+      `The film has no scene ${lost}; ${known.size ? `its scenes are ${[...known].slice(0, 40).join(', ')}` : 'it has no script (film.script_set)'}`,
+      'NOT_FOUND',
+    );
+  return list;
+}
+
+/** Has an object seen in these script scenes alone, with all that hangs from it; none: wherever its set is. */
+export function keepToScenes(doc: SceneDoc, id: string, scenes: readonly string[]): void {
+  const { [SCENES_PROP]: had, ...props } = doc.getObject(id)!.custom_props;
+  if (scenes.length) doc.updateObject(id, { custom_props: { ...props, [SCENES_PROP]: scenes.join(', ') } });
+  else if (had !== undefined) doc.updateObject(id, { custom_props: props });
+}
+
+/** The first frame of the shots of some script scenes; null when they have none. */
+export function firstFrameOf(doc: SceneDoc, scenes: readonly string[]): number | null {
+  const own = getShots(doc).filter((s) => s.enabled && scenes.includes(doc.getShotFilm(s.id).scene));
+  return own.length ? Math.min(...own.map((s) => s.frame_start)) : null;
+}
 
 export interface Home {
   /** The collection to put it in; undefined: where new objects go. */
@@ -79,12 +123,18 @@ function setsPlayedAt(doc: SceneDoc, frame: number): Set<string> {
 
 /**
  * Where something new belongs. `ref`: the set asked for (null: none, undefined: find it by the object it hangs
- * from, or by where it stands). `at`: its place in the world; null: it is all around the viewer.
+ * from, or by where it stands). `at`: its place in the world; null: it is all around the viewer. `scenes`: the
+ * script scenes it is seen in alone.
  */
 export function homeOf(
   doc: SceneDoc,
   ref: string | null | undefined,
-  o: { at?: readonly number[] | null; frame?: number | null; object?: ObjectData | null },
+  o: {
+    at?: readonly number[] | null;
+    frame?: number | null;
+    object?: ObjectData | null;
+    scenes?: readonly string[];
+  },
 ): Home {
   if (ref) {
     const s = setNamed(doc, ref);
@@ -100,6 +150,13 @@ export function homeOf(
   if (o.object) {
     const set = setAround(doc, own!);
     return { collection: own, set: set && nameOf(set), warnings: [] };
+  }
+  if (o.scenes?.length) {
+    const { scenes } = doc.getFilm();
+    const theirs = new Set(o.scenes.map((n) => scenes[n]?.set ?? null));
+    const [one] = theirs;
+    const home = theirs.size === 1 && one && doc.getCollection(one);
+    return home ? { collection: one!, set: home.name, warnings: [] } : { set: null, warnings: [] };
   }
   const film = new Set(filmSetIds(doc));
   const sets = all.filter((s) => film.has(s.collection));

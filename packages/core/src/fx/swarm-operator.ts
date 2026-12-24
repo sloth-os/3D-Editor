@@ -8,7 +8,8 @@ import { FrameState } from '../eval/frame-state';
 import { OperatorError } from '../operators/context';
 import { setSelection, vec3 } from '../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
-import { homeOf, moveHome, setAround, setField } from './home';
+import { ownScenes } from '../eval/shot-scene';
+import { homeOf, keepToScenes, moveHome, sceneField, scenesNamed, setAround, setField } from './home';
 import {
   SWARM_FORMS,
   swarmLampKeys,
@@ -321,6 +322,7 @@ export function describeSwarm(doc: SceneDoc, o: ObjectData) {
     name: o.name,
     count: s.count,
     set: set && (doc.getCollection(set)?.name ?? null),
+    ...(ownScenes(o) && { scenes: ownScenes(o) }),
     way: s.points.map((p, i) => ({
       form: p.form,
       at: round(transformPoint3(m, p.at)),
@@ -382,9 +384,11 @@ export function registerSwarmOperator(reg: OperatorRegistry): void {
           ),
         shadows: z.boolean().optional().describe('Whether these lamps throw shadows (slower; default false)'),
         set: setField,
+        scene: sceneField,
       }),
       execute(ctx, p) {
         const { doc } = ctx;
+        const scenes = scenesNamed(doc, p.scene);
         const old = p.swarm ? doc.resolveObject(p.swarm) : null;
         if (p.swarm && !old?.swarm) {
           const names = doc.listObjects().filter((o) => o.swarm);
@@ -408,6 +412,7 @@ export function registerSwarmOperator(reg: OperatorRegistry): void {
           const home = homeOf(doc, p.set, {
             at: placeOf(doc, first),
             frame: first.wake ?? first.frame,
+            scenes,
           });
           warnings.push(...home.warnings);
           id = doc.addObject({
@@ -421,6 +426,7 @@ export function registerSwarmOperator(reg: OperatorRegistry): void {
           if (p.name) doc.updateObject(id, { name: p.name });
           if (p.set !== undefined) moveHome(doc, id, p.set);
         }
+        if (p.scene !== undefined) keepToScenes(doc, id, scenes);
         const root = doc.getObject(id)!;
         const over = Object.fromEntries(
           Object.keys(looks).flatMap((k) => {

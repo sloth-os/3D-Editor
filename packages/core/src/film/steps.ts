@@ -1,6 +1,8 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { StripData } from '../doc/film-types';
-import type { EffectPresetName } from '../fx/presets';
+import { ownScenes } from '../eval/shot-scene';
+import { setAround } from '../fx/home';
+import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
 import { listSets, readSet } from '../sets/write';
@@ -358,7 +360,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   }
 
   function effects(): void {
-    const there = new Set(doc.listObjects().flatMap((x) => x.effect?.preset ?? []));
+    const there = doc.listObjects().filter((x) => x.effect);
     const wanted: { preset: EffectPresetName; scene: string }[] = [];
     for (const s of scenes) {
       const said = [s.heading, ...s.action].join('\n');
@@ -368,33 +370,49 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         wanted.push({ preset, scene: s.number });
       }
     }
-    const missing = wanted.filter((w) => ![w.preset, ...(LIKE[w.preset] ?? [])].some((p) => there.has(p)));
-    const kinds = [...new Set(missing.map((w) => w.preset))];
+    /** Whether an effect that shows it is seen in the scene. */
+    const seen = (w: { preset: EffectPresetName; scene: string }): boolean =>
+      there.some((o) => {
+        if (![w.preset, ...(LIKE[w.preset] ?? [])].some((k) => k === o.effect!.preset)) return false;
+        const own = ownScenes(o);
+        if (own && !own.includes(w.scene)) return false;
+        const set = setAround(doc, o.collection);
+        const plays = settings.scenes[w.scene]?.set;
+        return !set || !plays || set === plays;
+      });
+    const missing = wanted.filter((w) => !seen(w));
+    const names = [...new Set(there.map((o) => o.effect!.preset.replace(/_/g, ' ')))];
     if (!wanted.length)
       return add(
         'effects',
-        there.size ? 'done' : 'optional',
-        there.size ? few([...there]) : 'The script asks for none',
+        there.length ? 'done' : 'optional',
+        there.length ? few(names) : 'The script asks for none',
       );
+    // what falls or drifts all around is one effect for all its scenes; what has a place is one for each
+    const calls = new Map<string, { preset: EffectPresetName; scenes: string[] }>();
+    for (const w of missing) {
+      const around = EFFECT_PRESETS[w.preset].kind === 'AROUND';
+      const key = around ? w.preset : `${w.preset} ${w.scene}`;
+      const c = calls.get(key);
+      if (c) c.scenes.push(w.scene);
+      else calls.set(key, { preset: w.preset, scenes: [w.scene] });
+    }
     add(
       'effects',
       stateOf(wanted.length - missing.length, wanted.length),
       missing.length
         ? `The script speaks of ${few(
-            kinds.map(
+            [...new Set(missing.map((w) => w.preset))].map(
               (k) =>
                 `${k.replace(/_/g, ' ')} (scene ${missing.flatMap((w) => (w.preset === k ? w.scene : [])).join(', ')})`,
             ),
           )}`
-        : few([...there].map((p) => p.replace(/_/g, ' '))),
-      kinds.map((preset) => {
-        const scene = missing.find((w) => w.preset === preset)!.scene;
+        : few(names),
+      [...calls.values()].map(({ preset, scenes: numbers }) => {
         const { use } = filmLibrary({ kind: 'effect', limit: 1000 }).matches.find((m) => m.id === preset)!;
-        const first = shotsOf(scene)[0];
-        return filmCall(use.operator, {
-          ...use.params,
-          ...('frame' in use.params && first ? { frame: Math.round(first.shot.frame_start) } : {}),
-        });
+        const { frame: _, ...params } = use.params;
+        // (without a frame it happens where its scene begins)
+        return filmCall(use.operator, { ...params, scene: numbers.length > 1 ? numbers : numbers[0] });
       }),
     );
   }

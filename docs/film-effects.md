@@ -108,6 +108,7 @@ AROUND fills the air around whichever camera looks. Sizes are at `scale` 1 and i
 | `light`     | Whether it brings its light along, if it has one (default true)                                                                                                                                      |
 | `direction` | Where it points (thruster, exhaust, sparks, portal, speed_lines), world axes, or the object's when it is attached to one                                                                             |
 | `set`       | Set it belongs to; see [the set of an effect](#the-set-of-an-effect)                                                                                                                                 |
+| `scene`     | Number of the script scene it is seen in alone, or several; see [effects of one scene](#effects-of-one-scene)                                                                                        |
 | `emitters`  | Single settings of its emitters by the emitter's name, over the preset's (fx.describe lists both), e.g. {"Flames": {"size": 0.3}}; null takes back what was changed; a new name adds an emitter      |
 
 It returns the id of the effect, its place, size, first and last frame, the names of its emitters,
@@ -127,6 +128,7 @@ and:
 | `location` | New place, in the space of what it is attached to    |
 | `scale`    | New size in the world                                |
 | `set`      | Another set; null: none                              |
+| `scene`    | Other scenes it is seen in alone; null: all          |
 
 ### `fx.remove`
 
@@ -280,6 +282,26 @@ Rain, snow and the other AROUND effects fill whatever the camera looks at: with 
 they belong to none until `set` names one, and a warning says so. `set` names another one, `null`
 none; `fx.update` and `fx.cloth_update` move it later. What `fx.add`, `fx.cloth_add`, `fx.rope_add`
 and `fx.swarm` return names the set.
+
+### Effects of one scene
+
+Two scenes of the script may play in one set: the island in the storm, and at dawn. `scene` of
+`fx.add`, `fx.update` and `fx.swarm` keeps an effect to the scenes named, by their numbers:
+
+```jsonc
+// fx.add: the rain of scene 1 does not fall in the others
+{ "preset": "downpour", "scene": "1" }
+// fx.add: in two scenes, from its first frame on
+{ "preset": "campfire", "location": [2, 0, 0], "scene": ["3", "5"] }
+```
+
+- It is seen, lights and casts shadows in the shots of these scenes alone. Without a shot (in the
+  viewport of the 3D workspaces) everything is there.
+- Without `set` it belongs to the set these scenes play in, to none when they play in several.
+- What happens once begins where the first shot of the scene does, unless `frame` says when.
+
+`film.scene {number, only}` does the same for any object, with all that hangs from it: a boat, a
+lamp, a cloth, a moving water ([film.scene](film-editing.md#breakdown-cast-and-scenes)).
 
 ## Wind
 
@@ -608,6 +630,7 @@ it goes round, call `fx.swarm` again with `swarm` and `path`.
 | `watts`      | Power of these lamps together when all shine (default by its count: 1 for one, 54 for 300) |
 | `shadows`    | Whether these lamps throw shadows (slower; default false)                                  |
 | `set`        | Set it belongs to; see [the set of an effect](#the-set-of-an-effect)                       |
+| `scene`      | Script scenes it is seen in alone; see [effects of one scene](#effects-of-one-scene)       |
 
 The places of `path`:
 

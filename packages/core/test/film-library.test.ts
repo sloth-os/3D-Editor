@@ -23,6 +23,9 @@ const SAMPLES: Record<string, unknown> = {
   '<name>': 'Mira',
   '<text>': 'The Lamp',
   '<[x, y, z]>': [0, 0, 0],
+  '<{at: [x, y, z]}>': { at: [4, 0, 0] },
+  '<{at: [x, y, z]} or {object, bone}>': { object: 'Mira', bone: 'hand.R' },
+  '<{frame, object or at, form: REST|CLOUD|RING|STREAM|FILL}>': { frame: 1, object: 'Mira', form: 'RING' },
 };
 const filled = (v: unknown): unknown => {
   if (typeof v === 'string') {
@@ -99,6 +102,15 @@ describe('the library of ready-made things', () => {
     expect(found('she whispers something')).toEqual(['movement whisper', 'speech LINE']);
     expect(found('lighthouse')[0]).toBe('place COAST/LIGHTHOUSE_ISLAND');
     expect(found('vertigo')).toEqual(['camera_move dolly_zoom']);
+    expect(found('a stormy sea').slice(0, 3)).toContain('water STORM');
+    expect(found('fireflies fly round her')).toEqual(
+      expect.arrayContaining(['effect fireflies', 'effect swarm']),
+    );
+    expect(found('the flag flutters in the wind')[0]).toBe('cloth FLAG');
+    expect(found('it is windy')).toContain('wind WIND');
+    expect(found('a hanging bridge')[0]).toBe('rope BRIDGE');
+    expect(found('the jelly wobbles')[0]).toBe('soft JELLY');
+    expect(found('a cape')[0]).toBe('cloth CAPE');
   });
 
   it('puts the choice the words name into the call', () => {
