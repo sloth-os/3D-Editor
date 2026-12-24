@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VOICE_NAMES, VOICES } from '../audio/voice/voices';
 import type { FilmSceneInfo, FilmSettings, ShotFilmData } from '../doc/types';
 import { SHOT_STATUSES, TRANSITION_TYPES } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultShotFilm, defaultTransition } from '../doc/film-defaults';
@@ -332,25 +333,32 @@ const roleOp = defineOperator({
       .optional()
       .describe('The actor object that plays it (name or id); null: nobody'),
     voice: z
-      .strictObject({
-        style: z
-          .enum(['SPEECH', 'BABBLE'])
-          .optional()
-          .describe('SPEECH says the words, BABBLE a made-up tongue'),
-        pitch: z
-          .number()
-          .min(50)
-          .max(600)
-          .optional()
-          .describe('Hertz: about 115 a man, 200 a woman, 270 a child'),
-        size: z.number().min(0.4).max(1.6).optional().describe('Of the voice: 1 an adult, 0.78 a child'),
-        rate: z.number().min(60).max(400).optional().describe('Words a minute'),
-        breath: z.number().min(0).max(1).optional().describe('0 clear … 1 breathy'),
-        expression: z.number().min(0).max(1).optional().describe('0 even … 1 lively'),
-        rough: z.number().min(0).max(1).optional().describe('0 smooth … 1 hoarse, an old or worn voice'),
-      })
+      .union([
+        z.enum(VOICE_NAMES),
+        z.strictObject({
+          like: z.enum(VOICE_NAMES).optional().describe('A ready voice the other fields change'),
+          style: z
+            .enum(['SPEECH', 'BABBLE'])
+            .optional()
+            .describe('SPEECH says the words, BABBLE a made-up tongue'),
+          pitch: z
+            .number()
+            .min(50)
+            .max(600)
+            .optional()
+            .describe('Hertz: about 115 a man, 200 a woman, 270 a child'),
+          size: z.number().min(0.4).max(1.6).optional().describe('Of the voice: 1 an adult, 0.78 a child'),
+          rate: z.number().min(60).max(400).optional().describe('Words a minute'),
+          breath: z.number().min(0).max(1).optional().describe('0 clear … 1 breathy'),
+          expression: z.number().min(0).max(1).optional().describe('0 even … 1 lively'),
+          rough: z.number().min(0).max(1).optional().describe('0 smooth … 1 hoarse, an old or worn voice'),
+        }),
+      ])
       .optional()
-      .describe('Its voice; only the fields given change. A line takes as long as its rate says'),
+      .describe(
+        `Its voice: a ready one (${VOICE_NAMES.join(', ')}) or settings, of which only those given change. A line ` +
+          'takes as long as its rate says',
+      ),
     color: z
       .string()
       .regex(/^#[0-9a-f]{6}$/i)
@@ -398,7 +406,11 @@ const roleOp = defineOperator({
               'Actor',
               'desk.actor_add and character.create make actors',
             );
-    if (p.voice) role.voice = { ...role.voice, ...p.voice };
+    if (typeof p.voice === 'string') role.voice = { ...VOICES[p.voice] };
+    else if (p.voice) {
+      const { like, ...own } = p.voice;
+      role.voice = { ...(like ? VOICES[like] : role.voice), ...own };
+    }
     if (p.color) role.color = p.color;
     if (p.notes !== undefined) role.notes = p.notes;
     let renamed = 0;

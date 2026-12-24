@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import {
+  VOICES,
   actionVerbs,
   filmBreakdown,
   parseFountain,
@@ -122,6 +123,19 @@ describe('the breakdown kept in the film', () => {
     const before = Y.encodeStateAsUpdate(doc.ydoc);
     ok('film.script_breakdown', { apply: true });
     expect(Y.encodeStateAsUpdate(doc.ydoc)).toEqual(before);
+  });
+
+  it('gives a role a ready voice by its name, whole or changed in single things', () => {
+    const { doc, ok, no } = harbourFilm();
+    const voiceOf = (name: string) => doc.getFilm().cast.find((r) => r.name === name)!.voice;
+    ok('film.role', { name: 'OTTO', voice: 'OLD_MAN' });
+    expect(voiceOf('OTTO')).toEqual(VOICES.OLD_MAN);
+    ok('film.role', { name: 'OTTO', voice: { rate: 90 } });
+    expect(voiceOf('OTTO')).toEqual({ ...VOICES.OLD_MAN, rate: 90 });
+    ok('film.role', { name: 'OTTO', voice: { like: 'GIANT', rough: 0.9 } });
+    expect(voiceOf('OTTO')).toEqual({ ...VOICES.GIANT, rough: 0.9 });
+    expect(no('film.role', { name: 'OTTO', voice: 'WIZARD' })).toMatch(/voice/);
+    expect(voiceOf('OTTO')).toEqual({ ...VOICES.GIANT, rough: 0.9 });
   });
 
   it('only reads without apply', () => {
