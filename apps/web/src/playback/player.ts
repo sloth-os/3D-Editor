@@ -1,5 +1,6 @@
 import type { ProjectSession } from '../project/session';
 import { dropPictures } from '../film/pictures';
+import { dropPreview } from '../film/preview';
 import { FilmView } from '../film/FilmView';
 import type { FilmPlayer } from './hooks';
 import { filmKeys } from './keys';
@@ -20,6 +21,7 @@ export const filmPlayer: FilmPlayer = {
     return () => {
       keys();
       t.dispose();
+      dropPreview(s);
       dropPictures(s);
     };
   },

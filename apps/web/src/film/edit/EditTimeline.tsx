@@ -22,6 +22,7 @@ import type { TimeDrag, TimeMap, TimePoint } from '../../ui/time/time-canvas';
 import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from '../../ui/time/TimeCanvasView';
 import { formatFrame, snapFrame, type TimeCount } from '../../ui/time/time-view';
 import { timeViewOf, useTimeCanvas } from '../../ui/time/use-time-canvas';
+import { previewOf } from '../preview';
 import { thumbsOf } from '../thumbs';
 import {
   addItems,
@@ -91,6 +92,7 @@ export function EditTimeline({ s }: PanelProps) {
   const t = transportOf(s);
   const state = editStateOf(s);
   const thumbs = thumbsOf(s);
+  const preview = previewOf(s);
   const { film, strips } = t.cut.value;
   const chosen = state.chosen.value;
   const live = useRef<Live>({});
@@ -130,6 +132,7 @@ export function EditTimeline({ s }: PanelProps) {
   }, [strips, range.end, film.fps]);
   // the panel paints anew when a picture or a waveform came
   void thumbs.revision.value;
+  void preview.revision.value;
   void t.peaksRevision.value;
 
   const redraw = (what: 'all' | 'over' = 'all') => refs.canvas.current?.invalidate(what);
@@ -210,6 +213,20 @@ export function EditTimeline({ s }: PanelProps) {
             .sort((a, b) => a.frame - b.frame)
         : marks.markers,
     });
+    if (preview.on.peek()) {
+      // what is drawn ahead
+      g.fillStyle = '#58c26e';
+      let from = -1;
+      const last = Math.min(m.width, m.toX(film.length));
+      for (let x = Math.max(0, Math.ceil(m.toX(0))); x <= last + 1; x++) {
+        const on = x < last && preview.has(Math.floor(m.toFrame(x)));
+        if (on && from < 0) from = x;
+        else if (!on && from >= 0) {
+          g.fillRect(from, NUMBERS_H - 2, x - from, 2);
+          from = -1;
+        }
+      }
+    }
     const r = t.range.value;
     if (r) {
       const [a, b] = [m.toX(r[0]), m.toX(r[1])];

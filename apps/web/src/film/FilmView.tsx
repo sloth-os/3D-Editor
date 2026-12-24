@@ -5,9 +5,10 @@ import { filmRevisionOf, sceneRevisionOf } from '../project/revisions';
 import type { ViewportEngine } from '../viewport/engine';
 import { Icon } from '../ui/icons';
 import { transportOf } from '../playback/transport';
-import { FilmComposer } from './composer';
+import { FilmComposer, type Composed } from './composer';
 import { Dropped, URGENCY } from './frames/pool';
 import { picturesOf } from './pictures';
+import { previewOf } from './preview';
 import './film.css';
 
 /*
@@ -21,6 +22,7 @@ const RESTING_WIDTH = 1600;
 
 export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEngine }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const under = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [composer] = useState(() => new FilmComposer(s.doc));
   const t = transportOf(s);
@@ -28,6 +30,8 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
   const playing = s.view.filmPlaying.value;
   const pictures = picturesOf(s);
   const exact = pictures.exact.value;
+  const preview = previewOf(s);
+  const ahead = preview.on.value;
   const shown = picture !== null;
 
   useEffect(() => {
@@ -66,6 +70,17 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
         c.drawImage(gl, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, w, h);
         return { width: w, height: h, data: c.getImageData(0, 0, w, h).data } as RenderedImage;
       };
+      // while it plays, a picture drawn ahead stands in for the viewport's
+      const kept = isPlaying && !p.edge ? preview.picture(p.frame, t.speed.peek() < 0 ? -1 : 1) : null;
+      if (kept !== 'WAIT') showUnder(kept?.image ?? null);
+      if (engine.covered !== !!kept) {
+        engine.covered = !!kept;
+        if (!kept) engine.invalidate();
+      }
+      if (kept && (kept === 'WAIT' || kept.whole)) {
+        if (kept !== 'WAIT') show(null);
+        return;
+      }
       const d = engine.drawnFilm;
       const composed = composer.compose(p, {
         width,
@@ -85,9 +100,12 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
         engine.invalidate();
       }
       if (!p.mix && engine.filmSide !== 'FROM') engine.filmSide = 'FROM';
-      const image = composed.image;
       if (el.dataset.whole !== String(composed.whole)) el.dataset.whole = String(composed.whole);
-      if (image === painted) return;
+      show(composed.image);
+    };
+    const show = (image: Composed['image']) => {
+      const el = canvas.current;
+      if (!el || image === painted) return;
       painted = image;
       const c = el.getContext('2d');
       if (!c) return;
@@ -103,6 +121,18 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       );
     };
     let painted: unknown = undefined;
+    /** Lays a picture drawn ahead over the viewport's; null: none. */
+    const showUnder = (image: ImageBitmap | null) => {
+      const el = under.current;
+      if (!el || (!image && el.hidden)) return;
+      el.hidden = !image;
+      if (!image) return;
+      if (el.width !== image.width || el.height !== image.height) {
+        el.width = image.width;
+        el.height = image.height;
+      }
+      el.getContext('2d')?.drawImage(image, 0, 0);
+    };
     // (the canvas holds the scene as it was when it was drawn)
     let drawnRevision = -1;
     const drawn = () => {
@@ -120,9 +150,15 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       engine.onAfterRender.delete(drawn);
       for (const f of stop) f();
       engine.filmSide = 'FROM';
+      engine.covered = false;
       engine.invalidate();
     };
-  }, [engine, s, composer, shown]);
+  }, [engine, s, composer, shown, preview, t]);
+
+  // the frames from the playhead on are drawn first
+  useEffect(() => {
+    if (ahead && !playing) preview.soon(300);
+  }, [ahead, playing, picture?.frame, preview]);
 
   // the exact picture is of one state of the film
   const revision = s.revision.value;
@@ -148,6 +184,7 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       onWheel={(e) => e.stopPropagation()}
     >
       <div class="film-picture" ref={frame} data-testid="film-picture" data-frame={picture.frame}>
+        <canvas ref={under} class="film-ahead" data-testid="film-ahead" hidden />
         <canvas
           ref={canvas}
           data-testid="film-overlay"

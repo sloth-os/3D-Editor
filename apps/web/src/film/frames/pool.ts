@@ -59,6 +59,11 @@ export class FramePool {
     });
   }
 
+  /** How many pictures are drawn at a time. */
+  get size(): number {
+    return this.most;
+  }
+
   /** Pictures waiting for a worker. */
   get waiting(): number {
     return this.queue.length;

@@ -3,6 +3,7 @@ import { filmTimecode } from '@3d-editor/core';
 import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
 import { Icon, type IconName } from '../../ui/icons';
+import { previewOf } from '../preview';
 import { remove, split } from './actions';
 import { editStateOf } from './state';
 
@@ -63,6 +64,7 @@ export function TransportBar(p: {
   const none = !t.cut.value.film.length;
   const c = state.chosen.value;
   const range = t.range.value;
+  const preview = previewOf(s);
   const quiet = t.muted.value || t.volume.value === 0;
   return (
     <div class="area-header time-header edit-bar">
@@ -104,6 +106,14 @@ export function TransportBar(p: {
         testId="film-out"
         disabled={none}
         onClick={() => p.onRange('out')}
+      />
+      <Tool
+        label="Preview"
+        title="Draw the pictures ahead, so that slow shots play smoothly (green on the ruler: ready)"
+        testId="film-preview"
+        on={preview.on.value}
+        disabled={none}
+        onClick={() => (preview.on.value = !preview.on.peek())}
       />
       {range && (
         <Tool

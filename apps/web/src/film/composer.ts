@@ -44,6 +44,19 @@ export type Grab = (width: number, height: number) => RenderedImage | null;
 const same = (a: Drawn, v: FilmView, revision: number): boolean =>
   a.shot === v.shot.shot.id && Math.abs(a.sceneFrame - v.sceneFrame) < 1e-6 && a.revision === revision;
 
+/**
+ * Whether a frame is more than a shot with something laid over it: shots are mixed, changed by a strip (a
+ * look, a blend other than OVER), seen through an iris, or there is none.
+ */
+export function wholePicture(doc: SceneDoc, plan: FilmFramePlan): boolean {
+  if (plan.shots.length !== 1 || plan.shots[0].source !== 'SHOT' || plan.key.includes('|mix ')) return true;
+  if (plan.key.includes('|fade ') && doc.getFilm().fade_shape === 'IRIS') return true;
+  return plan.strips.some((id) => {
+    const s = doc.getStrip(id);
+    return !!s && (s.type === 'ADJUSTMENT' || s.blend !== 'OVER');
+  });
+}
+
 export class FilmComposer {
   private readonly sides: { FROM: Grabbed | null; TO: Grabbed | null } = { FROM: null, TO: null };
   private lastKey = '';
@@ -76,8 +89,7 @@ export class FilmComposer {
     }
     const plan = filmFramePlan(doc, frame, { subtitles: true });
     const shots = plan.shots.filter((s) => s.source === 'SHOT');
-    const whole =
-      !!mix || plan.shots.length !== 1 || shots.length !== 1 || this.changes(plan) || this.iris(plan);
+    const whole = wholePicture(doc, plan);
     if (!whole) {
       this.sides.FROM = this.sides.TO = null;
       // the same titles over another frame of the shot
@@ -156,17 +168,5 @@ export class FilmComposer {
 
   private bars(frame: number, width: number, height: number): Composed['image'] {
     return renderFilmOverlay(this.doc, frame, { width, height, subtitles: true })?.image ?? null;
-  }
-
-  /** Whether a strip changes the picture under it instead of lying over it. */
-  private changes(plan: FilmFramePlan): boolean {
-    return plan.strips.some((id) => {
-      const s = this.doc.getStrip(id);
-      return !!s && (s.type === 'ADJUSTMENT' || s.blend !== 'OVER');
-    });
-  }
-
-  private iris(plan: FilmFramePlan): boolean {
-    return plan.key.includes('|fade ') && this.doc.getFilm().fade_shape === 'IRIS';
   }
 }

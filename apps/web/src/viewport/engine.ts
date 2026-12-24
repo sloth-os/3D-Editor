@@ -505,6 +505,8 @@ export class ViewportEngine {
   readonly onAfterRender = new Set<() => void>();
   /** In a transition of the film: which of its two pictures is drawn (film/FilmView.tsx takes both in turn). */
   filmSide: 'FROM' | 'TO' = 'FROM';
+  /** The film's picture comes from elsewhere for now (film/preview.ts): nothing is drawn. */
+  covered = false;
   /** The shot of the film the canvas shows; null while it shows the scene. */
   drawnFilm: FilmView | null = null;
   private composer: EffectComposer;
@@ -810,6 +812,7 @@ export class ViewportEngine {
         this.session.state.frame = f;
       }
     } else this.lastFrameTime = 0;
+    if (this.covered) return;
     // an animated view change draws a frame on every animation frame until it ends (framePose)
     if (this.animating) this.dirty = true;
     if (!this.frameDone()) return;
