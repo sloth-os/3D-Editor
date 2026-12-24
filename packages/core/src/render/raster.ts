@@ -6,6 +6,7 @@ import { buildRenderBuffers, type RenderBuffers } from '../mesh/render-buffers';
 import { PATTERN_STRIDE, rampPattern, samplePattern, type CompiledProcedural } from '../material/procedural';
 import { bumpNormal, compiledCoord, type ProceduralSurface } from '../material/surface';
 import { evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
+import type { WaterShade } from './water';
 import {
   envBRDF,
   environmentIrradiance,
@@ -120,6 +121,8 @@ export interface SurfaceMaterial {
    * then null. They multiply the values above, like the path tracer's.
    */
   maps?: SurfaceMaps | null;
+  /** Water shaded point by point (water.ts), in place of the values above. */
+  water?: WaterShade | null;
 }
 
 /** Per-object state the shading of a deferred (transparent) triangle needs. */
@@ -456,6 +459,7 @@ export class Rasterizer {
     if (!mesh.faces.length || this.offscreen(mesh, world)) return;
     const procedural = materials.some((m) => m?.procedural);
     const boxed = materials.some((m) => m?.maps?.box);
+    const water = this.mode === SHADE_MATERIAL ? (fallback.water ?? null) : null;
     if (this.msaa && this.mode !== SHADE_DEPTH) {
       const cols = Math.ceil(this.width / Math.max(1, this.shadingBlock | 0)) + 1;
       if (this.shTri.length < cols) {
@@ -515,12 +519,13 @@ export class Rasterizer {
     let og: Float64Array | null = null;
     // (depth passes evaluate procedural textures only for the alpha of alpha-clipped materials)
     if (
-      (procedural || boxed) &&
+      (procedural || boxed || water) &&
       (this.mode === SHADE_MATERIAL ||
         (this.mode === SHADE_DEPTH &&
           materials.some((m) => (!!m?.procedural || !!m?.maps?.box) && m.blend === 1)))
     ) {
-      const orco = texSpace?.orco && texSpace.orco.length === mesh.positions.length ? texSpace.orco : null;
+      const known = water ? water.rest : texSpace?.orco;
+      const orco = known && known.length === mesh.positions.length ? known : null;
       if (ws.og && ws.ogSource === orco) og = ws.og;
       else {
         og = Float64Array.from(rb.positions);
@@ -1049,6 +1054,7 @@ export class Rasterizer {
     const tex = textured ? mat.tex : null;
     const proc = textured ? (mat.procedural ?? null) : null;
     const maps = textured ? (mat.maps ?? null) : null;
+    const water = this.mode === SHADE_MATERIAL ? (mat.water ?? null) : null;
     const ms = this.mapSampler;
     let mapsReady = false;
     const serial = proc ? (this.triSerial = (this.triSerial + 1) | 0) : 0;
@@ -1188,6 +1194,14 @@ export class Rasterizer {
         let a = 1;
         if (blend === 1) {
           if (mat.alpha * ca < mat.threshold) continue;
+          if (
+            mat.water?.dry(
+              l0 * S[oa + 7] + l1 * S[ob + 7] + l2 * S[oc + 7],
+              l0 * S[oa + 8] + l1 * S[ob + 8] + l2 * S[oc + 8],
+              l0 * S[oa + 9] + l1 * S[ob + 9] + l2 * S[oc + 9],
+            )
+          )
+            continue;
         } else if (blend === 2 && this.blendPass) {
           a = mat.alpha * ca;
           if (!(a > 1e-4)) continue;
@@ -1344,6 +1358,24 @@ export class Rasterizer {
               pm.roughness = spreadRoughness(pm.roughness, ms.spread);
             }
           }
+          if (water) {
+            water.at(
+              l0 * S[oa + 16] + l1 * S[ob + 16] + l2 * S[oc + 16],
+              l0 * S[oa + 17] + l1 * S[ob + 17] + l2 * S[oc + 17],
+              l0 * S[oa + 18] + l1 * S[ob + 18] + l2 * S[oc + 18],
+              wx,
+              wy,
+              wz,
+            );
+            nx = water.nx;
+            ny = water.ny;
+            nz = water.nz;
+            sm = water.material;
+            br = sm.r;
+            bg = sm.g;
+            bb = sm.b;
+            cr = cg = cb = 1;
+          }
           if (shadowed) {
             // the shadow filter's rotation: per sample, or per pixel when shading per pixel
             this.shadeX = msaa ? slot : px;
@@ -1351,6 +1383,13 @@ export class Rasterizer {
           }
           if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
           else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
+          if (water) {
+            // the way the water lies: what the passes go by, and no corners for ambient occlusion
+            nx = ux;
+            ny = uy;
+            nz = uz;
+            this.outAR = this.outAG = this.outAB = 0;
+          }
           if (maps) {
             nx = ux;
             ny = uy;
@@ -1777,7 +1816,12 @@ export class Rasterizer {
     }
     const sp = this.skyTmp2;
     const probe = this.probe ?? this.env;
-    if (probe) {
+    if (m.water) this.shadeWater(m.water, rx, ry, rz, vx, vy, ndv, rough, px, py, pz, d);
+    if (m.water) {
+      r += this.waterTmp[0];
+      g += this.waterTmp[1];
+      b += this.waterTmp[2];
+    } else if (probe) {
       // the radiance prefiltered for the roughness in the mirror direction (reflection probe: the
       // lit scene around the camera; else the studio / image) with the split-sum BRDF
       if (this.mirror) sampleMirror(this.mirror, px, py, pz, rx, ry, rz, rough, sp);
@@ -1982,6 +2026,71 @@ export class Rasterizer {
     this.outR = r;
     this.outG = g;
     this.outB = b;
+  }
+
+  private readonly waterTmp = new Float64Array(3);
+  private readonly mirrorTmp = new Float64Array(4);
+
+  /**
+   * What a water mirrors, and the light that shines through its crests, into `waterTmp`. (rx, ry, rz) is the
+   * mirror direction, (vx, vy) the way to the eye, `around` the light from all sides that falls on it.
+   */
+  private shadeWater(
+    w: WaterShade,
+    rx: number,
+    ry: number,
+    rz: number,
+    vx: number,
+    vy: number,
+    ndv: number,
+    rough: number,
+    px: number,
+    py: number,
+    pz: number,
+    around: Float64Array,
+  ): void {
+    const out = this.waterTmp;
+    const sp = this.skyTmp2;
+    const amb = this.ambient;
+    // a rough water mirrors the sky from higher up: the slopes that are seen lean towards the eye; and
+    // what would mirror the water itself mirrors the sky just over the horizon
+    let z = rz + rough * rough * 0.9;
+    if (z < 0.02) z = 0.02 + (0.02 - z) * 0.25;
+    const l = 1 / Math.sqrt(rx * rx + ry * ry + z * z);
+    const kd = 1 - w.foam;
+    if (this.env) sampleEnvironmentLighting(this.env, rx * l, ry * l, z * l, rough, sp);
+    else if (this.sky) {
+      const { model, scale } = this.sky;
+      sampleSkyModel(model, rx * l, ry * l, z * l, false, sp);
+      const t = rough * 0.7;
+      for (let k = 0; k < 3; k++) sp[k] = scale * (sp[k] + t * (around[k] - sp[k]));
+    } else for (let k = 0; k < 3; k++) sp[k] = amb[k];
+    if (w.mirror) {
+      const seen = this.mirrorTmp;
+      w.mirrored(px, py, pz, rx * l, ry * l, z * l, rough, seen);
+      for (let k = 0; k < 3; k++) sp[k] = sp[k] * (1 - seen[3]) + seen[k];
+    }
+    const ab = this.brdfTmp;
+    envBRDF(rough, ndv, ab);
+    const f = (0.0204 * ab[0] + ab[1]) * kd;
+    out[0] = sp[0] * f;
+    out[1] = sp[1] * f;
+    out[2] = sp[2] * f;
+    // light from behind a crest shines through its thin top
+    if (w.thin > 0) {
+      const s = w.surface.s.shallow;
+      const L = this.lights;
+      for (let i = 0; i < this.lightCount; i++) {
+        const o = i * LIGHT_STRIDE;
+        if (L[o] !== LIGHT_SUN) continue;
+        const back = L[o + 4] * vx + L[o + 5] * vy;
+        if (back <= 0) continue;
+        const k = 0.35 * w.thin * back * back;
+        out[0] += k * L[o + 7] * s[0];
+        out[1] += k * L[o + 8] * s[1];
+        out[2] += k * L[o + 9] * s[2];
+      }
+    }
   }
 
   /**

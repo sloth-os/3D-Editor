@@ -30,6 +30,22 @@ export interface WorldParams {
   /** Gravity acceleration (zero when scene.use_gravity is off), m/s². */
   gravity: Vec3;
   fps: number;
+  /** Wind and other force fields of the scene (fx/fields.ts); absent without any. */
+  air?: WorldAir | null;
+}
+
+/** Force fields as a simulation reads them. */
+export interface WorldAir {
+  /** Changes when a field may be another one at some frame. */
+  key: string;
+  at(frame: number): WorldAirMoment;
+}
+export interface WorldAirMoment {
+  blows: boolean;
+  pushes: boolean;
+  /** Speed of the air at a point (m/s), and the acceleration by the other fields of what moves there. */
+  wind(x: number, y: number, z: number, out: Float64Array): void;
+  push(x: number, y: number, z: number, vx: number, vy: number, vz: number, out: Float64Array): void;
 }
 
 const num = (v: unknown, fallback: number, min = -Infinity, max = Infinity): number =>

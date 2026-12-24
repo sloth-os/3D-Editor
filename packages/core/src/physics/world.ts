@@ -11,6 +11,7 @@ import {
   solveVelocity,
   warmStart,
 } from './solver';
+import type { WorldAirMoment } from './settings';
 import { angularVelocityBetween, slerpQ } from './vmath';
 
 /*
@@ -65,6 +66,8 @@ const pairFilter = (a: Body, b: Body) => (a.dynamic || b.dynamic) && (a.moving |
 export class PhysicsWorld {
   readonly bodies: readonly Body[];
   gravity: Vec3;
+  /** Wind and other fields of the step (null: none). */
+  air: WorldAirMoment | null = null;
   iterations: number;
   positionIterations: number;
   sleeping: boolean;
@@ -202,6 +205,30 @@ export class PhysicsWorld {
     b.setPose([tg[o], tg[o + 1], tg[o + 2]], [tg[o + 3], tg[o + 4], tg[o + 5], tg[o + 6]]);
   }
 
+  private readonly blown = new Float64Array(3);
+
+  /** What the wind and other fields do to a body in a step: the drag of the air on its size, and pushes. */
+  private blow(b: Body, air: WorldAirMoment, dt: number): void {
+    const o = this.blown;
+    if (air.pushes) {
+      air.push(b.px, b.py, b.pz, b.vx, b.vy, b.vz, o);
+      b.vx += o[0] * dt;
+      b.vy += o[1] * dt;
+      b.vz += o[2] * dt;
+    }
+    if (!air.blows) return;
+    air.wind(b.px, b.py, b.pz, o);
+    const [rx, ry, rz] = [o[0] - b.vx, o[1] - b.vy, o[2] - b.vz];
+    const [sx, sy, sz] = [b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ];
+    // the mean side of its box, rounded; drag ½ρ·c·A·v² with ρ = 1.2 and c = 1
+    const area = ((sx * sy + sy * sz + sz * sx) / 3) * 0.8;
+    const speed = Math.sqrt(rx * rx + ry * ry + rz * rz);
+    const k = Math.min(1, 0.6 * area * speed * b.invMass * dt);
+    b.vx += rx * k;
+    b.vy += ry * k;
+    b.vz += rz * k;
+  }
+
   private integrateVelocities(dt: number, t: number): void {
     const [gx, gy, gz] = this.gravity;
     const tg = this.targets;
@@ -223,6 +250,7 @@ export class PhysicsWorld {
       b.vx += gx * dt;
       b.vy += gy * dt;
       b.vz += gz * dt;
+      if (this.air) this.blow(b, this.air, dt);
       // Bullet's damping: the fraction of velocity lost per second
       const ld = Math.pow(1 - b.linearDamping, dt);
       const ad = Math.pow(1 - b.angularDamping, dt);

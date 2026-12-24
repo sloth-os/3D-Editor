@@ -1,5 +1,5 @@
 import type * as Y from 'yjs';
-import type { Mat4 } from '../math/types';
+import type { Mat4, Vec3 } from '../math/types';
 import { identity4 } from '../math/mat4';
 import type { ObjectData, ParticleSystemData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
@@ -8,6 +8,7 @@ import { FrameState } from '../eval/frame-state';
 import { frameInput, type FrameInput } from '../eval/frame-input';
 import { animationInputsKey } from '../physics/rigid-body';
 import { stableStringify } from '../util/json';
+import { sceneAir, type Air, type SceneAir } from './fields';
 import type { EmitterMoment } from './emitter';
 import {
   EMITTER_SETTING_NAMES,
@@ -51,6 +52,21 @@ export function emittersOf(o: Pick<ObjectData, 'particle_systems'>): ParticleSys
   return Array.isArray(list) ? list.filter(isEmitterSystem) : [];
 }
 
+/** Whether the air of a scene carries an emitter's particles: those that drag slows. */
+const carried = (s: EmitterSettings): boolean =>
+  s.drag > 0 && s.emit_from !== 'VIEW' && s.emit_from !== 'SKY';
+
+/** The settings with the wind of the scene added to their own; weather takes it without its gusts. */
+export function inWind(s: EmitterSettings, air: Air | null, at: Readonly<Mat4>): EmitterSettings {
+  if (!air?.blows) return s;
+  const around = s.emit_from === 'VIEW' && !s.on_ground;
+  if (!around && !carried(s)) return s;
+  const w: Vec3 = [0, 0, 0];
+  air.wind(at[12], at[13], at[14], w, around);
+  const k = around ? 0.7 : 1;
+  return { ...s, wind: [s.wind[0] + w[0] * k, s.wind[1] + w[1] * k, s.wind[2] + w[2] * k] };
+}
+
 const systemKey = (objectId: string, systemId: string) => `${objectId}\u0000${systemId}`;
 
 interface TrackCache {
@@ -87,6 +103,7 @@ export interface TracksInput {
 export class EmitterTracks {
   private readonly input: FrameInput;
   private readonly still = new Map<string, boolean>();
+  private readonly air: SceneAir | null;
   private cache: TrackCache | null = null;
   /** Objects whose emitters are asked about and move, or whose settings change. */
   private readonly moving: string[];
@@ -97,7 +114,16 @@ export class EmitterTracks {
     owners: readonly string[],
   ) {
     this.input = frameInput(ctx.doc);
-    this.moving = owners.filter((id) => !this.isStill(id) || settingsMove(this.input, id));
+    const air = sceneAir(ctx.doc);
+    this.air = air;
+    // (what is born in a gust goes with it: such an emitter is another one at every frame)
+    this.moving = owners.filter(
+      (id) =>
+        !this.isStill(id) ||
+        settingsMove(this.input, id) ||
+        (!!air &&
+          emittersOf(this.input.rawById.get(id)!).some((p) => carried(storedEmitterSettings(p).settings))),
+    );
   }
 
   /** Whether nothing ever moves object `id`. */
@@ -113,6 +139,7 @@ export class EmitterTracks {
       !this.input.drivers.has(k) &&
       !this.input.nla.has(k) &&
       !o.constraints?.length &&
+      !o.float &&
       !this.ctx.fs.simulated?.has(id) &&
       (!o.parent || (o.parent_type !== 'BONE' && this.isStill(o.parent)));
     this.still.set(id, still);
@@ -122,6 +149,11 @@ export class EmitterTracks {
   /** Whether the emitters of object `id` move or change their settings. */
   moves(id: string): boolean {
     return this.moving.includes(id);
+  }
+
+  /** Whether they move or change by themselves, not only because gusts carry what is born there. */
+  travels(id: string): boolean {
+    return !this.isStill(id) || settingsMove(this.input, id);
   }
 
   /** The emitter `p` of object `id` at any whole frame. */
@@ -156,7 +188,10 @@ export class EmitterTracks {
         const settings = keyed
           ? emitterSettingsOf(p).settings
           : storedEmitterSettings(emittersOf(stored ?? o)[i] ?? p).settings;
-        out.set(systemKey(id, p.id), { matrix, settings });
+        out.set(systemKey(id, p.id), {
+          matrix,
+          settings: inWind(settings, this.air?.at(frame) ?? null, matrix),
+        });
       });
     }
     if (cache.frames.size * Math.max(1, out.size) > MAX_MOMENTS) cache.frames.clear();
@@ -178,6 +213,7 @@ export class EmitterTracks {
       ? `${token ?? NaN}|${wanted}`
       : [
           animationInputsKey(doc, this.moving),
+          this.air?.key ?? '',
           doc.getScene().frame_start,
           ...this.moving.map((id) => stableStringify(emittersOf(this.input.rawById.get(id)!))),
         ].join('|');

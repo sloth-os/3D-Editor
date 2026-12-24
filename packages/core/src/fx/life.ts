@@ -222,7 +222,7 @@ export class SpriteWriter {
     }
     if (s.shape === 'FLAME') batch.aspect = s.aspect;
     if (s.shape === 'FLAME' || s.shape === 'SMOKE' || s.shape === 'MIST') batch.ragged = s.ragged;
-    batch.key = batchKey(batch);
+    batch.key = spriteKey(batch);
     return batch;
   }
 }
@@ -307,7 +307,7 @@ export function particlePick(key: number, n: number): number {
 }
 
 /** A key of what a batch holds (SpriteBatch.key): same content, same key. */
-function batchKey(b: SpriteBatch): string {
+export function spriteKey(b: SpriteBatch): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x2f0b4a6d;
   const word = (w: number) => {

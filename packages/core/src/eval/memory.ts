@@ -1,5 +1,7 @@
+import { THROWN_FACES } from '../fx/water/thrown';
 import type { CurveData, ModifierData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
+import { waterCells } from '../fx/water/mesh';
 import { roundBevelProfile, type BevelFillType } from '../curve/bevel';
 import { glyphOutline } from '../curve/font';
 import {
@@ -114,6 +116,8 @@ export const MODIFIER_BYTES_PER_RESULT_FACE = {
   BEVEL_ADDED: 1700,
   /** Faces swept by Screw (estimated from the profile's vertices). */
   SCREW: 700,
+  /** Points, colours and places at rest of a water, for the three moments of a frame. */
+  OCEAN: 600,
   /** Boolean: faces of both operands. */
   BOOLEAN: 4000,
 } as const;
@@ -238,6 +242,33 @@ function estimateParsed(
         lower: ctx.forRender
           ? 'render_steps or iterations'
           : 'steps (render_steps for renders) or iterations',
+      };
+    }
+    case 'OCEAN': {
+      if (p.shape === 'MESH') return { result: same(input), bytes: K.OCEAN * Math.max(F, V), lower: '' };
+      const cells = waterCells(
+        (p.areas as [number, number, number, number][] | undefined) ?? [],
+        num(p.cell, 0.7),
+        num(p.reach, 4000),
+      );
+      return {
+        result: { faces: cells, corners: 4 * cells, vertices: cells },
+        bytes: K.OCEAN * cells,
+        lower: 'the areas of the water, or a larger cell',
+      };
+    }
+    case 'THROWN_WATER': {
+      const faces = THROWN_FACES[p.kind === 'FOUNTAIN' ? 'FOUNTAIN' : 'CROWN'];
+      return { result: { faces, corners: 4 * faces, vertices: faces }, bytes: K.OCEAN * faces, lower: '' };
+    }
+    case 'ROPE': {
+      // a line has at most 420 rows of nine faces or 260 links of fifty, a bridge its planks and posts
+      const lines = Math.max(1, Math.floor(V / Math.max(2, num(p.points, 24))));
+      const faces = lines * 13_200 + 10 * num(p.planks, 20);
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: K.OCEAN * faces,
+        lower: 'the lines of the mesh',
       };
     }
     case 'SOLIDIFY': {
