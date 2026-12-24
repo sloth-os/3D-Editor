@@ -18,6 +18,7 @@ import {
   writeVtt,
   type FilmExportParams,
   type FilmExportPlan,
+  type FilmFrameOptions,
   type FilmFramePlan,
   type SceneDoc,
   type SheetFrame,
@@ -54,6 +55,7 @@ import {
   serverBytes,
   type ExportNeeds,
   type ExportRenderInfo,
+  type RenderProcessEstimate,
 } from './memory';
 import { exportToolError } from './plan';
 import type { ExportFile, ExportProgress } from './index';
@@ -154,6 +156,25 @@ export function planFilm(doc: SceneDoc, params: FilmExportParams): FilmExportPla
   }
 }
 
+/** What a render process needs to draw pictures of the film, on top of its base. */
+export function filmProcessNeeds(
+  doc: SceneDoc,
+  options: Pick<FilmFrameOptions, 'width' | 'height' | 'quality'>,
+): RenderProcessEstimate {
+  const { width, height } = options;
+  const scene = estimateRenderMemory(doc).bytes;
+  const buffers = estimateFilmFrameBytes(doc, options);
+  // the frame on its way to the server, and a kept picture being packed or unpacked
+  const frame = 2 * width * height * 4 + 2 * width * height * 3;
+  return {
+    scene,
+    buffers,
+    textures: 0,
+    frame,
+    total: scene + buffers + frame + RENDER_PROCESS_SLACK_BYTES,
+  };
+}
+
 /** What a film export needs of the machine (memory.ts). */
 export function filmNeeds(
   doc: SceneDoc,
@@ -164,10 +185,6 @@ export function filmNeeds(
 ): ExportNeeds {
   const { width, height } = plan;
   const frame = width * height * 4;
-  const scene = estimateRenderMemory(doc).bytes;
-  const buffers = estimateFilmFrameBytes(doc, plan.options);
-  // the frame on its way to the server, and a kept picture being packed or unpacked
-  const flight = 2 * frame + 2 * width * height * 3;
   // decoded sounds stay in the process that mixes them: two channels of 32-bit numbers
   const sounds = params.audio
     ? doc.listSounds().reduce((n, s) => n + (s.source === 'FILE' ? s.duration * 48000 * 8 : 0), 0)
@@ -175,13 +192,7 @@ export function filmNeeds(
   const small = 4 * SHEET_SIDE * SHEET_SIDE * MAX_SHEET;
   return {
     capacity: Math.max(1, capacity),
-    process: {
-      scene,
-      buffers,
-      textures: 0,
-      frame: flight,
-      total: scene + buffers + flight + RENDER_PROCESS_SLACK_BYTES,
-    },
+    process: filmProcessNeeds(doc, plan.options),
     ffmpeg: ffmpegBytes([{ codec }], FILM_ENCODER_MEMORY[params.video_quality], width, height),
     server: serverBytes(Math.max(1, capacity), frame, MAX_BYTES_AHEAD) + sounds + small,
     encoders: 1,

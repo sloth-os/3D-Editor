@@ -12,7 +12,7 @@ import { runFfmpeg } from './ffmpeg';
  */
 
 /** ffmpeg's demuxers by the kind of file core finds in its first bytes. */
-const DEMUXER: Readonly<Record<string, string>> = {
+export const SOUND_DEMUXERS: Readonly<Record<string, string>> = {
   'audio/wav': 'wav',
   'audio/ogg': 'ogg',
   'audio/flac': 'flac',
@@ -44,7 +44,7 @@ export async function decodeSound(
   dir: string,
 ): Promise<PcmSound> {
   const kind = soundMime(bytes);
-  const demuxer = kind && DEMUXER[kind];
+  const demuxer = kind && SOUND_DEMUXERS[kind];
   if (!demuxer) throw new Error(`it is no sound file this server knows${mime ? ` (${mime})` : ''}`);
   const base = path.join(dir, `.sound-${randomBytes(6).toString('hex')}`);
   const [input, output] = [`${base}.in`, `${base}.wav`];

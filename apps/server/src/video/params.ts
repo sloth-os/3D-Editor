@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /*
  * The parameters of a video export: core's (export/params.ts), one schema for the MCP tool
  * export_video, the REST body of POST /api/projects/:id/video-exports and the browser export of the
@@ -32,3 +34,11 @@ export {
  * REST `?wait=`): under the 60 s request timeout of MCP SDK clients.
  */
 export const MAX_EXPORT_WAIT_S = 50;
+
+/** The body of `POST …/video-exports/:export/publish` (film_publish). */
+export const publishParamsSchema = z.strictObject({
+  publish: z.boolean().default(true),
+  name: z.string().trim().min(1).max(200).optional(),
+  version: z.number().int().min(1).max(100_000).optional(),
+  note: z.string().max(2000).optional(),
+});

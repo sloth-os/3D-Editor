@@ -133,7 +133,9 @@ function handle(msg: WorkerRequest): WorkerResult | Promise<WorkerResult> {
     case 'film-sound':
       return engine.filmSound(msg.doc, msg);
     case 'film-sheet':
-      return engine.filmSheet(msg.frames, msg.labels);
+      return engine.filmSheet(msg.frames, msg.labels, msg.options);
+    case 'film-ask':
+      return engine.filmAsk(msg.doc, msg.question);
     case 'desk-shot':
       return engine.deskShot(msg.doc, msg.options);
     case 'ping':
@@ -187,7 +189,7 @@ function withParts(msg: WorkerRequest): WorkerRequest {
   return { ...msg, doc: { ...msg.doc, update: parts.bytes } } as WorkerRequest;
 }
 
-/** Messages that came while a request that takes turns with the event loop (film-sound) is at work. */
+/** Messages that came while a request that takes turns with the event loop (film-sound, film-ask) is at work. */
 let waiting: WorkerRequest[] | null = null;
 
 function receive(msg: WorkerRequest): void {

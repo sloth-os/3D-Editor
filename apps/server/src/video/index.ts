@@ -37,7 +37,7 @@ import { planExport, type ExportPlan } from './plan';
  * and a queued job survives a restart; a job that was running when the server stopped is failed
  * ('server restarted'), but a film export (docs/film-export.md) is queued again: its pictures are kept,
  * so it goes on where it stopped. Finished jobs are deleted after EXPORT_TTL_HOURS and when all exports
- * together pass EXPORT_MAX_MB (oldest first).
+ * together pass EXPORT_MAX_MB (oldest first); published ones stay.
  */
 
 export type { VideoExportParams } from './params';
@@ -114,6 +114,29 @@ export interface ExportJob {
   files: ExportFile[];
   /** A film export (`startFilm`): its parameters, pictures, sound and the check of its file. */
   film?: FilmJobInfo;
+  /** Set by `publish`: the export stays until it is taken back. */
+  published?: PublishedAs;
+}
+
+/** What a published export is called. */
+export interface PublishedAs {
+  name: string;
+  /** 1, 2, 3 … of that name in the project. */
+  version: number;
+  note: string;
+  at: string;
+}
+
+/** Options of {@link VideoExports.publish}. */
+export interface ExportPublishOptions {
+  project?: string;
+  /** False takes it back: it is then deleted in time like any other export. */
+  publish?: boolean;
+  /** Default: the name it has, else the film's title, the export's label or 'Film'. */
+  name?: string;
+  /** Default: the one it has under that name, else the next one. */
+  version?: number;
+  note?: string;
 }
 
 /** Options of {@link VideoExports} (tests). */
@@ -147,6 +170,8 @@ export interface ExportCancelOptions {
   deleteFiles?: boolean;
 }
 
+/** Published exports of a project at most: they are never deleted by themselves. */
+export const MAX_PUBLISHED = 20;
 /** Most warnings a job keeps. */
 const MAX_WARNINGS = 50;
 /** How often finished jobs are checked against the TTL and size limit. */
@@ -503,6 +528,11 @@ export class VideoExports {
   async cancel(exportId: string, opts: ExportCancelOptions = {}): Promise<ExportJob> {
     await this.ready();
     const job = this.find(exportId, opts.project);
+    if (opts.deleteFiles && job.published)
+      throw new ToolError(
+        `This export is published as '${job.published.name}' version ${job.published.version}: take it back first (film_publish with publish: false).`,
+        'POLL_FAILED',
+      );
     if (job.status === 'queued') {
       const i = this.queue.indexOf(job.id);
       if (i >= 0) this.queue.splice(i, 1);
@@ -521,6 +551,54 @@ export class VideoExports {
       } else await this.forget(job);
     }
     return out;
+  }
+
+  /**
+   * Publishes a finished export under a name and version, so that it is not deleted after a time or for
+   * want of room, or takes it back.
+   */
+  async publish(exportId: string, opts: ExportPublishOptions = {}): Promise<ExportJob> {
+    const store = await this.ready();
+    const job = this.find(exportId, opts.project);
+    const before = job.published;
+    if (opts.publish === false) {
+      if (!before) return copy(job);
+      delete job.published;
+      // its time begins now, else the next clean-up would take it at once
+      job.finished_at = nowIso();
+    } else {
+      if (job.status !== 'done')
+        throw new ToolError(
+          `Only a finished export can be published: this one is ${job.status}.`,
+          'POLL_FAILED',
+        );
+      const others = [...this.jobs.values()].filter(
+        (j) => j.published && j.project === job.project && j.id !== job.id,
+      );
+      const name = opts.name?.trim() || before?.name || job.film?.title.trim() || job.label || 'Film';
+      const same = others.filter((j) => j.published!.name === name).map((j) => j.published!.version);
+      const version = opts.version ?? (before?.name === name ? before.version : Math.max(0, ...same) + 1);
+      if (same.includes(version))
+        throw new ToolError(
+          `'${name}' version ${version} is another export: version ${Math.max(...same) + 1} is free.`,
+          'POLL_FAILED',
+        );
+      if (!before && others.length >= MAX_PUBLISHED) {
+        const oldest = others.sort((a, b) => (a.published!.at < b.published!.at ? -1 : 1))[0];
+        throw new ToolError(
+          `This project has ${MAX_PUBLISHED} published films, the most it may have: take one back first (the oldest: ` +
+            `'${oldest.published!.name}' version ${oldest.published!.version}, export ${oldest.id}).`,
+          'POLL_FAILED',
+        );
+      }
+      job.published = { name, version, note: opts.note ?? before?.note ?? '', at: before?.at ?? nowIso() };
+    }
+    await store.save(job);
+    this.ctx.log.info(
+      { job: job.id, project: job.project, published: job.published ?? null },
+      job.published ? 'export published' : 'export taken back',
+    );
+    return copy(job);
   }
 
   /** The jobs of a project (id), newest first, or of every project. */
@@ -920,6 +998,7 @@ export class VideoExports {
         status: j.status,
         finished_at: j.finished_at,
         bytes: sizes.get(j.id) ?? 0,
+        kept: !!j.published,
       })),
       { now: Date.now(), ttlMs: cfg.exportTtlMs, maxBytes: cfg.exportMaxBytes, totalBytes },
     );
