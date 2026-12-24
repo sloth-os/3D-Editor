@@ -38,7 +38,9 @@ export function jawShare(m: FaceMeasures, p: Readonly<Vec3>): number {
   const { H } = m;
   const down = ease(m.mouth.z + 0.055 * H, m.mouth.z - 0.055 * H, p[2]);
   const front = ease(0.0 * H, -0.2 * H, p[1]);
-  const neck = ease(m.chin - 0.1 * H, m.chin - 0.01 * H, p[2] - 0.35 * (p[1] + 0.2 * H));
+  // an animal's throat is thick: it begins further forward and higher
+  const [lo, hi] = m.ears ? [-0.02, 0.09] : [-0.1, -0.01];
+  const neck = ease(m.chin + lo * H, m.chin + hi * H, p[2] - 0.35 * (p[1] + 0.2 * H));
   return down * front * neck;
 }
 
@@ -279,8 +281,7 @@ export function faceColors(
         if (zone === 'lid') c = c.map((x) => x * (1 - 0.14 * ease(0.3, 0.95, info.near[v]))) as Vec3;
         const l = info.lip[v];
         if (l > 0) {
-          const line = design.species === 'bird' ? 0.35 : 0.8;
-          const k = line * ease(0.6, 1.2, l);
+          const k = 0.8 * ease(0.6, 1.2, l);
           const dark = 1 - 0.85 * Math.max(0, l - 1);
           c = c.map((x, j) => (x + (Math.min(lipPaint[j], x) - x) * k) * dark) as Vec3;
         }

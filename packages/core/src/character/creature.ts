@@ -117,9 +117,10 @@ export function earLine(e: EarForm, S: Side, H: number, chin: number, k: number)
 function earWidth(kind: EarForm['kind'], t: number): number {
   switch (kind) {
     case 'pointed':
-      return (0.92 + 0.3 * t) * (1 - ease(0.1, 1.06, t) ** 0.9) ** 0.75;
+      // narrow at its root, so that no corner stands off the head
+      return (0.55 + 0.45 * ease(0, 0.24, t)) * (0.92 + 0.3 * t) * (1 - ease(0.1, 1.06, t) ** 0.9) ** 0.75;
     case 'round':
-      return Math.sqrt(Math.max(0, 1 - ((t - 0.5) / 0.5) ** 2 * (t > 0.5 ? 1 : 0.5)));
+      return Math.sqrt(Math.max(0, 1 - ((t - 0.5) / 0.5) ** 2 * (t > 0.5 ? 1 : 0.86)));
     case 'long':
       return (0.62 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * Math.sqrt(Math.max(0, 1 - t ** 7));
     case 'hanging':
@@ -148,7 +149,7 @@ function earSurface(e: EarForm, S: Side, H: number, chin: number, k: number, det
   const rows: number[][] = [];
   for (let i = 0; i <= n; i++) {
     // closer together towards the tip
-    const t = 1 - (1 - i / n) ** 1.35;
+    const t = 1 - (1 - i / n) ** (e.kind === 'pointed' || horn ? 1.35 : 1.9);
     const c = at(t);
     const [a, b] = [at(Math.max(0, t - 0.06)), at(Math.min(1, t + 0.06))];
     const dir = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
@@ -281,7 +282,7 @@ export function tailSurface(form: TailForm, points: readonly Vec3[], h: number, 
   };
   const rows: number[][] = [];
   for (let i = 0; i <= n; i++) {
-    const t = 1 - (1 - i / n) ** 1.3;
+    const t = 1 - (1 - i / n) ** 1.7;
     const c = at(t);
     const [a, b] = [at(t - 0.03), at(Math.min(1, t + 0.03))];
     const dir = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
@@ -417,7 +418,7 @@ export function whiskers(
             root[2] + L * (Math.sin(a * DEG) * t - 0.16 * t * t),
           ];
         });
-        out.push({ surface: thread(pts, 0.0052 * H, 5), root });
+        out.push({ surface: thread(pts, 0.0036 * H, 5), root });
       }
   return out;
 }
@@ -427,10 +428,8 @@ export interface CoatTone {
   second: number;
   dark: number;
   inner: number;
-  /** The nose's colour: beaks. */
-  nose: number;
 }
-const TONE = (): CoatTone => ({ second: 0, dark: 0, inner: 0, nose: 0 });
+const TONE = (): CoatTone => ({ second: 0, dark: 0, inner: 0 });
 
 /** The coat of a head, by the place alone (character space). */
 export function headCoat(design: CharacterDesign, H: number, chin: number): (p: Readonly<Vec3>) => CoatTone {
@@ -447,52 +446,34 @@ export function headCoat(design: CharacterDesign, H: number, chin: number): (p: 
     const z = (p[2] - chin) / H;
     const out = TONE();
     const front = ease(-0.05, -0.22, y);
-    if (design.species === 'bird') {
-      const b = Math.hypot(x / (w + 0.05), (z - m.z) / (tall + 0.05));
-      out.nose = ease(1.04, 0.92, b) * ease(-0.36, -0.42, y);
-      const disc = Math.min(
-        Math.hypot((x - 0.17) / 0.2, (z - f.eye.z + 0.015) / 0.25),
-        Math.hypot(x / 0.24, (z - 0.2) / 0.2),
-      );
-      out.second = front * ease(1.05, 0.95, disc);
-      return out;
-    }
-    if (pattern === 'plain') {
-      if (design.species === 'horse') {
-        // a blaze down the nose, a pale muzzle
-        out.dark = 0.75 * ease(-0.5, -0.66, y) * ease(0.36, 0.24, z);
-        const blaze = 0.045 + 0.03 * ease(0.45, 0.8, z) + 0.02 * ease(0.4, 0.3, z);
-        out.second = front * ease(blaze + 0.018, blaze - 0.004, x) * ease(0.3, 0.36, z) * ease(0.98, 0.9, z);
-      }
-      return out;
-    }
+    if (pattern === 'plain') return out;
     if (pattern === 'spots') {
       out.second = front * ease(1.1, 0.95, Math.hypot(x / 0.36, (z - 0.2) / 0.17));
       const spots: [number, number, number, number][] = [
-        [0.16, -0.12, 0.93, 0.07],
+        [0.16, -0.12, 0.93, 0.09],
         [-0.1, 0.05, 0.98, 0.055],
-        [-0.27, -0.2, 0.8, 0.05],
+        [-0.27, -0.2, 0.8, 0.065],
         [0.36, 0.05, 0.62, 0.075],
         [-0.38, 0.12, 0.5, 0.09],
-        [0.2, 0.36, 0.72, 0.09],
-        [-0.12, 0.41, 0.52, 0.08],
-        [0.3, 0.3, 0.42, 0.06],
-        [-0.28, 0.32, 0.76, 0.055],
+        [0.2, 0.36, 0.72, 0.11],
+        [-0.12, 0.41, 0.52, 0.11],
+        [0.3, 0.3, 0.42, 0.085],
+        [-0.28, 0.32, 0.76, 0.08],
       ];
       for (const [a, b, c, r] of spots)
-        out.dark = Math.max(out.dark, ease(r + 0.02, r - 0.01, Math.hypot(sx - a, y - b, z - c)));
+        out.dark = Math.max(out.dark, ease(r + 0.03, r - 0.025, Math.hypot(sx - a, y - b, z - c)));
       return out;
     }
     // the muzzle, the lips and the chin are pale
     const rim = Math.hypot(x / (w + 0.045), (z - m.z + 0.03) / (tall + (z > m.z ? 0.045 : 0.1)));
     let pale = ease(1.1, 0.95, rim);
     if (z < m.z) pale = Math.max(pale, ease(w + 0.09, w + 0.04, x) * ease(0.3, 0.2, z));
+    // the coat's own colour again before the neck, but for a throat that runs into the chest
+    if (pattern !== 'mask') pale *= ease(0, 0.09, z);
     if (pattern === 'mask') {
       // white from the mouth out over the cheeks, up to a line under the eyes
       const line = 0.245 + 0.62 * Math.max(0, x - 0.07) - 0.5 * Math.max(0, x - 0.3);
       pale = ease(line + 0.018, line - 0.018, z);
-      // spots over the inner corners of the eyes
-      out.second = front * ease(1.15, 0.8, Math.hypot((x - 0.1) / 0.04, (z - f.eye.z - 0.2) / 0.03));
     }
     if (pattern === 'patches') {
       const blaze = 0.03 + 0.045 * ease(0.55, 0.3, z);
@@ -514,7 +495,9 @@ export function headCoat(design: CharacterDesign, H: number, chin: number): (p: 
         stripe(cheek, 0.014 * ease(0.3, 0.36, x)) * ease(0.3, 0.33, x) * ease(-0.32, -0.2, y) * (1 - back),
       );
     }
-    out.second = Math.max(out.second, front * pale);
+    // a throat of another colour is as wide as the chest's
+    const side = pattern === 'mask' && z < 0.1 ? Math.max(front, ease(0, -0.06, y)) : front;
+    out.second = Math.max(out.second, side * pale);
     return out;
   };
 }
@@ -542,14 +525,11 @@ export function bodyCoat(
     const mid = (at.hipZ + at.chestZ) / 2;
     const tall = 0.62 * (at.chestZ - at.hipZ) + 0.06 * h;
     const { hand, foot } = at.mitten(p);
+    const up = pattern === 'mask' && p[2] > mid;
     if (p[2] > at.hipZ - 0.08 * h)
-      out.second = ease(1.08, 0.94, Math.hypot(x / 0.075, (p[2] - mid) / tall)) * ease(0, -0.02, y);
+      out.second = ease(1.08, 0.94, Math.hypot(x / 0.085, (p[2] - mid) / (up ? 3 * tall : tall))) * ease(0, -0.02, y);
     if (design.species === 'fox') out.dark = Math.max(hand, foot);
     if (design.species === 'cat' || design.species === 'dog') out.second = Math.max(out.second, hand, foot);
-    if (design.species === 'bird') {
-      out.nose = foot;
-      return out;
-    }
     if (pattern === 'tabby') {
       const bands = Math.abs((((p[2] / h) * 13) % 1) - 0.5);
       out.dark = ease(0.17, 0.1, bands) * ease(0.0, 0.02, Math.max(y, x - 0.085)) * (1 - out.second);
@@ -596,7 +576,6 @@ export function tailCoat(design: CharacterDesign): (t: number, round: number) =>
     const jag = 0.045 * Math.abs(((g * 5) / (2 * Math.PI)) % 1 - 0.5) * 2;
     if (species === 'fox') out.second = ease(0.66 + jag, 0.7 + jag, t);
     else if (species === 'mouse') out.inner = ease(0, 0.08, t);
-    else if (species === 'horse') out.dark = 1;
     else if (species === 'dog') out.second = pattern === 'patches' ? ease(0.6 + jag, 0.66 + jag, t) : 0;
     else if (species === 'rabbit') out.second = 1;
     else if (pattern === 'tabby') {
@@ -616,7 +595,7 @@ const linear = (hex: string): Vec3 =>
 /** The colour of a coat's material: the lightest of its colours, which the vertex colours darken. */
 export function coatBase(design: CharacterDesign): string {
   const { coat, skin } = design;
-  const all = [skin, coat.second, coat.inner, coat.dark, coat.nose];
+  const all = [skin, coat.second, coat.inner, coat.dark];
   const c = [1, 3, 5].map((i) => Math.max(...all.map((x) => parseInt(x.slice(i, i + 2), 16))));
   return `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
 }
@@ -631,7 +610,6 @@ export function coatPaint(design: CharacterDesign): (t: CoatTone) => Vec3 {
     ['dark', of(coat.dark)],
     ['second', of(coat.second)],
     ['inner', of(coat.inner)],
-    ['nose', of(coat.nose)],
   ];
   return (t) => {
     let c = main;

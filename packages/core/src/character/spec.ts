@@ -207,9 +207,9 @@ export const characterSpecSchema = z.object({
   coat: z
     .object({
       second: colour('Second colour: muzzle, belly, tip of the tail').optional(),
-      dark: colour('Dark colour: stripes, patches, paws of a fox, mane').optional(),
+      dark: colour('Dark colour: stripes, patches, paws of a fox').optional(),
       inner: colour('Hollow of the ears').optional(),
-      nose: colour('Nose or beak').optional(),
+      nose: colour('Nose').optional(),
       pattern: z
         .enum(COATS)
         .optional()
@@ -462,7 +462,8 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
   // a head larger than the kind's own shortens the legs and the torso alike
   const under = 1 - 1 / build.heads - neck;
   const share = legs.hip / (1 - 1 / k.heads - k.neck);
-  const hip = Math.min(legs.hip, share * under) + 0.045 * build.legs;
+  // an upright animal stands on short legs
+  const hip = Math.min(legs.hip, share * under) * (form ? 0.86 : 1) + 0.045 * build.legs;
   const torso = Math.max(MIN_TORSO, under - hip);
   const heavy = Math.max(0, build.weight);
   const layout = {
@@ -471,7 +472,7 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     ankle: legs.ankle,
     neck,
     shoulderX: k.shoulderX + 0.018 * build.shoulders + 0.01 * build.muscle + 0.018 * heavy,
-    hipX: k.hipX + 0.006 * build.hips + 0.008 * heavy,
+    hipX: k.hipX + 0.006 * build.hips + 0.008 * heavy + (form ? 0.006 : 0),
     foot: legs.foot,
     drop: 0.034,
     arms: 1 + 0.13 * build.arms,

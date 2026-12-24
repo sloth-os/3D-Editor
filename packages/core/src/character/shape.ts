@@ -109,13 +109,14 @@ export function bodyShape(design: CharacterDesign): BodyShape {
 
   // ---- neck, up into the skull
   const neckR = (child ? 0.0265 : 0.0285) * h * (1 + 0.24 * strong + 0.18 * fat - 0.06 * thin);
+  const [neckK, throat] = formOf(design.species)?.neck ?? [1, 1];
   const neckTop = m.chin + 0.3 * m.headH;
   const neck: BodyLoft = {
     axis: { from: [0, 0.006 * h, neckBase - 0.02 * h], to: [0, 0.002 * h, neckTop], front: [0, -1, 0] },
     sections: [
-      { t: 0, w: neckR * 1.12, f: neckR * 1.02, b: neckR * 1.16 },
-      { t: 0.35, w: neckR, f: neckR, b: neckR * 1.04 },
-      { t: 1, w: neckR * 1.02, f: neckR, b: neckR * 1.06 },
+      { t: 0, w: neckK * neckR * 1.12, f: neckK * neckR * 1.02, b: neckK * neckR * 1.16 },
+      { t: 0.35, w: neckK * neckR, f: neckK * neckR, b: neckK * neckR * 1.04 },
+      { t: 1, w: neckK * throat * neckR * 1.02, f: neckK * throat * neckR, b: neckK * throat * neckR * 1.06 },
     ],
     cap: [0.02 * h, 0.02 * h],
   };

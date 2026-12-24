@@ -162,6 +162,13 @@ const FOUR: readonly FingerPlan[] = [
   },
 ];
 
+/** A paw that can hold things: the cartoon hand with short round fingers. */
+const PAW: readonly FingerPlan[] = FOUR.map((f) => ({
+  ...f,
+  lengths: f.lengths.map((x) => 0.8 * x) as [number, number, number],
+  radius: f.radius.map((r) => 1.16 * r) as [number, number],
+}));
+
 /** A direction of the hand's frame in character space. */
 export function handDirection(h: HandFrame, d: Readonly<Vec3>): Vec3 {
   return [0, 1, 2].map((k) => h.along[k] * d[0] + h.across[k] * d[1] + h.palm[k] * d[2]) as Vec3;
@@ -260,7 +267,7 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
   const model = new Map<string, Mat4>();
   for (const b of desk) model.set(b.name, identity4());
   const spec = new Map(desk.map((b) => [b.name, b]));
-  const fingers = (design.build.fingers === 3 ? FOUR : FIVE).map((f) => ({ ...f }));
+  const fingers = (design.species !== 'person' ? PAW : design.build.fingers === 3 ? FOUR : FIVE).map((f) => ({ ...f }));
   const hands = {} as Record<Side, HandFrame>;
 
   for (const S of SIDES) {

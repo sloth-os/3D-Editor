@@ -132,11 +132,12 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
   const k = f.k;
   const field = new ShapeField();
   const inner = -f.outer;
+  const paw = shape.design.species !== 'person';
   field.add(
     loftAlongFoot(
       f,
       0,
-      outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], -0.0025 * k).slice(0, 4),
+      outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], (paw ? 0.0045 : -0.0025) * k).slice(0, 4),
       0.004 * k,
       0.45,
     ),
@@ -169,7 +170,7 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
     ),
     0.02 * h,
   );
-  for (const side of [1, -1])
+  for (const side of paw ? [] : [1, -1])
     field.add(
       ellipsoidShape(
         [f.x + side * 0.0185 * h, 0.001 * h, m.ankleZ + 0.002 * h],
@@ -177,21 +178,26 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
       ),
       0.012 * h,
     );
-  // the big toe on the inside, four smaller ones in an arc
-  const toes: [number, number, number, number][] = [
+  // the big toe on the inside, four smaller ones in an arc; a paw has three alike
+  const PAW: [number, number, number, number][] = [
+    [0.0225, 0.004, 0.0142, 0.022],
+    [-0.001, 0, 0.0152, 0.023],
+    [-0.0245, 0.006, 0.0142, 0.022],
+  ];
+  const FOOT: [number, number, number, number][] = [
     [0.018, 0, 0.0108, 0.02],
     [0.0025, 0.002, 0.0074, 0.018],
     [-0.0108, 0.006, 0.0069, 0.017],
     [-0.0232, 0.012, 0.0065, 0.016],
     [-0.0342, 0.0195, 0.006, 0.015],
   ];
-  for (const [across, back, r, long] of toes)
+  for (const [across, back, r, long] of paw ? PAW : FOOT)
     field.add(
       ellipsoidShape(
         [f.x + inner * across * k, f.toe + (back + long) * k, r * 0.92 * k],
         [r * k, long * k, r * 0.95 * k],
       ),
-      0.0022 * k,
+      (paw ? 0.005 : 0.0022) * k,
     );
   field.cut(ground(0), 0.004 * k);
   const seam = m.ankleZ + FOOT_SEAM * h;

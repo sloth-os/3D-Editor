@@ -298,6 +298,42 @@ export const CHARACTER_PRESETS = {
       { item: 'scarf', color: '#e2a13a', trim: '#7a3b2a' },
     ],
   }),
+  /* creatures */
+  finn: preset('Finn', 'A clever fox with a green scarf and a satchel for a backpack.', {
+    species: 'fox',
+    clothes: [
+      { item: 'scarf', color: '#3f7f5f', trim: '#e9d9a8' },
+      { item: 'backpack', color: '#8a5a34', trim: '#5d3a20' },
+    ],
+  }),
+  bruno: preset('Bruno', 'A big gentle bear in blue dungarees.', {
+    species: 'bear',
+    clothes: [{ item: 'dungarees', color: '#46648f', trim: '#e0b44a' }],
+  }),
+  hazel: preset('Hazel', 'A shy rabbit girl in a yellow dress with white dots.', {
+    species: 'rabbit',
+    eyes: { lashes: 0.8 },
+    clothes: [{ item: 'dress', color: '#e8b13c', trim: '#fff6e0', pattern: 'dots', pattern_color: '#fff6e0' }],
+  }),
+  tabs: preset('Tabs', 'A sailor’s ginger cat in a striped jersey.', {
+    species: 'cat',
+    clothes: [{ item: 'longsleeve', color: '#f3efe4', trim: '#2f4a73', pattern: 'stripes', pattern_color: '#2f4a73' }],
+  }),
+  pip: preset('Pip', 'A small brave mouse in a red cape.', {
+    species: 'mouse',
+    clothes: [
+      { item: 'tshirt', color: '#5a7f9e', trim: '#46657f' },
+      { item: 'cape', color: '#c23b36', trim: '#8f2722' },
+    ],
+  }),
+  rusty: preset('Rusty', 'A loyal young dog in a hoodie and shorts.', {
+    species: 'dog',
+    clothes: [
+      { item: 'hoodie', color: '#d8c3a0', trim: '#fff6e0' },
+      { item: 'shorts', color: '#4b5f86', trim: '#4b5f86' },
+    ],
+  }),
+  grum: preset('Grum', 'A small round monster with horns, fangs and a soft heart.', { species: 'monster' }),
 } as const satisfies Record<string, CharacterPreset>;
 export type CharacterPresetName = keyof typeof CHARACTER_PRESETS;
 export const CHARACTER_PRESET_NAMES = Object.keys(CHARACTER_PRESETS) as [

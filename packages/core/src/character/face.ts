@@ -361,6 +361,9 @@ export function faceMesh(
 
   // ---- the cells the eyes and the mouth take
   const taken = new Map<number, 'L' | 'R' | 'mouth'>();
+  // on a muzzle the rings end before its sides turn back to the cheeks
+  const wide = creature ? Math.max(1.26, Math.min(1.5, (0.98 * creature.head.muzzle.w * H) / m.mouth.half)) : 1.5;
+  const back = creature ? front(1.12 * m.mouth.half, m.mouth.z) + 0.05 * H : Infinity;
   const cell = (i: number, j: number) => j * NU + ((i + NU) % NU);
   for (let j = 1; j < NV; j++)
     for (let i = 0; i < NU; i++) {
@@ -374,9 +377,9 @@ export function faceMesh(
         const v = (q[2] - e[2]) / ((q[2] > e[2] ? 1.22 : 1.12) * m.eyeR);
         if (u * u + v * v < 1 && sideSign(S) * q[0] > 0.016 * H) taken.set(cell(i, j), S);
       }
-      const u = q[0] / (1.5 * m.mouth.half);
+      const u = q[0] / (wide * m.mouth.half);
       const v = (q[2] - m.mouth.z) / ((q[2] > m.mouth.z ? 0.075 : 0.085) * H);
-      if (u * u + v * v < 1) taken.set(cell(i, j), 'mouth');
+      if (u * u + v * v < 1 && q[1] < back) taken.set(cell(i, j), 'mouth');
     }
   const used = new Set<number>();
   for (let j = 1; j < NV; j++)
@@ -433,7 +436,8 @@ export function faceMesh(
   const kind = creature?.head.teeth ?? 'plain';
   if (kind !== 'none') {
     teeth(b, m, front, 1);
-    teeth(b, m, front, -1);
+    // in a muzzle the lower row would only show its ends
+    if (!creature) teeth(b, m, front, -1);
   }
   if (kind === 'front' || kind === 'fangs') longTeeth(b, m, front, kind);
   tongue(b, m, front);
@@ -712,12 +716,20 @@ function mouthRings(
       'skin',
     );
   // the bag behind the lips, round the teeth and the tongue
-  const bag: [number, number, number][] = [
-    [1.0, 0.03, 0.024],
-    [1.16, 0.075, 0.055],
-    [1.2, 0.085, 0.13],
-    [0.85, 0.055, 0.22],
-  ];
+  // (in a muzzle it stays between its sides)
+  const bag: [number, number, number][] = m.ears
+    ? [
+        [0.97, 0.026, 0.024],
+        [0.93, 0.06, 0.055],
+        [0.9, 0.066, 0.13],
+        [0.7, 0.05, 0.22],
+      ]
+    : [
+        [1.0, 0.03, 0.024],
+        [1.16, 0.075, 0.055],
+        [1.2, 0.085, 0.13],
+        [0.85, 0.055, 0.22],
+      ];
   for (const [w, tall, back] of bag)
     last = ringOn(
       b,
@@ -881,7 +893,7 @@ function teeth(b: FaceBuilder, m: FaceMeasures, front: (x: number, z: number) =>
   const { H } = m;
   const M = m.mouth;
   const n = 18;
-  const half = 1.16 * M.half;
+  const half = (m.ears ? (way > 0 ? 0.92 : 0.8) : 1.16) * M.half;
   const tall = (way > 0 ? 0.042 : 0.034) * H;
   const edge = way > 0 ? M.z - 0.004 * H : M.z - 0.012 * H;
   const rows: number[][] = [];
@@ -932,8 +944,8 @@ function longTeeth(
     const z = M.z + M.curve * (Math.abs(x) / M.half) ** 1.8;
     const n = 6;
     const around = 10;
-    const [w, d, long] = f ? [0.0205 * H, 0.01 * H, -0.068 * H] : [0.026 * H, 0.02 * H, 0.085 * H];
-    const y = front(x, M.z) + (f ? 0.012 : 0.004) * H;
+    const [w, d, long] = f ? [0.0205 * H, 0.01 * H, -0.056 * H] : [0.026 * H, 0.02 * H, 0.085 * H];
+    const y = front(x, M.z) + (f ? 0.006 : 0.004) * H;
     const zone = f ? 'teeth_upper' : 'teeth_lower';
     const rows = Array.from({ length: n + 1 }, (_, i) => {
       const t = i / n;

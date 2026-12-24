@@ -2,7 +2,7 @@ import type { Mat4, Vec3 } from '../math/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { createMesh, type MeshData } from '../mesh/types';
 import type { VertexGroupData } from '../doc/types';
-import { transformPoint3 } from '../math/vec3';
+import { cross3, normalize3, transformPoint3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
 import { MIXED, SECOND, TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
@@ -223,6 +223,12 @@ function coatOf(shape: BodyShape): (p: Readonly<Vec3>) => CoatTone {
     const x = Math.min(1, Math.max(0, (t - from) / (to - from)));
     return x * x * (3 - 2 * x);
   };
+  /** How far a place lies beside the line of a limb. */
+  const off = ({ axis }: BodyShape['arm']['L'], p: Readonly<Vec3>): number => {
+    const d = normalize3([0, 1, 2].map((k) => axis.to[k] - axis.from[k]) as Vec3);
+    const v = [0, 1, 2].map((k) => p[k] - axis.from[k]) as Vec3;
+    return Math.hypot(...cross3(v, d));
+  };
   return bodyCoat(shape.design, {
     h: shape.h,
     hipZ: m.hipZ,
@@ -232,7 +238,7 @@ function coatOf(shape: BodyShape): (p: Readonly<Vec3>) => CoatTone {
       const down = p[2] < m.hipZ - 0.1 * shape.h && Math.abs(p[0]) < 3.2 * m.hipX;
       return down
         ? { hand: 0, foot: past(shape.leg[S], p, 0.62, 0.7) }
-        : { hand: Math.abs(p[0]) > 1.3 * m.shX ? past(shape.arm[S], p, 0.66, 0.74) : 0, foot: 0 };
+        : { hand: off(shape.arm[S], p) < 0.075 * shape.h ? past(shape.arm[S], p, 0.66, 0.74) : 0, foot: 0 };
     },
   });
 }
