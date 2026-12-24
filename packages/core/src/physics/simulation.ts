@@ -17,6 +17,7 @@ import {
   simulatedFrameEnd,
   type MotionMode,
   type WorldParams,
+  type WorldAir,
 } from './settings';
 import { PhysicsWorld } from './world';
 import { composeRigid, decomposeRigid, isFiniteVec, mat3ToQuat, quatToMat3, slerpQ } from './vmath';
@@ -203,8 +204,11 @@ export class Simulation {
   private readonly rangeIssueSet = new Set<RigidBodyIssue>();
   private readonly fps: number;
 
+  private readonly air: WorldAir | null;
+
   constructor(inputs: readonly BodyInput[], params: WorldParams, opts: SimulationOptions = {}) {
     this.frameStart = params.frameStart;
+    this.air = params.air ?? null;
     this.frameEnd = simulatedFrameEnd(params);
     this.substeps = params.substeps;
     this.dt = params.timeScale / params.fps / params.substeps;
@@ -595,6 +599,7 @@ export class Simulation {
       this.kinematicInputs.push(record);
       this.kinematicRecords += driven.length;
     } else this.kinematicInputs.push(null);
+    this.world.air = this.air?.at(frame) ?? null;
     for (let i = 0; i < this.substeps; i++) this.world.step(this.dt, (i + 1) / this.substeps);
     for (const { b, p, q } of placed) {
       b.setPose(p, q);

@@ -9,9 +9,9 @@ import { frameInput } from '../eval/frame-input';
 import { sameGeometry } from '../instancing/mesh-compare';
 import { invertAffine, mulAffine } from '../instancing/matrix';
 import type { EvaluatedInstance } from '../instancing/types';
-import type { MeshData } from '../mesh/types';
+import { createMesh, type MeshData } from '../mesh/types';
 import { isModifierEnabled, isModifierTimeDependent, modifierDependencies } from '../modifiers';
-import { ceilingOver, coverMap, type CoverItem, type CoverOptions } from './cover';
+import { ceilingOver, coverMap, smoothCoverAt, type CoverItem, type CoverOptions } from './cover';
 import {
   MAX_SOURCE_DEPTH,
   ParticleEmitter,
@@ -20,10 +20,12 @@ import {
   matrixScale,
   type EmitterInput,
 } from './emitter';
-import { SpriteWriter, particlePick, particleSize, tumbling, type ParticleNow } from './life';
+import { SpriteWriter, particlePick, particleSize, spriteKey, tumbling, type ParticleNow } from './life';
 import type { EmitterSettings } from './settings';
-import { EmitterTracks, emitterSettingsOf, emittersOf, storedEmitterSettings } from './tracks';
+import { sceneAir, type Air } from './fields';
+import { EmitterTracks, emitterSettingsOf, emittersOf, inWind, storedEmitterSettings } from './tracks';
 import { MAX_EMITTER_PARTICLES, MAX_SCENE_PARTICLES, type CoverMap, type SpriteBatch } from './types';
+import { restPlaces, swarmBatch, swarmOf, type SwarmData } from './swarm';
 import { aroundBatch, driftOf } from './weather';
 
 /*
@@ -51,9 +53,11 @@ export interface EffectsResult {
   errors: EvalError[];
 }
 
-/** Whether any object of the scene has an emitter. */
-export function hasEmitters(objects: Iterable<Pick<EvaluatedObject['data'], 'particle_systems'>>): boolean {
-  for (const o of objects) if (o.particle_systems?.length && emittersOf(o).length) return true;
+/** Whether any object of the scene has an emitter or a swarm. */
+export function hasEmitters(
+  objects: Iterable<Pick<EvaluatedObject['data'], 'particle_systems' | 'swarm'>>,
+): boolean {
+  for (const o of objects) if (o.swarm || (o.particle_systems?.length && emittersOf(o).length)) return true;
   return false;
 }
 
@@ -92,6 +96,8 @@ interface Kept<T> {
   key: string;
   value: T;
   used: number;
+  /** The record it was worked out from. */
+  of?: unknown;
 }
 
 interface EffectCache {
@@ -135,7 +141,9 @@ const NOTHING: EffectsResult = { sprites: [], instances: [], errors: [] };
 
 /** The effects of the scene at the frame of `ctx`. */
 export function evaluateEffects(ctx: EffectsContext): EffectsResult {
-  const owners = ctx.objects.filter((o) => o.data.particle_systems?.length && emittersOf(o.data).length);
+  const owners = ctx.objects.filter(
+    (o) => o.data.swarm || (o.data.particle_systems?.length && emittersOf(o.data).length),
+  );
   if (!owners.length) return NOTHING;
   const run = new EffectRun(ctx, owners);
   return run.result();
@@ -143,6 +151,8 @@ export function evaluateEffects(ctx: EffectsContext): EffectsResult {
 
 class EffectRun {
   private readonly tracks: EmitterTracks;
+  private readonly air: Air | null;
+  private readonly airKey: string;
   private readonly cache: EffectCache;
   private readonly errors: EvalError[] = [];
   private readonly fps: number;
@@ -155,6 +165,9 @@ class EffectRun {
   ) {
     this.cache = cacheOf(ctx.doc);
     this.cache.gen++;
+    const air = sceneAir(ctx.doc);
+    this.air = air?.at(ctx.frame) ?? null;
+    this.airKey = air?.key ?? '';
     this.tracks = new EmitterTracks(
       ctx,
       owners.map((o) => o.id),
@@ -201,6 +214,12 @@ class EffectRun {
       if (r.batch) out.sprites.push(r.batch);
       for (const i of r.instances) out.instances.push(i);
     }
+    for (const o of this.owners) {
+      const stored = o.data.swarm && (frameInput(this.ctx.doc).rawById.get(o.id) ?? o.data);
+      const s = stored && this.seen(o) ? swarmOf(stored) : null;
+      const batch = s && this.swarm(o, s);
+      if (batch) out.sprites.push(batch);
+    }
     for (const [k, v] of this.cache.results) if (v.used < this.cache.gen - 8) this.cache.results.delete(k);
     return out;
   }
@@ -214,7 +233,8 @@ class EffectRun {
     const out = list.map((p): System => {
       const stored = emittersOf(input.rawById.get(o.id) ?? o.data).find((q) => q.id === p.id) ?? p;
       const { errors } = storedEmitterSettings(stored);
-      const { settings } = this.tracks.moves(o.id) ? emitterSettingsOf(p) : storedEmitterSettings(stored);
+      const own = this.tracks.moves(o.id) ? emitterSettingsOf(p) : storedEmitterSettings(stored);
+      const settings = inWind(own.settings, this.air, o.worldMatrix);
       for (const e of errors) this.say(o, `'${p.name}': ${e}`);
       let peakRate = settings.rate;
       for (const fc of curves ?? [])
@@ -247,15 +267,70 @@ class EffectRun {
     return out;
   }
 
+  /** The lights of a swarm; those that rest lie on the ground under their places. */
+  private swarm(o: EvaluatedObject, s: SwarmData): SpriteBatch | null {
+    const rests = s.points.some((p) => p.form === 'REST');
+    if (rests) this.items();
+    const key = JSON.stringify([this.ctx.frame, this.fps, o.worldMatrix, rests && this.cache.scene]);
+    const slot = `${o.id}\u0000swarm\u0000${this.ctx.forRender ? 'R' : 'V'}`;
+    const kept = this.cache.results.get(slot);
+    // (its settings are one object for as long as the document holds them)
+    if (kept && kept.key === key && kept.of === s) {
+      kept.used = this.cache.gen;
+      return kept.value.batch;
+    }
+    const heights = new Map<number, Float32Array | null>();
+    const ground = (k: number): Float32Array | null => {
+      if (s.points[k].form !== 'REST') return null;
+      let h = heights.get(k);
+      if (h === undefined) heights.set(k, (h = this.groundUnder(s, k, o.worldMatrix)));
+      return h;
+    };
+    const batch = swarmBatch(s, {
+      id: `${o.id}:swarm`,
+      ownerId: o.id,
+      matrix: o.worldMatrix,
+      frame: this.ctx.frame,
+      fps: this.fps,
+      ground,
+    });
+    if (batch) batch.key = spriteKey(batch);
+    const value = { batch, instances: [], errors: [] };
+    this.cache.results.set(slot, { key, value, used: this.cache.gen, of: s });
+    return batch;
+  }
+
+  /** How far the ground under each light of a REST point lies above (below) that point. */
+  private groundUnder(s: SwarmData, k: number, m: Readonly<Mat4>): Float32Array | null {
+    const at = restPlaces(s, k, m);
+    const scale = matrixScale(m) || 1;
+    const p = s.points[k];
+    const [x, y, z] = [0, 1, 2].map(
+      (c) => m[c] * p.at[0] + m[4 + c] * p.at[1] + m[8 + c] * p.at[2] + m[12 + c],
+    );
+    // (under the roof or the tree the place is under)
+    const ceiling = ceilingOver(this.items(), x, y, z + 0.3);
+    const r = [4, 8, 16, 32, 64, 128].find((q) => q >= p.radius * scale + 1) ?? 200;
+    const map = this.cover({ below: ceiling, area: { x, y, r } });
+    if (!map) return null;
+    const out = new Float32Array(s.count);
+    const most = 2 + p.radius * scale * 0.6;
+    for (let i = 0; i < s.count; i++) {
+      const h = smoothCoverAt(map, at[i * 3], at[i * 3 + 1]) - at[i * 3 + 2];
+      if (Math.abs(h) < most) out[i] = h / scale;
+    }
+    return out;
+  }
+
   /** What an emitter shows, kept from an earlier evaluation when nothing it depends on has changed. */
   private draw(s: System, share: number): Result {
     const { ctx, cache } = this;
     const { doc } = ctx;
     // where it is and how it is set: its own state, or that of the whole document when that moves
-    const state = this.tracks.moves(s.object.id) ? docChangeToken(doc) : s.object.worldMatrix.join();
+    const state = this.tracks.travels(s.object.id) ? docChangeToken(doc) : s.object.worldMatrix.join();
     if (state === null) return this.compute(s, share);
     const slot = `${s.object.id}\u0000${s.stored.id}\u0000${ctx.forRender ? 'R' : 'V'}`;
-    const parts: unknown[] = [ctx.frame, this.fps, this.gravity, share, state];
+    const parts: unknown[] = [ctx.frame, this.fps, this.gravity, share, state, this.airKey];
     if (this.needsCover(s)) {
       this.items();
       parts.push(cache.scene);
@@ -497,7 +572,10 @@ class EffectRun {
     const list: CoverItem[] = [];
     for (const o of this.ctx.objects) {
       if (!o.mesh || !this.seen(o) || o.simulated || o.data.display_type === 'WIRE') continue;
-      if (!this.tracks.isStill(o.id) || !this.meshStill(o)) continue;
+      if (!this.tracks.isStill(o.id)) continue;
+      const water = stillWater(o);
+      if (water) list.push(water);
+      if (water || !this.meshStill(o)) continue;
       list.push({ mesh: o.mesh, matrix: o.worldMatrix });
     }
     const same =
@@ -595,3 +673,22 @@ function seenFrom(mesh: MeshData, from: Readonly<Mat4>, to: Readonly<Mat4>): Mes
   moved.set(mesh, { key, mesh: out });
   return out;
 }
+
+/** The level of a moving water, which rain falls on as on a floor: where the most of its small waves are. */
+function stillWater(o: EvaluatedObject): CoverItem | null {
+  const m = o.data.modifiers.find((x) => x.type === 'OCEAN' && x.show_render);
+  if (!m) return null;
+  const { height, shape, reach } = m.params as { height?: number; shape?: string; reach?: number };
+  const matrix = [...o.worldMatrix] as Mat4;
+  matrix[14] += Math.min(0.06, 0.5 * (typeof height === 'number' ? height : 0));
+  if (shape === 'MESH') return o.baseMesh ? { mesh: o.baseMesh, matrix } : null;
+  const r = typeof reach === 'number' ? reach : 4000;
+  let mesh = levels.get(r);
+  if (!mesh) {
+    mesh = createMesh({ positions: [-r, -r, 0, r, -r, 0, r, r, 0, -r, r, 0], faces: [[0, 1, 2, 3]] });
+    if (levels.size > 50) levels.clear();
+    levels.set(r, mesh);
+  }
+  return { mesh, matrix, endless: true };
+}
+const levels = new Map<number, MeshData>();
