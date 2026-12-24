@@ -16,10 +16,14 @@ const MIN_CELL = 0.03;
 const MAX_EXTENT = 400;
 /** Of things larger than this (m, and a third of it in height) only what faces up covers. */
 const BACKDROP = 90;
+/** Metres over an endless surface round the rest of the scene. */
+const SHORE = 30;
 
 export interface CoverItem {
   mesh: MeshData;
   matrix: Readonly<Mat4>;
+  /** It goes on to the horizon (the sea): the map reaches a little way over it, not to its end. */
+  endless?: boolean;
 }
 
 export interface CoverOptions {
@@ -60,7 +64,7 @@ const mayBeBackdrop = (b: number[]) =>
  */
 export function coverMap(items: readonly CoverItem[], opts: CoverOptions = {}): CoverMap | null {
   const { slantX = 0, slantY = 0, below = Infinity, area } = opts;
-  const parts: { p: Float64Array; tris: Int32Array; up: boolean; box: number[] }[] = [];
+  const parts: { p: Float64Array; tris: Int32Array; up: boolean; box: number[]; endless: boolean }[] = [];
   for (const item of items) {
     const { mesh, matrix: M } = item;
     const world = worldBox(item);
@@ -95,14 +99,23 @@ export function coverMap(items: readonly CoverItem[], opts: CoverOptions = {}): 
       if (v > box[3]) box[3] = v;
     }
     if (box[2] > box[0] && box[3] > box[1] && box.every(Number.isFinite))
-      parts.push({ p, tris: surfaceTriangles(mesh).verts, up: mayBeBackdrop(world), box });
+      parts.push({
+        p,
+        tris: surfaceTriangles(mesh).verts,
+        up: mayBeBackdrop(world),
+        box,
+        endless: !!item.endless,
+      });
   }
   if (!parts.length) return null;
+  const ends = parts.filter((p) => !p.endless);
+  const wide = ends.length < parts.length ? SHORE : 0;
   const range = (lo: 0 | 1): [number, number] => {
     if (area) return lo ? [area.y - area.r, area.y + area.r] : [area.x - area.r, area.x + area.r];
-    const mid = parts.map(({ box }) => (box[lo] + box[lo + 2]) / 2).sort((a, b) => a - b)[parts.length >> 1];
-    const min = parts.reduce((m, { box }) => Math.min(m, box[lo]), Infinity);
-    const max = parts.reduce((m, { box }) => Math.max(m, box[lo + 2]), -Infinity);
+    if (!ends.length) return [-MAX_EXTENT / 4, MAX_EXTENT / 4];
+    const mid = ends.map(({ box }) => (box[lo] + box[lo + 2]) / 2).sort((a, b) => a - b)[ends.length >> 1];
+    const min = ends.reduce((m, { box }) => Math.min(m, box[lo]), Infinity) - wide;
+    const max = ends.reduce((m, { box }) => Math.max(m, box[lo + 2]), -Infinity) + wide;
     return [Math.max(min, mid - MAX_EXTENT / 2), Math.min(max, mid + MAX_EXTENT / 2)];
   };
   const [x0, x1] = range(0);

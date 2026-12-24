@@ -9,7 +9,7 @@ import { frameInput } from '../eval/frame-input';
 import { sameGeometry } from '../instancing/mesh-compare';
 import { invertAffine, mulAffine } from '../instancing/matrix';
 import type { EvaluatedInstance } from '../instancing/types';
-import type { MeshData } from '../mesh/types';
+import { createMesh, type MeshData } from '../mesh/types';
 import { isModifierEnabled, isModifierTimeDependent, modifierDependencies } from '../modifiers';
 import { ceilingOver, coverMap, smoothCoverAt, type CoverItem, type CoverOptions } from './cover';
 import {
@@ -572,7 +572,10 @@ class EffectRun {
     const list: CoverItem[] = [];
     for (const o of this.ctx.objects) {
       if (!o.mesh || !this.seen(o) || o.simulated || o.data.display_type === 'WIRE') continue;
-      if (!this.tracks.isStill(o.id) || !this.meshStill(o)) continue;
+      if (!this.tracks.isStill(o.id)) continue;
+      const water = stillWater(o);
+      if (water) list.push(water);
+      if (water || !this.meshStill(o)) continue;
       list.push({ mesh: o.mesh, matrix: o.worldMatrix });
     }
     const same =
@@ -670,3 +673,22 @@ function seenFrom(mesh: MeshData, from: Readonly<Mat4>, to: Readonly<Mat4>): Mes
   moved.set(mesh, { key, mesh: out });
   return out;
 }
+
+/** The level of a moving water, which rain falls on as on a floor: where the most of its small waves are. */
+function stillWater(o: EvaluatedObject): CoverItem | null {
+  const m = o.data.modifiers.find((x) => x.type === 'OCEAN' && x.show_render);
+  if (!m) return null;
+  const { height, shape, reach } = m.params as { height?: number; shape?: string; reach?: number };
+  const matrix = [...o.worldMatrix] as Mat4;
+  matrix[14] += Math.min(0.06, 0.5 * (typeof height === 'number' ? height : 0));
+  if (shape === 'MESH') return o.baseMesh ? { mesh: o.baseMesh, matrix } : null;
+  const r = typeof reach === 'number' ? reach : 4000;
+  let mesh = levels.get(r);
+  if (!mesh) {
+    mesh = createMesh({ positions: [-r, -r, 0, r, -r, 0, r, r, 0, -r, r, 0], faces: [[0, 1, 2, 3]] });
+    if (levels.size > 50) levels.clear();
+    levels.set(r, mesh);
+  }
+  return { mesh, matrix, endless: true };
+}
+const levels = new Map<number, MeshData>();

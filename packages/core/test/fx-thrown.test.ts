@@ -56,3 +56,18 @@ describe('water thrown up', () => {
     expect(doc.getMaterial(material)).toBeNull();
   });
 });
+
+describe('rain on water', () => {
+  it('makes its rings on the level of a moving water, not on the ground under it', () => {
+    const { ok, at, doc } = fxScene();
+    ok('mesh.primitive_plane_add', { size: 20, location: [0, 0, -3] });
+    ok('fx.ocean_add', { kind: 'LAKE', level: 0 });
+    ok('fx.add', { preset: 'rain' });
+    expect(doc.listObjects()).toHaveLength(3);
+    const rings = at(20).sprites.find((b) => b.shape === 'RING')!;
+    const { cover } = rings.around!;
+    expect(cover!.nx * cover!.cell).toBeGreaterThan(60);
+    expect(cover!.nx * cover!.cell).toBeLessThan(100);
+    expect(cover!.heights.reduce((a, b) => Math.min(a, b))).toBeCloseTo(0.03, 3);
+  });
+});
