@@ -284,6 +284,10 @@ const EVERYBODY = /^\s*(?:they|both|all|the (?:two|three|four|others|group|frien
 const doesIt = (b: ScriptBeat, who: string): boolean =>
   b.by === who || b.with.includes(who) || EVERYBODY.test(b.text);
 
+/** Who steers a boat is at its wheel, whatever the script calls the boat. */
+const STEERS = /\b(?:steers?|steering|steered|at the (?:helm|wheel|tiller))\b/i;
+const HELM = /\b(?:helm|tiller|steering wheel)\b/i;
+
 const LEAVES: ReadonlySet<ActKind> = new Set(['MOVE', 'ENTER', 'EXIT']);
 
 /** What lets somebody be on a thing instead of at it: 'puts a coin on the counter' is at the counter. */
@@ -376,15 +380,12 @@ export function scriptedStart(
     }
     first = false;
     const sits = (out.pose === 'sit' || out.pose === 'lie') && !ON_THE_FLOOR.test(b.text);
-    let hit: (Pick<ScriptedStart, 'mark' | 'score'> & { thing?: ScriptedThing }) | null = markIn(
-      b.text,
-      marks,
-      {
-        look: kind === 'LOOK',
-        sits,
-        far: o.far,
-      },
-    );
+    const helm = STEERS.test(b.text)
+      ? marks.find((m) => !isSeat(m) && HELM.test(m.name.replace(/_/g, ' ')))
+      : null;
+    let hit: (Pick<ScriptedStart, 'mark' | 'score'> & { thing?: ScriptedThing }) | null = helm
+      ? { mark: helm, score: MEANT }
+      : markIn(b.text, marks, { look: kind === 'LOOK', sits, far: o.far });
     if (o.there && !(hit?.mark && (isSeat(hit.mark) || hit.score >= MEANT))) {
       const thing = thingIn(b.text, kind === 'LOOK', o.there) ?? inHand(scene, b, who, o.there);
       if (thing) hit = { mark: null, thing, score: MEANT };
