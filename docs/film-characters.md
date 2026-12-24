@@ -413,7 +413,7 @@ in `character_part`. The same spec always gives the same meshes.
 
 At `detail` 1 a dressed character has 23,000 to 42,000 vertices (0: 12,000 to 23,000, 2: 45,000 to
 75,000) and takes two to four seconds to build. Dots cost the most: up to 30,000 faces on a long
-coat. Posing, shaping and binding takes 10 to 25 milliseconds a frame. The shape keys of the head
+coat. Posing, shaping and binding takes 10 to 30 milliseconds a frame. The shape keys of the head
 are 2.6 megabytes of the saved project (0: 1.4, 2: 4.6). Use `detail` 0 for crowds and whoever stays
 small in the picture.
 

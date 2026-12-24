@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from '../src/character/build';
 import { characterBlueprint } from '../src/character/blueprint';
+import { CHARACTER_COSTS } from '../src/character/costs';
 import { FACE_KEYS } from '../src/character/face-keys';
 import { faceMesh } from '../src/character/face';
+import { CHARACTER_PRESETS } from '../src/character/presets';
 import { randomCharacterSpec } from '../src/character/random';
 import { bodyShape } from '../src/character/shape';
 import {
@@ -308,5 +310,37 @@ describe('a creature on the desk', () => {
     const state = new SceneEvaluator(doc).evaluate(30);
     expect(state).toBeTruthy();
     expect(doc.getShapeKeys(doc.getObject(head)!.data!).length).toBeGreaterThan(FACE_KEYS.length);
+  });
+});
+
+describe('what it costs', () => {
+  it('is no less than what is made, whatever is worn', () => {
+    const { doc, ctx } = scene();
+    const estimate = (id: string, p: Record<string, unknown>) => CHARACTER_COSTS.estimates![id](ctx, p)!;
+    const everything = [...new Map(CLOTHES_ITEMS.map((item) => [CLOTHES_SLOT[item], item])).values()];
+    const specs: CharacterSpec[] = [
+      { clothes: everything.map((item) => ({ item })), hair: { style: 'long', length: 1, beard: 'long' } },
+      { height: 2, clothes: [{ item: 'raincoat', pattern: 'dots', pattern_size: 0.01, length: 1, fit: 1 }] },
+      { preset: 'grandpa' } as CharacterSpec,
+      { species: 'monster' },
+      {},
+    ];
+    for (const spec of specs) {
+      const { preset, ...own } = spec as CharacterSpec & { preset?: 'grandpa' };
+      const m = build(preset ? CHARACTER_PRESETS[preset].spec : own);
+      const cost = estimate('character.create', { ...spec, detail: 0 });
+      expect(cost.faces).toBeGreaterThanOrEqual(m.faces);
+      expect(cost.objects).toBeGreaterThanOrEqual(m.parts.length + 1);
+    }
+    expect(doc.listObjects()).toHaveLength(0);
+  });
+
+  it('counts the clothes an update keeps', () => {
+    const { ctx, create } = scene();
+    const c = create({ clothes: [{ item: 'dress', pattern: 'dots' }] });
+    const cost = (p: Record<string, unknown>) => CHARACTER_COSTS.estimates!['character.update'](ctx, p)!.faces;
+    expect(cost({ character: c.character, skin: '#ffddcc' })).toBeGreaterThan(
+      cost({ character: c.character, clothes: [{ item: 'dress' }] }) + 20_000,
+    );
   });
 });

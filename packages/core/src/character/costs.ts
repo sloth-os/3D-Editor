@@ -1,6 +1,6 @@
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
 import { CHARACTER_PRESETS, type CharacterPresetName } from './presets';
-import type { CharacterSpec } from './spec';
+import { readCharacterSpec, type CharacterSpec, type ClothesItem } from './spec';
 
 /*
  * What the operators of film characters cost (operators/memory-base.ts OperatorCosts): the largest
@@ -10,23 +10,52 @@ import type { CharacterSpec } from './spec';
 /** Frames a character can be keyed at. */
 export const CHARACTER_FRAME_LIMIT = 10_000_000;
 
-/** Faces by detail of somebody in everything there is to wear, with long braids and a beard. */
-const FACES = [38_000, 62_000, 110_000] as const;
-/** Faces the dots of one piece of clothing come to at the most (a long coat, the dots as close as they can be). */
-const DOTTED = 34_000;
-/** Heap the meshes, their weights and the document's copy of them take, per face (measured: 140 to 500). */
+/*
+ * Faces by detail of the parts of a character, measured with the dials at their ends: head and body
+ * with the longest hair, the longest beard, and a piece of clothing with much cloth or with little.
+ */
+const FIGURE = [16_000, 33_000, 67_000] as const;
+const BEARD = [4_500, 8_600, 19_500] as const;
+const LARGE = [5_600, 9_500, 16_600] as const;
+const SMALL = [1_300, 2_200, 4_000] as const;
+const LARGE_ITEMS: ReadonlySet<unknown> = new Set<ClothesItem>([
+  ...(['tshirt', 'longsleeve', 'tank', 'shirt', 'sweater', 'hoodie', 'dress', 'skirt', 'dungarees'] as const),
+  ...(['jacket', 'coat', 'raincoat', 'wellies'] as const),
+]);
+/** Everything there is to wear at once, without patterns. */
+const MOST = [38_000, 62_000, 110_000] as const;
+/** What a pattern adds to a piece of clothing at its smallest: the outlines of the dots, the lines of the rest. */
+const DOTTED = 31_000;
+const LINED = 13_000;
+/** Heap the meshes, their weights and the document's copy of them take, per face (measured: 190 to 430). */
 const STORED_PER_FACE = 600;
-/** What they take in a saved file, per face with the shape keys of the head (measured: 196 to 228). */
-const SAVED_PER_FACE = 250;
+/** What they take in a saved file, per face with the shape keys of the head (measured: 190 to 350, 265 for the largest). */
+const SAVED_PER_FACE = 270;
 /** Garbage of the fields and surfaces they are cut from, per face (measured: 2,100 to 3,200). */
 const WORK_PER_FACE = 3500;
 
-const build: Estimator = (_ctx, p) => {
-  const detail = typeof p.detail === 'number' ? Math.min(2, Math.max(0, Math.round(p.detail))) : 1;
+const build: Estimator = (ctx, p) => {
   const preset = CHARACTER_PRESETS[p.preset as CharacterPresetName] as { spec: CharacterSpec } | undefined;
-  const clothes = (Array.isArray(p.clothes) ? p.clothes : preset?.spec.clothes) ?? [];
-  const dotted = (clothes as readonly { pattern?: unknown }[]).filter((c) => c?.pattern === 'dots').length;
-  const faces = FACES[detail] + Math.min(4, dotted) * DOTTED;
+  // an update keeps the clothes it does not name
+  const worn =
+    typeof p.character === 'string'
+      ? readCharacterSpec(ctx.doc.resolveObject(p.character)?.custom_props)
+      : null;
+  const known = preset?.spec ?? worn;
+  const fine = p.detail ?? worn?.detail;
+  const detail = typeof fine === 'number' ? Math.min(2, Math.max(0, Math.round(fine))) : 1;
+  const beard = (p.hair as CharacterSpec['hair'])?.beard ?? known?.hair?.beard ?? 'none';
+  const clothes = Array.isArray(p.clothes)
+    ? (p.clothes as { item?: unknown; pattern?: unknown }[])
+    : known?.clothes;
+  let faces = FIGURE[detail] + (beard === 'none' ? 0 : BEARD[detail]);
+  let patterns = 0;
+  for (const c of clothes?.slice(0, 12) ?? []) {
+    faces += (LARGE_ITEMS.has(c?.item) ? LARGE : SMALL)[detail];
+    if (c?.pattern && c.pattern !== 'plain') patterns += c.pattern === 'dots' ? DOTTED : LINED;
+  }
+  // without a word about them it wears a shirt, trousers and shoes, or whatever chance gives
+  faces = clothes ? Math.min(MOST[detail], faces) + patterns : MOST[detail] + LINED;
   return {
     bytes: OPERATOR_FIXED_BYTES + faces * (WORK_PER_FACE + STORED_PER_FACE),
     faces,
