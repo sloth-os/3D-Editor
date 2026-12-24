@@ -12,7 +12,7 @@ import { defineOperator, type OperatorRegistry } from '../../operators/registry'
 import { placeWorld, rewrite } from '../change-operators';
 import { checkSetParams, findSet } from '../operators';
 import { SET_KINDS } from '../plan';
-import { listSets, readSet, type SetRecord } from '../write';
+import { listSets, readSet } from '../write';
 import { lightScene, type LitScene } from './auto';
 import { openSky, requestAt, writeHour, type HourRequest, type HourTarget } from './hours';
 import { ShotLightProbe } from './measure';

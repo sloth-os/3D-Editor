@@ -634,7 +634,12 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
     // a place on a piece goes where the piece has been moved
     if (!carriers.has(s.on)) carriers.set(s.on, movedBy(doc, root, s.on));
     const by = carriers.get(s.on) ?? m;
-    return { ...s, at: transformPoint3(by, s.at), yaw: s.yaw + Math.atan2(by[1], by[0]) };
+    return {
+      ...s,
+      at: transformPoint3(by, s.at),
+      yaw: s.yaw + Math.atan2(by[1], by[0]),
+      ...(s.look ? { look: transformPoint3(by, s.look) } : {}),
+    };
   });
   return {
     collection: root.collection,
