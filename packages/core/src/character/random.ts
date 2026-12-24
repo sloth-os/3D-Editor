@@ -1,4 +1,4 @@
-import type { HumanoidKind } from '../desk/characters/types';
+import type { HumanoidKind } from '../desk/characters/mannequin';
 import { chance } from './hair-lock';
 import type { BeardStyle, CharacterSpec, ClothesItem, FaceShapeName, HairStyle, NoseName } from './spec';
 

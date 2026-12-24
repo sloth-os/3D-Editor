@@ -2,6 +2,8 @@ import type { Vec3 } from '../math/types';
 import { SIDES, sideSign, type BoneSpec } from '../desk/characters/rig';
 import type { HumanoidMarks } from '../desk/characters/mannequin';
 import type { FaceMeasures } from './face-measures';
+import { earLine, earSwing, tailLine } from './creature';
+import { formOf } from './species';
 import type { CharacterDesign, ClothesItem, HairStyle } from './spec';
 
 /*
@@ -75,6 +77,29 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
     const t = (a * Math.PI) / 180;
     return [r * Math.sin(t) * H, (0.03 - r * Math.cos(t)) * H, chin + z * H];
   };
+  const form = formOf(design.species);
+  const swing = form?.ear && earSwing(form.ear);
+  if (form?.ear && swing)
+    for (const S of SIDES) {
+      const line = earLine(form.ear, S, H, chin, 1 + 0.3 * design.face.ears).points;
+      const last = line.length - 1;
+      const from = Math.max(1, Math.round(0.5 * (swing[0] + swing[1]) * last));
+      const soft = form.ear.kind === 'hanging' ? 2 : 3.2;
+      add(
+        `ear_tip.${S}`,
+        `ear.${S}`,
+        [line[from], line[Math.round((from + last) / 2)], line[last]],
+        soft,
+        0.35,
+        form.ear.kind === 'pointed' ? 16 : 40,
+      );
+    }
+  if (form?.tail) {
+    const line = tailLine(form.tail, tailRoot(design, marks), design.height);
+    const n = form.tail.length > 0.25 ? 4 : 1;
+    const points = Array.from({ length: n + 1 }, (_, i) => line[Math.round((i * (line.length - 1)) / n)]);
+    add('tail_swing', 'hips', points, form.tail.length > 0.25 ? 1.7 : 3, 0.3, 45);
+  }
   const { beard } = design.hair;
   if (beard === 'full' || beard === 'long') {
     const low = -(beard === 'long' ? 0.56 : 0.2) * (1 + 0.4 * design.hair.length);
@@ -171,11 +196,17 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
   return out;
 }
 
-/** The bones of chains, for the armature. */
+/** Where a tail grows out of a body on two legs. */
+export function tailRoot(design: CharacterDesign, m: HumanoidMarks): Vec3 {
+  const h = design.height;
+  return [0, 0.034 * h, m.hipZ + 0.02 * h];
+}
+
 /** How much of the thigh's turn a coat's chain gives back: it hangs, and lies on a lap. */
 export const skirtHang = (bone: string): number =>
   /^coat_front\.1/.test(bone) ? 0.34 : /^coat_(side|back)\.1/.test(bone) ? 0.2 : 0;
 
+/** The bones of chains, for the armature. */
 export function chainSpecs(chains: readonly SwingChain[]): BoneSpec[] {
   return chains.flatMap((c) =>
     c.bones.map((name, i): BoneSpec => ({

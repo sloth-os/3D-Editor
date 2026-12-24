@@ -6,6 +6,7 @@ import {
 } from '../desk/characters/mannequin';
 
 import { FILM_CHARACTER_PROP } from '../desk/props';
+import { COATS, SPECIES, SPECIES_FORMS, formOf, type CoatPattern, type Species } from './species';
 import { OperatorError } from '../operators/context';
 
 /*
@@ -193,6 +194,29 @@ export type CharacterEyes = z.infer<typeof characterEyesSchema>;
 
 /** The fields a character is described with, every one optional (docs/film-characters.md). */
 export const characterSpecSchema = z.object({
+  species: z
+    .enum(SPECIES)
+    .optional()
+    .describe(
+      'What the character is: person (default) or a creature with an acting face: ' +
+        SPECIES.filter((s) => s !== 'person')
+          .map((s) => SPECIES_FORMS[s as Exclude<Species, 'person'>].about)
+          .join(', ') +
+        '. All stand on two legs, act, talk and wear clothes like a person',
+    ),
+  coat: z
+    .object({
+      second: colour('Second colour: muzzle, belly, tip of the tail').optional(),
+      dark: colour('Dark colour: stripes, patches, paws of a fox, mane').optional(),
+      inner: colour('Hollow of the ears').optional(),
+      nose: colour('Nose or beak').optional(),
+      pattern: z
+        .enum(COATS)
+        .optional()
+        .describe(`Pattern of the coat: ${COATS.join(', ')}`),
+    })
+    .optional()
+    .describe('Coat of a creature; its main colour is skin'),
   kind: z
     .enum(PEOPLE)
     .optional()
@@ -207,7 +231,7 @@ export const characterSpecSchema = z.object({
     .optional()
     .describe('Height in metres to the top of the head without hair (default: the kind’s, adult 1.7)'),
   build: characterBuildSchema.optional().describe('Proportions of the body'),
-  skin: colour('Skin colour').optional(),
+  skin: colour('Skin colour, or the main colour of a creature').optional(),
   hair: z
     .object({
       style: z
@@ -261,6 +285,8 @@ export interface WornItem {
 
 /** Everything a character is built from, nothing left open. */
 export interface CharacterDesign {
+  species: Species;
+  coat: { second: string; dark: string; inner: string; nose: string; pattern: CoatPattern };
   kind: HumanoidKind;
   height: number;
   build: Required<CharacterBuild>;
@@ -409,11 +435,13 @@ const DEFAULT_CLOTHES: readonly CharacterClothes[] = [
 
 /** The character a spec describes, with every open field filled in. */
 export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
+  const species = spec.species ?? 'person';
+  const form = formOf(species);
   const kind = spec.kind ?? 'adult';
   const k = KINDS[kind];
   const legs = DESK_LEGS[kind];
-  const height = spec.height ?? HUMANOID_DEFAULT_HEIGHTS[kind];
-  const b = { ...k.build, ...definedOf(spec.build ?? {}) };
+  const height = spec.height ?? form?.height ?? HUMANOID_DEFAULT_HEIGHTS[kind];
+  const b: CharacterBuild = { ...(form ? form.build : k.build), ...definedOf(spec.build ?? {}) };
   const build: Required<CharacterBuild> = {
     heads: b.heads ?? k.heads,
     weight: b.weight ?? 0,
@@ -449,7 +477,7 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     arms: 1 + 0.13 * build.arms,
     hands: (k.hand * build.hands) / (0.36 * torso),
   };
-  const clothes = (spec.clothes ?? DEFAULT_CLOTHES).map((c) => {
+  const clothes = (spec.clothes ?? form?.clothes ?? DEFAULT_CLOTHES).map((c): CharacterClothes => c).map((c) => {
     const own = DEFAULT_COLOURS[c.item];
     const color = (c.color ?? own.color).toLowerCase();
     const trim = c.trim ?? (c.color && own.trim === own.color ? c.color : own.trim);
@@ -468,7 +496,16 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
   const order = (i: ClothesItem) => CLOTHES_ITEMS.indexOf(i);
   clothes.sort((a, b) => order(a.item) - order(b.item));
   const own = FACES[kind];
-  const skin = (spec.skin ?? '#f4a670').toLowerCase();
+  const skin = (spec.skin ?? form?.coat.main ?? '#f4a670').toLowerCase();
+  const coat = {
+    second: '#ffffff',
+    dark: '#000000',
+    inner: skin,
+    nose: '#000000',
+    pattern: 'plain' as CoatPattern,
+    ...form?.coat,
+    ...definedOf(spec.coat ?? {}),
+  };
   const face: Required<CharacterFace> = {
     shape: 'oval',
     jaw: 0,
@@ -479,11 +516,11 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     ears: 0,
     mouth: 0,
     lips: 0.4,
-    lip_color: lipColour(skin),
+    lip_color: form ? coat.dark : lipColour(skin),
     brows: 'soft',
     brow_size: 0,
     blush: 0.5,
-    ...own.face,
+    ...(form ? form.face : own.face),
     ...definedOf(spec.face ?? {}),
   };
   const eyes: Required<CharacterEyes> = {
@@ -493,21 +530,29 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     tilt: 0,
     lids: 0,
     lashes: 0.35,
-    ...own.eyes,
+    ...(form ? form.eyes : own.eyes),
     ...definedOf(spec.eyes ?? {}),
   };
   return {
+    species,
+    coat: {
+      second: coat.second.toLowerCase(),
+      dark: coat.dark.toLowerCase(),
+      inner: coat.inner.toLowerCase(),
+      nose: coat.nose.toLowerCase(),
+      pattern: coat.pattern,
+    },
     kind,
     height,
     build,
     layout,
     skin,
     hair: {
-      style: spec.hair?.style ?? HAIR_OF[kind],
-      color: (spec.hair?.color ?? '#5b3a29').toLowerCase(),
+      style: spec.hair?.style ?? (form ? 'none' : HAIR_OF[kind]),
+      color: (spec.hair?.color ?? form?.coat.dark ?? '#5b3a29').toLowerCase(),
       length: spec.hair?.length ?? 0,
       volume: spec.hair?.volume ?? 0,
-      beard: spec.hair?.beard ?? 'none',
+      beard: form ? 'none' : (spec.hair?.beard ?? 'none'),
       beard_color: (spec.hair?.beard_color ?? spec.hair?.color ?? '#5b3a29').toLowerCase(),
       tie: (spec.hair?.tie ?? '#c8453b').toLowerCase(),
     },
@@ -533,7 +578,7 @@ function definedOf<T extends object>(o: T): Partial<T> {
 /** `changes` over `base`: single fields replace, the build, hair, face and eyes field by field, clothes as a whole. */
 export function mergeCharacterSpec(base: CharacterSpec, changes: CharacterSpec): CharacterSpec {
   const merged: CharacterSpec = { ...base, ...definedOf(changes) };
-  for (const key of ['build', 'hair', 'face', 'eyes'] as const)
+  for (const key of ['build', 'coat', 'hair', 'face', 'eyes'] as const)
     if (base[key] && changes[key])
       Object.assign(merged, { [key]: { ...base[key], ...definedOf(changes[key]) } });
   return merged;

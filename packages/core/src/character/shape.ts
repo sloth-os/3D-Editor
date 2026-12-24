@@ -4,6 +4,8 @@ import { SIDES, sideSign, type Side } from '../desk/characters/rig';
 import { ShapeField, ellipsoidShape, loftShape, type LoftAxis, type LoftSection } from './field';
 import { characterSkeleton, type CharacterSkeleton } from './skeleton';
 import { faceForm } from './face-measures';
+import { creatureSkull } from './creature';
+import { formOf } from './species';
 import type { CharacterDesign } from './spec';
 
 /*
@@ -235,6 +237,8 @@ export function bodyShape(design: CharacterDesign): BodyShape {
 
 /** The skull, the face, the chin, then cheeks, jaw and brow in pairs: the head without its features. */
 function skullOf(design: CharacterDesign, H: number, chin: number, child: boolean): BodyMass[] {
+  const creature = formOf(design.species);
+  if (creature) return creatureSkull(creature, H, chin, design.build.weight);
   const f = faceForm(design);
   const thin = Math.max(0, -design.build.weight);
   const at = (x: number, y: number, z: number): Vec3 => [x * H, y * H, chin + z * H];

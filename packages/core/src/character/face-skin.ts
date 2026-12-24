@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math/types';
 import { SIDES } from '../desk/characters/rig';
+import { coatBase, coatPaint, earCoat, headCoat, type CoatTone } from './creature';
 import type { FaceMesh } from './face';
 import type { FaceMeasures, LidOpening } from './face-measures';
 import type { CharacterDesign } from './spec';
@@ -133,7 +134,7 @@ export function faceGroups(face: FaceMesh, body: SkinWeights): Map<string, Float
       surface.positions[v * 3 + 2],
     ];
     let head = 0;
-    const inside = info.zone[v] !== 'skin' && info.zone[v] !== 'ear';
+    const inside = info.zone[v] !== 'skin' && (info.zone[v] !== 'ear' || !!face.ears);
     if (inside) head = 1;
     else
       for (let k = v * 4; k < v * 4 + 4; k++) {
@@ -150,9 +151,15 @@ export function faceGroups(face: FaceMesh, body: SkinWeights): Map<string, Float
       case 'tongue':
         add('jaw', v, 1);
         continue;
+      case 'ear': {
+        // a creature's ear turns about its root
+        const w = face.ears ? ease(0, 0.22, near) : 0;
+        if (w > 0) add(`ear.${info.side[v]!}`, v, head * w);
+        add('head', v, head * (1 - w));
+        continue;
+      }
       case 'teeth_upper':
       case 'brow':
-      case 'ear':
         add('head', v, head);
         continue;
       case 'lid':
@@ -242,15 +249,43 @@ export function faceColors(
   const grown = (design.hair.beard === 'stubble' ? 0.5 : 0.85) * (bright > 1.25 ? 0.45 : 1);
   const roots = ratio.map((x) => x * Math.min(1, 1.25 / bright)) as Vec3;
   const blush = design.face.blush;
+  const animal = design.species !== 'person';
+  const tone = headCoat(design, H, chin);
+  const paint = coatPaint(design);
   const spot = (p: Vec3, c: Vec3, r: Vec3): number =>
     Math.exp(-(((p[0] - c[0]) / r[0]) ** 2) - ((p[1] - c[1]) / r[1]) ** 2 - ((p[2] - c[2]) / r[2]) ** 2);
+  const lipPaint = linear(design.face.lip_color).map(
+    (x, i) => x / Math.max(0.002, linear(coatBase(design))[i]),
+  ) as Vec3;
   const out: number[] = [];
   const at = (x: number, y: number, z: number): Vec3 => [x * H, y * H, z * H];
   for (let v = 0; v < info.zone.length; v++) {
     const p: Vec3 = [surface.positions[v * 3], surface.positions[v * 3 + 1], surface.positions[v * 3 + 2]];
     const zone = info.zone[v];
     let c: Vec3 = [1, 1, 1];
-    if (zone === 'skin' || zone === 'lid' || zone === 'lip' || zone === 'ear') {
+    if (animal && (zone === 'skin' || zone === 'lid' || zone === 'lip' || zone === 'ear')) {
+      const t = tone(p);
+      if (zone === 'ear') {
+        const i = v - face.ears!.first;
+        const e = earCoat(design, face.ears!.along[i], face.ears!.inner[i]);
+        c = paint(e);
+      } else {
+        for (const S of SIDES)
+          t.inner = Math.max(
+            t.inner,
+            0.9 * blush * spot(p, [m.eye[S][0] * 1.32, -0.36 * H, m.eye[S][2] - 0.2 * H], at(0.09, 0.2, 0.06)),
+          );
+        c = paint(t);
+        if (zone === 'lid') c = c.map((x) => x * (1 - 0.14 * ease(0.3, 0.95, info.near[v]))) as Vec3;
+        const l = info.lip[v];
+        if (l > 0) {
+          const line = design.species === 'bird' ? 0.35 : 0.8;
+          const k = line * ease(0.6, 1.2, l);
+          const dark = 1 - 0.85 * Math.max(0, l - 1);
+          c = c.map((x, j) => (x + (Math.min(lipPaint[j], x) - x) * k) * dark) as Vec3;
+        }
+      }
+    } else if (zone === 'skin' || zone === 'lid' || zone === 'lip' || zone === 'ear') {
       let a = 0;
       if (zone === 'ear') a = 0.35 + 0.35 * blush;
       else {
@@ -292,9 +327,16 @@ export function bodyColors(
   positions: readonly number[],
   design: CharacterDesign,
   at: (p: Vec3) => number,
+  coat: ((p: Readonly<Vec3>) => CoatTone) | null = null,
 ): number[] {
   const red = flush(design.skin);
   const out: number[] = [];
+  if (coat) {
+    const paint = coatPaint(design);
+    for (let v = 0; v < positions.length; v += 3)
+      out.push(...paint(coat([positions[v], positions[v + 1], positions[v + 2]])), 1);
+    return out;
+  }
   for (let v = 0; v < positions.length; v += 3) {
     const a = Math.min(1, at([positions[v], positions[v + 1], positions[v + 2]]));
     out.push(...red.map((x) => 1 + (x - 1) * a), 1);

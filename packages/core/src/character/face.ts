@@ -6,6 +6,8 @@ import { beardSurface } from './beard';
 import type { HairHold } from './hair-lock';
 import { ShapeField, ellipsoidShape } from './field';
 import { lidEdge, lidTurn, onEyeball, type FaceMeasures } from './face-measures';
+import { creatureEars, noseSurface, whiskers, type CreatureEars } from './creature';
+import { formOf } from './species';
 import { loftOf, massOf, pastNeck, type BodyShape } from './shape';
 import { mergeSurface, openLoops, surfaceOf, type Surface } from './surface';
 
@@ -18,12 +20,33 @@ import { mergeSurface, openLoops, surfaceOf, type Surface } from './surface';
  */
 
 /** Material slots of the head. */
-export const HEAD_SLOTS = ['skin', 'brows', 'lashes', 'mouth', 'teeth', 'tongue', 'beard'] as const;
+export const HEAD_SLOTS = [
+  'skin',
+  'brows',
+  'lashes',
+  'mouth',
+  'teeth',
+  'tongue',
+  'beard',
+  'nose',
+  'whiskers',
+] as const;
 export type HeadSlot = (typeof HEAD_SLOTS)[number];
 const slot = (s: HeadSlot): number => HEAD_SLOTS.indexOf(s);
 
 export type FaceZone =
-  'skin' | 'lid' | 'lip' | 'bag' | 'brow' | 'lash' | 'teeth_upper' | 'teeth_lower' | 'tongue' | 'ear' | 'beard';
+  | 'skin'
+  | 'lid'
+  | 'lip'
+  | 'bag'
+  | 'brow'
+  | 'lash'
+  | 'teeth_upper'
+  | 'teeth_lower'
+  | 'tongue'
+  | 'ear'
+  | 'beard'
+  | 'nose';
 
 /** What the vertices of the head are part of. */
 export interface FaceInfo {
@@ -54,6 +77,8 @@ export interface FaceMesh {
   neck: number[];
   /** The beard's vertices: the first, their colours and what they swing with. */
   beard: { first: number; colors: number[]; holds: HairHold[] } | null;
+  /** The ears of a creature. */
+  ears: (CreatureEars & { first: number }) | null;
 }
 
 /** Fineness by detail: columns, rows, rings of skin round eye and mouth. */
@@ -96,7 +121,7 @@ export function headField(shape: BodyShape, features = true): ShapeField {
       0.05 * H,
     );
   }
-  addNose(f, shape);
+  if (shape.design.species === 'person') addNose(f, shape);
   for (const S of SIDES) f.add(ellipsoidShape(m.eye[S], [m.lidR, m.lidR, m.lidR]), 0.022 * H);
   return f;
 }
@@ -177,12 +202,13 @@ function frontSurface(f: ShapeField, m: FaceMeasures): (x: number, z: number) =>
   const z0 = chin - 0.06 * H;
   const step = (0.84 * H) / (n - 1);
   const y = new Float64Array(n * n);
+  const from = Math.min(-0.6 * H, m.nose[1] - 0.12 * H);
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const x = x0 + i * step;
       const z = z0 + j * step;
-      let t = -0.6 * H;
-      for (let k = 0; k < 60; k++) {
+      let t = from;
+      for (let k = 0; k < 80; k++) {
         const v = f.value(x, t, z);
         if (v < 1e-4 * H || t > 0.05 * H) break;
         t += Math.max(0.002 * H, 0.7 * v);
@@ -265,6 +291,7 @@ export function faceMesh(
   clothes: readonly { field: ShapeField; gap: number }[] = [],
 ): FaceMesh {
   const m = shape.skeleton.face;
+  const creature = formOf(shape.design.species);
   const { H, chin } = m;
   const grid = GRIDS[shape.design.detail];
   const field = headField(shape);
@@ -401,10 +428,14 @@ export function faceMesh(
   for (const S of SIDES) {
     lashes(b, m, S, margins[S], shape.design.eyes.lashes);
     brow(b, m, bare, front, S, shape);
-    b.add(earSurface(shape, S), 'skin', 'ear', () => ({ side: S }));
+    if (!creature) b.add(earSurface(shape, S), 'skin', 'ear', () => ({ side: S }));
   }
-  teeth(b, m, front, 1);
-  teeth(b, m, front, -1);
+  const kind = creature?.head.teeth ?? 'plain';
+  if (kind !== 'none') {
+    teeth(b, m, front, 1);
+    teeth(b, m, front, -1);
+  }
+  if (kind === 'front' || kind === 'fangs') longTeeth(b, m, front, kind);
   tongue(b, m, front);
   const locks = beardSurface(shape, clothes);
   const first = b.s.positions.length / 3;
@@ -412,7 +443,30 @@ export function faceMesh(
     b.add(locks.surface, 'beard', 'beard');
     locks.roots.forEach((r, i) => (b.info.root[first + i] = r));
   }
+  const ears = creature ? creatureEars(shape.design, H, chin) : null;
+  const firstEar = b.s.positions.length / 3;
+  if (ears) {
+    b.add(ears.surface, 'skin', 'ear');
+    ears.side.forEach((S, i) => {
+      b.info.side[firstEar + i] = S;
+      b.info.near[firstEar + i] = ears.along[i];
+    });
+  }
+  if (creature) {
+    const nose = noseSurface(creature, H, chin, front, shape.design.detail, shape.design.face.nose_size);
+    const more = whiskers(creature, H, chin, front, shape.design.detail).map((w) => ({
+      ...w,
+      mat: (w.root ? 'whiskers' : 'nose') as HeadSlot,
+    }));
+    if (nose) more.push({ surface: nose, root: [m.nose[0], front(0, m.nose[2]), m.nose[2]], mat: 'nose' });
+    for (const { surface, root, mat } of more) {
+      const from = b.s.positions.length / 3;
+      b.add(surface, mat, 'nose');
+      if (root) for (let v = from; v < b.info.root.length; v++) b.info.root[v] = root;
+    }
+  }
   return {
+    ears: ears ? { ...ears, first: firstEar } : null,
     beard: locks ? { first, colors: locks.colors, holds: locks.holds } : null,
     surface: b.s,
     info: b.info,
@@ -861,6 +915,51 @@ function teeth(b: FaceBuilder, m: FaceMeasures, front: (x: number, z: number) =>
     }
   put([...rows[0]]);
   put([...rows[n]].reverse());
+}
+
+/** Two long front teeth of a rodent, or two tusks that stand up from the lower lip. */
+function longTeeth(
+  b: FaceBuilder,
+  m: FaceMeasures,
+  front: (x: number, z: number) => number,
+  kind: 'front' | 'fangs',
+): void {
+  const { H } = m;
+  const M = m.mouth;
+  const f = kind === 'front';
+  for (const s of [1, -1]) {
+    const x = f ? 0.021 * H * s : 0.6 * M.half * s;
+    const z = M.z + M.curve * (Math.abs(x) / M.half) ** 1.8;
+    const n = 6;
+    const around = 10;
+    const [w, d, long] = f ? [0.0205 * H, 0.01 * H, -0.068 * H] : [0.026 * H, 0.02 * H, 0.085 * H];
+    const y = front(x, M.z) + (f ? 0.012 : 0.004) * H;
+    const zone = f ? 'teeth_upper' : 'teeth_lower';
+    const rows = Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n;
+      const k = f ? Math.sqrt(1 - 0.75 * Math.max(0, (t - 0.75) / 0.25) ** 2) : Math.sqrt(1.002 - t * t);
+      return Array.from({ length: around }, (_, q) => {
+        const g = (2 * Math.PI * q) / around;
+        const sq = (v: number) => Math.sign(v) * Math.abs(v) ** (f ? 0.6 : 1);
+        return b.vertex(
+          [
+            x + sq(Math.cos(g)) * w * k,
+            y + sq(Math.sin(g)) * d * k - (f ? 0 : 0.012 * H * t),
+            z + (f ? 0.02 * H : -0.025 * H) + long * t,
+          ],
+          zone,
+        );
+      });
+    });
+    const put = (q: number[]) => b.face(f ? [...q].reverse() : q, 'teeth');
+    for (let i = 0; i < n; i++)
+      for (let q = 0; q < around; q++) {
+        const r = (q + 1) % around;
+        put([rows[i][q], rows[i][r], rows[i + 1][r], rows[i + 1][q]]);
+      }
+    put([...rows[0]].reverse());
+    put([...rows[n]]);
+  }
 }
 
 function tongue(b: FaceBuilder, m: FaceMeasures, front: (x: number, z: number) => number): void {

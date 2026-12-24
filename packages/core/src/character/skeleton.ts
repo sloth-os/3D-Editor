@@ -240,6 +240,15 @@ function faceBones(f: FaceMeasures, extra: BoneSpec[], helpers: HelperBone[]): v
     helpers.push({ name: `lid_mid.${S}`, follows: `lid_upper.${S}` });
   }
   extra.push({ name: 'jaw', parent: 'head', head: f.jaw.head, tail: f.jaw.tail, zAxis: down });
+  if (f.ears)
+    for (const S of SIDES)
+      extra.push({
+        name: `ear.${S}`,
+        parent: 'head',
+        head: f.ears.root[S],
+        tail: f.ears.tip[S],
+        zAxis: [0, 1, 0],
+      });
 }
 
 /** The bones of a character, their rest and the pose its meshes are modelled in. */

@@ -217,7 +217,7 @@ function followProp(sk: CharacterSkeleton, before: unknown): Record<string, stri
   return { [FOLLOW_PROP]: all.length ? JSON.stringify(all) : undefined };
 }
 /** Bones a character's own chains are made of. */
-const SWINGS = /^(hair|scarf|coat|skirt|cape)_\w+\.\d/;
+const SWINGS = /^(hair|scarf|coat|skirt|cape|ear|tail)_\w+\.\d/;
 
 const deskProps = (design: CharacterDesign, spec: CharacterSpec) => ({
   [DESK_PROPS.role]: 'actor',

@@ -14,7 +14,9 @@ import { faceShifts } from './face-keys';
 import { bodyColors, faceColors, faceGroups, lidShifts } from './face-skin';
 import { hairSurface } from './hair';
 import { beardArea } from './beard';
-import { alongChain } from './chains';
+import { alongChain, tailRoot } from './chains';
+import { bodyCoat, coatBase, coatPaint, tailCoat, tailLine, tailSurface, type CoatTone } from './creature';
+import { formOf } from './species';
 import type { HairHold } from './hair-lock';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign, type ClothesItem, type ClothesSlot } from './spec';
@@ -211,6 +213,30 @@ function redness(shape: BodyShape): (p: Readonly<Vec3>) => number {
   };
 }
 
+/** The coat of a creature's body, with its paws. */
+function coatOf(shape: BodyShape): (p: Readonly<Vec3>) => CoatTone {
+  const m = shape.skeleton.marks;
+  const past = ({ axis }: BodyShape['arm']['L'], p: Readonly<Vec3>, from: number, to: number): number => {
+    const d = [0, 1, 2].map((k) => axis.to[k] - axis.from[k]);
+    const l = Math.hypot(d[0], d[1], d[2]);
+    const t = [0, 1, 2].reduce((a, k) => a + ((p[k] - axis.from[k]) * d[k]) / l, 0) / l;
+    const x = Math.min(1, Math.max(0, (t - from) / (to - from)));
+    return x * x * (3 - 2 * x);
+  };
+  return bodyCoat(shape.design, {
+    h: shape.h,
+    hipZ: m.hipZ,
+    chestZ: m.chestZ,
+    mitten: (p) => {
+      const S: Side = p[0] >= 0 ? 'L' : 'R';
+      const down = p[2] < m.hipZ - 0.1 * shape.h && Math.abs(p[0]) < 3.2 * m.hipX;
+      return down
+        ? { hand: 0, foot: past(shape.leg[S], p, 0.62, 0.7) }
+        : { hand: Math.abs(p[0]) > 1.3 * m.shX ? past(shape.arm[S], p, 0.66, 0.74) : 0, foot: 0 };
+    },
+  });
+}
+
 /** The skin of body, hands and feet as one surface, open at the neck. */
 function skinSurface(
   shape: BodyShape,
@@ -332,14 +358,17 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   /** What hair and beards lie on. */
   const around = garments.map((g) => ({ field: g.field, gap: 0.004 * h }));
 
-  const skin = material('skin', 'Skin', design.skin, 0.55);
+  const form = formOf(design.species);
+  const skin = form
+    ? material('skin', 'Coat', coatBase(design), 0.8)
+    : material('skin', 'Skin', design.skin, 0.55);
   let body = skinSurface(shape, cells, !!feet, !!gloved);
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
   // far enough in that nobody sees its end in the mouth of a wide sleeve
   body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
   const hands = gloved ? material('gloves', 'Gloves', gloved.color, 0.8) : skin;
-  add('Body', body, [skin, hands], 'skin', bodyColors(body.positions, design, redness(shape)));
+  add('Body', body, [skin, hands], 'skin', bodyColors(body.positions, design, redness(shape), form && coatOf(shape)));
 
   // ---- the head: one mesh with all that the face moves
   const face = faceMesh(shape, cells.head * H, around);
@@ -368,9 +397,12 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     mouth: material('mouth', 'Mouth', '#7c2226', 0.6),
     teeth: material('teeth', 'Teeth', '#fffaf0', 0.25),
     tongue: material('tongue', 'Tongue', '#d0626a', 0.4),
+    nose: material('nose', 'Nose', design.coat.nose, 0.32),
+    whiskers: material('whiskers', 'Whiskers', '#f4f0ea', 0.5),
     beard: material('beard', 'Beard', design.hair.beard_color, 0.55),
   };
   const groups = faceGroups(face, field.weights(head.positions));
+  if (face.ears) hangOn(shape, groups, head.positions, face.ears.first, face.ears.holds);
   if (face.beard) hangOn(shape, groups, head.positions, face.beard.first, face.beard.holds);
   put(
     'Head',
@@ -402,6 +434,25 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     [bone('eye.L', (x) => x === 'L'), bone('eye.R', (x) => x === 'R'), bone('head', (x) => x === null)],
     eye.colors,
   );
+  if (form?.tail) {
+    const line = tailLine(form.tail, tailRoot(design, shape.skeleton.marks), h);
+    const tail = tailSurface(form.tail, line, h, design.detail);
+    const tone = tailCoat(design);
+    const paint = coatPaint(design);
+    put(
+      'Tail',
+      tail.surface,
+      [skin],
+      tail.surface.positions,
+      swingGroups(
+        shape,
+        tail.surface.positions,
+        tail.along.map((t) => [{ name: 'tail_swing', share: Math.min(1, Math.max(0, 8 * t)) }]),
+        'hips',
+      ),
+      tail.along.flatMap((t, i) => [...paint(tone(t, tail.round[i])), 1]),
+    );
+  }
   const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room ?? undefined });
   if (hair)
     put(
