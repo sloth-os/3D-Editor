@@ -664,6 +664,7 @@ Of water, cloth and swarms:
   (12 m/s); from about 1 m a frame a part of the cloth stayed behind it, with `steps` 24 less of it.
 - Three people in storm wind with a coat, a cape, a skirt and two scarves took 0.3 s a frame on a
   busy machine, and 6 to 8 s for the first.
+- A sea that fills the picture added about 0.9 s to a frame of 1280 × 720 on a busy machine.
 - What hangs on a rope is a copy of the mesh: a lamp inside of it stays behind.
 - A soft body bends as a whole and dents where it touches; it does not tear.
 - The lights of a swarm fly through walls: put a place with the form STREAM into the door.
