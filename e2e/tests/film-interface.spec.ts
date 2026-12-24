@@ -61,8 +61,10 @@ test.describe('on a wide screen', () => {
     await expect(page.getByTestId('bottom-tab-sequence')).toHaveClass(/open/);
     await expect(page.getByTestId('bottom-tab-uv')).toHaveCount(0);
     await page.getByTestId('workspace-edit').click();
-    await expect(page.getByTestId('toggle-follow-shots')).toHaveAttribute('aria-pressed', 'true');
+    // the film, through the cameras of its shots
+    await expect(page.getByTestId('film-view')).toBeVisible();
     await page.getByTestId('workspace-layout').click();
+    await expect(page.getByTestId('film-view')).toHaveCount(0);
     await expect(page.getByTestId('toggle-follow-shots')).toHaveCount(0);
     await expect(page.getByTestId('bottom-tab-uv')).toBeVisible();
   });
