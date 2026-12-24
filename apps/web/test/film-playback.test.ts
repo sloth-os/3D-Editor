@@ -7,7 +7,7 @@ import { transportOf, type Transport } from '../src/playback/transport';
 import { shotPin } from '../src/viewport/follow-shots';
 import { filmSession } from './film-session';
 
-/* Playing the film with its sound (docs/film-interface.md, "How the film plays"). */
+/* Playing the film with its sound (docs/film-interface.md, "Playing the film"). */
 
 const RATE = 48_000;
 

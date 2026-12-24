@@ -111,7 +111,7 @@ function CameraViewButtons({ s }: { s: ProjectSession }) {
   );
 }
 
-/** Shows the film in the viewport, or the scene again (docs/film-interface.md, "The film in the viewport"). */
+/** Shows the film in the viewport, or the scene again (docs/film-interface.md, "Playing the film"). */
 function FilmViewButton({ s }: { s: ProjectSession }) {
   const on = s.view.filmView.value;
   return (

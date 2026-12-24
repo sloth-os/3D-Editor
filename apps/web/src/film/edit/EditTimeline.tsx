@@ -977,8 +977,8 @@ export function EditTimeline({ s }: PanelProps) {
     else if (key === 'o') setRange('out');
     else if (key === 'a') state.chosen.value = chooseStrips(strips.map((x) => x.strip.id));
     else if (key === 'f') refs.canvas.current?.fit();
-    else if (key === '+' || key === '=') refs.canvas.current?.zoom(1.4);
-    else if (key === '-') refs.canvas.current?.zoom(1 / 1.4);
+    else if (key === '+' || key === '=') zoom(1.4);
+    else if (key === '-') zoom(1 / 1.4);
     else if (key === 'escape' && (chosen.strips.size || chosen.shots.size || chosen.transition))
       state.chosen.value = NOTHING;
     else if (key === ' ') t.toggle();
@@ -989,6 +989,13 @@ export function EditTimeline({ s }: PanelProps) {
     const f = t.frame.peek();
     const [a, b] = t.range.peek() ?? [0, film.length];
     t.range.value = side === 'in' ? [f, b > f ? b : film.length] : [a < f + 1 ? a : 0, f + 1];
+  };
+  /** Zooms about the playhead when it is in the picture, else about the middle. */
+  const zoom = (k: number) => {
+    const c = refs.canvas.current;
+    const m = c?.map();
+    const x = m?.toX(t.frame.peek()) ?? -1;
+    c?.zoom(k, m && x >= 0 && x <= m.width ? x : undefined);
   };
   const menuOpen = useRef(false);
   menuOpen.current = !!menu || picking;
@@ -1026,7 +1033,7 @@ export function EditTimeline({ s }: PanelProps) {
       <TransportBar
         s={s}
         onFit={() => refs.canvas.current?.fit()}
-        onZoom={(k) => refs.canvas.current?.zoom(k)}
+        onZoom={zoom}
         onAdd={(x, y) => setMenu({ x, y, items: addItems(s, () => setPicking(true)) })}
         onRange={setRange}
         unit={<TimeUnitButton />}

@@ -20,7 +20,7 @@ import { SoundThread, type SoundWorkerFactory } from './sound-thread';
 import type { MixBlock, Peaks } from './protocol';
 
 /*
- * The film's transport (docs/film-interface.md, "How the film plays"): the film frame shown, playing it at
+ * The film's transport (docs/film-interface.md, "Playing the film"): the film frame shown, playing it at
  * speeds and in loops, and its sound; and the film's sound to the timeline of the scene when that plays.
  * One for each open project. While the viewport shows the film (`view.filmView`), the scene's current
  * frame follows the film, and the film follows whoever else moves the scene's frame.

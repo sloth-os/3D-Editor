@@ -42,7 +42,11 @@ beforeEach(() => {
   sessionSignal.value = s;
   for (const [i, name] of ['A', 'B', 'C'].entries())
     run('desk.shot_add', { name, frame_start: 1 + i * 48, frame_end: 48 + i * 48 }, 'ui');
-  run('film.strip_add', { type: 'TITLE', text: 'The Kite', frame_start: 10, frame_length: 30, fade_in: 0 }, 'ui');
+  run(
+    'film.strip_add',
+    { type: 'TITLE', text: 'The Kite', frame_start: 10, frame_length: 30, fade_in: 0 },
+    'ui',
+  );
   run(
     'film.strip_add',
     { type: 'SUBTITLE', text: 'Look!', shot: 'B', frame_start: 6, frame_length: 20 },
@@ -107,7 +111,6 @@ const click = (el: Element, [f, y]: [number, number], more: Record<string, unkno
   });
 const key = (el: Element, k: string, more: KeyboardEventInit = {}) =>
   act(() => {
-    el.dispatchEvent(new PointerEvent('pointerenter'));
     el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more }));
   });
 
@@ -227,6 +230,15 @@ describe('the edit timeline', () => {
     await drag(el, [25, Y.titles], [60, Y.titles], { pointerType: 'touch' });
     expect(strip('TITLE').start).toBe(10);
     expect(steps()).toBe(0);
+  });
+
+  it('zooms about the playhead', async () => {
+    const el = edit().getByTestId('edit-canvas');
+    await click(el, [30, 8]);
+    const before = x(30);
+    await key(el, '+');
+    expect(timeViewOf(s, 'film').peek()).not.toBeNull();
+    expect(x(30)).toBeCloseTo(before, 3);
   });
 
   it('invites to add the first shot', async () => {
