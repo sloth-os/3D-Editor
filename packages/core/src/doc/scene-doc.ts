@@ -139,6 +139,9 @@ export interface DocChanges {
 
 export type DocChangeListener = (changes: DocChanges) => void;
 
+/** Fields of a shot's film record that are absent until something writes them. */
+const SHOT_FILM_MORE = ['objects', 'materials', 'hour'] as const satisfies readonly (keyof ShotFilmData)[];
+
 export function fcurveKey(fc: Pick<FCurve, 'target_type' | 'target_id' | 'path' | 'index'>): string {
   return `${fc.target_type}:${fc.target_id}:${fc.path}:${fc.index}`;
 }
@@ -1313,7 +1316,7 @@ export class SceneDoc {
   getShotFilm(shotId: string): ShotFilmData {
     const out = defaultShotFilm();
     const map = this.map(SHOT_FILM_MAP);
-    for (const k of Object.keys(out)) {
+    for (const k of [...Object.keys(out), ...SHOT_FILM_MORE]) {
       const v = map.get(`${shotId}:${k}`) as unknown;
       if (v !== undefined) (out as unknown as Record<string, unknown>)[k] = cloneJson(v);
     }

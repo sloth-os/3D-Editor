@@ -2,9 +2,12 @@ import type {
   FilmSettings,
   LightData,
   LookSettings,
+  MaterialData,
   ObjectData,
   ShotFilmData,
   ShotLight,
+  ShotMaterial,
+  ShotObject,
   WorldSettings,
 } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
@@ -12,7 +15,8 @@ import type { SceneDoc } from '../doc/scene-doc';
 
 /*
  * What a shot of the film shows of the scene, beyond its camera and frames: only the sets it plays in,
- * its own world (time of day, sky, mist), its lights switched, dimmed or coloured, and its look. Each
+ * its own world (time of day, sky, mist), its lights switched, dimmed or coloured, single objects shown,
+ * hidden or in other materials (what a set has at that hour, the lamps of a rig), and its look. Each
  * comes from the film, then the shot's script scene (FilmSceneInfo), then the shot (ShotFilmData): the
  * last one that says something wins, field by field. The document itself is not changed: an evaluation
  * asked for a shot (EvaluateOptions.shot) sees it this way.
@@ -25,6 +29,12 @@ export interface ShotScene {
   world(w: WorldSettings): WorldSettings;
   /** The light of a lamp in this shot, null when the shot switches it off. */
   light(objectId: string, l: LightData): LightData | null;
+  /** Whether it shows (false) or hides (true) an object whatever the document says; null: as the document has it. */
+  hidden(o: Pick<ObjectData, 'id' | 'parent'>): boolean | null;
+  /** The materials of an object's slots in this shot. */
+  slots(o: Pick<ObjectData, 'id' | 'parent' | 'material_slots'>): readonly (string | null)[];
+  /** A material as this shot shows it. */
+  material(m: MaterialData): MaterialData;
 }
 
 /**
@@ -53,10 +63,10 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
   const sets = shotSets(film, shot);
   const away = new Set(sets ? film.sets.filter((id) => !sets.includes(id)) : []);
   const world = scene?.world || shot.world ? { ...scene?.world, ...shot.world } : null;
-  const lights: Record<string, ShotLight> = {};
-  for (const from of [scene?.lights, shot.lights])
-    for (const [id, l] of Object.entries(from ?? {})) lights[id] = { ...lights[id], ...l };
-  if (!away.size && !world && !Object.keys(lights).length) return null;
+  const lights = both<ShotLight>(scene?.lights, shot.lights) ?? {};
+  const objects = both<ShotObject>(scene?.objects, shot.objects);
+  const materials = both<ShotMaterial>(scene?.materials, shot.materials);
+  if (!away.size && !world && !Object.keys(lights).length && !objects && !materials) return null;
   const known = new Map<string, boolean>();
   /** Whether a collection is one of the sets left out, or inside one. */
   const inAway = (id: string): boolean => {
@@ -75,7 +85,22 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
     known.set(id, hit);
     return hit;
   };
+  const ruled = new Map<string, boolean | null>();
+  /** What an object's own record says, or that of the nearest it hangs from. */
+  const hidden = (o: Pick<ObjectData, 'id' | 'parent'>): boolean | null => {
+    if (!objects) return null;
+    let hit = ruled.get(o.id);
+    if (hit !== undefined) return hit;
+    ruled.set(o.id, null);
+    const parent = o.parent ? doc.getObject(o.parent) : null;
+    hit = objects[o.id]?.hide ?? (parent ? hidden(parent) : null);
+    ruled.set(o.id, hit);
+    return hit;
+  };
   return {
+    hidden,
+    slots: (o) => objects?.[o.id]?.materials ?? o.material_slots,
+    material: (m) => shotMaterial(materials?.[m.id], m),
     hides: (o) => away.size > 0 && inAway(o.collection),
     hidesAny: away.size > 0,
     world: (w) => (world ? { ...w, ...world } : w),
@@ -86,5 +111,38 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
 function shotLight(s: ShotLight | undefined, l: LightData): LightData | null {
   if (!s) return l;
   if (s.mute) return null;
-  return { ...l, energy: l.energy * (s.gain ?? 1), color: s.color ?? l.color };
+  return { ...l, energy: (s.energy ?? l.energy) * (s.gain ?? 1), color: s.color ?? l.color };
+}
+
+/** Records of a scene and a shot together, the shot's field by field over the scene's; null: there are none. */
+function both<T extends object>(
+  scene: Record<string, T> | undefined,
+  shot: Record<string, T> | undefined,
+): Record<string, T> | null {
+  if (!scene && !shot) return null;
+  const out: Record<string, T> = {};
+  for (const from of [scene, shot])
+    for (const [id, v] of Object.entries(from ?? {})) out[id] = { ...out[id], ...v };
+  return Object.keys(out).length ? out : null;
+}
+
+/** Changed materials by the material and what is changed: the same objects frame after frame. */
+const changed = new WeakMap<MaterialData, Map<string, MaterialData>>();
+
+function shotMaterial(s: ShotMaterial | undefined, m: MaterialData): MaterialData {
+  if (!s) return m;
+  let mine = changed.get(m);
+  if (!mine) changed.set(m, (mine = new Map()));
+  const key = JSON.stringify(s);
+  let out = mine.get(key);
+  if (!out) {
+    out = {
+      ...m,
+      ...(s.color ? { base_color: [...s.color, m.base_color[3]] } : {}),
+      ...(s.glow !== undefined ? { emission_strength: s.glow } : {}),
+      ...(s.glow_color ? { emission_color: s.glow_color } : {}),
+    };
+    mine.set(key, out);
+  }
+  return out;
 }

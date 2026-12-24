@@ -204,6 +204,8 @@ export class Rasterizer {
   ambient: [number, number, number] = [0, 0, 0];
   lights: Float64Array = new Float64Array(0);
   lightCount = 0;
+  /** Per light, whether the object being drawn is not among those it lights (null: every light lights it). */
+  unlit: Uint8Array | null = null;
   mode = SHADE_MATERIAL;
   /** Wireframe overlay: half line width in samples and color/opacity. */
   wireHalfWidth = 0;
@@ -317,6 +319,7 @@ export class Rasterizer {
     obj: number;
     item: number;
     tri: number;
+    unlit: Uint8Array | null;
   }[] = [];
   /** Unit face normal (world, on the viewer's side) of the triangle being filled (shadow lookups). */
   private faceNx = 0;
@@ -728,6 +731,7 @@ export class Rasterizer {
       obj: this.objectIndex,
       item: this.itemIndex,
       tri: this.triIndex,
+      unlit: this.unlit,
     });
     this.tCount++;
   }
@@ -781,6 +785,7 @@ export class Rasterizer {
         this.objectIndex = info.obj;
         this.itemIndex = info.item;
         this.triIndex = info.tri;
+        this.unlit = info.unlit;
         this.fill(0, 1, 2, info.mat, info.back, info.wire);
       }
     } finally {
@@ -1866,7 +1871,9 @@ export class Rasterizer {
     // height-correlated visibility, Schlick Fresnel
     const alpha = rough * rough;
     const nv = ndv > 1e-4 ? ndv : 1e-4;
+    const unlit = this.unlit;
     for (let i = 0; i < this.lightCount; i++) {
+      if (unlit !== null && unlit[i] === 1) continue;
       const o = i * LIGHT_STRIDE;
       const kind = L[o];
       let lx: number;
