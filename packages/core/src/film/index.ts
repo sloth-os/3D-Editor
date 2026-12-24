@@ -45,6 +45,7 @@ export * from './image-layer';
 export * from './frame';
 export * from './picture-key';
 export * from './overview';
+export * from './looks';
 export * from './label';
 export * from './listen';
 export * from './seen';

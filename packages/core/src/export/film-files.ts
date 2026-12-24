@@ -63,6 +63,45 @@ export function writeVtt(cues: readonly FilmCue[]): string {
   return ['WEBVTT\n', ...blocks].join('\n');
 }
 
+const CLOCK = String.raw`(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})`;
+const TIMES = new RegExp(`^\\s*${CLOCK}\\s*-->\\s*${CLOCK}`);
+
+/**
+ * Reads subtitles written as SubRip or WebVTT, in the order they come. Marks of style are left out; WebVTT's
+ * voices, and a name before a colon in capitals, are the speakers. A block that cannot be read is left out.
+ */
+export function readSubtitles(text: string): FilmCue[] {
+  const out: FilmCue[] = [];
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = TIMES.exec(lines[i]);
+    if (!m) continue;
+    const ms = (k: number) =>
+      (Number(m[k] ?? 0) * 3600 + Number(m[k + 1]) * 60 + Number(m[k + 2])) * 1000 +
+      Number(m[k + 3].padEnd(3, '0'));
+    const said: string[] = [];
+    for (; i + 1 < lines.length && lines[i + 1].trim(); i++) said.push(lines[i + 1]);
+    const voice = /<v(?:\.[^\s>]*)?\s+([^>]+)>/.exec(said.join('\n'));
+    let words = said
+      .join('\n')
+      .replace(/<[^>\n]{0,200}>|\{\\[^}\n]{0,200}\}/g, '')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .trim();
+    let speaker = voice ? voice[1].trim() : '';
+    const named = speaker ? null : /^([\p{Lu}][\p{Lu}\d .'’-]{0,40}):\s+(?=\S)/u.exec(words);
+    if (named) {
+      speaker = named[1].trim();
+      words = words.slice(named[0].length);
+    }
+    const [from, to] = [ms(1), ms(5)];
+    if (words && to > from) out.push({ from, to, text: words, speaker });
+  }
+  return out.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
 /** The shots of the film as a table: comma-separated values with a heading. */
 export function filmShotList(doc: SceneDoc, part?: Part): string {
   const film = filmTimeline(doc);

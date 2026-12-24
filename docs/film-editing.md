@@ -136,7 +136,9 @@ the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `bu
 
 `film.describe {scene?, detail?}` tells the whole film as text and as data: scenes, shots with film
 time and timecode, strips, sounds, lengths, and what is missing. It is the first thing to call on a
-film one does not know.
+film one does not know. The text is a table: a line for every shot with its film frame, timecode,
+name, length, framing and movement, what it is to show and who says what in it, and then what lies
+over the shots.
 
 ## Who stands where
 
@@ -546,6 +548,9 @@ They are broken at the ends of sentences and clauses into two lines of at most 4
 in an upright picture, as many as it has room for), last from 5/6 of a second to 7 seconds and long
 enough to read (17 characters a second where there is room), leave two frames between them, and move
 with their shot. Two who speak at once share one subtitle, each on a line that begins with a dash.
+`readSubtitles(text)` reads a SubRip or WebVTT file into cues `{from, to, text, speaker}` in
+milliseconds, for `from: "CUES"` (which takes seconds).
+
 `film.settings {"burn_subtitles": true}` draws them into the picture.
 
 ## Images and look changes
@@ -580,7 +585,8 @@ and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, 
 done yet. `fix` says in words what to do. `call` is there where nobody has to decide anything first:
 `{operator, params}` that mends it, ready to be sent as it is, such as a longer strip for a subtitle
 that is gone too fast. `continuity: false` leaves out the desk's checks, which read the scene at
-every shot.
+every shot. `checkReport(doc, findings)` counts findings and gives each the name of its shot, its
+timecode and a line of text, as the operator answers them.
 
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
@@ -748,6 +754,13 @@ All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by
   whether the pictures read by light and dark alone. To draw the frames elsewhere:
   `filmSheetFrames(doc, {per_shot?, shots?, frames?})` lists them,
   `layFilmSheet(pictures, frames, options)` lays them out.
+- `filmLooks(doc, {scenes?, shots?, per_shot?, frames?, range?})` chooses pictures to look at and
+  says of each what it was made to show: its shot and scene, the seconds into the shot, framing and
+  movement, what is to be seen in the script's words, who is in it and who is speaking, what lies
+  over it. `lookLine(look, n)` is that in one line. Whoever judges a picture needs it beside the
+  picture.
+- `readFilmTime(time, fps)` turns a time as people write it into a film frame: seconds (`72.5`),
+  `'1:12.5'`, or a timecode with frames (`'00:01:12:05'`).
 - `colorScript(entry, {width?, height?})` answers `{image, shots}`: a band in film time with a small
   picture of every shot over its few main colours, stacked as they lie in the picture; `shots` has
   the colours as data (`{color, share, height}`). Shots that are not made yet have none.

@@ -161,10 +161,12 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
     text.push(
       `Cast: ${cast.map((r) => `${r.name} (${r.actor ? `played by ${r.actor}` : 'not cast'})`).join(', ')}.`,
     );
+  if (shots.length) text.push('', 'Shots: film frame, timecode, name, length, picture: what it is to show.');
   for (const s of scenes) {
+    const many = `${s.shots.length} ${s.shots.length === 1 ? 'shot' : 'shots'}`;
     text.push(
       '',
-      `Scene ${s.number}: ${s.heading}. ${s.film_start === null ? `No shots yet; reads as ${s.script_seconds} s.` : `${s.shots.length} shots, ${s.film_seconds} s from ${time(s.film_start)}.`}` +
+      `Scene ${s.number}: ${s.heading}. ${s.film_start === null ? `No shots yet; reads as ${s.script_seconds} s.` : `${many}, ${s.film_seconds} s.`}` +
         `${s.set ? ` Set: ${s.set}.` : ''}${s.mood ? ` Mood: ${s.mood}.` : ''}`,
     );
     if (s.places.length) text.push(`  Begins with ${s.places.map(placeWords).join(', ')}.`);
@@ -173,9 +175,19 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
   const loose = shots.filter((x) => !scenes.some((s) => s.number === x.scene));
   if (loose.length) text.push('', 'Shots of no scene:', ...loose.map(shotLine));
   if (strips.length) {
-    const by = new Map<string, number>();
-    for (const s of strips) by.set(s.type, (by.get(s.type) ?? 0) + 1);
-    text.push('', `Strips: ${[...by].map(([t, n]) => `${n} ${t.toLowerCase()}`).join(', ')}.`);
+    const by = new Map<string, typeof strips>();
+    for (const s of strips) {
+      const kind = s.type === 'SOUND' ? `Sound, ${(s.bus ?? 'SFX').toLowerCase()}` : titleCase(s.type);
+      by.set(kind, [...(by.get(kind) ?? []), s]);
+    }
+    text.push('', 'Over the shots, by film frame:');
+    for (const [kind, list] of by)
+      text.push(
+        `  ${kind}: ${list
+          .slice(0, STRIPS_TOLD)
+          .map((s) => `${Math.round(s.film_start)} ${stripName(s)}`)
+          .join('; ')}${list.length > STRIPS_TOLD ? `; and ${list.length - STRIPS_TOLD} more` : ''}.`,
+      );
   }
   if (missing.length) {
     text.push('', 'Open:');
@@ -221,11 +233,44 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
   }
 
   function shotLine(x: (typeof shots)[number]): string {
-    const d = x as (typeof shots)[number] & { shows?: string; move?: string | null };
+    const d = x as typeof x & ShotDetail;
+    const picture = [
+      (x.framing ?? 'no framing').replace(/_/g, ' '),
+      d.move && d.move !== 'locked_off' ? d.move.replace(/_/g, ' ') : '',
+      x.camera ? '' : 'no camera',
+      d.speed ? `speed ${d.speed}` : '',
+      d.transition ? d.transition.type.toLowerCase().replace(/_/g, ' ') : '',
+    ].filter(Boolean);
+    const shows = oneLine(d.shows ?? '', SHOWS_TOLD);
+    const said = (d.lines ?? []).map((l) => `${l.speaker}: "${oneLine(l.text, SHOWS_TOLD)}"`);
     return (
-      `  ${x.timecode}  ${x.name}  ${x.seconds} s  ${(x.framing ?? 'no framing').replace(/_/g, ' ')}` +
-      `${d.move && d.move !== 'locked_off' ? `, ${d.move.replace(/_/g, ' ')}` : ''}` +
-      `${x.camera ? '' : ' (no camera)'}${d.shows ? `  ${d.shows.replace(/\s+/g, ' ').slice(0, 140)}` : ''}`
+      `  ${String(x.film_start).padStart(String(film.length).length)}  ${x.timecode}  ${x.name}  ${x.seconds} s  ` +
+      `${picture.join(', ')}${shows || said.length ? `: ${[shows, ...said].filter(Boolean).join(' ')}` : ''}`
     );
   }
+
+  function stripName(s: (typeof strips)[number]): string {
+    const words = s.text ? `"${oneLine(s.text, 40)}"` : oneLine(s.name, 50);
+    return s.mute ? `${words} (muted)` : words;
+  }
+}
+
+/** What a shot is told with besides, with `detail`. */
+interface ShotDetail {
+  move?: string | null;
+  speed?: number;
+  shows?: string;
+  lines?: { speaker: string; text: string }[];
+  transition?: { type: string } | null;
+}
+
+/** Strips of a kind, and characters of what a shot shows, that the text tells. */
+const STRIPS_TOLD = 12;
+const SHOWS_TOLD = 160;
+
+const titleCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
+
+function oneLine(text: string, most: number): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length > most ? `${t.slice(0, most - 1).trimEnd()}…` : t;
 }
