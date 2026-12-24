@@ -20,3 +20,6 @@ export const sceneRevisionOf = (s: Revisions): ReadonlySignal<number> => s.scene
 
 /** Goes up with the changes of the film: script, shots, strips, sounds, markers, frame rate. */
 export const filmRevisionOf = (s: Revisions): ReadonlySignal<number> => s.filmRevision ?? s.revision;
+
+/** Another number for every state of the document that a picture of the film can depend on. */
+export const revisionOfPictures = (s: Revisions): number => s.revision.peek();

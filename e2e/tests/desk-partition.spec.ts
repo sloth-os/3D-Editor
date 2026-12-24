@@ -342,19 +342,15 @@ test.describe('the desk under storage partitioning', () => {
           return { waiting: !!reg.waiting, firstActive: reg.active === (window as any).__e2eFirstActive };
         });
 
-      // a new version is deployed: it installs and waits (registration.waiting can still read
-      // null right after the worker installed)
+      // a new version is deployed: it installs and waits. Installing takes as long as the build has
+      // files; waitForFunction would not wait for it, it takes an async function's first answer
       app.newVersion();
       await other.evaluate(async () => {
         const reg = (await navigator.serviceWorker.getRegistration())!;
         (window as any).__e2eFirstActive = reg.active;
         await reg.update();
       });
-      await other.waitForFunction(
-        async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
-        null,
-        { timeout: 60_000 },
-      );
+      await expect.poll(async () => (await versions()).waiting, { timeout: 60_000 }).toBe(true);
 
       // SKIP_WAITING from a window that is no desk: refused while the desk is open, and answered.
       // On a busy machine the browser can be slow to start the waiting worker for the message, so

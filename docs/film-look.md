@@ -126,6 +126,14 @@ pure fill light. `use_shadows: false` in the render settings does so for all lig
 What a lamp or the sun shines on gives some light back in its own colour: a red carpet warms the
 ceiling, a sunlit road fills the shade of the houses. There is nothing to set.
 
+### Reflections
+
+Water, wet stone, polished floors, glass and metal mirror what stands around them, in the right
+place: a lamp shows below itself in the wet street, a wall rises out of its own reflection, and the
+sea far out mirrors the sky and not the red door the camera looks at. The rougher a material
+(`roughness`), the softer the mirrored picture; from about 0.7 on a surface shows only the colour of
+the light around it. There is nothing to set.
+
 ## Matching and checking
 
 `look.match` renders both shots 160 pixels wide, compares brightness, contrast, strength of colour
@@ -169,7 +177,9 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   them its pictures are the same, byte for byte, as without this chapter.
 - `render/film-blur.ts` spreads the light of every pixel along its way and over its disc, from back
   to front; `render/film-motion.ts` finds the ways; `render/film-shadows.ts` keeps the shadow maps;
-  `render/film-bounce.ts` the light that comes back. None of them uses chance or an earlier frame.
+  `render/film-bounce.ts` the light that comes back; `render/film-mirror.ts` follows mirror rays
+  through what a reflection probe near the middle of the picture sees and how far away that is. None
+  of them uses chance or an earlier frame.
 - `finishFilm(film, width, height, look, options)` finishes a scene-linear picture. `planFinish`
   gives the numbers and tables of each step for drawing on a graphics card.
 - `gradePicture(image, look, amount, filmFrame, { lut })` lays a look over a finished picture in
@@ -192,6 +202,9 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   and again with more than eight, their maps get smaller.
 - Light that comes back does so once; the rest is estimated. It passes through walls, so a bright
   room can faintly light the one next to it. Glowing materials light nothing: put a lamp in them.
+- Mirrored pictures are small: they are read from six pictures of 64 × 64 pixels, taken from one
+  place. What cannot be seen from there is replaced by the sky, in a room by its mean colours; thin
+  things far away are missing. A clean mirror that fills the picture needs the path tracer.
 - Blur needs the scene at two more moments. Physics between whole frames is simulated once per
   process.
 - The finish takes about 0.2 to 0.4 s for a frame of 1280 × 720 on one thread.

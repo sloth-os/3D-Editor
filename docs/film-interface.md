@@ -12,20 +12,20 @@ The tabs at the top follow the way a film is made, from left to right; on a phon
 workspace chooses the tab the area under the viewport opens on, the panels in the right column and,
 where it helps, how the viewport looks. Everything else stays where you put it.
 
-| Workspace | For                                            | Below the viewport                                      | Right column                       | Entering it               |
-| --------- | ---------------------------------------------- | ------------------------------------------------------- | ---------------------------------- | ------------------------- |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Info                        | Director (Shots)                   |                           |
-| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                           |                           |
-| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Properties                         |                           |
-| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                         |                           |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                         | Material Preview          |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Pose, Motion, Director |                           |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | Properties, Pose, Motion           |                           |
-| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | Properties                         |                           |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | Properties                         | Rendered, camera view     |
-| Edit      | The cut, sound, titles                         | Sequence, Timeline, Dope Sheet, Assets                  | Director (Shots)                   | Camera view, Follow Shots |
-| Deliver   | Checks and the finished file                   | Sequence, Info, Diagnostics                             | Properties (Render)                | Camera view, Follow Shots |
-| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                         |                           |
+| Workspace | For                                            | Below the viewport                                      | Right column                       | Entering it           |
+| --------- | ---------------------------------------------- | ------------------------------------------------------- | ---------------------------------- | --------------------- |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Info                        | Director (Shots)                   |                       |
+| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                           |                       |
+| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Properties                         |                       |
+| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                         |                       |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                         | Material Preview      |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Pose, Motion, Director |                       |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | Properties, Pose, Motion           |                       |
+| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | Properties                         |                       |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | Properties                         | Rendered, camera view |
+| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet        | **Clip**, Director (Shots)         | The film              |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)    | The film              |
+| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                         |                       |
 
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
@@ -83,10 +83,9 @@ row shows a key where any of its channels has one; where keys lie closer than th
 become a bar.
 
 **Selecting.** Click a key (Shift adds it or takes it out), drag over an empty place to draw a box
-(Shift adds, Ctrl takes away), click a row's name for all of its keys, press A for every key and Alt
-
-- A for none. With a finger: tap a key; hold it for half a second to add it to the selection, or
-  hold an empty place and drag to draw a box.
+(Shift adds, Ctrl takes away), click a row's name for all of its keys, press A for every key and
+Alt+A for none. With a finger: tap a key; hold it for half a second to add it to the selection, or
+hold an empty place and drag to draw a box.
 
 **Moving.** Drag a selected key: all selected keys move by whole frames and stop at the current
 frame, at markers, at the ends of shots and at other keys when they come near; Ctrl (or ⌘) moves
@@ -277,6 +276,109 @@ const path = Array.from({ length: 49 }, (_, i) => [0, (-1.3 * i) / 24]);
 ops('anim.drive', { actor: 'Mara', from: 1, path });
 ```
 
+## Playing the film
+
+The button **Film** over the viewport shows the film instead of the scene: each frame through the
+camera, with the sets, the world and the lights of its shot, and with titles, subtitles, images,
+fades, transitions and black bars over it, drawn by the code that draws the finished film. The
+workspaces Edit and Deliver turn it on. Turning the view with the mouse leaves it.
+
+| To                                | In the viewport or over the edit timeline                     |
+| --------------------------------- | ------------------------------------------------------------- |
+| Play, stop                        | Space, or a click on the picture                              |
+| Play backwards, stop, forwards    | J, K, L; J or L again plays at twice, four and eight times    |
+| Go by a frame, by ten             | ← →, with Shift (over the edit timeline: with nothing chosen) |
+| Go to the cut before or after     | ↑ ↓                                                           |
+| Go to the beginning or the end    | Home, End                                                     |
+| Play only a part                  | I and O set In and Out at the playhead; the cross clears them |
+| Play round and round              | the button with the arrows                                    |
+| Set a marker, also while it plays | M over the edit timeline                                      |
+
+**Sound leads.** What is heard is the mix of the finished film, made a second ahead in a worker, and
+the picture follows the clock of the sound: when a shot is too much for the computer it drops
+pictures and stays in time. Browsers let a page sound only after a click or a key; until then the
+film plays silently and says so. Moving the playhead plays a short piece of the sound there. The
+Timeline of the scene plays with the film's sound too, taken from the shot that shows the frame.
+
+**Exact frame**, at the lower right of the picture, draws the resting frame as the export will: soft
+shadows, bounced light, blur and the look.
+
+**Preview** is for shots that do not play smoothly. Workers draw the pictures ahead at a small size,
+from the playhead on, first every fourth and then those between; the green line on the ruler shows
+which are ready, and playing uses them. They are kept when titles, sounds or the cut change, and
+drawn anew when the scene does. With In and Out set, only that part is drawn.
+
+## The edit timeline
+
+The tab **Edit** shows the whole film: subtitles, titles and pictures at the top (what is higher
+covers what is lower), the shots with their pictures in the middle, the sounds with their waveforms
+under them. It counts film frames; the button at the right of its header changes to seconds or
+timecode.
+
+| To                                   | Mouse                                                                           | Keys                   |
+| ------------------------------------ | ------------------------------------------------------------------------------- | ---------------------- |
+| Choose                               | click; with Shift several; a box from an empty place                            | A all strips           |
+| Move strips, also to another channel | drag                                                                            | Alt + ← → a frame      |
+| Trim a strip                         | drag an end                                                                     |                        |
+| Fade in, fade out                    | drag the round handle at its upper edge                                         |                        |
+| Set the level of a sound             | drag the line in it; with Ctrl sets a point on the line, a point can be dragged |                        |
+| Trim a shot                          | drag an end: what follows moves along                                           |                        |
+| Move only the cut                    | drag it with Shift: one shot gives the frames to the other                      |                        |
+| Show another part of the action      | drag inside the shot with Ctrl: it stays as long as it is                       |                        |
+| Put a shot elsewhere                 | drag it by its middle                                                           |                        |
+| Make a transition longer or shorter  | drag an end of its yellow mark                                                  |                        |
+| Make a gap longer or shorter         | drag in the gap                                                                 |                        |
+| Fade the film in and out             | drag the round handles on the first and the last shot                           |                        |
+| Move a marker                        | drag it on the ruler                                                            |                        |
+| Cut at the playhead                  | the scissors: the chosen strips, or the shot                                    | S                      |
+| Copy, paste at the playhead, double  | the menu of the right button                                                    | Ctrl + C, V; Shift + D |
+| Delete                               | the bin                                                                         | X, Delete              |
+| See the whole film, a clip           | the button at the right; a double click on it                                   | F                      |
+
+- While an end of a shot is dragged the viewport shows the picture at that end.
+- Ends and strips stop at cuts, at other strips, at markers and at the playhead when they come near.
+  Ctrl, or the magnet in the header, lets them go freely.
+- A strip that belongs to a shot moves with it when shots before it change; the dashed line shows
+  which. Dropped on another shot it belongs to that one.
+- **M** beside a row mutes everything on it.
+- **Add** makes shots, titles in ready styles, the subtitles of the script, credits, sounds, images,
+  flat colours, looks over the edit and markers at the playhead. **Sound…** searches the sounds the
+  editor can make and plays them before one is laid in; **Sound file…**, or a file dropped on the
+  timeline, imports one.
+- The right button, or a finger held down, opens the menu of what is there: transitions, speed,
+  holds, mute, lock, level points.
+- Each drag is one operator ([film-editing.md](film-editing.md)) and one undo step when it is
+  released; Escape gives it up.
+
+**With a finger** a tap chooses; what is chosen can then be dragged, by its middle or its ends.
+Anywhere else the finger moves the view, and two fingers zoom.
+
+The panel **Clip** holds every value of what is chosen: text, letters and place of a title, level,
+pan and bus of a sound, camera, speed, hold, gap, transition and status of a shot; a change goes to
+all chosen strips. With nothing chosen it shows the settings of the film: title, picture size, bars,
+frame rate, fades and subtitles.
+
+## Making the file
+
+The panel **Export** of the workspace Deliver makes the film's file on the server
+([film-export.md](film-export.md)): **Draft** to check the cut, **Web**, **Cinema**, **Phone**, or
+each setting by itself. With In and Out set, **Range** exports that part alone. The panel shows how
+far it is and how long it still takes; then the film can be watched and its files (subtitles,
+poster, contact sheet) downloaded, and what the check of the file found is said in words. Earlier
+exports stay in the list. Without a server that exports video the panel says why.
+
+### An example: the first cut of a scene
+
+1. Open **Edit**. **Add**, then **Shot**, three times: each new shot follows the last one. In
+   **Clip** give each its camera.
+2. Drag the end of the first shot to the left until its last picture is the right one: the viewport
+   shows it.
+3. Right click the second shot, **Transition in**, **Dissolve**; pull its yellow mark wider.
+4. **Add**, **Title**, **Opening title**, and type the name of the film in **Clip**.
+5. **Add**, **Sound…**, type "rain", listen, click its name. Pull the round handle at its beginning
+   to fade it in, and the line in it down until the voices are clear.
+6. Press Home, then Space.
+
 ## While it plays
 
 Playing draws the viewport and the current frame's line, nothing else: the panels rest on the frame
@@ -466,6 +568,19 @@ function MarkerEditor({ s }: PanelProps) {
 - What a finger does differently: `p.touch` is true, a drag begins after 8 pixels, a drag that
   returns `null` moves the view, `hold` comes after half a second and the drag after it says `held`.
 
+### Playing, and pictures of the film
+
+| To                                                     | Use                                                                                                                                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Play, seek, scrub, read the film frame                 | `transportOf(s)` (`apps/web/src/playback/transport.ts`): `frame`, `playing`, `range`, `play({from, speed})`, `seek`, `scrub`, `toCut`, `listen(recipe)`, `peaks(sound)`, `levels` |
+| The film and its strips, laid out once for each change | `cutOf(s)` (`apps/web/src/playback/film.ts`)                                                                                                                                      |
+| A picture of a film frame, drawn in a worker           | `picturesOf(s).pool.draw({frame, width, height, quality}, urgency, signal)`                                                                                                       |
+| A shot's little picture                                | `thumbsOf(s).get(shot)`                                                                                                                                                           |
+| Whether a frame is drawn ahead                         | `previewOf(s).has(frame)`                                                                                                                                                         |
+| What is chosen in the edit                             | `editStateOf(s).chosen`; `runTogether(s, ops)` runs several operators as one undo step                                                                                            |
+
+`frame` changes with every frame played: read it with `peek()` in what draws an editor.
+
 ### Rows
 
 `channelsOf(doc, ids)` (`packages/core/src/anim/channels.ts`) lists what is animated on objects as a
@@ -493,7 +608,15 @@ commits it in batches; changes others make to the text meanwhile are merged into
 ## Limits
 
 - The Dope Sheet moves, scales and deletes keys. Values and handles are the Graph Editor's.
-- Markers are shown on the rulers; they are made and named by the film's operators.
+- Markers are shown on the rulers; they are made, moved and named in the edit timeline.
+- The edit timeline moves strips and shots; shots chosen together can be deleted together, not
+  dragged.
+- At the speeds of J and L the sound is higher, as on a tape. A change of a sound is heard within
+  about a second.
+- Loudness is measured again after a change of the sound: for some seconds the film plays at the
+  gain it had.
+- The preview keeps 256 MB of pictures, some ten minutes of film; past that the oldest go. One
+  change of the scene makes all of them anew.
 - Clips on an object's tracks are not keys: the Clip editor shows them, the Dope Sheet does not.
 - Pose Mode poses one character at a time. Bones that only follow others by a constraint cannot be
   taken hold of: they show where they are led.

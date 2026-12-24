@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals';
 import type { EditorMode } from '@3d-editor/core';
+import { filmModule } from '../playback/hooks';
 import { session, toast, toasts } from '../app/store';
 import { runResult, viewport } from './editor';
 import { telemetry } from '../telemetry/telemetry';
@@ -218,6 +219,8 @@ export async function uiCommand(command: string, params: Record<string, unknown>
       s.state.frame = uiNumberParam(params, 'frame');
       return { frame: s.state.frame };
     case 'play':
+      if (filmModule.player?.toggle(s, uiBooleanParam(params, 'playing', true)))
+        return { playing: s.view.filmPlaying.value, film: true };
       s.view.playing.value = uiBooleanParam(params, 'playing', true);
       return { playing: s.view.playing.value };
     case 'notify':

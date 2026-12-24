@@ -64,7 +64,10 @@ export function searchSounds(search: string): SoundGenerator[] {
     let missed = 0;
     for (const w of words) {
       const stem = w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w;
-      if (title.includes(stem)) score += 5;
+      // rain is no train: a word that begins so counts more than letters within one
+      const begins = (s: string) => s.startsWith(stem) || s.includes(` ${stem}`) || s.includes(`.${stem}`);
+      if (begins(title)) score += 7;
+      else if (title.includes(stem)) score += 3.5;
       else if (kinds.includes(stem)) score += 3;
       else if (text.includes(stem)) score += 2;
       else missed++;

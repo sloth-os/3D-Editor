@@ -146,6 +146,10 @@ function emptyColor(index: FilmIndex, frame: number): readonly number[] {
   return next.transition ? next.transition.color : [0, 0, 0];
 }
 
+/** The colour a film frame with no shot in it shows, 0…1. */
+export const filmEmptyColor = (doc: SceneDoc, frame: number): readonly number[] =>
+  emptyColor(filmIndex(doc), frame);
+
 function sourceOf(view: FilmView, doc: SceneDoc, boards: BoardMode): FilmFrameShot['source'] {
   const { shot, film } = view.shot;
   const filmed = !!shot.camera && !!doc.getObject(shot.camera);
