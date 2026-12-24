@@ -231,4 +231,36 @@ export class ShotLightProbe {
       warmth: (red - blue) / Math.max(1e-6, red + blue),
     };
   }
+
+  /** Where most of the light on a face comes from (unit vector), and how clearly (0: from everywhere … 1). */
+  from(f: MeasuredFace): { towards: Vec3; clear: number } {
+    const n = f.pixels.length;
+    // light = base + slope · normal, by least squares
+    const M = Array.from({ length: 4 }, () => new Float64Array(5));
+    let mean = 0;
+    for (let k = 0; k < n; k++) {
+      const i = f.pixels[k] * 4;
+      const a = luminance([f.albedo[k * 3], f.albedo[k * 3 + 1], f.albedo[k * 3 + 2]]);
+      const e = luminance([this.film[i], this.film[i + 1], this.film[i + 2]]) / Math.max(0.02, a);
+      mean += e / n;
+      const row = [1, f.normals[k * 3], f.normals[k * 3 + 1], f.normals[k * 3 + 2]];
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) M[r][c] += row[r] * row[c];
+        M[r][4] += row[r] * e;
+      }
+    }
+    for (let r = 0; r < 4; r++) M[r][r] += 1e-3 * n;
+    for (let r = 0; r < 4; r++)
+      for (let q = 0; q < 4; q++) {
+        if (q === r) continue;
+        const k = M[q][r] / M[r][r];
+        for (let c = r; c < 5; c++) M[q][c] -= k * M[r][c];
+      }
+    const s: Vec3 = [M[1][4] / M[1][1], M[2][4] / M[2][2], M[3][4] / M[3][3]];
+    const l = Math.hypot(...s);
+    return {
+      towards: l > 1e-9 ? [s[0] / l, s[1] / l, s[2] / l] : [0, 0, 1],
+      clear: Math.min(1, l / Math.max(1e-6, mean)),
+    };
+  }
 }

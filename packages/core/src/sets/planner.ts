@@ -737,23 +737,24 @@ export function daylight(o: {
     sun_color: hexLinear(o.sun ?? '#fff1dc'),
     mist_density: o.mist,
   };
-  if (o.mist_color) world.mist_color = hexLinear(o.mist_color);
-  else {
-    // the colour of the sky low over the horizon, so that what fades into the mist fades into the sky
-    const sky = prepareSky(world);
-    const sum: Vec3 = [0, 0, 0];
-    const c = [0, 0, 0];
-    const n = 9;
-    for (let i = 0; i < n; i++) {
-      const a = ((i - (n - 1) / 2) / n) * Math.PI;
-      const z = 0.04;
-      const f = Math.sqrt(1 - z * z);
-      sampleSkyModel(sky, Math.sin(a) * f, Math.cos(a) * f, z, false, c);
-      for (let k = 0; k < 3; k++) sum[k] += (c[k] * o.ambient) / n;
-    }
-    world.mist_color = sum;
-  }
+  world.mist_color = o.mist_color ? hexLinear(o.mist_color) : skyLow(world);
   return world;
+}
+
+/** The colour of a sky low over the horizon, so that what fades into the mist fades into the sky. */
+export function skyLow(world: Partial<WorldSettings>): Vec3 {
+  const sky = prepareSky(world);
+  const sum: Vec3 = [0, 0, 0];
+  const c = [0, 0, 0];
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const a = ((i - (n - 1) / 2) / n) * Math.PI;
+    const z = 0.04;
+    const f = Math.sqrt(1 - z * z);
+    sampleSkyModel(sky, Math.sin(a) * f, Math.cos(a) * f, z, false, c);
+    for (let k = 0; k < 3; k++) sum[k] += (c[k] * (world.environment_strength ?? 1)) / n;
+  }
+  return sum;
 }
 
 /** The light after sunset: a glow low over the horizon, blue from above; lamps and windows carry it. */

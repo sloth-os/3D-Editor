@@ -10,8 +10,10 @@ import { lightOfScene } from '../../film/scene-set';
 import type { ScriptScene } from '../../film/scenes';
 import type { Vec3 } from '../../math/types';
 import { sunDirection } from '../../render/sky';
-import { SET_LIGHTS, isDark, type SetLight } from '../kinds/light';
+import { isDark, type SetLight } from '../kinds/light';
 import { readSet } from '../write';
+import { lightOfSet } from './hours';
+import { TIMES_OF_DAY } from './times';
 import { ShotLightProbe, type FaceLight, type MeasuredFace, type TrialLight } from './measure';
 import {
   KEY_IRRADIANCE,
@@ -49,13 +51,13 @@ interface FaceAim {
 const AIMS: Record<SetLight | 'ROOM' | 'EVENING', FaceAim> = {
   DAY: { face: 0.56, ratio: 2.6, rim: 0.7 },
   GOLDEN: { face: 0.54, ratio: 3, rim: 1.3 },
-  DAWN: { face: 0.52, ratio: 2.3, rim: 1 },
-  DUSK: { face: 0.43, ratio: 3, rim: 1.2 },
-  NIGHT: { face: 0.34, ratio: 3.4, rim: 1.8 },
+  DAWN: { face: 0.54, ratio: 3, rim: 1.5 },
+  DUSK: { face: 0.42, ratio: 3.6, rim: 1.2 },
+  NIGHT: { face: 0.32, ratio: 4.6, rim: 1.5 },
   OVERCAST: { face: 0.5, ratio: 1.9, rim: 0.6 },
-  STORM: { face: 0.35, ratio: 3.6, rim: 1.6 },
+  STORM: { face: 0.33, ratio: 4.4, rim: 1.4 },
   ROOM: { face: 0.53, ratio: 2.8, rim: 0.7 },
-  EVENING: { face: 0.43, ratio: 3.8, rim: 1.1 },
+  EVENING: { face: 0.41, ratio: 5.2, rim: 1 },
 };
 
 const TENSE =
@@ -122,14 +124,8 @@ export function hourOf(
   const info = scene ? doc.getFilm().scenes[scene.number] : undefined;
   const record = set ? readSet(doc, set) : null;
   const room = record ? record.info.kind === 'INTERIOR' : scene?.int_ext === 'INT';
-  const own = info?.hour?.set === set ? info?.hour?.params?.light : undefined;
-  const said =
-    own ??
-    record?.info.extras?.sky?.light ??
-    record?.info.params.light ??
-    (record?.info.params.evening ? 'DUSK' : undefined);
-  const named = SET_LIGHTS.find((l) => l === said);
-  return { light: named ?? (scene && lightOfScene(scene)) ?? 'DAY', room };
+  const own = info?.hour ? TIMES_OF_DAY[info.hour.time]?.light : undefined;
+  return { light: own ?? (record && lightOfSet(record)) ?? (scene && lightOfScene(scene)) ?? 'DAY', room };
 }
 
 interface Person {
@@ -221,7 +217,7 @@ function sourceOf(
   probes: ReadonlyMap<string, ShotLightProbe>,
   hour: SetLight,
   room: boolean,
-): LightSource {
+): { main: LightSource; accent: LightSource | null } {
   const found = new Map<string, { source: LightSource; light: number }>();
   const add = (key: string, light: number, source: () => LightSource) => {
     const was = found.get(key);
@@ -277,19 +273,27 @@ function sourceOf(
       }
     }
   }
-  const best = [...found.values()].sort((a, b) => b.light - a.light)[0];
-  if (best && best.light > 0.03 * KEY_IRRADIANCE) return best.source;
+  const all = [...found.values()].sort((a, b) => b.light - a.light);
+  const lit = views.reduce((n, v) => n + v.people.length, 0) || 1;
+  // out of doors by night a lamp some way off is an accent: the night itself lights the people
+  const first = all.find(
+    (f) =>
+      f.light / lit > (room || f.source.kind !== 'LAMP' ? 0.03 : isDark(hour) ? 0.35 : 0.6) * KEY_IRRADIANCE,
+  );
+  const accent = all.find((f) => f !== first && f.source.kind === 'LAMP')?.source ?? null;
+  if (first) return { main: first.source, accent };
   // nothing burns: the sky, from the side the camera of the first shot has at its left
-  const first = views.find((v) => v.people.length);
-  const a = first ? cameraAngle(first, first.people[0]) - 60 * DEG : -90 * DEG;
+  const start = views.find((v) => v.people.length);
+  const a = start ? cameraAngle(start, start.people[0]) - 60 * DEG : -90 * DEG;
   const world = [...probes.values()][0]?.scene.world;
-  return {
+  const main: LightSource = {
     kind: 'SKY',
-    name: room ? 'the light of the room' : 'the sky',
+    name: room ? 'the light of the room' : isDark(hour) ? 'the night sky' : 'the sky',
     towards: [Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0.6],
     color:
       world?.environment === 'SKY' ? [...world.sun_color] : kelvinColor(room && isDark(hour) ? 3000 : 5600),
   };
+  return { main, accent };
 }
 
 /** How well a key from `around` shapes a face, given where the scene's light comes from. */
@@ -301,7 +305,7 @@ function keyScore(around: number, facing: number, camera: number, scene: number,
   const turned = Math.min(1, Math.abs(turnBetween(camera, facing)) / (40 * DEG));
   return (
     pull * Math.cos(turnBetween(scene, around)) -
-    0.55 * ((on - 45) / 28) ** 2 +
+    0.55 * ((on - 52) / 28) ** 2 +
     0.45 * side * turned -
     (off < 22 ? 0.7 * (1 - off / 22) : 0) -
     (off > 125 ? 0.4 : 0)
@@ -309,7 +313,7 @@ function keyScore(around: number, facing: number, camera: number, scene: number,
 }
 
 /** Share of a key light that the seen part of a face takes, below which it lights the wrong side of it. */
-const LEAST_TAKEN = 0.3;
+const LEAST_TAKEN = 0.24;
 
 /** How much a light from a side misses what is seen of a face. */
 function missed(face: MeasuredFace | undefined, towards: Vec3): number {
@@ -349,16 +353,17 @@ const mixed = (a: Readonly<Vec3>, b: Readonly<Vec3>, t: number): Vec3 =>
 function coloursOf(hour: SetLight, room: boolean, source: LightSource): { key: Vec3; fill: Vec3; rim: Vec3 } {
   const white: Vec3 = [1, 1, 1];
   const even = evenLight(source.color);
-  // the lamp of a set is stronger in its colour than a face can bear
-  const key = mixed(even, white, source.kind === 'LAMP' ? 0.35 : 0.2);
   const night = evenLight([0.36, 0.55, 1]);
-  const pale = evenLight([0.62, 0.78, 1]);
-  if (isDark(hour))
+  const pale = evenLight([0.5, 0.7, 1]);
+  if (isDark(hour) && source.kind !== 'LAMP')
     return {
-      key,
-      fill: source.kind === 'LAMP' ? mixed(night, key, 0.25) : night,
-      rim: room || source.kind !== 'LAMP' ? pale : mixed(pale, white, 0.3),
+      key: hour === 'DUSK' ? mixed(even, night, 0.4) : evenLight([0.68, 0.82, 1]),
+      fill: night,
+      rim: pale,
     };
+  // the lamp of a set is stronger in its colour than a face can bear
+  const key = mixed(even, white, source.kind === 'LAMP' ? 0.3 : 0.2);
+  if (isDark(hour)) return { key, fill: mixed(night, key, 0.2), rim: pale };
   if (hour === 'GOLDEN') return { key, fill: evenLight([0.7, 0.8, 1]), rim: kelvinColor(3400) };
   if (hour === 'DAWN') return { key, fill: evenLight([0.82, 0.84, 1]), rim: evenLight([1, 0.78, 0.66]) };
   return { key, fill: mixed(evenLight([0.8, 0.9, 1]), key, room ? 0.6 : 0.3), rim: mixed(key, white, 0.6) };
@@ -500,7 +505,7 @@ export function lightScene(
       );
     o.onProgress?.(probes.size, views.length);
   }
-  const source = sourceOf(desk, views, probes, hour, room);
+  const { main: source, accent } = sourceOf(desk, views, probes, hour, room);
   const from = angleOf(source.towards);
   const faces = views.flatMap((v) => v.people.map((p) => ({ v, p, camera: cameraAngle(v, p) })));
   // one side for the whole scene: near the source, and where it shapes most of the faces
@@ -549,10 +554,18 @@ export function lightScene(
       // the edge comes from behind, away from the face, on the side the key leaves dark when both would do
       const rim = best(
         (a) =>
-          -(((Math.abs(turnBetween(camera, a)) / DEG - 142) / 16) ** 2) +
+          -(((Math.abs(turnBetween(camera, a)) / DEG - 148) / 14) ** 2) +
           (Math.abs(turnBetween(p.facing, a)) > 100 * DEG ? 1.2 : 0) +
           (turnBetween(camera, a) * side < 0 ? 0.6 : 0),
       );
+      // out of doors at night the edge is that of a warm lamp behind the figure, where one burns
+      const behind = accent && !room && isDark(hour) ? angleOf(accent.towards) : null;
+      const warm = behind !== null && Math.abs(turnBetween(camera, behind)) > 80 * DEG;
+      const edge = warm
+        ? camera +
+          Math.sign(turnBetween(camera, behind)) *
+            Math.min(155 * DEG, Math.max(125 * DEG, Math.abs(turnBetween(camera, behind))))
+        : rim;
       const place = (around: number) => turnBetween(camera, around) / DEG;
       const lamp = (l: Omit<RigLamp, 'color' | 'level'>): RigLamp => ({
         ...l,
@@ -580,7 +593,7 @@ export function lightScene(
           size: 2.4,
           shadow: false,
         }),
-        lamp({ key: 'rim', label: 'Rim', role: 'RIM', around: place(rim), up: 32, away: 2.4, size: 0.5 }),
+        lamp({ key: 'rim', label: 'Rim', role: 'RIM', around: place(edge), up: 32, away: 2.4, size: 0.5 }),
         lamp({
           key: 'eye',
           label: 'Eye Light',
@@ -601,7 +614,7 @@ export function lightScene(
       const give: Record<string, [number, Vec3]> = {
         key: [need.key, colours.key],
         fill: [need.fill, colours.fill],
-        rim: [need.rim, colours.rim],
+        rim: [need.rim, warm ? mixed(accent!.color, [1, 1, 1], 0.15) : colours.rim],
         eye: [need.eye, mixed(colours.key, [1, 1, 1], 0.5)],
       };
       const used = laid.flatMap((l) => {

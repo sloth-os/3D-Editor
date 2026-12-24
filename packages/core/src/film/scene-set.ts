@@ -2,6 +2,9 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { FilmSceneInfo } from '../doc/film-types';
 import type { WorldSettings } from '../doc/types';
 import type { SetLight } from '../sets/kinds/light';
+import { lightOfSet, writeHour, type WrittenHour } from '../sets/light/hours';
+import { timeNamed } from '../sets/light/times';
+import { SET_KINDS } from '../sets/plan';
 import { readSet, skyOfSet } from '../sets/write';
 import type { ScriptScene } from './scenes';
 
@@ -43,6 +46,21 @@ export function ownWorld(doc: SceneDoc, info: Pick<FilmSceneInfo, 'set' | 'world
  */
 export function withSet(doc: SceneDoc, info: FilmSceneInfo, set: string | null): FilmSceneInfo {
   return { ...info, set, world: ownWorld(doc, info) ?? skyOf(doc, set) };
+}
+
+/**
+ * Gives a scene that plays in a set made for another light the hour its heading names: the same place by day and by
+ * night (sets/light/hours.ts). A scene whose set fits, or whose heading says nothing, keeps the set as it is; null.
+ */
+export function hourOfHeading(doc: SceneDoc, scene: ScriptScene): WrittenHour | null {
+  const info = doc.getFilm().scenes[scene.number];
+  const set = info?.set ? readSet(doc, info.set) : null;
+  const none = () => writeHour(doc, { scene: scene.number }, null, null);
+  if (!set || SET_KINDS[set.info.kind]?.own_sky) return none();
+  const has = lightOfSet(set);
+  const wants = lightOfScene(scene, has);
+  if (!wants || !has || wants === has) return none();
+  return writeHour(doc, { scene: scene.number }, { time: timeNamed(scene.heading, wants) }, info.set);
 }
 
 /** Words of the hour and the weather that name a light; the first that fits counts. */

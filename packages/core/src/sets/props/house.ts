@@ -218,7 +218,7 @@ export function buildHouse(o: HouseOptions): Shape {
           addWindow(b, {
             w: h.w,
             h: h.h,
-            lit: o.lit && rng.chance(0.6),
+            lit: rng.chance(0.6) && o.lit,
             panes: [2, 2],
             casing: 0.08,
             shutters: false,
@@ -241,7 +241,7 @@ export function buildHouse(o: HouseOptions): Shape {
         addWindow(b, {
           w: h.w,
           h: h.h,
-          lit: o.lit && rng.chance(0.5),
+          lit: rng.chance(0.5) && o.lit,
           panes: [2, 2],
           casing: 0.08,
           rng,
@@ -251,7 +251,7 @@ export function buildHouse(o: HouseOptions): Shape {
   });
 
   // ------------------------------------------------ windows and doors of the front
-  const lit = () => o.lit && rng.chance(0.78);
+  const lit = () => rng.chance(0.78) && o.lit;
   for (const h of front.slice(1))
     if (h !== shopWin)
       unit([h.x, -D / 2, base + h.z], 0, () =>

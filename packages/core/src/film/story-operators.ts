@@ -30,7 +30,8 @@ import {
   shotOf,
   worldParam,
 } from './params';
-import { withSet } from './scene-set';
+import { writeHour } from '../sets/light/hours';
+import { hourOfHeading, withSet } from './scene-set';
 import { scriptScenes, type ScriptScene } from './scenes';
 import { shotsFromScript } from './shots-from-script';
 import { stagingReport } from './stage-operators';
@@ -478,7 +479,12 @@ const sceneOp = defineOperator({
       ctx.report('WARNING', 'The film has no script: this scene is known by its number alone');
     }
     const d = defaultSceneInfo();
-    let next: FilmSceneInfo = { ...d, ...film.scenes[p.number] };
+    const had = film.scenes[p.number]?.set ?? null;
+    const other =
+      (p.set !== undefined && (p.set === null ? null : setOf(doc, p.set)) !== had) || p.clear.includes('set');
+    // the hour it gave its old set goes with that set
+    if (other) writeHour(doc, { scene: p.number }, null, null);
+    let next: FilmSceneInfo = { ...d, ...doc.getFilm().scenes[p.number] };
     // the set it had tells whether its sky is that set's
     for (const k of p.clear) if (k !== 'set') Object.assign(next, { [k]: d[k] });
     if (p.set !== undefined) next = withSet(doc, next, p.set === null ? null : setOf(doc, p.set));
@@ -491,10 +497,16 @@ const sceneOp = defineOperator({
     next.look = mergeLook(next.look, p.look);
     // a set the film does not know as one yet would hide nothing in the other scenes
     const sets = next.set && !film.sets.includes(next.set) ? [...film.sets, next.set] : film.sets;
-    doc.updateFilm({ scenes: { ...film.scenes, [p.number]: next }, ...(sets === film.sets ? {} : { sets }) });
+    doc.updateFilm({
+      scenes: { ...doc.getFilm().scenes, [p.number]: next },
+      ...(sets === film.sets ? {} : { sets }),
+    });
+    const mine = script.find((s) => s.number === p.number);
+    if (other && next.set && mine) hourOfHeading(doc, mine);
+    next = doc.getFilm().scenes[p.number];
     return {
       number: p.number,
-      heading: script.find((s) => s.number === p.number)?.heading ?? null,
+      heading: mine?.heading ?? null,
       ...next,
       set_name: next.set ? (doc.getCollection(next.set)?.name ?? null) : null,
       shots: getShots(doc)
