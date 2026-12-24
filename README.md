@@ -2,10 +2,12 @@
 
 A collaborative, offline-capable 3D editor for the web, modeled on Blender's workflow, naming and
 keymap. It covers mesh, curve and text modeling, modifiers, constraints, armatures with IK and
-skinning, shape keys, particle scattering and collection instances, rigid-body physics,
-procedural materials, a physical sky and mist, keyframe animation with drivers and F-curve
+skinning, shape keys, particles, simulations of rigid bodies, cloth, ropes and water, procedural and
+image materials, a physical sky and mist, keyframe animation with clips, drivers and F-curve
 modifiers, and two renderers: real-time WebGL rasterization and a CPU path tracer that runs on
-Web Workers in the browser or in render processes on the server.
+Web Workers in the browser or in render processes on the server. On top of it stands everything an
+animated short needs: script, shots, characters that act and speak, sets, effects, the look of the
+picture, sound, the cut and the finished file.
 
 The editor is an installable PWA that works offline and saves to your browser or to WebDAV. Every
 change syncs live to all devices that have the project open. AI agents can build, animate and
@@ -15,30 +17,28 @@ editor can be improved from real usage.
 > **Scope, honestly.** Blender is the product of three decades of work. This project implements a
 > broad subset of its modeling, rigging, animation, simulation and rendering features (listed area
 > by area in [docs/features.md](docs/features.md)) on an architecture where every action is an
-> operator in one registry: about 290 operators, shared by menus, hotkeys, the JavaScript console
-> and MCP agents. Several areas are simpler than in Blender: bones are posed from the Properties
-> editor or by operators (there is no interactive Pose Mode, and no Edit Mode for curves or
-> armatures in the viewport), particle systems are static scatters, physics covers rigid bodies
-> only, the path tracer runs on CPUs only, and UV unwrapping projects charts instead of computing
-> a conformal unwrap. Not implemented: geometry and shader node editors, the compositor, Grease
-> Pencil, the video sequencer, cloth, soft body, fluid and smoke simulation, hair, motion
-> tracking, Python scripting and add-ons.
+> operator in one registry: about 410 operators, shared by menus, hotkeys, the JavaScript console
+> and MCP agents. Several areas are simpler than in Blender: there is no Edit Mode for curves or
+> armatures in the viewport, bones have XYZ Euler rotations, fire and smoke are sprites, the path
+> tracer runs on CPUs only, and UV unwrapping projects charts instead of computing a conformal
+> unwrap. Not implemented: geometry and shader node editors, the compositor, Grease Pencil, volumes
+> of fluid and smoke, hair simulation, motion tracking, Python scripting and add-ons.
 
 ## Highlights
 
 - **Blender-style interface** – 3D viewport with header menus, toolbar (T), sidebar (N) and
   navigation gizmo; outliner with rows for modifiers, constraints, particle systems and rigid
   bodies; a Properties editor with Blender's tabs (Render, Output, Scene, World, Object, Modifiers,
-  Particles, Physics, Object Constraints, Object Data, Material); timeline, dope sheet, UV editor,
-  info log and JavaScript console; Layout, Modeling, Shading, Animation, Scripting and Director
-  workspaces; Blender's keymap (G/R/S with axis constraints and numeric input, Tab, Shift+A, Ctrl+P,
-  Shift+Ctrl+C, I, F12, numpad views…), F3 operator search, _Adjust Last Operation_ and _Repeat
-  Last_ (Shift+R).
+  Particles, Physics, Object Constraints, Object Data, Material); timeline, dope sheet, graph
+  editor, clips, the edit, UV editor, info log and JavaScript console; twelve workspaces that follow
+  the way a film is made, from Story to Deliver; Blender's keymap (G/R/S with axis constraints and
+  numeric input, Tab, Shift+A, Ctrl+P, Shift+Ctrl+C, I, F12, numpad views…), F3 operator search,
+  _Adjust Last Operation_ and _Repeat Last_ (Shift+R).
 - **Modeling** – mesh primitives and 21 procedural generators (terrain, rock, tree, bush, grass,
   building, stairs, fence, column, arch, table, chair, gear, spring, wheel, pipe…); Edit Mode
   with vertex/edge/face selection and mesh tools (extrude, inset, bevel, loop cut, subdivide,
   bridge, spin, merge, dissolve, symmetrize, separate…); Bezier, NURBS and poly curves with bevel,
-  extrusion, fill and bevel objects; text objects with a built-in font; 22 modifier types,
+  extrusion, fill and bevel objects; text objects with a built-in font; 26 modifier types,
   including Subdivision Surface, Boolean, Bevel, Array, Mirror, Screw, Solidify, Shrinkwrap,
   Curve and Armature; sculpt and vertex paint modes; UV projections.
 - **Rigging and constraints** – armatures with bone chains, IK with pole targets, bone
@@ -64,10 +64,11 @@ editor can be improved from real usage.
   and view transforms, so a quick preview has the brightness and look of the final render. The
   server path traces in render processes of its own for MCP agents and the REST API.
 - **Animation** – keyframes on object, bone, material, light, camera, world, shape key and curve
-  properties; Bezier, linear and constant interpolation; constant, linear and cyclic
-  extrapolation; scripted drivers in a sandboxed Python-like expression language; F-curve
-  modifiers (Noise, Stepped, Generator, Limits, Envelope); camera turntables and visual-transform
-  baking; timeline and dope sheet.
+  properties; Bezier curves with handles to drag, linear and constant interpolation and easing;
+  constant, linear and cyclic extrapolation; clips on tracks that blend; Pose Mode with a library of
+  poses; follow-through, planted feet, recorded movement; scripted drivers in a sandboxed
+  Python-like expression language; F-curve modifiers (Noise, Stepped, Generator, Limits, Envelope);
+  camera turntables and visual-transform baking; timeline, dope sheet, graph editor and clips.
 - **Scene tools** – measure, ray cast and scene statistics; align, distribute, set dimensions,
   look at, drop to ground, snap to surface, array placement and scatter on surface.
 - **Files** – import and export glTF 2.0 (`.glb`/`.gltf`), OBJ, STL and PLY. The glTF exporter
@@ -87,9 +88,17 @@ editor can be improved from real usage.
   exports on your device (render workers and WebCodecs in the browser, no server needed, offline
   too); the server exports with ffmpeg as background jobs (MCP, REST, and the window's second
   choice). See [docs/video-export.md](docs/video-export.md).
+- **Animated films** – a short from the script to the file, all of it operators: a screenplay in
+  Fountain, broken down into scenes, roles and lines; a camera plan with everybody on their marks;
+  characters with faces, hands and clothes from a few numbers; 14 kinds of places in 59 variants
+  with hours and weather; 85 ready movements, and `film.perform`, which acts what the script says
+  with voices and moving lips; fire, rain, snow, sea, cloth, ropes and swarms; motion blur, focus,
+  soft shadows and 22 finished looks; spoken lines, a score and sound effects made without any
+  recording, and a mix at the right loudness; an edit timeline that plays the film with its sound;
+  checks that say what is wrong and what mends it. See [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
-  subtitles, made by the server (REST). Pictures are kept between exports, so a changed title or a
-  new mix takes seconds. See [docs/film-export.md](docs/film-export.md).
+  subtitles, made by the server (MCP, REST). Pictures are kept between exports, so a changed title
+  or a new mix takes seconds. See [docs/film-export.md](docs/film-export.md).
 - **Model store** – 173 original procedural models (furniture, props, food, nature, buildings,
   street, sports, vehicles, people and animals) and, through the server, the Khronos glTF samples,
   Poly Haven, Sketchfab, Poly Pizza and your own JSON catalogs: searched lazily, downloaded and
@@ -113,12 +122,13 @@ editor can be improved from real usage.
 - **Real-time collaboration** – every change syncs to all devices with the project open (Yjs
   CRDT over WebSockets, plus BroadcastChannel between tabs); presence avatars, remote selections,
   "follow" another user's view; per-user undo.
-- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 46 tools to manage projects, inspect
+- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 54 tools to manage projects, inspect
   scenes (`get_scene`, `get_object` and `get_mesh_data` report evaluated values and evaluation
   problems, `get_instances` where scattered instances are), run any operator (`run_operator`, or
   `batch` for many in one undo step), edit meshes, set materials, modifiers, keyframes and scene
   settings, import and export files, render images or animations (`render_image`, `render_animation`
-  with contact sheets, GIF and APNG), export videos (`export_video`), insert store models
+  with contact sheets, GIF and APNG), export videos (`export_video`), make films (`film_overview`,
+  `film_frames`, `film_listen`, `film_check`, `film_export`), insert store models
   (`store_search`, `store_add`), stage a host's scene brief (`desk_stage_brief`,
   `desk_shot_results`) and hand the embedded desk its state (`desk_state_export`,
   `desk_state_import`), and drive the live editor UI. [`scripts/mcp.mjs`](scripts/mcp.mjs) is a small

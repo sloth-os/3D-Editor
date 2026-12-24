@@ -671,24 +671,24 @@ order that works, each `{id, label, state, about, calls}`. `state` is `done`, `p
 and what is missing; `calls` go on with it and can be sent as they are. What somebody has to say
 first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first one that is not done.
 
-| Step        | What it looks at                                               |
-| ----------- | -------------------------------------------------------------- |
-| `settings`  | Title and shape of the film                                    |
-| `script`    | Whether there is one, its scenes and lines                     |
-| `breakdown` | Roles and scenes of the script kept in the film                |
-| `cast`      | Roles that nobody plays yet, with a character for each         |
-| `sets`      | Scenes without a place; scenes at one place share a set        |
-| `shots`     | Scenes without shots, shots without a camera                   |
-| `voices`    | Lines of the script nobody has spoken                          |
-| `acting`    | Scenes in which nobody moves                                   |
-| `effects`   | Rain, fire, fireflies, steam …, in the scenes that speak of it |
-| `look`      | Whether the film has a look                                    |
-| `music`     | Whether there is a score                                       |
-| `ambience`  | Scenes whose place cannot be heard                             |
-| `sounds`    | What the script writes in capitals or as a sound               |
-| `subtitles` | Spoken lines without a subtitle                                |
-| `titles`    | Title and credits                                              |
-| `check`     | What `film.check` finds, with the calls that mend it           |
+| Step        | What it looks at                                                   |
+| ----------- | ------------------------------------------------------------------ |
+| `settings`  | Title and shape of the film                                        |
+| `script`    | Whether there is one, its scenes and lines                         |
+| `breakdown` | Roles and scenes of the script kept in the film                    |
+| `cast`      | Roles that nobody plays yet, with a character for each             |
+| `sets`      | Scenes without a place; scenes at one place share a set            |
+| `shots`     | Scenes without shots, shots without a camera                       |
+| `voices`    | Lines of the script nobody has spoken                              |
+| `acting`    | Scenes in which nobody moves                                       |
+| `effects`   | Rain, fire, fireflies, steam …, in the scenes that speak of it     |
+| `look`      | Whether the film has a look                                        |
+| `titles`    | Title and credits                                                  |
+| `music`     | Whether there is a score, and whether it lasts as long as the film |
+| `ambience`  | Scenes whose place and weather cannot be heard                     |
+| `sounds`    | What the script writes in capitals or as a sound                   |
+| `subtitles` | Spoken lines without a subtitle                                    |
+| `check`     | What `film.check` finds, with the calls that mend it               |
 
 Following the calls step by step makes a whole film from a script: a draft in which everything is
 there, to be looked at and made better.
@@ -697,8 +697,9 @@ there, to be looked at and made better.
 rains", "spooky", "sits down". An entry is `{kind, id, about, use}`; `use` is the call that brings
 it in, with what it still needs in angle brackets (`<character>`, `<shot>`). It covers movements and
 faces, characters, voices, props and places, effects, moving water, wind, cloth, ropes, soft things,
-sounds and music, looks, framings, camera moves, transitions and titles. Without `search` it tells
-the kinds and how many there are of each.
+sounds and music, looks, framings, camera moves, transitions and titles; under `setting` it knows
+which operator sets motion blur, depth of field, soft shadows, haze, slow motion or a held picture.
+Without `search` it tells the kinds and how many there are of each.
 
 ## The picture of a film frame
 
