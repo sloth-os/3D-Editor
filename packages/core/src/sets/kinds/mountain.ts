@@ -1,3 +1,4 @@
+import { namePart } from '../views';
 import type { Vec2, Vec3 } from '../../math/types';
 import { clampNum, smoothstep } from '../../generate/builder';
 import { choice, flag, metres, share } from '../props/define';
@@ -339,7 +340,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     });
   }
   if (p.cabin) {
-    pl.put(
+    const home = pl.put(
       'cabin',
       'cabin',
       {
@@ -355,6 +356,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
       K[1],
       { layer: 'structures', yaw: cabinYaw, z: site.height(K[0], K[1]) },
     );
+    namePart(pl, home, 'Cabin Window', ['glass', 'pane']);
+    namePart(pl, home, 'Cabin Door', ['door']);
     site.addSolid({
       key: 'cabin',
       at: K,

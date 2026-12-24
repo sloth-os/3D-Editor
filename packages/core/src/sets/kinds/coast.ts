@@ -12,6 +12,7 @@ import { isDark, lightChoice, placeLight } from './light';
 import { colors, fishingBoat, pier, seaMist, sky, tower, type CoastParams } from './coast-parts';
 import { openSea } from './open-sea';
 import { sea } from './sea';
+import { namePart } from '../views';
 
 /*
  * COAST: places at the sea. LIGHTHOUSE_ISLAND is a rock with a tower, a pier, a cove and, behind the tower,
@@ -391,7 +392,7 @@ function island(b: SetBasics, p: CoastParams): SetPlan {
     : null;
   if (p.cottage) {
     const yaw = facing(C, at(-7, -8));
-    pl.put(
+    const home = pl.put(
       'cottage',
       'house',
       {
@@ -419,6 +420,8 @@ function island(b: SetBasics, p: CoastParams): SetPlan {
         sink: 0.05,
       },
     );
+    namePart(pl, home, 'Cottage Window', ['glass', 'pane']);
+    namePart(pl, home, 'Cottage Door', ['door']);
   }
   const deck = 1.15;
   const pr = p.pier
