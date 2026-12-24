@@ -13,6 +13,8 @@ import { HEAD_SLOTS, faceMesh, type FaceMesh, type HeadSlot } from './face';
 import { faceShifts } from './face-keys';
 import { bodyColors, faceColors, faceGroups, lidShifts } from './face-skin';
 import { hairSurface } from './hair';
+import { alongChain } from './chains';
+import type { HairHold } from './hair-lock';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign } from './spec';
 import { loopAt, mergeSurface, sewLoops, sewOn, surfaceOf, trimSurface, type Surface } from './surface';
@@ -71,6 +73,10 @@ function shaded(hex: string, k: number, towards: readonly [number, number, numbe
   return `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
 }
 
+/** `t` of the way from one colour to another. */
+const blended = (a: string, b: string, t: number): string =>
+  shaded(a, t, [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16)) as [number, number, number]);
+
 const TITLES: Record<string, string> = {
   tshirt: 'T-shirt',
   longsleeve: 'Longsleeve',
@@ -93,6 +99,35 @@ function groupsOf(w: SkinWeights): [string, Float32Array][] {
     g[i >> 2] = w.weight[i];
   }
   return [...dense].sort((a, b) => a[0] - b[0]).map(([b, weights]) => [w.bones[b], weights]);
+}
+
+/** The weights of what hangs on `base` and swings with chains of bones, as far as each vertex is held by them. */
+function swingGroups(
+  shape: BodyShape,
+  positions: readonly number[],
+  holds: readonly HairHold[],
+  base: string,
+): [string, Float32Array][] {
+  const n = positions.length / 3;
+  const out = new Map<string, Float32Array>([[base, new Float32Array(n).fill(1)]]);
+  const chains = new Map(shape.skeleton.chains.map((c) => [c.name, c]));
+  const rest = out.get(base)!;
+  holds.forEach((hold, v) => {
+    for (const { name, share } of hold ?? []) {
+      const c = chains.get(name);
+      if (!c || !(share > 1e-3)) continue;
+      const w = alongChain(c.points, [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]);
+      w.forEach((x, i) => {
+        if (!(x > 1e-3)) return;
+        let g = out.get(c.bones[i]);
+        if (!g) out.set(c.bones[i], (g = new Float32Array(n)));
+        g[v] += x * share;
+        rest[v] -= x * share;
+      });
+    }
+    rest[v] = Math.max(0, rest[v]);
+  });
+  return [...out];
 }
 
 const vertexAt = (s: Surface, v: number): Vec3 => [
@@ -316,9 +351,18 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     put(
       'Hair',
       hair.surface,
-      [material('hair', 'Hair', design.hair.color, 0.5)],
+      [
+        material('hair', 'Hair', design.hair.color, 0.5),
+        material('hair_tie', 'Hair Tie', design.hair.tie, 0.7),
+        material(
+          'hair_roots',
+          'Hair Roots',
+          hair.shaved ? blended(design.hair.color, design.skin, 0.4) : design.hair.color,
+          0.9,
+        ),
+      ],
       hair.surface.positions,
-      [['head', new Float32Array(hair.surface.positions.length / 3).fill(1)]],
+      swingGroups(shape, hair.surface.positions, hair.holds, 'head'),
       hair.colors,
     );
 
@@ -341,11 +385,12 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     const g = slot === 'top' ? top! : bottom!;
     add(title, garmentSurface(shape, g, cell, slot === 'bottom' && top ? [top] : []), mats, g.bind);
   }
+  const seen = new Set(parts.flatMap((p) => p.materials));
   return {
     shape,
     face,
     parts,
-    materials,
+    materials: materials.filter((m) => seen.has(m.key)),
     vertices: parts.reduce((a, p) => a + p.mesh.positions.length / 3, 0),
     faces: parts.reduce((a, p) => a + p.mesh.faces.length, 0),
   };

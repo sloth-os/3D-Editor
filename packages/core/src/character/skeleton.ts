@@ -14,6 +14,7 @@ import {
 } from '../desk/characters/rig';
 import { faceMeasures, type FaceMeasures } from './face-measures';
 import type { CharacterDesign } from './spec';
+import { chainSpecs, swingChains, type SwingChain } from './chains';
 
 /*
  * The bones of a film character. The desk's 22 come first, with their names, order, directions and
@@ -76,6 +77,8 @@ export interface CharacterSkeleton {
   extra: BoneSpec[];
   helpers: HelperBone[];
   fingers: FingerPlan[];
+  /** What swings: hair, scarves, skirts of coats. */
+  chains: SwingChain[];
   hands: Record<Side, HandFrame>;
   /** Rest matrices (character space) of every bone. */
   rest: Map<string, Mat4>;
@@ -320,7 +323,12 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
     zAxis: [0, 0, 1],
   });
   for (const b of extra) if (!model.has(b.name)) model.set(b.name, model.get('head')!);
+  const chains = swingChains(design, marks, face);
+  for (const b of chainSpecs(chains)) {
+    extra.push(b);
+    model.set(b.name, model.get(b.parent!)!);
+  }
   const rest = new Map<string, Mat4>();
   for (const [name, r] of restMatrices(boneData([...bones, ...extra]))) rest.set(name, r.matrix);
-  return { marks, face, bones, extra, helpers, fingers, hands, rest, model };
+  return { marks, face, bones, extra, helpers, fingers, chains, hands, rest, model };
 }

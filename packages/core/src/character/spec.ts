@@ -41,7 +41,24 @@ export const CLOTHES_SLOT: Readonly<Record<ClothesItem, 'top' | 'bottom' | 'feet
   boots: 'feet',
 };
 
-export const HAIR_STYLES = ['cap', 'none'] as const;
+export const HAIR_STYLES = [
+  'side_part',
+  'short',
+  'tousled',
+  'bob',
+  'fringe',
+  'long',
+  'ponytail',
+  'bun',
+  'curls',
+  'afro',
+  'braids',
+  'undercut',
+  'spiky',
+  'combed_back',
+  'wreath',
+  'none',
+] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
 /** Shapes of the face, seen from the front. */
@@ -162,6 +179,9 @@ export const characterSpecSchema = z.object({
         .optional()
         .describe(`Hair: ${HAIR_STYLES.join(', ')}`),
       color: colour('Hair and brows').optional(),
+      length: dial('Length within the style: −1 shorter … 1 longer (bob, long, ponytail, braids, curls, afro, …)'),
+      volume: dial('−1 lying close … 1 full'),
+      tie: colour('Bands that hold a ponytail, a bun or braids').optional(),
     })
     .optional()
     .describe('Hair'),
@@ -193,7 +213,7 @@ export interface CharacterDesign {
   /** The desk's bone layout for these proportions. */
   layout: HumanoidLayout & { arms: number; hands: number; drop: number };
   skin: string;
-  hair: { style: HairStyle; color: string };
+  hair: { style: HairStyle; color: string; length: number; volume: number; tie: string };
   face: Required<CharacterFace>;
   eyes: Required<CharacterEyes>;
   clothes: { item: ClothesItem; color: string; trim: string }[];
@@ -281,6 +301,16 @@ const FACES: Record<HumanoidKind, { face: Partial<CharacterFace>; eyes: Partial<
     },
     eyes: { size: -0.35, tilt: -0.5, lids: 0.35, lashes: 0 },
   },
+};
+
+/** The cut of a kind that says nothing about it. */
+const HAIR_OF: Record<HumanoidKind, HairStyle> = {
+  adult: 'side_part',
+  man: 'side_part',
+  woman: 'bob',
+  child: 'tousled',
+  toddler: 'short',
+  elder: 'combed_back',
 };
 
 const DEFAULT_COLOURS: Readonly<Record<ClothesItem, { color: string; trim: string }>> = {
@@ -383,7 +413,13 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     build,
     layout,
     skin,
-    hair: { style: spec.hair?.style ?? 'cap', color: (spec.hair?.color ?? '#5b3a29').toLowerCase() },
+    hair: {
+      style: spec.hair?.style ?? HAIR_OF[kind],
+      color: (spec.hair?.color ?? '#5b3a29').toLowerCase(),
+      length: spec.hair?.length ?? 0,
+      volume: spec.hair?.volume ?? 0,
+      tie: (spec.hair?.tie ?? '#c8453b').toLowerCase(),
+    },
     face: { ...face, lip_color: face.lip_color.toLowerCase() },
     eyes: { ...eyes, color: eyes.color.toLowerCase() },
     clothes,
