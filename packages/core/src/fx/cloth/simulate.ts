@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Mat4 } from '../../math/types';
+import type { Mat4, Vec3 } from '../../math/types';
 import type { VertexGroupData } from '../../doc/types';
 import { vertexGroupWeights } from '../../mesh/shape-keys';
 import type { MeshData } from '../../mesh/types';
@@ -65,8 +65,9 @@ export type ClothParams = z.infer<typeof clothSchema>;
 const KEEP_EVERY = 24;
 /** Bytes of places kept for all cloths of a document. */
 const MOST_BYTES = 128 * 1024 * 1024;
-/** A shape that goes farther than this in one frame was put somewhere else (m). */
-const JUMP = 2.5;
+/** A shape that goes farther (m) or turns more (rad) than this in one frame was put somewhere else: a cut. */
+const JUMP = 0.9;
+const TURN = 0.9;
 
 interface Run {
   key: string;
@@ -212,26 +213,44 @@ function rewind(run: Run, h: ModifierHistory, frame: number): void {
   }
 }
 
+/** Where the middle of a shape went and how far it turned, when that is no movement but a cut; else null. */
+function cutBetween(from: Float64Array, to: Float64Array): { was: Vec3; is: Vec3; turn: number } | null {
+  const n = from.length / 3;
+  const was: Vec3 = [0, 0, 0];
+  const is: Vec3 = [0, 0, 0];
+  for (let i = 0; i < from.length; i++) {
+    was[i % 3] += from[i] / n;
+    is[i % 3] += to[i] / n;
+  }
+  let [dot, cross] = [0, 0];
+  for (let i = 0; i < from.length; i += 3) {
+    const [ax, ay] = [from[i] - was[0], from[i + 1] - was[1]];
+    const [bx, by] = [to[i] - is[0], to[i + 1] - is[1]];
+    dot += ax * bx + ay * by;
+    cross += ax * by - ay * bx;
+  }
+  const turn = Math.atan2(cross, dot);
+  const way = Math.hypot(is[0] - was[0], is[1] - was[1], is[2] - was[2]);
+  return way > JUMP || Math.abs(turn) > TURN ? { was, is, turn } : null;
+}
+
 /** One frame on. */
 function advance(run: Run, h: ModifierHistory, seconds: number): void {
   const frame = run.frame + 1;
   const { solver } = run;
   let from = run.shape;
   const to = shapeAt(h, frame, run.size) ?? from;
-  let [dx, dy, dz] = [0, 0, 0];
-  for (let i = 0; i < to.length; i += 3) {
-    dx += to[i] - from[i];
-    dy += to[i + 1] - from[i + 1];
-    dz += to[i + 2] - from[i + 2];
-  }
-  const n = run.size;
-  const jumped = Math.hypot(dx, dy, dz) / n > JUMP;
-  if (jumped) {
+  const cut = cutBetween(from, to);
+  const jumped = cut !== null;
+  if (cut) {
     // put somewhere else: it goes along as it hangs
-    for (let i = 0; i < solver.x.length; i += 3) {
-      solver.x[i] += dx / n;
-      solver.x[i + 1] += dy / n;
-      solver.x[i + 2] += dz / n;
+    const { x } = solver;
+    const [c, s] = [Math.cos(cut.turn), Math.sin(cut.turn)];
+    for (let i = 0; i < x.length; i += 3) {
+      const [px, py] = [x[i] - cut.was[0], x[i + 1] - cut.was[1]];
+      x[i] = cut.is[0] + c * px - s * py;
+      x[i + 1] = cut.is[1] + s * px + c * py;
+      x[i + 2] += cut.is[2] - cut.was[2];
     }
     solver.v.fill(0);
     from = to;

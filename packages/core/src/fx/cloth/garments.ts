@@ -295,7 +295,7 @@ export function cutGarment(body: FigureBody, cut: GarmentCut): GarmentMade | nul
       return [
         Math.cos(angle) * out,
         cy + Math.sin(angle) * out,
-        z + (q < 0 ? 0 : ROOM * (1 - (0.7 * q) / yoke)),
+        z + (q < 0 ? 0.3 * ROOM : 1.15 * ROOM * (1 - 0.35 * (q / yoke) ** 2)),
       ];
     }
     const j = row - collar - yoke;
@@ -434,7 +434,10 @@ function scarf(f: Flesh, neck: BoneData, cut: GarmentCut, cy: number): GarmentMa
   const lies = Array.from({ length: 41 }, (_, i) => {
     const a = FRONT + (2 * Math.PI * i) / 40;
     const r = reach(a);
-    return Math.max(z0, Math.min(z0 + 0.05, topAt(f, Math.cos(a) * r, cy + Math.sin(a) * r, 0.022) + 0.6 * high));
+    return Math.max(
+      z0,
+      Math.min(z0 + 0.05, topAt(f, Math.cos(a) * r, cy + Math.sin(a) * r, 0.022) + 0.6 * high),
+    );
   });
   for (let k = 0; k < 4; k++) {
     for (let i = 0; i < 40; i++) lies[i] = (lies[(i + 39) % 40] + 2 * lies[i] + lies[(i + 1) % 40]) / 4;
@@ -450,7 +453,9 @@ function scarf(f: Flesh, neck: BoneData, cut: GarmentCut, cy: number): GarmentMa
       const crease = 1 - 0.22 * Math.exp(-(((Math.abs(((v + 0.02) % 1) - 0.5) - 0.06) / 0.07) ** 2));
       const r = reach(a) + Math.cos(b) * thick * crease * (1 + 0.18 * Math.sin(a * 5 + 1));
       const z =
-        z0 + Math.sin(b) * high * (1 + 0.12 * Math.sin(a * 3)) - 0.022 * Math.max(0, Math.cos(a - FRONT));
+        lies[Math.round(u * 40) % 40] +
+        Math.sin(b) * high * (1 + 0.12 * Math.sin(a * 3)) -
+        0.022 * Math.max(0, Math.cos(a - FRONT));
       return [Math.cos(a) * r, cy + Math.sin(a) * r, z];
     },
     () => 1,

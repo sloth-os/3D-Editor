@@ -489,6 +489,8 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             ...base,
             thickness: 0.016,
             settle: 1.5,
+            // (the body before it takes most of the wind)
+            wind: p.preset === 'CAPE' || p.preset === 'SCARF' ? 1 : 0.5,
             wearer: bodies.map((o) => o.id),
             colliders: [...touches, ...worn.map((o) => o.id)],
             ...chosen(p),
