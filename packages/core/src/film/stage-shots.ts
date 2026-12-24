@@ -52,7 +52,7 @@ import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
-import { isVast, outlook, vastSpot } from './outlook';
+import { isOverhead, isVast, outlook, skyView, vastSpot } from './outlook';
 import { isCalled } from './stage-marks';
 
 /*
@@ -802,7 +802,7 @@ function audienceSide(scene: DeskScene, line: LineOfAction | null, frame: number
 }
 
 /**
- * What somebody sees who looks at something far away that no object stands for (the horizon, the sky): the way they
+ * What somebody sees who looks at something far away that no object stands for (the horizon, the sky above): the way they
  * look when they act already, else past the others, to the side of the line where the background of the scene's
  * shots is; where nothing is far away there, wherever it is (outlook.ts).
  */
@@ -821,12 +821,14 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   const acts = !!ctx.doc.getFilm().scenes[ctx.doc.getShotFilm(s.id).scene]?.acting;
   const looks = acts ? scene.looks(s.subjects[0], shotSamples(s)) : null;
   if (looks) likely.unshift(flat(looks));
+  const seen = [scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start] as const;
+  const up = isOverhead(ctx.doc.getShotFilm(s.id).plan?.what ?? '') ? skyView(...seen) : null;
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     seed: s.id,
     subjects: [],
-    start: outlook(scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start),
+    start: up ?? outlook(...seen),
   });
 }
 

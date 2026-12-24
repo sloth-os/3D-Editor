@@ -114,8 +114,13 @@ export class PerformMoves {
       if (yaw !== null) this.turn(p, yaw, t.from, text);
       return null;
     }
-    const starts =
-      p.stance === 'stand' || p.floor === null ? [p.at] : besideSeat(room, p.at, p.yaw, p.floor, p.b);
+    // nobody saw them get there: the way begins where it is best begun
+    const begins = p.stance === 'stand' && this.s.unseen(who, t.from) ? goal.from : undefined;
+    const starts = begins
+      ? [begins, p.at]
+      : p.stance === 'stand' || p.floor === null
+        ? [p.at]
+        : besideSeat(room, p.at, p.yaw, p.floor, p.b);
     const route = there
       ? { from: p.at, to: p.at, way: { points: [], length: 0 } as StageWay }
       : goal.places.length
@@ -157,7 +162,10 @@ export class PerformMoves {
         start = cut.at;
         length = most;
         this.put(p, t.from, start, yawTo(start, points[0]), text);
-      } else this.s.hurried += Math.max(0, time(v) - time(speed));
+      } else {
+        if (start === begins) this.put(p, t.from, start, yawTo(start, points[0] ?? route.to), text);
+        this.s.hurried += Math.max(0, time(v) - time(speed));
+      }
     }
     if (p.stance !== 'stand') this.rise(p, t.from, text, start);
     let from = Math.max(t.from, p.free);

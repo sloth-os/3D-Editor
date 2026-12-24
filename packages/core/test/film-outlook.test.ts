@@ -12,7 +12,7 @@ import {
   type Vec3,
 } from '../src';
 import type { CameraPose } from '../src/desk/moves';
-import { isVast, outlook, vastSpot } from '../src/film/outlook';
+import { isOverhead, isVast, outlook, skyView, vastSpot } from '../src/film/outlook';
 import type { CameraSpot } from '../src/film/stage-shots';
 import { filmEditor } from './film-script-fixture';
 import { yardFilm, type Yard } from './film-yard-fixture';
@@ -90,6 +90,23 @@ describe('what somebody sees far away', () => {
     const view = scene.camera(s.camera!, s.frame_start)!;
     expect(view.forward[0]).toBeGreaterThan(0.9);
     expect(view.position[2]).toBeCloseTo(scene.subject(anna, s.frame_start)!.eyes[2], 1);
+  });
+
+  it('is the sky when they look up: over the roofs, where most of it is seen, and none under a ceiling', () => {
+    expect(['the sky', 'the first stars', 'the moon over the hill'].every(isOverhead)).toBe(true);
+    expect(['the horizon', 'a star-shaped lamp', 'the sea'].some(isOverhead)).toBe(false);
+    const up = (y: Yard) => skyView(new DeskScene(y.doc), EYES, [[0, 1]], 28, 1);
+    const free = up(yardFilm(QUIET))!;
+    expect(Math.asin(way(free)[2]) * (180 / Math.PI)).toBeCloseTo(38, 0);
+    expect(way(free)[1]).toBeGreaterThan(0.7);
+    // before a high house: more steeply, over its roof
+    const house = yardFilm(QUIET);
+    house.box('House', [0, 8, 5], [30, 2, 10]);
+    const over = up(house)!;
+    expect(way(over)[2]).toBeGreaterThan(way(free)[2] + 0.1);
+    const hall = yardFilm(QUIET);
+    hall.box('Ceiling', [0, 0, 5], [80, 80, 0.2]);
+    expect(up(hall)).toBeNull();
   });
 });
 

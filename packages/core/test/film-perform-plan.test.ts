@@ -114,6 +114,23 @@ describe('where people go', () => {
     expect(s.of('Ben', 'LOOK')[0].target).toEqual({ type: 'WHO', who: 'ANNA' });
   });
 
+  it('crosses a place from one side to the other, begun there when nobody saw them come', () => {
+    const square = (y: Yard) => y.mark('Square', [0, -8, 0]);
+    const s = act('The yard lies still.\n\nANNA walks across the square.', { only: ['Anna'], more: square });
+    const [walk] = s.of('Anna', 'WALK');
+    const middle: Vec3 = [0, -8, 0];
+    for (const at of [walk.start, end(walk)]) expect(apart(at, middle)).toBeGreaterThan(1.2);
+    // over its middle: both ends are as far apart as the way is long
+    expect(apart(walk.start, end(walk))).toBeGreaterThan(0.95 * walk.length);
+    expect(walk.length).toBeGreaterThan(3.5);
+    // who stands on one side of it goes to the other
+    const t = act('ANNA stands by the gate.\n\nAnna crosses the middle.', { only: ['Anna'] });
+    const [over] = t.of('Anna', 'WALK');
+    expect(over.start[0]).toBeGreaterThan(1.2);
+    expect(end(over)[0]).toBeLessThan(0);
+    expect(apart(end(over), [0, 0, 0])).toBeGreaterThan(1.2);
+  });
+
   it('steps back with the face to what is left', () => {
     const s = act('ANNA stands by the bench.\n\nAnna steps back.', { only: ['Anna'] });
     const [walk] = s.of('Anna', 'WALK');
@@ -266,6 +283,14 @@ describe('what the hands do', () => {
     // on its top: the middle of the ball half its height over it
     expect(puts.at[2]).toBeCloseTo(0.45 + 0.12, 2);
     expect(s.of('Anna', 'HOLD')[0].let_go).toBe(puts.from);
+  });
+
+  it('has who stops stand still, which needs no movement', () => {
+    const s = act('ANNA walks to the gate. She stops and looks up at the sky.', { only: ['Anna'] });
+    expect(s.not).toEqual([]);
+    const [walk] = s.of('Anna', 'WALK');
+    const up = s.of('Anna', 'LOOK').find((a) => a.target.type === 'POINT' && a.target.at[2] > 3)!;
+    expect(up.from).toBeGreaterThanOrEqual(walk.to - 12);
   });
 
   it('says what no movement of the library is', () => {

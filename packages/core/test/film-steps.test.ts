@@ -27,7 +27,11 @@ It rains. Pip runs through the grass and laughs.
 `;
 
 /** What stands in angle brackets in the calls, filled in. */
-const FILL: Record<string, unknown> = { '<look>': 'storybook', '<[x, y, z]>': [0.6, 0.9, 1] };
+const FILL: Record<string, unknown> = {
+  '<mood>': 'TENDER',
+  '<look>': 'storybook',
+  '<[x, y, z]>': [0.6, 0.9, 1],
+};
 const filled = (params: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(params).map(([k, v]) => {
@@ -80,10 +84,10 @@ describe('the steps of a film', () => {
       'acting',
       'effects',
       'look',
+      'titles',
       'music',
       'ambience',
       'sounds',
-      'titles',
     ]);
     expect(states(e.doc)).toMatchObject({
       settings: 'done',
@@ -96,7 +100,7 @@ describe('the steps of a film', () => {
       .listStrips()
       .flatMap((s) => (s.bus === 'AMBIENCE' && s.sound ? [e.doc.getSound(s.sound)!] : []));
     expect(kinds.map((s) => (s.recipe as { generator: string }).generator).sort()).toEqual([
-      'ambience.nature',
+      'ambience.rain',
       'ambience.room',
     ]);
     expect(filmChecks(e.doc).filter((f) => f.severity === 'error')).toEqual([]);
@@ -127,6 +131,45 @@ describe('the steps of a film', () => {
     });
     e.ok('film.settings', { author: 'Ada' });
     expect(step(e.doc, 'titles').calls).toEqual([{ operator: 'film.credits', params: {} }]);
+  });
+
+  it('have the music last as long as the film, credits and all', () => {
+    const e = filmEditor();
+    e.ok('film.settings', { title: 'Night Bus', author: 'Ada' });
+    e.ok('desk.shot_add', { name: '010', framing: 'wide', duration_s: 6, solve: true });
+    e.ok('sound.score', { mood: 'TENDER' });
+    expect(step(e.doc, 'music')).toMatchObject({ state: 'done', calls: [] });
+    e.ok('film.credits');
+    const short = step(e.doc, 'music');
+    expect(short.state).toBe('partly');
+    expect(short.about).toMatch(/ends \d+\.\d s before the film does/);
+    e.ok(short.calls[0].operator, filled(short.calls[0].params));
+    expect(step(e.doc, 'music').state).toBe('done');
+    expect(e.doc.listStrips().filter((s) => s.bus === 'MUSIC')).toHaveLength(1);
+  });
+
+  it('hear the weather of a scene: outside, and from inside', () => {
+    const e = filmEditor();
+    const hears = (heading: string, action: string) => {
+      e.ok('film.script_set', { text: `${heading}\n\n${action}\n` });
+      e.ok('film.shots_from_script', { cameras: 'NONE' });
+      const [call] = step(e.doc, 'ambience').calls;
+      // what is proposed can be sent
+      e.ok(call.operator, call.params);
+      const [strip] = e.doc.listStrips();
+      e.ok('film.strip_remove', { strip: strip.id });
+      return [call.params.generator, call.params.params];
+    };
+    expect(hears('EXT. SQUARE - DUSK', 'It snows.')).toEqual([
+      'ambience.wind',
+      { kind: 'SNOW', strength: 0.15 },
+    ]);
+    expect(hears('INT. HUT - NIGHT', 'A blizzard rages outside.')).toEqual([
+      'ambience.wind',
+      { kind: 'HOWL', strength: 0.8 },
+    ]);
+    expect(hears('INT. KITCHEN - DAY', 'Rain on the panes.')).toEqual(['ambience.rain', { on: 'WINDOW' }]);
+    expect(hears('EXT. SQUARE - DAY', 'Nobody is there.')[0]).not.toBe('ambience.rain');
   });
 
   it('see which effect a script asks for, and take a like one for it', () => {

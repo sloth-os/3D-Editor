@@ -34,11 +34,11 @@ export const FILM_STEPS = {
   acting: 'The acting',
   effects: 'Weather, fire, magic',
   look: 'The look',
+  titles: 'Title and credits',
   music: 'The music',
   ambience: 'The sound of the places',
   sounds: 'The sounds of what happens',
   subtitles: 'Subtitles',
-  titles: 'Title and credits',
   check: 'What the checks say',
 } as const;
 export type FilmStepId = keyof typeof FILM_STEPS;
@@ -105,11 +105,35 @@ const LIKE: Partial<Record<EffectPresetName, readonly EffectPresetName[]>> = {
   campfire: ['fire'],
 };
 
+/** The effects the words of a scene ask for. */
+function spokenEffects(scene: ScriptScene): EffectPresetName[] {
+  const said = [scene.heading, ...scene.action].join('\n');
+  const out: EffectPresetName[] = [];
+  for (const [re, preset] of EFFECT_WORDS)
+    if (re.test(said) && !out.some((x) => LIKE[x]?.includes(preset))) out.push(preset);
+  return out;
+}
+
+/** What weather sounds like, outside and in a room. */
+const WEATHER_SOUND: Partial<
+  Record<EffectPresetName, (inside: boolean) => readonly [string, Record<string, unknown>]>
+> = {
+  rain: (inside) => ['ambience.rain', inside ? { on: 'WINDOW' } : {}],
+  downpour: (inside) => ['ambience.rain', { ...(inside ? { on: 'WINDOW' } : {}), amount: 0.9 }],
+  snow: (inside) => ['ambience.wind', { kind: inside ? 'HOWL' : 'SNOW', strength: 0.15 }],
+  blizzard: (inside) => ['ambience.wind', { kind: inside ? 'HOWL' : 'SNOW', strength: 0.8 }],
+  sand: (inside) => ['ambience.wind', { kind: inside ? 'HOWL' : 'DESERT', strength: 0.9 }],
+};
+
 /** What a place sounds like while nobody does anything there. */
 function placeSound(
   doc: SceneDoc,
   scene: ScriptScene,
 ): { generator: string; params: Record<string, unknown> } {
+  for (const preset of spokenEffects(scene)) {
+    const weather = WEATHER_SOUND[preset]?.(scene.int_ext === 'INT');
+    if (weather) return { generator: weather[0], params: weather[1] };
+  }
   const set = doc.getFilm().scenes[scene.number]?.set;
   const info = set ? readSet(doc, set)?.info : null;
   const night = scene.daytime === 'NIGHT' || scene.daytime === 'DUSK';
@@ -215,8 +239,9 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   acting();
   effects();
   look();
-  sound();
   titles();
+  sound();
+  subtitles();
   check();
   return out;
 
@@ -361,15 +386,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
 
   function effects(): void {
     const there = doc.listObjects().filter((x) => x.effect);
-    const wanted: { preset: EffectPresetName; scene: string }[] = [];
-    for (const s of scenes) {
-      const said = [s.heading, ...s.action].join('\n');
-      for (const [re, preset] of EFFECT_WORDS) {
-        if (!re.test(said)) continue;
-        if (wanted.some((w) => w.scene === s.number && LIKE[w.preset]?.includes(preset))) continue;
-        wanted.push({ preset, scene: s.number });
-      }
-    }
+    const wanted = scenes.flatMap((s) => spokenEffects(s).map((preset) => ({ preset, scene: s.number })));
     /** Whether an effect that shows it is seen in the scene. */
     const seen = (w: { preset: EffectPresetName; scene: string }): boolean =>
       there.some((o) => {
@@ -438,11 +455,17 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       strips.filter((s) => s.strip.type === 'SOUND' && s.strip.bus === bus);
     const music = on('MUSIC');
     const nothing = !film.shots.length;
+    const ends = Math.max(0, ...music.map((s) => s.start + s.length));
+    const short = music.length && film.length - ends > 1.5 * fps ? (film.length - ends) / fps : 0;
     add(
       'music',
-      music.length ? 'done' : nothing ? 'optional' : 'open',
-      music.length ? few(music.map((s) => s.strip.name)) : 'None',
-      music.length ? [] : [filmCall('sound.score', scenes.length ? { by_scene: true } : { mood: '<mood>' })],
+      short ? 'partly' : music.length ? 'done' : nothing ? 'optional' : 'open',
+      music.length
+        ? `${few(music.map((s) => s.strip.name))}${short ? `, which ends ${short.toFixed(1)} s before the film does` : ''}`
+        : 'None',
+      music.length && !short
+        ? []
+        : [filmCall('sound.score', scenes.length ? { by_scene: true } : { mood: '<mood>' })],
     );
 
     const beds = on('AMBIENCE');
@@ -494,15 +517,18 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
     );
   }
 
-  function titles(): void {
-    const subtitles = strips.filter((s) => s.strip.type === 'SUBTITLE').length;
+  function subtitles(): void {
+    const there = strips.filter((s) => s.strip.type === 'SUBTITLE').length;
     const lines = scenes.some((s) => s.lines.length);
     add(
       'subtitles',
-      subtitles ? 'done' : lines ? 'optional' : 'none',
-      subtitles ? count(subtitles, 'subtitle') : lines ? 'None' : 'Nobody speaks',
-      subtitles || !lines ? [] : [filmCall('film.subtitles')],
+      there ? 'done' : lines ? 'optional' : 'none',
+      there ? count(there, 'subtitle') : lines ? 'None' : 'Nobody speaks',
+      there || !lines ? [] : [filmCall('film.subtitles')],
     );
+  }
+
+  function titles(): void {
     const cards = strips.filter((s) => s.strip.type === 'TITLE');
     const last = film.shots[film.shots.length - 1];
     const end = last ? last.start + last.length : 0;

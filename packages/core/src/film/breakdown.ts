@@ -101,12 +101,28 @@ function introductions(script: FountainScript, book: NameBook): Map<string, stri
     for (const hit of book.find(words.map((w) => w.word))) {
       if (out.has(hit.name) || hit.owns) continue;
       const last = words[hit.to - 1];
-      const rest = text.slice(last.at + last.word.length);
-      const m = /^\s*(?:\(([^)]*)\))?(?:,\s*((?:an?|the|his|her|\d)[^,.;:]*)(?=[,.;:]))?/i.exec(rest);
-      out.set(hit.name, [m?.[1], m?.[2]].filter(Boolean).join(', ').trim());
+      out.set(hit.name, introduction(text.slice(last.at + last.word.length)));
     }
   }
   return out;
+}
+
+/**
+ * What follows a name to say who it is: '(40)', ', a keeper', ', 8, a girl in a red scarf'. How somebody is
+ * dressed counts only after the age: ', in the doorway,' says where they are.
+ */
+function introduction(rest: string): string {
+  const m = /^\s*(?:\(([^)]*)\))?(?:,\s*((?:(?:an?|the|his|her|their)\b|\d)[^,.;:]*)(?=[,.;:]))?/i.exec(rest);
+  const parts = [m?.[1], m?.[2]].filter((p): p is string => !!p);
+  const more = /^,\s*((?:an?|the|his|her|their|in|with|wearing|dressed)\b[^,.;:]*)(?=[,.;:])/i;
+  let left = rest.slice(m?.[0].length ?? 0);
+  while (parts.length && parts.length < 4 && /^\d/.test(parts[0].trim())) {
+    const next = more.exec(left);
+    if (!next) break;
+    parts.push(next[1]);
+    left = left.slice(next[0].length);
+  }
+  return parts.map((p) => p.trim()).join(', ');
 }
 
 /** The kind of actor that comes close to a character. */
@@ -229,6 +245,13 @@ export const spokenKey = (speaker: string, text: string): string =>
   `${speaker.toUpperCase()}|${scriptWords(text)
     .map((w) => w.word.toLowerCase())
     .join(' ')}`;
+
+/** Whether a text (what a shot is to show) already holds the words of a line, whatever stands between them. */
+export function tellsLine(text: string, line: string): boolean {
+  const words = (t: string): string => ` ${(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')} `;
+  const said = words(line);
+  return said.trim() !== '' && words(text).includes(said);
+}
 
 /** How long lines take in a film: as the sounds that say them, or else as the voices of its cast would. */
 export function filmScriptTiming(doc: SceneDoc): ScriptTiming {

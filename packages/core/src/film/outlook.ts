@@ -8,6 +8,7 @@ import {
 } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
 import type { Vec3 } from '../math/types';
+import { headNoun } from './script-words';
 import type { CameraSpot } from './stage-shots';
 
 /*
@@ -15,8 +16,9 @@ import type { CameraSpot } from './stage-shots';
  * object stands for it, and a thing nobody can stand before, a beam of light or the sea itself.
  */
 
-/** A look that goes farther than this meets nothing near (m). */
+/** A look that goes farther than this meets nothing near (m), and one up meets the sky. */
 const FAR_M = 25;
+const SKY_M = 120;
 /** The part of a picture that lies about the horizon: across it (of its half), and up and down (degrees). */
 const ACROSS = [-0.8, -0.4, 0, 0.4, 0.8] as const;
 const ABOUT_HORIZON = [-4, 1, 6, 11] as const;
@@ -114,6 +116,60 @@ export function outlook(
   // from high up the far lies below; else a little up: it lies above the middle of the picture
   const below = reach(scene, at, [d[0], d[1], -Math.tan(rad(8))], frame, HIGH_M) >= HIGH_M;
   return { position: at, target: [at[0] + d[0] * 10, at[1] + d[1] * 10, at[2] + (below ? -0.8 : 0.4)], lens };
+}
+
+/** What hangs above everybody's head: who looks at it looks up. */
+const OVERHEAD = /^(?:sky|heavens?|stars?|moon|sun|clouds?|lightning|rain|snow|snowflakes?|comet|rainbow)$/i;
+export const isOverhead = (what: string): boolean =>
+  OVERHEAD.test(headNoun(what.split(/\s+(?:over|above|between|through)\s+/i)[0]));
+/** How steeply one looks up, the likeliest first (degrees): with the roofs and tree tops at the lower edge. */
+const UPWARD = [38, 48, 58, 68] as const;
+/** The part of such a picture that is to be sky, and the least there may be. */
+const SKY_PART = [0.55, 0.3] as const;
+
+/**
+ * The picture of somebody who looks up at the sky: from their eyes, up as far as roofs and trees let see it, the
+ * first of the ways `likely` where that goes; null where there is no sky above them, under a ceiling.
+ */
+export function skyView(
+  scene: DeskScene,
+  eyes: Readonly<Vec3>,
+  likely: readonly (readonly [number, number])[],
+  lens: number,
+  frame: number,
+): CameraPose | null {
+  const { tanH, tanV } = lensTangents(lens, scene.aspect);
+  const [first] = likely;
+  const ways = [
+    ...likely,
+    ...Array.from({ length: ROUND / 2 }, (_, k) => {
+      const a = Math.atan2(first[1], first[0]) + (k * 4 * Math.PI) / ROUND;
+      return [Math.cos(a), Math.sin(a)] as const;
+    }),
+  ];
+  let best: { pose: CameraPose; part: number } | null = null;
+  for (const [x, y] of ways)
+    for (const up of UPWARD) {
+      const [c, z] = [Math.cos(rad(up)), Math.sin(rad(up))];
+      const at: Vec3 = [eyes[0] + x * c * AHEAD_M, eyes[1] + y * c * AHEAD_M, eyes[2] + z * AHEAD_M];
+      let open = 0;
+      for (const a of ACROSS)
+        for (const b of ACROSS) {
+          const [side, rise] = [a * tanH, b * tanV];
+          const dir: Vec3 = [x * (c - z * rise) - y * side, y * (c - z * rise) + x * side, z + c * rise];
+          const hit = scene.viewRays(frame).rc.cast(at, dir, SKY_M);
+          if (!hit || isOverhead(scene.doc.getObject(hit.target.objectId)?.name ?? '')) open++;
+        }
+      const part = open / ACROSS.length ** 2;
+      const pose = {
+        position: at,
+        target: [at[0] + 10 * x * c, at[1] + 10 * y * c, at[2] + 10 * z] as Vec3,
+        lens,
+      };
+      if (part >= SKY_PART[0]) return pose;
+      if (part >= SKY_PART[1] && (!best || part > best.part + 0.05)) best = { pose, part };
+    }
+  return best?.pose ?? null;
 }
 
 /** Longer than this nothing is stood before (m): a beam of light, the sea, a row of hills. */
