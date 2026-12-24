@@ -21,6 +21,8 @@ export interface SwingChain {
   /** Swings a second when it is let go; 0 swings for ever, 1 comes to rest without a swing. */
   stiffness: number;
   damping: number;
+  /** Most degrees each bone leaves its pose, for stiff cloth. */
+  limit?: number;
 }
 
 /** 'hair_side.L' with two bones: hair_side.1.L, hair_side.2.L. */
@@ -63,8 +65,10 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
     points: Vec3[],
     stiffness: number,
     damping: number,
+    limit?: number,
   ): void => {
-    out.push({ name, parent, points, bones: chainBones(name, points.length - 1), stiffness, damping });
+    const bones = chainBones(name, points.length - 1);
+    out.push({ name, parent, points, bones, stiffness, damping, ...(limit ? { limit } : {}) });
   };
   /** A place at an angle round the head (0 the front, 90 its left), `r` from its axis, `z` over the chin (head heights). */
   const at = (a: number, r: number, z: number): Vec3 => {
@@ -125,7 +129,7 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
     if (long !== undefined) {
       const hem = m.hipZ - (long + 0.45 * c.length) * (m.hipZ - m.kneeZ);
       const from = m.hipZ - 0.42 * (m.hipZ - hem);
-      const heavy = c.item === 'coat' ? 1 : 0;
+      const heavy = c.item === 'skirt' || c.item === 'dress' ? 0 : 1;
       for (const S of SIDES) {
         const x = sideSign(S) * m.hipX;
         for (const [name, dx, dy] of [
@@ -135,7 +139,7 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
         ] as const) {
           const [px, py] = [x + sideSign(S) * dx * h, dy * h];
           const points: Vec3[] = [0, 0.5, 1].map((t) => [px, py, from + (hem - from) * t]);
-          add(`coat_${name}.${S}`, `thigh.${S}`, points, 2.1 - 0.4 * heavy, 0.5 + 0.1 * heavy);
+          add(`coat_${name}.${S}`, `thigh.${S}`, points, 2.6 + heavy, 0.55, heavy ? 13 : 22);
         }
       }
     }
@@ -168,6 +172,10 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
 }
 
 /** The bones of chains, for the armature. */
+/** How much of the thigh's turn a coat's chain gives back: it hangs, and lies on a lap. */
+export const skirtHang = (bone: string): number =>
+  /^coat_front\.1/.test(bone) ? 0.34 : /^coat_(side|back)\.1/.test(bone) ? 0.2 : 0;
+
 export function chainSpecs(chains: readonly SwingChain[]): BoneSpec[] {
   return chains.flatMap((c) =>
     c.bones.map((name, i): BoneSpec => ({

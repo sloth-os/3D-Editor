@@ -5,7 +5,7 @@ import { ShapeField } from './field';
 import { chance, ease, Scalp, type HairHold, type HatRoom } from './hair-lock';
 import { outsideHead } from './clothes';
 import { loftOf, massOf, type BodyShape } from './shape';
-import type { ClothesItem } from './spec';
+import { CLOTHES_SLOT, type ClothesItem } from './spec';
 import { surfaceOf, type Surface } from './surface';
 import { addButton, addGrid, addPanel, addStrip, Drape, evenLine } from './trims';
 
@@ -105,6 +105,8 @@ function scarf(shape: BodyShape, d: Drape): Worn {
       const e: Vec3 = [Math.sin(a), -Math.cos(a), 0];
       const r = neck * 1.12 + (out + 0.006 * Math.cos(a - 0.6 * (1 - 2 * k))) * h;
       const q = d.top(e[0] * r, e[1] * r + 0.004 * h, m.neckBase + 0.07 * h);
+      // it does not slip down the back
+      q[2] = Math.max(q[2], m.neckBase - 0.03 * h);
       // steep where it leans on the neck, flat on the shoulders
       const n0 = d.normal(q);
       const up = normalize3([n0[0] + e[0] * 0.75, n0[1] + e[1] * 0.75, Math.max(0.35, n0[2])]);
@@ -187,8 +189,8 @@ export function scarfTails(shape: { design: BodyShape['design'] }) {
 
 // ------------------------------------------------------------------ cape, apron, bag
 
-function cape(shape: BodyShape, d: Drape): Worn {
-  const w: Worn = { surface: surfaceOf([], []), holds: [], bone: null };
+function cape(shape: BodyShape, d: Drape, trunk: Drape): Worn {
+  const w: Worn = { surface: surfaceOf([], []), holds: [], bone: 'chest' };
   const { h } = shape;
   const m = shape.skeleton.marks;
   const neck = shape.neck.sections[0].w + 0.024 * h;
@@ -196,46 +198,53 @@ function cape(shape: BodyShape, d: Drape): Worn {
   const low = lerp(m.kneeZ, m.ankleZ, 0.35 + 0.55 * (c?.length ?? 0));
   const [nu, nv] = [32, 22];
   const outer: Vec3[][] = [];
-  const inner: Vec3[][] = [];
+  const lies = 0.16;
+  // how far the trunk stands out at the back, height by height
+  const behind = Array.from({ length: nv + 1 }, (_, j) => {
+    const z = lerp(m.shZ, low, Math.max(0, (j / nv - lies) / (1 - lies)));
+    return Math.max(...[0, 0.045].map((x) => trunk.front(x * h, z, true)[1])) + 0.026 * h;
+  });
+  for (let j = 1; j <= nv; j++) behind[j] = Math.max(behind[j], behind[j - 1] - 0.004 * h);
   for (let j = 0; j <= nv; j++) {
     const v = j / nv;
-    const top: Vec3[] = [];
-    const under: Vec3[] = [];
-    for (let i = 0; i <= nu; i++) {
-      const u = i / nu;
-      // open in front at the neck, drawn to the back on its way down
-      const deg = lerp(lerp(42, 98, ease(0, 0.5, v)), 360 - lerp(42, 98, ease(0, 0.5, v)), u);
-      const a = (deg * Math.PI) / 180;
-      const e: Vec3 = [Math.sin(a), -Math.cos(a), 0];
-      // over the shoulders it lies on the clothes, below it falls from the widest place in folds
-      const fall = ease(0.08, 0.3, v);
-      const r = neck + (m.shX * 1.02 + 0.012 * h - neck) * Math.min(1, v / 0.17);
-      const q = d.top(e[0] * r, 0.8 * e[1] * r, m.neckBase + 0.08 * h);
-      const z = lerp(m.shZ + 0.012 * h, low, (v - 0.17) / 0.83);
-      const fold = 1 + (0.07 * Math.cos((deg - 180) * 0.105 * 2) + 0.03 * Math.cos((deg - 180) * 0.31)) * ease(0.25, 1, v);
-      const wide = (m.shX + 0.052 * h) * (1 + 0.28 * v) * fold;
-      const deep = (0.088 * h + 0.05 * h * v) * fold;
-      const hang: Vec3 = [e[0] * wide, 0.008 * h + e[1] * -(-deep), Math.min(z, q[2])];
-      hang[1] = 0.008 * h + (e[1] > 0 ? e[1] * deep : e[1] * 0.4 * deep);
-      const lie = add(q, d.normal(q), 0.006 * h);
-      const p = [0, 1, 2].map((k) => lerp(lie[k], hang[k], fall)) as Vec3;
-      const clear = d.field.value(p[0], p[1], p[2]) - 0.005 * h;
-      const out = clear < 0 ? add(p, d.normal(p), -clear) : p;
-      top.push(out);
-      under.push(out);
-    }
-    outer.push(top);
-    inner.push(under);
+    outer.push(
+      Array.from({ length: nu + 1 }, (_, i): Vec3 => {
+        const deg = lerp(52, 308, i / nu);
+        const a = (deg * Math.PI) / 180;
+        const e: Vec3 = [Math.sin(a), -Math.cos(a), 0];
+        // it lies on the shoulders …
+        const on = Math.min(1, v / lies);
+        const side = m.shX + 0.034 * h;
+        const deep = e[1] > 0 ? 0.066 * h : 0.05 * h;
+        const x = lerp(neck, side, on) * e[0];
+        const y = 0.004 * h + lerp(neck, deep, on) * e[1];
+        const inner = Math.min(Math.abs(x), m.shX - 0.004 * h) * Math.sign(x);
+        const lie = d.top(inner, y, m.neckBase + 0.08 * h);
+        const edge: Vec3 = [x, y, Math.max(lie[2], m.shZ - 0.005 * h) + (0.011 - 0.01 * on ** 3) * h];
+        if (v <= lies) return edge;
+        // … and falls from their edge, beside the arms and behind the back, in folds that open downwards
+        const w = (v - lies) / (1 - lies);
+        const fold = (0.018 * Math.cos((deg - 180) * 0.21) + 0.006 * Math.cos((deg - 180) * 0.47)) * ease(0.02, 0.8, w) * h;
+        const out = (1 + 0.2 * w) * (side + 0.02 * h * ease(0, 0.12, w)) + fold;
+        const back = behind[j] + 0.035 * h * w + fold;
+        const yy = e[1] > 0 ? lerp(0.02 * h, back, Math.min(1, 1.5 * e[1])) : lerp(0.02 * h, 0.028 * h, w);
+        const p: Vec3 = [e[0] * out, lerp(y, yy, ease(0, 0.4, w)), lerp(edge[2], low, w)];
+        // clear of the shoulder blades
+        if (e[1] > 0.3) p[1] += Math.max(0, 0.012 * h - trunk.field.value(p[0], p[1], p[2]));
+        return p;
+      }),
+    );
   }
+  const inner: Vec3[][] = outer.map((r) => [...r]);
   // two sides with a little between them
   const at = (rows: Vec3[][], i: number, j: number) => rows[Math.min(nv, Math.max(0, j))][Math.min(nu, Math.max(0, i))];
   const thin = 0.0028 * h;
   for (let j = 0; j <= nv; j++)
     for (let i = 0; i <= nu; i++) {
-      const n = normalize3(cross3(sub(at(outer, i, j + 1), at(outer, i, j - 1)), sub(at(outer, i + 1, j), at(outer, i - 1, j))));
-      const p = outer[j][i];
-      const s = n[0] * p[0] + n[1] * (p[1] + 0.02 * h) < 0 ? -1 : 1;
-      inner[j][i] = add(p, n, -s * thin);
+      const n = normalize3(
+        cross3(sub(at(outer, i, j + 1), at(outer, i, j - 1)), sub(at(outer, i + 1, j), at(outer, i - 1, j))),
+      );
+      inner[j][i] = add(outer[j][i], n, thin);
     }
   const rows = outer.map((r, j) => [...r, ...[...inner[j]].reverse()]);
   addGrid(w.surface, rows, (_i, j) => (j <= nu ? MAIN : TRIM), true);
@@ -247,7 +256,7 @@ function cape(shape: BodyShape, d: Drape): Worn {
   for (let j = 0; j <= nv; j++)
     for (let i = 0; i < 2 * nu + 2; i++) {
       const u = (i <= nu ? i : 2 * nu + 1 - i) / nu;
-      const share = ease(0.14, 0.34, j / nv);
+      const share = ease(0.14, 0.32, j / nv);
       const left = Math.max(0, 1 - 2.2 * u);
       const right = Math.max(0, 2.2 * u - 1.2);
       w.holds.push(
@@ -392,12 +401,13 @@ function backpack(shape: BodyShape, d: Drape): Worn {
 /** A hat: its surface and the room it leaves the hair. */
 export interface Hat {
   worn: Worn;
-  room: HatRoom;
+  /** Null: room for any hair. */
+  room: HatRoom | null;
 }
 
 interface CrownCut {
   /** Height of its lower edge over the chin by the angle from the front (head heights): front, side, back. */
-  edge: readonly [number, number, number];
+  edge: readonly [number, number, number] | ((deg: number) => number);
   /** Room between it and the skull at the edge, in the middle and at the top. */
   room: readonly [number, number, number];
   ribs?: number;
@@ -410,6 +420,7 @@ function crown(shape: BodyShape, cut: CrownCut, columns: number, rows: number) {
   for (const b of shape.skull.slice(0, 2)) f.add(massOf(b), b.k);
   const c: Vec3 = [0, 0.03 * H, chin + 0.62 * H];
   const edgeAt = (deg: number): number => {
+    if (typeof cut.edge === 'function') return cut.edge(deg);
     const d = Math.abs(((((deg + 180) % 360) + 360) % 360) - 180);
     const [a, b, e] = cut.edge;
     return d < 90 ? lerp(a, b, ease(0, 90, d)) : lerp(b, e, ease(90, 180, d));
@@ -462,6 +473,17 @@ function lay(w: Worn, rings: readonly Vec3[][], mat: number | ((i: number, j: nu
 function hat(shape: BodyShape, item: ClothesItem): Hat {
   const w: Worn = { surface: surfaceOf([], []), holds: [], bone: 'head' };
   const s = w.surface;
+  const none = () => s.positions.forEach((_, v) => v % 3 || w.holds.push(null));
+  if (item === 'space_helmet') {
+    globe(w, shape);
+    none();
+    return { worn: w, room: null };
+  }
+  if (item === 'helmet') {
+    const edge = helmet(w, shape);
+    none();
+    return { worn: w, room: roomUnder(shape, edge, 0.03) };
+  }
   const fine = [24, 36, 56][shape.design.detail];
   const cuts: Partial<Record<ClothesItem, CrownCut>> = {
     beanie: { edge: [0.79, 0.62, 0.42], room: [0.036, 0.085, 0.075], ribs: 0.02 },
@@ -533,17 +555,98 @@ function hat(shape: BodyShape, item: ClothesItem): Hat {
       brim((d) => 0.13 + 0.17 * ease(70, 170, turn(d)), (d) => 0.05 + 0.13 * ease(50, 170, turn(d)), 0.018, MAIN);
     }
   }
-  for (let v = 0; v < s.positions.length / 3; v++) w.holds.push(null);
-  const { edgeAt, chin } = c;
+  none();
   // no hair between a brim and the forehead
-  const lower = item === 'beanie' ? 0.015 : 0.05;
+  return { worn: w, room: roomUnder(shape, c.edgeAt, item === 'beanie' ? 0.015 : 0.05) };
+}
+
+/** Under a hat whose edge is at `edge`: the hair is flat from `lower` head heights below it on. */
+function roomUnder(shape: BodyShape, edge: (deg: number) => number, lower: number): HatRoom {
+  const { H, chin } = shape.skeleton.face;
   return {
-    worn: w,
-    room: {
-      room: 0.018 * H,
-      under: (p) => p[2] - chin - (edgeAt((Math.atan2(p[0], -(p[1] - 0.03 * H)) * 180) / Math.PI) - lower) * H,
-    },
+    room: 0.018 * H,
+    under: (p) =>
+      p[2] - chin - (edge((Math.atan2(p[0], -(p[1] - 0.03 * H)) * 180) / Math.PI) - lower) * H,
   };
+}
+
+/** A knight's helmet, open at the face, with a crest. */
+function helmet(w: Worn, shape: BodyShape): (deg: number) => number {
+  const edge = (deg: number): number => {
+    const d = Math.abs(((((deg + 180) % 360) + 360) % 360) - 180);
+    // over the brows, down beside the cheeks, round to the nape
+    return lerp(0.83, 0.1, ease(43, 58, d)) + 0.08 * ease(100, 180, d);
+  };
+  const { H } = shape.skeleton.face;
+  const columns = 2 * [24, 36, 56][shape.design.detail];
+  const c = crown(shape, { edge, room: [0.1, 0.115, 0.075] }, columns, 14);
+  lay(w, c.rings, MAIN);
+  const push = (out: number, up: number): Vec3[] =>
+    Array.from({ length: columns }, (_, i) => {
+      const deg = (360 * i) / columns;
+      const z = edge(deg) - 0.62 + up;
+      const { p, n } = c.skull(deg, Math.atan2(z, 0.42));
+      return add(p, n, (0.1 + out) * H);
+    });
+  lay(w, [push(-0.03, 0.012), push(-0.02, -0.02), push(0.02, -0.018), push(0.03, 0.025), push(0.012, 0.05)], TRIM, false);
+  // the crest from the brow to the nape
+  const n = 22;
+  const rows = Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n;
+    const up = lerp(38, 172, t) * (Math.PI / 180);
+    const { p, n: out } = c.skull(up < Math.PI / 2 ? 0 : 180, up < Math.PI / 2 ? up : Math.PI - up);
+    const high = (0.1 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.25)) ** 0.8 * (1 - 0.3 * t)) * H;
+    const foot = add(p, out, 0.075 * H);
+    return [
+      [-1, 0],
+      [-1.1, 0.5],
+      [-0.6, 0.95],
+      [0, 1.03],
+      [0.6, 0.95],
+      [1.1, 0.5],
+      [1, 0],
+    ].map(([x, k]): Vec3 => {
+      const q = add(foot, out, k * high * (1 + (i % 2 ? 0.05 : 0)));
+      return [x * 0.045 * H, q[1], q[2]];
+    });
+  });
+  addGrid(w.surface, rows, TRIM, false, true);
+  return edge;
+}
+
+/** A space helmet: a globe with an opening for the face and a thick rim. */
+function globe(w: Worn, shape: BodyShape): void {
+  const { H, chin } = shape.skeleton.face;
+  const c: Vec3 = [0, 0.05 * H, chin + 0.47 * H];
+  const r = 0.74 * H;
+  const [nu, nv] = [2 * [20, 28, 40][shape.design.detail], [10, 16, 22][shape.design.detail]];
+  const at = (deg: number, i: number, k: number): Vec3 => {
+    const [a, b] = [(deg * Math.PI) / 180, (2 * Math.PI * i) / nu];
+    const [s, x] = [Math.sin(a) * r * k, Math.cos(a) * r * k];
+    // the opening looks a little up and is wider than high
+    return [c[0] + s * Math.sin(b), c[1] - x, c[2] + s * Math.cos(b) * lerp(0.86, 1, ease(50, 100, deg)) + 0.02 * H];
+  };
+  const ring = (deg: number, k: number) => Array.from({ length: nu }, (_, i) => at(deg, i, k));
+  const rows = Array.from({ length: nv }, (_, j) => ring(lerp(50, 177, j / (nv - 1)), 1));
+  addGrid(w.surface, rows, MAIN, true);
+  w.surface.faces.push(rows[0].map((_, i) => nv * nu - 1 - i));
+  w.surface.materials.push(MAIN);
+  // the inside, seen past the face
+  addGrid(w.surface, [150, 120, 90, 70, 50].map((d) => ring(d, 0.94)), TRIM, true);
+  addGrid(w.surface, [
+    ring(50, 0.94), ring(46.5, 0.97), ring(46.5, 1.03), ring(50, 1.05), ring(54, 1.03), ring(54.5, 1.0),
+  ], TRIM, true);
+  // a lamp at each side
+  for (const x of [-1, 1]) {
+    const p: Vec3 = [x * r * 0.98, c[1], c[2] + 0.1 * H];
+    const rows = [0.02, 0.6, 1, 1, 0.8].map((k, j) =>
+      Array.from({ length: 14 }, (_, i): Vec3 => {
+        const a = (-2 * Math.PI * i * x) / 14;
+        return [p[0] + x * [0.08, 0.08, 0.06, -0.02, -0.06][j] * H, p[1] + Math.cos(a) * k * 0.12 * H, p[2] + Math.sin(a) * k * 0.12 * H];
+      }),
+    );
+    addGrid(w.surface, rows, TRIM, true, true);
+  }
 }
 
 function addKnob(w: Worn, rings: readonly Vec3[][], r: number, mat: number): void {
@@ -630,7 +733,7 @@ function headband(shape: BodyShape): Worn {
     let r = 0.9 * H;
     const o: Vec3 = [0, 0.02 * H, scalp.chin + 0.6 * H];
     for (let k = 0; k < 20; k++) r -= 0.8 * scalp.over(add(o, normalize3(dir), r));
-    const p = add(o, normalize3(dir), r + 0.085 * H);
+    const p = add(o, normalize3(dir), r + 0.115 * H);
     const up = normalize3(dir);
     const side: Vec3 = [0, 1, 0];
     return [
@@ -649,7 +752,7 @@ function headband(shape: BodyShape): Worn {
 
 /** The hat among what is worn, or null. */
 export function hatOf(shape: BodyShape): Hat | null {
-  const c = shape.design.clothes.find((x) => ['beanie', 'cap', 'hat', 'sou_wester'].includes(x.item));
+  const c = shape.design.clothes.find((x) => CLOTHES_SLOT[x.item] === 'head' && x.item !== 'headband');
   return c ? hat(shape, c.item) : null;
 }
 
@@ -670,7 +773,7 @@ export function wornSurface(
     case 'scarf':
       return clearOfHead(shape, scarf(shape, outline(shape, under, cell)));
     case 'cape':
-      return cape(shape, outline(shape, under, cell));
+      return cape(shape, outline(shape, under, cell), outline(shape, trunks, cell));
     case 'apron':
       return apron(shape, outline(shape, trunks, cell));
     case 'backpack':

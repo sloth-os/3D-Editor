@@ -524,7 +524,7 @@ function bottom(
     grain: 1,
     bind: 'cloth',
     details: cut.details,
-    tuck: waist - 0.03 * h,
+    tuck: waist - 0.012 * h,
     hem: m.ankleZ,
     neckAt: () => [0, 0],
     measure: (p) => p[2],
@@ -557,7 +557,7 @@ function skirt(shape: BodyShape, over: readonly Garment[], dials: GarmentDials):
     ],
     grain: 1.1,
     bind: 'skirt',
-    tuck: waist - 0.03 * h,
+    tuck: waist - 0.012 * h,
     hem,
     neckAt: () => [0, 0],
     measure: (p) => p[2],
@@ -788,7 +788,10 @@ export function garmentSurface(
   if (pattern) paint(s, g, pattern, onto);
   const thick = 0.0024 * shape.h;
   for (const { line, opening } of bands) {
-    if (under.some((u) => line.every((p) => coveredBy(u, p) > 0.03 * shape.h))) continue;
+    const gone = (u: Garment, p: Readonly<Vec3>): boolean =>
+      coveredBy(u, p) > 0.03 * shape.h ||
+      (u.tuck !== undefined && p[2] < u.tuck && u.trunk.value(p[0], p[1], p[2]) < 0.04 * shape.h);
+    if (under.some((u) => line.every((p) => gone(u, p)))) continue;
     const { height: H, stand: b, trim, ribs } = opening.band!;
     const profile: [number, number][] = [
       [-H, -0.2 * b],
@@ -807,7 +810,8 @@ export function garmentSurface(
   if (g.details) {
     const sewn = surfaceOf([], []);
     g.details({ shape, garment: g, surface: sewn, drape });
-    mergeSurface(s, outsideHead(shape, uncovered(sewn, under, 0.004 * shape.h)).surface);
+    const bare = under.reduce((x, o) => (o.tuck === undefined ? x : tuckedIn(x, o, o.tuck, 0.03 * shape.h)), sewn);
+    mergeSurface(s, outsideHead(shape, uncovered(bare, under, 0.004 * shape.h)).surface);
   }
   return s;
 }

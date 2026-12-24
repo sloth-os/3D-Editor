@@ -33,6 +33,7 @@ import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
 import { FOLLOW_PROP } from '../clips/follow';
+import { skirtHang } from './chains';
 import { bodyShape } from './shape';
 import { LID_FOLLOWS } from './face-skin';
 import type { CharacterSkeleton } from './skeleton';
@@ -100,6 +101,26 @@ const lidFollows = (actor: string, bone: 'gaze' | 'eye', side: Side, influence: 
   },
 });
 
+/** A skirt's constraint: when the thigh goes up it gives a part of the turn back and sinks onto the lap. */
+const skirtHangs = (actor: string, thigh: string, influence: number): ConstraintData => ({
+  id: 'hang',
+  name: 'Hang',
+  type: 'COPY_ROTATION',
+  target: actor,
+  subtarget: thigh,
+  influence,
+  mute: false,
+  show_expanded: false,
+  params: {
+    use_y: false,
+    use_z: false,
+    invert_x: true,
+    mix_mode: 'ADD',
+    target_space: 'LOCAL',
+    owner_space: 'LOCAL',
+  },
+});
+
 /** The shape keys of a part, over the values they have. */
 function shapeKeysOf(p: CharacterPart, before: readonly ShapeKeyData[]): ShapeKeyData[] {
   const values = new Map(before.map((k) => [k.name, k.value]));
@@ -145,10 +166,18 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
     ]),
   );
   // bones without a pose of their own could not be keyed
-  const rest = sk.extra.map((b): [string, PoseBone] => [
-    b.name,
-    { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] },
-  ]);
+  const rest = sk.extra.map((b): [string, PoseBone] => {
+    const hang = skirtHang(b.name);
+    return [
+      b.name,
+      {
+        location: [0, 0, 0],
+        rotation_euler: [0, 0, 0],
+        scale: [1, 1, 1],
+        ...(hang ? { constraints: [skirtHangs(actor, `thigh.${b.name.slice(-1)}`, hang)] } : {}),
+      },
+    ];
+  });
   return { ...Object.fromEntries(rest), ...helpers, ...Object.fromEntries(lids) };
 }
 
@@ -167,11 +196,12 @@ function plainColour(design: CharacterDesign): string {
 
 /** The custom property that lists what swings: the character's own chains, then those somebody added. */
 function followProp(sk: CharacterSkeleton, before: unknown): Record<string, string | undefined> {
-  const own = sk.chains.map(({ name, bones, stiffness, damping }) => ({
+  const own = sk.chains.map(({ name, bones, stiffness, damping, limit }) => ({
     name,
     bones,
     stiffness: Math.round(stiffness * 100) / 100,
     damping,
+    ...(limit ? { limit } : {}),
   }));
   let added: { name?: unknown; bones?: unknown }[] = [];
   if (typeof before === 'string')

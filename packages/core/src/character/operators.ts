@@ -22,6 +22,7 @@ import { eventEnd, type FaceEvent } from './face-track';
 import { HAND_SHAPE_NAMES } from './hand-shape';
 import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
+import { randomCharacterSpec } from './random';
 import { characterSpecSchema, mergeCharacterSpec, resolveCharacter, type CharacterSpec } from './spec';
 
 /*
@@ -144,6 +145,45 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           pose: p.pose,
         });
         return made(ctx, r);
+      },
+    }),
+  );
+
+  reg.register(
+    defineOperator({
+      id: 'character.random',
+      label: 'Random Character',
+      description:
+        'Make a film character left to chance: build, face, hair and clothes that go together, for passers-by, a ' +
+        'crowd or an idea to begin with. The same seed and kind give the same person. Returns the id, the name and ' +
+        'the spec, which character.update changes and character.create takes.',
+      category: 'Film',
+      poll: pollObjectMode,
+      redoable: true,
+      schema: z.object({
+        seed: z.number().int().min(0).max(999_999_999).default(1).describe('Which person: every seed another one'),
+        kind: spec.kind.describe('Age and sex (default: by chance)'),
+        detail: spec.detail,
+        name: z.string().min(1).max(64).optional().describe('Name (default: the kind)'),
+        location: vec3.optional().describe('Where the feet stand, in metres (default: the 3D cursor)'),
+        facing_deg: z
+          .number()
+          .min(-3600)
+          .max(3600)
+          .default(0)
+          .describe('Heading in degrees about +Z: 0 faces the front (−Y), 90 faces +X'),
+        pose: z.enum(HUMAN_POSES).default('stand').describe('Pose to start in'),
+      }),
+      execute(ctx, p) {
+        const chosen = randomCharacterSpec(p.seed, p.kind);
+        if (p.detail !== undefined) chosen.detail = p.detail;
+        const r = createCharacter(ctx.doc, chosen, {
+          name: p.name,
+          location: (p.location ?? ctx.state.cursorLocation) as Vec3,
+          facing_deg: p.facing_deg,
+          pose: p.pose,
+        });
+        return { ...made(ctx, r), spec: chosen };
       },
     }),
   );

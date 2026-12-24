@@ -85,6 +85,7 @@ const TITLES: Partial<Record<ClothesItem, string>> = {
   tshirt: 'T-shirt',
   tank: 'Tank Top',
   sou_wester: "Sou'wester",
+  space_helmet: 'Space Helmet',
   wellies: 'Rubber Boots',
 };
 /** The name of an item as people read it. */
@@ -100,6 +101,8 @@ const SHINE: Partial<Record<ClothesItem, number>> = {
   sou_wester: 0.38,
   glasses: 0.35,
   backpack: 0.7,
+  helmet: 0.34,
+  space_helmet: 0.3,
 };
 
 /** Vertex groups of weights, only of the bones that carry something. */
@@ -399,7 +402,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     [bone('eye.L', (x) => x === 'L'), bone('eye.R', (x) => x === 'R'), bone('head', (x) => x === null)],
     eye.colors,
   );
-  const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room });
+  const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room ?? undefined });
   if (hair)
     put(
       'Hair',

@@ -210,7 +210,8 @@ the acting is done, because it does not follow later changes by itself.
 | `collide`   | true        | Chains stay out of the body, for the desk's actors and characters             |
 
 Which bones are chains: the ones named in `bones` (from root to tip); or the custom property
-`follow` of the armature object, a JSON list of `{"name", "bones": [], "stiffness", "damping"}`; or
+`follow` of the armature object, a JSON list of `{"name", "bones": [], "stiffness", "damping"}` (and,
+if wanted, `limit`: the most degrees the bones of this chain leave their pose, for stiff cloth); or
 bones named for what they are (tail, ear, hair, pony, braid, cape, cloak, scarf, coat, skirt, hem,
 belly, antenna, feather, strap, trunk). `chains` picks some of them by name.
 
@@ -244,8 +245,6 @@ lands.
   apart.
 - Clips of animals fit the kinds the desk builds (horse, pony, dog); birds are not built, so there
   are no clips to peck and flap.
-- Film characters have no bones in hair, scarves and coats: `anim.follow_through` moves them once
-  their rig has such chains.
 - `anim.follow_through` bumps chains into thick parts of the figure's own body, not into the set.
 
 ## Tracks and strips

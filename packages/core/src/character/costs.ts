@@ -68,6 +68,7 @@ const lipsync: Estimator = (ctx, p) => {
 export const CHARACTER_COSTS: OperatorCosts = {
   estimates: {
     'character.create': build,
+    'character.random': build,
     'character.dress': build,
     'character.update': build,
     'character.idle': idle,

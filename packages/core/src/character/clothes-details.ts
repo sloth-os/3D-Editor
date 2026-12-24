@@ -38,6 +38,8 @@ function foldedCollar(
   w: GarmentWork,
   o: { high: number; gap: number; point: number; mat: number },
 ): void {
+  // under a scarf it lies flat
+  if (w.shape.design.clothes.some((c) => c.item === 'scarf')) return;
   const { h } = w.shape;
   const u = o.high * h;
   addAround(w.surface, w.drape, {

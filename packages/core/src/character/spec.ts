@@ -52,6 +52,8 @@ const WARDROBE = {
   cap: 'head',
   hat: 'head',
   sou_wester: 'head',
+  helmet: 'head',
+  space_helmet: 'head',
 } as const satisfies Record<string, ClothesSlot>;
 export type ClothesItem = keyof typeof WARDROBE;
 export const CLOTHES_ITEMS = Object.keys(WARDROBE) as [ClothesItem, ...ClothesItem[]];
@@ -394,6 +396,8 @@ const DEFAULT_COLOURS: Readonly<Record<ClothesItem, { color: string; trim: strin
   cap: { color: '#3b6690', trim: '#2f4f70' },
   hat: { color: '#8a6a48', trim: '#4a3527' },
   sou_wester: { color: '#f2b51d', trim: '#c98f12' },
+  helmet: { color: '#a9b0b8', trim: '#c23b3b' },
+  space_helmet: { color: '#f1f2f4', trim: '#e07b2c' },
 };
 
 /** Clothes of a character that says nothing about them. */

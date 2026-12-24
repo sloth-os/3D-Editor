@@ -123,6 +123,7 @@ const chainSchema = z.array(
     bones: z.array(z.string().min(1)).min(1).max(100),
     stiffness: z.number().positive().max(20).optional(),
     damping: z.number().min(0).max(3).optional(),
+    limit: z.number().min(1).max(180).optional(),
   }),
 );
 
@@ -145,6 +146,7 @@ export function parseFollow(json: string): FollowChain[] {
     bones: c.bones,
     stiffness: c.stiffness ?? 1.7,
     damping: c.damping ?? 0.35,
+    ...(c.limit ? { limit: c.limit } : {}),
   }));
 }
 
