@@ -6,7 +6,7 @@ import { SET_TOKENS } from '../src/sets/palette';
 import { writeSet } from '../src/sets/write';
 import { SceneDoc } from '../src/doc/scene-doc';
 import type { SetPlan } from '../src/sets/types';
-import { ALL_VARIANTS, floating, inViews, onMarks, onWays } from './sets-helpers';
+import { ALL_VARIANTS, floating, unsupported, inViews, onMarks, onWays } from './sets-helpers';
 
 /*
  * The planner of the sets (docs/film-sets.md): the same input gives the same set; marks, paths and
@@ -93,7 +93,7 @@ describe('kinds of sets', () => {
         expect(inViews(plan).filter((s) => !(kind === 'VILLAGE_STREET' && s.startsWith('house')))).toEqual(
           [],
         );
-        if (kind !== 'INTERIOR') expect(floating(plan)).toEqual([]);
+        expect(kind === 'INTERIOR' ? unsupported(plan) : floating(plan)).toEqual([]);
         expect(storedFaces(plan)).toBeLessThan(300_000);
       }
     },

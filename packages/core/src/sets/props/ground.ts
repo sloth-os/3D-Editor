@@ -631,6 +631,7 @@ export const GROUND_PROPS: readonly SetPropDef[] = [
   }),
   prop({
     id: 'reeds',
+    sway: 0.28,
     name: 'Reeds',
     category: 'GROUND',
     description: 'Reeds with brown heads, for the edge of water',

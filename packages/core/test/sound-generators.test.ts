@@ -28,7 +28,7 @@ describe('sound generators', () => {
     expect(SOUND_GENERATORS.length).toBeGreaterThanOrEqual(60);
     expect(new Set(SOUND_GENERATORS.map((g) => g.id)).size).toBe(SOUND_GENERATORS.length);
     for (const g of SOUND_GENERATORS) {
-      expect(g.id).toMatch(/^(sfx|ambience)\.[a-z_]+$/);
+      expect(g.id).toMatch(/^(sfx|ambience|voice|music)\.[a-z_]+$/);
       expect(g.about.length).toBeGreaterThan(30);
       // everything has a default, a description and a limit
       expect(g.params.safeParse({}).success, g.id).toBe(true);
@@ -86,8 +86,9 @@ describe('sound generators', () => {
       const a = renderRecipe(recipe(id)).channels[0].slice();
       clearRenderedRecipes();
       renderRecipe(recipe('sfx.pop'));
-      expect(renderRecipe(recipe(id)).channels[0]).toEqual(a);
-      expect(renderRecipe(recipe(id, {}, 2)).channels[0]).not.toEqual(a);
+      const same = (b: Float32Array) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+      expect(same(renderRecipe(recipe(id)).channels[0]), id).toBe(true);
+      expect(same(renderRecipe(recipe(id, {}, 2)).channels[0]), id).toBe(false);
     }
   });
 

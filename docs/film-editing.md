@@ -12,6 +12,7 @@ frame of it is drawn stand there.
 - [Breakdown, cast and scenes](#breakdown-cast-and-scenes)
 - [Who stands where](#who-stands-where): the characters of a scene on the marks of its set
 - [Shots from the script](#shots-from-the-script): how a scene is covered, styles, cameras
+- [Acting the script](#acting-the-script): the characters do and say what is written
 - [What the film adds to a shot](#what-the-film-adds-to-a-shot): status, light, transitions
 - [Strips](#strips): sounds, pictures and colours over the cut
 - [Titles, credits and subtitles](#titles-credits-and-subtitles)
@@ -90,10 +91,12 @@ boneyard that is never closed is plain text.
   by the word after it (`Mira waters the plants`: work of the hands); what somebody's eyes or hands
   do, they do; `it` is what the sentence before tells of. Short, plain sentences in the present are
   read best.
-- **Length.** A line takes the time to say its syllables, with breaths at commas and between
-  sentences, at the voice's words per minute; a sound that speaks it gives its real length. A beat
-  takes as long as its kind of action needs, longer the more there is to see. `eighths` is the
-  length on the printed page, in eighths of a page, as schedules count it.
+- **Length.** A line takes as long as its role's voice needs for it ([sound](film-sound.md#voices)),
+  whispered or shouted as its parenthetical says, so shots made from the script have room for what
+  is said in them. A sound that says it gives its real length; what the voices cannot read (another
+  alphabet) is timed by its syllables and breaths, at the voice's words per minute. A beat takes as
+  long as its kind of action needs, longer the more there is to see. `eighths` is the length on the
+  printed page, in eighths of a page, as schedules count it.
 
 ## Breakdown, cast and scenes
 
@@ -158,6 +161,9 @@ The others are placed by what the action says and by the room there is:
 - **At a mark.** "Anna sets the lantern on the bench" puts her at the mark `bench`, turned to the
   bench; "sits in the armchair" on that seat. Several who are at one mark stand round it. What
   somebody walks to, looks at or leaves is not where they begin.
+- **On the way.** Who walks somewhere begins a few steps from there, on ground they can walk; who is
+  met waits for them. Who throws something to another stands 3.2 m off. Who takes a thing with the
+  first thing they do begins at an arm's length from it.
 - **At a thing.** Where no mark is meant, a thing of the set is found by its name: "hides behind the
   crates", "stands by the lamp", "sits on the log". Of several called alike the one nearest to where
   the scene plays is taken.
@@ -187,9 +193,9 @@ yet; its places wait for them. `film.shots_from_script` keys them anew where the
 after other changes of the shots or the cast `film.check` finds `places_outdated`, and `film.stage`
 with the scene's number keys them anew. The answer says who stands where, and why.
 
-Walks and actions start from there: `desk.actor_move` with `frame_start` in a shot's frames. After
-moving somebody, `film.shots_from_script {"scene": "1", "cameras": "AGAIN"}` solves the cameras
-anew.
+From there [the acting](#acting-the-script) goes on, or your own animation: `desk.actor_move` with
+`frame_start` in a shot's frames. After moving somebody by hand,
+`film.shots_from_script {"scene": "1", "cameras": "AGAIN"}` solves the cameras anew.
 
 ## Shots from the script
 
@@ -225,9 +231,14 @@ and makes them. The plan is a function of the script and the parameters alone.
 - No two shots after another look the same: the size changes by at least a third, or the camera
   turns by at least 30°. All cameras of a scene stay on one side of the line between its two main
   characters (the 180° rule), so everybody keeps looking the same way.
+- Nobody is seen before the script has them come in; then the picture is cut to them. When one gives
+  another something, throws it to them or takes it from them, both are in the picture.
 - A shot lasts as long as what it shows needs: its line with a breath before and after, its action,
   and at least the time an eye needs for its size (about 1 s for a face, 2 for a figure, 3 for a
-  place).
+  place). Where characters play the roles and there is a place to play in, the action is walked
+  through first ([Acting the script](#acting-the-script)) and the scene cut by the time it takes: a
+  shot is not over before a thrown ball is caught, somebody sits, or is most of the way there.
+  `apply: false` tells the lengths by the words alone.
 
 | Style      | Cutting                                                            |
 | ---------- | ------------------------------------------------------------------ |
@@ -241,8 +252,8 @@ and makes them. The plan is a function of the script and the parameters alone.
 cut in the script's order, and are linked to their scene. In the scene's timeline a script scene
 plays through without a break, its shots one after the other; between two script scenes lie
 `handles` free frames. The answer gives each scene's film and scene frames, and for each shot what
-it shows and which lines are heard in it from which frame: that is where the actors have to be and
-to act.
+it shows and which lines are heard in it from which frame. `film.perform` has the characters act on
+these frames.
 
 Where the characters of a shot are cast (`film.role`), or an actor bears their name, and stand in
 the scene, the shot gets a camera from the desk's solver
@@ -251,6 +262,12 @@ is `Paper Boat`), or by what the pieces of the sets are also called ('the fire' 
 it is framed whole, a little round its corner, from the side the scene is filmed from. An effect
 (`fx.add`) is framed by what is seen of it, a fire by its flames. What somebody sees far away that
 no object stands for (the horizon) is a view from its eyes past the others.
+
+A picture of one person alone sees as much of their face as it can, from its first frame to its
+last. Who walks is seen to come, from ahead and a little to the side, and the camera goes with them
+where it has room; who walks off and turns back to speak is seen from where they turn to. The 180°
+line holds while somebody walks towards the other or away from them. A way that leads elsewhere is a
+line of its own, filmed from the side the scene is seen from.
 
 In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would:
 
@@ -282,6 +299,67 @@ asks for new ones, and none is removed without `replace: true`.
 The plan is kept in the shot (`shot_film` → `plan`): `purpose`, `who`, `what`, `text`, and `lines`
 with the frames they are heard at. Subtitles, checks and the description of the film read it.
 
+## Acting the script
+
+`film.perform` has the characters of a scene do and say what the script says, on the frames its
+shots give them. It needs shots (`film.shots_from_script`) and characters that play the roles. All
+it makes are keys on the characters and the things they use, to be changed like any others.
+
+| Parameter | Default | What it does                                                                          |
+| --------- | ------- | ------------------------------------------------------------------------------------- |
+| `scene`   | all     | A scene number, or a list; without it every scene that has shots                      |
+| `who`     | all     | Only these people act; the others stay as they are                                    |
+| `replace` | false   | true: also who was animated or changed by hand there acts anew, and loses that        |
+| `cameras` | `AUTO`  | `AUTO`: places the scene's cameras anew that stand as the program put them; see below |
+| `apply`   | true    | false only tells what they would do                                                   |
+
+**What a sentence makes them do.**
+
+| The script says                                | What happens                                                                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `walks to the window`, `runs over to Ben`      | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person         |
+| `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                     |
+| `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
+| `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
+| `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                            |
+| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them                                                         |
+| `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start  |
+| `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                              |
+| `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground    |
+| `puts the lamp on the bench`                   | Down on the top of the bench, or on the ground before them                                                           |
+| `hugs`, `takes her hand`, `touches his arm`    | They go close enough for it                                                                                          |
+| `smiles`, `in tears`, `(angry)`                | An expression, from there until the shot is over or another feeling comes                                            |
+| `waves`, `laughs`, `points at the tower` …     | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held |
+
+**What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
+sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
+them a moment later. Everybody looks up when somebody comes in or does something, and looks at a
+thing the script shows. They start at a bang. In between they breathe, blink, shift their weight.
+Where a figure has no face, the face is left out.
+
+**Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
+begins when they are done with the one before. Nobody runs because a shot is short. Where the
+picture is cut as they set off, only the end of a long way is walked. When something still comes a
+second late or more, the answer names it in `late`, with the shot it is in: make that shot longer,
+or the shots anew with `film.shots_from_script {"scene": "2", "replace": true}`.
+
+**What it cannot act.** The answer says so in `not_acted`, with the sentence and why: a thing nobody
+has made, a verb the library has no movement for, something that moves by itself (weather, a door, a
+boat: animate it, or use an [effect](film-effects.md)). Hands go to where the movement takes them; a
+thing glides the last centimetres into them.
+
+**Again, and by hand.** Acting a scene again takes its own keys out first and makes them anew, in
+this scene only: other scenes and what was animated between them stay. Who has other animation in
+the scene, or whose keys were changed by hand since, is left alone (`left_as_they_are`) until
+`replace: true` says otherwise. When shots or script change, or a line is heard at another time than
+before, `film.check` finds `acting_outdated`: `film.perform` again puts it right.
+
+**Cameras.** When people walk, a camera that was placed for where they stood is wrong. `AUTO` places
+those of the scene's cameras anew that still stand as the program put them; one that was moved by
+hand stays. `AGAIN` places all planned shots of the scene anew, `KEEP` none. A camera goes with who
+walks where it has a way, sees the face of who turns, and stands where the shot has what it is
+about, over its whole length.
+
 ## What the film adds to a shot
 
 `film.shot` changes what the film knows of one or several shots:
@@ -305,9 +383,10 @@ one before it: `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRI
 answers with the length the shots allow and the scene frames each side has to spare; without any,
 the transition shows a held frame.
 
-`scriptLinePlaces(doc)` says where in the film each line of the script is heard. Shots made from the
+`scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.
-Subtitles and spoken lines go by it.
+Subtitles and spoken lines go by it. `heardLines(doc, scene)` says where the sounds that say them
+really lie: the acting goes by those.
 
 ## Strips
 
@@ -480,6 +559,8 @@ yet. `continuity: false` leaves out the desk's checks, which read the scene at e
 | `set_missing`            | error    | A shot or scene names a set that is gone                                         |
 | `scene_without_set`      | info     | A scene has shots but no set, while other scenes have theirs                     |
 | `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
+| `nobody_acts`            | info     | A scene has shots of its characters, but none of them moves yet                  |
+| `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |
@@ -589,6 +670,7 @@ All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by
   { "op": "film.role", "params": { "name": "MILA", "actor": "Mila" } },
   { "op": "film.role", "params": { "name": "OTTO", "actor": "Otto" } },
   { "op": "film.shots_from_script", "params": { "scene": "1" } },
+  { "op": "film.perform", "params": { "scene": "1" } },
   { "op": "film.title", "params": { "preset": "OPENING" } },
   { "op": "film.subtitles", "params": { "from": "SCRIPT" } },
   { "op": "film.credits", "params": {} },
@@ -597,9 +679,9 @@ All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by
 ```
 
 1. `film.script_breakdown` answers with the scenes, who is in them and how long they are.
-2. `film.shots_from_script` answers with the shots of scene 1 and the scene frames of each: animate
-   the actors there. The cameras are solved for where the actors stand at those frames; after moving
-   them, `film.shots_from_script {"scene": "1", "cameras": "AGAIN"}` places them anew.
+2. `film.shots_from_script` answers with the shots of scene 1 and the scene frames of each, and
+   solves their cameras. `film.perform` has Mila and Otto act them, places the cameras by where they
+   are now, and says what is left to animate by hand.
 3. `film.describe` shows the film so far; `film.check` says what to do next.
 
 With sets it is shorter still: `set.create {"kind": "INTERIOR", "scene": "1"}` before the shots
@@ -621,4 +703,4 @@ gives the scene its place, and the actors need no positions, since the scene put
 | Subtitle cues in one call | 2,000                      |
 
 The word lists that tell a look from a walk are English. Scripts in other languages are read, parted
-into scenes and timed; their action is covered by its length alone.
+into scenes and timed; their action is covered by its length alone, and only their lines are acted.

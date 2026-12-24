@@ -36,6 +36,14 @@ const NO_SEAT = new RegExp(
   'i',
 );
 
+/** A seat ends where its top goes down more than this, and is looked along so far (m). */
+const EDGE_DROP_M = 0.14;
+const EDGE_REACH_M = 1.2;
+
+/** What lets a look through between its bars, but nobody: looked for in small steps of height (m). */
+const BARS = /\b(?:fence|gate|railings?|handrail|banisters?|balustrade|hedge)\b/i;
+const BAR_M = 0.07;
+
 /** Somebody this tall, standing where a scene plays, is seen well enough at this share of a picture's height. */
 const SOMEBODY_M = 1.6;
 const SEEN_WELL = 0.13;
@@ -87,16 +95,28 @@ export function stageRoom(
   /** How high a place lies over the ground: on a table, a bridge. */
   const over = (x: number, y: number, z: number): number => z - (space?.groundAt(x, y) ?? 0);
   const bare = !space?.hasGround;
+  let bars: { min: Vec3; max: Vec3 }[] | null = null;
+  const nearBars = (a: Readonly<Vec3>, b: Readonly<Vec3>): boolean => {
+    bars ??= space?.pieces((l) => BARS.test(l)) ?? [];
+    return bars.some((p) =>
+      [0, 1].every((i) => Math.max(a[i], b[i]) > p.min[i] - 0.1 && Math.min(a[i], b[i]) < p.max[i] + 0.1),
+    );
+  };
   const view = wideView(doc, scene, set, frame, plays);
   return {
     camera: view ? [...view.position] : null,
-    stand(x, y, from) {
+    stand(x, y, from, step) {
       // who is in a room is not in the garden before its window
       if (space?.indoors && !space.inRoom([x, y, from[2] + 0.5])) return null;
       const z = footingOn(rays, x, y, from[2], skip) ?? (bare ? 0 : null);
       if (z === null) return null;
-      if (over(x, y, z) > STEP_ON_M && over(from[0], from[1], from[2]) <= STEP_ON_M) return null;
-      if (Math.abs(z - from[2]) > RISE_M + SLOPE * Math.hypot(x - from[0], y - from[1])) return null;
+      const rise = Math.abs(z - from[2]);
+      if (step !== undefined) {
+        if (rise > step) return null;
+      } else {
+        if (over(x, y, z) > STEP_ON_M && over(from[0], from[1], from[2]) <= STEP_ON_M) return null;
+        if (rise > RISE_M + SLOPE * Math.hypot(x - from[0], y - from[1])) return null;
+      }
       const wet = space?.groundAt(x, y, true) ?? null;
       const ground = space?.groundAt(x, y) ?? null;
       if (wet !== null && ground !== null && wet - ground > WET_M && z < wet) return null;
@@ -113,6 +133,23 @@ export function stageRoom(
       const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const far = Math.hypot(...d);
       return far < 1e-6 || !rays.cast(a, d, far, { skip });
+    },
+    barred(a, b, height) {
+      const n = nearBars(a, b) ? Math.ceil((0.75 * height) / BAR_M) : 2;
+      for (let k = 0; k <= n; k++) {
+        const up = (0.22 + (0.72 * k) / n) * height;
+        const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        if (rays.cast([a[0], a[1], a[2] + up], d, Math.hypot(...d), { skip })) return true;
+      }
+      return false;
+    },
+    edge(at, yaw) {
+      const [dx, dy] = [Math.sin(yaw), -Math.cos(yaw)];
+      for (let r = 0; r < EDGE_REACH_M; r += 0.03) {
+        const over: Vec3 = [at[0] + dx * r, at[1] + dy * r, at[2] + 0.25];
+        if (!rays.cast(over, [0, 0, -1], 0.25 + EDGE_DROP_M, { skip })) return r;
+      }
+      return null;
     },
     things: (word) => thingsCalled(doc, scene, set, frame, word),
     ledge: (at, height, towards, free, word) => {

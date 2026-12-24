@@ -1013,7 +1013,8 @@ export function buildFireplace(o: { width: number; fire: boolean; seed: number }
     );
   };
   const y0 = front + 0.05;
-  const y1 = back - 0.01;
+  // in front of the panelling of the wall
+  const y1 = back - 0.07;
   const k = iw * 0.75;
   q(
     [

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Vec3 } from '../../math/types';
 import type { SetToken } from '../palette';
 import type { Shape } from '../shape';
 
@@ -13,12 +14,26 @@ export const PROP_CATEGORIES = [
   'BUILDINGS',
   'STREET',
   'COUNTRY',
+  'SEA',
   'FURNITURE',
   'KITCHEN',
   'THINGS',
   'LAMPS',
+  'SPACE',
+  'STAGE',
+  'SKY',
 ] as const;
 export type PropCategory = (typeof PROP_CATEGORIES)[number];
+
+/** A place on a prop where somebody can stand (`radius` > 0) or sit (0: the middle of the seat's top). */
+export interface PropPlace {
+  name: string;
+  at: Vec3;
+  /** Which way somebody there faces (radians about Z; 0: −Y). */
+  yaw: number;
+  radius: number;
+  note: string;
+}
 
 export interface SetPropDef {
   id: string;
@@ -35,6 +50,10 @@ export interface SetPropDef {
   crease: number;
   /** Keeps texture coordinates. */
   uv: boolean;
+  /** Where one can stand and sit on it, in its own coordinates. */
+  places?: (params: Record<string, unknown>) => PropPlace[];
+  /** How far copies of it lean in the wind, as a share of their height (instancing/sway.ts). */
+  sway?: number;
   /** Builds it from parameters the schema has parsed. */
   build(params: Record<string, unknown>): Shape;
 }
@@ -50,6 +69,8 @@ export function prop<S extends z.ZodRawShape>(d: {
   recolor?: (p: z.output<z.ZodObject<S>>) => Readonly<Record<string, string>>;
   crease?: number;
   uv?: boolean;
+  places?: (p: z.output<z.ZodObject<S>>) => PropPlace[];
+  sway?: number;
   build: (p: z.output<z.ZodObject<S>>) => Shape;
 }): SetPropDef {
   const schema = z.strictObject(d.params);
@@ -63,6 +84,8 @@ export function prop<S extends z.ZodRawShape>(d: {
     ...(d.recolor ? { recolor: (p) => d.recolor!(p as z.output<z.ZodObject<S>>) } : {}),
     crease: d.crease ?? 0.7,
     uv: d.uv ?? false,
+    ...(d.places ? { places: (p) => d.places!(p as z.output<z.ZodObject<S>>) } : {}),
+    ...(d.sway ? { sway: d.sway } : {}),
     build: (params) => d.build(params as z.output<z.ZodObject<S>>),
   };
 }

@@ -350,3 +350,56 @@ describe('the places of a scene', () => {
     expect(talkDistance(body('ANNA'), horse)).toBeGreaterThan(1.3 + 0.27);
   });
 });
+
+describe('people on their way, and what they reach for', () => {
+  const lamp: StageThing = { label: 'Lamp', min: [-1.1, -2.1, 0], max: [-0.9, -1.9, 0.2], floor: 0 };
+  const LAMP = [-1, -2, 0.1] as const;
+  const things = { room: { ...OPEN, things: (word: string) => (/lamp/i.test(word) ? [lamp] : []) } };
+
+  it('has who walks off begin some way from where they go, and who is met wait there', () => {
+    const [anna, ben] = plan('ANNA stands at the window. BEN walks over to Anna.', ['ANNA', 'BEN']);
+    expect(anna.mark).toBe('window');
+    // a way to be seen, not the other end of the world
+    expect(apart(anna, ben)).toBeGreaterThan(2);
+    expect(apart(anna, ben)).toBeLessThan(6);
+  });
+
+  it('stands who throws and who catches as far apart as a throw needs', () => {
+    const [anna, ben] = plan('ANNA and BEN wait. Anna throws a ball to Ben.', ['ANNA', 'BEN']);
+    expect(apart(anna, ben)).toBeCloseTo(3.2, 1);
+  });
+
+  it('has who takes a thing first of all begin at an arm’s length from it', () => {
+    const [anna] = plan('ANNA picks up the lamp.', ['ANNA'], things);
+    const off = Math.hypot(anna.at[0] - LAMP[0], anna.at[1] - LAMP[1]);
+    expect(off).toBeGreaterThan(0.25);
+    expect(off).toBeLessThan(0.9);
+    expect(Math.abs(turnTo(anna, LAMP))).toBeLessThan(5);
+  });
+
+  it('but not when they had it before, or somebody hands it to them', () => {
+    const far = (p: PlannedPlace) => Math.hypot(p.at[0] - LAMP[0], p.at[1] - LAMP[1]);
+    const [holds] = plan(
+      'ANNA stands at the window. Anna holds the lamp. Anna puts down the lamp.',
+      ['ANNA'],
+      things,
+    );
+    expect(holds.mark).toBe('window');
+    const [ben, anna] = plan(
+      'BEN holds the lamp. Ben gives Anna the lamp. ANNA puts the lamp on the bench.',
+      ['BEN', 'ANNA'],
+      things,
+    );
+    // she gets it from him: she stands with him, not at the bench
+    expect(apart(ben, anna)).toBeLessThan(1.6);
+    expect(anna.mark).not.toBe('bench');
+    expect(far(anna)).toBeGreaterThan(0.9);
+  });
+
+  it('puts who goes to the door and out where they can be seen going', () => {
+    const [anna, ben] = plan('ANNA and BEN talk. Ben leaves through the door.', ['ANNA', 'BEN']);
+    expect(ben.from).toBe(0);
+    expect(Math.hypot(ben.at[0] - DOOR.at[0], ben.at[1] - DOOR.at[1])).toBeGreaterThan(1.5);
+    expect(apart(anna, ben)).toBeLessThan(2.5);
+  });
+});

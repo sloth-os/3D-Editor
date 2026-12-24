@@ -425,6 +425,16 @@ export interface ShotLine {
   skip: number;
 }
 
+/** A sentence of the script's action that happens in a shot. */
+export interface ShotBeat {
+  /** Its place among the beats of the shot's script scene, from 0, and its words. */
+  beat: number;
+  text: string;
+  /** Scene frames from the shot's start, and how many it has. */
+  frame: number;
+  length: number;
+}
+
 /** What a shot is to show, as the script's coverage planned it (film/coverage.ts). */
 export interface ShotPlan {
   /** ESTABLISH, MASTER, TWO_SHOT, OVER_SHOULDER, SINGLE, REACTION, INSERT, POV or ACTION ('' = not said). */
@@ -434,8 +444,12 @@ export interface ShotPlan {
   /** The thing or place it shows ('' = people). */
   what: string;
   lines: ShotLine[];
+  /** The action that happens in it. */
+  beats?: ShotBeat[];
   /** What happens in it, in the script's words. */
   text: string;
+  /** A mark of the camera the program gave it: while it is as it was, it may be placed anew. */
+  camera?: string;
 }
 
 /**
@@ -485,6 +499,8 @@ export interface VoiceSettings {
   /** 0 clear … 1 breathy, and 0 even … 1 lively pitch. */
   breath: number;
   expression: number;
+  /** 0 smooth (absent) … 1 hoarse: an old or worn voice. */
+  rough?: number;
 }
 
 /** A character of the script: who plays it and how it sounds. */
@@ -513,6 +529,8 @@ export interface FilmSceneInfo {
   notes: string;
   /** Who stands where when it begins (film.stage); absent: nobody was given a place. */
   staging?: SceneStaging;
+  /** What its people do by the script (film.perform); absent: nobody was told to act. */
+  acting?: SceneActing;
 }
 
 /** Where somebody of a script scene is when it begins. */
@@ -545,6 +563,17 @@ export interface SceneStaging {
   /** The frame the places are keyed at as a cut (null: the scene has no shots yet), and the scene's first one. */
   frame: number | null;
   start: number | null;
+}
+
+/** What was written into a script scene by film.perform. */
+export interface SceneActing {
+  /** A mark of what it was made from: the scene's words, the frames of its shots and its places. */
+  made_from: string;
+  /**
+   * The people who act and the things they take: whose part it is by the script's names, the object, and a mark
+   * of its keys in the scene (another one now: they were changed by hand).
+   */
+  parts: { who: string; object: string; mark: string }[];
 }
 
 /** Levels of the mix. */

@@ -1,8 +1,8 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotLine } from '../doc/types';
-import { filmScenes } from './breakdown';
+import { filmScenes, spokenKey } from './breakdown';
 import type { ScriptScene } from './scenes';
-import { filmTimeline, type FilmShot, type FilmTimeline } from './timeline';
+import { filmStrips, filmTimeline, type FilmShot, type FilmTimeline } from './timeline';
 
 /*
  * Where in the film each line of the script is heard. Shots made from the script know their lines
@@ -116,7 +116,7 @@ const plain = (s: string): string =>
     .trim();
 
 /** The line of the script a shot means: at its number, or where its words stand now. */
-function lineNow(scene: ScriptScene, l: ShotLine): number | null {
+export function lineNow(scene: ScriptScene, l: ShotLine): number | null {
   const at = scene.lines[l.line];
   const words = plain(l.text);
   const says = (x: { speaker: string; text: string } | undefined) =>
@@ -162,4 +162,56 @@ function spreadLines(scene: ScriptScene, shots: readonly FilmShot[], fps: number
     const part = { shot: shot.shot.id, start: Math.round(frame), length, text: scene.lines[l.line].text };
     return place(scene, l.line, [part], false);
   });
+}
+
+/** A sound strip that says a line of a scene: scene frames in which it is heard, `to` the first one after it. */
+export interface HeardLine {
+  strip: string;
+  from: number;
+  to: number;
+}
+
+/** A sound this far beside a scene's shots still belongs to it (s): a line that begins before the picture does. */
+const BESIDE_S = 1;
+
+/** The scene frame the shots of a scene show at a film frame, their first or last one outside of them. */
+function sceneFrameAt(shots: readonly FilmShot[], frame: number): number {
+  const s = shots.findLast((x) => x.start <= frame) ?? shots[0];
+  const into = Math.max(0, Math.min(played(s), frame - s.start));
+  return Math.round(s.shot.frame_start + into * s.speed);
+}
+
+/**
+ * The sounds that say a scene's lines, by the line's place in it: of the strips with its words that lie in the scene's
+ * shots the nearest to where it belongs. A strip says one line only.
+ */
+export function heardLines(
+  doc: SceneDoc,
+  scene: ScriptScene,
+  film: FilmTimeline = filmTimeline(doc),
+): Map<number, HeardLine> {
+  const out = new Map<number, HeardLine>();
+  if (!scene.lines.length || !doc.listStrips().length) return out;
+  const shots = film.shots.filter((s) => s.film.scene === scene.number);
+  if (!shots.length) return out;
+  const near = BESIDE_S * film.fps;
+  const strips = filmStrips(doc, film).flatMap((s) => {
+    const speech = s.strip.type === 'SOUND' && s.strip.sound ? doc.getSound(s.strip.sound)?.speech : null;
+    const here = shots.some((x) => s.start >= x.start - near && s.start < x.start + x.length + near);
+    return speech && here ? [{ ...s, key: spokenKey(speech.speaker, speech.text) }] : [];
+  });
+  for (const p of scriptLinePlaces(doc, film, [scene])) {
+    const key = spokenKey(p.speaker, p.text);
+    const mine = strips.filter((s) => s.key === key);
+    if (!mine.length) continue;
+    const s = mine.reduce((a, b) => (Math.abs(b.start - p.start) < Math.abs(a.start - p.start) ? b : a));
+    strips.splice(strips.indexOf(s), 1);
+    const from = sceneFrameAt(shots, s.start);
+    out.set(p.line, {
+      strip: s.strip.id,
+      from,
+      to: Math.max(from + 1, sceneFrameAt(shots, s.start + s.length)),
+    });
+  }
+  return out;
 }

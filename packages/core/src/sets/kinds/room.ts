@@ -271,6 +271,22 @@ export class Room {
     return null;
   }
 
+  private beams = false;
+
+  /** Where a lamp near a place hangs from: the middle of the nearest beam, or the ceiling. */
+  hook(x: number, y: number): Vec3 {
+    if (!this.beams) return [x, y, this.h];
+    if (Math.abs(y - 0.1 * this.d) < 0.1) return [x, y, this.h - 0.33];
+    const n = this.joists;
+    const i = clampNum(Math.floor(((x + this.w) / (2 * this.w)) * n), 0, n - 1);
+    return [-this.w + (2 * this.w * (i + 0.5)) / n, y, this.h - 0.16];
+  }
+
+  /** How many beams carry the ceiling. */
+  private get joists(): number {
+    return Math.max(2, Math.round((2 * this.w) / 0.95));
+  }
+
   /** Hangs a thing on a wall: its back lies on it. */
   hang(
     id: WallId,
@@ -525,6 +541,7 @@ export class Room {
       // nothing of it may be seen from outside: only what faces into the room stays
       this.add(b, slots, { key: 'wall_front', label: 'Front Wall', keep: (n) => n[1] > 0.8 });
     }
+    this.beams = o.ceiling === 'BEAMS' && this.knee === null;
     if (o.ceiling !== 'NONE') this.ceiling(o.ceiling === 'BEAMS', o.age);
   }
 
@@ -975,7 +992,7 @@ export class Room {
         for (let i = 0; i < nx; i++)
           b.face([grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]], slot('ceiling'), false);
       if (beams) {
-        const n = Math.max(2, Math.round((2 * w) / 0.95));
+        const n = this.joists;
         for (let i = 0; i < n; i++) {
           const x = -w + (2 * w * (i + 0.5)) / n;
           b.tint(rng.range(0.8, 1));

@@ -16,8 +16,9 @@ import { readSet } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown } from './breakdown';
 import type { ScriptScene } from './scenes';
-import { mainMark, scriptedStart } from './stage-marks';
-import type { StageMark } from './stage-marks';
+import { presenceOf } from './going';
+import { sceneTimes, type SceneTimes } from './scene-times';
+import { mainMark, type StageMark } from './stage-marks';
 import { planPlaces, type GivenPlace, type PlannedPlace, type StageBody, type StageRoom } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { roleActor } from './stage-shots';
@@ -92,10 +93,14 @@ export function stageBody(
     return { who, actor, person: false, height: h, radius: Math.min(w, d) / 2, front: d / 2, back: d / 2 };
   }
   const { kind, height, armature } = requireActor(doc, actor);
-  if (isHumanoidKind(kind))
-    return { who, actor, person: true, height, radius: 0.16 * height, front: 0, back: 0 };
+  const bones = doc.getArmature(armature)?.bones ?? [];
+  if (isHumanoidKind(kind)) {
+    const [hip, knee] = ['thigh.L', 'shin.L'].map((n) => bones.find((b) => b.name === n)?.head);
+    const thigh = hip && knee ? Math.hypot(...hip.map((v, i) => v - knee[i])) : undefined;
+    return { who, actor, person: true, height, radius: 0.16 * height, front: 0, back: 0, thigh };
+  }
   let [front, back, side] = [0, 0, 0];
-  for (const b of Object.values(doc.getArmature(armature)?.bones ?? {}))
+  for (const b of bones)
     for (const p of [b.head, b.tail]) {
       front = Math.max(front, -p[1]);
       back = Math.max(back, p[1]);
@@ -135,6 +140,9 @@ export interface StagedPlaces {
   missing: string[];
 }
 
+/** Who comes in so soon after a cut is there with it (s). */
+const WITH_CUT_S = 0.6;
+
 /** The people of a scene who are seen, with the objects that play them. */
 export function sceneCast(
   doc: SceneDoc,
@@ -149,6 +157,20 @@ export function sceneCast(
       if (actor) used.add(actor);
       return [{ who, actor }];
     });
+}
+
+/** When somebody comes in: with the picture that is cut to them, else with the sentence that says so. */
+function comesWith(
+  scene: ScriptScene,
+  times: SceneTimes | null,
+  who: string,
+): { shot: string; from: number } | null {
+  const beat = presenceOf(scene).comes(who);
+  const at = beat === null ? undefined : times?.beats[beat]?.from;
+  if (!times || at === undefined) return null;
+  const shot = times.shots.find((s) => at >= s.start && at <= s.end);
+  const cut = shot && at - shot.start <= WITH_CUT_S * times.fps ? shot : null;
+  return { shot: cut?.id ?? '', from: ((cut?.start ?? at) - times.start) / times.fps };
 }
 
 /** The scene frame somebody comes in at who is away when the scene begins. */
@@ -261,16 +283,11 @@ export function planStaging(doc: SceneDoc, scene: ScriptScene, o: StageOptions):
   const record = info.set ? readSet(doc, info.set) : null;
   const m = record ? doc.worldMatrix(record.root) : null;
   const l = m ? Math.hypot(m[4], m[5]) || 1 : 1;
-  /** The first shot of the scene that shows somebody. */
-  const comes = (who: string): { shot: string; from: number } | null => {
-    const fps = doc.getScene().fps || 24;
-    const mine = getShots(doc).filter((s) => s.enabled && doc.getShotFilm(s.id).scene === scene.number);
-    const s = mine.find((x) => doc.getShotFilm(x.id).plan?.who.includes(who));
-    return s && frames ? { shot: s.id, from: (s.frame_start - frames.start) / fps } : null;
-  };
+  const times = sceneTimes(doc, scene);
+  const comes = (who: string) => comesWith(scene, times, who);
   // places from before the scene had shots: who comes in does so with their shot
   out.places = out.places.map((p) => {
-    const enters = p.kept && !p.shot && p.from === 0 && scriptedStart(scene, p.who, []).enters;
+    const enters = p.kept && !p.shot && p.from === 0 && presenceOf(scene).comes(p.who) !== null;
     const with_ = enters ? comes(p.who) : null;
     return with_ ? { ...p, ...with_, kept: false } : p;
   });
@@ -602,6 +619,29 @@ export function stageForShots(doc: SceneDoc, scenes: readonly ScriptScene[]): St
   }
   writeStaging(doc, plans);
   return plans;
+}
+
+/**
+ * Has those who come into scenes do so with the shots as they are, after these were planned anew: whom `found` tells
+ * of, whose places were found and not given, and who came in with a shot. refreshStaging keys them.
+ */
+export function comeWithShots(
+  doc: SceneDoc,
+  scenes: readonly ScriptScene[],
+  found: (scene: string, who: string) => boolean,
+): void {
+  for (const scene of scenes) {
+    const { staging } = doc.getFilm().scenes[scene.number] ?? {};
+    if (!staging) continue;
+    const times = sceneTimes(doc, scene);
+    const places = staging.places.map((p) => {
+      const now = p.shot || found(scene.number, p.who) ? comesWith(scene, times, p.who) : null;
+      if (!now || (now.from === p.from && now.shot === (p.shot ?? ''))) return p;
+      const { shot: _before, ...rest } = p;
+      return { ...rest, from: now.from, ...(now.shot ? { shot: now.shot } : {}) };
+    });
+    if (places.some((p, i) => p !== staging.places[i])) replacePlaces(doc, scene.number, staging.set, places);
+  }
 }
 
 /** The way somebody faces, in degrees as the desk counts them: 0 towards −Y, 90 towards +X. */

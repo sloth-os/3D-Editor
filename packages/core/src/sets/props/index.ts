@@ -2,13 +2,19 @@ import { z } from 'zod';
 import type { MeshData } from '../../mesh/types';
 import type { Vec3 } from '../../math/types';
 import { CABIN_PROPS } from './cabin';
+import { CASTLE_PROPS } from './castle';
+import { CITY_PROPS } from './city';
 import { COUNTRY_PROPS } from './country';
 import { FURNITURE_PROPS } from './furniture';
 import { GROUND_PROPS } from './ground';
 import { HOUSE_PROPS } from './house';
 import { PLANT_PROPS } from './plants';
+import { SEA_PROPS } from './sea';
 import { STREET_PROPS } from './street';
 import { THING_PROPS } from './things';
+import { SPACE_PROPS } from './space';
+import { STAGE_PROPS } from './stage';
+import { WILD_PROPS } from './wild';
 import type { SetPropDef } from './define';
 
 /*
@@ -25,6 +31,12 @@ export const SET_PROPS: ReadonlyMap<string, SetPropDef> = new Map(
     ...HOUSE_PROPS,
     ...STREET_PROPS,
     ...COUNTRY_PROPS,
+    ...SEA_PROPS,
+    ...CITY_PROPS,
+    ...CASTLE_PROPS,
+    ...WILD_PROPS,
+    ...SPACE_PROPS,
+    ...STAGE_PROPS,
     ...FURNITURE_PROPS,
     ...THING_PROPS,
   ].map((d) => [d.id, d]),

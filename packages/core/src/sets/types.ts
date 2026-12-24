@@ -64,7 +64,11 @@ export interface SetSurface {
   slots: string[];
   /** Shade or colour per vertex, multiplied with the slot's colour: r, g, b … */
   shades: number[];
+  /** Opacity per vertex, for materials one sees through. */
+  opacity?: number[];
   smooth: boolean;
+  /** Faces of a smooth surface that are drawn flat all the same: broken rock. */
+  flat?: boolean[];
   /** Texture coordinates in metres (top view). */
   uv?: boolean;
   /** Faces are seen from their front only: a wall that is no obstacle for a camera behind it. */
@@ -107,6 +111,8 @@ export interface SetSpot {
   look?: Vec3;
   /** Focal length on a 36 mm film (mm). */
   lens?: number;
+  /** Key of the piece the place belongs to (a seat in a boat): it moves with it. */
+  on?: string;
   /** Size of the shot it is meant for. */
   shot?: 'WIDE' | 'MEDIUM' | 'LOW' | 'HIGH' | 'REVERSE' | 'DETAIL';
   note: string;
@@ -119,6 +125,14 @@ export interface SetWay {
   /** x, y pairs. */
   points: [number, number][];
   width: number;
+}
+
+/** Open water of a set: a plane that a moving sea can take the place of. */
+export interface SetWater {
+  /** Key of its surface. */
+  key: string;
+  /** Height of its level (m). */
+  level: number;
 }
 
 export interface SetPlan {
@@ -137,6 +151,8 @@ export interface SetPlan {
   lamps: SetLamp[];
   spots: SetSpot[];
   ways: SetWay[];
+  /** The sea, lakes and ponds; rivers fall and are not among them. */
+  waters: SetWater[];
   /** Light, sky and mist that suit the set. */
   world: Partial<WorldSettings>;
   warnings: string[];

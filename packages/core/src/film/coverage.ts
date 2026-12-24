@@ -1,5 +1,6 @@
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, TransitionType } from '../doc/types';
 import type { ScriptBeat } from './beats';
+import { passesWith, presenceOf, THROWS, type ScenePresence } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { scriptWords, type ActKind } from './script-words';
 
@@ -60,10 +61,21 @@ export interface CoverageShot {
   text: string;
   seconds: number;
   lines: PlannedLine[];
+  /** What of the scene's action happens in it, and when. */
+  beats: PlannedBeat[];
   /** How it begins: only the first shot of a scene has one. */
   transition: { type: TransitionType; seconds: number; color: [number, number, number] } | null;
   /** A text the script wants on the picture ('SUPER:'). */
   caption: string;
+}
+
+/** A sentence of the action in a shot. */
+export interface PlannedBeat {
+  /** Its place among the beats of the scene, from 0. */
+  beat: number;
+  /** Seconds after the shot begins, and how long it has. */
+  at: number;
+  length: number;
 }
 
 /** How a style covers a scene. */
@@ -239,6 +251,8 @@ export interface CoverageOptions {
   last?: boolean;
   /** How large a thing of the script is: the framing that shows it whole. Null when nothing is it yet. */
   sizeOf?: (thing: string) => DeskFraming | null;
+  /** Seconds its sentences take at least, by their place among them, where that is known: the people went through it. */
+  takes?: ReadonlyMap<number, number>;
 }
 
 interface Draft extends CoverageShot {
@@ -283,13 +297,18 @@ const lower = (s: string): string =>
   /^(?:An?|The|His|Her|Its|Their)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase() ?? '';
 
+const paceIn = (o: CoverageOptions): number => Math.min(4, Math.max(0.25, o.pace ?? 1));
+
 class Planner {
   readonly shots: Draft[] = [];
   private readonly style: Style;
   private readonly pace: number;
-  /** Those who are seen in the scene, and the two it is mostly between. */
-  private readonly seen: string[];
-  private readonly pair: string[];
+  /** Those who are seen in the scene, and the two it is mostly between; and who of them is there when. */
+  private readonly cast: string[];
+  private readonly two: string[];
+  private readonly presence: ScenePresence;
+  /** The part of the scene that is being shown, by its place. */
+  private moment = 0;
   /** Tight shots since both or the place were seen. */
   private tight = 0;
   private lastSpeaker = '';
@@ -303,21 +322,36 @@ class Planner {
   /** What the last one who did something has in the hands, or looks at. */
   private held = '';
   private caption = '';
+  /** The beat that is being shown, by its place in the scene. */
+  private now = -1;
 
   constructor(
     private readonly scene: ScriptScene,
     private readonly o: CoverageOptions,
   ) {
     this.style = STYLES[o.style ?? 'CLASSIC'];
-    this.pace = Math.min(4, Math.max(0.25, o.pace ?? 1));
-    this.seen = scene.characters.filter((n) => !scene.voices.includes(n));
-    const weight = new Map(this.seen.map((n) => [n, 0]));
+    this.pace = paceIn(o);
+    this.cast = scene.characters.filter((n) => !scene.voices.includes(n));
+    this.presence = presenceOf(scene);
+    const weight = new Map(this.cast.map((n) => [n, 0]));
     const add = (n: string, w: number) => weight.has(n) && weight.set(n, weight.get(n)! + w);
     for (const l of scene.lines) for (const n of l.who) add(n, 2);
     for (const b of scene.beats) for (const n of [b.by, ...b.others]) if (n) add(n, 1);
     // the two with the most to do, in the order they come in
-    const two = [...this.seen].sort((a, b) => weight.get(b)! - weight.get(a)!).slice(0, 2);
-    this.pair = this.seen.filter((n) => two.includes(n));
+    const two = [...this.cast].sort((a, b) => weight.get(b)! - weight.get(a)!).slice(0, 2);
+    this.two = this.cast.filter((n) => two.includes(n));
+  }
+
+  /** Those who are there now: nobody is seen before they come in, or after they went. */
+  private get seen(): string[] {
+    const there = this.presence.at(this.moment);
+    return this.cast.filter((n) => there.has(n));
+  }
+
+  /** The two of the scene, as far as they are there. */
+  private get pair(): string[] {
+    const there = this.presence.at(this.moment);
+    return this.two.filter((n) => there.has(n));
   }
 
   plan(): CoverageShot[] {
@@ -326,6 +360,7 @@ class Planner {
     for (; from < scene.parts.length; from++) {
       const p = scene.parts[from];
       const next = scene.parts[from + 1];
+      this.moment = from;
       if (p.type === 'LINE')
         this.say(p.line, next?.type === 'LINE' ? next.line : null, next?.type === 'BEAT' ? next.beat : null);
       else this.act(p.beat, next?.type === 'BEAT' ? next.beat : null);
@@ -360,6 +395,7 @@ class Planner {
       text: '',
       seconds: 0,
       lines: [],
+      beats: [],
       transition: null,
       caption: '',
       t: 0,
@@ -380,6 +416,12 @@ class Planner {
     if (text && !d.text.includes(text)) d.text += `${d.text ? ' ' : ''}${text}`;
   }
 
+  /** Gives the beat of the moment so many seconds of a shot. */
+  private spend(d: Draft, seconds: number): void {
+    if (this.now >= 0) d.beats.push({ beat: this.now, at: d.t, length: seconds });
+    d.t += seconds;
+  }
+
   // -------------------------------------------------------------------------- the opening
 
   /** The first pictures: the place when it is new, with what the script says of it. Gives the next part. */
@@ -398,6 +440,7 @@ class Planner {
       i++;
     }
     const lead = parts.slice(0, i).map((p) => (p as { beat: ScriptBeat }).beat);
+    this.now = lead.length ? -1 : this.scene.beats.indexOf((parts[i] as { beat: ScriptBeat })?.beat);
     const first = parts[i];
     const hint = first?.type === 'BEAT' ? first.beat.camera : null;
     // the script opens with a picture of its own: 'CLOSE ON a hand'
@@ -440,11 +483,12 @@ class Planner {
   /** Lays what is told of a place over its first picture, and the last of it over details. */
   private lead(d: Draft, lead: readonly ScriptBeat[], next: number): number {
     lead.forEach((b, k) => {
+      this.now = this.scene.beats.indexOf(b);
       const detail = k > 0 && this.style.inserts > 0 && !!b.subject && !WEATHER.test(b.subject);
       // one picture of the place, then what is in it
       if (detail && (k === lead.length - 1 || this.style.inserts > 1)) this.insert(b.subject, b);
       else if (this.cur === d) {
-        d.t += this.silent(k ? b.seconds * 0.7 : b.seconds);
+        this.spend(d, this.silent(k ? b.seconds * 0.7 : b.seconds));
         this.tell(d, b.text);
       } else this.insert(b.subject || this.scene.place, b);
     });
@@ -499,7 +543,7 @@ class Planner {
           purpose: 'TWO_SHOT',
           framing: 'medium',
           angle: 'front',
-          who: this.two(speaker, other),
+          who: this.together(speaker, other),
         });
       return;
     }
@@ -534,7 +578,7 @@ class Planner {
         // it opens wide the first time, and to breathe
         framing: this.tight >= style.again || this.style.close < -0.3 ? 'full' : 'medium',
         angle: 'front',
-        who: speakers.length > 1 ? speakers : this.two(speaker, other),
+        who: speakers.length > 1 ? speakers : this.together(speaker, other),
       });
     else if (other && level < 1.6)
       d = this.cut({
@@ -557,7 +601,7 @@ class Planner {
   }
 
   /** The two people of a shot, in the order they stand in the scene's pair. */
-  private two(a: string, b: string): string[] {
+  private together(a: string, b: string): string[] {
     const order = this.seen.filter((n) => n === a || n === b);
     return order.length > 1 ? order : [a];
   }
@@ -652,6 +696,7 @@ class Planner {
 
   private act(b: ScriptBeat, next: ScriptBeat | null): void {
     const { style } = this;
+    this.now = this.scene.beats.indexOf(b);
     const looked = this.looking;
     this.looking = '';
     if (b.super) {
@@ -692,13 +737,14 @@ class Planner {
   /** How the camera goes with an action. */
   private moveOf(b: ScriptBeat): DeskMove {
     if (b.camera?.move) return b.camera.move;
-    if (b.kind === 'MOVE') return this.style.moves.WALK ?? 'locked_off';
+    // also who goes over to do something there
+    if (b.kind === 'MOVE' || b.kinds.includes('MOVE')) return this.style.moves.WALK ?? 'locked_off';
     return this.style.moves.ACTION ?? 'locked_off';
   }
 
   /** Shows an action in a shot. */
   private show(d: Draft, b: ScriptBeat, share = 1): void {
-    d.t += this.silent(b.seconds * share);
+    this.spend(d, this.silent(b.seconds * share));
     d.paragraph = b.paragraph;
     // a picture of the place is about those who do something in it
     if (d.purpose === 'ESTABLISH')
@@ -755,11 +801,18 @@ class Planner {
     const needs = b.kinds.map((k) => NEEDS[k]).sort((x, y) => COVERS[y.framing] - COVERS[x.framing])[0];
     // everybody who does it is seen doing it
     const crew = this.seen.filter((n) => n === by || b.with.includes(n));
+    // what goes from one to the other shows both, and all of its way when it is thrown
+    const goes = b.deeds.filter((d) => d.kind === 'HANDLE' && others.includes(passesWith(d) ?? ''));
+    const other = goes.length > 0 ? passesWith(goes[0])! : others[0];
     const together =
       crew.length > 1 ||
       b.kind === 'TOUCH' ||
+      goes.length > 0 ||
       (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
-    if (cur && !this.stale(cur) && cur.t + this.silent(b.seconds) <= style.take) {
+    // whoever comes in is not to be seen appearing: the picture is cut to them
+    const comes = [by, ...b.with].some((n) => b.deeds.some((d) => this.presence.passage(n, d) === 'IN'));
+    const goesOn = !!cur && !(comes && cur.t > 0.1) && !this.stale(cur);
+    if (goesOn && cur.t + this.silent(b.seconds) <= style.take) {
       const shows =
         cur.purpose === 'ESTABLISH'
           ? // the first thing done in a place is seen in it; the next ones only where all plays in wide pictures
@@ -776,14 +829,17 @@ class Planner {
     if (b.kind === 'WAIT' && others.length && crew.length < 3)
       return this.show(
         // nobody speaks: the distance between them tells it
-        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.two(by, others[0]) }),
+        this.cut({ purpose: 'TWO_SHOT', framing: 'full', angle: 'front', who: this.together(by, other) }),
         b,
       );
     let framing = needs.framing;
     // the same one again: a different size than before
-    if (cur && this.main(cur) === by && !together && near(cur.framing, framing))
-      framing = LADDER[LADDER.indexOf(framing) + (COVERS[framing] > 1.5 ? 1 : -1)] ?? framing;
+    if (cur && this.main(cur) === by && !together && near(cur.framing, framing)) {
+      const [at, step] = [LADDER.indexOf(framing), COVERS[framing] > 1.5 ? 1 : -1];
+      framing = [LADDER[at + step], LADDER[at - step]].find((f) => needs.fits.includes(f)) ?? framing;
+    }
     if (this.style.close < -0.3 && framing === 'medium') framing = 'full';
+    if (goes.some((d) => THROWS.test(d.verb)) && COVERS[framing] < COVERS.full) framing = 'full';
     // three and more need room, two not less than to the waist
     if (crew.length > 1 && COVERS[framing] < 1.2) framing = 'medium';
     if (crew.length > 2 && COVERS[framing] < 2) framing = 'full';
@@ -799,7 +855,7 @@ class Planner {
       framing,
       angle: together || b.kind === 'ENTER' ? 'front' : b.kind === 'EXIT' ? 'back' : 'toward',
       height: b.kind === 'MOVE' || b.kind === 'IMPACT' ? style.height : 'eye',
-      who: crew.length > 1 ? crew : together ? this.two(by, others[0]) : [by],
+      who: crew.length > 1 ? crew : together ? this.together(by, other) : [by],
     });
     d.move = b.kind === 'FACE' || b.kind === 'LOOK' ? d.move : this.moveOf(b);
     this.show(d, b);
@@ -986,6 +1042,7 @@ class Planner {
       if (!over && a.t + b.t <= this.style.take && !b.caption) {
         // the same picture twice is one shot
         for (const l of b.lines) a.lines.push({ ...l, at: l.at + a.t });
+        for (const x of b.beats) a.beats.push({ ...x, at: x.at + a.t });
         a.t += b.t;
         if (b.text && !b.text.endsWith('listens.')) this.tell(a, b.text);
         shots.splice(i--, 1);
@@ -1024,10 +1081,38 @@ class Planner {
       end + tail,
       read * (d.purpose === 'ESTABLISH' ? Math.sqrt(this.style.silent) : 1),
     );
+    // what a long picture has no time for is not seen
+    shot.beats = d.beats.flatMap((b) => {
+      const at = Math.min(b.at, shot.seconds);
+      const length = Math.min(b.length, shot.seconds - at);
+      return length > 0 ? [{ ...b, at, length }] : [];
+    });
     const said = shot.lines.map((l) => `${l.speaker}: “${l.text}”`).join(' ');
     shot.text = [d.text || (d.lines.length ? '' : d.what), said].filter(Boolean).join(' ').trim();
     return shot;
   }
+}
+
+/**
+ * Gives sentences of a scene, by their place among them, so many seconds more in the last shot that shows them;
+ * what comes after them in it moves.
+ */
+export function giveTime(plan: readonly CoverageShot[], more: ReadonlyMap<number, number>): CoverageShot[] {
+  const out = plan.map((p) => ({
+    ...p,
+    beats: p.beats.map((b) => ({ ...b })),
+    lines: p.lines.map((l) => ({ ...l })),
+  }));
+  for (const [beat, seconds] of more) {
+    const shot = [...out].reverse().find((p) => p.beats.some((b) => b.beat === beat));
+    const own = shot?.beats.find((b) => b.beat === beat);
+    if (!shot || !own) continue;
+    const end = own.at + own.length - 0.05;
+    for (const x of [...shot.beats, ...shot.lines]) if (x !== own && x.at >= end) x.at += seconds;
+    own.length += seconds;
+    shot.seconds += seconds;
+  }
+  return out;
 }
 
 /** Sizes an eye takes for the same: less than a third apart. */
@@ -1061,9 +1146,22 @@ export function scriptTransition(text: string): CoverageShot['transition'] {
   return null;
 }
 
+/** A scene whose sentences last in the plan as long as they take at least. */
+function taking(scene: ScriptScene, takes: ReadonlyMap<number, number>, o: CoverageOptions): ScriptScene {
+  const per = paceIn(o) / STYLES[o.style ?? 'CLASSIC'].silent;
+  const beats = scene.beats.map((b, i) => {
+    const seconds = Math.max(b.seconds, (takes.get(i) ?? 0) * per);
+    return seconds === b.seconds ? b : { ...b, seconds };
+  });
+  const parts = scene.parts.map((p) =>
+    p.type === 'BEAT' ? { ...p, beat: beats[scene.beats.indexOf(p.beat)] } : p,
+  );
+  return { ...scene, beats, parts };
+}
+
 /** Plans the shots of a scene. The same scene and options always give the same plan. */
 export function planCoverage(scene: ScriptScene, o: CoverageOptions = {}): CoverageShot[] {
-  const shots = new Planner(scene, o).plan();
+  const shots = new Planner(o.takes?.size ? taking(scene, o.takes, o) : scene, o).plan();
   const first = shots[0];
   if (first) {
     first.transition = scriptTransition(scene.transition);

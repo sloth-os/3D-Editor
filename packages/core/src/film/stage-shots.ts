@@ -5,7 +5,15 @@ import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
 import { freeAmount, outsideIn } from '../desk/free-view';
 import { DeskScene, deskProp, inPicture, projectPoint, viewFromPose, type Box } from '../desk/layout';
-import { crossesLine, linePointsAt, lineOfAction, lineOfShot, type LineOfAction } from '../desk/line';
+import {
+  crossesLine,
+  goesAside,
+  linePointsAt,
+  lineOfAction,
+  lineOfShot,
+  looksAway,
+  type LineOfAction,
+} from '../desk/line';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -18,11 +26,17 @@ import { isActor } from '../desk/characters/index';
 import { hiddenBehind } from '../desk/stand';
 import { getDeskSettings, getShots, newShotId, setDeskSettings, setShots } from '../desk/shots';
 import {
+  ANGLE_DEG,
   COMPOSED_THREE_QUARTER_DEG,
+  COVERAGE_FIGURE_M,
   DESK_SENSOR_WIDTH_MM,
+  FOLLOW_MOVES,
   FRAMING_TABLE,
+  GOES_M,
+  NEAR_FRAMINGS,
   inTheOpen,
   lineSide,
+  shotSamples,
 } from '../desk/solver';
 import { SceneEvaluator } from '../eval/evaluate';
 import { effectBody } from '../fx/seen';
@@ -32,7 +46,10 @@ import type { OperatorContext } from '../operators/context';
 import { filmSolve, solveShotCameras } from '../operators/desk-shots';
 import { listSets, readSet } from '../sets/write';
 import type { CoverageShot, ShotPurpose } from './coverage';
+import type { ScriptBeat } from './beats';
 import { actorNamed } from './breakdown';
+import { markCamera } from './camera-mark';
+import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
 import { isCalled } from './stage-marks';
 
@@ -159,10 +176,14 @@ export function castPlan(
 /** Shots of one script scene, to be put in the cut and in the scene's timeline. */
 export interface StagedScene {
   number: string;
+  /** The scene's action, as the plan counts it. */
+  beats: readonly Pick<ScriptBeat, 'text'>[];
   plan: readonly CoverageShot[];
   /** First scene frame. */
   start: number;
   names: readonly string[];
+  /** The ids of its shots, when they have any (else new ones). */
+  ids?: readonly string[];
 }
 
 /** Frames of planned shots: their ends are rounded from the scene's start, so nothing adds up. */
@@ -231,9 +252,15 @@ export function shotsOfPlan(
         length: Math.max(1, Math.round(l.length * fps)),
         skip: Math.round(l.skip * fps),
       })),
+      beats: p.beats.map((b) => ({
+        beat: b.beat,
+        text: s.beats[b.beat]?.text ?? '',
+        frame: Math.round(b.at * fps),
+        length: Math.max(1, Math.round(b.length * fps)),
+      })),
     },
     shot: {
-      id: newShotId(),
+      id: s.ids?.[i] ?? newShotId(),
       name: s.names[i],
       enabled: true,
       camera: null,
@@ -313,9 +340,13 @@ export function framingOfThing(scene: DeskScene, thing: string, set: string | nu
 /** The crown of somebody who lies is no higher over their chest than this (a share of their height standing). */
 const LYING = 0.12;
 
+/** Turned farther from the camera than this, a face is no more seen (degrees). */
+const FACE_LOST_DEG = 85;
+
 /**
  * The three-quarter angle of one figure that keeps to the scene's side of the line, or, without a line,
- * that lies on the side its partner is on; and where in the picture its face leaves room to look into.
+ * that lies on the side its partner is on; and where in the picture its face leaves room to look into. With
+ * `frames`, a near picture's, round from where the face looks at most of them.
  */
 export function towardAngle(
   scene: DeskScene,
@@ -323,11 +354,12 @@ export function towardAngle(
   partner: string | null,
   frame: number,
   line: { a: readonly number[]; b: readonly number[]; side: 1 | -1 } | null,
+  frames: readonly number[] = [],
 ): { angle: DeskAngle; place: number } {
   const s = scene.subject(id, frame);
   if (!s) return { angle: 'three_quarter_left', place: 0.5 };
   const other = partner ? scene.subject(partner, frame) : null;
-  const [fx, fy] = s.facing;
+  const [fx, fy] = scene.looks(id, frames) ?? s.facing;
   const turned = (deg: number): [number, number] => {
     const r = (deg * Math.PI) / 180;
     return [fx * Math.cos(r) - fy * Math.sin(r), fx * Math.sin(r) + fy * Math.cos(r)];
@@ -349,8 +381,107 @@ export function towardAngle(
   if (s.posed && s.head[2] - s.chest[2] < LYING * s.stature)
     return { angle: score(90) >= score(-90) ? 'profile_left' : 'profile_right', place: 0.5 };
   const left = score(COMPOSED_THREE_QUARTER_DEG) >= score(-COMPOSED_THREE_QUARTER_DEG);
+  /** How far from the camera at an angle the face is turned at most over the shot (degrees). */
+  const turnedAway = (deg: number): number => {
+    const [dx, dy] = turned(deg);
+    const off = frames.map((f) => {
+      const look = scene.looks(id, [f]);
+      return look ? (Math.acos(Math.max(-1, Math.min(1, look[0] * dx + look[1] * dy))) * 180) / Math.PI : 0;
+    });
+    return Math.max(0, ...off);
+  };
+  // who turns the head away in the shot is filmed from the front, when that keeps more of the face
+  const most = turnedAway(left ? COMPOSED_THREE_QUARTER_DEG : -COMPOSED_THREE_QUARTER_DEG);
+  if (most > FACE_LOST_DEG && turnedAway(0) < most - 15) return { angle: 'front', place: left ? 0.55 : 0.45 };
   // seen from its left, a figure looks to the left of the picture
   return { angle: left ? 'three_quarter_left' : 'three_quarter_right', place: left ? 0.58 : 0.42 };
+}
+
+/** So often a shot is looked at to choose its angle. */
+const FACES_AT = 9;
+/** Past the lens so far, a face begins to be lost (degrees); at a right angle half of it is, from behind all. */
+const FACE_WHOLE_DEG = 55;
+/** The angles somebody may be filmed from, and how much each is liked when they show as much. */
+const LIKED: readonly (readonly [DeskAngle, number])[] = [
+  ['three_quarter_left', 0.25],
+  ['three_quarter_right', 0.25],
+  ['front', 0.05],
+  ['profile_left', 0],
+  ['profile_right', 0],
+  ['back', -0.15],
+];
+
+/** How far from where a shot finds somebody it leaves them, on the floor. */
+function wayIn(scene: DeskScene, id: string, s: Pick<ShotData, 'frame_start' | 'frame_end'>): Vec3 {
+  const [a, b] = [scene.subject(id, s.frame_start), scene.subject(id, s.frame_end)];
+  return a && b && !a.hidden && !b.hidden ? [b.feet[0] - a.feet[0], b.feet[1] - a.feet[1], 0] : [0, 0, 0];
+}
+
+/**
+ * The angles for a picture of somebody alone who moves in it, the best first: what sees most of the face over the
+ * whole shot, wherever they go and turn; of what sees as much, the side of the line, where the partner is, and
+ * where the scene is seen from (`audience`, a way on the floor).
+ */
+export function anglesOver(
+  scene: DeskScene,
+  id: string,
+  s: Pick<ShotData, 'frame_start' | 'frame_end' | 'framing' | 'move'>,
+  o: {
+    partner?: string | null;
+    line?: { a: readonly number[]; b: readonly number[]; side: 1 | -1 } | null;
+    audience?: readonly [number, number] | null;
+  } = {},
+): DeskAngle[] {
+  const seen = Array.from({ length: FACES_AT }, (_, i) =>
+    Math.round(s.frame_start + ((s.frame_end - s.frame_start) * i) / (FACES_AT - 1)),
+  ).flatMap((f) => {
+    const x = scene.subject(id, f);
+    return x && !x.hidden ? [x] : [];
+  });
+  if (!seen.length) return LIKED.map(([a]) => a);
+  const way = wayIn(scene, id, s);
+  const goes = Math.hypot(way[0], way[1]);
+  const [fx, fy] = goes >= GOES_M ? [way[0] / goes, way[1] / goes] : seen[0].facing;
+  const quarter = goes >= GOES_M ? ANGLE_DEG.three_quarter_left! : COMPOSED_THREE_QUARTER_DEG;
+  // as the solver places it: before the middle of where they are, as far off as the picture is wide
+  const [x0, x1, y0, y1] = [
+    Math.min(...seen.map((x) => x.feet[0])),
+    Math.max(...seen.map((x) => x.feet[0])),
+    Math.min(...seen.map((x) => x.feet[1])),
+    Math.max(...seen.map((x) => x.feet[1])),
+  ];
+  const { coverage_m, lens_mm } = FRAMING_TABLE[s.framing ?? 'full'];
+  const tan = DESK_SENSOR_WIDTH_MM / 2 / lens_mm / scene.aspect;
+  const off = Math.max((coverage_m * (seen[0].stature / COVERAGE_FIGURE_M)) / 2 / tan, goes);
+  const follows = !!s.move && FOLLOW_MOVES.has(s.move);
+  const other = o.partner ? scene.subject(o.partner, s.frame_start) : null;
+  const score = ([angle, liked]: readonly [DeskAngle, number]): number => {
+    const deg = ANGLE_DEG[angle]!;
+    const r =
+      ((Math.abs(deg) === ANGLE_DEG.three_quarter_left ? Math.sign(deg) * quarter : deg) * Math.PI) / 180;
+    const [dx, dy] = [fx * Math.cos(r) - fy * Math.sin(r), fx * Math.sin(r) + fy * Math.cos(r)];
+    const lost = seen.reduce((n, x) => {
+      const [cx, cy] = follows
+        ? [dx * off, dy * off]
+        : [(x0 + x1) / 2 + dx * off - x.feet[0], (y0 + y1) / 2 + dy * off - x.feet[1]];
+      const look = x.face ?? x.facing;
+      const l = Math.hypot(cx, cy) * Math.hypot(look[0], look[1]) || 1;
+      const past = (Math.acos(Math.max(-1, Math.min(1, (look[0] * cx + look[1] * cy) / l))) * 180) / Math.PI;
+      return n + Math.max(0, past - FACE_WHOLE_DEG) / (180 - FACE_WHOLE_DEG) / seen.length;
+    }, 0);
+    let v = liked - 3 * lost - dy * 0.05;
+    const at = [seen[0].feet[0] + dx * 2, seen[0].feet[1] + dy * 2, 1.5] as [number, number, number];
+    if (o.line) v += lineSide(o.line.a as never, o.line.b as never, at) === o.line.side ? 10 : 0;
+    if (other) {
+      const [px, py] = [other.feet[0] - seen[0].feet[0], other.feet[1] - seen[0].feet[1]];
+      v += (0.3 * (dx * px + dy * py)) / (Math.hypot(px, py) || 1);
+    }
+    if (o.audience) v += 0.3 * (dx * o.audience[0] + dy * o.audience[1]);
+    return v;
+  };
+  return LIKED.map((x) => ({ angle: x[0], v: score(x) }))
+    .sort((a, b) => b.v - a.v)
+    .map((x) => x.angle);
 }
 
 /** Metres on the floor between two subjects (Infinity when one is not there). */
@@ -679,6 +810,15 @@ const SHOULDER_MOST_M = 6;
 /** So near to those who do something somebody stands with them (m). */
 const COMPANY_M = 5;
 
+/** How far from where a shot finds somebody they get in it (m). */
+function goesIn(scene: DeskScene, id: string, s: Pick<ShotData, 'frame_start' | 'frame_end'>): number {
+  const at = shotSamples(s).flatMap((f) => {
+    const x = scene.subject(id, f);
+    return x && !x.hidden ? [x.feet] : [];
+  });
+  return Math.max(0, ...at.map((p) => Math.hypot(p[0] - at[0][0], p[1] - at[0][1])));
+}
+
 /** What became of the shots given to stageCameras. */
 export interface StagedCameras {
   /**
@@ -694,11 +834,34 @@ export interface StagedCameras {
  * Gives the shots `ids` of one script scene their subjects and cameras. Only the shots of the scene
  * count for the line of action and for jump cuts: other scenes play elsewhere.
  */
-export function stageCameras(
+export function stageCameras(ctx: OperatorContext, ids: readonly string[], o: CameraScene): StagedCameras {
+  const out = placeCameras(ctx, ids, o);
+  const solved = new Set(out.solved.map((s) => s.id));
+  for (const s of getShots(ctx.doc)) if (solved.has(s.id)) markCamera(ctx.doc, s);
+  return out;
+}
+
+/** What is known of the script scene whose shots get cameras. */
+export interface CameraScene {
+  set: string | null;
+  /** Whom it has, by the script's names, without voices. */
+  everybody: readonly string[];
+  place?: string;
+}
+
+/** Gives shots of a script scene their cameras, by what the script and the film say of it. */
+export const camerasOfScene = (
   ctx: OperatorContext,
+  s: Pick<ScriptScene, 'number' | 'characters' | 'voices' | 'place'>,
   ids: readonly string[],
-  o: { set: string | null; everybody: readonly string[]; place?: string },
-): StagedCameras {
+): StagedCameras =>
+  stageCameras(ctx, ids, {
+    set: ctx.doc.getFilm().scenes[s.number]?.set ?? null,
+    everybody: s.characters.filter((n) => !s.voices.includes(n)),
+    place: s.place,
+  });
+
+function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraScene): StagedCameras {
   const { doc } = ctx;
   const all = getShots(doc);
   const number = ids.length ? doc.getShotFilm(ids[0]).scene : '';
@@ -842,13 +1005,29 @@ export function stageCameras(
     single(s);
     replan(doc, s, { purpose: 'SINGLE', who: doc.getShotFilm(s.id).plan!.who.slice(1, 2) });
   };
+  /** The angles for a shot whose one goes somewhere or turns in it, the best first. */
+  const ranked = new Map<string, DeskAngle[]>();
   /** Films a single from the side it looks to its partner on. */
   const single = (s: ShotData): void => {
-    const partner = partners.get(s.id) ?? null;
-    const pts = linePointsAt(scene, line, s.frame_start);
-    const t = towardAngle(scene, s.subjects[0], partner, s.frame_start, pts);
+    const [id] = s.subjects;
+    // who looks into the fire is not filmed as if it looked at the other
+    const away = !!line && (looksAway(scene, line, id, s) || goesAside(scene, line, id, s));
+    const partner = away ? null : (partners.get(s.id) ?? null);
+    const pts = away ? null : linePointsAt(scene, line, s.frame_start);
+    // who goes somewhere in a near picture would leave it: it shows them whole, where they go
+    if (NEAR_FRAMINGS.has(s.framing ?? 'medium') && !(s.move && FOLLOW_MOVES.has(s.move)))
+      if (goesIn(scene, id, s) > GOES_M) s.framing = 'full';
+    const near = NEAR_FRAMINGS.has(s.framing ?? 'medium');
+    const t = towardAngle(scene, id, partner, s.frame_start, pts, near ? shotSamples(s) : []);
     s.angle = t.angle;
-    const close = !!partner && distance(scene, s.subjects[0], partner, s.frame_start) < 1.6;
+    const moves = !near || Math.hypot(...wayIn(scene, id, s)) >= GOES_M;
+    if (moves && !t.angle.startsWith('profile')) {
+      const audience = audienceSide(scene, line, s.frame_start);
+      const angles = anglesOver(scene, id, s, { partner, line: pts, audience });
+      ranked.set(s.id, angles);
+      s.angle = angles[0];
+    }
+    const close = !!partner && distance(scene, id, partner, s.frame_start) < 1.6;
     // room to look into, but not so much that the one beside it comes into the picture's edge
     if (s.framing === 'medium' || s.framing === 'medium_close' || s.framing === 'close_up')
       place[s.id] = s.framing === 'medium' && close ? 0.5 : t.place;
@@ -892,13 +1071,27 @@ export function stageCameras(
       const again = alone.map((s) => s.id);
       for (const s of solveShotCameras(quiet, again, how)) solved.set(s.id, s);
     }
+    // no way for a camera to go along with them (between the furniture, along a wall): one that stands sees them go
+    const stuck = getShots(doc).filter(
+      (s) => solved.get(s.id)?.blocked && !!s.move && FOLLOW_MOVES.has(s.move) && !!s.subjects.length,
+    );
+    if (stuck.length) {
+      const ids = new Set(stuck.map((s) => s.id));
+      setShots(
+        doc,
+        getShots(doc).map((s) => (ids.has(s.id) ? { ...s, move: null } : s)),
+      );
+      said = said.filter(([, text]) => !stuck.some((s) => text.startsWith(`Shot '${s.name}'`)));
+      for (const s of solveShotCameras(quiet, [...ids], how)) solved.set(s.id, s);
+    }
     // a piece of the set stands before what is shown from the angle it was planned with: from another then
     for (const s of getShots(doc)) {
       if (!solved.get(s.id)?.blocked || s.framing === 'over_shoulder' || s.subjects.length !== 1) continue;
       if (views.has(s.id) || things.has(s.id) || watched.has(s.id)) continue;
       const planned = s.angle;
       const tried: typeof said = [];
-      for (const angle of [...OTHER_ANGLES.filter((a) => a !== planned), planned]) {
+      const others: readonly (DeskAngle | null)[] = ranked.get(s.id) ?? OTHER_ANGLES;
+      for (const angle of [...others.filter((a) => a !== planned), planned]) {
         setShots(
           doc,
           getShots(doc).map((x) => (x.id === s.id ? { ...x, angle } : x)),

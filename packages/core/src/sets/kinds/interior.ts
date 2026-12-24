@@ -7,6 +7,8 @@ import { makePalette, type Palette } from '../palette';
 import { Planner, daylight } from '../planner';
 import type { SetPlan, SetSurface } from '../types';
 import { finish, r2, seasonColors, setKind, type SetBasics } from './define';
+import { lampRoom } from './lamp_room';
+import { isDark, lightChoice, placeLight, type SetLight } from './light';
 import { FLOOR_LOOKS, Room, WALL_LOOKS, type FloorLook, type Placed, type WallLook } from './room';
 
 /*
@@ -44,6 +46,8 @@ const params = {
   plants: share(0.5, 'How many plants in pots'),
   lamps: flag(true, 'Lamps in the room; they burn in the evening'),
   evening: flag(false, 'Dusk outside, lamplight inside'),
+  light: lightChoice(),
+  great_lamp: flag(false, 'The great lamp of a lamp room burns'),
 };
 
 export const INTERIOR = setKind({
@@ -51,7 +55,7 @@ export const INTERIOR = setKind({
   name: 'Interior',
   description:
     'A furnished room with real windows, seen from its open side: living room, kitchen, bedroom, classroom, ' +
-    'shop, attic or workshop; small things on tables and shelves, daylight or lamplight',
+    'shop, attic, workshop or the lamp room of a lighthouse; small things on tables and shelves, daylight or lamplight',
   variants: {
     LIVING_ROOM: {
       note: 'sofa and armchair at the fireplace, bookshelves, a rug, pictures',
@@ -99,6 +103,11 @@ export const INTERIOR = setKind({
         plants: 0,
       },
     },
+    LAMP_ROOM: {
+      note: 'the round room at the top of a lighthouse: glass on all sides, the great lens in the middle, a lever, a hand lamp on a shelf, a hatch, the sea below',
+      basics: { size: 5.6 },
+      params: { depth: 5.6, height: 2.75, side_windows: 0, back_windows: 0, curtains: 'NONE', plants: 0 },
+    },
     WORKSHOP: {
       note: 'brick walls, a workbench under the tools, shelves, a bicycle in repair',
       basics: { size: 7, age: 0.7 },
@@ -118,7 +127,11 @@ export const INTERIOR = setKind({
   basics: { size: 6.4, season: 'SUMMER', density: 1, age: 0.3, mist: 0 },
   size: [3, 18],
   params,
-  plan: (b, p) => plan(b, p),
+  plan: (b, p) => {
+    if (b.variant !== 'LAMP_ROOM') return plan(b, { ...p, evening: p.evening || isDark(p.light) }, p);
+    const light = p.evening && p.light === 'DAY' ? 'DUSK' : p.light;
+    return lampRoom({ ...b, size: Math.max(b.size, 5) }, { ...p, light }, { ...p });
+  },
 });
 
 interface Params {
@@ -135,6 +148,8 @@ interface Params {
   plants: number;
   lamps: boolean;
   evening: boolean;
+  light: SetLight;
+  great_lamp: boolean;
 }
 
 const COLORS: Record<Variant, Palette> = {
@@ -236,7 +251,7 @@ interface Ctx {
   light: (place: Placed | null, z: number, energy: number) => void;
 }
 
-function plan(b: SetBasics, p: Params): SetPlan {
+function plan(b: SetBasics, p: Params, own: Params): SetPlan {
   const variant = (VARIANTS as readonly string[]).includes(b.variant)
     ? (b.variant as Variant)
     : 'LIVING_ROOM';
@@ -332,12 +347,18 @@ function plan(b: SetBasics, p: Params): SetPlan {
   outside(ctx, variant);
 
   const world = lightOf(b, p, mirror);
-  return finish(pl, b, { ...p }, palette, [b.size, p.depth], world);
+  return finish(pl, b, { ...own }, palette, [b.size, p.depth], world);
 }
 
 /** Dusk or a clear day; the sky's light is weak, since a room does not stand under the open sky. */
 function lightOf(b: SetBasics, p: Params, mirror: 1 | -1): Partial<WorldSettings> {
   const winter = b.season === 'WINTER';
+  if (p.light !== 'DAY')
+    return placeLight(p.light, {
+      side: mirror * 122,
+      mist: 0,
+      change: { ambient: isDark(p.light) ? 0.75 : 0.8 },
+    });
   if (p.evening)
     return daylight({
       azimuth: mirror * 118,
@@ -347,7 +368,7 @@ function lightOf(b: SetBasics, p: Params, mirror: 1 | -1): Partial<WorldSettings
       horizon: '#c98a9c',
       ground: '#2c3346',
       intensity: 0.5,
-      ambient: 0.5,
+      ambient: 0.85,
       mist: 0,
     });
   return daylight({
@@ -735,15 +756,16 @@ const kitchen = (c: Ctx): Dressed => {
       room.on(table, sx, sy, 0.757, 'plate', 'tableware', { item: 'PLACE_SETTING' }, a);
     room.on(table, 0, 0.03, 0.757, 'flowers', 'tableware', { item: 'VASE', seed: 1 });
     if (p.lamps) {
-      const drop = r2(Math.max(0.4, room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) - 1.72));
+      const [lx, ly, z] = room.hook(table.x, table.y);
+      const drop = r2(Math.max(0.4, z - 1.72));
       const lamp = room.place(
         'hanging_lamp',
         'lamp',
         { form: 'PENDANT', height: drop, lit: p.evening },
-        table.x,
-        table.y,
+        lx,
+        ly,
         0,
-        { z: room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) },
+        { z },
       );
       c.light(lamp, 1.66, 46);
     }
@@ -916,15 +938,10 @@ const bedroom = (c: Ctx): Dressed => {
   );
   plant(c, w - 0.36, d - 0.36, 1.1, 'BUSHY', 1.2);
   if (p.lamps && p.evening) {
-    const lamp = room.place(
-      'hanging_lamp',
-      'lamp',
-      { form: 'PENDANT', height: 0.6, lit: true },
-      0,
-      -0.1 * d,
-      0,
-      { z: room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) },
-    );
+    const [lx, ly, z] = room.hook(0, -0.1 * d);
+    const lamp = room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.6, lit: true }, lx, ly, 0, {
+      z,
+    });
     c.light(lamp, room.h - 0.75, 30);
   }
   return { focus: [bx, d - 1.4, 0.75], detail: bed ? [bed.x + wide / 2 + 0.3, d - 0.35, 0.72] : null };
@@ -1047,14 +1064,14 @@ const classroom = (c: Ctx): Dressed => {
   if (p.lamps)
     for (const y of [-d * 0.45, d * 0.3])
       for (const x of [-w * 0.42, w * 0.42]) {
-        const z = room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0);
+        const [lx, ly, z] = room.hook(x, y);
         c.light(
           room.place(
             'hanging_lamp',
             'lamp',
             { form: 'PENDANT', height: r2(Math.max(0.4, room.h - 2.55)), lit: p.evening },
-            x,
-            y,
+            lx,
+            ly,
             0,
             { z },
           ),
@@ -1170,9 +1187,9 @@ const shop = (c: Ctx): Dressed => {
   room.hang('sun', 0, Math.min(room.h - 0.35, 2.75), 'clock', 'wall_clock', { radius: 0.17 }, { slide: 0.6 });
   if (p.lamps)
     for (const x of [-w * 0.4, w * 0.4]) {
-      const z = room.h - (p.ceiling === 'BEAMS' ? 0.33 : 0);
+      const [lx, ly, z] = room.hook(x, 0.1 * d);
       c.light(
-        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.6, lit: p.evening }, x, 0.1 * d, 0, {
+        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.6, lit: p.evening }, lx, ly, 0, {
           z,
         }),
         z - 0.72,
@@ -1194,7 +1211,7 @@ const attic = (c: Ctx): Dressed => {
     z: 0.001,
   });
   const trunk = room.place('trunk', 'trunk', { width: 0.95 }, -0.42 * w, 0.42 * d, 0.45);
-  room.on(trunk, 0, 0.02, 0.575, 'books', 'thing', { item: 'BOOKS', seed: 2 }, 0.3);
+  room.on(trunk, 0, 0.02, 0.5, 'books', 'thing', { item: 'BOOKS', seed: 2 }, 0.3);
   room.place('open_trunk', 'trunk', { width: 0.8, open: true }, 0.52 * w, 0.5 * d, -0.5);
   room.place('rocking_horse', 'rocking_horse', {}, 0.42 * w, 0.02 * d, -0.75);
   const shelf = room.against(
@@ -1352,20 +1369,23 @@ const workshop = (c: Ctx): Dressed => {
   }
   room.hang('shade', -0.55 * d, 2.35, 'clock', 'wall_clock', { radius: 0.18 }, { slide: 1.4 });
   if (p.lamps) {
-    const z = room.h - (p.ceiling === 'BEAMS' ? 0.33 : 0);
     for (const [x, y] of [
       [bx, d - 0.95],
       [0.45 * w, 0.1 * d],
-    ])
+    ]) {
+      const [lx, ly, z] = room.hook(x, y);
       c.light(
-        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.62, lit: p.evening }, x, y, 0, {
-          z: y > d * 0.3 ? room.h - (p.ceiling === 'BEAMS' ? 0.16 : 0) : z,
+        room.place('hanging_lamp', 'lamp', { form: 'PENDANT', height: 0.62, lit: p.evening }, lx, ly, 0, {
+          z,
         }),
         z - 0.74,
         46,
       );
+    }
   }
-  plant(c, w - 0.4, d - 0.3, 0.3, 'SMALL', 2, 1.16);
+  // on the sill of the window over the bench
+  if (Math.floor((2 * w) / 1.4) >= 1 && c.p.back_windows === 1)
+    plant(c, w * 0.42 + 0.28, d - 0.02, 0.26, 'SMALL', 2, 1.151);
   return { focus: [-0.05 * w, 0.4 * d, 1.05], detail: bench ? [bench.x, bench.y, 0.98] : null };
 };
 
