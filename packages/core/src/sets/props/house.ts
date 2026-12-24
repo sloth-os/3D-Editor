@@ -435,7 +435,9 @@ function frame(
   const bar = (x0: number, x1: number, a: number, c: number) => {
     if (x1 - x0 < 0.03 || c - a < 0.03) return;
     b.tint(rng.range(0.82, 1));
-    addBox(b, [x0, y, a], [x1, 0.02, c], { mat: S.timber });
+    // the ends of the beams stand out a little over the side walls
+    const [e0, e1] = [x0 < 0.001 - L / 2 ? 0.012 : 0, x1 > L / 2 - 0.001 ? 0.012 : 0];
+    addBox(b, [x0 - e0, y, a], [x1 + e1, 0.02, c], { mat: S.timber });
   };
   const levels = [z0];
   for (let f = 1; f < floors; f++) if (f * FLOOR > z0 + 0.5 && f * FLOOR < z1 - 0.5) levels.push(f * FLOOR);

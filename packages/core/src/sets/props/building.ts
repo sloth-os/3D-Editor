@@ -397,12 +397,12 @@ export function addWindow(b: Shape, o: WindowOptions): void {
       for (let i = 0; i < n; i++) {
         const a = from + (sw * i) / n;
         b.tint(0.84 + 0.16 * o.rng.next());
-        addBox(b, [a + 0.004, -0.045, 0], [a + sw / n - 0.004, 0.01, h], { mat: S.shutter });
+        addBox(b, [a + 0.004, -0.058, 0], [a + sw / n - 0.004, 0.01, h], { mat: S.shutter });
       }
       if (o.detail === 0)
         for (const z of [h * 0.17, h * 0.8]) {
           b.tint(0.86);
-          addBox(b, [from + 0.02, -0.068, z - 0.04], [from + sw - 0.02, -0.044, z + 0.04], {
+          addBox(b, [from + 0.02, -0.081, z - 0.04], [from + sw - 0.02, -0.057, z + 0.04], {
             mat: S.shutter,
           });
         }
@@ -521,8 +521,8 @@ export function addDoor(b: Shape, o: DoorOptions): void {
     offset(b, start, [x1 - w * 0.09, y - 0.075, h * 0.46]);
   }
   if (c > 0) {
-    box([x0 - c, -0.045, 0], [x0, 0.03, h], S.trim);
-    box([x1, -0.045, 0], [x1 + c, 0.03, h], S.trim);
+    box([x0 - c, -0.055, 0], [x0, 0.03, h], S.trim);
+    box([x1, -0.055, 0], [x1 + c, 0.03, h], S.trim);
     box([x0 - c * 1.35, -0.065, h], [x1 + c * 1.35, 0.03, h + c * 1.3], S.trim);
   }
   if (o.step) {

@@ -1175,7 +1175,9 @@ export function buildFishingBoat(o: { length: number; load: boolean; lit: boolea
     addBox(b, [-w, y0, fz - 0.04], [w, y1, fz], { mat: F.plank });
   }
   b.tint(0.8);
-  addBox(b, [-inner(f0, 0.8), f0 - 0.02, p.deck - 0.02], [inner(f0, 0.8), f0 + 0.02, fz], { mat: F.white });
+  addBox(b, [-inner(f0, 0.8), f0 - 0.02, p.deck - 0.02], [inner(f0, 0.8), f0 + 0.02, fz - 0.004], {
+    mat: F.white,
+  });
   for (let k = 0; k < 4; k++)
     addTube(
       b,

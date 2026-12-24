@@ -348,7 +348,7 @@ function shopFront(b: Shape, o: Front, top: number, rng: Rng): void {
   for (let i = 0; i <= n; i++) {
     const x = a + ((e - a) * i) / n;
     if (Math.abs(x - door) < 0.6 && i > 0 && i < n) continue;
-    bar(b, [x - 0.035, 0, 0.45], [x + 0.035, 0.07, zt], B.frame);
+    bar(b, [x - 0.035, 0.004, 0.45], [x + 0.035, 0.07, zt], B.frame);
   }
   bar(b, [a, 0, zt - 0.5], [e, 0.06, zt - 0.44], B.frame);
   awning(b, a - 0.1, e + 0.1, zt + 0.02, rng);
@@ -417,7 +417,10 @@ function goods(b: Shape, shop: CityShop, x0: number, x1: number, deep: number, r
       const r = size * rng.range(0.75, 1.1);
       b.tint(rng.range(0.8, 1));
       if (form === 'BOX')
-        addBox(b, [x - r * 0.4, y - 0.05, z], [x + r * 0.4, y + 0.1, z + r * 1.4], { mat, smooth: false });
+        addBox(b, [x - r * 0.4, y - 0.04 - r * 0.1, z], [x + r * 0.4, y + 0.1, z + r * 1.4], {
+          mat,
+          smooth: false,
+        });
       else if (form === 'DISC') {
         const s = b.vertexCount;
         addDrum(b, [0, 0, 0], r, r, 0.02, 12, { mat });
