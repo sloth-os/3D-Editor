@@ -1,4 +1,5 @@
 import type { SceneDoc } from '../doc/scene-doc';
+import { tellsLine } from './breakdown';
 import { MAX_SHEET_FRAMES, filmSheetFrames, type SheetFrame } from './overview';
 import {
   filmPictureAt,
@@ -126,12 +127,21 @@ function lookOf(doc: SceneDoc, film: FilmTimeline, strips: readonly FilmStrip[],
 
 const round = (v: number): number => Math.round(v * 100) / 100;
 
-/** A picture in one line: its number on the sheet, when it is, and what it is to show. */
-export function lookLine(x: FilmLook, n: number): string {
+/**
+ * A picture in one line: its number on the sheet, when it is, and what it is to show. `again`: another
+ * picture of a shot that has been told already, so only what is new.
+ */
+export function lookLine(x: FilmLook, n: number, again = false): string {
   const when = x.shot ? `${x.name}, ${x.into.toFixed(1)} of ${x.seconds.toFixed(1)} s` : 'between the shots';
   return (
-    `${n}. ${when} (film frame ${x.frame}, ${x.timecode})${x.picture ? `, ${x.picture}` : ''}` +
-    `${x.shows ? `: ${x.shows.slice(0, 220)}` : ''}${x.says.map((t) => ` [says] ${t}`).join('')}` +
-    `${x.over.map((t) => ` [over it] ${t.slice(0, 80)}`).join('')}`
+    `${n}. ${when} (film frame ${x.frame}, ${x.timecode})${x.picture && !again ? `, ${x.picture}` : ''}` +
+    `${x.shows && !again ? `: ${x.shows.slice(0, 220)}` : ''}${x.says.map((t) => ` [${speaks(x.shows, t)}]`).join('')}` +
+    `${x.over.map((t) => ` [over it: ${t.slice(0, 80)}]`).join('')}`
   );
+}
+
+/** Who speaks at this moment, with the words where the shot's description does not hold them. */
+function speaks(shows: string, said: string): string {
+  const [, who, words] = /^(.*?): (.*)$/s.exec(said) ?? ['', 'Somebody', said];
+  return tellsLine(shows, words) ? `${who} speaks` : `${who} says: ${words}`;
 }

@@ -78,6 +78,7 @@ export const LIBRARY_KINDS = {
   music: 'A mood the score is composed in',
   sting: 'Music for one moment',
   title: 'A title or credit card',
+  setting: 'How the picture is taken: blur, focus, shadows, haze, shape, speed',
 } as const;
 export type LibraryKind = keyof typeof LIBRARY_KINDS;
 export const LIBRARY_KIND_NAMES = Object.keys(LIBRARY_KINDS) as [LibraryKind, ...LibraryKind[]];
@@ -401,7 +402,8 @@ function items(): Item[] {
       set: '<set>',
       location: '<[x, y, z]>',
     });
-  for (const m of BUILTIN_CATALOG)
+  // the store's mannequins stand in for people in a plan: a film has characters
+  for (const m of BUILTIN_CATALOG.filter((x) => !x.tags.includes('mannequin')))
     add(
       'model',
       m.id,
@@ -421,10 +423,16 @@ function items(): Item[] {
     });
 
   for (const [id, p] of Object.entries(CHARACTER_PRESETS))
-    add('character', id, p.label, p.about, 'person actor figure human people', 'character.create', {
-      preset: id,
-      name: '<name>',
-    });
+    // nobody looks for a Walter: who a character is stands in the sentence about them
+    add(
+      'character',
+      id,
+      `${p.label} ${p.about}`,
+      p.about,
+      `person actor figure human people ${p.spec.kind ?? ''}`,
+      'character.create',
+      { preset: id, name: '<name>' },
+    );
   told('voice', VOICE_NAMES, VOICE_WORDS, 'film.role', (voice) => ({ name: '<role>', voice }));
   add(
     'movement',
@@ -633,10 +641,78 @@ function items(): Item[] {
     preset,
     ...(preset === 'THE_END' ? {} : { text: '<text>' }),
   }));
+  for (const [id, about, words, operator, params] of SETTINGS)
+    add('setting', id, plain(id), about, words, operator, params);
   return out;
 }
 
-const WEIGHT = { name: 10, words: 6, kind: 3, about: 2 } as const;
+/** What is set at the render settings, a camera, a light, the world, the film: nothing to choose from there. */
+const SETTINGS: readonly (readonly [
+  id: string,
+  about: string,
+  words: string,
+  operator: string,
+  params: Record<string, unknown>,
+])[] = [
+  [
+    'motion_blur',
+    'What moves is smeared over the time the shutter is open: finished quality has it by itself, this gives it to drafts too',
+    'blurry streaks shutter',
+    'data.set_property',
+    { kind: 'render', values: { use_motion_blur: true } },
+  ],
+  [
+    'depth_of_field',
+    'Sharp at one distance, soft before and behind it; the smaller the f-number, the softer',
+    'blurry background foreground focus bokeh aperture',
+    'camera.properties_set',
+    { object: '<camera>', dof_use: true, dof_focus_object: '<object>', dof_aperture_fstop: 2 },
+  ],
+  [
+    'soft_shadows',
+    'The larger a lamp, the softer the edges of the shadows it throws',
+    'shadow edge',
+    'light.properties_set',
+    { object: '<light>', shadow_soft_size: 0.5 },
+  ],
+  [
+    'light_without_shadow',
+    'A lamp that only lightens the dark side of something and throws no shadow',
+    'fill brighten shadow',
+    'light.properties_set',
+    { object: '<light>', use_shadow: false },
+  ],
+  [
+    'haze',
+    'Air that takes the colour out of what is far away, thicker with the distance',
+    'fog foggy mist misty distance air perspective',
+    'world.mist_set',
+    { distance: 80 },
+  ],
+  [
+    'widescreen',
+    'Black bars above and below: the shape of cinema pictures',
+    'aspect ratio format shape letterbox bars cinemascope',
+    'film.settings',
+    { aspect: '2.39:1' },
+  ],
+  [
+    'slow_motion',
+    'A shot plays slower than it was animated (above 1 faster)',
+    'speed fast time lapse',
+    'film.shot',
+    { shot: '<shot>', speed: 0.5 },
+  ],
+  [
+    'freeze_frame',
+    'A shot stands still at its end, for so many frames',
+    'hold still pause',
+    'film.shot',
+    { shot: '<shot>', hold: 24 },
+  ],
+];
+
+const WEIGHT = { name: 10, words: 6, kind: 6.5, about: 2 } as const;
 
 let built: { all: Item[]; index: WordIndex<Item> } | null = null;
 
@@ -647,7 +723,8 @@ function library(): NonNullable<typeof built> {
     [item.id.replace(/^(sfx|ambience)\./, ''), WEIGHT.name],
     [item.label, WEIGHT.name],
     [[item.words, ...(item.choices ?? []).flatMap((c) => c.options)].join(' '), WEIGHT.words],
-    [item.kind, WEIGHT.kind],
+    // whoever looks at something wants no colour grade
+    [item.kind === 'look' ? 'grade grading' : item.kind, WEIGHT.kind],
     [item.about, WEIGHT.about],
   ]);
   return (built = { all, index });
@@ -724,4 +801,20 @@ export function filmLibrary(o: LibrarySearch = {}): LibraryAnswer {
   }
   const asked = askedWords(o.search).flatMap(spokenForms);
   return { matches: list.slice(0, limit).map((e) => chosen(e, asked)), found: good.length };
+}
+
+/** An entry the words name outright scores at least this: a rare word among those it is found by. */
+const NAMED_SCORE = 6;
+
+/**
+ * The operators that bring in what the words name outright, the best first, with how well they do:
+ * 'somebody waves' leads to action.apply, though nothing in its own description waves.
+ */
+export function libraryOperators(search: string): { operator: string; score: number }[] {
+  const hits = library().index.search(search);
+  const least = Math.max(NAMED_SCORE, (hits[0]?.score ?? 0) * 0.6);
+  const best = new Map<string, number>();
+  for (const { item, score } of hits)
+    if (score >= least && !best.has(item.use.operator)) best.set(item.use.operator, score);
+  return [...best].map(([operator, score]) => ({ operator, score }));
 }

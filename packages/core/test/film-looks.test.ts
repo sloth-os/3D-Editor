@@ -9,6 +9,8 @@ import {
   lookLine,
   readFilmTime,
   readSubtitles,
+  sheetPictureWidth,
+  tellsLine,
   writeSrt,
   writeVtt,
   type FilmCue,
@@ -41,6 +43,25 @@ describe('the pictures of a film to look at', () => {
     expect(at).toEqual(expect.arrayContaining([0, 5]));
   });
 
+  it('say whose mouth moves, with the words only where the description lacks them', () => {
+    const x = {
+      ...filmLooks(doc, {}).looks[0],
+      shows: 'He nods. OTTO: “Well, then… come!”',
+      over: ['The End'],
+    };
+    expect(lookLine({ ...x, says: ['OTTO: Well, then ... come!'] }, 3)).toMatch(
+      / \[OTTO speaks\] \[over it: The End\]$/,
+    );
+    expect(lookLine({ ...x, says: ['MILA: No.'] }, 3)).toContain(' [MILA says: No.]');
+    // another picture of the same shot tells only what is new
+    const again = lookLine({ ...x, says: ['MILA: No.'] }, 4, true);
+    expect(again).toMatch(/^4\. \S+, .*\) \[MILA says: No\.\] \[over it: The End\]$/);
+    expect(again).not.toContain('He nods');
+    expect(tellsLine('你好吗？', '你好')).toBe(false);
+    expect(tellsLine('米拉：“你好！”', '你好')).toBe(true);
+    expect(tellsLine('Anything', '…')).toBe(false);
+  });
+
   it('go through a stretch in steps', () => {
     const range = { from: 10, to: 34, every: 8 };
     expect(filmLooks(doc, { range }).looks.map((x) => x.frame)).toEqual([10, 18, 26, 34]);
@@ -71,6 +92,23 @@ describe('the pictures of a film to look at', () => {
   });
 });
 
+describe('the pictures of a sheet', () => {
+  it('are as wide as they can be for a sheet of a width', () => {
+    for (const [columns, width] of [
+      [1, 1568],
+      [3, 1568],
+      [4, 1568],
+      [7, 900],
+    ]) {
+      const w = sheetPictureWidth(columns, width);
+      const gap = Math.max(4, Math.round(w * 0.025));
+      expect(columns * (w + gap) + gap).toBeLessThanOrEqual(width);
+      expect(columns * (w + 2 + gap) + gap).toBeGreaterThan(width - 2 * columns);
+      expect(w % 2).toBe(0);
+    }
+  });
+});
+
 describe('the film told as a table', () => {
   const { doc } = cutFilm();
   it('has a line for every shot: film frame, name, picture, what it shows, who says what', () => {
@@ -80,7 +118,9 @@ describe('the film told as a table', () => {
       expect(line.trim().startsWith(`${s.start}  `), line).toBe(true);
       const words = s.film.plan?.text.split(/\s+/).slice(0, 3).join(' ');
       if (words) expect(line).toContain(words);
-      for (const l of s.film.plan?.lines ?? []) expect(line).toContain(`${l.speaker}: "`);
+      // and every line once
+      for (const l of s.film.plan?.lines ?? [])
+        expect(line.split(l.text.split(/[.,!?]/)[0]).length, line).toBe(2);
     }
     // without detail it is short
     expect(describeFilm(doc, { checks: false, detail: false }).text.length).toBeLessThan(text.length);

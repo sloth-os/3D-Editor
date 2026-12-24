@@ -3,7 +3,7 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { lookWords } from '../look/words';
 import { completeLook, isNeutralLook } from '../look/settings';
-import { filmBreakdown } from './breakdown';
+import { filmBreakdown, tellsLine } from './breakdown';
 import { filmChecks } from './checks';
 import { titlePlain } from './title-layout';
 import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timeline';
@@ -242,7 +242,10 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       d.transition ? d.transition.type.toLowerCase().replace(/_/g, ' ') : '',
     ].filter(Boolean);
     const shows = oneLine(d.shows ?? '', SHOWS_TOLD);
-    const said = (d.lines ?? []).map((l) => `${l.speaker}: "${oneLine(l.text, SHOWS_TOLD)}"`);
+    // the plan's words often hold the line already
+    const said = (d.lines ?? []).flatMap((l) =>
+      tellsLine(shows, l.text) ? [] : [`${l.speaker}: "${oneLine(l.text, SHOWS_TOLD)}"`],
+    );
     return (
       `  ${String(x.film_start).padStart(String(film.length).length)}  ${x.timecode}  ${x.name}  ${x.seconds} s  ` +
       `${picture.join(', ')}${shows || said.length ? `: ${[shows, ...said].filter(Boolean).join(' ')}` : ''}`

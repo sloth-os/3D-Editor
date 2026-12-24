@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createOperatorRegistry,
   filmLibrary,
+  libraryOperators,
   LIBRARY_KIND_NAMES,
   LIBRARY_KINDS,
   WordIndex,
@@ -16,6 +17,8 @@ const SAMPLES: Record<string, unknown> = {
   '<scene frame>': 1,
   '<set>': 'Island',
   '<object>': 'Cube',
+  '<camera>': 'Camera',
+  '<light>': 'Lamp',
   '<character>': 'Mira',
   '<animal>': 'Rex',
   '<shot>': '1-010',
@@ -111,6 +114,23 @@ describe('the library of ready-made things', () => {
     expect(found('a hanging bridge')[0]).toBe('rope BRIDGE');
     expect(found('the jelly wobbles')[0]).toBe('soft JELLY');
     expect(found('a cape')[0]).toBe('cloth CAPE');
+    expect(found('motion blur')[0]).toBe('setting motion_blur');
+    expect(found('depth of field')[0]).toBe('setting depth_of_field');
+    expect(found('slow motion')[0]).toBe('setting slow_motion');
+    // a word that names a kind means things of that kind
+    expect(found('music')[0]).toMatch(/^music /);
+    expect(found('the sound of a door')[0]).toBe('sound sfx.door');
+  });
+
+  it('names the operators that bring in what the words name outright, and none for what it does not know', () => {
+    const named = (t: string) => libraryOperators(t).map((x) => x.operator);
+    expect(named('somebody waves')).toContain('action.apply');
+    expect(named('rain').slice(0, 2)).toEqual(expect.arrayContaining(['fx.add', 'sound.place']));
+    expect(named('he walks to the window')[0]).toBe('desk.actor_move');
+    expect(named('music')[0]).toBe('sound.score');
+    expect(named('motion blur')[0]).toBe('data.set_property');
+    for (const no of ['bevel', 'extrude', 'delete object', 'undo', '', 'qwertz'])
+      expect(named(no), no).toEqual([]);
   });
 
   it('puts the choice the words name into the call', () => {

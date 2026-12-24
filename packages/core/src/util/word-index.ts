@@ -35,6 +35,9 @@ const PART_SHARE = 0.45;
 /** A word shorter than this is no part of another: 'ear' is not looked for in 'heart'. */
 const PART_LETTERS = 4;
 
+/** Whether a word begins or ends a longer one, as 'walk' does 'sidewalk', but 'rain' not 'constraint'. */
+const isPart = (part: string, of: string): boolean => of.startsWith(part) || of.endsWith(part);
+
 interface Entry<T> {
   item: T;
   forms: Map<string, number>;
@@ -87,7 +90,7 @@ export class WordIndex<T> {
       const asked = forms[0];
       if (asked.length >= PART_LETTERS)
         for (const [w, weight] of e.words)
-          if (w !== asked && w.length >= PART_LETTERS && (w.includes(asked) || asked.includes(w)))
+          if (w !== asked && w.length >= PART_LETTERS && (isPart(asked, w) || isPart(w, asked)))
             best = Math.max(best, weight * PART_SHARE * (this.rarity.get(w) ?? 1));
       if (best > 0) met++;
       score += best;

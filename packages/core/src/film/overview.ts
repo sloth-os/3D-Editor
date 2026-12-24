@@ -68,6 +68,16 @@ export interface SheetLayoutOptions {
 
 const PAPER = [0.11, 0.11, 0.12];
 
+/** Room between the pictures of a sheet. */
+const gapOf = (width: number): number => Math.max(4, Math.round(width * 0.025));
+
+/** How wide pictures may be (even) so that a sheet with so many of them side by side is `width` wide. */
+export function sheetPictureWidth(columns: number, width: number): number {
+  let w = 2 * Math.floor(width / columns / 2);
+  while (w > 2 && columns * (w + gapOf(w)) + gapOf(w) > width) w -= 2;
+  return w;
+}
+
 /** Lays pictures of one size out as a sheet with their labels. */
 export function layFilmSheet(
   pictures: readonly FilmImage[],
@@ -80,7 +90,7 @@ export function layFilmSheet(
   if (pictures.some((p) => p.width !== w || p.height !== h))
     throw new Error('The pictures of a contact sheet must be of one size');
   const line = o.labels === false ? 0 : Math.max(14, Math.round(w * 0.075));
-  const gap = Math.max(4, Math.round(w * 0.025));
+  const gap = gapOf(w);
   const auto = Math.round(Math.sqrt((1.5 * n * (h + line + gap)) / (w + gap)));
   const columns = Math.max(1, Math.min(n, Math.floor(o.columns ?? auto) || 1));
   const rows = Math.ceil(n / columns);
@@ -101,11 +111,12 @@ export function layFilmSheet(
     // timecodes are for the wide ones; the name is what a sheet is read by
     if (w >= 150) label(frames[i].timecode, 'RIGHT', 0.55);
   });
-  if (o.grey) toGrey(sheet);
+  if (o.grey) greyPicture(sheet);
   return sheet;
 }
 
-function toGrey(p: FilmImage): void {
+/** Takes the colours out of a picture. */
+export function greyPicture(p: FilmImage): void {
   const d = p.data;
   for (let i = 0; i < d.length; i += 4) {
     const v = (d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19 + 128) >> 8;
