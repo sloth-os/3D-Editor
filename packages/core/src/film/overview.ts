@@ -2,11 +2,10 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { ExportRenderDocument } from '../export/document';
 import type { RenderedImage } from '../render';
 import { MAX_SHEET_PIXELS } from '../render/animation';
-import { blendLayer, flatPicture, type FilmImage } from './compose';
-import { SANS_FACE } from './fonts/face';
+import { flatPicture, type FilmImage } from './compose';
 import { filmFramePlan, renderFilmFrame, type FilmFrameOptions } from './frame';
+import { drawLabel } from './label';
 import { filmTimecode, filmTimeline } from './timeline';
-import { drawTitle } from './title-picture';
 import { frameShape } from './titles';
 
 /*
@@ -96,38 +95,8 @@ export function layFilmSheet(
     for (let r = 0; r < h; r++)
       sheet.data.set(p.data.subarray(r * w * 4, (r + 1) * w * 4), ((y + r) * W + x) * 4);
     if (!line || !frames[i]) return;
-    const label = (text: string, align: 'LEFT' | 'RIGHT', v: number): void => {
-      const layer = drawTitle(
-        {
-          text,
-          style: {
-            font: null,
-            size: 0.66,
-            color: [v, v, v, 1],
-            align,
-            x: align === 'LEFT' ? 0.012 : 0.988,
-            y: 0.55,
-            tracking: 0.01,
-            leading: 1,
-            outline: 0,
-            outline_color: [0, 0, 0, 1],
-            shadow: 0,
-            background: [0, 0, 0, 0],
-            animation: 'NONE',
-          },
-          face: SANS_FACE,
-          // safe edges are for screens, not for a line under a picture
-          picture: { aspect: w / line, x0: -0.06, x1: 1.06 },
-          at: 0,
-          length: 1,
-          fade_in: 0,
-          fps: 24,
-        },
-        w,
-        line,
-      );
-      if (layer) blendLayer(sheet, { ...layer, x: layer.x + x, y: layer.y + y + h }, 256);
-    };
+    const label = (text: string, align: 'LEFT' | 'RIGHT', v: number): void =>
+      drawLabel(sheet, text, { x, y: y + h, w, h: line }, { align, color: [v, v, v] });
     label(frames[i].name.slice(0, 40), 'LEFT', 0.92);
     // timecodes are for the wide ones; the name is what a sheet is read by
     if (w >= 150) label(frames[i].timecode, 'RIGHT', 0.55);

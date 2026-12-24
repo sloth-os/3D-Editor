@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createOperatorRegistry,
+  filmLibrary,
+  LIBRARY_KIND_NAMES,
+  LIBRARY_KINDS,
+  WordIndex,
+  askedWords,
+  type FilmCall,
+  type LibraryEntry,
+} from '../src';
+
+/** What stands in angle brackets in a call, filled in. */
+const SAMPLES: Record<string, unknown> = {
+  '<scene number>': '1',
+  '<scene frame>': 1,
+  '<set>': 'Island',
+  '<object>': 'Cube',
+  '<character>': 'Mira',
+  '<animal>': 'Rex',
+  '<shot>': '1-010',
+  '<role>': 'MIRA',
+  '<name>': 'Mira',
+  '<text>': 'The Lamp',
+  '<[x, y, z]>': [0, 0, 0],
+};
+const filled = (v: unknown): unknown => {
+  if (typeof v === 'string') {
+    if (!v.startsWith('<')) return v;
+    if (!(v in SAMPLES)) throw new Error(`No sample for ${v}`);
+    return SAMPLES[v];
+  }
+  if (Array.isArray(v)) return v.map(filled);
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, filled(x)]));
+  return v;
+};
+const names = (list: readonly LibraryEntry[]) => list.map((e) => `${e.kind} ${e.id}`);
+const found = (search: string, limit = 8) => names(filmLibrary({ search, limit }).matches);
+
+describe('the library of ready-made things', () => {
+  it('has every kind, says what each is and which operator brings it in', () => {
+    const { kinds, found: all, matches } = filmLibrary();
+    expect(matches).toEqual([]);
+    expect(kinds!.map((k) => k.kind)).toEqual(LIBRARY_KIND_NAMES);
+    expect(kinds!.reduce((n, k) => n + k.count, 0)).toBe(all);
+    for (const k of kinds!) {
+      expect(k.count, k.kind).toBeGreaterThan(3);
+      expect(k.about).toBe(LIBRARY_KINDS[k.kind]);
+      expect(k.examples.length).toBeGreaterThan(3);
+    }
+  });
+
+  it('gives calls the operators take as they are, once the brackets are filled in', () => {
+    const reg = createOperatorRegistry();
+    const wrong: string[] = [];
+    let n = 0;
+    for (const kind of LIBRARY_KIND_NAMES)
+      for (const e of filmLibrary({ kind, limit: 10_000 }).matches) {
+        n++;
+        try {
+          reg.parseParams(e.use.operator, filled(e.use.params));
+        } catch (err) {
+          wrong.push(`${kind} ${e.id}: ${(err as Error).message}`);
+        }
+        if (!e.about.trim() || e.about.length > 700) wrong.push(`${kind} ${e.id}: about '${e.about}'`);
+      }
+    expect(wrong).toEqual([]);
+    expect(n).toBe(filmLibrary().found);
+  });
+
+  it('knows a thing once', () => {
+    for (const kind of LIBRARY_KIND_NAMES) {
+      const ids = filmLibrary({ kind, limit: 10_000 }).matches.map((e) => e.id);
+      expect(new Set(ids).size, kind).toBe(ids.length);
+    }
+  });
+
+  it('finds what plain words mean', () => {
+    expect(found('somebody waves')[0]).toBe('movement wave');
+    expect(found('she sits down')[0]).toBe('movement sit_down');
+    expect(found('it rains')).toEqual(expect.arrayContaining(['effect rain', 'sound ambience.rain']));
+    expect(found('thunderstorm at night')).toEqual(
+      expect.arrayContaining(['light STORM', 'light NIGHT', 'sound sfx.thunder']),
+    );
+    expect(found('he walks to the window')[0]).toBe('movement walk_to');
+    expect(found('the camera circles around them').slice(0, 2)).toEqual([
+      'camera_move orbit_left',
+      'camera_move orbit_right',
+    ]);
+    expect(found('fade to black')).toEqual(
+      expect.arrayContaining(['transition FADE_OUT', 'transition DIP', 'transition DISSOLVE']),
+    );
+    expect(found('she is afraid')[0]).toBe('expression fear');
+    expect(found('she is afraid')).toContain('movement scared');
+    expect(found('she looks at him')[0]).toBe('movement look_at');
+    expect(found('they look at the lamp')).toContain('movement look_at');
+    expect(found('he winks')[0]).toBe('movement blink');
+    expect(found('she whispers something')).toEqual(['movement whisper', 'speech LINE']);
+    expect(found('lighthouse')[0]).toBe('place COAST/LIGHTHOUSE_ISLAND');
+    expect(found('vertigo')).toEqual(['camera_move dolly_zoom']);
+  });
+
+  it('puts the choice the words name into the call', () => {
+    const cow = filmLibrary({ search: 'a cow moos', kind: 'sound' }).matches[0];
+    expect(cow.use).toEqual({
+      operator: 'sound.place',
+      params: { generator: 'sfx.farm_animal', shot: '<shot>', params: { kind: 'COW' } },
+    });
+    const engine = filmLibrary({ search: 'the car drives off', kind: 'sound' }).matches[0];
+    expect(engine.use.params.params).toEqual({ vehicle: 'CAR', action: 'DRIVE' });
+    // without words nothing is chosen
+    const plain = filmLibrary({ kind: 'sound', limit: 100 }).matches.find((e) => e.id === 'sfx.farm_animal')!;
+    expect(plain.use.params).toEqual({ generator: 'sfx.farm_animal', shot: '<shot>' });
+  });
+
+  it('keeps to a kind, to a number, and lets no kind take all the room', () => {
+    const trees = filmLibrary({ search: 'tree', limit: 9 });
+    expect(trees.matches).toHaveLength(9);
+    expect(trees.found).toBeGreaterThan(9);
+    const by = new Map<string, number>();
+    for (const e of trees.matches) by.set(e.kind, (by.get(e.kind) ?? 0) + 1);
+    expect(by.size).toBeGreaterThan(2);
+    const models = filmLibrary({ search: 'tree', kind: 'model', limit: 50 }).matches;
+    expect(models.length).toBeGreaterThan(4);
+    expect(models.every((e) => e.kind === 'model')).toBe(true);
+  });
+
+  it('finds nothing where nothing is, and nothing in words that say nothing', () => {
+    expect(filmLibrary({ search: 'qwertz' })).toEqual({ matches: [], found: 0 });
+    expect(filmLibrary({ search: 'the of and' })).toEqual({ matches: [], found: 0 });
+    // spaces alone are no search
+    expect(filmLibrary({ search: '  ' }).kinds).toBeDefined();
+  });
+
+  it('does not hand out its own records', () => {
+    const [a] = filmLibrary({ search: 'wave', kind: 'movement' }).matches;
+    (a.use as FilmCall).params.clip = 'changed';
+    expect(filmLibrary({ search: 'wave', kind: 'movement' }).matches[0].use.params.clip).toBe('wave');
+  });
+});
+
+describe('WordIndex', () => {
+  const index = new WordIndex(
+    [
+      { name: 'wooden boat', about: 'drifts on the waves' },
+      { name: 'boathouse', about: 'where boats lie' },
+      { name: 'oar', about: 'rows a boat' },
+      { name: 'lamp', about: 'shines' },
+    ],
+    (x) => [
+      [x.name, 10],
+      [x.about, 3],
+    ],
+  );
+  const search = (t: string) => index.search(t).map((x) => x.item.name);
+
+  it('weighs names over descriptions, whole words over parts, and every word over some', () => {
+    expect(search('boat')).toEqual(['wooden boat', 'boathouse', 'oar']);
+    expect(search('boats')).toEqual(search('boat'));
+    expect(search('drifting boat')[0]).toBe('wooden boat');
+    expect(search('shining')).toEqual(['lamp']);
+    expect(search('heart')).toEqual([]);
+  });
+
+  it('leaves out words that say nothing', () => {
+    expect(askedWords('Somebody makes the lamp shine')).toEqual(['lamp', 'shine']);
+    expect(search('a the of')).toEqual([]);
+  });
+
+  it('takes only what it is asked to look among', () => {
+    expect(index.search('boat', (x) => x.name === 'oar').map((x) => x.item.name)).toEqual(['oar']);
+  });
+});

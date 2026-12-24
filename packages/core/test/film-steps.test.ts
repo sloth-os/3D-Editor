@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FILM_STEPS,
+  MAX_STEP_CALLS,
+  createOperatorRegistry,
+  filmChecks,
+  filmSteps,
+  nextFilmStep,
+  type FilmStep,
+  type FilmStepId,
+  type SceneDoc,
+} from '../src';
+import { filmEditor } from './film-script-fixture';
+
+const KETTLE = `Title: The Kettle
+
+INT. KITCHEN - MORNING
+
+PIP, 9, a boy in a striped shirt, sits at the table and waits. Steam rises from the kettle. It WHISTLES.
+
+PIP
+Is it ready?
+
+EXT. MEADOW - DAY
+
+It rains. Pip runs through the grass and laughs.
+`;
+
+/** What stands in angle brackets in the calls, filled in. */
+const FILL: Record<string, unknown> = { '<look>': 'storybook', '<[x, y, z]>': [0.6, 0.9, 1] };
+const filled = (params: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(params).map(([k, v]) => {
+      if (typeof v !== 'string' || !v.startsWith('<')) return [k, v];
+      if (!(v in FILL)) throw new Error(`Nothing for ${v}`);
+      return [k, FILL[v]];
+    }),
+  );
+const step = (doc: SceneDoc, id: FilmStepId): FilmStep => filmSteps(doc).find((s) => s.id === id)!;
+const states = (doc: SceneDoc) => Object.fromEntries(filmSteps(doc).map((s) => [s.id, s.state]));
+
+describe('the steps of a film', () => {
+  it('come in the order of the work, each with what is there and calls the operators take', () => {
+    const e = filmEditor();
+    const steps = filmSteps(e.doc);
+    expect(steps.map((s) => s.id)).toEqual(Object.keys(FILM_STEPS));
+    expect(nextFilmStep(steps)!.id).toBe('settings');
+    for (const s of steps) {
+      expect(s.label).toBe(FILM_STEPS[s.id]);
+      expect(s.about.length, s.id).toBeGreaterThan(3);
+      expect(s.calls.length).toBeLessThanOrEqual(MAX_STEP_CALLS);
+    }
+    expect(steps.find((s) => s.id === 'cast')).toMatchObject({ state: 'none', calls: [] });
+    const reg = createOperatorRegistry();
+    for (const s of steps) for (const c of s.calls) expect(reg.has(c.operator), c.operator).toBe(true);
+  });
+
+  it('lead from an empty project to a film when they are followed', { timeout: 120_000 }, () => {
+    const e = filmEditor();
+    e.ok('film.settings', { title: 'The Kettle' });
+    e.ok('film.script_set', { text: KETTLE });
+    const went: string[] = [];
+    let next = nextFilmStep(filmSteps(e.doc));
+    for (let round = 0; next && round < 30; round++) {
+      went.push(next.id);
+      expect(next.calls.length, `${next.id}: ${next.about}`).toBeGreaterThan(0);
+      for (const c of next.calls) e.ok(c.operator, filled(c.params));
+      const after = nextFilmStep(filmSteps(e.doc));
+      // a step may take two rounds (credits need an author first), no more
+      expect(went.slice(-3).every((id) => id === after?.id) && went.length > 2, after?.about).toBe(false);
+      next = after;
+    }
+    expect(next).toBeNull();
+    expect([...new Set(went)]).toEqual([
+      'breakdown',
+      'cast',
+      'sets',
+      'shots',
+      'voices',
+      'acting',
+      'effects',
+      'look',
+      'music',
+      'ambience',
+      'sounds',
+      'titles',
+    ]);
+    expect(states(e.doc)).toMatchObject({
+      settings: 'done',
+      script: 'done',
+      subtitles: 'optional',
+      check: 'done',
+    });
+    // each scene has the place its heading names, and what is heard there
+    const kinds = e.doc
+      .listStrips()
+      .flatMap((s) => (s.bus === 'AMBIENCE' && s.sound ? [e.doc.getSound(s.sound)!] : []));
+    expect(kinds.map((s) => (s.recipe as { generator: string }).generator).sort()).toEqual([
+      'ambience.nature',
+      'ambience.room',
+    ]);
+    expect(filmChecks(e.doc).filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('say what a film made of shots alone lacks, without asking for a script', () => {
+    const e = filmEditor();
+    e.ok('film.settings', { title: 'Night Bus' });
+    for (const name of ['010', '020']) e.ok('desk.shot_add', { name, framing: 'wide', solve: true });
+    expect(states(e.doc)).toMatchObject({
+      script: 'optional',
+      breakdown: 'none',
+      cast: 'none',
+      sets: 'optional',
+      shots: 'done',
+      voices: 'none',
+      acting: 'none',
+      effects: 'optional',
+      look: 'open',
+      music: 'open',
+      titles: 'open',
+    });
+    expect(step(e.doc, 'music').calls[0].params).toEqual({ mood: '<mood>' });
+    e.ok('film.title', { preset: 'OPENING' });
+    expect(step(e.doc, 'titles')).toMatchObject({
+      state: 'partly',
+      calls: [{ operator: 'film.settings', params: { author: '<who makes it>' } }],
+    });
+    e.ok('film.settings', { author: 'Ada' });
+    expect(step(e.doc, 'titles').calls).toEqual([{ operator: 'film.credits', params: {} }]);
+  });
+
+  it('see which effect a script asks for, and take a like one for it', () => {
+    const e = filmEditor();
+    const asks = (action: string) => {
+      e.ok('film.script_set', { text: `EXT. HILL - NIGHT\n\n${action}\n` });
+      return step(e.doc, 'effects').calls.map((c) => c.params.preset);
+    };
+    expect(asks('Heavy rain. It is raining.')).toEqual(['downpour']);
+    expect(asks('He puts on his raincoat and trains for the race.')).toEqual([]);
+    expect(asks('Fireflies over the grass. A bonfire.')).toEqual(['fireflies', 'campfire']);
+    expect(asks('The steamboat passes. Leaves lie on the path.')).toEqual([]);
+    expect(asks('Snow falls. An explosion.')).toEqual(['snow', 'explosion']);
+    e.ok('fx.add', { preset: 'blizzard' });
+    expect(step(e.doc, 'effects')).toMatchObject({ state: 'partly' });
+    expect(step(e.doc, 'effects').calls.map((c) => c.params.preset)).toEqual(['explosion']);
+  });
+
+  it('give a second scene at a place the set of the first', () => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: 'INT. ATTIC - DAY #1#\n\nDust.\n\nINT. ATTIC - NIGHT #2#\n\nDark.\n' });
+    const [first, ...more] = step(e.doc, 'sets').calls;
+    expect(more).toEqual([]);
+    expect(first).toEqual({
+      operator: 'set.create',
+      params: { kind: 'INTERIOR', variant: 'ATTIC', scene: '1' },
+    });
+    const { collection } = e.ok(first.operator, first.params);
+    expect(step(e.doc, 'sets')).toMatchObject({
+      state: 'partly',
+      calls: [{ operator: 'film.scene', params: { number: '2', set: collection } }],
+    });
+  });
+
+  it('take the findings they are given', () => {
+    const e = filmEditor();
+    e.ok('desk.shot_add', { name: '010', framing: 'wide', solve: true });
+    const [check] = filmSteps(e.doc, {
+      findings: [
+        {
+          code: 'picture_dark',
+          severity: 'warning',
+          shot: null,
+          strip: null,
+          frame: 3,
+          message: 'Dark',
+          fix: 'More light',
+          call: { operator: 'look.set', params: { exposure: 1 } },
+        },
+      ],
+    }).slice(-1);
+    expect(check).toMatchObject({
+      id: 'check',
+      state: 'partly',
+      about: '0 errors, 1 warning, 0 hints',
+      calls: [{ operator: 'look.set', params: { exposure: 1 } }],
+    });
+  });
+});

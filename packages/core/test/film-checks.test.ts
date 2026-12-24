@@ -184,6 +184,48 @@ describe('film.check', () => {
     }
   });
 
+  it('gives calls that can be sent as they are and mend what was found', () => {
+    /** Codes whose findings come without a call: somebody has to decide something first. */
+    const asks: FilmIssueCode[] = [];
+    for (const [code, make] of Object.entries(CASES) as [FilmIssueCode, (e: FilmEditor) => void][]) {
+      const e = cut();
+      e.ok('film.settings', { title: 'The Mill' });
+      make(e);
+      const left = () => filmChecks(e.doc, { desk: false }).filter((f) => f.code === code && f.call);
+      let found = left();
+      if (!found.length) {
+        asks.push(code);
+        continue;
+      }
+      // one call mends one finding: the next round tells of the others
+      for (let round = 0; found.length && round < 8; round++) {
+        const { operator, params } = found[0].call!;
+        expect(JSON.stringify(params), code).not.toContain('<');
+        e.ok(operator, params);
+        found = left();
+      }
+      expect(found, code).toEqual([]);
+    }
+    expect(asks).toEqual([
+      'no_script',
+      'scene_number_twice',
+      'no_scene',
+      'unknown_scene',
+      'no_camera',
+      'missing_thing',
+      'not_final',
+      'shot_too_long',
+      'same_framing',
+      'transition_no_handles',
+      'strip_in_gap',
+      'titles_overlap',
+      'subtitles_overlap',
+      'no_credits',
+      'length_off',
+      'notes_open',
+    ]);
+  });
+
   it('says the worst first, and only what is asked for', () => {
     const { doc, ok } = cut();
     ok('film.shot', { shot: 'C', status: 'ANIMATION' });
