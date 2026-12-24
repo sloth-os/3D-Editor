@@ -57,8 +57,6 @@ const KNOWN = 0.04;
 const LOST = 0.05;
 /** Share from there on that is a hole for certain. */
 const SURE = 0.12;
-/** Layers whose holes are filled from one pyramid of what is behind the first of them. */
-const FILL_LAYERS = 4;
 
 // ---------------------------------------------------------------------------------- discs
 
@@ -492,8 +490,6 @@ export function blurFilm(
   const missing = missingOf(base, solid.items, solid.starts[solid.count + 1], canvas, lens);
   // layers are numbered from the farthest: `count - l` is the layer's number from the camera's side
   const top = Math.max(solid.count, loose?.count ?? 0);
-  let filling: Filling | null = null;
-  let fillUntil = 0;
   for (let l = top; l >= 0; l--) {
     const k = solid.count - l;
     if (k >= 0 && solid.starts[k + 1] > solid.starts[k]) {
@@ -503,11 +499,8 @@ export function blurFilm(
         const holes = holesOf(solid.items, solid.starts[k], solid.starts[k + 1], width, missing);
         let fill: Float32Array | null = null;
         if (holes) {
-          if (!filling || k >= fillUntil) {
-            fillUntil = Math.min(k + FILL_LAYERS, solid.count + 1);
-            const all = holesOf(solid.items, solid.starts[k], solid.starts[fillUntil], width, missing);
-            filling = fillingOf(out, width, height, (all ?? holes).part);
-          }
+          // (of everything laid so far: the far side of a cloak lies a few layers behind its near one)
+          const filling = fillingOf(out, width, height, holes.part);
           const one = new Float32Array(4);
           fill = new Float32Array(holes.pixels.length * 4);
           for (let n = 0; n < holes.pixels.length; n++) {

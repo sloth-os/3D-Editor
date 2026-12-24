@@ -21,7 +21,9 @@ import {
   isModifierEnabled,
   isModifierTimeDependent,
   modifierDependencies,
+  modifierHistory,
   registerBuiltinModifiers,
+  type ModifierContext,
 } from '../modifiers';
 import { curveMemoryRefusal, geometryMemoryRefusals } from './memory';
 import { isMeshMemoryError } from '../mesh/memory';
@@ -37,6 +39,7 @@ import { evaluateEffects, hasEmitters } from '../fx/evaluate';
 import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError, type FramePreview } from './frame-state';
+import { SceneHistory } from './history';
 import { shotScene } from './shot-scene';
 
 export type { EvalError, FramePreview } from './frame-state';
@@ -166,9 +169,12 @@ export class SceneEvaluator {
   /** Wire display of modified wire curves, keyed by the evaluated mesh key. */
   private wireLineCache = new Map<string, { key: string; token: number; lines: Float32Array | null }>();
   readonly rigidBodies = new RigidBodySimulator();
+  /** The scene at earlier frames, for cloth, wakes and the like. */
+  private readonly history: SceneHistory;
 
   constructor(private readonly doc: SceneDoc) {
     registerBuiltinModifiers();
+    this.history = historyOf(doc);
   }
 
   clearCache(): void {
@@ -176,6 +182,7 @@ export class SceneEvaluator {
     this.curveCache.clear();
     this.wireLineCache.clear();
     this.rigidBodies.reset();
+    this.history.clear();
   }
 
   /** Segment pairs of the loose edges of an evaluated wire (cached per object and mesh key). */
@@ -406,6 +413,9 @@ export class SceneEvaluator {
           deps.length ? fmtMatrix(fs.world(id)) : '',
           forRender ? 'R' : 'V',
           editMode ? 'E' : '',
+          opts.noPhysics && active.some(modifierHistory) ? 'still' : '',
+          // (what a simulation or a trail reads of other frames)
+          ...active.flatMap((m) => (modifierHistory(m) ? [this.history.of(id, m, forRender)!.key] : [])),
         ].join('#');
         const cached = this.meshCache.get(id);
         if (cached && cached.key === key) {
@@ -421,11 +431,12 @@ export class SceneEvaluator {
           for (const message of sk.errors) errors.push({ modifierId: 'shape_keys', message });
         }
         const refusals = geometryMemoryRefusals();
-        const res = evaluateModifierStack(input, active, {
+        const context: ModifierContext = {
           frame,
           objectMatrix: fs.world(id) ?? identity4(),
           forRender,
           editMode,
+          fps: doc.getScene().fps || 24,
           getObjectMesh: (dep) => {
             const r: MeshResult | null = evalMesh(dep);
             return r ? { mesh: r.mesh, matrix: fs.world(dep) ?? identity4() } : null;
@@ -444,7 +455,10 @@ export class SceneEvaluator {
           // object is a text, a Curve modifier whose curve became a mesh, … are left out
           getObjectType: (dep) => fs.byId.get(dep)?.type ?? null,
           vertexGroups: o.type === 'MESH' ? doc.getVertexGroups(o.data) : undefined,
-        });
+        };
+        const res = evaluateModifierStack(input, active, context, (i) =>
+          opts.noPhysics ? undefined : this.history.of(id, active[i], forRender),
+        );
         errors.push(...res.errors);
         // a modifier the host's memory check skipped (memory.ts) may fit later, when memory was
         // freed elsewhere: such a result is not kept
@@ -604,6 +618,15 @@ export function withFocusObject(
       zx * (camWorld[12] - target[12]) + zy * (camWorld[13] - target[13]) + zz * (camWorld[14] - target[14]),
     ) / len;
   return { ...cam, dof_focus_distance: depth };
+}
+
+const histories = new WeakMap<object, SceneHistory>();
+/** The earlier frames of a document, shared by its evaluators. */
+function historyOf(doc: SceneDoc): SceneHistory {
+  const at = doc.ydoc ?? doc;
+  let h = histories.get(at);
+  if (!h) histories.set(at, (h = new SceneHistory(doc)));
+  return h;
 }
 
 /** One-shot evaluation helper (no caching across calls). */

@@ -19,6 +19,10 @@ import { shrinkwrapModifier } from './shrinkwrap';
 import { bevelModifier } from './bevel';
 import { armatureModifier } from './armature';
 import { curveModifier } from './curve';
+import { clothModifier } from './cloth';
+import { ropeModifier } from './rope';
+import { thrownWaterModifier } from './thrown';
+import { oceanModifier } from './ocean';
 
 /** All built-in modifier types, in "Add Modifier" menu order. */
 const BUILTIN: ModifierDef<any>[] = [
@@ -30,6 +34,10 @@ const BUILTIN: ModifierDef<any>[] = [
   decimateModifier,
   edgeSplitModifier,
   mirrorModifier,
+  oceanModifier,
+  thrownWaterModifier,
+  clothModifier,
+  ropeModifier,
   screwModifier,
   solidifyModifier,
   subsurfModifier,
@@ -65,9 +73,13 @@ const OBJECT_PARAMS: Record<string, string[]> = {
   CAST: ['object'],
   CURVE: ['object'],
   MIRROR: ['mirror_object'],
+  OCEAN: [],
+  CLOTH: [],
+  ROPE: ['load'],
   SCREW: ['object'],
   SHRINKWRAP: ['target'],
   SIMPLE_DEFORM: ['origin'],
+  THROWN_WATER: [],
   WAVE: ['start_position_object'],
 };
 
