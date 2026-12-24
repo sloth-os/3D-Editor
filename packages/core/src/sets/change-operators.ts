@@ -3,7 +3,6 @@ import type { Vec2, Vec3 } from '../math/types';
 import { invert4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { WorldSettings } from '../doc/types';
 import { WIND_PROP, WIND_YAW_PROP } from '../instancing/sway';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
@@ -13,19 +12,18 @@ import {
   DRESS_WHERE,
   GROUND_WORKS,
   applyExtras,
+  skyFor,
   type DressLayer,
   type GroundWork,
   type SetExtras,
-  type SkyChange,
 } from './extras';
-import { SET_LIGHTS, hasStars, isDark } from './kinds/light';
+import { SET_LIGHTS, isDark } from './kinds/light';
 import { checkSetParams, checkSetSize, findSet } from './operators';
 import { SET_PALETTE_NAMES } from './palette';
 import { SEASONS } from './planner';
 import { SET_KINDS, planSet, type SetRequest } from './plan';
 import { SET_PROPS } from './props';
-import type { SetPlan } from './types';
-import { pieceOf, readSet, writeSet, type SetRecord } from './write';
+import { pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
 
 /*
  * The operators that change a set: plan it anew with other parameters, dress it in layers, shape its ground,
@@ -101,18 +99,16 @@ function rewrite(
   const children = doc.listObjects().filter((q) => q.parent === set.root);
   const cameras = children.some((q) => q.type === 'CAMERA');
   const made = writeSet(doc, plan, { name: set.name, cameras, extras, into: set, reset: o.reset });
-  if (o.world) placeWorld(doc, set, plan);
+  const now = readSet(doc, set.root)!;
+  if (o.world) placeWorld(doc, now);
   setSelection(ctx, [set.root]);
   for (const w of plan.warnings) ctx.report('WARNING', w);
-  return { plan, made, now: readSet(doc, set.root)! };
+  return { plan, made, now };
 }
 
-/** Gives the sky of a plan to who has it from this set: its scenes, else the project. */
-function placeWorld(doc: SceneDoc, set: SetRecord, plan: SetPlan): string[] {
-  const m = doc.worldMatrix(set.root);
-  const world: Partial<WorldSettings> = { ...plan.world };
-  if (world.sun_rotation !== undefined)
-    world.sun_rotation = (((world.sun_rotation + Math.atan2(m[1], m[0])) % TURN) + TURN) % TURN;
+/** Gives the sky of a set as it is now to who has it from it: its scenes, else the project. */
+function placeWorld(doc: SceneDoc, set: SetRecord): string[] {
+  const world = skyOfSet(doc, set) ?? {};
   const film = doc.getFilm();
   const mine = Object.entries(film.scenes).filter(([, s]) => s.set === set.collection && s.world);
   if (!mine.length) {
@@ -591,17 +587,11 @@ function skyOverSet(ctx: OperatorContext, p: z.output<typeof skySchema>) {
     if ('light' in kind.schema.shape) own.light = p.light;
     if ('evening' in kind.schema.shape) own.evening = isDark(p.light);
   }
-  const mist = p.mist < 0.02 ? 0 : 0.0006 + 0.012 * p.mist ** 1.6;
-  const sky: SkyChange = {
-    light: p.light,
-    side: p.sun_azimuth ?? null,
-    elevation: p.sun_elevation ?? null,
-    mist: mist * Math.min(1, 40 / Math.max(10, set.info.size[0])),
-    clouds: p.clouds,
-    stars: p.stars ?? (hasStars(p.light) ? 0.7 : 0),
-    moon: p.moon ?? hasStars(p.light),
-    aurora: p.aurora,
-  };
+  const sky = skyFor(p.light, set.info.size[0], {
+    ...p,
+    side: p.sun_azimuth,
+    elevation: p.sun_elevation,
+  });
   const r = rewrite(
     ctx,
     set,

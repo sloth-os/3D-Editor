@@ -1,5 +1,6 @@
 import type { ShotData } from '../doc/types';
 import type { Vec3 } from '../math/types';
+import { mergedIn } from './checks';
 import { projectPoint, viewFromPose, type CameraView, type DeskScene } from './layout';
 import { movePoseAt, shotFitLosses, shotOcclusions, type CameraPose } from './moves';
 import { hiddenBehind } from './stand';
@@ -87,6 +88,32 @@ export function crowdIn(scene: DeskScene, v: CameraView, ids: readonly string[],
 /** How much of a pose's picture (0 … 1) shows what is not in the room its target is in (SetSpace.outside). */
 export function outsideIn(scene: DeskScene, v: CameraView, target: Readonly<Vec3>, frame: number): number {
   return scene.setSpace(frame)?.outside(v.position, target, pictureRays(v)) ?? 0;
+}
+
+/** Where a head is looked at: across it, at the height of the eyes and of the mouth (shares of its half). */
+const HEAD_ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
+const HEAD_DOWN = [0, 0.65] as const;
+/** How broad half a head is, as a share of the way from its eyes to its crown. */
+const HEAD_HALF = 0.85;
+
+/**
+ * Whether a piece of the set (the post of a window, a rail) stands before a part of somebody's head: the line to
+ * their eyes may pass beside it.
+ */
+export function headCrossed(scene: DeskScene, eye: Readonly<Vec3>, id: string, frame: number): boolean {
+  const s = scene.isActor(id) ? scene.subject(id, frame) : null;
+  if (!s || s.hidden) return false;
+  const rays = scene.viewRays(frame);
+  const [x, y] = [s.eyes[0] - eye[0], s.eyes[1] - eye[1]];
+  const l = Math.hypot(x, y) || 1;
+  const half = Math.hypot(...s.head.map((v, i) => v - s.eyes[i])) * HEAD_HALF;
+  if (hiddenBehind(rays, eye, [s.head])) return true;
+  return HEAD_DOWN.some((d) =>
+    HEAD_ACROSS.some((k) => {
+      const at = [0, 1, 2].map((i) => s.eyes[i] - (s.head[i] - s.eyes[i]) * d) as Vec3;
+      return !!hiddenBehind(rays, eye, [[at[0] - (y / l) * half * k, at[1] + (x / l) * half * k, at[2]]]);
+    }),
+  );
 }
 
 interface Step {
@@ -245,14 +272,31 @@ export function freeView(
     if (follows) return wayOpen(scene, shot, p);
     return !travels || clearView(scene, at(movePoseAt(p, shot.move, 1, scene.aspect)), last, ids);
   };
-  /** Whether a view shows nothing that does not belong into it, and nothing (a lamp) before a head. */
+  const halfway = Math.round((first + last) / 2);
+  const along = followedPose(scene, shot.subjects, shot.move, shot);
+  const poseAt = (p: CameraPose, f: number): CameraPose => {
+    if (f === first) return p;
+    if (along) return { ...p, position: along(p.position, f), target: along(p.target, f) };
+    return movePoseAt(p, shot.move, (f - first) / (last - first), scene.aspect);
+  };
+  const people = spec.framing === 'over_shoulder' ? [] : spec.subjects.filter((id) => scene.isActor(id));
+  /**
+   * Whether a view shows nothing that does not belong into it, those it shows beside each other, and nothing (a lamp,
+   * a post) before a head; a camera that goes along with them may pass things.
+   */
   const isTidy = (p: CameraPose): boolean => {
+    const at = [...new Set([first, halfway, last])].map((f) => ({ f, pose: poseAt(p, f) }));
+    if (people.length > 1)
+      for (const { f, pose } of at) {
+        const view = viewFromPose(pose.position, pose.target, pose.lens, scene.aspect);
+        if (mergedIn(scene, view, people, f, true).length) return false;
+      }
     const [crowd, outside] = strangers(scene, p, spec.subjects, first);
     if (crowd > CROWD_MOST || outside > OUTSIDE_MOST) return false;
-    return spec.subjects.every((id) => {
-      const s = scene.isActor(id) ? scene.subject(id, first) : null;
-      return !s || s.hidden || !hiddenBehind(scene.viewRays(first), p.position, [s.head]);
-    });
+    return at.every(
+      ({ f, pose }) =>
+        (follows && f === halfway) || spec.subjects.every((id) => !headCrossed(scene, pose.position, id, f)),
+    );
   };
   const body = bodySeen(spec);
   const seen = sees(pose, spec.subjects, body);

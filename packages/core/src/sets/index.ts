@@ -4,4 +4,12 @@ export type { SetKindDef, SetVariant } from './kinds/define';
 export type { SetPlan, SetSpot, SetLayer } from './types';
 export { SET_PALETTES, SET_PALETTE_NAMES, SET_TOKENS } from './palette';
 export { SET_PROPS } from './props';
-export { listSets, readSet, writeSet, type SetInfo, type SetRecord, type WrittenSet } from './write';
+export {
+  listSets,
+  readSet,
+  skyOfSet,
+  writeSet,
+  type SetInfo,
+  type SetRecord,
+  type WrittenSet,
+} from './write';

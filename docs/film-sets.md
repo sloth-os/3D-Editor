@@ -35,26 +35,27 @@ moved. Masses (far trees, grass, flowers, pebbles) are instances: one mesh, draw
 its collection in `film.sets` and makes it the set of script scene 2: the shots of that scene see it
 and no other set. It is one step for undo.
 
-| Parameter    | Values                                 | Default                    | Meaning                                                                       |
-| ------------ | -------------------------------------- | -------------------------- | ----------------------------------------------------------------------------- |
-| `kind`       | see [below](#kinds-of-sets)            | (needed)                   | What place it is                                                              |
-| `variant`    | of the kind                            | its first                  | Which version of the kind                                                     |
-| `seed`       | 0 … 1000000                            | 1                          | Another seed, another place of the same sort                                  |
-| `size`       | metres, within the kind's limits       | the kind's                 | Width of the playing area                                                     |
-| `season`     | `SPRING`, `SUMMER`, `AUTUMN`, `WINTER` | `SUMMER`, or the variant's | What grows, its colours, snow                                                 |
-| `density`    | 0 … 2                                  | 1                          | How much grows, lies and stands about                                         |
-| `age`        | 0 … 1                                  | the kind's                 | New and tidy, or old, worn, overgrown                                         |
-| `mist`       | 0 … 1                                  | the kind's                 | Clear air to thick fog                                                        |
-| `palette`    | see [colours](#colours)                | `NATURAL`                  | How the colours are graded together                                           |
-| `colors`     | 1 to 8 colours `#rrggbb`               | none                       | Key colours every colour is drawn towards, in place of `palette`              |
-| `params`     | an object                              | the variant's              | The kind's own parameters by name                                             |
-| `name`       | text                                   | the kind's name            | Name of the set, its collection and its root                                  |
-| `location`   | x, y, z                                | 0, 0, 0                    | Where its middle lies                                                         |
-| `rotation_z` | radians                                | 0                          | Turns the set; its sun turns with it                                          |
-| `wind`       | 0 … 1                                  | 0.3; 0.9 in a storm        | How strongly grass, flowers and leaves sway                                   |
-| `cameras`    | true, false                            | true                       | Makes a camera at every camera spot                                           |
-| `scene`      | number of a script scene               | none                       | The scene that plays in it                                                    |
-| `world`      | `AUTO`, `PROJECT`, `SCENE`, `NONE`     | `AUTO`                     | Who gets its sky, sun and mist: the scene when one is named, else the project |
+| Parameter    | Values                                                        | Default                                           | Meaning                                                                       |
+| ------------ | ------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `kind`       | see [below](#kinds-of-sets)                                   | (needed)                                          | What place it is                                                              |
+| `variant`    | of the kind                                                   | its first                                         | Which version of the kind                                                     |
+| `seed`       | 0 … 1000000                                                   | 1                                                 | Another seed, another place of the same sort                                  |
+| `size`       | metres, within the kind's limits                              | the kind's                                        | Width of the playing area                                                     |
+| `season`     | `SPRING`, `SUMMER`, `AUTUMN`, `WINTER`                        | `SUMMER`, or the variant's                        | What grows, its colours, snow                                                 |
+| `density`    | 0 … 2                                                         | 1                                                 | How much grows, lies and stands about                                         |
+| `age`        | 0 … 1                                                         | the kind's                                        | New and tidy, or old, worn, overgrown                                         |
+| `light`      | `DAY`, `GOLDEN`, `DAWN`, `DUSK`, `NIGHT`, `OVERCAST`, `STORM` | what the heading of `scene` says, else the kind's | The hour or the weather                                                       |
+| `mist`       | 0 … 1                                                         | the kind's                                        | Clear air to thick fog                                                        |
+| `palette`    | see [colours](#colours)                                       | `NATURAL`                                         | How the colours are graded together                                           |
+| `colors`     | 1 to 8 colours `#rrggbb`                                      | none                                              | Key colours every colour is drawn towards, in place of `palette`              |
+| `params`     | an object                                                     | the variant's                                     | The kind's own parameters by name                                             |
+| `name`       | text                                                          | the kind's name                                   | Name of the set, its collection and its root                                  |
+| `location`   | x, y, z                                                       | 0, 0, 0                                           | Where its middle lies                                                         |
+| `rotation_z` | radians                                                       | 0                                                 | Turns the set; its sun turns with it                                          |
+| `wind`       | 0 … 1                                                         | 0.3; 0.9 in a storm                               | How strongly grass, flowers and leaves sway                                   |
+| `cameras`    | true, false                                                   | true                                              | Makes a camera at every camera spot                                           |
+| `scene`      | number of a script scene                                      | none                                              | The scene that plays in it                                                    |
+| `world`      | `AUTO`, `PROJECT`, `SCENE`, `NONE`                            | `AUTO`                                            | Who gets its sky, sun and mist: the scene when one is named, else the project |
 
 It returns the ids of the collection and the root, how many objects, faces and instances the set
 has, its marks `{name, at, yaw, radius, note}` and its camera spots
@@ -64,8 +65,18 @@ that object as `on`: parent who stands there to it. `waters` lists open water as
 project has no camera yet, the first one of the set becomes the scene's camera. A wrong name is
 refused with the names that exist, and nothing changes.
 
+Parts of a larger thing that a script speaks of have a name of their own: an empty shown as a sphere
+round them. The lighthouse island has one, `Lamp`: "Close on the dark lamp" shows the top of the
+tower, and who looks up at the lamp looks there.
+
 Sets may lie on top of each other at the origin when each belongs to a scene: a shot sees only its
 own. Without scenes, put them apart with `location`.
+
+With `scene`, the script lights the place: `EXT. LIGHTHOUSE ISLAND - STORM NIGHT` is a storm,
+`INT. KITCHEN - EVENING` has its lamps lit and dusk in the window. `light` says it otherwise. A
+place that is seen at several hours is made once for each, with the same seed: the rocks and trees
+are the same, the sky, the lamps and the windows are those of the hour. A scene that plays in a set
+of another one takes over that set's sky with it: `film.scene {number: "4", set: "Harbour"}`.
 
 ## Changing a set
 

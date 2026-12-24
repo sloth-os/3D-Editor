@@ -171,11 +171,29 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
   return out;
 }
 
-function record(doc: SceneDoc, number: string, acting: SceneActing): void {
+function record(doc: SceneDoc, number: string, acting: SceneActing | null): void {
   const { scenes } = doc.getFilm();
-  doc.updateFilm({
-    scenes: { ...scenes, [number]: { ...(scenes[number] ?? defaultSceneInfo()), acting } },
+  const { acting: _before, ...info } = scenes[number] ?? defaultSceneInfo();
+  doc.updateFilm({ scenes: { ...scenes, [number]: acting ? { ...info, acting } : info } });
+}
+
+/**
+ * Takes back what the people of a scene were made to do, where nobody has changed it since: its shots are about to be
+ * others. They stand where they began. The answer: whose acting is gone.
+ */
+export function clearActing(doc: SceneDoc, number: string): string[] {
+  const { acting } = doc.getFilm().scenes[number] ?? {};
+  const span = acting && sceneSpan(doc, number);
+  if (!span) return [];
+  const ours = untouched(doc, acting, span);
+  if (!ours.size) return [];
+  doc.transact(() => {
+    for (const id of ours) clearSpan(doc, id, span);
+    for (const id of ours) dropUnused(doc, id);
+    const parts = acting.parts.filter((p) => !ours.has(p.object));
+    record(doc, number, parts.length ? { ...acting, parts } : null);
   });
+  return [...new Set(acting.parts.flatMap((p) => (ours.has(p.object) ? [p.who] : [])))];
 }
 
 /** Somebody as the scene finds them. */

@@ -6,7 +6,7 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { giveTime, planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
-import { performScene } from './perform';
+import { clearActing, performScene } from './perform';
 import type { ScriptScene } from './scenes';
 import { sceneTimes } from './scene-times';
 import { camerasOfScene, framingOfThing, shotsOfPlan, thingHasCome } from './stage-shots';
@@ -84,6 +84,8 @@ export interface ShotsFromScriptResult {
   film_seconds: number;
   /** Who was given a place, scene by scene. */
   staged: StagedPlaces[];
+  /** Numbers of the scenes whose people acted (film.perform) for the shots before, and stand still now. */
+  stopped: string[];
 }
 
 /** The film's shots by the number of their script scene. */
@@ -213,7 +215,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
         shots: shots.map((x) => ({ ...reportOf(x.shot, x.plan, fps, null, null), id: null })),
       });
     }
-    return { scenes: reports, made: 0, with_camera: 0, removed: 0, film_seconds: 0, staged: [] };
+    return { scenes: reports, made: 0, with_camera: 0, removed: 0, film_seconds: 0, staged: [], stopped: [] };
   }
 
   // the numbers go into the script first: the shots hang on them
@@ -221,6 +223,9 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   const startsBefore = new Map(
     [...existing].map(([n, list]) => [n, Math.min(...list.map((s) => s.frame_start))]),
   );
+  // people act on the frames of their shots: with others they act anew
+  const still = scenes.filter((s) => existing.get(s.number)?.length && plans.has(s.number));
+  const stopped = still.filter((s) => clearActing(doc, s.number).length).map((s) => s.number);
   if (removed.size) removeFilmShots(doc, removed);
   const why = new Map<string, string>();
   const place = new Map(all.map((s) => [s.number, s.index]));
@@ -352,6 +357,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     removed: removed.size,
     film_seconds: round(film.length / film.fps),
     staged: placed,
+    stopped,
   };
 }
 

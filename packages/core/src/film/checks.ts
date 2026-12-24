@@ -394,7 +394,9 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     const s = f.shot;
     const plan = f.film.plan;
     const seconds = f.length / fps;
-    const read = s.framing ? READ_SECONDS[s.framing] : 1.4;
+    const size = s.framing ? READ_SECONDS[s.framing] : 1.4;
+    // one thing is read at a glance, however large it is
+    const read = plan?.purpose === 'INSERT' && s.subjects.length === 1 ? Math.min(size, 1.4) : size;
     // what continues in the shot after it needs no time of its own
     if (seconds < read * 0.55)
       add(

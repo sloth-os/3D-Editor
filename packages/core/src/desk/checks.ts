@@ -1446,7 +1446,6 @@ function mergedFigures(
   if (!s.camera || s.framing === 'over_shoulder') return [];
   const here = s.subjects.filter((id) => scene.isActor(id));
   if (here.length < 2) return [];
-  const film = !!scene.doc.getShotFilm(s.id).scene;
   const out: { near: string; far: string; when: string; metres: number; dx: number; dz: number }[] = [];
   const done = new Set<string>();
   const frames: [number, string][] = [
@@ -1458,42 +1457,55 @@ function mergedFigures(
     const view = scene.camera(s.camera, f);
     if (!view) continue;
     const across = v3norm(v3flat(view.right));
-    const box = (id: string) => {
-      const x = scene.subject(id, f);
-      if (!x || x.hidden) return null;
-      const b = figureBox(view, x);
-      return b ? { id, ...b, feet: x.feet, low: x.height < SITS_LOW * x.stature } : null;
-    };
-    const boxes = here.map(box);
-    for (let i = 0; i < boxes.length; i++)
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        if (!a || !b || Math.abs(a.feet[2] - b.feet[2]) >= 0.5 || done.has(`${a.id}~${b.id}`)) continue;
-        // two in one place are actors_overlap
-        if (Math.hypot(a.feet[0] - b.feet[0], a.feet[1] - b.feet[1]) < OVERLAP_M) continue;
-        // one behind the other: merged with less than a little gap between them; at one depth: one covering the other
-        if (!figuresMerge(a, b)) continue;
-        const [near, far] = a.c.depth <= b.c.depth ? [a, b] : [b, a];
-        // a film's picture: who sits at another's feet leaves them free from the chest up
-        if (film && near.low && near.y1 < far.c.y) continue;
-        const wide = Math.min(a.x1 - a.x0, b.x1 - b.x0);
-        done.add(`${a.id}~${b.id}`);
-        // across the frame the way the nearer one stands off already (right when on one spot), clear of the other
-        const way = Math.sign(near.c.x - far.c.x) || 1;
-        const shift = (way > 0 ? far.x1 - near.x0 : near.x1 - far.x0) + PART_GAP_SHARE * wide;
-        const metres = shift * near.c.depth * view.tanH;
-        out.push({
-          near: near.id,
-          far: far.id,
-          when,
-          metres,
-          dx: across[0] * way * metres,
-          dz: -across[1] * way * metres,
-        });
-      }
+    for (const { near, far } of mergedIn(scene, view, here, f, !!scene.doc.getShotFilm(s.id).scene)) {
+      const pair = [near.id, far.id].sort().join('~');
+      if (done.has(pair)) continue;
+      done.add(pair);
+      const wide = Math.min(near.x1 - near.x0, far.x1 - far.x0);
+      // across the frame the way the nearer one stands off already (right when on one spot), clear of the other
+      const way = Math.sign(near.c.x - far.c.x) || 1;
+      const shift = (way > 0 ? far.x1 - near.x0 : near.x1 - far.x0) + PART_GAP_SHARE * wide;
+      const metres = shift * near.c.depth * view.tanH;
+      out.push({
+        near: near.id,
+        far: far.id,
+        when,
+        metres,
+        dx: across[0] * way * metres,
+        dz: -across[1] * way * metres,
+      });
+    }
   }
   return out;
+}
+
+/**
+ * The pairs of `ids` whose figures merge in a view at a frame (mergedFigures), the nearer one of each first. `film`:
+ * in a film's picture who sits at another's feet leaves them free from the chest up.
+ */
+export function mergedIn(
+  scene: DeskScene,
+  view: CameraView,
+  ids: readonly string[],
+  frame: number,
+  film: boolean,
+): { near: FigureBox & { id: string }; far: FigureBox & { id: string } }[] {
+  const boxes = ids.flatMap((id) => {
+    const x = scene.subject(id, frame);
+    const b = x && !x.hidden ? figureBox(view, x) : null;
+    return b ? [{ id, ...b, feet: x!.feet, low: x!.height < SITS_LOW * x!.stature }] : [];
+  });
+  return boxes.flatMap((a, i) =>
+    boxes.slice(i + 1).flatMap((b) => {
+      if (Math.abs(a.feet[2] - b.feet[2]) >= 0.5) return [];
+      // two in one place are actors_overlap
+      if (Math.hypot(a.feet[0] - b.feet[0], a.feet[1] - b.feet[1]) < OVERLAP_M) return [];
+      // one behind the other: merged with less than a little gap between them; at one depth: one covering the other
+      if (!figuresMerge(a, b)) return [];
+      const [near, far] = a.c.depth <= b.c.depth ? [a, b] : [b, a];
+      return film && near.low && near.y1 < far.c.y ? [] : [{ near, far }];
+    }),
+  );
 }
 
 /**

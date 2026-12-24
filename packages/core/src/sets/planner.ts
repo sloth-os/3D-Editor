@@ -14,6 +14,7 @@ import type {
   SetLayer,
   SetPiece,
   SetScatter,
+  SetPart,
   SetSpot,
   SetSurface,
   SetWater,
@@ -66,6 +67,7 @@ export class Planner {
   readonly scatters: SetScatter[] = [];
   readonly lamps: SetLamp[] = [];
   readonly spots: SetSpot[] = [];
+  readonly parts: SetPart[] = [];
   readonly waters: SetWater[] = [];
   readonly warnings: string[] = [];
   private readonly names = new Map<string, number>();
@@ -260,6 +262,12 @@ export class Planner {
     this.spots.push(spot);
     this.site?.keepFree({ at: [x, y], radius: spot.radius!, above: 0.32 });
     return spot;
+  }
+
+  /** Names a part of a larger piece, `radius` metres round its middle, for scripts that speak of it. */
+  part(label: string, at: Readonly<Vec3>, radius: number): void {
+    const key = this.key(`part_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`);
+    this.parts.push({ key, label, at: [...at], radius });
   }
 
   /** Marks for the places a prop has: its seats, its deck. They move with it. */

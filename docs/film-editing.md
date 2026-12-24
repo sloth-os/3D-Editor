@@ -117,7 +117,8 @@ the cast. `rename` changes the name in the script too, in cues and in the action
 
 `film.scene {number, set?, mood?, palette?, world?, lights?, look?, notes?, clear?}` says what holds
 for all shots of a scene: its set, its light, its look
-([inheritance](film.md#the-film-in-a-project)).
+([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
+of that set with it, unless somebody has given it others; `world` changes single values of them.
 
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
@@ -162,8 +163,9 @@ The others are placed by what the action says and by the room there is:
   bench; "sits in the armchair" on that seat. Several who are at one mark stand round it. What
   somebody walks to, looks at or leaves is not where they begin.
 - **On the way.** Who walks somewhere begins a few steps from there, on ground they can walk; who is
-  met waits for them. Who throws something to another stands 3.2 m off. Who takes a thing with the
-  first thing they do begins at an arm's length from it.
+  met waits for them. "Walks up the pier" leads along it: they begin on the side of its other end.
+  Two who go to each other come from two sides. Who throws something to another stands 3.2 m off.
+  Who takes a thing with the first thing they do begins at an arm's length from it.
 - **At a thing.** Where no mark is meant, a thing of the set is found by its name: "hides behind the
   crates", "stands by the lamp", "sits on the log". Of several called alike the one nearest to where
   the scene plays is taken.
@@ -183,8 +185,9 @@ The others are placed by what the action says and by the room there is:
   another or is hidden in its picture. That camera is the audience people turn to when it stands far
   from the set's front.
 - **Off stage.** Who is in the cast but not in this scene is put away for it, and comes back in the
-  next scene they are in. Who is animated in the scene already, or was put on a free place of it by
-  hand, is left alone (`left` in the answer).
+  next scene they are in. In a scene with nobody in it, everybody who has a place in another scene
+  is away. Who is animated in the scene already, or was put on a free place of it by hand, is left
+  alone (`left` in the answer).
 
 Places belong to the scene (`film.scenes[number].staging`) and are keyed as a cut in the free frames
 before its first shot: a dissolve finds everybody at their places, and what somebody does in one
@@ -259,9 +262,13 @@ Where the characters of a shot are cast (`film.role`), or an actor bears their n
 the scene, the shot gets a camera from the desk's solver
 ([director-desk.md](director-desk.md#concepts)). A thing is found by its object's name (`PAPER BOAT`
 is `Paper Boat`), or by what the pieces of the sets are also called ('the fire' is the fireplace):
-it is framed whole, a little round its corner, from the side the scene is filmed from. An effect
-(`fx.add`) is framed by what is seen of it, a fire by its flames. What somebody sees far away that
-no object stands for (the horizon) is a view from its eyes past the others.
+it is framed whole, a little round its corner, from the side the scene is filmed from. An empty
+shown as a sphere or a cube names a part of something larger, as sets do for the lamp of a
+lighthouse. An effect (`fx.add`) is framed by what is seen of it, a fire by its flames. What is
+larger than any picture (a beam of light, the sea) is shown from the camera spot of the set that
+shows where it comes from. What somebody sees far away that no object stands for (the horizon) is a
+view from their eyes, the way they look or past the others, where it is open there; in a room it is
+the view out of the window, up to which they go.
 
 A picture of one person alone sees as much of their face as it can, from its first frame to its
 last. Who walks is seen to come, from ahead and a little to the side, and the camera goes with them
@@ -280,7 +287,9 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   stays: not below 18 mm, 28 mm for faces.
 - A move goes only as far as it has room.
 - Nobody who does not belong into the picture stands right before the lens or with the head cut off
-  beside the subject, and it does not show what lies past the open side of a room.
+  beside the subject, and it does not show what lies past the open side of a room. Those who do
+  belong into it stand beside each other, not one before the other, as long as the shot lasts, and
+  no post or rail crosses a face.
 - People are framed as large as they stand: a face is as large in a close-up when they sit. Who lies
   is filmed from the side.
 - What somebody sees is filmed from their eyes, if they see it from where they are; else the thing
@@ -294,7 +303,9 @@ Where the people are missing, or a thing in a scene without a set, the shot is p
 angle, move, whom it shows, and a description in its notes; the answer says in `no_camera` why.
 Calling the operator again on such a scene gives the planned shots their cameras, and the shots of
 things that have come their own pictures. Any other shot keeps its camera unless `cameras: "AGAIN"`
-asks for new ones, and none is removed without `replace: true`.
+asks for new ones, and none is removed without `replace: true`. Where the people acted for the shots
+that go, what `film.perform` had them do is taken back with them, but for what was changed by hand;
+`acting_to_do` names these scenes: call it again.
 
 The plan is kept in the shot (`shot_film` → `plan`): `purpose`, `who`, `what`, `text`, and `lines`
 with the frames they are heard at. Subtitles, checks and the description of the film read it.
@@ -322,7 +333,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
 | `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                            |
-| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them                                                         |
+| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it                        |
 | `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start  |
 | `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                              |
 | `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground    |

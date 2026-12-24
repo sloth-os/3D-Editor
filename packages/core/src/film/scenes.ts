@@ -127,6 +127,20 @@ const timeOf = (text: string): Daytime | 'SAME' | null => {
   return null;
 };
 
+/** Words of the weather, and what may stand with them: 'HEAVY RAIN', 'STORM AND FOG'. */
+const WEATHER = new Set(
+  (
+    'STORM STORMY THUNDERSTORM TEMPEST HURRICANE RAIN RAINY RAINING DRIZZLE SNOW SNOWY SNOWING SNOWFALL BLIZZARD ' +
+    'FOG FOGGY MIST MISTY OVERCAST CLOUDY WINDY SUNNY CLEAR ' +
+    'STURM GEWITTER REGEN SCHNEE NEBEL ORAGE TEMPÊTE PLUIE NEIGE BROUILLARD TORMENTA LLUVIA NIEVE NIEBLA'
+  ).split(' '),
+);
+const WITH_WEATHER = new Set(['HEAVY', 'LIGHT', 'POURING', 'THICK', 'DENSE', 'IN', 'THE', 'AND', 'WITH']);
+const isWeather = (part: string): boolean => {
+  const words = part.split(/[^\p{L}]+/u).filter(Boolean);
+  return words.some((w) => WEATHER.has(w)) && words.every((w) => WEATHER.has(w) || WITH_WEATHER.has(w));
+};
+
 /** What a scene heading says. */
 export function parseHeading(
   heading: string,
@@ -134,18 +148,25 @@ export function parseHeading(
   const m = HEADING.exec(heading);
   const at = (m?.[1] ?? '').toUpperCase();
   const int_ext = !m ? '' : at.includes('/') ? 'INT_EXT' : at.startsWith('I') ? 'INT' : 'EXT';
-  const parts = (m ? m[2] : heading)
+  let parts = (m ? m[2] : heading)
     .toUpperCase()
     .split(/\s+[-–—]+\s+|\s*[–—]\s*/)
     .map((p) => p.trim())
     .filter(Boolean);
   let time = '';
   let light: Daytime | 'SAME' | null = null;
-  if (parts.length > 1) {
-    light = timeOf(parts[parts.length - 1]);
-    if (light) time = parts.pop()!;
+  // the hour, and what is said of the weather: 'HARBOUR - DAY - RAIN', 'KITCHEN - NIGHT - CONTINUOUS'
+  const hours = parts.map((p, i) => (i ? timeOf(p) : null));
+  const named = hours.findLastIndex((l) => l && l !== 'SAME');
+  const hour = named > 0 ? named : hours.lastIndexOf('SAME');
+  const isTime = (p: string, i: number): boolean =>
+    i > 0 && (i === hour || (i > hour && hours[i] === 'SAME') || isWeather(p));
+  if (parts.some(isTime)) {
+    light = hour > 0 ? hours[hour] : null;
+    time = parts.filter(isTime).join(' - ');
+    parts = parts.filter((p, i) => !isTime(p, i));
   }
-  if (!light && parts.length) {
+  if (!light && !time && parts.length) {
     // 'INT. KITCHEN, NIGHT' and 'INT. KITCHEN (NIGHT)'
     const tail = /^(.*?)(?:[,.]\s*|\s*\()([^,.()]+)\)?\.?$/.exec(parts[parts.length - 1]);
     if (tail && tail[1] && (light = timeOf(tail[2]))) {

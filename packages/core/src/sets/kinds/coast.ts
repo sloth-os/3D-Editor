@@ -185,6 +185,7 @@ function tower(
       { label: 'Tower Door', layer: 'structures', yaw: o.yaw, z: o.z + t.porch.z },
     );
     pl.placesOf(piece);
+    pl.part('Lamp', lamp, r2(0.62 * t.roomHeight));
     const porch = turn(0, t.porch.y - 0.5);
     pl.lamp({
       key: 'porch_light',

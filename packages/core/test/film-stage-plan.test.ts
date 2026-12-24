@@ -364,6 +364,22 @@ describe('people on their way, and what they reach for', () => {
     expect(apart(anna, ben)).toBeLessThan(6);
   });
 
+  it('has who walks along something begin at its other end, and who runs to them come from the other side', () => {
+    const PIER = mark('pier', [0, -10, 0], 'on the pier, near the land', 0.8);
+    const PIER_END = mark('pier_end', [1, -17, 0], 'at the end of the pier', 0.8);
+    const marks = [PIER, PIER_END, CENTRE];
+    const [anna] = plan('ANNA walks up the pier.', ['ANNA'], { marks });
+    expect(anna.mark).not.toBe('pier');
+    const off = (p: PlannedPlace): Vec3 => p.at.map((v, i) => v - PIER.at[i]) as Vec3;
+    expect(Math.hypot(...off(anna))).toBeGreaterThan(1.5);
+    // from the side of the end: out there it is −Y
+    expect(off(anna)[1]).toBeLessThan(-1);
+    expect(Math.abs(turnTo(anna, PIER.at))).toBeLessThan(20);
+    const [a, b] = plan('ANNA walks up the pier.\n\nBEN runs towards her.', ['ANNA', 'BEN'], { marks });
+    const [p, q] = [off(a), off(b)];
+    expect((p[0] * q[0] + p[1] * q[1]) / (Math.hypot(...p) * Math.hypot(...q))).toBeLessThan(0);
+  });
+
   it('stands who throws and who catches as far apart as a throw needs', () => {
     const [anna, ben] = plan('ANNA and BEN wait. Anna throws a ball to Ben.', ['ANNA', 'BEN']);
     expect(apart(anna, ben)).toBeCloseTo(3.2, 1);

@@ -1,6 +1,6 @@
 import type { Mat4, Vec3, Vec4 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { MaterialData, ObjectData } from '../doc/types';
+import type { MaterialData, ObjectData, WorldSettings } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { createMesh } from '../mesh/types';
 import { compose4, invert4, multiply4 } from '../math/mat4';
@@ -82,6 +82,8 @@ export interface SetInfo {
   waters?: SetWater[];
   /** What was done to it after it was planned: ground works, layers of dressing, another sky. */
   extras?: SetExtras;
+  /** Its sky, sun and mist, with the sun where it stands in the set's own coordinates. */
+  world?: Partial<WorldSettings>;
 }
 
 /** A short number of anything that is data. */
@@ -446,6 +448,25 @@ export function writeSet(
     );
   }
 
+  for (const p of plan.parts) {
+    const made = markOf(p);
+    if (settled(p.key, made)) continue;
+    const location = roundVec(p.at);
+    hang(
+      {
+        type: 'EMPTY',
+        name: p.label,
+        location,
+        empty_display_type: 'SPHERE',
+        empty_display_size: r4(p.radius),
+        custom_props: { [SET_PROPS_KEYS.placed]: JSON.stringify([...location, 0, 0, 0, 1, 1, 1]) },
+      },
+      p.key,
+      'structures',
+      made,
+    );
+  }
+
   const cameras: string[] = [];
   if (o.cameras)
     for (const s of plan.spots) {
@@ -504,6 +525,7 @@ export function writeSet(
     size: plan.size,
     ...(plan.waters.length ? { waters: plan.waters } : {}),
     ...(o.extras && Object.keys(o.extras).length ? { extras: o.extras } : {}),
+    ...(Object.keys(plan.world).length ? { world: plan.world } : {}),
     palette: Object.fromEntries(
       [...materials.keys()].filter((t) => !t.includes('|')).map((t) => [t, plan.palette[t]]),
     ),
@@ -615,6 +637,21 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
     info,
     spots,
     materials: parse<Record<string, string>>(root.custom_props[SET_PROPS_KEYS.materials]) ?? {},
+  };
+}
+
+const TURN = Math.PI * 2;
+
+/** The sky, sun and mist a set brings, as it stands in the scene: the sun turns with it. Null without any. */
+export function skyOfSet(doc: SceneDoc, set: SetRecord): Partial<WorldSettings> | null {
+  const { world } = set.info;
+  if (!world) return null;
+  const m = doc.worldMatrix(set.root);
+  return {
+    ...world,
+    ...(world.sun_rotation === undefined
+      ? {}
+      : { sun_rotation: (((world.sun_rotation + Math.atan2(m[1], m[0])) % TURN) + TURN) % TURN }),
   };
 }
 

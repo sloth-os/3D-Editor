@@ -167,6 +167,7 @@ export function finish(
     scatters: pl.scatters,
     lamps: pl.lamps,
     spots: pl.spots,
+    parts: pl.parts,
     ways: pl.site?.ways ?? [],
     waters: pl.waters,
     world,

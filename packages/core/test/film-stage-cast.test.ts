@@ -79,6 +79,24 @@ describe('film characters on the marks of a set', () => {
     expect(wrong.map((i) => `${i.code}: ${i.message}`)).toEqual([]);
   });
 
+  it('are away where a scene has nobody, also when it is the first one', () => {
+    const y = yardFilm(
+      'EXT. YARD - DAY\n\nWind over an empty yard.\n\nEXT. YARD - NIGHT\n\nANNA waits at the gate.\n\n' +
+        'EXT. YARD - DAWN\n\nNobody is there any more.\n',
+      ['1', '2', '3'],
+    );
+    y.mark('Gate', [-1.2, 0, 0], 90);
+    const anna = y.actor('Anna', 'woman');
+    y.ok('film.shots_from_script', {});
+    const scene = new DeskScene(y.doc);
+    const there = ['1', '2', '3'].map((n) =>
+      getShots(y.doc)
+        .filter((s) => y.doc.getShotFilm(s.id).scene === n)
+        .every((s) => !scene.hidden(anna, s.frame_start) && !scene.hidden(anna, s.frame_end)),
+    );
+    expect(there).toEqual([false, true, false]);
+  });
+
   it('take their clothes along', () => {
     const { doc, ok, amara } = cast();
     ok('film.shots_from_script', { cameras: 'NONE' });

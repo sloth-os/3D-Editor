@@ -436,6 +436,7 @@ export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPl
     scatters: [...base.scatters],
     lamps: [...base.lamps],
     spots: [...base.spots],
+    parts: [...base.parts],
     ways: [...base.ways],
     waters: [...base.waters],
     warnings: [...base.warnings],
@@ -541,6 +542,7 @@ function shapeGround(plan: SetPlan, g: GroundWork): void {
     .filter((q) => q.points.length);
   const shift = (v: Vec3): Vec3 => [v[0], v[1], v[2] + lift(v[0], v[1])];
   plan.spots = plan.spots.map((q) => ({ ...q, at: shift(q.at), ...(q.look ? { look: shift(q.look) } : {}) }));
+  plan.parts = plan.parts.map((q) => ({ ...q, at: shift(q.at) }));
   if (!way || line.length < 2) return;
   const entry = {
     key: g.name,
@@ -738,6 +740,26 @@ const SKY_KEYS = /^(stars|moon|aurora|cloud)(_\d+)?$/;
 function outlook(plan: SetPlan): number {
   const wide = plan.spots.find((s) => s.kind === 'camera' && s.look);
   return wide ? Math.PI - facing(wide.at, wide.look!) : 0;
+}
+
+/** A sky over a set `size` metres wide in a light, with what is usual in it. */
+export function skyFor(
+  light: SetLight,
+  size: number,
+  o: { mist?: number; clouds?: number } & Partial<Omit<SkyChange, 'light' | 'mist' | 'clouds'>> = {},
+): SkyChange {
+  const { mist = 0.1, clouds: cloudy = 0.4 } = o;
+  const thick = mist < 0.02 ? 0 : 0.0006 + 0.012 * mist ** 1.6;
+  return {
+    light,
+    side: o.side ?? null,
+    elevation: o.elevation ?? null,
+    mist: thick * Math.min(1, 40 / Math.max(10, size)),
+    clouds: cloudy,
+    stars: o.stars ?? (hasStars(light) ? 0.7 : 0),
+    moon: o.moon ?? hasStars(light),
+    aurora: o.aurora ?? 0,
+  };
 }
 
 function changeSky(plan: SetPlan, o: SkyChange): void {

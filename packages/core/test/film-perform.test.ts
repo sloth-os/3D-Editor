@@ -219,6 +219,35 @@ describe('scenes of one film', () => {
     expect(Math.max(...every(from, to, 2).map((f) => spot(doc, anna, f)[2]))).toBeLessThan(0.05);
   });
 
+  it('is taken back when the shots are made anew, but for what was changed by hand', () => {
+    const y = yard(
+      'EXT. YARD - DAY\n\nANNA stands by the gate. BEN stands by the bench.\n\n' +
+        'Anna walks to the bench.\n\nBen walks to the ball.\n',
+    );
+    const { doc, ok } = y;
+    const [anna, ben] = [y.actor('Anna'), y.actor('Ben')];
+    ok('film.shots_from_script', {});
+    perform(y, { scene: '1' });
+    // somebody has Ben end elsewhere
+    const own = doc.listFCurves(ben).find((c) => c.path === 'location' && c.keyframes.length > 1)!;
+    const half = own.keyframes.length / 2;
+    const keyframes = own.keyframes.map((k, i) => (i > half ? { ...k, value: k.value + 0.7 } : k));
+    doc.setFCurve({ ...own, keyframes });
+    y.reports.length = 0;
+    const r = ok('film.shots_from_script', { scene: '1', replace: true });
+    expect(r.acting_to_do).toEqual(['1']);
+    expect(y.reports.join('\n')).toMatch(/film\.perform has them act for these/);
+    const acting = doc.getFilm().scenes['1'].acting;
+    expect(acting?.parts.map((p) => p.who)).toEqual(['BEN']);
+    // nothing of her moves through the whole scene
+    for (const [k, v] of Object.entries(values(doc, [anna], every(...span(doc, '1'), 6))))
+      expect(new Set(v).size, k).toBe(1);
+    // and act for the new ones
+    const again = perform(y, { scene: '1' }).scenes[0];
+    expect(again.acts.some((a) => a.who === 'ANNA')).toBe(true);
+    expect(again.left_as_they_are.map((x) => x.who)).toEqual(['BEN']);
+  });
+
   it('tells when the script changed since', () => {
     y.ok('film.script_set', { text: TEXT.replace('Anna waves.', 'Anna waves and bows.') });
     expect(outdatedActing(y.doc)).toEqual(['3']);

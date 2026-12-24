@@ -4,6 +4,7 @@ import { metBy, paceOf, throwsTo, type PresenceScene } from './going';
 import type { ScriptScene } from './scenes';
 import { headNoun } from './script-words';
 import {
+  ALONG,
   headingMark,
   isSeat,
   linesBetween,
@@ -286,6 +287,8 @@ interface Aim {
   half: readonly [number, number];
   gap: number;
   front: number | null;
+  /** On which side of it they begin when there is room: towards this. */
+  from?: Readonly<Vec3>;
 }
 
 const quoted = (text: string): string => `'${text.length > 80 ? `${text.slice(0, 79)}…` : text}'`;
@@ -580,17 +583,17 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     });
   };
 
-  /** Where those go who set out already. */
-  const went = new Map<string, Aim>();
+  /** Where those go who set out already, and from where. */
+  const went = new Map<string, Aim & { from: Vec3 }>();
   /** Where the first thing somebody does leads, null when nothing there is what it names. */
   const aimOf = (b: StageBody, s: ScriptedStart): Aim | null => {
     const { ways, object, partner } = s.goes!.deed;
     const named = [
       ...ways.filter((w) => !NO_AIM.test(w.how)),
-      ...(object ? [{ where: object, who: null }] : []),
-      ...(partner && !ways.length ? [{ where: '', who: partner }] : []),
+      ...(object ? [{ how: '', where: object, who: null }] : []),
+      ...(partner && !ways.length ? [{ how: '', where: '', who: partner }] : []),
     ];
-    for (const { where, who } of named) {
+    for (const { how, where, who } of named) {
       if (who) {
         const p = placed.get(who);
         const other = bodies.get(who);
@@ -607,7 +610,20 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
         const seat = isSeat(mark);
         const floor = seat ? mark.at[2] - 0.46 : mark.at[2];
         const at: Vec3 = [mark.at[0], mark.at[1], floor];
-        return { at, half: [0, 0], gap: seat ? 0.5 : 0, front: seat ? mark.yaw : null };
+        // along something that has another mark: from there
+        const end =
+          how && ALONG.test(how)
+            ? o.marks
+                .filter((m) => !isSeat(m) && markCalled(m, word) > 0 && flat(m.at, at) > OFF_M[0])
+                .sort((m, n) => flat(m.at, at) - flat(n.at, at))[0]
+            : undefined;
+        return {
+          at,
+          half: [0, 0],
+          gap: seat ? 0.5 : 0,
+          front: seat ? mark.yaw : null,
+          ...(end ? { from: end.at } : {}),
+        };
       }
       if (t)
         return {
@@ -621,8 +637,12 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   };
   /** Before somebody: where they go to, when they do. */
   const aimAt = (b: StageBody, p: ScenePlace, other: StageBody): Aim => {
-    const at: Vec3 = went.get(p.who)?.at ?? [p.at[0], p.at[1], p.floor ?? p.at[2]];
-    return { at, half: [0, 0], gap: talkDistance(b, other, low), front: null };
+    const way = went.get(p.who);
+    const at: Vec3 = way?.at ?? [p.at[0], p.at[1], p.floor ?? p.at[2]];
+    const gap = talkDistance(b, other, low);
+    // two who go to each other come from two sides
+    const from = way && ([0, 1, 2].map((i) => 2 * at[i] - way.from[i]) as Vec3);
+    return { at, half: [0, 0], gap, front: null, ...(from ? { from } : {}) };
   };
 
   /** Whether somebody walks straight from one place to another with nothing in their way. */
@@ -660,6 +680,12 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
       aim.front === null
         ? OFF_SIDES.map((deg) => rad(deg * (side || lean)))
         : [0, 30, -30, 60, -60, 90, -90].map((deg) => aim.front! - audienceYaw + rad(deg));
+    if (aim.from && !side) {
+      const want = yawTo(aim.from[0] - aim.at[0], aim.from[1] - aim.at[1]) - audienceYaw;
+      const off = (a: number): number => 1 - Math.cos(a - want);
+      dirs.push(want);
+      dirs.sort((a, b) => off(a) - off(b));
+    }
     const sides = side ? dirs.filter((a) => Math.sin(a) * side > 0.3) : dirs;
     for (const seen of room.picture ? [true, false] : [false])
       for (const share of OFF_SHARES)
@@ -725,7 +751,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     const time = Math.max(0.6, s.goes.seconds - SETS_OFF_S);
     const metres = Math.max(OFF_M[0], Math.min(OFF_M[1], time * paceOf(s.goes.deed, b.height)));
     if (!startOff(b, aim, metres, why, sideOf(s.text))) return false;
-    went.set(b.who, aim);
+    went.set(b.who, { ...aim, from: placed.get(b.who)!.at });
     mates.set(s.text, b.who);
     return true;
   };

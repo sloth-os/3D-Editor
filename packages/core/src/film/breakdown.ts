@@ -6,6 +6,7 @@ import { ACTOR_PALETTE, type ActorKind } from '../desk/characters/types';
 import { DESK_PROPS } from '../desk/props';
 import { isGroupName, isNarratorName, nameBook, type NameBook } from './beats';
 import { fountainPlain, parseFountain, type FountainScript } from './fountain';
+import { withSet } from './scene-set';
 import { scenesOf, type Daytime, type ScriptScene, type ScriptTiming } from './scenes';
 import { scriptWords } from './script-words';
 
@@ -394,7 +395,7 @@ export function applyBreakdown(
     const set = sets.get(key(s.place)) ?? sets.get(key(`${s.place} ${s.area}`)) ?? null;
     const old = scenes[s.number];
     if (old && (old.set || !set)) continue;
-    scenes[s.number] = { ...defaultSceneInfo(), ...old, set };
+    scenes[s.number] = withSet(doc, { ...defaultSceneInfo(), ...old }, set);
     out.scenes.push({ number: s.number, set });
   }
   if (out.scenes.length) doc.updateFilm({ scenes });

@@ -1,0 +1,79 @@
+import type { SceneDoc } from '../doc/scene-doc';
+import type { FilmSceneInfo } from '../doc/film-types';
+import type { WorldSettings } from '../doc/types';
+import type { SetLight } from '../sets/kinds/light';
+import { readSet, skyOfSet } from '../sets/write';
+import type { ScriptScene } from './scenes';
+
+/*
+ * A script scene and the set it plays in: the hour its heading names lights the set, and the set's sky, sun and
+ * mist are those of the scene.
+ */
+
+const skyOf = (doc: SceneDoc, set: string | null): Partial<WorldSettings> | null => {
+  const record = set ? readSet(doc, set) : null;
+  return record && skyOfSet(doc, record);
+};
+
+/** Farther apart than this two values of a sky differ. */
+const ALIKE = 1e-6;
+
+const same = (a: unknown, b: unknown): boolean =>
+  typeof a === 'number' && typeof b === 'number'
+    ? Math.abs(a - b) < ALIKE
+    : Array.isArray(a) && Array.isArray(b)
+      ? a.length === b.length && a.every((v, i) => same(v, b[i]))
+      : a === b;
+
+/** Whether a scene's world is that of its set, value by value: nobody has given it another. */
+function isSetSky(world: Partial<WorldSettings>, sky: Partial<WorldSettings> | null): boolean {
+  if (!sky) return false;
+  const keys = new Set([...Object.keys(world), ...Object.keys(sky)]) as Set<keyof WorldSettings>;
+  return [...keys].every((k) => same(world[k], sky[k]));
+}
+
+/** The world somebody has given a scene; null when it has none, or that of its set. */
+export function ownWorld(doc: SceneDoc, info: Pick<FilmSceneInfo, 'set' | 'world'>): FilmSceneInfo['world'] {
+  return info.world && !isSetSky(info.world, skyOf(doc, info.set)) ? info.world : null;
+}
+
+/**
+ * The record of a scene that plays in `set` from now on. It gets that set's sky with it, unless somebody has given
+ * it a world of its own.
+ */
+export function withSet(doc: SceneDoc, info: FilmSceneInfo, set: string | null): FilmSceneInfo {
+  return { ...info, set, world: ownWorld(doc, info) ?? skyOf(doc, set) };
+}
+
+/** Words of the hour and the weather that name a light; the first that fits counts. */
+const WORDS: readonly (readonly [RegExp, SetLight])[] = [
+  [
+    /\b(?:STORM|STORMY|THUNDERSTORM|TEMPEST|HURRICANE|BLIZZARD|STURM|GEWITTER|ORAGE|TEMPÊTE|TORMENTA)\b/,
+    'STORM',
+  ],
+  [/\b(?:GOLDEN HOUR|MAGIC HOUR|SUNSET|LATE AFTERNOON|SONNENUNTERGANG|ATARDECER)\b/, 'GOLDEN'],
+];
+/** By day alone: a wet night is a night. */
+const GREY =
+  /\b(?:RAIN|RAINY|RAINING|DRIZZLE|OVERCAST|CLOUDY|FOG|FOGGY|REGEN|NEBEL|PLUIE|BROUILLARD|LLUVIA|NIEBLA)\b/;
+/** What a place is called for its weather: 'STORMY SEA', but not 'STORM HARBOUR'. */
+const CALLED = /\b(?:STORMY|RAINY|FOGGY)\b/g;
+
+/**
+ * The light the heading of a scene asks for: 'EXT. ISLAND - STORM NIGHT' is a storm. Null where it says nothing of
+ * the hour. By day a place keeps the `usual` light of its kind when that is one of the day.
+ */
+export function lightOfScene(
+  scene: Pick<ScriptScene, 'place' | 'area' | 'time' | 'daytime'>,
+  usual: SetLight | null = null,
+): SetLight | null {
+  const words = [
+    scene.time.toUpperCase(),
+    ...(`${scene.place} ${scene.area}`.toUpperCase().match(CALLED) ?? []),
+  ].join(' ');
+  for (const [re, light] of WORDS) if (re.test(words)) return light;
+  if (scene.daytime && scene.daytime !== 'DAY') return scene.daytime;
+  if (GREY.test(words)) return 'OVERCAST';
+  if (!scene.daytime) return null;
+  return usual === 'GOLDEN' || usual === 'OVERCAST' ? usual : 'DAY';
+}

@@ -393,6 +393,8 @@ export function scriptedStart(
       const mark = marks.find((m) => DOOR.test(`${m.name.replace(/_/g, ' ')} ${m.note}`));
       if (mark) hit = { mark, score: 1 };
     }
+    // 'walks up the pier' leads along it to its mark: they begin some way off
+    if (hit?.mark && out.goes?.deed === deed && leadsAlong(deed, hit.mark)) return out;
     const alone = b.others.every((n) => b.with.includes(n));
     // a mark is turned to what one looks at there; at a thing one looks about
     const busy = alone && b.kinds.some((k) => k === 'HANDLE' || (k === 'LOOK' && !hit?.thing));
@@ -402,6 +404,13 @@ export function scriptedStart(
   }
   return out;
 }
+
+/** The words for a way along something: a pier, a street, a stair. */
+export const ALONG = /^(?:up|down|along)$/;
+
+/** Whether a deed goes along what a mark is called by. */
+const leadsAlong = (deed: ScriptDeed, mark: StageMark): boolean =>
+  deed.ways.some((w) => ALONG.test(w.how) && !!w.where && markCalled(mark, headNoun(w.where)) > 0);
 
 /** Whether somebody gives another something or touches them, so that both are at one place. */
 const inTouch = (b: ScriptBeat, who: string): boolean =>

@@ -51,6 +51,7 @@ import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
+import { isVast, outlook, vastSpot } from './outlook';
 import { isCalled } from './stage-marks';
 
 /*
@@ -287,9 +288,13 @@ const effectBoxes = new WeakMap<DeskScene, Map<string, Box | null>>();
 /** When in a shot an effect is looked at: it may begin in it, or burst and be gone. */
 const EFFECT_LOOKS = [0.2, 0.5, 0.8];
 
+/** Empties shown so stand for the room they show: a part of something larger, by its own name. */
+const SHOWN_ROOM: ReadonlySet<string> = new Set(['SPHERE', 'CUBE']);
+
 /**
- * The room a thing takes up in a shot: its geometry, or the particles of its effect (a fire, a splash).
- * Null for an effect that is all around the viewer (rain, fireflies) or shows nothing then.
+ * The room a thing takes up in a shot: its geometry, the particles of its effect (a fire, a splash), or the sphere
+ * or cube an empty is shown as. Null for an effect that is all around the viewer (rain, fireflies) or shows
+ * nothing then.
  */
 export function thingBox(
   scene: DeskScene,
@@ -299,7 +304,14 @@ export function thingBox(
   const { doc } = scene;
   const box = scene.bounds(id, s.frame_start);
   const o = doc.getObject(id);
-  if (!o || box.max.some((v, a) => v - box.min[a] > 0.001) || !emittersOf(o).length) return box;
+  if (!o || box.max.some((v, a) => v - box.min[a] > 0.001)) return box;
+  if (!emittersOf(o).length) {
+    if (o.type !== 'EMPTY' || !SHOWN_ROOM.has(o.empty_display_type)) return box;
+    const m = scene.world(id, s.frame_start);
+    const half = [0, 1, 2].map((a) => o.empty_display_size * Math.hypot(m[a], m[a + 4], m[a + 8]));
+    const side = (k: number): Vec3 => [0, 1, 2].map((a) => m[12 + a] + k * half[a]) as Vec3;
+    return { min: side(-1), max: side(1) };
+  }
   let known = effectBoxes.get(scene);
   if (!known) effectBoxes.set(scene, (known = new Map()));
   const key = `${id}:${s.frame_start}:${s.frame_end}`;
@@ -774,26 +786,31 @@ function audienceSide(scene: DeskScene, line: LineOfAction | null, frame: number
 }
 
 /**
- * What somebody sees who looks at something far away that no object stands for (the horizon, the sky): from
- * its eyes past the others, to the side of the line where the background of the scene's shots is.
+ * What somebody sees who looks at something far away that no object stands for (the horizon, the sky): the way they
+ * look when they act already, else past the others, to the side of the line where the background of the scene's
+ * shots is; where nothing is far away there, wherever it is (outlook.ts).
  */
 function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: LineOfAction | null): void {
   const eyes = s.camera ? scene.subject(s.subjects[0], s.frame_start) : null;
   if (!eyes) return;
+  const flat = (v: Readonly<Vec3>): [number, number] => {
+    const l = Math.hypot(v[0], v[1]) || 1;
+    return [v[0] / l, v[1] / l];
+  };
   const from = audienceSide(scene, line, s.frame_start);
-  const [dx, dy] = from ? [-from[0], -from[1]] : eyes.facing;
-  const position: Vec3 = [eyes.eyes[0] + dx * 0.2, eyes.eyes[1] + dy * 0.2, eyes.eyes[2]];
+  const likely: [number, number][] = [
+    ...(from ? [[-from[0], -from[1]] as [number, number]] : []),
+    flat(eyes.facing),
+  ];
+  const acts = !!ctx.doc.getFilm().scenes[ctx.doc.getShotFilm(s.id).scene]?.acting;
+  const looks = acts ? scene.looks(s.subjects[0], shotSamples(s)) : null;
+  if (looks) likely.unshift(flat(looks));
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     seed: s.id,
     subjects: [],
-    // a little up: the far lies above the middle of the picture
-    start: {
-      position,
-      target: [position[0] + dx * 10, position[1] + dy * 10, position[2] + 0.4],
-      lens: FRAMING_TABLE.pov.lens_mm,
-    },
+    start: outlook(scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start),
   });
 }
 
@@ -893,6 +910,14 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     };
     const box = cast.thing ? thingBox(scene, cast.thing, s) : null;
     const ofThing = plan.purpose === 'INSERT' || (!plan.who.length && !!plan.what);
+    const vast = !!box && isVast(box);
+    const over = ofThing && vast ? vastSpot(scene, spots, cast.thing!, s.frame_start) : null;
+    if (over) {
+      places.set(s.id, over);
+      s.subjects = [];
+      s.angle = null;
+      continue;
+    }
     if (ofThing && cast.thing && box) {
       s.subjects = [cast.thing];
       s.angle = null;
@@ -903,8 +928,12 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       continue;
     }
     const around = ofThing && !!cast.thing;
+    // a wide master of a room is one of the views its set was made with: a camera as far off stands outside
+    const wide = plan.purpose === 'MASTER' && s.framing === 'wide' && cast.actors.length > 0;
     const isThere =
-      plan.purpose === 'ESTABLISH' || (!plan.who.length && isPlace(doc, plan.what, o.set, o.place ?? ''));
+      plan.purpose === 'ESTABLISH' ||
+      wide ||
+      (!plan.who.length && isPlace(doc, plan.what, o.set, o.place ?? ''));
     const absent = plan.purpose === 'INSERT' && !around && !isThere;
     // the place as its set shows it, when those who do something in it are seen there; else a wide shot of them
     const order = around ? AROUND_VIEWS : absent ? DETAIL_VIEWS : PLACE_VIEWS;
@@ -953,7 +982,7 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     }
     s.subjects = subjects;
     if (plan.purpose === 'POV') {
-      if (cast.thing && box) {
+      if (cast.thing && box && !vast) {
         s.subjects = [...subjects, cast.thing];
         watched.set(s.id, { id: cast.thing, box });
       } else if (plan.what) views.add(s.id);

@@ -10,7 +10,10 @@ import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
 import { SET_PALETTES, SET_PALETTE_NAMES, makePalette } from './palette';
-import { DRESS_THEMES } from './extras';
+import { filmBreakdown } from '../film/breakdown';
+import { lightOfScene, ownWorld } from '../film/scene-set';
+import { DRESS_THEMES, applyExtras, skyFor, type SetExtras } from './extras';
+import { SET_LIGHTS, isDark, type SetLight } from './kinds/light';
 import { SEASONS, titleOf } from './planner';
 import { SET_KINDS, planSet } from './plan';
 import type { SetKindDef } from './kinds/define';
@@ -23,6 +26,7 @@ import {
   listSets,
   pieceOf,
   readSet,
+  skyOfSet,
   tokenMaterial,
   writeSet,
   type SetRecord,
@@ -185,6 +189,10 @@ const createSchema = z.object({
   density: z.number().min(0).max(2).optional().describe('How much grows, lies and stands about; 1 is usual'),
   age: z.number().min(0).max(1).optional().describe('0 new and tidy … 1 old, worn, overgrown'),
   mist: z.number().min(0).max(1).optional().describe('0 clear air … 1 thick fog'),
+  light: z
+    .enum(SET_LIGHTS)
+    .optional()
+    .describe('The hour or the weather; default: what the heading of `scene` says, else the kind’s'),
   palette: z.enum(SET_PALETTE_NAMES).default('NATURAL').describe('How the colours are graded together'),
   colors: z
     .array(colour)
@@ -222,6 +230,35 @@ export function checkSetSize(kind: SetKindDef, size: number | undefined): void {
   );
 }
 
+/**
+ * The hour a set is made for: as asked, else as the heading of the scene it is made for says; null where neither
+ * says anything, or where the kind has a sky of its own.
+ */
+function lightFor(
+  doc: SceneDoc,
+  kind: SetKindDef,
+  variant: string,
+  p: Pick<z.output<typeof createSchema>, 'light' | 'scene'>,
+  own: Readonly<Record<string, unknown>>,
+): SetLight | null {
+  const given = own.light as SetLight | undefined;
+  if (p.light && kind.own_sky)
+    throw new OperatorError(
+      `${kind.id} ${kind.own_sky.replaceAll('set.update', '`params`')}`,
+      'INVALID_PARAMS',
+    );
+  if (p.light && given && given !== p.light)
+    throw new OperatorError(
+      `light says ${p.light}, params.light ${given}: give one of them`,
+      'INVALID_PARAMS',
+    );
+  if (p.light ?? given) return p.light ?? given!;
+  const scene = p.scene && !kind.own_sky && filmBreakdown(doc).scenes.find((s) => s.number === p.scene);
+  if (!scene) return null;
+  const usual = kind.schema.parse({ ...kind.variants[variant].params }).light as SetLight | undefined;
+  return lightOfScene(scene, usual ?? null);
+}
+
 function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
   const kind = SET_KINDS[p.kind];
   const names = Object.keys(kind.variants);
@@ -247,8 +284,14 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     throw new OperatorError("world 'SCENE' needs `scene`, the number of the script scene", 'INVALID_PARAMS');
   checkSetSize(kind, p.size);
   const own = checkSetParams(`${kind.id}`, kind.schema, p.params);
+  const { doc } = ctx;
+  const light = lightFor(doc, kind, variant, p, own);
+  // a kind that knows the hours lights its own windows and lamps, over the others another sky is laid
+  const byHour = 'light' in kind.schema.shape;
+  if (light && byHour) own.light = light;
+  if (light && 'evening' in kind.schema.shape && own.evening === undefined) own.evening = isDark(light);
 
-  const plan: SetPlan = planSet({
+  const planned = planSet({
     kind: kind.id,
     variant,
     seed: p.seed,
@@ -260,31 +303,35 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     palette: p.colors ?? p.palette,
     params: own,
   });
+  const extras: SetExtras =
+    light && !byHour && (p.light || light !== 'DAY')
+      ? { sky: skyFor(light, planned.size[0], { mist: p.mist }) }
+      : {};
+  const plan: SetPlan = applyExtras(planned, extras);
 
-  const { doc } = ctx;
   const name = p.name ?? freeName(doc, kind.id === 'INTERIOR' ? titleOf(variant.toLowerCase()) : kind.name);
   const made = writeSet(doc, plan, {
     name,
     location: [...p.location] as Vec3,
     yaw: p.rotation_z,
     cameras: p.cameras,
+    extras,
   });
-  setWind(doc, made.root, p.wind ?? (own.light === 'STORM' ? 0.9 : 0.3));
+  setWind(doc, made.root, p.wind ?? (light === 'STORM' ? 0.9 : 0.3));
 
   const film = doc.getFilm();
   const target = p.world === 'AUTO' ? (p.scene ? 'SCENE' : 'PROJECT') : p.world;
-  // the sun belongs to the place: it turns with it
-  const world = { ...plan.world };
-  if (world.sun_rotation !== undefined)
-    world.sun_rotation = (((world.sun_rotation + p.rotation_z) % TURN) + TURN) % TURN;
+  const record = readSet(doc, made.collection)!;
+  const world = skyOfSet(doc, record) ?? {};
   if (target === 'PROJECT') doc.updateWorld(world);
-  const scenes = p.scene
+  const was = p.scene ? (film.scenes[p.scene] ?? defaultSceneInfo()) : null;
+  const scenes = was
     ? {
         ...film.scenes,
-        [p.scene]: {
-          ...(film.scenes[p.scene] ?? defaultSceneInfo()),
+        [p.scene!]: {
+          ...was,
           set: made.collection,
-          ...(target === 'SCENE' ? { world: { ...film.scenes[p.scene]?.world, ...world } } : {}),
+          ...(target === 'SCENE' ? { world: { ...ownWorld(doc, was), ...world } } : {}),
         },
       }
     : null;
@@ -297,7 +344,6 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
 
   const warnings = [...plan.warnings];
   for (const w of warnings) ctx.report('WARNING', w);
-  const record = readSet(doc, made.collection)!;
   const camera = new Map(
     made.cameras.map((id) => [String(doc.getObject(id)!.custom_props[SET_PROPS_KEYS.key]), id]),
   );
@@ -318,6 +364,7 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     camera_spots: lists.camera_spots.map((s) => ({ ...s, camera: camera.get(`camera:${s.name}`) ?? null })),
     ...(waters.length ? { waters } : {}),
     ...(p.scene ? { scene: p.scene } : {}),
+    ...(light ? { light } : {}),
     world: target,
     ...(warnings.length ? { warnings } : {}),
   };

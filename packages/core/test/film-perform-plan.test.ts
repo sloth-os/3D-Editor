@@ -26,7 +26,10 @@ interface Acted extends PerformedScene {
   times: SceneTimes;
 }
 
-function act(action: string, o: { only?: string[]; at?: Record<string, Vec3> } = {}): Acted {
+function act(
+  action: string,
+  o: { only?: string[]; at?: Record<string, Vec3>; more?: (y: Yard) => void } = {},
+): Acted {
   const y = yardFilm(`EXT. YARD - DAY\n\n${action}\n`);
   y.box('Gate', [6, 5, 1], [2, 0.2, 2]);
   y.box('Tower', [-9, 9, 4], [2, 2, 8]);
@@ -34,6 +37,7 @@ function act(action: string, o: { only?: string[]; at?: Record<string, Vec3> } =
   y.box('Ball', BALL, [0.24, 0.24, 0.24]);
   y.mark('Gate', [6, 3.8, 0]);
   y.mark('Middle', [0, 0, 0]);
+  o.more?.(y);
   for (const name of o.only ?? ['Anna', 'Ben']) y.actor(name);
   for (const [name, at] of Object.entries(o.at ?? {}))
     y.ok('film.stage', { scene: '1', places: [{ who: name, at }] });
@@ -145,6 +149,39 @@ describe('what people look at', () => {
     const turn = s.of('Anna', 'TURN').find((a) => a.from >= walk.from)!;
     expect(turn.from).toBeLessThan(walk.to);
     expect(s.of('Anna', 'LOOK').at(-1)!.target).toEqual({ type: 'WHO', who: 'BEN' });
+  });
+
+  it('looks out of a window at which they are, and to the nearest side of what is all round them', () => {
+    const at = (s: Acted, words: string): Vec3 => {
+      const t = s.of('Anna', 'LOOK').find((a) => a.text.includes(words))!.target;
+      if (t.type === 'WHO') throw new Error('looks at somebody');
+      return t.at;
+    };
+    const out = act('ANNA stands at the window.\n\nAnna looks at the window.', {
+      only: ['Anna'],
+      // its frame begins beside her: the middle of the thing is no way to look
+      more: (y) => {
+        y.box('Window', [-7, -4, 1.5], [0.2, 6, 1.6]);
+        y.mark('Window', [-6.4, -5.5, 0], -90);
+      },
+    });
+    const [x, py, z] = at(out, 'looks at the window');
+    const p = out.of('Anna', 'LOOK')[0] && out.y.doc.getFilm().scenes['1'].staging!.places[0].at!;
+    expect(x - p[0]).toBeCloseTo(-3, 1);
+    expect(py - p[1]).toBeCloseTo(0, 1);
+    expect(z).toBeGreaterThan(1.2);
+    // a round room whose glass is one thing: its middle is behind her
+    const round = act('ANNA stands in the middle.\n\nAnna looks at the glass.', {
+      only: ['Anna'],
+      at: { Anna: [2, 0, 0] },
+      more: (y) => {
+        const before = new Set(y.doc.listObjects().map((o) => o.id));
+        y.ok('mesh.primitive_cylinder_add', { radius: 3.4, depth: 2, end_fill_type: 'NOTHING' });
+        const glass = y.doc.listObjects().find((o) => !before.has(o.id))!.id;
+        y.doc.updateObject(glass, { name: 'Glass', location: [0, 0, 1.4], collection: y.yard });
+      },
+    });
+    expect(at(round, 'looks at the glass')[0]).toBeGreaterThan(4);
   });
 
   it('looks at a thing the script names, and says when it is not there', () => {

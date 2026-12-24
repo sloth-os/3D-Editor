@@ -30,6 +30,7 @@ import {
   shotOf,
   worldParam,
 } from './params';
+import { withSet } from './scene-set';
 import { scriptScenes, type ScriptScene } from './scenes';
 import { shotsFromScript } from './shots-from-script';
 import { stagingReport } from './stage-operators';
@@ -477,9 +478,11 @@ const sceneOp = defineOperator({
       ctx.report('WARNING', 'The film has no script: this scene is known by its number alone');
     }
     const d = defaultSceneInfo();
-    const next: FilmSceneInfo = { ...d, ...film.scenes[p.number] };
-    for (const k of p.clear) Object.assign(next, { [k]: d[k] });
-    if (p.set !== undefined) next.set = p.set === null ? null : setOf(doc, p.set);
+    let next: FilmSceneInfo = { ...d, ...film.scenes[p.number] };
+    // the set it had tells whether its sky is that set's
+    for (const k of p.clear) if (k !== 'set') Object.assign(next, { [k]: d[k] });
+    if (p.set !== undefined) next = withSet(doc, next, p.set === null ? null : setOf(doc, p.set));
+    else if (p.clear.includes('set')) next = withSet(doc, next, null);
     if (p.mood !== undefined) next.mood = p.mood;
     if (p.palette) next.palette = p.palette;
     if (p.notes !== undefined) next.notes = p.notes;
@@ -808,7 +811,17 @@ const shotsOp = defineOperator({
     for (const s of r.staged)
       for (const x of s.places)
         if (x.warning) ctx.report('WARNING', `Scene ${s.number}, ${x.who}: ${x.warning}`);
-    return { ...r, staged: r.staged.map((s) => ({ scene: s.number, ...stagingReport(ctx.doc, s) })) };
+    const { stopped, ...told } = r;
+    if (stopped.length)
+      ctx.report(
+        'INFO',
+        `The people of scene ${listed(stopped)} acted for the shots before; film.perform has them act for these`,
+      );
+    return {
+      ...told,
+      staged: r.staged.map((s) => ({ scene: s.number, ...stagingReport(ctx.doc, s) })),
+      ...(stopped.length ? { acting_to_do: stopped } : {}),
+    };
   },
 });
 

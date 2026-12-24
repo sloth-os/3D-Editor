@@ -4,6 +4,7 @@ import { EACH_OTHER, type ScriptDeed } from './deeds';
 import type { ScriptLine } from './scenes';
 import { headNoun } from './script-words';
 import type { PerformGoals } from './perform-goals';
+import { isSeat, markCalled } from './stage-marks';
 import {
   flat,
   middle,
@@ -48,6 +49,11 @@ const DRAWS = [
 const SKY =
   /^(?:sky|stars?|moon|sun|clouds?|ceiling|air|thunder|lightning|rain|snow|snowflakes?|comet|rainbow)$/i;
 const DOWN = /^(?:floor|ground|feet|shoes|toes)$/i;
+/** What one looks out of, not at. */
+const OUT_OF = /^(?:windows?|portholes?|balcony|railings?)$/i;
+/** So near to a mark somebody is at it, and so far off its farthest side is what is all round somebody (m). */
+const AT_MARK_M = 0.8;
+const ROUND_M = 1.2;
 const FAR = /^(?:horizon|distance|sea|valley|road)$/i;
 /** A line that shows something: 'There they are!', 'Look at that!'. */
 const SHOWS =
@@ -213,6 +219,8 @@ export class PerformGaze {
     const word = headNoun(what);
     const known = this.s.players.get(word.toUpperCase());
     if (known && known !== p) return { type: 'WHO', who: known.b.who };
+    const out = this.outOf(p, word);
+    if (out) return { type: 'POINT', at: out, what };
     const [thing] = this.s.o.things(word, p.at);
     if (thing) {
       const at = middle(thing);
@@ -223,6 +231,28 @@ export class PerformGaze {
     const mark = this.goals.markNamed(p, word, false);
     if (mark) return { type: 'POINT', at: [mark.at[0], mark.at[1], mark.at[2] + 0.9 * p.b.height], what };
     return how === 'to' && FAR.test(word) ? { type: 'POINT', at: this.s.ahead(p, 30, 0), what } : null;
+  }
+
+  /**
+   * Where somebody looks who is at the mark of what a word names, or has it all round them: to where the mark faces
+   * (out of the window), else to its nearest side; null for what is elsewhere.
+   */
+  private outOf(p: Player, word: string): Vec3 | null {
+    const eyes = (p.floor ?? p.at[2]) + this.s.eyes(p);
+    const ahead = (yaw: number): Vec3 => [p.at[0] + 3 * Math.sin(yaw), p.at[1] - 3 * Math.cos(yaw), eyes];
+    const mark = this.s.o.marks.find(
+      (m) => !isSeat(m) && markCalled(m, word) === 2 && flat(m.at, p.at) < AT_MARK_M,
+    );
+    if (mark && OUT_OF.test(word)) return ahead(mark.yaw);
+    const [t] = this.s.o.things(word, p.at);
+    if (!t) return null;
+    const sides = [
+      { off: p.at[0] - t.min[0], yaw: -Math.PI / 2 },
+      { off: t.max[0] - p.at[0], yaw: Math.PI / 2 },
+      { off: p.at[1] - t.min[1], yaw: 0 },
+      { off: t.max[1] - p.at[1], yaw: Math.PI },
+    ].sort((a, b) => a.off - b.off);
+    return sides[0].off > 0.05 && sides[3].off > ROUND_M ? ahead(sides[0].yaw) : null;
   }
 
   // ----------------------------------------------------------------------------- what draws the eyes

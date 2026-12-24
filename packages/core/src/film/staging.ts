@@ -473,8 +473,10 @@ function wantedStagings(doc: SceneDoc): WantedStaging[] {
         t: sceneFrames(doc, number),
       });
   const ours = stagedFrames(doc);
-  /** Who was given a place in a scene before this one. */
-  const moved = new Set<string>();
+  /** Who was given a place in any scene: before the first one their keys hold them there, after the last one too. */
+  const moved = new Set(
+    list.flatMap((s) => (film.scenes[s.number]?.staging?.places ?? []).map((p) => p.actor)).filter(has),
+  );
   const within = (id: string, path: string, t: SceneFrames): boolean =>
     ownKeys(doc, id, [path], ours).some((f) => f >= t.frame && f <= t.end);
   let hidden = new Set<string>();
@@ -487,11 +489,10 @@ function wantedStagings(doc: SceneDoc): WantedStaging[] {
     let [away, back]: string[][] = [[], []];
     if (t) {
       // somebody the script does not name here, but who does something, stays; and where nobody was given a
-      // place, only those are put away who were given one before
+      // place, only those are put away who have one in another scene
       away = [...(places.length ? cast : moved)].filter(
         (id) => !here.has(id) && !placed.has(id) && !within(id, 'location', t),
       );
-      for (const id of placed) moved.add(id);
       back = [...here].filter((id) => !placed.has(id) && hidden.has(id) && !within(id, 'scale', t));
       hidden = new Set([...hidden, ...away].filter((id) => !placed.has(id) && !back.includes(id)));
     }

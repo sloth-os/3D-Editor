@@ -118,6 +118,19 @@ export interface SetSpot {
   note: string;
 }
 
+/**
+ * A part of a larger piece that a script calls by a name of its own: the lamp of a lighthouse, the clock of a
+ * church. It is an empty in the scene, so that looks, pictures and the focus of a camera find it.
+ */
+export interface SetPart {
+  key: string;
+  label: string;
+  /** Its middle. */
+  at: Vec3;
+  /** Half its size (m). */
+  radius: number;
+}
+
 /** A way through the set: its middle line and width. */
 export interface SetWay {
   key: string;
@@ -150,6 +163,7 @@ export interface SetPlan {
   scatters: SetScatter[];
   lamps: SetLamp[];
   spots: SetSpot[];
+  parts: SetPart[];
   ways: SetWay[];
   /** The sea, lakes and ponds; rivers fall and are not among them. */
   waters: SetWater[];
