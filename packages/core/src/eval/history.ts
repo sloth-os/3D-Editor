@@ -13,6 +13,7 @@ import {
   type ModifierHistory,
 } from '../modifiers';
 import { animationInputsKey } from '../physics/rigid-body';
+import { sceneAir } from '../fx/fields';
 import { stableStringify } from '../util/json';
 import { frameInput } from './frame-input';
 import { FrameState } from './frame-state';
@@ -180,21 +181,30 @@ export class SceneHistory {
       const ids = [...(wanted.input ? [id] : []), ...wanted.objects];
       const parts = [this.inputs(ids)];
       if (wanted.input) parts.push(this.meshKey(id, forRender, until));
-      for (const d of wanted.objects) parts.push(this.meshKey(d, forRender, null));
-      const { frame_start, fps } = this.doc.getScene();
+      for (const d of wanted.objects) parts.push(this.meshKey(d, false, null));
+      const { frame_start, fps, gravity, use_gravity } = this.doc.getScene();
       parts.push(`${frame_start}/${fps}`);
+      if (wanted.air) parts.push(sceneAir(this.doc)?.key ?? 'still', `${use_gravity}/${String(gravity)}`);
       this.keys.set(name, (key = parts.join('|')));
     }
+    const scene = this.doc.getScene();
     return {
       key,
       owner: this.simulations,
       ownerId: id,
       modifierId: until,
-      frameStart: this.doc.getScene().frame_start,
+      frameStart: scene.frame_start,
       worldAt: (d, frame) => this.worldAt(d ?? id, frame),
       inputAt: (frame) => this.meshAt(id, frame, forRender, until)?.mesh ?? null,
       armatureAt: (d, frame) => armatureOf(this.state(frame), d),
-      meshAt: (d, frame) => this.meshAt(d, frame, forRender, null),
+      // (as fine as the viewport shows it: what cloth lies on needs no more)
+      meshAt: (d, frame) => this.meshAt(d, frame, false, null),
+      rest: () => {
+        const data = frameInput(this.doc).rawById.get(id)?.data;
+        return data ? this.doc.getMesh(data) : null;
+      },
+      gravity: scene.use_gravity === false ? [0, 0, 0] : [...scene.gravity],
+      airAt: (frame) => (wanted.air ? (sceneAir(this.doc)?.at(frame) ?? null) : null),
     };
   }
 }

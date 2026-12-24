@@ -11,3 +11,4 @@ export * from './seen';
 export * from './effects';
 export * from './presets';
 export * from './water';
+export { Air, SceneAir, sceneAir, windAt } from './fields';

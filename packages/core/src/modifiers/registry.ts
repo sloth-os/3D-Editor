@@ -1,3 +1,4 @@
+import type { Air } from '../fx/fields';
 import type { z } from 'zod';
 import type { Mat4 } from '../math/types';
 import type { MeshData } from '../mesh/types';
@@ -60,6 +61,12 @@ export interface ModifierHistory {
   inputAt(frame: number): MeshData | null;
   /** An armature's pose at a frame. */
   armatureAt(id: string, frame: number): { pose: ArmaturePose; matrix: Mat4 } | null;
+  /** The mesh the object stores, without modifiers and shape keys. */
+  rest(): MeshData | null;
+  /** Gravity of the scene (m/s²). */
+  gravity: readonly number[];
+  /** The wind and other force fields of a frame; null when the scene has none. */
+  airAt(frame: number): Air | null;
   /** A mesh object as it is at a frame, before anything that is simulated. */
   meshAt(id: string, frame: number): { mesh: MeshData; matrix: Mat4 } | null;
 }
@@ -101,9 +108,10 @@ export interface ModifierDef<S extends z.ZodObject<any> = z.ZodObject<any>> {
   dependencies?: (params: z.infer<S>) => string[];
   /**
    * For a modifier whose result has a past: the objects it reads at other frames (ModifierContext.history);
-   * null when it reads none with these parameters. `input`: it reads its own input there too.
+   * null when it reads none with these parameters. `input`: it reads its own input there too; `air`: the
+   * scene's wind and gravity.
    */
-  history?: (params: z.infer<S>) => { objects: string[]; input: boolean } | null;
+  history?: (params: z.infer<S>) => { objects: string[]; input: boolean; air?: boolean } | null;
   /**
    * Blender's is_disabled of the type (MOD_*.cc; types without one are never disabled): why the
    * modifier can do nothing with its parameters (no object of the type it needs, a factor of 0,
@@ -267,7 +275,9 @@ export function modifierDependencies(mod: ModifierData): string[] {
 }
 
 /** What a modifier reads at other frames (ModifierDef.history), null for nothing. */
-export function modifierHistory(mod: ModifierData): { objects: string[]; input: boolean } | null {
+export function modifierHistory(
+  mod: ModifierData,
+): { objects: string[]; input: boolean; air?: boolean } | null {
   const def = registry.get(mod.type);
   if (!def?.history) return null;
   const parsed = def.schema.safeParse(mod.params ?? {});

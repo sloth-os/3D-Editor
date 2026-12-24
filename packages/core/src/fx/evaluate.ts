@@ -22,7 +22,8 @@ import {
 } from './emitter';
 import { SpriteWriter, particlePick, particleSize, tumbling, type ParticleNow } from './life';
 import type { EmitterSettings } from './settings';
-import { EmitterTracks, emitterSettingsOf, emittersOf, storedEmitterSettings } from './tracks';
+import { sceneAir, type Air } from './fields';
+import { EmitterTracks, emitterSettingsOf, emittersOf, inWind, storedEmitterSettings } from './tracks';
 import { MAX_EMITTER_PARTICLES, MAX_SCENE_PARTICLES, type CoverMap, type SpriteBatch } from './types';
 import { aroundBatch, driftOf } from './weather';
 
@@ -143,6 +144,8 @@ export function evaluateEffects(ctx: EffectsContext): EffectsResult {
 
 class EffectRun {
   private readonly tracks: EmitterTracks;
+  private readonly air: Air | null;
+  private readonly airKey: string;
   private readonly cache: EffectCache;
   private readonly errors: EvalError[] = [];
   private readonly fps: number;
@@ -155,6 +158,9 @@ class EffectRun {
   ) {
     this.cache = cacheOf(ctx.doc);
     this.cache.gen++;
+    const air = sceneAir(ctx.doc);
+    this.air = air?.at(ctx.frame) ?? null;
+    this.airKey = air?.key ?? '';
     this.tracks = new EmitterTracks(
       ctx,
       owners.map((o) => o.id),
@@ -214,7 +220,8 @@ class EffectRun {
     const out = list.map((p): System => {
       const stored = emittersOf(input.rawById.get(o.id) ?? o.data).find((q) => q.id === p.id) ?? p;
       const { errors } = storedEmitterSettings(stored);
-      const { settings } = this.tracks.moves(o.id) ? emitterSettingsOf(p) : storedEmitterSettings(stored);
+      const own = this.tracks.moves(o.id) ? emitterSettingsOf(p) : storedEmitterSettings(stored);
+      const settings = inWind(own.settings, this.air, o.worldMatrix);
       for (const e of errors) this.say(o, `'${p.name}': ${e}`);
       let peakRate = settings.rate;
       for (const fc of curves ?? [])
@@ -252,10 +259,10 @@ class EffectRun {
     const { ctx, cache } = this;
     const { doc } = ctx;
     // where it is and how it is set: its own state, or that of the whole document when that moves
-    const state = this.tracks.moves(s.object.id) ? docChangeToken(doc) : s.object.worldMatrix.join();
+    const state = this.tracks.travels(s.object.id) ? docChangeToken(doc) : s.object.worldMatrix.join();
     if (state === null) return this.compute(s, share);
     const slot = `${s.object.id}\u0000${s.stored.id}\u0000${ctx.forRender ? 'R' : 'V'}`;
-    const parts: unknown[] = [ctx.frame, this.fps, this.gravity, share, state];
+    const parts: unknown[] = [ctx.frame, this.fps, this.gravity, share, state, this.airKey];
     if (this.needsCover(s)) {
       this.items();
       parts.push(cache.scene);

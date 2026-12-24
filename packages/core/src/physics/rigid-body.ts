@@ -1,3 +1,4 @@
+import { sceneAir } from '../fx/fields';
 import { getState } from 'yjs';
 import type { Mat4 } from '../math/types';
 import type { MeshData } from '../mesh/types';
@@ -349,7 +350,19 @@ export function animationInputsKey(
         if (o.parent) out.push(`object:${o.parent}`);
         visitIdsIn(o.constraints, out);
         visitIdsIn(o.pose, out);
-        if (o.float) out.push(`object:${o.float.water}`);
+        if (o.float) {
+          // (how the water moves is in its modifiers, and what calms it stands in it)
+          const water = `object:${o.float.water}`;
+          read.add(water);
+          out.push(water);
+          for (const m of objects.get(o.float.water)?.modifiers ?? [])
+            if (m.type === 'OCEAN')
+              for (const id of (m.params?.ground as string[] | undefined) ?? []) {
+                out.push(`object:${id}`);
+                const data = objects.get(id)?.data;
+                if (data) out.push(`mesh:${data}`);
+              }
+        }
         if (o.data && o.type === 'ARMATURE') out.push(`armature:${o.data}`);
         if (o.data && o.type === 'CURVE') out.push(`curve:${o.data}`);
         // the clips its strips play (where they lie on the timeline is a field of the object)
@@ -459,10 +472,19 @@ function collectInputs(
     .sort(compareBodyOrder);
   // the order of the parts records the solver order (bodies starting at the same pose: by name);
   // frame_end is left out: the frames before it do not depend on it (see Simulation.setFrameEnd)
-  const parts = [stableStringify({ ...params, frameEnd: null })];
+  const { air, ...plain } = params;
+  const parts = [stableStringify({ ...plain, frameEnd: null })];
+  if (air) parts.push(air.key);
   for (const { id, rb, mesh, matrix } of inputs)
     parts.push(id, stableStringify(rb), mesh ? meshKey(mesh) : '-', matrix ? matrix.join(',') : '-');
   return { inputs, signature: parts.join('|') };
+}
+
+/** The parameters of a document's simulation, with its force fields if it has any. */
+function paramsOf(doc: SceneDoc): WorldParams {
+  const params = worldParams(doc.getScene());
+  const air = sceneAir(doc);
+  return air ? { ...params, air } : params;
 }
 
 /**
@@ -564,7 +586,7 @@ export class RigidBodySimulator {
     this.lastIssues = [];
     const scene = doc.getScene();
     if (!sanitizeRigidBodyWorld(scene.rigidbody_world).enabled || !Number.isFinite(frame)) return null;
-    const params = worldParams(scene);
+    const params = paramsOf(doc);
     if (frame <= params.frameStart) return null;
     const valid = validEntry(doc, host, params);
     const entry = valid.entry;
@@ -624,7 +646,7 @@ export class RigidBodySimulator {
  * no rigid bodies. Used to inspect the setup without stepping.
  */
 export function inspectRigidBodies(doc: SceneDoc, host: RigidBodyHost): RigidBodyCacheInfo | null {
-  validEntry(doc, host, worldParams(doc.getScene()));
+  validEntry(doc, host, paramsOf(doc));
   return rigidBodyCacheInfo(doc);
 }
 

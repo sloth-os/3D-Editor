@@ -25,7 +25,9 @@ import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPres
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
 import { emittersOf, storedEmitterSettings } from './tracks';
 import { oceanOf } from './water/float';
+import { registerClothOperators, removeCloth } from './cloth/operators';
 import { registerWaterOperators, removeWater } from './water/operators';
+import { registerWindOperator } from './wind-operator';
 import { MAX_EMITTER_PARTICLES, MAX_SCENE_PARTICLES } from './types';
 
 /*
@@ -235,6 +237,8 @@ function seenAt(doc: SceneDoc, id: string, frame: number) {
 
 export function registerFxOperators(reg: OperatorRegistry): void {
   registerWaterOperators(reg);
+  registerClothOperators(reg);
+  registerWindOperator(reg);
   reg.register(
     defineOperator({
       id: 'fx.add',
@@ -433,7 +437,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
       id: 'fx.remove',
       label: 'Remove Effect',
       description:
-        'Removes effects made by fx.add, with their lights and hidden pieces, and moving waters of fx.ocean_add ' +
+        'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, and moving waters of fx.ocean_add ' +
         '(the still water they stood for is seen again, what floated on them stands still).',
       category: 'Effects',
       schema: z.object({
@@ -442,12 +446,15 @@ export function registerFxOperators(reg: OperatorRegistry): void {
       execute(ctx, p) {
         const list = p.effects.map((ref) => {
           const o = ctx.doc.resolveObject(ref);
-          return o && oceanOf(o) ? o : resolveEffect(ctx, ref);
+          return o && (oceanOf(o) || o.modifiers.some((m) => m.type === 'CLOTH'))
+            ? o
+            : resolveEffect(ctx, ref);
         });
         const names = [...new Set(list.map((o) => o.name))];
         const ids = new Set(list.map((o) => o.id));
         let removed = 0;
-        for (const id of ids) removed += removeWater(ctx.doc, id) || removeEffect(ctx.doc, id);
+        for (const id of ids)
+          removed += removeWater(ctx.doc, id) || removeCloth(ctx.doc, id) || removeEffect(ctx.doc, id);
         const left = ctx.state.selectedIds.filter((id) => ctx.doc.getObject(id));
         const active = ctx.state.activeId;
         setSelection(ctx, left, active && ctx.doc.getObject(active) ? active : null);
