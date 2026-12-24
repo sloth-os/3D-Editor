@@ -4,7 +4,7 @@ import { SIDES, sideSign, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
 import { ShapeField, ellipsoidShape } from './field';
 import type { HairHold } from './hair-lock';
-import type { BodyMass } from './shape';
+import type { BodyMass, BodyShape } from './shape';
 import { formOf, type EarForm, type SpeciesForm, type TailForm } from './species';
 import type { CharacterDesign } from './spec';
 import { mergeSurface, surfaceOf, type Surface } from './surface';
@@ -111,6 +111,20 @@ export function earLine(e: EarForm, S: Side, H: number, chin: number, k: number)
   }
   const turn = e.turn * DEG;
   return { points, front: [s * Math.sin(turn), -Math.cos(turn), 0] };
+}
+
+/**
+ * How far ears and horns stand over the crown (m), as cameras leave room for them: the tips of long ears
+ * may leave the picture before the face grows small in it.
+ */
+export function earsOver(shape: BodyShape): number {
+  const { design, skeleton } = shape;
+  const e = formOf(design.species)?.ear;
+  if (!e || e.kind === 'hanging') return 0;
+  const { H, chin } = skeleton.face;
+  const { points } = earLine(e, 'L', H, chin, 1 + 0.3 * design.face.ears);
+  const over = Math.max(0, points[points.length - 1][2] - design.height);
+  return (e.kind === 'long' ? 0.6 : 0.9) * over;
 }
 
 /** Half the width of an ear along it. */

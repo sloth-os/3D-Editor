@@ -237,7 +237,7 @@ function setPlaces(b: ActBody, kind: HumanoidKind): void {
     set(
       S,
       'crown',
-      at([ear[0] * 0.55, ear[1] - 0.01 * h, head.top[2] - 0.008 * h], 0.62, 92, [-0.35, 0, -1]),
+      at([ear[0] * 0.55, ear[1] - 0.01 * h, Math.min(h, head.top[2]) - 0.008 * h], 0.62, 92, [-0.35, 0, -1]),
     );
     set(S, 'nape', at([ear[0] * 0.35, -front * 0.8, mouthZ], 0.62, 96, [-0.3, 1, 0]));
     // on the trunk: the point on its surface

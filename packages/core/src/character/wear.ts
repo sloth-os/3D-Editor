@@ -36,20 +36,28 @@ const add = (a: Readonly<Vec3>, b: Readonly<Vec3>, k: number): Vec3 => [
 const sub = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /** The body as things lie on it: its outermost clothes, else its skin. */
-export function outline(shape: BodyShape, worn: readonly { field: ShapeField }[], cell: number): Drape {
+export function outline(shape: BodyShape, worn: readonly { field: ShapeField; trunk?: ShapeField }[], cell: number): Drape {
   if (worn.length) {
     const f = new ShapeField();
+    const trunk = new ShapeField();
+    const put = (to: ShapeField, from: ShapeField) => {
+      const { min, max } = from.bounds(0);
+      to.add({ value: from.value, min, max }, 0);
+    };
     for (const g of worn) {
-      const { min, max } = g.field.bounds(0);
-      f.add({ value: g.field.value, min, max }, 0);
+      put(f, g.field);
+      put(trunk, g.trunk ?? g.field);
     }
-    return new Drape(f, cell);
+    return new Drape(f, cell, trunk);
   }
+  const trunk = new ShapeField().add(loftOf(shape.torso), 0);
+  if (shape.belly) trunk.add(massOf(shape.belly), shape.belly.k);
+  for (const S of SIDES) trunk.add(loftOf(shape.slope[S]), shape.seam.neck);
   const f = new ShapeField().add(loftOf(shape.torso), 0);
   if (shape.belly) f.add(massOf(shape.belly), shape.belly.k);
   for (const S of SIDES) f.add(loftOf(shape.slope[S]), shape.seam.neck);
   for (const S of SIDES) f.add(loftOf(shape.arm[S]), shape.seam.arm);
-  return new Drape(f, cell);
+  return new Drape(f, cell, trunk);
 }
 
 // ------------------------------------------------------------------ scarf
@@ -376,7 +384,8 @@ function backpack(shape: BodyShape, d: Drape): Worn {
   const y = d.front(0, m.hipZ + 0.6 * m.T, true)[1] + 0.028 * h;
   box([0, y, zc], [wide, 0.036 * h, half], MAIN);
   box([0, y + 0.032 * h, zc - 0.32 * half], [0.76 * wide, 0.021 * h, 0.5 * half], MAIN);
-  const by = Math.max(0.048 * h, shape.neck.sections[0].w + 0.024 * h);
+  // beside the neck, but never past the shoulder
+  const by = Math.min(Math.max(0.048 * h, shape.neck.sections[0].w + 0.024 * h), 0.8 * m.shX);
   // the lid
   box([0, y + 0.006 * h, z1 - 0.16 * half], [1.05 * wide, 0.043 * h, 0.27 * half], TRIM, 2.7);
   for (const x of [-1, 1]) {
