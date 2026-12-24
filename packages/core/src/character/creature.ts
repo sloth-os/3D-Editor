@@ -69,7 +69,11 @@ export function creatureSkull(form: SpeciesForm, H: number, chin: number, fat: n
     for (const s of [1, -1])
       out.push({
         center: at(s * 0.46 * m.w, -(m.out - 0.62 * deep), m.z + 0.02),
-        radii: size(m.w * (0.5 + 0.16 * f.pads), 0.62 * deep + 0.012 * f.pads, m.tall * (0.62 + 0.1 * f.pads)),
+        radii: size(
+          m.w * (0.5 + 0.16 * f.pads),
+          0.62 * deep + 0.012 * f.pads,
+          m.tall * (0.62 + 0.1 * f.pads),
+        ),
         k: 0.03 * H,
       });
   out.push({
@@ -88,7 +92,13 @@ interface Limb {
 }
 
 /** The line an ear follows from its root to its tip, and the way its hollow looks. */
-export function earLine(e: EarForm, S: Side, H: number, chin: number, k: number): { points: Vec3[]; front: Vec3 } {
+export function earLine(
+  e: EarForm,
+  S: Side,
+  H: number,
+  chin: number,
+  k: number,
+): { points: Vec3[]; front: Vec3 } {
   const s = sideSign(S);
   const n = 12;
   const from: Vec3 = [s * e.x * H, e.y * H, chin + (e.z - 0.07) * H];
@@ -138,7 +148,10 @@ function earWidth(kind: EarForm['kind'], t: number): number {
     case 'long':
       return (0.62 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * Math.sqrt(Math.max(0, 1 - t ** 7));
     case 'hanging':
-      return (0.6 + 0.5 * ease(0.15, 0.75, t)) * Math.sqrt(Math.max(0, 1 - ((t - 0.66) / 0.34) ** 2 * (t > 0.66 ? 1 : 0)));
+      return (
+        (0.6 + 0.5 * ease(0.15, 0.75, t)) *
+        Math.sqrt(Math.max(0, 1 - ((t - 0.66) / 0.34) ** 2 * (t > 0.66 ? 1 : 0)))
+      );
     case 'horn':
       return 1 - 0.86 * t ** 1.2;
   }
@@ -242,8 +255,9 @@ export function creatureEars(design: CharacterDesign, H: number, chin: number): 
 
 /** From where to where along an ear its tip begins to swing; null for ears that stand stiff. */
 export function earSwing(e: EarForm): [number, number] | null {
-  return { pointed: [0.35, 0.8], round: null, long: [0.12, 0.5], hanging: [0.05, 0.4], horn: null }[e.kind] as
-    [number, number] | null;
+  return { pointed: [0.35, 0.8], round: null, long: [0.12, 0.5], hanging: [0.05, 0.4], horn: null }[
+    e.kind
+  ] as [number, number] | null;
 }
 
 /** The line of a tail, from its root in the back. */
@@ -266,7 +280,12 @@ export interface CreatureTail {
 }
 
 /** A tail round a line: a tube, thickest where the form says, round at its end. */
-export function tailSurface(form: TailForm, points: readonly Vec3[], h: number, detail: 0 | 1 | 2): CreatureTail {
+export function tailSurface(
+  form: TailForm,
+  points: readonly Vec3[],
+  h: number,
+  detail: 0 | 1 | 2,
+): CreatureTail {
   const n = [14, 26, 40][detail];
   const around = [10, 16, 22][detail];
   const out: CreatureTail = { surface: surfaceOf([], []), along: [], round: [] };
@@ -275,7 +294,9 @@ export function tailSurface(form: TailForm, points: readonly Vec3[], h: number, 
     const x = Math.min(points.length - 1.0001, Math.max(0, t) * (points.length - 1));
     const i = Math.floor(x);
     // through the points without corners
-    const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((q) => points[Math.min(points.length - 1, Math.max(0, i + q))]);
+    const [p0, p1, p2, p3] = [-1, 0, 1, 2].map(
+      (q) => points[Math.min(points.length - 1, Math.max(0, i + q))],
+    );
     const u = x - i;
     return [0, 1, 2].map(
       (k) =>
@@ -308,9 +329,7 @@ export function tailSurface(form: TailForm, points: readonly Vec3[], h: number, 
     for (let q = 0; q < around; q++) {
       const g = (2 * Math.PI * q) / around;
       row.push(P.length / 3);
-      P.push(
-        ...([0, 1, 2].map((x) => c[x] + across[x] * Math.cos(g) * r + up[x] * Math.sin(g) * r) as Vec3),
-      );
+      P.push(...([0, 1, 2].map((x) => c[x] + across[x] * Math.cos(g) * r + up[x] * Math.sin(g) * r) as Vec3));
       out.along.push(t);
       out.round.push(g);
     }
@@ -346,15 +365,24 @@ export function noseSurface(
   const z = chin + n.z * H;
   // it leans with the muzzle, forwards at the top less than at the bottom
   const y0 = front(0, z);
-  const lean = Math.max(-0.7, Math.min(0.7, (front(0, z + 0.6 * tall) - front(0, z - 0.6 * tall)) / (1.2 * tall)));
+  const lean = Math.max(
+    -0.7,
+    Math.min(0.7, (front(0, z + 0.6 * tall) - front(0, z - 0.6 * tall)) / (1.2 * tall)),
+  );
   const y = (dz: number, out: number) => y0 + 0.7 * lean * dz - out;
   const f = new ShapeField();
   for (const s of [1, -1])
     f.add(
-      ellipsoidShape([s * 0.48 * w, y(0.18 * tall, 0.1 * w), z + 0.18 * tall], [0.56 * w, 0.5 * w, 0.82 * tall]),
+      ellipsoidShape(
+        [s * 0.48 * w, y(0.18 * tall, 0.1 * w), z + 0.18 * tall],
+        [0.56 * w, 0.5 * w, 0.82 * tall],
+      ),
       0.6 * w,
     );
-  f.add(ellipsoidShape([0, y(-0.5 * tall, 0.02 * w), z - 0.5 * tall], [0.42 * w, 0.4 * w, 0.62 * tall]), 0.5 * w);
+  f.add(
+    ellipsoidShape([0, y(-0.5 * tall, 0.02 * w), z - 0.5 * tall], [0.42 * w, 0.4 * w, 0.62 * tall]),
+    0.5 * w,
+  );
   if (detail > 0)
     for (const s of [1, -1])
       f.cut(
@@ -382,7 +410,9 @@ function thread(points: readonly Vec3[], r: number, around: number): Surface {
     const w = r * (1 - 0.8 * (i / n));
     return Array.from({ length: around }, (_, q) => {
       const g = (2 * Math.PI * q) / around;
-      s.positions.push(...([0, 1, 2].map((k) => p[k] + (u[k] * Math.cos(g) + v[k] * Math.sin(g)) * w) as Vec3));
+      s.positions.push(
+        ...([0, 1, 2].map((k) => p[k] + (u[k] * Math.cos(g) + v[k] * Math.sin(g)) * w) as Vec3),
+      );
       return s.positions.length / 3 - 1;
     });
   });
@@ -499,7 +529,8 @@ export function headCoat(design: CharacterDesign, H: number, chin: number): (p: 
       const stripe = (d: number, half: number) => ease(half + 0.011, half - 0.006, d);
       const top = ease(0.66, 0.75, z) * front;
       const taper = 0.02 * ease(0.66, 0.8, z);
-      out.dark = Math.max(stripe(x, taper), stripe(Math.abs(x - 0.085 - 0.1 * (z - 0.75)), 0.85 * taper)) * top;
+      out.dark =
+        Math.max(stripe(x, taper), stripe(Math.abs(x - 0.085 - 0.1 * (z - 0.75)), 0.85 * taper)) * top;
       const back = ease(-0.08, 0.02, y);
       const bands = Math.abs(((z * 6.2 + 0.3) % 1) - 0.5);
       out.dark = Math.max(out.dark, back * ease(0.17, 0.11, bands) * ease(0.12, 0.2, x) * ease(0.1, 0.2, z));
@@ -541,7 +572,8 @@ export function bodyCoat(
     const { hand, foot } = at.mitten(p);
     const up = pattern === 'mask' && p[2] > mid;
     if (p[2] > at.hipZ - 0.08 * h)
-      out.second = ease(1.08, 0.94, Math.hypot(x / 0.085, (p[2] - mid) / (up ? 3 * tall : tall))) * ease(0, -0.02, y);
+      out.second =
+        ease(1.08, 0.94, Math.hypot(x / 0.085, (p[2] - mid) / (up ? 3 * tall : tall))) * ease(0, -0.02, y);
     if (design.species === 'fox') out.dark = Math.max(hand, foot);
     if (design.species === 'cat' || design.species === 'dog') out.second = Math.max(out.second, hand, foot);
     if (pattern === 'tabby') {
@@ -559,7 +591,10 @@ export function bodyCoat(
         [-0.15, 0, 0.44, 0.028],
         [0.05, 0.12, 0.25, 0.034],
       ])
-        out.dark = Math.max(out.dark, ease(r + 0.01, r - 0.005, Math.hypot(p[0] / h - a, y - b, p[2] / h - c)));
+        out.dark = Math.max(
+          out.dark,
+          ease(r + 0.01, r - 0.005, Math.hypot(p[0] / h - a, y - b, p[2] / h - c)),
+        );
     return out;
   };
 }
@@ -587,7 +622,7 @@ export function tailCoat(design: CharacterDesign): (t: number, round: number) =>
   return (t, g) => {
     const out = TONE();
     // locks of the two colours reach into each other
-    const jag = 0.045 * Math.abs(((g * 5) / (2 * Math.PI)) % 1 - 0.5) * 2;
+    const jag = 0.045 * Math.abs((((g * 5) / (2 * Math.PI)) % 1) - 0.5) * 2;
     if (species === 'fox') out.second = ease(0.66 + jag, 0.7 + jag, t);
     else if (species === 'mouse') out.inner = ease(0, 0.08, t);
     else if (species === 'dog') out.second = pattern === 'patches' ? ease(0.6 + jag, 0.66 + jag, t) : 0;

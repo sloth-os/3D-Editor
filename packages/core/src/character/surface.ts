@@ -110,7 +110,9 @@ export function splitAlong(s: Surface, g: (p: Readonly<Vec3>) => number, onto?: 
     const under: number[] = [];
     for (let k = 0; k < f.length; k++) {
       const [a, b] = [f[k], f[(k + 1) % f.length]];
-      if (value[a] >= 0) over.push(a);
+      // of two corners on the line in a row, the one beside the lower part is that part's alone
+      const before = f[(k + f.length - 1) % f.length];
+      if (value[a] > 0 || (value[a] === 0 && Math.max(value[before], value[b]) > 0)) over.push(a);
       if (value[a] <= 0) under.push(a);
       if (value[a] !== 0 && value[b] !== 0 && value[a] > 0 !== value[b] > 0) {
         const m = middle(a, b);

@@ -161,7 +161,13 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       poll: pollObjectMode,
       redoable: true,
       schema: z.object({
-        seed: z.number().int().min(0).max(999_999_999).default(1).describe('Which person: every seed another one'),
+        seed: z
+          .number()
+          .int()
+          .min(0)
+          .max(999_999_999)
+          .default(1)
+          .describe('Which person: every seed another one'),
         kind: spec.kind.describe('Age and sex (default: by chance)'),
         detail: spec.detail,
         name: z.string().min(1).max(64).optional().describe('Name (default: the kind)'),

@@ -733,7 +733,9 @@ function uncovered(s: Surface, under: readonly Garment[], gap: number): Surface 
   for (let v = 0; v < n; v++) {
     const c = all.get(root(v)) ?? [0, 0];
     const [x, y, z] = [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]];
-    const hidden = under.some((g) => g.field.value(x, y, z) < gap && g.openings.every((o) => o.g([x, y, z]) > 0));
+    const hidden = under.some(
+      (g) => g.field.value(x, y, z) < gap && g.openings.every((o) => o.g([x, y, z]) > 0),
+    );
     all.set(root(v), [c[0] + 1, c[1] + (hidden ? 1 : 0)]);
   }
   const shown = s.faces.flatMap((f, i) => {
@@ -810,7 +812,10 @@ export function garmentSurface(
   if (g.details) {
     const sewn = surfaceOf([], []);
     g.details({ shape, garment: g, surface: sewn, drape });
-    const bare = under.reduce((x, o) => (o.tuck === undefined ? x : tuckedIn(x, o, o.tuck, 0.03 * shape.h)), sewn);
+    const bare = under.reduce(
+      (x, o) => (o.tuck === undefined ? x : tuckedIn(x, o, o.tuck, 0.03 * shape.h)),
+      sewn,
+    );
     mergeSurface(s, outsideHead(shape, uncovered(bare, under, 0.004 * shape.h)).surface);
   }
   return s;

@@ -51,7 +51,8 @@ function beardLocks(
   let n = 0;
   const j = () => (chance(seed + 77, n++) - 0.5) * 2;
   const whole = style === 'short' || style === 'full' || style === 'long';
-  const long = (style === 'short' ? 0.06 : style === 'full' ? 0.2 : style === 'long' ? 0.56 : 0.11) * (1 + 0.4 * length);
+  const long =
+    (style === 'short' ? 0.06 : style === 'full' ? 0.2 : style === 'long' ? 0.56 : 0.11) * (1 + 0.4 * length);
   const loose = style === 'full' || style === 'long';
   /** How far down the hair hangs at an angle: the longest at the chin. */
   const hangAt = (b: number) => long * mix(1, loose ? 0.2 : 0.32, ease(6, 74, b));
@@ -97,7 +98,11 @@ function beardLocks(
           const r = mix(0.445, 0.425, ease(20, 80, b)) + out + (loose ? 0.02 + 0.12 * long : 0);
           const path: LockPoint[] = [
             { a: s * b, at: root, lift: -0.012 },
-            { a: s * mix(b, end, 0.22), at: mix(root, Math.max(0.04, tip), 0.36), lift: 0.022 + out + (loose ? 0.014 : 0) },
+            {
+              a: s * mix(b, end, 0.22),
+              at: mix(root, Math.max(0.04, tip), 0.36),
+              lift: 0.022 + out + (loose ? 0.014 : 0),
+            },
           ];
           if (loose || tip < 0.03)
             path.push(
@@ -136,7 +141,9 @@ function beardLocks(
         root: 0.55,
         fan: 0.25,
         shade: 1.03 + 0.06 * j(),
-        ...(style === 'full' || style === 'long' ? { chain: [{ name: 'hair_beard', share: 1 }], hold: 0.35 } : {}),
+        ...(style === 'full' || style === 'long'
+          ? { chain: [{ name: 'hair_beard', share: 1 }], hold: 0.35 }
+          : {}),
       });
     }
   }
@@ -156,7 +163,11 @@ function beardLocks(
           path: [
             { a: s * from, at: top + rise - 0.004, lift: 0.004 },
             { a: s * corner * 0.5, at: top + rise * 0.72 + 0.002, lift: 0.034 * big + 0.006 * i },
-            { a: s * corner * 0.95 * mix(1, to, 0.4), at: top + rise * 0.3 - 0.006 + 0.3 * drop, lift: 0.034 * big },
+            {
+              a: s * corner * 0.95 * mix(1, to, 0.4),
+              at: top + rise * 0.3 - 0.006 + 0.3 * drop,
+              lift: 0.034 * big,
+            },
             { a: s * corner * to + 1.5 * j(), at: top + drop * (0.8 + big) - 0.02 * i, lift: 0.024 * big },
           ],
           width: w * mix(0.8, 1.1, big),
@@ -223,7 +234,9 @@ export function beardArea(shape: BodyShape): (p: Readonly<Vec3>) => number {
     const lip =
       beard === 'goatee' && a > 26
         ? 0
-        : ease(top - 0.004, top + 0.012, z) * ease(top + 0.075, top + 0.05, z + 0.0022 * a) * ease(65 * corner, 48 * corner, a);
+        : ease(top - 0.004, top + 0.012, z) *
+          ease(top + 0.075, top + 0.05, z + 0.0022 * a) *
+          ease(65 * corner, 48 * corner, a);
     if (beard === 'moustache') return lip;
     const line = along(CHEEK, a);
     let low = ease(line + 0.015, line - 0.02, z) * ease(-0.1, -0.02, z) * ease(88, 80, a);

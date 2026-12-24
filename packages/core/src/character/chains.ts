@@ -36,7 +36,18 @@ export function chainBones(name: string, n: number): string[] {
 
 /** Lengths of the hanging hair of a cut: chains at the sides, at the back and over the forehead. */
 const HANGS: Partial<
-  Record<HairStyle, { sides?: number; low?: number; far?: number; fringe?: boolean; top?: boolean; pony?: boolean; braids?: boolean }>
+  Record<
+    HairStyle,
+    {
+      sides?: number;
+      low?: number;
+      far?: number;
+      fringe?: boolean;
+      top?: boolean;
+      pony?: boolean;
+      braids?: boolean;
+    }
+  >
 > = {
   side_part: { fringe: true },
   tousled: { sides: 1, low: 0.22, far: -0.1, fringe: true, top: true },
@@ -129,7 +140,13 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
     if (hang.top) add('hair_top', 'head', [at(180, 0.06, 0.98), at(180, 0.2, 1.2)], 3, 0.3);
     if (hang.pony) {
       const z = 0.05 - 0.4 * long;
-      const p: Vec3[] = [at(180, 0.44, 0.84), at(180, 0.6, 0.76), at(180, 0.66, 0.55), at(180, 0.62, z + 0.25), at(180, 0.64, z)];
+      const p: Vec3[] = [
+        at(180, 0.44, 0.84),
+        at(180, 0.6, 0.76),
+        at(180, 0.66, 0.55),
+        at(180, 0.62, z + 0.25),
+        at(180, 0.64, z),
+      ];
       add('hair_pony', 'head', p, 1.6 - 0.25 * long, 0.28);
     }
     if (hang.braids) {
@@ -190,7 +207,8 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
           m.shZ - 0.02 * h + ((low - m.shZ + 0.02 * h) * i) / 4,
         ]);
       add('cape_back', 'chest', drop(0, 0.095 * h), 1.2, 0.45);
-      for (const S of SIDES) add(`cape_side.${S}`, 'chest', drop(sideSign(S) * (m.shX + 0.05 * h), 0.03 * h), 1.2, 0.45);
+      for (const S of SIDES)
+        add(`cape_side.${S}`, 'chest', drop(sideSign(S) * (m.shX + 0.05 * h), 0.03 * h), 1.2, 0.45);
     }
   }
   return out;

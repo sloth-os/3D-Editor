@@ -1,4 +1,6 @@
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
+import { CHARACTER_PRESETS, type CharacterPresetName } from './presets';
+import type { CharacterSpec } from './spec';
 
 /*
  * What the operators of film characters cost (operators/memory-base.ts OperatorCosts): the largest
@@ -8,7 +10,10 @@ import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../ope
 /** Frames a character can be keyed at. */
 export const CHARACTER_FRAME_LIMIT = 10_000_000;
 
-const FACES = [16_000, 34_000, 68_000] as const;
+/** Faces by detail of somebody in everything there is to wear, with long braids and a beard. */
+const FACES = [38_000, 62_000, 110_000] as const;
+/** Faces the dots of one piece of clothing come to at the most (a long coat, the dots as close as they can be). */
+const DOTTED = 34_000;
 /** Heap the meshes, their weights and the document's copy of them take, per face (measured: 140 to 500). */
 const STORED_PER_FACE = 600;
 /** What they take in a saved file, per face with the shape keys of the head (measured: 196 to 228). */
@@ -18,11 +23,14 @@ const WORK_PER_FACE = 3500;
 
 const build: Estimator = (_ctx, p) => {
   const detail = typeof p.detail === 'number' ? Math.min(2, Math.max(0, Math.round(p.detail))) : 1;
-  const faces = FACES[detail];
+  const preset = CHARACTER_PRESETS[p.preset as CharacterPresetName] as { spec: CharacterSpec } | undefined;
+  const clothes = (Array.isArray(p.clothes) ? p.clothes : preset?.spec.clothes) ?? [];
+  const dotted = (clothes as readonly { pattern?: unknown }[]).filter((c) => c?.pattern === 'dots').length;
+  const faces = FACES[detail] + Math.min(4, dotted) * DOTTED;
   return {
     bytes: OPERATOR_FIXED_BYTES + faces * (WORK_PER_FACE + STORED_PER_FACE),
     faces,
-    objects: 9,
+    objects: 18,
     addedStoredBytes: faces * STORED_PER_FACE,
     addedSaveBytes: faces * SAVED_PER_FACE,
     lower: 'detail',

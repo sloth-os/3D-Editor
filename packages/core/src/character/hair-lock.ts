@@ -165,11 +165,7 @@ export class Scalp {
     if ('up' in k) return this.on(k.a, k.up, k.lift ?? 0.02);
     if ('at' in k) return this.atHeight(k.a, k.at, k.lift ?? 0.02);
     const t = (k.a * Math.PI) / 180;
-    return [
-      k.r * Math.sin(t) * this.H,
-      this.O[1] - k.r * Math.cos(t) * this.H,
-      this.chin + k.z * this.H,
-    ];
+    return [k.r * Math.sin(t) * this.H, this.O[1] - k.r * Math.cos(t) * this.H, this.chin + k.z * this.H];
   }
 }
 
@@ -281,7 +277,9 @@ export function addLock(
   const belly = k.belly ?? 0.45;
   const [root, tip] = [k.root ?? 0.45, k.tip ?? 0.04];
   const wide = (t: number): number =>
-    t < belly ? root + (1 - root) * ease(0, 1, t / belly) : tip + (1 - tip) * (1 - ((t - belly) / (1 - belly)) ** 2.3);
+    t < belly
+      ? root + (1 - root) * ease(0, 1, t / belly)
+      : tip + (1 - tip) * (1 - ((t - belly) / (1 - belly)) ** 2.3);
   const bright = k.shade ?? 1;
   const across = grain.across;
   for (let q = 0; q < strands; q++) {
@@ -327,9 +325,7 @@ export function addLock(
         h.colors.push(v, v, v, 1);
         if (roots) h.roots!.push(roots[Math.min(rows, Math.round(g))]);
         const swing = k.chain ? ease(k.hold ?? 0.3, 1, t) : 0;
-        h.holds.push(
-          swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null,
-        );
+        h.holds.push(swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null);
       }
     }
     const put = (f: number[]) => {

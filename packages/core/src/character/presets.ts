@@ -313,11 +313,15 @@ export const CHARACTER_PRESETS = {
   hazel: preset('Hazel', 'A shy rabbit girl in a yellow dress with white dots.', {
     species: 'rabbit',
     eyes: { lashes: 0.8 },
-    clothes: [{ item: 'dress', color: '#e8b13c', trim: '#fff6e0', pattern: 'dots', pattern_color: '#fff6e0' }],
+    clothes: [
+      { item: 'dress', color: '#e8b13c', trim: '#fff6e0', pattern: 'dots', pattern_color: '#fff6e0' },
+    ],
   }),
   tabs: preset('Tabs', 'A sailor’s ginger cat in a striped jersey.', {
     species: 'cat',
-    clothes: [{ item: 'longsleeve', color: '#f3efe4', trim: '#2f4a73', pattern: 'stripes', pattern_color: '#2f4a73' }],
+    clothes: [
+      { item: 'longsleeve', color: '#f3efe4', trim: '#2f4a73', pattern: 'stripes', pattern_color: '#2f4a73' },
+    ],
   }),
   pip: preset('Pip', 'A small brave mouse in a red cape.', {
     species: 'mouse',

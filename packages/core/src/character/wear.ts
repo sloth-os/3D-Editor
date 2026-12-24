@@ -36,7 +36,11 @@ const add = (a: Readonly<Vec3>, b: Readonly<Vec3>, k: number): Vec3 => [
 const sub = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /** The body as things lie on it: its outermost clothes, else its skin. */
-export function outline(shape: BodyShape, worn: readonly { field: ShapeField; trunk?: ShapeField }[], cell: number): Drape {
+export function outline(
+  shape: BodyShape,
+  worn: readonly { field: ShapeField; trunk?: ShapeField }[],
+  cell: number,
+): Drape {
   if (worn.length) {
     const f = new ShapeField();
     const trunk = new ShapeField();
@@ -67,13 +71,20 @@ function ribbon(
   w: Worn,
   line: readonly { p: Vec3; up: Vec3 }[],
   closed: boolean,
-  o: { wide: (t: number) => number; thick: number; folds: number; phase: number; mat: (t: number) => number; hold: (t: number) => HairHold },
+  o: {
+    wide: (t: number) => number;
+    thick: number;
+    folds: number;
+    phase: number;
+    mat: (t: number) => number;
+    hold: (t: number) => HairHold;
+  },
 ): void {
   const n = line.length - 1;
   const section: [number, number][] = [];
   const across = 9;
   for (let j = 0; j < across; j++) {
-    section.push([-Math.cos((Math.PI * j) / (across - 1)) , 1]);
+    section.push([-Math.cos((Math.PI * j) / (across - 1)), 1]);
   }
   for (let j = across - 2; j > 0; j -= 2) section.push([-Math.cos((Math.PI * j) / (across - 1)), -1]);
   const rows = line.map(({ p, up }, i) => {
@@ -232,7 +243,10 @@ function cape(shape: BodyShape, d: Drape, trunk: Drape): Worn {
         if (v <= lies) return edge;
         // … and falls from their edge, beside the arms and behind the back, in folds that open downwards
         const w = (v - lies) / (1 - lies);
-        const fold = (0.018 * Math.cos((deg - 180) * 0.21) + 0.006 * Math.cos((deg - 180) * 0.47)) * ease(0.02, 0.8, w) * h;
+        const fold =
+          (0.018 * Math.cos((deg - 180) * 0.21) + 0.006 * Math.cos((deg - 180) * 0.47)) *
+          ease(0.02, 0.8, w) *
+          h;
         const out = (1 + 0.2 * w) * (side + 0.02 * h * ease(0, 0.12, w)) + fold;
         const back = behind[j] + 0.035 * h * w + fold;
         const yy = e[1] > 0 ? lerp(0.02 * h, back, Math.min(1, 1.5 * e[1])) : lerp(0.02 * h, 0.028 * h, w);
@@ -245,7 +259,8 @@ function cape(shape: BodyShape, d: Drape, trunk: Drape): Worn {
   }
   const inner: Vec3[][] = outer.map((r) => [...r]);
   // two sides with a little between them
-  const at = (rows: Vec3[][], i: number, j: number) => rows[Math.min(nv, Math.max(0, j))][Math.min(nu, Math.max(0, i))];
+  const at = (rows: Vec3[][], i: number, j: number) =>
+    rows[Math.min(nv, Math.max(0, j))][Math.min(nu, Math.max(0, i))];
   const thin = 0.0028 * h;
   for (let j = 0; j <= nv; j++)
     for (let i = 0; i <= nu; i++) {
@@ -323,7 +338,11 @@ function apron(shape: BodyShape, d: Drape): Worn {
     const c = d.around(180, waist);
     const loop = Array.from({ length: 13 }, (_, i): Vec3 => {
       const a = (2 * Math.PI * i) / 12;
-      return [c[0] + x * (0.021 - 0.02 * Math.cos(a)) * h, c[1] + 0.007 * h, c[2] + 0.0125 * Math.sin(a) * h + 0.002 * h];
+      return [
+        c[0] + x * (0.021 - 0.02 * Math.cos(a)) * h,
+        c[1] + 0.007 * h,
+        c[2] + 0.0125 * Math.sin(a) * h + 0.002 * h,
+      ];
     });
     const rows = loop.map((p, i) => {
       const dir = normalize3(sub(loop[Math.min(12, i + 1)], loop[Math.max(0, i - 1)]));
@@ -395,9 +414,7 @@ function backpack(shape: BodyShape, d: Drape): Worn {
         const deg = lerp(104, 30, ease(0, 0.7, t));
         return d.around(x * deg, lerp(m.hipZ + 0.3 * m.T, m.shZ - 0.02 * h, t));
       }),
-      ...[0.026, 0.012, -0.002, -0.016, -0.03].map((q) =>
-        d.top(x * by, -q * h, m.shZ + 0.08 * h),
-      ),
+      ...[0.026, 0.012, -0.002, -0.016, -0.03].map((q) => d.top(x * by, -q * h, m.shZ + 0.08 * h)),
     ];
     addStrip(s, d, evenLine(line, 26), 0.0115 * h, 0.0055 * h, TRIM);
   }
@@ -462,12 +479,22 @@ function crown(shape: BodyShape, cut: CrownCut, columns: number, rows: number) {
 }
 
 /** Closes the last ring of a crown, a point at the top, with a fan. */
-function lay(w: Worn, rings: readonly Vec3[][], mat: number | ((i: number, j: number) => number), top = true): void {
+function lay(
+  w: Worn,
+  rings: readonly Vec3[][],
+  mat: number | ((i: number, j: number) => number),
+  top = true,
+): void {
   const s = w.surface;
   const n = rings[0].length;
   const list = top ? rings.slice(0, -1) : rings;
   // rings run from the edge up: turned over so that the outside is outside
-  const first = addGrid(s, list.map((r) => [...r].reverse()).reverse(), (i, j) => (typeof mat === 'number' ? mat : mat(list.length - 2 - i, n - 1 - j)), true);
+  const first = addGrid(
+    s,
+    list.map((r) => [...r].reverse()).reverse(),
+    (i, j) => (typeof mat === 'number' ? mat : mat(list.length - 2 - i, n - 1 - j)),
+    true,
+  );
   if (top) {
     const c = rings[rings.length - 1].reduce<Vec3>((a, p) => add(a, p, 1 / n), [0, 0, 0]);
     s.positions.push(...c);
@@ -537,7 +564,12 @@ function hat(shape: BodyShape, item: ClothesItem): Hat {
     lay(w, c.rings, MAIN);
     // the sweat band, folded in
     lay(w, [ringAt(0, -0.02, 0.05), ringAt(0, -0.012, 0), ringAt(0, 0, 0)], MAIN, false);
-    const brim = (reach: (deg: number) => number, drop: (deg: number) => number, thick: number, mat: number) => {
+    const brim = (
+      reach: (deg: number) => number,
+      drop: (deg: number) => number,
+      thick: number,
+      mat: number,
+    ) => {
       const rows = [0, 0.35, 0.7, 0.96, 1, 0.96, 0.7, 0.35, 0].map((t, k) =>
         c.rings[0].map((p, i): Vec3 => {
           const deg = (360 * i) / columns;
@@ -555,13 +587,33 @@ function hat(shape: BodyShape, item: ClothesItem): Hat {
     };
     const turn = (deg: number) => Math.abs(((((deg + 180) % 360) + 360) % 360) - 180);
     if (item === 'cap') {
-      brim((d) => 0.27 * ease(74, 18, turn(d)) + 0.001, (d) => 0.05 + 0.05 * ease(10, 60, turn(d)), 0.02, TRIM);
+      brim(
+        (d) => 0.27 * ease(74, 18, turn(d)) + 0.001,
+        (d) => 0.05 + 0.05 * ease(10, 60, turn(d)),
+        0.02,
+        TRIM,
+      );
       addKnob(w, c.rings, 0.03 * H, TRIM);
     } else if (item === 'hat') {
-      brim(() => 0.21, (d) => 0.03 * Math.cos((2 * d * Math.PI) / 180) + 0.02, 0.022, MAIN);
-      lay(w, [ringAt(0, 0.008, 0.012), ringAt(1, 0.014, 0), ringAt(2, 0.012, -0.02), ringAt(2, -0.01, -0.02)], TRIM, false);
+      brim(
+        () => 0.21,
+        (d) => 0.03 * Math.cos((2 * d * Math.PI) / 180) + 0.02,
+        0.022,
+        MAIN,
+      );
+      lay(
+        w,
+        [ringAt(0, 0.008, 0.012), ringAt(1, 0.014, 0), ringAt(2, 0.012, -0.02), ringAt(2, -0.01, -0.02)],
+        TRIM,
+        false,
+      );
     } else {
-      brim((d) => 0.13 + 0.17 * ease(70, 170, turn(d)), (d) => 0.05 + 0.13 * ease(50, 170, turn(d)), 0.018, MAIN);
+      brim(
+        (d) => 0.13 + 0.17 * ease(70, 170, turn(d)),
+        (d) => 0.05 + 0.13 * ease(50, 170, turn(d)),
+        0.018,
+        MAIN,
+      );
     }
   }
   none();
@@ -574,8 +626,7 @@ function roomUnder(shape: BodyShape, edge: (deg: number) => number, lower: numbe
   const { H, chin } = shape.skeleton.face;
   return {
     room: 0.018 * H,
-    under: (p) =>
-      p[2] - chin - (edge((Math.atan2(p[0], -(p[1] - 0.03 * H)) * 180) / Math.PI) - lower) * H,
+    under: (p) => p[2] - chin - (edge((Math.atan2(p[0], -(p[1] - 0.03 * H)) * 180) / Math.PI) - lower) * H,
   };
 }
 
@@ -597,7 +648,12 @@ function helmet(w: Worn, shape: BodyShape): (deg: number) => number {
       const { p, n } = c.skull(deg, Math.atan2(z, 0.42));
       return add(p, n, (0.1 + out) * H);
     });
-  lay(w, [push(-0.03, 0.012), push(-0.02, -0.02), push(0.02, -0.018), push(0.03, 0.025), push(0.012, 0.05)], TRIM, false);
+  lay(
+    w,
+    [push(-0.03, 0.012), push(-0.02, -0.02), push(0.02, -0.018), push(0.03, 0.025), push(0.012, 0.05)],
+    TRIM,
+    false,
+  );
   // the crest from the brow to the nape
   const n = 22;
   const rows = Array.from({ length: n + 1 }, (_, i) => {
@@ -633,7 +689,11 @@ function globe(w: Worn, shape: BodyShape): void {
     const [a, b] = [(deg * Math.PI) / 180, (2 * Math.PI * i) / nu];
     const [s, x] = [Math.sin(a) * r * k, Math.cos(a) * r * k];
     // the opening looks a little up and is wider than high
-    return [c[0] + s * Math.sin(b), c[1] - x, c[2] + s * Math.cos(b) * lerp(0.86, 1, ease(50, 100, deg)) + 0.02 * H];
+    return [
+      c[0] + s * Math.sin(b),
+      c[1] - x,
+      c[2] + s * Math.cos(b) * lerp(0.86, 1, ease(50, 100, deg)) + 0.02 * H,
+    ];
   };
   const ring = (deg: number, k: number) => Array.from({ length: nu }, (_, i) => at(deg, i, k));
   const rows = Array.from({ length: nv }, (_, j) => ring(lerp(50, 177, j / (nv - 1)), 1));
@@ -641,17 +701,29 @@ function globe(w: Worn, shape: BodyShape): void {
   w.surface.faces.push(rows[0].map((_, i) => nv * nu - 1 - i));
   w.surface.materials.push(MAIN);
   // the inside, seen past the face
-  addGrid(w.surface, [150, 120, 90, 70, 50].map((d) => ring(d, 0.94)), TRIM, true);
-  addGrid(w.surface, [
-    ring(50, 0.94), ring(46.5, 0.97), ring(46.5, 1.03), ring(50, 1.05), ring(54, 1.03), ring(54.5, 1.0),
-  ], TRIM, true);
+  addGrid(
+    w.surface,
+    [150, 120, 90, 70, 50].map((d) => ring(d, 0.94)),
+    TRIM,
+    true,
+  );
+  addGrid(
+    w.surface,
+    [ring(50, 0.94), ring(46.5, 0.97), ring(46.5, 1.03), ring(50, 1.05), ring(54, 1.03), ring(54.5, 1.0)],
+    TRIM,
+    true,
+  );
   // a lamp at each side
   for (const x of [-1, 1]) {
     const p: Vec3 = [x * r * 0.98, c[1], c[2] + 0.1 * H];
     const rows = [0.02, 0.6, 1, 1, 0.8].map((k, j) =>
       Array.from({ length: 14 }, (_, i): Vec3 => {
         const a = (-2 * Math.PI * i * x) / 14;
-        return [p[0] + x * [0.08, 0.08, 0.06, -0.02, -0.06][j] * H, p[1] + Math.cos(a) * k * 0.12 * H, p[2] + Math.sin(a) * k * 0.12 * H];
+        return [
+          p[0] + x * [0.08, 0.08, 0.06, -0.02, -0.06][j] * H,
+          p[1] + Math.cos(a) * k * 0.12 * H,
+          p[2] + Math.sin(a) * k * 0.12 * H,
+        ];
       }),
     );
     addGrid(w.surface, rows, TRIM, true, true);
@@ -664,10 +736,20 @@ function addKnob(w: Worn, rings: readonly Vec3[][], r: number, mat: number): voi
   const rows = [0.02, 0.35, 0.7, 0.98].map((t) =>
     Array.from({ length: 10 }, (_, i): Vec3 => {
       const [a, b] = [(-2 * Math.PI * i) / 10, (t * Math.PI) / 2];
-      return [c[0] + Math.cos(a) * Math.sin(b) * r, c[1] + Math.sin(a) * Math.sin(b) * r, c[2] + 0.55 * Math.cos(b) * r];
+      return [
+        c[0] + Math.cos(a) * Math.sin(b) * r,
+        c[1] + Math.sin(a) * Math.sin(b) * r,
+        c[2] + 0.55 * Math.cos(b) * r,
+      ];
     }),
   );
-  addGrid(w.surface, rows.map((x) => [...x].reverse()), mat, true, true);
+  addGrid(
+    w.surface,
+    rows.map((x) => [...x].reverse()),
+    mat,
+    true,
+    true,
+  );
 }
 
 function glasses(shape: BodyShape): Worn {
@@ -702,7 +784,11 @@ function glasses(shape: BodyShape): Worn {
       const a = (2 * Math.PI * i) / 28;
       const c = Math.cos(a);
       // the frame follows the face to the side
-      return [cx + rx * c, y + 0.1 * m.eyeR * Math.max(0, x * c) ** 2 * 3, e[2] - 0.05 * m.eyeR + rz * Math.sin(a)];
+      return [
+        cx + rx * c,
+        y + 0.1 * m.eyeR * Math.max(0, x * c) ** 2 * 3,
+        e[2] - 0.05 * m.eyeR + rz * Math.sin(a),
+      ];
     });
     tube(ring, 0.0125 * H, true);
     const ear = m.ear[S];

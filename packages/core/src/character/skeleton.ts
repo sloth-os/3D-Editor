@@ -267,7 +267,9 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
   const model = new Map<string, Mat4>();
   for (const b of desk) model.set(b.name, identity4());
   const spec = new Map(desk.map((b) => [b.name, b]));
-  const fingers = (design.species !== 'person' ? PAW : design.build.fingers === 3 ? FOUR : FIVE).map((f) => ({ ...f }));
+  const fingers = (design.species !== 'person' ? PAW : design.build.fingers === 3 ? FOUR : FIVE).map((f) => ({
+    ...f,
+  }));
   const hands = {} as Record<Side, HandFrame>;
 
   for (const S of SIDES) {

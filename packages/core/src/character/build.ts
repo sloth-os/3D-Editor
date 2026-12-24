@@ -243,6 +243,20 @@ function coatOf(shape: BodyShape): (p: Readonly<Vec3>) => CoatTone {
   });
 }
 
+/** Leaves every vertex its four strongest bones, the most a game engine or a glTF file takes; in place. */
+function strongestFour(groups: readonly (readonly [string, Float32Array])[]): void {
+  if (groups.length < 5) return;
+  for (let v = 0; v < groups[0][1].length; v++) {
+    const held: Float32Array[] = [];
+    for (const [, w] of groups) if (w[v] > 0) held.push(w);
+    if (held.length < 5) continue;
+    held.sort((a, b) => b[v] - a[v]);
+    let all = 0;
+    held.forEach((w, i) => (i < 4 ? (all += w[v]) : (w[v] = 0)));
+    for (const w of held.slice(0, 4)) w[v] /= all;
+  }
+}
+
 /** The skin of body, hands and feet as one surface, open at the neck. */
 function skinSurface(
   shape: BodyShape,
@@ -313,6 +327,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     weights: readonly (readonly [string, Float32Array])[],
     colors: number[] | null = null,
   ): void => {
+    strongestFour(weights);
     // slots nothing uses are left out
     const used = [...new Set(s.materials)].sort((a, b) => a - b);
     parts.push({
@@ -374,7 +389,13 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   // far enough in that nobody sees its end in the mouth of a wide sleeve
   body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
   const hands = gloved ? material('gloves', 'Gloves', gloved.color, 0.8) : skin;
-  add('Body', body, [skin, hands], 'skin', bodyColors(body.positions, design, redness(shape), form && coatOf(shape)));
+  add(
+    'Body',
+    body,
+    [skin, hands],
+    'skin',
+    bodyColors(body.positions, design, redness(shape), form && coatOf(shape)),
+  );
 
   // ---- the head: one mesh with all that the face moves
   const face = faceMesh(shape, cells.head * H, around);

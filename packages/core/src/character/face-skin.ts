@@ -275,7 +275,9 @@ export function faceColors(
         for (const S of SIDES)
           t.inner = Math.max(
             t.inner,
-            0.9 * blush * spot(p, [m.eye[S][0] * 1.32, -0.36 * H, m.eye[S][2] - 0.2 * H], at(0.09, 0.2, 0.06)),
+            0.9 *
+              blush *
+              spot(p, [m.eye[S][0] * 1.32, -0.36 * H, m.eye[S][2] - 0.2 * H], at(0.09, 0.2, 0.06)),
           );
         c = paint(t);
         if (zone === 'lid') c = c.map((x) => x * (1 - 0.14 * ease(0.3, 0.95, info.near[v]))) as Vec3;

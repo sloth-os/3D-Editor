@@ -11,7 +11,11 @@ import type { BeardStyle, CharacterSpec, ClothesItem, FaceShapeName, HairStyle, 
 /** Skin with the hair and the eyes that go with it. */
 const LOOKS: readonly { skin: string; hair: readonly string[]; eyes: readonly string[] }[] = [
   { skin: '#ffc09a', hair: ['#d9a85a', '#c2622c', '#8a4a24', '#e2b878'], eyes: ['#4b7aa6', '#5c8a5a'] },
-  { skin: '#f6a878', hair: ['#5b3423', '#8a4a24', '#2f2320', '#b0703a'], eyes: ['#3f6b4f', '#5a3a1e', '#4d7f9c'] },
+  {
+    skin: '#f6a878',
+    hair: ['#5b3423', '#8a4a24', '#2f2320', '#b0703a'],
+    eyes: ['#3f6b4f', '#5a3a1e', '#4d7f9c'],
+  },
   { skin: '#f0b080', hair: ['#1c1616', '#231c1b', '#3a2a22'], eyes: ['#33211a', '#4a2f1c'] },
   { skin: '#cf8450', hair: ['#1f1714', '#3a2418', '#4a2f20'], eyes: ['#3a2417', '#6b4a24'] },
   { skin: '#a5602f', hair: ['#17110f', '#2b1d18'], eyes: ['#3a2417', '#5a3a1e'] },
@@ -42,35 +46,79 @@ interface Piece {
 }
 type Outfit = readonly Piece[];
 
-const TROUSERS: Outfit = [
-  { item: 'trousers', c: 1 },
-];
+const TROUSERS: Outfit = [{ item: 'trousers', c: 1 }];
 const OUTFITS: Record<'grown' | 'skirted' | 'child' | 'toddler', readonly Outfit[]> = {
   grown: [
     [{ item: 'tshirt', c: 0, t: 0, p: 2 }, ...TROUSERS, { item: 'sneakers', c: 2, t: 2 }],
     [{ item: 'longsleeve', c: 2, t: 0, p: 0 }, ...TROUSERS, { item: 'boots', c: 4 }],
     [{ item: 'sweater', c: 0, t: 0 }, ...TROUSERS, { item: 'boots', c: 4 }],
-    [{ item: 'shirt', c: 2, t: 2, p: 0 }, { item: 'dungarees', c: 1, t: 3 }, { item: 'boots', c: 4 }],
-    [{ item: 'tshirt', c: 2, t: 2 }, ...TROUSERS, { item: 'jacket', c: 0, t: 1 }, { item: 'sneakers', c: 3, t: 2 }],
+    [
+      { item: 'shirt', c: 2, t: 2, p: 0 },
+      { item: 'dungarees', c: 1, t: 3 },
+      { item: 'boots', c: 4 },
+    ],
+    [
+      { item: 'tshirt', c: 2, t: 2 },
+      ...TROUSERS,
+      { item: 'jacket', c: 0, t: 1 },
+      { item: 'sneakers', c: 3, t: 2 },
+    ],
     [{ item: 'sweater', c: 2, t: 2 }, ...TROUSERS, { item: 'coat', c: 0, t: 4 }, { item: 'boots', c: 4 }],
     [{ item: 'hoodie', c: 0, t: 2 }, ...TROUSERS, { item: 'sneakers', c: 2, t: 3 }],
     [{ item: 'shirt', c: 0, t: 2, p: 2 }, ...TROUSERS, { item: 'boots', c: 4 }],
   ],
   skirted: [
-    [{ item: 'dress', c: 0, t: 2, p: 2 }, { item: 'boots', c: 4 }],
-    [{ item: 'shirt', c: 2, t: 2 }, { item: 'skirt', c: 0, t: 0, p: 2 }, { item: 'boots', c: 4 }],
-    [{ item: 'sweater', c: 0, t: 0 }, { item: 'skirt', c: 1, t: 1, p: 2 }, { item: 'sneakers', c: 2, t: 2 }],
+    [
+      { item: 'dress', c: 0, t: 2, p: 2 },
+      { item: 'boots', c: 4 },
+    ],
+    [
+      { item: 'shirt', c: 2, t: 2 },
+      { item: 'skirt', c: 0, t: 0, p: 2 },
+      { item: 'boots', c: 4 },
+    ],
+    [
+      { item: 'sweater', c: 0, t: 0 },
+      { item: 'skirt', c: 1, t: 1, p: 2 },
+      { item: 'sneakers', c: 2, t: 2 },
+    ],
   ],
   child: [
-    [{ item: 'tshirt', c: 0, t: 2, p: 2 }, { item: 'shorts', c: 1 }, { item: 'sneakers', c: 3, t: 2 }],
-    [{ item: 'hoodie', c: 0, t: 2 }, { item: 'trousers', c: 1 }, { item: 'sneakers', c: 3, t: 2 }],
-    [{ item: 'longsleeve', c: 2, t: 0, p: 0 }, { item: 'dungarees', c: 1, t: 3 }, { item: 'sneakers', c: 3, t: 2 }],
-    [{ item: 'sweater', c: 2 }, { item: 'trousers', c: 1 }, { item: 'raincoat', c: 0, t: 4 }, { item: 'wellies', c: 3 }],
-    [{ item: 'dress', c: 0, t: 2, p: 2 }, { item: 'sneakers', c: 3, t: 2 }],
+    [
+      { item: 'tshirt', c: 0, t: 2, p: 2 },
+      { item: 'shorts', c: 1 },
+      { item: 'sneakers', c: 3, t: 2 },
+    ],
+    [
+      { item: 'hoodie', c: 0, t: 2 },
+      { item: 'trousers', c: 1 },
+      { item: 'sneakers', c: 3, t: 2 },
+    ],
+    [
+      { item: 'longsleeve', c: 2, t: 0, p: 0 },
+      { item: 'dungarees', c: 1, t: 3 },
+      { item: 'sneakers', c: 3, t: 2 },
+    ],
+    [
+      { item: 'sweater', c: 2 },
+      { item: 'trousers', c: 1 },
+      { item: 'raincoat', c: 0, t: 4 },
+      { item: 'wellies', c: 3 },
+    ],
+    [
+      { item: 'dress', c: 0, t: 2, p: 2 },
+      { item: 'sneakers', c: 3, t: 2 },
+    ],
   ],
   toddler: [
-    [{ item: 'longsleeve', c: 0, t: 2, p: 2 }, { item: 'shorts', c: 1 }],
-    [{ item: 'tshirt', c: 2, t: 0, p: 0 }, { item: 'dungarees', c: 1, t: 3 }],
+    [
+      { item: 'longsleeve', c: 0, t: 2, p: 2 },
+      { item: 'shorts', c: 1 },
+    ],
+    [
+      { item: 'tshirt', c: 2, t: 0, p: 0 },
+      { item: 'dungarees', c: 1, t: 3 },
+    ],
     [{ item: 'dress', c: 0, t: 2, p: 2 }],
   ],
 };
@@ -85,7 +133,14 @@ const EXTRAS: Record<'grown' | 'child', readonly (Piece | null)[]> = {
     { item: 'hat', c: 4, t: 1 },
     { item: 'cap', c: 3, t: 1 },
   ],
-  child: [null, null, { item: 'cap', c: 3, t: 1 }, { item: 'beanie', c: 3 }, { item: 'glasses', c: 4 }, { item: 'backpack', c: 3, t: 4 }],
+  child: [
+    null,
+    null,
+    { item: 'cap', c: 3, t: 1 },
+    { item: 'beanie', c: 3 },
+    { item: 'glasses', c: 4 },
+    { item: 'backpack', c: 3, t: 4 },
+  ],
 };
 
 const CUTS: Record<'man' | 'woman' | 'child' | 'toddler' | 'elder', readonly HairStyle[]> = {
@@ -129,7 +184,9 @@ export function randomCharacterSpec(seed: number, kind?: HumanoidKind): Characte
     : 'none';
 
   const sort = who === 'toddler' ? 'toddler' : small ? 'child' : !manly && u() < 0.45 ? 'skirted' : 'grown';
-  const outfit = pick(manly ? OUTFITS[sort].filter((o) => o.every((x) => x.item !== 'dress')) : OUTFITS[sort]);
+  const outfit = pick(
+    manly ? OUTFITS[sort].filter((o) => o.every((x) => x.item !== 'dress')) : OUTFITS[sort],
+  );
   const extra = who === 'toddler' ? null : pick(EXTRAS[small ? 'child' : 'grown']);
   const clothes = [...outfit, ...(extra ? [extra] : [])].map((x) => {
     const drawn = x.p !== undefined && u() < 0.5;
@@ -137,7 +194,9 @@ export function randomCharacterSpec(seed: number, kind?: HumanoidKind): Characte
       item: x.item,
       color: palette[x.c],
       ...(x.t !== undefined ? { trim: palette[x.t] } : {}),
-      ...(drawn ? { pattern: pick(['stripes', 'checks', 'dots'] as const), pattern_color: palette[x.p!] } : {}),
+      ...(drawn
+        ? { pattern: pick(['stripes', 'checks', 'dots'] as const), pattern_color: palette[x.p!] }
+        : {}),
     };
   });
 
@@ -148,10 +207,18 @@ export function randomCharacterSpec(seed: number, kind?: HumanoidKind): Characte
     height: Math.round(tall * (1 + about(0.08)) * 100) / 100,
     build: {
       weight: heavy,
-      belly: Math.max(0, Math.round((0.5 * heavy + (who === 'elder' ? 0.2 : 0) + (small ? 0.1 : 0)) * 100) / 100),
+      belly: Math.max(
+        0,
+        Math.round((0.5 * heavy + (who === 'elder' ? 0.2 : 0) + (small ? 0.1 : 0)) * 100) / 100,
+      ),
       shoulders: about(0.5),
       legs: about(0.4),
-      ...(small ? {} : { muscle: Math.round(u() * 60) / 100, bust: manly ? 0 : Math.round((0.3 + 0.4 * u()) * 100) / 100 }),
+      ...(small
+        ? {}
+        : {
+            muscle: Math.round(u() * 60) / 100,
+            bust: manly ? 0 : Math.round((0.3 + 0.4 * u()) * 100) / 100,
+          }),
     },
     skin: look.skin,
     hair: { style, color: hair, length: about(0.7), volume: about(0.5), beard, tie: palette[3] },

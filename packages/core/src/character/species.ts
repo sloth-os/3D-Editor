@@ -7,16 +7,7 @@ import type { CharacterBuild, CharacterEyes, CharacterFace, ClothesItem } from '
  * Lengths are in head heights, heights over the chin.
  */
 
-export const SPECIES = [
-  'person',
-  'cat',
-  'dog',
-  'fox',
-  'bear',
-  'rabbit',
-  'mouse',
-  'monster',
-] as const;
+export const SPECIES = ['person', 'cat', 'dog', 'fox', 'bear', 'rabbit', 'mouse', 'monster'] as const;
 export type Species = (typeof SPECIES)[number];
 
 /** Patterns of a coat. */

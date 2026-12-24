@@ -150,7 +150,9 @@ export const characterClothesSchema = z.object({
     .min(0.01)
     .max(0.2)
     .optional()
-    .describe('Width of a stripe, a check or the way from dot to dot in metres (default: 1/45 of the height)'),
+    .describe(
+      'Width of a stripe, a check or the way from dot to dot in metres (default: 1/45 of the height)',
+    ),
   fit: dial('How a garment sits: −1 tight … 1 far too large'),
   length: dial('Length of coats, tops, sleeves, skirts, trousers, capes and scarves: −1 shorter … 1 longer'),
 });
@@ -239,7 +241,9 @@ export const characterSpecSchema = z.object({
         .optional()
         .describe(`Hair: ${HAIR_STYLES.join(', ')}`),
       color: colour('Hair and brows').optional(),
-      length: dial('Length within the style: −1 shorter … 1 longer (bob, long, ponytail, braids, curls, afro, …)'),
+      length: dial(
+        'Length within the style: −1 shorter … 1 longer (bob, long, ponytail, braids, curls, afro, …)',
+      ),
       volume: dial('−1 lying close … 1 full'),
       beard: z
         .enum(BEARDS)
@@ -293,7 +297,15 @@ export interface CharacterDesign {
   /** The desk's bone layout for these proportions. */
   layout: HumanoidLayout & { arms: number; hands: number; drop: number };
   skin: string;
-  hair: { style: HairStyle; color: string; length: number; volume: number; beard: BeardStyle; beard_color: string; tie: string };
+  hair: {
+    style: HairStyle;
+    color: string;
+    length: number;
+    volume: number;
+    beard: BeardStyle;
+    beard_color: string;
+    tie: string;
+  };
   face: Required<CharacterFace>;
   eyes: Required<CharacterEyes>;
   clothes: WornItem[];
@@ -478,22 +490,25 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
     arms: 1 + 0.13 * build.arms,
     hands: (k.hand * build.hands) / (0.36 * torso),
   };
-  const clothes = (spec.clothes ?? form?.clothes ?? DEFAULT_CLOTHES).map((c): CharacterClothes => c).map((c) => {
-    const own = DEFAULT_COLOURS[c.item];
-    const color = (c.color ?? own.color).toLowerCase();
-    const trim = c.trim ?? (c.color && own.trim === own.color ? c.color : own.trim);
-    const second = c.pattern_color ?? (trim.toLowerCase() === color ? '#f4efe4' : trim);
-    return {
-      item: c.item,
-      color,
-      trim: trim.toLowerCase(),
-      pattern: c.pattern ?? 'plain',
-      pattern_color: second.toLowerCase(),
-      pattern_size: Math.max(c.pattern_size ?? height / 45, height / 110),
-      fit: c.fit ?? 0,
-      length: c.length ?? 0,
-    };
-  });
+  const clothes = (spec.clothes ?? form?.clothes ?? DEFAULT_CLOTHES)
+    .map((c): CharacterClothes => c)
+    .map((c) => {
+      const own = DEFAULT_COLOURS[c.item];
+      const color = (c.color ?? own.color).toLowerCase();
+      const trim = c.trim ?? (c.color && own.trim === own.color ? c.color : own.trim);
+      const second = c.pattern_color ?? (trim.toLowerCase() === color ? '#f4efe4' : trim);
+      return {
+        item: c.item,
+        color,
+        trim: trim.toLowerCase(),
+        pattern: c.pattern ?? 'plain',
+        pattern_color: second.toLowerCase(),
+        // every dot is cut out of the cloth: closer together they would be more mesh than the whole figure
+        pattern_size: Math.max(c.pattern_size ?? height / 45, height / (c.pattern === 'dots' ? 75 : 110)),
+        fit: c.fit ?? 0,
+        length: c.length ?? 0,
+      };
+    });
   const order = (i: ClothesItem) => CLOTHES_ITEMS.indexOf(i);
   clothes.sort((a, b) => order(a.item) - order(b.item));
   const own = FACES[kind];

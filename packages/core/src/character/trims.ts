@@ -90,8 +90,16 @@ export function addGrid(
     }
   if (ends) {
     const last = first + (rows.length - 1) * m;
-    put(Array.from({ length: m }, (_, j) => first + j), 0, 0);
-    put(Array.from({ length: m }, (_, j) => last + m - 1 - j), rows.length - 1, 0);
+    put(
+      Array.from({ length: m }, (_, j) => first + j),
+      0,
+      0,
+    );
+    put(
+      Array.from({ length: m }, (_, j) => last + m - 1 - j),
+      rows.length - 1,
+      0,
+    );
   }
   return first;
 }
@@ -99,8 +107,7 @@ export function addGrid(
 /** Points of a line `n` steps apart evenly, by its length. */
 export function evenLine(points: readonly Vec3[], n: number): Vec3[] {
   const len = [0];
-  for (let i = 1; i < points.length; i++)
-    len.push(len[i - 1] + Math.hypot(...sub(points[i], points[i - 1])));
+  for (let i = 1; i < points.length; i++) len.push(len[i - 1] + Math.hypot(...sub(points[i], points[i - 1])));
   let k = 0;
   return Array.from({ length: n + 1 }, (_, i) => {
     const at = (len[len.length - 1] * i) / n;

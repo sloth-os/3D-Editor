@@ -34,10 +34,7 @@ function downFront(w: GarmentWork, x: number, from: number, to: number, back = f
 }
 
 /** A collar that stands up from the neckline and folds over. */
-function foldedCollar(
-  w: GarmentWork,
-  o: { high: number; gap: number; point: number; mat: number },
-): void {
+function foldedCollar(w: GarmentWork, o: { high: number; gap: number; point: number; mat: number }): void {
   // under a scarf it lies flat
   if (w.shape.design.clothes.some((c) => c.item === 'scarf')) return;
   const { h } = w.shape;
@@ -128,13 +125,15 @@ function pocket(
   const flap = o.flap;
   if (flap) {
     const low = o.z + o.high - 2 * flap;
-    addPanel(
-      w.surface,
-      w.drape,
-      (u, v) => at(1.07 * u, (low + (v + 1) * 1.12 * flap - o.z) / o.high),
-      { nu: 5, nv: 3, thick: 0.0078 * h, mat: o.mat ?? CLOTH, round: 0.3 },
-    );
-    if (o.button) addButton(w.surface, w.drape, at(0, (low + 0.55 * flap - o.z) / o.high), o.button, TRIM, 0.0072 * h);
+    addPanel(w.surface, w.drape, (u, v) => at(1.07 * u, (low + (v + 1) * 1.12 * flap - o.z) / o.high), {
+      nu: 5,
+      nv: 3,
+      thick: 0.0078 * h,
+      mat: o.mat ?? CLOTH,
+      round: 0.3,
+    });
+    if (o.button)
+      addButton(w.surface, w.drape, at(0, (low + 0.55 * flap - o.z) / o.high), o.button, TRIM, 0.0072 * h);
   }
 }
 
@@ -144,7 +143,14 @@ export function shirtDetails(w: GarmentWork): void {
   const top = neckline(w)(0)[2];
   addStrip(s, drape, downFront(w, 0, top - 0.004 * h, g.hem + 0.004 * h), 0.0115 * h, 0.0018 * h, CLOTH);
   for (let i = 0; i < 5; i++)
-    addButton(s, drape, drape.front(0, lerp(top - 0.022 * h, g.hem + 0.03 * h, i / 4)), 0.0048 * h, TRIM, 0.0018 * h);
+    addButton(
+      s,
+      drape,
+      drape.front(0, lerp(top - 0.022 * h, g.hem + 0.03 * h, i / 4)),
+      0.0048 * h,
+      TRIM,
+      0.0018 * h,
+    );
   foldedCollar(w, { high: 0.027, gap: 9, point: 0.45, mat: CLOTH });
 }
 
@@ -204,19 +210,35 @@ export function coatDetails(w: GarmentWork): void {
   const m = shape.skeleton.marks;
   const top = neckline(w)(0)[2];
   // the edge of the upper half, from the neck down to the hem
-  addStrip(s, drape, downFront(w, -0.026 * h, top - 0.012 * h, g.hem + 0.003 * h), 0.0035 * h, 0.0022 * h, CLOTH);
+  addStrip(
+    s,
+    drape,
+    downFront(w, -0.026 * h, top - 0.012 * h, g.hem + 0.003 * h),
+    0.0035 * h,
+    0.0022 * h,
+    CLOTH,
+  );
   for (let i = 0; i < 3; i++)
     for (const x of [-1, 1])
       addButton(
         s,
         drape,
-        drape.front(x * (0.0255 - 0.002 * i) * h + 0.002 * h, lerp(m.hipZ + 0.62 * m.T, m.hipZ + 0.02 * h, i / 2)),
+        drape.front(
+          x * (0.0255 - 0.002 * i) * h + 0.002 * h,
+          lerp(m.hipZ + 0.62 * m.T, m.hipZ + 0.02 * h, i / 2),
+        ),
         0.0068 * h,
         TRIM,
         0.0018 * h,
       );
   for (const x of [-1, 1])
-    pocket(w, { x: x * 0.062 * h, z: m.hipZ - 0.022 * h, wide: 0.026 * h, high: 0.011 * h, flap: 0.0098 * h });
+    pocket(w, {
+      x: x * 0.062 * h,
+      z: m.hipZ - 0.022 * h,
+      wide: 0.026 * h,
+      high: 0.011 * h,
+      flap: 0.0098 * h,
+    });
   const z = m.hipZ + 0.3 * m.T;
   addStrip(
     s,
@@ -283,12 +305,13 @@ export function dungareeDetails(w: GarmentWork): void {
     mat: CLOTH,
     round: 0.16,
   });
-  addPanel(
-    s,
-    drape,
-    (u, v) => drape.front(u * 0.022 * h, lerp(low, high, 0.56) + v * 0.02 * h),
-    { nu: 5, nv: 4, thick: 0.0062 * h, mat: CLOTH, round: 0.2 },
-  );
+  addPanel(s, drape, (u, v) => drape.front(u * 0.022 * h, lerp(low, high, 0.56) + v * 0.02 * h), {
+    nu: 5,
+    nv: 4,
+    thick: 0.0062 * h,
+    mat: CLOTH,
+    round: 0.2,
+  });
   // beside the neck, on the shoulders
   const by = shape.neck.sections[0].w + 0.024 * h;
   for (const x of [-1, 1]) {

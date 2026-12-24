@@ -362,7 +362,9 @@ export function faceMesh(
   // ---- the cells the eyes and the mouth take
   const taken = new Map<number, 'L' | 'R' | 'mouth'>();
   // on a muzzle the rings end before its sides turn back to the cheeks
-  const wide = creature ? Math.max(1.26, Math.min(1.5, (0.98 * creature.head.muzzle.w * H) / m.mouth.half)) : 1.5;
+  const wide = creature
+    ? Math.max(1.26, Math.min(1.5, (0.98 * creature.head.muzzle.w * H) / m.mouth.half))
+    : 1.5;
   const back = creature ? front(1.12 * m.mouth.half, m.mouth.z) + 0.05 * H : Infinity;
   const cell = (i: number, j: number) => j * NU + ((i + NU) % NU);
   for (let j = 1; j < NV; j++)
@@ -381,6 +383,17 @@ export function faceMesh(
       const v = (q[2] - m.mouth.z) / ((q[2] > m.mouth.z ? 0.075 : 0.085) * H);
       if (u * u + v * v < 1 && q[1] < back) taken.set(cell(i, j), 'mouth');
     }
+  // two openings that touch would become one: on a coarse grid large eyes give way, the mouth to the eyes
+  const near = [...taken].filter(([k, who]) => {
+    const [i, j] = [k % NU, Math.floor(k / NU)];
+    for (const a of [-1, 0, 1])
+      for (const c of [-1, 0, 1]) {
+        const other = taken.get(cell(i + a, j + c));
+        if (other && other !== who && (who === 'mouth' || other !== 'mouth')) return true;
+      }
+    return false;
+  });
+  for (const [k] of near) taken.delete(k);
   const used = new Set<number>();
   for (let j = 1; j < NV; j++)
     for (let i = 0; i < NU; i++)

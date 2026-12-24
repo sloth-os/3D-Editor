@@ -5,7 +5,16 @@ import { ellipsoidShape, ShapeField } from './field';
 import { addLock, ease, lockLine, Scalp, type HairHold, type HairSurface, type HatRoom } from './hair-lock';
 import { hairPlan, lineHeight, type Hairline, type HairPlan } from './hair-styles';
 import { massOf, type BodyShape } from './shape';
-import { addBand, evenLoop, keepFaces, mergeSurface, openLoops, splitAlong, surfaceOf, type Surface } from './surface';
+import {
+  addBand,
+  evenLoop,
+  keepFaces,
+  mergeSurface,
+  openLoops,
+  splitAlong,
+  surfaceOf,
+  type Surface,
+} from './surface';
 
 /*
  * The hair of a character: a cap over the skull and, on it, the locks of its cut. Under a hat it lies
@@ -118,7 +127,8 @@ function addMasses(
   if (many) s = keepFaces(s, shellOf(s, [0, 0.04 * H, chin + 0.6 * H]));
   const middle: Vec3 = [0, 0.04 * H, chin + 0.6 * H];
   const far = (v: number) =>
-    Math.hypot(s.positions[v * 3], s.positions[v * 3 + 1] - middle[1], s.positions[v * 3 + 2] - middle[2]) / H;
+    Math.hypot(s.positions[v * 3], s.positions[v * 3 + 1] - middle[1], s.positions[v * 3 + 2] - middle[2]) /
+    H;
   // the hollows between the curls are dark
   const reach = many ? Math.max(...Array.from({ length: s.positions.length / 3 }, (_, v) => far(v))) : 1;
   addPart(h, s, (v) => (many ? 0.5 + 0.62 * ease(reach - 0.13, reach - 0.015, far(v)) : 0.8), null);

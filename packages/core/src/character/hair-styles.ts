@@ -19,7 +19,13 @@ export interface HairPlan {
   /** Plaits: their line, half their width at both ends. */
   plaits?: { path: LockPoint[]; width: [number, number]; chain: string; hold: number }[];
   /** Bands that hold hair together: middle, direction, radius and thickness. */
-  ties?: { at: LockPoint; way: readonly [number, number, number]; r: number; thick: number; chain?: string }[];
+  ties?: {
+    at: LockPoint;
+    way: readonly [number, number, number];
+    r: number;
+    thick: number;
+    chain?: string;
+  }[];
 }
 
 const LINE: Hairline = [
@@ -113,7 +119,11 @@ function rootOf(o: Parting, a: number): { a: number; up: number } {
 }
 
 /** A place on the way between two directions over the head. */
-function between(p: { a: number; up: number }, q: { a: number; up: number }, t: number): { a: number; up: number } {
+function between(
+  p: { a: number; up: number },
+  q: { a: number; up: number },
+  t: number,
+): { a: number; up: number } {
   const v = (k: { a: number; up: number }) => {
     const [a, u] = [(k.a * Math.PI) / 180, (k.up * Math.PI) / 180];
     return [Math.cos(u) * Math.sin(a), -Math.cos(u) * Math.cos(a), Math.sin(u)];
@@ -198,8 +208,26 @@ const shortBack = (vol: number, d: Dice, from = 48): Lock[] =>
       d,
       { part: null },
       [
-        { count: 7, from: s * from, to: s * 180, begin: 0.3, ends: shortEnds(-3), width: 0.1, thick: 0.032, body: 0.045 },
-        { count: 6, from: s * (from + 6), to: s * 186, begin: 0.05, ends: shortEnds(17), width: 0.115, thick: 0.038, body: 0.075 },
+        {
+          count: 7,
+          from: s * from,
+          to: s * 180,
+          begin: 0.3,
+          ends: shortEnds(-3),
+          width: 0.1,
+          thick: 0.032,
+          body: 0.045,
+        },
+        {
+          count: 6,
+          from: s * (from + 6),
+          to: s * 186,
+          begin: 0.05,
+          ends: shortEnds(17),
+          width: 0.115,
+          thick: 0.038,
+          body: 0.075,
+        },
       ],
       vol,
     ),
@@ -215,9 +243,7 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
       from: -22,
       to: -128,
       begin: 0,
-      ends: (a, k) => [
-        { a: a + 3 * k.j, up: upOf(lineHeight(line, a)) + 6 + 4 * k.j, lift: 0.045 },
-      ],
+      ends: (a, k) => [{ a: a + 3 * k.j, up: upOf(lineHeight(line, a)) + 6 + 4 * k.j, lift: 0.045 }],
       width: 0.125,
       thick: 0.05,
       body: 0.1,
@@ -299,13 +325,73 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
       o,
       [
         // the lowest layer, the nape and in front of the ears
-        { count: 5, from: 74, to: 180, begin: 0.35, ends: tips(-0.05, 0.02), width: 0.1, thick: 0.04, body: 0.05, more: swing },
-        { count: 5, from: -74, to: -180, begin: 0.35, ends: tips(-0.05, 0.02), width: 0.1, thick: 0.04, body: 0.05, more: swing },
-        { count: 5, from: 58, to: 186, begin: 0.12, ends: tips(0.09, 0.055), width: 0.115, thick: 0.045, body: 0.085, more: swing },
-        { count: 6, from: -58, to: -186, begin: 0.12, ends: tips(0.09, 0.055), width: 0.115, thick: 0.045, body: 0.085, more: swing },
+        {
+          count: 5,
+          from: 74,
+          to: 180,
+          begin: 0.35,
+          ends: tips(-0.05, 0.02),
+          width: 0.1,
+          thick: 0.04,
+          body: 0.05,
+          more: swing,
+        },
+        {
+          count: 5,
+          from: -74,
+          to: -180,
+          begin: 0.35,
+          ends: tips(-0.05, 0.02),
+          width: 0.1,
+          thick: 0.04,
+          body: 0.05,
+          more: swing,
+        },
+        {
+          count: 5,
+          from: 58,
+          to: 186,
+          begin: 0.12,
+          ends: tips(0.09, 0.055),
+          width: 0.115,
+          thick: 0.045,
+          body: 0.085,
+          more: swing,
+        },
+        {
+          count: 6,
+          from: -58,
+          to: -186,
+          begin: 0.12,
+          ends: tips(0.09, 0.055),
+          width: 0.115,
+          thick: 0.045,
+          body: 0.085,
+          more: swing,
+        },
         // the top
-        { count: 4, from: 50, to: 170, begin: 0, ends: tips(0.26, 0.085), width: 0.12, thick: 0.05, body: 0.11, more: swing },
-        { count: 5, from: -62, to: -175, begin: 0, ends: tips(0.26, 0.085), width: 0.12, thick: 0.05, body: 0.12, more: swing },
+        {
+          count: 4,
+          from: 50,
+          to: 170,
+          begin: 0,
+          ends: tips(0.26, 0.085),
+          width: 0.12,
+          thick: 0.05,
+          body: 0.11,
+          more: swing,
+        },
+        {
+          count: 5,
+          from: -62,
+          to: -175,
+          begin: 0,
+          ends: tips(0.26, 0.085),
+          width: 0.12,
+          thick: 0.05,
+          body: 0.12,
+          more: swing,
+        },
       ],
       vol,
     );
@@ -387,10 +473,50 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
       d,
       o,
       [
-        { count: 6, from: 66, to: 180, begin: 0.3, ends: ends(-0.01, -0.03), width: 0.13, thick: 0.045, body: 0.06, more },
-        { count: 6, from: -66, to: -180, begin: 0.3, ends: ends(-0.01, -0.03), width: 0.13, thick: 0.045, body: 0.06, more },
-        { count: 7, from: 56, to: 184, begin: 0, ends: ends(0.03, 0.01), width: 0.13, thick: 0.05, body: 0.09, more },
-        { count: 7, from: -52, to: -184, begin: 0, ends: ends(0.03, 0.01), width: 0.13, thick: 0.05, body: 0.09, more },
+        {
+          count: 6,
+          from: 66,
+          to: 180,
+          begin: 0.3,
+          ends: ends(-0.01, -0.03),
+          width: 0.13,
+          thick: 0.045,
+          body: 0.06,
+          more,
+        },
+        {
+          count: 6,
+          from: -66,
+          to: -180,
+          begin: 0.3,
+          ends: ends(-0.01, -0.03),
+          width: 0.13,
+          thick: 0.045,
+          body: 0.06,
+          more,
+        },
+        {
+          count: 7,
+          from: 56,
+          to: 184,
+          begin: 0,
+          ends: ends(0.03, 0.01),
+          width: 0.13,
+          thick: 0.05,
+          body: 0.09,
+          more,
+        },
+        {
+          count: 7,
+          from: -52,
+          to: -184,
+          begin: 0,
+          ends: ends(0.03, 0.01),
+          width: 0.13,
+          thick: 0.05,
+          body: 0.09,
+          more,
+        },
       ],
       vol,
     );
@@ -406,7 +532,11 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
       (a: number, k: Dice): LockPoint[] => [
         { a, r: 0.5 + out, z: 0.45 },
         { a, r: 0.5 + out, z: z0 + 0.08 + up },
-        { a: a + 2 * k.j, r: 0.43 + out - 0.06 * ease(110, 170, Math.abs(a)), z: z0 - 0.05 * ease(110, 170, Math.abs(a)) + up + 0.02 * k.j },
+        {
+          a: a + 2 * k.j,
+          r: 0.43 + out - 0.06 * ease(110, 170, Math.abs(a)),
+          z: z0 - 0.05 * ease(110, 170, Math.abs(a)) + up + 0.02 * k.j,
+        },
       ];
     const more = (a: number): Partial<Lock> => ({ chain: swings(a), hold: 0.4, tip: 0.12, fan: 0.15 });
     const sides = [1, -1].flatMap((s) =>
@@ -414,8 +544,28 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         d,
         o,
         [
-          { count: 6, from: s * 58, to: s * 180, begin: 0.3, ends: ends(0, -0.015), width: 0.115, thick: 0.045, body: 0.06, more },
-          { count: 6, from: s * 52, to: s * 184, begin: 0, ends: ends(0.05, 0.015), width: 0.12, thick: 0.05, body: 0.085, more },
+          {
+            count: 6,
+            from: s * 58,
+            to: s * 180,
+            begin: 0.3,
+            ends: ends(0, -0.015),
+            width: 0.115,
+            thick: 0.045,
+            body: 0.06,
+            more,
+          },
+          {
+            count: 6,
+            from: s * 52,
+            to: s * 184,
+            begin: 0,
+            ends: ends(0.05, 0.015),
+            width: 0.12,
+            thick: 0.05,
+            body: 0.085,
+            more,
+          },
         ],
         vol,
       ),
@@ -463,18 +613,68 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
           { a, r: 0.52 + out, z: 0.42 },
           { a: mix(a, to, 0.5), r: 0.5 + out + wave, z: 0.05 },
           { a: to + 3 * k.j, r: mix(0.47, 0.44, front) + out - wave, z: mix(z0, 0.05, 0.45) },
-          { a: to + s * 3 + 4 * k.j, r: mix(0.43, 0.42, front) + out, z: z0 + up + 0.25 * front + 0.06 * k.j },
+          {
+            a: to + s * 3 + 4 * k.j,
+            r: mix(0.43, 0.42, front) + out,
+            z: z0 + up + 0.25 * front + 0.06 * k.j,
+          },
         ];
       };
-    const more = (a: number): Partial<Lock> => ({ chain: swings(a), hold: 0.3, tip: 0.08, fan: 0.17, belly: 0.55 });
+    const more = (a: number): Partial<Lock> => ({
+      chain: swings(a),
+      hold: 0.3,
+      tip: 0.08,
+      fan: 0.17,
+      belly: 0.55,
+    });
     const locks = cut(
       d,
       o,
       [
-        { count: 6, from: 70, to: 180, begin: 0.3, ends: ends(-0.02, -0.03), width: 0.13, thick: 0.05, body: 0.06, more },
-        { count: 6, from: -70, to: -180, begin: 0.3, ends: ends(-0.02, -0.03), width: 0.13, thick: 0.05, body: 0.06, more },
-        { count: 7, from: 54, to: 184, begin: 0, ends: ends(0.07, 0.01), width: 0.13, thick: 0.055, body: 0.09, more },
-        { count: 7, from: -56, to: -184, begin: 0, ends: ends(0.07, 0.01), width: 0.13, thick: 0.055, body: 0.09, more },
+        {
+          count: 6,
+          from: 70,
+          to: 180,
+          begin: 0.3,
+          ends: ends(-0.02, -0.03),
+          width: 0.13,
+          thick: 0.05,
+          body: 0.06,
+          more,
+        },
+        {
+          count: 6,
+          from: -70,
+          to: -180,
+          begin: 0.3,
+          ends: ends(-0.02, -0.03),
+          width: 0.13,
+          thick: 0.05,
+          body: 0.06,
+          more,
+        },
+        {
+          count: 7,
+          from: 54,
+          to: 184,
+          begin: 0,
+          ends: ends(0.07, 0.01),
+          width: 0.13,
+          thick: 0.055,
+          body: 0.09,
+          more,
+        },
+        {
+          count: 7,
+          from: -56,
+          to: -184,
+          begin: 0,
+          ends: ends(0.07, 0.01),
+          width: 0.13,
+          thick: 0.055,
+          body: 0.09,
+          more,
+        },
       ],
       vol,
     );
@@ -514,7 +714,9 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
     return {
       cap: { line: LINE, room: 0.024, shade: 0.75 },
       locks: [...combedTo(d, knot, 0.055 * vol, 15), ...looseTemples(d), ...tail],
-      ties: [{ at: { p: [0, 0.47, 0.845] }, way: [0, 0.9, 0.12], r: 0.062, thick: 0.024, chain: 'hair_pony' }],
+      ties: [
+        { at: { p: [0, 0.47, 0.845] }, way: [0, 0.9, 0.12], r: 0.062, thick: 0.024, chain: 'hair_pony' },
+      ],
     };
   },
   /** Combed up into a knot. */
@@ -541,7 +743,17 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
           ],
         });
       }
-      locks.push({ path, width: 0.075, thick: 0.05, flat: 0.3, strands: 2, fan: 0.08, tip: 0.2, root: 0.3, shade: 1 + 0.08 * d.j });
+      locks.push({
+        path,
+        width: 0.075,
+        thick: 0.05,
+        flat: 0.3,
+        strands: 2,
+        fan: 0.08,
+        tip: 0.2,
+        root: 0.3,
+        shade: 1 + 0.08 * d.j,
+      });
     }
     return {
       cap: { line: LINE, room: 0.024, shade: 0.75 },
@@ -779,7 +991,10 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         }
       return out;
     });
-    return { cap: { line: LINE.map(([a, z]) => [a, a < 60 ? 1.2 : z] as const), top, room: 0.014, shade: 0.9 }, locks };
+    return {
+      cap: { line: LINE.map(([a, z]) => [a, a < 60 ? 1.2 : z] as const), top, room: 0.014, shade: 0.9 },
+      locks,
+    };
   },
   /** Thin and grey: receding, combed back. */
   combed_back: (d, { vol }) => {
