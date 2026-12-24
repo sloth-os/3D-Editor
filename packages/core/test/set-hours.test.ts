@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SceneEvaluator } from '../src/eval/evaluate';
 import { shotScene } from '../src/eval/shot-scene';
 import { getShots } from '../src/desk/shots';
+import { defaultLook } from '../src/doc/film-defaults';
 import { listSets, readSet, skyOfSet } from '../src/sets';
 import { SET_LIGHTS } from '../src/sets/kinds/light';
 import { TIMES_OF_DAY, TIME_OF_LIGHT, timeNamed } from '../src/sets/light/times';
@@ -60,6 +61,15 @@ describe('the times of day', () => {
     for (const l of SET_LIGHTS) expect(TIMES_OF_DAY[TIME_OF_LIGHT[l]].light).toBe(l);
   });
 
+  it('change the look a little, not the picture', () => {
+    const usual = defaultLook();
+    for (const t of Object.values(TIMES_OF_DAY))
+      for (const [k, v] of Object.entries(t.look ?? {}))
+        expect(Math.abs(Number(v) - Number(usual[k as keyof typeof usual])), `${t.id} ${k}`).toBeLessThan(
+          0.15,
+        );
+  });
+
   it('are read from headings', () => {
     expect(timeNamed('EXT. SEA - SUNSET', 'GOLDEN')).toBe('SUNSET');
     expect(timeNamed('EXT. SEA - MORNING', 'DAY')).toBe('MORNING');
@@ -98,6 +108,15 @@ describe('set.time_of_day', () => {
     expect(lit(doc, night)).toEqual(own);
   });
 
+  it('keeps fog out of a room', () => {
+    const { doc, run } = film();
+    run('set.create', { kind: 'INTERIOR', name: 'Kitchen', scene: '1' });
+    run('set.time_of_day', { time: 'FOG', id: ['1', '3'] });
+    const mist = (n: string) => doc.getFilm().scenes[n].world!.mist_density!;
+    expect(mist('3')).toBeGreaterThan(0.015);
+    expect(mist('1')).toBeLessThan(0.002);
+  });
+
   it('gives the scenes the hours of their headings', () => {
     const { doc, run, night, day, reports } = film();
     run('film.scene', { number: '2', set: 'Lane' });
@@ -112,6 +131,18 @@ describe('set.time_of_day', () => {
     expect(run('film.scene', { number: '2', set: null }).hour ?? null).toBeNull();
     expect(doc.listObjects().some((o) => o.custom_props[SET_PROPS_KEYS.hour])).toBe(false);
   });
+
+  it('comes with the light of light_rig.auto, except where a scene has a sky or an hour of its own', () => {
+    const { doc, run, night } = film();
+    run('film.scene', { number: '2', set: 'Lane' });
+    expect(run('light_rig.auto', { scene: '2', hours: false }).hours).toBeUndefined();
+    expect(doc.getFilm().scenes['2'].hour ?? null).toBeNull();
+    expect(run('light_rig.auto', {}).hours).toEqual([{ scene: '2', time: 'NIGHT' }]);
+    expect(lit(doc, night).lamps).toBeGreaterThan(0);
+    run('set.time_of_day', { time: 'FOG', id: '2' });
+    expect(run('light_rig.auto', { scene: '2' }).hours).toBeUndefined();
+    expect(doc.getFilm().scenes['2'].hour!.time).toBe('FOG');
+  }, 60_000);
 
   it('shares what an hour needs between scenes, and one shot may differ from its scene', () => {
     const { doc, run, night, day } = film();

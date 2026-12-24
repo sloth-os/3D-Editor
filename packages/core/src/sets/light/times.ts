@@ -72,7 +72,7 @@ const TIMES: readonly TimeOfDay[] = [
     elevation: 66,
     sun: '#fff8ea',
     sun_gain: 1.05,
-    look: { contrast: 0.04 },
+    look: { contrast: 1.04 },
   }),
   time('AFTERNOON', 'Afternoon', 'DAY', 'The warm, slanting light of the day', {
     elevation: 36,
@@ -92,7 +92,7 @@ const TIMES: readonly TimeOfDay[] = [
       ground: '#6a5a5c',
       sun_gain: 0.75,
       sky_gain: 0.8,
-      look: { temperature: 0.08, saturation: 0.05 },
+      look: { temperature: 0.08, saturation: 1.05 },
     },
   ),
   time('DUSK', 'Dusk', 'DUSK', 'After sunset: a last glow, the first lamps and windows'),
@@ -104,7 +104,7 @@ const TIMES: readonly TimeOfDay[] = [
     ground: '#2c3a58',
     sun_gain: 0.6,
     sky_gain: 0.95,
-    look: { temperature: -0.06, saturation: 0.05 },
+    look: { temperature: -0.06, saturation: 1.05 },
   }),
   time('NIGHT', 'Night', 'NIGHT', 'A blue night with stars and a moon: dark, but everything can be read'),
   time('FULL_MOON', 'Full Moon', 'NIGHT', 'Bright moonlight with clear shadows, silver edges', {
@@ -122,7 +122,7 @@ const TIMES: readonly TimeOfDay[] = [
     horizon: '#cfd5d7',
     sun_gain: 0.5,
     haze: 0.022,
-    look: { contrast: -0.03 },
+    look: { contrast: 0.97 },
   }),
   time(
     'SNOW_LIGHT',
@@ -189,11 +189,15 @@ export interface HourWish {
   brightness?: number;
 }
 
+/** Share of the mist outside that hangs in a room. */
+const IN_ROOMS = 0.04;
+
 /** A planned world changed to a time of day. */
 export function worldAt(
   world: Partial<WorldSettings>,
   t: TimeOfDay,
   wish: HourWish = {},
+  room = false,
 ): Partial<WorldSettings> {
   if (world.environment !== 'SKY') return world;
   const DEG = Math.PI / 180;
@@ -210,7 +214,8 @@ export function worldAt(
     sky_ground_color: color(t.ground, world.sky_ground_color) ?? hexLinear(own.ground),
     sun_intensity: (world.sun_intensity ?? own.intensity) * (t.sun_gain ?? 1) * gain,
     environment_strength: (world.environment_strength ?? own.ambient) * (t.sky_gain ?? 1) * gain,
-    mist_density: (world.mist_density ?? 0) + (t.haze ?? 0) + 0.03 * (wish.mist ?? 0) ** 1.6,
+    mist_density:
+      (world.mist_density ?? 0) + ((t.haze ?? 0) + 0.03 * (wish.mist ?? 0) ** 1.6) * (room ? IN_ROOMS : 1),
   };
   if (up !== undefined) next.sun_elevation = up * DEG;
   if (wish.azimuth !== undefined)

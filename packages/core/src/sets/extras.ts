@@ -450,10 +450,14 @@ export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPl
   if (extras.sky) changeSky(plan, extras.sky);
   if (extras.hour) {
     const t = TIMES_OF_DAY[extras.hour.time];
-    if (t) plan.world = worldAt(plan.world, t, extras.hour);
+    if (t) plan.world = worldAt(plan.world, t, extras.hour, isRoom(plan));
   }
   return plan;
 }
+
+/** Whether a set is a closed room, where fog stays outside. The lamp room is glass all round. */
+const isRoom = (p: SetPlan): boolean =>
+  (p.kind === 'INTERIOR' && p.variant !== 'LAMP_ROOM') || p.params.place === 'HALL';
 
 // ---------------------------------------------------------------- ground works
 

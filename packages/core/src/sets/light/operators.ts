@@ -6,7 +6,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import type { ShotData, ShotLight, WorldSettings } from '../../doc/types';
 import { createExportRenderDocument } from '../../export/document';
 import { filmBreakdown } from '../../film/breakdown';
-import { hourOfHeading } from '../../film/scene-set';
+import { hourOfHeading, ownWorld } from '../../film/scene-set';
 import { asList, colorParam, listed, refs, refuse, rgb, sceneNumberParam, shotOf } from '../../film/params';
 import { pollObjectMode, setSelection } from '../../operators/helpers';
 import type { OperatorContext } from '../../operators/context';
@@ -375,7 +375,7 @@ const autoOp = defineOperator({
     'the scene (film.scene mood). The lamps light their figure alone, go along with it, cannot be seen and ' +
     'burn in their shots only. Run it again after changes of staging, cameras or the hour: it replaces its own ' +
     'lamps and keeps rigs whose lamps somebody has changed. Needs shots with cameras. Returns {scenes: [{scene, hour, ' +
-    'room, key_from, light, shots: [{shot, people: [{name, did, before, after, rig}]}], rigs, removed, kept}], rigs}.',
+    'room, key_from, light, shots: [{shot, people: [{name, did, before, after, rig}]}], rigs, removed, kept}], rigs, hours}.',
   category: 'Light',
   redoable: true,
   schema: z.object({
@@ -393,6 +393,13 @@ const autoOp = defineOperator({
       .default(0)
       .describe('−1 soft and flat … 1 deep shadows; the mood of the scene counts besides'),
     replace: z.boolean().default(false).describe('Lay rigs anew too whose lamps somebody has changed'),
+    hours: z
+      .boolean()
+      .default(true)
+      .describe(
+        'First give scenes the hour of their headings when their set is made for another (set.time_of_day SCRIPT); ' +
+          'scenes that have an hour or a sky of their own keep it',
+      ),
   }),
   poll: pollObjectMode,
   execute(ctx, p) {
@@ -404,6 +411,7 @@ const autoOp = defineOperator({
     const numbers = p.scene?.map((n) => (inShots.includes(n) ? n : sceneOf(doc, n))) ?? inShots;
     if (!numbers.length)
       refuse('No shot belongs to a scene of the film: film.shot {shot, scene} says which', 'POLL_FAILED');
+    const hours = p.hours ? hoursBefore(doc, numbers) : [];
     const entry = createExportRenderDocument(doc);
     const scenes: ReturnType<typeof tell>[] = [];
     for (const n of numbers) {
@@ -411,9 +419,25 @@ const autoOp = defineOperator({
       if (lit) scenes.push(tell(lit));
       else ctx.report('WARNING', `Scene ${n} has no shots with cameras: there is nothing to light it for`);
     }
-    return { scenes, rigs: scenes.reduce((n, s) => n + s.rigs.length, 0) };
+    return {
+      scenes,
+      rigs: scenes.reduce((n, s) => n + s.rigs.length, 0),
+      ...(hours.length ? { hours } : {}),
+    };
   },
 });
+
+/** The hours of the headings for scenes that nobody has given a light yet. */
+function hoursBefore(doc: SceneDoc, numbers: readonly string[]): { scene: string; time: string }[] {
+  const out: { scene: string; time: string }[] = [];
+  for (const s of filmBreakdown(doc).scenes) {
+    const info = doc.getFilm().scenes[s.number];
+    if (!numbers.includes(s.number) || !info?.set || info.hour || ownWorld(doc, info)) continue;
+    const time = hourOfHeading(doc, s);
+    if (time && writeHour(doc, { scene: s.number }, { time }, info.set)) out.push({ scene: s.number, time });
+  }
+  return out;
+}
 
 const compass = (degrees: number): string =>
   ['+X', '+X +Y', '+Y', '−X +Y', '−X', '−X −Y', '−Y', '+X −Y'][((Math.round(degrees / 45) % 8) + 8) % 8];
