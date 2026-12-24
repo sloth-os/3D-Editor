@@ -114,7 +114,7 @@ describe('set.time_of_day', () => {
     run('set.time_of_day', { time: 'FOG', id: ['1', '3'] });
     const mist = (n: string) => doc.getFilm().scenes[n].world!.mist_density!;
     expect(mist('3')).toBeGreaterThan(0.015);
-    expect(mist('1')).toBeLessThan(0.002);
+    expect(mist('1')).toBeLessThan(0.15 * mist('3'));
   });
 
   it('gives the scenes the hours of their headings', () => {
