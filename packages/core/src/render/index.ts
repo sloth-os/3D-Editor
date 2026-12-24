@@ -994,27 +994,30 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         return ras.depth;
       };
     /** The depths a lamp of the film sees, without its own glowing parts: bulbs, shades, flames. */
-    const lampPass = (i: number): FilmDepthPass => (role, lamp) => (v, w, h) => {
-      const ras = new Rasterizer(w, h, v, {
-        color: NO_SAMPLES,
-        cov: NO_SAMPLES,
-        depth: pooledFloat32(`film shadow:${role}`, w * h),
-      });
-      ras.mode = SHADE_DEPTH;
-      ras.sortTriangles = false;
-      ras.nested = true;
-      ras.bufferCache = RENDER_BUFFERS;
-      ras.worldCache = worldCache;
-      for (const d of draws)
-        if (
-          !d.wet &&
-          // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
-          d.unlit?.[i] !== 1 &&
-          !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp))
-        )
-          drawItem(ras, d);
-      return ras.depth;
-    };
+    const lampPass =
+      (i: number): FilmDepthPass =>
+      (role, lamp) =>
+      (v, w, h) => {
+        const ras = new Rasterizer(w, h, v, {
+          color: NO_SAMPLES,
+          cov: NO_SAMPLES,
+          depth: pooledFloat32(`film shadow:${role}`, w * h),
+        });
+        ras.mode = SHADE_DEPTH;
+        ras.sortTriangles = false;
+        ras.nested = true;
+        ras.bufferCache = RENDER_BUFFERS;
+        ras.worldCache = worldCache;
+        for (const d of draws)
+          if (
+            !d.wet &&
+            // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
+            d.unlit?.[i] !== 1 &&
+            !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp))
+          )
+            drawItem(ras, d);
+        return ras.depth;
+      };
     const lamps = lights.casters.filter((c) => c?.kind === 'lamp' && (c.use || shadowMode === true));
     const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
     let boxes: Bounds[] | null = null;

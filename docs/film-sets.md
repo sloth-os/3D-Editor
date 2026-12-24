@@ -252,8 +252,8 @@ set for them.
 
 `set.time_of_day {time: "NIGHT", id: "3"}` gives film scene 3 an hour of its own. Sun, sky, mist and
 the look of the scene change; when it is dark lamps burn, windows are lit, stars and a moon stand in
-the sky, and the beam of a lighthouse turns. The set stays as it is, and so do the other scenes that
-play in it. `set.time_of_day {time: "SCRIPT"}` gives every scene the hour its heading names
+the sky, and a lighthouse burns. The set stays as it is, and so do the other scenes that play in it.
+`set.time_of_day {time: "SCRIPT"}` gives every scene the hour its heading names
 (`EXT. ISLAND - NIGHT`), where that is not the hour of its set; `light_rig.auto` does this first by
 itself.
 
