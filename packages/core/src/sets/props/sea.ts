@@ -1059,7 +1059,9 @@ export function buildFishingBoat(o: { length: number; load: boolean; lit: boolea
   const rows = 7;
   const sheer = (t: number): number => 0.98 + 0.62 * (1 - t) ** 2.6 + 0.16 * smoothstep(0.7, 1, t);
   const breadth = (t: number): number =>
-    p.half * Math.sin(Math.PI * Math.min(1, 0.02 + t * 0.6)) ** 0.62 * (1 - 0.16 * smoothstep(0.7, 1, t));
+    p.half *
+    Math.sin(Math.PI * Math.min(1, 0.0015 + t * 0.6185)) ** 0.62 *
+    (1 - 0.16 * smoothstep(0.7, 1, t));
   /** A section from keel to rail on one side: k 0 … rows. */
   const point = (t: number, k: number, inset: number): Vec3 => {
     const u = k / rows;

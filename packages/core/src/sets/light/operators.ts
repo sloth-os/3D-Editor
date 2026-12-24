@@ -5,6 +5,8 @@ import { getShots } from '../../desk/shots';
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { ShotData, ShotLight, WorldSettings } from '../../doc/types';
 import { createExportRenderDocument } from '../../export/document';
+import { filmBreakdown } from '../../film/breakdown';
+import { hourOfHeading } from '../../film/scene-set';
 import { asList, colorParam, listed, refs, refuse, rgb, sceneNumberParam, shotOf } from '../../film/params';
 import { pollObjectMode, setSelection } from '../../operators/helpers';
 import type { OperatorContext } from '../../operators/context';
@@ -608,9 +610,12 @@ const reportOp = defineOperator({
 
 const timeSchema = z.object({
   time: z
-    .enum(TIME_IDS)
+    .enum([...TIME_IDS, 'SCRIPT'])
     .optional()
-    .describe('The hour or weather; light_rig.describe tells what each is. Needed unless `remove`'),
+    .describe(
+      'The hour or weather; light_rig.describe tells what each is. SCRIPT gives scenes the hour of their headings, ' +
+        'wherever that is not the hour of their set. Needed unless `remove`',
+    ),
   target: z
     .enum(['project', 'scene', 'shot'])
     .optional()
@@ -658,6 +663,7 @@ function timeOfDay(ctx: OperatorContext, p: z.output<typeof timeSchema>) {
     p.target ??
     (!ids.length ? 'project' : ids.every((i) => scenes[i.trim().toUpperCase()]) ? 'scene' : 'shot');
   if (!p.time && !p.remove) refuse('Say which `time`, or `remove`');
+  if (p.time === 'SCRIPT') return byScript(ctx, p, ids);
   if (target !== 'project' && !ids.length) refuse(`\`id\` says which ${target}`);
   const hour: HourRequest | null = p.remove
     ? null
@@ -701,6 +707,25 @@ const sunOf = (w: Partial<WorldSettings>) => ({
   elevation: Math.round((w.sun_elevation ?? 0) / DEG),
   rotation: Math.round((w.sun_rotation ?? 0) / DEG),
 });
+
+/** Every scene at the hour its heading names. */
+function byScript(ctx: OperatorContext, p: z.output<typeof timeSchema>, ids: readonly string[]) {
+  const { doc } = ctx;
+  if (p.target && p.target !== 'scene')
+    refuse('SCRIPT is for scenes: headings name the hour of a whole scene');
+  const script = filmBreakdown(doc).scenes;
+  if (!script.length) refuse('The film has no script whose headings could name an hour', 'POLL_FAILED');
+  const asked = ids.map((i) => sceneOf(doc, i.trim().toUpperCase()));
+  const done = script
+    .filter((s) => doc.getFilm().scenes[s.number]?.set && (!asked.length || asked.includes(s.number)))
+    .map((s) => {
+      const time = hourOfHeading(doc, s);
+      const { set } = doc.getFilm().scenes[s.number];
+      const made = writeHour(doc, { scene: s.number }, time ? { time } : null, set);
+      return { scene: s.number, heading: s.heading, time: made?.time ?? null };
+    });
+  return { target: 'scene' as const, done };
+}
 
 /** An hour for everything: the sets are planned for it, the world of the project gets its sky. */
 function ofProject(ctx: OperatorContext, hour: HourRequest | null, only: string | undefined) {

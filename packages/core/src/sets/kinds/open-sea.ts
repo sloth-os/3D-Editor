@@ -142,7 +142,7 @@ export function openSea(b: SetBasics, p: CoastParams): SetPlan {
     lens: 26,
     note: 'close over the water, looking up at the bow and the wheel',
   });
-  pl.camera('bow', aboard(0.35 * s, -length * 0.4, q.deck + 1.25), head(1.25), {
+  pl.camera('from_bow', aboard(0.35 * s, -length * 0.4, q.deck + 1.25), head(1.25), {
     shot: 'MEDIUM',
     lens: 30,
     note: 'from the bow back to the wheel',

@@ -502,8 +502,12 @@ const sceneOp = defineOperator({
       ...(sets === film.sets ? {} : { sets }),
     });
     const mine = script.find((s) => s.number === p.number);
-    if (other && next.set && mine) hourOfHeading(doc, mine);
-    next = doc.getFilm().scenes[p.number];
+    const hour = other && mine ? hourOfHeading(doc, mine) : null;
+    if (hour)
+      ctx.report(
+        'INFO',
+        `'${mine!.heading}' plays in a set that is lit for another hour: set.time_of_day {time: '${hour}', id: '${p.number}'} gives it that hour in this scene`,
+      );
     return {
       number: p.number,
       heading: mine?.heading ?? null,

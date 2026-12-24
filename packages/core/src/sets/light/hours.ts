@@ -74,7 +74,7 @@ export function requestAt(set: SetRecord, hour: HourRequest): { request: SetRequ
   const { time, azimuth, elevation, mist, brightness } = hour;
   const was = had.sky;
   const sky =
-    byHour && !was
+    !was && (byHour || t.light === 'DAY')
       ? undefined
       : { ...skyFor(t.light, set.info.size[0]), ...(was ? { mist: was.mist, clouds: was.clouds } : {}) };
   return {
@@ -450,7 +450,13 @@ export function writeHour(
   if (!has) return null;
   const clean = strip(has);
   if (!hour) {
-    if (has.hour) write(doc, target, clean);
+    if (has.hour) {
+      // a scene plays under the sky of its set again
+      const home = 'scene' in target ? doc.getFilm().scenes[target.scene].set : null;
+      const record = home ? readSet(doc, home) : null;
+      const sky = record?.info.world ? skyInScene(doc, record, record.info.world) : null;
+      write(doc, target, { ...clean, world: sky ? { ...sky, ...clean.world } : clean.world });
+    }
     sweepHours(doc);
     return null;
   }
