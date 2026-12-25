@@ -207,7 +207,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
         warnings: r.warnings,
         infos: r.infos,
         ...(r.left_out ? { less_bad_left_out: r.left_out } : {}),
-        looked_at: a.pictures ? `the pictures of ${r.looked} shots` : 'no pictures (pass pictures: true)',
+        looked_at: a.pictures ? `the pictures of ${r.looked} shot${r.looked === 1 ? '' : 's'}` : 'no pictures (pass pictures: true)',
         ...(r.not_looked.length ? { no_time_for: r.not_looked } : {}),
         listened: r.listened ? 'to the whole mix' : 'no (pass sound: true)',
         findings: r.findings.slice(0, limit).map(findingOf),

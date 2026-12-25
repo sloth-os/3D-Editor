@@ -1437,7 +1437,8 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
           operator,
           result: res.result ?? null,
           ...(res.ok ? {} : { error: oneLine(res.error ?? 'unknown error'), code: errorCode(res) }),
-          reports: res.reports,
+          // (what it failed with is `error` already)
+          reports: res.ok ? res.reports : res.reports.filter((r) => r.message !== res!.error),
           duration_ms: round(res.durationMs, 2),
           selection: selectionSummary(p),
         };

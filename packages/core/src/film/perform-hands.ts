@@ -35,6 +35,29 @@ const LIFTS = /^(?:lift|raise)$/;
 const HIGH = /\b(?:up|high|aloft|over (?:his|her|their) heads?)\b/i;
 /** What needs no movement: the arm keeps it before the body. */
 const CARRIES = /^(?:hold|carry|clutch)$/;
+/** 'with the lantern in his hand', 'a paper boat in her hands': what somebody has while they do something else. */
+const WITH_IT =
+  /(?:\bwith|,|\band)\s+((?:an?|the|his|her|their)\s+[^,.;]+?)\s+in\s+(?:his|her|their|one|both)\s+(?:\w+\s+)?(?:hands?|arms?|fist)\b/i;
+/** What is taken into a hand is smaller than this (m). */
+export const IN_HAND_M = 0.6;
+/** What one works at with the hands. */
+const WORKS = /^(?:mend|repair|fix|sew|carve|polish|wind|unfold)$/;
+
+/** What a sentence says somebody has in the hands meanwhile, '' for nothing. */
+export const inTheirHands = (text: string): string => WITH_IT.exec(text)?.[1] ?? '';
+
+/** Whether a deed puts a thing into somebody's hand, or needs it there. */
+export const isPutInHand = (d: ScriptDeed): boolean =>
+  d.kind === 'HANDLE' &&
+  !!d.object &&
+  !/^(?:on|off)$/.test(d.particle) &&
+  !/^(?:pull|get)$/.test(d.verb) &&
+  [TAKES, HOLDS, GIVES, WORKS, THROWS].some((re) => re.test(d.verb));
+
+/** What is larger than this is lifted by nobody (m). */
+const LIFTED_M = 1.5;
+/** What is farther off is not what somebody has in mind who lifts or holds it without going there (m). */
+const AT_HAND_M = 6;
 const PUTS = /^(?:put|drop|set|lay|place|hang|release)$/;
 const GIVES = /^(?:give|hand|pass|offer|bring)$/;
 /** How fast it flies, by the verb (m/s). */
@@ -254,11 +277,37 @@ export class PerformHands extends PerformMoves {
     if (THROWS.test(verb) && (own || thing?.small)) return this.throws(p, d, b, t, what, thing ?? null);
     const to = d.partner ?? d.ways.find((w) => w.who && w.how === 'to')?.who;
     if (GIVES.test(verb) && to && (own || thing?.small)) return this.gives(p, to, b, t, what, d);
+    // the lamp that hangs from the ceiling is not the one she gives him
+    if (thing && ((GIVES.test(verb) && to) || this.outOfReach(p, thing, verb))) {
+      this.takes(p, d, b, t, what, null);
+      return `there is no '${what}' that goes into a hand (${thing.label} does not): make one, called so`;
+    }
     if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, what);
     // what one reads or carries is in the hand when the script first tells of it
     if (HOLDS.test(verb) && !own && thing && this.inHand(p, thing, word, b.text))
       return this.shows(p, d, b, t, thing);
     return this.takes(p, d, b, t, what, own ? null : (thing ?? null));
+  }
+
+  /** Whether a thing that is lifted or carried cannot be the one that is meant: too large, too high, too far away. */
+  private outOfReach(p: Player, t: PerformThing, verb: string): boolean {
+    // (what is small is brought to the hand from wherever it was put)
+    if (t.small || (!LIFTS.test(verb) && !CARRIES.test(verb))) return false;
+    if (flat(middle(t), p.at) > AT_HAND_M) return true;
+    if (!LIFTS.test(verb)) return false;
+    const size = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i]));
+    return size > LIFTED_M || t.min[2] - p.at[2] > p.b.height;
+  }
+
+  /** Has somebody hold what a sentence says they have in their hands meanwhile; the answer: why they do not. */
+  protected holdsIt(p: Player, text: string): string | null {
+    const what = inTheirHands(text);
+    const word = headNoun(what);
+    if (!what || OWN.test(word) || (p.holds && isCalled(p.holds.act.what, word) > 0)) return null;
+    const [thing] = this.s.things(what, p.at).filter((x) => x.small);
+    if (!thing?.id) return `there is no '${what}' that goes into a hand: make one, called so`;
+    this.inHand(p, thing, word, text);
+    return null;
   }
 
   /** What 'it' is: what one has in the hand to give or to put down, what the sentence named last, or the one before. */

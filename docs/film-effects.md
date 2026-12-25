@@ -815,6 +815,9 @@ stay on the objects they are given.
 { "kind": "ARC", "from": "Ruth", "from_bone": "hand.R", "to": "Otto", "frame": 30, "length": 20, "color": [0.5, 1, 0.4] }
 ```
 
+LIGHTNING without `from` and `to` needs only its `scene`: it strikes far off in the sky of the shot that
+speaks of it, beside the middle of the picture, half a second after the shot begins.
+
 It returns the frames of the strikes. `sound.design` lets the thunder follow each flash, three
 seconds for each kilometre, and gives arcs, beams, what breaks, burns away or appears, crowds and
 flocks [their sounds](film-sound.md#sound-to-picture) as well.
@@ -828,7 +831,7 @@ flocks [their sounds](film-sound.md#sound-to-picture) as well.
 | `from_bone`  | With an armature as `from`: the bone, a hand                                                      |
 | `to`         | Where it goes: a place in the world, or an object it stays on                                     |
 | `to_offset`  | Metres from the middle of the object `to`, along the axes of the world                            |
-| `frame`      | Frame it begins (default: the current one)                                                        |
+| `frame`      | Frame it begins (default: where its scene does; without a scene the current one)                  |
 | `length`     | Frames it lasts (ARC and BEAM: default 48, null for good; LIGHTNING: over which the strikes come) |
 | `strikes`    | LIGHTNING: how many, one after another                                                            |
 | `scatter`    | LIGHTNING: metres the later strikes land beside the first                                         |

@@ -806,12 +806,14 @@ const THING_NEARER = [1, 0.75, 0.55] as const;
 
 /** The height a building or a tree is looked at from, over the ground (m), and from how much nearer. */
 const EYE_M = 1.6;
+/** What hangs so high is over people's heads (m), and is looked up at: from its height, beams are in the way. */
+const OVERHEAD_M = 1.8;
 const BUILDING_NEARER = [1, 0.8, 0.65, 0.5] as const;
 
 /**
  * A picture of a thing, `high` metres of the scene high: from the side the scene is filmed from, a little
- * round its corner; what lies low is looked down at, what hangs or stands tall is met at its height, and what
- * is larger than people is looked up at from the ground, where they would stand.
+ * round its corner; what lies low is looked down at, what stands tall is met at its height, and what hangs over
+ * their heads or is larger than people is looked up at.
  */
 function thingView(
   ctx: OperatorContext,
@@ -828,7 +830,7 @@ function thingView(
   const lens = high < 0.7 ? 85 : high < 1.6 ? 50 : 35;
   const reach = (high * lens * scene.aspect) / DESK_SENSOR_WIDTH_MM;
   const [bx, by] = audienceSide(scene, line, s.frame_start) ?? [0, -1];
-  const down = b.min[2] > 1.2 ? 4 : high > 1.6 ? 12 : 32;
+  const down = b.min[2] > OVERHEAD_M ? -14 : b.min[2] > 1.2 ? 4 : high > 1.6 ? 12 : 32;
   const around = (deg: number, steeper: number, nearer: number): CameraPose => {
     const r = (deg * Math.PI) / 180;
     const e = (Math.min(75, down + steeper) * Math.PI) / 180;

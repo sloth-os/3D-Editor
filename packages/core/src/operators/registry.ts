@@ -5,6 +5,7 @@ import { Emitter } from '../util/emitter';
 import { isMeshMemoryError } from '../mesh/memory';
 import { geometryMemoryRefusals, geometryMemoryRefusalsSince } from '../eval/memory';
 import { operatorMemoryRefusal } from './memory';
+import { describeIssue, parseValues, placeholderIn } from './param-values';
 import {
   closeJsonSchemaObjects,
   describeUnknownParams,
@@ -126,7 +127,8 @@ export class OperatorRegistry {
    * Parses params, applying defaults. Throws OperatorError('INVALID_PARAMS') for invalid values and
    * for parameter names the schema does not declare (also inside nested parameter objects), with
    * did-you-mean suggestions and the valid names: a misspelled key must never fall back to the
-   * default silently. Keys whose value is `undefined` count as not given.
+   * default silently. Keys whose value is `undefined` count as not given. A colour is taken as '#rrggbb' and as
+   * scene-linear numbers, whichever the schema keeps (param-values.ts).
    */
   parseParams(id: string, params: unknown): unknown {
     const def = this.ops.get(id);
@@ -135,9 +137,8 @@ export class OperatorRegistry {
     const problems: string[] = [];
     const unknown = findUnknownParams(def.schema, input);
     if (unknown.length) problems.push(describeUnknownParams(unknown), ...unknownParamHints(unknown));
-    const res = def.schema.safeParse(input);
-    if (!res.success)
-      problems.push(res.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; '));
+    const res = parseValues(def.schema, input);
+    if (!res.success) problems.push(res.error.issues.map((i) => describeIssue(i, input)).join('; '));
     if (problems.length)
       throw new OperatorError(`Invalid parameters for ${id}: ${problems.join('. ')}`, 'INVALID_PARAMS');
     return res.data;
@@ -225,7 +226,9 @@ export class OperatorRegistry {
       }
       return finish(true, result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      let message = err instanceof Error ? err.message : String(err);
+      const open = placeholderIn(params);
+      if (open && !message.includes('placeholder')) message += `. ${open}: put the value there`;
       if (err instanceof OperatorError) code = err.code;
       // a stored mesh the host would not decode, or a failure that reports a modifier (or text
       // surface) the host skipped for memory during the run (Apply, Convert): lower the geometry

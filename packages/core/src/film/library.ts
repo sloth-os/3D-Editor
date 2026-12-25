@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import { VOICE_NAMES, type VoiceName } from '../audio/voice/voices';
 import { VOICE_NOISES, type VoiceNoise } from '../audio/voice/noises';
 import { SOUND_GENERATORS } from '../audio/generators';
@@ -531,6 +532,21 @@ const DECAL_STAIN_WORDS: Readonly<Record<DecalStain, string>> = {
 
 // ------------------------------------------------------------------------------------ the index
 
+/** More words the single things of a set are looked for by. */
+const ITEM_WORDS: Readonly<Record<string, string>> = {
+  LANTERN: 'lamp light oil storm',
+  OPEN_BOOK: 'reading diary',
+  PAPERS: 'letter letters map sheet',
+  TEDDY: 'bear toy',
+  BLOCKS: 'toy bricks',
+  ALARM_CLOCK: 'watch time',
+  GRAMOPHONE: 'music record player',
+  CUP: 'tea coffee',
+  MUG: 'tea coffee cocoa cup',
+  BREAD_BOARD: 'loaf',
+  FRUIT_BOWL: 'apple apples fruit',
+};
+
 const plain = (id: string): string => id.replace(/_/g, ' ').toLowerCase();
 
 function items(): Item[] {
@@ -606,6 +622,23 @@ function items(): Item[] {
       set: '<set>',
       location: '<[x, y, z]>',
     });
+  // what is one of a prop's choices is looked for by its own name: a lantern, a cup
+  for (const id of ['thing', 'tableware']) {
+    const p = SET_PROPS.get(id)!;
+    const items = (p.schema.shape as unknown as { item: z.ZodDefault<z.ZodEnum> }).item
+      .unwrap()
+      .options.map(String);
+    for (const item of items)
+      add(
+        'prop',
+        `${id}/${item}`,
+        plain(item),
+        `${plain(item).replace(/^./, (c) => c.toUpperCase())}, small enough to be held: with a \`name\` people of the script take it`,
+        `${plain(p.category)} hand ${ITEM_WORDS[item] ?? ''}`,
+        'set.prop',
+        { model: id, params: { item }, name: '<what the script calls it>', location: '<[x, y, z]>' },
+      );
+  }
   // the store's mannequins stand in for people in a plan: a film has characters
   for (const m of BUILTIN_CATALOG.filter((x) => !x.tags.includes('mannequin')))
     add(
@@ -866,7 +899,7 @@ function items(): Item[] {
     'Lightning strikes and lights the whole scene for a moment; `strikes` over `length` frames make a storm',
     'thunderstorm flash thunderbolt bolt strike strikes',
     'fx.bolt',
-    { from: place, to: place, frame: '<scene frame>' },
+    { scene: '<scene number>' },
   );
   add(
     'effect',

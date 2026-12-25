@@ -137,6 +137,19 @@ export function describedAs(label: string, what: string): number {
   ).size;
 }
 
+/**
+ * How well a label is what the script says, to choose among things of one kind: the more of its words the better, and
+ * what has the very noun before what is only of that kind: 'the lantern' is the 'Paper Lantern', not the 'Hanging Lamp'.
+ */
+export function fitsWords(label: string, what: string): number {
+  const noun = singular(headNoun(what));
+  const own = label
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .some((w) => singular(w) === noun);
+  return describedAs(label, what) + (own ? 0.5 : 0);
+}
+
 /** How well a mark, by its name, is what the script calls by a noun: 'seat_chair_2' is a chair. */
 export const markCalled = (m: Pick<StageMark, 'name'>, word: string): 0 | 1 | 2 =>
   isCalled(m.name.replace(/_\d+$|_/g, ' ').trim(), word);

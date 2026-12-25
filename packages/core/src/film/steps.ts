@@ -17,6 +17,7 @@ import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
 import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { filmChecks, type FilmFinding } from './checks';
+import { heldCalls, heldThings, scenesWithout } from './held';
 import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
 import { missingHour } from './scene-set';
@@ -37,6 +38,7 @@ export const FILM_STEPS = {
   breakdown: 'What the script calls for',
   cast: 'The people',
   sets: 'The places',
+  things: 'What they have in their hands',
   shots: 'The shots and their cameras',
   voices: 'The voices',
   acting: 'The acting',
@@ -124,6 +126,9 @@ const EFFECT_WORDS: readonly (readonly [RegExp, EffectName])[] = [
   [/\bswallows (?:fly|dart|circle)\b|\bsparrows\b|\bstarlings\b|\bflock of birds\b/i, 'SONGBIRDS'],
   [/\bbirds (?:fly|circle|rise|scatter|dart|wheel)\b/i, 'SONGBIRDS'],
 ];
+/** What falls or drives all around whoever looks, under the open sky. */
+const OUTDOORS: ReadonlySet<EffectName> = new Set(['rain', 'downpour', 'snow', 'blizzard', 'sand']);
+
 /** Effects that show the same thing. */
 const LIKE: Partial<Record<EffectName, readonly EffectName[]>> = {
   rain: ['downpour'],
@@ -228,6 +233,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   breakdown();
   cast();
   sets();
+  things();
   shots();
   voices();
   acting();
@@ -302,6 +308,26 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         ? `Without a set: ${few(missing.map((s) => `${s.number} (${s.heading})`))}. Scenes can share one`
         : `${count(scenes.length, 'scene')} in ${count(new Set(scenes.map((s) => settings.scenes[s.number]!.set)).size, 'set')}`,
       calls,
+    );
+  }
+
+  /** What the script puts into hands has to be there before shots show it and people take it. */
+  function things(): void {
+    const all = heldThings(scenes);
+    if (!all.length) return add('things', 'none', 'The script puts nothing into their hands');
+    const missing = all.flatMap((t) => {
+      const lack = scenesWithout(doc, t);
+      return lack.length ? [{ ...t, scenes: lack }] : [];
+    });
+    add(
+      'things',
+      stateOf(all.length - missing.length, all.length),
+      missing.length
+        ? `Nothing in the project is called so and fits into a hand: ${few(
+            missing.map((t) => `${t.what} (scene ${t.scenes.join(', ')})`),
+          )}. Without it nobody can take, hold or give it`
+        : few(all.map((t) => t.what)),
+      missing.flatMap((t) => heldCalls(doc, t, scenes)),
     );
   }
 
@@ -385,7 +411,12 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       const name = effectOf(o);
       return name ? [{ o, name }] : [];
     });
-    const wanted = scenes.flatMap((s) => spokenEffects(s).map((name) => ({ name, scene: s.number })));
+    // the rain on the window of a room is not in the room
+    const wanted = scenes.flatMap((s) =>
+      spokenEffects(s)
+        .filter((name) => s.int_ext !== 'INT' || !OUTDOORS.has(name))
+        .map((name) => ({ name, scene: s.number })),
+    );
     /** Whether an effect that shows it is seen in the scene. */
     const seen = (w: { name: EffectName; scene: string }): boolean =>
       there.some(({ o, name }) => {
