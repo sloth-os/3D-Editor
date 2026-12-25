@@ -64,6 +64,8 @@ const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/
 
 /** The clip that brings the hand down to a thing and up with it as far as the waist. */
 const PICKS_UP = 'pick_up';
+/** The clip of hands on a wheel. */
+const STEERS = 'turn_wheel';
 const TOUCH_M = 0.42;
 /** Farther than this from a thing one goes to it before one takes it (m). */
 const REACH_M = 0.75;
@@ -362,12 +364,14 @@ export class PerformHands extends PerformMoves {
         this.turn(p, yawTo(p.at, c), Math.max(t.from, p.free), b.text);
     }
     const from = Math.max(t.from, p.free);
-    if (thing) this.seesThing(p, thing, from - 3, b.text);
-    else if (d.partner) this.look(p, { type: 'WHO', who: d.partner }, from - 3, b.text);
     const keeps = !!thing?.id && thing.small && TAKES.test(d.verb);
     const high = keeps && (!!holder || !this.isLow(p, middle(thing)[2]));
     const own = !!p.holds && !thing && (!word || isCalled(p.holds.act.what, word) > 0);
     const does = this.clipWith(p, d, own ? p.holds!.act.what : '');
+    // whoever steers looks where they go
+    if (does?.id === STEERS) this.gaze.past(p, from, b.text);
+    else if (thing) this.seesThing(p, thing, from - 3, b.text);
+    else if (d.partner) this.look(p, { type: 'WHO', who: d.partner }, from - 3, b.text);
     // 'lifts the lamp' off the shelf: the hand goes to it, and then up with it
     const up = (LIFTS.test(d.verb) || HIGH.test(d.rest)) && does?.id !== PICKS_UP ? does : null;
     const lifts = keeps ? up : null;
