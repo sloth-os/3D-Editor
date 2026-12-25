@@ -83,7 +83,9 @@ boneyard that is never closed is plain text.
   `film.shots_from_script` write the numbers into the script, so that links stay when scenes are
   added or moved.
 - **Characters** are those who speak, and those a scene names or introduces: `MILA (9)`,
-  `A ROBOT looks up`.
+  `A ROBOT looks up`. What follows a name where it first comes describes them: after
+  `TOVE, 8, a girl in a red scarf, crosses the square.` the breakdown knows her age and what she
+  wears, and offers the character that comes closest.
 - **Lines** `{speaker, text, parenthetical, extensions, dual, seconds}`: a cue is one line, or
   several where a parenthetical parts it.
 - **Beats** are the sentences of the action: who does what, what kind of action it is (somebody
@@ -280,7 +282,8 @@ lighthouse. An effect (`fx.add`) is framed by what is seen of it, a fire by its 
 larger than any picture (a beam of light, the sea) is shown from the camera spot of the set that
 shows where it comes from. What somebody sees far away that no object stands for (the horizon) is a
 view from their eyes, the way they look or past the others, where it is open there; in a room it is
-the view out of the window, up to which they go.
+the view out of the window, up to which they go. The sky, the moon or the first snow are seen the
+way somebody looks up: past the roofs and the tree tops.
 
 A picture of one person alone sees as much of their face as it can, from its first frame to its
 last. Who walks is seen to come, from ahead and a little to the side, and the camera goes with them
@@ -341,6 +344,8 @@ it makes are keys on the characters and the things they use, to be changed like 
 | The script says                                | What happens                                                                                                         |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `walks to the window`, `runs over to Ben`      | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person         |
+| `crosses the square`, `walks across the yard`  | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins   |
+| `stops`, `pauses`, `stays`                     | They stand where the way has brought them, and breathe                                                               |
 | `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                     |
 | `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
@@ -475,7 +480,8 @@ strip, sized for the shape of the film:
 | `THE_END`     | The end, after the last shot and before the credits                        |
 
 - `length` left out is as long as the text takes to read, and at least what suits the preset (4 s
-  for an opening title, 1.5 s for one big word).
+  for an opening title, 1.5 s for one big word). A title on a shot ends with that shot, where the
+  shot is long enough to read it.
 - In the text, a line that begins with `{0.5}` is half the size (any factor from 0.05 to 8), one
   with `{2 ROUNDED}` twice the size and in that built-in face, and a tab parts a line into two
   columns that meet in the middle: a role and a name. A smaller line all in capitals is a label

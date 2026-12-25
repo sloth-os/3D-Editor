@@ -544,7 +544,11 @@ const titleOp = defineOperator({
       .describe("A smaller line under it; OPENING takes 'by' the author without one"),
     shot: z.string().min(1).max(200).optional().describe('The shot it stands on and moves with (name or id)'),
     frame: filmFrame('First frame: counted from the shot with shot, else a film frame').optional(),
-    length: frames('Film frames it stands (default: as long as it takes to read)', 1, 100_000).optional(),
+    length: frames(
+      'Film frames it stands (default: as long as it takes to read, and no longer than its shot)',
+      1,
+      100_000,
+    ).optional(),
     card: z
       .boolean()
       .default(false)
@@ -573,14 +577,16 @@ const titleOp = defineOperator({
       p.preset === 'OPENING' && p.text === undefined && settings.author ? `by ${settings.author}` : undefined;
     const second = p.second ?? by;
     const own = styleOf(doc, p.style);
-    const title = presetTitle(p.preset, text, {
-      second: second || undefined,
-      style: own,
-      face: own.font === undefined ? undefined : titleFace(doc, { font: own.font }),
-      frame: filmFrameShape(doc),
-      fps,
-      length: p.length,
-    });
+    const titled = (length?: number) =>
+      presetTitle(p.preset, text, {
+        second: second || undefined,
+        style: own,
+        face: own.font === undefined ? undefined : titleFace(doc, { font: own.font }),
+        frame: filmFrameShape(doc),
+        fps,
+        length,
+      });
+    let title = titled(p.length);
     let on = p.shot === undefined ? null : shotOf(doc, p.shot);
     let start: number;
     const end = p.preset === 'THE_END' && !on && p.frame === undefined;
@@ -605,7 +611,19 @@ const titleOp = defineOperator({
         if (!at) return refuse('That shot is not in the film (disabled)');
         doc.updateShotFilm(on!.id, { gap: Math.max(at.gap, title.frame_length) });
         start = -title.frame_length;
-      } else start = p.frame ?? Math.round(fps * (p.preset === 'OPENING' ? 0.75 : 0.3));
+      } else {
+        start = p.frame ?? Math.round(fps * (p.preset === 'OPENING' ? 0.75 : 0.3));
+        // it ends with its shot, where that is long enough to read it: sooner begun if need be
+        const shown = on && film.shots.find((s) => s.shot.id === on!.id)?.length;
+        if (shown && p.length === undefined && start >= 0 && start + title.frame_length > shown) {
+          const reads = Math.ceil(titleReadSeconds(title.text) * fps) + title.fade_in;
+          const from = p.frame ?? Math.min(start, Math.max(0, shown - reads));
+          if (shown - from >= reads) {
+            start = from;
+            title = titled(shown - from);
+          }
+        }
+      }
     }
     film = filmTimeline(doc);
     const base = on ? (film.shots.find((s) => s.shot.id === on.id)?.start ?? 0) : 0;
