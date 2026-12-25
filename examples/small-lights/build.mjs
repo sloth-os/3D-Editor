@@ -196,7 +196,7 @@ stage('shots', async () => {
   }
   await op('sound.speak_script', {});
   // the last picture stays until the light has gone up into the sky
-  await cut('8-080', { end_by: 60 });
+  await cut('8-080', { end_by: 78 });
 });
 
 // ----------------------------------------------------------------------------------- what moves
@@ -320,6 +320,9 @@ stage('acting', async () => {
       tell(`    ${a.frames[0]}-${a.frames[1]} ${a.who} ${a.does}  «${(a.by ?? '').slice(0, 60)}»`);
     for (const n of s.not_acted) tell(`    NOT ${JSON.stringify(n)}`);
   }
+  // what the film comes to is seen from near: the cut waits until her hands are open, and they stay so for a breath
+  await cut('8-070', { end_by: 18, mode: 'ROLL' });
+  await op('film.shot_time', { shot: '8-070', by: 1.9, at: 3.7 });
 });
 
 // -------------------------------------------------------------------------------------- directing
@@ -509,6 +512,16 @@ stage('direct sea', async () => {
 });
 
 stage('direct dawn', async () => {
+  // the island in the first light: air over the tower, and slowly nearer
+  await camera('8-010', {
+    at: [-72.3, -62.1, 1.6],
+    look: [5, 5, 1.6],
+    lens_mm: 35,
+    x: -0.45,
+    y: -0.15,
+    move: 'push_in',
+    amount: 0.4,
+  });
   // before him along the pier, his boat behind him
   await camera('8-020', {
     who: 'Grandpa',
@@ -555,7 +568,8 @@ stage('direct dawn', async () => {
     when: 0.9,
     focus: 'Mira',
     f_stop: 2.8,
-    move: null,
+    move: 'push_in',
+    amount: 0.25,
   });
   // from below, the two against the sky, and room for what rises between them
   await camera('8-080', {
@@ -867,7 +881,9 @@ stage('golden beam', async () => {
 stage('last firefly', async () => {
   const s = await shots();
   const [opens, rises] = [s['8-070'], s['8-080']];
-  const palms = { object: 'Mira', bone: 'hand.R', at: [0, 0.06, -0.045], form: 'FILL', radius: 0 };
+  // her hands come together 2.2 s into the shot, begin to open at 2.8 and are open at 3.5
+  const sec = (t) => opens.from + Math.round(t * 24);
+  const palms = { object: 'Mira', bone: 'palms', form: 'FILL', radius: 0 };
   await op('fx.swarm', {
     name: 'The Last Firefly',
     set: 'Island at Dawn',
@@ -875,20 +891,30 @@ stage('last firefly', async () => {
     count: 1,
     size: 0.055,
     brightness: 9,
+    watts: 5,
     wander: 0,
     path: [
-      // between her palms, from when they open
-      ...[0.74, 0.8, 0.86, 0.93, 1].map((share, i) => ({
-        frame: at(opens, share),
+      ...[2.2, 2.75, 2.9, 3.05, 3.2, 3.35, 3.5, 3.7, 4.5].map((t, i) => ({
+        frame: sec(t),
         ...palms,
-        ...(i ? {} : { wake: at(opens, 0.8) }),
+        ...(i ? {} : { wake: sec(2.2) }),
       })),
-      { frame: at(rises, 0.14), ...palms },
-      { frame: at(rises, 0.26), at: [8.58, -17.1, 2.2], form: 'FILL', radius: 0 },
-      { frame: at(rises, 0.5), at: [8.72, -17.28, 2.75], form: 'FILL', radius: 0 },
+      { frame: rises.from + 6, ...palms },
+      { frame: at(rises, 0.24), at: [8.58, -17.1, 2.3], form: 'FILL', radius: 0 },
+      { frame: at(rises, 0.5), at: [8.72, -17.28, 2.85], form: 'FILL', radius: 0 },
       { frame: rises.to, at: [8.9, -17.45, 4.2], form: 'FILL', radius: 0 },
     ],
   });
+  // she looks down at what she holds, then up at him; both follow it when it rises
+  const looks = (character, target, from) => op('character.look_at', { character, target, from });
+  const feels = (expression, amount, from) =>
+    op('character.expression', { character: 'Mira', expression, amount, frame: from, in: 12 });
+  await looks('Mira', 'The Last Firefly', sec(2));
+  await feels('content', 0.9, sec(2));
+  await looks('Mira', 'Grandpa', sec(4.6));
+  await feels('joy', 0.75, sec(4.5));
+  await looks('Mira', 'The Last Firefly', rises.from + 14);
+  await looks('Grandpa', 'The Last Firefly', sec(3.3));
 });
 
 // ------------------------------------------------------------------------------------------ surfaces
