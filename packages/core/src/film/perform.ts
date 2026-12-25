@@ -5,7 +5,7 @@ import { DeskScene } from '../desk/layout';
 import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { SceneActing, ScenePlace } from '../doc/types';
-import { swarmBox, swarmOf, type SwarmData } from '../fx/swarm';
+import { swarmBox, swarmLamp, swarmOf, type SwarmData } from '../fx/swarm';
 import { whileStill } from '../eval/still';
 import { emittersOf } from '../fx/tracks';
 import type { Mat4, Vec3 } from '../math/types';
@@ -353,7 +353,7 @@ function placeOf(
       const box = swarmBox(s, frame, times.fps);
       const [a, b] = [transformPoint3(m, box.min), transformPoint3(m, box.max)];
       const side = (f: (...v: number[]) => number) => [0, 1, 2].map((i) => f(a[i], b[i])) as Vec3;
-      return { min: side(Math.min), max: side(Math.max), id: s.lights[s.lights.length >> 1] ?? null };
+      return { min: side(Math.min), max: side(Math.max), id: swarmLamp({ swarm: s }) };
     };
     const first = moves(times.start);
     return { label, ...first, floor: first.min[2], small: false, effect: true, moves };
