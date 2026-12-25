@@ -1,4 +1,5 @@
 import type { SceneDoc } from '../../doc/scene-doc';
+import type { PlaceSoundChoice } from '../../doc/film-types';
 import type { ObjectData } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import { DeskScene, type CameraView } from '../../desk/layout';
@@ -8,7 +9,7 @@ import type { ScriptScene } from '../../film/scenes';
 import { filmTimeline, type FilmShot, type FilmTimeline } from '../../film/timeline';
 import { listSets, type SetRecord } from '../../sets/write';
 import type { StepSurface } from '../sfx/steps';
-import { placeNamed, type Place, type Weather } from './beds';
+import { isRoomName, placeNamed, type Place, type Weather } from './beds';
 import { hear, type HeardPlace } from './hear';
 import type { Heard } from './cue';
 import { surfaceNamed } from './words';
@@ -70,7 +71,7 @@ export class PictureReader {
     let before: Place | null = null;
     for (const run of this.runs) {
       if (run.part) continue;
-      const place = this.readPlace(run, before);
+      const place = chosenPlace(this.readPlace(run, before), this.choice(run.scene));
       this.places.set(run.scene, place);
       before = place;
     }
@@ -83,6 +84,12 @@ export class PictureReader {
         order.slice(i + 1).find((x) => !x.inside && x.night === p.night) ??
         null;
     });
+  }
+
+  /** What was chosen for the sound of a scene's place. */
+  choice(scene: string): PlaceSoundChoice {
+    const places = this.doc.getFilm().sound_design?.places;
+    return { ...places?.['*'], ...places?.[scene] };
   }
 
   place(scene: string): Place {
@@ -202,13 +209,13 @@ export class PictureReader {
       : placeNamed(scene ? `${scene.place} ${scene.area}` : said, inside);
     const night = scene?.daytime ? /NIGHT|DUSK/.test(scene.daytime) : /NIGHT|STORM|DUSK/.test(light);
     const weather = this.weatherOf(run, said, light);
-    if (before && before.night === night && !weather.said) {
-      // nobody says that it has stopped
+    if (before && before.night === night && !weather.calm && (inside || !set)) {
+      // nobody says that it has stopped; outside, a set shows what weather it has
       weather.rain = Math.max(weather.rain, before.weather.rain * GOES_ON);
       weather.wind = Math.max(weather.wind, before.weather.wind * GOES_ON);
       weather.thunder ||= before.weather.thunder && inside !== before.inside;
     }
-    const { said: _said, ...rest } = weather;
+    const { calm: _calm, ...rest } = weather;
     return {
       kind,
       variant,
@@ -225,14 +232,13 @@ export class PictureReader {
   }
 
   /** The weather of a scene: what falls in it, what its words say, and the light of its set. */
-  private weatherOf(run: SceneRun, words: string, light: string): Weather & { said: boolean } {
-    const w = { ...CALM, said: false };
+  private weatherOf(run: SceneRun, words: string, light: string): Weather & { calm: boolean } {
+    const w = { ...CALM, calm: false };
     const more = (p: Partial<Omit<Weather, 'thunder'>> & { thunder?: boolean }) => {
       w.rain = Math.max(w.rain, p.rain ?? 0);
       w.wind = Math.max(w.wind, p.wind ?? 0);
       w.snow = Math.max(w.snow, p.snow ?? 0);
       w.thunder ||= !!p.thunder;
-      w.said = true;
     };
     for (const o of this.objects.values()) {
       const falls = o.effect && WEATHER_EFFECTS[o.effect.preset];
@@ -243,10 +249,27 @@ export class PictureReader {
     // a hollow, or a calm that is told of, takes the storm away
     if (/\b(?:calm|still|windless|quiet|silent|shelter\w*)\b/i.test(words)) {
       w.wind = Math.min(w.wind, 0.15);
-      w.said = true;
+      w.calm = true;
     }
     return w;
   }
+}
+
+/** A place with what was chosen in place of what the film tells. */
+function chosenPlace(p: Place, c: PlaceSoundChoice): Place {
+  const out: Place = { ...p, weather: { ...p.weather } };
+  if (c.inside !== undefined) out.inside = c.inside;
+  if (c.night !== undefined) out.night = c.night;
+  if (c.place !== undefined) {
+    // words for a room lead into it, words for the open lead out
+    if (c.inside === undefined) out.inside = isRoomName(c.place);
+    [out.kind, out.variant] = placeNamed(c.place, out.inside);
+    out.words = c.place;
+    out.beam = false;
+  }
+  for (const k of ['rain', 'wind', 'snow', 'thunder'] as const)
+    if (c[k] !== undefined) Object.assign(out.weather, { [k]: c[k] });
+  return out;
 }
 
 const WEATHER_EFFECTS: Readonly<Record<string, Partial<Weather>>> = {

@@ -315,6 +315,59 @@ and 29.97 frames per second.
   second.
 - **Channels.** The lowest channel that is free there and holds only strips of the same bus.
 
+## Sound to picture
+
+`sound.design` gives a film its sound in one call, all but the voices and the music. It reads the
+picture as it is evaluated, so walks, clips, keys, physics and cuts all count, whoever made them,
+and writes ordinary strips. What it makes, by `parts`:
+
+| Part      | What is heard                                                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PLACES`  | A bed of up to five layers under every scene: its place, hour, season and weather, and what of it comes through the walls of a room. Single sounds now and then (a gull, a creak, an owl) where nobody speaks |
+| `STEPS`   | The feet of everybody who is seen: when a foot stops on the ground, on what it stands, walking, running, stamping, shuffling or landing, harder when faster                                                   |
+| `CLOTHES` | Coats, jackets, cotton, where arms and bodies move                                                                                                                                                            |
+| `TOUCHES` | What `film.perform` had people do with their hands and bodies: taps on glass, levers, things taken and put down, knees, sitting down, laughs and gasps in the voice of the role                               |
+| `EFFECTS` | Effects that are seen: fire, torches, splashes, fountains, explosions, fireworks, magic                                                                                                                       |
+| `IMPACTS` | Things that hit something, from physics, keys or a bounce, by their size, speed and material; a whoosh for what flies past the camera                                                                         |
+| `SCRIPT`  | What the action names: a horn, a knock, a door, a telephone, thunder, animals, a car. "Far off" makes it quiet, dull and wide                                                                                 |
+
+- **Place and weather** come from the set of the scene, its heading and action, and the effects in
+  it. Weather nobody mentions any more goes on more softly in the next scene of the same night,
+  unless its words or its set tell otherwise. The sea that is outside in one scene is heard through
+  the walls in the next.
+- **Ground** is found under the foot: the material of the set there, then the set's kind, then the
+  place. Grass in heavy rain is mud. **Shoes** and weight come from the figure.
+- **Distance and direction** are those from the camera of the shot. Level, side and high tones
+  follow while somebody walks. What the script names is never pushed far down.
+- **Cuts.** The beds of two scenes overlap by a quarter of a second on either side of the cut and
+  cross over; a transition gets its whole length. Steps belong to their shot and move with it.
+- **Rooms.** Every scene gets the room its place has (`room` of the scene), in which its voices and
+  effects are heard.
+
+**Making it again** after a change of picture or cut replaces the strips it made. A strip that was
+changed by hand since, or removed, stays as it is and is listed in `kept`; `again` makes it anew.
+What was chosen in `sound.foley` (ground, shoes, level), in `sound.ambience` (place, weather, level,
+overlap) and in `levels` is kept in the film and counts every time. A sound that was placed any
+other way is never touched.
+
+`sound.foley` makes only what bodies and things do, for some people, scenes or shots, and
+`sound.ambience` only the beds. `lead` and `lag` of a bed let a scene be heard before its picture
+begins or after it is over.
+
+## Rooms and distance
+
+A sound strip has three optional fields for the space it is in:
+
+- `room`: `{type, amount}`. Types are `SMALL_ROOM`, `ROOM`, `HALL`, `CHURCH`, `CAVE`, `OUTDOORS`,
+  `UNDERWATER`, `NEXT_DOOR` (through a wall), `PHONE` and `RADIO`. Without the field, dialogue and
+  effects have the room of their shot's scene; `null` is dry. The echo rings on after the strip.
+- `lowpass`: nothing above this frequency (Hz) is heard; for what is far away or behind something.
+- `pan_curve`: `[frame, pan]` from the strip's start, in place of `pan`.
+
+`sound.space` writes them, sets the room of whole scenes, and has a strip `follow` an object: its
+distance and direction from the camera then set level, side and high tones through every shot the
+strip lies under.
+
 ## The mix
 
 `createFilmMixer(doc, {decode})` plays the strips of a film. `prepare()` makes and decodes the
@@ -322,8 +375,9 @@ sounds and measures the film; `mixBlock(start, count)` then gives any stretch of
 always with the same samples. `mixFilm(doc, {decode, stems})` gives the whole film, a sound for each
 bus and the report. With `onBlock` it hands the film on piece by piece and keeps none of it.
 
-For every strip, in this order: `offset` and `speed`, `loop`, `gain_db` with its `envelope`, fades,
-`pan`, the bus, the bus's level, ducking, the gain of the film, the limiter.
+For every strip, in this order: its space (`room`, `lowpass`), `offset` and `speed`, `loop`,
+`gain_db` with its `envelope`, fades, `pan`, the bus, the bus's level, ducking, the gain of the
+film, the limiter.
 
 - **Pan.** A mono sound keeps its power from left to right. A stereo sound that is panned folds the
   far side in and loses nothing.
@@ -362,6 +416,7 @@ is exported and answers with
   without effort, 15 dB are a comfortable distance,
 - `silences`: stretches of at least 1.5 seconds without any sound, and `loudest`, the loudest 0.4
   seconds,
+- `unused`: sounds of the project no strip plays,
 - `findings` as [the checks](film-editing.md#checks) have them, and `problems` with what could not
   be played,
 - `image`: the shots, the wave of every bus in its colour, the lines, the spectrum from 45 Hz to 16
@@ -383,6 +438,11 @@ same document and saves measuring the whole film again.
 | `sound.speak_script`  | Speaks the lines of the script, each in its shot                                   |
 | `sound.align`         | Finds words and mouth shapes in a recorded line                                    |
 | `sound.score`         | Composes the music for a stretch of the film from its cut                          |
+| `sound.design`        | Gives the film the sound of its picture: places, steps, touches, effects           |
+| `sound.foley`         | Steps, clothes, touches and hits of some people, scenes or shots                   |
+| `sound.ambience`      | The beds of scenes, with another place, weather, level or overlap                  |
+| `sound.space`         | The room, distance and direction of strips, the room of scenes                     |
+| `sound.mix_settings`  | Loudness, levels of the buses, ducking                                             |
 | `sound.remove_unused` | Removes the sounds no strip plays                                                  |
 
 `sound.library`
@@ -503,6 +563,64 @@ recording; a wrong text also gives a middling value, so it is a hint only.
 
 It returns the sections, the accents and the last chord with their film frames.
 
+`sound.design`
+
+| Parameter | Default        | Meaning                                                         |
+| --------- | -------------- | --------------------------------------------------------------- |
+| `scene`   | the whole film | Only these scenes of the script                                 |
+| `parts`   | all            | What is made, see [Sound to picture](#sound-to-picture)         |
+| `levels`  |                | dB added to parts, `{"CLOTHES": -6}`; kept                      |
+| `rooms`   | on             | Gives every scene the room its place has; one set by hand stays |
+| `again`   | off            | Also what was changed or removed by hand is made anew           |
+| `detail`  | off            | Names every sound; otherwise the first 40 of a scene            |
+
+It returns for every scene its room, the layers of its bed, how many strips each part has and the
+sounds with film frame and timecode, and `strips`, `replaced`, `steps`, `kept`, `warnings`.
+
+`sound.foley`
+
+| Parameter         | Default | Meaning                                                                                |
+| ----------------- | ------- | -------------------------------------------------------------------------------------- |
+| `who`             | `all`   | Figures by name, role or id                                                            |
+| `scene`, `shot`   |         | Only there                                                                             |
+| `parts`           | all     | `STEPS`, `CLOTHES`, `TOUCHES`, `IMPACTS` (without `things` only when `who` is `all`)   |
+| `surface`         |         | The ground, as in `sfx.footsteps`; `null`: what is under the feet again                |
+| `shoes`           |         | `BAREFOOT`, `SNEAKER`, `SHOE`, `BOOT`, `HEELS`, `PAWS`, `HOOVES`; `null`: the figure's |
+| `level`           |         | dB added to steps and clothes                                                          |
+| `things`          |         | Only the hits of these objects                                                         |
+| `again`, `detail` | off     | As in `sound.design`                                                                   |
+
+`sound.ambience`: every choice is kept for `scene` (without it: for all scenes); `null` forgets it.
+
+| Parameter              | Default        | Meaning                                                   |
+| ---------------------- | -------------- | --------------------------------------------------------- |
+| `scene`                | the whole film | Which scenes                                              |
+| `place`                | from the film  | Words for the place: "forest", "harbour", "kitchen"       |
+| `inside`, `night`      | from the film  | A room or the open, night or day                          |
+| `rain`, `wind`, `snow` | from the film  | 0 to 1                                                    |
+| `thunder`              | from the film  | Thunder now and then                                      |
+| `level`                | 0              | dB added to the bed                                       |
+| `lead`, `lag`          | 0.25           | Seconds it is heard before the scene's picture, and after |
+| `spots`                | on             | Single sounds now and then                                |
+| `reset`                | off            | Forgets the earlier choices for these scenes first        |
+| `room`                 | on             | Gives the scene the room of the place                     |
+| `again`                | off            | As in `sound.design`                                      |
+
+`sound.space`
+
+| Parameter | Default | Meaning                                                                          |
+| --------- | ------- | -------------------------------------------------------------------------------- |
+| `strip`   |         | Strips; or                                                                       |
+| `scene`   |         | scenes whose room is set                                                         |
+| `room`    |         | A type of room, `NONE` for dry, `SCENE`: a strip has the room of its scene again |
+| `amount`  | 0.4     | How much of the room is heard                                                    |
+| `lowpass` |         | Hz; `null`: open                                                                 |
+| `follow`  |         | The object the sound comes from; `null`: the middle, one level                   |
+
+`sound.mix_settings` takes `loudness` (LUFS), `peak` (dBTP), `dialogue`, `music`, `effects`,
+`ambience` (dB of the buses), `mute` (buses left out) and `ducking` (dB). Only what is given
+changes; it returns all of them.
+
 `sound.remove_unused` takes `files` (on): off, it leaves imported files alone.
 
 ## Worked example
@@ -571,6 +689,20 @@ first of Sea. The score is one piece of 19 seconds: it stops on frame 216, comes
 on 264, changes with another on 336, and its last chord falls on 408 and dies away on the last frame
 of the film. `character.lipsync` with a line's strip then moves the mouth.
 
+The sound of the picture for a film with a script, sets and acting, brought to television's
+loudness, with the storm heard a second before it is seen:
+
+```json
+[
+  { "op": "sound.speak_script" },
+  { "op": "sound.design" },
+  { "op": "sound.ambience", "scene": 1, "lead": 1, "wind": 0.9 },
+  { "op": "sound.foley", "who": "MILA", "scene": 2, "shoes": "BAREFOOT", "level": -3 },
+  { "op": "sound.score", "by_scene": true },
+  { "op": "sound.mix_settings", "loudness": -23 }
+]
+```
+
 ## Limits
 
 - Generators are synthesis, not recordings: machines, weather, impacts, cartoon and magic sounds are
@@ -592,3 +724,11 @@ of the film. `character.lipsync` with a line's strip then moves the mouth.
 - An imported file has at most 48 MB.
 - Six-channel files are folded to stereo, and the film is stereo.
 - `speed` changes the pitch with the length.
+- `sound.design` looks at every frame in which somebody moves: 100 seconds of film with two people
+  take about 15 seconds. Work scene by scene in a long film.
+- Steps are heard of people within 90 m of the camera and seen in the shot's scene; what happens
+  behind the camera sounds too. Hands are heard where `film.perform` had them touch something, not
+  for poses made by hand.
+- Physics is heard as one sound for each hit, at most 24 for a thing and shot; rolling and sliding
+  make none. The script is read for about fifty English words and phrases, and words in capitals are
+  looked up in the library.

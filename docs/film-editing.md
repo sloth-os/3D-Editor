@@ -662,6 +662,9 @@ of the same form:
 | `sound_silent`    | info     | Nothing at all sounds for a while                                     |
 | `sound_loudness`  | warning  | The whole film is far from the loudness its mix aims at               |
 | `sound_limited`   | warning  | A sound is so loud that the limiter presses it down by 5 dB or more   |
+| `sound_clipped`   | warning  | A sound file was recorded too loud and is cut off flat                |
+| `sound_unused`    | info     | Sounds of the project are played nowhere                              |
+| `sound_outdated`  | info     | The cut has changed since `sound.design` made its strips              |
 
 ## What to do next
 

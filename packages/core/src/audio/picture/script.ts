@@ -1,3 +1,4 @@
+import { filmLibrary } from '../../film/library';
 import { heardLines } from '../../film/script-lines';
 import { sceneTimes } from '../../film/scene-times';
 import { thingNamed } from '../../film/stage-shots';
@@ -244,7 +245,7 @@ const SAID: readonly Said[] = [
   },
   {
     what: 'magic',
-    re: /\b(?:casts? a spell|spell|transforms? into|turns into|enchant\w*)\b/i,
+    re: /\b(?:casts? a spell|spell|transforms? into|turns (?:him|her|it|them|\w+ )?into (?:a|an)\b|enchant\w*)\b/i,
     source: s('sfx.magic', { kind: 'TRANSFORM', seconds: 2.4 }),
   },
   {
@@ -310,7 +311,21 @@ export function scriptCues(r: PictureReader, scenes: ReadonlySet<string>): Sound
       const thing = b.subject || b.object;
       const id = thing ? thingNamed(r.doc, thing, film.scenes[number]?.set ?? null, number) : null;
       const at: Vec3 | null = id ? r.desk.origin(id, time.from) : null;
-      saidSounds(b.text).forEach((x) => {
+      const said = saidSounds(b.text);
+      // what is written in capitals is meant to be heard: the library knows more words than the list here
+      if (!said.length)
+        for (const name of b.sounds.slice(0, 2)) {
+          const [m] = filmLibrary({ search: name, kind: 'sound', limit: 1 }).matches;
+          const { generator, params } = (m?.use.params ?? {}) as Partial<SoundSource>;
+          if (generator && !/^(?:ambience|music|voice)\./.test(generator))
+            said.push({
+              what: name.toLowerCase(),
+              source: { generator, params: params ?? {} },
+              gain: 0,
+              far: FAR.test(b.text),
+            });
+        }
+      said.forEach((x) => {
         const heard = at && !x.far ? r.heardAt(shown.shot, time.from, [{ frame: time.from, at }]) : undefined;
         out.push({
           part: 'SCRIPT',

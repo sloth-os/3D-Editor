@@ -252,6 +252,14 @@ export class FilmMixer {
     }
   }
 
+  /** Files that were recorded too loud: the seconds of them that are flat at the top of the scale. */
+  clipped(): { sound: string; name: string; seconds: number }[] {
+    return [...this.files].flatMap(([id, pcm]) => {
+      const flat = Math.max(...pcm.channels.map(flatSamples)) / pcm.rate;
+      return flat > 0 ? [{ sound: id, name: this.sounds.get(id)!.data.name, seconds: flat }] : [];
+    });
+  }
+
   private known(data: SoundData): boolean {
     return data.source === 'RECIPE'
       ? !!data.recipe && !!findSoundGenerator(data.recipe.generator)
@@ -721,4 +729,18 @@ export async function mixFilm(doc: SceneDoc, opts: MixFilmOptions = {}): Promise
     buses: loudness,
     problems: mixer.problems,
   };
+}
+
+/** Samples in runs of at least three at the top of the scale: what a clipped wave looks like. */
+function flatSamples(x: Float32Array): number {
+  let all = 0;
+  let run = 0;
+  for (let i = 0; i <= x.length; i++) {
+    if (i < x.length && Math.abs(x[i]) >= 0.999 && (run === 0 || x[i] === x[i - 1])) run++;
+    else {
+      if (run >= 3) all += run;
+      run = 0;
+    }
+  }
+  return all;
 }

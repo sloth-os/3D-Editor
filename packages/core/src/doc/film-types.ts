@@ -630,11 +630,49 @@ export interface DesignedStrip {
   mark: string;
 }
 
-/** What `sound.design` has made in the film. */
+/** What somebody chose for the sound of a scene's place, in place of what the film tells of it. */
+export interface PlaceSoundChoice {
+  /** Words for the place ('forest', 'kitchen'). */
+  place?: string;
+  inside?: boolean;
+  night?: boolean;
+  /** 0…1 each. */
+  rain?: number;
+  wind?: number;
+  snow?: number;
+  thunder?: boolean;
+  /** dB added to it. */
+  level?: number;
+  /** Seconds its sound begins before its picture, and goes on after it. */
+  lead?: number;
+  lag?: number;
+  /** Whether single sounds come now and then. */
+  spots?: boolean;
+}
+
+/** What somebody chose for how people are heard to move; where several fit, the last one counts. */
+export interface PeopleSoundChoice {
+  /** The object of an actor, a script scene and a shot (id); null: all. */
+  who: string | null;
+  scene: string | null;
+  shot: string | null;
+  /** Surface and shoes of sfx.steps_in_time. */
+  surface?: string;
+  shoes?: string;
+  /** dB added to steps and clothes. */
+  level?: number;
+}
+
+/** What `sound.design` has made in the film, and what was chosen for it. */
 export interface SoundDesign {
   strips: DesignedStrip[];
   /** The rooms it gave to scenes, by their number. */
   rooms: Record<string, SoundRoom>;
+  /** Choices for all scenes ('*') and for single ones, by their number. */
+  places?: Record<string, PlaceSoundChoice>;
+  people?: PeopleSoundChoice[];
+  /** dB added to its parts. */
+  levels?: Record<string, number>;
 }
 
 /** Levels of the mix. */

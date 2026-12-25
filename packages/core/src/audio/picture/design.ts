@@ -7,12 +7,12 @@ import { stableStringify } from '../../util/json';
 import { freeSoundChannel } from '../files';
 import { findSoundGenerator, recipeInfo, renderRecipe } from '../generators';
 import { soundOfRecipe } from '../placing';
-import { bedOf, type Bed } from './beds';
+import { bedOf } from './beds';
 import type { DesignPart, SoundCue } from './cue';
 import { effectCues } from './effects';
 import { impactCues } from './impacts';
-import { peopleCues, type PeopleOptions } from './people';
-import { placeCues, type PlaceOptions } from './places';
+import { peopleCues } from './people';
+import { placeCues } from './places';
 import { PictureReader, type SceneRun } from './reader';
 import { scriptCues } from './script';
 import { touchCues } from './touches';
@@ -32,10 +32,8 @@ export interface DesignOptions {
   shots?: ReadonlySet<string>;
   /** Also what was changed or thrown away by hand is made anew. */
   replace: boolean;
-  /** dB added to every part. */
-  levels: Partial<Record<DesignPart, number>>;
-  people: Pick<PeopleOptions, 'who' | 'surface' | 'shoes'>;
-  place: Pick<PlaceOptions, 'lead' | 'lag' | 'spots' | 'beds'>;
+  /** Only these people, by their objects. */
+  who?: ReadonlySet<string>;
   /** Whether scenes get the room their place has. */
   rooms: boolean;
   /** Only these things (impacts). */
@@ -81,18 +79,25 @@ export function pictureCues(r: PictureReader, o: DesignOptions): { cues: SoundCu
   const has = (p: DesignPart) => o.parts.has(p);
   const cues: SoundCue[] = [];
   let steps = 0;
-  if (has('PLACES')) cues.push(...placeCues(r, runs, { ...o.place, level: 0 }));
+  if (has('PLACES')) cues.push(...placeCues(r, runs));
   if (has('STEPS') || has('CLOTHES'))
     cues.push(
-      ...peopleCues(r, shots, { ...o.people, steps: has('STEPS'), clothes: has('CLOTHES') }, (h) => {
+      ...peopleCues(r, shots, { who: o.who, steps: has('STEPS'), clothes: has('CLOTHES') }, (h) => {
         steps += h.steps.length;
       }),
     );
-  if (has('TOUCHES')) cues.push(...touchCues(r, scenes));
+  if (has('TOUCHES'))
+    cues.push(...touchCues(r, scenes, o.who).filter((c) => !o.shots || (!!c.shot && o.shots.has(c.shot))));
   if (has('EFFECTS')) cues.push(...effectCues(r, runs));
   if (has('IMPACTS')) cues.push(...impactCues(r, shots, o.things));
   if (has('SCRIPT')) cues.push(...scriptCues(r, scenes));
-  for (const c of cues) c.gain += o.levels[c.part] ?? 0;
+  const levels = r.doc.getFilm().sound_design?.levels;
+  for (const c of cues) {
+    c.gain += levels?.[c.part] ?? 0;
+    // a film without a script has no scenes that could hold a room: its strips do
+    if (!r.scenes.has(c.scene) && c.room === undefined && c.bus === 'EFFECTS' && o.rooms)
+      c.room = bedOf(r.place(c.scene)).room ?? undefined;
+  }
   return { cues, steps };
 }
 
@@ -108,11 +113,11 @@ function inScope(key: string, r: PictureReader, o: DesignOptions): boolean {
     case 'spot':
       return o.parts.has('PLACES') && scene(a);
     case 'steps':
-      return o.parts.has('STEPS') && (gone(a) || shot(a)) && (!o.people.who || o.people.who.has(b));
+      return o.parts.has('STEPS') && (gone(a) || shot(a)) && (!o.who || o.who.has(b));
     case 'clothes':
-      return o.parts.has('CLOTHES') && (gone(a) || shot(a)) && (!o.people.who || o.people.who.has(b));
+      return o.parts.has('CLOTHES') && (gone(a) || shot(a)) && (!o.who || o.who.has(b));
     case 'touch':
-      return o.parts.has('TOUCHES') && (gone(a) || shot(a));
+      return o.parts.has('TOUCHES') && (gone(a) || shot(a)) && (!o.who || o.who.has(b));
     case 'effect':
       return o.parts.has('EFFECTS') && scene(a);
     case 'impact':
@@ -136,6 +141,9 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
   const locked = new Set<string>();
   const dropped = new Set<string>();
 
+  // who threw all of it away begins anew
+  const there = (before?.strips ?? []).some((d) => inScope(d.key, r, o) && doc.getStrip(d.strip));
+
   doc.transact(() => {
     for (const d of before?.strips ?? []) {
       const strip = doc.getStrip(d.strip);
@@ -143,7 +151,7 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
         stays.push(d);
         continue;
       }
-      if (!o.replace && (!strip || stripMark(strip) !== d.mark)) {
+      if (!o.replace && there && (!strip || stripMark(strip) !== d.mark)) {
         // what nobody asks for any more is forgotten once it is gone
         if (!strip && !wanted.has(d.key)) continue;
         stays.push(d);
@@ -170,6 +178,7 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
     const made = new Map<string, DesignedScene>();
     for (const run of r.runs) {
       if (o.scenes && !o.scenes.has(run.scene)) continue;
+      if (o.shots && !run.shots.some((s) => o.shots!.has(s.shot.id))) continue;
       const was = made.get(run.scene);
       if (was) was.to = Math.round(run.to);
       else made.set(run.scene, sceneOf(r, run));
@@ -248,6 +257,10 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
     const { scenes } = doc.getFilm();
     let changed = false;
     for (const scene of made.values()) {
+      if (!r.scenes.has(scene.scene)) {
+        if (o.rooms) scene.room = bedOf(r.place(scene.scene)).room;
+        continue;
+      }
       const info = scenes[scene.scene];
       const given = info?.room;
       const mine = rooms[scene.scene];
@@ -257,7 +270,7 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
         scene.room = given ?? null;
         continue;
       }
-      const room = (o.place.beds?.get(scene.scene) ?? bedOf(r.place(scene.scene))).room;
+      const room = bedOf(r.place(scene.scene)).room;
       scene.room = room;
       if (stableStringify(room) === stableStringify(given ?? null)) continue;
       const { room: _was, ...rest } = info ?? defaultSceneInfo();
@@ -268,7 +281,7 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
     }
     doc.updateFilm({
       ...(changed ? { scenes } : {}),
-      sound_design: { strips: [...stays, ...strips], rooms },
+      sound_design: { ...before, strips: [...stays, ...strips], rooms },
     });
     out.scenes = [...made.values()];
   });
@@ -276,7 +289,7 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
 }
 
 function sceneOf(r: PictureReader, run: SceneRun): DesignedScene {
-  const bed: Bed = bedOf(r.place(run.scene));
+  const bed = bedOf(r.place(run.scene));
   return {
     scene: run.scene,
     heading: r.scenes.get(run.scene)?.heading ?? '',

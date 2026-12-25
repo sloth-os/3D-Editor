@@ -14,3 +14,4 @@ export {
   type DesignedScene,
   type DesignOptions,
 } from './design';
+export { registerPictureOperators } from './operators';

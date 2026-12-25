@@ -11,26 +11,21 @@ import type { PictureReader, SceneRun } from './reader';
  * ends into its neighbours, and single sounds where nobody speaks.
  */
 
-export interface PlaceOptions {
-  /** Seconds the sound of a scene begins before its picture, and goes on after it. */
-  lead: number;
-  lag: number;
-  /** dB added to all of it. */
-  level: number;
-  /** Whether single sounds come now and then. */
-  spots: boolean;
-  /** Beds given by the caller, by scene. */
-  beds?: ReadonlyMap<string, Bed>;
-}
+/** Seconds the sounds of two scenes overlap, on either side of the cut. */
+export const PLACE_OVERLAP_S = 0.25;
 
-export function placeCues(r: PictureReader, runs: readonly SceneRun[], o: PlaceOptions): SoundCue[] {
+export function placeCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue[] {
   const out: SoundCue[] = [];
   const { fps, film } = r;
   const spoken = filmStrips(r.doc, film)
     .filter((s) => s.strip.type === 'SOUND' && s.strip.bus === 'DIALOGUE')
     .map((s) => [s.start, s.start + s.length] as const);
   for (const run of runs) {
-    const bed = o.beds?.get(run.scene) ?? bedOf(r.place(run.scene));
+    const bed = bedOf(r.place(run.scene));
+    const chosen = r.choice(run.scene);
+    const lead = chosen.lead ?? PLACE_OVERLAP_S;
+    const lag = chosen.lag ?? PLACE_OVERLAP_S;
+    const level = chosen.level ?? 0;
     const anchor = run.shots[0];
     const at = r.runs.indexOf(run);
     // a title card before a scene, or a picture that dissolves into it, takes its sound earlier
@@ -38,16 +33,14 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[], o: PlaceO
     const mixes = anchor.transition ? anchor.transition.length / 2 : 0;
     const next = r.runs[at + 1]?.shots[0];
     const leaves = next?.transition ? next.transition.length / 2 : 0;
-    const before = at > 0 ? Math.max(o.lead * fps, mixes) : 0;
-    const after = next ? Math.max(o.lag * fps, leaves) : film.length - run.to;
+    const before = at > 0 ? Math.max(lead * fps, mixes) : 0;
+    const after = next ? Math.max(lag * fps, leaves) : film.length - run.to;
     const from = Math.max(0, run.from - Math.max(before, gap / 2));
     const to = Math.min(film.length, run.to + after);
     const rise =
-      at > 0
-        ? Math.max(2, Math.round(run.from - from + (o.lead + o.lag) * fps * 0.5))
-        : Math.round(fps * 0.6);
+      at > 0 ? Math.max(2, Math.round(run.from - from + (lead + lag) * fps * 0.5)) : Math.round(fps * 0.6);
     const fall = next
-      ? Math.max(2, Math.round(to - run.to + (o.lead + o.lag) * fps * 0.5))
+      ? Math.max(2, Math.round(to - run.to + (lead + lag) * fps * 0.5))
       : Math.round(Math.max(fps, Math.min(3 * fps, after)));
     const long = to - from;
     if (long < 1) continue;
@@ -66,13 +59,13 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[], o: PlaceO
         length: Math.round(length * 100) / 100,
         loop: true,
         bus: 'AMBIENCE',
-        gain: l.gain + o.level,
+        gain: l.gain + level,
         ...(l.lowpass ? { lowpass: l.lowpass } : {}),
         fade_in: Math.min(half, rise),
         fade_out: ends === null ? Math.min(half, fall) : Math.min(half, Math.round(fps * 0.7)),
       });
     });
-    if (!o.spots) continue;
+    if (chosen.spots === false) continue;
     bed.spots.forEach((s, k) => {
       const rng = new Rng(seedOf(`${run.scene} ${s.what}`), 41 + k);
       const seconds = (run.to - run.from) / fps;
@@ -100,7 +93,7 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[], o: PlaceO
           shot: shot.shot.id,
           at: Math.round(frame - shot.start),
           bus: 'AMBIENCE',
-          gain: s.gain + softer + o.level,
+          gain: s.gain + softer + level,
           heard: { envelope: [], pan },
           ...(s.lowpass ? { lowpass: s.lowpass } : {}),
           ...(s.room ? { room: s.room } : {}),

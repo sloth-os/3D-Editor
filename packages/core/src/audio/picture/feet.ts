@@ -40,6 +40,10 @@ const WENT = 0.05;
 /** A foot stands on the ground, not in the air: no higher than this over the lowest one near that time (m). */
 const HIGH = 0.45;
 
+/** Steps nearer together than this are one (s): of the same foot, and of two. */
+const SAME_FOOT_S = 0.2;
+const BOTH_S = 0.09;
+
 const lowest = (s: Sole): number => Math.min(...s.map((p) => p[2]));
 
 /** The moments the feet of one body come down, in the order of time. */
@@ -139,11 +143,17 @@ export function footfalls(o: FeetInput): Footfall[] {
     }
   });
   out.sort((a, b) => a.frame - b.frame);
-  // two feet that land together are one sound
-  return out.filter((f, i) => {
-    const b = out[i - 1];
-    return !(b && f.gait === 'LAND' && b.gait === 'LAND' && f.frame - b.frame < 0.06 * fps);
-  });
+  // a foot that is set right before it stands, and two feet that land together, are one sound
+  const kept: Footfall[] = [];
+  for (const f of out) {
+    const near = kept.findLast(
+      (k) => f.frame - k.frame < (k.foot === f.foot ? SAME_FOOT_S : k.gait === 'LAND' ? 0.06 : BOTH_S) * fps,
+    );
+    if (!near) kept.push(f);
+    else if (f.force > near.force && f.gait !== 'LAND' && near.gait !== 'LAND')
+      kept[kept.indexOf(near)] = { ...f, frame: near.frame };
+  }
+  return kept;
 }
 
 /** How fast the body came down just before a frame (m/s). */

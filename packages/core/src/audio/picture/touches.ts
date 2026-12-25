@@ -181,7 +181,11 @@ const ONCE_S = 0.4;
 const SAME: Readonly<Record<string, string>> = { grab: 'take', catch: 'take', 'put down': 'let go' };
 
 /** The sounds of what the people of some scenes touch. */
-export function touchCues(r: PictureReader, scenes: ReadonlySet<string>): SoundCue[] {
+export function touchCues(
+  r: PictureReader,
+  scenes: ReadonlySet<string>,
+  who?: ReadonlySet<string>,
+): SoundCue[] {
   const { doc } = r;
   const film = doc.getFilm();
   const out: SoundCue[] = [];
@@ -191,7 +195,7 @@ export function touchCues(r: PictureReader, scenes: ReadonlySet<string>): SoundC
     const last = new Map<string, number>();
     const counts = new Map<string, number>();
     touches.forEach((t, i) => {
-      if (!doc.getObject(t.object)) return;
+      if (!doc.getObject(t.object) || (who && !who.has(t.object))) return;
       const [shown] = r.shownAt(t.frame, number);
       if (!shown || r.desk.hidden(t.object, Math.round(t.frame))) return;
       const kind = `${t.object} ${SAME[t.what] ?? t.what}`;

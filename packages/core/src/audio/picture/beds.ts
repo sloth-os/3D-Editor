@@ -95,6 +95,14 @@ const ROOMS_BY_NAME: readonly (readonly [string, RegExp])[] = [
   ['HALL', /\b(?:hall|church|cathedral|museum|temple|gym\w*|station|theat(?:re|er))\b/i],
 ];
 
+/** Whether words name a room rather than an open place. */
+export function isRoomName(name: string): boolean {
+  if (/\b(?:INT|inside|room|house)\b/i.test(name)) return true;
+  if (PLACES.some(([, , re]) => re.test(name)))
+    return /\b(?:space ?(?:ship|station)|capsule|cave|stage|theat)/i.test(name);
+  return ROOMS_BY_NAME.some(([, re]) => re.test(name));
+}
+
 /** Kind and variant of a place by its name; what nothing says is a room, or a meadow. */
 export function placeNamed(name: string, inside: boolean): [string, string] {
   if (inside) {
@@ -339,6 +347,9 @@ function outdoors(p: Place): Bed {
       );
       windy('OPEN', 0.15, -8);
   }
+  // wind and falling snow are heard everywhere, also where the calm place has no wind of its own
+  if ((wind > 0.3 || weather.snow > 0.2) && !layers.some((l) => /wind|storm/.test(l.what)))
+    windy(weather.snow > 0.2 ? 'SNOW' : 'OPEN', 0.2, -5);
   layers.splice(1, 0, ...weatherLayers(p, true));
   if (weather.thunder) spots.push(THUNDER);
   return { layers, spots: spots.filter((s) => !(storm && /gull|owl|dog/.test(s.what))), room };

@@ -6,8 +6,9 @@ import { isHumanoidKind } from '../../desk/characters/kinds';
 import { legRigs, type LegRig } from '../../desk/characters/gait';
 import { requireActor, restMatrices, type ActorMeta } from '../../desk/characters/rig';
 import { readCharacterSpec } from '../../character/spec';
+import type { PeopleSoundChoice } from '../../doc/film-types';
 import type { FilmShot } from '../../film/timeline';
-import type { StepShoe, StepSurface } from '../sfx/steps';
+import { STEP_SHOES, STEP_SURFACES, type StepShoe, type StepSurface } from '../sfx/steps';
 import { seedOf, type SoundCue } from './cue';
 import { bodyMoves, footfalls, type Footfall, type Sole } from './feet';
 import type { PictureReader } from './reader';
@@ -29,8 +30,6 @@ export interface PeopleOptions {
   who?: ReadonlySet<string>;
   steps: boolean;
   clothes: boolean;
-  surface?: StepSurface;
-  shoes?: StepShoe;
 }
 
 type Fabric = 'COTTON' | 'SILK' | 'COAT' | 'JACKET' | 'LEATHER';
@@ -142,6 +141,16 @@ class Watched {
   }
 }
 
+/** What was chosen for how somebody is heard in a shot. */
+function choiceFor(r: PictureReader, who: string, s: FilmShot): PeopleSoundChoice {
+  const all = r.doc.getFilm().sound_design?.people ?? [];
+  const fits = (x: PeopleSoundChoice) =>
+    (x.who === null || x.who === who) &&
+    (x.scene === null || x.scene === s.film.scene) &&
+    (x.shot === null || x.shot === s.shot.id);
+  return Object.assign({ who: null, scene: null, shot: null }, ...all.filter(fits)) as PeopleSoundChoice;
+}
+
 type Seen = ReturnType<Watched['at']>;
 
 /** Frames of a shot in which somebody moves, found by looking at every fourth. */
@@ -197,6 +206,9 @@ export function peopleCues(
     for (const [id, { w, dress }] of watched) {
       if (r.desk.hidden(id, from) && r.desk.hidden(id, to)) continue;
       const size = w.meta.height / 1.7;
+      const chosen = choiceFor(r, id, s);
+      const ground = STEP_SURFACES.find((x) => x === chosen.surface);
+      const shoe = STEP_SHOES.find((x) => x === chosen.shoes) ?? dress.shoe;
       const steps: (Footfall & { surface: StepSurface })[] = [];
       const moves: { from: number; to: number; energy: number }[] = [];
       const places: { frame: number; at: Vec3 }[] = [];
@@ -214,7 +226,7 @@ export function peopleCues(
             ...input,
             feet: w.at(a).feet.map((_f, k) => seen.map((x) => x.feet[k])),
           }))
-            if (!gone(f.frame)) steps.push({ ...f, surface: o.surface ?? r.surfaceAt(s, f.at, f.frame) });
+            if (!gone(f.frame)) steps.push({ ...f, surface: ground ?? r.surfaceAt(s, f.at, f.frame) });
         if (o.clothes && w.hands.length)
           for (const m of bodyMoves({ ...input, hands: w.hands.map((_h, k) => seen.map((x) => x.hands[k])) }))
             if (!gone(m.from)) moves.push(m);
@@ -236,7 +248,7 @@ export function peopleCues(
             generator: 'sfx.steps_in_time',
             params: {
               surface,
-              shoe: o.shoes ?? dress.shoe,
+              shoe,
               weight: dress.weight,
               steps: mine.map((x) => ({
                 at: seconds(x.frame, first),
@@ -250,7 +262,7 @@ export function peopleCues(
           shot: s.shot.id,
           at: film(first),
           bus: 'EFFECTS',
-          gain: 0,
+          gain: chosen.level ?? 0,
           heard: r.heardAt(
             s,
             first,
@@ -281,7 +293,7 @@ export function peopleCues(
           shot: s.shot.id,
           at: film(first),
           bus: 'EFFECTS',
-          gain: 0,
+          gain: chosen.level ?? 0,
           heard: r.heardAt(s, first, near.length ? near : places.slice(-1)),
         });
       }
