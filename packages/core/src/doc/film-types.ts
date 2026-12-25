@@ -242,6 +242,11 @@ export interface TransitionData {
   angle: number;
   /** Width of the soft edge, a share of the frame (WIPE, IRIS). */
   softness: number;
+  /**
+   * Where the circle of an IRIS closes and opens (absent: the middle): a place in the picture, shares of it from the
+   * left and from the top, or an object by its id, which it follows (the face of an actor).
+   */
+  center?: [number, number] | string | null;
 }
 
 export const MARKER_SPACES = ['SCENE', 'FILM'] as const;
@@ -565,6 +570,11 @@ export interface ShotFilmData {
   look: Partial<LookSettings> | null;
   /** How it begins from the shot before it (null: a cut). */
   transition: TransitionData | null;
+  /**
+   * How it ends into its colour, before empty frames or the end of the film (absent: a cut). All of its frames are the
+   * last of this shot. A shot that follows at once and begins with a transition goes before it.
+   */
+  transition_out?: TransitionData | null;
   /** Film frames with nothing in them before it: the place of a title card, or of a held breath. */
   gap: number;
   /** Scene frames per film frame: 0.5 is slow motion, twice as long in the film. */

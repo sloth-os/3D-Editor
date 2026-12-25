@@ -16,7 +16,8 @@ import { getShots, shotOutputFrames } from '../desk/shots';
  * in the scene as far as no other shot plays there (its handles, FilmShot.free): the marks of the next
  * shot must not show in this one. Where there are none, the shot holds the last frame it has. Across a
  * gap a transition goes through nothing: the first half ends the shot before it, the second begins this
- * one (a fade out and in, an iris closing and opening).
+ * one (a fade out and in, an iris closing and opening). A shot can also end by itself (`transition_out`), over its
+ * last frames: into the gap after it, at the end of the film, or before a hard cut.
  */
 
 /** A shot of the film. */
@@ -38,6 +39,8 @@ export interface FilmShot {
   free: [number, number];
   /** How it begins, clamped to what the shots have (null: a cut). */
   transition: TransitionData | null;
+  /** How it ends by itself, over its last `length` frames (null: it does not). */
+  ending: TransitionData | null;
 }
 
 export interface FilmTimeline {
@@ -195,6 +198,7 @@ export function layFilm(cut: FilmCut): FilmTimeline {
       speed,
       free: handles[i],
       transition,
+      ending: film.transition_out ?? null,
     });
     at += length;
   });
@@ -207,6 +211,13 @@ export function layFilm(cut: FilmCut): FilmTimeline {
     if (over > 0) b.length = Math.max(0, b.length - Math.ceil(over) * 2);
     if (b.length < 2) shots[i + 1].transition = null;
   }
+  // what a shot ends with goes before the first half of a transition over a gap, but not over a cut
+  shots.forEach((s, i) => {
+    if (!s.ending) return;
+    const next = shots[i + 1];
+    const length = Math.min(whole(s.ending.length), Math.floor(s.length - halfOf(s.transition)));
+    s.ending = length < 1 || (next?.transition && !next.gap) ? null : { ...s.ending, length };
+  });
   const tail = shots.length ? cut.tail : 0;
   return { shots, length: at + tail, tail, fps };
 }
@@ -271,10 +282,26 @@ export function filmPictureAt(film: FilmTimeline, frame: number): FilmPicture | 
         };
   }
   const next = film.shots[shot.index + 1];
+  const end = shot.start + shot.length;
+  const { ending } = shot;
+  if (ending) {
+    const from = end - ending.length;
+    if (frame < from) return { view: view(shot), mix: null };
+    // without empty frames after it, its own last frame is the one with nothing left
+    const last = (next ? next.gap : film.tail) ? 0.5 : 1;
+    return {
+      view: view(shot),
+      // (a transition out of the picture is half of one)
+      mix: {
+        to: null,
+        transition: { ...ending, length: 2 * ending.length },
+        t: Math.min(1, Math.max(0, (frame - from + last) / ending.length)),
+      },
+    };
+  }
   const n = next?.transition;
   if (n) {
     const half = n.length / 2;
-    const end = shot.start + shot.length;
     if (frame >= end - half)
       return next.gap > 0
         ? { view: view(shot), mix: { to: null, transition: n, t: part(end - half, half) } }
@@ -285,7 +312,8 @@ export function filmPictureAt(film: FilmTimeline, frame: number): FilmPicture | 
 
 /**
  * How much of the shots' picture shows at a film frame through the film's opening and closing fades
- * (1 = all of it, 0 = none): over the first frames of the first shot and the last of the last one.
+ * (1 = all of it, 0 = none): over the first frames of the first shot and the last of the last one, unless that
+ * one ends in a way of its own.
  */
 export function filmFade(film: FilmTimeline, fades: { fade_in: number; fade_out: number }, frame: number) {
   const first = film.shots[0];
@@ -295,7 +323,7 @@ export function filmFade(film: FilmTimeline, fades: { fade_in: number; fade_out:
   let v = 1;
   // a fade of n frames goes through (1 … n) / (n + 1), as the strips' fades do
   if (fades.fade_in > 0) v *= Math.min(1, Math.max(0, frame - first.start + 1) / (fades.fade_in + 1));
-  if (fades.fade_out > 0) v *= Math.min(1, Math.max(0, end - frame) / (fades.fade_out + 1));
+  if (fades.fade_out > 0 && !last.ending) v *= Math.min(1, Math.max(0, end - frame) / (fades.fade_out + 1));
   return v;
 }
 

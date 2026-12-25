@@ -2,6 +2,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { filmStrips, filmTimecode, filmTimeline } from '../film/timeline';
 import { autoCredits, creditsOwed } from '../film/titles';
 import { titlePlain } from '../film/title-layout';
+import { tableCsv } from '../film/interchange/csv';
 import { fpsRational } from './timing';
 import type { FilmExportPlan } from './film-plan';
 
@@ -132,11 +133,6 @@ export const cuesInSeconds = (
 export function filmShotList(doc: SceneDoc, part?: Part): string {
   const film = filmTimeline(doc);
   const { from, frames } = part ?? { from: 0, frames: film.length };
-  // a leading = + - @ would be a formula to a spreadsheet
-  const cell = (v: string | number) => {
-    const s = typeof v === 'string' ? v.replace(/^(?=[=+\-@\t])/, "'") : String(v);
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
   const rows: (string | number)[][] = [
     [
       'number',
@@ -178,7 +174,7 @@ export function filmShotList(doc: SceneDoc, part?: Part): string {
       plan?.text || plan?.what || '',
     ]);
   }
-  return rows.map((r) => r.map(cell).join(',')).join('\n') + '\n';
+  return tableCsv(rows);
 }
 
 /** Who made the film and what is in it, with the makers and licences that are to be named. */

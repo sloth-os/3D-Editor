@@ -1,8 +1,8 @@
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, TransitionType } from '../doc/types';
 import type { ScriptBeat } from './beats';
-import { passesWith, presenceOf, THROWS, type ScenePresence } from './going';
+import { goesSomewhere, goesTo, passesWith, presenceOf, THROWS, type ScenePresence } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
-import { scriptWords, type ActKind } from './script-words';
+import { ACT_SECONDS, actionVerbs, scriptWords, type ActKind } from './script-words';
 
 /*
  * Coverage: which shots a scene of the script is seen in. A function of the script and a style alone,
@@ -253,6 +253,8 @@ export interface CoverageOptions {
   sizeOf?: (thing: string) => DeskFraming | null;
   /** Seconds its sentences take at least, by their place among them, where that is known: the people went through it. */
   takes?: ReadonlyMap<number, number>;
+  /** … and after how many seconds of such a sentence somebody has come to where it has them go. */
+  ways?: ReadonlyMap<number, number>;
 }
 
 interface Draft extends CoverageShot {
@@ -296,6 +298,74 @@ const LOUD = /\b(?:shout\w*|yell\w*|call\w*|scream\w*|from afar)\b/i;
 const lower = (s: string): string =>
   /^(?:An?|The|His|Her|Its|Their)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase() ?? '';
+
+/** What is done at the end of a way that wants a picture of its own, closer than the way. */
+const AT_ITS_END: ReadonlySet<ActKind> = new Set(['LOOK', 'FACE', 'HANDLE', 'TOUCH']);
+/** The shortest the way and what is done at its end may be to be two pictures (s). */
+const TWO_PICTURES_S = 1.4;
+
+/**
+ * A sentence with a way and something done at its end ('Mira runs to the window and looks out'), in two: each as a
+ * sentence of its own. Null when it is one action, or too short for two pictures. `arrives`: seconds of the way, where
+ * they are known.
+ */
+export function partWay(b: ScriptBeat, arrives?: number): { way: ScriptBeat; then: ScriptBeat } | null {
+  const goes = b.deeds.findIndex(goesSomewhere);
+  const i = goes < 0 ? -1 : b.deeds.findIndex((d, k) => k > goes && AT_ITS_END.has(d.kind));
+  if (i < 0 || b.deeds.slice(i).some(goesSomewhere)) return null;
+  // 'runs through the yard and laughs' has no end to be at
+  const leads = b.deeds
+    .slice(0, i)
+    .some(
+      (d) =>
+        d.kind === 'ENTER' ||
+        goesTo(d) ||
+        (goesSomewhere(d) && d.ways.some((w) => /^(?:to|in|on)$/.test(w.how))),
+    );
+  if (!leads) return null;
+  const [before, after] = [b.deeds.slice(0, i), b.deeds.slice(i)];
+  const natural = after.reduce((n, d, k) => n + (k ? 0.6 : 1) * ACT_SECONDS[d.kind], 0);
+  const done = Math.min(Math.max(natural, TWO_PICTURES_S), b.seconds - TWO_PICTURES_S);
+  if (done < TWO_PICTURES_S) return null;
+  const way = arrives === undefined ? b.seconds - done : Math.max(TWO_PICTURES_S, arrives);
+  // the words of the second begin where its verb does
+  const name = new RegExp(escape(b.by ?? ''), 'i').exec(b.text)?.[0] ?? b.by;
+  const verb = [...b.text.matchAll(/(?:,|;|\band\b|\bthen\b)\s+/g)].find((m) => {
+    const [first] = actionVerbs(b.text.slice(m.index + m[0].length));
+    return first?.base === after[0].verb && actionVerbs(b.text.slice(0, m.index)).length >= i;
+  });
+  const words = verb
+    ? [b.text.slice(0, verb.index).trim(), `${name} ${b.text.slice(verb.index + verb[0].length)}`]
+    : [b.text, b.text];
+  const to = before.flatMap((d) => goesTo(d) ?? []);
+  const part = (deeds: ScriptBeat['deeds'], text: string, seconds: number, others: string[]): ScriptBeat => ({
+    ...b,
+    deeds,
+    text,
+    seconds,
+    others,
+    kind: deeds[0].kind,
+    kinds: [...new Set(deeds.map((d) => d.kind))],
+    object: deeds.find((d) => d.object)?.object ?? '',
+  });
+  const with_ = b.others.filter((n) => b.with.includes(n) || to.includes(n));
+  const mine = b.others.filter(
+    (n) => b.with.includes(n) || after.some((d) => d.partner === n || d.rest.includes(n)),
+  );
+  return {
+    way: { ...part(before, words[0], way, with_), object: before[goes].object },
+    then: part(
+      after,
+      words[1],
+      done,
+      mine.length
+        ? mine
+        : b.others.filter(
+            (n) => !to.includes(n) || after.some((d) => d.kind !== 'LOOK' && d.kind !== 'FACE'),
+          ),
+    ),
+  };
+}
 
 const paceIn = (o: CoverageOptions): number => Math.min(4, Math.max(0.25, o.pace ?? 1));
 
@@ -710,7 +780,14 @@ class Planner {
     }
     if (b.camera?.framing || b.camera?.pov) this.asked(b);
     else if (!b.by) this.happens(b, looked);
-    else this.does(b);
+    else {
+      const two = style.close < -0.3 || !this.seen.includes(b.by) ? null : partWay(b, this.arrival());
+      if (two && this.silent(Math.min(two.way.seconds, two.then.seconds)) >= TWO_PICTURES_S / 2) {
+        this.does(two.way);
+        this.does(two.then, true);
+        if (two.then.kind === 'LOOK') this.looks(two.then, next);
+      } else this.does(b);
+    }
     if (b.by) this.held = b.object;
     if (b.by && b.kinds.includes('LOOK') && b.kind === 'LOOK') this.looks(b, next);
 
@@ -740,6 +817,12 @@ class Planner {
     // also who goes over to do something there
     if (b.kind === 'MOVE' || b.kinds.includes('MOVE')) return this.style.moves.WALK ?? 'locked_off';
     return this.style.moves.ACTION ?? 'locked_off';
+  }
+
+  /** When somebody is where the sentence of the moment has them go, in its seconds, where that is known. */
+  private arrival(): number | undefined {
+    const s = this.o.ways?.get(this.now);
+    return s === undefined ? undefined : (s * this.pace) / this.style.silent;
   }
 
   /** Shows an action in a shot. */
@@ -791,8 +874,8 @@ class Planner {
     this.show(d, b);
   }
 
-  /** Somebody does something. */
-  private does(b: ScriptBeat): void {
+  /** Somebody does something; `anew`: in a picture of its own. */
+  private does(b: ScriptBeat, anew = false): void {
     const { style, cur } = this;
     const by = b.by!;
     const others = b.others.filter((n) => this.seen.includes(n));
@@ -811,7 +894,7 @@ class Planner {
       (others.length > 0 && ['LOOK', 'WAIT', 'MOVE', 'ENTER'].includes(b.kind));
     // whoever comes in is not to be seen appearing: the picture is cut to them
     const comes = [by, ...b.with].some((n) => b.deeds.some((d) => this.presence.passage(n, d) === 'IN'));
-    const goesOn = !!cur && !(comes && cur.t > 0.1) && !this.stale(cur);
+    const goesOn = !anew && !!cur && !(comes && cur.t > 0.1) && !this.stale(cur);
     if (goesOn && cur.t + this.silent(b.seconds) <= style.take) {
       const shows =
         cur.purpose === 'ESTABLISH'

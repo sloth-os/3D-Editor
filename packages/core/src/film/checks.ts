@@ -86,6 +86,9 @@ export const FILM_ISSUE_SEVERITY = {
 } as const satisfies Record<string, FilmSeverity>;
 export type FilmIssueCode = keyof typeof FILM_ISSUE_SEVERITY;
 
+/** What the script says of the length of anything shorter means nothing (s). */
+const SHORT_FILM_S = 6;
+
 export interface FilmFinding {
   /** Those of listening to the film and of looking at its pictures come from listen.ts and seen.ts. */
   code: FilmIssueCode | DeskIssueCode | FilmHeardCode | FilmSeenCode;
@@ -519,6 +522,20 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   }
 
   function checkTransition(f: FilmShot, before: FilmShot | null, at: { shot: string; frame: number }): void {
+    const out = f.film.transition_out;
+    if (out && (f.ending?.length ?? 0) < out.length - 1)
+      add(
+        'transition_too_long',
+        f.ending
+          ? `Shot ${f.shot.name} is to end with ${out.length} frames of ${out.type.toLowerCase()} and has room for ${f.ending.length}`
+          : `Shot ${f.shot.name} does not end with its ${out.type.toLowerCase()}: ${film.shots[f.index + 1]?.transition ? 'the next shot begins with a transition of its own over the same cut' : 'it has no frames for it'}`,
+        'Make it shorter with film.transition {end: true}, or take it away with type CUT; frames between the two shots (film.shot {gap}) let both show',
+        at,
+        filmCall('film.transition', {
+          ...{ shot: f.shot.id, end: true },
+          ...(f.ending ? { type: out.type, length: f.ending.length } : { type: 'CUT' }),
+        }),
+      );
     const want = f.film.transition;
     if (!want) return;
     const has = f.transition;
@@ -937,7 +954,9 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
       script.seconds > 0
     ) {
       const ratio = seconds / script.seconds;
-      if (ratio > 1.6 || ratio < 0.6)
+      // a few seconds are read too roughly to be compared: a shot has its least length, a line its pause
+      const short = Math.max(seconds, script.seconds) < SHORT_FILM_S;
+      if (!short && (ratio > 1.6 || ratio < 0.6))
         add(
           'length_off',
           `The shots last ${seconds.toFixed(0)} s; the script reads as ${script.seconds.toFixed(0)} s`,

@@ -106,6 +106,7 @@ describe('film.shot_split', () => {
     const { doc, ok, no } = cut();
     ok('film.shot', { shot: 'B', gap: 12, hold: 5 });
     ok('film.transition', { shot: 'B', type: 'DISSOLVE', length: 8 });
+    ok('film.transition', { shot: 'B', end: true, type: 'IRIS', length: 8 });
     const late = ok('film.strip_add', { type: 'TITLE', text: 'Late', shot: 'B', frame_start: 30 }).strip;
     const early = ok('film.strip_add', { type: 'TITLE', text: 'Early', shot: 'B', frame_start: 2 }).strip;
     const before = [startOf(doc, late), startOf(doc, early), filmTimeline(doc).length];
@@ -122,6 +123,8 @@ describe('film.shot_split', () => {
       [0, 5, false],
       [0, 0, false],
     ]);
+    // it still ends as it did
+    expect(film.map((s) => s.ending?.type ?? null)).toEqual([null, null, 'IRIS', null]);
     expect([startOf(doc, late), startOf(doc, early), filmTimeline(doc).length]).toEqual(before);
     expect(doc.getStrip(late)!.shot).toBe(film[2].shot.id);
     expect(film[2].shot.camera).toBe(film[1].shot.camera);

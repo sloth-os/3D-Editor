@@ -662,6 +662,16 @@ function items(): Item[] {
     },
   );
 
+  add(
+    'transition',
+    'IRIS_OUT',
+    'iris out',
+    'A circle closes on a face: the scene or the film is over',
+    'close circle hole cartoon end ending black',
+    'film.transition',
+    shot({ end: true, type: 'IRIS', center: '<name>' }),
+  );
+
   for (const [id, e] of Object.entries(EFFECT_PRESETS))
     add(
       'effect',

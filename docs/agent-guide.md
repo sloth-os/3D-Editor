@@ -656,6 +656,11 @@ pages describe each department.
 
 ### The way through
 
+`film.quickstart` makes a film of about a minute at once: `{template: "cosy"}`, `adventure`, `space`
+or `mystery`, or your own `{script}`. It plays, and everything in it can be changed; `made_by` in
+its answer lists the calls it made. Take it to learn how a film is put together, or as a first
+version of a script that you then direct shot by shot.
+
 Work in this order. Each step builds on the one before; `film_overview` gives the calls of the next
 one, ready to be sent, and what only you can know stands in them in angle brackets.
 
@@ -672,6 +677,7 @@ one, ready to be sent, and what only you can know stands in them in angle bracke
 | Weather, magic  | `fx.add {preset, scene}`, `fx.swarm`, `fx.cloth_add`, `fx.ocean_add`                                      | `film_frames {shots}` of the shots that show them                    |
 | Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                       |
 | Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                        |
+| Rhythm          | `film.pacing`; then `film.shot_time {shot, by}`, `film.trim`, `film.reorder`                              | Its `hints`: shots that stand still, or are too short to read        |
 | Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                         |
 | Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                        |
 | The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                     |

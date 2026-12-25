@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import {
+  filmChecks,
   SUBTITLE_RULES,
   TITLE_PRESETS,
   getShots,
@@ -431,6 +432,25 @@ describe('what the film adds to shots', () => {
     ok('film.transition', { shot: 'B', type: 'CUT' });
     expect(doc.getShotFilm(filmTimeline(doc).shots[1].shot.id).transition).toBeNull();
     expect(filmTimeline(doc).length).toBe(144);
+  });
+
+  it('ends a shot, and says when that does not show', () => {
+    const { doc, ok, reports } = cut();
+    const [a, b] = filmTimeline(doc).shots;
+    ok('film.transition', { shot: 'A', end: true, type: 'DIP', length: 10 });
+    expect(doc.getShotFilm(a.shot.id)).toMatchObject({
+      transition: null,
+      transition_out: { type: 'DIP', length: 10 },
+    });
+    expect(reports).toHaveLength(0);
+    ok('film.transition', { shot: 'B', type: 'DISSOLVE', length: 10 });
+    expect(filmChecks(doc, { desk: false }).map((f) => f.code)).toContain('transition_too_long');
+    // both show once there are frames between them
+    ok('film.shot', { shot: 'B', gap: 12 });
+    expect(filmChecks(doc, { desk: false }).map((f) => f.code)).not.toContain('transition_too_long');
+    ok('film.transition', { shot: 'A', end: true, type: 'CUT' });
+    expect(doc.getShotFilm(a.shot.id).transition_out).toBeNull();
+    expect(doc.getShotFilm(b.shot.id).transition?.type).toBe('DISSOLVE');
   });
 
   it('sets status, speed, light and look, and clears them', () => {

@@ -145,6 +145,7 @@ const SHOT_FILM_MORE = [
   'materials',
   'hour',
   'through_plants',
+  'transition_out',
 ] as const satisfies readonly (keyof ShotFilmData)[];
 
 export function fcurveKey(fc: Pick<FCurve, 'target_type' | 'target_id' | 'path' | 'index'>): string {

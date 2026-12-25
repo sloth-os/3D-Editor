@@ -155,6 +155,8 @@ export function splitShot(
 /** What the film adds to a shot, parted between its halves at scene frame `k` of it. */
 function parted(film: ShotFilmData, k: number): [ShotFilmData, ShotFilmData] {
   const b: ShotFilmData = { ...film, transition: null, gap: 0 };
+  // how it ends goes with its end
+  if (film.transition_out) film = { ...film, transition_out: null };
   const { plan } = film;
   if (!plan) return [film, { ...b, notes: [] }];
   const half = <T extends { frame: number }>(list: readonly T[], late: boolean) =>
