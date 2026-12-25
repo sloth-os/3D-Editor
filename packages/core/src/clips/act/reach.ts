@@ -1,13 +1,6 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { axisAngle4, invert4, multiply4 } from '../../math/mat4';
-import {
-  cross3,
-  dot3,
-  length3,
-  normalize3,
-  transformDirection3,
-  transformPoint3,
-} from '../../math/vec3';
+import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
 import { eulerFromQuat, quatFromEuler, slerpQuat } from '../../math/quat';
 import type { ActionChannel, ActionData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
@@ -297,8 +290,7 @@ function armTo(
     chest,
     sideways(S, [Math.sin((c.elbow ?? 32) * DEG), -(c.back ?? 0.36), -Math.cos((c.elbow ?? 32) * DEG)]),
   );
-  const own: Vec3 =
-    length3(out) > 0.02 * b.armLen ? normalize3(transformDirection3(carry, out)) : natural;
+  const own: Vec3 = length3(out) > 0.02 * b.armLen ? normalize3(transformDirection3(carry, out)) : natural;
   const pole = c.elbow !== undefined ? natural : normalize3(vadd(vscale(own, 0.45), vscale(natural, 0.55)));
   const hand0 = was.get(H)!;
   const palm0 = vscale([hand0[0], hand0[1], hand0[2]] as Vec3, -s);
@@ -319,7 +311,15 @@ function armTo(
     } else if (g.normal) palm = vscale(g.normal, -1);
   }
   const rot: Record<string, Vec3> = {};
-  let aim: ArmAim = { wrist: g.point, pole, palm, bend: 0, thumb: 0, flat: g.axis ? 0.25 : how === 'tip' ? 0 : 1, ...(g.fingers ? { fingers: g.fingers } : {}) };
+  let aim: ArmAim = {
+    wrist: g.point,
+    pole,
+    palm,
+    bend: 0,
+    thumb: 0,
+    flat: g.axis ? 0.25 : how === 'tip' ? 0 : 1,
+    ...(g.fingers ? { fingers: g.fingers } : {}),
+  };
   let thumb = 0;
   const keep = pose.rot[H] ?? ([0, 0, 0] as Vec3);
   const solve = () => {
@@ -610,8 +610,7 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
       if (g.w <= 0) continue;
       const arm = armTo(b, shown.posed, g.S, g.g, g.c, was, pose);
       const k = smooth(g.w / 0.45);
-      for (const bone of Object.keys(arm))
-        rot[bone] = mixRot(pose.rot[bone] ?? [0, 0, 0], arm[bone], k);
+      for (const bone of Object.keys(arm)) rot[bone] = mixRot(pose.rot[bone] ?? [0, 0, 0], arm[bone], k);
       if (g.w === 1 && frame >= g.c.from && frame <= g.c.to) {
         const hand = shown.posed.get(`hand.${g.S}`)!;
         const at = touches(b, hand, g.S, touchOf(g.c), g.c.how === 'tip' ? 0 : PALM * b.height + g.g.radius);
@@ -737,8 +736,13 @@ export function writePoses(
   const { body: b, meta } = f;
   const before = poses[0];
   const legBone = /^(?:hips|thigh|shin|foot|toe)/;
-  const tracks: { bone: string; path: 'location' | 'rotation_euler'; index: number; v: number[]; tol: number }[] =
-    [];
+  const tracks: {
+    bone: string;
+    path: 'location' | 'rotation_euler';
+    index: number;
+    v: number[];
+    tol: number;
+  }[] = [];
   for (const bone of bones) {
     const v = continuous(poses, bone, before.rot[bone] ?? [0, 0, 0]);
     for (let i = 0; i < 3; i++)

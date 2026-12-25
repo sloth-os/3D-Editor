@@ -239,8 +239,7 @@ export function placeOnThing(
       const slid = vadd(b.centre, vscale(b.axis, way * (end - 0.45 * size)));
       const again = nearestOn(s, slid);
       const on =
-        again &&
-        feelPlace(s, { point: again.point, normal: normalize3(vsub(again.point, slid)) }, size);
+        again && feelPlace(s, { point: again.point, normal: normalize3(vsub(again.point, slid)) }, size);
       if (on?.bar) place = on;
     }
   }

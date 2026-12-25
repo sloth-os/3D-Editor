@@ -354,7 +354,6 @@ export async function mediaCall(
         if (err instanceof BvhError) throw new ToolError(`${err.message}.`, 'INVALID_PARAMS');
         throw err;
       }
-      notes.push('mocap.retarget puts the clip on a figure');
       return call({ data: text, ...(name ? { name: name.slice(0, 200) } : {}) });
     }
     const cues = readSubtitles(text);

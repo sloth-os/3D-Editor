@@ -93,6 +93,7 @@ const USES: Readonly<Record<MediaKind, string>> = {
   lut: 'look.set gives it to the look of the film, a scene or a shot, if `target` has not done so already',
   script: 'film_overview says what comes next (film.script_breakdown)',
   subtitles: 'They lie over the film now; film.settings {burn_subtitles: true} draws them into the picture',
+  motion: 'mocap.retarget {source, actor, frame} has somebody do it',
 };
 
 /** A finding as an agent needs it: where, what, how to mend it, and the call that does. */

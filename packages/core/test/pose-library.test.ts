@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   FrameState,
   SceneDoc,
@@ -25,7 +25,8 @@ function run(id: string, params: unknown): any {
   if (!r.ok) throw new Error(`${id}: ${r.error}`);
   return r.result;
 }
-const snap = () => JSON.stringify(doc.ydoc.toJSON());
+/** What poses can change; the meshes of the characters are large. */
+const snap = () => JSON.stringify([doc.listObjects(), doc.listActions(), doc.listFCurves()]);
 const refused = (id: string, params: unknown): string => {
   const before = snap();
   const r = attempt(id, params);
@@ -40,11 +41,18 @@ const high = (name: string, bone: string, frame: number): number =>
   new FrameState(doc, frame).boneMatrix(doc.resolveObject(name)!.id, bone)!.matrix[14];
 const close = (a: Vec3, b: Vec3, digits = 6) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], digits));
 
-beforeEach(() => {
+/** Building a character takes a second: the two are made once. */
+let cast: Uint8Array;
+beforeAll(() => {
   doc = SceneDoc.create({ empty: true });
   state = createEditorState();
   run('character.create', { preset: 'amara', name: 'Ann', location: [0, 0, 0] });
   run('character.create', { preset: 'otto', name: 'Otto', location: [2, 0, 0] });
+  cast = doc.encodeState();
+});
+beforeEach(() => {
+  doc = SceneDoc.fromUpdate(cast);
+  state = createEditorState();
 });
 
 describe('the pose library', () => {

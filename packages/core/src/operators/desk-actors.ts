@@ -260,7 +260,8 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
       id: 'desk.actor_move',
       label: 'Move Actor',
       description:
-        "Move an actor along a path from where it stands at frame_start: the armature object's location and heading " +
+        'An actor walks or runs along a path from where it stands at frame_start, to a door, a mark, somebody: the ' +
+        "armature object's location and heading " +
         'keyed along the path, and a gait keyed for every cycle (stride = speed / cadence, so the feet do not ' +
         'slide). Give speed_mps or frame_end. Returns {frame_end, length_m}: the arrival frame and the distance ' +
         'walked (corners rounded).',

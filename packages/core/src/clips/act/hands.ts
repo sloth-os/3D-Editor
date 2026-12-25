@@ -47,8 +47,7 @@ export function reachWithHand(
   const to = Math.round(o.until ?? from + 0.6 * fps);
   if (to < from) throw new OperatorError(`'until' (${to}) lies before 'frame' (${from})`, 'INVALID_PARAMS');
   const which = o.hand ?? 'auto';
-  const how: ClipTouch['how'] =
-    o.touch === 'palm' ? 'palm' : o.touch === 'fingertips' ? 'tip' : 'grip';
+  const how: ClipTouch['how'] = o.touch === 'palm' ? 'palm' : o.touch === 'fingertips' ? 'tip' : 'grip';
   const tip = o.touch === 'fingertips';
   const touch = tip ? 1 : undefined;
   const hands: Side[] = which === 'both' ? ['L', 'R'] : which === 'left' ? ['L'] : ['R'];
@@ -303,4 +302,3 @@ export function applyClipAt(
   r.warnings.push(...reach.warnings);
   return { ...r, reach, ...(turned === undefined ? {} : { turned }) };
 }
-

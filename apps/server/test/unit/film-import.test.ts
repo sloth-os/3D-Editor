@@ -134,7 +134,7 @@ describe('text files', () => {
       report: () => {},
     };
     const made = createOperatorRegistry().run<{ clip: string }>(ctx, r.operator, r.params);
-    expect(made.ok && made.result.clip).toBe('Walk 3');
+    expect(made.ok && made.result?.clip).toBe('Walk 3');
     await expect(call({ text: TAKE.slice(0, 90), kind: 'motion' })).rejects.toThrow(/MOTION/);
     await expect(call({ text: 'Not a take', kind: 'motion' })).rejects.toThrow(/HIERARCHY/);
   });

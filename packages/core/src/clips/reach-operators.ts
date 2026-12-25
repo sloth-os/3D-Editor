@@ -89,7 +89,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
       id: 'anim.reach',
       label: 'Reach',
       description:
-        "Brings a person's hand to a thing, a point or somebody, over whatever they do (stand, sit, walk): there at `frame`, held until `until`, then back. The hand closes round bars and handles and lies flat on surfaces, follows what moves, and the back bends when the arm is too short. Says how many metres were missing, and where to stand then. For clips whose hands do something at the place (tap_glass, shake_lever, turn_wheel, push, pull, pick_up, put_down) use action.apply with `reach`.",
+        "Brings a person's hand to a thing, a point or somebody (touch, grab, hold, press), over whatever they do (stand, sit, walk): there at `frame`, held until `until`, then back. The hand closes round bars and handles and lies flat on surfaces, follows what moves, and the back bends when the arm is too short. Says how many metres were missing, and where to stand then. For clips whose hands do something at the place (tap_glass, shake_lever, turn_wheel, push, pull, pick_up, put_down) use action.apply with `reach`.",
       category: 'Animation',
       schema: z.object({
         actor: z.string().describe('Actor or character (name or id)'),
@@ -220,7 +220,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
       id: 'action.door',
       label: 'Open Door',
       description:
-        "Somebody opens or closes a door with a hand: walks to it, lays the hand on it beside its free edge, takes it along as far as the arm goes and lets it swing on. The door is any object that hangs on its own Z axis: the prop door_leaf, 'Tower Door' of a coast, a gate whose origin is at its hinge. Tells when it moves and a place behind it to walk to (desk.actor_move).",
+        "Somebody opens or closes a door with a hand: goes up to it, lays the hand on it beside its free edge, takes it along as far as the arm goes and lets it swing on. The door is any object that hangs on its own Z axis: the prop door_leaf, 'Tower Door' of a coast, a gate whose origin is at its hinge. Tells when it moves and a place behind it to go on to (desk.actor_move).",
       category: 'Animation',
       schema: z.object({
         actor: z.string().describe('Actor or character (name or id)'),

@@ -130,7 +130,11 @@ export function bodySpot(b: ActBody, part: BodyPart, S: Side): BodySpot {
       return trunk(b.hipZ + 0.72 * T, 0.03 * h * s, false);
     case 'neck': {
       const n = b.joint('neck');
-      return { bone: 'neck', point: [0.024 * h * s, n[1] + 0.045 * h, n[2] + 0.03 * h], normal: [0.3 * s, 1, 0] };
+      return {
+        bone: 'neck',
+        point: [0.024 * h * s, n[1] + 0.045 * h, n[2] + 0.03 * h],
+        normal: [0.3 * s, 1, 0],
+      };
     }
     case 'head': {
       const { at, r } = b.skull;
@@ -278,11 +282,16 @@ export function contactsOn(
       let side: Side = to.side === 'left' ? 'L' : 'R';
       if (!to.side) {
         const root = shoulderAt(f, t.hand, t.from);
-        const far = (S: Side) => length3(vsub(spotAt(other, bodySpot(other.body, part, S), t.from).point, root));
+        const far = (S: Side) =>
+          length3(vsub(spotAt(other, bodySpot(other.body, part, S), t.from).point, root));
         side = far('L') < far('R') ? 'L' : 'R';
       }
       const spot = bodySpot(other.body, part, side);
-      return { ...t, how: t.how === 'tip' ? 'tip' : 'palm', goal: (frame: number) => spotAt(other, spot, frame) };
+      return {
+        ...t,
+        how: t.how === 'tip' ? 'tip' : 'palm',
+        goal: (frame: number) => spotAt(other, spot, frame),
+      };
     });
   }
   if (to.object === undefined) {
@@ -299,7 +308,12 @@ export function contactsOn(
       ? ([...to.point] as Vec3)
       : transformPoint3(back, handAt(f, t.hand, t.from, t.touch ?? 0.5));
     if (!thing.soup.length)
-      return { t, m, k, place: { point: to.point ? near : [0, 0, 0], normal: normalize3(vsub(eye, near)) } as HandPlaceOn };
+      return {
+        t,
+        m,
+        k,
+        place: { point: to.point ? near : [0, 0, 0], normal: normalize3(vsub(eye, near)) } as HandPlaceOn,
+      };
     if (!to.point && to.at && to.at !== 'near')
       near = namedPlace(thing.soup, to.at, eye, transformDirection3(back, UP));
     const hand = (f.body.handLen * f.size(t.from)) / k;
@@ -312,7 +326,8 @@ export function contactsOn(
   // two hands at a time do not lie on one another
   for (const a of places.filter((p) => p.t.hand === 'L'))
     for (const b of places.filter((p) => p.t.hand === 'R'))
-      if (a.t.from <= b.t.to && b.t.from <= a.t.to && a.t.to > a.t.from) apart(f, a.t.from, a.place, b.place, a.m, a.k);
+      if (a.t.from <= b.t.to && b.t.from <= a.t.to && a.t.to > a.t.from)
+        apart(f, a.t.from, a.place, b.place, a.m, a.k);
   return places.map(({ t, place }) => {
     const grip = t.how === 'grip' && !!place.bar;
     return {

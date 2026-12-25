@@ -65,7 +65,13 @@ beforeEach(() => {
 describe('anim.reach', () => {
   it('has a hand on a place, keeps it there and takes it back', () => {
     person('man', 'Ann');
-    const r = run('anim.reach', { actor: 'Ann', point: [-0.25, -0.45, 1.15], hand: 'right', frame: 30, until: 40 });
+    const r = run('anim.reach', {
+      actor: 'Ann',
+      point: [-0.25, -0.45, 1.15],
+      hand: 'right',
+      frame: 30,
+      until: 40,
+    });
     expect(r.hands).toHaveLength(1);
     expect(r.hands[0].misses_m).toBeLessThan(0.01);
     for (const f of [30, 35, 40]) expect(apart(hand('Ann', 'R', f), [-0.25, -0.45, 1.15])).toBeLessThan(0.05);
@@ -157,7 +163,9 @@ describe('anim.reach', () => {
 
   it('is one step to undo, comes out the same twice and is refused in words', () => {
     person('man', 'Ann');
-    const undo = new Y.UndoManager([...doc.ydoc.share.values()] as any, { trackedOrigins: new Set([doc.origin]) });
+    const undo = new Y.UndoManager([...doc.ydoc.share.values()] as any, {
+      trackedOrigins: new Set([doc.origin]),
+    });
     const before = JSON.stringify(doc.toSnapshot());
     const p = { actor: 'Ann', point: [-0.3, -0.4, 1.2], frame: 20 };
     run('anim.reach', p);
@@ -167,7 +175,9 @@ describe('anim.reach', () => {
     run('anim.reach', p);
     expect(JSON.stringify(doc.listFCurves(object('Ann').id).map((c) => c.keyframes))).toBe(first);
     expect(refused('anim.reach', { actor: 'Ann', frame: 20 })).toMatch(/what to reach for/);
-    expect(refused('anim.reach', { actor: 'Ann', object: 'Nothing', frame: 20 })).toMatch(/no object 'Nothing'/);
+    expect(refused('anim.reach', { actor: 'Ann', object: 'Nothing', frame: 20 })).toMatch(
+      /no object 'Nothing'/,
+    );
     expect(refused('anim.reach', { actor: 'Ann', who: 'Ann', frame: 20 })).toMatch(/gesture/);
     person('dog', 'Rex', [3, 0, 0]);
     expect(refused('anim.reach', { actor: 'Rex', point: [0, 0, 1], frame: 20 })).toMatch(/no hands/);
@@ -178,7 +188,15 @@ describe('clips whose hands have a place', () => {
   it('say when a hand has hold of the thing, inside their length and on both sides mirrored', () => {
     const withHands = HUMAN_CLIPS.filter((c) => c.contacts?.length);
     expect(withHands.map((c) => c.id)).toEqual(
-      expect.arrayContaining(['tap_glass', 'shake_lever', 'turn_wheel', 'push', 'pull', 'pick_up', 'put_down']),
+      expect.arrayContaining([
+        'tap_glass',
+        'shake_lever',
+        'turn_wheel',
+        'push',
+        'pull',
+        'pick_up',
+        'put_down',
+      ]),
     );
     for (const c of withHands) {
       for (const x of c.contacts!) {
@@ -194,7 +212,12 @@ describe('clips whose hands have a place', () => {
   it('shake a lever with the hand on it', () => {
     person('child', 'Mia');
     rod('Lever', [-0.12, -0.36, 0.72], 0.014, 0.4);
-    const r = run('action.apply', { actor: 'Mia', clip: 'shake_lever', frame: 1, reach: { object: 'Lever' } });
+    const r = run('action.apply', {
+      actor: 'Mia',
+      clip: 'shake_lever',
+      frame: 1,
+      reach: { object: 'Lever' },
+    });
     const { from, to } = r.reach.hands?.[0]?.frames
       ? { from: r.reach.hands[0].frames[0], to: r.reach.hands[0].frames[1] }
       : { from: 0, to: 0 };
@@ -208,11 +231,18 @@ describe('clips whose hands have a place', () => {
 
   it('turn a wheel with the hands on its rim', () => {
     person('man', 'Walt');
-    run('set.prop', { model: 'ship_wheel', location: [0, -0.45, 1.05], rotation_z: 0, params: { radius: 0.3 } });
+    run('set.prop', {
+      model: 'ship_wheel',
+      location: [0, -0.45, 1.05],
+      rotation_z: 0,
+      params: { radius: 0.3 },
+    });
     const w = doc.listObjects().find((o) => /wheel/i.test(o.name))!;
     const r = run('action.apply', { actor: 'Walt', clip: 'turn_wheel', frame: 1, reach: { object: w.id } });
     expect(Math.max(...r.reach.hands.map((h: any) => h.misses_m))).toBeLessThan(0.03);
-    expect(doc.listFCurves(w.id).some((c) => c.path === 'rotation_euler' && c.keyframes.length > 2)).toBe(true);
+    expect(doc.listFCurves(w.id).some((c) => c.path === 'rotation_euler' && c.keyframes.length > 2)).toBe(
+      true,
+    );
     const back = (f: number, S: 'L' | 'R') => {
       const m = world(w.name, f);
       const h = hand('Walt', S, f);
@@ -273,7 +303,9 @@ describe('action.door', () => {
   it('refuses what does not hang on its origin', () => {
     person('man', 'Ben');
     box('Crate', [0, -1, 0.5], [1, 0.1, 1]);
-    expect(refused('action.door', { actor: 'Ben', door: 'Crate', frame: 1 })).toMatch(/origin belongs on the hinge/);
+    expect(refused('action.door', { actor: 'Ben', door: 'Crate', frame: 1 })).toMatch(
+      /origin belongs on the hinge/,
+    );
   });
 });
 
@@ -301,7 +333,9 @@ describe('action.together', () => {
       for (const S of ['L', 'R'] as const) {
         const [mine, its] = [bone(who, 'chest', f), bone(other, 'chest', f)];
         const h = hand(who, S, f);
-        expect(apart(h.slice(0, 2), mine.slice(0, 2))).toBeGreaterThan(0.6 * apart(its.slice(0, 2), mine.slice(0, 2)));
+        expect(apart(h.slice(0, 2), mine.slice(0, 2))).toBeGreaterThan(
+          0.6 * apart(its.slice(0, 2), mine.slice(0, 2)),
+        );
       }
     // up again at the end
     expect(bone('Ann', 'hips', r.frame_end)[2]).toBeCloseTo(bone('Ann', 'hips', 1)[2], 1);
@@ -334,7 +368,13 @@ describe('action.together', () => {
       ['Bo', 0],
     ] as const)
       run('desk.actor_move', { actor: name, points: [[x, -3, 0]], frame_start: 1, frame_end: 90 });
-    const r = run('action.together', { who: ['Ann', 'Bo'], what: 'hand_in_hand', frame: 5, until: 80, approach: 'none' });
+    const r = run('action.together', {
+      who: ['Ann', 'Bo'],
+      what: 'hand_in_hand',
+      frame: 5,
+      until: 80,
+      approach: 'none',
+    });
     for (let f = r.touch_start; f <= 80; f += 8)
       expect(apart(hand('Ann', 'L', f, 0.55), hand('Bo', 'R', f, 0.55)), `frame ${f}`).toBeLessThan(0.1);
     expect(world('Bo', 80)[13]).toBeLessThan(-2);
@@ -353,10 +393,16 @@ describe('action.together', () => {
     expect(apart(at(r.frame_end + 10), hand('Bo', 'R', r.frame_end + 10))).toBeLessThan(0.13);
     expect(apart(at(r.frame_end + 10), hand('Ann', 'R', r.frame_end + 10))).toBeGreaterThan(0.2);
     // it does not jump
-    for (let f = r.touch_start - 10; f < r.frame_end; f++) expect(apart(at(f), at(f + 1)), `${f}`).toBeLessThan(0.09);
-    expect(refused('action.together', { who: ['Ann', 'Bo'], what: 'give', object: 'Ball', frame: r.frame_end + 5 })).toMatch(
-      /in the hand of somebody else/,
-    );
+    for (let f = r.touch_start - 10; f < r.frame_end; f++)
+      expect(apart(at(f), at(f + 1)), `${f}`).toBeLessThan(0.09);
+    expect(
+      refused('action.together', {
+        who: ['Ann', 'Bo'],
+        what: 'give',
+        object: 'Ball',
+        frame: r.frame_end + 5,
+      }),
+    ).toMatch(/in the hand of somebody else/);
   });
 
   it('lays a hand on a shoulder and an arm round somebody', () => {

@@ -135,7 +135,13 @@ function arrange(
 const TRUNK = ['hips', 'spine', 'chest', 'thigh.L', 'thigh.R'];
 
 /** How far a body reaches to its front, over a grid across and up (world metres). */
-function frontOf(b: ActBody, posed: ReadonlyMap<string, Mat4>, k: number, z0: number, bones: readonly string[]) {
+function frontOf(
+  b: ActBody,
+  posed: ReadonlyMap<string, Mat4>,
+  k: number,
+  z0: number,
+  bones: readonly string[],
+) {
   const out = new Map<string, number>();
   for (const bone of bones) {
     const p = b.surface.get(bone);
@@ -434,7 +440,8 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
           const g = spotAt(other, spot, frame);
           // two slow pats
           const u = ((frame - t0) / fps - 0.45) / 0.42;
-          const off = pat && u > 0 && u < 2 && t1 - t0 > 1.5 * fps ? 0.022 * Math.sin(Math.PI * (u % 1)) ** 2 : 0;
+          const off =
+            pat && u > 0 && u < 2 && t1 - t0 > 1.5 * fps ? 0.022 * Math.sin(Math.PI * (u % 1)) ** 2 : 0;
           return { ...g, off: off * tall(f) };
         },
       };
@@ -543,26 +550,36 @@ function handToHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): To
       const [root, long] = p[2] < q[2] ? [p, arm(A)] : [q, arm(B)];
       const near = length3(vsub(at, root));
       const out = Math.sqrt(Math.max(0, (0.86 * long) ** 2 - near * near));
-      return { at: vadd(at, vscale(ahead(A.yaw(frame) / DEG), Math.min(0.55 * long, Math.max(0.03, out)))), way: w };
+      return {
+        at: vadd(at, vscale(ahead(A.yaw(frame) / DEG), Math.min(0.55 * long, Math.max(0.03, out)))),
+        way: w,
+      };
     }
     if (what === 'handshake') {
       const pump = 0.028 * Math.sin((2 * Math.PI * 2 * (frame - t0)) / Math.max(1, t1 - t0));
-      at[2] = Math.min(p[2], q[2]) - 0.42 * Math.min(arm(A), arm(B)) + (frame >= t0 && frame <= t1 ? pump : 0);
+      at[2] =
+        Math.min(p[2], q[2]) - 0.42 * Math.min(arm(A), arm(B)) + (frame >= t0 && frame <= t1 ? pump : 0);
     } else at[2] = Math.min(p[2] + 0.62 * arm(A), q[2] + 0.62 * arm(B));
     return { at, way: w };
   };
-  const goalOf = (S: Side, f: Figure, s: 1 | -1) => (frame: number): HandGoal => {
-    const m = meets(frame);
-    if (what === 'high_five') return { point: m.at, normal: vscale(m.way, -s), fingers: [0, 0, 1] };
-    if (what === 'hand_in_hand') {
-      // the back of the taller one's hand to the front, the other one's palm in it
-      const front = vscale(ahead(f.yaw(frame) / DEG), (arm(A) >= arm(B) ? 1 : -1) * s);
-      return { point: m.at, normal: normalize3(vadd(front, vscale(m.way, -0.35 * s))), fingers: [0, 0, -1] };
-    }
-    // palms to the left, one against the other
-    const left = leftOf(f.yaw(frame) / DEG);
-    return { point: m.at, normal: vscale(left, S === 'R' ? -1 : 1) };
-  };
+  const goalOf =
+    (S: Side, f: Figure, s: 1 | -1) =>
+    (frame: number): HandGoal => {
+      const m = meets(frame);
+      if (what === 'high_five') return { point: m.at, normal: vscale(m.way, -s), fingers: [0, 0, 1] };
+      if (what === 'hand_in_hand') {
+        // the back of the taller one's hand to the front, the other one's palm in it
+        const front = vscale(ahead(f.yaw(frame) / DEG), (arm(A) >= arm(B) ? 1 : -1) * s);
+        return {
+          point: m.at,
+          normal: normalize3(vadd(front, vscale(m.way, -0.35 * s))),
+          fingers: [0, 0, -1],
+        };
+      }
+      // palms to the left, one against the other
+      const left = leftOf(f.yaw(frame) / DEG);
+      return { point: m.at, normal: vscale(left, S === 'R' ? -1 : 1) };
+    };
   const contact = (f: Figure, S: Side, s: 1 | -1): HandContact => ({
     hand: S,
     from: t0,
@@ -635,7 +652,8 @@ function laysHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Toge
   } else {
     // half before, half beside
     const dir = normalize3(vadd(vscale(way, 0.8), vscale(left, 0.45 * s)));
-    const rise = b.body.joint('upper_arm.L')[2] * b.size(o.frame) - a.body.joint('upper_arm.L')[2] * a.size(o.frame);
+    const rise =
+      b.body.joint('upper_arm.L')[2] * b.size(o.frame) - a.body.joint('upper_arm.L')[2] * a.size(o.frame);
     const d = Math.sqrt(Math.max(0.1, (0.86 * arm(a)) ** 2 - rise * rise)) + 0.55 * wide(b);
     spots = {
       at: vadd(place(b, o.frame), vscale(dir, d)),
@@ -652,9 +670,7 @@ function laysHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Toge
   const local = transformPoint3(invert4(A.world(t0)), place(B, t0));
   const hand: Side = beside ? (s > 0 ? 'R' : 'L') : local[0] > 0.12 * a.body.height ? 'L' : 'R';
   const near: Side = s > 0 ? 'L' : 'R';
-  const spot = beside
-    ? roundShoulder(B.body, near === 'L' ? 'R' : 'L')
-    : bodySpot(B.body, 'shoulder', near);
+  const spot = beside ? roundShoulder(B.body, near === 'L' ? 'R' : 'L') : bodySpot(B.body, 'shoulder', near);
   const contact: HandContact = {
     hand,
     from: t0,
@@ -736,7 +752,9 @@ function give(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Together
   const giver: Side = mine?.constraint.subtarget?.endsWith('.L') ? 'L' : 'R';
   const arm = (f: Figure) => f.body.armLen * f.size(o.frame);
   const box = new DeskScene(doc, { physics: false }).bounds(thing.id, o.frame);
-  const size = box.min.every(Number.isFinite) ? box.min.map((v, i) => (box.max[i] - v) / 2) : [0.03, 0.03, 0.03];
+  const size = box.min.every(Number.isFinite)
+    ? box.min.map((v, i) => (box.max[i] - v) / 2)
+    : [0.03, 0.03, 0.03];
   const half = Math.min(size[0], size[1]);
 
   const way = between(a, b, o.frame);
@@ -820,7 +838,12 @@ function give(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Together
       {
         ...blank('look', T),
         life: 0,
-        head: [...low.slice(0, 3), { ...up[1], t: seconds(t2 - came.frame, fps) + 0.15 }, { ...up[1], t: T - 0.35 }, up[3]],
+        head: [
+          ...low.slice(0, 3),
+          { ...up[1], t: seconds(t2 - came.frame, fps) + 0.15 },
+          { ...up[1], t: T - 0.35 },
+          up[3],
+        ],
         face: [{ t: seconds(t1 - came.frame, fps), expression: 'joy', amount: 0.45, in: 0.3 }],
       },
       { frame: came.frame, layer: 'upper' },

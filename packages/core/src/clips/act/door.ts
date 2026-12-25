@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../math/types';
-import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
+import { cross3, dot3, length3, normalize3, transformDirection3 } from '../../math/vec3';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { fcurveKey } from '../../doc/scene-doc';
 import { evaluateFCurve } from '../../anim/fcurve';
