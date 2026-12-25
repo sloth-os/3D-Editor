@@ -125,8 +125,17 @@ export function bvhOfFigure(doc: SceneDoc, object: string, o: BvhFixtureOptions)
     const off: Vec3 = [0, 0, 0.04];
     const p = m.mid[i];
     const hips = [0, 1, 2].map((k) => p[k] + h[k] * off[0] + h[4 + k] * off[1] + h[8 + k] * off[2]);
-    frames.push([hips[0] * 100, hips[2] * 100 - (o.deep ?? 0), -hips[1] * 100, ...nums].map((v) => v.toFixed(4)).join(' '));
+    frames.push(
+      [hips[0] * 100, hips[2] * 100 - (o.deep ?? 0), -hips[1] * 100, ...nums]
+        .map((v) => v.toFixed(4))
+        .join(' '),
+    );
   }
-  lines.push('MOTION', `Frames: ${frames.length}`, `Frame Time: ${(1 / doc.getScene().fps).toFixed(6)}`, ...frames);
+  lines.push(
+    'MOTION',
+    `Frames: ${frames.length}`,
+    `Frame Time: ${(1 / doc.getScene().fps).toFixed(6)}`,
+    ...frames,
+  );
   return lines.join('\n') + '\n';
 }

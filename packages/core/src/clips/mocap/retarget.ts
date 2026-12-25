@@ -3,7 +3,7 @@ import type { ActionChannel, ActionData, ClipBone } from '../../doc/film-types';
 import type { ObjectData } from '../../doc/types';
 import { SceneDoc } from '../../doc/scene-doc';
 import { multiplyQuat, quatFromEuler, rotateVec3ByQuat } from '../../math/quat';
-import { add3, scale3, sub3, transformDirection3 } from '../../math/vec3';
+import { add3, length3, scale3, sub3, transformDirection3 } from '../../math/vec3';
 import { quatFromRotationMatrix, rotationPart } from '../../armature/bone-math';
 import { poseBoneOfPath, poseBonePath } from '../../armature/edit';
 import { actionChannelValue, encodeSamples, nearestEuler } from '../../anim/nla';
@@ -13,7 +13,7 @@ import { nameList } from '../../operators/datablocks';
 import { createActor, isActor, refreshAttached } from '../../desk/characters';
 import { HUMANOID_KINDS, type ActorKind } from '../../desk/characters/types';
 import { requireActor } from '../../desk/characters/rig';
-import { actBody, type ActBody } from '../act/body';
+import { actBody, clearHead, clearTrunk, type ActBody } from '../act/body';
 import {
   ANGLE_TOLERANCE,
   applyClip,
@@ -30,6 +30,7 @@ import { placeStrip } from '../place';
 import {
   bonesOf,
   carryOver,
+  clearHands,
   closeMotion,
   cutMotion,
   findLoop,
@@ -338,6 +339,21 @@ export function retargetMotion(
   if (feet && !feet.stands.L.length && !feet.stands.R.length)
     warnings.push('no foot stands still long enough to be held: the feet were left as they came');
 
+  const meta = isActor(doc, target.id) ? requireActor(doc, target.id) : null;
+  const person: ActBody | null =
+    meta && arm && HUMANOID_KINDS.includes(meta.kind as ActorKind) ? actBody(meta, arm) : null;
+  if (person)
+    clearHands(m, rig, (S, posed, points) => {
+      const head = clearHead(person, posed, S, points);
+      if (length3(head) > 0) return head;
+      let most: Vec3 = [0, 0, 0];
+      for (const p of points.slice(0, 3)) {
+        const out = sub3(clearTrunk(person, posed, p, 0.012 * person.height), p);
+        if (length3(out) > length3(most)) most = out;
+      }
+      return most;
+    });
+
   // ---------------------------------------------------------------- the figure's way
 
   const now = new FrameState(doc, o.frame).get<ObjectData>('object', target.id) ?? target;
@@ -372,9 +388,6 @@ export function retargetMotion(
     total - blendIn,
     Math.round(o.blend_out ?? (upper && !strip ? Math.min(quarter, total / 3) : 0)),
   );
-  const meta = isActor(doc, target.id) ? requireActor(doc, target.id) : null;
-  const person: ActBody | null =
-    meta && arm && HUMANOID_KINDS.includes(meta.kind as ActorKind) ? actBody(meta, arm) : null;
   const shown = {
     rot: new Map([...bones.rot].map(([b, v]) => [b, v.map((e) => [...e] as Vec3)])),
     location: bones.location.map((v) => [...v] as Vec3),

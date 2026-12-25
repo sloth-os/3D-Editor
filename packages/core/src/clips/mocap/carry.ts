@@ -1,7 +1,8 @@
 import type { Mat4, Quat, Vec3 } from '../../math/types';
 import type { ClipBone } from '../../doc/film-types';
 import { eulerFromQuat, multiplyQuat, quatFromAxisAngle, rotateVec3ByQuat, slerpQuat } from '../../math/quat';
-import { add3, length3, lerp3, normalize3, scale3, sub3 } from '../../math/vec3';
+import { add3, dot3, length3, lerp3, normalize3, scale3, sub3 } from '../../math/vec3';
+import { fromQuat4 } from '../../math/mat4';
 import { boneRestMatrix, quatFromRotationMatrix, rotationBetween } from '../../armature/bone-math';
 import { smoothTake, unwrapAngles } from '../../anim/record';
 import { SLOTS, slotsOf, type Slot } from './slots';
@@ -436,6 +437,122 @@ interface Leg {
   tip: Vec3;
 }
 
+/**
+ * What turns the two bones of a limb so that its end comes to `goal`: knee and elbow stay on the side they are on; a
+ * straight limb bends towards `face`. Null when there is nothing to turn.
+ */
+function bendTo(
+  root: Vec3,
+  mid: Vec3,
+  end: Vec3,
+  goal: Vec3,
+  face: Vec3,
+): { upper: Quat; lower: Quat } | null {
+  const [L1, L2] = [length3(sub3(mid, root)), length3(sub3(end, mid))];
+  const to = sub3(goal, root);
+  const d = Math.max(Math.abs(L1 - L2) + 1e-5, Math.min(length3(to), 0.9995 * (L1 + L2)));
+  if (length3(to) < 1e-4 || !(L1 > 0) || !(L2 > 0)) return null;
+  const along = normalize3(to);
+  const side = (v: Vec3): Vec3 => sub3(v, scale3(along, dot3(v, along)));
+  const pole = normalize3(add3(side(sub3(mid, root)), scale3(side(face), 0.04 * L1)));
+  const a = (L1 * L1 + d * d - L2 * L2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const upper = add3(scale3(along, a), scale3(pole, h));
+  const lower = sub3(scale3(along, d), upper);
+  const turn = (x: Vec3, y: Vec3) => quatFromRotationMatrix(rotationBetween(x, y));
+  return { upper: turn(sub3(mid, root), upper), lower: turn(sub3(end, mid), lower) };
+}
+
+/** Where joints are at a frame of a motion: the head of each bone, by the chain from the hips. */
+function joints(m: BodyMotion, rig: MotionRig, i: number): (s: Slot) => { at: Vec3; q: Quat } {
+  const known = new Map<string, { at: Vec3; q: Quat }>();
+  const bySlot = new Map([...rig.slots].map(([s, b]) => [b, s]));
+  const hips = rig.slots.get('hips')!;
+  const q0 = m.turns.get('hips')![i];
+  known.set(hips, {
+    at: add3(m.mid[i], rotateVec3ByQuat(q0, sub3(rig.by.get(hips)!.head as Vec3, rig.mid))),
+    q: q0,
+  });
+  const of = (bone: string): { at: Vec3; q: Quat } => {
+    const had = known.get(bone);
+    if (had) return had;
+    const b = rig.by.get(bone)!;
+    const p = b.parent && rig.by.has(b.parent) ? rig.by.get(b.parent)! : null;
+    const above = p ? of(p.name) : { at: b.head as Vec3, q: ONE };
+    const s = bySlot.get(bone);
+    const out = {
+      at: p ? add3(above.at, rotateVec3ByQuat(above.q, sub3(b.head as Vec3, p.head as Vec3))) : above.at,
+      q: (s && m.turns.get(s)?.[i]) || above.q,
+    };
+    known.set(bone, out);
+    return out;
+  };
+  return (s) => of(rig.slots.get(s)!);
+}
+
+/** How a figure keeps a hand out of itself: how far the hand must go, for points along it (figure's space). */
+export type KeepClear = (S: 'L' | 'R', posed: ReadonlyMap<string, Mat4>, points: readonly Vec3[]) => Vec3;
+
+/** The trunk and head a hand can run into. */
+const SOLID: readonly Slot[] = ['hips', 'spine', 'chest', 'head'];
+
+/** Takes hands out of a head that is larger, or a belly that is rounder, than the ones they were recorded with. */
+export function clearHands(m: BodyMotion, rig: MotionRig, clear: KeepClear): number {
+  const solid = SOLID.filter((s) => rig.slots.has(s) && m.turns.has(s));
+  const pushes: Record<string, Vec3[]> = { L: [], R: [] };
+  const sides = (['L', 'R'] as const).filter((S) =>
+    ['upper_arm', 'forearm', 'hand'].every((x) => m.turns.has(`${x}.${S}`) && rig.slots.has(`${x}.${S}`)),
+  );
+  const seen: ReturnType<typeof joints>[] = [];
+  for (let i = 0; i < m.frames; i++) {
+    const at = joints(m, rig, i);
+    seen.push(at);
+    const posed = new Map<string, Mat4>();
+    for (const s of solid) {
+      const { at: p, q } = at(s);
+      const bone = rig.slots.get(s)!;
+      const x = fromQuat4(multiplyQuat(q, rig.rest.get(bone)!.q));
+      [x[12], x[13], x[14]] = p;
+      posed.set(bone, x);
+    }
+    for (const S of sides) {
+      const bone = rig.by.get(rig.slots.get(`hand.${S}`)!)!;
+      const { at: wrist, q } = at(`hand.${S}`);
+      const long = rotateVec3ByQuat(q, sub3(bone.tail as Vec3, bone.head as Vec3));
+      pushes[S].push(
+        clear(
+          S,
+          posed,
+          [0, 0.4, 0.8, 1.1].map((t) => add3(wrist, scale3(long, t))),
+        ),
+      );
+    }
+  }
+  let most = 0;
+  for (const S of sides) {
+    const far = Math.max(...pushes[S].map(length3));
+    if (far < 0.002) continue;
+    most = Math.max(most, far);
+    const even = [0, 1, 2].map((k) =>
+      smoothTake(
+        pushes[S].map((p) => p[k]),
+        2,
+      ),
+    );
+    const [upper, fore] = [m.turns.get(`upper_arm.${S}`)!, m.turns.get(`forearm.${S}`)!];
+    for (let i = 0; i < m.frames; i++) {
+      const push: Vec3 = [even[0][i], even[1][i], even[2][i]];
+      if (length3(push) < 1e-4) continue;
+      const [a, b, c] = ['upper_arm', 'forearm', 'hand'].map((x) => seen[i](`${x}.${S}`).at);
+      const bent = bendTo(a, b, c, add3(c, push), rotateVec3ByQuat(upper[i], [0, 1, 0]));
+      if (!bent) continue;
+      upper[i] = near(multiplyQuat(bent.upper, upper[i]), upper[i - 1]);
+      fore[i] = near(multiplyQuat(bent.lower, fore[i]), fore[i - 1]);
+    }
+  }
+  return most;
+}
+
 /** Sets a motion on the ground (rig space, the rig's own floor) and holds the feet that stand still. */
 export function plantFeet(m: BodyMotion, rig: MotionRig, fps: number, o: { lift: boolean }): FeetReport {
   const size = rig.height / 1.75;
@@ -623,29 +740,16 @@ export function plantFeet(m: BodyMotion, rig: MotionRig, fps: number, o: { lift:
 
   legs.forEach((leg, k) => {
     const [thigh, shin] = [m.turns.get(`thigh.${leg.S}`)!, m.turns.get(`shin.${leg.S}`)!];
-    const [L1, L2] = [length3(leg.knee), length3(leg.ankle)];
     for (let i = 0; i < n; i++) {
       const lower: Vec3 = [0, 0, -Math.max(0, soft[i])];
       const hip = add3(seen[k][i].hip, lower);
       const [knee, ankle] = [add3(seen[k][i].knee, lower), add3(seen[k][i].ankle, lower)];
       const goal = add3(seen[k][i].ankle, moves[k][i]);
-      const to = sub3(goal, hip);
-      const d = Math.min(length3(to), 0.9995 * (L1 + L2));
-      if (length3(sub3(goal, ankle)) < 1e-6 || d < 1e-4) continue;
-      const along = normalize3(to);
-      // the knee stays on its side; a straight leg bends the way its thigh faces
-      const face = rotateVec3ByQuat(thigh[i], [0, -1, 0]);
-      const side = (v: Vec3): Vec3 =>
-        sub3(v, scale3(along, v[0] * along[0] + v[1] * along[1] + v[2] * along[2]));
-      const out = side(sub3(knee, hip));
-      const pole = normalize3(add3(out, scale3(side(face), 0.04 * L1)));
-      const a = (L1 * L1 + d * d - L2 * L2) / (2 * d);
-      const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
-      const upper = add3(scale3(along, a), scale3(pole, h));
-      const under = sub3(scale3(along, d), upper);
-      const q = (x: Vec3, y: Vec3) => quatFromRotationMatrix(rotationBetween(x, y));
-      thigh[i] = near(multiplyQuat(q(sub3(knee, hip), upper), thigh[i]), thigh[i - 1]);
-      shin[i] = near(multiplyQuat(q(sub3(ankle, knee), under), shin[i]), shin[i - 1]);
+      if (length3(sub3(goal, ankle)) < 1e-6) continue;
+      const bent = bendTo(hip, knee, ankle, goal, rotateVec3ByQuat(thigh[i], [0, -1, 0]));
+      if (!bent) continue;
+      thigh[i] = near(multiplyQuat(bent.upper, thigh[i]), thigh[i - 1]);
+      shin[i] = near(multiplyQuat(bent.lower, shin[i]), shin[i - 1]);
     }
   });
   return report;
