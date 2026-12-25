@@ -940,26 +940,27 @@ order that works, each `{id, label, state, about, calls}`. `state` is `done`, `p
 and what is missing; `calls` go on with it and can be sent as they are. What somebody has to say
 first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first one that is not done.
 
-| Step        | What it looks at                                                                     |
-| ----------- | ------------------------------------------------------------------------------------ |
-| `settings`  | Title and shape of the film                                                          |
-| `script`    | Whether there is one, its scenes and lines                                           |
-| `breakdown` | Roles and scenes of the script kept in the film                                      |
-| `cast`      | Roles that nobody plays yet, with a character for each                               |
-| `sets`      | Scenes without a place; scenes at one place share a set                              |
-| `shots`     | Scenes without shots, shots without a camera                                         |
-| `voices`    | Lines of the script nobody has spoken                                                |
-| `acting`    | Scenes in which nobody moves                                                         |
-| `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them |
-| `surfaces`  | Sets and people in plain colours; `texture.dress` gives them boards, stone, wool     |
-| `light`     | Scenes whose hour is not the script's, people nobody has lit                         |
-| `look`      | Whether the film has a look                                                          |
-| `titles`    | Title and credits                                                                    |
-| `music`     | Whether there is a score, and whether it lasts as long as the film                   |
-| `ambience`  | Scenes whose place and weather cannot be heard                                       |
-| `sounds`    | What the script writes in capitals or as a sound                                     |
-| `subtitles` | Spoken lines without a subtitle                                                      |
-| `check`     | What `film.check` finds, with the calls that mend it                                 |
+| Step        | What it looks at                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| `settings`  | Title and shape of the film                                                                         |
+| `script`    | Whether there is one, its scenes and lines                                                          |
+| `breakdown` | Roles and scenes of the script kept in the film                                                     |
+| `cast`      | Roles that nobody plays yet, with a character for each                                              |
+| `sets`      | Scenes without a place; scenes at one place share a set                                             |
+| `things`    | What the script puts into hands: a lantern that is mended, given, held up; made if it is ready-made |
+| `shots`     | Scenes without shots, shots without a camera                                                        |
+| `voices`    | Lines of the script nobody has spoken                                                               |
+| `acting`    | Scenes in which nobody moves                                                                        |
+| `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them                |
+| `surfaces`  | Sets and people in plain colours; `texture.dress` gives them boards, stone, wool                    |
+| `light`     | Scenes whose hour is not the script's, people nobody has lit                                        |
+| `look`      | Whether the film has a look                                                                         |
+| `titles`    | Title and credits                                                                                   |
+| `music`     | Whether there is a score, and whether it lasts as long as the film                                  |
+| `ambience`  | Scenes whose place and weather cannot be heard                                                      |
+| `sounds`    | What the script writes in capitals or as a sound                                                    |
+| `subtitles` | Spoken lines without a subtitle                                                                     |
+| `check`     | What `film.check` finds, with the calls that mend it                                                |
 
 Following the calls step by step makes a whole film from a script: a draft in which everything is
 there, to be looked at and made better.

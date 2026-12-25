@@ -353,10 +353,15 @@ describe('what the hands do', () => {
     const [, , gate] = s.times.beats.slice(-4);
     expect(up.to).toBe(gate.to);
     expect(up.hold).toBeGreaterThan(0);
-    const look = s.of('Anna', 'LOOK').at(-1)!;
-    expect(look.from).toBeGreaterThan(up.from);
-    expect(look.from).toBeLessThan(up.to);
-    expect(look.target.type).toBe('POINT');
+    // she looks past it, then at the gate as long as it opens, and away from it again
+    const looks = s.of('Anna', 'LOOK').filter((l) => l.from > up.from);
+    expect(looks.map((l) => (l.target.type === 'POINT' ? l.target.what : l.target.type))).toEqual([
+      'ahead',
+      'The gate',
+      'ahead',
+    ]);
+    expect(looks[1].from).toBeLessThan(up.to);
+    expect(looks[1].to).toBeGreaterThan(gate.to);
     // the hands go over to what they do next
     const waves = lifted('Anna waves.');
     expect(waves.next.clip).toBe('wave');

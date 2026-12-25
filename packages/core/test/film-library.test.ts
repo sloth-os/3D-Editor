@@ -29,6 +29,7 @@ const SAMPLES: Record<string, unknown> = {
   '<#rrggbb>': '#a04030',
   '<role>': 'MIRA',
   '<name>': 'Mira',
+  '<what the script calls it>': 'Lantern',
   '<text>': 'The Lamp',
   '<[x, y, z]>': [0, 0, 0],
   '<{at: [x, y, z]}>': { at: [4, 0, 0] },

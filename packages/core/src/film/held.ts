@@ -98,7 +98,10 @@ function readyMade(noun: string): FilmCall | null {
     if (isCalled(id.replace(/[/_]/g, ' ').toLowerCase(), noun) !== 2) return false;
     if (kind === 'model')
       return Math.max(...(BUILTIN_CATALOG.find((m) => m.id === id)?.dimensions_m ?? [Infinity])) < IN_HAND_M;
-    const { min, max } = buildProp(String(use.params.model), (use.params.params ?? {}) as Record<string, unknown>);
+    const { min, max } = buildProp(
+      String(use.params.model),
+      (use.params.params ?? {}) as Record<string, unknown>,
+    );
     return Math.max(...max.map((v, i) => v - min[i])) < IN_HAND_M;
   });
   return fits?.use ?? null;

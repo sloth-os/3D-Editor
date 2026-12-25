@@ -16,7 +16,7 @@ const COLOUR_NAME = /colou?r|skin|tint|palette|^inside$/i;
 /** The placeholders of proposed calls: "<title>". */
 const PLACEHOLDER = /^<[^<>]+>$/;
 /** An enum as long as this is not listed whole when it has something like the value. */
-const LONG_LIST = 24;
+const LONG_LIST = 60;
 
 const at = (input: unknown, path: Path): unknown =>
   path.reduce<unknown>(

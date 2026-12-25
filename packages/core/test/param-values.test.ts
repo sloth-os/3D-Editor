@@ -32,7 +32,7 @@ describe('colours of operators', () => {
   });
 
   it('get the alpha a channel needs', () => {
-    const four = parsed('material.properties_set', { base_color: '#ffffff' });
+    const four = parsed('material.new', { base_color: '#ffffff' });
     expect(four.base_color).toEqual([1, 1, 1, 1]);
   });
 
