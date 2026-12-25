@@ -388,6 +388,72 @@ hand stays. `AGAIN` places all planned shots of the scene anew, `KEEP` none. A c
 walks where it has a way, sees the face of who turns, and stands where the shot has what it is
 about, over its whole length.
 
+## The camera by hand
+
+The planner frames what the script says; a director says where the camera stands. `film.camera` puts
+the camera of a shot there, in the words of a set:
+
+| Parameter  | What it is                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `shot`     | Id or name of the shot                                                                         |
+| `who`      | Somebody of the cast, or a thing by its name, that the camera is put before                    |
+| `framing`  | How much of them the picture shows; the distance follows from it and the lens                  |
+| `distance` | Metres from them, instead of `framing`                                                         |
+| `side_deg` | How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind |
+| `height`   | Metres over the floor they are on; without it as high as what it looks at                      |
+| `spot`     | Or a camera place of the shot's set by its name                                                |
+| `at`       | Or a point                                                                                     |
+| `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                   |
+| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without them in the middle        |
+| `lens_mm`  | Focal length on 36 mm film                                                                     |
+| `move`     | How it moves from there over the shot, null for none; `amount` is how much, 1 the usual        |
+| `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything            |
+| `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                   |
+| `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it  |
+
+```json
+[
+  {
+    "op": "film.camera",
+    "params": {
+      "shot": "4-030",
+      "who": "Mila",
+      "framing": "medium_close",
+      "side_deg": 30,
+      "lens_mm": 85,
+      "focus": "Mila",
+      "f_stop": 1.8
+    }
+  },
+  {
+    "op": "film.camera",
+    "params": {
+      "shot": "4-050",
+      "at": [2.4, -3.1, 0.4],
+      "look": "Lighthouse",
+      "x": 0.33,
+      "lens_mm": 24,
+      "move": "crane_up"
+    }
+  }
+]
+```
+
+Without a place the camera stays where it is, and only what is given changes: `{shot, lens_mm: 85}`
+goes closer by the lens, `{shot, focus: "Otto"}` pulls the focus to Otto. The focus follows whom it
+is on for the whole shot, whatever the two of them do.
+
+It answers what the picture then shows at the first and at the last frame of the shot: who is in it,
+`size` (the share of its height they would take standing), where the eyes are (`eyes`, in the same
+measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
+before them (`hidden_by`). A warning says when the camera stands in something, or when something
+right before the lens covers the picture. As much of the move is made as has room, unless `amount`
+says how much.
+
+A camera placed so counts as placed by hand: `film.perform` and `film.shots_from_script` leave it
+where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
+cameras of a scene anew.
+
 ## What the film adds to a shot
 
 `film.shot` changes what the film knows of one or several shots:

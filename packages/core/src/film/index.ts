@@ -15,6 +15,7 @@ export * from './deeds';
 export * from './going';
 export * from './scene-times';
 export * from './camera-mark';
+export * from './camera-place';
 export * from './scene-keys';
 export type {
   Act,
