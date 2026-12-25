@@ -397,6 +397,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
           color: '#ff9440',
           size: 0.3,
           night: true,
+          on: camp.key,
         });
       pl.mark('fire', fire[0] - s * 0.2, fire[1] + 1.6, { radius: 0.7, note: 'at the fire' });
     }
@@ -409,7 +410,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       )
         return;
       const yaw = facing(q, fire);
-      pl.put('tent', 'tent', { form: 'ROUND', size, open: true, seed: 1 + i }, q[0], q[1], {
+      const tent = pl.put('tent', 'tent', { form: 'ROUND', size, open: true, seed: 1 + i }, q[0], q[1], {
         label: 'Tent',
         layer: 'structures',
         yaw,
@@ -434,6 +435,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
           color: '#ffb060',
           size: 0.3,
           night: true,
+          on: tent.key,
         });
     });
     const things: [string, string, Record<string, unknown>, Vec2, number][] = [

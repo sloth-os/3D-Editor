@@ -64,6 +64,7 @@ export function openSea(b: SetBasics, p: CoastParams): SetPlan {
     color: '#ff9a5a',
     size: 0.09,
     night: true,
+    on: 'boat',
   });
 
   // ------------------------------------------------------------ far behind: the island and its light

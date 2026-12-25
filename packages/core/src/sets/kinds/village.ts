@@ -681,19 +681,19 @@ function plan(b: SetBasics, p: Params): SetPlan {
     return { q, yaw: facing(q, c) };
   };
   const onStreet = { way: -0.2, gap: 0.05 };
-  const lampAt: Vec3[] = [];
+  const lampAt: { at: Vec3; on: string }[] = [];
   if (p.lamps) {
     let side: 1 | -1 = s > 0 ? -1 : 1;
     for (let d = startT * len + 5; d < tEnd * len; d += 10.5) {
       const { q, yaw } = kerb(d / len, side, 0.3);
       if (site.free(q[0], q[1], 0.15, 3.4, { way: -0.3, views: false })) {
-        pl.put('street_lamp', 'street_lamp', { height: 3.2, arms: 1, lit }, q[0], q[1], {
+        const post = pl.put('street_lamp', 'street_lamp', { height: 3.2, arms: 1, lit }, q[0], q[1], {
           yaw,
           z: site.height(q[0], q[1]),
           solid: 0.35,
           height: 3.4,
         });
-        lampAt.push([q[0], q[1], site.height(q[0], q[1]) + 3.4]);
+        lampAt.push({ at: [q[0], q[1], site.height(q[0], q[1]) + 3.4], on: post.key });
       }
       side = side > 0 ? -1 : 1;
     }
@@ -701,13 +701,13 @@ function plan(b: SetBasics, p: Params): SetPlan {
       for (const a of [0.9, 2.5, 3.9, 5.5]) {
         const q: Vec2 = [Q[0] + Math.cos(a) * (R - 0.5), Q[1] + Math.sin(a) * (R - 0.5)];
         if (!site.free(q[0], q[1], 0.15, 3.4, { way: 0.3, views: false })) continue;
-        pl.put('street_lamp', 'street_lamp', { height: 3.2, arms: 2, lit }, q[0], q[1], {
+        const post = pl.put('street_lamp', 'street_lamp', { height: 3.2, arms: 2, lit }, q[0], q[1], {
           z: site.height(q[0], q[1]),
           solid: 0.35,
           height: 3.4,
           yaw: a,
         });
-        lampAt.push([q[0], q[1], site.height(q[0], q[1]) + 3.4]);
+        lampAt.push({ at: [q[0], q[1], site.height(q[0], q[1]) + 3.4], on: post.key });
       }
   }
   // front gardens
@@ -1136,9 +1136,9 @@ function plan(b: SetBasics, p: Params): SetPlan {
       Math.min(...lots.map((l) => edgeDistance({ ...l, round: false }, x, y)));
     lampAt
       .slice()
-      .sort((a, c) => dist([a[0], a[1]], mid) - dist([c[0], c[1]], mid))
+      .sort((a, c) => dist([a.at[0], a.at[1]], mid) - dist([c.at[0], c.at[1]], mid))
       .slice(0, 7)
-      .forEach((q) =>
+      .forEach(({ at: q, on }) =>
         pl.lamp({
           key: 'lamp_light',
           label: 'Lamp Light',
@@ -1147,6 +1147,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
           energy: besideWall(320, toHouse(q[0], q[1]) - 0.2),
           color: '#ffbd6b',
           size: 0.12,
+          on,
         }),
       );
     for (const { lot: l, z } of shopsAt.slice(0, 5)) {

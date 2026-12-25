@@ -750,12 +750,12 @@ function plan(b: SetBasics, p: Params): SetPlan {
   };
   const lampStep = p.pavement > 4 ? 15 : 12;
   const lampH = p.street > 10 ? 8.6 : 6.6;
-  const bulbs: Vec3[] = [];
+  const bulbs: { at: Vec3; on: string }[] = [];
   for (const q of [-1, 1])
     for (let y = -hy * 1.08 + (q > 0 ? lampStep / 2 : 0); y < hy * 1.2; y += lampStep) {
       const x = q * (half + 0.5);
       if (!outside(x, y, 0.2, 7, true) || before(x, y)) continue;
-      pl.put('street_lamp', 'city_lamp', { height: lampH, lit: dark }, x, y, {
+      const post = pl.put('street_lamp', 'city_lamp', { height: lampH, lit: dark }, x, y, {
         label: 'Street Lamp',
         layer: 'dressing',
         z: KERB,
@@ -763,7 +763,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
         solid: 0.2,
         height: 7,
       });
-      bulbs.push([x - q * 1.5, y, KERB + lampH - 0.15]);
+      bulbs.push({ at: [x - q * 1.5, y, KERB + lampH - 0.15], on: post.key });
     }
   if (p.crossing)
     for (const [qx, qy, yaw] of [
@@ -786,7 +786,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     for (const q of [-1, 1])
       for (let y = -hy * 1.0 + (q > 0 ? 1.5 : 5.5); y < hy * 1.3; y += clampNum(16 - 9 * p.trees, 7, 16)) {
         const at: Vec2 = [q * (half + 0.95), y + trees.spread(0.8)];
-        if (bulbs.some((l) => Math.abs(l[1] - at[1]) < 2.4 && Math.sign(l[0]) === q)) continue;
+        if (bulbs.some((l) => Math.abs(l.at[1] - at[1]) < 2.4 && Math.sign(l.at[0]) === q)) continue;
         if (!outside(at[0], at[1], 0.5, 6)) continue;
         const h = trees.range(5.6, 7.6);
         pl.put(
@@ -960,10 +960,10 @@ function plan(b: SetBasics, p: Params): SetPlan {
   // ------------------------------------------------------------ light
   if (dark) {
     bulbs
-      .filter((l) => Math.abs(l[1]) < hy * 1.1)
-      .sort((a, c) => Math.abs(a[1] - my) - Math.abs(c[1] - my))
+      .filter((l) => Math.abs(l.at[1]) < hy * 1.1)
+      .sort((a, c) => Math.abs(a.at[1] - my) - Math.abs(c.at[1] - my))
       .slice(0, 8)
-      .forEach((l) =>
+      .forEach(({ at: l, on }) =>
         pl.lamp({
           key: 'lamp_light',
           label: 'Lamp Light',
@@ -972,6 +972,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
           color: '#ffc27a',
           size: 0.25,
           night: true,
+          on,
         }),
       );
     houses

@@ -1199,7 +1199,7 @@ function harbour(b: SetBasics, p: CoastParams): SetPlan {
   for (let i = 0; i < 4; i++) {
     const q = quayside(-24 + i * 14.5, 10 * Math.min(1.1, k) - 1.3);
     if (!site.free(q[0], q[1], 0.2, 1, { way: -9, views: false })) continue;
-    pl.put('street_lamp', 'street_lamp', { height: 3.4, lit: dark }, q[0], q[1], {
+    const post = pl.put('street_lamp', 'street_lamp', { height: 3.4, lit: dark }, q[0], q[1], {
       label: 'Street Lamp',
       layer: 'structures',
       solid: 0.3,
@@ -1212,6 +1212,7 @@ function harbour(b: SetBasics, p: CoastParams): SetPlan {
       color: '#ffc27a',
       size: 0.1,
       night: true,
+      on: post.key,
     });
   }
   if (p.rocks > 0) {

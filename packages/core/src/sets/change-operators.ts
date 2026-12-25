@@ -25,7 +25,7 @@ import { SET_KINDS, planSet, type SetRequest } from './plan';
 import { renewHours } from './light/hours';
 import { requestOf } from './request';
 import { SET_PROPS } from './props';
-import { pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
+import { objectsOfSet, pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
 
 /*
  * The operators that change a set: plan it anew with other parameters, dress it in layers, shape its ground,
@@ -75,8 +75,7 @@ export function rewrite(
 ) {
   const { doc } = ctx;
   const plan = applyExtras(planSet(request), extras);
-  const children = doc.listObjects().filter((q) => q.parent === set.root);
-  const cameras = children.some((q) => q.type === 'CAMERA');
+  const cameras = objectsOfSet(doc, set.root).some((q) => q.type === 'CAMERA');
   const made = writeSet(doc, plan, { name: set.name, cameras, extras, into: set, reset: o.reset });
   const now = readSet(doc, set.root)!;
   if (o.world) placeWorld(doc, now);

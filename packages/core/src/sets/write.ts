@@ -3,7 +3,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData, WorldSettings } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { createMesh } from '../mesh/types';
-import { compose4, invert4, multiply4 } from '../math/mat4';
+import { compose4, decompose4, invert4, multiply4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import { SET_TOKENS, hexLinear, type SetToken, type TokenDef } from './palette';
 import type { SetExtras } from './extras';
@@ -12,7 +12,9 @@ import { SWAY_PROP } from '../instancing/sway';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
+  type SetLamp,
   type SetLayer,
+  type SetPiece,
   type SetPlan,
   type SetScatter,
   type SetSpot,
@@ -143,9 +145,9 @@ export function writeSet(
   /** The objects of the set as it was, by key. */
   const old = new Map<string, ObjectData>();
   if (into)
-    for (const q of doc.listObjects()) {
+    for (const q of objectsOfSet(doc, into.root)) {
       const key = q.custom_props[SET_PROPS_KEYS.key];
-      if (q.parent === into.root && typeof key === 'string') old.set(key, q);
+      if (typeof key === 'string') old.set(key, q);
     }
   const oldKeys = new Set(
     into ? (parse<string[]>(doc.getObject(into.root)?.custom_props[SET_PROPS_KEYS.keys]) ?? []) : [],
@@ -228,6 +230,7 @@ export function writeSet(
     key: string,
     l: SetLayer | null,
     made: string,
+    parent: string = root,
   ): string => {
     const was = old.get(key);
     const props = { [SET_PROPS_KEYS.key]: key, [SET_PROPS_KEYS.made]: made, ...init.custom_props };
@@ -239,7 +242,7 @@ export function writeSet(
       if (moved) kept.push(key);
       const data = was.data;
       doc.updateObject(id, {
-        ...(moved ? init : { ...rest, location, rotation_euler, ...(scale ? { scale } : {}) }),
+        ...(moved ? init : { ...rest, parent, location, rotation_euler, ...(scale ? { scale } : {}) }),
         ...(moved ? { location: was.location, rotation_euler: was.rotation_euler, scale: was.scale } : {}),
         collection: l ? layer(l) : collection,
         custom_props: { ...was.custom_props, ...props },
@@ -251,7 +254,7 @@ export function writeSet(
     } else
       id = doc.addObject({
         ...init,
-        parent: root,
+        parent,
         collection: l ? layer(l) : collection,
         custom_props: props,
       });
@@ -316,18 +319,20 @@ export function writeSet(
     counted.add(k);
     faces += buildProp(model, params).mesh.faces.length;
   };
+  /** What lamps can hang from: the pieces that are there, by key. */
+  const holders = new Map<string, { id: string; piece: SetPiece }>();
   for (const p of plan.pieces) {
     const built = buildProp(p.model, p.params);
     countFaces(p.model, p.params);
     const slots = slotsOf(built.slots, p.tokens);
     const made = markOf(p);
-    if (settled(p.key, made)) continue;
-    const place = {
-      location: roundVec(p.at),
-      rotation_euler: roundVec([p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.yaw]),
-      scale: roundVec(typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : p.scale),
-    };
-    hang(
+    const there = old.get(p.key)?.id;
+    if (settled(p.key, made)) {
+      if (there) holders.set(p.key, { id: there, piece: p });
+      continue;
+    }
+    const place = placeOfPiece(p);
+    const id = hang(
       {
         type: 'MESH',
         name: p.label,
@@ -346,6 +351,7 @@ export function writeSet(
       p.layer,
       made,
     );
+    holders.set(p.key, { id, piece: p });
   }
 
   for (const s of plan.scatters) {
@@ -407,7 +413,8 @@ export function writeSet(
   for (const l of plan.lamps) {
     const made = markOf(l);
     if (settled(l.key, made)) continue;
-    const place = { location: roundVec(l.at), rotation_euler: roundVec(l.rotation) };
+    const holder = l.on === undefined ? undefined : holders.get(l.on);
+    const place = placeOfLamp(l, holder?.piece);
     const was = old.get(l.key);
     const wasLight = was?.type === 'LIGHT' && was.data ? doc.getLight(was.data) : null;
     const init = {
@@ -447,6 +454,7 @@ export function writeSet(
       l.key,
       'structures',
       made,
+      holder?.id,
     );
   }
 
@@ -548,6 +556,31 @@ export function writeSet(
   return { collection, root, objects, cameras, faces, instances, kept, left_out: leftOut, removed: gone };
 }
 
+/** Where the object of a piece is put in the set. */
+export const placeOfPiece = (p: SetPiece): Pick<ObjectData, 'location' | 'rotation_euler' | 'scale'> => ({
+  location: roundVec(p.at),
+  rotation_euler: roundVec([p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.yaw]),
+  scale: roundVec(typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : p.scale),
+});
+
+/** Where the object of a lamp is put: in the set, or as seen from the piece it burns in. */
+export function placeOfLamp(
+  l: SetLamp,
+  piece: SetPiece | undefined,
+): Pick<ObjectData, 'location' | 'rotation_euler' | 'scale'> {
+  const p = piece && placeOfPiece(piece);
+  if (!p || p.scale.some((v) => Math.abs(v) < 1e-6))
+    return { location: roundVec(l.at), rotation_euler: roundVec(l.rotation), scale: [1, 1, 1] };
+  const from = invert4(compose4(p.location, p.rotation_euler, p.scale));
+  const seen = decompose4(multiply4(from, compose4(l.at, l.rotation, [1, 1, 1])));
+  return {
+    location: roundVec(seen.location),
+    rotation_euler: roundVec(seen.rotation),
+    // a lamp in a large piece is no larger for it
+    scale: roundVec(seen.scale),
+  };
+}
+
 /** Whether somebody has moved, turned or scaled an object since it was written. */
 function isMoved(o: ObjectData): boolean {
   const at =
@@ -616,6 +649,28 @@ export function readSet(doc: SceneDoc, id: string): SetRecord | null {
 }
 
 const isRoot = (o: ObjectData): boolean => typeof o.custom_props[SET_PROPS_KEYS.info] === 'string';
+/** Whether an object was written for a set: one of its parts, or what stands for one at another hour. */
+const isPart = (o: ObjectData): boolean =>
+  typeof o.custom_props[SET_PROPS_KEYS.key] === 'string' ||
+  typeof o.custom_props[SET_PROPS_KEYS.hour] === 'string';
+
+/**
+ * The objects of a set: what hangs from its root, and the parts of it that hang from one of these, as the
+ * light of a lamp hangs from the lamp. A set that somebody has hung from another is none of its parts.
+ */
+export function objectsOfSet(doc: SceneDoc, root: string): ObjectData[] {
+  const under = new Map<string, ObjectData[]>();
+  for (const o of doc.listObjects()) {
+    if (!o.parent || isRoot(o)) continue;
+    const list = under.get(o.parent);
+    if (list) list.push(o);
+    else under.set(o.parent, [o]);
+  }
+  const out = [...(under.get(root) ?? [])];
+  // grows while it is walked
+  for (const o of out) if (isPart(o)) for (const q of under.get(o.id) ?? []) if (isPart(q)) out.push(q);
+  return out;
+}
 
 function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
   const info = parse<SetInfo>(root.custom_props[SET_PROPS_KEYS.info]);
@@ -684,7 +739,7 @@ function movedBy(doc: SceneDoc, root: ObjectData, key: string): Mat4 | null {
 
 /** The object of a set that has a key of its plan. */
 export function pieceOf(doc: SceneDoc, root: string, key: string): ObjectData | undefined {
-  return doc.listObjects().find((o) => o.parent === root && o.custom_props[SET_PROPS_KEYS.key] === key);
+  return objectsOfSet(doc, root).find((o) => o.custom_props[SET_PROPS_KEYS.key] === key);
 }
 
 /** Every set of the document that set.create made. */

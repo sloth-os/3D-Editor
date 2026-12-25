@@ -580,7 +580,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     z,
   ];
   const lampAt = on(shelf, -0.2, -0.02, 0.985);
-  pl.put('hand_lamp', 'thing', { item: 'LANTERN', seed: 2 }, lampAt[0], lampAt[1], {
+  const hand = pl.put('hand_lamp', 'thing', { item: 'LANTERN', seed: 2 }, lampAt[0], lampAt[1], {
     label: 'Hand Lamp',
     z: lampAt[2],
     yaw: 0.4,
@@ -595,6 +595,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
       color: '#ffae5e',
       size: 0.05,
       night: true,
+      on: hand.key,
     });
   const jar = on(shelf, 0.16, 0.01, 0.985);
   pl.put('oil_jar', 'tableware', { item: 'JAR', seed: 2 }, jar[0], jar[1], {
@@ -650,7 +651,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
   if (dark && p.lamps) {
     const a = s * 5.35;
     const at = P(a, R - 0.4, 0);
-    pl.put('ceiling_lamp', 'lamp', { form: 'BULB', height: 0.5, lit: true }, at[0], at[1], {
+    const bulb = pl.put('ceiling_lamp', 'lamp', { form: 'BULB', height: 0.5, lit: true }, at[0], at[1], {
       label: 'Ceiling Lamp',
       z: h + (rise * 0.4) / R - 0.02,
     });
@@ -662,6 +663,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
       color: '#ffb870',
       size: 0.1,
       night: true,
+      on: bulb.key,
     });
   }
 

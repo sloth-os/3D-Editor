@@ -26,6 +26,7 @@ import {
   SET_PROPS_KEYS,
   groundHeight,
   listSets,
+  objectsOfSet,
   pieceOf,
   readSet,
   skyOfSet,
@@ -419,7 +420,7 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
     };
   }
   const s = findSet(doc, p.set);
-  const parts = doc.listObjects().filter((o) => o.parent === s.root);
+  const parts = objectsOfSet(doc, s.root);
   const layers = new Map(
     doc
       .listCollections()
