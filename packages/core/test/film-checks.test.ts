@@ -12,6 +12,7 @@ import {
   type SceneDoc,
 } from '../src';
 import { filmEditor, harbourFilm, type FilmEditor } from './film-script-fixture';
+import { yardFilm } from './film-yard-fixture';
 
 const SCRIPT = `INT. MILL - DAY #1#
 
@@ -71,11 +72,17 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
   places_outdated: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
     e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
-    e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+    e.ok('film.shot', { shot: 'A', scene: '2' });
+    e.ok('film.shot', { shot: ['B', 'C'], scene: '1' });
     e.ok('film.stage', { scene: '1', places: [{ who: 'PIP', at: [1, 1] }] });
+    // the scene before goes on over the frame they were keyed at
     setShots(
       e.doc,
-      getShots(e.doc).map((s) => ({ ...s, frame_start: s.frame_start + 10, frame_end: s.frame_end + 10 })),
+      getShots(e.doc).map((s, i) => ({
+        ...s,
+        frame_start: s.frame_start + (i ? 40 : 0),
+        frame_end: s.frame_end + 40,
+      })),
     );
   },
   acting_outdated: (e) => {
@@ -129,6 +136,17 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
   },
   transition_too_long: (e) => e.ok('film.transition', { shot: 'B', length: 400 }),
   transition_no_handles: (e) => e.ok('film.transition', { shot: 'B', length: 12 }),
+  enters_or_leaves: (e) => {
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip', location: [0, 0, 0] });
+    e.ok('desk.shot_add', {
+      name: 'D',
+      frame_start: 200,
+      frame_end: 300,
+      subjects: ['Pip'],
+      from_view: { position: [0, -6, 1], target: [0, 0, 0.7], lens_mm: 35 },
+    });
+    e.ok('desk.actor_move', { actor: 'Pip', points: [[7, 0, 0]], frame_start: 240, frame_end: 300 });
+  },
   strip_lost: (e) => {
     e.ok('film.strip_add', { type: 'TITLE', text: 'Title', shot: 'B' });
     e.ok('desk.shot_update', { shot: 'B', enabled: false });
@@ -233,12 +251,38 @@ describe('film.check', () => {
       'shot_too_long',
       'same_framing',
       'transition_no_handles',
+      'enters_or_leaves',
       'strip_in_gap',
       'titles_overlap',
       'subtitles_overlap',
       'no_credits',
       'length_off',
       'notes_open',
+    ]);
+  });
+
+  it('tells who comes into a shot or leaves it from who is out of its picture', () => {
+    const y = yardFilm('EXT. YARD - DAY\n\nPIP stands in the yard.\n', ['1']);
+    y.box('Wall', [-3, -1.5, 1], [2, 1, 2]);
+    y.ok('desk.actor_add', { kind: 'child', name: 'Pip', location: [-4, 0, 0] });
+    const shoot = (name: string, from: number, to: number) =>
+      y.ok('desk.shot_add', {
+        name,
+        frame_start: from,
+        frame_end: to,
+        subjects: ['Pip'],
+        from_view: { position: [0, -6, 1], target: [0, 0, 0.7], lens_mm: 24 },
+      });
+    shoot('Behind the wall', 1, 97);
+    shoot('Gone', 201, 297);
+    y.ok('desk.actor_move', { actor: 'Pip', points: [[0, 0, 0]], frame_start: 1, frame_end: 80 });
+    y.ok('desk.actor_move', { actor: 'Pip', points: [[9, 0, 0]], frame_start: 190, frame_end: 240 });
+    const said = (y.ok('film.check', {}).findings as FilmFinding[]).flatMap((f) =>
+      /subject_|enters/.test(f.code) ? [`${f.severity} ${f.code}: ${f.message}`] : [],
+    );
+    expect(said).toEqual([
+      expect.stringMatching(/^error subject_out_of_frame: Pip is not in the frame of shot 'Gone'/),
+      'info enters_or_leaves: Pip comes into the picture of shot Behind the wall',
     ]);
   });
 

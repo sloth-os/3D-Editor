@@ -320,6 +320,22 @@ describe('what the hands do', () => {
     clips('Anna picks up the lantern. She walks to the gate and lifts it high.', 'signal_lamp');
   });
 
+  it('looks ahead over a wheel it turns, and at a lever it shakes', () => {
+    const looks = (thing: string, does: string) => {
+      const s = act(`ANNA stands in the yard.\n\nShe ${does} the ${thing}.`, {
+        only: ['Anna'],
+        more: (y) => y.box(thing, [0, -1.4, 0.9], [0.5, 0.08, 0.5]),
+      });
+      const [clip] = s.of('Anna', 'CLIP').filter((c) => c.at);
+      expect(clip.at).toMatchObject({ what: thing });
+      return s
+        .of('Anna', 'LOOK')
+        .flatMap(({ from, target }) => (from >= clip.from - 6 && target.type !== 'WHO' ? [target.what] : []));
+    };
+    expect(looks('wheel', 'turns')).toEqual(['ahead']);
+    expect(looks('lever', 'shakes')[0]).toBe('lever');
+  });
+
   it('keeps up what it lifts until what comes next is over, and looks past it', () => {
     const more = (y: Yard) => y.box('Lantern', [-2, -1, 0.15], [0.2, 0.2, 0.3]);
     const lifted = (after: string) => {

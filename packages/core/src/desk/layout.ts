@@ -746,14 +746,16 @@ export class DeskScene {
    * shown a few centimetres across, at a tiny world scale, from one put away. Without geometry, its
    * world matrix alone decides (hiddenByScale), and so it does for a kite's string (desk_role
    * 'string', as tether.ts tells them): a string of 300 m put away is still a few micrometres long.
-   * In a film, what the shots there are without is hidden too (eval/shot-scene.ts).
+   * In a film, what the shots there are without is hidden too (eval/shot-scene.ts), and whoever belongs to a set they
+   * do not show.
    */
   hidden(id: string, frame: number): boolean {
     if (this.shared(id)) return this.reading.hidden(id, frame);
-    if (this.leftOut(frame, 'gone').has(id)) return true;
+    const o = this.objects.get(id);
+    if (o && this.offStage(o, frame)) return true;
     const world = this.world(id, frame);
     if (!maybeCollapsed(world)) return false;
-    if (deskProp(this.objects.get(id), DESK_PROPS.role) === 'string') return hiddenByScale(world);
+    if (deskProp(o, DESK_PROPS.role) === 'string') return hiddenByScale(world);
     const box = emptyBox();
     this.eachMesh(id, frame, (local, m) => growByCorners(box, local, m));
     return boxEmpty(box) ? hiddenByScale(world) : collapsedBox(box);

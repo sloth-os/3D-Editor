@@ -4,9 +4,11 @@ import {
   evaluateFCurve,
   fcurveKey,
   filmBreakdown,
+  filmTimeline,
   FrameState,
   getShots,
   outdatedActing,
+  outdatedStagings,
   scenesWithoutActing,
   sceneTimes,
   type FCurve,
@@ -220,6 +222,46 @@ describe('scenes of one film', () => {
     const anew = perform(y, { scene: '2', replace: true }).scenes[0];
     expect(anew.left_as_they_are).toEqual([]);
     expect(Math.max(...every(from, to, 2).map((f) => spot(doc, anna, f)[2]))).toBeLessThan(0.05);
+  });
+
+  it('stays good when shots are trimmed or parted, and people stand at their places before it', () => {
+    const y = yard(
+      'EXT. YARD - DAY #1#\n\nANNA stands by the gate.\n\nAnna walks to the bench.\n\n' +
+        'EXT. YARD - LATER #2#\n\nAnna stands by the bench.\n\nAnna walks to the gate.\n\nAnna waves.\n',
+      ['1', '2'],
+    );
+    const { doc, ok } = y;
+    y.actor('Anna');
+    ok('film.shots_from_script', {});
+    perform(y);
+    const anna = y.actor('Anna');
+    const [from, to] = span(doc, '2');
+    const shots = () => getShots(doc).filter((s) => doc.getShotFilm(s.id).scene === '2');
+    const fine = () => {
+      expect(outdatedActing(doc)).toEqual([]);
+      expect(outdatedStagings(doc)).toEqual([]);
+    };
+    const all = every(from, to, 4);
+    const before = values(doc, [anna], all);
+    ok('film.trim', { shot: shots()[0].id, start_by: 9 });
+    ok('film.trim', { shot: shots().at(-1)!.id, end_by: -7 });
+    const last = filmTimeline(doc).shots.find((s) => s.shot.id === shots().at(-1)!.id)!;
+    ok('film.shot_split', { frame: last.start + 12 });
+    fine();
+    expect(values(doc, [anna], all)).toEqual(before);
+    // the shot before ends sooner, and this one begins before the frame the places were keyed at
+    ok('film.trim', {
+      shot: getShots(doc)
+        .filter((s) => doc.getShotFilm(s.id).scene === '1')
+        .at(-1)!.id,
+      end_by: -20,
+    });
+    ok('film.trim', { shot: shots()[0].id, start_by: -30 });
+    fine();
+    const [place] = doc.getFilm().scenes['2'].staging!.places;
+    const first = shots()[0].frame_start;
+    expect(first).toBeLessThan(from - 12);
+    expect(apart(spot(doc, anna, first), place.at)).toBeLessThan(0.05);
   });
 
   it('is taken back when the shots are made anew, but for what was changed by hand', () => {

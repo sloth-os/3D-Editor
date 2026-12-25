@@ -543,7 +543,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 437 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 449 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -573,13 +573,13 @@ unknown category is an error that lists all categories and groups.
 Arguments: `type` (identifier or label, e.g. `SCREW` or `Subdivision Surface`), `category`
 (`GENERATE`, `DEFORM`, `NORMALS`), `include_parameters`.
 
-The 26 modifier types with label, category, description and, for at most 6 matching types (or with
+The 30 modifier types with label, category, description and, for at most 6 matching types (or with
 `include_parameters`), the JSON schema of their parameters (Blender names, enums, ranges, defaults,
 units in the descriptions): ARMATURE, ARRAY, BEVEL, BOOLEAN, BUILD, CAST, CURVE, DECIMATE, DISPLACE,
 EDGE_SPLIT, MIRROR, SCREW, SHRINKWRAP, SIMPLE_DEFORM, SMOOTH, SMOOTH_BY_ANGLE, SOLIDIFY, SUBSURF,
-TRIANGULATE, WAVE, WELD, WIREFRAME, and those the effects set up: CLOTH, OCEAN, ROPE, THROWN_WATER
-(use `fx.cloth_add`, `fx.ocean_add`, `fx.rope_add`, `fx.soft_add`:
-[film-effects.md](film-effects.md)).
+TRIANGULATE, WAVE, WELD, WIREFRAME, and those the effects set up: BOLT, CLOTH, DISSOLVE, OCEAN,
+ROPE, SHATTER, THROWN_WATER, TRAIL (use `fx.bolt`, `fx.cloth_add`, `fx.dissolve`, `fx.ocean_add`,
+`fx.rope_add`, `fx.shatter`, `fx.soft_add`, `fx.trail`: [film-effects.md](film-effects.md)).
 
 ### Running operators
 

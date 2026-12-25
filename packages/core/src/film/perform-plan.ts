@@ -81,6 +81,8 @@ export interface Performed {
   late: LateAct[];
   /** By the place of a sentence among the scene's: the seconds its people need for it, where that is known. */
   needs: Map<number, number>;
+  /** By the place of a sentence that has somebody go somewhere: the seconds after its beginning at which they are there. */
+  arrives: Map<number, number>;
 }
 
 /** Plans the acts of a scene. */
@@ -92,6 +94,7 @@ class Performance extends PerformHands {
   /** The frame the last thing of the sentence before began at: what follows does not come before it. */
   private order = 0;
   private readonly needs = new Map<number, number>();
+  private readonly arrives = new Map<number, number>();
 
   plan(): Performed {
     const { scene, times } = this.o;
@@ -108,7 +111,7 @@ class Performance extends PerformHands {
     for (const p of this.s.players.values()) this.keepsSight(p, times.end + this.frames(0.4));
     const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
     acts.sort((a, b) => a.from - b.from);
-    return { acts, not: this.s.not, late: this.s.late, needs: this.needs };
+    return { acts, not: this.s.not, late: this.s.late, needs: this.needs, arrives: this.arrives };
   }
 
   // ------------------------------------------------------------------------------------ the action
@@ -156,6 +159,12 @@ class Performance extends PerformHands {
     });
     const seconds = this.busyWith(this.s.acts.slice(already));
     if (seconds) this.needs.set(this.o.scene.beats.indexOf(b), seconds);
+    const ways = this.s.acts.slice(already).filter((a) => a.type === 'WALK' && a.who === first.b.who);
+    if (ways.length && first.here)
+      this.arrives.set(
+        this.o.scene.beats.indexOf(b),
+        (Math.max(...ways.map((a) => a.to)) - t.from + this.s.hurried) / this.s.fps,
+      );
   }
 
   /** How long bodies need for what a sentence has them do (s): to its end, not in a hurry. */

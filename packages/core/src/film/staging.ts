@@ -40,6 +40,8 @@ export interface SceneFrames {
   end: number;
   /** Where its places are keyed: in the middle of the free frames before it, so a dissolve finds everybody there. */
   frame: number;
+  /** The last frame of what is shown before it in the scene's time, null for nothing. */
+  before: number | null;
 }
 
 /** The frames of script scene `number`, null while it has no shots. */
@@ -56,7 +58,26 @@ export function sceneFrames(doc: SceneDoc, number: string): SceneFrames | null {
   const frame = Number.isFinite(before)
     ? Math.max(before + 1, Math.min(rolls, start - Math.floor((start - before - 1) / 2)))
     : Math.min(rolls, doc.getScene().frame_start);
-  return { start, end: Math.max(...mine.map((s) => s.frame_end)), frame };
+  return {
+    start,
+    end: Math.max(...mine.map((s) => s.frame_end)),
+    frame,
+    before: Number.isFinite(before) ? before : null,
+  };
+}
+
+/** Free frames after what is shown before that are enough for any dissolve out of it. */
+const ROOM_FRAMES = 12;
+
+/**
+ * The frames of a scene with its places where they are keyed already, as long as that is before its first picture
+ * and well after the last one before it: shots that are trimmed leave them there, and those who come in later come
+ * at the frame they came at.
+ */
+function asKeyed(t: SceneFrames, now: SceneStaging | null): SceneFrames {
+  if (!now || now.frame === null || now.start === null || now.frame > t.start) return t;
+  if (t.before !== null && now.frame - t.before < Math.min(t.frame - t.before, ROOM_FRAMES)) return t;
+  return { ...t, frame: now.frame, start: now.start };
 }
 
 /** Who plays a character, and the room it needs. */
@@ -483,10 +504,11 @@ function wantedStagings(doc: SceneDoc): WantedStaging[] {
   const within = (id: string, path: string, t: SceneFrames): boolean =>
     ownKeys(doc, id, [path], ours).some((f) => f >= t.frame && f <= t.end);
   let hidden = new Set<string>();
-  for (const { number, here, t } of list.sort(
+  for (const { number, here, t: frames } of list.sort(
     (a, b) => (a.t?.frame ?? Infinity) - (b.t?.frame ?? Infinity),
   )) {
     const now = film.scenes[number]?.staging ?? null;
+    const t = frames && asKeyed(frames, now);
     const places = (now?.places ?? []).filter((p) => has(p.actor)).map((p) => withShot(doc, p, t));
     const placed = new Set(places.map((p) => p.actor));
     let [away, back]: string[][] = [[], []];
@@ -508,12 +530,18 @@ function wantedStagings(doc: SceneDoc): WantedStaging[] {
   return out;
 }
 
-/** Somebody who comes in with a shot does so where it begins now. */
+/** Somebody who comes in with a shot does so where it begins now, or since the picture before it. */
 function withShot(doc: SceneDoc, p: ScenePlace, t: SceneFrames | null): ScenePlace {
-  const s = p.shot && t ? getShots(doc).find((x) => x.id === p.shot) : undefined;
+  const shots = p.shot && t ? getShots(doc) : [];
+  const s = shots.find((x) => x.id === p.shot);
   if (!s) return p;
   const from = Math.max(0, (s.frame_start - t!.start) / (doc.getScene().fps || 24));
-  return from === p.from ? p : { ...p, from };
+  if (from === p.from) return p;
+  const at = p.from > 0 ? comesIn(doc, t!.start, p) : t!.start;
+  const unseen =
+    at <= s.frame_start &&
+    !shots.some((x) => x.enabled && x.id !== s.id && x.frame_end >= at && x.frame_start < s.frame_start);
+  return unseen ? p : { ...p, from };
 }
 
 const alike = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

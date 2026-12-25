@@ -244,6 +244,21 @@ describe('a character on the desk', () => {
       });
   });
 
+  it('goes into a set as one thing: its parts go along, what else hangs on it stays', () => {
+    const t = scene();
+    const who = t.create({ name: 'Double', preset: 'grandpa' });
+    const bag = t.run('object.empty_add', {}).object;
+    t.doc.updateObject(bag, { parent: who.character });
+    const before = t.doc.getObject(bag)!.collection;
+    const set = t.doc.addCollection({ name: 'Set' });
+    t.run('object.select', { objects: ['Double'] });
+    const r = t.run('object.move_to_collection', { collection: 'Set' });
+    expect(r).toEqual({ collection: set, moved: who.parts.length + 1 });
+    for (const id of [who.character, ...who.parts.map((p: { id: string }) => p.id)])
+      expect(t.doc.getObject(id)!.collection).toBe(set);
+    expect(t.doc.getObject(bag)!.collection).toBe(before);
+  });
+
   it('copied, the copy follows itself', () => {
     const { doc, run, create } = scene();
     const r = create({ clothes: [] });

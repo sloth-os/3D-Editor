@@ -99,6 +99,21 @@ describe('film.camera', () => {
     expect(whole.eyes[1]).toBeLessThan(0.95);
   });
 
+  it('has the face of the one it is put before as high in the picture as it is asked to', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    const o = { shot, who: 'Anna', side_deg: 25, lens_mm: 50 };
+    for (const how of [{ distance: 2 }, { framing: 'full' }, { framing: 'close_up' }])
+      for (const at of [-0.2, 0.3]) {
+        const { eyes } = anna(y.ok('film.camera', { ...o, ...how, x: 0.1, y: at }));
+        expect(eyes[1]).toBeCloseTo(at, 1);
+        expect(eyes[0]).toBeCloseTo(0.1, 1);
+      }
+    // without a height the picture is laid out as its framing wants it: the whole of her
+    const { eyes } = anna(y.ok('film.camera', { ...o, framing: 'full', x: 0.1 }));
+    expect(eyes[1]).toBeGreaterThan(0.5);
+  });
+
   it('lays a face on a third of the picture, and says what stands before it', () => {
     const y = yard();
     const shot = y.shot.name;
@@ -110,6 +125,42 @@ describe('film.camera', () => {
     expect(r.at).toEqual([0, -5, 1.5]);
     const free = y.ok('film.camera', { shot, at: [1.5, -4, 1.5], look: 'Anna' });
     expect(anna(free).hidden_by).toBeUndefined();
+  });
+
+  it('goes along with somebody at the distance and with the picture it is asked for', () => {
+    const y = yard();
+    const { name: shot, frame_start, frame_end } = y.shot;
+    // she walks 4 m towards −Y while the shot lasts
+    y.ok('desk.actor_move', {
+      actor: y.id('Anna'),
+      points: [
+        [0, 0, 0],
+        [0, -4, 0],
+      ],
+      frame_start,
+      frame_end,
+    });
+    const picture = (o: Record<string, unknown>) => {
+      const r = y.ok('film.camera', { shot, look: 'Anna', x: -0.2, y: 0.3, lens_mm: 35, ...o });
+      const far = (['frame_start', 'frame_end'] as const).map((at) => {
+        const { s, v } = view(y, shot, at);
+        const p = new DeskScene(y.doc).subject(y.id('Anna'), s[at])!;
+        return Math.hypot(v.position[0] - p.feet[0], v.position[1] - p.feet[1]);
+      });
+      return { seen: [anna(r), r.end.find((x: SeenInShot) => x.name === 'Anna')!], far };
+    };
+    for (const move of ['tracking_follow', 'steadicam_walk']) {
+      const { seen, far } = picture({ who: 'Anna', distance: 3, side_deg: 20, height: 1.4, move });
+      for (const s of seen) {
+        expect(Math.abs(s.eyes[0] + 0.2)).toBeLessThan(0.12);
+        expect(Math.abs(s.eyes[1] - 0.3)).toBeLessThan(0.12);
+      }
+      for (const d of far) expect(Math.abs(d - 3)).toBeLessThan(0.35);
+    }
+    // from a place of its own it starts there, and still has her where the picture wants her
+    const { seen } = picture({ at: [1.5, -5, 1.4], move: 'tracking_follow' });
+    expect(view(y, shot).v.position.map((v) => +v.toFixed(2))).toEqual([1.5, -5, 1.4]);
+    for (const s of seen) expect(Math.abs(s.eyes[0] + 0.2)).toBeLessThan(0.12);
   });
 
   it('keeps the focus on somebody while the camera goes in, and lets it go', () => {
@@ -185,6 +236,37 @@ describe('film.camera', () => {
     expect(drawn()).toEqual([false, false, false]);
     y.ok('film.shot', { shot, sets: null });
     expect(drawn()).toEqual([true, true, true]);
+  });
+
+  it('counts nobody who belongs to a set it does not show: neither in its way nor against it', () => {
+    const y = yard();
+    const { name: shot, frame_start: frame } = y.shot;
+    y.ok('film.camera', { shot, who: 'Anna', distance: 2.5, side_deg: 80, move: null });
+    // a double right before her face, meant for a shot at sea
+    const double = y.actor('Double');
+    const { feet } = new DeskScene(y.doc).subject(y.id('Anna'), frame)!;
+    const eye = view(y, shot).v.position;
+    y.doc.updateObject(double, { location: [(feet[0] + eye[0]) / 2, (feet[1] + eye[1]) / 2, feet[2]] });
+    const against = (): string[] =>
+      y
+        .ok('desk.check', {})
+        .issues.filter((i: { message: string }) => i.message.includes('Double'))
+        .map((i: { code: string }) => i.code);
+    const seen = () =>
+      y.ok('film.camera', { shot, lens_mm: 35 }).start.some((p: SeenInShot) => p.name === 'Double');
+    expect(against()).toEqual(['absent_in_frame', 'occluded_subject']);
+    const sea = y.doc.addCollection({ name: 'Sea' });
+    y.doc.updateFilm({ sets: [...y.doc.getFilm().sets, sea] });
+    y.ok('object.select', { objects: ['Double'] });
+    y.ok('object.move_to_collection', { collection: 'Sea' });
+    expect(new DeskScene(y.doc).hidden(double, frame)).toBe(true);
+    expect(against()).toEqual([]);
+    expect(seen()).toBe(false);
+    // and back when the shot shows both places
+    y.ok('film.shot', { shot, sets: ['Yard', 'Sea'] });
+    expect(new DeskScene(y.doc).hidden(double, frame)).toBe(false);
+    expect(against()).toContain('occluded_subject');
+    expect(seen()).toBe(true);
   });
 
   it('changes only what is given where no place is', () => {

@@ -72,6 +72,26 @@ describe('the pages on making a film', () => {
     }
   });
 
+  it.each(pages)('%s: the calls of its examples are what the operators take', (name, doc) => {
+    const reg = createOperatorRegistry();
+    for (const [, code] of doc.matchAll(/^\s*```json\n([\s\S]*?)^\s*```/gm)) {
+      let calls: unknown;
+      try {
+        calls = JSON.parse(code!);
+      } catch {
+        continue; // shortened with …
+      }
+      if (!Array.isArray(calls)) continue;
+      for (const { op, params, ...flat } of calls as { op?: string; params?: unknown }[]) {
+        if (typeof op !== 'string') continue;
+        const known = reg.get(op);
+        expect(known, `${name}: ${op}`).toBeTruthy();
+        const read = known!.schema.safeParse(params ?? flat);
+        expect(read.success ? '' : `${name}: ${op}: ${read.error.message}`).toBe('');
+      }
+    }
+  });
+
   it('names operators and functions of the departments that the code gives', () => {
     const page = read(path.join(DOCS, 'film.md'));
     const at = page.indexOf('| Folder ');

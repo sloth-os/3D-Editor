@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { VOICE_NAMES, VOICES } from '../audio/voice/voices';
-import type { FilmSceneInfo, FilmSettings, ShotFilmData } from '../doc/types';
+import type { FilmSceneInfo, FilmSettings, ShotData, ShotFilmData } from '../doc/types';
 import { SHOT_STATUSES, TRANSITION_TYPES } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultShotFilm, defaultTransition } from '../doc/film-defaults';
 import { ACTOR_PALETTE } from '../desk/characters/types';
+import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { ownScenes } from '../eval/shot-scene';
 import { keepToScenes } from '../fx/home';
@@ -39,8 +40,9 @@ import { hourOfHeading, withSet } from './scene-set';
 import { scriptScenes, type ScriptScene } from './scenes';
 import { shotsFromScript } from './shots-from-script';
 import { stagingReport } from './stage-operators';
+import { placeInPicture } from './stage-shots';
 import { saidOf, takeOut, thingsIn, type Said } from './things';
-import { SHOT_SPEEDS, filmTimecode, filmTimeline } from './timeline';
+import { SHOT_SPEEDS, filmTimecode, filmTimeline, sceneFrameOf, type FilmShot } from './timeline';
 import { newId } from '../util/id';
 
 /*
@@ -728,11 +730,17 @@ const transitionOp = defineOperator({
   label: 'Transition',
   description:
     'How a shot begins from the one before it. The film gets no longer: half of the transition lies before the cut, ' +
-    'half after it. On the first shot, or after a gap, it comes from color.',
+    'half after it. On the first shot, or after a gap, it comes from color. With end: true, how a shot ends by itself: ' +
+    'its last frames go into color, before empty frames, at the end of the film, or right before a cut (a fade to a ' +
+    'colour, an iris that closes on a face).',
   category: 'Film',
   redoable: true,
   schema: z.object({
     shot: refs('The shot that begins with it (name or id), or a list'),
+    end: z
+      .boolean()
+      .default(false)
+      .describe('The shot ends with it instead, going into color; how it begins stays as it is'),
     type: z
       .enum(['CUT', ...TRANSITION_TYPES])
       .default('DISSOLVE')
@@ -741,11 +749,12 @@ const transitionOp = defineOperator({
           'moves the old picture out, IRIS opens a circle, WHIP blurs both along the angle',
       ),
     length: frames(
-      'Film frames it lasts, both sides together (default: 1 s, a whip 1/3 s)',
+      'Film frames it lasts, both sides of the cut together; at an end they are the last ones of the shot (default: ' +
+        '1 s, a whip 1/3 s, an iris at an end 1.5 s)',
       2,
       2000,
     ).optional(),
-    color: colorParam('What it goes through (DIP, and across a gap)').optional(),
+    color: colorParam('What it goes through (DIP, across a gap) or into (end)').optional(),
     angle_deg: z
       .number()
       .min(-360)
@@ -758,30 +767,50 @@ const transitionOp = defineOperator({
       .max(1)
       .optional()
       .describe('Width of the soft edge (WIPE, IRIS), a share of the frame'),
+    center: z
+      .union([z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]), z.string().min(1).max(200)])
+      .nullable()
+      .optional()
+      .describe(
+        'Where the circle of an IRIS closes or opens: [x, y], shares of the picture from the left and from the top, or ' +
+          'somebody or something by name, followed as it moves (a face). null: the middle',
+      ),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
     const shots = getShots(doc);
     const targets = asList(p.shot).map((r) => shotOf(doc, r, shots));
+    const field = p.end ? 'transition_out' : 'transition';
+    if (p.center && p.type !== 'IRIS') refuse('center is the middle of an IRIS: give type IRIS with it');
     const { fps } = filmTimeline(doc);
     for (const s of targets) {
       if (p.type === 'CUT') {
-        doc.updateShotFilm(s.id, { transition: null });
+        doc.updateShotFilm(s.id, { [field]: null });
         continue;
       }
-      const old = doc.getShotFilm(s.id).transition;
+      const film = doc.getShotFilm(s.id);
+      const old = film[field];
       const keep = old?.type === p.type ? old : null;
       const t = keep ?? {
         ...defaultTransition(p.type),
-        length: Math.max(2, Math.round((p.type === 'WHIP' ? 1 / 3 : 1) * (fps / 2)) * 2),
+        length: Math.max(
+          2,
+          Math.round((p.type === 'WHIP' ? 1 / 3 : p.end && p.type === 'IRIS' ? 1.5 : 1) * (fps / 2)) * 2,
+        ),
       };
       doc.updateShotFilm(s.id, {
-        transition: {
+        [field]: {
           ...t,
           ...(p.length === undefined ? {} : { length: p.length }),
           ...(p.color === undefined ? {} : { color: rgb(p.color) }),
           ...(p.angle_deg === undefined ? {} : { angle: (p.angle_deg * Math.PI) / 180 }),
           ...(p.softness === undefined ? {} : { softness: p.softness }),
+          ...(p.center === undefined
+            ? {}
+            : {
+                center:
+                  typeof p.center === 'string' ? thingsIn(doc, [p.center], saidOf(doc, film))[0] : p.center,
+              }),
         },
       });
     }
@@ -790,15 +819,43 @@ const transitionOp = defineOperator({
       f.code.startsWith('transition_'),
     );
     for (const f of found) ctx.report('WARNING', `${f.message}. ${f.fix}`);
+    const scene = typeof p.center === 'string' ? new DeskScene(doc) : null;
+    // where the picture has what the circle is to close on or to open from, at the last or the first frame
+    const circleAt = (s: ShotData, at: FilmShot | undefined): [number, number] | null => {
+      const id = doc.getShotFilm(s.id)[field]?.center;
+      if (!scene || typeof id !== 'string' || !at || !s.camera) return null;
+      const frame = sceneFrameOf(at, p.end ? at.start + at.length - 1 : at.start);
+      const seen = placeInPicture(scene, s.camera, id, frame, s);
+      if (!seen || seen.some((v) => v < 0 || v > 1))
+        ctx.report(
+          'WARNING',
+          `${doc.getObject(id)?.name ?? p.center} is not in the picture at the ${p.end ? 'end' : 'beginning'} of ` +
+            `shot ${s.name}: the circle ${p.end ? 'closes' : 'opens'} ${seen ? 'at its edge' : 'in its middle'}`,
+        );
+      return seen && (seen.map((v) => Math.round(v * 100) / 100) as [number, number]);
+    };
     return {
       shots: targets.map((s) => {
         const at = film.shots.find((x) => x.shot.id === s.id);
         const before = at && at.index > 0 && !at.gap ? film.shots[at.index - 1] : null;
+        if (p.end) {
+          const after = at && film.shots[at.index + 1];
+          const end = at ? at.start + at.length : 0;
+          return {
+            shot: s.name,
+            ending: doc.getShotFilm(s.id).transition_out ?? null,
+            length: at?.ending?.length ?? 0,
+            film_frames: at?.ending ? [end - at.ending.length, end - 1] : null,
+            ...(scene ? { closes_at: circleAt(s, at) } : {}),
+            empty_frames_after: at ? (after ? after.gap : film.tail) : null,
+          };
+        }
         return {
           shot: s.name,
           transition: doc.getShotFilm(s.id).transition,
           // what the shots leave room for
           length: at?.transition?.length ?? 0,
+          ...(scene ? { opens_at: circleAt(s, at) } : {}),
           film_frames: at?.transition
             ? [
                 Math.ceil(at.start - (before ? at.transition.length / 2 : 0)),

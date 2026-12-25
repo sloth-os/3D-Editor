@@ -656,6 +656,11 @@ pages describe each department.
 
 ### The way through
 
+`film.quickstart` makes a film of about a minute at once: `{template: "cosy"}`, `adventure`, `space`
+or `mystery`, or your own `{script}`. It plays, and everything in it can be changed; `made_by` in
+its answer lists the calls it made. Take it to learn how a film is put together, or as a first
+version of a script that you then direct shot by shot.
+
 Work in this order. Each step builds on the one before; `film_overview` gives the calls of the next
 one, ready to be sent, and what only you can know stands in them in angle brackets.
 
@@ -669,9 +674,10 @@ one, ready to be sent, and what only you can know stands in them in angle bracke
 | Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                            |
 | Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
 | Cameras         | `film.camera {shot, who, framing, side_deg, lens_mm, focus}` where a picture is not yet right             | Its answer: who is seen, how large, what is before them; the picture |
-| Weather, magic  | `fx.add {preset, scene}`, `fx.swarm`, `fx.cloth_add`, `fx.ocean_add`                                      | `film_frames {shots}` of the shots that show them                    |
+| Weather, magic  | `fx.add {preset, scene}`, `fx.ocean_add`, `fx.cloth_add`, `fx.crowd`, `fx.swarm`, `fx.bolt`               | `film_frames {shots}` of the shots that show them                    |
 | Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                       |
 | Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                        |
+| Rhythm          | `film.pacing`; then `film.shot_time {shot, by}`, `film.trim`, `film.reorder`                              | Its `hints`: shots that stand still, or are too short to read        |
 | Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                         |
 | Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                        |
 | The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                     |
@@ -1159,11 +1165,12 @@ Compared with Blender, these are missing; plan around them rather than searching
 - **Object types**: meshes, curves, text, armatures, empties, cameras and lights only. No metaballs
   (`generate_blob` and `generate_cloud` produce meshes), NURBS surfaces, lattices, grease pencil,
   volumes, light probes or speakers (sounds are strips of the film: `sound.*`).
-- **Modifiers**: the 26 types above; no Remesh, Multiresolution, Skin, Lattice, Hook or
+- **Modifiers**: the 30 types above; no Remesh, Multiresolution, Skin, Lattice, Hook or
   geometry-nodes modifiers.
-- **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies and moving
-  water are set up by `fx.*` ([film-effects.md](film-effects.md)); fire and smoke are sprites that
-  the engine `PATHTRACER` does not draw. No volumes of fluid or smoke, dynamic paint or hair.
+- **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies, moving
+  water, crowds and things that break are set up by `fx.*` ([film-effects.md](film-effects.md));
+  fire, smoke and clouds are sprites that the engine `PATHTRACER` does not draw. No volumes of fluid
+  or smoke, dynamic paint or hair.
 - **Animation and rigging**: Euler XYZ rotations only, no B-bones; bone constraints are limited to
   IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit Rotation; object constraints to
   the 16 types listed above. Clips and tracks are there: `action.*`, `nla.*`; of motion capture

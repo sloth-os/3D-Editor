@@ -167,3 +167,39 @@ export function refreshFace(doc: SceneDoc, meta: FaceOwner, face: FaceMeasures):
   const events = faceEvents(doc.getObject(meta.id));
   return events.length ? writeFace(doc, meta, face, events).warnings : [];
 }
+
+/** The curves of a face, by their channels, that are as its events made them: nobody has changed them by hand. */
+export function madeFaceCurves(doc: SceneDoc, actor: string): string[] {
+  const { curves } = storedFace(doc.getObject(actor));
+  const headMesh = headMeshOf(doc, actor);
+  return Object.keys(curves).filter((id) => {
+    const target = targetOf(actor, headMesh, id);
+    const have = target && doc.getFCurve(fcurveKey(target));
+    return !!have && fingerprint(have.keyframes) === curves[id];
+  });
+}
+
+/**
+ * Gives a face its events at other frames, after all curves of the scene were moved: the curves `made`
+ * (madeFaceCurves, before that) are made from them again.
+ */
+export function moveFace(
+  doc: SceneDoc,
+  meta: FaceOwner,
+  face: FaceMeasures,
+  events: readonly FaceEvent[],
+  made: readonly string[],
+): string[] {
+  const o = doc.getObject(meta.id)!;
+  const headMesh = headMeshOf(doc, meta.id);
+  const curves = { ...storedFace(o).curves };
+  for (const id of made) {
+    const target = targetOf(meta.id, headMesh, id);
+    const have = target && doc.getFCurve(fcurveKey(target));
+    if (have) curves[id] = fingerprint(have.keyframes);
+  }
+  doc.updateObject(meta.id, {
+    custom_props: { ...o.custom_props, [FILM_FACE_PROP]: JSON.stringify({ events, curves }) },
+  });
+  return writeFace(doc, meta, face, events).warnings;
+}

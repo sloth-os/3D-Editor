@@ -6,6 +6,8 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { movedPlan, splitShot, stripsAfterTrim, trimShot, TRIM_MODES } from './cut';
 import { freeStripChannel, MAX_CHANNEL, MAX_STRIPS } from './edit';
 import { asList, filmFrame, refs, refuse, shotOf } from './params';
+import { leavingActing } from './perform';
+import { outdatedStagings, refreshStaging } from './staging';
 import {
   filmCut,
   filmShotAt,
@@ -18,7 +20,7 @@ import {
 
 /*
  * Cutting the film: trimming shots by film frames, parting a shot in two, and strips copied to another
- * place. The scene, its keys and its cameras stay as they are.
+ * place. The scene, its keys and its cameras stay as they are; what people do counts as made for the new cut.
  */
 
 function shotReport(doc: SceneDoc, id: string) {
@@ -70,22 +72,28 @@ const trimOp = defineOperator({
           ? 'There is nothing to roll: no neighbour on that side, or no frames left to give'
           : `Shot ${shot.name} has no frames left to take away`,
       );
-    setShots(
-      doc,
-      r.shots.map((x) => x.shot),
-    );
-    const last = Math.max(...r.shots.filter((x) => x.shot.enabled).map((x) => x.shot.frame_end));
-    if (last > doc.getScene().frame_end) doc.updateScene({ frame_end: last });
-    for (const x of cut.shots) {
-      const now = r.shots.find((y) => y.shot.id === x.shot.id)!;
-      const patch = movedPlan(x.film, x.shot.frame_start - now.shot.frame_start);
-      if (patch.plan) doc.updateShotFilm(x.shot.id, patch);
-    }
-    const moved = stripsAfterTrim(
-      doc.listStrips().filter((s) => !s.lock),
-      r.action,
-    );
-    for (const [id, frame_start] of moved) doc.updateStrip(id, { frame_start });
+    const placed = !outdatedStagings(doc).length;
+    const moved = leavingActing(doc, () => {
+      setShots(
+        doc,
+        r.shots.map((x) => x.shot),
+      );
+      const last = Math.max(...r.shots.filter((x) => x.shot.enabled).map((x) => x.shot.frame_end));
+      if (last > doc.getScene().frame_end) doc.updateScene({ frame_end: last });
+      for (const x of cut.shots) {
+        const now = r.shots.find((y) => y.shot.id === x.shot.id)!;
+        const patch = movedPlan(x.film, x.shot.frame_start - now.shot.frame_start);
+        if (patch.plan) doc.updateShotFilm(x.shot.id, patch);
+      }
+      const strips = stripsAfterTrim(
+        doc.listStrips().filter((s) => !s.lock),
+        r.action,
+      );
+      for (const [id, frame_start] of strips) doc.updateStrip(id, { frame_start });
+      // a scene that begins earlier now finds everybody at their place from there on
+      if (placed) refreshStaging(doc);
+      return strips;
+    });
     if (
       p.mode !== 'SLIP' &&
       (Math.abs(r.start_by) < Math.abs(p.start_by) || Math.abs(r.end_by) < Math.abs(p.end_by))
@@ -100,6 +108,8 @@ const trimOp = defineOperator({
       );
     return {
       shots: [...new Set([shot.id, ...changed(cut.shots, r.shots)])].map((id) => shotReport(doc, id)),
+      // (at another speed than 1 these are not frames of the scene)
+      counted_in: 'film frames',
       start_by: r.start_by,
       end_by: r.end_by,
       strips_moved: moved.size,
@@ -156,9 +166,11 @@ const shotSplit = defineOperator({
     if (!parts) return refuse(`Shot ${at.shot.name} already begins at film frame ${frame}`);
     const shots = cut.shots.map((x) => x.shot);
     shots.splice(i, 1, parts.first.shot, parts.second.shot);
-    setShots(doc, shots);
-    doc.updateShotFilm(at.shot.id, parts.first.film);
-    doc.updateShotFilm(id, parts.second.film);
+    leavingActing(doc, () => {
+      setShots(doc, shots);
+      doc.updateShotFilm(at.shot.id, parts.first.film);
+      doc.updateShotFilm(id, parts.second.film);
+    });
     // what lies on the second half goes on with it
     const next = filmTimeline(doc).shots.find((s) => s.shot.id === id);
     let moved = 0;

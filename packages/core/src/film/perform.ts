@@ -69,6 +69,8 @@ export interface PerformedScene {
   late: LateAct[];
   /** By the place of a sentence among the scene's: the seconds its people need for it, where that is known. */
   needs: Map<number, number>;
+  /** By the place of a sentence with a way: the seconds after its beginning at which they are there. */
+  arrives: Map<number, number>;
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
   warnings: string[];
@@ -117,6 +119,7 @@ function performOnGround(
     not: [],
     late: [],
     needs: new Map(),
+    arrives: new Map(),
     left: [],
     warnings: [],
   };
@@ -174,6 +177,7 @@ function performOnGround(
   out.not = plan.not;
   out.late = plan.late;
   out.needs = plan.needs;
+  out.arrives = plan.arrives;
   if (!o.apply || !plays.size) return out;
 
   const parts = new Map<string, string>();
@@ -201,7 +205,7 @@ function performOnGround(
     for (const p of cast) writer.face(p, mine(p));
     restore();
     record(doc, scene.number, {
-      made_from: madeFrom(doc, scene, times),
+      made_from: actingMadeFrom(doc, scene, times),
       parts: [
         ...(info?.acting?.parts ?? []).filter((p) => !plays.has(p.who) && !parts.has(p.object)),
         ...[...parts].map(([object, who]) => ({ who, object, mark: doneInSpan(doc, object, span) ?? '' })),
@@ -408,7 +412,7 @@ function placeOf(
 }
 
 /** A mark of what a scene's acting is made from. */
-function madeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
+export function actingMadeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
   const info = doc.getFilm().scenes[scene.number];
   return new ContentHash()
     .value(scene.beats.map((b) => b.text))
@@ -429,8 +433,33 @@ export function outdatedActing(doc: SceneDoc): string[] {
   return filmBreakdown(doc).scenes.flatMap((scene) => {
     const { acting } = scenes[scene.number] ?? {};
     const times = acting && sceneTimes(doc, scene, heardLines(doc, scene, film));
-    return times && madeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
+    return times && actingMadeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
   });
+}
+
+/**
+ * Changes the cut without touching what people do at its frames (a trim, a shot parted in two): a scene that was
+ * acted by its script, shots and places before still counts as such.
+ */
+export function leavingActing<T>(doc: SceneDoc, change: () => T): T {
+  if (!Object.values(doc.getFilm().scenes).some((s) => s.acting)) return change();
+  const before = new Set(outdatedActing(doc));
+  const out = change();
+  const scenes = { ...doc.getFilm().scenes };
+  const film = filmTimeline(doc);
+  let marked = false;
+  for (const scene of filmBreakdown(doc).scenes) {
+    const info = scenes[scene.number];
+    const times =
+      info?.acting && !before.has(scene.number) ? sceneTimes(doc, scene, heardLines(doc, scene, film)) : null;
+    if (!info?.acting || !times) continue;
+    const made_from = actingMadeFrom(doc, scene, times);
+    if (made_from === info.acting.made_from) continue;
+    scenes[scene.number] = { ...info, acting: { ...info.acting, made_from } };
+    marked = true;
+  }
+  if (marked) doc.updateFilm({ scenes });
+  return out;
 }
 
 /** Numbers of the scenes with shots of people in which nobody does anything yet. */

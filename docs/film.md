@@ -85,7 +85,8 @@ in the server's render processes:
 2. Each shot's picture is evaluated for the shot (its sets, world and lights), drawn by the film
    renderer in scene-linear light, with motion and lens blur, and finished with its look
    (`renderShotPicture`). A shot that is not done yet can show its board instead (an animatic).
-3. The transition mixes the two pictures.
+3. The transition mixes the two pictures. A shot can also end by itself, before empty frames, a cut
+   or the end of the film: into a colour, or with an iris that closes on a face.
 4. The film's opening and closing fades take the picture to their colour. They end here, so that
    titles can stand over black and credits over the tail.
 5. Strips are drawn over it from the lowest channel up; an adjustment strip changes what is under

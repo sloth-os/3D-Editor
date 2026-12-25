@@ -29,6 +29,7 @@ import type { OperatorContext } from './context';
 import { OperatorError } from './context';
 import { editModeMemoryRefusal } from './memory';
 import { armatureOf } from '../armature/rig';
+import { DESK_PROPS } from '../desk/props';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   activeObject,
@@ -1470,7 +1471,8 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       id: 'object.move_to_collection',
       label: 'Move to Collection',
       description:
-        'Move selected objects to a collection (id or name). Use new_collection_name to create one.',
+        'Move selected objects to a collection (id or name). Use new_collection_name to create one. The parts ' +
+        'of a character or an actor go with it; other children stay where they are.',
       category: 'Object',
       schema: z.object({
         collection: z.string().default(ROOT_COLLECTION_ID),
@@ -1489,8 +1491,15 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           if (!byName) throw new OperatorError(`Collection '${cid}' not found`, 'NOT_FOUND');
           cid = byName.id;
         }
-        for (const o of selectedObjects(ctx)) ctx.doc.updateObject(o.id, { collection: cid });
-        return { collection: cid };
+        const moved = new Set(selectedObjects(ctx).map((o) => o.id));
+        // a figure is one thing: the parts of a character or an actor go where it goes
+        const figures = selectedObjects(ctx).filter((o) => o.type === 'ARMATURE');
+        const children = figures.length > 0 ? ctx.doc.childrenIndex() : null;
+        for (const figure of figures)
+          for (const part of children?.get(figure.id) ?? [])
+            if (ctx.doc.getObject(part)?.custom_props?.[DESK_PROPS.actor] === figure.id) moved.add(part);
+        for (const id of moved) ctx.doc.updateObject(id, { collection: cid });
+        return { collection: cid, moved: moved.size };
       },
     }),
   );

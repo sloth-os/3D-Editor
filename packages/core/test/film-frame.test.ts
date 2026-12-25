@@ -277,6 +277,92 @@ describe('transitions', () => {
   });
 });
 
+describe('the end of a shot', () => {
+  /** The middle of what still shows, in shares of the picture. */
+  const hole = (im: RenderedImage): number[] => {
+    const box = differs(im, {
+      ...im,
+      data: new Uint8ClampedArray(im.data.length).map((_, i) => (i % 4 === 3 ? 255 : 0)),
+    });
+    if (!box) return [];
+    return [(box[0] + box[2]) / 2 / W, (box[1] + box[3]) / 2 / H];
+  };
+
+  it('closes a circle on a place of the picture and leaves the gap empty', () => {
+    const { doc, ok } = cut((e) => e.ok('film.shot', { shot: 'B', gap: 6 }));
+    const r = ok('film.transition', { shot: 'A', end: true, type: 'IRIS', length: 12, center: [0.25, 0.7] });
+    expect(r.shots[0]).toMatchObject({ length: 12, film_frames: [12, 23], empty_frames_after: 6 });
+    expect(mean(draw(doc, 11), draw(doc, 2))).toBe(0);
+    const [x, y] = hole(draw(doc, 20));
+    expect(x).toBeCloseTo(0.25, 1);
+    expect(y).toBeCloseTo(0.7, 1);
+    expect(plain(draw(doc, 25))).toEqual(new Set(['0,0,0']));
+    // the other way round at a beginning
+    ok('film.transition', { shot: 'A', type: 'IRIS', length: 12, center: [0.8, 0.2] });
+    const [ox, oy] = hole(draw(doc, 1));
+    expect(ox).toBeCloseTo(0.8, 1);
+    expect(oy).toBeCloseTo(0.2, 1);
+  });
+
+  it('goes to a colour, and from one colour to the next across the gap', () => {
+    const { doc, ok } = cut((e) => e.ok('film.shot', { shot: 'B', gap: 10 }));
+    ok('film.transition', { shot: 'A', end: true, type: 'DISSOLVE', length: 8, color: '#ffffff' });
+    expect(plain(draw(doc, 24))).toEqual(new Set(['255,255,255']));
+    ok('film.transition', { shot: 'B', type: 'DISSOLVE', length: 8, color: '#000000' });
+    const greys = [24, 26, 28, 30, 33].map((f) => px(draw(doc, f), 5, 5)[0]);
+    expect(greys).toEqual([...greys].sort((a, b) => b - a));
+    expect(greys[0]).toBeGreaterThan(230);
+    expect(greys[4]).toBeLessThan(25);
+  });
+
+  it('follows what it closes on through the camera of the shot', () => {
+    const e = filmEditor();
+    e.doc.updateRender({ resolution_x: 1920, resolution_y: 1080 });
+    e.ok('mesh.primitive_cube_add', { size: 0.5, location: [1.5, 0, 0.8], name: 'Lamp' });
+    e.ok('object.camera_add', { location: [0, -8, 0], rotation: [Math.PI / 2, 0, 0] });
+    const camera = e.doc.listObjects().find((o) => o.type === 'CAMERA')!;
+    e.ok('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 24 });
+    setShots(
+      e.doc,
+      getShots(e.doc).map((s) => ({ ...s, camera: camera.id })),
+    );
+    e.ok('film.transition', { shot: 'A', end: true, type: 'IRIS', length: 12, center: 'Lamp' });
+    const [x, y] = hole(draw(e.doc, 20));
+    expect(x).toBeGreaterThan(0.55);
+    expect(y).toBeLessThan(0.45);
+    const lamp = e.doc.listObjects().find((o) => o.name === 'Lamp')!;
+    e.doc.updateObject(lamp.id, { location: [-1.5, 0, 0.8] });
+    expect(hole(draw(e.doc, 20))[0]).toBeLessThan(0.45);
+    // a light of a swarm is where it flies, not where the swarm stands
+    e.ok('fx.swarm', {
+      name: 'Firefly',
+      count: 1,
+      wander: 0,
+      lamps: 0,
+      path: [
+        { frame: 1, at: [-1.5, 0, 0.8], form: 'FILL', radius: 0 },
+        { frame: 24, at: [1.5, 0, -0.8], form: 'FILL', radius: 0 },
+      ],
+    });
+    const { shots } = e.ok('film.transition', {
+      shot: 'A',
+      end: true,
+      type: 'IRIS',
+      length: 12,
+      center: 'Firefly',
+    });
+    expect(shots[0].closes_at[0]).toBeGreaterThan(0.55);
+    expect(shots[0].closes_at[1]).toBeGreaterThan(0.6);
+    const [u, v] = hole(draw(e.doc, 21));
+    expect(u).toBeGreaterThan(0.55);
+    expect(v).toBeGreaterThan(0.55);
+    expect(e.no('film.transition', { shot: 'A', end: true, type: 'IRIS', center: 'Nobody' })).toMatch(
+      /Nobody/,
+    );
+    expect(e.no('film.transition', { shot: 'A', type: 'WIPE', center: 'Lamp' })).toMatch(/IRIS/);
+  });
+});
+
 describe('titles in the picture', () => {
   /** What a title changes of the picture under it, in shares of the height. */
   const inkOf = (doc: SceneDoc, frame: number, w = W * 2, h = H * 2): number[] | null => {

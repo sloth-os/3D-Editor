@@ -17,7 +17,7 @@ editor can be improved from real usage.
 > **Scope, honestly.** Blender is the product of three decades of work. This project implements a
 > broad subset of its modeling, rigging, animation, simulation and rendering features (listed area
 > by area in [docs/features.md](docs/features.md)) on an architecture where every action is an
-> operator in one registry: about 440 operators, shared by menus, hotkeys, the JavaScript console
+> operator in one registry: about 450 operators, shared by menus, hotkeys, the JavaScript console
 > and MCP agents. Several areas are simpler than in Blender: there is no Edit Mode for curves or
 > armatures in the viewport, bones have XYZ Euler rotations, fire and smoke are sprites, the path
 > tracer runs on CPUs only, and UV unwrapping projects charts instead of computing a conformal
@@ -38,7 +38,7 @@ editor can be improved from real usage.
   building, stairs, fence, column, arch, table, chair, gear, spring, wheel, pipe…); Edit Mode
   with vertex/edge/face selection and mesh tools (extrude, inset, bevel, loop cut, subdivide,
   bridge, spin, merge, dissolve, symmetrize, separate…); Bezier, NURBS and poly curves with bevel,
-  extrusion, fill and bevel objects; text objects with a built-in font; 26 modifier types,
+  extrusion, fill and bevel objects; text objects with a built-in font; 30 modifier types,
   including Subdivision Surface, Boolean, Bevel, Array, Mirror, Screw, Solidify, Shrinkwrap,
   Curve and Armature; sculpt and vertex paint modes; UV projections.
 - **Rigging and constraints** – armatures with bone chains, IK with pole targets, bone
@@ -88,16 +88,18 @@ editor can be improved from real usage.
   exports on your device (render workers and WebCodecs in the browser, no server needed, offline
   too); the server exports with ffmpeg as background jobs (MCP, REST, and the window's second
   choice). See [docs/video-export.md](docs/video-export.md).
-- **Animated films** – a short from the script to the file, all of it operators: a screenplay in
-  Fountain, broken down into scenes, roles and lines; a camera plan with everybody on their marks;
-  27 ready characters, people and creatures, and any other from a few numbers, with faces, hands,
-  hair and clothes; 14 kinds of places in 60 variants with hours, weather and light that sets
-  itself; 86 ready movements, motion capture from BVH files, and `film.perform`, which acts what the
-  script says with voices and moving lips; fire, rain, snow, sea, cloth, ropes and swarms; motion
-  blur, focus, soft shadows, reflections, beams of light, ink lines and 22 finished looks; spoken
-  lines, a score and sound effects made without any recording, and a mix at the right loudness; an
-  edit timeline that plays the film with its sound; checks that say what is wrong and what mends it.
-  See [docs/film.md](docs/film.md).
+- **Animated films** – a short from the script to the file, all of it operators; one call makes a
+  film of a minute to begin with (`film.quickstart`). A screenplay in Fountain, broken down into
+  scenes, roles and lines; storyboards; a camera plan with everybody on their marks; 27 ready
+  characters, people and creatures, and any other from a few numbers, with faces, hands, hair and
+  clothes; 14 kinds of places in 60 variants with hours, weather and light that sets itself; 86
+  ready movements, motion capture from BVH files, and `film.perform`, which acts what the script
+  says with voices and moving lips; fire, rain, snow, clouds, sea, cloth, ropes, swarms, crowds,
+  lightning and things that break; motion blur, focus, soft shadows, reflections, beams of light,
+  ink lines and 22 finished looks; spoken lines, a score and sound effects made without any
+  recording, and a mix at the right loudness; an edit timeline that plays the film with its sound;
+  the rhythm of the cut in numbers, and cut lists for other programs; checks that say what is wrong
+  and what mends it. See [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
   subtitles, made by the server (MCP, REST) or by the browser itself. The server keeps the pictures
   between exports, so a changed title or a new mix takes seconds. See

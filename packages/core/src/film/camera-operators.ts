@@ -4,7 +4,7 @@ import { isActor } from '../desk/characters';
 import { DeskScene, viewFromPose, type DeskSubject } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
 import { SHOT_LENS_MAX, SHOT_LENS_MIN, getShots } from '../desk/shots';
-import { FRAMING_TABLE } from '../desk/solver';
+import { FOLLOW_MOVES, FRAMING_TABLE, followedPose, followMap } from '../desk/solver';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { DESK_FRAMINGS, DESK_MOVES, type ShotData } from '../doc/types';
 import { invert4, multiply4 } from '../math/mat4';
@@ -27,7 +27,7 @@ import {
 } from './camera-place';
 import { listed, refuse, shotOf } from './params';
 import { movedTo, stageMarks } from './set-marks';
-import { setCameraSpots, thingBox } from './stage-shots';
+import { lookedAt, setCameraSpots } from './stage-shots';
 import { saidOf, thingIn, type Said } from './things';
 
 /* The camera of a shot by hand, in a director's words (docs/film-editing.md, "The camera by hand"). */
@@ -57,15 +57,7 @@ class ShotWords {
   /** Where a name is, as something to look at: a face, the middle of a thing, somebody at a mark. */
   place(ref: string): (frame: number, scene: DeskScene) => Vec3 | null {
     const id = this.object(ref);
-    if (id && isActor(this.doc, id)) return (f, scene) => scene.subject(id, f)?.eyes ?? null;
-    if (id)
-      return (f, scene) => {
-        const box = thingBox(scene, id, { ...this.shot, frame_start: f });
-        if (box?.min.every(Number.isFinite))
-          return [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2) as Vec3;
-        const m = scene.world(id, f);
-        return [m[12], m[13], m[14]];
-      };
+    if (id) return (f, scene) => lookedAt(scene, id, f, this.shot);
     const marks = stageMarks(this.doc, this.said.set);
     const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
     const mark = marks.find((m) => plain(m.name) === plain(ref));
@@ -146,8 +138,14 @@ const camera = defineOperator({
       .union([z.string().min(1).max(200), point])
       .optional()
       .describe('What it looks at: somebody (their face), a thing, a mark of the set, or a point'),
-    x: aside.optional().describe('Where that lies across the picture: -1 left, 0 the middle, 1 right'),
-    y: aside.optional().describe('Where it lies up the picture: -1 the bottom, 0 the middle, 1 the top'),
+    x: aside
+      .optional()
+      .describe('Where that (without look: who) lies across the picture: -1 left, 0 the middle, 1 right'),
+    y: aside
+      .optional()
+      .describe(
+        'Where it (without look: the face of who) lies up the picture: -1 the bottom, 0 the middle, 1 the top',
+      ),
     lens_mm: z
       .number()
       .min(SHOT_LENS_MIN)
@@ -258,12 +256,16 @@ const camera = defineOperator({
         typeof p.look === 'string' ? words.place(p.look)(frame, scene) : p.look ? given(p.look) : null;
       if (typeof p.look === 'string' && !seen)
         refuse(`'${p.look}' is not there at frame ${frame} of the scene`, 'FAILED');
+      // who is to be at some height of the picture is so with their face
+      const face = about && p.y !== undefined ? words.place(p.who!)(frame, scene) : null;
       const aim: Vec3 =
-        seen ?? (about ? aimOf(about.p, holds) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
+        seen ??
+        face ??
+        (about ? aimOf(about.p, holds) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
       if (Math.hypot(...aim.map((v, i) => v - position[i])) < 0.01)
         refuse('The camera stands where it is to look: give look another place');
-      const target = aimAside(position, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);
-      const pose: CameraPose = { position, target, lens };
+      const laid = (from: Vec3): Vec3 => aimAside(from, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);
+      const target = laid(position);
       if (p.move !== undefined) s.move = p.move;
       s.lens_mm = lens;
       const view = viewFromPose(position, target, lens, scene.aspect);
@@ -275,7 +277,11 @@ const camera = defineOperator({
         })
         .sort((a, b) => b.size - a.size)
         .map((x) => x.id);
-      const subjects = about ? [about.id, ...there.filter((id) => id !== about.id)] : there;
+      // it goes along with the one it is put before or looks at, whoever else is in the picture and stays there
+      const looked = typeof p.look === 'string' ? words.object(p.look) : null;
+      const one = about?.id ?? (looked && isActor(doc, looked) ? looked : null);
+      const goes = !!one && !!s.move && FOLLOW_MOVES.has(s.move);
+      const subjects = goes ? [one] : about ? [about.id, ...there.filter((id) => id !== about.id)] : there;
       if (subjects.length) s.subjects = subjects.slice(0, 16);
       const main = about?.p ?? (subjects[0] ? scene.subject(subjects[0], frame) : null);
       if (framing) s.framing = framing;
@@ -286,9 +292,20 @@ const camera = defineOperator({
       s.angle = null;
       s.height = null;
       s.layout = [];
+      // one that goes along with somebody has the picture asked for at the frame it is measured at, and starts from
+      // where that puts it at the first: before them it is there at that frame, at a place it is there at the first
+      const back = followMap(scene, s.subjects, s.move, s);
+      const on = followedPose(scene, s.subjects, s.move, s);
+      const pose: CameraPose =
+        !back || !on
+          ? { position, target, lens }
+          : about
+            ? { position: back(position, frame), target: back(target, frame), lens }
+            : { position, target: back(laid(on(position, frame)), frame), lens };
       const kept = p.aboard === undefined ? with_ : boat;
-      const ride =
-        p.aboard === undefined && places
+      const ride = back
+        ? null
+        : p.aboard === undefined && places
           ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
           : kept && rideOn(scene, kept, position, frame);
       const amount = putCamera(

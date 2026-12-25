@@ -9,6 +9,8 @@ import {
   type Estimator,
   type OperatorCosts,
 } from '../operators/memory-base';
+import { estimateRenderMemory } from '../export/memory';
+import { estimateRenderBufferBytes } from '../render';
 import { frameSamplingBytes, newKeyframesWrites } from '../operators/memory-keyframes';
 import { setRayBytes } from '../sets/ray-cost';
 import { filmBreakdown } from './breakdown';
@@ -170,6 +172,25 @@ const cameraCost: Estimator = (ctx, p) => {
   };
 };
 
+/** Pixels of the widest panel, as a picture there is; stored it is a PNG of a few flat tones. */
+const PANEL = { width: 1300, height: 540, engine: 'RASTER', samples: 1 } as const;
+const PANEL_STORED_BYTES = 0.6 * PANEL.width * PANEL.height;
+
+const boardCost: Estimator = (ctx, p) => {
+  const { doc } = ctx;
+  const n =
+    p.image !== undefined ? 0 : Array.isArray(p.shot) ? p.shot.length : p.shot ? 1 : getShots(doc).length;
+  const stored = n * PANEL_STORED_BYTES;
+  const render = p.from_view ? estimateRenderMemory(doc).bytes + estimateRenderBufferBytes(PANEL, doc) : 0;
+  return {
+    bytes: OPERATOR_FIXED_BYTES + render + PANEL.width * PANEL.height * 16 + stored * 2,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored,
+    lower: 'the shots at a time (shot)',
+  };
+};
+
 const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
@@ -181,6 +202,7 @@ export const FILM_COSTS: OperatorCosts = {
     'film.stage': stageCost,
     'film.camera': cameraCost,
     'film.perform': performCost,
+    'film.board': boardCost,
     'film.check': (ctx) => ({
       bytes:
         OPERATOR_FIXED_BYTES +
@@ -213,6 +235,22 @@ export const FILM_COSTS: OperatorCosts = {
       reason: 'adds strips that point to sounds and images there are, at most 2000',
     },
     { match: 'film.trim', reason: FEW_VALUES },
+    {
+      match: 'film.shot_time',
+      reason: 'moves the keys there are and adds at most two to a curve where time goes in or out',
+    },
+    { match: 'film.pacing', reason: READS },
+    { match: 'film.reorder', reason: FEW_VALUES },
+    { match: 'film.export_text', reason: 'writes a text about the shots and lines there are' },
+    {
+      match: 'film.import_text',
+      reason:
+        'reads a text of at most 20 million characters; the operators it calls are asked for their own cost',
+    },
+    {
+      match: 'film.quickstart',
+      reason: 'calls other operators one after the other, each asked for its own cost before it runs',
+    },
     { match: 'film.shot_split', reason: 'adds one shot' },
     { match: 'film.strip_remove', reason: 'takes strips out' },
     { match: 'film.title', reason: 'adds one strip with a short text' },
