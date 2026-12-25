@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { open, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   SILENT_LUFS,
@@ -9,19 +9,19 @@ import {
   physicsMatrices,
   renderFilmFrame,
   shotPictureKey,
-  wavHeader,
-  wavSamples,
   withScenes,
   type ExportRenderDocument,
   type FilmFrameOptions,
   type PhysicsFrame,
   type SceneDoc,
+  type SheetLayoutOptions,
   type SoundBus,
   type WantedShotPicture,
 } from '@3d-editor/core';
 import { decodeSound } from '../video/sound-decode';
 import { readPicture, writePicture } from './picture-store';
 import type { RawFrame } from './protocol';
+import { WavFile } from './wav-file';
 
 /*
  * What a render process does for a film export: a frame of the film, with the pictures of its shots
@@ -141,43 +141,18 @@ export interface FilmSoundResult {
   ms: number;
 }
 
-/** A WAV file written block by block. */
-class WavFile {
-  private constructor(
-    readonly path: string,
-    private readonly file: Awaited<ReturnType<typeof open>>,
-  ) {}
-
-  private at = 0;
-
-  static async create(file: string, samples: number): Promise<WavFile> {
-    const f = await open(file, 'w');
-    await f.write(wavHeader('S24', 48000, 2, samples));
-    return new WavFile(file, f);
-  }
-
-  async write(block: [Float32Array, Float32Array], start: number, n: number): Promise<void> {
-    await this.file.write(wavSamples(block, 'S24', this.at, start, n));
-    this.at += n;
-  }
-
-  close(): Promise<void> {
-    return this.file.close();
-  }
-}
-
 /** Mixes the film and writes the part asked for; loudness is that of the whole film. */
 export async function mixFilmFiles(doc: SceneDoc, req: FilmSoundRequest): Promise<FilmSoundResult> {
   const t0 = performance.now();
   const files: WavFile[] = [];
   const stems = new Map<SoundBus, WavFile>();
   try {
-    const mix = await WavFile.create(req.mix, req.samples);
+    const mix = await WavFile.create(req.mix, 'S24', req.samples);
     files.push(mix);
     for (const bus of SOUND_BUSES) {
       const file = req.stems?.[bus];
       if (!file) continue;
-      const w = await WavFile.create(file, req.samples);
+      const w = await WavFile.create(file, 'S24', req.samples);
       files.push(w);
       stems.set(bus, w);
     }
@@ -236,6 +211,7 @@ export async function mixFilmFiles(doc: SceneDoc, req: FilmSoundRequest): Promis
 export function filmSheet(
   frames: readonly RawFrame[],
   labels: readonly { name: string; timecode: string }[],
+  options: SheetLayoutOptions = {},
 ): RawFrame {
-  return layFilmSheet(frames, labels);
+  return layFilmSheet(frames, labels, options);
 }

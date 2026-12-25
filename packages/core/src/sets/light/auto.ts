@@ -13,6 +13,7 @@ import { sunDirection } from '../../render/sky';
 import { isDark, type SetLight } from '../kinds/light';
 import { readSet } from '../write';
 import { lightOfSet } from './hours';
+import { markLit } from './lit';
 import { TIMES_OF_DAY } from './times';
 import { ShotLightProbe, type FaceLight, type MeasuredFace, type TrialLight } from './measure';
 import {
@@ -663,6 +664,7 @@ export function lightScene(
     }
     out.push({ id: v.shot.id, name: v.shot.name, people });
   }
+  markLit(doc, number, true);
   return {
     scene: number,
     hour,

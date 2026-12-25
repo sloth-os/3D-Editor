@@ -3,6 +3,7 @@ export * from './wav';
 export * from './resample';
 export * from './peaks';
 export * from './loudness';
+export * from './spectrum';
 export * from './generators';
 export * from './mixer';
 export * from './library';

@@ -7,7 +7,7 @@ export files, and render stills and animations on the server. Every change syncs
 editors that have the project open. The agent shows up there as a peer named "AI agent (_client
 name_)", with its own selection.
 
-This page is the reference for the endpoint, its 46 tools, the related REST endpoints and the
+This page is the reference for the endpoint, its 54 tools, the related REST endpoints and the
 `scripts/mcp.mjs` client. For a task-oriented guide (workflow, recipes, render budgets, common
 errors, the example projects) see [agent-guide.md](agent-guide.md).
 
@@ -17,7 +17,8 @@ Contents:
 - [Conventions](#conventions)
 - [Tools](#tools): projects, inspection, operators, objects, materials, modifiers, mesh editing,
   animation and settings, undo, files, rendering, live editors, the director's desk (video
-  export, model store, staging a host's brief, desk states), resources
+  export, model store, staging a host's brief, desk states), film (how far it is, its pictures and
+  sound, checks, ready-made things, files, export), resources
 - [Errors](#errors) and [limits](#limits)
 - [REST endpoints](#rest-endpoints)
 - [`scripts/mcp.mjs`](#scriptsmcpmjs-cli-and-module)
@@ -181,28 +182,30 @@ for long renders. The server's own waits for a browser editor outside path traci
 
 ## Tools
 
-| Area             | Tools                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| Projects         | `list_projects`, `create_project`, `get_project`, `rename_project`, `delete_project`                 |
-| Inspection       | `get_scene`, `get_object`, `get_mesh_data`, `get_instances`, `list_operators`, `list_modifier_types` |
-| Any operator     | `run_operator`, `batch`                                                                              |
-| Objects          | `add_object`, `create_mesh`, `transform_object`, `delete_objects`, `duplicate_object`, `set_parent`  |
-| Materials        | `set_material`                                                                                       |
-| Modifiers        | `add_modifier`, `update_modifier`, `remove_modifier`, `apply_modifier`                               |
-| Mesh editing     | `edit_mesh`                                                                                          |
-| Animation, scene | `insert_keyframe`, `set_scene_settings`, `set_active_camera`                                         |
-| History          | `undo`, `redo`                                                                                       |
-| Files            | `import_model`, `export_scene`                                                                       |
-| Rendering        | `render_image`, `render_animation`                                                                   |
-| Live editors     | `get_connected_clients`, `editor_command`                                                            |
-| Video export     | `export_video`, `export_status`, `cancel_export`, `list_exports`                                     |
-| Model store      | `store_search`, `store_add`                                                                          |
-| Briefs           | `desk_stage_brief`, `desk_shot_results`                                                              |
-| Desk states      | `desk_state_export`, `desk_state_import`                                                             |
+| Area             | Tools                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Projects         | `list_projects`, `create_project`, `get_project`, `rename_project`, `delete_project`                                       |
+| Inspection       | `get_scene`, `get_object`, `get_mesh_data`, `get_instances`, `list_operators`, `list_modifier_types`                       |
+| Any operator     | `run_operator`, `batch`                                                                                                    |
+| Objects          | `add_object`, `create_mesh`, `transform_object`, `delete_objects`, `duplicate_object`, `set_parent`                        |
+| Materials        | `set_material`                                                                                                             |
+| Modifiers        | `add_modifier`, `update_modifier`, `remove_modifier`, `apply_modifier`                                                     |
+| Mesh editing     | `edit_mesh`                                                                                                                |
+| Animation, scene | `insert_keyframe`, `set_scene_settings`, `set_active_camera`                                                               |
+| History          | `undo`, `redo`                                                                                                             |
+| Files            | `import_model`, `export_scene`                                                                                             |
+| Rendering        | `render_image`, `render_animation`                                                                                         |
+| Live editors     | `get_connected_clients`, `editor_command`                                                                                  |
+| Video export     | `export_video`, `export_status`, `cancel_export`, `list_exports`                                                           |
+| Model store      | `store_search`, `store_add`                                                                                                |
+| Briefs           | `desk_stage_brief`, `desk_shot_results`                                                                                    |
+| Desk states      | `desk_state_export`, `desk_state_import`                                                                                   |
+| Film             | `film_overview`, `film_frames`, `film_listen`, `film_check`, `film_library`, `media_import`, `film_export`, `film_publish` |
 
 Every tool that changes the document is **one undo step** (`batch` included; `delete_project`
 cannot be undone). Read-only tools (`list_*`, `get_*`, `export_scene`, `render_image`,
-`render_animation`, `export_status`, `store_search`, `desk_shot_results`) change nothing and carry
+`render_animation`, `export_status`, `store_search`, `desk_shot_results`, `film_overview`,
+`film_frames`, `film_listen`, `film_check`, `film_library`) change nothing and carry
 `readOnlyHint`; `delete_project` and `delete_objects` carry `destructiveHint`, and so do
 `cancel_export`, which can delete an export's files, and `desk_state_import`, which replaces a
 project of the name it is given. `desk_state_export` changes nothing but a missing lineage, which it
@@ -540,35 +543,43 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 412 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 421 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
 - a **registry category**: Add, Animation, Armature, Collection, Curve, Data, Desk, Effects, Export,
-  Film, Import, Layout, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt, Select,
-  Sets, Snap, Sound, Store, Text, Transform, UV, World;
+  Film, Import, Layout, Light, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt,
+  Select, Sets, Snap, Sound, Store, Text, Transform, UV, World;
 - a **feature group**, which collects the operators of one feature across categories: Curves,
   Text, Constraints, Rigging, Shape Keys, Vertex Groups, Instancing, Particles, Generators, Drivers,
   Shading, Modifiers, Lights and Cameras (also `Lights`, `Cameras`, `Lighting`), Rendering (also
   `Render`). Spaces, underscores and a trailing plural "s" are ignored. Groups whose feature is
   served by tools name them in `group.tools` (Modifiers, Lights and Cameras, Rendering).
 
-When a name is both (Text), the result is the union. `search` matches id, label and description.
-Without filters the result is a compact list (`id`, `category`, `description`); with a filter that
-matches at most 60 operators, or with `include_parameters: true`, every entry also has `label` and
-`parameters` (the JSON schema). The result also lists `categories`, `groups` and `modifier_types`.
-An unknown category is an error that lists all categories and groups.
+When a name is both (Text), the result is the union. `search` takes plain words ("somebody walks",
+"it rains") or a piece of an id, label or description, and puts the best matches first; a search
+without a category also gives `library`, what there is ready-made for these words
+([`film_library`](#film)). Without filters the result is a compact list (`id`, `category`,
+`description`). With a filter every entry has its `signature`, the parameters in one line with
+types, choices and defaults, or in place of it `label` and `parameters` (the JSON schema): all
+entries when at most 60 operators match and their schemas have at most 60,000 characters together,
+else the 6 best matches of a search; `include_parameters: true` gives them for all, `false` for
+none. After the first 24 matches of a search an entry is only `id`, `category` and the first
+sentence of its description. The result also lists `categories`, `groups` and `modifier_types`. An
+unknown category is an error that lists all categories and groups.
 
 #### `list_modifier_types`
 
 Arguments: `type` (identifier or label, e.g. `SCREW` or `Subdivision Surface`), `category`
 (`GENERATE`, `DEFORM`, `NORMALS`), `include_parameters`.
 
-The 22 modifier types with label, category, description and, for at most 6 matching types (or with
+The 26 modifier types with label, category, description and, for at most 6 matching types (or with
 `include_parameters`), the JSON schema of their parameters (Blender names, enums, ranges, defaults,
 units in the descriptions): ARMATURE, ARRAY, BEVEL, BOOLEAN, BUILD, CAST, CURVE, DECIMATE, DISPLACE,
 EDGE_SPLIT, MIRROR, SCREW, SHRINKWRAP, SIMPLE_DEFORM, SMOOTH, SMOOTH_BY_ANGLE, SOLIDIFY, SUBSURF,
-TRIANGULATE, WAVE, WELD, WIREFRAME.
+TRIANGULATE, WAVE, WELD, WIREFRAME, and those the effects set up: CLOTH, OCEAN, ROPE, THROWN_WATER
+(use `fx.cloth_add`, `fx.ocean_add`, `fx.rope_add`, `fx.soft_add`:
+[film-effects.md](film-effects.md)).
 
 ### Running operators
 
@@ -1824,10 +1835,82 @@ with the shots, the cast's keys (a walk keys every step of its gait) and the pro
 line (`desk state exported`, `desk state imported`) with the project, scene, lineage and bytes, and
 `desk_state_bytes{op}` counts the sizes ([observability.md](observability.md)).
 
+### Film
+
+An animated film is made with operators (`film.*`, `character.*`, `set.*`, `action.*`, `sound.*`,
+`fx.*`, `look.*` … through `run_operator` and `batch`); these tools are for what an agent cannot do
+with them: know how far it is, see it, hear it, find what there is, bring files in and hand the film
+over. [Making an animated short](agent-guide.md#making-an-animated-short) shows them at work.
+
+| Tool            | Arguments                                                                                                                                                                                               | Returns                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `film_overview` | `project`, `scene`, `step`, `detail`                                                                                                                                                                    | The film as a table of text, then JSON: `title`, `frames`, `timecode`, `steps[]`, `next` with `calls[]`                                                                       |
+| `film_frames`   | `project`, `scenes`, `shots`, `per_shot` (1), `frames`, `from`, `to`, `every`, `skip`, `limit`, `contact_sheet`, `columns`, `width`, `quality`, `labels`, `grey`, `boards` (`MISSING`), `titles` (true) | Images (one sheet, or single ones), then text: a line for each picture                                                                                                        |
+| `film_listen`   | `project`, `from`, `to`, `scene`, `shots`, `strip`, `buses`, `picture` (true), `file` (`M4A`, `WAV`, `NONE`)                                                                                            | An image, then JSON: `begins`, `ends`, `loudness {integrated, range, true_peak …}` (null: silent), `target`, `buses`, `lines[]`, `silences[]`, `loudest`, `findings[]`, `url` |
+| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `sound` (false), `min_severity`, `limit` (60)                                                                                    | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
+| `film_library`  | `search`, `kind`, `limit` (12)                                                                                                                                                                          | `found`, `matches[]`: `kind`, `id`, `about`, `use {operator, params}`; `operators[]`; without arguments `kinds`                                                               |
+| `media_import`  | `project`, `kind`, one of `url`, `data_base64`, `text`, `name`, `credit`, `max_side`, `params`                                                                                                          | `kind`, `file` (what it is), `operator`, `result`, `use` (what to do with it), `notes`                                                                                        |
+| `film_export`   | `project`, and the [parameters of a film export](film-export.md#parameters)                                                                                                                             | `export`, `status`, `frames_total`, `duration_s`, `size`, `estimate_s`; then `export_status`                                                                                  |
+| `film_publish`  | `export`, `publish` (true), `name`, `version`, `note`                                                                                                                                                   | `published {name, version, note, at}`, `files[]` with download links                                                                                                          |
+
+A moment is a film frame (a number, counted from 0) or a time as text: `"12.5"` seconds, `"1:04.5"`,
+or the timecode `"00:01:04:12"`.
+
+- **`film_overview`** begins with the film as a table: every shot with its first film frame,
+  timecode, length, framing, camera, what the plan wants it to show, its lines, and the titles and
+  sounds over it. `steps` are the steps of making a film, each `done`, `partly`, `open`, `optional`
+  or `none` (this film has nothing for it) with what is there and what lacks. `next` is the first
+  open one; its `calls` can be sent as they are, together with `batch`. What only the caller can
+  know stands in angle brackets (`"<title>"`). `step` gives the calls of another step. The resource
+  `project://{id}/film` is the same table.
+- **`film_frames`** draws what an export would show, with titles, transitions, looks and burnt-in
+  subtitles. Without a choice it is the middle of every shot. As a sheet the pictures are quick
+  drafts (`quality`), at most 48 and 24 unless `limit` asks for more, the sheet at most 1,568 pixels
+  wide; `contact_sheet: false` gives single pictures 960 pixels wide in `standard` quality, at most
+  8, 4 unless asked. The line of a picture says where it is and what it is to show: compare the two.
+  No picture is started after 40 seconds: the answer says what `skip` goes on with. `grey: true`
+  shows whether light and dark alone lead the eye.
+- **`film_listen`** mixes the film as an export does. The picture shows the shots, a waveform for
+  each bus, the loudness against its target, a spectrogram and the lines where they are said. Of
+  each line it says how many decibels it stands `above` everything else: less than 6 is hard to
+  understand. `strip` listens to one strip while it lasts and only to its bus. At most 10 minutes at
+  once; the first call takes the time of the whole mix, later ones are quick while nothing changes.
+- **`film_check`** gives what `film.check` finds, the worst first, and for many findings the `call`
+  that mends it. `continuity` looks through the cameras at every cut. `pictures` draws every shot
+  small and judges it: `picture_dark`, `picture_burnt`, `face_dark` and others; `sound` listens to
+  the mix: lines that are drowned, a limiter at work, silence.
+- **`film_library`** knows what is ready-made in every department and finds it by plain words: "she
+  waves", "thunderstorm", "old man", "a hat", "candle light". `use` is the operator call that brings
+  it in. `kind` alone lists a kind.
+- **`media_import`** takes a file from an http(s) address, as base64 or as text, at most 50 MB, and
+  ends in the operator of its kind. Pictures that are neither PNG nor JPEG (WebP, GIF, TIFF, AVIF,
+  BMP, PSD) become PNG, and `max_side` makes them smaller. The length and loudness of a sound are
+  measured with ffmpeg; its bytes stay as they are, but for WAV files above 1 MB and AIFF files,
+  which are kept without loss as FLAC. Addresses are fetched as by [`import_model`](#import_model).
+
+  | `kind`      | Files                                      | Ends in                |
+  | ----------- | ------------------------------------------ | ---------------------- |
+  | `image`     | Pictures; animated ones: their first frame | `texture.image_import` |
+  | `sound`     | WAV, MP3, Ogg, Opus, FLAC, M4A, AAC, AIFF  | `sound.import`         |
+  | `font`      | TrueType, OpenType, WOFF                   | `film.font_import`     |
+  | `lut`       | `.cube` look-up tables                     | `look.lut_import`      |
+  | `script`    | Fountain screenplays                       | `film.script_set`      |
+  | `subtitles` | SRT and WebVTT                             | `film.subtitles`       |
+
+- **`film_export`** starts the [film export](film-export.md) and answers at once. `export_status`,
+  `cancel_export` and `list_exports` work with it as with a video export; when it is done, `film`
+  holds its sound's measures and what the check of the finished file found.
+- **`film_publish`** keeps a finished export for good: the clean-up of old exports and
+  `cancel_export {delete_files}` leave it alone until `publish: false` takes it back. Each
+  publishing under the same name gets the next version. At most 20 are kept for a project.
+
+The overview, the check and a sheet are also plain HTTP: see [REST endpoints](#rest-endpoints).
+
 ### Resources
 
 `project://{id}/scene` (JSON): the same description as `get_scene`, at the agent's frame, for each
-project. `resources/list` lists one per project.
+project. `project://{id}/film` (text): the film as a table and how far it is, as `film_overview`
+tells it. `resources/list` lists both for each project.
 
 ## Errors
 
@@ -1850,10 +1933,10 @@ adds `project_note` (see [Projects](#projects)) to the JSON after its message, o
 after a plain message. A message never spans lines: line breaks in the names it quotes are written
 as `\n`, `\r` or `\u2028`, as in JSON.
 
-The video export and model store tools fail with codes of their own, written as JSON `{"code": …}`
-on the line after the message: `UNAVAILABLE` (not set up on this server: no render processes),
-`FFMPEG_UNAVAILABLE` (no ffmpeg with libx264), `NEEDS_KEY` (a provider needs a key),
-`NOT_DOWNLOADABLE` (the licence or provider does not allow the download), `QUEUE_FULL`
+The video export and model store tools fail with codes of their own, and so do the film tools,
+written as JSON `{"code": …}` on the line after the message: `UNAVAILABLE` (not set up on this
+server: no render processes), `FFMPEG_UNAVAILABLE` (no ffmpeg with libx264), `NEEDS_KEY` (a provider
+needs a key), `NOT_DOWNLOADABLE` (the licence or provider does not allow the download), `QUEUE_FULL`
 (`EXPORT_MAX_QUEUED` exports already wait) and `UPSTREAM` (a model provider failed or did not
 answer). Their `OUT_OF_MEMORY` failures carry that line too; their unknown projects, exports, shots
 and models (`NOT_FOUND`) and invalid arguments (`INVALID_PARAMS`) are plain messages without it.
@@ -1943,7 +2026,7 @@ driver) and the `problems` list of `get_scene`.
 | `get_mesh_data`                            | 20000 vertices and faces per page (default 2000); heightmap up to 256 samples per side                                                                                                                                              |
 | `get_instances`                            | 5000 instances per page (default 1000)                                                                                                                                                                                              |
 | Undo history                               | 100 steps and 64 MB of replaced or deleted data per agent and project (`MCP_UNDO_STEPS`, `MCP_UNDO_MEMORY_MB`; each replaced value counted with 167 bytes more; the newest step always kept), counted in the project's memory limit |
-| `list_operators`                           | Parameter schemas when a filter matches at most 60 operators (or `include_parameters: true`)                                                                                                                                        |
+| `list_operators`                           | Parameter schemas when a filter matches at most 60 operators with at most 60,000 characters of schemas, else of the best 6 matches of a search (or `include_parameters: true`)                                                      |
 | `render_image`                             | 16–2048 per side; path tracing on the server at most 2,621,440 pixels; `time_limit` up to 600 s (default 30)                                                                                                                        |
 | Browser renders                            | Raster: 55 s with `renderer: "browser"`, 15 s with `auto` (then the server renders); path tracing: `time_limit` + 30 s                                                                                                              |
 | `render_animation`                         | 1000 frames, 2048 px per side, `time_limit` up to 600 s (default 60); GIFs and contact sheets at most 33,554,432 pixels over all frames; a contact sheet at most 16,777,216 pixels                                                  |
@@ -1955,6 +2038,11 @@ driver) and the `problems` list of `get_scene`.
 | `export_video`                             | Even sizes up to 3840 × 2160, 120 fps and 100,000 frames; one export renders at a time and `EXPORT_MAX_QUEUED` (8) may wait; `export_status` waits up to 50 s                                                                       |
 | Video exports on disk                      | `EXPORT_MAX_MB` (20480) in all, each kept `EXPORT_TTL_HOURS` (168) after it ends                                                                                                                                                    |
 | `store_search` / `store_add`               | 50 results a page, providers answer within 5 s; 200 MB and 512 files per downloaded model                                                                                                                                           |
+| `film_frames`                              | 48 pictures on a sheet (24 unless asked), 8 single ones (4); none is started after 40 s, and `skip` goes on                                                                                                                         |
+| `film_listen`                              | 10 minutes of film at once; its sound file is kept for an hour like a stored render                                                                                                                                                 |
+| `film_check`                               | 60 findings unless `limit` (500) says more; no picture is started after 40 s                                                                                                                                                        |
+| `media_import`                             | 50 MB; pictures of at most 8192 pixels a side (larger ones: `max_side`); sounds of at most 48 MB                                                                                                                                    |
+| `film_publish`                             | 20 films kept for a project                                                                                                                                                                                                         |
 
 ## REST endpoints
 
@@ -1976,6 +2064,10 @@ The same server offers plain HTTP endpoints under `/api` (protected by `AUTH_TOK
 | `GET /api/projects/:id/video-exports`         | `{exports: [...]}`, newest first                                                                                                            |
 | `GET` / `DELETE …/video-exports/:export`      | The job (`?wait=` 0–50 s) / cancel it and delete its files                                                                                  |
 | `GET …/video-exports/:export/files/<name>`    | A file of the export, streamed with `ETag`, `Range` and `HEAD`                                                                              |
+| `POST …/video-exports/:export/publish`        | Keep a finished export for good, or take it back (body: the arguments of `film_publish` without `export`)                                   |
+| `GET /api/projects/:id/film`                  | The film as a table and how far it is (`film_overview`: `scene`, `step`, `detail`)                                                          |
+| `GET /api/projects/:id/film/check`            | What is missing or wrong (`film_check`: `scenes`, `shots`, `continuity`, `pictures`, `sound`, `min_severity`)                               |
+| `GET /api/projects/:id/film/sheet`            | Pictures of the film on one sheet, a JPEG (the arguments of `film_frames`); `x-film-pictures: 1-24/30` says which of how many               |
 | `GET /api/store/providers`                    | The model store providers and their state                                                                                                   |
 | `GET /api/store/search`                       | `query`, `category`, `providers` (comma-separated), `limit` (1–50), `cursor`                                                                |
 | `GET /api/store/models/:model`                | One model (`?download=1` downloads its files and lists them); `…/thumbnail`, `…/files/<path>`                                               |
@@ -2016,7 +2108,10 @@ and 503 with `{"error": "render failed: interrupted: …", "code": "INTERRUPTED"
 `Retry-After: 1` when another render that shared its render process ran it out of memory (run it
 again); 501 when a format or engine is not available in the build; 500 for other failures.
 
-The video export and model store routes answer failures as `{error, code}`: 503 for
+The routes of the film take the arguments of their tools as query parameters: lists with commas
+(`?scenes=1,2`), switches as `true` or `false`, times as frames or text (`?from=0:12.5`).
+
+The video export, film and model store routes answer failures as `{error, code}`: 503 for
 `UNAVAILABLE`, `FFMPEG_UNAVAILABLE` and `UPSTREAM`, 409 for `QUEUE_FULL` and `NOT_DOWNLOADABLE`, 400
 for `NEEDS_KEY` and invalid parameters, 404 for unknown projects, shots, exports and models, 507 for
 `OUT_OF_MEMORY`; [video-export.md](video-export.md) and [model-store.md](model-store.md) describe
@@ -2039,7 +2134,7 @@ CLI:
 ```bash
 node scripts/mcp.mjs tools [filter] [--json]             # tool names and first sentences; with a filter, each matching tool in full
 node scripts/mcp.mjs ops [search]                        # list_operators (with a search string)
-node scripts/mcp.mjs call <tool> ['<json args>'] [--out file] [--out-dir dir]
+node scripts/mcp.mjs call <tool> ['<json args>'] [--in file] [--out file] [--out-dir dir]
 node scripts/mcp.mjs batch <calls.json> [--out-dir dir]  # [{ "tool": "...", "args": {...} }, ...]
 ```
 
@@ -2049,7 +2144,8 @@ node scripts/mcp.mjs batch <calls.json> [--out-dir dir]  # [{ "tool": "...", "ar
 - `call` prints `{saved, result, elapsed_ms}`; images and embedded files in `result` are replaced by
   their base64 sizes. `--out` writes the first image or embedded file, `--out-dir` every image and
   embedded file (named by their URIs: `frame_0001.png`, exports by file name, images as
-  `image_1.png` …).
+  `image_1.png` …). `--in` sends a file along as `data_base64`, for `media_import` (which also gets
+  its name) and `import_model`.
 - `batch` runs the calls in order in one session, printing a line per call; `--out-dir` saves the
   files of call _i_ into `dir/i/`. A failing call stops the batch.
 - Progress notifications are printed to stderr. Tool errors print `tool error: <message>` and exit

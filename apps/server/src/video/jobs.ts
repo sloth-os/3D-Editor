@@ -59,22 +59,25 @@ export interface CleanupCandidate {
   /** ISO time (null while not finished). */
   finished_at: string | null;
   bytes: number;
+  /** Published: it stays, and does not count (docs/film-export.md). */
+  kept?: boolean;
 }
 
 /**
  * The jobs to delete: finished ones older than `ttlMs`, then, while all exports take more than
- * `maxBytes`, the oldest finished ones. Queued and running jobs are never chosen.
+ * `maxBytes`, the oldest finished ones. Queued, running and published jobs are never chosen, and what the
+ * published ones take is not counted.
  */
 export function cleanupSelection(
   jobs: readonly CleanupCandidate[],
   o: { now: number; ttlMs: number; maxBytes: number; totalBytes: number },
 ): string[] {
   const done = jobs
-    .filter((j) => finished(j.status))
+    .filter((j) => finished(j.status) && !j.kept)
     .map((j) => ({ ...j, t: j.finished_at ? Date.parse(j.finished_at) : 0 }))
     .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
   const out: string[] = [];
-  let total = o.totalBytes;
+  let total = o.totalBytes - jobs.reduce((n, j) => n + (j.kept ? j.bytes : 0), 0);
   for (const j of done) {
     if (o.now - j.t > o.ttlMs) {
       out.push(j.id);

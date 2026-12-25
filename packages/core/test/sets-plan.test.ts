@@ -3,6 +3,7 @@ import { SET_KINDS, planSet, type SetKindDef } from '../src/sets';
 import { SET_MOST } from '../src/sets/costs';
 import { SET_PROPS, buildProp, propKey } from '../src/sets/props';
 import { SET_TOKENS } from '../src/sets/palette';
+import { besideWall } from '../src/sets/planner';
 import { writeSet } from '../src/sets/write';
 import { SceneDoc } from '../src/doc/scene-doc';
 import type { SetPlan } from '../src/sets/types';
@@ -132,6 +133,29 @@ describe('kinds of sets', () => {
       expect(plan.params.season).toBe(season);
       expect(plan.pieces.length, season).toBeGreaterThan(5);
     }
+  });
+});
+
+describe('street lamps beside houses', () => {
+  it('shine as told in the open, and more softly close to a wall, never with less than a third', () => {
+    expect(besideWall(320, 3)).toBe(320);
+    expect(besideWall(320, 0.5)).toBe(141);
+    expect(besideWall(320, 0)).toBe(107);
+    expect(besideWall(320, -0.2)).toBe(107);
+  });
+
+  it('spare the walls of a narrow old street', () => {
+    const lamps = (variant: string) =>
+      planSet({ kind: 'VILLAGE_STREET', variant, params: { evening: true } })
+        .lamps.filter((l) => l.label.startsWith('Lamp Light'))
+        .map((l) => l.energy);
+    const old = lamps('OLD_TOWN');
+    expect(old.length).toBeGreaterThan(2);
+    expect(Math.min(...old)).toBeLessThan(200);
+    // the one that stands free on the square
+    expect(Math.max(...old)).toBe(320);
+    // houses with room between them
+    expect(new Set(lamps('PAINTED'))).toEqual(new Set([320]));
   });
 });
 

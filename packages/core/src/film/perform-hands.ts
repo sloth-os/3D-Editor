@@ -48,6 +48,8 @@ const EASY = 1.2;
 const UNDERSTOOD_S = 1.8;
 /** What a hand needs for something where somebody went for it (s). */
 const HANDS_ON_S = 1.6;
+/** What is done by doing nothing more: a walk has ended by then. */
+const STILL = /^(?:stop|halt|pause|freeze|stay|remain|linger)$/;
 /** Who does not get what is thrown to them. */
 const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
 
@@ -67,7 +69,7 @@ export class PerformHands extends PerformMoves {
   protected gesture(p: Player, d: ScriptDeed, t: ActTime, text: string, at = p.free): string | null {
     const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
     if (!clip)
-      return d.mood || d.kind === 'STATE' || d.kind === 'WAIT'
+      return d.mood || d.kind === 'STATE' || d.kind === 'WAIT' || STILL.test(d.verb)
         ? null
         : `no movement of the library is '${d.verb}'`;
     // doing nothing is what everybody does in between

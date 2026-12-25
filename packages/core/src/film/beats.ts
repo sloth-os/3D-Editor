@@ -122,6 +122,10 @@ export function actionSentences(text: string): string[] {
 const INTRODUCED =
   /(\p{Lu}[\p{Lu}'’.-]+(?:\s+\p{Lu}[\p{Lu}'’.-]+){0,3})\s*(?:\(\s*(?:\d|[^)]*\b(?:\d0s|years?|teens?|early|mid|late|old|young|small|tall|age)\b)[^)]*\)|,\s*\d{1,2}\b)/gu;
 
+/** 'OTTO, a keeper, sits', 'BEN, in the doorway, waves': what stands between a name and what it does. */
+const APPOSITION =
+  /^(\W*(?:(?:an?|the)\s+)?(?:\p{Lu}[\p{Lu}'’.-]+\s+){0,3}\p{Lu}[\p{Lu}'’.-]+),\s*(?:an?|the|his|her|their|its|in|on|at|by|with|behind|under|beside|near|wearing|dressed|still|now)\b[^,.;:]*,\s*/u;
+
 /** What a sentence names in capitals: runs of words, with the place of the first one. */
 function capitals(text: string): { words: string[]; at: number }[] {
   const out: { words: string[]; at: number }[] = [];
@@ -200,7 +204,7 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
       sentences.push(s);
       if (isCapitals(s)) continue;
       // 'A ROBOT looks up': what looks, laughs or takes is somebody
-      const bare = s.replace(/\s*\([^()]*\)/g, '');
+      const bare = s.replace(/\s*\([^()]*\)/g, '').replace(APPOSITION, '$1 ');
       const verb = actionVerbs(bare)[0];
       const who = verb && opening(bare);
       if (!who || who.to !== verb.at) continue;

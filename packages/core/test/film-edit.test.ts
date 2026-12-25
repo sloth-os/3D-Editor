@@ -236,6 +236,27 @@ describe('titles and credits', () => {
     expect(no('film.title', { preset: 'BIG_WORD', text: 'Boom' })).toMatch(/shot or frame/);
   });
 
+  it('end with their shot where it is long enough to read them', () => {
+    const { ok } = cut();
+    ok('film.settings', { title: 'Paper' });
+    const over = (length: number, p: object = {}) => {
+      ok('desk.shot_update', { shot: 'A', frame_end: length });
+      return ok('film.title', { preset: 'OPENING', shot: 'A', ...p }).film_frames;
+    };
+    // time enough: as long as such a title stands
+    expect(over(200)).toEqual([18, 113]);
+    expect(over(90)).toEqual([18, 89]);
+    // it begins sooner to be read
+    const [from, to] = over(60);
+    expect(to).toBe(59);
+    expect(from).toBeLessThan(18);
+    // no time to read it in the shot: it stays over the next one
+    expect(over(40)).toEqual([18, 113]);
+    // what the caller says holds
+    expect(over(90, { length: 96 })).toEqual([18, 113]);
+    expect(over(90, { frame: 30 })).toEqual([30, 89]);
+  });
+
   it('make room for a card before its shot', () => {
     const { doc, ok } = cut();
     const r = ok('film.title', { preset: 'CARD', text: 'One winter later', shot: 'B', card: true });

@@ -7,8 +7,8 @@ its render processes and ffmpeg, and lays a poster, a contact sheet and other fi
 Contents: [film export and video export](#film-export-and-video-export) ·
 [starting one](#starting-one) · [parameters](#parameters) · [files](#files) ·
 [pictures that are kept](#pictures-that-are-kept) · [sound](#sound) · [subtitles](#subtitles) ·
-[the check of the file](#the-check-of-the-file) · [jobs](#jobs) · [speed](#speed) · [code](#code) ·
-[limits](#limits)
+[the check of the file](#the-check-of-the-file) · [jobs](#jobs) · [publishing](#publishing) ·
+[speed](#speed) · [code](#code) · [limits](#limits)
 
 ## Film export and video export
 
@@ -26,7 +26,8 @@ export depends on the film.
 ## Starting one
 
 `POST /api/projects/:id/film-exports` with the [parameters](#parameters) as JSON answers 202 with
-the job. `{}` is a good request: the film as it is, at the project's size.
+the job. `{}` is a good request: the film as it is, at the project's size. Agents start one with the
+MCP tool [`film_export`](mcp.md#film), which takes the same parameters.
 
 ```json
 { "size": "1080p", "subtitles": "SOFT", "files": ["poster", "contact_sheet", "mix"] }
@@ -39,6 +40,7 @@ From there on it is a job like those of the video export:
 | `GET /api/projects/:id/video-exports`                 | All exports of the project; those of the film have `film` |
 | `GET /api/projects/:id/video-exports/:export?wait=20` | The job, at its next change or after `wait` seconds       |
 | `GET …/video-exports/:export/files/<name>`            | A file (`Range`, `ETag`)                                  |
+| `POST …/video-exports/:export/publish`                | [Publishes](#publishing) it, or takes it back             |
 | `DELETE …/video-exports/:export`                      | Cancels it and deletes its files                          |
 
 Wrong parameters answer 400, an unknown project or shot 404, a full queue 429, a server without
@@ -182,6 +184,30 @@ Logs: `video export queued`, `started` and `done` with the job, the project, `fi
 each part took in milliseconds: `plan`, `sound`, `picture`, `encode`, `mux`, `check`, `files`, and
 the sum over the render processes for `keys` and `drawing`. Metrics, beside those of the video
 export: `film_pictures_total{source}` (`drawn` or `kept`) and `film_picture_store_bytes`.
+
+## Publishing
+
+Exports are deleted after a while, and the oldest go first when they take up too much room. A film
+that is to stay is published: it keeps its files until it is taken back.
+
+`POST /api/projects/:id/video-exports/:export/publish`, or the MCP tool
+[`film_publish`](mcp.md#film), takes these fields, all of them optional:
+
+| Field     | Default           | Meaning                                                          |
+| --------- | ----------------- | ---------------------------------------------------------------- |
+| `publish` | true              | false takes the film back: it is an export like the others again |
+| `name`    | the film's title  | What it is called; published films of one name are its versions  |
+| `version` | the next free one | A number from 1                                                  |
+| `note`    | none              | What is new in this version, or whom it is for                   |
+
+The answer is the job with `published`: `{name, version, note, at}`. Only a finished export can be
+published, one at a time under a name and version. Publishing it again changes name or note and
+keeps the time. A project holds 20 published films at most. A published film is not deleted, not
+even by request: `DELETE` answers 409 until it has been taken back. When the project is deleted, its
+published films become exports like the others, and go when their time is over.
+
+A published film is not shown to anybody new: its files stay where they were, behind the same
+address and the same access as the project.
 
 ## Speed
 

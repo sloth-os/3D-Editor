@@ -85,7 +85,7 @@ function whoOf(names: readonly string[], ref: string): string {
 function givenPlace(
   doc: SceneDoc,
   p: PlaceParam,
-  o: { names: readonly string[]; marks: readonly StageMark[]; set: string | null },
+  o: { names: readonly string[]; marks: readonly StageMark[]; set: string | null; scene: string },
 ): GivenPlace {
   const who = whoOf(o.names, p.who);
   const places = [p.mark, p.at, p.beside].filter((x) => x !== undefined).length;
@@ -106,7 +106,7 @@ function givenPlace(
     const ref = p.facing;
     const name = o.names.find((n) => same(n, ref));
     const mark = o.marks.find((m) => same(m.name.replace(/_/g, ' '), ref.replace(/_/g, ' ')));
-    const thing = name || mark ? null : thingNamed(doc, ref, o.set);
+    const thing = name || mark ? null : thingNamed(doc, ref, o.set, o.scene);
     if (name) facing = name;
     else if (mark) facing = mark.at;
     else if (thing) {
@@ -212,7 +212,7 @@ const stage = defineOperator({
     ];
     const set = film.scenes[scene.number]?.set ?? null;
     const marks = stageMarks(doc, set);
-    const given = p.places.map((x) => givenPlace(doc, x, { names, marks, set }));
+    const given = p.places.map((x) => givenPlace(doc, x, { names, marks, set, scene: scene.number }));
     const twice = given.find((g, i) => given.some((h, j) => j < i && h.who === g.who));
     if (twice) refuse(`${twice.who} is given two places`);
     if (!sceneCast(doc, scene).length && !given.length)

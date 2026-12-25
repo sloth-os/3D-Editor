@@ -194,6 +194,8 @@ export interface Goal {
   out?: boolean;
   /** They step back to it. */
   backwards?: boolean;
+  /** Where the way begins when nobody sees them get there: on this side of the square they cross. */
+  from?: Vec3;
 }
 
 /** The people of a scene as it goes on. */

@@ -3,6 +3,7 @@ import type { Vec3 } from '../math/types';
 import type { ObjectData, ParticleSystemData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { SceneEvaluator } from '../eval/evaluate';
+import { ownScenes } from '../eval/shot-scene';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { setSelection, vec3 } from '../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
@@ -20,7 +21,16 @@ import {
   type WrittenEffect,
 } from './effects';
 import { matrixScale } from './emitter';
-import { homeOf, moveHome, setAround, setField } from './home';
+import {
+  firstFrameOf,
+  homeOf,
+  keepToScenes,
+  moveHome,
+  sceneField,
+  scenesNamed,
+  setAround,
+  setField,
+} from './home';
 import { effectBounds } from './seen';
 import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPresetName } from './presets';
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
@@ -151,6 +161,7 @@ function report(doc: SceneDoc, id: string, preset: EffectPreset, w: WrittenEffec
     scale: rounded([w.plan.scale])[0],
     size: preset.size + (Math.abs(w.plan.scale - 1) > 0.01 ? ` (times ${rounded([w.plan.scale])[0]})` : ''),
     set: setNameOf(doc, o),
+    ...(ownScenes(o) && { scenes: ownScenes(o) }),
     frames: w.plan.frames,
     emitters: w.systems.map((s) => s.name),
     most_particles: n,
@@ -258,7 +269,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
         'Adds an effect that plays by itself: ' +
         `${presetList}. ` +
         'ONCE happens at `frame`; ON runs always, or from `frame` for `length`; AROUND fills the air wherever a ' +
-        'camera is, in every shot, and keeps out of roofs and rooms (rain, snow). It is an empty with emitters ' +
+        'camera is, and keeps out of roofs and rooms (rain, snow); `scene` keeps it to one scene of the film. It is an empty with emitters ' +
         '(fx.describe {preset} tells its size and emitters), with a flickering light where light belongs to it: ' +
         'move, animate, parent and hide it like any object. Seen in the renderer RASTER and in the viewport. ' +
         'Returns its id, place, size, first and last frame, emitters, light and warnings.',
@@ -304,12 +315,15 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           .default(1)
           .describe('Size: 3 is three times as large and slower, as large things are; 1 as described'),
         set: setField,
+        scene: sceneField,
         ...optionFields,
       }),
       execute(ctx, p) {
         const { doc } = ctx;
         const preset: EffectPreset = EFFECT_PRESETS[p.preset];
         const warnings: string[] = [];
+        const scenes = scenesNamed(doc, p.scene);
+        const now = Math.round(firstFrameOf(doc, scenes) ?? ctx.state.frame);
         const parent = p.object ? doc.resolveObject(p.object) : null;
         if (p.object && !parent) throw new OperatorError(`There is no object '${p.object}'`, 'NOT_FOUND');
         if ((p.bone || p.surface) && !parent)
@@ -343,12 +357,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
 
         const o: EffectOptions = {
           ...EFFECT_OPTION_DEFAULTS,
-          frame:
-            p.frame !== undefined
-              ? p.frame
-              : preset.kind === 'ONCE' || p.length
-                ? Math.round(ctx.state.frame)
-                : null,
+          frame: p.frame !== undefined ? p.frame : preset.kind === 'ONCE' || p.length ? now : null,
           length: p.length ?? null,
           intensity: p.intensity ?? 1,
           color: p.color ?? null,
@@ -358,8 +367,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           light: p.light ?? true,
           surface: p.surface ? parent!.id : null,
         };
-        if (preset.kind === 'ONCE') o.frame ??= Math.round(ctx.state.frame);
-        if (o.length !== null) o.frame ??= Math.round(ctx.state.frame);
+        if (preset.kind === 'ONCE' || o.length !== null) o.frame ??= now;
 
         let changed = mergeEmitters({}, p.emitters);
         const direction =
@@ -375,8 +383,9 @@ export function registerFxOperators(reg: OperatorRegistry): void {
             : [0, 0, 0];
         const home = homeOf(doc, p.set, {
           at: preset.kind === 'AROUND' ? null : at,
-          frame: o.frame ?? ctx.state.frame,
+          frame: o.frame ?? now,
           object: parent,
+          scenes,
         });
         warnings.push(...home.warnings);
         const root = doc.addObject({
@@ -393,6 +402,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           empty_display_type: 'SPHERE',
           empty_display_size: 0.2,
         });
+        keepToScenes(doc, root, scenes);
         const w = writeEffect(doc, root, { preset: p.preset, options: { ...o }, emitters: changed });
         setSelection(ctx, [root]);
         warnings.push(...notes(ctx, preset, p.preset, o));
@@ -416,6 +426,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
         location: vec3.optional().describe('New place, in the space of what it is attached to'),
         scale: z.number().min(0.01).max(200).optional().describe('New size in the world'),
         set: setField,
+        scene: sceneField,
         ...optionFields,
       }),
       execute(ctx, p) {
@@ -441,6 +452,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           else place.rotation_euler = turnTowards(p.direction);
         }
         if (Object.keys(place).length) doc.updateObject(o.id, place);
+        if (p.scene !== undefined) keepToScenes(doc, o.id, scenesNamed(doc, p.scene));
         if (p.set !== undefined) moveHome(doc, o.id, p.set);
         const w = writeEffect(doc, o.id, {
           preset: name,

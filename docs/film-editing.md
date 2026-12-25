@@ -18,6 +18,7 @@ frame of it is drawn stand there.
 - [Titles, credits and subtitles](#titles-credits-and-subtitles)
 - [Markers and review notes](#markers-and-review-notes)
 - [Checks](#checks): every finding with its code
+- [What to do next](#what-to-do-next): the steps of a film, and everything ready-made it can use
 - [A film from its script, step by step](#a-film-from-its-script-step-by-step)
 - [Limits](#limits)
 
@@ -82,7 +83,9 @@ boneyard that is never closed is plain text.
   `film.shots_from_script` write the numbers into the script, so that links stay when scenes are
   added or moved.
 - **Characters** are those who speak, and those a scene names or introduces: `MILA (9)`,
-  `A ROBOT looks up`.
+  `A ROBOT looks up`. What follows a name where it first comes describes them: after
+  `TOVE, 8, a girl in a red scarf, crosses the square.` the breakdown knows her age and what she
+  wears, and offers the character that comes closest.
 - **Lines** `{speaker, text, parenthetical, extensions, dual, seconds}`: a cue is one line, or
   several where a parenthetical parts it.
 - **Beats** are the sentences of the action: who does what, what kind of action it is (somebody
@@ -113,12 +116,21 @@ sounds in capitals. `apply: true` also
 What is there already stays as it is.
 
 `film.role {name, actor?, voice?, color?, notes?, rename?, remove?}` adds or changes a character of
-the cast. `rename` changes the name in the script too, in cues and in the action.
+the cast. `voice` is one of the [ready voices](film-sound.md#voices) by its name (`"GIRL"`), or
+settings of which only those given change (`{"rate": 110}`), with `like` those of a ready voice
+(`{"like": "OLD_MAN", "rough": 0.6}`). `rename` changes the name in the script too, in cues and in
+the action.
 
-`film.scene {number, set?, mood?, palette?, world?, lights?, look?, notes?, clear?}` says what holds
-for all shots of a scene: its set, its light, its look
+`film.scene {number, set?, only?, not_only?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
+says what holds for all shots of a scene: its set, its light, its look
 ([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
 of that set with it, unless somebody has given it others; `world` changes single values of them.
+
+Where several scenes share a set, `only` names the things that are there in this scene alone: the
+boat that lies on the beach in the last one. What hangs from them goes with them. A thing may be
+kept to several scenes, one call each; `not_only` takes it back, and a thing kept to no scene is
+seen wherever its set is. The planner looks for the things of a scene among those that are there.
+(It stands in the custom property `film_scenes` of the object: `"2, 5"`.)
 
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
@@ -126,7 +138,9 @@ the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `bu
 
 `film.describe {scene?, detail?}` tells the whole film as text and as data: scenes, shots with film
 time and timecode, strips, sounds, lengths, and what is missing. It is the first thing to call on a
-film one does not know.
+film one does not know. The text is a table: a line for every shot with its film frame, timecode,
+name, length, framing and movement, what it is to show and who says what in it, and then what lies
+over the shots.
 
 ## Who stands where
 
@@ -268,7 +282,8 @@ lighthouse. An effect (`fx.add`) is framed by what is seen of it, a fire by its 
 larger than any picture (a beam of light, the sea) is shown from the camera spot of the set that
 shows where it comes from. What somebody sees far away that no object stands for (the horizon) is a
 view from their eyes, the way they look or past the others, where it is open there; in a room it is
-the view out of the window, up to which they go.
+the view out of the window, up to which they go. The sky, the moon or the first snow are seen the
+way somebody looks up: past the roofs and the tree tops.
 
 A picture of one person alone sees as much of their face as it can, from its first frame to its
 last. Who walks is seen to come, from ahead and a little to the side, and the camera goes with them
@@ -329,6 +344,8 @@ it makes are keys on the characters and the things they use, to be changed like 
 | The script says                                | What happens                                                                                                         |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `walks to the window`, `runs over to Ben`      | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person         |
+| `crosses the square`, `walks across the yard`  | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins   |
+| `stops`, `pauses`, `stays`                     | They stand where the way has brought them, and breathe                                                               |
 | `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                     |
 | `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
@@ -463,7 +480,8 @@ strip, sized for the shape of the film:
 | `THE_END`     | The end, after the last shot and before the credits                        |
 
 - `length` left out is as long as the text takes to read, and at least what suits the preset (4 s
-  for an opening title, 1.5 s for one big word).
+  for an opening title, 1.5 s for one big word). A title on a shot ends with that shot, where the
+  shot is long enough to read it.
 - In the text, a line that begins with `{0.5}` is half the size (any factor from 0.05 to 8), one
   with `{2 ROUNDED}` twice the size and in that built-in face, and a tab parts a line into two
   columns that meet in the middle: a role and a name. A smaller line all in capitals is a label
@@ -536,6 +554,9 @@ They are broken at the ends of sentences and clauses into two lines of at most 4
 in an upright picture, as many as it has room for), last from 5/6 of a second to 7 seconds and long
 enough to read (17 characters a second where there is room), leave two frames between them, and move
 with their shot. Two who speak at once share one subtitle, each on a line that begins with a dash.
+`readSubtitles(text)` reads a SubRip or WebVTT file into cues `{from, to, text, speaker}` in
+milliseconds, for `from: "CUES"` (which takes seconds).
+
 `film.settings {"burn_subtitles": true}` draws them into the picture.
 
 ## Images and look changes
@@ -565,9 +586,13 @@ on one of its film frames (0 = its first) or on all of it; with `note` (its id) 
 ## Checks
 
 `film.check {scene?, shots?, min_severity?, continuity?}` (`filmChecks(doc)`) looks through the film
-and gives findings `{code, severity, shot, strip, frame, message, fix}`, the worst first. An `error`
-shows in the finished film as a fault; a `warning` probably does; an `info` says what is not done
-yet. `continuity: false` leaves out the desk's checks, which read the scene at every shot.
+and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, the worst first. An
+`error` shows in the finished film as a fault; a `warning` probably does; an `info` says what is not
+done yet. `fix` says in words what to do. `call` is there where nobody has to decide anything first:
+`{operator, params}` that mends it, ready to be sent as it is, such as a longer strip for a subtitle
+that is gone too fast. `continuity: false` leaves out the desk's checks, which read the scene at
+every shot. `checkReport(doc, findings)` counts findings and gives each the name of its shot, its
+timecode and a line of text, as the operator answers them.
 
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
@@ -619,6 +644,68 @@ The desk's own checks run too, scene by scene, and keep their codes and severiti
 in walls (`camera_inside`), somebody in a thing (`stands_inside`), in the ground or over it
 (`off_ground`). What the desk says between shots of different script scenes is left out: they play
 elsewhere.
+
+Two more ways to look through a film take longer and are asked for on their own. They give findings
+of the same form:
+
+- `seenFindings(entry, shot, frame?)` draws a small picture of a shot (its middle, unless a film
+  frame is given) and measures it. A dim picture is a night as long as something in it is lit; what
+  counts is whether faces can be read and whether dark and light still have drawing in them.
+- `listenFilm(doc, {from?, to?, …})` mixes the film and hears it
+  ([listening](film-sound.md#listening)).
+
+| Code              | Severity | Found when                                                            |
+| ----------------- | -------- | --------------------------------------------------------------------- |
+| `picture_dark`    | warning  | Almost all of a shot is dark, and nothing in it is lit                |
+| `picture_bright`  | warning  | Almost all of it is bright                                            |
+| `picture_burnt`   | warning  | Large parts are plain white                                           |
+| `picture_crushed` | info     | Large parts are plain black                                           |
+| `picture_flat`    | info     | Neither dark nor light: fog                                           |
+| `face_dark`       | warning  | A face that is seen large enough is too dark to be read               |
+| `face_bright`     | warning  | A face is burnt out                                                   |
+| `line_buried`     | warning  | A spoken line stands less than 6 dB above everything else             |
+| `line_uneven`     | info     | A line is more than 8 dB louder or quieter than the lines usually are |
+| `sound_silent`    | info     | Nothing at all sounds for a while                                     |
+| `sound_loudness`  | warning  | The whole film is far from the loudness its mix aims at               |
+| `sound_limited`   | warning  | A sound is so loud that the limiter presses it down by 5 dB or more   |
+
+## What to do next
+
+`filmSteps(doc, {breakdown?, findings?})` says how far a film is: the steps of making one in the
+order that works, each `{id, label, state, about, calls}`. `state` is `done`, `partly`, `open`,
+`optional` (nothing lacks it) or `none` (this film has nothing for it); `about` says what is there
+and what is missing; `calls` go on with it and can be sent as they are. What somebody has to say
+first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first one that is not done.
+
+| Step        | What it looks at                                                   |
+| ----------- | ------------------------------------------------------------------ |
+| `settings`  | Title and shape of the film                                        |
+| `script`    | Whether there is one, its scenes and lines                         |
+| `breakdown` | Roles and scenes of the script kept in the film                    |
+| `cast`      | Roles that nobody plays yet, with a character for each             |
+| `sets`      | Scenes without a place; scenes at one place share a set            |
+| `shots`     | Scenes without shots, shots without a camera                       |
+| `voices`    | Lines of the script nobody has spoken                              |
+| `acting`    | Scenes in which nobody moves                                       |
+| `effects`   | Rain, fire, fireflies, steam …, in the scenes that speak of it     |
+| `look`      | Whether the film has a look                                        |
+| `titles`    | Title and credits                                                  |
+| `music`     | Whether there is a score, and whether it lasts as long as the film |
+| `ambience`  | Scenes whose place and weather cannot be heard                     |
+| `sounds`    | What the script writes in capitals or as a sound                   |
+| `subtitles` | Spoken lines without a subtitle                                    |
+| `check`     | What `film.check` finds, with the calls that mend it               |
+
+Following the calls step by step makes a whole film from a script: a draft in which everything is
+there, to be looked at and made better.
+
+`filmLibrary({search?, kind?, limit?})` finds everything ready-made by plain words: "waves", "it
+rains", "spooky", "sits down". An entry is `{kind, id, about, use}`; `use` is the call that brings
+it in, with what it still needs in angle brackets (`<character>`, `<shot>`). It covers movements and
+faces, characters, voices, props and places, effects, moving water, wind, cloth, ropes, soft things,
+sounds and music, looks, framings, camera moves, transitions and titles; under `setting` it knows
+which operator sets motion blur, depth of field, soft shadows, haze, slow motion or a held picture.
+Without `search` it tells the kinds and how many there are of each.
 
 ## The picture of a film frame
 
@@ -674,6 +761,13 @@ All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by
   whether the pictures read by light and dark alone. To draw the frames elsewhere:
   `filmSheetFrames(doc, {per_shot?, shots?, frames?})` lists them,
   `layFilmSheet(pictures, frames, options)` lays them out.
+- `filmLooks(doc, {scenes?, shots?, per_shot?, frames?, range?})` chooses pictures to look at and
+  says of each what it was made to show: its shot and scene, the seconds into the shot, framing and
+  movement, what is to be seen in the script's words, who is in it and who is speaking, what lies
+  over it. `lookLine(look, n)` is that in one line. Whoever judges a picture needs it beside the
+  picture.
+- `readFilmTime(time, fps)` turns a time as people write it into a film frame: seconds (`72.5`),
+  `'1:12.5'`, or a timecode with frames (`'00:01:12:05'`).
 - `colorScript(entry, {width?, height?})` answers `{image, shots}`: a band in film time with a small
   picture of every shot over its few main colours, stacked as they lie in the picture; `shots` has
   the colours as data (`{color, share, height}`). Shots that are not made yet have none.

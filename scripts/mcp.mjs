@@ -5,7 +5,7 @@
  *   node scripts/mcp.mjs tools [filter] [--json]   list tools; with a filter, each matching tool's
  *                                                  description and arguments (--json: input schemas)
  *   node scripts/mcp.mjs ops [filter]              list operators (via list_operators)
- *   node scripts/mcp.mjs call <tool> ['<json>'] [--out file] [--out-dir dir]
+ *   node scripts/mcp.mjs call <tool> ['<json>'] [--in file] [--out file] [--out-dir dir]
  *   node scripts/mcp.mjs batch <calls.json> [--out-dir dir]   [{ "tool": "...", "args": {...} }, ...]
  *
  *   import { connect } from './scripts/mcp.mjs';
@@ -27,7 +27,8 @@
  * `{ text, images: [{ mimeType, data (base64) }], resources: [{ uri, mimeType, blob }],
  * links: [{ uri, name, mimeType }] }`. On the CLI, `--out file` saves the first image (or embedded
  * resource) and `--out-dir dir` saves every image and resource (render_animation PNG sequences,
- * export_scene files). Long renders report progress on stderr; `elapsed_ms` of the call is
+ * export_scene files). `--in file` sends a file along as `data_base64` (media_import, import_model).
+ * Long renders report progress on stderr; `elapsed_ms` of the call is
  * printed with the result.
  */
 import { createHash } from 'node:crypto';
@@ -166,6 +167,14 @@ async function saveFiles(r, { out, outDir }) {
   return saved;
 }
 
+/** The arguments that send a file along with a call. */
+export async function fileArgs(tool, file) {
+  return {
+    data_base64: (await readFile(file)).toString('base64'),
+    ...(tool === 'media_import' ? { name: path.basename(file) } : {}),
+  };
+}
+
 /** A result with file contents replaced by their sizes (for printing). */
 function printable(r) {
   if (!r || typeof r !== 'object' || !('text' in r)) return r;
@@ -262,11 +271,12 @@ async function main(argv) {
   const [cmd, ...rest] = argv;
   const json = rest.includes('--json');
   if (json) rest.splice(rest.indexOf('--json'), 1);
+  const input = takeFlag(rest, '--in');
   const out = takeFlag(rest, '--out');
   const outDir = takeFlag(rest, '--out-dir');
   if (!['tools', 'ops', 'call', 'batch'].includes(cmd)) {
     console.error(
-      'usage: mcp.mjs tools [filter] [--json] | ops [filter] | call <tool> [json] [--out f] [--out-dir d] | batch <file> [--out-dir d]',
+      'usage: mcp.mjs tools [filter] [--json] | ops [filter] | call <tool> [json] [--in f] [--out f] [--out-dir d] | batch <file> [--out-dir d]',
     );
     process.exitCode = 2;
     return;
@@ -286,7 +296,8 @@ async function main(argv) {
     } else if (cmd === 'call') {
       const [name, json] = rest;
       const t0 = Date.now();
-      const r = await mcp.call(name, json ? JSON.parse(json) : {}, { onProgress });
+      const args = { ...(input ? await fileArgs(name, input) : {}), ...(json ? JSON.parse(json) : {}) };
+      const r = await mcp.call(name, args, { onProgress });
       const elapsed = Date.now() - t0;
       const saved = r && typeof r === 'object' ? await saveFiles(r, { out, outDir }) : [];
       const shown = printable(r);

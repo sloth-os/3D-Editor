@@ -6,7 +6,7 @@ import { filmExportParamsSchema } from '@3d-editor/core';
 import type { ServerServices } from '../services';
 import type { ExportFileRef } from '../video';
 import { etagMatches, parseRange } from '../video/files';
-import { MAX_EXPORT_WAIT_S, videoExportParamsSchema } from '../video/params';
+import { MAX_EXPORT_WAIT_S, publishParamsSchema, videoExportParamsSchema } from '../video/params';
 import { badRequest, sendRestError } from './errors';
 
 /*
@@ -16,6 +16,7 @@ import { badRequest, sendRestError } from './errors';
  *   GET    /api/projects/:id/video-exports            the project's exports
  *   GET    /api/projects/:id/video-exports/:export    one export (?wait=<s> waits up to 50 s)
  *   GET    /api/projects/:id/video-exports/:export/files/*   a file (Range, ETag)
+ *   POST   /api/projects/:id/video-exports/:export/publish   keep a finished one for good, or take it back
  *   DELETE /api/projects/:id/video-exports/:export    cancel it and delete its files
  * Failures answer {error, code}: 503 UNAVAILABLE / FFMPEG_UNAVAILABLE, 409 QUEUE_FULL, 404 …
  */
@@ -120,6 +121,17 @@ export function registerVideoExportRoutes(app: FastifyInstance, services: Server
       return sendRestError(reply, err, 'video export file');
     }
     return sendExportFile(request, reply, file);
+  });
+
+  app.post('/api/projects/:id/video-exports/:export/publish', async (request, reply) => {
+    const p = exportParams.parse(request.params);
+    const body = publishParamsSchema.safeParse(request.body ?? {});
+    if (!body.success) return badRequest(reply, body.error);
+    try {
+      return await services.exports.publish(p.export, { project: p.id, ...body.data });
+    } catch (err) {
+      return sendRestError(reply, err, 'publishing the export');
+    }
   });
 
   app.delete('/api/projects/:id/video-exports/:export', async (request, reply) => {

@@ -11,6 +11,8 @@ import {
   importFile,
   importMemoryRefusal,
   editOperatorMemoryRefusal,
+  filmLibrary,
+  libraryOperators,
   selectAllElements,
   selectionFromEdges,
   selectionFromFaces,
@@ -70,6 +72,8 @@ import {
   type ToolMeta,
   type ToolOutput,
 } from './tool-kit';
+import { registerFilmResource, registerFilmTools } from './film-tools';
+import { firstSentence, operatorSignature, searchOperators } from './operator-search';
 import { registerVideoTools } from './video-tools';
 import { registerStoreTools } from './store-tools';
 import { registerBriefTools } from './brief-tools';
@@ -598,6 +602,13 @@ function suggestOperators(registry: OperatorRegistry, id: string): string {
   return ` Did you mean: ${scored.join(', ')}?${browser.length ? ` ${browserUiOperatorsNote(browser, scored, id)}` : ''}`;
 }
 
+/** Operators a filter gives full parameter schemas for: at most so many, of so many characters together. */
+const MAX_LISTED_SCHEMAS = 60;
+const MAX_SCHEMA_CHARS = 60_000;
+/** The best matches of a longer search that get theirs, and those told in full; the rest in a sentence. */
+const SEARCH_SCHEMAS = 6;
+const SEARCH_TOLD = 24;
+
 const describeCache = new WeakMap<OperatorRegistry, OperatorInfo[]>();
 function operatorCatalogue(registry: OperatorRegistry): OperatorInfo[] {
   let list = describeCache.get(registry);
@@ -1100,7 +1111,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     'list_operators',
     {
       title: 'List operators',
-      description: `The operator catalogue (Blender-style ids such as mesh.primitive_cube_add, transform.rotate, mesh.extrude_region_move, curve.primitive_bezier_curve_add, object.constraint_add, armature.chain_add, rigidbody.object_add, anim.driver_add) with descriptions and JSON-schema parameters. Filter by \`category\`: a registry category (e.g. Add, Object, Transform, Mesh, Curve, Text, Armature, Pose, Physics, Layout, Scene, World, Material, Animation, Render, Data, Snap, Select) or a feature group: ${operatorGroupNames().join(', ')}; and/or a search string. Without filters a compact list is returned; filters (up to 60 results) or include_parameters=true give parameter schemas.`,
+      description: `The operator catalogue (Blender-style ids such as mesh.primitive_cube_add, transform.rotate, mesh.extrude_region_move, curve.primitive_bezier_curve_add, object.constraint_add, armature.chain_add, rigidbody.object_add, anim.driver_add) with descriptions and JSON-schema parameters. Filter by \`category\`: a registry category (e.g. Add, Object, Transform, Mesh, Curve, Text, Armature, Pose, Physics, Layout, Scene, World, Material, Animation, Render, Data, Snap, Select) or a feature group: ${operatorGroupNames().join(', ')}; and/or \`search\` in plain words ("somebody walks", "it rains", "bevel"): the best matches come first, and what there is ready-made for them in \`library\`. Without filters a compact list is returned; a filter gives parameter schemas (of the best ${SEARCH_SCHEMAS} matches of a search; of a category as long as they stay short), and a one-line \`signature\` for the others; include_parameters=true gives all schemas.`,
       annotations: READ_ONLY,
     },
     {
@@ -1113,14 +1124,17 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       search: z
         .string()
         .optional()
-        .describe('Case-insensitive text matched against id, label and description'),
-      include_parameters: z.boolean().optional(),
+        .describe('Plain words, or a piece of an id, label or description (case-insensitive)'),
+      include_parameters: z
+        .boolean()
+        .optional()
+        .describe('true: full parameter schemas of every operator listed; false: none'),
     },
     async ({ category, search, include_parameters }) => {
+      const catalogue = operatorCatalogue(registry);
       // operators replaced by tools (renders) are not listed: run_operator refuses them
-      let list = operatorCatalogue(registry).filter(
-        (o) => !registry.get(o.id)?.uiOnly && !toolOnlyOperator(o.id),
-      );
+      const listed = (o: OperatorInfo) => !registry.get(o.id)?.uiOnly && !toolOnlyOperator(o.id);
+      let list = catalogue.filter(listed);
       const categories = [...new Set(list.map((o) => o.category))].sort();
       let group: ReturnType<typeof findOperatorGroup> = null;
       if (category) {
@@ -1135,11 +1149,27 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
           );
         list = matching;
       }
-      if (search) {
-        const s = search.toLowerCase();
-        list = list.filter((o) => `${o.id} ${o.label} ${o.description}`.toLowerCase().includes(s));
+      const words = search?.trim();
+      if (words) {
+        const among = new Set(list);
+        list = searchOperators(catalogue, words, {
+          among: (o) => among.has(o),
+          named: libraryOperators(words),
+        });
       }
-      const detailed = include_parameters ?? (!!(category || search) && list.length <= 60);
+      const library = words && !category ? filmLibrary({ search: words, limit: 6 }).matches : [];
+      const filtered = !!(category || words);
+      // a search is ranked: its best matches; a category: all of them, or none when they would be too long
+      const short = list.reduce((n, o) => n + JSON.stringify(o.parameters).length, 0) <= MAX_SCHEMA_CHARS;
+      const schemas = include_parameters
+        ? list.length
+        : include_parameters === false || !filtered
+          ? 0
+          : list.length <= MAX_LISTED_SCHEMAS && short
+            ? list.length
+            : words
+              ? SEARCH_SCHEMAS
+              : 0;
       return {
         count: list.length,
         ...(group
@@ -1151,24 +1181,38 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
               },
             }
           : {}),
+        ...(library.length ? { library } : {}),
+        operators: list.map((o, i) =>
+          words && i >= Math.max(schemas, SEARCH_TOLD)
+            ? { id: o.id, category: o.category, description: firstSentence(o.description) }
+            : i < schemas
+              ? {
+                  id: o.id,
+                  label: o.label,
+                  category: o.category,
+                  description: o.description,
+                  parameters: o.parameters,
+                }
+              : {
+                  id: o.id,
+                  category: o.category,
+                  description: o.description,
+                  ...(filtered && include_parameters !== false
+                    ? { signature: operatorSignature(o.parameters) }
+                    : {}),
+                },
+        ),
+        ...(schemas < list.length
+          ? {
+              hint: filtered
+                ? 'signature: the parameters with their types, choices and defaults; search for an id, or pass include_parameters=true, to get full schemas with descriptions.'
+                : 'Pass category, search or include_parameters=true to get parameter schemas.',
+            }
+          : {}),
         categories,
         groups: operatorGroupNames(),
         modifier_types: modifierTypes().map((m) => m.type),
         modifier_parameters: 'list_modifier_types {type} gives the parameter schema of a modifier type',
-        operators: list.map((o) =>
-          detailed
-            ? {
-                id: o.id,
-                label: o.label,
-                category: o.category,
-                description: o.description,
-                parameters: o.parameters,
-              }
-            : { id: o.id, category: o.category, description: o.description },
-        ),
-        ...(detailed
-          ? {}
-          : { hint: 'Pass category, search or include_parameters=true to get parameter schemas.' }),
       };
     },
   );
@@ -3291,6 +3335,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
   // (their handlers read the services of ctx when they run: registration reads nothing of ctx)
 
   registerVideoTools(tool, ctx);
+  registerFilmTools(tool, ctx);
   registerStoreTools(tool, ctx);
   registerBriefTools(tool, ctx);
   registerStateTools(tool, ctx);
@@ -3328,4 +3373,5 @@ export function registerResources(server: McpServer, ctx: ToolContext): void {
       };
     },
   );
+  registerFilmResource(server, ctx);
 }

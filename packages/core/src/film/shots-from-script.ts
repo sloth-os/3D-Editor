@@ -175,7 +175,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
       pace: o.pace,
       before: all[s.index - 1] ?? null,
       last: s.index === all.length - 1,
-      sizeOf: (thing) => framingOfThing(now, thing, doc.getFilm().scenes[s.number]?.set ?? null),
+      sizeOf: (thing) => framingOfThing(now, thing, doc.getFilm().scenes[s.number]?.set ?? null, s.number),
       takes,
     });
   for (const s of scenes) if (!existing.get(s.number)?.length || o.replace) plans.set(s.number, planOf(s));

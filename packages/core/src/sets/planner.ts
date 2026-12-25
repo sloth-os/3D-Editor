@@ -757,6 +757,18 @@ export function skyLow(world: Partial<WorldSettings>): Vec3 {
   return sum;
 }
 
+/** What falls on a wall that reads as brightly lit and still keeps its colour, W/m². */
+const BRIGHT_WALL = 45;
+
+/**
+ * What a lamp of `energy` watts shines with when a wall is only `metres` away: no more than the wall takes
+ * without burning out, but at least a third, for the ground below it.
+ */
+export function besideWall(energy: number, metres: number): number {
+  const most = 4 * Math.PI * Math.max(0, metres) ** 2 * BRIGHT_WALL;
+  return Math.round(Math.min(energy, Math.max(energy / 3, most)));
+}
+
 /** The light after sunset: a glow low over the horizon, blue from above; lamps and windows carry it. */
 export function eveningLight(o: { azimuth: number; mist: number; winter?: boolean }): Partial<WorldSettings> {
   return daylight({

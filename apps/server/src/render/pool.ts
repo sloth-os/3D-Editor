@@ -671,7 +671,7 @@ class MainThread implements RenderThread {
     const run = async (): Promise<T> => {
       await new Promise<void>((r) => setImmediate(r));
       try {
-        return this.handle(req) as T;
+        return (await this.handle(req)) as T;
       } finally {
         this.count--;
       }
@@ -687,7 +687,7 @@ class MainThread implements RenderThread {
     this.queue = this.queue.then(run, run);
   }
 
-  private handle(req: RenderRequest): WorkerResult {
+  private handle(req: RenderRequest): WorkerResult | Promise<WorkerResult> {
     switch (req.type) {
       case 'prepare':
         return this.engine.prepare(req.job, req.doc, req.options);
@@ -714,7 +714,9 @@ class MainThread implements RenderThread {
       case 'film-frame':
         return this.engine.filmFrame(req.doc, req);
       case 'film-sheet':
-        return this.engine.filmSheet(req.frames, req.labels);
+        return this.engine.filmSheet(req.frames, req.labels, req.options);
+      case 'film-ask':
+        return this.engine.filmAsk(req.doc, req.question);
       case 'film-sound':
         throw new Error('a film is mixed in a render process');
       case 'ping':

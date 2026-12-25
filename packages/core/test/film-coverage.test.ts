@@ -43,6 +43,13 @@ describe('the shots of a scene', () => {
     expect(of(shots, 'sits on the steps').who).toEqual(['BEN']);
   });
 
+  it('leaves at the end of the film, but not somebody who goes somewhere', () => {
+    const end = (action: string, last = true) => plan(`Rain.\n\nWind.\n\n${action}`, { last }).pop()!;
+    expect(end('ANNA (9) sits on the steps and reads.').move).toBe('pull_out');
+    expect(end('ANNA (9) sits on the steps and reads.', false).move).not.toBe('pull_out');
+    expect(end('ANNA (9) runs through the yard and laughs.').move).toBe('tracking_follow');
+  });
+
   it('shows a thing as large as it is, and what is large or far with the eyes of who looks', () => {
     const sizes = { lantern: 'insert', piano: 'medium', church: 'wide' } as const;
     const sizeOf = (what: string) => sizes[what.toLowerCase().split(' ').pop() as keyof typeof sizes] ?? null;

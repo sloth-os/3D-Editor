@@ -18,6 +18,7 @@ import { SyncServer } from './sync/ws-server';
 import { registerProjectRoutes } from './api/projects';
 import { registerSystemRoutes } from './api/system';
 import { registerOtlpRoutes } from './api/otlp';
+import { registerFilmRoutes } from './api/film';
 import { registerVideoExportRoutes } from './api/video-exports';
 import { registerStoreRoutes } from './api/store';
 import { closeServerServices, createServerServices, type ServerServices } from './services';
@@ -276,6 +277,7 @@ export async function createApp(config: ServerConfig, opts: AppOptions = {}): Pr
   });
   registerProjectRoutes(app, rooms);
   registerVideoExportRoutes(app, services);
+  registerFilmRoutes(app, services, rooms);
   registerStoreRoutes(app, services);
   app.get('/sync/:projectId', async (_request, reply) =>
     reply

@@ -1013,8 +1013,9 @@ class Planner {
     const cur = this.cur;
     if (!cur) return;
     cur.t += this.silent(style.end * (this.o.last ? 2 : 1));
-    // nobody's eyes move back through their own head
-    if (this.o.last && COVERS[cur.framing] > 1 && cur.purpose !== 'POV')
+    // nobody's eyes move back through their own head, and who goes somewhere is not left behind
+    const follows = cur.move === style.moves.WALK;
+    if (this.o.last && COVERS[cur.framing] > 1 && cur.purpose !== 'POV' && !follows)
       cur.move = style.moves.LAST ?? cur.move;
     // the closest picture of the scene is the one it all came to
     const faces = this.shots.filter((d) => d.framing === 'close_up' && d.lines.length && d.t > 2);

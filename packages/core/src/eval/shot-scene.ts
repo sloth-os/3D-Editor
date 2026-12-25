@@ -12,18 +12,19 @@ import type {
 } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { frameInput } from './frame-input';
 
 /*
- * What a shot of the film shows of the scene, beyond its camera and frames: only the sets it plays in,
- * its own world (time of day, sky, mist), its lights switched, dimmed or coloured, single objects shown,
- * hidden or in other materials (what a set has at that hour, the lamps of a rig), and its look. Each
- * comes from the film, then the shot's script scene (FilmSceneInfo), then the shot (ShotFilmData): the
- * last one that says something wins, field by field. The document itself is not changed: an evaluation
- * asked for a shot (EvaluateOptions.shot) sees it this way.
+ * What a shot of the film shows of the scene, beyond its camera and frames: only the sets it plays in and
+ * what is not kept to other scenes, its own world (time of day, sky, mist), its lights switched, dimmed or
+ * coloured, single objects shown, hidden or in other materials (what a set has at that hour, the lamps of a
+ * rig), and its look. Each comes from the film, then the shot's script scene (FilmSceneInfo), then the shot
+ * (ShotFilmData): the last one that says something wins, field by field. The document itself is not
+ * changed: an evaluation asked for a shot (EvaluateOptions.shot) sees it this way.
  */
 export interface ShotScene {
-  /** Whether an object is left out: it is in a set this shot does not play in. */
-  hides(o: Pick<ObjectData, 'collection'>): boolean;
+  /** Whether an object is left out: it is in a set this shot does not play in, or kept to other scenes. */
+  hides(o: Pick<ObjectData, 'id' | 'collection'>): boolean;
   /** Whether it leaves out any object at all. */
   hidesAny: boolean;
   world(w: WorldSettings): WorldSettings;
@@ -49,6 +50,48 @@ export function shotSets(film: FilmSettings, shot: ShotFilmData): string[] | nul
   return film.sets.some((id) => given.has(id)) ? film.sets.filter((id) => !given.has(id)) : null;
 }
 
+/**
+ * Custom property of an object that is seen in some scenes of the script alone, with all that hangs from it:
+ * their numbers, '2, 5'. Where two scenes play in one set, the rain of one does not fall in the other.
+ */
+export const SCENES_PROP = 'film_scenes';
+
+/** The numbers of the script scenes an object is kept to; null: it is seen wherever its set is. */
+export function ownScenes(o: Pick<ObjectData, 'custom_props'>): string[] | null {
+  const list = String(o.custom_props?.[SCENES_PROP] ?? '')
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean);
+  return list.length ? list : null;
+}
+
+/** Whether an object is kept to other scenes than `scene`, by itself or by what it hangs from. */
+export function keptFrom(
+  objects: ReadonlyMap<string, Pick<ObjectData, 'custom_props' | 'parent'>>,
+  id: string,
+  scene: string,
+): boolean {
+  const seen = new Set<string>();
+  for (let cur: string | null = id; cur && !seen.has(cur);) {
+    const o = objects.get(cur);
+    if (!o) return false;
+    const own = ownScenes(o);
+    if (own && !own.includes(scene)) return true;
+    seen.add(cur);
+    cur = o.parent;
+  }
+  return false;
+}
+
+/** The objects that are not seen in a scene because they are kept to others. */
+function keptElsewhere(doc: SceneDoc, scene: string): Set<string> {
+  const { raw, rawById } = frameInput(doc);
+  const out = new Set<string>();
+  if (!raw.some(ownScenes)) return out;
+  for (const o of raw) if (keptFrom(rawById, o.id, scene)) out.add(o.id);
+  return out;
+}
+
 /** The look of a shot: the film's, with what its script scene and the shot itself change. */
 export function shotLook(film: FilmSettings, shot: ShotFilmData | null): LookSettings {
   return { ...film.look, ...(shot ? film.scenes[shot.scene]?.look : null), ...shot?.look };
@@ -66,7 +109,9 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
   const lights = both<ShotLight>(scene?.lights, shot.lights) ?? {};
   const objects = both<ShotObject>(scene?.objects, shot.objects);
   const materials = both<ShotMaterial>(scene?.materials, shot.materials);
-  if (!away.size && !world && !Object.keys(lights).length && !objects && !materials) return null;
+  const elsewhere = keptElsewhere(doc, shot.scene);
+  const some = away.size > 0 || elsewhere.size > 0;
+  if (!some && !world && !Object.keys(lights).length && !objects && !materials) return null;
   const known = new Map<string, boolean>();
   /** Whether a collection is one of the sets left out, or inside one. */
   const inAway = (id: string): boolean => {
@@ -101,8 +146,8 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
     hidden,
     slots: (o) => objects?.[o.id]?.materials ?? o.material_slots,
     material: (m) => shotMaterial(materials?.[m.id], m),
-    hides: (o) => away.size > 0 && inAway(o.collection),
-    hidesAny: away.size > 0,
+    hides: (o) => elsewhere.has(o.id) || (away.size > 0 && inAway(o.collection)),
+    hidesAny: some,
     world: (w) => (world ? { ...w, ...world } : w),
     light: (id, l) => shotLight(lights[id], l),
   };

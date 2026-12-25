@@ -325,7 +325,8 @@ figure alone, go along with it and burn in the shots they are made for.
 It returns, for each scene, where the light comes from and why, and for each person of each shot
 `did` (in words) with the brightness of the face before and after. Run it after staging and cameras,
 and again when these change: it replaces its own lamps and keeps a rig one of whose lamps somebody
-has changed.
+has changed. A scene remembers what its light was laid for: when its set, hour, mood, shots or
+acting are others, `film_overview` proposes to lay it again.
 
 ### Rigs
 
@@ -468,7 +469,7 @@ otherwise.
 | `church`   | true, false                        | true       | A church with its tower behind the square                                       |
 | `gardens`  | 0 … 6                              | 0          | Depth of the front gardens with their fences; 0: houses stand at the street (m) |
 | `shops`    | 0 … 1                              | 0.5        | Share of the houses that are shops                                              |
-| `lamps`    | true, false                        | true       | Street lamps                                                                    |
+| `lamps`    | true, false                        | true       | Street lamps; one close to a house shines more softly, to spare its wall        |
 | `market`   | true, false                        | false      | Market stalls on the square                                                     |
 | `bunting`  | true, false                        | false      | Little flags across the street                                                  |
 | `vehicles` | true, false                        | false      | Parked cars                                                                     |

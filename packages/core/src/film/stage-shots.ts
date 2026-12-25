@@ -39,6 +39,7 @@ import {
   shotSamples,
 } from '../desk/solver';
 import { SceneEvaluator } from '../eval/evaluate';
+import { keptFrom } from '../eval/shot-scene';
 import { effectBody } from '../fx/seen';
 import { emittersOf } from '../fx/tracks';
 import { collectionAncestry } from '../instancing/collections';
@@ -51,7 +52,7 @@ import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
-import { isVast, outlook, vastSpot } from './outlook';
+import { isOverhead, isVast, outlook, skyView, vastSpot } from './outlook';
 import { isCalled } from './stage-marks';
 
 /*
@@ -88,19 +89,27 @@ const wordsOf = (text: string): string[] =>
 /**
  * The object the script means by a thing: 'the PAPER BOAT' is 'Paper Boat', 'Boat.002' or a landmark
  * labelled 'paper boat'. `set`: the set of its scene: an object of it is preferred, and those of other sets
- * do not show there. What is only named after its set (the walls of a living room) is not what is called so:
- * that is the place. Null when none fits.
+ * do not show there. `scene`: the script scene: what is kept to others is not there. What is only named after
+ * its set (the walls of a living room) is not what is called so: that is the place. Null when none fits.
  */
-export function thingNamed(doc: SceneDoc, thing: string, set: string | null = null): string | null {
+export function thingNamed(
+  doc: SceneDoc,
+  thing: string,
+  set: string | null = null,
+  scene?: string,
+): string | null {
   const want = wordsOf(thing);
   if (!want.length) return null;
   const last = want[want.length - 1];
   const sets = doc.getFilm().sets.filter((id) => doc.getCollection(id));
   const named = new Map(sets.map((id) => [id, new Set(wordsOf(doc.getCollection(id)!.name))]));
   const roots = new Set(listSets(doc).map((r) => r.root));
+  const objects = doc.listObjects();
+  const byId = new Map(objects.map((o) => [o.id, o]));
   let best: { id: string; score: number } | null = null;
-  for (const o of doc.listObjects()) {
+  for (const o of objects) {
     if (o.type === 'CAMERA' || o.type === 'LIGHT' || o.hide_render || roots.has(o.id)) continue;
+    if (scene !== undefined && keptFrom(byId, o.id, scene)) continue;
     const label = deskProp(o, DESK_PROPS.label) ?? '';
     const has = new Set([...wordsOf(o.name), ...wordsOf(label)]);
     // 'the fire' is the fireplace where nothing else is called so
@@ -141,10 +150,12 @@ export function missingThing(
   doc: SceneDoc,
   s: Pick<ShotData, 'subjects'>,
   plan: Pick<ShotPlan, 'purpose' | 'who' | 'what'>,
-  o: { set: string | null; place: string },
+  o: { set: string | null; place: string; scene?: string },
 ): string | null {
   if (plan.purpose !== 'INSERT' || !plan.what || s.subjects.some((id) => !isActor(doc, id))) return null;
-  return thingNamed(doc, plan.what, o.set) || isPlace(doc, plan.what, o.set, o.place) ? null : plan.what;
+  return thingNamed(doc, plan.what, o.set, o.scene) || isPlace(doc, plan.what, o.set, o.place)
+    ? null
+    : plan.what;
 }
 
 function inCollection(doc: SceneDoc, id: string, set: string): boolean {
@@ -157,11 +168,11 @@ function inCollection(doc: SceneDoc, id: string, set: string): boolean {
   return false;
 }
 
-/** Who and what of a plan is in the scene. `scene`: a reading of it, `frame`: when. */
+/** Who and what of a plan is in the scene. `scene`: a reading of it, `frame`: when, `number`: the script scene. */
 export function castPlan(
   doc: SceneDoc,
   plan: Pick<ShotPlan, 'who' | 'what'>,
-  o: { set?: string | null; scene?: DeskScene; frame?: number } = {},
+  o: { set?: string | null; scene?: DeskScene; frame?: number; number?: string } = {},
 ): StagedCast {
   const out: StagedCast = { actors: [], absent: [], thing: null };
   for (const name of plan.who) {
@@ -170,7 +181,7 @@ export function castPlan(
     if (!id || away) out.absent.push(name);
     else if (!out.actors.includes(id)) out.actors.push(id);
   }
-  if (plan.what) out.thing = thingNamed(doc, plan.what, o.set ?? null);
+  if (plan.what) out.thing = thingNamed(doc, plan.what, o.set ?? null, o.number);
   return out;
 }
 
@@ -341,9 +352,14 @@ const framingOfHeight = (high: number): DeskFraming =>
   high <= 2.4 ? 'insert' : high <= 7 ? 'wide' : 'extreme_wide';
 
 /** The size of a shot that shows a thing of the script whole; null when no object is it. */
-export function framingOfThing(scene: DeskScene, thing: string, set: string | null): DeskFraming | null {
+export function framingOfThing(
+  scene: DeskScene,
+  thing: string,
+  set: string | null,
+  number?: string,
+): DeskFraming | null {
   const { doc } = scene;
-  const id = thingNamed(doc, thing, set);
+  const id = thingNamed(doc, thing, set, number);
   // how large an effect is shows when its shot is there
   if (!id || scene.isActor(id) || emittersOf(doc.getObject(id)!).length) return null;
   return framingOfHeight(heightOfBox(scene.bounds(id, doc.getScene().frame_start)));
@@ -537,9 +553,9 @@ export function setCameraSpots(doc: SceneDoc, set: string | null): CameraSpot[] 
  * camera still stands where stageCameras put it then.
  */
 export function thingHasCome(doc: SceneDoc, s: ShotData, set: string | null): boolean {
-  const plan = doc.getShotFilm(s.id).plan;
+  const { plan, scene: number } = doc.getShotFilm(s.id);
   if (plan?.purpose !== 'INSERT' || !s.camera || s.subjects.some((id) => !isActor(doc, id))) return false;
-  const thing = thingNamed(doc, plan.what, set);
+  const thing = thingNamed(doc, plan.what, set, number);
   if (!thing) return false;
   const scene = new DeskScene(doc);
   const at = scene.camera(s.camera, s.frame_start)?.position;
@@ -786,7 +802,7 @@ function audienceSide(scene: DeskScene, line: LineOfAction | null, frame: number
 }
 
 /**
- * What somebody sees who looks at something far away that no object stands for (the horizon, the sky): the way they
+ * What somebody sees who looks at something far away that no object stands for (the horizon, the sky above): the way they
  * look when they act already, else past the others, to the side of the line where the background of the scene's
  * shots is; where nothing is far away there, wherever it is (outlook.ts).
  */
@@ -805,12 +821,14 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   const acts = !!ctx.doc.getFilm().scenes[ctx.doc.getShotFilm(s.id).scene]?.acting;
   const looks = acts ? scene.looks(s.subjects[0], shotSamples(s)) : null;
   if (looks) likely.unshift(flat(looks));
+  const seen = [scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start] as const;
+  const up = isOverhead(ctx.doc.getShotFilm(s.id).plan?.what ?? '') ? skyView(...seen) : null;
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     seed: s.id,
     subjects: [],
-    start: outlook(scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start),
+    start: up ?? outlook(...seen),
   });
 }
 
@@ -901,9 +919,9 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
 
   for (const s of mine) {
     if (!free.has(s.id)) continue;
-    const plan = doc.getShotFilm(s.id).plan;
+    const { plan, scene: number } = doc.getShotFilm(s.id);
     if (!plan) continue;
-    const cast = castPlan(doc, plan, { set: o.set, scene, frame: s.frame_start });
+    const cast = castPlan(doc, plan, { set: o.set, scene, frame: s.frame_start, number });
     const why = (text: string) => {
       free.delete(s.id);
       out.planned.push({ id: s.id, name: s.name, why: text });

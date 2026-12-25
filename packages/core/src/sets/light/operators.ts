@@ -6,7 +6,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import type { ShotData, ShotLight, WorldSettings } from '../../doc/types';
 import { createExportRenderDocument } from '../../export/document';
 import { filmBreakdown } from '../../film/breakdown';
-import { hourOfHeading, ownWorld } from '../../film/scene-set';
+import { hourOfHeading, missingHour } from '../../film/scene-set';
 import { asList, colorParam, listed, refs, refuse, rgb, sceneNumberParam, shotOf } from '../../film/params';
 import { pollObjectMode, setSelection } from '../../operators/helpers';
 import type { OperatorContext } from '../../operators/context';
@@ -19,6 +19,7 @@ import { lightScene, type LitScene } from './auto';
 import { openSky, requestAt, writeHour, type HourRequest, type HourTarget } from './hours';
 import { ShotLightProbe } from './measure';
 import { LIGHT_RIGS, farSide, layRig, turnBetween, type RigSubject } from './rigs';
+import { markLit } from './lit';
 import { isRigLamp, listRigs, removeRigs, rigOf, writeRig, type RigInfo, type RigRecord } from './rig-write';
 import { TIMES_OF_DAY } from './times';
 
@@ -325,6 +326,11 @@ const removeOp = defineOperator({
     if (p.shot) within([], new Set([shotOf(doc, p.shot).id]));
     const list = rigs.filter((r) => p.all || gone.has(r.root));
     removeRigs(doc, list);
+    // the light laid for a scene goes with its rigs
+    const bare = new Set(
+      list.flatMap((r) => [...r.info.scenes, ...r.info.shots.map((s) => doc.getShotFilm(s).scene)]),
+    );
+    for (const n of bare) if (doc.getFilm().scenes[n]?.lit) markLit(doc, n, false);
     return { removed: list.map((r) => r.name) };
   },
 });
@@ -431,10 +437,9 @@ const autoOp = defineOperator({
 function hoursBefore(doc: SceneDoc, numbers: readonly string[]): { scene: string; time: string }[] {
   const out: { scene: string; time: string }[] = [];
   for (const s of filmBreakdown(doc).scenes) {
-    const info = doc.getFilm().scenes[s.number];
-    if (!numbers.includes(s.number) || !info?.set || info.hour || ownWorld(doc, info)) continue;
-    const time = hourOfHeading(doc, s);
-    if (time && writeHour(doc, { scene: s.number }, { time }, info.set)) out.push({ scene: s.number, time });
+    const time = numbers.includes(s.number) ? missingHour(doc, s) : null;
+    if (time && writeHour(doc, { scene: s.number }, { time }, doc.getFilm().scenes[s.number].set!))
+      out.push({ scene: s.number, time });
   }
   return out;
 }

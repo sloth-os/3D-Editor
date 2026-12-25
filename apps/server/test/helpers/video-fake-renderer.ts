@@ -66,6 +66,8 @@ export interface FakeRenderer {
    * calls to the thread fail at once.
    */
   kill: ((req: RenderRequest, thread: number) => boolean | Error) | null;
+  /** Answers the requests this fake does not know (film-frame, film-ask …). */
+  other: ((req: RenderRequest, thread: number) => unknown) | null;
   /** Resident memory a thread reports (`memory`; default 128 MiB, a render process's base). */
   rss: (thread: number) => number;
   /** The threads started and alive (the pool's `running`: those long leases took). */
@@ -133,6 +135,7 @@ export function makeFakeRenderer(
     delayMs: 0,
     failFrame: null,
     kill: null,
+    other: null,
     rss: () => 128 * 1024 * 1024,
     started: () => threads.slice(0, started).filter((t) => t.alive),
   };
@@ -167,6 +170,7 @@ export function makeFakeRenderer(
       const res: EncodedResult = { data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]) };
       return res;
     }
+    if (fake.other) return fake.other(req, thread);
     throw new Error(`fake renderer: unexpected request ${req.type}`);
   };
   let nextId = 1;
@@ -323,6 +327,7 @@ export function fakeContext(o: FakeContextOptions): ServiceContext {
     loadedNamed(name: string) {
       return [...rooms.values()].filter((r) => r.scene.name === name);
     },
+    exists: async (id: string) => rooms.has(id),
   };
   return {
     config: {

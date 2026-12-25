@@ -1,12 +1,15 @@
 import { z } from 'zod';
+import { VOICE_NAMES, VOICES } from '../audio/voice/voices';
 import type { FilmSceneInfo, FilmSettings, ShotFilmData } from '../doc/types';
 import { SHOT_STATUSES, TRANSITION_TYPES } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultShotFilm, defaultTransition } from '../doc/film-defaults';
 import { ACTOR_PALETTE } from '../desk/characters/types';
 import { getShots } from '../desk/shots';
+import { ownScenes } from '../eval/shot-scene';
+import { keepToScenes } from '../fx/home';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { applyBreakdown, filmBreakdown, roleVoice, renameInScript } from './breakdown';
-import { filmChecks, findingLine } from './checks';
+import { checkReport, filmChecks, isAsBad } from './checks';
 import { COVERAGE_STYLES } from './coverage';
 import { describeFilm } from './describe';
 import { MAX_NOTES, MAX_ROLES } from './edit';
@@ -333,25 +336,32 @@ const roleOp = defineOperator({
       .optional()
       .describe('The actor object that plays it (name or id); null: nobody'),
     voice: z
-      .strictObject({
-        style: z
-          .enum(['SPEECH', 'BABBLE'])
-          .optional()
-          .describe('SPEECH says the words, BABBLE a made-up tongue'),
-        pitch: z
-          .number()
-          .min(50)
-          .max(600)
-          .optional()
-          .describe('Hertz: about 115 a man, 200 a woman, 270 a child'),
-        size: z.number().min(0.4).max(1.6).optional().describe('Of the voice: 1 an adult, 0.78 a child'),
-        rate: z.number().min(60).max(400).optional().describe('Words a minute'),
-        breath: z.number().min(0).max(1).optional().describe('0 clear … 1 breathy'),
-        expression: z.number().min(0).max(1).optional().describe('0 even … 1 lively'),
-        rough: z.number().min(0).max(1).optional().describe('0 smooth … 1 hoarse, an old or worn voice'),
-      })
+      .union([
+        z.enum(VOICE_NAMES),
+        z.strictObject({
+          like: z.enum(VOICE_NAMES).optional().describe('A ready voice the other fields change'),
+          style: z
+            .enum(['SPEECH', 'BABBLE'])
+            .optional()
+            .describe('SPEECH says the words, BABBLE a made-up tongue'),
+          pitch: z
+            .number()
+            .min(50)
+            .max(600)
+            .optional()
+            .describe('Hertz: about 115 a man, 200 a woman, 270 a child'),
+          size: z.number().min(0.4).max(1.6).optional().describe('Of the voice: 1 an adult, 0.78 a child'),
+          rate: z.number().min(60).max(400).optional().describe('Words a minute'),
+          breath: z.number().min(0).max(1).optional().describe('0 clear … 1 breathy'),
+          expression: z.number().min(0).max(1).optional().describe('0 even … 1 lively'),
+          rough: z.number().min(0).max(1).optional().describe('0 smooth … 1 hoarse, an old or worn voice'),
+        }),
+      ])
       .optional()
-      .describe('Its voice; only the fields given change. A line takes as long as its rate says'),
+      .describe(
+        `Its voice: a ready one (${VOICE_NAMES.join(', ')}) or settings, of which only those given change. A line ` +
+          'takes as long as its rate says',
+      ),
     color: z
       .string()
       .regex(/^#[0-9a-f]{6}$/i)
@@ -399,7 +409,11 @@ const roleOp = defineOperator({
               'Actor',
               'desk.actor_add and character.create make actors',
             );
-    if (p.voice) role.voice = { ...role.voice, ...p.voice };
+    if (typeof p.voice === 'string') role.voice = { ...VOICES[p.voice] };
+    else if (p.voice) {
+      const { like, ...own } = p.voice;
+      role.voice = { ...(like ? VOICES[like] : role.voice), ...own };
+    }
     if (p.color) role.color = p.color;
     if (p.notes !== undefined) role.notes = p.notes;
     let renamed = 0;
@@ -454,6 +468,11 @@ const sceneOp = defineOperator({
       .nullable()
       .optional()
       .describe('The set it plays in: a collection (name or id); null: none'),
+    only: refs(
+      'Things, lights, effects that are seen in this scene and not in the others, with what hangs from them: a boat ' +
+        'on the beach in one of the scenes of a set',
+    ).optional(),
+    not_only: refs('Things that are no longer kept to this scene').optional(),
     mood: z.string().max(500).optional().describe('How it feels, in words'),
     palette: z
       .array(z.string().regex(/^#[0-9a-f]{6}$/i))
@@ -478,6 +497,10 @@ const sceneOp = defineOperator({
         );
       ctx.report('WARNING', 'The film has no script: this scene is known by its number alone');
     }
+    // (found before anything is written)
+    const thing = (ref: string) =>
+      blockOf(doc.listObjects(), ref, 'Object', 'object.add, store.add, set.prop and fx.add make some');
+    const [only, freed] = [p.only, p.not_only].map((x) => (x ? asList(x).map(thing) : []));
     const d = defaultSceneInfo();
     const had = film.scenes[p.number]?.set ?? null;
     const other =
@@ -501,6 +524,15 @@ const sceneOp = defineOperator({
       scenes: { ...doc.getFilm().scenes, [p.number]: next },
       ...(sets === film.sets ? {} : { sets }),
     });
+    for (const id of only)
+      keepToScenes(doc, id, [...new Set([...(ownScenes(doc.getObject(id)!) ?? []), p.number])]);
+    for (const id of freed)
+      keepToScenes(
+        doc,
+        id,
+        (ownScenes(doc.getObject(id)!) ?? []).filter((n) => n !== p.number),
+      );
+    const kept = doc.listObjects().filter((o) => ownScenes(o)?.includes(p.number));
     const mine = script.find((s) => s.number === p.number);
     const hour = other && mine ? hourOfHeading(doc, mine) : null;
     if (hour)
@@ -513,6 +545,7 @@ const sceneOp = defineOperator({
       heading: mine?.heading ?? null,
       ...next,
       set_name: next.set ? (doc.getCollection(next.set)?.name ?? null) : null,
+      ...(kept.length ? { only: kept.map((o) => o.name) } : {}),
       shots: getShots(doc)
         .filter((s) => doc.getShotFilm(s.id).scene === p.number)
         .map((s) => s.name),
@@ -985,23 +1018,11 @@ const checkOp = defineOperator({
       shots: p.shots?.map((r) => shotOf(doc, r, all).id),
       scenes: p.scene === undefined ? undefined : typeof p.scene === 'string' ? [p.scene] : p.scene,
       desk: p.continuity,
-    }).filter((f) => p.min_severity === 'info' || f.severity === 'error' || f.severity === p.min_severity);
-    const film = filmTimeline(doc);
-    const count = (s: string) => found.filter((f) => f.severity === s).length;
-    const label = new Map(all.map((s) => [s.id, s.name]));
-    return {
-      errors: count('error'),
-      warnings: count('warning'),
-      infos: count('info'),
-      findings: found.map((f) => ({
-        ...f,
-        shot_name: f.shot ? (label.get(f.shot) ?? null) : null,
-        timecode: f.frame === null ? null : filmTimecode(f.frame, film.fps),
-      })),
-      text: found.length
-        ? found.map((f) => findingLine(f, film.fps)).join('\n')
-        : 'Nothing is missing or wrong.',
-    };
+    });
+    return checkReport(
+      doc,
+      found.filter((f) => isAsBad(f, p.min_severity)),
+    );
   },
 });
 

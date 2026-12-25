@@ -5,6 +5,7 @@ import type { ServerMetrics } from './observability/metrics';
 import type { RoomManager } from './sync/room-manager';
 import { sharedRenderer, type Renderer } from './render';
 import { sharedRenderStore, type RenderStore } from './render/store';
+import { FilmService } from './film/service';
 import { VideoExports } from './video';
 import { ModelStore } from './store';
 
@@ -24,6 +25,8 @@ export interface ServerServices {
   readonly exports: VideoExports;
   /** The model store. */
   readonly store: ModelStore;
+  /** Pictures, sound and findings of films for agents and hosts. */
+  readonly film: FilmService;
 }
 
 /**
@@ -61,6 +64,7 @@ class Services implements ServerServices {
   readonly renderStore: RenderStore;
   readonly exports: VideoExports;
   readonly store: ModelStore;
+  readonly film: FilmService;
   private registryInstance: OperatorRegistry | null;
 
   constructor(private readonly opts: ServerServicesOptions) {
@@ -76,6 +80,7 @@ class Services implements ServerServices {
     };
     this.exports = new VideoExports(ctx);
     this.store = new ModelStore(ctx);
+    this.film = new FilmService(ctx);
   }
 
   get renderer(): Renderer {
@@ -94,9 +99,10 @@ export function createServerServices(opts: ServerServicesOptions): ServerService
 
 /**
  * Stops the services (the app's preClose: before the projects are saved and closed): cancels
- * export jobs and their ffmpeg processes and model downloads. The renderer is the process's
+ * export jobs and their ffmpeg processes, looks at films and model downloads. The renderer is the process's
  * (main.ts closes it).
  */
 export async function closeServerServices(services: ServerServices): Promise<void> {
+  services.film.close();
   await Promise.allSettled([services.exports.close(), services.store.close()]);
 }

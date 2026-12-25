@@ -109,7 +109,7 @@ export function outOfMemoryReply(
     : { status: 507, body: { error, code: 'OUT_OF_MEMORY' } };
 }
 
-function sendOutOfMemory(reply: FastifyReply, r: NonNullable<ReturnType<typeof outOfMemoryReply>>) {
+export function sendOutOfMemory(reply: FastifyReply, r: NonNullable<ReturnType<typeof outOfMemoryReply>>) {
   if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
   return reply.code(r.status).send(r.body);
 }
@@ -118,6 +118,35 @@ function sendOutOfMemory(reply: FastifyReply, r: NonNullable<ReturnType<typeof o
 export function safeFileName(name: string, ext: string): string {
   const base = name.replace(/[^\w.-]+/g, '_').replace(/^[_.]+|[_.]+$/g, '') || 'scene';
   return `${base.slice(0, 80)}.${ext}`;
+}
+
+/**
+ * Loads a project or replies 404/503, or 507 with code OUT_OF_MEMORY for a stored project the
+ * server cannot load (RoomManager logged it: 'project not loaded: the server cannot hold it').
+ */
+export async function openRoomOr404(
+  rooms: RoomManager,
+  id: string,
+  reply: FastifyReply,
+): Promise<Room | null> {
+  try {
+    const room = await rooms.open(id);
+    if (!room) {
+      await reply.code(404).send({ error: `project '${id}' not found` });
+      return null;
+    }
+    return room;
+  } catch (err) {
+    if (err instanceof StorageUnavailableError) {
+      await reply.code(503).send({ error: err.message });
+      return null;
+    }
+    if (err instanceof ProjectMemoryError) {
+      await reply.code(507).send({ error: err.message, code: 'OUT_OF_MEMORY' });
+      return null;
+    }
+    throw err;
+  }
 }
 
 export function registerProjectRoutes(
@@ -133,30 +162,7 @@ export function registerProjectRoutes(
     for (const abort of rendering) abort.abort();
   });
 
-  /**
-   * Loads a project or replies 404/503, or 507 with code OUT_OF_MEMORY for a stored project the
-   * server cannot load (RoomManager logged it: 'project not loaded: the server cannot hold it').
-   */
-  async function roomOr404(id: string, reply: FastifyReply): Promise<Room | null> {
-    try {
-      const room = await rooms.open(id);
-      if (!room) {
-        await reply.code(404).send({ error: `project '${id}' not found` });
-        return null;
-      }
-      return room;
-    } catch (err) {
-      if (err instanceof StorageUnavailableError) {
-        await reply.code(503).send({ error: err.message });
-        return null;
-      }
-      if (err instanceof ProjectMemoryError) {
-        await reply.code(507).send({ error: err.message, code: 'OUT_OF_MEMORY' });
-        return null;
-      }
-      throw err;
-    }
-  }
+  const roomOr404 = (id: string, reply: FastifyReply) => openRoomOr404(rooms, id, reply);
 
   app.get('/api/projects', async () => ({ projects: await rooms.listProjects() }));
 

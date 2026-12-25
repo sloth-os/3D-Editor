@@ -5,11 +5,13 @@ import type {
   FrameOptions,
   ImageResult,
   PathTile,
+  SheetLayoutOptions,
   SimulatedFrames,
   Vec3Tuple,
   Vec4Tuple,
   ViewTransform,
 } from '@3d-editor/core';
+import type { FilmAnswers, FilmQuestion, FilmTopic } from '../film/ask';
 import type { FilmFrameRequest, FilmFrameResult, FilmSoundRequest, FilmSoundResult } from './film';
 
 /*
@@ -182,7 +184,15 @@ export type WorkerRequest =
   /** Mixes the film into WAV files (film.ts); requests sent after it wait until it is done. */
   | ({ type: 'film-sound'; id: number; doc: DocRef } & FilmSoundRequest)
   /** Lays small pictures of a film out as a contact sheet with their labels. */
-  | { type: 'film-sheet'; id: number; frames: RawFrame[]; labels: { name: string; timecode: string }[] }
+  | {
+      type: 'film-sheet';
+      id: number;
+      frames: RawFrame[];
+      labels: { name: string; timecode: string }[];
+      options?: SheetLayoutOptions;
+    }
+  /** Reads the film (film/ask.ts); as it may listen to it, requests sent after it wait until it is done. */
+  | { type: 'film-ask'; id: number; doc: DocRef; question: FilmQuestion }
   /** Exports the document (glTF, OBJ, STL, PLY) off the event loop. */
   | { type: 'export'; id: number; doc: DocRef; format: ExportFormat; options: ExportJobOptions }
   /** Drops the cached documents (an idle thread frees its memory; no response). */
@@ -259,6 +269,7 @@ export type WorkerResult =
   | ProcessMemory
   | FilmFrameResult
   | FilmSoundResult
+  | FilmAnswers[FilmTopic]
   | RawFrame
   | { ok: true };
 

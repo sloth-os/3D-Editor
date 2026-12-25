@@ -48,10 +48,9 @@ export class PerformGoals {
       if (other) return this.near(p, other);
     }
     if (d.object) {
-      const goal = this.wayGoal(p, { how: 'to', where: d.object, who: null }, b);
       // 'crosses the room', 'crosses the bridge': over it, to its other side
-      if (goal || d.verb !== 'cross') return goal;
-      return this.across(p, d.object);
+      const over = d.verb === 'cross' ? this.across(p, d.object) : null;
+      return over ?? this.wayGoal(p, { how: 'to', where: d.object, who: null }, b);
     }
     return null;
   }
@@ -364,14 +363,43 @@ export class PerformGoals {
     return { places: places.slice(0, 5), yaw: () => null, what };
   }
 
-  /** The farthest mark on the other side: 'crosses the room'. */
+  /** To the other side of a place that has a mark, else to the farthest mark: 'crosses the room'. */
   across(p: Player, what: string): Goal | null {
+    const word = headNoun(what);
+    const [named] = this.s.o.marks
+      .filter((m) => !isSeat(m) && markCalled(m, word))
+      .sort((a, b) => flat(a.at, p.at) - flat(b.at, p.at));
+    const over = named && this.through(p, named, what);
+    if (over) return over;
     const far = this.s.o.marks
       .filter((m) => !isSeat(m) && flat(m.at, p.at) > 1.5 && !this.s.taken(m.at, p.b, p))
       .sort((a, b) => flat(b.at, p.at) - flat(a.at, p.at))[0];
     if (far) return { ...this.aroundPoint(p, far.at, far.yaw, what) };
-    const [thing] = this.s.things(headNoun(what), p.at);
+    const [thing] = this.s.things(word, p.at);
     return thing ? this.beyond(p, middle(thing), what) : null;
+  }
+
+  /**
+   * From one side of a place to the other: across the view of who looks at it from before its mark and a little up
+   * to them, where there is room on both sides; from where somebody stands who is seen there.
+   */
+  private through(p: Player, m: StageMark, what: string): Goal | null {
+    const side = (yaw: number, r: number) =>
+      this.s.roomAt(p, m.at[0] + r * Math.sin(yaw), m.at[1] - r * Math.cos(yaw), m.at[2], yaw);
+    const ways: { from: Vec3; to: Vec3 }[] = [];
+    for (const r of [3, 2.2, 1.5]) {
+      for (const deg of [75, -75, 50, -50, 100, -100, 25, -25, 130, -130, 155, -155, 0, 180]) {
+        const yaw = m.yaw + (deg * Math.PI) / 180;
+        const [from, to] = [side(yaw + Math.PI, r), side(yaw, r)];
+        if (from && to) ways.push({ from, to });
+      }
+      if (ways.length) break;
+    }
+    if (!ways.length) return null;
+    // who comes from one side goes to the other; from its middle, the way that comes first
+    const off = flat(m.at, p.at) > 1.2;
+    if (off) ways.sort((a, b) => flat(a.from, p.at) - flat(b.from, p.at));
+    return { places: ways.slice(0, 5).map((w) => w.to), yaw: () => null, what, from: ways[0].from };
   }
 
   /** Away from a point, or from everybody: the mark that is farthest from them. */

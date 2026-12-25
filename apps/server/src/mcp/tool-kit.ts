@@ -14,6 +14,7 @@ import type { Log } from '../observability/log';
 import type { RoomManager } from '../sync/room-manager';
 import type { Renderer } from '../render';
 import type { RenderStore } from '../render/store';
+import type { FilmService } from '../film/service';
 import type { VideoExports } from '../video';
 import type { ModelStore } from '../store';
 import type { AgentSession } from './agent';
@@ -47,6 +48,8 @@ export interface ToolContext {
   exports: VideoExports;
   /** The model store (store_search, store_add). */
   store: ModelStore;
+  /** Pictures, sound and findings of films (film_overview, film_frames, film_listen, film_check). */
+  film: FilmService;
   /** Limits of the agents' undo histories (for descriptions and notes). */
   historyLimits: HistoryLimits;
 }

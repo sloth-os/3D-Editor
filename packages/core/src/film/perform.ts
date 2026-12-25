@@ -243,7 +243,7 @@ function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string
   };
   /** What somebody made and named so: an object, or an effect. */
   const named = (word: string): PerformThing[] => {
-    const id = thingNamed(doc, word, set);
+    const id = thingNamed(doc, word, set, scene.number);
     if (!id || desk.isActor(id)) return [];
     const { name } = doc.getObject(id)!;
     const box = thingBox(desk, id, { ...times.shots[0], frame_start: times.start, frame_end: times.end });

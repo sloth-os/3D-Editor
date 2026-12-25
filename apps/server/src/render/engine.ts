@@ -33,8 +33,10 @@ import {
   type PathTile,
   type PathTraceProgress,
   type PathTraceRenderInput,
+  type SheetLayoutOptions,
   type Vec3,
 } from '@3d-editor/core';
+import { answerFilm, type FilmAnswers, type FilmQuestion, type FilmTopic } from '../film/ask';
 import {
   drawFilmFrame,
   filmSheet,
@@ -207,8 +209,17 @@ export class RenderEngine {
     return mixFilmFiles(this.document(ref).doc, req);
   }
 
-  filmSheet(frames: RawFrame[], labels: { name: string; timecode: string }[]): RawFrame {
-    return filmSheet(frames, labels);
+  filmSheet(
+    frames: RawFrame[],
+    labels: { name: string; timecode: string }[],
+    options?: SheetLayoutOptions,
+  ): RawFrame {
+    return filmSheet(frames, labels, options);
+  }
+
+  /** Answers a question about the film of `ref` (film/ask.ts). */
+  filmAsk(ref: DocRef, question: FilmQuestion): FilmAnswers[FilmTopic] | Promise<FilmAnswers[FilmTopic]> {
+    return answerFilm(this.document(ref), question);
   }
 
   private evictDocuments(): void {

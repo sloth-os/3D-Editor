@@ -23,11 +23,12 @@ Contents:
 12. [Physics](#physics)
 13. [Generators, layout and scattering](#generators-layout-and-scattering)
 14. [Directing shots for AI video](#directing-shots-for-ai-video)
-15. [Render budgets](#render-budgets)
-16. [Exporting](#exporting)
-17. [Common errors and how to read them](#common-errors-and-how-to-read-them)
-18. [Example projects](#example-projects)
-19. [What the editor does not have](#what-the-editor-does-not-have)
+15. [Making an animated short](#making-an-animated-short)
+16. [Render budgets](#render-budgets)
+17. [Exporting](#exporting)
+18. [Common errors and how to read them](#common-errors-and-how-to-read-them)
+19. [Example projects](#example-projects)
+20. [What the editor does not have](#what-the-editor-does-not-have)
 
 ## Before you start
 
@@ -644,6 +645,156 @@ host's scene brief have tools of their own. A session goes like this:
   [director-desk.md](director-desk.md#a-hosts-blocking)), and `desk_state_export {project}` gives
   the state the embedded desk opens that staging from ([embedding.md](embedding.md#server-calls)).
 
+## Making an animated short
+
+One project holds one film: its script, its people, places and cameras, the edit, the sound. A film
+is made with operators, and eight tools do what operators cannot ([reference](mcp.md#film)):
+`film_overview` says how far it is and what comes next, `film_frames` is your eye, `film_listen`
+your ear, `film_check` finds what is wrong, `film_library` finds what is ready-made, `media_import`
+brings files in, `film_export` and `film_publish` hand the film over. [film.md](film.md) and its
+pages describe each department.
+
+### The way through
+
+Work in this order. Each step builds on the one before; `film_overview` gives the calls of the next
+one, ready to be sent, and what only you can know stands in them in angle brackets.
+
+| Step            | Calls                                                                                                     | Then look                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Title, script   | `film.settings {title, author, logline}`, `film.script_set {text}` or `media_import`                      | The scenes and seconds it answers with                            |
+| What it needs   | `film.script_breakdown {apply: true}`                                                                     | Roles, places, things: is anything taken for a role that is none  |
+| People          | `character.create` for each, with their own hair, clothes and colours; `film.role {name, voice}`          | `render_image` of each from the front                             |
+| Places          | `set.create {kind, variant, light, scene}`; scenes at one place share one: `film.scene {number, set}`     | `render_image` through its `camera_spots`                         |
+| Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side |
+| Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                         |
+| Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`           |
+| Weather, magic  | `fx.add {preset, scene}`, `fx.swarm`, `fx.cloth_add`, `fx.ocean_add`                                      | `film_frames {shots}` of the shots that show them                 |
+| Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                    |
+| Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                     |
+| Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                      |
+| Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                     |
+| The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                  |
+| Out             | `film_export {size: "720p", quality: "draft"}`, then `{size: "1080p"}`; `film_publish`                    | `export_status`: `film.check` tells what the file holds           |
+
+You can go back at any step. When the script of a scene changes,
+`film.shots_from_script {scene, replace: true}` makes its shots anew and leaves the other scenes
+alone; after that `film.perform` and `sound.score` make theirs anew too. What was changed by hand is
+left as it is unless `replace` says otherwise, and `film_check` says when the acting no longer fits
+the shots.
+
+### A film in twenty calls
+
+"First Snow", 25 seconds. The script is a screenplay in [Fountain](https://fountain.io/syntax/):
+scene headings, what is seen, and names in capitals over what they say. Introduce people with their
+age and what they wear (`TOVE, 8, a girl in a red scarf`), and write what they do with plain verbs:
+the acting is made from them.
+
+```text
+EXT. VILLAGE SQUARE - DUSK
+
+It snows. Warm light in the windows of the old houses.
+
+TOVE, 8, a girl in a red scarf, walks across the square. She stops and looks up at the sky.
+
+TOVE
+It's here. It's finally here!
+
+She smiles, and opens her hands to the snow.
+```
+
+```json
+[
+  { "operator": "film.settings", "params": { "title": "First Snow", "author": "The 3D-Editor" } },
+  { "operator": "film.script_set", "params": { "text": "EXT. VILLAGE SQUARE - DUSK\n\n…" } },
+  { "operator": "film.script_breakdown", "params": { "apply": true } },
+  {
+    "operator": "character.create",
+    "params": {
+      "name": "Tove",
+      "preset": "mila",
+      "clothes": [
+        { "item": "longsleeve", "color": "#2f5f7a" },
+        { "item": "trousers", "color": "#5a4636" },
+        { "item": "boots", "color": "#6b3a1e" }
+      ]
+    }
+  },
+  {
+    "operator": "set.create",
+    "params": { "kind": "VILLAGE_STREET", "variant": "OLD_TOWN", "light": "DUSK", "scene": "1" }
+  },
+  { "operator": "film.shots_from_script", "params": {} },
+  { "operator": "sound.speak_script", "params": {} },
+  { "operator": "film.perform", "params": {} }
+]
+```
+
+That is a film already: six shots, from the street in the evening to the girl who looks up, what she
+sees, and her line with moving lips. `film_frames {per_shot: 2}` shows it. The rest dresses it:
+
+```json
+[
+  { "operator": "fx.add", "params": { "preset": "snow", "scene": "1" } },
+  {
+    "operator": "fx.cloth_add",
+    "params": { "preset": "SCARF", "wearer": "Tove", "color": [0.45, 0.02, 0.02], "fabric": "WOOL" }
+  },
+  { "operator": "light_rig.auto", "params": {} },
+  { "operator": "look.apply_preset", "params": { "preset": "winter", "target": "film" } },
+  { "operator": "film.title", "params": { "preset": "OPENING", "text": "First Snow" } },
+  { "operator": "film.credits", "params": {} },
+  { "operator": "film.settings", "params": { "fade_in": 12, "fade_out": 24 } },
+  { "operator": "sound.score", "params": { "mood": "WONDER" } },
+  {
+    "operator": "sound.place",
+    "params": {
+      "generator": "ambience.wind",
+      "params": { "kind": "SNOW", "strength": 0.15 },
+      "shot": "1-010",
+      "length": 450
+    }
+  },
+  {
+    "operator": "sound.place",
+    "params": {
+      "generator": "sfx.footsteps",
+      "params": { "surface": "STONE", "shoe": "BOOT", "steps": 7, "weight": 0.1 },
+      "shot": "1-020"
+    }
+  }
+]
+```
+
+`film_listen` then says −16 LUFS, the line 7 dB above music and wind, no silence; `film_check` finds
+nothing, and `film_export` makes the file.
+
+### Looking
+
+- **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
+  shows at once who stands with their back to us. The line under each picture says what the shot is
+  to show: judge the picture by that sentence.
+- **Look at movement with several pictures of a shot** (`per_shot: 4`, or `from`, `to` and `every`),
+  and at faces and hands with `contact_sheet: false`.
+- Ask of each picture: Who is it about, and is that where the eye goes (`grey: true`)? Can the face
+  be read? Is there something behind the head that grows out of it? Does it differ enough from the
+  shot before, and does everybody still look the same way across the cut?
+- **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
+  long or a gesture says the wrong thing it does not know.
+
+### Typical mistakes
+
+| What goes wrong                           | Why, and what helps                                                                                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Somebody does not do what the script says | `film.perform` tells it in `not_acted`: the library has no such movement, or the set has no such thing. Use another verb, make the thing, or add the movement with `action.apply` |
+| Rain or fireflies in every scene          | An effect without `scene` belongs to all of them: `fx.update {effect, scene}`                                                                                                     |
+| A thing of one scene stands in another    | `film.scene {number, only: [...]}` keeps it to its scene                                                                                                                          |
+| The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. Without `replace` it keeps what was changed by hand                                                                        |
+| Faces too dark at night                   | Light them, not the scene: `light_rig.auto` again after a change, or `light_rig.add {rig, subject, shot}` for one person                                                          |
+| The music stops before the film does      | Titles and credits came later: call `sound.score` again, it replaces the old one                                                                                                  |
+| A line cannot be understood               | `film_listen` says how far it stands above the rest; `film.strip_update {gain_db}` of the line, or less music there                                                               |
+| Colours look dull or neon                 | Characters take `#rrggbb`; materials, lights and cloth take linear RGB from 0 to 1, where 0.2 is already a middle tone                                                            |
+| A tool call takes a minute                | Cloth and splashes are reckoned from their first frame on. Give them a `start` shortly before the shot that shows them                                                            |
+
 ## Render budgets
 
 | Purpose                        | Typical settings (ranges the example scripts used while this guide was written)                        |
@@ -996,25 +1147,30 @@ pivot; `view_transform: "NEUTRAL"`.
 Compared with Blender, these are missing; plan around them rather than searching for them:
 
 - **Node editors**: no geometry nodes and no shader node editor. A material is one principled BSDF
-  with at most one image or procedural texture per channel; there is no compositor or video
-  sequencer.
+  with at most one image or procedural texture per channel; there is no compositor. The look of a
+  film is made with `look.*` ([film-look.md](film-look.md)).
 - **Scripting**: no Python. Automation goes through MCP (the web app has a JavaScript console);
   drivers use a small expression language.
-- **Object types**: meshes, curves, text, armatures, empties, cameras and lights only. No
-  metaballs (`generate_blob` and `generate_cloud` produce meshes), NURBS surfaces, lattices,
-  grease pencil, volumes, light probes or speakers.
-- **Modifiers**: the 22 types above; no Remesh, Multiresolution, Skin, Lattice, Hook, Ocean or
+- **Object types**: meshes, curves, text, armatures, empties, cameras and lights only. No metaballs
+  (`generate_blob` and `generate_cloud` produce meshes), NURBS surfaces, lattices, grease pencil,
+  volumes, light probes or speakers (sounds are strips of the film: `sound.*`).
+- **Modifiers**: the 26 types above; no Remesh, Multiresolution, Skin, Lattice, Hook or
   geometry-nodes modifiers.
-- **Simulation**: rigid bodies without constraints or joints. No cloth, soft body, fluid, smoke,
-  dynamic paint or hair. Particle systems are static scatters (no emission over time).
-- **Animation and rigging**: Euler XYZ rotations only, no NLA or action library, no B-bones; bone
+- **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies and moving
+  water are set up by `fx.*` ([film-effects.md](film-effects.md)); fire and smoke are sprites that
+  the engine `PATHTRACER` does not draw. No volumes of fluid or smoke, dynamic paint or hair.
+- **Animation and rigging**: Euler XYZ rotations only, no B-bones and no motion capture files; bone
   constraints are limited to IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit
-  Rotation; object constraints to the 16 types listed above.
+  Rotation; object constraints to the 16 types listed above. Clips and tracks are there: `action.*`,
+  `nla.*` ([film-animation.md](film-animation.md)).
 - **Rendering**: a CPU path tracer and rasterizers; no GPU path tracing, volumes, subsurface
-  scattering, glass (refractive) caustics, motion blur, render passes or light linking. The
-  denoiser is a simple filter, so very low sample counts stay blotchy. `render_animation` makes
-  GIF, APNG, PNG sequences or contact sheets; video files (H.264 or VP9, rasterized) come from
-  `export_video`.
-- **Text and UVs**: one built-in font without text boxes or word wrap; UV unwrapping is
-  projection-based (Smart UV Project, cube, cylinder, sphere), without angle-based unwrapping.
-- **Images**: no operator loads image textures through MCP.
+  scattering, glass (refractive) caustics, render passes or light linking. Motion blur, depth of
+  field, glow and grading belong to the pictures of a film (`film_frames`, `film_export`), not to
+  `render_image`. The denoiser is a simple filter, so very low sample counts stay blotchy.
+  `render_animation` makes GIF, APNG, PNG sequences or contact sheets; video files come from
+  `film_export` (the film with its sound) and `export_video` (clips for video models).
+- **Text and UVs**: one built-in font for text objects, without text boxes or word wrap (titles of a
+  film take font files: `media_import`); UV unwrapping is projection-based (Smart UV Project, cube,
+  cylinder, sphere), without angle-based unwrapping.
+- **Images**: PNG and JPEG inside a project; `media_import` converts other formats. No painting on
+  textures.

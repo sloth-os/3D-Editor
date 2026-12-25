@@ -4,7 +4,7 @@ import { clampNum, smoothstep } from '../../generate/builder';
 import { choice, flag, metres, share } from '../props/define';
 import { SHOPS, wallHeight, type Shop } from '../props/house';
 import { linearHex, makePalette, mixHex, type Palette } from '../palette';
-import { Planner, daylight, eveningLight, facing, mistDensity } from '../planner';
+import { Planner, besideWall, daylight, eveningLight, facing, mistDensity } from '../planner';
 import {
   Site,
   dist,
@@ -1132,6 +1132,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
 
   // ------------------------------------------------------------ light at dusk
   if (p.evening) {
+    const toHouse = (x: number, y: number): number =>
+      Math.min(...lots.map((l) => edgeDistance({ ...l, round: false }, x, y)));
     lampAt
       .slice()
       .sort((a, c) => dist([a[0], a[1]], mid) - dist([c[0], c[1]], mid))
@@ -1141,7 +1143,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
           key: 'lamp_light',
           label: 'Lamp Light',
           at: [q[0], q[1], q[2] + 0.15],
-          energy: 320,
+          // the upper floors reach a little over the street
+          energy: besideWall(320, toHouse(q[0], q[1]) - 0.2),
           color: '#ffbd6b',
           size: 0.12,
         }),

@@ -2,11 +2,10 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { ExportRenderDocument } from '../export/document';
 import type { RenderedImage } from '../render';
 import { MAX_SHEET_PIXELS } from '../render/animation';
-import { blendLayer, flatPicture, type FilmImage } from './compose';
-import { SANS_FACE } from './fonts/face';
+import { flatPicture, type FilmImage } from './compose';
 import { filmFramePlan, renderFilmFrame, type FilmFrameOptions } from './frame';
+import { drawLabel } from './label';
 import { filmTimecode, filmTimeline } from './timeline';
-import { drawTitle } from './title-picture';
 import { frameShape } from './titles';
 
 /*
@@ -69,6 +68,16 @@ export interface SheetLayoutOptions {
 
 const PAPER = [0.11, 0.11, 0.12];
 
+/** Room between the pictures of a sheet. */
+const gapOf = (width: number): number => Math.max(4, Math.round(width * 0.025));
+
+/** How wide pictures may be (even) so that a sheet with so many of them side by side is `width` wide. */
+export function sheetPictureWidth(columns: number, width: number): number {
+  let w = 2 * Math.floor(width / columns / 2);
+  while (w > 2 && columns * (w + gapOf(w)) + gapOf(w) > width) w -= 2;
+  return w;
+}
+
 /** Lays pictures of one size out as a sheet with their labels. */
 export function layFilmSheet(
   pictures: readonly FilmImage[],
@@ -81,7 +90,7 @@ export function layFilmSheet(
   if (pictures.some((p) => p.width !== w || p.height !== h))
     throw new Error('The pictures of a contact sheet must be of one size');
   const line = o.labels === false ? 0 : Math.max(14, Math.round(w * 0.075));
-  const gap = Math.max(4, Math.round(w * 0.025));
+  const gap = gapOf(w);
   const auto = Math.round(Math.sqrt((1.5 * n * (h + line + gap)) / (w + gap)));
   const columns = Math.max(1, Math.min(n, Math.floor(o.columns ?? auto) || 1));
   const rows = Math.ceil(n / columns);
@@ -96,47 +105,18 @@ export function layFilmSheet(
     for (let r = 0; r < h; r++)
       sheet.data.set(p.data.subarray(r * w * 4, (r + 1) * w * 4), ((y + r) * W + x) * 4);
     if (!line || !frames[i]) return;
-    const label = (text: string, align: 'LEFT' | 'RIGHT', v: number): void => {
-      const layer = drawTitle(
-        {
-          text,
-          style: {
-            font: null,
-            size: 0.66,
-            color: [v, v, v, 1],
-            align,
-            x: align === 'LEFT' ? 0.012 : 0.988,
-            y: 0.55,
-            tracking: 0.01,
-            leading: 1,
-            outline: 0,
-            outline_color: [0, 0, 0, 1],
-            shadow: 0,
-            background: [0, 0, 0, 0],
-            animation: 'NONE',
-          },
-          face: SANS_FACE,
-          // safe edges are for screens, not for a line under a picture
-          picture: { aspect: w / line, x0: -0.06, x1: 1.06 },
-          at: 0,
-          length: 1,
-          fade_in: 0,
-          fps: 24,
-        },
-        w,
-        line,
-      );
-      if (layer) blendLayer(sheet, { ...layer, x: layer.x + x, y: layer.y + y + h }, 256);
-    };
+    const label = (text: string, align: 'LEFT' | 'RIGHT', v: number): void =>
+      drawLabel(sheet, text, { x, y: y + h, w, h: line }, { align, color: [v, v, v] });
     label(frames[i].name.slice(0, 40), 'LEFT', 0.92);
     // timecodes are for the wide ones; the name is what a sheet is read by
     if (w >= 150) label(frames[i].timecode, 'RIGHT', 0.55);
   });
-  if (o.grey) toGrey(sheet);
+  if (o.grey) greyPicture(sheet);
   return sheet;
 }
 
-function toGrey(p: FilmImage): void {
+/** Takes the colours out of a picture. */
+export function greyPicture(p: FilmImage): void {
   const d = p.data;
   for (let i = 0; i < d.length; i += 4) {
     const v = (d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19 + 128) >> 8;

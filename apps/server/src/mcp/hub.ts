@@ -169,6 +169,7 @@ export class McpHub {
       renderStore: services.renderStore,
       exports: services.exports,
       store: services.store,
+      film: services.film,
       historyLimits: resolveHistoryLimits(this.opts.history),
     };
     registerTools(server, ctx);

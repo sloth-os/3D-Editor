@@ -575,6 +575,8 @@ export interface FilmSceneInfo {
   staging?: SceneStaging;
   /** What its people do by the script (film.perform); absent: nobody was told to act. */
   acting?: SceneActing;
+  /** What its light was laid for (light_rig.auto, sets/light/lit.ts); absent: it was not laid by itself. */
+  lit?: string;
 }
 
 /** Where somebody of a script scene is when it begins. */

@@ -347,7 +347,29 @@ steps in an empty hall is meant to be quiet. Its report then shows a loudness be
 
 The report has `integrated`, `short_term`, `momentary` (the loudest 3 s and 0.4 s), `range`,
 `true_peak`, the gain (`gain_db`), the loudness `before` it, and the most the limiter took away
-(`limited_db`). More than about 6 dB there means that one sound is far too loud for the rest.
+(`limited_db`). More than about 5 dB there means that one sound is far too loud for the rest.
+
+## Listening
+
+`listenFilm(doc, {from?, to?, buses?, decode?, measured?, width?, onBlock?, pause?})` is for
+somebody who cannot hear the film. It mixes a stretch of it (film frames, at most 600 seconds) as it
+is exported and answers with
+
+- `loudness` of the stretch, of every bus in `buses`, the `target`, and `gain_db` and `limited_db`:
+  what was done to get there,
+- `lines`: everything that is said, with the frame, the loudness of the words, of everything else
+  under them (`rest`) and how far the words stand `above` it in dB; 6 dB and more are understood
+  without effort, 15 dB are a comfortable distance,
+- `silences`: stretches of at least 1.5 seconds without any sound, and `loudest`, the loudest 0.4
+  seconds,
+- `findings` as [the checks](film-editing.md#checks) have them, and `problems` with what could not
+  be played,
+- `image`: the shots, the wave of every bus in its colour, the lines, the spectrum from 45 Hz to 16
+  kHz and the loudness along the film.
+
+`buses` lets only some of them be heard, the others are measured all the same. `onBlock` takes the
+samples, for a file to listen to. `measured` is the `measurement` of an earlier listening to the
+same document and saves measuring the whole film again.
 
 ## Operators
 

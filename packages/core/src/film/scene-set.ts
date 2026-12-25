@@ -59,6 +59,12 @@ export function hourOfHeading(doc: SceneDoc, scene: ScriptScene): string | null 
   return wants && wants !== has ? timeNamed(scene.heading, wants) : null;
 }
 
+/** The hour of its heading a scene has not been given yet; null when it needs none, or has one or a sky of its own. */
+export function missingHour(doc: SceneDoc, scene: ScriptScene): string | null {
+  const info = doc.getFilm().scenes[scene.number];
+  return info?.set && !info.hour && !ownWorld(doc, info) ? hourOfHeading(doc, scene) : null;
+}
+
 /** Words of the hour and the weather that name a light; the first that fits counts. */
 const WORDS: readonly (readonly [RegExp, SetLight])[] = [
   [

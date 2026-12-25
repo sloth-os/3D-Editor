@@ -15,6 +15,7 @@ export {
 } from './write';
 export { LIGHT_RIGS, layRig, type LightRig, type RigLamp } from './light/rigs';
 export { listRigs, type RigInfo, type RigRecord } from './light/rig-write';
+export { sceneLit, type SceneLit } from './light/lit';
 export {
   TIMES_OF_DAY as SET_TIMES_OF_DAY,
   TIME_OF_LIGHT,

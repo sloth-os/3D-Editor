@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import {
+  VOICES,
   actionVerbs,
   filmBreakdown,
   parseFountain,
   parseHeading,
   renameInScript,
+  scriptBreakdown,
   sceneNumbers,
   scriptLinePlaces,
   scriptScenes,
@@ -56,6 +58,25 @@ describe('the scenes of a script', () => {
     expect(objectOf('She pushes the door open.')).toBe('the door open');
     expect(objectOf('The door slides open.')).toBe('');
     expect(objectOf('He looks at her.')).toBe('');
+  });
+
+  it('keeps how somebody is brought in: the age, who they are, what they wear', () => {
+    const who = (action: string) =>
+      Object.fromEntries(
+        scriptBreakdown(parseFountain(`EXT. SQUARE - DAY\n\n${action}`)).cast.map((r) => [
+          r.name,
+          [r.description, r.kind],
+        ]),
+      );
+    expect(who('TOVE, 8, a girl in a red scarf, walks across the square.')).toEqual({
+      TOVE: ['8, a girl in a red scarf', 'child'],
+    });
+    expect(who('MIRA (10), in an oversized yellow coat, climbs the stairs.')).toEqual({
+      MIRA: ['10, in an oversized yellow coat', 'child'],
+    });
+    expect(
+      who('OTTO, a keeper, sits. BEN, in the doorway, waves. ANNA, 30, runs, the lamp in her hand.'),
+    ).toEqual({ OTTO: ['a keeper', 'adult'], BEN: ['', 'adult'], ANNA: ['30', expect.any(String)] });
   });
 
   it('gives a line the time it takes to say', () => {
@@ -122,6 +143,19 @@ describe('the breakdown kept in the film', () => {
     const before = Y.encodeStateAsUpdate(doc.ydoc);
     ok('film.script_breakdown', { apply: true });
     expect(Y.encodeStateAsUpdate(doc.ydoc)).toEqual(before);
+  });
+
+  it('gives a role a ready voice by its name, whole or changed in single things', () => {
+    const { doc, ok, no } = harbourFilm();
+    const voiceOf = (name: string) => doc.getFilm().cast.find((r) => r.name === name)!.voice;
+    ok('film.role', { name: 'OTTO', voice: 'OLD_MAN' });
+    expect(voiceOf('OTTO')).toEqual(VOICES.OLD_MAN);
+    ok('film.role', { name: 'OTTO', voice: { rate: 90 } });
+    expect(voiceOf('OTTO')).toEqual({ ...VOICES.OLD_MAN, rate: 90 });
+    ok('film.role', { name: 'OTTO', voice: { like: 'GIANT', rough: 0.9 } });
+    expect(voiceOf('OTTO')).toEqual({ ...VOICES.GIANT, rough: 0.9 });
+    expect(no('film.role', { name: 'OTTO', voice: 'WIZARD' })).toMatch(/voice/);
+    expect(voiceOf('OTTO')).toEqual({ ...VOICES.GIANT, rough: 0.9 });
   });
 
   it('only reads without apply', () => {

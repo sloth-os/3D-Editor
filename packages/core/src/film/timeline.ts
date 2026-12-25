@@ -377,3 +377,24 @@ export function filmTimecode(frame: number, fps: number): string {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}:${two(f % rate)}`;
 }
+
+/**
+ * The film frame of a time as people write it: seconds (72.5), minutes and seconds ('1:12.5', '0:01:12'), or a
+ * timecode whose last part is frames ('00:01:12:05'). Null when it is none.
+ */
+export function readFilmTime(time: number | string, fps: number): number | null {
+  if (typeof time === 'number') return Number.isFinite(time) && time >= 0 ? Math.round(time * fps) : null;
+  const parts = time.trim().split(/[:;]/);
+  if (
+    parts.length > 4 ||
+    !parts.every((p, i) => (i === parts.length - 1 ? /^\d+(\.\d+)?$/ : /^\d+$/).test(p))
+  )
+    return null;
+  const n = parts.map(Number);
+  // a timecode counts whole seconds of round(fps) frames, as filmTimecode writes it
+  const frames = n.length === 4 ? n.pop()! : 0;
+  const seconds = n.reduce((sum, v) => sum * 60 + v, 0);
+  return parts.length === 4
+    ? seconds * Math.max(1, Math.round(fps)) + Math.round(frames)
+    : Math.round(seconds * fps);
+}
