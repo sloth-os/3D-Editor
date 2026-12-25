@@ -36,7 +36,7 @@ export interface CrowdResult {
 }
 
 /** Below this share of the picture's height a member is drawn from the coarse mesh. */
-const FAR = 0.13;
+const FAR = 0.08;
 
 /** A body as it is read from the document. */
 interface Read {
@@ -75,7 +75,7 @@ function coarseShape(s: Shape, height: number): Shape {
   const known = coarse.get(s.mesh);
   if (known) return known;
   const { mesh, skin, parts } = s;
-  const cell = height / 26;
+  const cell = height / 34;
   const slotOf = new Uint8Array(parts.length);
   mesh.faces.forEach((f, i) => f.forEach((v) => (slotOf[v] = mesh.faceMaterials[i] ?? 0)));
   const p = mesh.positions;
@@ -84,7 +84,7 @@ function coarseShape(s: Shape, height: number): Shape {
   const sum: number[] = [];
   const first: number[] = [];
   for (let v = 0; v < parts.length; v++) {
-    const k = [0, 1, 2].map((a) => Math.floor(p[v * 3 + a] / cell)).join() + `|${parts[v]}|${slotOf[v]}`;
+    const k = [0, 1, 2].map((a) => Math.floor(p[v * 3 + a] / cell)).join() + `|${skin[v * 8]}|${parts[v]}|${slotOf[v]}`;
     let n = boxes.get(k);
     if (n === undefined) {
       boxes.set(k, (n = first.length));
@@ -172,9 +172,10 @@ const kit = (doc: SceneDoc): Kept => {
   return k;
 };
 
-function bent(shape: Shape, r: Read, loop: string, phase: number, colors: number[]): MeshData {
+/** The matrices of the bones at a moment of a loop. */
+function moment(r: Read, loop: string, phase: number): Float64Array | null {
   const l = r.loops.get(loop) ?? r.loops.values().next().value;
-  if (!l) return { ...shape.mesh, colors };
+  if (!l) return null;
   const u = phase * l.steps;
   const i = Math.floor(u) % l.steps;
   const j = (i + 1) % l.steps;
@@ -182,8 +183,20 @@ function bent(shape: Shape, r: Read, loop: string, phase: number, colors: number
   const t = u - Math.floor(u);
   const m = new Float64Array(n);
   for (let k = 0; k < n; k++) m[k] = l.m[i * n + k] * (1 - t) + l.m[j * n + k] * t;
-  return skinned(shape.mesh, shape.skin, m, colors);
+  return m;
 }
+
+function bent(shape: Shape, r: Read, m: Pick<Member, 'loop' | 'phase' | 'from'>, colors: number[]): MeshData {
+  const at = moment(r, m.loop, m.phase);
+  if (!at) return { ...shape.mesh, colors };
+  const was = m.from && moment(r, m.from.loop, m.from.phase);
+  if (was) for (let k = 0; k < at.length; k++) at[k] += (was[k] - at[k]) * m.from!.left;
+  return skinned(shape.mesh, shape.skin, at, colors);
+}
+
+/** Moments are rounded, so that members who do the same at the same time share a mesh. */
+const MOMENTS = 20000;
+const rounded = (u: number): number => Math.round(u * MOMENTS) % MOMENTS;
 
 /** The members of one crowd at a frame, in its own space, with the bodies they are copies of. */
 export function crowdMembers(
@@ -228,14 +241,20 @@ export function evaluateCrowds(ctx: CrowdContext): CrowdResult {
     places.members(frame).forEach((m, i) => {
       const { s, body, r } = sources[m.body];
       const matrix = multiply4(o.worldMatrix, m.matrix);
-      let far = !cam && c.count > 60;
+      let far = !cam && c.count > 300;
       if (cam && view) {
         const w = cam.worldMatrix;
         const d = Math.hypot(matrix[12] - w[12], matrix[13] - w[13], matrix[14] + body.height / 2 - w[14]);
         far = body.height / (d * view) < FAR;
       }
-      const q = Math.round(m.phase * 20000) % 20000;
-      const id = `${s.id}@${m.loop}:${q}:${m.dress}${far ? 'f' : ''}${tones && `:${tones}`}`;
+      const q = rounded(m.phase);
+      const from = m.from && {
+        loop: m.from.loop,
+        phase: rounded(m.from.phase) / MOMENTS,
+        left: Math.round(m.from.left * 100) / 100,
+      };
+      const over = from ? `<${from.loop}:${rounded(from.phase)}:${from.left}` : '';
+      const id = `${s.id}@${m.loop}:${q}${over}:${m.dress}${far ? 'f' : ''}${tones && `:${tones}`}`;
       if (!variants.has(id)) {
         const key = `${s.meshKey ?? ''}|${id}|${body.loops.find((l) => l.name === m.loop)?.data.length ?? 0}`;
         let mesh = store.meshes.get(key);
@@ -245,12 +264,19 @@ export function evaluateCrowds(ctx: CrowdContext): CrowdResult {
           const cKey = `${s.meshKey ?? ''}|${s.id}|${m.dress}|${far}|${tones}`;
           let colors = store.colors.get(cKey);
           if (!colors) store.colors.set(cKey, (colors = dressed(shape, m.dress, c.colors, m.body)));
-          mesh = bent(shape, r, m.loop, q / 20000, colors);
+          mesh = bent(shape, r, { loop: m.loop, phase: q / MOMENTS, from }, colors);
         } else store.meshes.delete(key);
         store.meshes.set(key, mesh);
         variants.set(id, { ...s, id, mesh, baseMesh: mesh, meshKey: `crowd ${key}` });
       }
-      instances.push({ id: `${o.id}:${i}`, ownerId: o.id, sourceId: id, matrix });
+      instances.push({
+        id: `${o.id}:${i}`,
+        ownerId: o.id,
+        sourceId: id,
+        matrix,
+        // birds far up are none of what shadows and bounds are fitted to
+        ...(c.move.form === 'FLOCK' && { particle: true }),
+      });
     });
   }
   const most = Math.max(MOST_KEPT, variants.size);

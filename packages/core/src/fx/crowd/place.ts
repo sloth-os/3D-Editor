@@ -17,6 +17,8 @@ export interface Member {
   loop: string;
   /** Share of the loop that is done, 0…1. */
   phase: number;
+  /** What it comes from, while it goes over to the loop: the share of the old one that is left. */
+  from?: { loop: string; phase: number; left: number };
   /** Which body it is a copy of, and which colours it wears. */
   body: number;
   dress: number;
@@ -70,6 +72,10 @@ const drift = (x: number, line: number, key: number): number => {
   gradientNoise(x, line * 0.731 + 0.37, line * 0.173 + 0.61, key, out4);
   return out4[0];
 };
+
+/** How long somebody takes from one thing to the next (s). */
+const CHANGE = 0.4;
+const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -156,24 +162,30 @@ export class CrowdPlaces {
     const turn = Math.floor(i / n);
     const body = (i + Math.floor(this.chance(turn, 11) * n)) % n;
     const [a, b] = this.data.size;
-    const dress = Math.floor(this.chance(i, 12) * DRESSES);
+    const dress = this.data.same_clothes ? 0 : Math.floor(this.chance(i, 12) * DRESSES);
     // who wears the same is one of two in time, not of eight: the fewer different meshes a frame has the better
-    const ahead = ((dress * 2 + (this.chance(i, 14) < 0.5 ? 0 : 1)) * 3 + body * 5) % PHASES;
+    const ahead =
+      ((this.data.same_clothes
+        ? Math.floor(this.chance(i, 14) * PHASES)
+        : dress * 2 + (this.chance(i, 14) < 0.5 ? 0 : 1)) *
+        3 +
+        body * 5) %
+      PHASES;
     return { body, dress, size: mix(a, b, this.chance(i, 13)), mine: ahead / PHASES };
   }
 
   private standing(m: CrowdStanding, i: number, frame: number): Member {
     const { body, dress, size, mine } = this.look(i);
     const at: Vec3 = [m.places[i * 4], m.places[i * 4 + 1], m.places[i * 4 + 2]];
-    let loop = m.acts[0]?.loop ?? '';
-    let phase = 0;
+    let now = { loop: '', phase: 0 };
+    let from: Member['from'];
     for (const [k, act] of m.acts.entries()) {
-      const l = this.bodies[body].loops.get(act.loop);
-      if (!l) continue;
-      const round = l.seconds * this.fps;
+      const known = act.loops.filter((x) => this.bodies[body].loops.has(x));
+      if (!known.length) continue;
+      const loop = known[Math.floor(this.chance(i, 40 + k) * known.length)];
+      const round = this.bodies[body].loops.get(loop)!.seconds * this.fps;
       if (k === 0) {
-        phase = fract((frame - act.frame) / round + mine);
-        loop = act.loop;
+        now = { loop, phase: fract((frame - act.frame) / round + mine) };
         continue;
       }
       let late = this.chance(i, 20 + k) ** 1.4 * act.spread;
@@ -181,13 +193,25 @@ export class CrowdPlaces {
         late +=
           (Math.hypot(at[0] - act.from[0], at[1] - act.from[1], at[2] - act.from[2]) / act.speed) * this.fps;
       // each begins at the beginning of the loop; the moments are shared, so that meshes are
-      const step = round / PHASES;
+      const step = act.speed ? 2 : Math.max(1, round / PHASES);
       const begun = frame - act.frame - Math.round(late / step) * step;
       if (begun < 0) continue;
-      phase = fract(begun / round);
-      loop = act.loop;
+      const over = CHANGE * this.fps;
+      from =
+        begun < over && now.loop && now.loop !== loop
+          ? { ...now, left: 1 - smooth(begun / over) }
+          : undefined;
+      now = { loop, phase: fract(begun / round) };
     }
-    return { matrix: facing(at, m.places[i * 4 + 3], 0, 0, size), loop, phase, body, dress };
+    const { loop, phase } = now;
+    return {
+      matrix: facing(at, m.places[i * 4 + 3], 0, 0, size),
+      loop,
+      phase,
+      ...(from && { from }),
+      body,
+      dress,
+    };
   }
 
   private walking(m: CrowdWalking, i: number, frame: number): Member {
@@ -196,11 +220,9 @@ export class CrowdPlaces {
     const { body, dress, size, mine } = this.look(i);
     const l = this.bodies[body].loops.get(m.loop);
     // lanes beside each other, and in each lane the same gap: whoever walks at one speed never meets
-    const lanes = Math.max(1, Math.min(count, Math.floor(m.width / LANE)));
+    const { lanes, gap } = crowdLanes(m, count, way.length);
     const lane = i % lanes;
-    const rows = Math.ceil(count / lanes);
     const row = Math.floor(i / lanes);
-    const gap = way.length / rows;
     const free = Math.max(0, gap - CLOSE) / gap;
     const back = lane < Math.round(lanes * m.against);
     const place = (row + this.chance(lane, 15) + (this.chance(i, 16) - 0.5) * free) * gap;
@@ -321,3 +343,9 @@ export class CrowdPlaces {
 /** Width of a lane, and how close behind each other people walk (m). */
 export const LANE = 0.75;
 export const CLOSE = 1.1;
+
+/** The lanes of a street that is `long`, and how far behind each other people walk in them on average. */
+export function crowdLanes(m: Pick<CrowdWalking, 'width'>, count: number, long: number) {
+  const lanes = Math.max(1, Math.min(count, Math.floor(m.width / LANE)));
+  return { lanes, gap: long / Math.ceil(count / lanes) };
+}

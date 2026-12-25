@@ -107,11 +107,11 @@ function yard() {
     source: 'mcp' as const,
     report: () => {},
   };
-  const run = (id: string, p?: unknown) => reg.run<Record<string, never>>(ctx as never, id, p);
+  const run = (id: string, p?: unknown) => reg.run<Record<string, unknown>>(ctx as never, id, p);
   const ok = (id: string, p?: unknown): Record<string, any> => {
     const r = run(id, p);
     if (!r.ok) throw new Error(r.error);
-    return r.result;
+    return r.result!;
   };
   const mesh = (name: string, m: MeshData, location: [number, number, number]) =>
     doc.addObject({ type: 'MESH', name, data: doc.addMesh(name, m), location });

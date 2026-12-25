@@ -32,7 +32,23 @@ const brokenObject: Estimator = (ctx, p) => {
     // (a face with three corners and their places, as text)
     extraJson: 60_000 * 60 + pieces * 300 * 90,
   });
-  return { ...made, bytes: made.bytes + scene.bytes };
+  return made && { ...made, bytes: made.bytes + scene.bytes };
+};
+
+/** The bodies of a crowd, up to 12 of some thousand faces with their loops, each made in a scene of its own. */
+const crowdObjects: Estimator = (_ctx, p) => {
+  const characters = Array.isArray(p.characters) ? p.characters.length : 0;
+  const most = typeof p.variants === 'number' ? p.variants : 6;
+  const bodies = Math.min(12, Math.max(1, characters || most));
+  const detail = typeof p.detail === 'number' ? Math.min(4, Math.max(0.4, p.detail)) : 1;
+  const made = withObjects(null, {
+    objects: bodies + 2,
+    datablocks: { meshes: bodies + 1, materials: 5 },
+    // a body: its faces and places as text, and up to a dozen loops
+    extraJson: Math.round(bodies * (900_000 * detail + 700_000)) + 2000 * 60,
+  });
+  // the whole character it is made from
+  return made && { ...made, bytes: made.bytes + 180_000_000 };
 };
 
 /** Looks at one frame of the scene: its evaluation, and the particles it may have. */
@@ -55,6 +71,7 @@ export const FX_COSTS: OperatorCosts = {
     'fx.cloth_add': clothObject,
     'fx.rope_add': clothObject,
     'fx.shatter': brokenObject,
+    'fx.crowd': crowdObjects,
     'fx.describe': lookAtFrame,
     'fx.emitter': lookAtFrame,
   },

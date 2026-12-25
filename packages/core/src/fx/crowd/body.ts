@@ -18,8 +18,8 @@ import { base64Encode, stableStringify } from '../../util/json';
 import { CROWD_PARTS, packMatrices, type CrowdBody, type CrowdLoop, type CrowdPart } from './data';
 
 /*
- * The bodies of a crowd. A character is made once in a scene of its own, thinned to a tenth of its faces, its
- * parts joined into one mesh that carries their colours at the vertices, and the matrices of its bones taken
+ * The bodies of a crowd. A character is made once in a scene of its own, thinned to some three thousand
+ * faces, its parts joined into one mesh that carries their colours at the vertices, and the matrices of its bones taken
  * down while it does what the crowd is to do.
  */
 
@@ -33,7 +33,8 @@ export interface LoopWish {
   name: string;
   /** Clip of the library. */
   clip?: string;
-  mirror?: boolean;
+  /** Seated all the while: the clip moves the upper body alone. */
+  seated?: boolean;
   /** Metres a second. */
   walk?: number;
 }
@@ -108,6 +109,60 @@ const partOf = (name: string): CrowdPart =>
             ? 'OTHER'
             : 'TOP';
 
+/**
+ * Locks of hair are many small closed bodies, which lose hardly a face when edges are drawn together: here
+ * what lies in one small box becomes a point, in boxes as large as it takes.
+ */
+function clustered(m: MeshData, want: number): MeshData {
+  const p = m.positions;
+  for (let cell = 0.008; ; cell *= 1.25) {
+    const boxes = new Map<string, number>();
+    const sum: number[] = [];
+    const to = new Int32Array(p.length / 3);
+    for (let v = 0; v < to.length; v++) {
+      const k = `${Math.floor(p[v * 3] / cell)},${Math.floor(p[v * 3 + 1] / cell)},${Math.floor(p[v * 3 + 2] / cell)}`;
+      let n = boxes.get(k);
+      if (n === undefined) {
+        boxes.set(k, (n = sum.length / 4));
+        sum.push(0, 0, 0, 0);
+      }
+      to[v] = n;
+      for (let a = 0; a < 3; a++) sum[n * 4 + a] += p[v * 3 + a];
+      sum[n * 4 + 3]++;
+    }
+    const known = new Set<string>();
+    const faces = m.faces.flatMap((f) => {
+      const g = f.map((v) => to[v]).filter((v, k, l) => v !== l[(k + 1) % l.length]);
+      if (g.length < 3 || new Set(g).size < g.length) return [];
+      const key = [...g].sort((a, b) => a - b).join();
+      if (known.has(key)) return [];
+      known.add(key);
+      return [g];
+    });
+    if (faces.length > want * 1.15 && cell < 0.2) continue;
+    return createMesh({
+      positions: Array.from({ length: (sum.length / 4) * 3 }, (_, i) => {
+        const n = Math.floor(i / 3) * 4;
+        return sum[n + (i % 3)] / sum[n + 3];
+      }),
+      faces,
+    });
+  }
+}
+
+/** Faces a part may have at detail 1. */
+const BUDGET: Partial<Record<CrowdPart, number>> = {
+  SKIN: 700,
+  HAIR: 550,
+  TOP: 750,
+  BOTTOM: 450,
+  SHOES: 220,
+  OTHER: 160,
+};
+
+/** Triangles of a mesh. */
+const corners = (m: MeshData): number => m.faces.reduce((n, f) => n + f.length - 2, 0);
+
 /** Joins the thinned parts of the character of `doc` into one mesh. */
 function thinned(doc: SceneDoc, parts: { part: string; id: string }[], detail: number): Thin {
   const positions: number[] = [];
@@ -123,22 +178,30 @@ function thinned(doc: SceneDoc, parts: { part: string; id: string }[], detail: n
     const o = doc.getObject(id)!;
     const whole = doc.getMesh(o.data!)!;
     const count = whole.faces.length;
-    // small things (glasses, a hat) keep their shape, large ones may lose more
-    const want = Math.max(Math.min(count, 60), count * (part === 'Eyes' ? 0.12 : 0.085) * detail);
-    const thin = want < count * 0.9 ? collapseDecimate(whole, want / count, { triangulate: true }) : whole;
+    const want = Math.min(count, Math.max(60, (BUDGET[partOf(part)] ?? 500) * (part === 'Eyes' ? 0.4 : 1) * detail));
+    // borders of stuffs and seams would hold their places: colours are taken over point by point instead
+    const plain: MeshData = { ...whole, uvs: null, colors: null, faceMaterials: whole.faces.map(() => 0) };
+    const thin =
+      want >= count * 0.9
+        ? plain
+        : partOf(part) === 'HAIR'
+          ? clustered(plain, want)
+          : collapseDecimate(plain, want / corners(whole), { triangulate: true });
     const from = nearest(whole.positions, thin.positions);
+    const slotAt = new Uint8Array(whole.positions.length / 3);
+    whole.faces.forEach((f, i) => f.forEach((v) => (slotAt[v] = Math.min(63, whole.faceMaterials[i] ?? 0))));
     const groups = doc.getVertexGroups(o.data!).map((g) => ({ name: g.name, w: decodeFloat32(g.weights) }));
     const slots = o.material_slots.map((s) => (s ? doc.getMaterial(s) : null));
     const kind = partOf(part);
     const slot = kind === 'SKIN' ? 0 : kind === 'HAIR' || kind === 'OTHER' ? 2 : 1;
     const placed = new Map<number, number>();
-    const vertex = (v: number, m: number): number => {
-      const k = v * 64 + m;
-      const known = placed.get(k);
+    const vertex = (v: number): number => {
+      const known = placed.get(v);
       if (known !== undefined) return known;
       const n = positions.length / 3;
-      placed.set(k, n);
+      placed.set(v, n);
       const s = from[v];
+      const m = slotAt[s];
       positions.push(thin.positions[v * 3], thin.positions[v * 3 + 1], thin.positions[v * 3 + 2]);
       top = Math.max(top, thin.positions[v * 3 + 2]);
       const c = tint(slots[m], whole, s);
@@ -163,9 +226,8 @@ function thinned(doc: SceneDoc, parts: { part: string; id: string }[], detail: n
       for (let i = 0; i < 4; i++) skin.push(held[i] ? Math.round((held[i].w / all) * 255) : 0);
       return n;
     };
-    thin.faces.forEach((f, i) => {
-      const m = Math.min(63, thin.faceMaterials[i] ?? 0);
-      faces.push(f.map((v) => vertex(v, m)));
+    thin.faces.forEach((f) => {
+      faces.push(f.map(vertex));
       faceMaterials.push(slot);
     });
   }
@@ -208,7 +270,12 @@ const difference = (a: Float64Array, b: Float64Array): number => {
 };
 
 /** One loop of what the character `id` does in a copy of its scene; null when its kind cannot do it. */
-function loopOf(bytes: Uint8Array, id: string, bones: string[], w: LoopWish): CrowdLoop | null {
+function loopOf(
+  bytes: ReturnType<SceneDoc['toSnapshot']>,
+  id: string,
+  bones: string[],
+  w: LoopWish,
+): CrowdLoop | null {
   const doc = SceneDoc.fromSnapshot(bytes);
   const meta = requireActor(doc, id);
   const ev = new SceneEvaluator(doc);
@@ -254,29 +321,56 @@ function loopOf(bytes: Uint8Array, id: string, bones: string[], w: LoopWish): Cr
     return { name: w.name, seconds, steps: n, stride: seconds * speed, data: packMatrices(all) };
   }
   let seconds: number;
+  let from = 1;
   if (isHumanoidKind(meta.kind)) {
     const clip = libraryClip(w.clip ?? 'idle');
     if (!clip) return null;
     seconds = clip.seconds;
-    applyClip(doc, id, clip, {
-      frame: 1,
-      face: false,
-      mirror: w.mirror,
-      blend_in: 0,
-      blend_out: 0,
-      ...(clip.loop && { repeat: 1 }),
-    });
+    if (w.seated) {
+      const sits = libraryClip('sit_down')!;
+      from = 1 + Math.ceil(sits.seconds * FPS);
+      const still = { face: false, blend_in: 0, blend_out: 0, seat: SEAT };
+      applyClip(doc, id, sits, { ...still, frame: 1 });
+      applyClip(doc, id, libraryClip('sit_idle')!, { ...still, frame: from, repeat: 1 });
+    }
+    if (!w.seated || clip.id !== 'sit_idle')
+      applyClip(doc, id, clip, {
+        frame: from,
+        face: false,
+        blend_in: 0,
+        blend_out: 0,
+        ...(w.seated && { layer: 'upper' as const, blend_in: 5, blend_out: 6 }),
+        ...(clip.loop && { repeat: 1 }),
+      });
   } else {
     const clip = animalClip(w.clip ?? 'stand_idle');
     if (!clip) return null;
     seconds = clip.seconds;
     applyAnimalClip(doc, meta, clip, { frame: 1, blend_in: 0, blend_out: 0 });
   }
+  const back: Vec3 = [0, 0, 0];
+  if (w.seated) {
+    // whoever sits is where the seat is, not where the feet are
+    const o = ev.evaluate(from).byId.get(id)!;
+    const hips = o.pose?.bones.get('hips');
+    if (hips) back[1] = multiply4(o.worldMatrix, hips.matrix)[13];
+  }
   const n = steps(seconds);
+  const at = (k: number) => matricesAt(ev, id, bones, from + (seconds * FPS * k) / n, back);
+  const first = at(0);
+  // the last moment leads to the first, whatever the clip leaves between them
+  const gap = at(n - 0.01).map((v, i) => first[i] - v);
   const all: number[] = [];
-  for (let k = 0; k < n; k++) all.push(...matricesAt(ev, id, bones, 1 + (seconds * FPS * k) / n, [0, 0, 0]));
+  for (let k = 0; k < n; k++) {
+    const t = k / n;
+    const share = t * t * (3 - 2 * t);
+    all.push(...at(k).map((v, i) => v + gap[i] * share));
+  }
   return { name: w.name, seconds, steps: n, data: packMatrices(all) };
 }
+
+/** Height of a seat (m). */
+export const SEAT = 0.44;
 
 /** Bodies made lately: making a person again takes seconds. Their making depends on nothing but the key. */
 const made = new Map<string, MadeBody>();
@@ -288,7 +382,15 @@ export function crowdBody(spec: CharacterSpec, loops: readonly LoopWish[], detai
   const known = made.get(key);
   if (known) return known;
   const doc = SceneDoc.create({ empty: true });
-  const c = createCharacter(doc, spec);
+  // (a coarse character is made in a third of the time)
+  const c = createCharacter(doc, {
+    ...spec,
+    detail: detail > 1.5 ? 1 : 0,
+    // stripes finer than the mesh would come out as spots
+    ...(detail < 2 && {
+      clothes: spec.clothes?.map(({ pattern: _p, pattern_color: _c, ...worn }) => worn),
+    }),
+  });
   const thin = thinned(doc, c.parts, detail);
   const id = c.character;
   // the bones alone from here on

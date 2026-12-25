@@ -38,10 +38,10 @@ export interface CrowdBody {
 export const CROWD_PARTS = ['SKIN', 'HAIR', 'TOP', 'BOTTOM', 'SHOES', 'OTHER'] as const;
 export type CrowdPart = (typeof CROWD_PARTS)[number];
 
-/** From `frame` on the members do `loop`; each begins up to `spread` frames later. */
+/** From `frame` on each member does one of `loops`, beginning up to `spread` frames later. */
 export interface CrowdAct {
   frame: number;
-  loop: string;
+  loops: string[];
   spread: number;
   /** A wave: it runs through them from this point (of the crowd's own space) at so many metres a second. */
   from?: Vec3;
@@ -102,8 +102,15 @@ export interface CrowdData {
   size: [number, number];
   /** Colours of their tops, scene-linear; none: as each body wears, and shades of it. */
   colors: Vec3[];
+  /** All wear what their bodies wear: soldiers, copies of one character. */
+  same_clothes?: boolean;
   move: CrowdStanding | CrowdWalking | CrowdFlock;
+  /** What the operator was asked for, so that a change of one thing leaves the others. */
+  asked?: Record<string, unknown>;
 }
+
+/** A copy that belongs to a crowd: its source is a body as it is bent at the frame (`body@loop:moment:dress`). */
+export const isCrowdCopy = (i: { sourceId: string }): boolean => i.sourceId.includes('@');
 
 const crowdField = (o: Pick<ObjectData, 'crowd'> | null | undefined) =>
   o?.crowd as { kind?: string } | null | undefined;

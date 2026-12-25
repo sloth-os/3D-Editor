@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { EvaluatedScene } from '../eval/evaluate';
 import type { SpriteBatch } from './types';
+import { isCrowdCopy } from './crowd/data';
 
 /*
  * Where in the world the effects of an object are seen: for reports, and for a camera that is to show
@@ -29,7 +30,15 @@ export function effectBounds(scene: Seen, id: string): EffectBox | null {
   };
   for (const b of scene.sprites)
     if (b.ownerId === id && !b.around) for (let i = 0; i < b.count; i++) add(b.positions, i * 3, b.sizes[i]);
-  for (const i of scene.instances) if (i.ownerId === id && i.particle) add(i.matrix, 12, 0);
+  for (const i of scene.instances) {
+    if (i.ownerId !== id) continue;
+    if (i.particle) add(i.matrix, 12, 0);
+    else if (isCrowdCopy(i)) {
+      // from the feet to the crown
+      add(i.matrix, 12, 0);
+      max[2] = Math.max(max[2], i.matrix[14] + 1.75 * i.matrix[10]);
+    }
+  }
   return min[0] <= max[0] ? { min, max } : null;
 }
 

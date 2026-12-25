@@ -36,6 +36,8 @@ import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPres
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
 import { emittersOf, storedEmitterSettings } from './tracks';
 import { oceanOf } from './water/float';
+import { describeCrowd, registerCrowdOperator, removeCrowd } from './crowd/operators';
+import { crowdOf } from './crowd/data';
 import { registerClothOperators, removeCloth } from './cloth/operators';
 import { registerRopeOperators } from './cloth/rope-operators';
 import { piecesOf, registerShatterOperator, removeShatter } from './shatter/operators';
@@ -263,6 +265,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
   registerShatterOperator(reg);
   registerWindOperator(reg);
   registerSwarmOperator(reg);
+  registerCrowdOperator(reg);
   reg.register(
     defineOperator({
       id: 'fx.add',
@@ -471,7 +474,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
       id: 'fx.remove',
       label: 'Remove Effect',
       description:
-        'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, swarms of fx.swarm, and moving waters of fx.ocean_add ' +
+        'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, swarms of fx.swarm, crowds of fx.crowd, and moving waters of fx.ocean_add ' +
         '(the still water they stood for is seen again, what floated on them stands still). What fx.shatter broke is whole again.',
       category: 'Effects',
       schema: z.object({
@@ -482,7 +485,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           const o = ctx.doc.resolveObject(ref);
           const broken = o && piecesOf(ctx.doc, o);
           if (broken) return broken;
-          return o && (o.swarm || oceanOf(o) || o.modifiers.some((m) => m.type === 'CLOTH'))
+          return o && (o.swarm || crowdOf(o) || oceanOf(o) || o.modifiers.some((m) => m.type === 'CLOTH'))
             ? o
             : resolveEffect(ctx, ref);
         });
@@ -495,6 +498,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
             removeCloth(ctx.doc, id) ||
             removeShatter(ctx.doc, id) ||
             removeSwarm(ctx.doc, id) ||
+            removeCrowd(ctx.doc, id) ||
             removeEffect(ctx.doc, id);
         const left = ctx.state.selectedIds.filter((id) => ctx.doc.getObject(id));
         const active = ctx.state.activeId;
@@ -536,6 +540,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           if (!o) throw new OperatorError(`There is no object '${p.effect}'`, 'NOT_FOUND');
           if (o.swarm)
             return { ...describeSwarm(doc, o), seen: seenAt(doc, o.id, p.frame ?? ctx.state.frame) };
+          if (crowdOf(o)) return describeCrowd(doc, o);
           const systems = emittersOf(o);
           if (!systems.length) throw new OperatorError(`'${o.name}' has no emitters`, 'INVALID_PARAMS');
           return {
@@ -582,11 +587,11 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           }),
           effects: doc
             .listObjects()
-            .filter((o) => emittersOf(o).length || o.swarm)
+            .filter((o) => emittersOf(o).length || o.swarm || crowdOf(o))
             .map((o) => ({
               effect: o.id,
               name: o.name,
-              preset: o.swarm ? 'fx.swarm' : (o.effect?.preset ?? null),
+              preset: o.swarm ? 'fx.swarm' : crowdOf(o) ? 'fx.crowd' : (o.effect?.preset ?? null),
               set: setNameOf(doc, o),
               ...(o.effect && { options: o.effect.options }),
               emitters: emittersOf(o).map((s) => s.name),
