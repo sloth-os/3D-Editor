@@ -140,8 +140,8 @@ registerPanel({
   label: 'Sets',
   slot: 'right',
   workspaces: ['Layout'],
+  // the first workspace of everybody: it opens on the properties
   before: 'properties',
-  opens: true,
   load: () => import('../stage/sets/SetsPanel').then((m) => m.SetsPanel),
 });
 
