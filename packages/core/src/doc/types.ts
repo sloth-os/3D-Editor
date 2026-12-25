@@ -416,6 +416,11 @@ export interface LightData {
    * larger values give softer sun shadows in the path tracer.
    */
   angle?: number;
+  /**
+   * Ids of the objects it lights, with everything that hangs from them (absent: all). For the pictures of
+   * the film: a fill or an edge of light on a figure leaves the set alone. Viewport and path tracer light all.
+   */
+  only?: string[];
 }
 
 export type CameraType = 'PERSP' | 'ORTHO';

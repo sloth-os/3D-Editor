@@ -237,10 +237,14 @@ export class SceneEvaluator {
     const shown = only ? fs.objects.filter((o) => only.has(o.id)) : fs.objects;
     for (const o of shown) fs.world(o.id);
 
+    const view = shotScene(doc, opts.shot);
     const materialCache = new Map<string, MaterialData | null>();
     const material = (id: string | null): MaterialData | null => {
       if (!id) return null;
-      if (!materialCache.has(id)) materialCache.set(id, fs.get<MaterialData>('material', id));
+      if (!materialCache.has(id)) {
+        const m = fs.get<MaterialData>('material', id);
+        materialCache.set(id, m && view ? view.material(m) : m);
+      }
       return materialCache.get(id)!;
     };
 
@@ -472,7 +476,6 @@ export class SceneEvaluator {
       }
     };
 
-    const view = shotScene(doc, opts.shot);
     // objects of sets the shot leaves out need no geometry, unless something still seen instances them
     const skipHidden =
       !!view?.hidesAny &&
@@ -496,8 +499,10 @@ export class SceneEvaluator {
         modifierErrors: [],
         constraintErrors: fs.constraintErrors.get(o.id) ?? [],
         simulated: !!simulated?.has(o.id),
-        materials: o.material_slots.map((s) => material(s)),
+        materials: (view ? view.slots(o) : o.material_slots).map((s) => material(s)),
       };
+      const ruled = view ? view.hidden(o) : null;
+      if (ruled !== null) ev.visible = ev.renderVisible = !ruled && collectionVisible(o.collection);
       const away = !!view?.hides(o);
       if (away) ev.visible = ev.renderVisible = false;
       if (away && skipHidden) {

@@ -400,6 +400,40 @@ export interface ShotLight {
   /** Factor of its energy. */
   gain?: number;
   color?: Vec3;
+  /** Its power in watts here, before `gain`: a street lamp that is off by day burns in a night scene. */
+  energy?: number;
+}
+
+/** What a scene or shot shows otherwise than the document has it; it holds for all that hangs from the object. */
+export interface ShotObject {
+  /** false shows what is hidden for renders: the lamps of a rig, the moon of a night. */
+  hide?: boolean;
+  /** Its materials here, slot by slot: the lit panes of a house by night. */
+  materials?: (string | null)[];
+}
+
+/** What a scene or shot does to one material: its colour (linear), and how it glows. */
+export interface ShotMaterial {
+  color?: Vec3;
+  glow?: number;
+  glow_color?: Vec3;
+}
+
+/** An hour a scene or shot gives its set, kept to be made again when the set changes (sets/light/hours.ts). */
+export interface SceneHour {
+  /** Id of TIMES_OF_DAY. */
+  time: string;
+  /** The set it was made for. */
+  set: string | null;
+  /** What else was asked of it. */
+  sun_azimuth?: number;
+  sun_elevation?: number;
+  mist?: number;
+  brightness?: number;
+  /** Parameters of the set's kind that differ then: calmer waves, a beam that is off. */
+  params?: Record<string, unknown>;
+  /** The objects made for it alone, and the overrides and fields of the world and look it wrote. */
+  wrote: { lights: string[]; objects: string[]; materials: string[]; world: string[]; look: string[] };
 }
 
 /** A note of a review of the shot. */
@@ -467,6 +501,11 @@ export interface ShotFilmData {
   world: Partial<WorldSettings> | null;
   /** Lights this shot changes, by light object id. */
   lights: Record<string, ShotLight>;
+  /** Objects and materials it shows otherwise, by id (absent: none). */
+  objects?: Record<string, ShotObject>;
+  materials?: Record<string, ShotMaterial>;
+  /** The hour it plays at when it is not that of its scene (set.time_of_day). */
+  hour?: SceneHour | null;
   /** What this shot changes of the film's look. */
   look: Partial<LookSettings> | null;
   /** How it begins from the shot before it (null: a cut). */
@@ -525,7 +564,12 @@ export interface FilmSceneInfo {
   /** Its light: what it changes of the world, of the lamps (by object id) and of the film's look. */
   world: Partial<WorldSettings> | null;
   lights: Record<string, ShotLight>;
+  /** Objects and materials it shows otherwise, by id (absent: none). */
+  objects?: Record<string, ShotObject>;
+  materials?: Record<string, ShotMaterial>;
   look: Partial<LookSettings> | null;
+  /** The hour it plays at when it is not that of its set (set.time_of_day); absent: the set's own. */
+  hour?: SceneHour | null;
   notes: string;
   /** Who stands where when it begins (film.stage); absent: nobody was given a place. */
   staging?: SceneStaging;

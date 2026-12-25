@@ -22,6 +22,8 @@ import { checkSetParams, checkSetSize, findSet } from './operators';
 import { SET_PALETTE_NAMES } from './palette';
 import { SEASONS } from './planner';
 import { SET_KINDS, planSet, type SetRequest } from './plan';
+import { renewHours } from './light/hours';
+import { requestOf } from './request';
 import { SET_PROPS } from './props';
 import { pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
 
@@ -63,31 +65,8 @@ export function setWind(doc: SceneDoc, root: string, wind: number, yaw?: number)
   });
 }
 
-const BASICS = ['size', 'season', 'density', 'age', 'mist', 'palette'] as const;
-
-/** What a set was planned from. */
-function requestOf(
-  set: SetRecord,
-): Required<Pick<SetRequest, 'kind' | 'variant' | 'seed' | 'params'>> & SetRequest {
-  const kind = SET_KINDS[set.info.kind];
-  if (!kind)
-    throw new OperatorError(
-      `'${set.name}' is of a kind this version does not know (${set.info.kind})`,
-      'FAILED',
-    );
-  const all = set.info.params;
-  const own = Object.fromEntries(Object.entries(all).filter(([k]) => k in kind.schema.shape));
-  return {
-    kind: kind.id,
-    variant: set.info.variant,
-    seed: set.info.seed,
-    ...(Object.fromEntries(BASICS.map((k) => [k, all[k]])) as Partial<SetRequest>),
-    params: own,
-  };
-}
-
-/** Plans a set anew and writes over it. */
-function rewrite(
+/** Plans a set anew and writes over it; the hours that scenes give it are made again. */
+export function rewrite(
   ctx: OperatorContext,
   set: SetRecord,
   request: SetRequest,
@@ -101,20 +80,23 @@ function rewrite(
   const made = writeSet(doc, plan, { name: set.name, cameras, extras, into: set, reset: o.reset });
   const now = readSet(doc, set.root)!;
   if (o.world) placeWorld(doc, now);
+  renewHours(doc, set.collection);
   setSelection(ctx, [set.root]);
   for (const w of plan.warnings) ctx.report('WARNING', w);
   return { plan, made, now };
 }
 
-/** Gives the sky of a set as it is now to who has it from it: its scenes, else the project. */
-function placeWorld(doc: SceneDoc, set: SetRecord): string[] {
+/** Gives the sky of a set as it is now to who has it from it: its scenes without an hour of their own, else the project. */
+export function placeWorld(doc: SceneDoc, set: SetRecord): string[] {
   const world = skyOfSet(doc, set) ?? {};
   const film = doc.getFilm();
-  const mine = Object.entries(film.scenes).filter(([, s]) => s.set === set.collection && s.world);
-  if (!mine.length) {
+  const playing = Object.entries(film.scenes).filter(([, s]) => s.set === set.collection && s.world);
+  const mine = playing.filter(([, s]) => !s.hour);
+  if (!playing.length) {
     doc.updateWorld(world);
     return [];
   }
+  if (!mine.length) return [];
   doc.updateFilm({
     scenes: {
       ...film.scenes,
@@ -577,7 +559,7 @@ const skySchema = z.object({
 function skyOverSet(ctx: OperatorContext, p: z.output<typeof skySchema>) {
   const { doc } = ctx;
   const set = findSet(doc, p.set);
-  const { sky: _old, ...rest } = set.info.extras ?? {};
+  const { sky: _old, hour: _hour, ...rest } = set.info.extras ?? {};
   const request = requestOf(set);
   const kind = SET_KINDS[request.kind];
   if (kind.own_sky) throw new OperatorError(`'${set.name}' ${kind.own_sky}`, 'INVALID_PARAMS');

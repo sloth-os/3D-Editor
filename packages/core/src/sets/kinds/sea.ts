@@ -26,6 +26,8 @@ export interface SeaOptions {
   heading: number;
   /** Rocks and posts the water breaks at: x, y, radius. */
   breaks?: readonly (readonly [number, number, number])[];
+  /** Where it lies quieter, as under a boat that rests on it: x, y, radius. */
+  calm?: readonly (readonly [number, number, number])[];
   /** Where there is water. */
   where?: (x: number, y: number) => boolean;
   palette: Palette;
@@ -84,7 +86,9 @@ export function sea(pl: Planner, o: SeaOptions): void {
       const ground = known ? site.height(x, y) : -30;
       const depth = o.level - ground;
       const cell = Math.max(stepAt(xs, i), stepAt(ys, j)) / 2;
-      const calm = 0.12 + 0.88 * smoothstep(0.2, 3.2, depth);
+      let calm = 0.12 + 0.88 * smoothstep(0.2, 3.2, depth);
+      for (const [cx, cy, r] of o.calm ?? [])
+        calm *= 0.15 + 0.85 * smoothstep(r * 0.7, r * 2, Math.hypot(x - cx, y - cy));
       const h = height(x, y, cell) * calm;
       positions.push(x, y, o.level + h);
       dry.push(depth < -0.9 - 1.6 * o.waves || (o.where !== undefined && !o.where(x, y)));

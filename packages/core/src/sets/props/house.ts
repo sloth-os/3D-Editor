@@ -218,7 +218,7 @@ export function buildHouse(o: HouseOptions): Shape {
           addWindow(b, {
             w: h.w,
             h: h.h,
-            lit: o.lit && rng.chance(0.6),
+            lit: rng.chance(0.6) && o.lit,
             panes: [2, 2],
             casing: 0.08,
             shutters: false,
@@ -241,7 +241,7 @@ export function buildHouse(o: HouseOptions): Shape {
         addWindow(b, {
           w: h.w,
           h: h.h,
-          lit: o.lit && rng.chance(0.5),
+          lit: rng.chance(0.5) && o.lit,
           panes: [2, 2],
           casing: 0.08,
           rng,
@@ -251,7 +251,7 @@ export function buildHouse(o: HouseOptions): Shape {
   });
 
   // ------------------------------------------------ windows and doors of the front
-  const lit = () => o.lit && rng.chance(0.78);
+  const lit = () => rng.chance(0.78) && o.lit;
   for (const h of front.slice(1))
     if (h !== shopWin)
       unit([h.x, -D / 2, base + h.z], 0, () =>
@@ -435,7 +435,9 @@ function frame(
   const bar = (x0: number, x1: number, a: number, c: number) => {
     if (x1 - x0 < 0.03 || c - a < 0.03) return;
     b.tint(rng.range(0.82, 1));
-    addBox(b, [x0, y, a], [x1, 0.02, c], { mat: S.timber });
+    // the ends of the beams stand out a little over the side walls
+    const [e0, e1] = [x0 < 0.001 - L / 2 ? 0.012 : 0, x1 > L / 2 - 0.001 ? 0.012 : 0];
+    addBox(b, [x0 - e0, y, a], [x1 + e1, 0.02, c], { mat: S.timber });
   };
   const levels = [z0];
   for (let f = 1; f < floors; f++) if (f * FLOOR > z0 + 0.5 && f * FLOOR < z1 - 0.5) levels.push(f * FLOOR);

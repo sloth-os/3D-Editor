@@ -1,3 +1,4 @@
+import { namePart } from '../views';
 import type { Vec2 } from '../../math/types';
 import { clampNum, smoothstep } from '../../generate/builder';
 import { choice, count, flag, metres, share } from '../props/define';
@@ -307,6 +308,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
       H[1],
       { label: 'Cabin', layer: 'structures', yaw, foot: 2, solid: { half: [3, 2.6] }, height: 5 },
     );
+    namePart(pl, cabin, 'Cabin Window', ['glass', 'pane']);
+    namePart(pl, cabin, 'Cabin Door', ['door']);
     if (lit)
       pl.lamp({
         key: 'window_light',

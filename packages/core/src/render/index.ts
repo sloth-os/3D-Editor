@@ -582,14 +582,25 @@ function buildLights(
   otherLight = false,
   skyCaster: LightCaster | null = null,
   film = false,
-): { data: Float64Array; count: number; studio: boolean; casters: (LightCaster | null)[] } {
+): {
+  data: Float64Array;
+  count: number;
+  studio: boolean;
+  casters: (LightCaster | null)[];
+  /** For the lamps that light certain objects only: which (null: all). */
+  only: (readonly string[] | null)[];
+} {
   const out: number[] = [];
+  const only: (readonly string[] | null)[] = [];
   // per packed light: how it casts shadows (`SoftwareRenderOptions.shadows`), or null
   const casters: (LightCaster | null)[] = [];
   // a procedural sky lights the scene itself (its sun, when up): no studio rig
   if (skyLight) {
     out.push(...skyLight);
-    if (skyLight.length) casters.push(skyCaster);
+    if (skyLight.length) {
+      casters.push(skyCaster);
+      only.push(null);
+    }
   }
   for (const o of scene.objects) {
     if (o.type !== 'LIGHT' || !o.light || !o.renderVisible) continue;
@@ -609,6 +620,7 @@ function buildLights(
       kind === LIGHT_SUN ? energy : kind === LIGHT_AREA ? energy / Math.PI : energy / (4 * Math.PI);
     const cosHalf = Math.cos(Math.min(Math.PI, Math.max(0, l.spot_size)) / 2);
     const radius = Math.max(0.01, l.type === 'AREA' ? l.size / 2 : l.shadow_soft_size);
+    only.push(l.only?.length ? l.only : null);
     out.push(
       kind,
       M[12],
@@ -665,7 +677,7 @@ function buildLights(
     );
   }
   if (out.length || skyLight || envLit || otherLight)
-    return { data: new Float64Array(out), count: out.length / LIGHT_STRIDE, studio: false, casters };
+    return { data: new Float64Array(out), count: out.length / LIGHT_STRIDE, studio: false, casters, only };
   // studio rig: key, fill and rim suns fixed relative to the camera (view-space directions → world)
   const rig: [number, number, number, number][] = [
     [-0.45, 0.6, 0.65, 2.0],
@@ -681,7 +693,30 @@ function buildLights(
     out.push(LIGHT_SUN, 0, 0, 0, -toLight[0], -toLight[1], -toLight[2], e, e, e, 0, 0, 0);
   }
   // (the camera-relative rig never casts shadows)
-  return { data: new Float64Array(out), count: rig.length, studio: true, casters: rig.map(() => null) };
+  const none = rig.map(() => null);
+  return { data: new Float64Array(out), count: rig.length, studio: true, casters: none, only: none };
+}
+
+/**
+ * For the lamps with a list of the objects they light: which lamps pass an object by, asked with its id. Whatever
+ * hangs from a listed object is lit with it. Null for an object that every lamp lights.
+ */
+function linkedLights(
+  scene: EvaluatedScene,
+  only: readonly (readonly string[] | null)[],
+): (id: string) => Uint8Array | null {
+  const known = new Map<string, Uint8Array | null>();
+  return (id) => {
+    let away = known.get(id);
+    if (away !== undefined) return away;
+    const line = new Set<string>();
+    for (let cur: string | null = id; cur && !line.has(cur); cur = scene.byId.get(cur)?.data.parent ?? null)
+      line.add(cur);
+    away = Uint8Array.from(only, (ids) => (ids && !ids.some((x) => line.has(x)) ? 1 : 0));
+    if (!away.includes(1)) away = null;
+    known.set(id, away);
+    return away;
+  };
 }
 
 /** A packed light's shadow caster and whether the light's own `use_shadow` is on. */
@@ -849,6 +884,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const objectIndex = new Map(objectTable?.map((id, i) => [id, i]) ?? []);
   // materials and GENERATED texture spaces once per item (shared by the probe faces and the view)
   const texSpaces = new Map<MeshData, Bounds | null>();
+  const unlitBy = lights?.only.some((ids) => ids) ? linkedLights(scene, lights.only) : null;
   const draws = meshes.map((o, n) => {
     const mesh = o.mesh!;
     const hasColors = !!mesh.colors && mesh.colors.length === (mesh.positions.length / 3) * 4;
@@ -913,13 +949,15 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       fallback.water.material.water = fallback.water;
     }
     if (wet) mats = [];
-    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet };
+    const unlit = unlitBy ? unlitBy(o.object.id) : null;
+    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet, unlit };
   });
   // world-space vertices per item, shared by the main view, the shadow maps and the probe's faces
   const worldCache = new Map<Mat4, WorldVertices>();
   const drawItem = (ras: Rasterizer, d: (typeof draws)[number]) => {
     ras.objectIndex = d.objIndex;
     ras.itemIndex = d.itemIndex;
+    ras.unlit = d.unlit;
     if (d.texSpace) ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback, d.texSpace);
     else ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback);
   };
@@ -956,22 +994,30 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         return ras.depth;
       };
     /** The depths a lamp of the film sees, without its own glowing parts: bulbs, shades, flames. */
-    const lampPass: FilmDepthPass = (role, lamp) => (v, w, h) => {
-      const ras = new Rasterizer(w, h, v, {
-        color: NO_SAMPLES,
-        cov: NO_SAMPLES,
-        depth: pooledFloat32(`film shadow:${role}`, w * h),
-      });
-      ras.mode = SHADE_DEPTH;
-      ras.sortTriangles = false;
-      ras.nested = true;
-      ras.bufferCache = RENDER_BUFFERS;
-      ras.worldCache = worldCache;
-      for (const d of draws)
-        if (!d.wet && !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp)))
-          drawItem(ras, d);
-      return ras.depth;
-    };
+    const lampPass =
+      (i: number): FilmDepthPass =>
+      (role, lamp) =>
+      (v, w, h) => {
+        const ras = new Rasterizer(w, h, v, {
+          color: NO_SAMPLES,
+          cov: NO_SAMPLES,
+          depth: pooledFloat32(`film shadow:${role}`, w * h),
+        });
+        ras.mode = SHADE_DEPTH;
+        ras.sortTriangles = false;
+        ras.nested = true;
+        ras.bufferCache = RENDER_BUFFERS;
+        ras.worldCache = worldCache;
+        for (const d of draws)
+          if (
+            !d.wet &&
+            // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
+            d.unlit?.[i] !== 1 &&
+            !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp))
+          )
+            drawItem(ras, d);
+        return ras.depth;
+      };
     const lamps = lights.casters.filter((c) => c?.kind === 'lamp' && (c.use || shadowMode === true));
     const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
     let boxes: Bounds[] | null = null;
@@ -979,13 +1025,13 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       if (!c || (shadowMode === 'scene' && !c.use)) return null;
       if (c.kind === 'lamp')
         return lamps.indexOf(c) < MAX_SHADOW_LAMPS
-          ? filmMap(lampShadow(c.lamp, sizes.side, lampPass, String(i)))
+          ? filmMap(lampShadow(c.lamp, sizes.side, lampPass(i), String(i)))
           : null;
       if (c.kind === 'film spot')
-        return filmMap(spotShadow(c.lamp, c.angle, sizes.spot, lampPass, String(i)));
+        return filmMap(spotShadow(c.lamp, c.angle, sizes.spot, lampPass(i), String(i)));
       if (c.kind === 'sun' && opts.filmLight)
         return bounds
-          ? filmMap(sunShadow(c.toLight, c.angularRadius, view, bounds, sizes.sun, lampPass, String(i)))
+          ? filmMap(sunShadow(c.toLight, c.angularRadius, view, bounds, sizes.sun, lampPass(i), String(i)))
           : null;
       if (c.kind === 'sun') {
         boxes ??= draws
@@ -1000,7 +1046,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     if (opts.filmLight && bounds && shadowMaps) {
       const packed = lights.data;
       const casting = lights.casters.flatMap((c, i): BounceLight[] => {
-        if (!c || !maps[i]) return [];
+        if (!c || !maps[i] || lights.only[i]) return [];
         const o = i * LIGHT_STRIDE;
         const color: Vec3 = [packed[o + 7], packed[o + 8], packed[o + 9]];
         if (c.kind === 'sun') return [{ kind: 'sun', toLight: c.toLight, color }];

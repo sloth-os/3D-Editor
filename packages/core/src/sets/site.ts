@@ -570,7 +570,7 @@ export class Site {
     shade?: (x: number, y: number) => number;
     /** Leaves out cells (under water that is opaque, inside houses). */
     skip?: (x: number, y: number) => boolean;
-    /** Where the rock is broken: its faces are cut in two and drawn flat. */
+    /** Where the rock is broken: its faces are cut in two and drawn flat, along a border that runs across cells. */
     broken?: (x: number, y: number) => boolean;
   }): { surface: SetSurface; base: [number, number, number] } {
     const zs = this.build();
@@ -606,18 +606,27 @@ export class Site {
       }
     const faces: number[][] = [];
     const flat: boolean[] = [];
+    const rock = o.broken && smoothed(this.xs, this.ys, o.broken);
     for (let j = 0; j + 1 < H; j++)
       for (let i = 0; i + 1 < W; i++) {
         const [x, y] = [(this.xs[i] + this.xs[i + 1]) / 2, (this.ys[j] + this.ys[j + 1]) / 2];
         if (o.skip?.(x, y)) continue;
         const n = j * W + i;
-        if (o.broken?.(x, y)) {
-          faces.push([n, n + 1, n + W + 1], [n, n + W + 1, n + W]);
-          flat.push(true, true);
-        } else {
-          faces.push([n, n + 1, n + W + 1, n + W]);
+        const q = [n, n + 1, n + W + 1, n + W];
+        const hard = rock ? q.map((v) => rock[v]) : null;
+        const count = hard ? hard[0] + hard[1] + hard[2] + hard[3] : 0;
+        if (count < 3) {
+          faces.push(q);
           flat.push(false);
+          continue;
         }
+        // cut beside the corner that is no rock, else from edge to edge where the land falls least
+        const soft = hard!.indexOf(0);
+        const level = Math.abs(zs[q[0]] - zs[q[2]]) <= Math.abs(zs[q[1]] - zs[q[3]]);
+        const k = soft >= 0 ? soft + 1 : level ? 0 : 1;
+        const at = (m: number): number => q[(k + m) % 4];
+        faces.push([at(0), at(1), at(2)], [at(0), at(2), at(3)]);
+        flat.push(true, soft < 0);
       }
     return {
       base,
@@ -636,6 +645,30 @@ export class Site {
       },
     };
   }
+}
+
+/** A yes or no at the points of a grid (1, 0), without single points and with its corners rounded. */
+function smoothed(
+  xs: readonly number[],
+  ys: readonly number[],
+  f: (x: number, y: number) => boolean,
+): Uint8Array {
+  const W = xs.length;
+  const H = ys.length;
+  let now = Uint8Array.from({ length: W * H }, (_, n) => (f(xs[n % W], ys[Math.floor(n / W)]) ? 1 : 0));
+  for (let pass = 0; pass < 2; pass++) {
+    const next = now.slice();
+    for (let j = 1; j + 1 < H; j++)
+      for (let i = 1; i + 1 < W; i++) {
+        const n = j * W + i;
+        let sum = 0;
+        for (const d of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) sum += now[n + d];
+        if (sum <= 3) next[n] = 0;
+        else if (sum >= 5) next[n] = 1;
+      }
+    now = next;
+  }
+  return now;
 }
 
 /** Grid lines of one axis: `cell` apart up to `half` from the middle, then wider and wider to `reach`. */
