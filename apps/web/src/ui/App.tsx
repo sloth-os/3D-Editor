@@ -453,7 +453,12 @@ const chosenSide = signal<Partial<Record<Workspace, string>>>({});
 /** The workspace's panels in the right column: one as it is, several under a strip of tabs. */
 function SidePanels({ s, ws }: { s: ProjectSession; ws: Workspace }) {
   const tabs = sideTabsOf(s, ws);
-  const chosen = tabs.find((t) => t.id === chosenSide.value[ws]) ?? tabs.find((t) => t.opens) ?? tabs[0];
+  // it opens on the panel that says so, else on its own first one, wherever that stands in the strip
+  const [own] = WORKSPACES[ws].side;
+  const chosen =
+    tabs.find((t) => t.id === chosenSide.value[ws]) ??
+    tabs.find((t) => t.opens) ??
+    tabs.find((t) => t.id === own)!;
   if (tabs.length === 1) return <>{chosen.render()}</>;
   return (
     <>

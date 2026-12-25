@@ -21,10 +21,10 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 | Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                                            |                                      |
 | Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                                            | Material Preview                     |
 | Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | **Properties**, Face, Pose, Motion                    |                                      |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | Properties, Face, **Pose**, Motion                    |                                      |
 | FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | **Effects**, Properties                               |                                      |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
-| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet        | **Clip**, Director (Shots)                            | The film                             |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                       | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
+| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots)                            | The film                             |
 | Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)                       | The film                             |
 | Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                                            |                                      |
 
@@ -610,7 +610,7 @@ registerPanel({
   slot: 'right', // the right column; 'bottom': a tab under the viewport
   workspaces: ['Story'], // where it is offered
   before: 'director', // the tab it stands before; without it: at the end
-  opens: true, // its workspaces open on it
+  opens: true, // its workspaces open on it; without it, on their own first panel
   load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
 });
 ```
