@@ -345,7 +345,13 @@ export class Transport {
   }
 
   shotNow(): FilmShot | null {
-    return filmPictureAt(this.film, this.frame.peek())?.view?.shot ?? null;
+    const frame = this.frame.peek();
+    return (
+      filmPictureAt(this.film, frame)?.view?.shot ??
+      // (in the middle of a dip nothing of a shot is seen, and one is there)
+      this.film.shots.find((x) => frame >= x.start && frame < x.start + x.length) ??
+      null
+    );
   }
 
   // ---------------------------------------------------------------- playing the film
