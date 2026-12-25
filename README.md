@@ -99,8 +99,9 @@ editor can be improved from real usage.
   edit timeline that plays the film with its sound; checks that say what is wrong and what mends it.
   See [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
-  subtitles, made by the server (MCP, REST). Pictures are kept between exports, so a changed title
-  or a new mix takes seconds. See [docs/film-export.md](docs/film-export.md).
+  subtitles, made by the server (MCP, REST) or by the browser itself. The server keeps the pictures
+  between exports, so a changed title or a new mix takes seconds. See
+  [docs/film-export.md](docs/film-export.md).
 - **Model store** – 173 original procedural models (furniture, props, food, nature, buildings,
   street, sports, vehicles, people and animals) and, through the server, the Khronos glTF samples,
   Poly Haven, Sketchfab, Poly Pizza and your own JSON catalogs: searched lazily, downloaded and
