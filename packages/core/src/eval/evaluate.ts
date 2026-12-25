@@ -35,6 +35,8 @@ import { evaluateCurveSplines } from '../curve/spline';
 import { expandInstances } from '../instancing/expand';
 import type { EvaluatedInstance } from '../instancing/types';
 import type { SpriteBatch } from '../fx/types';
+import { crowdOf } from '../fx/crowd/data';
+import { evaluateCrowds } from '../fx/crowd/evaluate';
 import { evaluateEffects, hasEmitters } from '../fx/evaluate';
 import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
@@ -479,7 +481,7 @@ export class SceneEvaluator {
     // objects of sets the shot leaves out need no geometry, unless something still seen instances them
     const skipHidden =
       !!view?.hidesAny &&
-      !fs.objects.some((o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o)));
+      !fs.objects.some((o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o) || !!o.crowd));
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {
@@ -562,6 +564,16 @@ export class SceneEvaluator {
         for (const e of res.errors) fs.errors.push({ source: `instances:${e.objectId}`, message: e.message });
       } catch (e) {
         fs.errors.push({ source: 'instances', message: (e as Error).message });
+      }
+    }
+    if (!only && fs.objects.some((o) => crowdOf(o))) {
+      try {
+        // the members' meshes are found by id like those of objects, but are none of the scene's objects
+        const res = evaluateCrowds({ doc, frame, objects: out, byId });
+        instances = [...instances, ...res.instances];
+        for (const v of res.variants) byId.set(v.id, v);
+      } catch (e) {
+        fs.errors.push({ source: 'crowd', message: (e as Error).message });
       }
     }
     let sprites: SpriteBatch[] = [];

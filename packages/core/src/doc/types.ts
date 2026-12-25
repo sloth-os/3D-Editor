@@ -99,6 +99,8 @@ export interface ObjectData {
   effect?: EffectRecord | null;
   /** A swarm of small lights with its way through the scene (fx/swarm.ts SwarmData); absent: none. */
   swarm?: Record<string, unknown> | null;
+  /** A crowd or a flock, or a body its members are copies of (fx/crowd/data.ts CrowdData, CrowdBody); absent: none. */
+  crowd?: Record<string, unknown> | null;
 }
 
 /** How an object rides the waves of a water: its own place and keys say where on the water it is. */
