@@ -92,7 +92,7 @@ editor can be improved from real usage.
   Fountain, broken down into scenes, roles and lines; a camera plan with everybody on their marks;
   27 ready characters, people and creatures, and any other from a few numbers, with faces, hands,
   hair and clothes; 14 kinds of places in 60 variants with hours, weather and light that sets
-  itself; 85 ready movements, motion capture from BVH files, and `film.perform`, which acts what the
+  itself; 86 ready movements, motion capture from BVH files, and `film.perform`, which acts what the
   script says with voices and moving lips; fire, rain, snow, sea, cloth, ropes and swarms; motion
   blur, focus, soft shadows, reflections, beams of light, ink lines and 22 finished looks; spoken
   lines, a score and sound effects made without any recording, and a mix at the right loudness; an

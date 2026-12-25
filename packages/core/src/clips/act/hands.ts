@@ -5,7 +5,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import { faceTo, moveAlongPath } from '../../desk/characters';
 import type { HandShape } from '../../character/hand-shape';
 import { OperatorError } from '../../operators/context';
-import { sideSign, vsub, type Side } from '../../desk/characters/rig';
+import { sideSign, vscale, vsub, type Side } from '../../desk/characters/rig';
 import { applyClip, type AppliedClip, type ApplyClipOptions, type ClipTouch } from './apply';
 import { DEG, deltaOf, headOf } from './body';
 import { contactsOn, reacher, wheelContacts, type ReachFor } from './goals';
@@ -31,7 +31,16 @@ export interface HandReachOptions extends ReachFor {
   shape?: HandShape;
   lean?: number;
   look?: number;
+  /** What it closes round comes along: lifted off first, then to where it is carried, before the body or beside the leg. */
+  takes?: 'before' | 'beside';
 }
+
+/** Where a hand has what is carried before the body, in arm lengths from the shoulder: out, forward, up. */
+const CARRIES: Vec3 = [0.1, 0.6, -0.36];
+/** How far what is taken is lifted off first (arm lengths). */
+const LIFTS_OFF = 0.17;
+/** An arm goes no further than this (arm lengths). */
+const STRETCHED = 0.97;
 
 const FULL_TURN = 4.8;
 
@@ -124,7 +133,7 @@ export function plainReach(
   doc: SceneDoc,
   f: Figure,
   contacts: readonly HandContact[],
-  o: Pick<HandReachOptions, 'come' | 'go' | 'shape' | 'lean' | 'look'> & { label?: string },
+  o: Pick<HandReachOptions, 'come' | 'go' | 'shape' | 'lean' | 'look' | 'takes'> & { label?: string },
 ): ReachResult {
   const fps = doc.getScene().fps;
   const b = f.body;
@@ -177,14 +186,27 @@ export function plainReach(
     ];
     const tip = c.how === 'tip';
     const palm: ArmKey['palm'] = tip ? [-0.25, 0, -1] : 'in';
+    const up: Vec3 = [to[0], 0.94 * to[1], to[2] + LIFTS_OFF];
+    const lifted = vscale(up, Math.min(1, STRETCHED / length3(up)));
+    const ends: ArmKey['to'] = o.takes === 'before' ? CARRIES : 'hang';
+    const half: Vec3 =
+      o.takes === 'before'
+        ? ([0, 1, 2].map((i) => 0.4 * lifted[i] + 0.6 * CARRIES[i]) as Vec3)
+        : mid(0.5, 0.05, 0.08);
+    const after: ArmKey[] = o.takes
+      ? [
+          { t: t1 + (0.28 * go) / fps, to: lifted, elbow: 34, palm, bend: 0 },
+          { t: t1 + (0.66 * go) / fps, to: half, elbow: 30, palm, bend: 0 },
+        ]
+      : [{ t: t1 + (0.5 * go) / fps, to: mid(0.42, 0.03, 0), elbow: 30, bend: 6 }];
     const keys: ArmKey[] = [
       { t: lead, to: 'hang', bend: 0 },
       // up first and then out, the elbow ahead of the hand
       { t: lead + 0.45 * w, to: mid(0.4, 0.05, 0.06), elbow: 34, bend: 12 },
       { t: t0, to, elbow: 34, palm, bend: 0 },
       { t: Math.max(t0 + 1 / fps, t1), to, elbow: 34, palm, bend: 0 },
-      { t: t1 + (0.5 * go) / fps, to: mid(0.42, 0.03, 0), elbow: 30, bend: 6 },
-      { t: t1 + go / fps, to: 'hang', bend: 0 },
+      ...after,
+      { t: t1 + go / fps, to: ends, bend: 0 },
     ];
     const name = c.hand === 'L' ? 'armL' : 'armR';
     clip[name] = [...(clip[name] ?? []), ...keys];

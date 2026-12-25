@@ -46,7 +46,7 @@ function inWords(a: Act, fps: number): string {
     case 'STANCE':
       return STANCE_WORDS[a.stance];
     case 'CLIP':
-      return `${a.clip.replace(/^pose:/, 'pose ')}${a.upper ? ' (arms and head only)' : ''}`;
+      return `${a.clip.replace(/^pose:/, 'pose ')}${a.upper ? ' (arms and head only)' : ''}${a.at ? `, hands at ${a.at.what}` : ''}`;
     case 'HOLD':
       return `takes ${a.what}${a.let_go === null ? '' : ` and lets go of it at frame ${a.let_go}`}`;
     case 'FLY':

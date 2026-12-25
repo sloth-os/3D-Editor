@@ -13,6 +13,11 @@ const BY_WORDS: readonly [verb: RegExp, rest: RegExp, clip: string][] = [
   [/^shake$/, /\bhead\b/i, 'shake_head'],
   [/^shake$/, /\b(?:hands?|fist)\b/i, 'talk_firm'],
   [/^(?:tap|knock|rap)$/, /./, 'tap_glass'],
+  [
+    /^(?:lift|raise|hold|swing|wave)$/,
+    /(?=.*\b(?:lamps?|lanterns?|lights?|torch|candle)\b)(?=.*\b(?:high|aloft|over (?:his|her|their) heads?)\b)/i,
+    'signal_lamp',
+  ],
   [/^(?:lift|raise|hold)$/, /\b(?:lamps?|lanterns?|lights?|torch|candle)\b/i, 'lift_lamp'],
   [/^(?:lift|raise)$/, /\bhead\b/i, 'raise_head'],
   [/^(?:lift|raise|hold)$/, /\b(?:hands?|arms?|finger)\b/i, 'halt'],

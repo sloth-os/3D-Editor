@@ -337,9 +337,10 @@ function placeOf(
     const moves = id ? goes(id) : ashore(t) ? passes(t) : undefined;
     // what stands still is looked at in its middle, what moves where it is
     const follow = id && (small || moves || doc.listFCurves(id).length) ? id : null;
-    if (sails && id === sails.on) return { ...t, id, small, carries: carries(t) };
+    const touch = id ? { touch: id } : {};
+    if (sails && id === sails.on) return { ...t, id, ...touch, small, carries: carries(t) };
     const changes = (from: number, to: number) => !!id && !ours.has(id) && changesIn(doc, id, from, to);
-    return { ...t, id: follow, small, changes, ...(moves && { moves }) };
+    return { ...t, id: follow, ...touch, small, changes, ...(moves && { moves }) };
   };
   /** A swarm of lights: eyes follow the lamp that goes with it. */
   const swarm = (id: string, label: string, s: SwarmData): PerformThing => {

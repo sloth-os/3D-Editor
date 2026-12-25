@@ -1,3 +1,4 @@
+import { firstTurnTime } from '../desk/characters/gait';
 import type { Vec3 } from '../math/types';
 import { presenceOf, type ScenePresence } from './going';
 import { PerformGaze, TURNS_FROM } from './perform-gaze';
@@ -158,12 +159,13 @@ export class PerformMoves {
     const down = goal.seat ? this.frames(STANCE_SECONDS.sit + 0.6) : 0;
     /** The time there is for the feet: up to what comes next, and the end of what the picture shows. */
     const room_ = Math.max(t.to, Math.min(soft, hard)) - t.from - up - down - (t.rest ?? 0);
-    const time = (speed: number, metres = length) => this.frames(metres / speed + SETS_OFF);
+    let off = SETS_OFF + (goal.backwards ? 0 : this.turnsIn(p, start, points));
+    const time = (speed: number, metres = length) => this.frames(metres / speed + off);
     let speed = v;
     // whoever leaves is cut away from on the way
     if (!goal.out) {
       if (time(v) > room_)
-        speed = Math.min(HURRIES * v, Math.max(v, length / Math.max(0.2, room_ / this.s.fps - SETS_OFF)));
+        speed = Math.min(HURRIES * v, Math.max(v, length / Math.max(0.2, room_ / this.s.fps - off)));
       // the picture is cut where they set off: it finds them on the way
       const shown = Math.min(room_ / this.s.fps - SETS_OFF, t.rest ? SHOWN_S : WAY_S);
       const most = Math.max(1.2, speed * Math.max(0.4, shown));
@@ -173,8 +175,12 @@ export class PerformMoves {
         start = cut.at;
         length = most;
         this.put(p, t.from, start, yawTo(start, points[0]), text);
+        off = SETS_OFF;
       } else {
-        if (start === begins) this.put(p, t.from, start, yawTo(start, points[0] ?? route.to), text);
+        if (start === begins) {
+          this.put(p, t.from, start, yawTo(start, points[0] ?? route.to), text);
+          off = SETS_OFF;
+        }
         this.s.hurried += Math.max(0, time(v) - time(speed));
       }
     }
@@ -185,7 +191,7 @@ export class PerformMoves {
       // out of the door, else straight on
       const yaw = goal.yaw(p.at) ?? headingOf(start, points, p.yaw);
       const last = points[points.length - 1] ?? start;
-      const more = ((until - from) / this.s.fps - SETS_OFF) * speed - length;
+      const more = ((until - from) / this.s.fps - off) * speed - length;
       const on = this.onward(p, last, yaw, more);
       points = [...points, ...on.points];
       length += on.length;
@@ -193,14 +199,14 @@ export class PerformMoves {
       if (from + time(speed) < until) {
         speed = Math.min(
           speed,
-          Math.max(LINGERS * speed, length / Math.max(0.2, (until - from) / this.s.fps - SETS_OFF)),
+          Math.max(LINGERS * speed, length / Math.max(0.2, (until - from) / this.s.fps - off)),
         );
         from += Math.min(this.frames(LINGERS_S), Math.max(0, until - from - time(speed)));
       }
     }
     const to = from + time(speed);
     const back = goal.backwards ? null : this.gaze.goes(p, from, start, points, goal.what);
-    this.along(p, { from, to, text, start, points, length, verb, backwards: goal.backwards });
+    this.along(p, { from, to, text, start, points, length, verb, off, backwards: goal.backwards });
     p.seat = goal.seat ? goal : null;
     if (goal.out) return this.gone(p, Math.min(to, Math.max(seen, from + 1)), text);
     if (goal.seat) {
@@ -213,16 +219,24 @@ export class PerformMoves {
     return null;
   }
 
+  /** What somebody needs to turn into a way before the first step (s). */
+  private turnsIn(p: Player, start: Readonly<Vec3>, points: readonly Vec3[]): number {
+    const by = Math.abs(wrap(headingOf(start, points, p.yaw) - p.yaw));
+    return firstTurnTime(p.b.person ? 'humanoid' : 'quadruped', p.b.height, by);
+  }
+
   /** Puts somebody on a way: the act, and where they are and what they can do once it is over. */
   private along(
     p: Player,
     w: Pick<Extract<Act, { type: 'WALK' }>, 'from' | 'to' | 'text' | 'start' | 'points' | 'length'> & {
       verb: string;
+      /** What of the time goes for setting off, turning into the way and stopping (s). */
+      off?: number;
       backwards?: boolean;
     },
   ): void {
     const { from, to, start, points } = w;
-    const speed = w.length / Math.max(0.05, (to - from) / this.s.fps - SETS_OFF);
+    const speed = w.length / Math.max(0.05, (to - from) / this.s.fps - (w.off ?? SETS_OFF));
     const act: Act = {
       type: 'WALK',
       who: p.b.who,

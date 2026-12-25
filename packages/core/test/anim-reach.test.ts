@@ -92,6 +92,17 @@ describe('anim.reach', () => {
     expect(Math.abs(b[2] - a[2]) / apart(a, b)).toBeLessThan(0.75);
   });
 
+  it('takes by its handle what has one', () => {
+    person('man', 'Ann');
+    const at = [-0.25, -0.5, 1.1];
+    for (const name of ['Lantern', 'Parcel']) box(name, at, [0.12, 0.12, 0.3]);
+    run('anim.reach', { actor: 'Ann', object: 'Lantern', hand: 'right', frame: 30, until: 40 });
+    const high = hand('Ann', 'R', 35)[2];
+    expect(Math.abs(high - 1.25)).toBeLessThan(0.05);
+    run('anim.reach', { actor: 'Ann', object: 'Parcel', hand: 'right', frame: 90, until: 100 });
+    expect(hand('Ann', 'R', 95)[2]).toBeLessThan(high - 0.05);
+  });
+
   it('goes along with what moves', () => {
     person('man', 'Ann');
     box('Tray', [-0.2, -0.5, 1], [0.3, 0.2, 0.05]);

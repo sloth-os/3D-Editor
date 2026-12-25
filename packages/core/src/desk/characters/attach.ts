@@ -24,7 +24,7 @@ import { DESK_PROPS } from '../props';
 import { keyPose, poseChannelPaths } from './actor';
 import { legFrame, legRigs, solveLeg, type LegSolution } from './gait';
 import { blueprintOf, isHumanoidKind, onlyDeskBones, requireBuiltKind } from './kinds';
-import { hangingOf, hungAt, subtreeBounds } from './handles';
+import { carriedBeside, hangingOf, hungAt, subtreeBounds } from './handles';
 import { KeyWriter, bonePath, channelKeys } from './keys';
 import { humanoidStoop } from './mannequin';
 import { HUMAN_POSE_SPECS, groundedPose, humanRotations, poseBones, type HumanPoseSpec } from './poses';
@@ -461,8 +461,6 @@ const channelsOf = (m: Readonly<Mat4>, oldRot: Readonly<Vec3>): { location: Vec3
 const HOLD_ARM: HumanPoseSpec = { arm: [16, 16], armOut: [10, 10], armTwist: [20, 20], elbow: [80, 80] };
 /** … and what hangs from a hand beside the leg, clear of it: a bucket, a bag. */
 const HANG_ARM: HumanPoseSpec = { arm: [4, 4], armOut: [16, 16], armTwist: [0, 0], elbow: [14, 14] };
-/** What reaches further down than this (statures) would drag on the ground there: it is carried before the body. */
-const HANGS_LOW = 0.3;
 
 /**
  * Frames the arm takes to come up into the carrying posture before the grab (and to go down after
@@ -960,7 +958,7 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
   });
   const hung = human && o.hang ? hangingOf(doc, new FrameState(doc, grab - RELEASE_EPS), prop.id) : null;
   if (human) {
-    const beside = hung && !hung.lamp && hung.drop < HANGS_LOW * meta.height;
+    const beside = hung && carriedBeside(hung, meta.height);
     const wa = new KeyWriter();
     holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa, beside ? HANG_ARM : HOLD_ARM);
     wa.commit(doc);

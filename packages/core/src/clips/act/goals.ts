@@ -11,9 +11,10 @@ import {
 } from '../../math/vec3';
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { ObjectData } from '../../doc/types';
-import { matrixToCompatibleEuler } from '../../constraints/math';
+import { matrixToCompatibleEuler, normalizedAxes } from '../../constraints/math';
 import { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
+import { hangingOf, hasHandle } from '../../desk/characters/handles';
 import { requireActor, rotEuler, sideSign, vadd, vscale, vsub, type Side } from '../../desk/characters/rig';
 import { DEG, UP, deltaOf, girthAt, type ActBody } from './body';
 import { posedBody } from './perform';
@@ -299,6 +300,10 @@ export function contactsOn(
     return touches.map((t) => ({ ...t, how: t.how ?? 'palm', goal: () => ({ point }) }));
   }
   const thing = new ReachedThing(doc, to.object, f.meta.id, touches[0].from, to.glass);
+  const anywhere = !to.point && (to.at ?? 'near') === 'near';
+  // a lantern, a bucket, a bag is taken by its handle
+  const hangs =
+    anywhere && hasHandle(thing.name) ? hangingOf(doc, new FrameState(doc, touches[0].from), thing.id) : null;
   const places = touches.map((t) => {
     const m = thing.world(t.from, t.from);
     const back = invert4(m);
@@ -314,11 +319,13 @@ export function contactsOn(
         k,
         place: { point: to.point ? near : [0, 0, 0], normal: normalize3(vsub(eye, near)) } as HandPlaceOn,
       };
-    if (!to.point && to.at && to.at !== 'near')
+    if (hangs && t.how === 'grip')
+      near = transformPoint3(back, transformPoint3(normalizedAxes(m), hangs.handle));
+    else if (!to.point && to.at && to.at !== 'near')
       near = namedPlace(thing.soup, to.at, eye, transformDirection3(back, UP));
     const hand = (f.body.handLen * f.size(t.from)) / k;
     // a handle, a rod before a flat side, unless a place is named
-    const free = t.how === 'grip' && !to.point && (to.at ?? 'near') === 'near';
+    const free = t.how === 'grip' && anywhere;
     const place =
       (free ? gripOnThing(thing.soup, near, eye, hand) : null) ?? placeOnThing(thing.soup, near, eye, hand)!;
     return { t, m, k, place };

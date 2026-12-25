@@ -67,6 +67,12 @@ export interface Hanging {
   lamp: boolean;
 }
 
+/** What reaches further down than this (statures) would drag on the ground beside the leg: it is carried before the body. */
+const HANGS_LOW = 0.3;
+
+/** Whether somebody of a height carries what hangs so beside the leg, else before the body. */
+export const carriedBeside = (h: Hanging, height: number): boolean => !h.lamp && h.drop < HANGS_LOW * height;
+
 /** How a thing hangs: from the middle of its top. Null for one without a surface. */
 export function hangingOf(doc: SceneDoc, fs: FrameState, id: string): Hanging | null {
   const world = fs.world(id);

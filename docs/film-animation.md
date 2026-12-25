@@ -131,38 +131,38 @@ desk's mannequins, and a hand laid on the chin arrives at the chin.
 `action.library` takes `who` (`person` or `animal`), `search` (words that must all be found), `verb`
 (a verb of a script in any form, `sat down`, `begs`; the best clip first) and `group`.
 
-| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                            |
-| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                   |
-| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                               |
-| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                            |
-| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                     |
-| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                      |
-| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
-| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                |
-| `dance`    | `dance`, `dance_twist`                                                                                                                                              |
+| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                                           |
+| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                                  |
+| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                                              |
+| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                                           |
+| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                                    |
+| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                                     |
+| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `signal_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
+| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                               |
+| `dance`    | `dance`, `dance_twist`                                                                                                                                                             |
 
 Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`, `sniff`, `wag`,
 `shake_dry`, `sit`, `scratch` (sit), `lie`, `sleep` (lie), `get_up` (lie), `hop_up`, `play_bow`,
 `paw_ground`, `call` (barks, neighs), `look_up`, `rear`.
 
-| Parameter of `action.apply` | Default          | Meaning                                                                                                                                                                                                            |
-| --------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `actor`                     |                  | A mannequin of the desk, a film character, or an animal                                                                                                                                                            |
-| `clip`                      |                  | Id of the clip. An unknown one is refused with the clips that come near                                                                                                                                            |
-| `frame`                     | current          | Where it begins                                                                                                                                                                                                    |
-| `speed`                     | 1                | 2: twice as fast                                                                                                                                                                                                   |
-| `repeat`, `until`           | once             | Loops: rounds, or the frame they go on to                                                                                                                                                                          |
-| `hold`                      | 0                | Frames to stay longer at the clip's height, breathing on: `point`, `think`, `hug`, `lift_lamp`, `plead`, `wonder`, `open_hands`, `raise_head`, `bow`, `halt`, `facepalm`, `whisper`; animals `play_bow`, `look_up` |
-| `layer`                     | `auto`           | `upper`: back, head and arms over what the legs do; `lower`: hips and legs under what the arms do; `full`; `auto`: `upper` for a gesture when the figure walks or sits, else `full`                                |
-| `mirror`                    | false            | Left and right exchanged                                                                                                                                                                                           |
-| `blend_in`, `blend_out`     | a quarter second | Frames from the pose there is into the clip and back. A foot that has to go elsewhere is lifted, not dragged                                                                                                       |
-| `as`                        | `keys`           | `keys` on the figure, or a `strip` on its tracks (people only)                                                                                                                                                     |
-| `strength`                  | 1                | Size of what back, head and hips do                                                                                                                                                                                |
-| `face`                      | true             | The face acts too, on characters that have one                                                                                                                                                                     |
-| `seat`                      | knee height      | Height of the seat in metres, for clips that sit                                                                                                                                                                   |
-| `travel`                    | the clip's       | Metres to go, for `run_stop`, `sneak`, `push`, `jump` and `startle`                                                                                                                                                |
+| Parameter of `action.apply` | Default          | Meaning                                                                                                                                                                                                                           |
+| --------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actor`                     |                  | A mannequin of the desk, a film character, or an animal                                                                                                                                                                           |
+| `clip`                      |                  | Id of the clip. An unknown one is refused with the clips that come near                                                                                                                                                           |
+| `frame`                     | current          | Where it begins                                                                                                                                                                                                                   |
+| `speed`                     | 1                | 2: twice as fast                                                                                                                                                                                                                  |
+| `repeat`, `until`           | once             | Loops: rounds, or the frame they go on to                                                                                                                                                                                         |
+| `hold`                      | 0                | Frames to stay longer at the clip's height, breathing on: `point`, `think`, `hug`, `lift_lamp`, `signal_lamp`, `plead`, `wonder`, `open_hands`, `raise_head`, `bow`, `halt`, `facepalm`, `whisper`; animals `play_bow`, `look_up` |
+| `layer`                     | `auto`           | `upper`: back, head and arms over what the legs do; `lower`: hips and legs under what the arms do; `full`; `auto`: `upper` for a gesture when the figure walks or sits, else `full`                                               |
+| `mirror`                    | false            | Left and right exchanged                                                                                                                                                                                                          |
+| `blend_in`, `blend_out`     | a quarter second | Frames from the pose there is into the clip and back. A foot that has to go elsewhere is lifted, not dragged                                                                                                                      |
+| `as`                        | `keys`           | `keys` on the figure, or a `strip` on its tracks (people only)                                                                                                                                                                    |
+| `strength`                  | 1                | Size of what back, head and hips do                                                                                                                                                                                               |
+| `face`                      | true             | The face acts too, on characters that have one                                                                                                                                                                                    |
+| `seat`                      | knee height      | Height of the seat in metres, for clips that sit                                                                                                                                                                                  |
+| `travel`                    | the clip's       | Metres to go, for `run_stop`, `sneak`, `push`, `jump` and `startle`                                                                                                                                                               |
 
 - A gesture gives the figure back to what it did before. Clips of the group `stance` stay in the
   pose they end in, and so do `plead`, `fall`, `pick_up`, `put_down`, `catch`, `hear_turn` and
@@ -186,7 +186,8 @@ Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`
 
 `anim.reach` brings a hand to a thing, a point or somebody while the figure goes on with what it
 does; `reach` of `action.apply` does the same for the hands of a clip while they have hold of
-something (`contacts` in `action.library`).
+something (`contacts` in `action.library`). A hand that takes hold of a lantern, a bucket or a bag
+goes to its handle.
 
 | Parameter             | Default        | Meaning                                                                                                                            |
 | --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

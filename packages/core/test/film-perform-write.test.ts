@@ -93,6 +93,57 @@ describe('one movement after the other', () => {
   });
 });
 
+describe('hands at the things themselves', () => {
+  const y = () => {
+    const y = yardFilm(
+      'EXT. YARD - DAY\n\nANNA stands.\n\nAnna takes the lantern from the shelf and goes to the lever.\n\nShe shakes the lever.\n',
+    );
+    y.box('Shelf', [2, -2, 0.5], [0.8, 0.4, 1]);
+    y.box('Lantern', [2, -2, 1.15], [0.12, 0.12, 0.3]);
+    y.box('Lever', [-2, 1.6, 0.55], [0.05, 0.05, 1.1]);
+    y.mark('Middle', [0, 0, 0]);
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [scene] = (y.ok('film.perform', {}) as { scenes: { acts: Act[]; warnings?: string[] }[] }).scenes;
+    return { y, acts: scene.acts };
+  };
+  let made: ReturnType<typeof y>;
+  beforeAll(() => (made = y()));
+
+  it('lift a lantern off a shelf by its handle and bring it before the body', () => {
+    const { doc, id } = made.y;
+    const [anna, lantern] = [id('Anna'), id('Lantern')];
+    const reach = made.acts.find((a) => a.does === 'pose reach, hands at Lantern')!;
+    const grab = made.acts.find((a) => a.does.startsWith('takes Lantern'))!.frames[0];
+    expect(grab).toBeGreaterThan(reach.frames[0]);
+    expect(grab).toBeLessThan(reach.frames[1]);
+    const lay = at(doc, lantern, 1);
+    const hand = (f: number) => at(doc, anna, f, 'hand.R');
+    // at the top of it, where it stood
+    expect(Math.abs(hand(grab)[2] - (lay[2] + 0.15))).toBeLessThan(0.12);
+    expect(apart(at(doc, lantern, grab), lay)).toBeLessThan(0.05);
+    // first up and off, never through the board it stood on
+    for (let f = grab; f <= grab + 5; f++)
+      expect(at(doc, lantern, f)[2], `at ${f}`).toBeGreaterThan(lay[2] - 0.02);
+    // and on the way to where it is carried the arm does not go down beside the leg
+    const carried = hand(reach.frames[1] + 6)[2];
+    for (let f = grab; f <= reach.frames[1] + 6; f++)
+      expect(hand(f)[2], `at ${f}`).toBeGreaterThan(carried - 0.06);
+    expect(carried).toBeGreaterThan(0.85);
+  });
+
+  it('close round the lever that is shaken', () => {
+    const { doc, id } = made.y;
+    const anna = id('Anna');
+    const shakes = made.acts.find((a) => a.does.startsWith('shake_lever'))!;
+    expect(shakes.does).toContain('hands at Lever');
+    const f = Math.round((shakes.frames[0] + shakes.frames[1]) / 2);
+    const [x, , z] = at(doc, anna, f, 'hand.L');
+    expect(Math.hypot(x + 2, at(doc, anna, f, 'hand.L')[1] - 1.6)).toBeLessThan(0.16);
+    expect(z).toBeLessThan(1.15);
+  });
+});
+
 describe('something in a hand', () => {
   let y: Yard;
   let ben: string;

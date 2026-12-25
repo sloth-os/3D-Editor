@@ -249,8 +249,20 @@ export function turnStepTime(family: 'humanoid' | 'quadruped', size: number): nu
 }
 
 /**
+ * How long (s) an actor turns on the spot before the first step of a move whose first heading turns dTurn (radians)
+ * from its own: a step of each foot per round (turnRounds) when that is over 30°.
+ */
+export function firstTurnTime(family: 'humanoid' | 'quadruped', size: number, dTurn: number): number {
+  if (dTurn <= 30 * DEG) return 0;
+  return Math.max(
+    Math.min(0.8, Math.max(0.3, (dTurn / Math.PI) * 0.8)) * (family === 'humanoid' ? 1 : 1.6),
+    LEG_COUNT[family] * turnRounds(family, dTurn) * turnStepTime(family, size),
+  );
+}
+
+/**
  * The gait and timing of a move of length L (m) whose first heading turns dTurn (radians) from the
- * actor's (a turn over 30° is made on the spot first, a step of each foot per round: turnRounds):
+ * actor's (a turn over 30° is made on the spot first: firstTurnTime):
  * at `speed`, else arriving `total` seconds after it starts (frame_end), else at the gait's own
  * speed. `asked` is a gait that fits the family (null: the speed picks one).
  */
@@ -262,13 +274,7 @@ export function moveTiming(
   o: { asked: GaitName | null; speed?: number; total: number | null },
 ): MoveTiming {
   const { asked, total } = o;
-  let turnT =
-    dTurn > 30 * DEG
-      ? Math.max(
-          Math.min(0.8, Math.max(0.3, (dTurn / Math.PI) * 0.8)) * (family === 'humanoid' ? 1 : 1.6),
-          LEG_COUNT[family] * turnRounds(family, dTurn) * turnStepTime(family, size),
-        )
-      : 0;
+  let turnT = firstTurnTime(family, size, dTurn);
   if (total !== null && turnT > total / 3) turnT = total / 3;
   const walkT = total === null ? null : total - turnT;
   const base = gaitDef(family, asked ?? 'walk')!;

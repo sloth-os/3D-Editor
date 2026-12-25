@@ -40,6 +40,8 @@ export type ActTarget =
 export interface PerformThing extends StageThing {
   /** The object it is, null for a piece of a set nobody can move. */
   id: string | null;
+  /** The object hands go to, also where nobody can move it. */
+  touch?: string;
   /** Small enough for a hand. */
   small: boolean;
   /** An effect: what it does happens by itself. */
@@ -68,6 +70,19 @@ export interface ActClip {
   holds: boolean;
   /** It goes round, as long as wanted. */
   loops: boolean;
+}
+
+/** What the hands of a movement go to: a thing by its object, somebody by their role, or a place. */
+export interface HandsAt {
+  /** What it is, in words. */
+  what: string;
+  object?: string;
+  who?: string;
+  point?: Vec3;
+  /** The hand comes back at once, with what it took or without what it brought; else it stays. */
+  back?: boolean;
+  /** The other hand has something in it. */
+  hand?: 'left';
 }
 
 interface ActOf {
@@ -113,6 +128,7 @@ export type Act = ActOf &
         hold: number;
         until: number | null;
         strength: number;
+        at?: HandsAt;
       }
     | { type: 'HOLD'; thing: string; what: string; let_go: number | null }
     /** What was let go goes its own way, thrown (`arc`) or down onto something: `at` is where its middle ends. */
