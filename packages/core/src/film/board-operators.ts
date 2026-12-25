@@ -152,13 +152,12 @@ const board = defineOperator({
           const items: SketchItem[] = p.draw ?? plannedSketch({ shot: s, film, scene });
           picture = drawSketch(items, width, height);
         }
-        const name = `${MADE}${s.name}`;
-        const id = doc.addImage({
-          ...{ name, mime: 'image/png', width, height },
-          data: encodePNG(picture),
-        });
+        const data = encodePNG(picture);
+        // (the old panel goes first: the new one takes its name)
+        setBoard(doc, s, null);
+        const id = doc.addImage({ name: `${MADE}${s.name}`, mime: 'image/png', width, height, data });
         setBoard(doc, s, id);
-        made.push({ shot: s.name, image: name });
+        made.push({ shot: s.name, image: doc.getImage(id)!.name });
       }
     } finally {
       if (entry) releaseRenderBuffers();

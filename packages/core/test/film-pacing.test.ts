@@ -18,8 +18,14 @@ const names = (e: ReturnType<typeof cut>) => getShots(e.doc).map((s) => s.name);
 
 describe('pacing', () => {
   it('tells how fast the film is cut and where it stands still', () => {
-    expect(paceNumbers([1, 2, 3])).toMatchObject({ shots: 3, average: 2, median: 2 });
+    expect(paceNumbers([1, 2, 3])).toMatchObject({ shots: 3, mean: 2, median: 2 });
     const e = cut([72, 72, 72, 72, 72, 72, 480]);
+    // a shot of the script in which nobody says or does anything
+    const last = getShots(e.doc)[6];
+    e.ok('desk.shot_update', { shot: '070', framing: 'medium' });
+    e.doc.updateShotFilm(last.id, {
+      plan: { purpose: 'REACTION', who: [], over: null, what: '', text: '', lines: [] },
+    });
     const r = e.ok('film.pacing');
     expect(r.film.shots).toBe(7);
     expect(r.shot_seconds[6]).toEqual(['070', 20]);
@@ -33,7 +39,7 @@ describe('pacing', () => {
 
 describe('film.reorder', () => {
   it('puts shots and scenes at another place', () => {
-    expect(reordered(['a', 'b', 'c', 'd'], new Set(['a', 'c']), 4)).toEqual(['b', 'd', 'a', 'c']);
+    expect(reordered(['a', 'b', 'c', 'd'], new Set(['a', 'c']), { after: 'd' })).toEqual(['b', 'd', 'a', 'c']);
     const e = cut([24, 48, 24, 48], 2);
     const undo = undoManager(e.doc);
     e.ok('film.reorder', { scene: '2', before: '1' });

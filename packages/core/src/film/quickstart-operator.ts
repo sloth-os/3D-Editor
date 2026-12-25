@@ -11,6 +11,12 @@ import { scriptScenes } from './scenes';
 
 const LIST = FILM_TEMPLATES.map((t) => `${t.id} (${t.label}: ${t.genre}, ${t.logline})`).join('; ');
 
+/** Whether a film's script is still that of a story; the breakdown has written numbers into its headings. */
+function sameStory(story: string, script: string): boolean {
+  const plain = (text: string): string => text.replace(/[ \t]*#[\w.-]+#[ \t]*$/gm, '').trim();
+  return plain(story) === plain(script);
+}
+
 /** Registers film.quickstart, which runs other operators of `reg`. */
 export function registerQuickstart(reg: OperatorRegistry): void {
   reg.register(
@@ -73,7 +79,7 @@ export function registerQuickstart(reg: OperatorRegistry): void {
         const now = doc.getFilm();
         // a story that was begun before goes on as it began
         const template =
-          asked ?? (text ? null : (FILM_TEMPLATES.find((t) => t.script.trim() === has) ?? null));
+          asked ?? (text ? null : (FILM_TEMPLATES.find((t) => sameStory(t.script, has)) ?? null));
         const written = parseFountain(text ?? has)
           .title_page.find((x) => /^title$/i.test(x.key))
           ?.value.replace(/[*_]/g, '')
