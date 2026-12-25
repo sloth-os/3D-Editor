@@ -389,6 +389,10 @@ export interface ArmAim {
   /** Degrees: the wrist bent to the palm, towards the thumb. */
   bend: number;
   thumb: number;
+  /** Which way the fingers point, for a forearm that goes straight at what the palm faces. */
+  fingers?: Vec3;
+  /** The forearm turns about itself no farther than this from an angle (radians): it stays with one of two ways. */
+  turn?: readonly [near: number, most: number];
   /** How far the wrist gives so that the palm lies flat where it should face: 0 … 1. */
   flat: number;
 }
@@ -403,7 +407,7 @@ export function solveArm(
   S: Side,
   aim: ArmAim,
   rot: Record<string, Vec3>,
-): void {
+): number {
   const [U, F, H] = [`upper_arm.${S}`, `forearm.${S}`, `hand.${S}`];
   const a = headOf(frameUnder(b, posed, U));
   const [r0, r1, r2] = [b.joint(U), b.joint(F), b.joint(H)];
@@ -434,11 +438,15 @@ export function solveArm(
   const s = sideSign(S);
   const inward = vscale(hinge, -s);
   const side = cross3(y2, inward);
-  const want = perp(aim.palm, y2);
+  const want = perp(aim.fingers ? vadd(aim.palm, vscale(aim.fingers, -0.7)) : aim.palm, y2);
   // a palm asked to face along the forearm says nothing about its turn: it stays near the middle
   const k = length3(want);
   const turnTo = Math.atan2(dot3(want, side), dot3(want, inward) + 0.12 * (1 - Math.min(1, k)));
-  const turn = Math.max(-MAX_TURN * DEG, Math.min(MAX_TURN * DEG, turnTo));
+  let turn = Math.max(-MAX_TURN * DEG, Math.min(MAX_TURN * DEG, turnTo));
+  if (aim.turn) {
+    const [near, most] = aim.turn;
+    turn = Math.max(near - most, Math.min(near + most, turn));
+  }
   const xf = turned(hinge, y2, 0.55 * turn);
   rot[F] = rotationTo(b, posed, F, xf, y2);
   placeBone(b, posed, F, rot[F]);
@@ -453,6 +461,7 @@ export function solveArm(
   const m = multiply4(turnY, bent);
   rot[H] = rotationTo(b, posed, H, [m[0], m[1], m[2]], [m[4], m[5], m[6]]);
   placeBone(b, posed, H, rot[H]);
+  return turn;
 }
 
 function turned(x: Readonly<Vec3>, axis: Readonly<Vec3>, a: number): Vec3 {
@@ -483,6 +492,59 @@ export function clearHead(
     }
   // a hand on the other side of the head has gone past it
   return push > 0 && push < 1.6 * r[0] ? transformDirection3(m, [s * push, 0, 0]) : [0, 0, 0];
+}
+
+/** How far to the front a hand that is before the face must go to be out of the head; null: it is beside or behind. */
+export function clearFace(
+  b: ActBody,
+  posed: ReadonlyMap<string, Mat4>,
+  points: readonly Vec3[],
+): Vec3 | null {
+  const m = deltaOf(b, posed, 'head');
+  const back = invert4(m);
+  const { at, r } = b.skull;
+  if (!(r[1] > 0)) return null;
+  let push = 0;
+  let front = false;
+  for (const p of points) {
+    const q = vsub(transformPoint3(back, p), at);
+    const [x, z] = [q[0] / r[0], q[2] / r[2]];
+    const k = 1 - x * x - z * z;
+    if (k <= 0) continue;
+    if (q[1] > -0.35 * r[1]) return null;
+    front = true;
+    push = Math.max(push, r[1] * Math.sqrt(k) + q[1]);
+  }
+  return front ? transformDirection3(m, [0, -push, 0]) : null;
+}
+
+/** Takes a point (character space) out of the thighs, `gap` metres from their surface. */
+export function clearThighs(
+  b: ActBody,
+  posed: ReadonlyMap<string, Mat4>,
+  p: Readonly<Vec3>,
+  gap: number,
+): Vec3 {
+  let at: Vec3 = [p[0], p[1], p[2]];
+  for (const S of SIDES) {
+    if (!posed.has(`thigh.${S}`)) continue;
+    const [hip, knee] = [b.joint(`thigh.${S}`), b.joint(`shin.${S}`)];
+    const mid = 0.5 * (hip[2] + knee[2]);
+    const thick =
+      reachForward(b.surface.get(`thigh.${S}`) ?? [], mid, 0.03 * b.height) + 0.5 * (hip[1] + knee[1]);
+    if (thick <= 0) continue;
+    const m = deltaOf(b, posed, `thigh.${S}`);
+    const [from, to] = [transformPoint3(m, hip), transformPoint3(m, knee)];
+    const along = vsub(to, from);
+    const t = dot3(vsub(at, from), along) / dot3(along, along);
+    // beside the hip is the trunk's
+    if (t < 0.2 || t > 1.05) continue;
+    const out = vsub(at, vadd(from, vscale(along, t)));
+    const far = Math.hypot(out[0], out[1], out[2]);
+    const want = thick + gap;
+    if (far > 1e-4 && far < want) at = vadd(at, vscale(out, want / far - 1));
+  }
+  return at;
 }
 
 /** Pushes a point (character space) out of the trunk, `gap` metres from its surface. */

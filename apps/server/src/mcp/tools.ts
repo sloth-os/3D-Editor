@@ -9,6 +9,7 @@ import {
   detectFormat,
   enterEditMode,
   importFile,
+  RIGS_PARAMETER,
   importMemoryRefusal,
   editOperatorMemoryRefusal,
   filmLibrary,
@@ -2537,6 +2538,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       url: z.string().optional(),
       name: z.string().optional().describe('Base name for created objects'),
       location: vec3.optional(),
+      rigs: z.boolean().optional().describe(`glTF: ${RIGS_PARAMETER}`),
     },
     async (a) => {
       if (!!a.data_base64 === !!a.url) throw new ToolError('Pass exactly one of data_base64 or url.');
@@ -2557,13 +2559,17 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       if (!format) throw new ToolError('Could not detect the file format; pass format.');
       const fmt = format;
       // the server's memory check, as for the import_* operators of run_operator (core operators/memory.ts)
-      const refused = importMemoryRefusal(p.scene, fmt, bytes);
+      const refused = importMemoryRefusal(p.scene, fmt, bytes, a.rigs);
       if (refused) throw new ToolError(`Import failed: ${refused}`, 'OUT_OF_MEMORY');
       let result;
       try {
         result = p.step(() =>
           p.transact(() =>
-            importFile(p.scene, fmt, bytes, { name: a.name, location: a.location as Vec3 | undefined }),
+            importFile(p.scene, fmt, bytes, {
+              name: a.name,
+              location: a.location as Vec3 | undefined,
+              ...(a.rigs ? { rigs: true } : {}),
+            }),
           ),
         );
       } catch (err) {
@@ -2580,6 +2586,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
         bytes: bytes.byteLength,
         objects: result.objects.map((id) => brief(p, id)),
         warnings: result.warnings,
+        ...(result.armatures ? { armatures: result.armatures, clips: result.clips } : {}),
       };
     },
   );

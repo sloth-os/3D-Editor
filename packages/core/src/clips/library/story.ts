@@ -33,6 +33,12 @@ export const STORY_CLIPS: HumanClip[] = [
       { t: 2.15, nod: 1, turn: 2, tilt: 11, poke: 5 },
       { t: 2.7, nod: 0, turn: 0, tilt: 0, poke: 0 },
     ],
+    contacts: [
+      { hand: 'R', t: 0.7, touch: 1, how: 'tip' },
+      { hand: 'R', t: 0.89, touch: 1, how: 'tip' },
+      { hand: 'R', t: 1.74, touch: 1, how: 'tip' },
+      { hand: 'R', t: 1.93, touch: 1, how: 'tip' },
+    ],
     armR: [
       { t: 0.1, to: 'hang' },
       { t: 0.5, to: [0, 0.6, 0.12], elbow: 34, palm: [-0.2, 0, -1], bend: 32 },
@@ -137,6 +143,10 @@ export const STORY_CLIPS: HumanClip[] = [
       { t: 2.6, y: -0.18, x: 0.05, z: 0 },
       { t: 2.78, z: 0.03 },
       { t: 2.98, y: 0, x: 0, z: 0, turn: 6 },
+    ],
+    contacts: [
+      { hand: 'L', t: 0.45, to: 2.6, how: 'grip' },
+      { hand: 'R', t: 0.5, to: 2.65, how: 'grip' },
     ],
     armL: [
       { t: 0.1, to: 'hang' },
@@ -755,6 +765,10 @@ export const STORY_CLIPS: HumanClip[] = [
     ],
     footL: [{ t: 0, x: 0.12, y: 0.04, turn: 14 }],
     footR: [{ t: 0, x: 0.12, y: -0.06, turn: 14 }],
+    contacts: [
+      { hand: 'L', t: 0, to: 4.8, how: 'grip' },
+      { hand: 'R', t: 0, to: 4.8, how: 'grip' },
+    ],
     armL: [
       { t: 0, to: [0.12, 0.66, 0.02], elbow: 40, palm: [-0.2, 0.9, 0] },
       { t: 0.75, to: [0.2, 0.62, -0.24], elbow: 40, palm: [-0.2, 0.9, 0] },

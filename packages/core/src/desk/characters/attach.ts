@@ -339,7 +339,7 @@ function boneWorld(fs: FrameState, actorId: string, bone: string): { matrix: Mat
 /** Tolerance of key frames (keys.ts treats keys this close as one frame). */
 const FRAME_EPS = 1e-3;
 
-const HOLD_PREFIX = 'Hold ';
+export const HOLD_PREFIX = 'Hold ';
 
 /**
  * When a hold or a ride (a CHILD_OF named 'Hold …' or 'Ride …') holds, read from its influence
@@ -608,6 +608,35 @@ function removeHold(doc: SceneDoc, propId: string, s: AttachSpan): void {
   dropOwn(w, propId, s.start);
   dropOwn(w, propId, s.grab);
   dropOwn(w, propId, s.release);
+  w.commit(doc);
+}
+
+/**
+ * Lets an arm that carries something move as it is keyed to from frame `from` to `to`: the carrying posture goes
+ * down within HOLD_BLEND frames and comes up again before the end. What it holds stays in its hand.
+ */
+export function freeHeldArm(doc: SceneDoc, actorId: string, side: 'L' | 'R', from: number, to: number): void {
+  const holder = doc.getObject(actorId);
+  const w = new KeyWriter();
+  for (const bone of [`upper_arm.${side}`, `forearm.${side}`])
+    for (const c of holder?.pose?.bones?.[bone]?.constraints ?? []) {
+      if (c.type !== 'LIMIT_ROTATION' || !c.name.startsWith(HOLD_PREFIX)) continue;
+      const path = boneInfluence(bone, c.name);
+      const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: actorId, path, index: 0 }));
+      if (!fc?.keyframes.length) continue;
+      const at = (f: number) => evaluateFCurve(fc, f) ?? c.influence;
+      const mid = fc.keyframes.filter((k) => k.frame > from && k.frame < to);
+      if (Math.max(at(from), at(to), ...mid.map((k) => k.value)) < 0.01) continue;
+      const blend = Math.min(HOLD_BLEND, (to - from) / 2.5);
+      w.clear(actorId, path, 0, from - FRAME_EPS, to + FRAME_EPS);
+      for (const [f, v] of [
+        [from, at(from)],
+        [from + blend, 0],
+        [to - blend, 0],
+        [to, at(to)],
+      ])
+        w.key(actorId, path, 0, f, v);
+    }
   w.commit(doc);
 }
 

@@ -292,8 +292,22 @@ export interface ActionData {
    * the ratio when it plays on a larger or smaller one (NlaStripData.location_scale). Absent: unknown.
    */
   rig_size?: number;
+  /**
+   * The skeleton it was recorded on, at rest, facing −Y with its feet at 0: motion capture brings its own, and
+   * mocap.retarget carries the motion over from it. Absent: the bones of the film's own figures.
+   */
+  skeleton?: ClipBone[];
   tags: string[];
   description: string;
+}
+
+/** A bone of a clip's own skeleton (see BoneData). */
+export interface ClipBone {
+  name: string;
+  parent: string | null;
+  head: Vec3;
+  tail: Vec3;
+  roll: number;
 }
 
 export const NLA_BLENDS = ['REPLACE', 'ADD', 'COMBINE'] as const;

@@ -117,6 +117,25 @@ describe('bringing files in', () => {
     expect(titles.map((x) => x.text)).toEqual(['Where is it?']);
   });
 
+  it('makes a clip of a motion capture file', async () => {
+    const take = `HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  End Site { OFFSET 0 10 0 }
+}
+MOTION
+Frames: 2
+Frame Time: 0.05
+0 90 0 0 0 0
+0 91 0 5 0 0
+`;
+    await importMedia(file('walk.bvh', take));
+    expect(said().join()).toContain('walk.bvh is a clip of the project');
+    expect(s.doc.listActions().map((a) => a.name)).toEqual(['walk']);
+  });
+
   it('refuses with a sentence that says what to do, and writes nothing', async () => {
     const big = file('huge.png', png());
     Object.defineProperty(big, 'size', { value: 40 * 1024 * 1024 });
@@ -136,7 +155,7 @@ describe('bringing files in', () => {
     for (const [i, part] of [
       'huge.png has 40.0 MB; a picture may have 32 MB: save it smaller',
       '.ttf, .otf or .woff',
-      'does not read motion capture files yet',
+      'cut off',
       'INT. KITCHEN - DAY',
       'empty.png is empty',
       'is not a file the editor takes',

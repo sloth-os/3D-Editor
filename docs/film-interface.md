@@ -862,7 +862,7 @@ commits it in batches; changes others make to the text meanwhile are merged into
   are scattered over an area by a form, not with a brush.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the
   first of a set takes some seconds.
-- Motion capture files (.bvh) are not read yet: the editor says so.
+- Of motion capture files, BVH is read (`mocap.import`; docs/film-animation.md), FBX is not.
 - The media browser hears one sound at a time, whole; it does not cut sounds or pictures.
 - A setting that takes values of several quite different shapes is a text field for JSON; it says
   when what is typed cannot be read yet.

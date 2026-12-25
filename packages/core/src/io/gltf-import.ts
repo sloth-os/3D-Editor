@@ -1,5 +1,5 @@
 import type { Mat4, Quat, Vec2, Vec3 } from '../math/types';
-import { decompose4, multiply4 } from '../math/mat4';
+import { compose4, decompose4, multiply4, translation4 } from '../math/mat4';
 import { eulerFromQuat, normalizeQuat } from '../math/quat';
 import type { SceneDoc } from '../doc/scene-doc';
 import type {
@@ -11,8 +11,13 @@ import type {
   MaterialMapChannel,
   ObjectType,
   ShapeKeyData,
+  VertexGroupData,
 } from '../doc/types';
+import { defaultPoseBone } from '../doc/defaults';
 import { createFCurve } from '../anim/fcurve';
+import { freeName } from '../clips/lookup';
+import { placeStrip } from '../clips/place';
+import { newId } from '../util/id';
 import { lensFromFovY } from '../eval/camera';
 import type { MeshData } from '../mesh/types';
 import { createMesh, edgeKey } from '../mesh/types';
@@ -21,6 +26,15 @@ import { base64Decode } from '../util/json';
 import { M_Y_TO_Z, M_Z_TO_Y, toZUp, trsToZUp, type TRS } from './axes';
 import { lookupFile, utf8Decode } from './bytes';
 import { isGLB, readGLB } from './glb';
+import {
+  clipOfAnimation,
+  compatibleEuler,
+  groupsOfSkin,
+  poseOfJoint,
+  rigsOfSkins,
+  type GltfRig,
+  type SkinnedVertices,
+} from './gltf-skins';
 import {
   COMPONENT_SIZE,
   TYPE_COMPONENTS,
@@ -43,8 +57,9 @@ import type { ImportOptions, ImportResult } from './types';
  * KHR_lights_punctual lights and TRS animations (as per-key fcurves) are imported. Morph targets
  * become shape keys of the mesh (POSITION deltas; names from mesh.extras.targetNames, default
  * values from node or mesh weights) and `weights` animations become F-curves on their values.
- * Skins are not imported (with a warning): a skinned mesh keeps the vertex positions stored in the
- * file (its bind pose) at its node, and the joints become empties. Parsing happens before the
+ * Skins are imported with ImportOptions.rigs only (gltf-skins.ts). Without it (and with a warning) a
+ * skinned mesh keeps the vertex positions stored in the file (its bind pose) at its node, and the
+ * joints become empties. Parsing happens before the
  * document is touched so a broken file never leaves a half-imported scene.
  */
 
@@ -76,6 +91,8 @@ interface ParsedMesh {
   slots: (number | null)[];
   /** Morph targets as shape keys: full positions (Z-up) of every target and its default weight. */
   shapeKeys: { name: string; value: number; positions: number[] }[];
+  /** Joints and weights of its vertices, when skins are read. */
+  skin?: SkinnedVertices;
 }
 
 interface TextureRef {
@@ -106,6 +123,8 @@ interface ParsedNode {
 }
 
 interface ParsedChannel {
+  /** Index of its animation in the file. */
+  anim: number;
   node: number;
   path: 'translation' | 'rotation' | 'scale' | 'weights';
   times: Float64Array;
@@ -127,21 +146,6 @@ function decodeDataUri(uri: string): Uint8Array {
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-/** XYZ Euler closest to `prev` among the equivalent representations of the same rotation. */
-function compatibleEuler(e: Vec3, prev: Vec3 | null): Vec3 {
-  if (!prev) return e;
-  const TAU = Math.PI * 2;
-  const wrap = (a: number, ref: number) => a + TAU * Math.round((ref - a) / TAU);
-  const c1: Vec3 = [wrap(e[0], prev[0]), wrap(e[1], prev[1]), wrap(e[2], prev[2])];
-  const c2: Vec3 = [
-    wrap(e[0] + Math.PI, prev[0]),
-    wrap(Math.PI - e[1], prev[1]),
-    wrap(e[2] + Math.PI, prev[2]),
-  ];
-  const d = (c: Vec3) => Math.abs(c[0] - prev[0]) + Math.abs(c[1] - prev[1]) + Math.abs(c[2] - prev[2]);
-  return d(c2) < d(c1) - 1e-9 ? c2 : c1;
 }
 
 export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions = {}): ImportResult {
@@ -336,6 +340,8 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       colorSize: number;
       /** Morph target POSITION deltas (Z-up), one array per target (null: no delta). */
       targets: (Float64Array | null)[];
+      /** Joints and weights, four of each a vertex, or eight. */
+      skin: { joints: Float64Array; weights: Float64Array }[];
     }
     const blocks: Block[] = [];
     const blockOf = new Map<string, Block>();
@@ -353,13 +359,20 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
         continue;
       }
       if (prim.targets && prim.targets.length) targetCount = Math.max(targetCount, prim.targets.length);
-      if (attrs.JOINTS_0 !== undefined || attrs.WEIGHTS_0 !== undefined)
+      const skinned = opts.rigs && attrs.JOINTS_0 !== undefined && attrs.WEIGHTS_0 !== undefined;
+      if (!opts.rigs && (attrs.JOINTS_0 !== undefined || attrs.WEIGHTS_0 !== undefined))
         warn(
           'Skin weights (JOINTS_0/WEIGHTS_0) are not imported: skinned meshes keep their bind pose, without vertex groups or an Armature modifier',
         );
       if (Object.keys(attrs).some((a) => /^TEXCOORD_[1-9]/.test(a)))
         warn('Only the first UV map (TEXCOORD_0) is imported');
-      const key = [attrs.POSITION, attrs.NORMAL, attrs.TEXCOORD_0, attrs.COLOR_0].join(':');
+      const key = [
+        attrs.POSITION,
+        attrs.NORMAL,
+        attrs.TEXCOORD_0,
+        attrs.COLOR_0,
+        ...(skinned ? [attrs.JOINTS_0, attrs.WEIGHTS_0, attrs.JOINTS_1, attrs.WEIGHTS_1] : []),
+      ].join(':');
       let block = blockOf.get(key);
       if (!block) {
         const pos = readAccessor(attrs.POSITION);
@@ -403,7 +416,23 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
             }
             return out;
           }),
+          skin: [],
         };
+        if (skinned)
+          for (const [j, w] of [
+            [attrs.JOINTS_0, attrs.WEIGHTS_0],
+            [attrs.JOINTS_1, attrs.WEIGHTS_1],
+          ]) {
+            if (j === undefined || w === undefined) continue;
+            const [joints, weights] = [readAccessor(j), readAccessor(w)];
+            if (
+              joints.size === 4 &&
+              weights.size === 4 &&
+              joints.count === pos.count &&
+              weights.count === pos.count
+            )
+              block.skin.push({ joints: joints.values, weights: weights.values });
+          }
         blocks.push(block);
         blockOf.set(key, block);
       }
@@ -532,6 +561,20 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       looseEdges.push(lines[i], lines[i + 1]);
     }
     const onlyNone = slots.length === 0 || (slots.length === 1 && slots[0] === null);
+    let skin: SkinnedVertices | undefined;
+    const each = 4 * Math.max(0, ...blocks.map((bl) => bl.skin.length));
+    if (each) {
+      const count = positions.length / 3;
+      skin = { each, joints: new Float64Array(count * each), weights: new Float64Array(count * each) };
+      for (const bl of blocks)
+        bl.skin.forEach((x, set) => {
+          for (let i = 0; i < bl.count * 4; i++) {
+            const at = (bl.offset + (i >> 2)) * each + 4 * set + (i & 3);
+            skin!.joints[at] = x.joints[i];
+            skin!.weights[at] = x.weights[i];
+          }
+        });
+    }
     // morph targets → shape keys (relative to the basis = the mesh); NORMAL deltas are not needed
     // (normals are recomputed from the shapes)
     const names: unknown = (gm.extras as { targetNames?: unknown } | undefined)?.targetNames;
@@ -564,6 +607,7 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
         colors,
         looseEdges,
       }),
+      ...(skin ? { skin } : {}),
     };
   };
 
@@ -766,7 +810,7 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       return null;
     }
     seenNodes.add(ni);
-    if (n.skin !== undefined)
+    if (n.skin !== undefined && !opts.rigs)
       warn(
         `Skin of node '${n.name ?? ni}' not imported: the mesh is placed as stored in the file (bind pose, not deformed by its joints, which become empties)`,
       );
@@ -837,7 +881,7 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       }
     }
   const channels: ParsedChannel[] = [];
-  for (const anim of json.animations ?? []) {
+  for (const [ai, anim] of (json.animations ?? []).entries()) {
     for (const ch of anim.channels ?? []) {
       const path = ch.target?.path;
       if (ch.target?.node === undefined) continue;
@@ -873,6 +917,7 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
           values[k * size + c] = output.values[src] ?? 0;
         }
       channels.push({
+        anim: ai,
         node: ch.target.node,
         path,
         times: input.values,
@@ -880,6 +925,31 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
         interpolation: sampler.interpolation === 'STEP' ? 'CONSTANT' : cubic ? 'BEZIER' : 'LINEAR',
       });
     }
+  }
+
+  const rigs = opts.rigs
+    ? rigsOfSkins(
+        json,
+        seenNodes,
+        new Set(channels.filter((c) => c.path !== 'weights').map((c) => c.node)),
+        (accessor) => readAccessor(accessor).values,
+        warn,
+      )
+    : [];
+  /** The armature a node is a bone of. */
+  const rigOf = new Map(rigs.flatMap((r) => [...r.of.keys()].map((n) => [n, r] as const)));
+  const rigOfSkin = new Map(rigs.flatMap((r) => [...r.place.keys()].map((s) => [s, r] as const)));
+  const groups = new Map<string, VertexGroupData[]>();
+  const groupsOf = (mesh: number, skin: number) => {
+    const key = `${mesh}:${skin}`;
+    const v = meshes.get(mesh)?.skin;
+    if (v && !groups.has(key))
+      groups.set(key, groupsOfSkin(rigOfSkin.get(skin)!, json.skins![skin].joints, v));
+    return groups.get(key) ?? [];
+  };
+  for (const n of rigs.length ? seenNodes : []) {
+    const { mesh, skin } = nodes[n];
+    if (mesh !== undefined && skin !== undefined && rigOfSkin.has(skin)) groupsOf(mesh, skin);
   }
 
   // ---------------------------------------------------------------- commit
@@ -925,6 +995,8 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       return materialIds.get(mi)!;
     };
     const meshIds = new Map<number, string>();
+    /** Meshes under a skin (mesh and skin): their vertex groups are named for its bones. */
+    const skinnedIds = new Map<string, string>();
     const cameraIds = new Map<number, string>();
     const lightIds = new Map<number, string>();
     const cameraId = (ci: number) => {
@@ -992,7 +1064,97 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       return out;
     };
 
-    const create = (n: ParsedNode, parent: string | null, parentConverted: boolean) => {
+    const armatures = new Map<GltfRig, string>();
+    for (const r of rigs) {
+      const pose = Object.fromEntries(
+        [...r.of.values()].map((b) => {
+          const p = poseOfJoint(b, b.local);
+          return [
+            b.name,
+            { ...defaultPoseBone(), location: p.location, rotation_euler: p.rotation, scale: p.scale },
+          ];
+        }),
+      );
+      const id = doc.addObject({
+        type: 'ARMATURE',
+        name: r.name,
+        data: doc.addArmature({ name: r.name, bones: r.bones }),
+        location: [offset[0], offset[1], offset[2]],
+        pose: { bones: pose },
+      });
+      armatures.set(r, id);
+      objects.push(id);
+    }
+    /** A node that only held a skeleton and its meshes. */
+    const emptied = (n: ParsedNode): boolean => {
+      const only = (c: ParsedNode): boolean =>
+        rigOf.has(c.index) ||
+        skinOf(c) !== null ||
+        (isPlain(c) && c.children.length > 0 && c.children.every(only));
+      return isPlain(n) && n.children.length > 0 && n.children.every(only);
+    };
+    const isPlain = (n: ParsedNode): boolean =>
+      n.mesh === undefined && n.camera === undefined && n.light === undefined;
+    const skinOf = (n: ParsedNode): number | null => {
+      const skin = nodes[n.index].skin;
+      return skin !== undefined && n.mesh !== undefined && rigOfSkin.has(skin) ? skin : null;
+    };
+    /** What hangs on a bone: rigid, relative to the bone's tail as the file stands. */
+    const hang = (c: ParsedNode, bone: number) => {
+      const r = rigOf.get(bone)!;
+      const b = r.of.get(bone)!;
+      const before = objects.length;
+      create(c, armatures.get(r)!, false, true);
+      const top = objects[before];
+      if (top === undefined || doc.getObject(top)!.parent !== armatures.get(r) || skinOf(c) !== null) return;
+      const rest = r.bones.find((x) => x.name === b.name)!;
+      const long = Math.hypot(...rest.tail.map((v, k) => v - rest.head[k]));
+      const o = doc.getObject(top)!;
+      const d = decompose4(
+        multiply4(
+          multiply4(translation4([0, -long, 0]), b.to),
+          compose4(o.location, o.rotation_euler, o.scale),
+        ),
+      );
+      doc.updateObject(top, {
+        parent_type: 'BONE',
+        parent_bone: b.name,
+        location: d.location,
+        rotation_euler: d.rotation,
+        scale: d.scale,
+      });
+      if (nodeObject.has(c.index) && channels.some((x) => x.node === c.index && x.path !== 'weights')) {
+        nodeObject.delete(c.index);
+        warn(`The own movement of '${o.name}', which hangs on a bone, was left out`);
+      }
+    };
+
+    const create = (
+      n: ParsedNode,
+      parent: string | null,
+      parentConverted: boolean,
+      /** It hangs on a bone: not the bone itself, which may be the same node. */
+      hung = false,
+    ) => {
+      if (rigs.length && !hung) {
+        if (rigOf.has(n.index)) {
+          // a joint may be a mesh or a light too: that hangs on its bone
+          if (!isPlain(n))
+            hang(
+              { ...n, trs: { t: [0, 0, 0], q: [0, 0, 0, 1], s: [1, 1, 1] }, matrix: null, children: [] },
+              n.index,
+            );
+          for (const c of n.children) {
+            if (rigOf.has(c.index)) create(c, null, true);
+            else hang(c, n.index);
+          }
+          return;
+        }
+        if (emptied(n)) {
+          for (const c of n.children) create(c, parent, true);
+          return;
+        }
+      }
       const pm = n.mesh !== undefined ? meshes.get(n.mesh) : null;
       const type: ObjectType = pm
         ? 'MESH'
@@ -1003,15 +1165,29 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
             : 'EMPTY';
       const selfConverted = type === 'MESH' || type === 'EMPTY';
       const t = localTransform(n, parentConverted, selfConverted);
+      const skin = skinOf(n);
+      const rig = skin === null ? null : rigOfSkin.get(skin)!;
+      if (rig) {
+        // where the node stands does not matter to a skinned mesh: its bones carry it
+        const d = decompose4(multiply4(rig.place.get(skin!)!, M_Z_TO_Y));
+        Object.assign(t, { location: d.location, rotation_euler: d.rotation, scale: d.scale });
+        parent = armatures.get(rig)!;
+      }
       if (!parent)
         t.location = [t.location[0] + offset[0], t.location[1] + offset[1], t.location[2] + offset[2]];
       let data: string | null = null;
       let slots: (string | null)[] = [];
       let dataName: string | undefined;
       if (type === 'MESH') {
-        let mid = meshIds.get(n.mesh!);
+        const key = rig ? `${n.mesh}:${skin}` : '';
+        let mid = rig ? skinnedIds.get(key) : meshIds.get(n.mesh!);
         if (!mid) {
-          meshIds.set(n.mesh!, (mid = doc.addMesh(pm!.name || n.name || opts.name || 'Mesh', pm!.mesh)));
+          mid = doc.addMesh(pm!.name || n.name || opts.name || 'Mesh', pm!.mesh);
+          if (rig) {
+            skinnedIds.set(key, mid);
+            doc.setVertexGroups(mid, groupsOf(n.mesh!, skin!));
+          }
+          if (!rig || !meshIds.has(n.mesh!)) meshIds.set(n.mesh!, mid);
           if (pm!.shapeKeys.length) doc.setShapeKeys(mid, shapeKeysOf(pm!, n.mesh!, n.weights));
         }
         data = mid;
@@ -1035,9 +1211,26 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
         rotation_euler: t.rotation_euler,
         scale: t.scale,
         custom_props: customProps(n.extras),
+        ...(rig
+          ? {
+              modifiers: [
+                {
+                  id: newId(),
+                  name: 'Armature',
+                  type: 'ARMATURE',
+                  show_viewport: true,
+                  show_render: true,
+                  show_in_editmode: true,
+                  show_expanded: true,
+                  params: { object: armatures.get(rig)! },
+                },
+              ],
+            }
+          : {}),
       });
       objects.push(id);
-      nodeObject.set(n.index, { id, parentConverted, selfConverted });
+      // movement of a skinned mesh's own node is not seen
+      if (!rig) nodeObject.set(n.index, { id, parentConverted, selfConverted });
       if (type === 'CAMERA' && !firstCamera) firstCamera = id;
       // a node carrying several things: extra camera/light objects as children with the frame fix-up
       const attach = (kind: 'CAMERA' | 'LIGHT', dataId: string, name: string | undefined) => {
@@ -1062,6 +1255,43 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
     // animation → fcurves (one key per sample)
     const scene = doc.getScene();
     const fps = scene.fps > 0 ? scene.fps : 24;
+    const clips: string[] = [];
+    const playing = new Set<GltfRig>();
+    for (const [ai, anim] of (json.animations ?? []).entries())
+      for (const r of rigs) {
+        const own = channels.filter((c) => c.anim === ai && c.path !== 'weights' && r.of.has(c.node));
+        if (!own.length) continue;
+        const o = doc.getObject(armatures.get(r)!)!;
+        const last = Math.max(...own.map((c) => c.times[c.times.length - 1] ?? 0));
+        const skeleton = r.bones.map(({ name, parent, head, tail, roll }) => ({
+          name,
+          parent,
+          head,
+          tail,
+          roll,
+        }));
+        const made = clipOfAnimation(r, own, fps);
+        if (!made.length) continue;
+        const name = anim.name?.trim() || `Animation ${ai + 1}`;
+        const id = doc.addAction({
+          name: freeName(
+            new Set(doc.listActions().map((a) => a.name)),
+            rigs.length > 1 ? `${name} (${r.name})` : name,
+          ),
+          channels: made,
+          frame_start: 1,
+          frame_end: Math.max(2, Math.ceil(1 + last * fps - 1e-6)),
+          skeleton,
+        });
+        const action = doc.getAction(id)!;
+        clips.push(action.name);
+        if (!playing.has(r)) placeStrip(doc, o, action, { frame: scene.frame_start });
+        playing.add(r);
+      }
+    if (clips.length > playing.size)
+      warn(
+        `The file has several animations: each is a clip of the project, '${clips[0]}' plays (nla.strip_add puts others on)`,
+      );
     const animated = new Set<string>();
     for (const ch of channels) {
       const target = nodeObject.get(ch.node);
@@ -1152,6 +1382,12 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
     }
     if (firstCamera && !doc.getScene().camera) doc.updateScene({ camera: firstCamera });
     if ((json.animations?.length ?? 0) > 0 && channels.length === 0) warn('Animations could not be imported');
-    return { objects, warnings };
+    return {
+      objects,
+      warnings,
+      ...(opts.rigs
+        ? { armatures: [...armatures.values()].map((id) => doc.getObject(id)!.name), clips }
+        : {}),
+    };
   });
 }

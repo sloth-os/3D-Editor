@@ -21,6 +21,10 @@ const importSchema = z.object({
   location: vec3.optional().describe('World-space offset applied to the imported root objects'),
 });
 
+export const RIGS_PARAMETER =
+  'Skins become armatures with weighted meshes, and each animation that moves one a clip, the first playing ' +
+  '(mocap.retarget brings other motion onto it). Without it a skinned mesh stands still as stored';
+
 const exportShape = {
   use_selection: z.boolean().default(false).describe('Export only the selected objects'),
   apply_modifiers: z.boolean().default(true).describe('Export meshes with their modifier stacks applied'),
@@ -42,11 +46,15 @@ function runImport(
   ctx: OperatorContext,
   format: ImportFormat,
   bytes: Uint8Array,
-  p: z.infer<typeof importSchema>,
+  p: z.infer<typeof importSchema> & { rigs?: boolean },
 ) {
   let res: ReturnType<typeof importFile>;
   try {
-    res = importFile(ctx.doc, format, bytes, { name: p.name, location: p.location as Vec3 | undefined });
+    res = importFile(ctx.doc, format, bytes, {
+      name: p.name,
+      location: p.location as Vec3 | undefined,
+      ...(p.rigs ? { rigs: true } : {}),
+    });
   } catch (err) {
     throw new OperatorError(`Import failed: ${err instanceof Error ? err.message : String(err)}`, 'FAILED');
   }
@@ -57,6 +65,7 @@ function runImport(
     objects: res.objects,
     names: res.objects.map((id) => ctx.doc.getObject(id)?.name ?? id),
     warnings: res.warnings,
+    ...(res.armatures ? { armatures: res.armatures, clips: res.clips } : {}),
   };
 }
 
@@ -97,6 +106,7 @@ export function registerIOOperators(reg: OperatorRegistry): void {
     label: string,
     description: string,
     format: (bytes: Uint8Array) => ImportFormat,
+    schema: typeof importSchema = importSchema,
   ) =>
     reg.register(
       defineOperator({
@@ -104,7 +114,7 @@ export function registerIOOperators(reg: OperatorRegistry): void {
         label,
         description,
         category: 'Import',
-        schema: importSchema,
+        schema,
         poll: pollObjectMode,
         execute(ctx, p) {
           const bytes = decodeFile(p.data_base64);
@@ -117,6 +127,7 @@ export function registerIOOperators(reg: OperatorRegistry): void {
     'Import glTF 2.0',
     'Import a glTF 2.0 file (.glb binary or .gltf with embedded data): objects with hierarchy, meshes, materials, textures, cameras, lights and transform animation. Y-up is converted to Z-up.',
     (bytes) => (isGLB(bytes) ? 'glb' : 'gltf'),
+    importSchema.extend({ rigs: z.boolean().default(false).describe(RIGS_PARAMETER) }),
   );
   importOp(
     'import_scene.obj',
