@@ -25,10 +25,11 @@ import {
  * it touches and goes on with the rest: when the camera moves it meets things a little earlier or later, but
  * never suddenly something else. Where the sheet only spans from the outline of a thing to what lies behind, the
  * ray gets what it gets when it ends out of sight: the sky when the probe stands in the open, in a room the
- * blurred room.
+ * mean light of its walls. The sea under a window is no part of the room: what lies much farther away than the
+ * walls around the probe mirrors the sky as well.
  *
- * Dull surfaces mirror nothing one could recognize. They get the light around the probe, or, far from it and in
- * the open, the light of the sky and the mean ground.
+ * Dull surfaces mirror nothing one could recognize. They get the light around the probe, or, far from it, the
+ * mean light of the room, and in the open the light of the sky and the mean ground.
  */
 
 /**
@@ -53,8 +54,11 @@ const BEHIND = 0.05;
 const HIDDEN = 0.33;
 /** A ray that comes out again from less than this behind the sheet only grazed it: the shallower, the less it met. */
 const DEEP = 0.2;
-/** How exactly the place where a ray meets the sheet is found. */
+/** How exactly the place where a ray meets the sheet is found; by how much a quick guess may miss it. */
 const MET = 0.01;
+const STRAYED = 0.1;
+/** So far behind the sheet a ray no longer meets it: it goes by behind the outline of what is nearer. */
+const PASSES = [1.15, 1.5] as const;
 /** Bends of the distance from one place to the next, as a share of it: in a corner, and where it jumps. */
 const CORNER = 0.08;
 const JUMP = 0.2;
@@ -67,8 +71,14 @@ const GONE = 1.2;
 /** Share of all directions that show nothing: in a room with windows, in the open. */
 const ROOM = 0.08;
 const OPEN = 0.3;
-/** The least blur (roughness) of a room where a ray ends out of sight. */
-const VAGUE = 0.6;
+/** The place the probe stands in reaches as far as this share of what the probe sees. */
+const WITHIN = 0.8;
+/** How many times farther away something is that begins to lie outside of it, and that surely does. */
+const BEYOND = [2.5, 6] as const;
+/** Share of all directions that lead outside, from which on there is an outside, and is one for certain. */
+const LEADS = [0.01, 0.04] as const;
+/** What is next to a lamp counts as no more than this many times as bright as the middle of the room. */
+const HOT = 4;
 
 type Background = (x: number, y: number, z: number, out: Float64Array) => void;
 
@@ -99,6 +109,11 @@ export interface MirrorField {
   near: readonly EnvLevel[];
   /** 0 in a closed room, 1 in the open. */
   open: number;
+  /** How far the place around the probe reaches (m), and 1 where one sees out of it, through a window or a door. */
+  size: number;
+  leads: number;
+  /** Its mean light from the sides of a cube (three numbers each), without the glare next to a lamp. */
+  room: Float64Array;
 }
 
 const smooth = (from: number, to: number, x: number) => {
@@ -256,6 +271,20 @@ function sheetOf(raw: Float32Array, n: number, reach: number): Sheet {
   return { n, near, span };
 }
 
+/** The value below which a share of the weight of `values` lies (0 without any). */
+function quantile(values: ArrayLike<number>, weights: ArrayLike<number>, share: number): number {
+  const order = Array.from({ length: values.length }, (_, i) => i)
+    .filter((i) => weights[i] > 0)
+    .sort((a, b) => values[a] - values[b]);
+  let rest = 0;
+  for (const i of order) rest += weights[i];
+  rest *= share;
+  for (const i of order) if ((rest -= weights[i]) <= 0) return values[i];
+  return 0;
+}
+
+const luminance = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
 /** The field of a probe at `at` with the six `faces` it rendered; they carry their `inverseDepth`. */
 export function mirrorField(
   at: Readonly<Vec3>,
@@ -263,11 +292,17 @@ export function mirrorField(
   background: Background,
 ): MirrorField {
   const n = faces[0].size;
-  const raw = new Float32Array(6 * n * n);
+  const count = 6 * n * n;
+  const raw = new Float32Array(count);
+  /** Of every place that shows something: the angle it takes up, how far away it is, and its colour. */
+  const angles = new Float32Array(count);
+  const far = new Float32Array(count);
+  const color = new Float32Array(count * 3);
   let nothing = 0;
   let all = 0;
-  // the mean ground: colour and how much of what lies below the horizon shows it
-  const ground = [0, 0, 0, 0, 0];
+  /** How much of what lies below the horizon shows something. */
+  let below = 0;
+  let covered = 0;
   for (let s = 0; s < 6; s++) {
     const face = faces.find((f) => f.forward[s >> 1] * (s & 1 ? -1 : 1) > 0.9);
     if (!face) continue;
@@ -280,22 +315,71 @@ export function mirrorField(
         const y = q[0] * face.up[0] + q[1] * face.up[1] + q[2] * face.up[2];
         const p = Math.floor((0.5 - y * 0.5) * n) * n + Math.floor((x * 0.5 + 0.5) * n);
         const near = face.cov[p] > 0 ? (face.inverseDepth?.[p] ?? 0) : 0;
-        raw[(s * n + j) * n + i] = near > 0 ? near : 0;
+        const o = (s * n + j) * n + i;
+        raw[o] = near > 0 ? near : 0;
         const l2 = 1 + u * u + v * v;
         const angle = Math.pow(l2, -1.5);
         all += angle;
-        if (!(near > 0)) nothing += angle;
+        if (near > 0) {
+          angles[o] = angle;
+          far[o] = Math.sqrt(l2) / near;
+          for (let c = 0; c < 3; c++) color[o * 3 + c] = face.color[p * 3 + c] / face.cov[p];
+        } else nothing += angle;
         if (q[2] < 0) {
           const w = (angle * -q[2]) / Math.sqrt(l2);
-          for (let c = 0; c < 3; c++) ground[c] += face.color[p * 3 + c] * w;
-          ground[3] += face.cov[p] * w;
-          ground[4] += w;
+          below += w;
+          covered += face.cov[p] * w;
         }
       }
   }
 
+  const size = quantile(far, angles, WITHIN);
+  // seen from anywhere else in the place a thing counts by its size, however much it hides from the probe
+  const areas = angles.map((angle, o) => angle * Math.min(far[o], size) ** 2);
+  const bright = new Float32Array(count);
+  for (let o = 0; o < count; o++) bright[o] = luminance(color[o * 3], color[o * 3 + 1], color[o * 3 + 2]);
+  const most = HOT * quantile(bright, areas, 0.5);
+  // the mean light of the place, and the mean ground: that far away counts, not the carpet under the probe
+  const room = new Float64Array(18);
+  const weight = new Float64Array(6);
+  const ground = [0, 0, 0, 0];
+  let leads = nothing;
+  for (let s = 0; s < 6; s++)
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const o = (s * n + j) * n + i;
+        if (!(angles[o] > 0)) continue;
+        towards(s, ((i + 0.5) / n) * 2 - 1, ((j + 0.5) / n) * 2 - 1);
+        const l = Math.hypot(q[0], q[1], q[2]);
+        const out = size > 0 ? smooth(BEYOND[0], BEYOND[1], far[o] / size) : 0;
+        leads += angles[o] * out;
+        const dim = bright[o] > most ? most / bright[o] : 1;
+        for (let k = 0; k < 3; k++) {
+          const c = (areas[o] * Math.abs(q[k]) * (1 - out)) / l;
+          const side = 2 * k + (q[k] < 0 ? 1 : 0);
+          weight[side] += c;
+          for (let e = 0; e < 3; e++) room[side * 3 + e] += color[o * 3 + e] * dim * c;
+        }
+        if (q[2] < 0) {
+          const w = ((angles[o] * -q[2]) / l) * (1e-4 + out);
+          for (let e = 0; e < 3; e++) ground[e] += color[o * 3 + e] * dim * w;
+          ground[3] += w;
+        }
+      }
+  // a side that shows nothing of the place gets the mean of the others
+  const sum = [0, 1, 2].map((e) => {
+    let x = 0;
+    for (let side = 0; side < 6; side++) x += room[side * 3 + e];
+    return x;
+  });
+  const sides = weight.reduce((x, y) => x + y, 0);
+  for (let o = 0; o < 18; o++) {
+    const w = weight[(o / 3) | 0];
+    room[o] = w > 0 ? room[o] / w : sides > 0 ? sum[o % 3] / sides : 0;
+  }
+
   const mean = ground[3] > 0 ? ground.slice(0, 3).map((c) => c / ground[3]) : [0, 0, 0];
-  const share = ground[4] > 0 ? ground[3] / ground[4] : 0;
+  const share = below > 0 ? covered / below : 0;
   return {
     at,
     seen: probeLighting(faces, background),
@@ -306,7 +390,25 @@ export function mirrorField(
     sheets: REACH.map((reach) => sheetOf(raw, n, reach)),
     near: probeNearness(faces),
     open: smooth(ROOM, OPEN, nothing / (all || 1)),
+    size,
+    leads: smooth(LEADS[0], LEADS[1], leads / (all || 1)),
+    room,
   };
+}
+
+/** How open the surroundings of a place `off` away from the probe are: outside of a room they are the sky's. */
+function openAt(f: MirrorField, off: number): number {
+  if (f.open >= 1 || !(f.leads > 0) || !(f.size > 0)) return f.open;
+  return f.open + (1 - f.open) * f.leads * smooth(BEYOND[0], BEYOND[1], off / f.size);
+}
+
+/** The mean light of the place around the probe out of a direction (unit), into out. */
+function roomLight(f: MirrorField, dx: number, dy: number, dz: number, out: Float64Array): void {
+  const x = dx < 0 ? 3 : 0;
+  const y = dy < 0 ? 9 : 6;
+  const z = dz < 0 ? 15 : 12;
+  for (let c = 0; c < 3; c++)
+    out[c] = dx * dx * f.room[x + c] + dy * dy * f.room[y + c] + dz * dz * f.room[z + c];
 }
 
 /**
@@ -332,33 +434,45 @@ function mix(levels: readonly EnvLevel[], roughness: number, share: number, out:
 }
 
 /**
- * The surroundings of the probe in the direction at `uv`, without following a ray, for a place `off` away from
- * it: they hold until what is seen there is nearer to the probe than the place.
+ * The surroundings of the probe in a direction, without following a ray, for a place `off` away from it: they
+ * hold until what is seen there is nearer to the probe than the place.
  */
-function around(f: MirrorField, off: number, roughness: number, out: Float64Array): void {
-  let away = 0;
-  if (f.open > 0) {
-    lookupLevels(f.near, uv, roughness, out);
-    if (out[0] > 1e-3) away = smooth(HOLDS, GONE, (off * out[1]) / out[0]) * f.open;
-  }
-  if (away < 1) lookupLevels(f.seen.maps.levels, uv, roughness, out);
-  mix(f.far.maps.levels, roughness, away, out);
-}
-
-/** What a ray in direction (dx, dy, dz) gets that ends where the probe sees nothing of it. */
-function outOfSight(
+function around(
   f: MirrorField,
+  off: number,
+  open: number,
   dx: number,
   dy: number,
   dz: number,
   roughness: number,
   out: Float64Array,
-) {
+): void {
   equirectOf(dx, dy, dz, uv);
-  if (f.open < 1) lookupLevels(f.seen.maps.levels, uv, roughness > VAGUE ? roughness : VAGUE, out);
-  mix(f.far.maps.levels, roughness, f.open, out);
+  lookupLevels(f.near, uv, roughness, out);
+  const away = out[0] > 1e-3 ? smooth(HOLDS, GONE, (off * out[1]) / out[0]) : 0;
+  if (away < 1) lookupLevels(f.seen.maps.levels, uv, roughness, out);
+  if (away <= 0) return;
+  outOfSight(f, open, dx, dy, dz, roughness, vague);
+  for (let c = 0; c < 3; c++) out[c] += (vague[c] - out[c]) * away;
 }
 
+/** What a ray in a direction gets that ends where the probe sees nothing of it. */
+function outOfSight(
+  f: MirrorField,
+  open: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  roughness: number,
+  out: Float64Array,
+): void {
+  if (open < 1) roomLight(f, dx, dy, dz, out);
+  if (open <= 0) return;
+  equirectOf(dx, dy, dz, uv);
+  mix(f.far.maps.levels, roughness, open, out);
+}
+
+const vague = new Float64Array(3);
 const other = new Float64Array(3);
 
 /**
@@ -382,14 +496,14 @@ export function sampleMirror(
   const vy = py - f.at[1];
   const vz = pz - f.at[2];
   const off = Math.sqrt(vx * vx + vy * vy + vz * vz);
+  const open = openAt(f, off);
   const rougher =
     worth < FAINT[1]
       ? RATHER * (1 - smooth(FAINT[0], FAINT[1], worth)) + DULL * (1 - smooth(NOTHING[0], NOTHING[1], worth))
       : 0;
   const dull = smooth(FOLLOWED, DULL, roughness + rougher);
   if (dull >= 1) {
-    equirectOf(dx, dy, dz, uv);
-    around(f, off, roughness, out);
+    around(f, off, open, dx, dy, dz, roughness, out);
     return;
   }
   // the sheet that is as smooth as the surface scatters: most of its light stays within 4 · roughness² rad,
@@ -397,14 +511,13 @@ export function sampleMirror(
   const level = Math.log2(Math.max(1e-6, (2 * roughness * roughness * f.sheets[0].n) / REACH[0]));
   const k = level <= 0 ? 0 : level >= f.sheets.length - 1 ? f.sheets.length - 1 : Math.floor(level);
   const t = k < f.sheets.length - 1 ? smooth((1 - CROSSING) / 2, (1 + CROSSING) / 2, level - k) : 0;
-  follow(f, t < 1 ? k : k + 1, vx, vy, vz, off, dx, dy, dz, roughness, out);
+  follow(f, t < 1 ? k : k + 1, vx, vy, vz, off, open, dx, dy, dz, roughness, out);
   if (t > 0 && t < 1) {
-    follow(f, k + 1, vx, vy, vz, off, dx, dy, dz, roughness, other);
+    follow(f, k + 1, vx, vy, vz, off, open, dx, dy, dz, roughness, other);
     for (let c = 0; c < 3; c++) out[c] += (other[c] - out[c]) * t;
   }
   if (dull > 0) {
-    equirectOf(dx, dy, dz, uv);
-    around(f, off, roughness, other);
+    around(f, off, open, dx, dy, dz, roughness, other);
     for (let c = 0; c < 3; c++) out[c] += (other[c] - out[c]) * dull;
   }
 }
@@ -417,6 +530,7 @@ function follow(
   vy: number,
   vz: number,
   off: number,
+  open: number,
   dx: number,
   dy: number,
   dz: number,
@@ -455,7 +569,7 @@ function follow(
         continue;
       }
       if (share > 0) {
-        seenAt(f, sheet, vx, vy, vz, dx, dy, dz, there, roughness, found);
+        seenAt(f, sheet, open, vx, vy, vz, dx, dy, dz, there, roughness, found);
         left = take(out, left, share);
       }
       there = -1;
@@ -470,23 +584,36 @@ function follow(
   const slope = wayTo(sheet, dx, dy, dz);
   if (there >= 0) {
     // it stays behind the sheet, or it still comes out into the sky
-    seenAt(f, sheet, vx, vy, vz, dx, dy, dz, there, roughness, found);
+    seenAt(f, sheet, open, vx, vy, vz, dx, dy, dz, there, roughness, found);
     left = take(out, left, slope > 0 ? 1 : share);
   }
   if (left <= 0) return;
   if (!(slope > 0)) {
     // the sky, with the blurred edges of what stands before it
-    equirectOf(dx, dy, dz, uv);
-    around(f, off, roughness, found);
+    around(f, off, open, dx, dy, dz, roughness, found);
   } else if (before) {
     // from here on the direction hardly changes
     let t = a + (wa < 1 ? (1 - wa) / slope : 0);
-    for (let i = 0; i < 2; i++) {
-      t += (1 - wayTo(sheet, vx + t * dx, vy + t * dy, vz + t * dz)) / slope;
+    let w = 0;
+    for (let i = 0; i < 3; i++) {
+      w = wayTo(sheet, vx + t * dx, vy + t * dy, vz + t * dz);
+      if (i === 2) break;
+      t += (1 - w) / slope;
       if (!(t > a)) t = a;
     }
-    seenAt(f, sheet, vx, vy, vz, dx, dy, dz, t, roughness, found);
-  } else outOfSight(f, dx, dy, dz, roughness, found);
+    if (w < 1 - STRAYED || w > 1 + STRAYED) {
+      // unless the place is far away: then its ray turns slowly, and comes behind what is next to the probe
+      let b = Math.max(t, 2 / slope);
+      for (let i = 0; i < 12; i++, b *= 2) {
+        w = wayTo(sheet, vx + b * dx, vy + b * dy, vz + b * dz);
+        if (w > 1 + BEHIND) break;
+        a = b;
+        wa = w;
+      }
+      t = w > 1 + BEHIND ? meet(sheet, vx, vy, vz, dx, dy, dz, a, wa, b, w, 1 + BEHIND, true) : b;
+    }
+    seenAt(f, sheet, open, vx, vy, vz, dx, dy, dz, t, roughness, found);
+  } else outOfSight(f, open, dx, dy, dz, roughness, found);
   take(out, left, 1);
 }
 
@@ -505,6 +632,7 @@ function take(out: Float64Array, left: number, share: number): number {
 function seenAt(
   f: MirrorField,
   sheet: Sheet,
+  open: number,
   vx: number,
   vy: number,
   vz: number,
@@ -525,8 +653,11 @@ function seenAt(
     return;
   }
   const side = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
-  const lost = onCube(sheet.span, sheet.n, 1, x, y, z) / side;
-  if (lost > 0) outOfSight(f, dx, dy, dz, roughness, out);
+  const spans = onCube(sheet.span, sheet.n, 1, x, y, z) / side;
+  // (it did not meet what is much nearer to the probe there, but went by behind it)
+  const passes = smooth(PASSES[0], PASSES[1], wayTo(sheet, x, y, z));
+  const lost = spans + (1 - spans) * passes;
+  if (lost > 0) outOfSight(f, open, dx, dy, dz, roughness, out);
   if (lost >= 1) return;
   equirectOf(x / l, y / l, z / l, uv);
   // a spot the size the ray has spread to by then, seen from the probe
@@ -554,10 +685,10 @@ function meet(
   limit: number,
   away: boolean,
 ): number {
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     let s = 0.5;
-    if (away) {
-      // as if the face were flat, but never too close to one end
+    if (away && wb < 3) {
+      // as if the face were flat, but never too close to one end (behind an outline it would lead nowhere)
       s = (1 - wa) / (wb - wa);
       if (i & 1) s = (s + 0.5) / 2;
       s = s > 0.02 ? (s < 0.98 ? s : 0.98) : 0.02;

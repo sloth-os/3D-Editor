@@ -359,7 +359,9 @@ for `export_scene.gltf`; MCP `export_scene`: `objects`, `apply_modifiers`, `fram
 `frame_start` unless it is given a `frame`. MCP and REST exports run in a server render process,
 so a long glTF export does not hold up editors and agents, and one that needs more memory than a
 render process has fails with code `OUT_OF_MEMORY` (REST: status 507) without stopping the server.
-`warnings` (MCP `export_scene`, the export operators' reports) list what a format cannot represent.
+`warnings` (MCP `export_scene`, the export operators' reports) list what a format cannot represent:
+soft particles (fire, smoke, weather, swarms) are in no file, and pictures laid on by `BOX`
+projection, as `texture.dress` lays most surfaces, not in glTF.
 Imports through MCP (`import_model`, the `import_*` operators) run in the server's process: one
 that would not fit into its memory, counted from the file (a glTF file by the meshes its JSON makes
 the importer decode, also where meshes share accessors, by its nodes, keyframes and embedded
@@ -381,7 +383,7 @@ body simulation the server would not have the memory for, alone or with the othe
 is not stepped: `get_scene` lists why as the rigid body world's problem.
 
 <!-- re-check: gltf-export (the glTF rows matched packages/core/src/io/gltf-export.ts and
-gltf-import.ts on 2026-11-07) -->
+gltf-import.ts on 2026-12-25) -->
 
 ## Scripting and MCP
 

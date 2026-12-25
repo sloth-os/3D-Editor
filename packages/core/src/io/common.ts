@@ -4,6 +4,7 @@ import type { MaterialData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { EvaluatedObject, EvaluatedScene } from '../eval/evaluate';
 import { SceneEvaluator } from '../eval/evaluate';
+import { emittersOf, storedEmitterSettings } from '../fx/tracks';
 import type { MeshData } from '../mesh/types';
 import { cloneMesh } from '../mesh/types';
 import { buildRenderBuffers } from '../mesh/render-buffers';
@@ -27,6 +28,23 @@ export interface ExportCollection {
   /** Exported objects, sorted by name. */
   items: ExportItem[];
   ids: Set<string>;
+  /** What no format holds of the objects picked. */
+  warnings: string[];
+}
+
+/** So many of the things that are left out are named. */
+const NAMED = 4;
+
+/** The warning about objects drawn as soft particles, which are no surface a file could hold. */
+function particlesLeftOut(picked: readonly EvaluatedObject[]): string[] {
+  const soft = picked.filter(
+    ({ data }) =>
+      data.swarm || emittersOf(data).some((p) => storedEmitterSettings(p).settings.draw === 'SPRITES'),
+  );
+  if (!soft.length) return [];
+  const names = soft.slice(0, NAMED).map((o) => `'${o.name}'`);
+  if (soft.length > NAMED) names.push(`${soft.length - NAMED} more`);
+  return [`Soft particles (fire, smoke, weather, swarms) are not exported: ${names.join(', ')}`];
 }
 
 /**
@@ -58,7 +76,7 @@ export function collectExport(
   }));
   // instances of exported instancers (collection instances, particles) share their source's mesh
   for (const it of instanceExportItems(scene, new Set(picked.map((o) => o.id)), apply)) items.push(it);
-  return { scene, items, ids: new Set(items.map((i) => i.ev.id)) };
+  return { scene, items, ids: new Set(items.map((i) => i.ev.id)), warnings: particlesLeftOut(picked) };
 }
 
 /** Material of a face's slot (null when the slot is empty or out of range). */

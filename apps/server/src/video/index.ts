@@ -963,19 +963,26 @@ export class VideoExports {
   /** Whether the kept pictures of films are being cleaned up. */
   private cleaningPictures = false;
 
-  /** Deletes the pictures used longest ago beyond FILM_CACHE_MB, while no film is being exported. */
+  /**
+   * Deletes the kept pictures of projects that are gone, and beyond FILM_CACHE_MB the ones used longest ago,
+   * while no film is being exported.
+   */
   private async cleanupPictures(): Promise<void> {
     const cfg = this.ctx.config;
     const busy = () => this.closed || !!(this.running && this.jobs.get(this.running.id)?.film);
     if (this.cleaningPictures || !cfg.filmCacheDir || busy()) return;
     this.cleaningPictures = true;
     try {
-      const r = await cleanPictures(cfg.filmCacheDir, cfg.filmCacheMaxBytes, { stop: busy });
+      const r = await cleanPictures(cfg.filmCacheDir, cfg.filmCacheMaxBytes, {
+        stop: busy,
+        // storage that cannot tell says nothing about the project
+        exists: (project) => this.ctx.rooms.exists(project).catch(() => true),
+      });
       this.ctx.metrics?.filmPictureBytes.set(r.bytes);
       if (r.deleted)
         this.ctx.log.info(
           { deleted: r.deleted, freed_mb: Math.round(r.freed / MiB), kept: r.files },
-          'kept film pictures deleted (over the size limit)',
+          'kept film pictures deleted (of deleted projects, or over the size limit)',
         );
     } catch (err) {
       this.ctx.log.warn({ err: errorMessage(err) }, 'cleaning up the kept film pictures failed');

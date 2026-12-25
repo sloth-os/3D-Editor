@@ -74,7 +74,7 @@ editor can be improved from real usage.
 - **Files** – import and export glTF 2.0 (`.glb`/`.gltf`), OBJ, STL and PLY. The glTF exporter
   writes the hierarchy, materials (procedural textures baked to images), cameras, lights,
   instances and the animation sampled per frame, with skins and morph targets.
-  <!-- re-check: gltf-export (matched packages/core/src/io/gltf-export.ts on 2026-11-06) -->
+  <!-- re-check: gltf-export (matched packages/core/src/io/gltf-export.ts on 2026-12-25) -->
 - **Director's desk** – previs for AI video: a set with a sky sun, rigged mannequin actors (people
   and eleven animals) that walk, run, sit, gesture, hold props and ride, physics presets (drop,
   throw, push, bake), kites and balloons on strings in seeded wind, vehicles with turning wheels,
