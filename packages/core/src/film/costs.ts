@@ -269,6 +269,8 @@ export const FILM_COSTS: OperatorCosts = {
     'film.credits.length': LENGTH,
     'film.marker_set.frame': PLACE,
     'film.note_set.frame': PLACE,
+    'film.note_set.drawing.width': 'how thick a line is drawn',
+    'film.note_set.drawing.points': 'kept as they come; the parameter says how many there may be',
     'film.strip_add.frame_start': PLACE,
     'film.strip_add.frame_length': LENGTH,
     'film.strip_split.frame': PLACE,

@@ -143,7 +143,7 @@ export function placeStrip(
   const missing = missingChannels(doc, o, a);
   if (missing.length === a.channels.length)
     throw new OperatorError(
-      `'${o.name}' has none of what '${a.name}' moves (${listChannels(a.channels)})${a.rig ? `: it was made for a ${a.rig} rig` : ''}`,
+      `'${o.name}' has none of what '${a.name}' moves (${listChannels(a.channels)})${a.skeleton ? ': it was recorded on a skeleton of its own, mocap.retarget carries it over' : a.rig ? `: it was made for a ${a.rig} rig` : ''}`,
       'INVALID_PARAMS',
     );
   if (missing.length)

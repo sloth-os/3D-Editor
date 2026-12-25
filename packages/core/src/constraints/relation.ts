@@ -12,11 +12,12 @@ import {
   matrixToAxisAngle,
   matrixToEuler,
   normalizedAxes,
+  transformPoint,
   transformVector,
   translationOf,
   withTranslation,
 } from './math';
-import type { SolveEnv } from './targets';
+import { requireTarget, resolveTargetMatrix, type SolveEnv } from './targets';
 
 type ChildOfParams = z.infer<typeof childOfSchema>;
 
@@ -51,13 +52,35 @@ export function childOfMatrices(target: Mat4, p: ChildOfParams): { parent: Mat4;
   return { parent: composeLocEulerSize(tl, te, ts), inverse: composeLocEulerSize(il, ie, is) };
 }
 
+/** The upright frame with the heading of a matrix (its X axis, or its Y axis where that points up or down). */
+export function uprightOf(m: Readonly<Mat4>, at: Readonly<Vec3> = translationOf(m)): Mat4 {
+  const [x, y] = Math.hypot(m[0], m[1]) >= 0.5 * Math.hypot(m[4], m[5]) ? [m[0], m[1]] : [m[5], -m[4]];
+  const r = Math.hypot(x, y);
+  const [c, s] = r > 1e-9 ? [x / r, y / r] : [1, 0];
+  return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1];
+}
+
+/**
+ * What a thing goes with that hangs from the point `at` of a target (a hand): the point, upright, turned only as far as
+ * the whole `figure` is.
+ */
+export const hangingFrom = (target: Mat4, figure: Mat4, at: readonly number[]): Mat4 =>
+  uprightOf(figure, transformPoint(target, [at[0], at[1], at[2]]));
+
+/** The matrix a Child Of takes from its target: of the object or bone itself, or what hangs from it. */
+export function childOfTarget(ctx: SolveEnv['ctx'], c: SolveEnv['constraint'], p: ChildOfParams): Mat4 {
+  const target = resolveTargetMatrix(ctx, c, 'WORLD', 0);
+  return p.hang_at ? hangingFrom(target, requireTarget(ctx, c).world, p.hang_at) : target;
+}
+
 /** "Set Inverse": the inverse of the (channel filtered) target matrix, so the owner keeps its place. */
 export function childOfInverseMatrix(target: Mat4, p: ChildOfParams): Mat4 {
   return invertSafe(childOfMatrices(target, p).parent);
 }
 
 export function solveChildOf(m: Mat4, p: ChildOfParams, env: SolveEnv): Mat4 {
-  const { parent, inverse } = childOfMatrices(env.target('WORLD', 0), p);
+  const target = p.hang_at ? childOfTarget(env.ctx, env.constraint, p) : env.target('WORLD', 0);
+  const { parent, inverse } = childOfMatrices(target, p);
   const own = p.without_parent ? multiply4(invertSafe(env.ctx.parentMatrix), m) : m;
   const out = multiply4(parent, multiply4(inverse, own));
   // disabled location channels keep the owner's own value (rotation/scale of the parent would

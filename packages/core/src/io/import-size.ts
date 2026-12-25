@@ -37,6 +37,8 @@ export interface ImportSize {
   morphVertices: number;
   /** Animation keyframes it stores (glTF: one per key of every channel component). */
   keyframes: number;
+  /** Weights skins make when they are imported as rigs: a mesh's vertices times the joints of its skin. */
+  skinWeights: number;
   /** Objects it adds. */
   objects: number;
   /** Other datablocks it adds. */
@@ -65,6 +67,7 @@ const empty = (): ImportSize => ({
   largestCorners: 0,
   morphVertices: 0,
   keyframes: 0,
+  skinWeights: 0,
   objects: 0,
   materials: 0,
   cameras: 0,
@@ -136,6 +139,8 @@ export function gltfImportSize(json: unknown, jsonChars: number): ImportSize {
   );
   const cameras = list(json.cameras);
   const used = new Set<number>();
+  /** The largest skin each mesh is under. */
+  const jointsOf = new Map<number, number>();
   const cameraSet = new Set<number>();
   const lightSet = new Set<number>();
   const seen = new Set<number>();
@@ -149,6 +154,9 @@ export function gltfImportSize(json: unknown, jsonChars: number): ImportSize {
     const mesh = index(n.mesh);
     const hasMesh = mesh !== null && isObject(meshes[mesh]);
     if (hasMesh) used.add(mesh);
+    const skin = index(n.skin) === null ? null : list(json.skins)[n.skin as number];
+    if (hasMesh && isObject(skin))
+      jointsOf.set(mesh, Math.max(jointsOf.get(mesh) ?? 0, list(skin.joints).length));
     const camera = index(n.camera);
     const ext = isObject(n.extensions) ? n.extensions.KHR_lights_punctual : undefined;
     const light = isObject(ext) ? index(ext.light) : null;
@@ -211,6 +219,7 @@ export function gltfImportSize(json: unknown, jsonChars: number): ImportSize {
     out.storedBytes += storedSize(vertices, triangles, 3 * triangles);
     out.largestCorners = Math.max(out.largestCorners, 3 * triangles);
     out.morphVertices += targets * vertices;
+    out.skinWeights += vertices * (jointsOf.get(mi) ?? 0);
   }
   out.materials = materials.size;
   // embedded images of the textures of these materials, as gltf-import.ts reads them (each once):

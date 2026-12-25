@@ -174,7 +174,13 @@ export function registerFaceOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('Scene frame at which it looks ahead again (default: it keeps looking)'),
         eyes: z.boolean().default(true).describe('Turn the eyes'),
-        head: z.boolean().default(true).describe('Turn the head; false for a glance'),
+        head: z
+          .union([z.boolean(), z.number().min(0).max(1)])
+          .default(true)
+          .describe(
+            'Turn the head: true all the way, or the share of the way it takes while the eyes do the rest ' +
+              '(0.75 is how people look at most things); false for a glance',
+          ),
         blink: z.boolean().optional().describe('Blink on the way (default: when eyes and head turn)'),
       }),
       execute(ctx, p) {

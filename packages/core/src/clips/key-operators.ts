@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { KEYFRAME_HANDLE_TYPES } from '../doc/types';
 import type { ActionChannel, ActionData, FCurve, FModifierData, Keyframe, ObjectData } from '../doc/types';
 import type { Vec3 } from '../math/types';
+import type { PoseChannels } from '../armature/pose-transform';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { defaultNlaTrack } from '../doc/film-defaults';
 import { FrameState } from '../eval/frame-state';
@@ -348,6 +349,76 @@ export function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef
     const v = shownValue(doc, at, o, c);
     if (v !== undefined) pasteKeys(doc, o, c, [plainKey(c.path, before, v)], before, before);
   }
+}
+
+export interface PoseMix {
+  /** Factor on locations: the target's size against that of the figure the pose is from. */
+  ratio?: number;
+  mirror?: boolean;
+  /** How much of it: 1 all, 0.5 halfway from what is there. */
+  blend?: number;
+}
+
+/** The values bones of a pose give an armature at a frame, all of it or by a share mixed with what is there. */
+export function poseValues(
+  doc: SceneDoc,
+  to: ObjectData,
+  pose: PoseChannels,
+  names: readonly string[],
+  at: number,
+  o: PoseMix = {},
+): { bones: number; keys: (ChannelRef & { value: number })[] } {
+  const [ratio, blend] = [o.ratio ?? 1, o.blend ?? 1];
+  const there = new FrameState(doc, at).get<ObjectData>('object', to.id)?.pose?.bones ?? {};
+  const animated = new Set(animatedChannels(doc, to).map(channelKey));
+  let bones = 0;
+  const keys: (ChannelRef & { value: number })[] = [];
+  for (const from of names) {
+    const name = o.mirror ? mirroredName(from) : from;
+    const now = there[name];
+    if (!now) continue;
+    bones++;
+    for (const property of ['rotation_euler', 'location', 'scale'] as const) {
+      const source = `pose.bones[${JSON.stringify(from)}].${property}`;
+      const path = normalPath(`pose.bones[${JSON.stringify(name)}].${property}`);
+      const goal = pose[from][property].map((v, i) => {
+        const m = o.mirror ? mirrorChannel(source, i).factor * v : v;
+        return property === 'location' ? m * ratio : m;
+      }) as Vec3;
+      const is = now[property];
+      const value =
+        property === 'rotation_euler'
+          ? blend === 1
+            ? nearestEuler(goal, is)
+            : mixEuler(is, nearestEuler(goal, is), blend)
+          : (goal.map((v, i) => is[i] + (v - is[i]) * blend) as Vec3);
+      const refs = value.map((_v, index): ChannelRef => ({ target: 'OBJECT', path, index }));
+      // a bone that never moves or grows needs no keys that say so
+      const rest = property === 'scale' ? 1 : 0;
+      const plain =
+        property !== 'rotation_euler' &&
+        value.every((v, i) => Math.abs(v - rest) < 1e-9 && Math.abs(is[i] - rest) < 1e-9);
+      if (plain && !refs.some((r) => animated.has(channelKey(r)))) continue;
+      keys.push(...refs.map((r) => ({ ...r, value: value[r.index] })));
+    }
+  }
+  return { bones, keys };
+}
+
+/** Keys bones of a pose at a frame, and the pose before where it was not keyed. Gives how many bones it has. */
+export function keyPose(
+  doc: SceneDoc,
+  to: ObjectData,
+  pose: PoseChannels,
+  names: readonly string[],
+  at: number,
+  o: PoseMix = {},
+): number {
+  const { bones, keys } = poseValues(doc, to, pose, names, at, o);
+  if (!bones) return 0;
+  keyPoseBefore(doc, to, keys, at);
+  for (const k of keys) pasteKeys(doc, to, k, [plainKey(k.path, at, k.value)], at, at);
+  return bones;
 }
 
 /** Puts keys on a channel of an object in place of those it has from `from` to `to`. */
@@ -874,43 +945,12 @@ export function registerKeyOperators(reg: OperatorRegistry): void {
           if (to.type !== 'ARMATURE')
             throw new OperatorError(`'${to.name}' is no armature`, 'INVALID_PARAMS');
           const own = rigOf(doc, to).rig_size;
-          const ratio = size && own ? own / size : 1;
-          const there = new FrameState(doc, at).get<ObjectData>('object', to.id)?.pose?.bones ?? {};
-          const animated = new Set(animatedChannels(doc, to).map(channelKey));
-          let bones = 0;
-          const keys: (ChannelRef & { value: number })[] = [];
-          for (const from of names) {
-            const name = p.mirror ? mirroredName(from) : from;
-            const now = there[name];
-            if (!now) continue;
-            bones++;
-            for (const property of ['rotation_euler', 'location', 'scale'] as const) {
-              const source = `pose.bones[${JSON.stringify(from)}].${property}`;
-              const path = normalPath(`pose.bones[${JSON.stringify(name)}].${property}`);
-              const goal = pose[from][property].map((v, i) => {
-                const m = p.mirror ? mirrorChannel(source, i).factor * v : v;
-                return property === 'location' ? m * ratio : m;
-              }) as Vec3;
-              const is = now[property];
-              const value =
-                property === 'rotation_euler'
-                  ? p.blend === 1
-                    ? nearestEuler(goal, is)
-                    : mixEuler(is, nearestEuler(goal, is), p.blend)
-                  : (goal.map((v, i) => is[i] + (v - is[i]) * p.blend) as Vec3);
-              const refs = value.map((_v, index): ChannelRef => ({ target: 'OBJECT', path, index }));
-              // a bone that never moves or grows needs no keys that say so
-              const rest = property === 'scale' ? 1 : 0;
-              const plain =
-                property !== 'rotation_euler' &&
-                value.every((v, i) => Math.abs(v - rest) < 1e-9 && Math.abs(is[i] - rest) < 1e-9);
-              if (plain && !refs.some((r) => animated.has(channelKey(r)))) continue;
-              keys.push(...refs.map((r) => ({ ...r, value: value[r.index] })));
-            }
-          }
+          const bones = keyPose(doc, to, pose, names, at, {
+            ratio: size && own ? own / size : 1,
+            mirror: p.mirror,
+            blend: p.blend,
+          });
           if (!bones) throw new OperatorError(`'${to.name}' has none of these bones`, 'INVALID_PARAMS');
-          keyPoseBefore(doc, to, keys, at);
-          for (const k of keys) pasteKeys(doc, to, k, [plainKey(k.path, at, k.value)], at, at);
           if (to.nla_tracks) warnHidden(ctx, w, to.id);
           return { object: to.name, bones };
         });

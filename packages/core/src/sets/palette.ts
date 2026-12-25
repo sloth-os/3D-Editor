@@ -21,6 +21,8 @@ export interface TokenDef {
   alpha?: number;
   /** Emission strength; the light has the token's own colour. */
   glow?: number;
+  /** Light from behind shines through it: leaves, curtains (seen in pictures of the film). */
+  through?: number;
   /** Signal colours (doors, signs, flowers) keep more of their own colour when a palette grades them. */
   accent?: boolean;
 }
@@ -54,21 +56,21 @@ export const SET_TOKENS = {
   cut: t('Cut Wood', '#d9b684', 0.85),
   needle: t('Needles', '#6f9a55', 0.9),
   needle_b: t('Dark Needles', '#5d8a5a', 0.9),
-  leaf: t('Leaves', '#93b14c', 0.85),
-  leaf_b: t('Leaves B', '#7fa34a', 0.85),
-  leaf_c: t('Leaves C', '#a8b858', 0.85),
+  leaf: t('Leaves', '#93b14c', 0.85, { through: 0.6 }),
+  leaf_b: t('Leaves B', '#7fa34a', 0.85, { through: 0.6 }),
+  leaf_c: t('Leaves C', '#a8b858', 0.85, { through: 0.6 }),
   litter: t('Fallen Leaves', '#b98a4c', 0.95),
   litter_b: t('Fallen Leaves B', '#96663c', 0.95),
-  grass: t('Grass', '#a2bc58', 0.9),
+  grass: t('Grass', '#a2bc58', 0.9, { through: 0.6 }),
   seed: t('Dry Stalks', '#d8c485', 0.9),
-  fern: t('Fern', '#86ab4c', 0.85),
-  broad: t('Broad Leaves', '#6fa045', 0.6),
+  fern: t('Fern', '#86ab4c', 0.85, { through: 0.5 }),
+  broad: t('Broad Leaves', '#6fa045', 0.6, { through: 0.45 }),
   moss: t('Moss', '#8aa84a', 1),
   vine: t('Vines', '#6d8c42', 0.85),
   blossom: t('Blossom', '#ffc4d6', 0.8, { glow: 0.3 }),
-  petal: t('Petals', '#f4efe2', 0.7, { accent: true }),
-  petal_b: t('Petals B', '#e0654a', 0.7, { accent: true }),
-  petal_c: t('Petals C', '#8f86d8', 0.7, { accent: true }),
+  petal: t('Petals', '#f4efe2', 0.7, { through: 0.5, accent: true }),
+  petal_b: t('Petals B', '#e0654a', 0.7, { through: 0.5, accent: true }),
+  petal_c: t('Petals C', '#8f86d8', 0.7, { through: 0.5, accent: true }),
   heart: t('Flower Hearts', '#e9b93c', 0.7, { accent: true }),
   berry: t('Berries', '#c93f33', 0.45, { accent: true }),
   mushroom: t('Mushroom Caps', '#cf4f38', 0.5, { accent: true }),
@@ -110,7 +112,7 @@ export const SET_TOKENS = {
   steel: t('Steel', '#a9adb2', 0.4, { metallic: 0.7 }),
   brass: t('Brass', '#d3a24a', 0.35, { metallic: 0.7 }),
   bottle: t('Bottle Glass', '#7d9a6c', 0.15),
-  curtain: t('Curtains', '#e6cfa6', 0.95),
+  curtain: t('Curtains', '#e6cfa6', 0.95, { through: 0.45 }),
   glass: t('Window Glass', '#6f8a96', 0.12),
   pane: t('Lit Windows', '#ffb765', 0.6, { glow: 1.7 }),
   lamp: t('Lamp Light', '#ffc06a', 0.5, { glow: 4 }),

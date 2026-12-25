@@ -108,6 +108,70 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'mixer',
+  label: 'Mixer',
+  slot: 'bottom',
+  workspaces: ['Edit'],
+  before: 'timeline',
+  minHeight: 300,
+  load: () => import('../film/mixer/Mixer').then((m) => m.Mixer),
+});
+
+registerPanel({
+  id: 'script',
+  label: 'Script',
+  slot: 'main',
+  workspaces: ['Story'],
+  before: 'viewport',
+  opens: true,
+  load: () => import('../film/story/ScriptPage').then((m) => m.ScriptPage),
+});
+
+registerPanel({
+  id: 'boards',
+  label: 'Boards',
+  slot: 'main',
+  workspaces: ['Story'],
+  before: 'viewport',
+  load: () => import('../film/story/BoardsPage').then((m) => m.BoardsPage),
+});
+
+registerPanel({
+  id: 'scenes',
+  label: 'Scene',
+  slot: 'right',
+  workspaces: ['Story'],
+  before: 'director',
+  opens: true,
+  load: () => import('../film/story/ScenePanel').then((m) => m.ScenePanel),
+});
+
+registerPanel({
+  id: 'films',
+  label: 'Finished Films',
+  slot: 'main',
+  workspaces: ['Deliver'],
+  load: () => import('../film/deliver/FilmsPage').then((m) => m.FilmsPage),
+});
+
+registerPanel({
+  id: 'overview',
+  label: 'Overview',
+  slot: 'main',
+  workspaces: ['Edit', 'Deliver'],
+  load: () => import('../film/review/Overview').then((m) => m.Overview),
+});
+
+registerPanel({
+  id: 'review',
+  label: 'Review',
+  slot: 'right',
+  workspaces: ['Edit', 'Deliver'],
+  before: 'properties',
+  load: () => import('../film/review/ReviewPanel').then((m) => m.ReviewPanel),
+});
+
+registerPanel({
   id: 'look',
   label: 'Look',
   slot: 'right',
@@ -169,7 +233,6 @@ registerPanel({
   label: 'Tools',
   slot: 'right',
   workspaces: TOOL_WORKSPACES,
-  opens: ['Story'],
   load: () => import('./operators/ToolsPanel').then((m) => m.ToolsPanel),
 });
 

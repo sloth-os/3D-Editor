@@ -251,6 +251,40 @@ describe('people on something that goes somewhere', () => {
   });
 });
 
+describe('what carries everybody', () => {
+  const acted = (turns: boolean) => {
+    const y = river(
+      'EXT. RIVER - DAY\n\nANNA stands on the deck.\n\nThe raft swings round towards the tower.\n',
+    );
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [from, to] = frames(y.doc);
+    // it goes on all the time, or lies still once she has been seen on it
+    slide(y.doc, y.raft, 'location', 0, [
+      [from - 40, 0],
+      [from, -3],
+    ]);
+    if (turns)
+      slide(y.doc, y.raft, 'rotation_euler', 2, [
+        [from, 0],
+        [to, 1.2],
+      ]);
+    const r = y.ok('film.perform', { scene: '1' }) as {
+      scenes: { acts: { does: string }[]; not_acted: { by: string }[] }[];
+    };
+    return r.scenes[0];
+  };
+
+  it('is not looked at by who is on it, and is seen to turn', () => {
+    const r = acted(true);
+    expect(r.acts.map((a) => a.does).join('; ')).not.toMatch(/raft/i);
+    expect(r.not_acted).toEqual([]);
+  });
+
+  it('is told of when it does not do what the script says', () => {
+    expect(acted(false).not_acted).toMatchObject([{ by: 'The raft swings round towards the tower.' }]);
+  });
+});
+
 describe('cameras on something that goes somewhere', () => {
   const sailing = (text = STANDS): Yard & { raft: string; shot: string; from: number; to: number } => {
     const y = river(text);

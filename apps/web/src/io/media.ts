@@ -157,7 +157,8 @@ export const MEDIA: readonly MediaRow[] = [
     most: 64 * MB,
     tooLarge: 'cut the take',
     prepare: (file, bytes) => ({ params: { data: readText(bytes), name: baseName(file) } }),
-    done: (file) => `${file.name} is a clip of the project`,
+    done: (file) =>
+      `${file.name} is a clip of the project: “Put Motion on a Figure” in the operator search has somebody do it`,
   },
   {
     kind: 'lut',

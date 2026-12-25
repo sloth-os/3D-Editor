@@ -12,7 +12,8 @@ import { applyBreakdown, filmBreakdown, roleVoice, renameInScript } from './brea
 import { checkReport, filmChecks, isAsBad } from './checks';
 import { COVERAGE_STYLES } from './coverage';
 import { describeFilm } from './describe';
-import { MAX_NOTES, MAX_ROLES } from './edit';
+import type { ReviewNote } from '../doc/film-types';
+import { MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
 import { parseFountain } from './fountain';
 import {
   asList,
@@ -608,6 +609,13 @@ const shotOp = defineOperator({
         'before the lens',
     ).optional(),
     show: refs('Things it shows again').optional(),
+    through_plants: z
+      .boolean()
+      .optional()
+      .describe(
+        'Seen through grass and leaves: what a set scatters stays where it stands before a face. Without it such ' +
+          'plants are left out of the shot',
+      ),
     gap: frames('Empty film frames before it: a card, a held breath').optional(),
     speed: z
       .number()
@@ -656,7 +664,7 @@ const shotOp = defineOperator({
         else Object.assign(patch, { [k]: d[k] });
       const base = { ...old, ...patch };
       if (p.scene !== undefined) patch.scene = p.scene;
-      for (const k of ['status', 'gap', 'speed', 'hold'] as const)
+      for (const k of ['status', 'gap', 'speed', 'hold', 'through_plants'] as const)
         if (p[k] !== undefined) Object.assign(patch, { [k]: p[k] });
       if (sets !== undefined) patch.sets = sets;
       if (board !== undefined) patch.board = board;
@@ -899,6 +907,20 @@ const shotsOp = defineOperator({
   },
 });
 
+const noteStrokeSchema = z.object({
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .describe('#rrggbb'),
+  width: z.number().min(0.001).max(0.1).describe("Width as a share of the picture's height, 0.006 as a rule"),
+  points: z
+    .array(z.number().min(-0.5).max(1.5))
+    .min(2)
+    .max(2000)
+    .refine((v) => v.length % 2 === 0, 'points are pairs: x, y, x, y …')
+    .describe("x, y, x, y …: shares of the picture's width and height from its upper left corner"),
+});
+
 const noteSet = defineOperator({
   id: 'film.note_set',
   label: 'Review Note',
@@ -919,6 +941,11 @@ const noteSet = defineOperator({
       .optional()
       .describe("Film frame counted from the shot's start; null or left out: the whole shot"),
     resolved: z.boolean().optional().describe('true closes it'),
+    drawing: z
+      .array(noteStrokeSchema)
+      .max(MAX_NOTE_STROKES)
+      .optional()
+      .describe('Lines drawn over the picture of its frame; []: none'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
@@ -927,7 +954,7 @@ const noteSet = defineOperator({
     const i = p.note ? notes.findIndex((n) => n.id === p.note) : -1;
     if (p.note && i < 0)
       refuse(`Shot ${s.name} has no note '${p.note}'; it has ${listed(notes.map((n) => n.id))}`, 'NOT_FOUND');
-    if (i < 0 && !p.text) refuse('text is missing: what the note says');
+    if (i < 0 && !p.text && !p.drawing?.length) refuse('text is missing: what the note says');
     if (i < 0 && notes.length >= MAX_NOTES)
       refuse(`A shot has at most ${MAX_NOTES} notes: remove settled ones`);
     const old =
@@ -941,13 +968,15 @@ const noteSet = defineOperator({
             resolved: false,
             created_at: new Date().toISOString(),
           };
-    const note = {
+    const note: ReviewNote = {
       ...old,
       ...(p.text === undefined ? {} : { text: p.text }),
       ...(p.author === undefined ? {} : { author: p.author }),
       ...(p.frame === undefined ? {} : { frame: p.frame }),
       ...(p.resolved === undefined ? {} : { resolved: p.resolved }),
     };
+    if (p.drawing?.length) note.drawing = p.drawing;
+    else if (p.drawing) delete note.drawing;
     const next = [...notes];
     if (i >= 0) next[i] = note;
     else next.push(note);

@@ -153,6 +153,21 @@ a {
   min-width: 0;
   min-height: 0;
 }
+/* the viewport, and what stands in its place (App.tsx MainArea) */
+.main-area,
+.main-stage {
+  position: relative;
+  flex: 1;
+}
+.main-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-area);
+}
 .area {
   position: relative;
   background: var(--bg-area);

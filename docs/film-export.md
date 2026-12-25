@@ -8,7 +8,7 @@ Contents: [film export and video export](#film-export-and-video-export) ·
 [starting one](#starting-one) · [parameters](#parameters) · [files](#files) ·
 [pictures that are kept](#pictures-that-are-kept) · [sound](#sound) · [subtitles](#subtitles) ·
 [the check of the file](#the-check-of-the-file) · [jobs](#jobs) · [publishing](#publishing) ·
-[speed](#speed) · [code](#code) · [limits](#limits)
+[speed](#speed) · [without a server](#without-a-server) · [code](#code) · [limits](#limits)
 
 ## Film export and video export
 
@@ -236,21 +236,41 @@ part, took 44 seconds, and 13 the second time: of its 300 frames 100 pictures we
 the way to try an edit. Whoever changes the cut, the titles or the sound of a film that is drawn
 already waits for the second column.
 
+## Without a server
+
+The browser makes the film itself (**In this browser** in the panel Export,
+[film-interface.md](film-interface.md#making-the-file)). It draws the same frames: the same plan
+(`planFilmExport`), the same function (`renderFilmFrame`), the same bytes before the encoder. The
+mix is the same too.
+
+|            | Browser                                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| MP4        | H.264 with AAC, or with Opus where the browser has no encoder for AAC                                 |
+| WebM       | VP9 with Opus                                                                                         |
+| No encoder | The other format is taken, and the film says so                                                       |
+| Files      | Subtitles, poster, mix, shot list, credits; stems and the contact sheet need the server               |
+| Subtitles  | Burned in or as files; `SOFT` gives files                                                             |
+| Speed      | All processors but one draw; pictures are not kept between exports                                    |
+| Where      | On the disk of the browser (its private file system), in memory without one; until the page is closed |
+
+It works on a copy of the project, so editing goes on. Cancelling deletes what was written.
+
 ## Code
 
-| What                                                           | Where                                                                         |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Parameters, sizes                                              | `packages/core/src/export/film-params.ts`                                     |
-| Plan: frames, samples, shots, errors                           | `packages/core/src/export/film-plan.ts`                                       |
-| Subtitle files, shot list, credits                             | `packages/core/src/export/film-files.ts`                                      |
-| A frame of the film; its hook for kept pictures `shotPicture`  | `packages/core/src/film/frame.ts`                                             |
-| The key of a shot's picture                                    | `packages/core/src/film/picture-key.ts`                                       |
-| The kept pictures on disk and their clean-up                   | `apps/server/src/render/picture-store.ts`                                     |
-| What a render process does: frames, the mix, the contact sheet | `apps/server/src/render/film.ts`                                              |
-| Decoding of sound files                                        | `apps/server/src/video/sound-decode.ts`                                       |
-| The run of an export                                           | `apps/server/src/video/film-exporter.ts`                                      |
-| ffmpeg's command lines, the check                              | `apps/server/src/video/film-ffmpeg.ts`, `apps/server/src/video/film-check.ts` |
-| Queue, status, resuming: `startFilm`                           | `apps/server/src/video/index.ts`                                              |
+| What                                                           | Where                                                                          |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Parameters, sizes                                              | `packages/core/src/export/film-params.ts`                                      |
+| Plan: frames, samples, shots, errors                           | `packages/core/src/export/film-plan.ts`                                        |
+| Subtitle files, shot list, credits                             | `packages/core/src/export/film-files.ts`                                       |
+| A frame of the film; its hook for kept pictures `shotPicture`  | `packages/core/src/film/frame.ts`                                              |
+| The key of a shot's picture                                    | `packages/core/src/film/picture-key.ts`                                        |
+| The kept pictures on disk and their clean-up                   | `apps/server/src/render/picture-store.ts`                                      |
+| What a render process does: frames, the mix, the contact sheet | `apps/server/src/render/film.ts`                                               |
+| Decoding of sound files                                        | `apps/server/src/video/sound-decode.ts`                                        |
+| The run of an export                                           | `apps/server/src/video/film-exporter.ts`                                       |
+| ffmpeg's command lines, the check                              | `apps/server/src/video/film-ffmpeg.ts`, `apps/server/src/video/film-check.ts`  |
+| The film made in the browser                                   | `apps/web/src/film/deliver/browser-film.ts`, `apps/web/src/export/film-mux.ts` |
+| Queue, status, resuming: `startFilm`                           | `apps/server/src/video/index.ts`                                               |
 
 Whoever makes the picture of a shot depend on more of the project has two places to think of.
 `pictureMoments` (`packages/core/src/look/picture.ts`) must name every scene frame a picture is
@@ -263,5 +283,6 @@ fails when a picture changes and its key does not.
 - 100,000 frames at most in one export (69 minutes at 24 fps).
 - 3840 × 2160 at most, in either direction.
 - One stereo track at 48 kHz.
-- Films are exported by the server only; the browser's export has no sound.
+- In the browser the file is not checked, resumed or published, and it is encoded by the browser:
+  its size and its last bit differ from the server's.
 - Edit lists for other programs are not among the files.

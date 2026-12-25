@@ -33,6 +33,8 @@ export interface SetPiece {
   /** Lean about its own X and Y axes (radians). */
   tilt?: readonly [number, number];
   scale: number | Vec3;
+  /** Key of an earlier piece it hangs from and moves with; `at` stays a place of the set. */
+  on?: string;
 }
 
 /** Many copies of one model, drawn as instances. */

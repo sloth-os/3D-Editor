@@ -51,6 +51,22 @@ export function sceneSpan(doc: SceneDoc, number: string): SceneSpan | null {
   return { from: own.frame, to: Math.max(own.end, to), first, last: false, comes };
 }
 
+/** Whether anything about an object changes between two frames: its place, its light, its colours, or what hangs from it. */
+export function changesIn(doc: SceneDoc, id: string, from: number, to: number): boolean {
+  const o = doc.getObject(id);
+  if (!o) return false;
+  const own = [id, ...(o.data ? [o.data] : []), ...o.material_slots.flatMap((m) => m ?? [])];
+  const changes = own.some((x) =>
+    doc.listFCurves(x).some((c) => {
+      if (c.modifiers?.some((m) => !m.mute)) return true;
+      const at = c.keyframes.flatMap((k) => (k.frame > from && k.frame < to ? [k.frame] : []));
+      const values = [from, ...at, to].map((f) => curveValue(c, f) ?? 0);
+      return values.some((v) => Math.abs(v - values[0]) > 1e-4);
+    }),
+  );
+  return changes || doc.childrenOf(id).some((c) => changesIn(doc, c.id, from, to));
+}
+
 /** What a scene's action moves: places, bones, and how much looks and hands hold. */
 const ACTED =
   /^(?:location|rotation_euler|scale|pose\.bones\[.+\]\.(?:location|rotation_euler)|(?:pose\.bones\[.+\]\.)?constraints\[.+\]\.influence)$/;

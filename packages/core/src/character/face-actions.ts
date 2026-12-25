@@ -318,7 +318,8 @@ export interface LookOptions {
   from: number;
   to?: number;
   eyes?: boolean;
-  head?: boolean;
+  /** The head turns too: all the way, or a share of it (0…1). */
+  head?: boolean | number;
   blink?: boolean;
 }
 
@@ -465,13 +466,14 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
           frame: f + (eyes ? late : 0),
           blend_frames: turn,
           ...(t?.bone ? { subtarget: t.bone } : {}),
+          ...(typeof head === 'number' ? { share: head } : {}),
         });
     };
     look(target, o.from);
     if (o.to !== undefined) look(null, o.to);
     const warnings: string[] = [];
     // the lids drop for a moment while head and eyes go far
-    if (o.blink ?? (eyes && head)) {
+    if (o.blink ?? (eyes && !!head)) {
       const frames = [o.from + jump, ...(o.to !== undefined ? [o.to + jump] : [])].map((f) => Math.round(f));
       warnings.push(...blinkFace(doc, meta.id, frames).warnings);
     }

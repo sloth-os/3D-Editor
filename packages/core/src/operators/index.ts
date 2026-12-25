@@ -8,6 +8,7 @@ import { registerDataOperators } from './data';
 import { registerMeshEditOperators } from './mesh-edit';
 import { registerModifierOperators } from './modifier';
 import { registerIOOperators } from './io';
+export { RIGS_PARAMETER } from './io';
 import { registerSculptOperators } from './sculpt';
 import { registerCurveOperators } from './curve';
 import { registerConstraintOperators } from './constraint';

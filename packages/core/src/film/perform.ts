@@ -17,7 +17,15 @@ import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
 import { PerformWriter } from './perform-write';
-import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSpan } from './scene-keys';
+import {
+  changesIn,
+  clearSpan,
+  doneInSpan,
+  dropUnused,
+  sceneSpan,
+  workInScene,
+  type SceneSpan,
+} from './scene-keys';
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
@@ -316,12 +324,27 @@ function placeOf(
   const passes =
     (t: StageThing): PerformThing['moves'] =>
     (frame) => ({ ...boxFrom(sails!.world(frame), t), id: null });
+  /** How far what carries everybody goes: as far as the world goes about its ends. */
+  const carries =
+    (t: StageThing): PerformThing['carries'] =>
+    (from, to) => {
+      const [was, is] = [from, to].map((f) => sails!.world(f));
+      return Math.max(
+        ...[t.min, t.max].map((c) => {
+          const [a, b] = [transformPoint3(was, c), transformPoint3(is, c)];
+          return Math.hypot(...a.map((v, i) => v - b[i]));
+        }),
+      );
+    };
   const thing = (t: StageThing, id: string | null): PerformThing => {
     const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < IN_HAND_M;
     const moves = id ? goes(id) : ashore(t) ? passes(t) : undefined;
     // what stands still is looked at in its middle, what moves where it is
     const follow = id && (small || moves || doc.listFCurves(id).length) ? id : null;
-    return { ...t, id: follow, small, ...(moves && { moves }) };
+    const touch = id ? { touch: id } : {};
+    if (sails && id === sails.on) return { ...t, id, ...touch, small, carries: carries(t) };
+    const changes = (from: number, to: number) => !!id && !ours.has(id) && changesIn(doc, id, from, to);
+    return { ...t, id: follow, ...touch, small, changes, ...(moves && { moves }) };
   };
   /** A swarm of lights: eyes follow the lamp that goes with it. */
   const swarm = (id: string, label: string, s: SwarmData): PerformThing => {

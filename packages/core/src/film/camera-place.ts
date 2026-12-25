@@ -73,6 +73,10 @@ export function framingShown(p: DeskSubject, high: number): DeskFraming {
 /** Half the height of a picture per metre before the lens. */
 const halfHigh = (lens: number, aspect: number): number => DESK_SENSOR_WIDTH_MM / 2 / lens / aspect;
 
+/** The framing of somebody `far` metres from the lens. */
+export const framingFrom = (p: DeskSubject, far: number, lens: number, aspect: number): DeskFraming =>
+  framingShown(p, 2 * far * halfHigh(lens, aspect));
+
 /** The place round somebody a camera is put at. */
 export function placeRound(p: DeskSubject, o: RoundSomebody, lens: number, aspect: number): Vec3 {
   const aim = aimOf(p, o.framing);

@@ -1031,6 +1031,8 @@ export function fishingBoatParts(o: { length: number }): {
   deck: number;
   half: number;
   wheel: Vec3;
+  /** The middle of the wheel. */
+  hub: Vec3;
   bench: Vec3;
   lantern: Vec3;
 } {
@@ -1041,16 +1043,62 @@ export function fishingBoatParts(o: { length: number }): {
     deck,
     half: L * 0.185,
     wheel: [0, -L * 0.02, deck + 0.86],
+    hub: [0, -L * 0.02, deck + 0.7],
     bench: [0, L * 0.22, deck + 0.43],
     lantern: [0, L * 0.455, deck + 2.35],
   };
+}
+
+/** A wheel with eight spokes upright across Y, its middle at `at`; `r` is the radius of its rim. */
+function addShipWheel(b: Shape, r: number, at: Readonly<Vec3>, m: { wood: number; brass: number }): void {
+  const c = b.vertexCount;
+  b.tint(1);
+  addTube(
+    b,
+    arc(0, 0, r, 0, TAU, 20)
+      .slice(0, 20)
+      .map(([x, z]): Vec3 => [x, 0, z]),
+    0.021,
+    6,
+    { mat: m.wood, cyclic: true, smooth: true },
+  );
+  for (let i = 0; i < 8; i++) {
+    const a = (TAU * i) / 8;
+    addTube(
+      b,
+      [
+        [Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04],
+        [Math.cos(a) * (r + 0.1), 0, Math.sin(a) * (r + 0.1)],
+      ],
+      (k) => (k ? 0.017 : 0.012),
+      6,
+      { mat: m.wood, smooth: true },
+    );
+  }
+  const hub = b.vertexCount;
+  addDrum(b, [0, 0, -0.05], 0.055, 0.045, 0.1, 10, { mat: m.brass, chamfer: 0.01 });
+  tipX(b, hub, Math.PI / 2, [0, 0, 0]);
+  offset(b, c, [...at]);
+}
+
+/** Slots: wood, brass. The wheel of a boat alone, round its origin; it turns about Y. */
+export function buildShipWheel(o: { radius: number }): Shape {
+  const b = new Shape();
+  addShipWheel(b, o.radius, [0, 0, 0], { wood: 0, brass: 1 });
+  return b;
 }
 
 /**
  * Slots: BOAT_SLOTS. An open fishing boat along Y, its bow to −Y: a foredeck, a wheel on its stand, a
  * bench behind it, a pole with a red lantern at the stern, nets and pots.
  */
-export function buildFishingBoat(o: { length: number; load: boolean; lit: boolean; seed: number }): Shape {
+export function buildFishingBoat(o: {
+  length: number;
+  load: boolean;
+  lit: boolean;
+  wheel?: boolean;
+  seed: number;
+}): Shape {
   const b = new Shape();
   const rng = new Rng(o.seed, 0x6662);
   const p = fishingBoatParts(o);
@@ -1205,35 +1253,7 @@ export function buildFishingBoat(o: { length: number; load: boolean; lit: boolea
   );
   b.tint(0.9);
   addBevelBox(b, [-0.29, wy - 0.41, wz + 0.02], [0.29, wy - 0.06, wz + 0.06], 0.012, { mat: F.wood });
-  const c = b.vertexCount;
-  const wr = 0.27;
-  b.tint(1);
-  addTube(
-    b,
-    arc(0, 0, wr, 0, TAU, 20)
-      .slice(0, 20)
-      .map(([x, z]): Vec3 => [x, 0, z]),
-    0.021,
-    6,
-    { mat: F.wood, cyclic: true, smooth: true },
-  );
-  for (let i = 0; i < 8; i++) {
-    const a = (TAU * i) / 8;
-    addTube(
-      b,
-      [
-        [Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04],
-        [Math.cos(a) * (wr + 0.1), 0, Math.sin(a) * (wr + 0.1)],
-      ],
-      (k) => (k ? 0.017 : 0.012),
-      6,
-      { mat: F.wood, smooth: true },
-    );
-  }
-  const hub = b.vertexCount;
-  addDrum(b, [0, 0, -0.05], 0.055, 0.045, 0.1, 10, { mat: F.brass, chamfer: 0.01 });
-  tipX(b, hub, Math.PI / 2, [0, 0, 0]);
-  offset(b, c, [0, wy, wz - 0.16]);
+  if (o.wheel ?? true) addShipWheel(b, 0.27, p.hub, F);
   // the bench, and a second seat before the stern
   const seat = (y: number, z: number, d: number): void => {
     const w = inner(y, z) * 0.96;
@@ -2166,12 +2186,24 @@ export const SEA_PROPS: readonly SetPropDef[] = [
       length: metres(4, 9, 5.8, 'Length'),
       load: flag(true, 'Nets lie in it'),
       lit: flag(false, 'The red lantern burns'),
+      wheel: flag(true, 'Its wheel, as part of it; a ship_wheel in its place can be turned'),
       seed: seed(),
     },
     slots: BOAT_SLOTS,
     crease: 0.5,
     places: boatPlaces,
     build: buildFishingBoat,
+  }),
+  prop({
+    id: 'ship_wheel',
+    name: 'Ship’s Wheel',
+    category: 'SEA',
+    description:
+      'The wheel of a boat alone, with eight spokes, its hub at the origin: turning it about Y steers',
+    params: { radius: metres(0.15, 1, 0.27, 'Radius of the rim') },
+    slots: ['wood', 'brass'],
+    crease: 0.5,
+    build: buildShipWheel,
   }),
   prop({
     id: 'buoy',

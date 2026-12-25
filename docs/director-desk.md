@@ -117,7 +117,10 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   glides into the hand over the 6 frames before `frame` (a CHILD_OF constraint on the hand bone
   whose influence is keyed 0 → 1) and the arm takes a carrying posture. At `release_frame` its
   visual transform is keyed; a prop with a rigid body falls or flies from there, one without stays
-  where it was let go.
+  where it was let go. With `hang: true` the hand closes round the handle on top of the prop, which
+  hangs upright from it however the hand turns: a lantern goes before the body, a bucket or a bag
+  beside the leg. In a project of a film that is so for everything whose name has a handle
+  (lantern, hand lamp, bucket, basket, bag, suitcase, toolbox, kettle …) unless `hang` says no.
 - **Riding** (`desk.actor_mount {rider, mount, frame, dismount_frame?}`): a humanoid sits in the
   `ride` pose on the `saddle` bone of a horse, pony, donkey or cow, with the legs round the
   barrel.
@@ -2692,7 +2695,7 @@ state: `desk_state_export` and `desk_state_import`. `render_image` and
 | `desk.actor_move`            | `actor`, `points`, `frame_start`, `speed_mps` or `frame_end`, `gait` ('auto'), `face_path` (true), `end_pose`, `in_water` (as it was)                                                                                      |
 | `desk.actor_face`            | `actor`, `facing_deg` or `target`, `frame`, `turn_frames` (8)                                                                                                                                                              |
 | `desk.actor_look_at`         | `actor`, `target` (or null), `frame`, `blend_frames` (6)                                                                                                                                                                   |
-| `desk.actor_hold`            | `actor`, `prop`, `hand` ('right'), `frame`, `release_frame`                                                                                                                                                                |
+| `desk.actor_hold`            | `actor`, `prop`, `hand` ('right'), `frame`, `release_frame`, `hang`                                                                                                                                                        |
 | `desk.actor_mount`           | `rider`, `mount`, `frame`, `dismount_frame`                                                                                                                                                                                |
 | `desk.shot_add`              | `name`, `camera`, `frame_start`, `frame_end`, `duration_s` (5), `framing`, `angle`, `height`, `move`, `lens_mm`, `subjects`, `layout`, `notes`, `continuity` ('cut'), `pre_roll` (0), `solve` (true), `from_view`, `index` |
 | `desk.shot_update`           | `shot` and any field of `desk.shot_add`, `enabled`, `resolve` (null clears framing, angle, height, move, lens_mm or camera)                                                                                                |

@@ -40,6 +40,8 @@ export type ActTarget =
 export interface PerformThing extends StageThing {
   /** The object it is, null for a piece of a set nobody can move. */
   id: string | null;
+  /** The object hands go to, also where nobody can move it. */
+  touch?: string;
   /** Small enough for a hand. */
   small: boolean;
   /** An effect: what it does happens by itself. */
@@ -49,6 +51,10 @@ export interface PerformThing extends StageThing {
    * null for what is all round them.
    */
   moves?(frame: number): (Pick<StageThing, 'min' | 'max'> & { id: string | null }) | null;
+  /** Whether anything about it changes between two frames: its place, its light, its colour. */
+  changes?(from: number, to: number): boolean;
+  /** It goes somewhere with everybody on it: how far its farthest end gets between two frames (m). */
+  carries?(from: number, to: number): number;
 }
 
 /** A clip of the library that fits. */
@@ -64,6 +70,19 @@ export interface ActClip {
   holds: boolean;
   /** It goes round, as long as wanted. */
   loops: boolean;
+}
+
+/** What the hands of a movement go to: a thing by its object, somebody by their role, or a place. */
+export interface HandsAt {
+  /** What it is, in words. */
+  what: string;
+  object?: string;
+  who?: string;
+  point?: Vec3;
+  /** The hand comes back at once, with what it took or without what it brought; else it stays. */
+  back?: boolean;
+  /** The other hand has something in it. */
+  hand?: 'left';
 }
 
 interface ActOf {
@@ -109,6 +128,7 @@ export type Act = ActOf &
         hold: number;
         until: number | null;
         strength: number;
+        at?: HandsAt;
       }
     | { type: 'HOLD'; thing: string; what: string; let_go: number | null }
     /** What was let go goes its own way, thrown (`arc`) or down onto something: `at` is where its middle ends. */
@@ -119,6 +139,7 @@ export type Act = ActOf &
   );
 export type ActType = Act['type'];
 export type LookAct = Extract<Act, { type: 'LOOK' }>;
+export type ClipAct = Extract<Act, { type: 'CLIP' }>;
 
 /** What of the action nobody acts, and why. */
 export interface NotActed {
@@ -187,6 +208,8 @@ export interface Player {
   seat: Goal | null;
   /** What they hold, by its act. */
   holds: { act: Extract<Act, { type: 'HOLD' }> } | null;
+  /** The movement that holds something up, as long as it stays there. */
+  raised: ClipAct | null;
   /** What they look at now, and the last thing or person they looked at. */
   look: LookAct | null;
   sees: ActTarget | null;
@@ -242,6 +265,7 @@ export class PerformStage {
         way: null,
         seat: null,
         holds: null,
+        raised: null,
         look: null,
         sees: null,
         mood: null,
@@ -307,6 +331,7 @@ export class PerformStage {
 
   /** How far a thing goes by itself between two frames (m), 0 for one that stays where it is. */
   travels(t: PerformThing, from: number, to: number): number {
+    if (t.carries) return t.carries(from, to);
     let [far, last]: [number, Vec3 | null] = [0, null];
     for (let k = 0; t.moves && k <= 6; k++) {
       const box = t.moves(Math.round(from + ((to - from) * k) / 6));

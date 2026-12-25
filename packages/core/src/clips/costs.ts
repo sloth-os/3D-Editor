@@ -271,6 +271,86 @@ const acted: Estimator = (ctx, p) => {
   );
 };
 
+/** Somebody goes somewhere and does something with the hands there; for each of the people. */
+const hands =
+  (who: (p: Record<string, unknown>) => unknown[]): Estimator =>
+  (ctx, p) => {
+    const people = refObjects(ctx, who(p));
+    if (!people.length) return null;
+    const fps = ctx.doc.getScene().fps;
+    const from = num(p.frame, ctx.state.frame);
+    const frames = Math.min(14_400, (20 + num(p.seconds, 0)) * fps + Math.max(0, num(p.until, from) - from));
+    let [bones, channels] = [0, 0];
+    for (const o of people) {
+      bones += Object.keys(o.pose?.bones ?? {}).length;
+      channels += 3 * Object.keys(o.pose?.bones ?? {}).length + 66;
+    }
+    return writes((frames / 3) * channels, channels, 'until', {
+      rewritten: keysOf(ctx.doc, people).keys,
+      bytes: frames * bones * 200 + frameSamplingBytes(ctx.doc, 40),
+    });
+  };
+
+/** A motion capture file: its text, the numbers in it, and a clip of a value a frame on each channel. */
+const capture: Estimator = (ctx, p) => {
+  const text = typeof p.data === 'string' ? p.data : '';
+  const joints = Math.min(400, (text.slice(0, 200_000).match(/\b(?:JOINT|ROOT)\b/gi) ?? []).length);
+  if (!joints) return writes(0, 0, 'the file');
+  const numbers = text.length / 5;
+  const time = Number(/Frame\s*Time\s*:\s*([\d.eE+-]+)/i.exec(text.slice(0, 200_000))?.[1]) || 1 / 30;
+  const frames = (numbers / (3 * joints)) * time * ctx.doc.getScene().fps;
+  // a longer clip than this is refused before it is made into one
+  const samples = Math.min(frames * 3 * joints, 2_000_000);
+  return writes(3 * joints, 3 * joints + 3, "the part of the take ('start', 'end')", {
+    samples,
+    bytes: numbers * 8 + (numbers / 3) * 64 + samples * 24,
+  });
+};
+
+/** A motion carried over to a figure: a take of any length, or a loop up to a frame. */
+const retarget: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.actor]);
+  if (!o) return null;
+  const fps = ctx.doc.getScene().fps;
+  const a = named(ctx, p.source);
+  const s = ctx.doc.getScene();
+  const long = a ? a.frame_end - a.frame_start : Math.max(12 * fps, s.frame_end - s.frame_start);
+  const from = num(p.from, a ? a.frame_start : s.frame_start);
+  const wanted = Math.min(
+    p.to === undefined && p.from === undefined ? long : num(p.to, from + long) - from,
+    14_400,
+  );
+  const round = Math.max(2, wanted / Math.max(0.1, num(p.speed, 1)));
+  const start = num(p.frame, ctx.state.frame);
+  const frames = Math.min(
+    14_400,
+    p.loop ? Math.max(round * num(p.repeat, 2), num(p.until, start) - start) : round,
+  );
+  const channels = 3 * Object.keys(o.pose?.bones ?? {}).length + 6;
+  return writes(
+    p.as === 'strip' ? channels : (frames / 2) * channels,
+    channels,
+    "the range ('from', 'to'), repeat or until",
+    {
+      samples: p.as === 'strip' ? round * channels : 0,
+      rewritten: keysOf(ctx.doc, [o]).keys,
+      bytes:
+        (Math.min(wanted, 14_400) + frames + 2 * round) * channels * 100 + frameSamplingBytes(ctx.doc, 2),
+    },
+  );
+};
+
+/** A pose of the library: three keys at most on each channel of every bone. */
+const libraryPose: Estimator = (ctx, p) => {
+  const [o] = refObjects(ctx, [p.object]);
+  if (!o) return null;
+  const channels = BONE_CHANNELS * Object.keys(o.pose?.bones ?? {}).length;
+  return writes(3 * channels, channels, 'the number of bones', {
+    rewritten: keysOf(ctx.doc, [o]).keys,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+
 /** Frames of the range of an operator, the scene without one. */
 const rangeFrames = (ctx: OperatorContext, p: Record<string, unknown>): number => {
   const s = ctx.doc.getScene();
@@ -327,7 +407,14 @@ export const CLIP_COSTS: OperatorCosts = {
     'anim.keys_retime': retime,
     'pose.copy': pose,
     'pose.transforms_set': setPose,
+    'pose.library_save': libraryPose,
+    'pose.library_apply': libraryPose,
+    'mocap.import': capture,
+    'mocap.retarget': retarget,
     'anim.record': take,
+    'anim.reach': hands((p) => [p.actor]),
+    'action.together': hands((p) => list(p.who)),
+    'action.door': hands((p) => [p.actor]),
     'anim.drive': drive,
     'action.apply': acted,
     'anim.jump': acted,
@@ -340,6 +427,7 @@ export const CLIP_COSTS: OperatorCosts = {
     { match: 'action.list', reason: READS },
     { match: 'action.describe', reason: READS },
     { match: 'action.library', reason: READS },
+    { match: 'pose.library', reason: READS },
     { match: 'nla.describe', reason: READS },
     { match: 'nla.strip_update', reason: TRACKS },
     { match: 'nla.strip_move', reason: TRACKS },

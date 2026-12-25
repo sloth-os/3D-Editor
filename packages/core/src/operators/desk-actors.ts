@@ -14,10 +14,12 @@ import {
 } from '../desk/characters';
 import { keyPose } from '../desk/characters/actor';
 import { holdObject, lookAtObject, mountActor } from '../desk/characters/attach';
+import { hasHandle } from '../desk/characters/handles';
 import { actorPosition } from '../desk/characters/locomotion';
 import { tetherDetachments } from '../desk/physics/tether';
 import { inWaterSpans, markInWater, pathWaterWarnings, standsOnWaterWarning } from '../desk/water';
 import { FrameState } from '../eval/frame-state';
+import { isFilm } from '../sets/space';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
@@ -260,7 +262,8 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
       id: 'desk.actor_move',
       label: 'Move Actor',
       description:
-        "Move an actor along a path from where it stands at frame_start: the armature object's location and heading " +
+        'An actor walks or runs along a path from where it stands at frame_start, to a door, a mark, somebody: the ' +
+        "armature object's location and heading " +
         'keyed along the path, and a gait keyed for every cycle (stride = speed / cadence, so the feet do not ' +
         'slide). Give speed_mps or frame_end. Returns {frame_end, length_m}: the arrival frame and the distance ' +
         'walked (corners rounded).',
@@ -421,6 +424,13 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
         hand: z.enum(['right', 'left']).default('right').describe('Hand that holds it'),
         frame: frameSchema.describe('Frame the actor takes the prop'),
         release_frame: frameSchema.optional().describe('Frame the actor lets go (default: never)'),
+        hang: z
+          .boolean()
+          .optional()
+          .describe(
+            'It hangs upright from the hand by the handle on its top (default in the project of a film: what is ' +
+              'called a lantern, a bucket, a basket, a bag …)',
+          ),
       }),
       execute(ctx, p) {
         const id = actorId(ctx, p.actor);
@@ -429,6 +439,7 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           hand: p.hand,
           frame: p.frame,
           release_frame: p.release_frame,
+          hang: p.hang ?? (isFilm(ctx.doc) && hasHandle(ctx.doc.getObject(prop)!.name)),
         });
         refreshAttached(ctx.doc, id);
         for (const w of r.warnings) ctx.report('WARNING', w);
