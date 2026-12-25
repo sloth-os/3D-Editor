@@ -6,6 +6,7 @@ import { DeskScene } from './layout';
 import { GOES_M, lineSide, mirrorPoint, shotSamples, type LinePoints } from './solver';
 import { applyCameraMove, cameraHolds, viewTarget, type CameraPose } from './moves';
 import { layoutView, planAgreement } from './plan';
+import { isFilm } from '../sets/space';
 
 /*
  * The 180° line (spec §6; rideo's mainPair, lineOfAction and enforceLine): the main pair's line of
@@ -90,6 +91,32 @@ export function mainPair(doc: SceneDoc, scene = new DeskScene(doc)): [string, st
   return mainPairOf(inCut(getShots(doc)), (id) => scene.isActor(id), apartIn(scene));
 }
 
+/** People smaller than this share of the picture's height are dots: nobody sees who is on which side. */
+const DOTS = 0.05;
+
+/**
+ * Whether a shot of a film shows those of a pair it is of as dots at its first frame: an island from out at sea.
+ * It has no side of their line then, to set or to break.
+ */
+function asDots(
+  scene: DeskScene,
+  pair: readonly [string, string],
+  shot: Pick<ShotData, 'camera' | 'subjects' | 'frame_start'>,
+): boolean {
+  if (!shot.camera || !isFilm(scene.doc)) return false;
+  const view = scene.camera(shot.camera, shot.frame_start);
+  const own = pair.filter((id) => shot.subjects.includes(id));
+  return (
+    !!view &&
+    own.length > 0 &&
+    own.every((id) => {
+      const p = scene.subject(id, shot.frame_start);
+      const far = p && Math.hypot(...p.chest.map((v, i) => v - view.position[i]));
+      return !!p && !!far && p.stature / (2 * view.tanV * far) < DOTS;
+    })
+  );
+}
+
 /** The floor points of the pair at `frame`, or null when one of them is gone. */
 export function pairPoints(
   scene: DeskScene,
@@ -129,7 +156,7 @@ export function lineOfPair(
   const both = ordered.filter((s) => pair.every((id) => s.subjects.includes(id)));
   const either = ordered.filter((s) => pair.some((id) => s.subjects.includes(id)));
   for (const s of [...both, ...either]) {
-    if (!s.camera || !apart(pair[0], pair[1], s)) continue;
+    if (!s.camera || !apart(pair[0], pair[1], s) || asDots(scene, pair, s)) continue;
     const view = scene.camera(s.camera, s.frame_start);
     const pts = pairPoints(scene, pair, s.frame_start);
     if (!view || !pts) continue;
@@ -150,13 +177,14 @@ export function lineOfPair(
  * them that most of `shots` show, and keeps to the side the first of these showed it from. Null for what somebody
  * sees: from their eyes, there is no side; and for one of the pair who looks away from the other through most of its
  * shot (into the fire, out of the window), or goes somewhere else in it: what it looks at or goes to is not on their
- * line. Null too for two at different places (one in the lamp room, one out at sea): nobody sees them side by side.
+ * line. Null too for two at different places (one in the lamp room, one out at sea): nobody sees them side by side;
+ * and for a shot from so far away that they are dots in it (asDots).
  */
 export function lineOfShot(
   scene: DeskScene,
   line: LineOfAction | null,
   shots: readonly ShotData[],
-  shot: Pick<ShotData, 'subjects' | 'angle' | 'frame_start' | 'frame_end'>,
+  shot: Pick<ShotData, 'camera' | 'subjects' | 'angle' | 'frame_start' | 'frame_end'>,
 ): LineOfAction | null {
   if (!line || shot.angle === 'pov') return null;
   const cast = shot.subjects.filter((id) => scene.isActor(id));
@@ -165,7 +193,9 @@ export function lineOfShot(
   const alone = cast.length < 2 || (cast.includes(line.a) && cast.includes(line.b));
   const pair = alone ? null : mainPairOf(shots, (id) => cast.includes(id), apartIn(scene));
   const own = pair ? lineOfPair(scene, pair, shots) : line;
-  return [own.a, own.b].some((id) => scene.elsewhere(id, shot.frame_start)) ? null : own;
+  const sideless =
+    [own.a, own.b].some((id) => scene.elsewhere(id, shot.frame_start)) || asDots(scene, [own.a, own.b], shot);
+  return sideless ? null : own;
 }
 
 /** How far off the way to the other of the pair one looks who does not look at it (degrees). */
@@ -240,7 +270,7 @@ export function lineCarried(
   let side = line.side;
   for (const s of before) {
     const view = scene.camera(s.camera!, s.frame_start);
-    if (!view) continue;
+    if (!view || asDots(scene, [line.a, line.b], s)) continue;
     const sideAt = (f: number): number => {
       if (scene.rideTogether(line.a, line.b, f)) return 0;
       const a = scene.subject(line.a, f);

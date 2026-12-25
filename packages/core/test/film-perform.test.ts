@@ -353,8 +353,12 @@ describe('film.perform as an operator', () => {
     const names = shots.map((s) => s.name);
     expect(perform(y).scenes[0].cameras_placed!.sort()).toEqual([...names].sort());
     const own = shots[1];
-    const o = doc.getObject(own.camera!)!;
-    doc.updateObject(own.camera!, { location: [o.location[0] + 3, o.location[1], o.location[2] + 1] });
+    // moved by hand, and the keys of its move with it
+    const by = [3, 0, 1];
+    const { location } = doc.getObject(own.camera!)!;
+    doc.updateObject(own.camera!, { location: location.map((v, i) => v + by[i]) as Vec3 });
+    for (const c of doc.listFCurves(own.camera!).filter((x) => x.path === 'location'))
+      doc.setFCurve({ ...c, keyframes: c.keyframes.map((k) => ({ ...k, value: k.value + by[c.index] })) });
     const mine = spot(doc, own.camera!, own.frame_start);
     const auto = perform(y).scenes[0];
     expect(auto.cameras_kept).toEqual([own.name]);
