@@ -356,7 +356,7 @@ export function importPLY(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
 }
 
 export function exportPLY(doc: SceneDoc, opts: ExportOptions = {}): ExportResult {
-  const { items } = collectExport(doc, opts);
+  const { items, warnings } = collectExport(doc, opts);
   const meshes = items
     .filter((it) => it.mesh && it.mesh.positions.length)
     .map((it) => bakeWorldMesh(it.mesh!, it.ev.worldMatrix));
@@ -458,10 +458,6 @@ export function exportPLY(doc: SceneDoc, opts: ExportOptions = {}): ExportResult
     for (const v of f) w.u32(v);
   }
   for (let i = 0; i < edges.length; i++) w.i32(edges[i]);
-  return {
-    data: w.finish(),
-    mime: 'model/x-ply',
-    extension: 'ply',
-    warnings: nv ? [] : ['No mesh objects to export'],
-  };
+  if (!nv) warnings.push('No mesh objects to export');
+  return { data: w.finish(), mime: 'model/x-ply', extension: 'ply', warnings };
 }
