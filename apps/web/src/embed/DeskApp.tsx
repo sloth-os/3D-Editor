@@ -23,7 +23,8 @@ import type { DeskController } from './controller';
 import { exportSizeProblem, type LengthCheck } from './export';
 import { LibraryTab } from './LibraryTab';
 import type { Mode } from './protocol';
-import { SaveToLibraryDialog, useModalFocus } from './SaveToLibraryDialog';
+import { useModalFocus } from '../ui/modal-focus';
+import { SaveToLibraryDialog } from './SaveToLibraryDialog';
 import type { WorkProgress } from './workspace';
 import './desk.css';
 

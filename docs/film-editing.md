@@ -589,6 +589,11 @@ two columns) and subtitles stay off them.
   lists them (`missing_letters`). `film.font_remove {font}` takes fonts out; their titles go back to
   the built-in face.
 
+`film.media {kind?, unused?}` lists the pictures, sounds and fonts the project carries, with their
+sizes and what uses each; `film.media_set {item, name?, credit?, remove?}` renames one, writes its
+credit or takes it out. What is used stays; `film.media_set {remove: true}` takes out everything
+that nothing uses.
+
 Not read: hinting, ligatures, variable fonts beyond their default, colour fonts, scripts that join
 or reorder letters (Arabic, Devanagari) and writing from right to left.
 

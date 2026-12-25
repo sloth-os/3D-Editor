@@ -14,7 +14,7 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 
 | Workspace | For                                            | Below the viewport                                      | Right column                       | Entering it           |
 | --------- | ---------------------------------------------- | ------------------------------------------------------- | ---------------------------------- | --------------------- |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Info                        | Director (Shots)                   |                       |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                 | **Tools**, Director (Shots)        |                       |
 | Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                           |                       |
 | Layout    | Building and placing                           | every tab, opens on the Timeline                        | Properties                         |                       |
 | Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                         |                       |
@@ -30,12 +30,97 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
 - The camera view is entered only when the scene has a camera.
+- **Tools** stands in the right column of Story, Layout, Character, FX, Lighting, Edit and Deliver;
+  Story, FX and Lighting open on it. **Media** is a tab below the viewport in Story, Shading,
+  Lighting and Edit.
 - Tabs that do not fit scroll sideways; the active one is always scrolled into view.
 - **On a phone** (760 pixels wide or less) the workspaces are a list in the top bar, and what a wide
   screen has in the right column, the Outliner and the workspace's panels, are tabs below the
   viewport. They open to about half the screen; drag the edge above them for another height.
 
 `screen.workspace_set {name}` switches from a script or over MCP (`editor_command`).
+
+## Every operator by hand
+
+What an agent does with an operator, a person can do too, without code: all operators have a form.
+
+**F3** searches them. The best fit comes first, and before anything is typed the operators used
+last. Enter runs the one chosen; one that needs settings opens its form instead. Shift+Enter, or
+**…** at the end of the line, opens the form of any operator.
+
+The **operator window** holds the form. It can be moved, and the viewport stays usable behind it, so
+that an object can be selected while the form waits.
+
+- An orange dot marks what has to be given. Everything else shows its default, or "Auto".
+- A long form shows the usual settings first; type a word to find one among the others.
+- Settings that name something of the project are lists to choose from: objects, characters, bones,
+  shots, sounds, pictures, fonts, materials, collections, scenes of the script. The arrow beside the
+  list takes what is selected in the viewport, the cross beside a location the place of the 3D
+  cursor, the arrow beside a frame the current one.
+- Lists have **Add** and a cross for each entry. Presets with a picture are shown as tiles.
+- When the operator cannot run, the window says why, in words, and at which setting.
+- **Run** (Ctrl+Enter) does it and tells what came of it. Change a setting then and the result
+  changes in place, as one step of the undo, for as long as nothing else was done. Opened again, the
+  form goes on with the same run.
+
+### Tools
+
+The panel **Tools** has the operators of the workspace's step, with the settings one sets by hand
+most and names from the craft; **All settings…** opens the operator window with the rest. What is
+selected in the viewport is filled in. Rows whose operator the editor does not have are left out.
+
+| Workspace | Groups                                |
+| --------- | ------------------------------------- |
+| Story     | Script to shots, Voices, Look it over |
+| Layout    | Sets, Characters                      |
+| Character | Characters, Faces and hands, Acting   |
+| FX        | Effects, Cloth, water, ropes          |
+| Lighting  | Look, Light and sky, Textures         |
+| Edit      | Titles, Sound and music, Voices       |
+| Deliver   | Look it over                          |
+
+### An example: a campfire at the 3D cursor
+
+1. Open **FX**. Under **Effects** open **Add an effect**; **Preset** is Campfire.
+2. Press the cross beside **Location**: the fire is to burn at the 3D cursor. Press **Add**.
+3. Set **Intensity** to 1.5: the same fire burns higher. Ctrl+Z takes it away as one step.
+
+## Bringing files in
+
+Drop files anywhere on the page, or use **File**, **Import…**; several at once are fine.
+
+| Files                                | Become                                         | Largest | Operator               |
+| ------------------------------------ | ---------------------------------------------- | ------- | ---------------------- |
+| .glb .gltf .obj .stl .ply            | objects of the scene                           |         | `import_scene.gltf` …  |
+| .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit   | 32 MB   | `texture.image_import` |
+| .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                        | 48 MB   | `sound.import`         |
+| .ttf .otf .ttc .woff                 | a typeface for titles                          | 32 MB   | `film.font_import`     |
+| .fountain .txt                       | the film's script, in place of the one before  | 4 MB    | `film.script_set`      |
+| .srt .vtt                            | the film's subtitles, in place of those before | 4 MB    | `film.subtitles`       |
+| .cube                                | a look-up table for the look                   | 12 MB   | `look.lut_import`      |
+
+- On the edit timeline a sound or a picture lands at the frame under the pointer; the file and its
+  strip are one step of the undo. Pictures stand three seconds.
+- PNG and upright JPEG files are kept as they are. Other pictures, and photographs that were taken
+  with the camera turned, are made into PNG; of a moving picture its first one is taken.
+- A .txt file is a script when it has a scene heading ("INT. KITCHEN - DAY"). Texts may be UTF-8,
+  UTF-16 or what older Windows programs write.
+- Subtitles lie over the shots: the film needs one before them. Styles and positions of the file are
+  left out.
+- A file that is too large, empty or of a kind the editor does not take is refused with a sentence
+  that says what to do. WOFF2 fonts are not read: use the font's .ttf, .otf or .woff file.
+
+## The media browser
+
+**Media** shows the pictures, sounds and fonts the project carries, each with a preview, its size or
+length, and what uses it (point at it for the whole list). Click a sound to hear it, a name to
+change it. **To film** lays a sound or a picture at the playhead, **On surface** puts a picture on a
+material, **New title** makes a title in the font. What is used cannot be removed; **Remove unused**
+takes out everything else of the kinds shown and says how much smaller the project becomes. The undo
+brings it back.
+
+Scripts and agents do the same with `film.media {kind?, unused?}` and
+`film.media_set {item, name?, credit?, remove?}`.
 
 ## Time
 
@@ -428,6 +513,47 @@ export function ScriptPanel({ s }: PanelProps) {
   after its start it loads no code ([embedding.md](embedding.md)). What a component shared with the
   desk gains is shown only where `isDeskRuntime()` is false.
 
+### A panel of operators
+
+A panel made of operators needs no fields of its own: a table says which operators, which of their
+parameters and in what words. `OperatorPanel` draws the forms, fills in what is selected, runs them,
+tells the result and changes it in place.
+
+```tsx
+const RAIN: OperatorGroup[] = [
+  {
+    title: 'Weather',
+    rows: [
+      {
+        id: 'fx.add', // the operator; a row is left out while the editor does not have it
+        title: 'Let it rain',
+        preset: { preset: 'rain' }, // always given, not shown
+        only: ['intensity', 'area'], // in this order; without it: all
+        labels: { intensity: 'How hard', area: 'Over' },
+        units: { area: 'm' },
+        start: () => ({ intensity: 1.5 }), // what the form begins with
+        verb: 'Rain',
+      },
+    ],
+  },
+];
+
+export function WeatherPanel({ s }: PanelProps) {
+  return <OperatorPanel s={s} id="weather" groups={RAIN} />;
+}
+```
+
+- `choices` gives a parameter a list of the panel's own, `key` tells two rows of one operator apart.
+- `openOperator(id, params)` opens the operator window from anywhere, with some of the form filled.
+- `registerPresetPreview((operator, param, value) => picture | null)` draws what a preset looks
+  like: every form with that parameter shows its values as tiles.
+- A parameter that names something of the project becomes a list by its name (`actor`, `shot`,
+  `sound`, `material` …): `apps/web/src/ui/operators/param-refs.ts` has the table.
+- `SchemaForm` takes `field` to draw a parameter another way, and `wrap` to put something around a
+  row.
+- A further kind of file is one row of `MEDIA` in `apps/web/src/io/media.ts`, and its extensions in
+  `media-hook.ts`.
+
 ### A tab below the viewport, and a workspace
 
 The same line with `slot: 'bottom'` makes a tab in the area under the viewport. `minHeight` is the
@@ -607,6 +733,10 @@ commits it in batches; changes others make to the text meanwhile are merged into
 
 ## Limits
 
+- Motion capture files (.bvh) are not read yet: the editor says so.
+- The media browser hears one sound at a time, whole; it does not cut sounds or pictures.
+- A setting that takes values of several quite different shapes is a text field for JSON; it says
+  when what is typed cannot be read yet.
 - The Dope Sheet moves, scales and deletes keys. Values and handles are the Graph Editor's.
 - Markers are shown on the rulers; they are made, moved and named in the edit timeline.
 - The edit timeline moves strips and shots; shots chosen together can be deleted together, not

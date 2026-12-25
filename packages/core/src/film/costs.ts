@@ -202,6 +202,8 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.note_set', reason: 'writes one note' },
     { match: 'film.note_remove', reason: 'takes notes out' },
     { match: 'film.describe', reason: READS },
+    { match: 'film.media', reason: READS },
+    { match: 'film.media_set', reason: 'names a file of the project or takes files out' },
     { match: 'film.strip_add', reason: 'adds one strip that points to a sound or an image' },
     { match: 'film.strip_update', reason: FEW_VALUES },
     { match: 'film.strip_move', reason: FEW_VALUES },

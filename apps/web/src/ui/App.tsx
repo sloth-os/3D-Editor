@@ -12,13 +12,14 @@ import { InfoLog, Console, Diagnostics } from './InfoLog';
 import { Viewport } from './Viewport';
 import { DopeSheet } from './DopeSheet';
 import { UVEditor } from './UVEditor';
+import { OperatorHost } from './operators/OperatorHost';
 import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
 import { SequenceStrip } from './director/SequenceStrip';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
 import { settleWorkspace } from './enter-workspace';
-import { LoadedPanel, panelsOf, placeTabs } from './panels';
+import { LoadedPanel, opensOn, panelsOf, placeTabs } from './panels';
 import { TabStrip, useTabStrip } from './tab-strip';
 import { hoveredArea, run } from '../editor/editor';
 import { createProject } from '../project/manager';
@@ -440,6 +441,7 @@ function sideTabsOf(s: ProjectSession, ws: Workspace): SideTab[] {
     WORKSPACES[ws].side.map((id) => own[id]),
     panelsOf(ws, 'right').map((def) => ({
       ...def,
+      opens: opensOn(def, ws),
       render: () => <LoadedPanel key={def.id} def={def} s={s} />,
     })),
   );
@@ -514,7 +516,7 @@ function Editor({ s }: { s: ProjectSession }) {
     sizes?.bottom ?? 150,
   );
   useEffect(() => settleWorkspace(s, ws), [s, ws]);
-  const opens = panelsOf(ws, 'bottom').find((p) => p.opens);
+  const opens = panelsOf(ws, 'bottom').find((p) => opensOn(p, ws));
   return (
     <div class="main">
       <div class="column" style={{ flex: 1 }}>
@@ -674,6 +676,7 @@ export function App() {
       </div>
       {s ? <Editor s={s} /> : <Welcome />}
       <StatusBar />
+      {s && <OperatorHost s={s} />}
       <PopupMenuHost />
       <CommandPalette />
       <DialogHost />

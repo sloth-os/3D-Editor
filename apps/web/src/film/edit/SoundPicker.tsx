@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { searchSounds, type SoundGenerator } from '@3d-editor/core';
 import { toast } from '../../app/store';
+import { importMedia } from '../../io/media';
 import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
 import { Icon } from '../../ui/icons';
-import { addSoundFile, make, pickFiles } from './actions';
+import { make, pickFiles } from './actions';
 
 /* Finds a sound by a word, lets it be heard, and lays it into the film at the playhead. */
 
@@ -86,7 +87,7 @@ export function SoundPicker({ s, onClose }: { s: ProjectSession; onClose: () => 
           title="A sound file from this computer (WAV, MP3, Ogg, FLAC, M4A)"
           onClick={() =>
             pickFiles('audio/*', (f) => {
-              void addSoundFile(s, f, t.frame.peek());
+              void importMedia(f, { frame: t.frame.peek() });
               onClose();
             })
           }

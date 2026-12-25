@@ -16,15 +16,13 @@ import {
   textureProblems,
   textureUses,
 } from './assign';
-import { readImagePixels } from './decode';
+import { readImagePixels, MAX_IMAGE_FILE_BYTES } from './decode';
 
 /*
  * The operators of images on surfaces: texture.image_import, texture.assign, texture.remove,
  * texture.describe.
  */
 
-/** Largest image file (bytes): every image is saved with the project. */
-export const MAX_IMAGE_FILE_BYTES = 32 * 1024 * 1024;
 /** Side from which on a picture is larger than a film's surfaces need. */
 const LARGE_SIDE = 4096;
 

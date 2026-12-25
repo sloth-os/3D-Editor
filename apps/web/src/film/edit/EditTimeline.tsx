@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { filmCut, filmTimecode, markerFilmFrame, type FilmStrip, type StripData } from '@3d-editor/core';
+import { importFiles } from '../../io/import-export';
 import { run } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
 import { filmKey } from '../../playback/keys';
@@ -27,7 +28,6 @@ import { thumbsOf } from '../thumbs';
 import {
   addItems,
   addShot,
-  addSoundFile,
   copy,
   duplicate,
   mark,
@@ -1007,7 +1007,10 @@ export function EditTimeline({ s }: PanelProps) {
       if (menuOpen.current) return;
       const el = e.target as HTMLElement | null;
       const root = refs.host.current?.closest('.edit');
-      if (el?.closest?.('input, textarea, select, [contenteditable], .menu')) return;
+      if (
+        el?.closest?.('input, textarea, select, [contenteditable], .menu, [aria-haspopup=menu]:focus-visible')
+      )
+        return;
       if (!inside.current && !root?.contains(document.activeElement)) return;
       if (e.repeat && !e.key.startsWith('Arrow')) return;
       if (!latest.current(e)) return;
@@ -1061,18 +1064,15 @@ export function EditTimeline({ s }: PanelProps) {
             e.stopPropagation();
           }}
           onDrop={(e) => {
-            const files = [...(e.dataTransfer?.files ?? [])].filter(
-              (f) => f.type.startsWith('audio/') || /\.(wav|mp3|ogg|opus|flac|m4a|aac)$/i.test(f.name),
-            );
+            // sounds and pictures land at the frame under the pointer
+            const files = [...(e.dataTransfer?.files ?? [])];
             const c = refs.canvas.current;
             if (!files.length || !c) return;
             e.preventDefault();
             e.stopPropagation();
             const box = refs.host.current!.getBoundingClientRect();
             const frame = Math.max(0, Math.round(c.map().toFrame(e.clientX - box.left)));
-            void (async () => {
-              for (const f of files) await addSoundFile(s, f, frame);
-            })();
+            void importFiles(files, { frame });
           }}
         >
           <TimeCanvasView refs={refs} testId="edit-canvas" label="The film: shots, titles and sounds">

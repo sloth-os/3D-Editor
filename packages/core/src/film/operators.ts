@@ -3,6 +3,7 @@ import { registerCameraOperators } from './camera-operators';
 import { registerCutOperators } from './cut-operators';
 import { registerEditOperators } from './edit-operators';
 import { registerFontOperators } from './font-operators';
+import { registerMediaOperators } from './media';
 import { registerPerformOperators } from './perform-operators';
 import { registerStageOperators } from './stage-operators';
 import { registerStoryOperators } from './story-operators';
@@ -16,4 +17,5 @@ export function registerFilmOperators(reg: OperatorRegistry): void {
   registerEditOperators(reg);
   registerCutOperators(reg);
   registerFontOperators(reg);
+  registerMediaOperators(reg);
 }

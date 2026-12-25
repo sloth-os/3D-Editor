@@ -65,6 +65,15 @@ export function writeVtt(cues: readonly FilmCue[]): string {
 
 const CLOCK = String.raw`(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})`;
 const TIMES = new RegExp(`^\\s*${CLOCK}\\s*-->\\s*${CLOCK}`);
+const ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  nbsp: ' ',
+  lrm: '',
+  rlm: '',
+  quot: '"',
+};
 
 /**
  * Reads subtitles written as SubRip or WebVTT, in the order they come. Marks of style are left out; WebVTT's
@@ -80,16 +89,22 @@ export function readSubtitles(text: string): FilmCue[] {
       (Number(m[k] ?? 0) * 3600 + Number(m[k + 1]) * 60 + Number(m[k + 2])) * 1000 +
       Number(m[k + 3].padEnd(3, '0'));
     const said: string[] = [];
-    for (; i + 1 < lines.length && lines[i + 1].trim(); i++) said.push(lines[i + 1]);
-    const voice = /<v(?:\.[^\s>]*)?\s+([^>]+)>/.exec(said.join('\n'));
+    // up to the empty line; a file without empty lines goes on with a number and a time
+    while (i + 1 < lines.length && lines[i + 1].trim()) {
+      if (TIMES.test(lines[i + 1])) break;
+      if (/^\s*\d+\s*$/.test(lines[i + 1]) && TIMES.test(lines[i + 2] ?? '')) break;
+      said.push(lines[++i]);
+    }
+    const voice = /<v(?:\.[^\s>]*)?\s+([^>]+)>/i.exec(said.join('\n'));
     let words = said
-      .join('\n')
-      .replace(/<[^>\n]{0,200}>|\{\\[^}\n]{0,200}\}/g, '')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&amp;/g, '&')
-      .trim();
+      .map((line) =>
+        line
+          .replace(/<[^>]{0,200}>|\{\\[^}]{0,200}\}/g, '')
+          .replace(/&([a-z]+);/g, (all, name: string) => ENTITIES[name] ?? all)
+          .trim(),
+      )
+      .filter(Boolean)
+      .join('\n');
     let speaker = voice ? voice[1].trim() : '';
     const named = speaker ? null : /^([\p{Lu}][\p{Lu}\d .'’-]{0,40}):\s+(?=\S)/u.exec(words);
     if (named) {
@@ -101,6 +116,17 @@ export function readSubtitles(text: string): FilmCue[] {
   }
   return out.sort((a, b) => a.from - b.from || a.to - b.to);
 }
+
+/** Subtitles as film.subtitles takes them (CUES): in seconds, a speaker only where there is one. */
+export const cuesInSeconds = (
+  cues: readonly FilmCue[],
+): { from: number; to: number; text: string; speaker?: string }[] =>
+  cues.map(({ from, to, text, speaker }) => ({
+    from: from / 1000,
+    to: to / 1000,
+    text,
+    ...(speaker ? { speaker } : {}),
+  }));
 
 /** The shots of the film as a table: comma-separated values with a heading. */
 export function filmShotList(doc: SceneDoc, part?: Part): string {

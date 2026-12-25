@@ -29,10 +29,11 @@ import {
   type ProjectListEntry,
 } from '../../project/manager';
 import { exportAndDownload, downloadBytes } from '../../io/import-export';
-import { viewport } from '../../editor/editor';
+import { paletteOpen, popupMenu, viewport } from '../../editor/editor';
 import { SHORTCUT_HELP } from '../../editor/keymap';
 import { Checkbox, NumberField, Row, SelectField, TextField } from '../fields/fields';
 import { Icon } from '../icons';
+import { useModalFocus } from '../modal-focus';
 import { telemetry } from '../../telemetry/telemetry';
 import { resolveWebDAV } from '../../storage/webdav';
 import { ExportVideoDialog } from './ExportVideoDialog';
@@ -47,6 +48,8 @@ export function Modal(p: {
   dismissible?: boolean;
 }) {
   const dismissible = p.dismissible !== false;
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box, () => !paletteOpen.peek() && !popupMenu.peek());
   // Escape closes the dialog wherever the focus is in it. The handler is on the window, after those
   // that use an Escape first and keep the window open: a text or number entry being typed in (it
   // cancels the typing), a render window's own handler (it stops a running render) and the editor's
@@ -69,14 +72,19 @@ export function Modal(p: {
   return (
     <div class="modal-backdrop" onPointerDown={dismissible ? closeDialog : undefined}>
       <div
+        ref={box}
         class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={p.title}
+        tabIndex={-1}
         style={{ width: p.width }}
         onPointerDown={(e) => e.stopPropagation()}
         data-testid={p.testId}
       >
         <div class="modal-header">
           {p.title}
-          <button class="btn flat icon close" onClick={closeDialog} title="Close">
+          <button class="btn flat icon close" onClick={closeDialog} title="Close" aria-label="Close">
             <Icon name="close" />
           </button>
         </div>

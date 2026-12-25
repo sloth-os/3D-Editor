@@ -66,6 +66,11 @@ export interface LastOperator {
 }
 
 export const lastOperator = signal<LastOperator | null>(null);
+/**
+ * The operation that changed the document last, also one the Adjust Last Operation panel does not offer
+ * (`redoable`): the form it was run from can change its parameters and run it anew ({@link redoRun}).
+ */
+export const lastRun = signal<LastOperator | null>(null);
 let operationSerial = 0;
 
 /** One operator call of a {@link RepeatAction}. */
@@ -137,6 +142,7 @@ let continuation: RepeatAction | null = null;
  */
 export function clearOperatorHistory(): void {
   lastOperator.value = null;
+  lastRun.value = null;
   lastRepeat.value = null;
   continuation = null;
 }
@@ -255,11 +261,11 @@ export function runOperator(
     if (def && def.undo !== false && !def.uiOnly) logInfo('INFO', `${def.label}`, id);
   } else span.setError(res.error ?? 'failed');
   span.end();
-  if (res.ok && def?.redoable) {
+  if (res.ok && def && (def.redoable || (def.undo !== false && !def.uiOnly))) {
     const existed = new Set(objectIds);
     const depth = session.undo.undoStack.length;
-    const adjusted = source === 'redo' ? lastOperator.peek() : null;
-    lastOperator.value = {
+    const adjusted = source === 'redo' ? lastRun.peek() : null;
+    const done: LastOperator = {
       id,
       label: def.label,
       params: res.params,
@@ -270,8 +276,8 @@ export function runOperator(
       before,
       serial: adjusted?.id === id ? adjusted.serial : ++operationSerial,
     };
-  } else if (res.ok && def && def.undo !== false && !def.uiOnly) {
-    lastOperator.value = null;
+    lastOperator.value = def.redoable ? done : null;
+    lastRun.value = done;
   }
   if (res.ok && def) recordRepeat(def, id, res.params, source, continues, repeatBefore);
   return res;
@@ -823,11 +829,37 @@ export function redoLast(
 }
 
 /**
+ * Changes the parameters of an operation in place, as {@link redoLast} does, for the form it was run
+ * from: also of an operator the Adjust Last Operation panel does not offer. Null when it is not the
+ * last thing done any more.
+ */
+export function redoRun(
+  session: ProjectSession,
+  registry: OperatorRegistry,
+  done: LastOperator,
+  params: unknown,
+): RunResult | null {
+  if (!canRedoRun(session, done)) return null;
+  const repeat = lastRepeat.value;
+  try {
+    return redoLastOperation(session, registry, done, params);
+  } finally {
+    keepRepeatChain(repeat, done.id);
+  }
+}
+
+/** Whether `done` is still the last thing done, so that it can be changed in place. */
+export function canRedoRun(session: ProjectSession, done: LastOperator): boolean {
+  return lastRun.value === done && done.undoStep && session.undo.undoStack.length === done.undoDepth;
+}
+
+/**
  * Gives up adjusting an operation that others have changed (see {@link redoLast}): the panel
  * closes, and a warning toast and Info log line say why.
  */
 function cannotAdjust(last: LastOperator): null {
   lastOperator.value = null;
+  lastRun.value = null;
   const message = `${last.label} can no longer be adjusted: an agent or another user has changed what it did since`;
   logInfo('WARNING', message, last.id);
   toast(message, 'warning');
@@ -880,7 +912,7 @@ function redoLastOperation(
     // nothing of it was undone): same objects, same ids
     restoreSelection(session, after);
     // an overwritten step is gone from the history: adjusting again runs on top again
-    if (overwritten)
+    if (overwritten && lastOperator.peek() === last)
       lastOperator.value = { ...last, undoDepth: session.undo.undoStack.length, undoStep: false };
     return res;
   }
