@@ -91,6 +91,12 @@ export function swarmOf(o: { swarm?: unknown }): SwarmData | null {
   return s;
 }
 
+/** What eyes follow of a swarm: the lamp that goes with it, the middle one of several; null when it has none. */
+export function swarmLamp(o: { swarm?: unknown }): string | null {
+  const lights = swarmOf(o)?.lights ?? [];
+  return lights[lights.length >> 1] ?? null;
+}
+
 // ------------------------------------------------------------------------------------------ the way
 
 /** A place the middle of the swarm passes: a point of its way, or one of the turns between two. */

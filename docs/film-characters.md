@@ -338,10 +338,10 @@ ahead again.
 | `blink`   | with eyes and head | Blink on the way                                                                                         |
 
 The eyes jump in 2 frames, the head starts 2 to 3 frames after them and takes 8, and the lids go
-with the eyes. The look follows a target that moves. Eyes turn 36° to the side and 26° up or down at
-the most; the rest is the head's. `head: 0.75` is how people look at what is not worth a turn: the
-eyes go farther than the face; high up it keeps the chin down. A look at a place makes an empty
-there, which can be moved and keyed.
+with the eyes. The look follows a target that moves, and of a swarm of lights its lamp. Eyes turn
+36° to the side and 26° up or down at the most; the rest is the head's. `head: 0.75` is how people
+look at what is not worth a turn: the eyes go farther than the face; high up it keeps the chin down.
+A look at a place makes an empty there, which can be moved and keyed.
 
 ### Blinks and idling
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Vec3 } from '../math/types';
 import { identity4, invert4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
+import { PALMS, inPalms, isPalm } from '../desk/characters/palm';
 import type { Keyframe, ObjectData } from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
@@ -47,7 +48,13 @@ const pointField = z.object({
     .describe(
       'Object or character it is at, where that is at `frame` (a character: CLOUD and RING are round its body)',
     ),
-  bone: z.string().optional().describe('With `object` a character: bone it is at, e.g. hand.R, head'),
+  bone: z
+    .string()
+    .optional()
+    .describe(
+      'With `object` a character: `palms` in both hands, over them when they are open, `palm.L` and `palm.R` in ' +
+        'one; or the bone it is at, e.g. head',
+    ),
   form: z
     .enum(SWARM_FORMS)
     .default('CLOUD')
@@ -150,9 +157,18 @@ function placeOf(doc: SceneDoc, p: PointInput): Vec3 {
   if (!o) throw new OperatorError(`There is no object '${p.object}'`, 'NOT_FOUND');
   const fs = new FrameState(doc, p.frame);
   let m = fs.world(o.id);
+  if (p.bone && isPalm(p.bone)) {
+    const at = inPalms(doc, fs, o.id, p.bone);
+    if (!at) throw new OperatorError(`'${o.name}' has no hands`, 'INVALID_PARAMS');
+    return at.map((v, k) => v + (p.at?.[k] ?? 0)) as Vec3;
+  }
   if (p.bone) {
     const b = o.type === 'ARMATURE' ? fs.boneMatrix(o.id, p.bone) : null;
-    if (!b) throw new OperatorError(`'${o.name}' has no bone '${p.bone}'`, 'NOT_FOUND');
+    if (!b)
+      throw new OperatorError(
+        `'${o.name}' has no bone '${p.bone}' (somebody’s hands: ${Object.keys(PALMS).join(', ')})`,
+        'NOT_FOUND',
+      );
     m = b.matrix;
   }
   if (!m) throw new OperatorError(`'${o.name}' has no place at frame ${p.frame}`, 'FAILED');
@@ -251,29 +267,31 @@ function removeLamps(doc: SceneDoc, root: string, ids: readonly string[]): numbe
   return n;
 }
 
-/** Lamps that go with the swarm, keyed along its way; their ids. */
+/** Lamps that go with the swarm, keyed along its way; their ids. The ones `kept` go on as they are: eyes follow them. */
 function writeLamps(
   doc: SceneDoc,
   root: ObjectData,
   s: SwarmData,
   lamps: { count: number; watts: number; shadow: boolean },
   fps: number,
+  kept: readonly string[],
 ): string[] {
   const end = doc.getScene().frame_end;
+  removeLamps(doc, root.id, kept.slice(lamps.count));
   return Array.from({ length: lamps.count }, (_, k) => {
-    const data = doc.addLight({ type: 'POINT', name: `${root.name} Light` });
+    const have = k < kept.length ? doc.getObject(kept[k]) : null;
+    const data = have?.data ?? doc.addLight({ type: 'POINT', name: `${root.name} Light` });
     doc.updateLight(data, {
       color: s.color.map((c) => c / Math.max(...s.color, 1e-6)) as Vec3,
       shadow_soft_size: Math.max(0.15, Math.min(1.2, 0.25 * s.count ** 0.25)),
       use_shadow: lamps.shadow,
     });
-    const id = doc.addObject({
-      type: 'LIGHT',
+    const called = {
       name: `${root.name} Light${lamps.count > 1 ? ` ${k + 1}` : ''}`,
-      data,
-      parent: root.id,
       collection: root.collection,
-    });
+    };
+    const id = have?.id ?? doc.addObject({ type: 'LIGHT', ...called, data, parent: root.id });
+    if (have) doc.updateObject(id, called);
     const keys = swarmLampKeys(s, k, lamps.count, fps, Math.min(end, s.points[0].frame));
     const curve = (value: (q: (typeof keys)[number]) => number): Keyframe[] =>
       keys.map((q) => ({ frame: q.frame, value: Math.round(value(q) * 1e4) / 1e4, interpolation: 'LINEAR' }));
@@ -451,10 +469,8 @@ export function registerSwarmOperator(reg: OperatorRegistry): void {
           (typeof root.custom_props.swarm_watts === 'number' && p.count === undefined
             ? root.custom_props.swarm_watts
             : s.count ** 0.7);
-        removeLamps(doc, id, kept);
-        const lights = count
-          ? writeLamps(doc, root, s, { count, watts, shadow: p.shadows ?? one?.use_shadow ?? false }, fps)
-          : [];
+        const shadow = p.shadows ?? one?.use_shadow ?? false;
+        const lights = writeLamps(doc, root, s, { count, watts, shadow }, fps, kept);
         doc.updateObject(id, {
           swarm: { ...s, lights } as unknown as Record<string, unknown>,
           custom_props: { ...root.custom_props, swarm_watts: Math.round(watts * 100) / 100 },

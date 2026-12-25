@@ -19,6 +19,7 @@ import { actorPosition } from '../desk/characters/locomotion';
 import { tetherDetachments } from '../desk/physics/tether';
 import { inWaterSpans, markInWater, pathWaterWarnings, standsOnWaterWarning } from '../desk/water';
 import { FrameState } from '../eval/frame-state';
+import { swarmLamp } from '../fx/swarm';
 import { isFilm } from '../sets/space';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
@@ -396,7 +397,9 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
       execute(ctx, p) {
         const id = actorId(ctx, p.actor);
         const target = p.target === null ? null : resolveObjectIds(ctx, [p.target])[0];
-        const r = lookAtObject(ctx.doc, id, target, { frame: p.frame, blend_frames: p.blend_frames });
+        // the object of a swarm of lights stays where it was made: its lamp flies along
+        const follows = target && (swarmLamp(ctx.doc.getObject(target)!) ?? target);
+        const r = lookAtObject(ctx.doc, id, follows, { frame: p.frame, blend_frames: p.blend_frames });
         refreshAttached(ctx.doc, id);
         return {
           ...named(ctx, id),

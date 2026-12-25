@@ -236,8 +236,9 @@ export function ownCamera(doc: SceneDoc, s: ShotData, lens: number): string {
 }
 
 /**
- * Puts a shot's camera to a pose and keys its move from there: as much of it as has room, or `amount`. `aboard`: what
- * it goes along with, and where that lies when the camera stands so. The answer: how much of the move there is.
+ * Puts a shot's camera to a pose and keys its move from there: as much of it as there is time and room for, or
+ * `amount`. `aboard`: what it goes along with, and where that lies when the camera stands so. The answer: how much of
+ * the move there is.
  */
 export function putCamera(
   doc: SceneDoc,

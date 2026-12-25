@@ -878,7 +878,7 @@ function thingView(
   for (const p of poses) {
     const at = { position: p.position, target: p.target, lens_mm: p.lens, end: null };
     if (!inTheOpen(scene, at, s.frame_start)) continue;
-    if (thingSeen(scene, p.position, b, s.frame_start) < 0.6) continue;
+    if (thingSeen(scene, p.position, b, s.frame_start) < THING_SEEN) continue;
     first ??= p;
     const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
     if (alone(p) && outsideIn(scene, view, p.target, s.frame_start) < 0.02) {
@@ -886,20 +886,24 @@ function thingView(
       break;
     }
   }
-  startAt(ctx, scene, s, best ?? first ?? poses[0]);
+  startAt(ctx, scene, s, best ?? first ?? poses[0], b);
 }
 
-/** Gives a shot's camera a start, with as much of its move as has room. */
-function startAt(ctx: OperatorContext, scene: DeskScene, s: ShotData, start: CameraPose): void {
+/** Gives the camera of a shot of a thing a start, with as much of its move as there is time and room for. */
+function startAt(ctx: OperatorContext, scene: DeskScene, s: ShotData, start: CameraPose, b: Box): void {
+  const sees = (eye: Readonly<Vec3>): boolean => thingSeen(scene, eye, b, s.frame_end) >= THING_SEEN;
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
-    amount: freeAmount(scene, s, start),
+    amount: freeAmount(scene, s, start, sees),
     seed: s.id,
     subjects: s.subjects,
     start,
   });
 }
+
+/** The least of a thing (thingSeen) a picture of it shows. */
+const THING_SEEN = 0.6;
 
 /** How much of a thing (0 … 1) is seen from a point: its middle, and places about it. */
 function thingSeen(scene: DeskScene, eye: Readonly<Vec3>, b: Box, frame: number): number {
@@ -1374,7 +1378,7 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       if (!thing || !s.camera) continue;
       const pose = eyesOn(scene, s.subjects[0], thing.box, s.frame_start);
       if (pose) {
-        startAt(ctx, scene, s, pose);
+        startAt(ctx, scene, s, pose, thing.box);
         continue;
       }
       // it cannot be seen from where they stand: the thing itself then

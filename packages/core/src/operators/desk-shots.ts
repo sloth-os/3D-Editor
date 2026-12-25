@@ -63,7 +63,7 @@ import {
   pairPoints,
   type LineOfAction,
 } from '../desk/line';
-import { freeView } from '../desk/free-view';
+import { freeView, shotPace } from '../desk/free-view';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -2415,15 +2415,17 @@ function solveCameras(
     // (dollyRoom); a push or a pull its words make shallow, as far as they ask
     const asked =
       current.move === 'push_in' || current.move === 'pull_out' ? o.amount?.[current.id] : undefined;
+    // a film's no further than it has time for, and room among the pieces of its set (free-view.ts)
+    const pace = shotPace(scene, current);
+    const most = roomFor.get(s.id) ?? pace;
     const room =
       spec.compose && current.move === 'push_in'
-        ? pushRoom(scene, spec, current, pose, asked ?? 1)
+        ? pushRoom(scene, spec, current, pose, Math.min(pace, asked ?? 1))
         : spec.compose && (current.move === 'dolly_left' || current.move === 'dolly_right')
           ? dollyRoom(scene, spec, current, pose, current.move)
           : asked !== undefined
             ? { amount: asked, lift: 0 }
             : undefined;
-    const most = roomFor.get(s.id) ?? 1;
     const way = most < 1 ? { amount: Math.min(most, room?.amount ?? 1), lift: room?.lift ?? 0 } : room;
     const r = poseShot(ctx, current, pose, (use.get(s.camera!) ?? 0) > 1, current.move, scene, way);
     const entry = info.get(s.id)!;
