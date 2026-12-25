@@ -389,6 +389,10 @@ export interface ArmAim {
   /** Degrees: the wrist bent to the palm, towards the thumb. */
   bend: number;
   thumb: number;
+  /** Which way the fingers point, for a forearm that goes straight at what the palm faces. */
+  fingers?: Vec3;
+  /** The forearm turns about itself no farther than this from an angle (radians): it stays with one of two ways. */
+  turn?: readonly [near: number, most: number];
   /** How far the wrist gives so that the palm lies flat where it should face: 0 … 1. */
   flat: number;
 }
@@ -403,7 +407,7 @@ export function solveArm(
   S: Side,
   aim: ArmAim,
   rot: Record<string, Vec3>,
-): void {
+): number {
   const [U, F, H] = [`upper_arm.${S}`, `forearm.${S}`, `hand.${S}`];
   const a = headOf(frameUnder(b, posed, U));
   const [r0, r1, r2] = [b.joint(U), b.joint(F), b.joint(H)];
@@ -434,11 +438,15 @@ export function solveArm(
   const s = sideSign(S);
   const inward = vscale(hinge, -s);
   const side = cross3(y2, inward);
-  const want = perp(aim.palm, y2);
+  const want = perp(aim.fingers ? vadd(aim.palm, vscale(aim.fingers, -0.7)) : aim.palm, y2);
   // a palm asked to face along the forearm says nothing about its turn: it stays near the middle
   const k = length3(want);
   const turnTo = Math.atan2(dot3(want, side), dot3(want, inward) + 0.12 * (1 - Math.min(1, k)));
-  const turn = Math.max(-MAX_TURN * DEG, Math.min(MAX_TURN * DEG, turnTo));
+  let turn = Math.max(-MAX_TURN * DEG, Math.min(MAX_TURN * DEG, turnTo));
+  if (aim.turn) {
+    const [near, most] = aim.turn;
+    turn = Math.max(near - most, Math.min(near + most, turn));
+  }
   const xf = turned(hinge, y2, 0.55 * turn);
   rot[F] = rotationTo(b, posed, F, xf, y2);
   placeBone(b, posed, F, rot[F]);
@@ -453,6 +461,7 @@ export function solveArm(
   const m = multiply4(turnY, bent);
   rot[H] = rotationTo(b, posed, H, [m[0], m[1], m[2]], [m[4], m[5], m[6]]);
   placeBone(b, posed, H, rot[H]);
+  return turn;
 }
 
 function turned(x: Readonly<Vec3>, axis: Readonly<Vec3>, a: number): Vec3 {

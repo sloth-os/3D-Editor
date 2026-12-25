@@ -9,6 +9,7 @@ import { BODY_PARTS, type ReachFor } from './act/goals';
 import { THING_PLACES } from './act/grip';
 import { goToReach, reachWithHand } from './act/hands';
 import type { ReachResult } from './act/reach';
+import { TOGETHER, actTogether } from './act/together';
 import { frameNumber, Warnings } from './lookup';
 
 /*
@@ -142,6 +143,59 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           as: r.as,
           keys: r.keys,
           ...(r.strip ? { strip: r.strip } : {}),
+          ...w.result,
+        };
+      },
+    }),
+  );
+
+  reg.register(
+    defineOperator({
+      id: 'action.together',
+      label: 'Act Together',
+      description:
+        'Has two people do something with each other: the first walks up to the second, who turns to them; they stop at the distance their bodies ask for, and the hands of each go to where the other really is, whatever their heights. hug (a grown-up kneels down to a child), shoulder (a hand on it), arm_around (side by side), hand_in_hand (goes on while both walk side by side), handshake, high_five, give (a thing from hand to hand). Tells the frames while they touch, where both stand, and how many metres a hand was short.',
+      category: 'Animation',
+      schema: z.object({
+        who: z
+          .array(z.string().min(1))
+          .length(2)
+          .describe('The two, by name or id: who does it and comes, then who it is done with'),
+        what: z.enum(TOGETHER).describe('What they do'),
+        frame: frameNumber.int().optional().describe('Frame it begins, the walk included (default: current)'),
+        until: frameNumber
+          .int()
+          .optional()
+          .describe('Frame until which they hold each other or the hand stays (default: about 2 s of touch)'),
+        approach: z
+          .enum(['first', 'none'])
+          .default('first')
+          .describe("'first': the first one walks to the other; 'none': both stay where they are and go"),
+        kneel: z
+          .enum(['auto', 'yes', 'no'])
+          .default('auto')
+          .describe('hug: the taller one goes down on the knees (auto: for somebody a quarter smaller)'),
+        object: z.string().min(1).optional().describe('give: the thing, which the first one has in the hand'),
+      }),
+      execute: (ctx, p) => {
+        const [a, b] = p.who.map((x) => requirePerson(ctx, x));
+        const w = new Warnings(ctx);
+        const r = actTogether(ctx.doc, a.id, b.id, {
+          what: p.what,
+          frame: p.frame ?? Math.round(ctx.state.frame),
+          until: p.until,
+          approach: p.approach,
+          kneel: p.kneel,
+          object: p.object,
+        });
+        r.warnings.forEach((x) => w.add(x));
+        const { warnings: _w, frames, touch, ...rest } = r;
+        return {
+          ...rest,
+          frame_start: frames[0],
+          touch_start: touch[0],
+          touch_end: touch[1],
+          frame_end: frames[1],
           ...w.result,
         };
       },

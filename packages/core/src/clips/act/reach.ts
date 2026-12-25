@@ -16,6 +16,7 @@ import { poseBonePath } from '../../armature/edit';
 import { FrameState } from '../../eval/frame-state';
 import { newId } from '../../util/id';
 import { refreshAttached } from '../../desk/characters';
+import { freeHeldArm } from '../../desk/characters/attach';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
 import {
   SIDES,
@@ -73,6 +74,8 @@ export interface HandGoal {
   /** What the hand closes round. */
   axis?: Vec3;
   radius?: number;
+  /** Which way the fingers point when the arm leaves a choice. */
+  fingers?: Vec3;
   /** Metres it is off the place for a moment (a hand that takes hold anew). */
   off?: number;
 }
@@ -93,6 +96,8 @@ export interface HandContact {
   nearest?: (at: Readonly<Vec3>, frame: number) => Vec3 | null;
   /** Where the elbow points, degrees from hanging down to the side. */
   elbow?: number;
+  /** How far it points back, to that as 1 (0.36). */
+  back?: number;
 }
 
 export interface ReachOptions {
@@ -266,6 +271,7 @@ interface CharGoal {
   normal?: Vec3;
   axis?: Vec3;
   radius: number;
+  fingers?: Vec3;
 }
 
 /** Brings an arm to a goal; what it had of its own shows through where it may. */
@@ -274,7 +280,7 @@ function armTo(
   posed: Map<string, Mat4>,
   S: Side,
   g: CharGoal,
-  c: Pick<HandContact, 'how' | 'touch' | 'elbow'>,
+  c: Pick<HandContact, 'how' | 'touch' | 'elbow' | 'back'>,
   was: ReadonlyMap<string, Mat4>,
   pose: BodyPose,
 ): Record<string, Vec3> {
@@ -289,7 +295,7 @@ function armTo(
   const out = vsub(vsub(e0, a0), vscale(d0, dot3(vsub(e0, a0), d0)));
   const natural = transformDirection3(
     chest,
-    sideways(S, [Math.sin((c.elbow ?? 32) * DEG), -0.36, -Math.cos((c.elbow ?? 32) * DEG)]),
+    sideways(S, [Math.sin((c.elbow ?? 32) * DEG), -(c.back ?? 0.36), -Math.cos((c.elbow ?? 32) * DEG)]),
   );
   const own: Vec3 =
     length3(out) > 0.02 * b.armLen ? normalize3(transformDirection3(carry, out)) : natural;
@@ -313,12 +319,14 @@ function armTo(
     } else if (g.normal) palm = vscale(g.normal, -1);
   }
   const rot: Record<string, Vec3> = {};
-  let aim: ArmAim = { wrist: g.point, pole, palm, bend: 0, thumb: 0, flat: g.axis ? 0.25 : how === 'tip' ? 0 : 1 };
+  let aim: ArmAim = { wrist: g.point, pole, palm, bend: 0, thumb: 0, flat: g.axis ? 0.25 : how === 'tip' ? 0 : 1, ...(g.fingers ? { fingers: g.fingers } : {}) };
   let thumb = 0;
   const keep = pose.rot[H] ?? ([0, 0, 0] as Vec3);
   const solve = () => {
+    let before = 0;
+    aim = { ...aim, turn: undefined };
     for (let i = 0; i < 11; i++) {
-      solveArm(b, posed, S, aim, rot);
+      let turn = solveArm(b, posed, S, aim, rot);
       if (how === 'tip') {
         rot[H] = keep;
         placeBone(b, posed, H, keep);
@@ -332,6 +340,10 @@ function armTo(
         if (Math.abs(up) > 0.3)
           thumb = clamp(thumb - (0.6 * Math.atan2(along, Math.abs(up)) * Math.sign(up)) / DEG, -28, 18);
       }
+      // a palm between two ways to turn stays with the easier one
+      if (i === 4 && Math.abs(turn - before) > 0.5) turn = Math.abs(turn) < Math.abs(before) ? turn : before;
+      if (i >= 4) aim = { ...aim, turn: [turn, (0.2 * (11 - i)) / 7] };
+      before = turn;
       aim = { ...aim, thumb, wrist: vadd(aim.wrist, vscale(missing, 0.75)) };
     }
   };
@@ -460,6 +472,7 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
       point,
       ...(g.normal ? { normal: dir(g.normal) } : {}),
       ...(g.axis ? { axis: dir(g.axis) } : {}),
+      ...(g.fingers ? { fingers: dir(g.fingers) } : {}),
       radius: (g.radius ?? 0) * k,
     };
   };
@@ -639,6 +652,11 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
     name: o.label ?? 'reach',
     strip: f.under.strips,
   });
+  // an arm that carries something leaves its carrying posture
+  for (const [S, t] of hands) {
+    const [first, last] = [t.contacts[0], t.contacts[t.contacts.length - 1]];
+    freeHeldArm(doc, meta.id, S, Math.max(from, first.from - come), Math.min(to, last.to + go));
+  }
   refreshAttached(doc, meta.id);
 
   const out: ReachResult = {

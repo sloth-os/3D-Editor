@@ -42,3 +42,10 @@ export {
 } from './act/reach';
 export { BODY_PARTS, contactsOn, reacher, type BodyPart as TouchPart, type ReachFor } from './act/goals';
 export { THING_PLACES, type ThingPlace } from './act/grip';
+export {
+  TOGETHER,
+  actTogether,
+  type TogetherOptions,
+  type TogetherResult,
+  type TogetherWhat,
+} from './act/together';
