@@ -109,11 +109,6 @@ export function openDoor(doc: SceneDoc, actor: string, ref: string, asked: DoorO
   let f = reacher(doc, actor);
   const door = doc.getObject(ref) ?? doc.resolveObject(ref);
   if (!door) throw new OperatorError(`There is no object '${ref}'`, 'NOT_FOUND');
-  if ((door.rotation_mode ?? 'XYZ') !== 'XYZ')
-    throw new OperatorError(
-      `'${door.name}' does not turn by XYZ angles: set its rotation mode to XYZ first`,
-      'INVALID_PARAMS',
-    );
   const key = fcurveKey({ target_type: 'object', target_id: door.id, path: 'rotation_euler', index: 2 });
   const curve = doc.getFCurve(key);
   // a door that still swings is waited for

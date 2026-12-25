@@ -706,20 +706,22 @@ export function standFor(
   const far = Math.sqrt(Math.max((0.35 * arm) ** 2, arm * arm - high * high));
   const aside = S ? -sideSign(S) * 0.8 * b.joint('upper_arm.L')[0] * k : 0;
   const round = (v: number) => Math.round(v * 1000) / 1000;
-  const from = (turn: number) => {
+  const from = (turn: number, more = 0) => {
     const out = transformDirection3(axisAngle4(UP, turn * DEG), first);
     // whoever looks along −out has its left at out turned a quarter
-    const at = vadd(vadd(g.point, vscale(out, far)), vscale([out[1], -out[0], 0], aside));
+    const at = vadd(vadd(g.point, vscale(out, far + more * arm)), vscale([out[1], -out[0], 0], aside));
     const yaw = Math.atan2(-out[0], out[1]);
     return {
       at: [round(at[0]), round(at[1])] as [number, number],
       facing_deg: Math.round((yaw / DEG) * 10) / 10,
     };
   };
-  for (const turn of [0, 40, -40, 80, -80, 120, -120, 160, -160]) {
-    const s = from(turn);
-    if (!clear || clear(s.at, m[14], b.height * k)) return s;
-  }
+  // near enough to stand upright, else as far as a bent back reaches
+  for (const more of [0, 0.3, 0.6, 0.9])
+    for (const turn of [0, 40, -40, 80, -80, 120, -120, 160, -160]) {
+      const s = from(turn, more);
+      if (!clear || clear(s.at, m[14], b.height * k)) return s;
+    }
   return from(0);
 }
 

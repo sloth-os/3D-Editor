@@ -322,8 +322,10 @@ export function contactsOn(
         const m = thing.world(t.from, t.from);
         const k = length3(transformDirection3(m, [0, 0, 1])) || 1;
         return [0.12, 0.45].every((h) => {
-          const near = nearestOn(thing.soup, transformPoint3(invert4(m), [at[0], at[1], floor + h * height]));
-          return !near || near.far * k > 0.13 * height;
+          const p = transformPoint3(invert4(m), [at[0], at[1], floor + h * height]);
+          const near = nearestOn(thing.soup, p);
+          // beside it and not in it
+          return !near || (near.far * k > 0.13 * height && dot3(vsub(p, near.point), near.normal) >= 0);
         });
       },
       nearest: (at, frame) => {
