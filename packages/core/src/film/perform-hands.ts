@@ -189,14 +189,14 @@ export class PerformHands extends PerformMoves {
     const word = what ? headNoun(what) : '';
     if (OWN.test(word)) return this.gesture(p, d, t, b.text);
     const own = !!p.holds && (!word || isCalled(p.holds.act.what, word) > 0);
-    const thing = word && !own ? this.s.things(word, p.at)[0] : undefined;
+    const thing = word && !own ? this.s.things(what, p.at)[0] : undefined;
     // caught already as it was thrown
     const has = thing?.id ?? (own ? p.holds?.act.thing : undefined);
     if (has && TAKES.test(verb) && this.caught.get(has) === p.b.who) return null;
-    if (THROWS.test(verb) && (own || thing?.small)) return this.throws(p, d, b, t, word, thing ?? null);
+    if (THROWS.test(verb) && (own || thing?.small)) return this.throws(p, d, b, t, what, thing ?? null);
     const to = d.partner ?? d.ways.find((w) => w.who && w.how === 'to')?.who;
-    if (GIVES.test(verb) && to && (own || thing?.small)) return this.gives(p, to, b, t, word, d);
-    if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, word);
+    if (GIVES.test(verb) && to && (own || thing?.small)) return this.gives(p, to, b, t, what, d);
+    if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, what);
     // what one reads or carries is in the hand when the script first tells of it
     if (HOLDS.test(verb) && !own && thing && this.inHand(p, thing, word, b.text))
       return this.shows(p, d, b, t, thing);
@@ -294,7 +294,7 @@ export class PerformHands extends PerformMoves {
       const far =
         this.isLow(p, c[2]) && thing.small ? this.goals.reachDown(p, thing) + 0.2 : REACH_M + p.b.radius;
       if (flat(c, p.at) > far) {
-        const at = this.goals.atThing(p, thing, 'to');
+        const at = this.goals.atThing(p, thing, 'to', true);
         const why =
           at && this.walk(p, at, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
         if (why) return why;
@@ -320,10 +320,11 @@ export class PerformHands extends PerformMoves {
     return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
   }
 
-  /** What somebody has in the hand by a word, taken first when it lies somewhere. */
-  private inHands(p: Player, word: string, b: ScriptBeat, t: ActTime): string | null {
+  /** What somebody has in the hand by the words for it, taken first when it lies somewhere. */
+  private inHands(p: Player, what: string, b: ScriptBeat, t: ActTime): string | null {
+    const word = what && headNoun(what);
     if (p.holds && (!word || isCalled(p.holds.act.what, word) > 0)) return null;
-    const [thing] = this.s.things(word, p.at);
+    const [thing] = this.s.things(what, p.at);
     if (!thing) return `there is no '${word}'`;
     if (this.inHand(p, thing, word, b.text)) return null;
     const take: ScriptDeed = {
@@ -341,11 +342,11 @@ export class PerformHands extends PerformMoves {
   }
 
   /** Puts something down where the script says, else on the ground. */
-  private puts(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, word: string): string | null {
-    const why = this.inHands(p, word, b, t);
+  private puts(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, what: string): string | null {
+    const why = this.inHands(p, what, b, t);
     if (why) return why;
     const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how));
-    const [place] = on ? this.s.things(headNoun(on.where), p.at) : [];
+    const [place] = on ? this.s.things(on.where, p.at) : [];
     const goal = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
     if (
       goal &&
@@ -413,12 +414,12 @@ export class PerformHands extends PerformMoves {
     to: string,
     b: ScriptBeat,
     t: ActTime,
-    word: string,
+    what: string,
     d: ScriptDeed,
   ): string | null {
     const other = this.s.players.get(to);
     if (!other?.here) return `${to} is not there`;
-    const why = this.inHands(p, word, b, t) ?? this.stepsTo(p, other, GIVES_M, 0.25, t, b.text);
+    const why = this.inHands(p, what, b, t) ?? this.stepsTo(p, other, GIVES_M, 0.25, t, b.text);
     if (why) return why;
     const from = Math.max(t.from, p.free);
     this.look(p, { type: 'WHO', who: to }, from - 3, b.text);
@@ -443,7 +444,7 @@ export class PerformHands extends PerformMoves {
     d: ScriptDeed,
     b: ScriptBeat,
     t: ActTime,
-    word: string,
+    what: string,
     thing: PerformThing | null,
   ): string | null {
     const kicks = d.verb === 'kick';
@@ -451,11 +452,11 @@ export class PerformHands extends PerformMoves {
     const other = to ? this.s.players.get(to) : undefined;
     if (to && !other?.here) return `${to} is not there`;
     const where = d.ways.find((w) => w.where && !/^(?:from|off|with|away|back)$/.test(w.how));
-    const [aim] = where ? this.s.things(headNoun(where.where), p.at) : [];
+    const [aim] = where ? this.s.things(where.where, p.at) : [];
     if (kicks) {
       if (!thing) return this.gesture(p, d, t, b.text);
     } else {
-      const why = this.inHands(p, word, b, t);
+      const why = this.inHands(p, what, b, t);
       if (why) return why;
     }
     /** Where it comes down when nobody catches it. */

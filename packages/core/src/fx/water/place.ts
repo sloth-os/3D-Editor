@@ -4,7 +4,7 @@ import { transformPoint3 } from '../../math/vec3';
 import type { ObjectData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { newId } from '../../util/id';
-import { SET_PROPS_KEYS, type SetRecord } from '../../sets/write';
+import { SET_PROPS_KEYS, objectsOfSet, type SetRecord } from '../../sets/write';
 import { setAround } from '../home';
 import { WATER_KINDS, type WaterKindName } from './presets';
 import { oceanSchema, type OceanParams } from './settings';
@@ -39,7 +39,7 @@ export function waterRecord(o: Pick<ObjectData, 'custom_props'>): WaterRecord | 
 /** The still waters of a set: the objects and their levels in the set's space. */
 export function setWaters(doc: SceneDoc, set: SetRecord): { object: ObjectData; level: number }[] {
   const list = (set.info as { waters?: { key: string; level: number }[] }).waters ?? [];
-  const pieces = doc.listObjects().filter((o) => o.parent === set.root);
+  const pieces = objectsOfSet(doc, set.root);
   return list.flatMap((w) => {
     const object = pieces.find((o) => o.custom_props[SET_PROPS_KEYS.key] === w.key);
     return object ? [{ object, level: w.level }] : [];

@@ -2,6 +2,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { SOUND_BUSES, type SoundBus } from '../doc/film-types';
 import { createFilmMixer, filmSample, type MixMeasurement, type SoundDecoder } from '../audio/mixer';
 import { LoudnessMeter, SILENT_LUFS, type LoudnessReport } from '../audio/loudness';
+import { outdatedDesign } from '../audio/picture/design';
 import { SOUND_RATE } from '../audio/pcm';
 import { PowerSpectrum, spectrumRows } from '../audio/spectrum';
 import type { RenderedImage } from '../render';
@@ -23,6 +24,9 @@ export const FILM_HEARD_SEVERITY = {
   sound_silent: 'info',
   sound_loudness: 'warning',
   sound_limited: 'warning',
+  sound_clipped: 'warning',
+  sound_unused: 'info',
+  sound_outdated: 'info',
 } as const satisfies Record<string, FilmSeverity>;
 export type FilmHeardCode = keyof typeof FILM_HEARD_SEVERITY;
 
@@ -85,6 +89,8 @@ export interface FilmListening {
   /** The loudest 0.4 seconds of the stretch. */
   loudest: { frame: number; timecode: string; loudness: number } | null;
   findings: FilmFinding[];
+  /** Sounds of the project no strip plays. */
+  unused: string[];
   /** What could not be played. */
   problems: string[];
   /** For the next listening to the same document. */
@@ -183,6 +189,7 @@ export async function listenFilm(doc: SceneDoc, o: ListenOptions = {}): Promise<
     silences,
     loudest: loudestMoment(),
     findings: [],
+    unused: unusedSounds(),
     problems: [...mixer.problems],
     measurement: mixer.measurement,
     image: null,
@@ -368,7 +375,36 @@ export async function listenFilm(doc: SceneDoc, o: ListenOptions = {}): Promise<
             : {},
         );
     }
+    for (const c of mixer.clipped()) {
+      const s = strips.find((x) => x.strip.sound === c.sound);
+      if (s)
+        add(
+          'sound_clipped',
+          `The file '${c.name}' was recorded too loud: ${round(c.seconds * 1000)} ms of it are cut off flat`,
+          'It crackles there however quiet it is played: import it again from a cleaner recording',
+          { strip: s.strip.id, shot: s.strip.shot, frame: Math.max(0, Math.round(s.start)) },
+        );
+    }
+    if (whole && l.unused.length)
+      add(
+        'sound_unused',
+        `${l.unused.length} sounds of the project are played nowhere: ${l.unused.slice(0, 4).join(', ')}${l.unused.length > 4 ? ' …' : ''}`,
+        'They only make the project larger: sound.remove_unused takes them out',
+        { call: { operator: 'sound.remove_unused', params: {} } },
+      );
+    if (whole && outdatedDesign(doc))
+      add(
+        'sound_outdated',
+        'The cut has changed since the sound of the picture was made',
+        'Make it again: what was changed by hand stays (sound.design)',
+        { call: { operator: 'sound.design', params: {} } },
+      );
     return list;
+  }
+
+  function unusedSounds(): string[] {
+    const used = new Set(doc.listStrips().map((s) => s.sound));
+    return doc.listSounds().flatMap((s) => (used.has(s.id) ? [] : [s.name]));
   }
 
   /** Loudness of a bus under a line, against the line (dB). */

@@ -5,6 +5,7 @@ import type { ScriptScene } from './scenes';
 import { headNoun } from './script-words';
 import {
   ALONG,
+  comesByDoor,
   headingMark,
   isSeat,
   linesBetween,
@@ -311,6 +312,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
   const right: [number, number] = [-audience[1], audience[0]];
   const standing = o.marks.filter((m) => !isSeat(m));
   const heading = headingMark(o.scene, standing);
+  const byDoor = comesByDoor(o.scene, standing);
   const main = mainMark(o.scene, o.marks);
   /** Whether somebody begins on the ground, not on their feet. */
   const low = (b: StageBody): boolean =>
@@ -786,7 +788,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
           o.scene,
           b.who,
           o.marks.filter((m) => !shut.has(m)),
-          { far, there },
+          { far, there, byDoor },
         );
       let s = begins();
       const mate = s.thing ? atWords.get(s.text) : undefined;

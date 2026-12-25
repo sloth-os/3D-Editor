@@ -8,6 +8,7 @@ import {
   isAsBad,
   lookLine,
   readFilmTime,
+  cuesInSeconds,
   readSubtitles,
   sheetPictureWidth,
   tellsLine,
@@ -177,5 +178,18 @@ describe('readSubtitles', () => {
       { from: 62500, to: 64000, text: 'Quiet now', speaker: '' },
     ]);
     expect(readSubtitles('nothing of the kind')).toEqual([]);
+    // without an empty line between two of them, and with a class to a voice
+    const close =
+      '1\r\n0:00:01,5 --> 0:00:02,000 X1:10 Y1:20\r\n{\\an8}<i>Hush.</i>\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n' +
+      '<font color="#fff">12</font>\r\n\r\nintro\r\n00:05.000 --> 00:06.000\r\n<v.loud Theo>Stop!&lrm;</v>\r\n';
+    expect(readSubtitles(close)).toEqual([
+      { from: 1500, to: 2000, text: 'Hush.', speaker: '' },
+      { from: 3000, to: 4000, text: '12', speaker: '' },
+      { from: 5000, to: 6000, text: 'Stop!', speaker: 'Theo' },
+    ]);
+    expect(cuesInSeconds(readSubtitles(close)).slice(1)).toEqual([
+      { from: 3, to: 4, text: '12' },
+      { from: 5, to: 6, text: 'Stop!', speaker: 'Theo' },
+    ]);
   });
 });

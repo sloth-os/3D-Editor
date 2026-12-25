@@ -113,6 +113,28 @@ export function isCalled(label: string, word: string): 0 | 1 | 2 {
   return [...head.slice(0, -1), ...rest.flat()].some(same) ? 1 : 0;
 }
 
+/** Words of a phrase that tell no thing from another. */
+const TELLS_NOTHING = /^(?:.{1,2}|the|his|her|its|their|our|your|this|that|and|with|from)$/;
+
+/**
+ * How many words besides its noun a label shares with what the script says: of two lamps 'a hand lamp' is the
+ * one called 'Hand Lamp'.
+ */
+export function describedAs(label: string, what: string): number {
+  const words = (text: string): string[] =>
+    text
+      .toLowerCase()
+      .split(/[^\p{L}]+/u)
+      .filter((w) => !TELLS_NOTHING.test(w));
+  const has = new Set(words(label).map(plainWord));
+  const noun = plainWord(headNoun(what));
+  return new Set(
+    words(what)
+      .map(plainWord)
+      .filter((w) => w !== noun && has.has(w)),
+  ).size;
+}
+
 /** How well a mark, by its name, is what the script calls by a noun: 'seat_chair_2' is a chair. */
 export const markCalled = (m: Pick<StageMark, 'name'>, word: string): 0 | 1 | 2 =>
   isCalled(m.name.replace(/_\d+$|_/g, ' ').trim(), word);
@@ -342,13 +364,14 @@ const MEANT = 2;
 
 /**
  * Reads from the action of a scene where and how `who` begins it. `far`: how much a mark is out of the way for
- * them (1 outweighs a word of its note, 3 its name); `there`: whether the set has something the script calls so.
+ * them (1 outweighs a word of its note, 3 its name); `there`: whether the set has something the script calls so;
+ * `byDoor`: whether who comes in comes by the door of the set (default: yes).
  */
 export function scriptedStart(
   scene: PresenceScene,
   who: string,
   marks: readonly StageMark[],
-  o: { far?: (m: StageMark) => number; there?: (word: string) => boolean } = {},
+  o: { far?: (m: StageMark) => number; there?: (word: string) => boolean; byDoor?: boolean } = {},
 ): ScriptedStart {
   const out: ScriptedStart = {
     mark: null,
@@ -390,7 +413,7 @@ export function scriptedStart(
       const thing = thingIn(b.text, kind === 'LOOK', o.there) ?? inHand(scene, b, who, o.there);
       if (thing) hit = { mark: null, thing, score: MEANT };
     }
-    if (!hit && out.enters && !SIDE.test(b.text)) {
+    if (!hit && out.enters && o.byDoor !== false && !SIDE.test(b.text)) {
       const mark = marks.find((m) => DOOR.test(`${m.name.replace(/_/g, ' ')} ${m.note}`));
       if (mark) hit = { mark, score: 1 };
     }
@@ -460,6 +483,19 @@ export function headingMark(
     if (mark) return mark.mark;
   }
   return null;
+}
+
+/**
+ * Whether who comes into a scene comes by a door of its set: not into the hollow behind a tower or the bridge
+ * over a brook, which the heading names and which lie under the open sky.
+ */
+export function comesByDoor(
+  scene: Pick<ScriptScene, 'place' | 'area' | 'int_ext'>,
+  marks: readonly StageMark[],
+): boolean {
+  if (scene.int_ext !== 'EXT') return true;
+  const mark = headingMark(scene, marks);
+  return !mark || DOOR.test(`${mark.name.replace(/_/g, ' ')} ${mark.note}`);
 }
 
 /** How often two of a scene answer each other. */

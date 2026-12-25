@@ -16,11 +16,13 @@ import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSp
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
-import { isCalled, mainMark } from './stage-marks';
+import { headNoun, wholeOf } from './script-words';
+import { describedAs, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
-import { stageMarks, sceneCast, stageBody } from './staging';
+import { stageMarks } from './set-marks';
+import { sceneCast, stageBody } from './staging';
 import { filmTimeline } from './timeline';
 
 /*
@@ -166,6 +168,10 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
         ...(info?.acting?.parts ?? []).filter((p) => !plays.has(p.who) && !parts.has(p.object)),
         ...[...parts].map(([object, who]) => ({ who, object, mark: doneInSpan(doc, object, span) ?? '' })),
       ],
+      touches: [
+        ...(info?.acting?.touches ?? []).filter((t) => !plays.has(t.who)),
+        ...writer.touches.sort((a, b) => a.frame - b.frame),
+      ],
     });
   });
   return out;
@@ -191,7 +197,8 @@ export function clearActing(doc: SceneDoc, number: string): string[] {
     for (const id of ours) clearSpan(doc, id, span);
     for (const id of ours) dropUnused(doc, id);
     const parts = acting.parts.filter((p) => !ours.has(p.object));
-    record(doc, number, parts.length ? { ...acting, parts } : null);
+    const touches = acting.touches?.filter((t) => !ours.has(t.object));
+    record(doc, number, parts.length ? { ...acting, parts, ...(touches ? { touches } : {}) } : null);
   });
   return [...new Set(acting.parts.flatMap((p) => (ours.has(p.object) ? [p.who] : [])))];
 }
@@ -279,8 +286,13 @@ function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string
   return {
     marks,
     room,
-    things: (word: string, near: Readonly<Vec3>): PerformThing[] =>
-      [...all(word)].sort((a, b) => far(a, near) - far(b, near)),
+    things: (what: string, near: Readonly<Vec3>): PerformThing[] => {
+      const own = all(headNoun(what));
+      const whole = own.length ? null : wholeOf(what);
+      return [...(whole ? all(headNoun(whole)) : own)].sort(
+        (a, b) => describedAs(b.label, what) - describedAs(a.label, what) || far(a, near) - far(b, near),
+      );
+    },
   };
 }
 

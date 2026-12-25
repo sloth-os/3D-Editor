@@ -208,3 +208,31 @@ describe('a part of a larger thing with a name of its own', () => {
     expect(at()[2] - was[2]).toBeGreaterThan(5);
   });
 });
+
+describe('the place a scene opens on', () => {
+  it('is the part of its set the heading names, else the whole of it', () => {
+    const { doc, ok } = filmEditor();
+    ok('film.script_set', {
+      text: [
+        'EXT. LIGHTHOUSE ISLAND - DAY\n\nThe sea lies calm.',
+        'EXT. HOLLOW BEHIND THE TOWER - DAY\n\nTall grass, sheltered by the rock.',
+        'EXT. LIGHTHOUSE ISLAND - PIER - DAY\n\nThe planks are wet.\n',
+      ].join('\n\n'),
+    });
+    ok('film.script_breakdown', { apply: true });
+    const { collection: set } = ok('set.create', { kind: 'COAST', variant: 'LIGHTHOUSE_ISLAND', scene: '1' });
+    for (const number of ['2', '3']) ok('film.scene', { number, set });
+    ok('film.shots_from_script', {});
+    const spots = setCameraSpots(doc, set);
+    const scene = new DeskScene(doc);
+    const seenFrom = (number: string): string => {
+      const s = getShots(doc).find((x) => doc.getShotFilm(x.id).scene === number)!;
+      const at = scene.camera(s.camera!, s.frame_start)!.position;
+      const off = (p: CameraSpot) => Math.hypot(...p.pose.position.map((v, i) => v - at[i]));
+      return spots.reduce((a, b) => (off(b) < off(a) ? b : a)).name;
+    };
+    expect(seenFrom('1')).toBe('wide');
+    expect(seenFrom('2')).toBe('over_hollow');
+    expect(seenFrom('3')).toMatch(/pier/);
+  });
+});

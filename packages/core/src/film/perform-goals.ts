@@ -24,8 +24,16 @@ import { besideSeat } from './ways';
 
 /** So far off somebody stops to whom another comes (m). */
 const MET_M = 2.4;
-/** How far before a thing or somebody a walk ends (m). */
+/** How far before a thing or somebody a walk ends (m), and how much farther where that is no place to stand. */
 const BEFORE_THING_M = 0.3;
+const FARTHER_M = [0, 0.3, 0.7] as const;
+/** How far before them the hands of somebody work who stands (share of their height), and the same for them. */
+const HANDS_WORK = 0.3;
+const HANDS_FARTHER_M = [0, 0.08, 0.16, 0.26, 0.4, 0.7] as const;
+/** What is no farther than this from its middle to its edge is worked on in its middle: a lever, a post (m). */
+const SLIM_M = 0.32;
+/** A metre farther from a thing than one would stand is as bad as going so far round it (rad). */
+const ROUND_PER_M = 2.5;
 /** What is higher over the floor than this, by one's own height, is taken without bending down. */
 const LOW = 0.33;
 
@@ -76,7 +84,7 @@ export class PerformGoals {
     if (seat) return this.seatAt(p, seat, where);
     const mark = /^(?:to|by|before|in|on|up|down|along)$/.test(w.how) ? this.markNamed(p, word, false) : null;
     if (mark) return this.aroundPoint(p, mark.at, mark.yaw, mark.name);
-    const [thing] = this.s.things(word, p.at);
+    const [thing] = this.s.things(where, p.at);
     if (thing) return this.atThing(p, thing, w.how);
     return null;
   }
@@ -122,7 +130,7 @@ export class PerformGoals {
     const mark = this.markNamed(p, word, true);
     if (mark) return this.seatAt(p, mark, what);
     if (marks) return null;
-    for (const t of this.s.things(word, p.at).slice(0, 3)) {
+    for (const t of this.s.things(what, p.at).slice(0, 3)) {
       const c = middle(t);
       const ledge = this.ledge(p, [c[0], c[1], t.floor], word);
       if (ledge) return ledge;
@@ -274,8 +282,11 @@ export class PerformGoals {
     return { ...this.aroundPoint(p, at, yawTo(at, last), other.b.who), yaw: (q) => yawTo(q, last) };
   }
 
-  /** At a side of a thing where there is room, turned to it. */
-  atThing(p: Player, t: PerformThing, how: string): Goal | null {
+  /**
+   * At a side of a thing where there is room, turned to it: the side one comes from, unless one can stand
+   * nearer to it at another. `hands`: so near that they work on it.
+   */
+  atThing(p: Player, t: PerformThing, how: string, hands = false): Goal | null {
     const c = middle(t);
     const half = [(t.max[0] - t.min[0]) / 2, (t.max[1] - t.min[1]) / 2];
     const come = Math.atan2(p.at[1] - c[1], p.at[0] - c[0]);
@@ -294,20 +305,34 @@ export class PerformGoals {
     if (how === 'past') return this.beyond(p, c, t.label);
     const start = how === 'behind' ? come + Math.PI : come;
     const down = t.small && isLow(p.b, t.floor, c[2]);
-    const places: Vec3[] = [];
+    const found: { at: Vec3; cost: number }[] = [];
+    const farther = down ? [0, 0.15, 0.4] : hands ? HANDS_FARTHER_M : FARTHER_M;
     // in a door, or so large that one is in it: 'into the clearing'
     for (const off of [0, 0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.6, -2.6, Math.PI]) {
       const [dx, dy] = [Math.cos(start + off), Math.sin(start + off)];
-      const edge = Math.min(half[0] / Math.max(1e-6, Math.abs(dx)), half[1] / Math.max(1e-6, Math.abs(dy)));
-      for (const gap of down ? [0, 0.15, 0.4] : [BEFORE_THING_M, 0.6, 1]) {
-        const r = (down ? this.reachDown(p, t) : edge + p.b.radius) + gap;
+      let near = this.reachDown(p, t);
+      if (!down) {
+        const box = Math.min(half[0] / Math.max(1e-6, Math.abs(dx)), half[1] / Math.max(1e-6, Math.abs(dy)));
+        // what is round leaves the corners of its box free, and what is not is in the way there
+        const round = (half[0] * half[1]) / Math.max(1e-6, Math.hypot(half[1] * dx, half[0] * dy));
+        const edge = Math.min(round, box);
+        const work = HANDS_WORK * p.b.height;
+        near = !hands
+          ? box + p.b.radius + BEFORE_THING_M
+          : edge > SLIM_M
+            ? edge + Math.max(p.b.radius, work)
+            : Math.max(edge + p.b.radius, work);
+      }
+      for (const more of farther) {
+        const r = near + more;
         const at = this.s.roomAt(p, c[0] + dx * r, c[1] + dy * r, t.floor, Math.atan2(-dx, dy));
         if (!at) continue;
-        places.push(at);
+        found.push({ at, cost: Math.abs(off) + ROUND_PER_M * more });
         break;
       }
     }
-    if (!places.length) return null;
+    if (!found.length) return null;
+    const places = found.sort((a, b) => a.cost - b.cost).map((x) => x.at);
     return { places: places.slice(0, 5), yaw: (at) => yawTo(at, c), what: t.label };
   }
 
@@ -330,7 +355,7 @@ export class PerformGoals {
     const from = d.ways.find((w) => w.how === 'from');
     const who = from?.who ?? d.partner;
     const other = who ? this.s.players.get(who) : undefined;
-    const [thing] = from?.where ? this.s.things(headNoun(from.where), p.at) : [];
+    const [thing] = from?.where ? this.s.things(from.where, p.at) : [];
     const at = other?.at ?? (thing && middle(thing));
     const yaw = at && flat(at, p.at) > 0.3 ? yawTo(p.at, at) : p.yaw;
     const places: Vec3[] = [];
@@ -375,7 +400,7 @@ export class PerformGoals {
       .filter((m) => !isSeat(m) && flat(m.at, p.at) > 1.5 && !this.s.taken(m.at, p.b, p))
       .sort((a, b) => flat(b.at, p.at) - flat(a.at, p.at))[0];
     if (far) return { ...this.aroundPoint(p, far.at, far.yaw, what) };
-    const [thing] = this.s.things(word, p.at);
+    const [thing] = this.s.things(what, p.at);
     return thing ? this.beyond(p, middle(thing), what) : null;
   }
 

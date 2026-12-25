@@ -7,7 +7,7 @@ import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
 import { sceneLit } from '../sets/light/lit';
 import { listRigs } from '../sets/light/rig-write';
-import { listSets, readSet } from '../sets/write';
+import { listSets } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
 import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
@@ -116,65 +116,6 @@ function spokenEffects(scene: ScriptScene): EffectPresetName[] {
   for (const [re, preset] of EFFECT_WORDS)
     if (re.test(said) && !out.some((x) => LIKE[x]?.includes(preset))) out.push(preset);
   return out;
-}
-
-/** What weather sounds like, outside and in a room. */
-const WEATHER_SOUND: Partial<
-  Record<EffectPresetName, (inside: boolean) => readonly [string, Record<string, unknown>]>
-> = {
-  rain: (inside) => ['ambience.rain', inside ? { on: 'WINDOW' } : {}],
-  downpour: (inside) => ['ambience.rain', { ...(inside ? { on: 'WINDOW' } : {}), amount: 0.9 }],
-  snow: (inside) => ['ambience.wind', { kind: inside ? 'HOWL' : 'SNOW', strength: 0.15 }],
-  blizzard: (inside) => ['ambience.wind', { kind: inside ? 'HOWL' : 'SNOW', strength: 0.8 }],
-  sand: (inside) => ['ambience.wind', { kind: inside ? 'HOWL' : 'DESERT', strength: 0.9 }],
-};
-
-/** What a place sounds like while nobody does anything there. */
-function placeSound(
-  doc: SceneDoc,
-  scene: ScriptScene,
-): { generator: string; params: Record<string, unknown> } {
-  for (const preset of spokenEffects(scene)) {
-    const weather = WEATHER_SOUND[preset]?.(scene.int_ext === 'INT');
-    if (weather) return { generator: weather[0], params: weather[1] };
-  }
-  const set = doc.getFilm().scenes[scene.number]?.set;
-  const info = set ? readSet(doc, set)?.info : null;
-  const night = scene.daytime === 'NIGHT' || scene.daytime === 'DUSK';
-  const bed = (generator: string, kind?: string) => ({ generator, params: kind ? { kind } : {} });
-  switch (info?.kind) {
-    case 'COAST':
-      return bed('ambience.sea');
-    case 'CITY_STREET':
-      return bed('ambience.city', night ? 'NIGHT_STREET' : 'STREET');
-    case 'VILLAGE_STREET':
-    case 'CASTLE':
-      return night ? bed('ambience.nature', 'NIGHT') : bed('ambience.birds');
-    case 'FOREST':
-      return bed('ambience.nature', night ? 'NIGHT' : info.variant === 'JUNGLE' ? 'JUNGLE' : 'FOREST');
-    case 'MEADOW':
-      return bed('ambience.nature', night ? 'NIGHT' : 'MEADOW');
-    case 'MOUNTAIN_VALLEY':
-      return bed('ambience.nature', 'MOUNTAIN');
-    case 'SNOWFIELD':
-    case 'DESERT':
-      return bed('ambience.wind');
-    case 'CAVE':
-      return bed('ambience.room', 'CAVE');
-    case 'UNDERWATER':
-      return bed('ambience.underwater');
-    case 'SPACE':
-      return scene.int_ext === 'INT' ? bed('ambience.room', 'SPACESHIP') : bed('ambience.drone', 'SPACE');
-  }
-  if (scene.int_ext === 'INT') return bed('ambience.room');
-  const [best] = filmLibrary({
-    search: `${scene.place} ${scene.area}`,
-    kind: 'sound',
-    limit: 6,
-  }).matches.filter((m) => m.id.startsWith('ambience.'));
-  return best
-    ? { generator: best.id, params: (best.use.params.params as Record<string, unknown> | undefined) ?? {} }
-    : bed('ambience.nature', night ? 'NIGHT' : 'MEADOW');
 }
 
 export interface FilmStepsOptions {
@@ -533,24 +474,26 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         bare.length
           ? `Nothing sounds under scene ${few(bare.map((s) => s.number))}`
           : `Under ${count(played.length, 'scene')}`,
-        bare.map((s) => {
-          const mine = shotsOf(s.number);
-          const last = mine[mine.length - 1];
-          const { generator, params } = placeSound(doc, s);
-          return filmCall('sound.place', {
-            generator,
-            ...(Object.keys(params).length ? { params } : {}),
-            shot: mine[0].shot.id,
-            length: Math.round(last.start + last.length - mine[0].start),
-          });
-        }),
+        bare.length
+          ? [
+              settings.sound_design
+                ? filmCall('sound.ambience', { scene: bare.map((s) => s.number), again: true })
+                : filmCall('sound.design'),
+            ]
+          : [],
       );
     else
       add(
         'ambience',
         beds.length ? 'done' : nothing ? 'optional' : 'open',
         beds.length ? count(beds.length, 'strip') : 'None',
-        [...(beds.length ? [] : [filmCall('sound.place', { generator: 'ambience.room', frame: 0 })])],
+        beds.length
+          ? []
+          : [
+              nothing
+                ? filmCall('sound.place', { generator: 'ambience.room', frame: 0 })
+                : filmCall('sound.design'),
+            ],
       );
 
     const effects = on('EFFECTS');
@@ -566,7 +509,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       effects.length
         ? `${count(effects.length, 'sound')}: ${few([...new Set(effects.map((s) => s.strip.name))])}`
         : `None: steps, doors, things that are put down${script.sounds.length ? `; the script names ${few(script.sounds.map((s) => s.name))}` : ''}`,
-      effects.length ? [] : named,
+      effects.length ? [] : [...(nothing ? [] : [filmCall('sound.design')]), ...named],
     );
   }
 

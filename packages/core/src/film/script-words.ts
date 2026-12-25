@@ -472,6 +472,10 @@ export function headNoun(text: string): string {
   return (words[words.length - 1] ?? text).replace(/['’]s$/, '');
 }
 
+/** What a thing is part of: the great lamp of 'the glass of the great lamp'; null for a glass of water. */
+export const wholeOf = (text: string): string | null =>
+  /\sof\s+((?:the|his|her|its|their|our|your|my|this|that)\s.+)$/i.exec(text)?.[1] ?? null;
+
 const NO_THING =
   /^(?:silence|darkness|quiet|pause|beat|moment|night|day|morning|evening|afternoon|dawn|dusk|year|hour|minute|second|week|while|sound|noise|voice|knock|smell|breath|nothing|kitchen|room|street)s?$/;
 

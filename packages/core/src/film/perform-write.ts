@@ -14,6 +14,7 @@ import type { Act, ActType, BodyStance, Performer } from './perform-stage';
 import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
+import type { SceneTouch } from '../doc/film-types';
 import { roleActor } from './stage-shots';
 
 /*
@@ -47,6 +48,8 @@ export type SpokenLine = (line: number) => string | null;
 
 export class PerformWriter {
   private readonly k: number;
+  /** What was heard of what they did. */
+  readonly touches: SceneTouch[] = [];
 
   constructor(
     private readonly doc: SceneDoc,
@@ -67,6 +70,18 @@ export class PerformWriter {
       this.warnings.push(`${p.who} at frame ${a.from}${a.text ? ` (${a.text})` : ''}: ${why}`);
       return null;
     }
+  }
+
+  private touched(
+    who: string,
+    object: string,
+    a: Act,
+    clip: string,
+    hits: readonly { frame: number; what: string }[],
+    thing?: string,
+  ): void {
+    for (const { frame, what } of hits)
+      this.touches.push({ who, object, frame, what, clip, ...(thing ? { thing } : {}), text: a.text });
   }
 
   // ------------------------------------------------------------------------------------- the body
@@ -188,6 +203,14 @@ export class PerformWriter {
     const { doc, span, times, warnings } = this;
     const tried = (p: Performer, a: Act, f: () => void) => void this.tried(p, a, f);
     writeThings({ doc, span, fps: times.fps, acts, warnings, tried }, list);
+    for (const { p, a } of list) {
+      if (a.type === 'FLY') this.touched(p.who, p.actor, a, '', [{ frame: a.to, what: 'land' }], a.thing);
+      else {
+        const hits = [{ frame: a.from, what: 'take' }];
+        if (a.let_go !== null) hits.push({ frame: a.let_go, what: 'let go' });
+        this.touched(p.who, p.actor, a, '', hits, a.thing);
+      }
+    }
   }
 
   /** Where and how the scene finds them. */
@@ -260,16 +283,34 @@ export class PerformWriter {
     };
     if (!person) {
       const clip = animalClip(a.clip);
-      return clip ? applyAnimalClip(doc, meta, clip, o).frames[1] : a.to;
+      if (!clip) return a.to;
+      const r = applyAnimalClip(doc, meta, clip, o);
+      this.played(meta.id, a, { ...r, clip: clip.id });
+      return r.frames[1];
     }
     const clip = libraryClip(a.clip);
     if (!clip) return a.to;
-    return applyClip(doc, meta.id, clip, {
+    const r = applyClip(doc, meta.id, clip, {
       ...o,
       layer: a.upper ? 'upper' : 'auto',
       strength: a.strength,
       face: false,
-    }).frames[1];
+    });
+    this.played(meta.id, a, r);
+    return r.frames[1];
+  }
+
+  private played(
+    object: string,
+    a: Act,
+    r: { clip: string; frames: readonly [number, number]; hits: readonly { frame: number; what: string }[] },
+  ): void {
+    const [from, to] = r.frames;
+    this.touched(a.who, object, a, r.clip, [
+      { frame: from, what: 'begin' },
+      ...r.hits,
+      { frame: to, what: 'end' },
+    ]);
   }
 
   /** Sits somebody down, on their seat to the centimetre, or gets them up again. */
@@ -294,6 +335,7 @@ export class PerformWriter {
       face: false,
       ...(seat && seat > 0.1 ? { seat } : {}),
     });
+    this.played(id, a, r);
     // the clip knows how far a body goes back to sit; the seat is where it is
     const end = r.frames[1];
     const state = new FrameState(doc, end);

@@ -7,6 +7,7 @@ import {
   base64Decode,
   base64Encode,
   readImageInfo,
+  cuesInSeconds,
   readSubtitles,
   sniffImageMime,
   soundMime,
@@ -342,15 +343,7 @@ export async function mediaCall(
         'INVALID_PARAMS',
       );
     about.cues = cues.length;
-    return call({
-      from: 'CUES',
-      cues: cues.map((c) => ({
-        from: c.from / 1000,
-        to: c.to / 1000,
-        text: c.text,
-        ...(c.speaker ? { speaker: c.speaker } : {}),
-      })),
-    });
+    return call({ from: 'CUES', cues: cuesInSeconds(cues) });
   }
 
   if (kind === 'font')

@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DeskScene,
+  aimAside,
+  getShots,
+  projectPoint,
+  setCameraSpots,
+  viewFromPose,
+  type SeenInShot,
+  type ShotData,
+  type Vec3,
+} from '../src';
+import { filmEditor } from './film-script-fixture';
+import { yardFilm, type Yard } from './film-yard-fixture';
+
+/*
+ * The camera of a shot where a director says it is (film.camera): before somebody, at a place of the set, at a
+ * point; what it looks at laid in the picture; the focus on it; and what it answers of the picture.
+ */
+
+const SCRIPT = `EXT. YARD - DAY
+
+ANNA stands at the gate. BEN waits by the bench.
+
+ANNA
+Ben?
+`;
+
+function yard(): Yard & { shot: ShotData } {
+  const y = yardFilm(SCRIPT);
+  y.mark('Gate', [0, 0, 0]);
+  y.mark('Bench', [2, 3, 0], 90);
+  y.box('Post', [0, -1.2, 1], [0.12, 0.12, 2]);
+  for (const name of ['Anna', 'Ben']) y.actor(name);
+  y.ok('film.stage', {
+    scene: '1',
+    places: [
+      { who: 'Anna', at: [0, 0, 0], facing: 0 },
+      { who: 'Ben', at: [2, 3, 0], facing: 0 },
+    ],
+  });
+  y.ok('film.shots_from_script', {});
+  return { ...y, shot: getShots(y.doc)[0] };
+}
+
+const view = (y: Yard, name: string, at: 'frame_start' | 'frame_end' = 'frame_start') => {
+  const s = getShots(y.doc).find((x) => x.name === name)!;
+  return { s, v: new DeskScene(y.doc).camera(s.camera!, s[at])! };
+};
+const anna = (r: { start: SeenInShot[] }): SeenInShot => r.start.find((x) => x.name === 'Anna')!;
+
+describe('aimAside', () => {
+  it('turns a camera so that what it looks at lies where the picture wants it', () => {
+    const from: Vec3 = [3, -4, 2];
+    const aim: Vec3 = [0.5, 1, 1.4];
+    for (const [x, y] of [
+      [0, 0],
+      [-0.4, 0.2],
+      [0.66, -0.5],
+    ] as const) {
+      const v = viewFromPose(from, aimAside(from, aim, 35, 16 / 9, [x, y]), 35, 16 / 9);
+      const p = projectPoint(v, aim);
+      expect(p.x).toBeCloseTo(x, 3);
+      expect(p.y).toBeCloseTo(y, 3);
+    }
+  });
+});
+
+describe('film.camera', () => {
+  it('stands before somebody as near as the framing asks for, and tells what the picture shows', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    const r = y.ok('film.camera', { shot, who: 'Anna', framing: 'medium_close', side_deg: 35, move: null });
+    const { s, v } = view(y, shot);
+    // she faces −Y: her left hand is at +X
+    expect(v.position[0]).toBeGreaterThan(0.3);
+    expect(v.position[1]).toBeLessThan(-0.5);
+    const seen = anna(r);
+    expect(seen.face_deg).toBeGreaterThan(20);
+    expect(seen.face_deg).toBeLessThan(50);
+    expect(Math.abs(seen.eyes[0])).toBeLessThan(0.15);
+    // 0.85 m of a figure of 1.7 m
+    expect(seen.size).toBeGreaterThan(1.7);
+    expect(seen.size).toBeLessThan(2.3);
+    expect(s).toMatchObject({ framing: 'medium_close', lens_mm: 50, angle: null, height: null });
+    expect(s.subjects[0]).toBe(y.id('Anna'));
+    // closer with the same lens
+    const near = y.ok('film.camera', { shot, who: 'Anna', framing: 'close_up', side_deg: 35, lens_mm: 50 });
+    expect(anna(near).size).toBeGreaterThan(1.6 * seen.size);
+  });
+
+  it('lays a face on a third of the picture, and says what stands before it', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    const r = y.ok('film.camera', { shot, at: [0, -5, 1.5], look: 'ANNA', x: -0.33, y: 0.3, lens_mm: 50 });
+    const seen = anna(r);
+    expect(seen.eyes[0]).toBeCloseTo(-0.33, 1);
+    expect(seen.eyes[1]).toBeCloseTo(0.3, 1);
+    expect(seen.hidden_by).toBe('Post');
+    expect(r.at).toEqual([0, -5, 1.5]);
+    const free = y.ok('film.camera', { shot, at: [1.5, -4, 1.5], look: 'Anna' });
+    expect(anna(free).hidden_by).toBeUndefined();
+  });
+
+  it('keeps the focus on somebody while the camera goes in, and lets it go', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    const o = { shot, at: [1, -4, 1.5], look: 'Anna', move: 'push_in', focus: 'Anna', f_stop: 1.8 };
+    y.ok('film.camera', o);
+    const cam = () => y.doc.getCamera(y.doc.getObject(view(y, shot).s.camera!)!.data!)!;
+    expect(cam()).toMatchObject({ dof_use: true, dof_aperture_fstop: 1.8 });
+    for (const at of ['frame_start', 'frame_end'] as const) {
+      const { s, v } = view(y, shot, at);
+      const eyes = new DeskScene(y.doc).subject(y.id('Anna'), s[at])!.eyes;
+      const key = y.doc
+        .listFCurves(cam().id)
+        .find((c) => c.path === 'dof_focus_distance')!
+        .keyframes.find((k) => k.frame === s[at])!;
+      expect(key.value).toBeCloseTo(projectPoint(v, eyes).depth, 2);
+    }
+    y.ok('film.camera', { shot, focus: null });
+    expect(cam().dof_use).toBe(false);
+    expect(y.doc.listFCurves(cam().id).some((c) => c.path === 'dof_focus_distance')).toBe(false);
+  });
+
+  it('changes only what is given where no place is', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    y.ok('film.camera', { shot, at: [1.5, -4, 1.5], look: 'Anna', lens_mm: 40, move: null });
+    const was = view(y, shot).v;
+    y.ok('film.camera', { shot, lens_mm: 85 });
+    const now = view(y, shot).v;
+    expect(now.position.map((c, i) => Math.abs(c - was.position[i])).every((d) => d < 1e-6)).toBe(true);
+    expect(now.forward.map((c, i) => Math.abs(c - was.forward[i])).every((d) => d < 1e-5)).toBe(true);
+    expect(now.lens).toBeCloseTo(85, 5);
+  });
+
+  it('is left alone by the acting, and refuses what makes no sense', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    y.ok('film.camera', { shot, at: [1.5, -4, 1.5], look: 'Anna' });
+    y.ok('film.perform', { scene: '1' });
+    expect(view(y, shot).v.position.map((c) => Math.round(c * 100) / 100)).toEqual([1.5, -4, 1.5]);
+    const error = (params: object) => y.no('film.camera', { shot, ...params });
+    expect(error({ at: [0, 0, 1], who: 'Anna' })).toMatch(/one place/);
+    expect(error({ framing: 'close_up' })).toMatch(/give who/);
+    expect(error({ who: 'Anna', framing: 'close_up', distance: 2 })).toMatch(/not both/);
+    expect(error({ at: [3, -3, 1.5], look: 'Annna' })).toMatch(/Anna/);
+    expect(error({ spot: 'wide' })).toMatch(/no camera places/);
+  });
+
+  it('takes the camera places of a set by name, and a camera of its own where it shared one', () => {
+    const { doc, ok, no } = filmEditor();
+    ok('film.script_set', {
+      text: 'EXT. HARBOUR - DAY\n\nThe sea lies calm.\n\nEXT. HARBOUR - DAY\n\nGulls.\n',
+    });
+    ok('film.script_breakdown', { apply: true });
+    const { collection: set } = ok('set.create', { kind: 'COAST', variant: 'HARBOUR', scene: '1' });
+    ok('film.scene', { number: '2', set });
+    ok('film.shots_from_script', {});
+    const [a, b] = getShots(doc);
+    ok('desk.shot_update', { shot: b.name, camera: a.camera, resolve: false });
+    const spots = setCameraSpots(doc, set);
+    const spot = spots.find((x) => x.name !== 'wide')!;
+    const r = ok('film.camera', { shot: b.name, spot: spot.name, move: null });
+    const [first, second] = getShots(doc);
+    expect(second.camera).not.toBe(first.camera);
+    spot.pose.position.forEach((c, i) => expect(r.at[i]).toBeCloseTo(c, 1));
+    expect(no('film.camera', { shot: b.name, spot: 'nowhere' })).toMatch(/there are wide/);
+  });
+});

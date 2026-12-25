@@ -92,6 +92,11 @@ export interface SetLamp {
   shadow?: boolean;
   /** Burns at night only (street lamps, windows); the planner lights it when the set is dark. */
   night?: boolean;
+  /**
+   * Key of the piece it burns in (a hand lamp, the lantern of a boat): its object hangs from that piece, so
+   * that its light goes where the piece goes. `at` and `rotation` are the set's all the same.
+   */
+  on?: string;
 }
 
 /**

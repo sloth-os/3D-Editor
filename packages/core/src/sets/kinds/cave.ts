@@ -551,7 +551,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
   // ------------------------------------------------------------ fire
   if (p.fire) {
     const F: Vec2 = [M[0] + s * 2.6, M[1] + 1.1];
-    pl.put('campfire', 'campfire', { radius: 0.5, lit: true, seed: 1 }, F[0], F[1], {
+    const camp = pl.put('campfire', 'campfire', { radius: 0.5, lit: true, seed: 1 }, F[0], F[1], {
       label: 'Fire',
       foot: 0.4,
       solid: 0.75,
@@ -564,6 +564,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       energy: 330,
       color: '#ff9440',
       size: 0.3,
+      on: camp.key,
     });
     pl.mark('fire', F[0] - s * 0.1, F[1] + 1.55, { radius: 0.6, note: 'behind the fire' });
     for (const [i, a] of [0.35, 2.5].entries()) {

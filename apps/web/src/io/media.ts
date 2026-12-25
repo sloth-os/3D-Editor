@@ -3,6 +3,7 @@ import {
   MAX_IMAGE_FILE_BYTES,
   MAX_SOUND_BYTES,
   base64Encode,
+  cuesInSeconds,
   parseFountain,
   readSubtitles,
 } from '@3d-editor/core';
@@ -143,7 +144,7 @@ export const MEDIA: readonly MediaRow[] = [
         throw new Refused(
           `${file.name} holds ${cues.length} subtitles; a film takes 2000: cut the file in parts`,
         );
-      return { params: { from: 'CUES', cues } };
+      return { params: { from: 'CUES', cues: cuesInSeconds(cues) } };
     },
     done: (file) => `The subtitles of ${file.name} are in the film, in place of those there were`,
   },

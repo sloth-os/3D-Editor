@@ -12,6 +12,7 @@ import {
 import { frameSamplingBytes, newKeyframesWrites } from '../operators/memory-keyframes';
 import { setRayBytes } from '../sets/ray-cost';
 import { filmBreakdown } from './breakdown';
+import { FOCUS_STEP } from './camera-place';
 import { COVERAGE_STYLES, planCoverage, type CoverageStyle } from './coverage';
 import { sceneCast } from './staging';
 
@@ -154,6 +155,21 @@ const performCost: Estimator = (ctx, p) => {
   return e && { ...e, bytes: e.bytes + bytes + scene };
 };
 
+/** One camera: the keys of its move and of its focus, and the frames of the shot read for them. */
+const cameraCost: Estimator = (ctx, p) => {
+  const shot = getShots(ctx.doc).find((s) => s.id === p.shot || s.name === p.shot);
+  if (!shot) return null;
+  const frames = shot.frame_end - shot.frame_start + 1;
+  const move = (p.move === undefined ? shot.move : p.move) as DeskMove | null;
+  const focus = Math.ceil(frames / FOCUS_STEP) + 1;
+  const keys = cameraMoveKeys(move, frames).keys + focus;
+  const e = keyframeEstimate(newKeyframesWrites(keys, CAMERA_CHANNELS, 'the length of the shot'))!;
+  return {
+    ...e,
+    bytes: e.bytes + frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT + focus) + setRayBytes(ctx.doc),
+  };
+};
+
 const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
@@ -163,6 +179,7 @@ export const FILM_COSTS: OperatorCosts = {
   estimates: {
     'film.shots_from_script': shotsFromScriptCost,
     'film.stage': stageCost,
+    'film.camera': cameraCost,
     'film.perform': performCost,
     'film.check': (ctx) => ({
       bytes:

@@ -734,7 +734,7 @@ function theatre(b: SetBasics, p: Params): SetPlan {
     const u = n > 1 ? (Math.floor(i / trussY.length) / (n - 1)) * 2 - 1 : 0;
     const [x, y, z] = [u * hx * 0.86, trussY[row], H + (show ? 0.2 : -0.2)];
     const back = show && row === 1;
-    pl.put('stage_lamp', 'stage_lamp', { stand: 0, tilt: 0.95 }, x, y, {
+    const lamp = pl.put('stage_lamp', 'stage_lamp', { stand: 0, tilt: 0.95 }, x, y, {
       label: 'Stage Lamp',
       layer: 'dressing',
       z,
@@ -754,6 +754,7 @@ function theatre(b: SetBasics, p: Params): SetPlan {
         size: 0.15,
         spot_deg: show ? 34 : 62,
         shadow: i % 3 === 0,
+        on: lamp.key,
       });
       if (show) {
         // the light one sees in the air

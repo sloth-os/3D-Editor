@@ -280,6 +280,7 @@ function plan(b: SetBasics, p: Params, own: Params): SetPlan {
           energy: energy * 1.4,
           color: '#ffb163',
           size: 0.12,
+          on: place.piece.key,
         });
     },
   };

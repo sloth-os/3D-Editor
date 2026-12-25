@@ -1,0 +1,312 @@
+import { z } from 'zod';
+import { isActor } from '../desk/characters';
+import { DeskScene, viewFromPose, type DeskSubject } from '../desk/layout';
+import type { CameraPose } from '../desk/moves';
+import { SHOT_LENS_MAX, SHOT_LENS_MIN, getShots } from '../desk/shots';
+import { FRAMING_TABLE } from '../desk/solver';
+import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import { DESK_FRAMINGS, DESK_MOVES, type ShotData } from '../doc/types';
+import type { Vec3 } from '../math/types';
+import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { suggestNames } from '../operators/params-check';
+import {
+  aimAside,
+  aimOf,
+  cameraFaults,
+  framingShown,
+  holdFocus,
+  placeRound,
+  putCamera,
+  seenIn,
+  type SeenInShot,
+} from './camera-place';
+import { listed, refuse, shotOf } from './params';
+import { stageMarks } from './set-marks';
+import { roleActor, setCameraSpots, thingBox, thingNamed } from './stage-shots';
+
+/* The camera of a shot by hand, in a director's words (docs/film-editing.md, "The camera by hand"). */
+
+const metres = z.number().min(-100_000).max(100_000);
+const point = z.tuple([metres, metres, metres]);
+const aside = z.number().min(-0.95).max(0.95);
+
+const round = (v: number, n = 2): number => Math.round(v * 10 ** n) / 10 ** n || 0;
+const rounded = (p: Readonly<Vec3>): Vec3 => [round(p[0]), round(p[1]), round(p[2])];
+
+/** What the words of an operator mean in a shot: people by the script's names, things, marks. */
+class ShotWords {
+  readonly number: string;
+  readonly set: string | null;
+  constructor(
+    private readonly doc: SceneDoc,
+    private readonly shot: ShotData,
+  ) {
+    const film = doc.getShotFilm(shot.id);
+    this.number = film.scene;
+    this.set = film.sets?.[0] ?? doc.getFilm().scenes[film.scene]?.set ?? null;
+  }
+
+  /** The object somebody or something is; null when nothing is called so. */
+  object(ref: string): string | null {
+    return (
+      roleActor(this.doc, ref) ??
+      this.doc.resolveObject(ref)?.id ??
+      thingNamed(this.doc, ref, this.set, this.number || undefined)
+    );
+  }
+
+  /** Where a name is, as something to look at: a face, the middle of a thing, somebody at a mark. */
+  place(ref: string): (frame: number, scene: DeskScene) => Vec3 | null {
+    const id = this.object(ref);
+    if (id && isActor(this.doc, id)) return (f, scene) => scene.subject(id, f)?.eyes ?? null;
+    if (id)
+      return (f, scene) => {
+        const box = thingBox(scene, id, { ...this.shot, frame_start: f });
+        if (box?.min.every(Number.isFinite))
+          return [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2) as Vec3;
+        const m = scene.world(id, f);
+        return [m[12], m[13], m[14]];
+      };
+    const marks = stageMarks(this.doc, this.set);
+    const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
+    const mark = marks.find((m) => plain(m.name) === plain(ref));
+    if (mark) return () => [mark.at[0], mark.at[1], mark.at[2] + 1.3];
+    const names = [
+      ...this.doc.getFilm().cast.map((r) => r.name),
+      ...this.doc.listObjects().map((o) => o.name),
+      ...marks.map((m) => m.name),
+    ];
+    const like = suggestNames(ref, names);
+    return refuse(
+      `Nobody, nothing and no mark is called '${ref}'${like.length ? `; did you mean ${listed(like)}?` : ''}`,
+      'NOT_FOUND',
+    );
+  }
+
+  subject(ref: string, scene: DeskScene, frame: number): { id: string; p: DeskSubject } {
+    const id = this.object(ref);
+    const p = id ? scene.subject(id, frame) : null;
+    if (!id || !p) this.place(ref);
+    if (!p || p.hidden) refuse(`'${ref}' is not there at frame ${frame} of the scene`, 'FAILED');
+    return { id: id!, p: p! };
+  }
+}
+
+const camera = defineOperator({
+  id: 'film.camera',
+  label: 'Place the Camera',
+  description:
+    'Puts the camera of a shot where a director says: before somebody (who, with framing or distance, side_deg, ' +
+    'height), to a camera place of its set (spot), or to a point (at); looking at a face, a thing, a mark or a ' +
+    'point (look), which x and y lay in the picture; with a lens, a move, and the focus on somebody for the whole ' +
+    'shot. Without a place it stays where it is and only what is given changes. It answers what the picture then ' +
+    'shows at the start and the end of the shot: who, how large, where, and what is before them. film.perform and ' +
+    'the planner leave a camera placed so alone.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    shot: z.string().min(1).max(200).describe('Name or id of the shot'),
+    who: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe('Somebody of the cast, or a thing by its name, that the camera is put before'),
+    framing: z
+      .enum(DESK_FRAMINGS)
+      .optional()
+      .describe('How much of them the picture shows; the distance follows from it and the lens'),
+    distance: z.number().min(0.1).max(10_000).optional().describe('Metres from them, instead of framing'),
+    side_deg: z
+      .number()
+      .min(-180)
+      .max(180)
+      .optional()
+      .describe(
+        'How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind',
+      ),
+    height: z
+      .number()
+      .min(-1000)
+      .max(1000)
+      .optional()
+      .describe('Metres over the floor they are on; without it as high as what it looks at'),
+    spot: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("A camera place of the shot's set by its name, looking where it looks"),
+    at: point.optional().describe('Where the camera stands (m)'),
+    look: z
+      .union([z.string().min(1).max(200), point])
+      .optional()
+      .describe('What it looks at: somebody (their face), a thing, a mark of the set, or a point'),
+    x: aside.optional().describe('Where that lies across the picture: -1 left, 0 the middle, 1 right'),
+    y: aside.optional().describe('Where it lies up the picture: -1 the bottom, 0 the middle, 1 the top'),
+    lens_mm: z
+      .number()
+      .min(SHOT_LENS_MIN)
+      .max(SHOT_LENS_MAX)
+      .optional()
+      .describe('Focal length on 36 mm film'),
+    move: z.enum(DESK_MOVES).nullable().optional().describe('How it moves from there over the shot'),
+    amount: z
+      .number()
+      .min(0)
+      .max(20)
+      .optional()
+      .describe('How much of that move (1: the usual); without it as much as has room'),
+    focus: z
+      .union([z.string().min(1).max(200), point, z.number().min(0.05).max(100_000)])
+      .nullable()
+      .optional()
+      .describe('What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything'),
+    f_stop: z.number().min(0.1).max(64).optional().describe('Small numbers blur the rest more: 1.4 … 16'),
+    when: z
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.5)
+      .describe('When in the shot who and look are measured: 0 its first frame, 1 its last'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const s: ShotData = { ...shotOf(doc, p.shot) };
+    const words = new ShotWords(doc, s);
+    const scene = new DeskScene(doc);
+    const frame = Math.round(s.frame_start + p.when * (s.frame_end - s.frame_start));
+    const places = [p.who, p.spot, p.at].filter((v) => v !== undefined).length;
+    if (places > 1) refuse('Give the camera one place: who, spot or at');
+    if (p.who === undefined)
+      for (const k of ['framing', 'distance', 'side_deg', 'height'] as const)
+        if (p[k] !== undefined) refuse(`${k} is measured from somebody: give who with it`);
+    if (p.framing && p.distance) refuse('Give framing or distance, not both');
+
+    const spots = setCameraSpots(doc, words.set);
+    const spot = p.spot === undefined ? null : spots.find((x) => x.name === p.spot);
+    if (spot === undefined)
+      refuse(
+        spots.length
+          ? `The set has no camera place '${p.spot}'; there are ${listed(
+              spots.map((x) => x.name),
+              30,
+            )}`
+          : `The set of shot ${s.name} has no camera places: give at or who`,
+        'NOT_FOUND',
+      );
+    const now = s.camera ? scene.camera(s.camera, s.frame_start) : null;
+    const moves = [p.look, p.x, p.y, p.lens_mm, p.move, p.amount].some((v) => v !== undefined);
+    if (!places && !now && (moves || p.focus !== undefined || p.f_stop !== undefined))
+      refuse(`Shot ${s.name} has no camera yet: say where it stands with who, spot or at`);
+
+    const about = p.who === undefined ? null : words.subject(p.who, scene, frame);
+    const framing = p.framing ?? (p.distance === undefined && about ? (s.framing ?? 'medium') : null);
+    const asked = framing ? FRAMING_TABLE[framing].lens_mm : null;
+    const lens = p.lens_mm ?? spot?.pose.lens ?? asked ?? now?.lens ?? 35;
+
+    if (places || moves) {
+      const position: Vec3 = about
+        ? placeRound(
+            about.p,
+            { side: p.side_deg ?? 0, framing, distance: p.distance ?? null, height: p.height ?? null },
+            lens,
+            scene.aspect,
+          )
+        : p.at
+          ? [...p.at]
+          : spot
+            ? [...spot.pose.position]
+            : [...now!.position];
+      const ahead = (v: { position: Vec3; forward: Vec3 }): Vec3 =>
+        v.position.map((c, i) => c + 5 * v.forward[i]) as Vec3;
+      const seen = typeof p.look === 'string' ? words.place(p.look)(frame, scene) : (p.look ?? null);
+      if (typeof p.look === 'string' && !seen)
+        refuse(`'${p.look}' is not there at frame ${frame} of the scene`, 'FAILED');
+      const aim: Vec3 =
+        seen ?? (about ? aimOf(about.p, framing) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
+      if (Math.hypot(...aim.map((v, i) => v - position[i])) < 0.01)
+        refuse('The camera stands where it is to look: give look another place');
+      const target = aimAside(position, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);
+      const pose: CameraPose = { position, target, lens };
+      if (p.move !== undefined) s.move = p.move;
+      s.lens_mm = lens;
+      const view = viewFromPose(position, target, lens, scene.aspect);
+      const there = scene
+        .actorIds()
+        .flatMap((id) => {
+          const x = seenIn(scene, view, id, frame);
+          return x ? [{ id, size: x.size }] : [];
+        })
+        .sort((a, b) => b.size - a.size)
+        .map((x) => x.id);
+      const subjects = about ? [about.id, ...there.filter((id) => id !== about.id)] : there;
+      if (subjects.length) s.subjects = subjects.slice(0, 16);
+      const main = about?.p ?? (subjects[0] ? scene.subject(subjects[0], frame) : null);
+      if (framing) s.framing = framing;
+      else if (main) {
+        const far = Math.hypot(...main.chest.map((v, i) => v - position[i]));
+        s.framing = framingShown(main, 2 * far * view.tanV);
+      }
+      s.angle = null;
+      s.height = null;
+      s.layout = [];
+      const amount = putCamera(doc, s, pose, p.amount ?? null);
+      if (s.move && p.amount === undefined && amount < 0.95)
+        ctx.report('INFO', `There is room for ${Math.round(100 * amount)} % of the move ${s.move}`);
+    }
+
+    const data = s.camera ? doc.getObject(s.camera)?.data : null;
+    if (data && p.focus === null) {
+      const c = { target_type: 'camera' as const, target_id: data, path: 'dof_focus_distance', index: 0 };
+      doc.removeFCurve(fcurveKey(c));
+      doc.updateCamera(data, { dof_use: false });
+    } else if (data && p.focus !== undefined && p.focus !== null) {
+      const { focus } = p;
+      const at =
+        typeof focus === 'string'
+          ? words.place(focus)
+          : typeof focus === 'number'
+            ? (f: number, sc: DeskScene): Vec3 | null => {
+                const v = sc.camera(s.camera!, f);
+                return v && (v.position.map((c, i) => c + focus * v.forward[i]) as Vec3);
+              }
+            : (): Vec3 => [...focus];
+      holdFocus(doc, s, at, p.f_stop ?? null);
+    } else if (data && p.f_stop !== undefined)
+      doc.updateCamera(data, { dof_use: true, dof_aperture_fstop: p.f_stop });
+
+    // what there is now, read anew
+    const after = new DeskScene(doc);
+    const shot = getShots(doc).find((x) => x.id === s.id)!;
+    const see = (f: number): SeenInShot[] => {
+      const v = after.camera(shot.camera!, f);
+      return v ? after.actorIds().flatMap((id) => seenIn(after, v, id, f) ?? []) : [];
+    };
+    const view = after.camera(shot.camera!, shot.frame_start)!;
+    const last = after.camera(shot.camera!, shot.frame_end)!;
+    const reach = (v: typeof view): Vec3 => v.position.map((c, i) => c + v.forward[i]) as Vec3;
+    for (const why of new Set([
+      ...cameraFaults(after, view, reach(view), shot.frame_start),
+      ...cameraFaults(after, last, reach(last), shot.frame_end),
+    ]))
+      ctx.report('WARNING', `Shot ${shot.name}: ${why}`);
+    const cam = doc.getCamera(doc.getObject(shot.camera!)!.data!)!;
+    return {
+      shot: shot.name,
+      camera: doc.getObject(shot.camera!)!.name,
+      at: rounded(view.position),
+      looks: rounded(view.forward),
+      lens_mm: round(view.lens, 1),
+      framing: shot.framing,
+      move: shot.move,
+      ...(cam.dof_use ? { focus_m: round(cam.dof_focus_distance), f_stop: cam.dof_aperture_fstop } : {}),
+      start: see(shot.frame_start),
+      end: see(shot.frame_end),
+    };
+  },
+});
+
+export function registerCameraOperators(reg: OperatorRegistry): void {
+  reg.register(camera);
+}

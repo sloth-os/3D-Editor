@@ -622,6 +622,64 @@ const footsteps = defineSound({
   },
 });
 
+const LONGEST_TRACK = 60;
+const moment = (what: string) => z.number().min(0).max(LONGEST_TRACK).describe(what);
+
+/** dB of a step against one of its kind with the usual force. */
+const forced = (force: number): number => 20 * Math.log10(0.5 + force);
+const strideDb = (s: { gait: StepGait; force: number }): number => GAITS[s.gait].loud + forced(s.force);
+
+const stepsInTime = defineSound({
+  id: 'sfx.steps_in_time',
+  label: 'Steps to the picture',
+  group: 'Footsteps and movement',
+  about:
+    'The steps of one person at given moments: every foot is heard when it comes down. sound.foley makes it from ' +
+    'what the feet in the picture do.',
+  words: 'foley walk run sync contacts feet',
+  params: {
+    surface: kind(STEP_SURFACES, 'WOOD', 'What is walked on'),
+    shoe: kind(STEP_SHOES, 'SHOE', 'What is on the feet; PAWS and HOOVES are animals'),
+    weight: share(0.5, '0 a child or a cat … 0.5 a grown-up … 1 a giant'),
+    steps: z
+      .array(
+        z.strictObject({
+          at: moment('Seconds from the start of the sound'),
+          gait: z.enum(STEP_GAITS).default('WALK').describe('How the foot comes down'),
+          force: z.number().min(0).max(1).default(0.5).describe('How hard, 0.5 as usual'),
+          foot: z.number().int().min(0).max(3).default(0).describe('0 the left, 1 the right'),
+        }),
+      )
+      .min(1)
+      .max(400)
+      .default([
+        { at: 0, gait: 'WALK', force: 0.5, foot: 0 },
+        { at: 0.54, gait: 'WALK', force: 0.5, foot: 1 },
+        { at: 1.08, gait: 'WALK', force: 0.5, foot: 0 },
+      ])
+      .describe('The steps in the order of time'),
+  },
+  seconds: (p) => Math.max(...p.steps.map((s) => s.at)) + (p.surface === 'METAL' ? 1 : 0.75),
+  level: (p) =>
+    -27 +
+    SURFACES[p.surface].loud +
+    SHOES[p.shoe].loud +
+    Math.max(...p.steps.map(strideDb)) +
+    5 * (p.weight - 0.5),
+  make(stage, p, rng) {
+    const ground = new Ground(rng.fork(1), p.surface);
+    const shoe = SHOES[p.shoe];
+    p.steps.forEach((s, i) => {
+      const gait = GAITS[s.gait];
+      const force = gait.force * (0.5 + s.force);
+      footfall(stage, rng.fork(10 + i), s.at, ground, shoe, { ...gait, force }, p.weight, s.foot % 2);
+    });
+    const { room } = ground.surface;
+    if (room) stage.room(room[0], room[1]);
+    return p.steps[0].at;
+  },
+});
+
 /** Pitch range and roughness of a cloth, and how loud its crackle and creak are (dB; 0: none). */
 const FABRICS = {
   COTTON: { low: 600, high: 4200, rough: 0.45, crackle: -14, creak: 0 },
@@ -820,4 +878,38 @@ const bodyFall = defineSound({
   },
 });
 
-export const STEP_SOUNDS: readonly SoundGenerator[] = [footsteps, cloth, bodyFall];
+const movesInTime = defineSound({
+  id: 'sfx.moves_in_time',
+  label: 'Clothes to the picture',
+  group: 'Footsteps and movement',
+  about:
+    'The clothes of one person as they move at given moments. sound.foley makes it from what the body in the picture does.',
+  words: 'foley cloth rustle gesture sync',
+  params: {
+    fabric: kind(['COTTON', 'SILK', 'COAT', 'JACKET', 'LEATHER'], 'COTTON', 'What the clothes are made of'),
+    moves: z
+      .array(
+        z.strictObject({
+          at: moment('Seconds from the start of the sound'),
+          seconds: z.number().min(0.1).max(4).default(0.6).describe('How long the movement takes'),
+          energy: z.number().min(0).max(1).default(0.4).describe('0 a slow gesture … 1 a fight'),
+        }),
+      )
+      .min(1)
+      .max(200)
+      .default([{ at: 0, seconds: 0.6, energy: 0.4 }])
+      .describe('The movements in the order of time'),
+  },
+  seconds: (p) => Math.max(...p.moves.map((m) => m.at + m.seconds)) + 0.1,
+  level: (p) => -31 + 8 * (Math.max(...p.moves.map((m) => m.energy)) - 0.5),
+  make(stage, p, rng) {
+    const most = Math.max(...p.moves.map((m) => m.energy));
+    p.moves.forEach((m, i) => {
+      const w = rustle(rng.fork(10 + i), p.fabric, m.seconds, m.energy);
+      stage.add(w.fade(m.seconds * 0.25, m.seconds * 0.4), m.at, 10 ** ((10 * (m.energy - most)) / 20));
+    });
+    return p.moves[0].at;
+  },
+});
+
+export const STEP_SOUNDS: readonly SoundGenerator[] = [footsteps, cloth, bodyFall, stepsInTime, movesInTime];

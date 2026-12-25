@@ -1,4 +1,5 @@
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
+import { filmTimeline } from '../film/timeline';
 import { findSoundGenerator, readSoundParams } from './generators';
 import { LONGEST_SCORE } from './music/score';
 import { SOUND_RATE } from './pcm';
@@ -52,6 +53,26 @@ const speak: Estimator = (_ctx, p) => {
   };
 };
 
+/** Bytes the reading of the picture keeps for a frame of a figure: its evaluated skeleton. */
+const POSE_BYTES = 40_000;
+/** Strips the sound of the picture has for a shot, by and large, and for a figure in it. */
+const SHOT_STRIPS = 6;
+
+const picture: Estimator = (ctx, p) => {
+  const film = filmTimeline(ctx.doc);
+  const figures = ctx.doc.listObjects().filter((o) => o.type === 'ARMATURE').length;
+  const frames = film.shots.reduce((n, s) => n + s.shot.frame_end - s.shot.frame_start + 1, 0);
+  const strips = film.shots.length * (SHOT_STRIPS + 2 * figures);
+  const stored = strips * STRIP_BYTES;
+  return {
+    bytes: OPERATOR_FIXED_BYTES + stored + Math.min(frames, 20_000) * (figures + 1) * POSE_BYTES,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored,
+    lower: p.scene === undefined ? 'the scenes: make the sound scene by scene' : 'the scenes',
+  };
+};
+
 const speakScript: Estimator = (ctx, p) => {
   const letters = ctx.doc.getScript().length;
   // no more lines than a call takes, none shorter than a cue and a word
@@ -101,6 +122,9 @@ const align: Estimator = (ctx, p) => {
 
 export const SOUND_COSTS: OperatorCosts = {
   estimates: {
+    'sound.design': picture,
+    'sound.foley': picture,
+    'sound.ambience': picture,
     'sound.generate': generate,
     'sound.place': generate,
     'sound.speak': speak,
@@ -123,6 +147,8 @@ export const SOUND_COSTS: OperatorCosts = {
   unestimated: [
     { match: 'sound.library', reason: 'reads the list of generators, changes nothing' },
     { match: 'sound.remove_unused', reason: 'only removes sounds' },
+    { match: 'sound.space', reason: 'writes a few values and at most 400 levels into strips that are there' },
+    { match: 'sound.mix_settings', reason: 'writes a few values' },
   ],
   boundedGrowth: {},
 };

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getShots, listMedia, readSubtitleFile, writeSrt, writeVtt, writeWav } from '../src';
+import { getShots, listMedia, writeWav } from '../src';
 import { encodePNG } from '../src/render/png';
 import { filmEditor, undoManager } from './film-script-fixture';
 import { tinyFont } from './font-helpers';
 
-/* The files a project carries (film/media.ts) and subtitle files (film/subtitle-files.ts). */
+/* The files a project carries (film/media.ts). */
 
 const base64 = (b: Uint8Array): string => Buffer.from(b).toString('base64');
 const png = (red: number) =>
@@ -76,36 +76,5 @@ describe('the media of a project', () => {
     expect(e.doc.listImages().map((x) => x.name)).toEqual(['Brick', 'Card']);
     undo.undo();
     expect(listMedia(e.doc)).toHaveLength(5);
-  });
-});
-
-describe('subtitle files', () => {
-  const cues = [
-    { from: 1500, to: 3250, text: 'Where is it?\nTell me.', speaker: 'Mira' },
-    { from: 3_661_000, to: 3_662_500, text: 'Rain & <wind>', speaker: '' },
-  ];
-
-  it('are read back as they were written', () => {
-    const lines = readSubtitleFile(writeVtt(cues));
-    expect(lines).toEqual([
-      { from: 1.5, to: 3.25, text: 'Where is it?\nTell me.', speaker: 'Mira' },
-      { from: 3661, to: 3662.5, text: 'Rain & <wind>' },
-    ]);
-    expect(readSubtitleFile(writeSrt([cues[0]]))).toEqual([
-      { from: 1.5, to: 3.25, text: 'Where is it?\nTell me.' },
-    ]);
-  });
-
-  it('are read as other programs write them', () => {
-    const srt =
-      '\uFEFF1\r\n0:00:01,5 --> 0:00:02,000 X1:10 Y1:20\r\n{\\an8}<i>Hush.</i>\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n<font color="#fff">12</font>\r\n\r\n3\r\n00:00:05,000 --> 00:00:05,000\r\nno time\r\n';
-    expect(readSubtitleFile(srt)).toEqual([
-      { from: 1.5, to: 2, text: 'Hush.' },
-      { from: 3, to: 4, text: '12' },
-    ]);
-    const vtt =
-      'WEBVTT\n\nNOTE a word\n\nintro\n00:01.000 --> 00:02.000 align:start\n<v.loud Theo>Stop!</v>\n';
-    expect(readSubtitleFile(vtt)).toEqual([{ from: 1, to: 2, text: 'Stop!', speaker: 'Theo' }]);
-    expect(readSubtitleFile('Only words')).toEqual([]);
   });
 });

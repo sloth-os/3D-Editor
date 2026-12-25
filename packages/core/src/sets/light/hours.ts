@@ -19,8 +19,10 @@ import type { SetLamp, SetLayer, SetPiece, SetPlan, SetSurface } from '../types'
 import {
   SET_PROPS_KEYS,
   markOf,
+  objectsOfSet,
+  placeOfLamp,
+  placeOfPiece,
   readSet,
-  roundVec,
   skyInScene,
   surfaceMesh,
   tokenMaterial,
@@ -141,17 +143,10 @@ const LAYERS: Record<SetLayer, string> = {
 function partsOf(doc: SceneDoc, set: SetRecord): SetParts {
   const byKey = new Map<string, ObjectData>();
   const hours = new Map<string, ObjectData>();
-  const ids = new Set([set.root]);
-  const all = doc.listObjects();
-  for (const o of all) {
-    if (o.parent !== set.root) continue;
-    ids.add(o.id);
-    const key = o.custom_props[SET_PROPS_KEYS.key];
+  for (const o of objectsOfSet(doc, set.root)) {
+    const { [SET_PROPS_KEYS.key]: key, [SET_PROPS_KEYS.hour]: hour } = o.custom_props;
     if (typeof key === 'string') byKey.set(key, o);
-  }
-  for (const o of all) {
-    const key = o.custom_props[SET_PROPS_KEYS.hour];
-    if (typeof key === 'string' && o.parent && ids.has(o.parent)) hours.set(key, o);
+    if (typeof hour === 'string') hours.set(hour, o);
   }
   const layers = new Map<string, string>();
   for (const c of doc.listCollections())
@@ -203,13 +198,14 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
     };
   }
 
-  /** The object that stands for a part of the set at this hour. */
+  /** The object that stands for a part of the set at this hour, in the place of another or hung from one. */
   const twin = (
     key: string,
     part: unknown,
     layer: SetLayer,
     make: () => Partial<ObjectData> & { type: ObjectData['type'] },
     follows?: ObjectData,
+    under: string = set.root,
   ): string => {
     const mark = `${key}@${markOf([part, follows ? follows.id : ''])}`;
     let o = parts.hours.get(mark);
@@ -219,7 +215,7 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
         ...init,
         ...(follows ? { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] } : {}),
         name: `${init.name} (${label})`,
-        parent: follows?.id ?? set.root,
+        parent: follows?.id ?? under,
         collection: follows?.collection ?? parts.layers.get(layer) ?? set.collection,
         hide_render: true,
         hide_viewport: true,
@@ -250,20 +246,24 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
   for (const key of surfaces.keys()) away(parts.byKey.get(key));
 
   const pieces = new Map(base.pieces.map((p) => [p.key, p]));
+  /** What lamps hang from at this hour, by key. */
+  const holders = new Map<string, { id: string; piece: SetPiece }>();
   for (const p of then.pieces) {
     const b = pieces.get(p.key);
     pieces.delete(p.key);
-    if (b && alike(b, p)) continue;
     const o = parts.byKey.get(p.key);
+    if (o) holders.set(p.key, { id: o.id, piece: b ?? p });
+    if (b && alike(b, p)) continue;
     if (b && (!o || o.hide_render)) continue;
     const stands = b && alike([b.at, b.yaw, b.tilt, b.scale], [p.at, p.yaw, p.tilt, p.scale]);
-    twin(
+    const id = twin(
       p.key,
       [p.model, p.params, p.tokens, stands ? 0 : [p.at, p.yaw, p.tilt, p.scale]],
       p.layer,
       () => pieceObject(doc, set, p, material),
       stands ? o : undefined,
     );
+    if (!stands) holders.set(p.key, { id, piece: p });
     away(o);
   }
   for (const key of pieces.keys()) away(parts.byKey.get(key));
@@ -284,7 +284,15 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
       if (given && !near([light.energy, ...light.color], given) && light.energy > 0 && l.energy > 0) continue;
       out.lights[o.id] = { energy: l.energy, ...(near(light.color, l.color) ? {} : { color: [...l.color] }) };
     } else {
-      twin(l.key, l, 'structures', () => lampObject(doc, set, l));
+      const holder = l.on === undefined ? undefined : holders.get(l.on);
+      twin(
+        l.key,
+        holder ? [l, holder.id] : l,
+        'structures',
+        () => lampObject(doc, set, l, holder?.piece),
+        undefined,
+        holder?.id,
+      );
       if (o) out.lights[o.id] = { energy: 0 };
     }
   }
@@ -342,13 +350,16 @@ function pieceObject(
     name: p.label,
     data: doc.addMesh(`${set.name} ${p.label}`, built.mesh),
     material_slots: built.slots.map((t) => material(p.tokens?.[t] ?? t)),
-    location: roundVec(p.at),
-    rotation_euler: roundVec([p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.yaw]),
-    scale: roundVec(typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : p.scale),
+    ...placeOfPiece(p),
   };
 }
 
-function lampObject(doc: SceneDoc, set: SetRecord, l: SetLamp): Partial<ObjectData> & { type: 'LIGHT' } {
+function lampObject(
+  doc: SceneDoc,
+  set: SetRecord,
+  l: SetLamp,
+  piece: SetPiece | undefined,
+): Partial<ObjectData> & { type: 'LIGHT' } {
   return {
     type: 'LIGHT',
     name: l.label,
@@ -361,8 +372,7 @@ function lampObject(doc: SceneDoc, set: SetRecord, l: SetLamp): Partial<ObjectDa
       ...(l.spot_deg ? { spot_size: (l.spot_deg * Math.PI) / 180 } : {}),
       ...(l.shadow === false ? { use_shadow: false } : {}),
     }),
-    location: roundVec(l.at),
-    rotation_euler: roundVec(l.rotation),
+    ...placeOfLamp(l, piece),
   };
 }
 

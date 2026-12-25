@@ -659,22 +659,23 @@ pages describe each department.
 Work in this order. Each step builds on the one before; `film_overview` gives the calls of the next
 one, ready to be sent, and what only you can know stands in them in angle brackets.
 
-| Step            | Calls                                                                                                     | Then look                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Title, script   | `film.settings {title, author, logline}`, `film.script_set {text}` or `media_import`                      | The scenes and seconds it answers with                            |
-| What it needs   | `film.script_breakdown {apply: true}`                                                                     | Roles, places, things: is anything taken for a role that is none  |
-| People          | `character.create` for each, with their own hair, clothes and colours; `film.role {name, voice}`          | `render_image` of each from the front                             |
-| Places          | `set.create {kind, variant, light, scene}`; scenes at one place share one: `film.scene {number, set}`     | `render_image` through its `camera_spots`                         |
-| Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side |
-| Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                         |
-| Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`           |
-| Weather, magic  | `fx.add {preset, scene}`, `fx.swarm`, `fx.cloth_add`, `fx.ocean_add`                                      | `film_frames {shots}` of the shots that show them                 |
-| Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                    |
-| Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                     |
-| Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                      |
-| Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                     |
-| The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                  |
-| Out             | `film_export {size: "720p", quality: "draft"}`, then `{size: "1080p"}`; `film_publish`                    | `export_status`: `film.check` tells what the file holds           |
+| Step            | Calls                                                                                                     | Then look                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Title, script   | `film.settings {title, author, logline}`, `film.script_set {text}` or `media_import`                      | The scenes and seconds it answers with                               |
+| What it needs   | `film.script_breakdown {apply: true}`                                                                     | Roles, places, things: is anything taken for a role that is none     |
+| People          | `character.create` for each, with their own hair, clothes and colours; `film.role {name, voice}`          | `render_image` of each from the front                                |
+| Places          | `set.create {kind, variant, light, scene}`; scenes at one place share one: `film.scene {number, set}`     | `render_image` through its `camera_spots`                            |
+| Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side    |
+| Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                            |
+| Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
+| Cameras         | `film.camera {shot, who, framing, side_deg, lens_mm, focus}` where a picture is not yet right             | Its answer: who is seen, how large, what is before them; the picture |
+| Weather, magic  | `fx.add {preset, scene}`, `fx.swarm`, `fx.cloth_add`, `fx.ocean_add`                                      | `film_frames {shots}` of the shots that show them                    |
+| Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                       |
+| Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                        |
+| Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                         |
+| Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                        |
+| The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                     |
+| Out             | `film_export {size: "720p", quality: "draft"}`, then `{size: "1080p"}`; `film_publish`                    | `export_status`: `film.check` tells what the file holds              |
 
 You can go back at any step. When the script of a scene changes,
 `film.shots_from_script {scene, replace: true}` makes its shots anew and leaves the other scenes
@@ -778,6 +779,10 @@ nothing, and `film_export` makes the file.
 - Ask of each picture: Who is it about, and is that where the eye goes (`grey: true`)? Can the face
   be read? Is there something behind the head that grows out of it? Does it differ enough from the
   shot before, and does everybody still look the same way across the cut?
+- When a picture is weak, say where the camera belongs:
+  `film.camera {shot, who: "Tove", framing: "close_up", side_deg: 30, lens_mm: 85, focus: "Tove"}`
+  puts it before a face, `{shot, at, look, x: 0.33}` to a point with somebody on a third. It answers
+  what is seen, so most of it is right before you draw it.
 - **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
   long or a gesture says the wrong thing it does not know.
 

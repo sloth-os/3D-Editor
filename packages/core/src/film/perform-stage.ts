@@ -3,7 +3,7 @@ import type { Vec3 } from '../math/types';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
-import { isCalled, type StageMark } from './stage-marks';
+import { describedAs, isCalled, type StageMark } from './stage-marks';
 import type { StageBody, StageRoom, StageThing } from './stage-plan';
 
 /*
@@ -132,8 +132,8 @@ export interface PerformInput {
   people: readonly Performer[];
   marks: readonly StageMark[];
   room: StageRoom;
-  /** What the script calls so, the nearest to a place first. */
-  things(word: string, near: Readonly<Vec3>): readonly PerformThing[];
+  /** What the script calls so ('a hand lamp'), the nearest to a place first. */
+  things(what: string, near: Readonly<Vec3>): readonly PerformThing[];
   /** Somebody's clip for a verb, `rest` the words after it; null when there is none. */
   clip(who: string, verb: string, rest: string, stance: BodyStance): ActClip | null;
   /** Somebody's way to talk: a clip for a line of so many seconds. */
@@ -264,11 +264,15 @@ export class PerformStage {
     return [...this.players.values()].filter((x) => x !== p && x.here);
   }
 
-  /** What the script calls so, each where it is by now, the nearest to a place first. */
-  things(word: string, near: Readonly<Vec3>): PerformThing[] {
+  /**
+   * What the script calls so, each where it is by now: what more of its words fit first ('a hand lamp' is no
+   * street lamp, however near), then the nearest to a place.
+   */
+  things(what: string, near: Readonly<Vec3>): PerformThing[] {
     const off = (t: PerformThing): number => flat(middle(t), near);
+    const fits = (t: PerformThing): number => describedAs(t.label, what);
     return this.o
-      .things(word, near)
+      .things(what, near)
       .map((t) => {
         const at = t.id ? (this.handAt(t.id) ?? this.moved.get(t.id)) : undefined;
         if (!at) return t;
@@ -276,7 +280,7 @@ export class PerformStage {
         const [min, max] = [t.min, t.max].map((c) => c.map((v, i) => v + by[i]) as Vec3);
         return { ...t, min, max, floor: min[2] };
       })
-      .sort((a, b) => off(a) - off(b));
+      .sort((a, b) => fits(b) - fits(a) || off(a) - off(b));
   }
 
   /** Where a thing is that somebody has in the hand. */

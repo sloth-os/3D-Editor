@@ -207,6 +207,13 @@ small behind it. Its marks `helm`, `boat_bench` and `bow` and the cameras aboard
 `fx.ocean_add {kind: "ROUGH", set, floats: ["Fishing Boat"]}` puts it on a
 [moving sea](film-effects.md#moving-water): boat, people and cameras aboard ride the waves together.
 
+### Lamps go with their pieces
+
+The light of a hand lamp, a street lamp, a lantern on a boat or a campfire hangs from the piece it
+burns in, as its child. It goes along when somebody takes the lamp in the hand, when the boat rolls
+on the waves and when the piece is moved by hand. Light that belongs to no single piece (a window, a
+shop, the great lamp of the tower) hangs from the set.
+
 ### Parts with a name
 
 Some parts of large pieces have a name of their own, so that people can look at them and cameras

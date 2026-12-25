@@ -14,7 +14,11 @@ import { SET_KINDS, listSets, planSet, readSet } from '../src/sets';
 import { DRESS_THEMES } from '../src/sets/extras';
 import { SET_PROPS } from '../src/sets/props';
 import { Site } from '../src/sets/site';
-import { SET_PROPS_KEYS, pieceOf } from '../src/sets/write';
+import { requestOf } from '../src/sets/request';
+import { SET_PROPS_KEYS, objectsOfSet, pieceOf } from '../src/sets/write';
+import { compose4, multiply4 } from '../src/math/mat4';
+import { transformDirection3, transformPoint3 } from '../src/math/vec3';
+import { ALL_VARIANTS } from './sets-helpers';
 
 /* set.update, set.dress, set.ground, set.sky, places on pieces and plants in the wind (docs/film-sets.md). */
 
@@ -315,6 +319,102 @@ describe('places on pieces', () => {
     const r = run('set.prop', { model: 'fishing_boat', location: [10, 0, 0], rotation_z: Math.PI / 2 });
     expect(r.places.map((p: any) => p.name)).toEqual(['helm', 'boat_bench']);
     for (const p of r.places) expect(Math.hypot(p.at[0] - 10, p.at[1])).toBeLessThan(3.5);
+  });
+});
+
+describe('lamps in pieces', () => {
+  const NIGHT_ROOM = { kind: 'INTERIOR', variant: 'LAMP_ROOM', light: 'NIGHT', name: 'Lamp Room' };
+  /** The parts of a set by key, wherever in it they hang. */
+  const parts = (doc: SceneDoc, root: string) =>
+    new Map(objectsOfSet(doc, root).map((o) => [String(o.custom_props[SET_PROPS_KEYS.key]), o]));
+  const where = (doc: SceneDoc, id: string) => doc.worldMatrix(id).slice(12, 15);
+
+  it('burn where they were planned, and go where the piece they burn in goes', () => {
+    for (const { kind, variant } of ALL_VARIANTS.filter((v) =>
+      ['LAMP_ROOM', 'ATTIC', 'OPEN_SEA', 'OLD_TOWN', 'NEON', 'CONCERT', 'OASIS', 'SHELTER'].includes(
+        v.variant,
+      ),
+    )) {
+      const { doc, run } = setup();
+      const made = run('set.create', {
+        kind,
+        variant,
+        location: [3, -2, 1],
+        rotation_z: 0.7,
+        // caves and stages have no sky to darken
+        ...(SET_KINDS[kind].own_sky ? {} : { light: 'NIGHT' }),
+      });
+      const plan = planSet(requestOf(readSet(doc, made.root)!));
+      const held = plan.lamps.filter((l) => l.on);
+      expect(held.length, variant).toBeGreaterThan(0);
+      const has = parts(doc, made.root);
+      const root = doc.worldMatrix(made.root);
+      for (const l of held) {
+        const [lamp, piece] = [has.get(l.key)!, has.get(l.on!)!];
+        expect(lamp.parent, `${variant} ${l.key}`).toBe(piece.id);
+        const at = where(doc, lamp.id);
+        transformPoint3(root, l.at).forEach((v, i) => expect(at[i]).toBeCloseTo(v, 2));
+        const to = transformDirection3(doc.worldMatrix(lamp.id), [0, 0, -1]);
+        const aim = transformDirection3(
+          multiply4(root, compose4([0, 0, 0], l.rotation, [1, 1, 1])),
+          [0, 0, -1],
+        );
+        aim.forEach((v, i) => expect(to[i]).toBeCloseTo(v, 2));
+      }
+      const [{ key, on }] = held;
+      const [lamp, piece] = [has.get(key)!, has.get(on!)!];
+      const was = where(doc, lamp.id);
+      doc.updateObject(piece.id, {
+        location: [piece.location[0], piece.location[1], piece.location[2] + 2],
+      });
+      expect(where(doc, lamp.id)[2] - was[2]).toBeCloseTo(2, 3);
+    }
+  });
+
+  it('stay with it through a change of the set, and are counted as its parts', () => {
+    const { doc, run } = setup();
+    const made = run('set.create', NIGHT_ROOM);
+    const [hand, light] = ['hand_lamp', 'hand_lamp_light'].map((k) => parts(doc, made.root).get(k)!);
+    doc.updateObject(hand.id, { location: [0.5, -1.5, 1] });
+    const at = where(doc, light.id);
+    const r = run('set.update', { set: 'Lamp Room', season: 'WINTER' });
+    expect(r.kept).toEqual(['hand_lamp']);
+    expect(parts(doc, made.root).get('hand_lamp_light')!.id).toBe(light.id);
+    expect(where(doc, light.id)).toEqual(at);
+    const told = run('set.describe', { set: 'Lamp Room' });
+    expect(told.objects).toBe(objectsOfSet(doc, made.root).length + 1);
+    // back to its place, and the light with it
+    run('set.update', { set: 'Lamp Room', reset: true });
+    expect(doc.getObject(hand.id)!.location).toEqual(hand.location);
+    expect(where(doc, light.id)).not.toEqual(at);
+    expect(doc.getObject(light.id)!.parent).toBe(hand.id);
+  });
+
+  it('burn at another hour from the same piece, and are no part of a set that hangs from theirs', () => {
+    const { doc, run } = setup();
+    run('film.script_set', {
+      text: 'INT. LAMP ROOM - DAY #1#\n\nRain.\n\nINT. LAMP ROOM - NIGHT #2#\n\nDark.\n',
+    });
+    const made = run('set.create', { ...NIGHT_ROOM, light: 'DAY', scene: '1' });
+    run('film.scene', { number: '2', set: 'Lamp Room' });
+    const has = parts(doc, made.root);
+    expect(has.get('hand_lamp_light')!.parent).toBe(has.get('hand_lamp')!.id);
+    expect(doc.getLight(has.get('hand_lamp_light')!.data!)!.energy).toBe(0);
+    run('set.time_of_day', { time: 'NIGHT', id: '2' });
+    const { lights } = doc.getFilm().scenes['2'];
+    const burning = Object.entries(lights).filter(([, l]) => l.energy! > 0);
+    expect(burning.map(([id]) => id)).toContain(has.get('hand_lamp_light')!.id);
+    // what only the night has: a lamp under the ceiling, its light hung from it
+    const night = objectsOfSet(doc, made.root).filter((o) => o.custom_props[SET_PROPS_KEYS.hour]);
+    const [bulb, light] = ['MESH', 'LIGHT'].map((t) =>
+      night.find((o) => o.type === t && o.name.startsWith('Ceiling')),
+    );
+    expect(light!.parent).toBe(bulb!.id);
+
+    const n = objectsOfSet(doc, made.root).length;
+    const other = run('set.create', ROOM);
+    doc.setParent(other.root, has.get('hand_lamp')!.id, true);
+    expect(objectsOfSet(doc, made.root)).toHaveLength(n);
   });
 });
 
