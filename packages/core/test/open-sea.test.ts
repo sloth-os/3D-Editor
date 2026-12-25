@@ -62,7 +62,6 @@ describe('the ground', () => {
     const ground = planSet({ kind: 'COAST', seed: 4 }).surfaces.find((s) => s.key === 'ground')!;
     const flat = ground.flat!;
     expect(flat).toHaveLength(ground.faces.length);
-    // every flat face touches another one along an edge
     const at = new Map<string, number[]>();
     ground.faces.forEach((f, i) =>
       f.forEach((v, k) => {
@@ -71,15 +70,34 @@ describe('the ground', () => {
         at.set(key, [...(at.get(key) ?? []), i]);
       }),
     );
-    const beside = new Uint8Array(flat.length);
-    for (const l of at.values())
-      if (l.length === 2 && flat[l[0]] && flat[l[1]]) l.forEach((i) => beside[i]++);
-    expect(flat.filter((f, i) => f && beside[i] < 2)).toHaveLength(0);
+    const beside: number[][] = flat.map(() => []);
+    for (const [i, j] of at.values())
+      if (j !== undefined && flat[i] && flat[j]) {
+        beside[i].push(j);
+        beside[j].push(i);
+      }
+    // the patches of rock: faces that hang together along edges, two of them to a cell
+    const seen = new Set<number>();
+    const patches: number[] = [];
+    flat.forEach((rock, i) => {
+      if (!rock || seen.has(i)) return;
+      const patch = [i];
+      seen.add(i);
+      for (const f of patch)
+        for (const g of beside[f])
+          if (!seen.has(g)) {
+            seen.add(g);
+            patch.push(g);
+          }
+      patches.push(patch.length);
+    });
+    expect(patches.length).toBeGreaterThan(0);
+    expect(Math.min(...patches)).toBeGreaterThan(8);
   });
 });
 
 describe('houses', () => {
-  it('have their shutters and door frames before the timber of the wall', () => {
+  it('have their shutters before the timber of the wall, never in one plane with it', () => {
     const { mesh, slots } = buildProp(
       'house',
       fitProp('house', { wall: 'TIMBER', floors: 2, shutters: true, seed: 1 }),
@@ -88,12 +106,22 @@ describe('houses', () => {
       const out = new Set<number>();
       mesh.faces.forEach((f, i) => {
         if (slots[mesh.faceMaterials?.[i] ?? 0] !== token) return;
-        const ys = f.map((v) => mesh.positions[3 * v + 1]);
-        if (Math.max(...ys) - Math.min(...ys) < 1e-6) out.add(Math.round(ys[0] * 1e4));
+        const p = f.map((v) => [0, 1, 2].map((k) => mesh.positions[3 * v + k]));
+        const ys = p.map((q) => q[1]);
+        if (Math.max(...ys) - Math.min(...ys) > 1e-6) return;
+        // the backs are inside the wall: only what looks to the street can flicker
+        const turn = p.reduce((sum, a, k) => {
+          const c = p[(k + 1) % p.length];
+          return sum + a[2] * c[0] - c[2] * a[0];
+        }, 0);
+        if (turn < 0) out.add(Math.round(ys[0] * 1e4));
       });
       return out;
     };
     const timber = front('timber');
-    for (const y of front('shutter')) expect(timber.has(y)).toBe(false);
+    const shutters = front('shutter');
+    expect(timber.size).toBeGreaterThan(0);
+    expect(shutters.size).toBeGreaterThan(0);
+    for (const y of shutters) expect(timber.has(y)).toBe(false);
   });
 });
