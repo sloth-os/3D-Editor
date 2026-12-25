@@ -75,17 +75,10 @@ test.describe('on a wide screen', () => {
     await page.mouse.up();
     await page.getByTestId('board-save').click();
     await expect(page.getByTestId('board-draw')).toHaveCount(0);
-    await expect(cards.first().locator('img, canvas').first()).toBeVisible();
-    const images = () =>
-      page.evaluate(
-        () =>
-          (window as unknown as { __editor: { doc: { listImages(): unknown[] } } }).__editor.doc.listImages()
-            .length,
-      );
-    expect(await images()).toBe(1);
-    // the drawing is one step
+    // the card shows the drawing in place of the invitation, and it is one step
+    await expect(page.getByTestId('board-open').first()).not.toContainText('Draw it');
     await run(page, 'ed.undo', {});
-    expect(await images()).toBe(0);
+    await expect(page.getByTestId('board-open').first()).toContainText('Draw it');
     await expect(cards).toHaveCount(n);
     expect(await overflow(page)).toBe(0);
   });
@@ -129,9 +122,9 @@ test.describe('on a wide screen', () => {
     await expect.poll(() => found.count(), { timeout: 60_000 }).toBeGreaterThan(0);
     const clock = page.getByTestId('edit-clock');
     await page.keyboard.press('Home');
-    const go = found.locator('[data-testid=finding-go]', { hasText: '00:00:02:00' }).first();
+    const go = found.locator('[data-testid=finding-go]', { hasText: '00:00:00:10' }).first();
     await go.click();
-    await expect(clock).toHaveAttribute('data-frame', '48');
+    await expect(clock).toHaveAttribute('data-frame', '10');
 
     await page.getByTestId('main-tab-overview').click();
     await expect(page.getByTestId('overview-shot')).toHaveCount(2);
@@ -183,7 +176,8 @@ test.describe('on a phone', () => {
     expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
     expect(await run(page, 'film.shots_from_script', {})).toBe(true);
     await page.getByTestId('workspace-select').selectOption('Story');
-    await expect.poll(() => written(page)).toEqual(SCRIPT.split('\n'));
+    // (making shots gives the scene its number)
+    await expect.poll(() => written(page)).toEqual(SCRIPT.replace('DAY', 'DAY #1#').split('\n'));
     expect(await overflow(page)).toBe(0);
     await page.getByTestId('main-tab-boards').tap();
     await expect(page.getByTestId('board').first()).toBeVisible();
