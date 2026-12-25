@@ -167,19 +167,36 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
   };
 }
 
+/** The custom property of what a set has at another hour alone (SET_PROPS_KEYS.hour in sets/write.ts). */
+const SET_HOUR = 'set_hour';
+/** Whether an object stands for a part of a set at another hour (sets/light/hours.ts): it hangs from that part. */
+export const isOfHour = (o: Pick<ObjectData, 'custom_props'>): boolean =>
+  typeof o.custom_props[SET_HOUR] === 'string';
+
+/** The parts of sets that are hidden because another object stands for them, with what hangs from them still there. */
+function stoodFor(doc: SceneDoc, objects: Readonly<Record<string, ShotObject>> | null): Set<string> {
+  const out = new Set<string>();
+  for (const [id, { hide }] of Object.entries(objects ?? {})) {
+    const o = hide === false ? doc.getObject(id) : undefined;
+    if (o?.parent && isOfHour(o) && objects![o.parent]?.hide) out.add(o.parent);
+  }
+  return out;
+}
+
 /** What the records say of an object: its own, or that of the nearest it hangs from; null: nothing. */
 function ruleOf(
   doc: SceneDoc,
   objects: Readonly<Record<string, ShotObject>> | null,
 ): (o: Pick<ObjectData, 'id' | 'parent'>) => boolean | null {
   const ruled = new Map<string, boolean | null>();
+  const there = stoodFor(doc, objects);
   const rule = (o: Pick<ObjectData, 'id' | 'parent'>): boolean | null => {
     if (!objects) return null;
     let hit = ruled.get(o.id);
     if (hit !== undefined) return hit;
     ruled.set(o.id, null);
     const parent = o.parent ? doc.getObject(o.parent) : null;
-    hit = objects[o.id]?.hide ?? (parent ? rule(parent) : null);
+    hit = objects[o.id]?.hide ?? (parent && !there.has(parent.id) ? rule(parent) : null);
     ruled.set(o.id, hit);
     return hit;
   };
@@ -202,7 +219,9 @@ export function takenOut(doc: SceneDoc, shotId: string): TakenOut {
   if (!objects || !Object.values(objects).some((o) => o.hide)) return { gone, hidden: gone };
   const rule = ruleOf(doc, objects);
   const hidden = new Set(gone);
-  for (const o of frameInput(doc).raw) if (rule(o)) hidden.add(o.id);
+  // (a part of a set another one stands for is there, in another dress)
+  const there = stoodFor(doc, objects);
+  for (const o of frameInput(doc).raw) if (rule(o) && !there.has(o.id)) hidden.add(o.id);
   return { gone, hidden };
 }
 

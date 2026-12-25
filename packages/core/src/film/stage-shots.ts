@@ -65,8 +65,8 @@ import { aboardOf, cameraRide, Carriers, carrierOfShot, rideOn } from './aboard'
 import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
-import { scriptWords } from './script-words';
-import { isOverhead, isVast, outlook, skyView, vastSpot } from './outlook';
+import { headNoun, scriptWords } from './script-words';
+import { isOverhead, isVast, openness, outlook, skyView, vastSpot } from './outlook';
 import { levelled, lyingOff, movedTo, spotCarriers, stageMarks } from './set-marks';
 import { headingMark, isCalled, type StageMark } from './stage-marks';
 
@@ -133,8 +133,9 @@ export function thingNamed(
     const has = new Set([...wordsOf(o.name), ...wordsOf(label)]);
     // 'the fire' is the fireplace where nothing else is called so
     const same = has.has(last);
-    if (!same && ![o.name, label].some((n) => isCalled(n.replace(/[_.\d]+/g, ' ').trim(), last) === 2))
-      continue;
+    // a boat shed has the word, and is a shed
+    const is = [o.name, label].some((n) => isCalled(n.replace(/[_.\d]+/g, ' ').trim(), last) === 2);
+    if (!same && !is) continue;
     const own = sets.length ? collectionAncestry(doc, o.collection).find((id) => named.has(id)) : undefined;
     if (own && set && own !== set) continue;
     const fits = want.filter((w) => has.has(w));
@@ -150,6 +151,7 @@ export function thingNamed(
     const score =
       (fits.length + (same ? 0 : 0.5)) * 4 -
       (has.size - fits.length) * 0.5 -
+      (is ? 0 : 3) -
       (o.parent ? 1 : 0) +
       (own && own === set ? 1 : 0);
     if (!best || score > best.score) best = { id: o.id, score };
@@ -693,6 +695,29 @@ const AROUND_VIEWS = ['LOW', 'WIDE', 'REVERSE', 'HIGH'];
 /** … for a thing the script shows and nobody has made. */
 const DETAIL_VIEWS = ['DETAIL', 'LOW', 'REVERSE', 'MEDIUM', 'WIDE', 'HIGH'];
 
+/** What a place is shown with its sky for, and its horizon. */
+const OF_SKY =
+  /\b(?:sky|stars?|moon|sun(?:rise|set)?|clouds?|lightning|thunder\w*|storm|rainbow|aurora|comet)\b/i;
+const OF_HORIZON = /\b(?:sea|ocean|horizon|distance|far (?:off|out|away))\b/i;
+/** How a place is shown then: not from above. */
+const SKY_VIEWS = ['WIDE', 'REVERSE', 'LOW', 'MEDIUM', 'HIGH'];
+
+/** The camera places of a set for a picture of its sky or its horizon: the farther they see, the sooner. */
+function farSpots(scene: DeskScene, spots: readonly CameraSpot[], text: string, frame: number): CameraSpot[] {
+  const rank = (v: CameraSpot): number => SKY_VIEWS.indexOf(v.shot);
+  const far = (v: CameraSpot): number => {
+    if (!OF_HORIZON.test(text)) return 0;
+    const [x, y] = [0, 1].map((i) => v.pose.target[i] - v.pose.position[i]);
+    const l = Math.hypot(x, y);
+    return l < 0.1 ? 0 : Math.round(3 * openness(scene, v.pose.position, [x / l, y / l], v.pose.lens, frame));
+  };
+  return spots
+    .filter((v) => rank(v) >= 0)
+    .map((v) => ({ v, far: v.shot === 'HIGH' ? -1 : far(v) }))
+    .sort((a, b) => b.far - a.far || rank(a.v) - rank(b.v))
+    .map(({ v }) => v);
+}
+
 /** The least of the picture's height somebody would take standing, to be seen doing something. */
 const SEEN_DOING = 0.13;
 /** How far from the middle of the picture (its half) they may be then. */
@@ -713,17 +738,11 @@ function figureIn(scene: DeskScene, pose: CameraPose, id: string, frame: number,
   return p.stature / (2 * chest.depth * view.tanV);
 }
 
-/** Points of a body from the eyes to the feet: how far down from the eyes, and how much each counts. */
-const BODY_PARTS = [
-  [0, 2],
-  [0.2, 2],
-  [0.45, 2],
-  [0.72, 1],
-  [1, 1],
-] as const;
+/** Points of a body: how far down from the eyes to the feet. */
+const BODY_PARTS = [0, 0.2, 0.45, 0.72, 1] as const;
 /** More of somebody than this is not behind crates, when another side shows them better by so much. */
-const COVERED_MOST = 0.3;
-const COVERED_LESS = 0.25;
+const COVERED_MOST = 0.22;
+const COVERED_LESS = 0.15;
 
 /** How much of what a shot shows of somebody stands behind the set (0–1), over its length. */
 function coveredShare(scene: DeskScene, s: ShotData, id: string): number {
@@ -733,11 +752,11 @@ function coveredShare(scene: DeskScene, s: ShotData, id: string): number {
     const v = s.camera ? scene.camera(s.camera, f) : null;
     if (!p || p.hidden || !v) continue;
     const rays = scene.viewRays(f);
-    for (const [down, weight] of BODY_PARTS) {
+    for (const down of BODY_PARTS) {
       const at = p.eyes.map((e, i) => e + (p.feet[i] - e) * down) as Vec3;
       if (!inPicture(projectPoint(v, at), 1)) continue;
-      all += weight;
-      if (hiddenBehind(rays, v.position, [at])) covered += weight;
+      all++;
+      if (hiddenBehind(rays, v.position, [at])) covered++;
     }
   }
   return all ? covered / all : 0;
@@ -765,7 +784,8 @@ export function showsPlace(
 /**
  * The place the shot `s` shows its set from: the first way no other shot of the film shows it, in which those
  * of `people` are seen doing what they do. Null when they are in none. `there`: the ways that show the part of
- * the set the scene's heading names: they come first, and rather one of them again than another.
+ * the set the scene's heading names: they come first, and rather one of them again than another. `order`: the
+ * kinds of views in the order they are tried, null for the spots as they come.
  */
 function placeSpot(
   scene: DeskScene,
@@ -773,12 +793,12 @@ function placeSpot(
   s: ShotData,
   people: readonly string[],
   chosen: readonly CameraSpot[],
-  order: readonly string[] = PLACE_VIEWS,
+  order: readonly string[] | null = PLACE_VIEWS,
   there: readonly CameraSpot[] = [],
 ): CameraSpot | null {
-  const seen = order
-    .flatMap((v) => spots.filter((x) => x.shot === v))
-    .filter((v) => people.every((id) => figureIn(scene, v.pose, id, s.frame_start, LOOKED_AT) >= SEEN_DOING));
+  const seen = (order ? order.flatMap((v) => spots.filter((x) => x.shot === v)) : [...spots]).filter((v) =>
+    people.every((id) => figureIn(scene, v.pose, id, s.frame_start, LOOKED_AT) >= SEEN_DOING),
+  );
   const best = seen.filter((v) => there.includes(v));
   const views = best.length ? best : seen;
   const taken = getShots(scene.doc).flatMap((x) => {
@@ -842,7 +862,7 @@ const BUILDING_NEARER = [1, 0.8, 0.65, 0.5] as const;
 
 /**
  * A picture of a thing, `high` metres of the scene high: from the side the scene is filmed from, a little
- * round its corner; what lies low is looked down at, what stands tall is met at its height, and what hangs over
+ * round its corner; what lies flat is looked down at, what stands tall is met at its height, and what hangs over
  * their heads or is larger than people is looked up at.
  */
 function thingView(
@@ -860,7 +880,10 @@ function thingView(
   const lens = high < 0.7 ? 85 : high < 1.6 ? 50 : 35;
   const reach = (high * lens * scene.aspect) / DESK_SENSOR_WIDTH_MM;
   const [bx, by] = audienceSide(scene, line, s.frame_start) ?? [0, -1];
-  const down = b.min[2] > OVERHEAD_M ? -14 : b.min[2] > 1.2 ? 4 : high > 1.6 ? 12 : 32;
+  const [wide, deep, tall] = [0, 1, 2].map((i) => b.max[i] - b.min[i]);
+  // a letter is looked down at, a lantern or a jug is seen from its side
+  const flat = tall < 0.4 * Math.max(wide, deep);
+  const down = b.min[2] > OVERHEAD_M ? -14 : b.min[2] > 1.2 ? 4 : high > 1.6 ? 12 : flat ? 36 : 16;
   const around = (deg: number, steeper: number, nearer: number): CameraPose => {
     const r = (deg * Math.PI) / 180;
     const e = (Math.min(75, down + steeper) * Math.PI) / 180;
@@ -890,7 +913,7 @@ function thingView(
   ];
   const bodies = people.flatMap((id): Vec3[] => {
     const f = s.subjects.includes(id) ? null : scene.subject(id, s.frame_start);
-    return f && !f.hidden ? [f.feet, f.chest, f.eyes] : [];
+    return f && !f.hidden ? [f.feet, f.chest, f.eyes, f.head] : [];
   });
   /** Whether nobody else stands in the picture, half cut off at its edge. */
   const alone = ({ position: p, lens: mm }: CameraPose): boolean => {
@@ -907,10 +930,14 @@ function thingView(
   };
   let first: CameraPose | null = null;
   let best: CameraPose | null = null;
+  // where no view shows enough of it, the one that shows most
+  let most = { p: poses[0], seen: 0 };
   for (const p of poses) {
     const at = { position: p.position, target: p.target, lens_mm: p.lens, end: null };
     if (!inTheOpen(scene, at, s.frame_start)) continue;
-    if (thingSeen(scene, p.position, b, s.frame_start) < 0.6) continue;
+    const seen = thingSeen(scene, p.position, b, s.frame_start);
+    if (seen > most.seen) most = { p, seen };
+    if (seen < 0.6) continue;
     first ??= p;
     const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
     if (alone(p) && outsideIn(scene, view, p.target, s.frame_start) < 0.02) {
@@ -918,7 +945,7 @@ function thingView(
       break;
     }
   }
-  startAt(ctx, scene, s, best ?? first ?? poses[0]);
+  startAt(ctx, scene, s, best ?? first ?? most.p);
 }
 
 /** Gives a shot's camera a start, with as much of its move as has room. */
@@ -1164,6 +1191,9 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     if (!plan) continue;
     const { spots, there } = afloat ? viewsAt(s.frame_start) : atFirst;
     const cast = castPlan(doc, plan, { set: o.set, scene, frame: s.frame_start, number });
+    // the Harbour Inn is not the harbour
+    if (cast.thing && isPlace(doc, plan.what, o.set, o.place ?? ''))
+      if (isCalled(doc.getObject(cast.thing)!.name, headNoun(plan.what)) !== 2) cast.thing = null;
     const why = (text: string) => {
       free.delete(s.id);
       out.planned.push({ id: s.id, name: s.name, why: text });
@@ -1197,9 +1227,13 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     const absent = plan.purpose === 'INSERT' && !around && !isThere;
     // the place as its set shows it, when those who do something in it are seen there; else a wide shot of them
     const order = around ? AROUND_VIEWS : absent ? DETAIL_VIEWS : PLACE_VIEWS;
+    const chosen = [...places.values()];
+    const sky = !absent && !cast.actors.length && (OF_SKY.test(plan.text) || OF_HORIZON.test(plan.text));
     const spot =
       isThere || around || absent
-        ? placeSpot(scene, spots, s, isThere ? cast.actors : [], [...places.values()], order, there)
+        ? sky
+          ? placeSpot(scene, farSpots(scene, spots, plan.text, s.frame_start), s, [], chosen, null)
+          : placeSpot(scene, spots, s, isThere ? cast.actors : [], chosen, order, there)
         : null;
     if (absent && spot) missing.set(s.id, plan.what);
     if (spot) {

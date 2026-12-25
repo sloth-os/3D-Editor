@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotFilmData, ShotObject } from '../doc/types';
+import { isOfHour } from '../eval/shot-scene';
 import { collectionMembers } from '../instancing/collections';
 import { suggestNames } from '../operators/params-check';
 import { listed, refuse } from './params';
@@ -51,21 +52,34 @@ export const thingsIn = (doc: SceneDoc, wanted: readonly string[], said: Said): 
 
 /**
  * The records of a scene or shot (ShotObject) with some things taken out and others shown again. `over`: the records
- * they lie over, those of the scene for a shot.
+ * they lie over, those of the scene for a shot. What stands for a thing at the hour of the scene goes and comes with it.
  */
 export function takeOut(
+  doc: SceneDoc,
   has: Readonly<Record<string, ShotObject>> | undefined,
   hide: readonly string[],
   show: readonly string[],
   over: Readonly<Record<string, ShotObject>> | undefined = undefined,
 ): Record<string, ShotObject> {
   const out = { ...has };
-  for (const id of hide) out[id] = { ...out[id], hide: true };
-  for (const id of show) {
+  const ofHour = (id: string): string[] =>
+    Object.keys({ ...over, ...has }).filter((x) => {
+      const o = doc.getObject(x);
+      return o?.parent === id && isOfHour(o);
+    });
+  const put = (id: string, hidden: boolean | null): void => {
     const { hide: _, ...rest } = out[id] ?? {};
-    if (over?.[id]?.hide) out[id] = { ...rest, hide: false };
+    if (hidden !== null) out[id] = { ...rest, hide: hidden };
     else if (Object.keys(rest).length) out[id] = rest;
     else delete out[id];
+  };
+  for (const id of hide.flatMap((x) => [x, ...ofHour(x)])) put(id, true);
+  for (const id of show) {
+    const stand = ofHour(id);
+    for (const x of stand) put(x, !over || over[x]?.hide ? false : null);
+    // the thing itself stays away at this hour
+    if (!stand.length) put(id, over?.[id]?.hide ? false : null);
+    else if (over) put(id, null);
   }
   return out;
 }

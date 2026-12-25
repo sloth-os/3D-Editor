@@ -598,17 +598,42 @@ export class PerformHands extends PerformMoves {
     const from = Math.max(t.from, p.free);
     this.look(p, { type: 'WHO', who: to }, from - 3, b.text);
     this.look(other, { type: 'WHO', who: p.b.who }, from, b.text);
-    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
-    const offered = this.reach(p, clip, from, Math.max(t.to, from + this.frames(1.4)), b.text);
+    // who sits does not turn to them: the hand goes there
+    const sits = p.stance !== 'stand';
+    const clip = sits
+      ? this.reaching(p)
+      : this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const until = Math.max(t.to, from + this.frames(1.4));
+    const meet = sits ? this.between(p, other) : undefined;
+    const offered = this.reach(p, clip, from, until, b.text, meet && { ...meet, what: to });
     if (d.verb === 'offer' || other.holds) return null;
     const taken = this.reach(other, this.reaching(other), offered - 2, offered + this.frames(1.2), b.text, {
       what: p.holds!.act.what,
-      object: p.holds!.act.thing,
+      ...(meet ? { point: meet.point } : { object: p.holds!.act.thing }),
       back: true,
     });
+    if (sits) {
+      // held out until it is taken, and as long again as the arm needs to come back
+      const held = this.s.acts.findLast((a): a is ClipAct => a.type === 'CLIP' && a.who === p.b.who);
+      if (held?.from === from) held.to = Math.max(held.to, taken + this.frames(0.8));
+    }
     const act = this.letGo(p, taken);
     this.hold(other, { ...this.asThing(act), id: act.thing }, taken + this.frames(0.25), b.text);
     return null;
+  }
+
+  /** Where two hands meet: who sits holds a thing out to the one who stands beside them. */
+  private between(p: Player, other: Player): { point: Vec3 } {
+    const far = flat(p.at, other.at) || 1;
+    const k = Math.min(0.55, 0.6 * far) / far;
+    const floor = p.floor ?? p.at[2];
+    return {
+      point: [
+        p.at[0] + k * (other.at[0] - p.at[0]),
+        p.at[1] + k * (other.at[1] - p.at[1]),
+        floor + Math.min(0.56 * p.b.height, 0.66 * other.b.height),
+      ],
+    };
   }
 
   private asThing(act: Extract<Act, { type: 'HOLD' }>): PerformThing {
