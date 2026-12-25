@@ -62,11 +62,7 @@ Then we will go and look at it together.
 
 EXT. MEADOW - NIGHT
 
-A wide meadow under the stars. Fireflies drift over the grass.
-
-Pim and Grum walk to the old oak.
-
-Grum looks up at the sky.
+PIM and GRUM stand under the old oak. Fireflies drift around them.
 
 GRUM
 (whispering)
@@ -79,6 +75,8 @@ Grum smiles.
 
 GRUM
 Can we stay a little?
+
+Pim and Grum sit down.
 
 > THE END <
 `;

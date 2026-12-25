@@ -1,9 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
-import type { OperatorContext, ReportLevel } from '../operators/context';
-import { OperatorError } from '../operators/context';
-import { operatorMemoryRefusal } from '../operators/memory';
-import type { OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
+import type { CallRunner } from './call-runner';
 import { filmCall, type FilmCall } from './calls';
 import { roleActor } from './stage-shots';
 import { filmSteps, type FilmStepId } from './steps';
@@ -20,57 +17,15 @@ import { filmTimeline } from './timeline';
 export const QUICKSTART_STAGES = ['SCRIPT', 'SHOTS', 'FILM'] as const;
 export type QuickstartStage = (typeof QUICKSTART_STAGES)[number];
 
-const STEPS_OF: Readonly<Record<QuickstartStage, readonly FilmStepId[]>> = {
+const STEPS_OF = {
   SCRIPT: ['breakdown'],
   SHOTS: ['cast', 'sets', 'effects', 'shots'],
-  FILM: ['voices', 'acting', 'light', 'titles', 'subtitles', 'music', 'ambience', 'sounds'],
-};
+  ACTING: ['voices', 'acting', 'titles'],
+  // (these go by the final lengths of the shots)
+  FINISH: ['light', 'subtitles', 'music', 'ambience', 'sounds'],
+} as const satisfies Record<string, readonly FilmStepId[]>;
 /** A step may ask for another round of calls (a set for one scene lets others share it). */
 const ROUNDS = 4;
-
-export interface QuickstartLog {
-  operator: string;
-  params: Record<string, unknown>;
-  /** What it warned of. */
-  warnings: string[];
-  /** Why it did not work; the rest goes on without it. */
-  failed?: string;
-}
-
-/** Runs operators inside of another one: one undo step, and what they say is kept. */
-export class CallRunner {
-  readonly log: QuickstartLog[] = [];
-
-  constructor(
-    private readonly reg: OperatorRegistry,
-    private readonly ctx: OperatorContext,
-  ) {}
-
-  run(call: FilmCall, must = false): unknown {
-    const entry: QuickstartLog = { operator: call.operator, params: call.params, warnings: [] };
-    this.log.push(entry);
-    const ctx: OperatorContext = {
-      ...this.ctx,
-      report: (level: ReportLevel, message: string) => {
-        if (level !== 'INFO') entry.warnings.push(message);
-      },
-    };
-    try {
-      const def = this.reg.get(call.operator);
-      if (!def) throw new OperatorError(`There is no operator ${call.operator}`, 'NOT_FOUND');
-      const params = this.reg.parseParams(call.operator, call.params);
-      const ready = this.reg.poll(ctx, call.operator);
-      if (ready !== true) throw new OperatorError(ready, 'POLL_FAILED');
-      const refused = operatorMemoryRefusal(call.operator, ctx, params);
-      if (refused) throw new OperatorError(refused, 'OUT_OF_MEMORY');
-      return def.execute(ctx, params);
-    } catch (err) {
-      if (must || !(err instanceof OperatorError)) throw err;
-      entry.failed = err.message;
-      return null;
-    }
-  }
-}
 
 /** The calls that write the script of a film and what it is about. */
 function scriptCalls(o: QuickstartInput): FilmCall[] {
@@ -140,13 +95,14 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
   }
   if (stage >= 2) {
     if (o.look) run.run(filmCall('look.apply_preset', { preset: o.look, target: 'film' }));
-    steps('FILM');
+    steps('ACTING');
     openWithTitle();
+    steps('FINISH');
   }
   return { guessed };
 
   /** Does what the steps of a stage ask for, until they ask for nothing else. */
-  function steps(of: QuickstartStage): void {
+  function steps(of: keyof typeof STEPS_OF): void {
     const sent = new Set<string>();
     for (const id of STEPS_OF[of])
       for (let k = 0; k < ROUNDS; k++) {

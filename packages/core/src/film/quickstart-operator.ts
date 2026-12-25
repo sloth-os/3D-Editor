@@ -4,7 +4,8 @@ import { getShots } from '../desk/shots';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { parseFountain } from './fountain';
 import { refuse } from './params';
-import { CallRunner, QUICKSTART_STAGES, quickstart, quickstartReport } from './quickstart';
+import { CallRunner } from './call-runner';
+import { QUICKSTART_STAGES, quickstart, quickstartReport } from './quickstart';
 import { FILM_TEMPLATES, filmTemplate } from './templates';
 import { scriptScenes } from './scenes';
 

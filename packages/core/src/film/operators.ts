@@ -6,6 +6,7 @@ import { registerFontOperators } from './font-operators';
 import { registerMediaOperators } from './media';
 import { registerPaceOperators } from './pace-operators';
 import { registerPerformOperators } from './perform-operators';
+import { registerInterchange } from './interchange/operators';
 import { registerQuickstart } from './quickstart-operator';
 import { registerStageOperators } from './stage-operators';
 import { registerStoryOperators } from './story-operators';
@@ -21,5 +22,6 @@ export function registerFilmOperators(reg: OperatorRegistry): void {
   registerPaceOperators(reg);
   registerFontOperators(reg);
   registerMediaOperators(reg);
+  registerInterchange(reg);
   registerQuickstart(reg);
 }
