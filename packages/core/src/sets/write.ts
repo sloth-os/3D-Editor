@@ -772,16 +772,38 @@ export function listSets(doc: SceneDoc): SetRecord[] {
     .filter((r): r is SetRecord => r !== null);
 }
 
-/** Height of a set's ground at a place given in the scene's coordinates; null: there is no ground. */
+const WATER = /\b(water|sea|ocean|lake|pond|river|pool|stream|lagoon|creek|brook|canal)\b/i;
+const GROUND =
+  /\b(ground|floor|terrain|street|road|path|paving|pavement|lawn|sand|beach|field|deck|snow|dirt|yard)\b/i;
+
+/** What a part of a set is to those who go about in it. */
+export type SurfaceKind = 'GROUND' | 'WATER' | 'SOLID';
+
+export function surfaceOf(o: ObjectData): SurfaceKind {
+  const key = o.custom_props[SET_PROPS_KEYS.key];
+  // single things of a set stand on its ground; the surfaces made for it are named for what they are
+  if (typeof key === 'string' && o.custom_props[SET_PROPS_KEYS.placed] !== undefined) return 'SOLID';
+  const name = `${typeof key === 'string' ? key.replace(/_/g, ' ') : ''} ${o.name}`;
+  if (WATER.test(name)) return 'WATER';
+  return GROUND.test(name) ? 'GROUND' : 'SOLID';
+}
+
+/**
+ * Height of a set's ground at a place given in the scene's coordinates, of its pavement where one lies over the road;
+ * null: there is no ground.
+ */
 export function groundHeight(doc: SceneDoc, set: SetRecord, x: number, y: number): number | null {
-  const ground = doc
+  const heights = doc
     .listObjects()
-    .find(
-      (o) =>
-        o.parent === set.root && ['ground', 'floor'].includes(String(o.custom_props[SET_PROPS_KEYS.key])),
-    );
-  const mesh = ground?.data ? doc.getMesh(ground.data) : null;
-  if (!ground || !mesh) return null;
+    .filter((o) => o.parent === set.root && o.type === 'MESH' && surfaceOf(o) === 'GROUND')
+    .flatMap((o) => heightOn(doc, o, x, y) ?? []);
+  return heights.length ? Math.max(...heights) : null;
+}
+
+/** The highest point of an object over or under a place, null when it has nothing there. */
+function heightOn(doc: SceneDoc, ground: ObjectData, x: number, y: number): number | null {
+  const mesh = ground.data ? doc.getMesh(ground.data) : null;
+  if (!mesh) return null;
   const m = doc.worldMatrix(ground.id);
   const inv = invert4(m);
   if (!inv) return null;

@@ -125,6 +125,8 @@ export function standingThings(doc: SceneDoc, scenes: readonly ScriptScene[]): S
 const BESIDE_M = 0.5;
 /** How much the ground may rise under a thing (m, for each metre of it). */
 const SLOPE = 0.3;
+/** How uneven the ground under a thing may be (m): less than a kerb is high. */
+const KERB_M = 0.12;
 /** Where it is put, seen from whom it is for, turned from the way they look: before them, aside, behind. */
 const ASIDE = [90, -90, 60, -60, 120, -120, 0, 180];
 const BEFORE = [30, -30, 60, -60, 0, 90, -90, 180];
@@ -200,8 +202,10 @@ function spotFor(
   return null;
 }
 
-/** Whether there is bare ground all round a place, no higher or lower than it may be. */
+/** Whether there is bare ground all round a place, even and no higher or lower than whoever is at it. */
 function level(space: SetSpace, at: Readonly<Vec3>, r: number): boolean {
+  const middle = space.groundAt(at[0], at[1]);
+  if (middle === null || Math.abs(middle - at[2]) > SLOPE * (r + 1.5)) return false;
   for (const far of [0, 0.5 * r, r])
     for (let k = 0; k < (far ? 8 : 1); k++) {
       const a = (k * Math.PI) / 4;
@@ -209,7 +213,10 @@ function level(space: SetSpace, at: Readonly<Vec3>, r: number): boolean {
       const ground = space.groundAt(x, y);
       const top = space.footing(x, y, at[2] + 2);
       if (ground === null || top === null || top - ground > 0.12) return false;
-      if (Math.abs(ground - at[2]) > SLOPE * (r + 1.5)) return false;
+      if (Math.abs(ground - middle) > 0.06 + SLOPE * far) return false;
+      // a slope goes on to the other side; a kerb does not, and nothing stands across one
+      const over = space.groundAt(2 * at[0] - x, 2 * at[1] - y);
+      if (over === null || Math.abs(ground + over - 2 * middle) > KERB_M) return false;
     }
   return true;
 }

@@ -286,7 +286,9 @@ function fit(m: StageMark, words: readonly PlaceWord[]): number {
   return score;
 }
 
-const SITTING = /\b(?:sit|sits|sitting|seated|sat|perch|perches|perched|slumps?|slumped)\b/i;
+/** Sitting, by its verb or by what one is on: 'waits on a bench'. */
+const SITTING =
+  /\b(?:sit|sits|sitting|seated|sat|perch|perches|perched|slumps?|slumped)\b|\b(?:waits?|waiting|reads?|reading|rests?|resting|dozes?|dozing|writes?|writing|knits?|knitting|eats?|eating)\b[^.;]{0,25}? on (?:an?|the|his|her|their) (?:\w+ )?(?:bench|chair|armchair|stool|sofa|couch|log|stump|swing|throne|seat)\b/i;
 const LYING = /\b(?:lie|lies|lying|sleep|sleeps|sleeping|asleep|naps?|napping)\b/i;
 /** Sat or lain on, not in: no seat is meant. */
 const ON_THE_FLOOR =

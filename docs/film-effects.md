@@ -815,8 +815,8 @@ stay on the objects they are given.
 { "kind": "ARC", "from": "Ruth", "from_bone": "hand.R", "to": "Otto", "frame": 30, "length": 20, "color": [0.5, 1, 0.4] }
 ```
 
-LIGHTNING without `from` and `to` needs only its `scene`: it strikes far off in the sky of the shot that
-speaks of it, beside the middle of the picture, half a second after the shot begins.
+LIGHTNING without `from` and `to` needs only its `scene`: it strikes far off in the sky of the shot
+that speaks of it, beside the middle of the picture, half a second after the shot begins.
 
 It returns the frames of the strikes. `sound.design` lets the thunder follow each flash, three
 seconds for each kilometre, and gives arcs, beams, what breaks, burns away or appears, crowds and

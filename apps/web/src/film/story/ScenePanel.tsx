@@ -246,7 +246,10 @@ function Role({ s, role, line }: PanelProps & { role: FilmRole; line: string }) 
         ]}
         onChange={(v) =>
           v === MAKE
-            ? openOperator('character.create', { name: wordsOf(role.name) })
+            ? openOperator('character.create', {
+                name: wordsOf(role.name),
+                ...(role.notes ? { about: role.notes.slice(0, 400) } : {}),
+              })
             : set({ actor: v || null })
         }
       />
