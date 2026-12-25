@@ -110,6 +110,12 @@ export function shotStillness(doc: SceneDoc, shot: ShotData, film = filmTimeline
   const [from, to] = [shot.frame_start, shot.frame_end];
   const n = to - from + 1;
   const byBody = new Map<string, Float64Array>();
+  const bodies = new Map<string, string>();
+  const body = (id: string): string => {
+    let b = bodies.get(id);
+    if (b === undefined) bodies.set(id, (b = bodyOf(doc, id)));
+    return b;
+  };
   const clips = new Set<string>();
   const own = (id: string) => {
     let a = byBody.get(id);
@@ -129,15 +135,16 @@ export function shotStillness(doc: SceneDoc, shot: ShotData, film = filmTimeline
     let face = faces.get(c.target_id);
     if (!face) faces.set(c.target_id, (face = faceCurveKeys(doc, c.target_id)));
     if (face.has(fcurveKey(c))) continue;
-    movesOf(c, from, to, (f, v) => add(own(bodyOf(doc, c.target_id)), f, v / step));
+    const a = own(body(c.target_id));
+    movesOf(c, from, to, (f, v) => add(a, f, v / step));
   }
   for (const o of doc.listObjects()) {
     for (const t of o.nla_tracks ?? [])
       for (const s of t.strips)
         if (!t.mute && !s.mute && s.frame_start <= to && s.frame_end >= from) {
-          clips.add(bodyOf(doc, o.id));
+          clips.add(body(o.id));
           for (let f = Math.max(from, Math.floor(s.frame_start)); f < Math.min(to + 1, s.frame_end); f++)
-            add(own(bodyOf(doc, o.id)), f, 2);
+            add(own(body(o.id)), f, 2);
         }
     const way = swarmOf(o)?.points ?? [];
     way.forEach((p, i) => {

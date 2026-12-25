@@ -48,7 +48,8 @@ describe('the shots of a scene', () => {
     const shots = plan(action);
     const [way, then] = shots.slice(-2);
     expect([way.text, then.text]).toEqual(['Anna runs to the gate', 'Anna looks out.']);
-    expect([way.framing, then.framing]).toEqual(['full', 'medium_close']);
+    // (the three were seen full just before: she runs in another size)
+    expect([way.framing, then.framing]).toEqual(['wide', 'medium_close']);
     expect(way.beats.map((b) => b.beat)).toEqual(then.beats.map((b) => b.beat));
     // the cut falls where people going through it have found the way to end
     const beat = way.beats[0].beat;
