@@ -33,11 +33,11 @@ const STRIPS: Record<SoundBus, { label: string; param: string; make: [string, st
     label: 'Effects',
     param: 'effects',
     make: [
-      ['sound.foley', 'Steps and touches'],
-      ['sound.space', 'Rooms'],
+      ['sound.foley', 'Steps, touches'],
+      ['sound.space', 'Echo of rooms'],
     ],
   },
-  AMBIENCE: { label: 'Ambience', param: 'ambience', make: [['sound.ambience', 'Sound of the places']] },
+  AMBIENCE: { label: 'Ambience', param: 'ambience', make: [['sound.ambience', 'Places and air']] },
   MUSIC: { label: 'Music', param: 'music', make: [['sound.score', 'Score the film']] },
 };
 const ORDER: readonly SoundBus[] = ['DIALOGUE', 'EFFECTS', 'AMBIENCE', 'MUSIC'];
@@ -109,12 +109,12 @@ export function Mixer({ s }: PanelProps) {
                 </button>
               </div>
               <div class="mixer-make">
+                {!used.has(bus) && <span>Nothing in it yet</span>}
                 {make.map(([op, words]) => (
-                  <button key={op} type="button" onClick={() => openOperator(op)}>
+                  <button key={op} type="button" title={words} onClick={() => openOperator(op)}>
                     {words}…
                   </button>
                 ))}
-                {!used.has(bus) && <span>Nothing in it yet</span>}
               </div>
             </section>
           );

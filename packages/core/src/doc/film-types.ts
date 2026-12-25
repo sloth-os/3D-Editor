@@ -463,7 +463,6 @@ export interface SceneHour {
   wrote: { lights: string[]; objects: string[]; materials: string[]; world: string[]; look: string[] };
 }
 
-/** A note of a review of the shot. */
 /** A line drawn over the picture of a review note. */
 export interface NoteStroke {
   /** '#rrggbb' */
@@ -473,6 +472,8 @@ export interface NoteStroke {
   /** x, y, x, y …: shares of the picture's width and height, from its upper left corner. */
   points: number[];
 }
+
+/** A note of a review of the shot. */
 export interface ReviewNote {
   id: string;
   author: string;
