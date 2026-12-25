@@ -292,8 +292,22 @@ export interface ActionData {
    * the ratio when it plays on a larger or smaller one (NlaStripData.location_scale). Absent: unknown.
    */
   rig_size?: number;
+  /**
+   * The skeleton it was recorded on, at rest, facing −Y with its feet at 0: motion capture brings its own, and
+   * mocap.retarget carries the motion over from it. Absent: the bones of the film's own figures.
+   */
+  skeleton?: ClipBone[];
   tags: string[];
   description: string;
+}
+
+/** A bone of a clip's own skeleton (see BoneData). */
+export interface ClipBone {
+  name: string;
+  parent: string | null;
+  head: Vec3;
+  tail: Vec3;
+  roll: number;
 }
 
 export const NLA_BLENDS = ['REPLACE', 'ADD', 'COMBINE'] as const;
@@ -463,6 +477,16 @@ export interface SceneHour {
   wrote: { lights: string[]; objects: string[]; materials: string[]; world: string[]; look: string[] };
 }
 
+/** A line drawn over the picture of a review note. */
+export interface NoteStroke {
+  /** '#rrggbb' */
+  color: string;
+  /** Width as a share of the picture's height. */
+  width: number;
+  /** x, y, x, y …: shares of the picture's width and height, from its upper left corner. */
+  points: number[];
+}
+
 /** A note of a review of the shot. */
 export interface ReviewNote {
   id: string;
@@ -472,6 +496,8 @@ export interface ReviewNote {
   frame: number | null;
   resolved: boolean;
   created_at: string;
+  /** What was drawn over the picture (absent: nothing). */
+  drawing?: NoteStroke[];
 }
 
 /** A line of the script heard in a shot (or the part of it heard there). */
@@ -533,6 +559,8 @@ export interface ShotFilmData {
   materials?: Record<string, ShotMaterial>;
   /** The hour it plays at when it is not that of its scene (set.time_of_day). */
   hour?: SceneHour | null;
+  /** Shows the plants that stand before the faces of its people too (eval/trimmed.ts leaves them out else). */
+  through_plants?: boolean;
   /** What this shot changes of the film's look. */
   look: Partial<LookSettings> | null;
   /** How it begins from the shot before it (null: a cut). */

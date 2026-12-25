@@ -1,13 +1,17 @@
 import { applyPose, cutActor, faceTo, lookAt, refreshAttached } from '../desk/characters';
 import { isHumanoidKind } from '../desk/characters/kinds';
+import { carriedBeside, hangingOf, hasHandle } from '../desk/characters/handles';
 import { moveActor } from '../desk/characters/locomotion';
-import type { ActorMeta } from '../desk/characters/rig';
+import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
 import { cutCurve, withKeysAt } from '../anim/keys';
 import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
-import { applyClip } from '../clips/act/apply';
+import { applyClip, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
+import type { ReachFor } from '../clips/act/goals';
+import { applyClipAt, reachWithHand } from '../clips/act/hands';
+import type { HumanClip } from '../clips/act/types';
 import { animalClip, libraryClip } from '../clips/library';
 import { idleClip, INTO, OUT_OF, poseOf } from './perform-clips';
 import type { Act, ActType, BodyStance, Performer } from './perform-stage';
@@ -28,6 +32,9 @@ const IDLE_S = 0.8;
 const SWAY = 0.3;
 /** Frames at 24 fps in which a look has come: one that begins with the picture is there already. */
 const LOOKED = 16;
+/** Seconds in which an arm that goes for something is there (`perform-clips.ts`), and nearer than this it has it (m). */
+const REACHES_S = 0.5;
+const HAS_IT_M = 0.08;
 /** What a cut ends: the way somebody goes and how their bones move, not whom they look at or what they hold. */
 const MOVES = /^(?:location|rotation_euler|pose\.bones\[.+\]\.(?:location|rotation_euler))$/;
 
@@ -257,6 +264,8 @@ export class PerformWriter {
   /** Plays a clip, or a pose of the desk; the answer: the frame it is over at. */
   private clip(meta: ActorMeta, a: ActOfType<'CLIP'>, person: boolean, stance: BodyStance): number {
     const { doc } = this;
+    const to = person ? this.handsAt(a) : null;
+    if (to && a.clip === 'pose:reach') return this.reaches(meta.id, a, to);
     if (a.clip.startsWith('pose:')) {
       const blend = Math.max(4, Math.round(0.35 * this.times.fps));
       const top = Math.max(a.from + blend + 2, a.to - blend);
@@ -290,7 +299,7 @@ export class PerformWriter {
     }
     const clip = libraryClip(a.clip);
     if (!clip) return a.to;
-    const r = applyClip(doc, meta.id, clip, {
+    const r = this.acted(meta.id, a, clip, to, {
       ...o,
       layer: a.upper ? 'upper' : 'auto',
       strength: a.strength,
@@ -298,6 +307,67 @@ export class PerformWriter {
     });
     this.played(meta.id, a, r);
     return r.frames[1];
+  }
+
+  /** What the hands of an act go to, null when they go to nothing that is there. */
+  private handsAt(a: ActOfType<'CLIP'>): ReachFor | null {
+    const { object, who, point } = a.at ?? {};
+    if (object) return this.doc.getObject(object) ? { object } : null;
+    if (point) return { point };
+    const other = who ? roleActor(this.doc, who) : null;
+    return other ? { actor: other, part: 'shoulder' } : null;
+  }
+
+  /** Plays a clip; its hands are at the thing while they have hold of it. The eyes are led by the looks of the scene. */
+  private acted(
+    id: string,
+    a: ActOfType<'CLIP'>,
+    clip: HumanClip,
+    to: ReachFor | null,
+    o: ApplyClipOptions,
+  ): AppliedClip {
+    // a hug knows where the arms go
+    if (!to || !clip.contacts?.length || to.actor) return applyClip(this.doc, id, clip, o);
+    const r = applyClipAt(this.doc, id, clip, o, { ...to, look: 0 });
+    this.short(a, r.reach.hands);
+    return r;
+  }
+
+  /** An arm goes to something and stays there, or comes back. */
+  private reaches(id: string, a: ActOfType<'CLIP'>, to: ReachFor): number {
+    const { fps } = this.times;
+    const come = Math.max(4, Math.round((REACHES_S * fps) / a.speed));
+    const there = a.from + come;
+    const until = a.at?.back ? there + 2 : Math.max(there + 2, a.to - come);
+    const { hands } = reachWithHand(this.doc, id, {
+      ...to,
+      hand: a.at?.hand ?? 'right',
+      frame: there,
+      until,
+      come,
+      go: a.at?.back ? Math.max(4, a.to - until) : come,
+      look: 0,
+      ...(a.at?.back && to.object ? { takes: this.carried(id, to.object, there) } : {}),
+    });
+    this.short(a, hands);
+    return Math.max(a.to, until + 4);
+  }
+
+  /** Where somebody carries a thing they take. */
+  private carried(actor: string, thing: string, frame: number): 'before' | 'beside' {
+    const { doc } = this;
+    const named = hasHandle(doc.getObject(thing)?.name ?? '');
+    const hangs = named ? hangingOf(doc, new FrameState(doc, frame), thing) : null;
+    return hangs && carriedBeside(hangs, requireActor(doc, actor).height) ? 'beside' : 'before';
+  }
+
+  /** Tells of hands that did not get to where they go. */
+  private short(a: ActOfType<'CLIP'>, hands: readonly { hand: string; misses_m: number }[]): void {
+    const worst = Math.max(0, ...hands.map((h) => h.misses_m));
+    if (worst > HAS_IT_M)
+      this.warnings.push(
+        `${a.who} at frame ${a.from} (${a.text}): the hand stays ${worst.toFixed(2)} m short of ${a.at!.what}; stand them nearer to it with film.stage`,
+      );
   }
 
   private played(
@@ -417,6 +487,7 @@ export class PerformWriter {
     }
     lookFace(doc, p.actor, {
       ...(target.type === 'POINT' ? { point: target.at, along: p.aboard } : { target: id! }),
+      head: a.head,
       from,
       ...(to === null ? {} : { to }),
       ...(already ? { blink: false } : {}),

@@ -267,6 +267,27 @@ describe('character.look_at', () => {
     expect(degrees(forward(doc, 'jaw', 9), forward(doc, 'jaw', 90))).toBeLessThan(0.5);
   });
 
+  it('gives the head a share of the way, and the eyes the rest', () => {
+    const point: Vec3 = [0, -4, 4.6];
+    const pitch = (head: boolean | number) => {
+      const { doc, run } = mila();
+      run('character.look_at', { character: 'Mila', point, from: 10, head, blink: false });
+      const m = new FrameState(doc, 40).boneMatrix(ids.character, 'eye.L')!.matrix;
+      const d = [0, 1, 2].map((i) => point[i] - m[12 + i]);
+      const l = Math.hypot(...d);
+      return {
+        head: degrees(forward(doc, 'jaw', 9), forward(doc, 'jaw', 40)),
+        off: degrees(forward(doc, 'eye.L', 40), d.map((x) => x / l) as Vec3),
+      };
+    };
+    const [all, most, none] = [true, 0.75, 0].map(pitch);
+    expect(all.head).toBeGreaterThan(35);
+    expect(most.head / all.head).toBeCloseTo(0.75, 1);
+    expect(none.head).toBeLessThan(1);
+    // and still looks there
+    expect(most.off).toBeLessThan(2);
+  });
+
   it('never turns the eyes out of the head', () => {
     const { doc, run } = mila();
     run('character.look_at', { character: 'Mila', point: [0.5, 3, 1], from: 10, head: false });

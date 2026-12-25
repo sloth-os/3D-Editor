@@ -69,8 +69,19 @@ export interface AppliedClip {
   /** Where the figure's location ends when the clip carries it, scene units. */
   carried?: Vec3;
   hits: { frame: number; what: string }[];
+  /** When its hands have hold of what the clip is about. */
+  contacts: ClipTouch[];
   face: boolean;
   warnings: string[];
+}
+
+/** A contact of a clip (ClipContact) at the frames of the scene. */
+export interface ClipTouch {
+  hand: 'L' | 'R';
+  from: number;
+  to: number;
+  touch?: number;
+  how?: 'grip' | 'palm' | 'tip';
 }
 
 /** A clip seen in the mirror. */
@@ -111,6 +122,7 @@ export function mirrorClip(c: HumanClip): HumanClip {
     armR: c.armL,
     footL: c.footR,
     footR: c.footL,
+    contacts: c.contacts?.map((k) => ({ ...k, hand: k.hand === 'L' ? 'R' : 'L' })),
     handL: c.handR,
     handR: c.handL,
     face,
@@ -155,7 +167,7 @@ function shiftClip(c: HumanClip, x: number, y: number): HumanClip {
 // ------------------------------------------------------------------ the pose under the clip
 
 /** What an actor's pose is at a frame, without the noise that lies on top of its curves. */
-class PoseUnder {
+export class PoseUnder {
   private readonly still: BodyPose;
   private readonly curves = new Map<string, FCurve[]>();
   readonly strips: boolean;
@@ -228,7 +240,13 @@ const smooth = (u: number) => {
 };
 
 /** Between two poses: joints by their angles, feet by where they stand; a foot that has to move is lifted. */
-export function mixPoses(perf: Performance, a: BodyPose, b: BodyPose, w: number, legs: boolean): BodyPose {
+export function mixPoses(
+  perf: Pick<Performance, 'body' | 'posedOf'>,
+  a: BodyPose,
+  b: BodyPose,
+  w: number,
+  legs: boolean,
+): BodyPose {
   if (w <= 0) return a;
   if (w >= 1) return b;
   const rot: Record<string, Vec3> = { ...a.rot };
@@ -328,11 +346,11 @@ export function writeValues(
   return fresh.length;
 }
 
-const ANGLE_TOLERANCE = 0.0022;
-const LEG_TOLERANCE = 0.0014;
+export const ANGLE_TOLERANCE = 0.0022;
+export const LEG_TOLERANCE = 0.0014;
 
 /** Angles that go on without a jump from one frame to the next. */
-function continuous(poses: readonly BodyPose[], bone: string, near: Readonly<Vec3>): Vec3[] {
+export function continuous(poses: readonly BodyPose[], bone: string, near: Readonly<Vec3>): Vec3[] {
   let last: readonly number[] = near;
   return poses.map((p) => {
     const e = nearestEuler(p.rot[bone] ?? ([...near] as Vec3), last);
@@ -387,7 +405,7 @@ function faceEventsOf(
 // ------------------------------------------------------------------ the clip on the figure
 
 /** Whether a body stands: its hips near where legs that stand carry them, its pelvis upright, a thigh under it. */
-function stands(body: ActBody, p: BodyPose): boolean {
+export function stands(body: ActBody, p: BodyPose): boolean {
   const tip = p.rot.hips ?? [0, 0, 0];
   if (p.hips[2] <= -0.1 * body.legLen || Math.abs(tip[0]) >= 0.6 || Math.abs(tip[2]) >= 0.6) return false;
   // a child on a chair has the hips as high as on its feet
@@ -400,7 +418,7 @@ function stands(body: ActBody, p: BodyPose): boolean {
   });
 }
 
-function legsMove(under: PoseUnder, from: number, to: number): boolean {
+export function legsMove(under: PoseUnder, from: number, to: number): boolean {
   if (!under.moves) return false;
   const a = under.at(from);
   const n = 6;
@@ -706,6 +724,7 @@ export function applyClip(
     keys,
     ...(placed ? { strip: placed } : {}),
     hits: [],
+    contacts: [],
     face: false,
     warnings,
   };
@@ -739,6 +758,18 @@ export function applyClip(
       const frame = Math.round(from + c * one + frameOf(h.t));
       if (frame <= end) out.hits.push({ frame, what: h.what });
     }
+  if (layer !== 'lower')
+    for (let c = 0; c < cycles; c++)
+      for (const k of def.contacts ?? []) {
+        const at = (t: number) => Math.round(from + c * one + frameOf(t));
+        const [a, z] = [at(k.t), at(k.to ?? k.t)];
+        if (a > end) continue;
+        const { hand, touch, how } = k;
+        const same = out.contacts.findLast((x) => x.hand === hand);
+        // a hold that goes on over the seam of a loop is one
+        if (same && k.to !== undefined && same.to >= a - 1) same.to = Math.min(end, z);
+        else out.contacts.push({ hand, from: a, to: Math.min(end, z), touch, how });
+      }
   if (meta.film && clip.face?.length && (opts.face ?? true)) {
     const events: FaceEvent[] = [];
     for (let c = 0; c < cycles; c++)

@@ -17,6 +17,7 @@ import {
   aimAside,
   aimOf,
   cameraFaults,
+  framingFrom,
   framingShown,
   holdFocus,
   placeRound,
@@ -224,6 +225,9 @@ const camera = defineOperator({
     const framing = p.framing ?? (p.distance === undefined && about ? (s.framing ?? 'medium') : null);
     const asked = framing ? FRAMING_TABLE[framing].lens_mm : null;
     const lens = p.lens_mm ?? spot?.pose.lens ?? asked ?? now?.lens ?? 35;
+    // from so far, the picture is aimed at what it then holds of them
+    const holds =
+      framing ?? (about && p.distance ? framingFrom(about.p, p.distance, lens, scene.aspect) : null);
 
     if (places || moves || p.aboard !== undefined) {
       const with_ = carrierOfCamera(doc, s.camera);
@@ -235,7 +239,7 @@ const camera = defineOperator({
       const position: Vec3 = about
         ? placeRound(
             about.p,
-            { side: p.side_deg ?? 0, framing, distance: p.distance ?? null, height: p.height ?? null },
+            { side: p.side_deg ?? 0, framing: holds, distance: p.distance ?? null, height: p.height ?? null },
             lens,
             scene.aspect,
           )
@@ -255,7 +259,7 @@ const camera = defineOperator({
       if (typeof p.look === 'string' && !seen)
         refuse(`'${p.look}' is not there at frame ${frame} of the scene`, 'FAILED');
       const aim: Vec3 =
-        seen ?? (about ? aimOf(about.p, framing) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
+        seen ?? (about ? aimOf(about.p, holds) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
       if (Math.hypot(...aim.map((v, i) => v - position[i])) < 0.01)
         refuse('The camera stands where it is to look: give look another place');
       const target = aimAside(position, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);

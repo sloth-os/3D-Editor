@@ -1,6 +1,7 @@
 import {
   SceneDoc,
   createExportRenderDocument,
+  filmChecks,
   renderFilmFrame,
   renderShotLinear,
   type ExportRenderDocument,
@@ -23,12 +24,16 @@ async function draw(entry: ExportRenderDocument, w: PictureWish): Promise<Pictur
     });
     return { width, height, film: new Float32Array(film!.subarray(0, width * height * 4)) };
   }
-  const { data } = renderFilmFrame(entry, w.frame, {
-    width,
-    height,
-    quality: w.quality,
-    ...(w.bare ? { strips: false, subtitles: false, plain: true } : { subtitles: true }),
-  });
+  const { data } = renderFilmFrame(
+    entry,
+    w.frame,
+    w.options ?? {
+      width,
+      height,
+      quality: w.quality,
+      ...(w.bare ? { strips: false, subtitles: false, plain: true } : { subtitles: true }),
+    },
+  );
   const pixels = data instanceof Uint8ClampedArray ? data : new Uint8ClampedArray(data);
   if (w.jpeg && typeof OffscreenCanvas === 'function') {
     const canvas = new OffscreenCanvas(width, height);
@@ -59,6 +64,7 @@ export function serveFrames(
         return post({ id: r.id, ok: true, result: null }, []);
       }
       if (!entry) throw new Error('No document yet');
+      if (r.type === 'checks') return post({ id: r.id, ok: true, result: filmChecks(entry.doc) }, []);
       const result = await draw(entry, r.wish);
       post(
         { id: r.id, ok: true, result },

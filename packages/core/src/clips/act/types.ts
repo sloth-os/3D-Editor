@@ -149,6 +149,18 @@ export interface FaceAct {
   controls?: Record<string, number>;
 }
 
+/** When a hand of a clip has hold of something, or touches it: there the thing itself must be. */
+export interface ClipContact {
+  hand: 'L' | 'R';
+  /** Seconds; without `to` it touches for a moment and the clip's own movement goes on around it. */
+  t: number;
+  to?: number;
+  /** What gets there: 0.5 the palm (default), 1 the fingertips. */
+  touch?: number;
+  /** 'grip': the hand closes round it; 'palm': it lies flat on it; 'tip': as the clip has the hand. */
+  how?: 'grip' | 'palm' | 'tip';
+}
+
 /** What the body stands on before and after a clip. */
 export type Stance = 'stand' | 'sit' | 'kneel' | 'ground' | 'lie';
 
@@ -189,6 +201,8 @@ export interface HumanClip extends ClipParts {
   holdAt?: number;
   /** Seconds at which something is heard or felt: a clap, a step, a knock (for sound and effects). */
   hits?: { t: number; what: string }[];
+  /** When the hands have hold of what the clip is about (ApplyClipOptions.reach). */
+  contacts?: ClipContact[];
   /** Small life under the acting: breath and sway (1 usual, 0 none). */
   life?: number;
   face?: FaceAct[];

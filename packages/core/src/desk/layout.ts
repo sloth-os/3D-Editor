@@ -7,6 +7,7 @@ import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { writeChannel } from '../anim/properties';
 import { FrameState } from '../eval/frame-state';
 import { shotSets, takenOut, type TakenOut } from '../eval/shot-scene';
+import { isTrimmable } from '../eval/trimmed';
 import { liesAlways, liesAt, lyingThings, type LyingThings } from '../eval/still';
 import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
 import { collectionAncestry } from '../instancing/collections';
@@ -18,6 +19,7 @@ import {
   filmSetIds,
   isFilm,
   joinCasters,
+  passing,
   readSetPieces,
   type SetPieces,
   type SetSpace,
@@ -431,15 +433,19 @@ export class DeskScene {
   private readonly solidLists = new Map<number, Solid[]>();
   private readonly rayLists = new Map<string, SolidRays>();
   private readonly viewLists = new Map<string, SolidRays>();
+  private readonly clearedLists = new WeakMap<SolidRays, SolidRays>();
   /** What the film's sets put in the way: read by the sets that are shown, placed by frame. */
   private readonly setPieces = new Map<string, SetPieces | null>();
   private readonly setSpaces = new Map<string, SetSpace | null>();
   /** The film's set each collection belongs to, null for none. */
   private readonly setOf = new Map<string, string | null>();
-  /** The film's sets, and the frames of the shots with the sets each shows (null: all) and what it leaves out. */
+  /**
+   * The film's sets, and the frames of the shots with the sets each shows (null: all), what it leaves out, and whether
+   * it looks through plants.
+   */
   private setShots: {
     all: string[];
-    shots: ({ from: number; to: number; sets: string[] | null } & TakenOut)[];
+    shots: ({ from: number; to: number; sets: string[] | null; through: boolean } & TakenOut)[];
   } | null = null;
   /** Datablocks' own F-curves (`type:id`; null: a driver writes the datablock too). */
   private readonly curveLists = new Map<string, SortedCurve[] | null>();
@@ -740,9 +746,11 @@ export class DeskScene {
    * shown a few centimetres across, at a tiny world scale, from one put away. Without geometry, its
    * world matrix alone decides (hiddenByScale), and so it does for a kite's string (desk_role
    * 'string', as tether.ts tells them): a string of 300 m put away is still a few micrometres long.
+   * In a film, what the shots there are without is hidden too (eval/shot-scene.ts).
    */
   hidden(id: string, frame: number): boolean {
     if (this.shared(id)) return this.reading.hidden(id, frame);
+    if (this.leftOut(frame, 'gone').has(id)) return true;
     const world = this.world(id, frame);
     if (!maybeCollapsed(world)) return false;
     if (deskProp(this.objects.get(id), DESK_PROPS.role) === 'string') return hiddenByScale(world);
@@ -1434,6 +1442,7 @@ export class DeskScene {
         from: s.frame_start,
         to: s.frame_end,
         sets: shotSets(film, this.doc.getShotFilm(s.id)),
+        through: !!this.doc.getShotFilm(s.id).through_plants,
         ...takenOut(this.doc, s.id),
       }));
     return { all, shots };
@@ -1444,9 +1453,26 @@ export class DeskScene {
     return this.reading.joinedRays(frame, 'gone');
   }
 
-  /** The same for a camera: what can stand between it and somebody, without what is taken out for it. */
+  /**
+   * The same for a camera: what can stand between it and somebody, without what is taken out for it and the plants
+   * that are trimmed before a lens (eval/trimmed.ts), but where all shots there look through them.
+   */
   viewRays(frame: number): SolidRays {
-    return this.reading.joinedRays(frame, 'hidden');
+    return this.reading.clearedRays(frame);
+  }
+
+  private clearedRays(frame: number): SolidRays {
+    const rays = this.joinedRays(frame, 'hidden');
+    this.setShots ??= this.readSetShots();
+    const { all, shots } = this.setShots;
+    const on = shots.filter((s) => s.from <= frame && frame <= s.to);
+    if (!all.length || (on.length && on.every((s) => s.through))) return rays;
+    let cleared = this.clearedLists.get(rays);
+    if (!cleared) {
+      const trimmed = (t: RaycastTarget): boolean => !!t.instancer && isTrimmable(t.mesh, t.matrix);
+      this.clearedLists.set(rays, (cleared = { rc: passing(rays.rc, trimmed), owners: rays.owners }));
+    }
+    return cleared;
   }
 
   private joinedRays(frame: number, what: keyof TakenOut): SolidRays {

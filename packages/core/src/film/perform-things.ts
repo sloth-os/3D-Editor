@@ -2,6 +2,7 @@ import { createFCurve } from '../anim/fcurve';
 import { matrixToCompatibleEuler } from '../constraints/math';
 import { refreshAttached } from '../desk/characters';
 import { HOLD_BLEND, holdObject } from '../desk/characters/attach';
+import { hasHandle } from '../desk/characters/handles';
 import { DeskScene } from '../desk/layout';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { Keyframe } from '../doc/types';
@@ -22,7 +23,7 @@ export type ThingAct = { p: Performer; a: ActOfType<'HOLD' | 'FLY'> };
 
 /** The clips that move the arm which has something in its hand; over the others it is carried before the body. */
 const USES_HAND =
-  /^(?:pose:.+|pick_up|put_down|throw|catch|lift_lamp|eat|drink|read|phone|wave|point|tap_glass|shake_lever|turn_wheel|push|pull|climb|hug|clap|cheer|beckon|halt|type|dance.*)$/;
+  /^(?:pose:.+|pick_up|put_down|throw|catch|lift_lamp|signal_lamp|eat|drink|read|phone|wave|point|tap_glass|shake_lever|turn_wheel|push|pull|climb|hug|clap|cheer|beckon|halt|type|dance.*)$/;
 
 const G = 9.81;
 /** Turns a second of what is thrown. */
@@ -75,8 +76,9 @@ export function writeThings(w: ThingWriter, list: readonly ThingAct[]): void {
           frame,
           ...(a.let_go === null ? {} : { release_frame: Math.max(frame + 1, a.let_go) }),
           ...(glide === undefined ? {} : { glide }),
+          hang: hasHandle(doc.getObject(a.thing)?.name ?? ''),
           free: w.acts.flatMap((x) =>
-            x.who === p.who && x.type === 'CLIP' && USES_HAND.test(x.clip) ? [[x.from, x.to] as const] : [],
+            x.who === p.who && x.type === 'CLIP' && USES_HAND.test(x.clip) ? [freeIn(x, a.thing)] : [],
           ),
         });
       const r = hold(a.from, flight ? 0 : undefined);
@@ -88,6 +90,12 @@ export function writeThings(w: ThingWriter, list: readonly ThingAct[]): void {
       else if (a.from > (p.frame ?? span.from) + 1 && r.distance_m > GLIDES_M) w.warnings.push(...r.warnings);
     });
   }
+}
+
+/** While the arm moves as an act has it; one that took this thing brings it to where it is carried, and stays there. */
+function freeIn(x: ActOfType<'CLIP'>, thing: string): readonly [number, number] {
+  const took = x.clip === 'pose:reach' && x.at?.back && x.at.object === thing;
+  return [x.from, took ? Math.max(x.from + 1, x.to - HOLD_BLEND - 2) : x.to];
 }
 
 /** The first frame of a hold at which the thing in the hand is no lower than it lay. */

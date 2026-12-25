@@ -6,7 +6,7 @@ import type { ConstraintContext, ConstraintResult } from './types';
 import { constraintContextFor, type ConstraintEvalSource } from './context';
 import { parseConstraintParams, solveConstraints } from './solve';
 import { childOfSchema, limitDistanceSchema } from './schemas';
-import { childOfInverseMatrix } from './relation';
+import { childOfInverseMatrix, childOfTarget } from './relation';
 import { ConstraintSolveError, ownerLocalFrame, resolveTargetMatrix } from './targets';
 import { decomposeLocRotSize, invertSafe, matrixToCompatibleEuler, translationOf } from './math';
 
@@ -47,7 +47,7 @@ export function solveConstraintPrefix(
 export function childOfSetInverse(c: ConstraintData, ctx: ConstraintContext): Mat4 {
   if (c.type !== 'CHILD_OF') throw new ConstraintSolveError(`'${c.name}' is not a Child Of constraint`);
   const p = childOfSchema.parse(c.params ?? {});
-  return childOfInverseMatrix(resolveTargetMatrix(ctx, c, 'WORLD', 0), p);
+  return childOfInverseMatrix(childOfTarget(ctx, c, p), p);
 }
 
 /**

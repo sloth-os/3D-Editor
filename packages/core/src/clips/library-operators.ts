@@ -9,7 +9,15 @@ import { HUMANOID_KINDS, type ActorKind } from '../desk/characters/types';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { refreshAttached } from '../desk/characters';
 import { actBody } from './act/body';
-import { applyClip, clipFrames, writeValues, type AppliedClip, type ApplyClipOptions } from './act/apply';
+import {
+  applyClip,
+  clipFrames,
+  mirrorClip,
+  writeValues,
+  type AppliedClip,
+  type ApplyClipOptions,
+} from './act/apply';
+import { applyClipAt, goToReach } from './act/hands';
 import { jumpClip } from './act/jump';
 import type { HumanClip } from './act/types';
 import {
@@ -27,6 +35,7 @@ import { chainsOf, FOLLOW_KINDS, FOLLOW_PROP, followThrough, type FollowChain } 
 import { groundFeet } from './ground';
 import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
 import { applyMotion, MOTION_PRESETS, MOTIONS } from './motion';
+import { goThere, reached, targetOf, targetSchema } from './reach-operators';
 
 /*
  * Operators of the motion library and of life (docs/film-animation.md, "The motion library", "Life"):
@@ -98,6 +107,15 @@ const describe = (c: HumanClip, fps: number) => ({
   ...(c.travel ? { travels: c.travel } : {}),
   ...(c.holdAt !== undefined ? { can_hold: true } : {}),
   ...(c.keeps ? { stays: true } : {}),
+  ...(c.contacts?.length
+    ? {
+        contacts: c.contacts.map((k) => ({
+          hand: k.hand === 'L' ? 'left' : 'right',
+          frame: Math.round(k.t * fps),
+          ...(k.to === undefined ? {} : { until: Math.round(k.to * fps) }),
+        })),
+      }
+    : {}),
   ...(c.hits?.length ? { hits: c.hits.map((h) => ({ frame: Math.round(h.t * fps), what: h.what })) } : {}),
 });
 
@@ -270,10 +288,31 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('Height of the seat, metres, for clips that sit'),
         travel: z.number().min(0).max(50).optional().describe('Metres to go, for clips that go somewhere'),
+        reach: z
+          .object({
+            hand: z
+              .enum(['auto', 'left', 'right'])
+              .default('auto')
+              .describe('Only this hand of the clip goes there (default: all that take hold of something)'),
+            ...targetSchema,
+            go_there: goThere,
+            turn: z
+              .number()
+              .min(-160)
+              .max(160)
+              .optional()
+              .describe(
+                'turn_wheel: degrees the wheel goes over to each side, first to its left (default 62); a wheel with keys of its own takes the hands along',
+              ),
+          })
+          .optional()
+          .describe(
+            'Where the hands go in clips that take hold of something (contacts in action.library): the lever, the pane, the wheel',
+          ),
       }),
       execute: (ctx, p) => {
         const meta = requireActor(ctx.doc, p.actor);
-        const { actor: _actor, clip, frame, ...rest } = p;
+        const { actor: _actor, clip, frame, reach, ...rest } = p;
         const w = new Warnings(ctx);
         const start = frame ?? Math.round(ctx.state.frame);
         if (!isPerson(meta)) {
@@ -282,6 +321,8 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
               "Clips of animals are written as keys: leave 'as' out, nla.push_down makes a strip of them afterwards",
               'INVALID_PARAMS',
             );
+          if (reach)
+            throw new OperatorError(`${meta.name} has no hands: leave 'reach' out`, 'INVALID_PARAMS');
           const extra = (['seat', 'travel'] as const).find((k) => p[k] !== undefined);
           if (extra) w.add(`'${extra}' is for people and does nothing for ${meta.name}`);
           const def = requireClip(clip, 'animals', animalClip, animalClipsForVerb, searchAnimalClips);
@@ -300,17 +341,42 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             ...w.result,
           };
         }
-        const r = applyClip(
-          ctx.doc,
-          meta.id,
-          requireClip(clip, 'people', libraryClip, clipsForVerb, searchClips),
-          {
-            ...(rest as Partial<ApplyClipOptions>),
-            frame: start,
-          },
-        );
+        const def = requireClip(clip, 'people', libraryClip, clipsForVerb, searchClips);
+        const how = { ...(rest as Partial<ApplyClipOptions>), frame: start };
+        if (!reach) {
+          const r = applyClip(ctx.doc, meta.id, def, how);
+          r.warnings.forEach((x) => w.add(x));
+          return applied(r, w);
+        }
+        const hands = new Set((p.mirror ? mirrorClip(def) : def).contacts?.map((k) => k.hand));
+        const went =
+          reach.go_there && hands.size
+            ? goToReach(ctx.doc, meta.id, targetOf(reach), {
+                frame: start,
+                hand:
+                  reach.hand !== 'auto'
+                    ? reach.hand
+                    : hands.size > 1
+                      ? 'both'
+                      : hands.has('L')
+                        ? 'left'
+                        : 'right',
+                grip: !!def.contacts?.some((k) => k.how === 'grip'),
+              })
+            : null;
+        if (went) how.frame = went.frame;
+        const r = applyClipAt(ctx.doc, meta.id, def, how, {
+          ...targetOf(reach),
+          hand: reach.hand,
+          lean: reach.lean,
+          turn: reach.turn,
+        });
         r.warnings.forEach((x) => w.add(x));
-        return applied(r, w);
+        return {
+          ...applied(r, w),
+          ...(went ? { goes: went } : {}),
+          reach: { ...reached(r.reach), ...(r.turned ? { turns_the_wheel: true } : {}) },
+        };
       },
     }),
   );

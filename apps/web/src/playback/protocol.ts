@@ -23,23 +23,35 @@ export interface Peaks {
 
 export type SoundRequest = { id: number } & (
   | { type: 'doc'; doc: DocPayload }
-  /** The mix of film samples `start` to `start + count`, 48 kHz stereo. */
+  /**
+   * The mix of film samples `start` to `start + count`, 48 kHz stereo, with the levels of its buses.
+   * `buses`: only these are heard, at the level they have in the whole.
+   */
   | { type: 'mix'; start: number; count: number; buses?: SoundBus[] }
   /** Loudness and limiter of the whole film; answers null when another document came meanwhile. */
   | { type: 'measure' }
   | { type: 'levels'; levels: MixMeasurement | null }
   | { type: 'peaks'; wish: PeaksWish }
+  /** What is heard to be wrong in the whole film: FilmFinding[]; null when another document came. */
+  | { type: 'listen' }
   /** The sound of a recipe that is not in the document. */
   | { type: 'sound'; recipe: SoundRecipe }
   /** The page decoded a file the worker asked for (null: it could not). */
   | { type: 'decoded'; file: number; rate: number; channels: Float32Array[]; error?: string }
 );
 
-/** The levels at which a block plays: for the meters. */
+/** Samples of the film a reading of a meter stands for. */
+export const METER_STEP = 1600;
+
 export interface MixBlock {
   start: number;
   left: Float32Array;
   right: Float32Array;
+  /**
+   * The highest sample of each bus in every METER_STEP samples, and of what is heard at the left and the
+   * right: for the meters. A bus without a sound is left out.
+   */
+  levels: Partial<Record<SoundBus | 'LEFT' | 'RIGHT', Float32Array>>;
 }
 
 /** The worker cannot decode a compressed file: the page does (`decoded` answers). */

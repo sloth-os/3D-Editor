@@ -268,8 +268,8 @@ Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3
 The desk's poses bring hand shapes of their own: `point` points, `run` makes fists, `sit` lays the
 hands flat on the thighs. Shape the hands after posing. A hand that takes a prop with
 `desk.actor_hold` closes round it by itself, as far as the prop is thick, and opens when it lets go;
-a wide flat prop lies on the open hand. While a hand holds something, `character.hands` does not
-show on it, and says so.
+a wide flat prop lies on the open hand, and a lantern, a bucket or a bag hangs upright by its handle
+(`hang`). While a hand holds something, `character.hands` does not show on it, and says so.
 
 ## Acting with the face
 
@@ -329,18 +329,19 @@ sides take one with `.L` or `.R`, the character's own left and right.
 `point` and `camera: true` (the camera that films at `from`); with none of them the character looks
 ahead again.
 
-| Parameter | Default            | Meaning                               |
-| --------- | ------------------ | ------------------------------------- |
-| `from`    | the current frame  | Frame at which the eyes start         |
-| `to`      | none               | Frame at which it looks ahead again   |
-| `eyes`    | true               | Turn the eyes                         |
-| `head`    | true               | Turn the head too; false for a glance |
-| `blink`   | with eyes and head | Blink on the way                      |
+| Parameter | Default            | Meaning                                                                                                  |
+| --------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `from`    | the current frame  | Frame at which the eyes start                                                                            |
+| `to`      | none               | Frame at which it looks ahead again                                                                      |
+| `eyes`    | true               | Turn the eyes                                                                                            |
+| `head`    | true               | Turn the head too: true all the way, a number (0 to 1) the share of the way it takes, false for a glance |
+| `blink`   | with eyes and head | Blink on the way                                                                                         |
 
 The eyes jump in 2 frames, the head starts 2 to 3 frames after them and takes 8, and the lids go
 with the eyes. The look follows a target that moves. Eyes turn 36° to the side and 26° up or down at
-the most; the rest is the head's. A look at a place makes an empty there, which can be moved and
-keyed.
+the most; the rest is the head's. `head: 0.75` is how people look at what is not worth a turn: the
+eyes go farther than the face; high up it keeps the chin down. A look at a place makes an empty
+there, which can be moved and keyed.
 
 ### Blinks and idling
 

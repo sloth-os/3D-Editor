@@ -94,6 +94,42 @@ describe('who is a character', () => {
   });
 });
 
+describe('what happens to things', () => {
+  it.each([
+    ['The gate opens.', 'The gate'],
+    ['Slowly the drawbridge lowers.', 'the drawbridge'],
+    ['The raft swings round towards the tower.', 'The raft'],
+    ['The great lamp begins to turn.', 'The great lamp'],
+    ['The beam stutters, flickers and dies.', 'The beam'],
+    ['The lights go out.', 'The lights'],
+    ['Hundreds of lights wake in the grass.', 'Hundreds of lights'],
+    ['The wind blows the candle out.', 'the candle'],
+    ['A vase falls from the shelf.', 'A vase'],
+    ['A cart rolls down the hill.', 'A cart'],
+  ])('somebody has to make it: %s', (text, what) => expect(last(text).happens).toBe(what));
+
+  it.each([
+    'The road climbs the hill.',
+    'A path winds up to the tower.',
+    'The tower rises over the roofs.',
+    'The hatch opens onto the yard.',
+    'Smoke rises from the chimney.',
+    'The sign swings in the wind.',
+    'Sunlight streams through the window.',
+    'The fire flickers.',
+    'The wind takes the sail.',
+    'A map lies on the table.',
+    'ANNA opens the gate.',
+  ])('it is so, or somebody does it: %s', (text) => {
+    expect(last(text).happens).toBe('');
+    expect(last(text).kind).not.toBe('IMPACT');
+  });
+
+  it('is found by what it stands for', () => {
+    expect(last('The gate is shut. It opens.').happens).toBe('The gate');
+  });
+});
+
 describe('what somebody does', () => {
   /** What the last sentence tells: its kinds, who does it, what with. */
   const told = (action: string) => {

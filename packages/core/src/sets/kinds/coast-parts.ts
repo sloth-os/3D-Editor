@@ -1,4 +1,6 @@
 import type { Vec2, Vec3 } from '../../math/types';
+import { compose4 } from '../../math/mat4';
+import { transformPoint3 } from '../../math/vec3';
 import { clampNum } from '../../generate/builder';
 import { fishingBoatParts, lampPlace, towerParts } from '../props/sea';
 import type { Palette } from '../palette';
@@ -216,12 +218,32 @@ export function fishingBoat(
   const length = o.length ?? 5.8;
   const dark = isDark(p.light);
   const q = fishingBoatParts({ length });
-  const boat = pl.put('boat', 'fishing_boat', { length, lit: dark, seed: o.seed }, at[0], at[1], {
-    label: 'Fishing Boat',
+  // one that somebody can steer has a wheel of its own, which turns
+  const steered = o.marks !== false;
+  const tilt = [0.015, 0.03] as const;
+  const boat = pl.put(
+    'boat',
+    'fishing_boat',
+    { length, lit: dark, wheel: !steered, seed: o.seed },
+    at[0],
+    at[1],
+    {
+      label: 'Fishing Boat',
+      yaw,
+      z: o.level - q.water,
+      tilt,
+      ...(o.tokens ? { tokens: o.tokens } : {}),
+    },
+  );
+  if (!steered) return;
+  const hub = transformPoint3(compose4(boat.at, [...tilt, yaw], [1, 1, 1]), q.hub);
+  pl.put('boat_wheel', 'ship_wheel', { radius: 0.27 }, hub[0], hub[1], {
+    label: 'Boat Wheel',
+    layer: 'structures',
     yaw,
-    z: o.level - q.water,
-    tilt: [0.015, 0.03],
-    ...(o.tokens ? { tokens: o.tokens } : {}),
+    z: hub[2],
+    tilt,
+    on: boat.key,
   });
-  if (o.marks !== false) pl.placesOf(boat);
+  pl.placesOf(boat);
 }

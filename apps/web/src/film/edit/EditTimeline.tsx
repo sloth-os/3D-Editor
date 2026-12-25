@@ -62,6 +62,7 @@ import {
 } from './model';
 import { paintShots, paintStrip } from './paint';
 import { SoundPicker } from './SoundPicker';
+import { filmNotes } from '../review/notes';
 import { NOTHING, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
 import { TransportBar } from './TransportBar';
 import './edit.css';
@@ -114,6 +115,9 @@ export function EditTimeline({ s }: PanelProps) {
           return frame === null ? [] : [{ id: k.id, name: k.name, frame, color: k.color }];
         })
         .sort((a, b) => a.frame - b.frame),
+      notes: filmNotes(s.doc, film)
+        .filter((n) => !n.note.resolved)
+        .map((n) => n.frame),
     }),
     [s, film],
   );
@@ -212,6 +216,7 @@ export function EditTimeline({ s }: PanelProps) {
             .map((k) => (k.id === live.current.marker!.id ? { ...k, frame: live.current.marker!.frame } : k))
             .sort((a, b) => a.frame - b.frame)
         : marks.markers,
+      notes: marks.notes,
     });
     if (preview.on.peek()) {
       // what is drawn ahead

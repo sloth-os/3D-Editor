@@ -72,8 +72,10 @@ const pointField = z.object({
   wake: z
     .number()
     .optional()
-    .describe('REST: frame at which the first one lights up; dark until then (default: they shine)'),
-  wake_over: z.number().min(0).max(1e5).optional().describe('REST: frames until all have woken (default 72)'),
+    .describe(
+      'Frame at which the first one lights up; dark until then: a firefly out of the night (default: they shine)',
+    ),
+  wake_over: z.number().min(0).max(1e5).optional().describe('Frames until all have woken (default 72)'),
   turns: z
     .number()
     .min(-100)
@@ -224,7 +226,7 @@ function pointsOf(
       radius: p.radius ?? d.radius,
       height: p.height ?? d.height,
       glow: p.glow ?? 1,
-      wake: p.form === 'REST' ? (p.wake ?? null) : null,
+      wake: p.wake ?? null,
       wake_over: p.wake_over ?? 72,
       turns: p.turns ?? 0,
       round: spun ? (round([spun[0], spun[1]], 4) as [number, number]) : null,

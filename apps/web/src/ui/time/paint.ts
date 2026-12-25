@@ -50,7 +50,11 @@ export interface RulerMarks {
   shots: readonly RulerShot[];
   /** In frame order. */
   markers: readonly RulerMarker[];
+  /** Frames with an open note of a review: a dot at the lower edge of the numbers. */
+  notes?: readonly number[];
 }
+
+export const NOTE_COLOR = '#ff8f6b';
 
 export const NO_MARKS: RulerMarks = { shots: [], markers: [] };
 
@@ -144,6 +148,12 @@ export function paintRuler(
     g.fillText(fitText(g, s.name, x1 - at - 4), at, y + SHOT_H / 2 + 0.5);
   });
   if (marks.markers.length) paintMarkers(g, m, marks);
+  g.fillStyle = NOTE_COLOR;
+  for (const frame of marks.notes ?? []) {
+    g.beginPath();
+    g.arc(m.toX(frame), NUMBERS_H - 1, 3, 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
 function paintMarkers(g: CanvasRenderingContext2D, m: TimeMap, marks: RulerMarks): void {

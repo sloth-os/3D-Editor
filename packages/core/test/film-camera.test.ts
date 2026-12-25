@@ -88,6 +88,15 @@ describe('film.camera', () => {
     // closer with the same lens
     const near = y.ok('film.camera', { shot, who: 'Anna', framing: 'close_up', side_deg: 35, lens_mm: 50 });
     expect(anna(near).size).toBeGreaterThan(1.6 * seen.size);
+    // the distance itself: the picture is aimed at what it holds from there, her face or all of her
+    const from = (distance: number, lens_mm: number) =>
+      anna(y.ok('film.camera', { shot, who: 'Anna', distance, lens_mm, side_deg: 35, move: null }));
+    expect(Math.abs(from(1.2, 60).eyes[1])).toBeLessThan(0.4);
+    expect(view(y, shot).s.framing).toBe('close_up');
+    const whole = from(5.5, 50);
+    expect(view(y, shot).s.framing).toBe('full');
+    expect(whole.eyes[1]).toBeGreaterThan(0.4);
+    expect(whole.eyes[1]).toBeLessThan(0.95);
   });
 
   it('lays a face on a third of the picture, and says what stands before it', () => {
@@ -152,6 +161,30 @@ describe('film.camera', () => {
     expect(drawn(id)).toBe(true);
     expect(anna(y.ok('film.camera', behind)).hidden_by).toBe('Post');
     expect(y.no('film.shot', { shot, hide: 'Fountain' })).toMatch(/Nothing is called 'Fountain'/);
+  });
+
+  it('shows another place than the scene without its people, but for those it is of', () => {
+    const y = yard();
+    y.doc.addCollection({ name: 'Cellar' });
+    const { id, name: shot, frame_start: frame } = y.shot;
+    const cast = ['Anna', 'Ben'].map(y.id);
+    const cup = y.box('Cup', [0, -0.3, 1], [0.1, 0.1, 0.1]);
+    y.doc.updateObject(cup, { collection: y.doc.getObject(cast[1])!.collection, parent: cast[1] });
+    const drawn = (): boolean[] => {
+      const { byId } = evaluateScene(y.doc, frame, { noPhysics: true, shot: id });
+      return [...cast, cup].map((x) => byId.get(x)?.renderVisible === true);
+    };
+    const change = (p: object) => y.ok('desk.shot_update', { shot, resolve: false, ...p });
+    change({ subjects: ['Anna'], framing: 'medium' });
+    expect(drawn()).toEqual([true, true, true]);
+    y.ok('film.shot', { shot, sets: ['Cellar'] });
+    expect(drawn()).toEqual([true, false, false]);
+    expect(cast.map((x) => new DeskScene(y.doc).subject(x, frame)!.hidden)).toEqual([false, true]);
+    // what she sees there: she is not in it herself
+    change({ framing: 'pov', angle: 'pov' });
+    expect(drawn()).toEqual([false, false, false]);
+    y.ok('film.shot', { shot, sets: null });
+    expect(drawn()).toEqual([true, true, true]);
   });
 
   it('changes only what is given where no place is', () => {

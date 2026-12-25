@@ -23,6 +23,12 @@ export function pooledFloat32(role: string, length: number): Float32Array {
   return a;
 }
 
+/** The Float32Array a role has from the last time, with what is in it (null: none of this length). */
+export function heldFloat32(role: string, length: number): Float32Array | null {
+  const old = pool.get(role)?.deref();
+  return old instanceof Float32Array && old.length === length ? old : null;
+}
+
 /** A zeroed Float64Array of `length` for `role` (see `pooledFloat32`). */
 export function pooledFloat64(role: string, length: number): Float64Array {
   const old = pool.get(role)?.deref();

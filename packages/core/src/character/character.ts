@@ -259,6 +259,7 @@ function writeParts(
     const look: Partial<MaterialData> = {
       base_color: hexToLinear(m.color),
       roughness: m.roughness,
+      ...m.film,
       ...(m.glow ? { emission_color: [1, 1, 1] as Vec3, emission_strength: m.glow } : {}),
     };
     if (!have) ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));

@@ -1,0 +1,319 @@
+/* going through the film: notes, checks, overview (ReviewPanel.tsx, NotesOverlay.tsx, Overview.tsx) */
+.review-tabs {
+  padding: 10px 10px 0;
+}
+.review > .hint,
+.review-check .hint {
+  margin: 0;
+  padding: 10px;
+  max-width: 52ch;
+}
+.review-new {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.review textarea {
+  width: 100%;
+  height: auto;
+  padding: 6px 8px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.review-draw,
+.review-send {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.review-draw .btn svg {
+  margin-right: 4px;
+}
+.review-send .enum-row {
+  flex: 1;
+}
+.review-pen {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--bg-panel);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.review-pen.active {
+  box-shadow: 0 0 0 2px var(--accent-hi);
+}
+.review-more {
+  margin: 6px 10px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #9cc0ff;
+  cursor: pointer;
+}
+.review-notes,
+.review-found ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-notes li {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+}
+.review-notes li.active {
+  background: rgba(71, 114, 179, 0.18);
+}
+.review-notes li > div {
+  flex: 1;
+  min-width: 0;
+}
+.review-notes li.settled p {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+.review-notes p,
+.review-found p {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.review-notes p {
+  white-space: pre-wrap;
+}
+.review-notes input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: #86b4ff;
+}
+.review-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.review-go b {
+  color: #9cc0ff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.review-go:disabled {
+  cursor: default;
+}
+.review-go:disabled b {
+  color: var(--text);
+}
+.review-go:hover:not(:disabled) b {
+  text-decoration: underline;
+}
+.review-go span {
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-change {
+  display: flex;
+  gap: 14px;
+  margin-top: 5px;
+}
+.review-change button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #9cc0ff;
+  cursor: pointer;
+}
+.review-check {
+  border-bottom: 1px solid var(--border);
+}
+.review-check .btn {
+  margin: 10px 10px 0;
+}
+.review-found h3 {
+  margin: 0;
+  padding: 9px 10px 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.review-found.error h3 {
+  color: #ff9a8f;
+}
+.review-found.warning h3 {
+  color: #f0c468;
+}
+.review-found li {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+}
+.review-found .review-fix {
+  color: var(--text-dim);
+}
+.review-fix .btn {
+  height: 19px;
+  margin-left: 8px;
+}
+
+/* what is drawn over the picture */
+.note-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75));
+}
+.note-lines.drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+  outline: 2px solid var(--select-active);
+  outline-offset: -2px;
+  touch-action: none;
+}
+.note-lines path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the whole film at one look */
+.overview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.overview-none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--text-dim);
+}
+.overview-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 6px 12px;
+}
+.overview-bar > span {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-dim);
+}
+.overview-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.overview-bar input[type='range'] {
+  width: 90px;
+  accent-color: #86b4ff;
+}
+.color-strip {
+  position: relative;
+  flex: none;
+  height: 30px;
+  margin: 0 12px 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #17181a;
+  cursor: pointer;
+}
+.color-strip span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+.color-strip i {
+  flex: 1 1 0;
+}
+.color-strip b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 2px #000;
+}
+.overview-grid {
+  display: grid;
+  gap: 12px;
+  overflow-y: auto;
+  align-content: start;
+  flex: 1;
+  min-height: 0;
+  padding: 2px 12px 14px;
+  touch-action: pan-y;
+}
+.overview-shot {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.overview-picture {
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #17181a;
+}
+.overview-picture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.overview-shot:hover .overview-picture {
+  box-shadow: 0 0 0 1px var(--text-dim);
+}
+.overview-shot.active .overview-picture {
+  box-shadow: 0 0 0 2px var(--accent-hi);
+}
+.overview-grid.grey canvas {
+  filter: grayscale(1);
+}
+.overview-words {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+}
+.overview-words b {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overview-words i {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ff8f6b;
+  color: #221;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+}
+.overview-words span {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}

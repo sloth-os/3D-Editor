@@ -1164,13 +1164,14 @@ Compared with Blender, these are missing; plan around them rather than searching
 - **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies and moving
   water are set up by `fx.*` ([film-effects.md](film-effects.md)); fire and smoke are sprites that
   the engine `PATHTRACER` does not draw. No volumes of fluid or smoke, dynamic paint or hair.
-- **Animation and rigging**: Euler XYZ rotations only, no B-bones and no motion capture files; bone
-  constraints are limited to IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit
-  Rotation; object constraints to the 16 types listed above. Clips and tracks are there: `action.*`,
-  `nla.*` ([film-animation.md](film-animation.md)).
-- **Rendering**: a CPU path tracer and rasterizers; no GPU path tracing, volumes, subsurface
-  scattering, glass (refractive) caustics, render passes or light linking. Motion blur, depth of
-  field, glow and grading belong to the pictures of a film (`film_frames`, `film_export`), not to
+- **Animation and rigging**: Euler XYZ rotations only, no B-bones; bone constraints are limited to
+  IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit Rotation; object constraints to
+  the 16 types listed above. Clips and tracks are there: `action.*`, `nla.*`; of motion capture
+  files BVH is read (`media_import`, `mocap.retarget`), FBX is not
+  ([film-animation.md](film-animation.md)).
+- **Rendering**: a CPU path tracer and rasterizers; no GPU path tracing, volumes, glass (refractive)
+  caustics or render passes. Motion blur, depth of field, light in skin, beams of light, light
+  linking, glow and grading belong to the pictures of a film (`film_frames`, `film_export`), not to
   `render_image`. The denoiser is a simple filter, so very low sample counts stay blotchy.
   `render_animation` makes GIF, APNG, PNG sequences or contact sheets; video files come from
   `film_export` (the film with its sound) and `export_video` (clips for video models).

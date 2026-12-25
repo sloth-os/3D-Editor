@@ -59,6 +59,8 @@ export interface PieceOptions {
   solid?: number | false | { half: Vec2; round?: boolean };
   /** Height of what is kept free (default 1). */
   height?: number;
+  /** Key of the piece it hangs from. */
+  on?: string;
 }
 
 export class Planner {
@@ -124,6 +126,7 @@ export class Planner {
       scale: o.scale ?? 1,
       ...(o.tokens ? { tokens: o.tokens } : {}),
       ...(o.tilt ? { tilt: o.tilt } : {}),
+      ...(o.on ? { on: o.on } : {}),
     };
     this.pieces.push(piece);
     if (this.site && o.solid !== false && o.solid !== undefined) {

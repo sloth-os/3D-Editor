@@ -584,6 +584,10 @@ export const MORE_CLIPS: HumanClip[] = [
       { t: 3.1, z: 0.03 },
       { t: 3.3, y: 0, z: 0, turn: 5 },
     ],
+    contacts: [
+      { hand: 'L', t: 0.6, to: 2.65, how: 'grip' },
+      { hand: 'R', t: 0.6, to: 2.7, how: 'grip' },
+    ],
     armL: [
       { t: 0.1, to: 'hang' },
       { t: 0.6, to: [-0.2, 0.86, -0.12], elbow: 30, palm: [-0.7, 0, -0.5] },
@@ -996,6 +1000,14 @@ export const MORE_CLIPS: HumanClip[] = [
       { t: 3.9, nod: -5, turn: 9, tilt: 5 },
       { t: 4.8, nod: -6, turn: 8, tilt: 5 },
       { t: 5.5, nod: 8, turn: 0, tilt: 0 },
+    ],
+    contacts: [
+      { hand: 'R', t: 0.27, touch: 1, how: 'tip' },
+      { hand: 'L', t: 0.36, touch: 1, how: 'tip' },
+      { hand: 'R', t: 1.2, touch: 1, how: 'tip' },
+      { hand: 'L', t: 1.3, touch: 1, how: 'tip' },
+      { hand: 'R', t: 2.45, touch: 1, how: 'tip' },
+      { hand: 'L', t: 2.6, touch: 1, how: 'tip' },
     ],
     armL: [
       { t: 0, to: [-0.1, 0.62, -0.34], elbow: 28, palm: 'down', bend: 6 },

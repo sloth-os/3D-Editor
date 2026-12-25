@@ -1,3 +1,4 @@
+import { hasHandle } from '../desk/characters/handles';
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import type { ScriptDeed } from './deeds';
@@ -11,6 +12,8 @@ import {
   yawTo,
   type Act,
   type ActClip,
+  type ClipAct,
+  type HandsAt,
   type PerformThing,
   type Player,
 } from './perform-stage';
@@ -48,10 +51,14 @@ const IDLES = /(?:^|_)idle(?:_|$)/;
 const EASY = 1.2;
 /** So long a gesture is seen at least (s). */
 const UNDERSTOOD_S = 1.8;
+/** So long after it goes up they look at what they lift, before they look where it shines (s). */
+const LOOKS_PAST_S = 0.5;
+/** What a hand needs to come back with what it took, or without what it brought (s). */
+const COMES_BACK_S = 0.7;
 /** What a hand needs for something where somebody went for it (s). */
 const HANDS_ON_S = 1.6;
 /** What is done by doing nothing more: a walk has ended by then. */
-const STILL = /^(?:stop|halt|pause|freeze|stay|remain|linger)$/;
+const STILL = /^(?:be|stop|halt|pause|freeze|stay|remain|linger)$/;
 /** Who does not get what is thrown to them. */
 const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
 
@@ -70,7 +77,14 @@ export class PerformHands extends PerformMoves {
 
   // ------------------------------------------------------------------------------------ gestures
 
-  protected gesture(p: Player, d: ScriptDeed, t: ActTime, text: string, at = p.free): string | null {
+  protected gesture(
+    p: Player,
+    d: ScriptDeed,
+    t: ActTime,
+    text: string,
+    at = p.free,
+    to?: HandsAt,
+  ): string | null {
     const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
     if (!clip)
       return d.mood || d.kind === 'STATE' || d.kind === 'WAIT' || STILL.test(d.verb)
@@ -78,20 +92,34 @@ export class PerformHands extends PerformMoves {
         : `no movement of the library is '${d.verb}'`;
     // doing nothing is what everybody does in between
     if (IDLES.test(clip.id)) return null;
-    this.play(p, clip, Math.max(t.from, Math.min(at, t.to)), t.to, text);
+    this.play(p, clip, Math.max(t.from, Math.min(at, t.to)), t.to, text, 1, to);
     return null;
   }
 
-  /** Plays a clip in the time there is: a little faster when that is short, held when it is long. */
-  protected play(p: Player, clip: ActClip, from: number, to: number, text: string, strength = 1): number {
+  /**
+   * Plays a clip in the time there is: a little faster when that is short, held when it is long. `at`: what its hands
+   * go to.
+   */
+  protected play(
+    p: Player,
+    clip: ActClip,
+    from: number,
+    to: number,
+    text: string,
+    strength = 1,
+    at?: HandsAt,
+  ): number {
     const upper = clip.from !== p.stance || p.stance !== 'stand' || (p.way !== null && p.way.to > from + 4);
     const own = this.frames(clip.seconds);
     const speed = clip.loops
       ? 1
       : Math.min(1.35, Math.max(1, own / Math.max(1, to - from + this.frames(0.6))));
-    const length = clip.loops ? Math.max(6, to - from) : Math.round(own / speed);
-    if (speed > EASY) this.s.hurried += Math.round(own / EASY) - length;
-    const hold = clip.holds ? Math.max(0, to - from - length) : 0;
+    // an arm that only goes for something is back as soon as it has it
+    const back = at?.back && clip.id.startsWith('pose:');
+    const lasts = back ? this.frames((clip.reach ?? 0.5) + COMES_BACK_S) : own;
+    const length = clip.loops ? Math.max(6, to - from) : Math.round(lasts / speed);
+    if (speed > EASY) this.s.hurried += Math.round(lasts / EASY) - length;
+    const hold = clip.holds && !back ? Math.max(0, to - from - length) : 0;
     const act: Act = {
       type: 'CLIP',
       who: p.b.who,
@@ -104,6 +132,7 @@ export class PerformHands extends PerformMoves {
       hold,
       until: clip.loops ? from + length : null,
       strength,
+      ...(at ? { at } : {}),
     };
     this.s.acts.push(act);
     // a gesture is understood soon; what the hands do to something is seen to its end
@@ -117,10 +146,30 @@ export class PerformHands extends PerformMoves {
   }
 
   /** Plays a clip whose hand arrives somewhere; the answer: the frame it does. */
-  private reach(p: Player, clip: ActClip | null, from: number, to: number, text: string): number {
+  private reach(
+    p: Player,
+    clip: ActClip | null,
+    from: number,
+    to: number,
+    text: string,
+    at?: HandsAt,
+  ): number {
     if (!clip) return from + this.frames(0.5);
-    const speed = this.play(p, clip, from, to, text);
+    const speed = this.play(p, clip, from, to, text, 1, at);
     return from + Math.round(((clip.reach ?? 0.5) * this.s.fps) / speed);
+  }
+
+  /** Where hands go for a thing: to itself, or where it is a part of something, to its nearest side. */
+  private handsAt(p: Player, t: PerformThing, back: boolean): HandsAt {
+    const chest = p.at[2] + 0.68 * p.b.height;
+    const near = (i: number, v: number) => Math.max(t.min[i], Math.min(t.max[i], v));
+    const object = t.id ?? t.touch;
+    return {
+      what: t.label,
+      ...(object ? { object } : { point: [near(0, p.at[0]), near(1, p.at[1]), near(2, chest)] }),
+      ...(back ? { back } : {}),
+      ...(!back && p.holds && p.holds.act.thing !== t.id ? { hand: 'left' as const } : {}),
+    };
   }
 
   /** An arm that reaches out. */
@@ -154,7 +203,10 @@ export class PerformHands extends PerformMoves {
         this.turn(other, yawTo(other.at, p.at), Math.max(t.from, from - this.frames(0.5)), b.text);
     }
     this.gaze.look(other, { type: 'WHO', who: p.b.who }, from, b.text);
-    const done = this.gesture(p, d, { from, to: Math.max(t.to, from + 1) }, b.text, from);
+    const done = this.gesture(p, d, { from, to: Math.max(t.to, from + 1) }, b.text, from, {
+      what: other.b.who,
+      who: other.b.who,
+    });
     // both arms round each other
     if (HUGS.test(d.verb) && other.stance === 'stand')
       this.gesture(other, d, { from: from + 4, to: t.to }, b.text, from + 4);
@@ -317,18 +369,60 @@ export class PerformHands extends PerformMoves {
     const own = !!p.holds && !thing && (!word || isCalled(p.holds.act.what, word) > 0);
     const does = this.clipWith(p, d, own ? p.holds!.act.what : '');
     // 'lifts the lamp' off the shelf: the hand goes to it, and then up with it
-    const lifts = keeps && (LIFTS.test(d.verb) || HIGH.test(d.rest)) && does?.id !== PICKS_UP ? does : null;
+    const up = (LIFTS.test(d.verb) || HIGH.test(d.rest)) && does?.id !== PICKS_UP ? does : null;
+    const lifts = keeps ? up : null;
     const clip =
       (high ? this.reaching(p) : null) ?? (lifts ? this.o.clip(p.b.who, 'pick', 'up', p.stance) : does);
-    const arrives = this.reach(p, clip, from, t.to, b.text);
+    const arrives = this.reach(
+      p,
+      clip,
+      from,
+      t.to,
+      b.text,
+      thing ? this.handsAt(p, thing, keeps) : undefined,
+    );
     if (keeps) {
       if (holder && holder !== p) this.letGo(holder, arrives);
       if (p.holds) this.letGo(p, arrives - 1);
       this.hold(p, thing, arrives, b.text);
     }
-    if (lifts) this.play(p, lifts, Math.max(p.free, arrives + 1), t.to, b.text);
+    if (lifts) {
+      const then = Math.max(p.free, arrives + 1);
+      this.play(p, lifts, then, t.to, b.text);
+      this.stays(p, lifts, then, b.text);
+    } else if (own && up) this.stays(p, up, from, b.text);
     if (clip) return null;
     return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
+  }
+
+  /** What a clip has brought up stays there (`staysUp`), and they look past it. */
+  private stays(p: Player, clip: ActClip, from: number, text: string): void {
+    const act = this.s.acts.findLast((a): a is ClipAct => a.type === 'CLIP' && a.who === p.b.who);
+    if (act?.clip === clip.id && clip.holds) p.raised = act;
+    this.gaze.past(p, from + this.frames(LOOKS_PAST_S), text);
+  }
+
+  /**
+   * What somebody holds up is there until what comes next is over (`to`), or until their hands or their body do something
+   * else. Asked after each part of the scene, from `since` on.
+   */
+  protected staysUp(since: number, to: number): void {
+    for (const p of this.s.players.values()) {
+      const act = p.raised;
+      if (!act || act.from >= since) continue;
+      p.raised = null;
+      const other = this.s.acts.filter(
+        (a) =>
+          a !== act &&
+          a.who === act.who &&
+          a.from > act.from &&
+          (a.type === 'CLIP' || a.type === 'STANCE' || (a.type === 'WALK' && !act.upper)),
+      );
+      const until = Math.min(to, ...other.map((a) => a.from));
+      if (until <= act.to) continue;
+      act.hold += until - act.to;
+      act.to = until;
+    }
   }
 
   /** What somebody has in the hand by the words for it, taken first when it lies somewhere. */
@@ -378,6 +472,8 @@ export class PerformHands extends PerformMoves {
     const { act } = p.holds!;
     const [thing] = this.o.things(act.what, p.at).filter((x) => x.id === act.thing);
     const half = thing ? (thing.max[2] - thing.min[2]) / 2 : 0.1;
+    // what hangs from its handle stands under the hand
+    const over = thing && hasHandle(thing.label) ? 2 * half : half;
     const at = this.restingPlace(p, onto);
     const falls = d.verb === 'drop';
     const clip = falls
@@ -386,7 +482,12 @@ export class PerformHands extends PerformMoves {
         ? this.o.clip(p.b.who, 'put', 'it down', p.stance)
         : this.reaching(p);
     if (!falls) this.look(p, { type: 'POINT', at, what: act.what }, from - 2, b.text, { until: t.to });
-    const lets = falls ? from + 4 : this.reach(p, clip, from, t.to, b.text);
+    const goes: HandsAt = {
+      what: onto?.label ?? 'the ground',
+      point: [at[0], at[1], at[2] + over],
+      back: true,
+    };
+    const lets = falls ? from + 4 : this.reach(p, clip, from, t.to, b.text, goes);
     this.letGo(p, lets);
     const seconds = falls ? Math.sqrt((2 * Math.max(0.1, p.at[2] + 0.5 * p.b.height - at[2])) / G) : 0.2;
     this.fly(p, act, lets, seconds, [at[0], at[1], at[2] + half], falls, b.text);
@@ -438,7 +539,11 @@ export class PerformHands extends PerformMoves {
     const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
     const offered = this.reach(p, clip, from, Math.max(t.to, from + this.frames(1.4)), b.text);
     if (d.verb === 'offer' || other.holds) return null;
-    const taken = this.reach(other, this.reaching(other), offered - 2, offered + this.frames(1.2), b.text);
+    const taken = this.reach(other, this.reaching(other), offered - 2, offered + this.frames(1.2), b.text, {
+      what: p.holds!.act.what,
+      object: p.holds!.act.thing,
+      back: true,
+    });
     const act = this.letGo(p, taken);
     this.hold(other, { ...this.asThing(act), id: act.thing }, taken + this.frames(0.25), b.text);
     return null;

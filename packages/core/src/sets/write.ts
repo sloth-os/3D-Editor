@@ -101,6 +101,9 @@ export function markOf(v: unknown): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
+/** How thick a crown of leaves or a tuft of grass may be for some light to come through (metres). */
+const THROUGH = 0.12;
+
 /** The material of a palette token: its colour (default: the token's own) and how its surface behaves. */
 export function tokenMaterial(prefix: string, token: string, color?: string): Partial<MaterialData> {
   const def: TokenDef = SET_TOKENS[token as SetToken] ?? {
@@ -115,6 +118,7 @@ export function tokenMaterial(prefix: string, token: string, color?: string): Pa
     roughness: def.roughness,
     metallic: def.metallic ?? 0,
     ...(def.transmission ? { transmission: def.transmission } : {}),
+    ...(def.through ? { translucency: def.through, subsurface_radius: THROUGH } : {}),
     ...(def.alpha !== undefined ? { alpha: def.alpha, blend_method: 'BLEND' as const } : {}),
     ...(def.glow ? { emission_color: c, emission_strength: def.glow } : {}),
   };
@@ -331,7 +335,8 @@ export function writeSet(
       if (there) holders.set(p.key, { id: there, piece: p });
       continue;
     }
-    const place = placeOfPiece(p);
+    const holder = p.on === undefined ? undefined : holders.get(p.on);
+    const place = holder ? placeUnder(placeOfPiece(p), holder.piece) : placeOfPiece(p);
     const id = hang(
       {
         type: 'MESH',
@@ -350,6 +355,7 @@ export function writeSet(
       p.key,
       p.layer,
       made,
+      holder?.id,
     );
     holders.set(p.key, { id, piece: p });
   }
@@ -568,15 +574,27 @@ export function placeOfLamp(
   l: SetLamp,
   piece: SetPiece | undefined,
 ): Pick<ObjectData, 'location' | 'rotation_euler' | 'scale'> {
+  const place: Place = { location: [...l.at], rotation_euler: [...l.rotation], scale: [1, 1, 1] };
+  return placeUnder(place, piece);
+}
+
+type Place = Pick<ObjectData, 'location' | 'rotation_euler' | 'scale'>;
+
+/** A place of the set as seen from the piece something hangs from. */
+function placeUnder(at: Place, piece: SetPiece | undefined): Place {
   const p = piece && placeOfPiece(piece);
   if (!p || p.scale.some((v) => Math.abs(v) < 1e-6))
-    return { location: roundVec(l.at), rotation_euler: roundVec(l.rotation), scale: [1, 1, 1] };
+    return {
+      location: roundVec(at.location),
+      rotation_euler: roundVec(at.rotation_euler),
+      scale: roundVec(at.scale),
+    };
   const from = invert4(compose4(p.location, p.rotation_euler, p.scale));
-  const seen = decompose4(multiply4(from, compose4(l.at, l.rotation, [1, 1, 1])));
+  const seen = decompose4(multiply4(from, compose4(at.location, at.rotation_euler, at.scale)));
   return {
     location: roundVec(seen.location),
     rotation_euler: roundVec(seen.rotation),
-    // a lamp in a large piece is no larger for it
+    // what hangs from a large piece is no larger for it
     scale: roundVec(seen.scale),
   };
 }

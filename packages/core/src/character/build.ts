@@ -1,7 +1,8 @@
 import type { Mat4, Vec3 } from '../math/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { createMesh, type MeshData } from '../mesh/types';
-import type { VertexGroupData } from '../doc/types';
+import type { MaterialData, VertexGroupData } from '../doc/types';
+import { hexToLinear } from '../desk/characters/rig';
 import { cross3, normalize3, transformPoint3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
@@ -37,7 +38,42 @@ export interface CharacterMaterial {
   roughness: number;
   /** Light it gives off by itself (a glint in the eye). */
   glow?: number;
+  /** What the film camera sees of it besides: light under the skin, wet eyes, the shine of hair. */
+  film?: FilmLook;
 }
+
+type FilmLook = Partial<
+  Pick<
+    MaterialData,
+    | 'subsurface_weight'
+    | 'subsurface_radius'
+    | 'subsurface_color'
+    | 'coat_weight'
+    | 'coat_roughness'
+    | 'sheen_weight'
+    | 'strand_shine'
+  >
+>;
+
+/** Those of the parts of a body, by the key of the material. */
+const BODY_LOOKS: Record<string, FilmLook> = {
+  mouth: { coat_weight: 0.5, coat_roughness: 0.3, subsurface_weight: 0.5 },
+  tongue: { coat_weight: 0.6, coat_roughness: 0.28, subsurface_weight: 0.5 },
+  teeth: { coat_weight: 0.4, coat_roughness: 0.15 },
+  nose: { coat_weight: 0.5, coat_roughness: 0.25 },
+  eye_white: { coat_weight: 0.8, coat_roughness: 0.08, subsurface_weight: 0.3 },
+  iris: { coat_weight: 1, coat_roughness: 0.06 },
+  pupil: { coat_weight: 1, coat_roughness: 0.06 },
+  hair: { strand_shine: 0.8 },
+  hair_roots: { strand_shine: 0.4 },
+  brows: { strand_shine: 0.3 },
+  beard: { strand_shine: 0.5, sheen_weight: 0.2 },
+};
+/** The fur of an animal has a soft rim; cloth a little of it. */
+const FUR: FilmLook = { sheen_weight: 0.6, strand_shine: 0.15 };
+const CLOTH: FilmLook = { sheen_weight: 0.35 };
+/** What rain runs off, and polished leather. */
+const OILED: FilmLook = { coat_weight: 0.5, coat_roughness: 0.28 };
 
 /** One mesh of a character, at rest. */
 export interface CharacterPart {
@@ -316,7 +352,8 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   const parts: CharacterPart[] = [];
   const materials: CharacterMaterial[] = [];
   const material = (key: string, label: string, color: string, roughness: number): string => {
-    if (!materials.some((x) => x.key === key)) materials.push({ key, label, color, roughness });
+    if (!materials.some((x) => x.key === key))
+      materials.push({ key, label, color, roughness, ...(BODY_LOOKS[key] && { film: BODY_LOOKS[key] }) });
     return key;
   };
   const put = (
@@ -326,6 +363,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     rest: number[],
     weights: readonly (readonly [string, Float32Array])[],
     colors: number[] | null = null,
+    uv: number[] | null = null,
   ): void => {
     strongestFour(weights);
     // slots nothing uses are left out
@@ -338,6 +376,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
         faceMaterials: s.materials.map((x) => used.indexOf(x)),
         faceSmooth: s.faces.map(() => true),
         colors,
+        uvs: uv && s.faces.map((f) => f.flatMap((v) => [uv[v * 2], uv[v * 2 + 1]])),
       }),
       groups: weights.map(([bone, w]) => ({ name: bone, weights: encodeFloat32(w) })),
       materials: used.map((x) => mats[x]),
@@ -383,6 +422,17 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   const skin = form
     ? material('skin', 'Coat', coatBase(design), 0.8)
     : material('skin', 'Skin', design.skin, 0.55);
+  // (light goes as deep under every skin: a small person glows more)
+  const lightness = Math.min(1, Math.max(...hexToLinear(design.skin).slice(0, 3)) / 0.6);
+  materials[0].film = form
+    ? FUR
+    : {
+        // (a dark skin takes up what would come out of it again, and shines more)
+        subsurface_weight: 0.3 + 0.3 * lightness,
+        subsurface_radius: 0.009,
+        subsurface_color: [1, 0.44, 0.3],
+        ...(lightness < 0.5 && { coat_weight: 0.25 * (1 - lightness), coat_roughness: 0.45 }),
+      };
   let body = skinSurface(shape, cells, !!feet, !!gloved);
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
@@ -498,6 +548,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       hair.surface.positions,
       swingGroups(shape, hair.surface.positions, hair.holds, 'head'),
       hair.colors,
+      hair.along,
     );
 
   for (const c of design.clothes) {
@@ -545,6 +596,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       : w.surface.positions;
     put(title, w.surface, mats, rest, [...groups]);
   }
+  for (const m of materials) m.film ??= m.roughness >= 0.7 ? CLOTH : m.roughness < 0.6 ? OILED : undefined;
   const seen = new Set(parts.flatMap((p) => p.materials));
   return {
     shape,

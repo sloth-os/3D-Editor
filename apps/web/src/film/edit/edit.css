@@ -44,7 +44,13 @@
 }
 .edit-volume {
   width: 74px;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
+}
+.edit-place {
+  flex: 1;
+  min-width: 60px;
+  margin: 0 8px;
+  accent-color: #86b4ff;
 }
 .edit-names {
   display: flex;

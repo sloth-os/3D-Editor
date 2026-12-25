@@ -37,7 +37,7 @@ import { readStorage, writeStorage } from '../../app/safe-storage';
  */
 
 /** Parameters handled by dedicated buttons instead of fields. */
-const HIDDEN_PARAMS = new Set(['inverse_matrix', 'set_inverse_pending']);
+const HIDDEN_PARAMS = new Set(['inverse_matrix', 'set_inverse_pending', 'hang_at']);
 
 /** Enum parameters shown as button rows (axis choices), like Blender's constraint panels. */
 const EXPANDED_ENUMS = [

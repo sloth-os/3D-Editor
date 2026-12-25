@@ -36,10 +36,18 @@ export interface ImportOptions {
    * images), keyed by their relative path or file name.
    */
   files?: Record<string, Uint8Array>;
+  /**
+   * glTF: skins become armatures with vertex groups on their meshes, and every animation that moves them a clip, the
+   * first of which plays. Without it a skinned mesh stands as stored, its joints as empties.
+   */
+  rigs?: boolean;
 }
 
 export interface ImportResult {
   /** Ids of created objects. */
   objects: string[];
   warnings: string[];
+  /** Armatures made of skins, and the clips of the file's animations (names); only with `rigs`. */
+  armatures?: string[];
+  clips?: string[];
 }

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  SceneDoc,
   base64Decode,
   base64Encode,
+  createEditorState,
+  createOperatorRegistry,
   encodePNG,
   readImageInfo,
   soundMime,
@@ -45,6 +48,20 @@ function wav(seconds = 0.5, rate = 48000, gain = 0.5): Uint8Array {
 const SRT =
   '1\n00:00:01,500 --> 00:00:03,000\nMILA: Hello.\n\n2\n00:00:04,000 --> 00:00:05,000\n<i>Rain.</i>\n';
 const CUBE = 'TITLE "Warm"\nLUT_3D_SIZE 2\n' + '0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n';
+const TAKE = `HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  End Site { OFFSET 0 10 0 }
+}
+MOTION
+Frames: 3
+Frame Time: 0.04
+0 90 0 0 0 0
+0 91 0 5 0 0
+0 92 0 9 0 0
+`;
 const SCRIPT = 'EXT. BEACH - DAY\n\nA boat lies in the sand.\n';
 
 const call = (req: MediaRequest, o: { ffmpegPath?: string; fetch?: typeof fetch } = {}) =>
@@ -64,6 +81,7 @@ describe('what a file is', () => {
     expect(mediaKindOf(picture(2, 2), 'a.wav')).toBe('image');
     expect(mediaKindOf(wav(0.01), 'a.png')).toBe('sound');
     expect(mediaKindOf(bytes(SRT))).toBe('subtitles');
+    expect(mediaKindOf(bytes(TAKE))).toBe('motion');
     expect(mediaKindOf(bytes('WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n'))).toBe('subtitles');
     expect(mediaKindOf(bytes(CUBE))).toBe('lut');
     expect(mediaKindOf(bytes(SCRIPT))).toBe('script');
@@ -96,6 +114,29 @@ describe('text files', () => {
     expect(subtitles.file.cues).toBe(2);
     expect(subtitles.params).toMatchObject({ from: 'CUES' });
     expect((subtitles.params.cues as object[])[0]).toMatchObject({ from: 1.5, to: 3 });
+  });
+
+  it('become a clip of motion capture', async () => {
+    const r = await call({ ...data(bytes(TAKE)), name: 'Walk 3' });
+    expect(r).toMatchObject({
+      kind: 'motion',
+      operator: 'mocap.import',
+      params: { data: TAKE, name: 'Walk 3' },
+      file: { joints: 1, frames: 3, seconds: 0.12 },
+    });
+    // the operator takes what it is given
+    const doc = SceneDoc.create({ empty: true });
+    const ctx = {
+      doc,
+      state: createEditorState(),
+      origin: doc.origin,
+      source: 'mcp' as const,
+      report: () => {},
+    };
+    const made = createOperatorRegistry().run<{ clip: string }>(ctx, r.operator, r.params);
+    expect(made.ok && made.result?.clip).toBe('Walk 3');
+    await expect(call({ text: TAKE.slice(0, 90), kind: 'motion' })).rejects.toThrow(/MOTION/);
+    await expect(call({ text: 'Not a take', kind: 'motion' })).rejects.toThrow(/HIERARCHY/);
   });
 
   it('that hold something else are refused', async () => {

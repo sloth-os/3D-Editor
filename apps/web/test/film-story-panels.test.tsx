@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render } from '@testing-library/preact';
+import { SceneDoc, filmTimeline, getShots } from '@3d-editor/core';
+import { session as sessionSignal } from '../src/app/store';
+import { run } from '../src/editor/editor';
+import { Mixer } from '../src/film/mixer/Mixer';
+import { ReviewPanel } from '../src/film/review/ReviewPanel';
+import { BoardsPage } from '../src/film/story/BoardsPage';
+import { ScenePanel, voiceName } from '../src/film/story/ScenePanel';
+import { ScriptPage } from '../src/film/story/ScriptPage';
+import { runTogether } from '../src/film/edit/actions';
+import { transportOf } from '../src/playback/transport';
+import type { ProjectSession } from '../src/project/session';
+import { filmSession } from './film-session';
+
+/* The pages and panels of the story, the mixer and the notes, on a document, without drawn pictures. */
+
+const SCRIPT = `EXT. HILL - DAY
+
+Wind. ANNA, 8, holds a kite.
+
+ANNA
+Now!
+
+BEN
+Not yet.
+`;
+
+let s: ProjectSession;
+beforeEach(() => {
+  s = filmSession(SceneDoc.create());
+  sessionSignal.value = s;
+});
+afterEach(() => {
+  cleanup();
+  transportOf(s).dispose();
+  vi.restoreAllMocks();
+  sessionSignal.value = null;
+});
+
+describe('the script page', () => {
+  const page = (ui: ReturnType<typeof render>) => ui.getByTestId('script-page');
+  it('shows each line as what it is, and the scenes beside it', () => {
+    run('film.script_set', { text: SCRIPT }, 'ui');
+    const ui = render(<ScriptPage s={s} />);
+    const lines = [...page(ui).children];
+    expect(lines.map((l) => l.textContent).join('\n')).toBe(SCRIPT);
+    expect(lines[4].className).toContain('character');
+    expect(lines[5].className).toContain('dialogue');
+    expect(ui.getAllByTestId('script-scene')).toHaveLength(1);
+    expect(ui.getByTestId('script-length').textContent).toContain('pages');
+  });
+
+  it('takes in what others write, line by line', () => {
+    run('film.script_set', { text: SCRIPT }, 'ui');
+    const ui = render(<ScriptPage s={s} />);
+    const before = [...page(ui).children];
+    act(() => void run('film.script_set', { text: SCRIPT.replace('Not yet.', 'Wait.') }, 'ui'));
+    const after = [...page(ui).children];
+    expect(after.map((l) => l.textContent).join('\n')).toContain('BEN\nWait.');
+    // (only the line that changed is made anew: the caret and the scroll stay where they are)
+    expect(after.filter((l) => !before.includes(l))).toHaveLength(1);
+  });
+
+  it('begins with an example, which undo takes back', () => {
+    const ui = render(<ScriptPage s={s} />);
+    act(() => ui.getByTestId('script-example').click());
+    act(() => void fireEvent.blur(page(ui)));
+    expect(s.doc.getScript()).toContain('EXT. HARBOUR');
+    expect(ui.queryByTestId('script-example')).toBeNull();
+    act(() => void s.undo.undo());
+    expect(s.doc.getScript()).toBe('');
+  });
+});
+
+describe('the scene and the cast', () => {
+  it('casts the names of the script and gives them voices', () => {
+    run('film.script_set', { text: SCRIPT }, 'ui');
+    const ui = render(<ScenePanel s={s} />);
+    expect(ui.getByTestId('scene-panel').textContent).toContain('Not cast yet: BEN, ANNA');
+    act(() => ui.getByTestId('cast-all').click());
+    expect(
+      s.doc
+        .getFilm()
+        .cast.map((r) => r.name)
+        .sort(),
+    ).toEqual(['ANNA', 'BEN']);
+    const voice = ui.getByTestId('role-anna').querySelector<HTMLSelectElement>('[data-testid=role-voice]')!;
+    act(() => void fireEvent.change(voice, { target: { value: 'GIRL' } }));
+    expect(voiceName(s.doc.getFilm().cast.find((r) => r.name === 'ANNA')!.voice)).toBe('GIRL');
+    const mood = ui.getByTestId('scene-mood');
+    act(() => {
+      fireEvent.input(mood, { target: { value: 'windy' } });
+      fireEvent.change(mood);
+    });
+    expect(s.doc.getFilm().scenes['1'].mood).toBe('windy');
+  });
+});
+
+describe('the boards', () => {
+  it('makes cards from the script, orders them and sets their length', () => {
+    run('film.script_set', { text: SCRIPT }, 'ui');
+    const ui = render(<BoardsPage s={s} />);
+    act(() => ui.getByTestId('boards-plan').click());
+    const names = () => getShots(s.doc).map((x) => x.name);
+    const before = names();
+    expect(before.length).toBeGreaterThan(1);
+    expect(getShots(s.doc).every((x) => !x.camera)).toBe(true);
+    expect(ui.getAllByTestId('board')).toHaveLength(before.length);
+    act(() => ui.getAllByLabelText('Later')[0].click());
+    expect(names().slice(0, 2)).toEqual([before[1], before[0]]);
+    act(() => ui.getAllByLabelText('Earlier')[1].click());
+    expect(names()).toEqual(before);
+  });
+
+  it('keeps a drawing with its image as one step of the undo', () => {
+    run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 24 }, 'ui');
+    s.undo.clear();
+    // one grey pixel
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==';
+    const done = runTogether(s, [
+      ['texture.image_import', { data_base64: png, name: 'Board A' }],
+      ['film.shot', (r) => ({ shot: 'A', board: (r[0] as { image: string }).image })],
+    ]);
+    expect(done).not.toBeNull();
+    const shot = filmTimeline(s.doc).shots[0];
+    expect(s.doc.getImage(shot.film.board!)?.name).toBe('Board A');
+    expect(s.undo.undoStack).toHaveLength(1);
+    s.undo.undo();
+    expect(s.doc.listImages()).toHaveLength(0);
+    expect(filmTimeline(s.doc).shots[0].film.board).toBeNull();
+  });
+});
+
+describe('the mixer', () => {
+  it('sets levels in the film, and keeps solo to the one who listens', () => {
+    const ui = render(<Mixer s={s} />);
+    const fader = ui.getByTestId('mixer-fader-music') as HTMLInputElement;
+    act(() => {
+      fireEvent.input(fader, { target: { value: '-6' } });
+    });
+    expect(s.doc.getFilm().mix.gain_db.MUSIC).toBe(0);
+    act(() => void fireEvent.change(fader, { target: { value: '-6' } }));
+    expect(s.doc.getFilm().mix.gain_db.MUSIC).toBe(-6);
+    act(() => ui.getByTestId('mixer-effects-mute').click());
+    expect(s.doc.getFilm().mix.mute).toEqual(['EFFECTS']);
+    const steps = s.undo.undoStack.length;
+    act(() => ui.getByTestId('mixer-dialogue-solo').click());
+    expect([...transportOf(s).solo.value]).toEqual(['DIALOGUE']);
+    expect(s.undo.undoStack).toHaveLength(steps);
+    act(() => ui.getByTestId('mixer-dialogue-solo').click());
+    expect(transportOf(s).solo.value.size).toBe(0);
+  });
+});
+
+describe('notes', () => {
+  it('are written on the frame that shows, settled and gone to', () => {
+    for (const [i, name] of ['A', 'B'].entries())
+      run('desk.shot_add', { name, frame_start: 1 + i * 24, frame_end: 24 + i * 24 }, 'ui');
+    transportOf(s).seek(30);
+    const ui = render(<ReviewPanel s={s} />);
+    act(() => void fireEvent.input(ui.getByTestId('note-text'), { target: { value: 'Slower' } }));
+    act(() => ui.getByTestId('note-send').click());
+    const b = getShots(s.doc)[1];
+    expect(s.doc.getShotFilm(b.id).notes).toMatchObject([{ text: 'Slower', frame: 6, resolved: false }]);
+    act(() => transportOf(s).seek(0));
+    act(() => ui.getAllByTestId('note-go')[0].click());
+    expect(transportOf(s).frame.value).toBe(30);
+  });
+});

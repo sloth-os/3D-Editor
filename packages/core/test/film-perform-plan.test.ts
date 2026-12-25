@@ -68,6 +68,23 @@ describe('where people go', () => {
     expect(s.not).toEqual([]);
   });
 
+  it('takes the time to turn round before a way that goes back', () => {
+    const way = (x: number) => {
+      const s = act('ANNA stands in the yard.\n\nAnna picks up the ball and walks to the post.', {
+        only: ['Anna'],
+        at: { Anna: [0, -1, 0] },
+        more: (y) => y.box('Post', [x, -1, 0.6], [0.2, 0.2, 1.2]),
+      });
+      const walk = s.of('Anna', 'WALK').at(-1)!;
+      expect(walk.from).toBeGreaterThan(s.of('Anna', 'HOLD')[0].from);
+      return { seconds: (walk.to - walk.from) / 24, length: walk.length };
+    };
+    const [on, back] = [way(4), way(-1)];
+    // as long as a turn of half a circle takes, over what the way takes
+    const speed = on.length / (on.seconds - 0.55);
+    expect(back.seconds - back.length / speed - 0.55).toBeGreaterThan(0.6);
+  });
+
   it('goes up to somebody, and stops before them', () => {
     const s = act('ANNA stands by the gate. BEN waits by the bench.\n\nBen walks over to Anna.');
     const [walk] = s.of('Ben', 'WALK');
@@ -213,6 +230,50 @@ describe('what people look at', () => {
     expect(at(round, 'looks at the glass')[0]).toBeGreaterThan(4);
   });
 
+  it('looks at one thing after the other where the sentence goes on to it', () => {
+    const seen = (text: string) => {
+      const s = act(`ANNA stands by the bench. BEN stands by the gate.\n\n${text}`);
+      const looks = s.of('Anna', 'LOOK').filter((a) => a.text === text);
+      const names = looks.map(({ target: t }) => (t.type === 'WHO' ? t.who : t.what));
+      return { s, looks, names };
+    };
+    const { s, looks, names } = seen('Anna looks up at the tower, then at Ben.');
+    expect(names).toEqual(['the tower', 'BEN']);
+    const { from, to } = s.times.beats.at(-1)!;
+    expect(looks[1].from).toBeGreaterThan(from + 0.4 * (to - from));
+    expect(looks[1].from).toBeLessThan(from + 0.6 * (to - from));
+    expect(seen('Anna looks from the gate to the ball.').names).toEqual(['the gate', 'the ball']);
+    // what follows only says where it is, or where the eyes were
+    expect(seen('Anna looks at the ball at the gate.').names).toEqual(['the ball']);
+    expect(seen('Anna looks up from the ball.').names).toEqual(['up']);
+  });
+
+  it('has turned to whom it speaks to with the first word', () => {
+    const s = act(
+      'ANNA stands by the bench. BEN stands by the gate.\n\nAnna looks at the ball.\n\nANNA\nIs it yours, Ben?',
+      { at: { Anna: [0, 0, 0], Ben: [3, -1, 0] } },
+    );
+    const [line] = s.times.lines;
+    const look = s.of('Anna', 'LOOK').at(-1)!;
+    expect(look.target).toEqual({ type: 'WHO', who: 'BEN' });
+    expect(line.from - look.from).toBeGreaterThan(5);
+    expect(line.from - look.from).toBeLessThan(16);
+  });
+
+  it('looks out of the window it goes to with something in the hand, not at that', () => {
+    const s = act('ANNA stands in the yard.\n\nAnna picks up the lantern and goes to the window.', {
+      only: ['Anna'],
+      more: (y) => {
+        y.box('Lantern', [2, -1, 0.15], [0.2, 0.2, 0.3]);
+        y.box('Window', [-4, 0, 1.5], [0.2, 2, 1.6]);
+        y.mark('Window', [-3.4, 0, 0], -90);
+      },
+    });
+    const { target } = s.of('Anna', 'LOOK').at(-1)!;
+    expect(target.type).toBe('POINT');
+    expect(target.type === 'POINT' && target.at[0]).toBeLessThan(-6);
+  });
+
   it('looks at a thing the script names, and says when it is not there', () => {
     const s = act('ANNA stands by the bench.\n\nAnna looks at the tower.\n\nAnna looks at the dragon.', {
       only: ['Anna'],
@@ -244,17 +305,50 @@ describe('what the hands do', () => {
 
   it('lifts a thing off the ground and then up high, and what is in the hand by calling it ‘it’', () => {
     const more = (y: Yard) => y.box('Lantern', [-2, -1, 0.15], [0.2, 0.2, 0.3]);
-    const clips = (text: string) => {
+    const clips = (text: string, lifts: string) => {
       const s = act(`ANNA stands in the yard.\n\n${text}`, { only: ['Anna'], more });
       expect(s.not).toEqual([]);
       expect(s.of('Anna', 'HOLD').map((h) => h.what)).toEqual(['Lantern']);
       const [held] = s.of('Anna', 'HOLD');
-      const did = s.of('Anna', 'CLIP').filter((c) => /pick_up|lift_lamp/.test(c.clip));
-      expect(did.map((c) => c.clip)).toEqual(['pick_up', 'lift_lamp']);
+      const did = s.of('Anna', 'CLIP').filter((c) => /pick_up|_lamp/.test(c.clip));
+      expect(did.map((c) => c.clip)).toEqual(['pick_up', lifts]);
       expect(did[1].from).toBeGreaterThan(held.from);
+      // the hands go to the lantern, and to nothing any more once it is in them
+      expect(did.map((c) => c.at)).toEqual([{ what: 'Lantern', object: held.thing, back: true }, undefined]);
     };
-    clips('Anna lifts the lantern.');
-    clips('Anna picks up the lantern. She walks to the gate and lifts it high.');
+    clips('Anna lifts the lantern.', 'lift_lamp');
+    clips('Anna picks up the lantern. She walks to the gate and lifts it high.', 'signal_lamp');
+  });
+
+  it('keeps up what it lifts until what comes next is over, and looks past it', () => {
+    const more = (y: Yard) => y.box('Lantern', [-2, -1, 0.15], [0.2, 0.2, 0.3]);
+    const lifted = (after: string) => {
+      const s = act(
+        `ANNA stands in the yard.\n\nAnna picks up the lantern.\n\nShe lifts it high.\n\n${after}`,
+        {
+          only: ['Anna'],
+          more,
+        },
+      );
+      const clips = s.of('Anna', 'CLIP');
+      return { s, up: clips.find((c) => c.clip === 'signal_lamp')!, next: clips.at(-1)! };
+    };
+    const { s, up } = lifted('The gate opens.\n\nAnna waits.');
+    const [, , gate] = s.times.beats.slice(-4);
+    expect(up.to).toBe(gate.to);
+    expect(up.hold).toBeGreaterThan(0);
+    const look = s.of('Anna', 'LOOK').at(-1)!;
+    expect(look.from).toBeGreaterThan(up.from);
+    expect(look.from).toBeLessThan(up.to);
+    expect(look.target.type).toBe('POINT');
+    // the hands go over to what they do next
+    const waves = lifted('Anna waves.');
+    expect(waves.next.clip).toBe('wave');
+    expect(waves.up.to).toBeLessThanOrEqual(waves.next.from);
+    // and do not talk along
+    const calls = lifted('ANNA\nI am here, up here at the very top of the tower, can you see my light?');
+    expect(calls.next.clip).toBe('signal_lamp');
+    expect(calls.up.to).toBe(calls.s.times.lines[0].to);
   });
 
   it('throws to somebody who catches it: from hand to hand', () => {

@@ -729,14 +729,7 @@ export class Performance {
 
   /** Matrices of a pose. */
   posedOf(p: BodyPose): Map<string, Mat4> {
-    const b = this.body;
-    const posed = this.start();
-    for (const bone of b.arm.bones) {
-      if (posed.has(bone.name) || !b.parent.get(bone.name) || !posed.has(b.parent.get(bone.name)!)) continue;
-      const loc = bone.name === 'hips' ? turnDir(b.inv.get('hips')!, p.hips) : ([0, 0, 0] as Vec3);
-      placeBone(b, posed, bone.name, p.rot[bone.name] ?? [0, 0, 0], loc);
-    }
-    return posed;
+    return posedBody(this.body, p);
   }
 
   /** The body at a second of the clip, and where its wrists are. */
@@ -807,6 +800,18 @@ export class Performance {
     }
     return frames;
   }
+}
+
+/** Matrices of a pose (character space). */
+export function posedBody(b: ActBody, p: BodyPose): Map<string, Mat4> {
+  const posed = new Map<string, Mat4>();
+  for (const [bone, parent] of b.parent) if (!parent) posed.set(bone, b.rest.get(bone)!);
+  for (const bone of b.arm.bones) {
+    if (posed.has(bone.name) || !b.parent.get(bone.name) || !posed.has(b.parent.get(bone.name)!)) continue;
+    const loc = bone.name === 'hips' ? turnDir(b.inv.get('hips')!, p.hips) : ([0, 0, 0] as Vec3);
+    placeBone(b, posed, bone.name, p.rot[bone.name] ?? [0, 0, 0], loc);
+  }
+  return posed;
 }
 
 /** Pose bones of a pose, for the armature. */
