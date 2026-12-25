@@ -197,7 +197,10 @@ function sheetOf(raw: Float32Array, n: number, reach: number): Sheet {
   const stride = n + 2;
   const near = new Float32Array(6 * stride * stride);
   const span = new Float32Array(6 * stride * stride);
-  const [plain, rows, even, jumps, spread] = Array.from({ length: 5 }, () => new Float32Array(wide * wide));
+  const [plain, rows, even, jumps, spread, lies, spans] = Array.from(
+    { length: 7 },
+    () => new Float32Array(wide * wide),
+  );
   const blur = blurred(reach);
   const most = largest(reach);
   const place = (k: number) => ((k + 0.5 - margin) / n) * 2 - 1;
@@ -230,13 +233,24 @@ function sheetOf(raw: Float32Array, n: number, reach: number): Sheet {
     most(rows, spread, wide, wide, 1);
     blur(spread, rows, wide, 1, wide);
     blur(rows, spread, wide, wide, 1);
+    for (let p = 0; p < lies.length; p++) {
+      lies[p] = plain[p] + (even[p] - plain[p]) * spread[p];
+      const larger = Math.max(lies[p], plain[p]);
+      spans[p] = larger > 0 ? smooth(TRUE, SPAN, Math.abs(lies[p] - plain[p]) / larger) : 0;
+    }
     for (let j = 0; j < stride; j++)
       for (let i = 0; i < stride; i++) {
         const p = (j + margin - 1) * wide + i + margin - 1;
         const o = (s * stride + j) * stride + i;
-        near[o] = plain[p] + (even[p] - plain[p]) * spread[p];
-        const larger = Math.max(near[o], plain[p]);
-        span[o] = larger > 0 ? smooth(TRUE, SPAN, Math.abs(near[o] - plain[p]) / larger) : 0;
+        near[o] = lies[p];
+        // the last place that is still what lies behind (or the sky): from here the sheet rises to the outline
+        // of a thing, and what is far away meets it before the next place
+        let spanned = spans[p];
+        for (let e = 0; e < 9 && spanned < 1; e++) {
+          const b = p + (((e / 3) | 0) - 1) * wide + (e % 3) - 1;
+          if (lies[b] > lies[p] * (1 + SPAN) && spans[b] > spanned) spanned = spans[b];
+        }
+        span[o] = spanned;
       }
   }
   return { n, near, span };
