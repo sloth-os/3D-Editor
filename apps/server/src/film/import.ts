@@ -154,12 +154,11 @@ async function receive(req: MediaRequest, fetchImpl: typeof fetch): Promise<Rece
     return { bytes: r.data, file, from: r.url.origin + r.url.pathname };
   }
   if (req.text !== undefined) return { bytes: new TextEncoder().encode(req.text), file: '', from: null };
-  let bytes: Uint8Array;
-  try {
-    bytes = base64Decode(req.data_base64!.trim().replace(/^data:[^,]{0,200},/, ''));
-  } catch {
-    throw new ToolError('data_base64 is not valid base64.', 'INVALID_PARAMS');
-  }
+  const coded = req.data_base64!.trim().replace(/^data:[^,]{0,200},/, '');
+  // decoding skips what does not belong there: a path sent by mistake would become a small wild file
+  if (/[^A-Za-z0-9+/_=\s-]/.test(coded.slice(0, 4000)))
+    throw new ToolError('data_base64 is not valid base64: send the bytes of the file.', 'INVALID_PARAMS');
+  const bytes = base64Decode(coded);
   if (bytes.byteLength > MAX_IMPORT_BYTES)
     throw new ToolError(`The file has more than ${MAX_IMPORT_BYTES / 1048576} MB.`, 'INVALID_PARAMS');
   return { bytes, file: '', from: null };

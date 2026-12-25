@@ -140,6 +140,14 @@ describe('MCP endpoint', () => {
       'render_image',
       'get_connected_clients',
       'editor_command',
+      'film_overview',
+      'film_frames',
+      'film_listen',
+      'film_check',
+      'film_library',
+      'media_import',
+      'film_export',
+      'film_publish',
     ]) {
       expect(names).toContain(expected);
     }
@@ -276,7 +284,14 @@ describe('MCP endpoint', () => {
     const { id } = await ok('create_project', { name: 'Ops 2', empty: true });
     const ops = await ok('list_operators', { category: 'Add' });
     expect(ops.operators.map((o: any) => o.id)).toContain('mesh.primitive_cube_add');
-    expect(ops.operators[0].parameters).toBeTruthy();
+    // a long category tells the parameters in one line; asked for, or in a short one, as schemas
+    const cube = (r: any) => r.operators.find((o: any) => o.id === 'mesh.primitive_cube_add');
+    expect(cube(ops).signature).toMatch(/size\?: number/);
+    expect(ops.hint).toMatch(/include_parameters/);
+    const whole = await ok('list_operators', { category: 'Add', include_parameters: true });
+    expect(cube(whole).parameters.properties.size).toBeTruthy();
+    const few = await ok('list_operators', { category: 'Snap' });
+    expect(few.operators.every((o: any) => !!o.parameters)).toBe(true);
     const all = await ok('list_operators');
     expect(all.count).toBeGreaterThan(30);
     expect(all.hint).toBeTruthy();

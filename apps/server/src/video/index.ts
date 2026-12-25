@@ -984,10 +984,22 @@ export class VideoExports {
     }
   }
 
+  /** Takes back what was published of projects that are gone: nobody can ask for it any more. */
+  private async takeBackOrphans(): Promise<void> {
+    const published = [...this.jobs.values()].filter((j) => j.published);
+    for (const project of new Set(published.map((j) => j.project))) {
+      // storage that cannot tell says nothing about the project
+      if (await this.ctx.rooms.exists(project).catch(() => true)) continue;
+      for (const job of published)
+        if (job.project === project) await this.publish(job.id, { publish: false }).catch(() => undefined);
+    }
+  }
+
   /** Deletes finished jobs past EXPORT_TTL_HOURS, then the oldest while all pass EXPORT_MAX_MB. */
   private async cleanup(): Promise<void> {
     const store = this.store;
     if (!store) return;
+    await this.takeBackOrphans();
     const cfg = this.ctx.config;
     const sizes = new Map<string, number>();
     for (const job of this.jobs.values()) sizes.set(job.id, await diskUsage(store.dirOf(job)));
