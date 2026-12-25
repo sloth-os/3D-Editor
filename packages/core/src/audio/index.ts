@@ -11,3 +11,4 @@ export * from './library';
 export * from './files';
 export * from './voice';
 export * from './music';
+export * from './picture';

@@ -285,7 +285,7 @@ export class PerformWriter {
       const clip = animalClip(a.clip);
       if (!clip) return a.to;
       const r = applyAnimalClip(doc, meta, clip, o);
-      this.played(meta.id, a, r);
+      this.played(meta.id, a, { ...r, clip: clip.id });
       return r.frames[1];
     }
     const clip = libraryClip(a.clip);

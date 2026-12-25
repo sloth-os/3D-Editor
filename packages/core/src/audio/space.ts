@@ -45,7 +45,14 @@ export const SPACES: Readonly<Record<SoundRoomType, Way>> = {
     direct: 0.7,
     high: 480,
   },
-  PHONE: { label: 'Telephone', about: 'the other end of a line', direct: 1, low: 380, high: 3100, drive: 1.6 },
+  PHONE: {
+    label: 'Telephone',
+    about: 'the other end of a line',
+    direct: 1,
+    low: 380,
+    high: 3100,
+    drive: 1.6,
+  },
   RADIO: {
     label: 'Radio',
     about: 'a small loudspeaker',

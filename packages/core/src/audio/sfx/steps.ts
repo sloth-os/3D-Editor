@@ -912,10 +912,4 @@ const movesInTime = defineSound({
   },
 });
 
-export const STEP_SOUNDS: readonly SoundGenerator[] = [
-  footsteps,
-  cloth,
-  bodyFall,
-  stepsInTime,
-  movesInTime,
-];
+export const STEP_SOUNDS: readonly SoundGenerator[] = [footsteps, cloth, bodyFall, stepsInTime, movesInTime];

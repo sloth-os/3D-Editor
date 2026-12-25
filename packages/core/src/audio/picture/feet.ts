@@ -170,7 +170,9 @@ const CLOTH = [0.7, 4.5] as const;
  * When clothes are heard: `hands` are the places of the hands against the hips, by frame; the body adds how
  * fast its hips go up and down and how fast it turns.
  */
-export function bodyMoves(o: Pick<FeetInput, 'from' | 'fps' | 'size' | 'body'> & { hands: FeetInput['body'][] }) {
+export function bodyMoves(
+  o: Pick<FeetInput, 'from' | 'fps' | 'size' | 'body'> & { hands: FeetInput['body'][] },
+) {
   const { fps, size } = o;
   const n = o.body.length;
   const speed = new Float32Array(n);
@@ -178,10 +180,7 @@ export function bodyMoves(o: Pick<FeetInput, 'from' | 'fps' | 'size' | 'body'> &
     const dz = (Math.abs(o.body[i][2] - o.body[i - 1][2]) * fps) / size;
     let v = dz * 1.6;
     for (const h of o.hands)
-      v = Math.max(
-        v,
-        (Math.hypot(...([0, 1, 2] as const).map((k) => h[i][k] - h[i - 1][k])) * fps) / size,
-      );
+      v = Math.max(v, (Math.hypot(...([0, 1, 2] as const).map((k) => h[i][k] - h[i - 1][k])) * fps) / size);
     speed[i] = v;
   }
   const smooth = speed.map((_v, i) => {
