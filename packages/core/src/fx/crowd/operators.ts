@@ -203,14 +203,14 @@ const fields = {
   clear: z
     .array(
       z.object({
-        at: vec3.optional(),
+        at: vec3.optional().describe('A place in the world'),
         object: z
           .string()
           .min(1)
           .max(200)
           .optional()
           .describe('An object or character, as it is at `clear_frame`'),
-        radius: z.number().min(0.1).max(200).default(1),
+        radius: z.number().min(0.1).max(200).default(1).describe('Metres kept free round it'),
       }),
     )
     .max(50)
@@ -246,10 +246,9 @@ const fields = {
     .max(4)
     .optional()
     .describe('Fineness of the bodies (default 1: good from 5 m on; 2.5 for people beside the leading ones)'),
-  seed: z.number().int().min(-1e9).max(1e9).optional(),
+  seed: z.number().int().min(-1e9).max(1e9).optional().describe('Another seed, other people'),
 };
-const askedSchema = z.object(fields);
-type Asked = z.infer<typeof askedSchema>;
+type Asked = z.infer<z.ZodObject<typeof fields>>;
 
 const round = (v: number, d = 4): number => Math.round(v * 10 ** d) / 10 ** d;
 const isCreature = (k: string): k is CreatureName => k in CREATURES;
@@ -757,7 +756,7 @@ export function registerCrowdOperator(reg: OperatorRegistry): void {
       redoable: true,
       schema: z.object({
         crowd: z.string().optional().describe('A crowd to change (id or name)'),
-        name: z.string().min(1).max(100).optional(),
+        name: z.string().min(1).max(100).optional().describe('Name of the crowd'),
         ...fields,
         set: setField,
         scene: sceneField,

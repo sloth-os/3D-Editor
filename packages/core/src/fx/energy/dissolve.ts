@@ -55,12 +55,15 @@ export function dissolved(mesh: MeshData, p: DissolveParams, ctx: ModifierContex
   const size: Vec3 = [0, 1, 2].map((a) => Math.max(1e-6, box[a][1] - box[a][0])) as Vec3;
   const key = streamKey(p.seed, 0xd15);
   const g = new Float64Array(4);
-  const reach = Math.max(
-    1e-6,
-    ...Array.from({ length: 8 }, (_, k) =>
-      Math.hypot(...[0, 1, 2].map((a) => box[a][(k >> a) & 1] - p.from[a])),
-    ),
-  );
+  // (things seldom fill the corners of their box)
+  const reach =
+    0.8 *
+    Math.max(
+      1e-6,
+      ...Array.from({ length: 8 }, (_, k) =>
+        Math.hypot(...[0, 1, 2].map((a) => box[a][(k >> a) & 1] - p.from[a])),
+      ),
+    );
   const field = (q: readonly number[]): number => {
     let n = 0;
     let sum = 0;
@@ -77,7 +80,7 @@ export function dissolved(mesh: MeshData, p: DissolveParams, ctx: ModifierContex
     if (p.way === 'SPOTS') return spots;
     const along =
       p.way === 'FROM'
-        ? Math.hypot(q[0] - p.from[0], q[1] - p.from[1], q[2] - p.from[2]) / reach
+        ? Math.min(1, Math.hypot(q[0] - p.from[0], q[1] - p.from[1], q[2] - p.from[2]) / reach)
         : p.way === 'UP'
           ? (q[2] - box[2][0]) / size[2]
           : (box[2][1] - q[2]) / size[2];

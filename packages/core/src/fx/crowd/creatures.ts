@@ -194,8 +194,8 @@ function bird(b: BirdLook) {
     () => [0, 0, 0],
   );
   // eyes
-  for (const q of [-1, 1])
-    (tube(
+  for (const q of [-1, 1]) {
+    tube(
       m,
       [-0.445, -0.43, -0.415].map((y, i) => [
         y * long,
@@ -207,8 +207,9 @@ function bird(b: BirdLook) {
       () => [0.01, 0.01, 0.012],
       () => [0, 0, 0],
       2,
-    ),
-      shift(m, 18, q * w * 0.58));
+    );
+    shift(m, 18, q * w * 0.58);
+  }
   // tail
   const fan = [-1, -0.45, 0, 0.45, 1].map((q): Vec3[] =>
     [0, 0.5, 1].map((u) => [
@@ -331,8 +332,8 @@ function fish(f: FishLook) {
     hold,
     2,
   );
-  for (const q of [-1, 1])
-    (tube(
+  for (const q of [-1, 1]) {
+    tube(
       m,
       [-0.42, -0.4, -0.38].map((y, i) => [
         y * L,
@@ -344,8 +345,9 @@ function fish(f: FishLook) {
       () => [0.01, 0.01, 0.01],
       () => [0, 0, 0],
       2,
-    ),
-      shift(m, 18, q * L * f.wide * 0.55));
+    );
+    shift(m, 18, q * L * f.wide * 0.55);
+  }
   // tail, back and belly fins stand upright: sheets laid over X are turned up
   const upright = (rows: Vec3[][], color: Vec3) => {
     const before = m.positions.length / 3;

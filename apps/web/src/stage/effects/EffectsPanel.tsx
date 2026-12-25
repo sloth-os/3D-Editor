@@ -46,7 +46,10 @@ const SORTS: readonly { id: string; label: string; names: readonly string[] }[] 
   {
     id: 'WEATHER',
     label: 'Weather, air',
-    names: 'rain downpour snow blizzard sand fog_wisps dust_motes leaves petals fireflies'.split(' '),
+    names:
+      'rain downpour snow blizzard sand cloud fog_bank fog_wisps dust_motes leaves petals fireflies'.split(
+        ' ',
+      ),
   },
   {
     id: 'WATER',

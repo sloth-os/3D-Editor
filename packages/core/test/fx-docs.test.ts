@@ -37,7 +37,7 @@ describe('docs/film-effects.md', () => {
     }
   });
 
-  it('names every parameter of the operators of wind, water, cloth, ropes, soft things and swarms', () => {
+  it('names every parameter of the operators of wind, water, cloth, ropes, soft things, swarms, crowds and energy', () => {
     for (const id of [
       'fx.wind',
       'fx.ocean_add',
@@ -48,6 +48,11 @@ describe('docs/film-effects.md', () => {
       'fx.rope_add',
       'fx.soft_add',
       'fx.swarm',
+      'fx.shatter',
+      'fx.crowd',
+      'fx.bolt',
+      'fx.trail',
+      'fx.dissolve',
     ]) {
       const at = PAGE.indexOf(`### \`${id}\``);
       expect(at, id).toBeGreaterThan(0);

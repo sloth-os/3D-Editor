@@ -1,9 +1,10 @@
 # Effects
 
 Particles that play by themselves (weather, fire and smoke, sparks, magic, emitters of one's own),
-wind, moving water with boats on it, cloth, ropes and soft things, and swarms of lights that act.
-Code: `packages/core/src/fx`; the renderer's part is `packages/core/src/render/sprites.ts`, the
-viewport's `apps/web/src/viewport/sprites.ts`; operators: `fx.*`.
+wind, moving water with boats on it, cloth, ropes and soft things, swarms of lights that act, things
+that break, crowds and flocks, lightning, trails of light and things that dissolve. Code:
+`packages/core/src/fx`; the renderer's part is `packages/core/src/render/sprites.ts`, the viewport's
+`apps/web/src/viewport/sprites.ts`; operators: `fx.*`.
 
 Part of [making an animated film](film.md).
 
@@ -44,44 +45,46 @@ there are and which box in the world they fill, which helps to place the camera.
 ONCE happens at `frame` and is over by itself. ON runs always, or from `frame` for `length` frames.
 AROUND fills the air around whichever camera looks. Sizes are at `scale` 1 and intensity 1.
 
-| Preset           | Kind   | What it shows                                                                                                                                                          | Size                                                                  |
-| ---------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `campfire`       | ON     | A fire of about a metre with thin smoke, flying sparks and a flickering light. Lay logs under it                                                                       | flames 1.1 m high, 0.5 m wide; smoke to 4 m                           |
-| `fire`           | ON     | Flames over an area (`area`), or all over an object (`surface`): a burning roof, a line of fire, a wreck                                                               | flames 1.6 m high; smoke to 7 m                                       |
-| `torch`          | ON     | The flame at the end of a torch; it trails behind when the torch moves. Attach it with `object` or `bone`                                                              | flame 0.4 m high                                                      |
-| `candle`         | ON     | A small steady flame with a warm light. Put it on the wick (`object` with anchor TOP)                                                                                  | flame 4 cm high                                                       |
-| `thruster`       | ON     | A jet of flame with a trail of smoke: rockets, jet packs. It shoots along `direction` (down by itself)                                                                 | jet 1.5 m long, 0.3 m wide                                            |
-| `sparks`         | ON     | A spray of sparks that bounce: a grinder, a broken cable, two swords. `length` 3 makes one shower                                                                      | spray of 1.5 m                                                        |
-| `explosion`      | ONCE   | Flash, fireball, dark smoke, sparks, flying debris with trails of smoke, a ring of dust on the ground and a flash of light                                             | fireball 3 m high; debris to 10 m; smoke to 7 m                       |
-| `fireworks`      | ON     | Rockets that climb and burst into slowly falling stars, one after the other in three colours, each with its flash of light. Set `frame` and `length` or let them go on | bursts 26 m up and 18 m wide: keep the camera 40 m away, or use scale |
-| `chimney_smoke`  | ON     | A soft column of smoke that bends with the `wind`                                                                                                                      | column 6 m high, 1.5 m wide at its end                                |
-| `steam`          | ON     | White wisps that rise and vanish: a hot cup, a pot, a grate in the street (scale 4)                                                                                    | wisps 0.5 m high from an opening of 8 cm                              |
-| `exhaust`        | ON     | Puffs from the pipe of a car or an old engine, blown out along `direction` (+Y by itself)                                                                              | plume 1.5 m long                                                      |
-| `poof`           | ONCE   | A cartoon cloud with a few stars: something appears, vanishes or changes                                                                                               | cloud 1.6 m across                                                    |
-| `footstep_dust`  | ONCE   | The small puff of a step or a jump on dry ground. Put it where the foot lands, at that frame                                                                           | puff 0.6 m wide                                                       |
-| `impact_dust`    | ONCE   | Something heavy lands: a ring of dust, thrown sand and small stones                                                                                                    | ring 3 m wide                                                         |
-| `splash`         | ONCE   | Something falls into water: a crown of water with fingers that throw off drops, a column after it, foam and rings. Put it at the surface                               | crown 0.7 m high and 1.3 m wide, drops to 1.2 m, rings 3.6 m wide     |
-| `fountain`       | ON     | Jets of clear water that rise together, bend over and break into drops, with fine spray, foam and rings where they land. Wants a basin                                 | jet 1.8 m high, falls within 0.9 m                                    |
-| `water_rings`    | ONCE   | A step, a drop, a fish, a stone thrown gently: rings that run out over the water, and a few drops. One for each step, at the surface, at that frame                    | rings 1.6 m wide, drops 0.25 m high                                   |
-| `waterfall_mist` | ON     | The cloud of spray at the foot of a fall, as wide as `area`                                                                                                            | spray 2.5 m high                                                      |
-| `bubbles`        | ON     | Soap bubbles that drift and shimmer; under water they rise faster (`scale` 0.5)                                                                                        | bubbles of 3 to 12 cm, rising 3 m                                     |
-| `rain`           | AROUND | Steady rain with splashes on the ground and on roofs, none under them. `wind` slants it                                                                                | the air within 12 m of the camera                                     |
-| `downpour`       | AROUND | Heavy rain, blown aslant, with spray over the ground                                                                                                                   | the air within 12 m of the camera                                     |
-| `snow`           | AROUND | Quiet snowfall in large flakes, none under roofs. `wind` drives it                                                                                                     | the air within 9 m of the camera                                      |
-| `blizzard`       | AROUND | Driving snow with drifting veils that hide the distance. It blows along `wind` (+X by itself)                                                                          | the air within 12 m of the camera                                     |
-| `sand`           | AROUND | Sand and dust driven over the ground by a dry wind (+X by itself)                                                                                                      | the air within 12 m of the camera                                     |
-| `dust_motes`     | AROUND | Specks that float in the light of a room or a forest; they are bright where light falls on them                                                                        | the air within 4 m of the camera                                      |
-| `fog_wisps`      | AROUND | Low wisps of fog that creep over the ground: a moor at dawn, a graveyard, dry ice (color, scale 0.4)                                                                   | a layer 1 m deep within 15 m of the camera                            |
-| `embers`         | AROUND | Glowing bits that drift through the whole scene: near a battle, a burning town, a forge                                                                                | the air within 7 m of the camera                                      |
-| `fireflies`      | AROUND | Lights that wander over a meadow at night and go on and off                                                                                                            | the lowest 2 m within 10 m of the camera                              |
-| `leaves`         | AROUND | Autumn leaves that turn over as they fall, and others that lie on the ground already                                                                                   | the air within 9 m of the camera                                      |
-| `petals`         | AROUND | Blossom petals on a light wind, and some on the ground                                                                                                                 | the air within 8 m of the camera                                      |
-| `speed_lines`    | AROUND | White lines that rush past: a chase, a dive, a charge. They come along `direction` (towards the camera by itself)                                                      | the air within 10 m of the camera                                     |
-| `star_field`     | AROUND | A night sky of twinkling stars. Give the world a dark colour and no environment picture                                                                                | the whole sky                                                         |
-| `magic_sparkles` | ON     | Glints that come and go around something, or all over it (`surface`): a spell, a treasure, a fairy                                                                     | a ball 1 m across                                                     |
-| `magic_swirl`    | ON     | Ribbons of light that wind upwards around something, as tall as a person                                                                                               | a spiral 1.3 m wide and 2.2 m high                                    |
-| `portal`         | ON     | A ring of fire and light with a swirling veil in it, as a door to elsewhere. It faces `direction` (−Y by itself)                                                       | a ring 2.2 m across; its middle is at the location                    |
-| `confetti`       | ONCE   | Coloured paper shot up twice from one place; it flutters down and stays on the ground                                                                                  | shot 4 m high, falls within 3 m                                       |
+| Preset           | Kind   | What it shows                                                                                                                                                          | Size                                                                         |
+| ---------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `campfire`       | ON     | A fire of about a metre with thin smoke, flying sparks and a flickering light. Lay logs under it                                                                       | flames 1.1 m high, 0.5 m wide; smoke to 4 m                                  |
+| `fire`           | ON     | Flames over an area (`area`), or all over an object (`surface`): a burning roof, a line of fire, a wreck                                                               | flames 1.6 m high; smoke to 7 m                                              |
+| `torch`          | ON     | The flame at the end of a torch; it trails behind when the torch moves. Attach it with `object` or `bone`                                                              | flame 0.4 m high                                                             |
+| `candle`         | ON     | A small steady flame with a warm light. Put it on the wick (`object` with anchor TOP)                                                                                  | flame 4 cm high                                                              |
+| `thruster`       | ON     | A jet of flame with a trail of smoke: rockets, jet packs. It shoots along `direction` (down by itself)                                                                 | jet 1.5 m long, 0.3 m wide                                                   |
+| `sparks`         | ON     | A spray of sparks that bounce: a grinder, a broken cable, two swords. `length` 3 makes one shower                                                                      | spray of 1.5 m                                                               |
+| `explosion`      | ONCE   | Flash, fireball, dark smoke, sparks, flying debris with trails of smoke, a ring of dust on the ground and a flash of light                                             | fireball 3 m high; debris to 10 m; smoke to 7 m                              |
+| `fireworks`      | ON     | Rockets that climb and burst into slowly falling stars, one after the other in three colours, each with its flash of light. Set `frame` and `length` or let them go on | bursts 26 m up and 18 m wide: keep the camera 40 m away, or use scale        |
+| `chimney_smoke`  | ON     | A soft column of smoke that bends with the `wind`                                                                                                                      | column 6 m high, 1.5 m wide at its end                                       |
+| `cloud`          | ON     | A white heap of cloud with a flat, darker base that slowly boils; it can be flown past and through, and drifts with keys on its location                               | 10 m long, 6 m deep, 4 m high from its base (a real one: `scale` 5 and more) |
+| `fog_bank`       | ON     | A wall of fog, thick enough to hide in: a ship comes out of it, a valley fills. `wind` tears it off to one side; keys on its location let it roll in                   | 12 m wide, 5 m deep, 3 m high                                                |
+| `steam`          | ON     | White wisps that rise and vanish: a hot cup, a pot, a grate in the street (scale 4)                                                                                    | wisps 0.5 m high from an opening of 8 cm                                     |
+| `exhaust`        | ON     | Puffs from the pipe of a car or an old engine, blown out along `direction` (+Y by itself)                                                                              | plume 1.5 m long                                                             |
+| `poof`           | ONCE   | A cartoon cloud with a few stars: something appears, vanishes or changes                                                                                               | cloud 1.6 m across                                                           |
+| `footstep_dust`  | ONCE   | The small puff of a step or a jump on dry ground. Put it where the foot lands, at that frame                                                                           | puff 0.6 m wide                                                              |
+| `impact_dust`    | ONCE   | Something heavy lands: a ring of dust, thrown sand and small stones                                                                                                    | ring 3 m wide                                                                |
+| `splash`         | ONCE   | Something falls into water: a crown of water with fingers that throw off drops, a column after it, foam and rings. Put it at the surface                               | crown 0.7 m high and 1.3 m wide, drops to 1.2 m, rings 3.6 m wide            |
+| `fountain`       | ON     | Jets of clear water that rise together, bend over and break into drops, with fine spray, foam and rings where they land. Wants a basin                                 | jet 1.8 m high, falls within 0.9 m                                           |
+| `water_rings`    | ONCE   | A step, a drop, a fish, a stone thrown gently: rings that run out over the water, and a few drops. One for each step, at the surface, at that frame                    | rings 1.6 m wide, drops 0.25 m high                                          |
+| `waterfall_mist` | ON     | The cloud of spray at the foot of a fall, as wide as `area`                                                                                                            | spray 2.5 m high                                                             |
+| `bubbles`        | ON     | Soap bubbles that drift and shimmer; under water they rise faster (`scale` 0.5)                                                                                        | bubbles of 3 to 12 cm, rising 3 m                                            |
+| `rain`           | AROUND | Steady rain with splashes on the ground and on roofs, none under them. `wind` slants it                                                                                | the air within 12 m of the camera                                            |
+| `downpour`       | AROUND | Heavy rain, blown aslant, with spray over the ground                                                                                                                   | the air within 12 m of the camera                                            |
+| `snow`           | AROUND | Quiet snowfall in large flakes, none under roofs. `wind` drives it                                                                                                     | the air within 9 m of the camera                                             |
+| `blizzard`       | AROUND | Driving snow with drifting veils that hide the distance. It blows along `wind` (+X by itself)                                                                          | the air within 12 m of the camera                                            |
+| `sand`           | AROUND | Sand and dust driven over the ground by a dry wind (+X by itself)                                                                                                      | the air within 12 m of the camera                                            |
+| `dust_motes`     | AROUND | Specks that float in the light of a room or a forest; they are bright where light falls on them                                                                        | the air within 4 m of the camera                                             |
+| `fog_wisps`      | AROUND | Low wisps of fog that creep over the ground: a moor at dawn, a graveyard, dry ice (color, scale 0.4)                                                                   | a layer 1 m deep within 15 m of the camera                                   |
+| `embers`         | AROUND | Glowing bits that drift through the whole scene: near a battle, a burning town, a forge                                                                                | the air within 7 m of the camera                                             |
+| `fireflies`      | AROUND | Lights that wander over a meadow at night and go on and off                                                                                                            | the lowest 2 m within 10 m of the camera                                     |
+| `leaves`         | AROUND | Autumn leaves that turn over as they fall, and others that lie on the ground already                                                                                   | the air within 9 m of the camera                                             |
+| `petals`         | AROUND | Blossom petals on a light wind, and some on the ground                                                                                                                 | the air within 8 m of the camera                                             |
+| `speed_lines`    | AROUND | White lines that rush past: a chase, a dive, a charge. They come along `direction` (towards the camera by itself)                                                      | the air within 10 m of the camera                                            |
+| `star_field`     | AROUND | A night sky of twinkling stars. Give the world a dark colour and no environment picture                                                                                | the whole sky                                                                |
+| `magic_sparkles` | ON     | Glints that come and go around something, or all over it (`surface`): a spell, a treasure, a fairy                                                                     | a ball 1 m across                                                            |
+| `magic_swirl`    | ON     | Ribbons of light that wind upwards around something, as tall as a person                                                                                               | a spiral 1.3 m wide and 2.2 m high                                           |
+| `portal`         | ON     | A ring of fire and light with a swirling veil in it, as a door to elsewhere. It faces `direction` (−Y by itself)                                                       | a ring 2.2 m across; its middle is at the location                           |
+| `confetti`       | ONCE   | Coloured paper shot up twice from one place; it flutters down and stays on the ground                                                                                  | shot 4 m high, falls within 3 m                                              |
 
 ## Operators
 
@@ -133,9 +136,9 @@ and:
 ### `fx.remove`
 
 Removes the effects `effects` (ids or names) with their lights, the animation of these and the
-hidden pieces of stone; also cloths, ropes, swarms and moving waters. A still water that was
-replaced and a thing that hung on a rope are seen again; an object that was made soft or cloth
-stays, hard.
+hidden pieces of stone; also cloths, ropes, swarms, crowds, bolts, trails and moving waters. A still
+water that was replaced and a thing that hung on a rope are seen again; an object that was made soft
+or cloth stays, hard; what `fx.shatter` broke or `fx.dissolve` burnt is whole again.
 
 ### `fx.describe`
 
@@ -653,6 +656,312 @@ The places of `path`:
 | `round`       | With `turns`: upright axis they wind round, an object or [x, y]                                                                                                                                                                                                                                                                        |
 | `turn_radius` | With `turns`: metres from that axis                                                                                                                                                                                                                                                                                                    |
 
+## Breaking things
+
+`fx.shatter` breaks a mesh, a group or a figure. Up to that frame the thing itself is seen; from
+there on an object that hangs from it shows its pieces, each cut out of the solid with the thing's
+own surface outside and `inside` on the broken faces. The pieces fall, turn, slide and come to rest
+on the floor and on what stands in the way (`touches`), and dust and splinters come with them.
+
+`kind` says how it breaks: STONE in lumps, GLASS in shards round the blow, WOOD in splinters along
+the grain, BRICK into the stones of its wall, CERAMIC in bent shards, ICE in clear blocks. BURST
+breaks it all at once; with `way` CRUMBLE one piece after another comes loose over `seconds`: a
+tower that gives way.
+
+```jsonc
+// fx.shatter: the keyed ball goes through the window
+{ "object": "Window", "kind": "GLASS", "frame": 48, "by": "Ball" }
+// fx.shatter: a hole in a wall that goes on standing
+{ "object": "Wall", "kind": "BRICK", "frame": 90, "impact": [0, 0, 1.4], "force": 12, "hold": 1.2 }
+```
+
+### `fx.shatter`
+
+| Parameter   | Meaning                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| `object`    | Mesh object, or a group or figure with all its meshes                                          |
+| `kind`      | What it is made of                                                                             |
+| `frame`     | Frame it breaks at (default: the current frame)                                                |
+| `pieces`    | About how many pieces (default: by kind, 32 to 120)                                            |
+| `impact`    | Where it is hit, world metres: smaller pieces there, thrown away from it (default: its middle) |
+| `by`        | Object that breaks it, e.g. a keyed ball: gives impact, direction and force by its motion      |
+| `direction` | Where the blow goes, world axes; without it the pieces fly away from the impact                |
+| `force`     | Speed of the pieces next to the impact (m/s): 1 it drops apart, 5 a hammer, 20 a blast         |
+| `reach`     | How far from the impact the blow is felt (m)                                                   |
+| `way`       | BURST: all at once; CRUMBLE: piece by piece over `seconds`                                     |
+| `seconds`   | CRUMBLE: until the last piece has come loose                                                   |
+| `order`     | CRUMBLE: which pieces come loose first                                                         |
+| `hold`      | Metres: what is farther from the impact stays standing: a hole in a wall                       |
+| `inside`    | Colour of the broken faces, scene-linear rgb                                                   |
+| `dust`      | Factor on dust and splinters; 0: none                                                          |
+| `touches`   | What the pieces fall on (default: what stands under and beside it)                             |
+| `floor`     | Height of a floor they fall on (world z), if nothing is there                                  |
+| `thickness` | Of a mesh that is no closed body (m)                                                           |
+| `gravity`   | Factor: 0.3 slow and heavy as in a dream, 0 in space                                           |
+| `seed`      | Another seed, other cracks                                                                     |
+
+## Crowds and flocks
+
+`fx.crowd` fills a place with people who do something, or the air and the water with animals. A
+crowd is made of a few different people (`variants`), each in five dresses and many sizes, who move
+out of step. They are copies of one light body each, bent once for all who are in the same moment;
+so 40 people cost little more than one character, and a stadium of 300 can be drawn.
+
+| `kind`                                                    | What it is                              |
+| --------------------------------------------------------- | --------------------------------------- |
+| `PEOPLE`, `CHILDREN`                                      | People by chance, or `characters`       |
+| `GULLS`, `CROWS`, `PIGEONS`, `SONGBIRDS`, `GEESE`, `BATS` | Birds and bats that beat and glide      |
+| `FISH`, `REEF_FISH`                                       | A school that turns together, and a few |
+| `BUTTERFLIES`                                             | Each on its own way over the flowers    |
+
+```jsonc
+// fx.crowd: people who stand in groups and talk in the market square, away from the leading ones
+{ "at": [0, 8, 0], "size": [14, 10], "count": 40, "arrange": "GROUPS", "clear": [{ "object": "Mira", "radius": 2 }] }
+// fx.crowd: a stand full of fans; a wave runs through them at frame 60
+{ "arrange": "ROWS", "count": 200, "rows": 8, "rise": 0.4, "at": [0, 20, 0], "face": [0, 0, 0],
+  "acts": [{ "frame": 1, "do": "CLAP" }, { "frame": 60, "do": "CHEER", "from": [-15, 20, 0], "speed": 9 }] }
+// fx.crowd: people who walk along the street, in both directions
+{ "path": [[-1, -30, 0], [0.5, 0, 0], [-1, 30, 0]], "width": 4, "count": 26 }
+// fx.crowd: gulls that fly round the lighthouse
+{ "kind": "GULLS", "at": [0, 0, 24], "count": 30 }
+```
+
+What to know:
+
+- The bodies are made for people who are 5 m and more from the camera. Whoever is nearer, speaks or
+  is looked at is a character of its own (`character.create`); `detail` 2.5 helps for those beside
+  them.
+- Making a crowd takes 3 to 4 s for each of the `variants`; changing its place or its acts does not
+  make them again, and crowds with the same people share them (hidden in the collection Crowd
+  Bodies).
+- People who walk come into being at one end of an open `path` and vanish at the other: put both
+  ends out of the picture, or close it. They keep apart from each other and from `clear`, not from a
+  standing crowd: leave it out of their way.
+- The shot does not thin a crowd out as it thins out grass: everybody is there in every picture.
+- Calling it with `crowd` changes only what is named. `fx.remove` takes the crowd away with bodies
+  that nobody else uses.
+
+### `fx.crowd`
+
+| Parameter     | Meaning                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `crowd`       | A crowd to change (id or name)                                                                                                                                                 |
+| `name`        | Name of the crowd                                                                                                                                                              |
+| `kind`        | Who: people of all ages (default), children, or animals that fly or swim together                                                                                              |
+| `characters`  | Instead of people by chance, copies of these: characters of the project or presets of character.create ("knight"); they keep their own clothes unless `colors` are given       |
+| `count`       | How many (default 40, animals 60)                                                                                                                                              |
+| `variants`    | Different people it is made of (default 6); each also comes in five dresses and many sizes                                                                                     |
+| `at`          | Middle of the place they stand on, of the front row, or of the round animals fly (world)                                                                                       |
+| `size`        | Width and depth of the place (m; default by their number). RING: the free space inside. ROWS: the width counts. Animals without a path: the round they make                    |
+| `arrange`     | SCATTER (default): anywhere on the place. GROUPS: twos, threes and fours that face each other. ROWS: a choir, a parade, an audience. RING: round something, looking at it      |
+| `face`        | Place or object all of them look towards; left out: at will, rows along -Y, a ring inwards                                                                                     |
+| `gap`         | Least distance between two people (m, default 0.75)                                                                                                                            |
+| `rows`        | ROWS: how many (default by their number)                                                                                                                                       |
+| `rise`        | ROWS: how much higher each row is than the one before it (m, default 0; seated on a stand 0.35)                                                                                |
+| `seated`      | ROWS or `places`: they sit; what they do moves the upper body alone                                                                                                            |
+| `stand`       | ROWS: makes the steps they stand on and the benches they sit on (default: when rows rise)                                                                                      |
+| `places`      | Instead of a place: [x, y, z] or [x, y, z, degrees] for each (chairs, windows). z is the floor under the feet, seats are 0.44 m over it; 0 degrees looks along -Y, 90 along +X |
+| `path`        | People walk along it, animals fly or swim along it: places in the world, joined by a curve                                                                                     |
+| `closed`      | The path leads back to its beginning                                                                                                                                           |
+| `width`       | Width of the street people walk on (m, default 3)                                                                                                                              |
+| `speed`       | Metres a second (default people 1.25, up to 2.2; animals as is their kind)                                                                                                     |
+| `against`     | Share of the walkers that come the other way (default 0.4)                                                                                                                     |
+| `frame`       | Animals on an open path: the frame the first are at its beginning (default the current one)                                                                                    |
+| `spread`      | Animals: how loose the flock is (1: as is their kind)                                                                                                                          |
+| `shape`       | Animals: a cloud, two lines behind a leader, or each on a way of its own (default by kind)                                                                                     |
+| `acts`        | What standing or seated people do from which frame on (default: they stand about; GROUPS talk)                                                                                 |
+| `clear`       | Places kept free: round the leading characters, before a door                                                                                                                  |
+| `clear_frame` | Frame at which the objects of `clear`, `face` and the ground are looked at (default the current one)                                                                           |
+| `ground`      | Mesh they stand on; left out: the ground of the set, else the height given                                                                                                     |
+| `colors`      | Colours of their tops (scene-linear rgb): the scarves of a team, uniforms; left out: mixed                                                                                     |
+| `scale`       | Sizes from … to (default people 0.94 to 1.06, animals 0.85 to 1.15)                                                                                                            |
+| `detail`      | Fineness of the bodies (default 1: good from 5 m on; 2.5 for people beside the leading ones)                                                                                   |
+| `seed`        | Another seed, other people                                                                                                                                                     |
+| `set`         | Set it belongs to; see [the set of an effect](#the-set-of-an-effect)                                                                                                           |
+| `scene`       | Script scenes it is seen in alone; see [effects of one scene](#effects-of-one-scene)                                                                                           |
+
+One of `acts`:
+
+| Parameter | Meaning                                                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frame`   | Frame from which on they do it                                                                                                                           |
+| `do`      | What: STAND, TALK, LISTEN, CHEER, CLAP, WAVE, LAUGH, DANCE, SCARED, BOW, SHIVER, or a clip of the library that begins and ends standing (action.library) |
+| `spread`  | Frames until the last of them has begun (default 24)                                                                                                     |
+| `from`    | A wave: it runs through the crowd from this place on, those nearest first (world metres)                                                                 |
+| `speed`   | How fast the wave runs (m/s, default 8)                                                                                                                  |
+
+One of `clear` (`at` or `object`):
+
+| Parameter | Meaning                                           |
+| --------- | ------------------------------------------------- |
+| `at`      | A place in the world                              |
+| `object`  | An object or character, as it is at `clear_frame` |
+| `radius`  | Metres kept free round it                         |
+
+## Lightning, arcs and beams
+
+`fx.bolt` draws light that leaps from one place to another, with the lamps it lights the scene with;
+the bloom of the look makes it glow. LIGHTNING comes down in a few frames, flares, goes out and
+flares up again weaker; a sun of its own lights the whole scene from its side for as long, with
+shadows. ARC crackles between two things, another line every other frame. BEAM is steady. The ends
+stay on the objects they are given.
+
+```jsonc
+// fx.bolt: it strikes behind the church at frame 120
+{ "from": [14, 60, 48], "to": [7, 52, 6], "frame": 120 }
+// fx.bolt: a storm of six flashes in ten seconds
+{ "from": [0, 200, 120], "to": [0, 180, 0], "frame": 1, "length": 240, "strikes": 6, "scatter": 120 }
+// fx.bolt: a spell from a hand
+{ "kind": "ARC", "from": "Ruth", "from_bone": "hand.R", "to": "Otto", "frame": 30, "length": 20, "color": [0.5, 1, 0.4] }
+```
+
+It returns the frames of the strikes. Thunder comes later than the flash, 3 seconds for each
+kilometre.
+
+### `fx.bolt`
+
+| Parameter    | Meaning                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `kind`       | LIGHTNING from the sky, an ARC between two things, a steady BEAM                                  |
+| `from`       | Where it begins: a place in the world, or an object it stays on                                   |
+| `from_bone`  | With an armature as `from`: the bone, a hand                                                      |
+| `to`         | Where it goes: a place in the world, or an object it stays on                                     |
+| `to_offset`  | Metres from the middle of the object `to`, along the axes of the world                            |
+| `frame`      | Frame it begins (default: the current one)                                                        |
+| `length`     | Frames it lasts (ARC and BEAM: default 48, null for good; LIGHTNING: over which the strikes come) |
+| `strikes`    | LIGHTNING: how many, one after another                                                            |
+| `scatter`    | LIGHTNING: metres the later strikes land beside the first                                         |
+| `color`      | Scene-linear rgb of its glow; the core is nearly white                                            |
+| `brightness` | Emission (default lightning 40, arc 22, beam 12)                                                  |
+| `width`      | Radius of the core in metres (default by its length)                                              |
+| `jag`        | How crooked it is (0: straight)                                                                   |
+| `branches`   | Side branches (default lightning 12, arc 2)                                                       |
+| `strands`    | ARC: lines at once                                                                                |
+| `light`      | Strength of its lamps (0: none)                                                                   |
+| `name`       | Name of the object                                                                                |
+| `seed`       | Another seed, another variation                                                                   |
+| `set`        | Set it belongs to; see [the set of an effect](#the-set-of-an-effect)                              |
+| `scene`      | Script scenes it is seen in alone; see [effects of one scene](#effects-of-one-scene)              |
+
+## Trails of light
+
+`fx.trail` puts a trail behind something that moves: the sweep of a blade, the light of a wand, a
+comet. It lies where the object was in the moments before, so it needs no keys of its own and is
+gone when the object rests; a jump of more than 8 m in one frame (a cut) breaks it.
+
+```jsonc
+// fx.trail: the edge of a sword, from the hilt to the point
+{ "object": "Sword", "blade": [[0, 0, 0.15], [0, 0, 0.95]], "color": [0.4, 0.7, 1] }
+// fx.trail: a light that follows a hand
+{ "object": "Mira", "bone": "hand.R", "seconds": 0.8, "width": 0.02 }
+```
+
+### `fx.trail`
+
+| Parameter    | Meaning                                                               |
+| ------------ | --------------------------------------------------------------------- |
+| `object`     | What moves: id or name                                                |
+| `bone`       | With an armature: the bone, a hand                                    |
+| `at`         | Where on it the trail begins, in the object's own space               |
+| `blade`      | The ends of an edge in the object's own space, the grip first: a band |
+| `seconds`    | How long the light stays (default blade 0.22, else 0.6)               |
+| `width`      | Radius of a round trail (m)                                           |
+| `color`      | Scene-linear rgb                                                      |
+| `brightness` | Emission                                                              |
+| `frame`      | Frame it begins (default: always there)                               |
+| `end`        | Frame from which on it fades                                          |
+| `name`       | Name of the object                                                    |
+
+## Dissolving
+
+`fx.dissolve` lets a thing or a character burn away, or appear, along an uneven glowing front with
+sparks. The surface is cut exactly along the front in every frame; the materials stay as they are,
+and inside a hole one looks into the hollow thing. All parts of a character dissolve through one
+common front.
+
+```jsonc
+// fx.dissolve: a letter burns from one corner
+{ "object": "Letter", "frame": 40, "length": 72, "way": "FROM", "from": [0.1, 0, 1.02], "spots": 0.03 }
+// fx.dissolve: somebody appears out of light, from the feet upwards
+{ "object": "Mira", "frame": 10, "length": 36, "appear": true, "way": "UP", "look": "MAGIC" }
+```
+
+To let one thing turn into another, dissolve the one and let the other appear in the same frames at
+the same place. `fx.remove` with the name of the thing takes the effect off it.
+
+### `fx.dissolve`
+
+| Parameter    | Meaning                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------ |
+| `object`     | A mesh, a character or a group: all its parts dissolve together                                        |
+| `frame`      | Frame it begins (default: the current one)                                                             |
+| `length`     | Frames until it is gone, or all there                                                                  |
+| `appear`     | It comes into being instead of going                                                                   |
+| `way`        | SPOTS: holes that grow everywhere; UP, DOWN: a front that climbs or sinks; FROM: outwards from a place |
+| `from`       | FROM: the place in the world where it begins                                                           |
+| `look`       | BURN: embers and scorched edges; MAGIC: clean light                                                    |
+| `color`      | Scene-linear rgb of the front (default BURN orange, MAGIC blue)                                        |
+| `brightness` | Emission of the front                                                                                  |
+| `spots`      | Size of the spots (m; default a sixth of the thing)                                                    |
+| `edge`       | Width of the glowing front (m; default by its size)                                                    |
+| `rough`      | UP, DOWN, FROM: how uneven the front is                                                                |
+| `sparks`     | How many sparks come from it (0: none)                                                                 |
+| `seed`       | Another seed, another variation                                                                        |
+
+## What it costs, and what to use when
+
+Seconds that an effect adds to one frame of 1280 × 720 on one processor (raster engine, two samples,
+ambient occlusion and shadows; the empty yard takes 0.8 s), seen from 9 m at `scale` 1. An effect
+that fills the picture, or a finer look, costs in proportion to the pixels it covers.
+
+| Added        | Effects                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| under 0.05   | `torch`, `candle`, `thruster`, `sparks`, `fireworks`, `chimney_smoke`, `poof`, `snow`, `magic_sparkles`, `magic_swirl`, and the small puffs and lights that are not named here |
+| 0.05 to 0.15 | `campfire`, `fire`, `cloud`, `impact_dust`, `splash`, `fountain`, `waterfall_mist`, `rain`, `sand`, `fog_wisps`, `petals`, `portal`                                            |
+| 0.15 to 0.3  | `explosion`, `fog_bank`, `downpour`, `blizzard`, `leaves`                                                                                                                      |
+
+| What                                          | Added a frame | Once                                 |
+| --------------------------------------------- | ------------- | ------------------------------------ |
+| `fx.bolt` ARC or BEAM                         | 0.1           |                                      |
+| `fx.bolt` LIGHTNING, with its sun and shadows | 0.4           | only in the frames it is seen        |
+| `fx.trail`                                    | under 0.1     |                                      |
+| `fx.dissolve` of a character                  | 0.2           |                                      |
+| `fx.shatter`, some 60 pieces                  | 0.3           | 1 to 4 s for the pieces and the fall |
+| `fx.crowd`, a flock of 60                     | under 0.1     |                                      |
+| `fx.crowd`, 40 people                         | 0.6           | 3 to 4 s for each of its `variants`  |
+| `fx.crowd`, 300 people                        | 3.4           |                                      |
+| `fx.cloth_add`, a coat or two scarves         | 0.1           | all frames since its `start`         |
+
+- **Fog, clouds and smoke** are sprites, not volumes. A cloud of 80 puffs, lit and shaded each, is
+  seen from outside, from above and from within, costs a tenth of a second and looks the same in the
+  viewport, which a marched volume of the renderer would not. What sprites cannot do is cast shadows
+  on each other or on the ground.
+- **Fog over all of a place** is the mist of the world (`mist_height` for mist that lies on the
+  ground), which costs nothing and lets lamps throw beams. `fog_wisps` gives it movement near the
+  camera; `fog_bank` is one body of fog at one place; `cloud` with `scale` 5 and more is for skies
+  one flies through. Clouds far away belong to the sky of the world.
+- **Black smoke over a burning house**: `chimney_smoke` with `scale` 5, `color` [0.05, 0.045, 0.045]
+  and `wind`.
+- **Many people**: `fx.crowd` behind, two or three characters before them.
+- **Many lights that act**: `fx.swarm`; lights that only shimmer: `fireflies` or `magic_sparkles`.
+- **Something vanishes**: `poof` for a joke, `fx.dissolve` for magic, `fx.shatter` for force.
+
+### Simulated things and scattered pictures
+
+Cloth, ropes, soft and broken things are worked out frame by frame from their `start`. A process
+that renders keeps what it has worked out as long as the project stays open and nothing they depend
+on changes: a shot is simulated once, and going back in it costs nothing. Each render process does
+it for itself, though, and a sheet of pictures from the whole film makes every one of them simulate
+up to its last picture: about 10 s a picture with one scarf. To avoid it:
+
+- give `start` (`fx.cloth_add`, `fx.cloth_update`, `fx.rope_add`, `fx.soft_add`): the first frame of
+  the first shot the thing is seen in. `settle` lets it hang before that frame, so nothing is seen
+  of the beginning;
+- for clothes a character wears in shots far apart, make one for each group of shots with its own
+  `set`;
+- look at single shots rather than the whole film while working on something else, or hide the
+  cloth.
+
 ## Limits
 
 - An emitter has at most 100,000 particles at once and a scene 200,000. When there would be more,
@@ -689,6 +998,7 @@ Of water, cloth and swarms:
 - Three people in storm wind with a coat, a cape, a skirt and two scarves took 0.3 s a frame on a
   busy machine, and 6 to 8 s for the first.
 - A sea that fills the picture added about 0.9 s to a frame of 1280 × 720 on a busy machine.
+- A thing that dissolves is made finer where its faces are large, up to 160,000 faces a part.
 - What hangs on a rope is a copy of the mesh: a lamp inside of it stays behind.
 - A soft body bends as a whole and dents where it touches; it does not tear.
 - The lights of a swarm fly through walls: put a place with the form STREAM into the door.

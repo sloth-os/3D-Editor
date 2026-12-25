@@ -868,6 +868,115 @@ const DEFS = {
       },
     }),
   },
+  cloud: {
+    label: 'Cloud',
+    description:
+      'A white heap of cloud with a flat, darker base that slowly boils; it can be flown past and through, ' +
+      'and drifts with keys on its location (scale 1: 10 m long; a real one 5 and more; intensity: how thick it is).',
+    kind: 'ON',
+    size: '10 m long, 6 m deep, 4 m high from its base',
+    anchor: 'ORIGIN',
+    build: (p) => {
+      const puffs = (count: number, seconds: number): EmitterPatch => ({
+        ...span(p),
+        rate: (count / seconds) * p.intensity,
+        lifetime: seconds,
+        lifetime_random: 0.3,
+        shape: 'SMOKE',
+        follow: true,
+        speed: 0.03,
+        spin: 0.02,
+        opacity_over_life: [0, 1, 1, 1, 0],
+        color_random: 0.05,
+        ragged: 0.75,
+        softness: 1.2,
+      });
+      const c = p.color ?? ([0.97, 0.97, 0.98] as Vec3);
+      return {
+        emitters: {
+          Base: {
+            ...puffs(34, 40),
+            emit_from: 'BOX',
+            extent: [3.7, 1.9, 0.06],
+            offset: [0, 0, 0.8],
+            size: 1.05,
+            // (the shade side takes the blue of the sky)
+            colors: [[c[0] * 0.55, c[1] * 0.59, c[2] * 0.66]],
+            opacity: 0.8,
+          },
+          Heap: {
+            ...puffs(30, 34),
+            emit_from: 'SPHERE',
+            extent: [2.9, 1.5, 0.75],
+            offset: [0.2, 0, 1.85],
+            size: 1.35,
+            colors: [c],
+            opacity: 0.85,
+          },
+          Crown: {
+            ...puffs(16, 30),
+            emit_from: 'SPHERE',
+            extent: [1.3, 0.9, 0.7],
+            offset: [-0.6, 0, 2.7],
+            size: 1.05,
+            colors: [c],
+            opacity: 0.85,
+          },
+        },
+      };
+    },
+  },
+  fog_bank: {
+    label: 'Fog bank',
+    description:
+      'A wall of fog, thick enough to hide in: a ship comes out of it, a valley fills. `wind` tears it off to ' +
+      'one side; keys on its location let it roll in (scale 3 and more for a landscape).',
+    kind: 'ON',
+    size: '12 m wide, 5 m deep, 3 m high',
+    anchor: 'ORIGIN',
+    build: (p) => {
+      const wisps = (count: number, seconds: number): EmitterPatch => ({
+        ...span(p),
+        rate: (count / seconds) * p.intensity,
+        lifetime: seconds,
+        lifetime_random: 0.3,
+        emit_from: 'BOX',
+        follow: true,
+        velocity: [0, 0, 0.02],
+        // (so that a wind drives it)
+        drag: 1,
+        speed: 0.12,
+        turbulence: 0.12,
+        turbulence_size: 4,
+        turbulence_speed: 0.2,
+        shape: 'MIST',
+        spin: 0.05,
+        colors: [p.color ?? [0.82, 0.86, 0.91]],
+        opacity_over_life: [0, 1, 1, 0],
+        softness: 2.2,
+      });
+      return {
+        emitters: {
+          Low: {
+            ...wisps(70, 16),
+            extent: [5.2, 2, 0.35],
+            offset: [0, 0, 0.7],
+            size: 1.9,
+            opacity: 0.42,
+            ragged: 0.6,
+          },
+          Top: {
+            ...wisps(34, 12),
+            extent: [4.4, 1.5, 0.5],
+            offset: [0, 0, 1.7],
+            size: 1.5,
+            opacity: 0.24,
+            ragged: 0.9,
+          },
+        },
+      };
+    },
+  },
   steam: {
     label: 'Steam',
     description: 'White wisps that rise and vanish: a hot cup, a pot, a grate in the street (scale 4).',

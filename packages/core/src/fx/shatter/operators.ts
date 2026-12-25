@@ -246,7 +246,10 @@ export function registerShatterOperator(reg: OperatorRegistry): void {
           .max(1000)
           .optional()
           .describe('How far from the impact the blow is felt (m)'),
-        way: z.enum(SHATTER_WAYS).default('BURST'),
+        way: z
+          .enum(SHATTER_WAYS)
+          .default('BURST')
+          .describe('BURST: all at once; CRUMBLE: piece by piece over `seconds`'),
         seconds: z
           .number()
           .min(0)

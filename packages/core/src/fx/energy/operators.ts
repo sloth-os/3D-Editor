@@ -199,7 +199,10 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
       category: 'Effects',
       redoable: true,
       schema: z.object({
-        kind: z.enum(BOLT_KINDS).default('LIGHTNING'),
+        kind: z
+          .enum(BOLT_KINDS)
+          .default('LIGHTNING')
+          .describe('LIGHTNING from the sky, an ARC between two things, a steady BEAM'),
         from: placeField('Where it begins'),
         from_bone: z
           .string()
@@ -262,8 +265,8 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           .describe('Side branches (default lightning 12, arc 2)'),
         strands: z.number().int().min(1).max(8).default(2).describe('ARC: lines at once'),
         light: z.number().min(0).max(100).default(1).describe('Strength of its lamps (0: none)'),
-        name: z.string().min(1).max(100).optional(),
-        seed: z.number().int().min(-1e9).max(1e9).default(1),
+        name: z.string().min(1).max(100).optional().describe('Name of the object'),
+        seed: z.number().int().min(-1e9).max(1e9).default(1).describe('Another seed, another variation'),
         set: setField,
         scene: sceneField,
       }),
@@ -438,10 +441,10 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           .describe('How long the light stays (default blade 0.22, else 0.6)'),
         width: z.number().min(0.001).max(50).default(0.05).describe('Radius of a round trail (m)'),
         color: rgb.default([1, 0.62, 0.22]).describe('Scene-linear rgb'),
-        brightness: z.number().min(0).max(500).default(8),
+        brightness: z.number().min(0).max(500).default(8).describe('Emission'),
         frame: z.number().min(-1e6).max(1e6).optional().describe('Frame it begins (default: always there)'),
         end: z.number().min(-1e6).max(1e6).optional().describe('Frame from which on it fades'),
-        name: z.string().min(1).max(100).optional(),
+        name: z.string().min(1).max(100).optional().describe('Name of the object'),
       }),
       execute(ctx, p) {
         const { doc } = ctx;
@@ -536,12 +539,20 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('Frame it begins (default: the current one)'),
         length: z.number().min(2).max(10_000).default(48).describe('Frames until it is gone, or all there'),
-        appear: z.boolean().default(false),
-        way: z.enum(DISSOLVE_WAYS).default('SPOTS'),
+        appear: z.boolean().default(false).describe('It comes into being instead of going'),
+        way: z
+          .enum(DISSOLVE_WAYS)
+          .default('SPOTS')
+          .describe(
+            'SPOTS: holes that grow everywhere; UP, DOWN: a front that climbs or sinks; FROM: outwards from a place',
+          ),
         from: vec3.optional().describe('FROM: the place in the world where it begins'),
-        look: z.enum(['BURN', 'MAGIC']).default('BURN'),
+        look: z
+          .enum(['BURN', 'MAGIC'])
+          .default('BURN')
+          .describe('BURN: embers and scorched edges; MAGIC: clean light'),
         color: rgb.optional().describe('Scene-linear rgb of the front (default BURN orange, MAGIC blue)'),
-        brightness: z.number().min(0).max(500).default(9),
+        brightness: z.number().min(0).max(500).default(9).describe('Emission of the front'),
         spots: z
           .number()
           .min(0.002)
@@ -556,7 +567,7 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           .describe('Width of the glowing front (m; default by its size)'),
         rough: z.number().min(0).max(1).default(0.35).describe('UP, DOWN, FROM: how uneven the front is'),
         sparks: z.number().min(0).max(10).default(1).describe('How many sparks come from it (0: none)'),
-        seed: z.number().int().min(-1e9).max(1e9).default(1),
+        seed: z.number().int().min(-1e9).max(1e9).default(1).describe('Another seed, another variation'),
       }),
       execute(ctx, p) {
         const { doc } = ctx;

@@ -336,7 +336,7 @@ const EYES: Record<string, { position: Vec3; target: Vec3 }> = {
 const BY_DAY = new Set(
   (
     'leaves petals confetti sand footstep_dust impact_dust exhaust splash fountain water_rings bubbles ' +
-    'waterfall_mist poof chimney_smoke'
+    'waterfall_mist poof chimney_smoke cloud fog_bank'
   ).split(' '),
 );
 /** Small things drawn larger, so that a little picture shows them. */
