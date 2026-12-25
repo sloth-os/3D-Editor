@@ -327,14 +327,30 @@ recognised as what; names of the usual exporters are known (`LeftUpLeg`, `mixamo
 | She waves on the way              | `action.apply {actor: "Mara", clip: "wave", frame: 60, layer: "upper"}`                           |
 | Her son does the same, mirrored   | `mocap.retarget {source: "Walk 3", actor: "Pim", frame: 9, loop: true, until: 200, mirror: true}` |
 
+### Rigs from elsewhere
+
+`import_scene.gltf` and the MCP tool `import_model` bring in a glTF file with its skeletons when
+`rigs` is true. Without it a skinned mesh stands still as it is stored.
+
+- Skins that share joints become one armature in the world, in metres; the meshes get vertex groups
+  and an Armature modifier, and what hangs on a joint hangs on its bone.
+- Each animation that moves the skeleton is a clip of the project. The first one plays; put another
+  one on with `nla.strip_add`. The answer has `armatures` and `clips`.
+- A figure with a human skeleton can then do what the film's own can:
+  `mocap.retarget {source: "wave", actor: "Robot"}`, and Mara can do its clip:
+  `{source: "Run", actor: "Mara"}`.
+- Bones turn about their own length and rest as their joints are bound; between keys that are far
+  apart turns get keys in between. Curved keys (`CUBICSPLINE`) are joined by straight lines.
+- It is no actor of the desk: `action.apply`, `anim.reach` and the face operators do not know it.
+
 ### Limits of motion capture
 
 - Of files, BVH is read; FBX is not.
-- The ground is taken as flat, at the height the figure stands on. Feet on
-  stairs or a box are left as they were recorded, not held.
+- The ground is taken as flat, at the height the figure stands on. Feet on stairs or a box are left
+  as they were recorded, not held.
 - What the recorded person touched is not known. Bring the hand to the thing with `anim.reach`, or
-  the seat to the figure. A child with a large head
-  and short arms does not get a hand in front of its eyes.
+  the seat to the figure. A child with a large head and short arms does not get a hand in front of
+  its eyes.
 - A clip holds 200,000 values: with 25 joints about 100 seconds at 24 frames. `start` and `end`
   bring in longer takes by parts.
 - Animals are not recognised by themselves.
@@ -513,5 +529,6 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `actTogether`, `openDoor`                           | `action.together` and `action.door`                                                              |
 | `bonesOfPart(armature, part)`                       | The bones of a hand, an arm, the upper body …                                                    |
 | `slotsOf(bones, map)`                               | Which bone of a skeleton is which part of a body                                                 |
+| `importFile(doc, 'glb', data, {rigs: true})`        | A glTF file with its skeletons and their clips                                                   |
 | `parseBvh`, `takeOfBvh`, `retargetMotion`           | The steps of `mocap.import` and `mocap.retarget`                                                 |
 | `hiddenChannels(doc, object)`                       | The keys that hide strips                                                                        |

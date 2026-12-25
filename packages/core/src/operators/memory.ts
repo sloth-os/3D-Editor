@@ -1174,7 +1174,7 @@ function countedImport(s: ImportSize): OperatorEstimate {
  * triangles its header declares, an OBJ file and an ASCII STL by their size and (OBJ) their `o` and
  * `g` lines; each with the objects and datablocks it adds.
  */
-export function importEstimate(format: string, file: ImportReader): OperatorEstimate {
+export function importEstimate(format: string, file: ImportReader, rigs = false): OperatorEstimate {
   const lower = IMPORT_LOWER.size;
   // the peak by the file's size; the meshes kept as counted (`counted`) or by the size too
   const bySize = (objects: number, counted?: { faces: number; stored: number }) =>
@@ -1239,7 +1239,17 @@ export function importEstimate(format: string, file: ImportReader): OperatorEsti
     if (json) size = gltfImportSize(json.json, json.chars);
   }
   // a file that is not what it claims: the import fails by itself, after reading at most its size
-  return size ? countedImport(size) : bySize(1);
+  if (!size) return bySize(1);
+  const e = countedImport(size);
+  if (!rigs || !size.skinWeights) return e;
+  // a list of numbers for every bone, stored as 32-bit floats and copied by a save
+  const stored = 4 * size.skinWeights;
+  return {
+    ...e,
+    bytes: e.bytes + 4 * stored,
+    addedStoredBytes: e.addedStoredBytes + stored,
+    addedSaveBytes: (e.addedSaveBytes ?? 0) + SAVE_BYTES_PER_LAYER_BYTE * stored,
+  };
 }
 
 /**
@@ -1284,8 +1294,8 @@ const importOperator =
   (format: string): Estimator =>
   (_ctx, p) => {
     const file = base64Reader(String(p.data_base64 ?? ''));
-    if (format === 'gltf' && isGLB(file.read(0, 4))) return importEstimate('glb', file);
-    return importEstimate(format, file);
+    if (format === 'gltf' && isGLB(file.read(0, 4))) return importEstimate('glb', file, p.rigs === true);
+    return importEstimate(format, file, p.rigs === true);
   };
 
 /**
@@ -2413,10 +2423,15 @@ const IMPORT_OPERATORS: Readonly<Record<string, string>> = {
  * ({@link importEstimate}) asked from the installed check like the import_* operators, for tools
  * such as MCP import_model that import without the registry. Nothing to do without a check.
  */
-export function importMemoryRefusal(doc: SceneDoc, format: string, data: Uint8Array): string | null {
+export function importMemoryRefusal(
+  doc: SceneDoc,
+  format: string,
+  data: Uint8Array,
+  rigs = false,
+): string | null {
   const check = installed;
   if (!check) return null;
-  const estimate = importEstimate(format, bytesReader(data));
+  const estimate = importEstimate(format, bytesReader(data), rigs);
   const project = projectObjects(doc);
   return check({
     operator: IMPORT_OPERATORS[format] ?? 'import',
