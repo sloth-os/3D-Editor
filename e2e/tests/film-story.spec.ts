@@ -1,0 +1,205 @@
+import { expect, test, type Page } from '@playwright/test';
+import { PLAIN, newProject } from './helpers';
+
+/*
+ * From the script to the finished file (docs/film-interface.md): the script typed, the first cut made of
+ * cards and a drawing, the mixer, notes and checks, the film made and published; and what a phone does.
+ */
+
+const run = (page: Page, id: string, params: Record<string, unknown>) =>
+  page.evaluate(
+    ([op, p]) =>
+      (
+        window as unknown as { __editor: { run(id: unknown, p: unknown, by: string): { ok: boolean } } }
+      ).__editor.run(op, p, 'ui').ok,
+    [id, params] as const,
+  );
+const overflow = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/** What is written on the script page, line by line. */
+const written = async (page: Page) =>
+  (await page.getByTestId('script-page').locator(':scope > *').allTextContents()).map((l) =>
+    l.replace(/[\u200b\n]/g, ''),
+  );
+const SCRIPT = `EXT. HILL - DAY
+
+Wind. ANNA, 8, holds a kite.
+
+ANNA
+Now!
+
+BEN
+Not yet.
+`;
+
+test.describe('on a wide screen', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('a script is typed, becomes cards, and a card gets a drawing', async ({ page }) => {
+    await newProject(page);
+    await page.getByTestId('workspace-story').click();
+    const script = page.getByTestId('script-page');
+    await script.click();
+    await page.keyboard.type('ext. hill - day');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Wind. ANNA, 8, holds a kite.');
+    await page.keyboard.press('Enter');
+    // an empty line becomes a name with Tab
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('anna');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Now!');
+    await expect
+      .poll(() => written(page))
+      .toEqual(['EXT. HILL - DAY', '', 'Wind. ANNA, 8, holds a kite.', '', 'ANNA', 'Now!']);
+    await expect(page.getByTestId('script-kind')).toHaveValue('DIALOGUE');
+    await expect(page.getByTestId('script-scene')).toHaveCount(1);
+
+    // the panel beside it knows who speaks
+    await page.getByTestId('cast-all').click();
+    await expect(page.getByTestId('role-anna')).toBeVisible();
+
+    await page.getByTestId('main-tab-boards').click();
+    await page.getByTestId('boards-plan').click();
+    const cards = page.getByTestId('board');
+    await expect.poll(() => cards.count()).toBeGreaterThan(1);
+    const n = await cards.count();
+    await page.getByTestId('board-open').first().click();
+    const b = (await page.getByTestId('board-canvas').boundingBox())!;
+    await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.2, { steps: 8 });
+    await page.mouse.move(b.x + b.width * 0.8, b.y + b.height * 0.7, { steps: 8 });
+    await page.mouse.up();
+    await page.getByTestId('board-save').click();
+    await expect(page.getByTestId('board-draw')).toHaveCount(0);
+    await expect(cards.first().locator('img, canvas').first()).toBeVisible();
+    const images = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __editor: { doc: { listImages(): unknown[] } } }).__editor.doc.listImages()
+            .length,
+      );
+    expect(await images()).toBe(1);
+    // the drawing is one step
+    await run(page, 'ed.undo', {});
+    expect(await images()).toBe(0);
+    await expect(cards).toHaveCount(n);
+    expect(await overflow(page)).toBe(0);
+  });
+
+  test('the mix is set, a note drawn, and a check jumps to its place', async ({ page }) => {
+    await newProject(page);
+    for (const [name, a, b] of [
+      ['A', 1, 48],
+      ['B', 49, 96],
+    ] as const)
+      expect(await run(page, 'desk.shot_add', { name, frame_start: a, frame_end: b })).toBe(true);
+    expect(await run(page, 'sound.place', { generator: 'sfx.bell', frame: 10 })).toBe(true);
+    await page.getByTestId('workspace-edit').click();
+
+    await page.getByTestId('bottom-tab-mixer').click();
+    await page.getByTestId('mixer-fader-effects').fill('-12');
+    await expect(page.getByTestId('mixer')).toContainText('12.0 dB');
+    await page.getByTestId('mixer-dialogue-solo').click();
+    await expect(page.getByTestId('mixer-dialogue-solo')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('mixer-dialogue-solo').click();
+
+    await page.getByTestId('bottom-tab-edit').click();
+    await page.getByTestId('right-tab-review').click();
+    await page.getByTestId('note-draw').click();
+    const b = (await page.getByTestId('note-canvas').boundingBox())!;
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.6, { steps: 6 });
+    await page.mouse.up();
+    await page.getByTestId('note-text').fill('She should look up here');
+    await page.getByTestId('note-send').click();
+    await expect(page.getByTestId('note')).toHaveCount(1);
+    await expect(page.getByTestId('note-lines')).toBeVisible();
+
+    await page
+      .getByTestId('review-tab')
+      .getByRole('button', { name: /Checks/ })
+      .click();
+    await page.getByTestId('film-check').click();
+    const found = page.getByTestId('finding');
+    await expect.poll(() => found.count(), { timeout: 60_000 }).toBeGreaterThan(0);
+    const clock = page.getByTestId('edit-clock');
+    await page.keyboard.press('Home');
+    const go = found.locator('[data-testid=finding-go]', { hasText: '00:00:02:00' }).first();
+    await go.click();
+    await expect(clock).toHaveAttribute('data-frame', '48');
+
+    await page.getByTestId('main-tab-overview').click();
+    await expect(page.getByTestId('overview-shot')).toHaveCount(2);
+    await page.getByTestId('overview-shot').first().click();
+    await expect(clock).toHaveAttribute('data-frame', '0');
+  });
+
+  test('a finished film is watched, published, and made in the browser', async ({ page }) => {
+    test.setTimeout(300_000);
+    await newProject(page);
+    expect(await run(page, 'desk.shot_add', { name: 'A', frame_start: 1, frame_end: 12 })).toBe(true);
+    expect(await run(page, 'sound.place', { generator: 'sfx.bell', frame: 2 })).toBe(true);
+    await page.getByTestId('workspace-deliver').click();
+    await page.getByTestId('film-export-preset-look').click();
+    await page.getByTestId('film-export-start').click();
+    await expect(page.getByTestId('film-export-job')).toHaveAttribute('data-status', 'done', {
+      timeout: 200_000,
+    });
+    await page.getByTestId('main-tab-films').click();
+    await expect(page.getByTestId('films-card')).toHaveCount(1);
+    await page.getByTestId('films-publish').click();
+    await page.getByTestId('films-name').fill('Trailer');
+    await page.getByTestId('films-send').click();
+    await expect(page.getByTestId('films')).toContainText('Trailer');
+    await expect(page.getByTestId('films-take-back')).toBeVisible();
+
+    await page.getByTestId('film-export-here').click();
+    const here = page.getByTestId('local-film');
+    await expect(here).toHaveAttribute('data-status', 'done', { timeout: 200_000 });
+    const video = here.getByTestId('local-film-video');
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => (v.readyState > 0 ? v.duration : 0)))
+      .toBeCloseTo(0.5, 1);
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      here.getByTestId('local-film-file').first().click(),
+    ]);
+    expect(file.suggestedFilename()).toMatch(/\.(mp4|webm)$/);
+  });
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the script is read, the film played, and a note written', async ({ page }) => {
+    await page.goto(`${PLAIN}/`);
+    await page.getByTestId('new-project').click();
+    await expect(page.getByTestId('viewport')).toBeVisible();
+    expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
+    expect(await run(page, 'film.shots_from_script', {})).toBe(true);
+    await page.getByTestId('workspace-select').selectOption('Story');
+    await expect.poll(() => written(page)).toEqual(SCRIPT.split('\n'));
+    expect(await overflow(page)).toBe(0);
+    await page.getByTestId('main-tab-boards').tap();
+    await expect(page.getByTestId('board').first()).toBeVisible();
+    expect(await overflow(page)).toBe(0);
+
+    await page.getByTestId('workspace-select').selectOption('Edit');
+    const clock = page.getByTestId('edit-clock');
+    await page.getByTestId('film-play').tap();
+    await expect
+      .poll(async () => Number(await clock.getAttribute('data-frame')), { timeout: 20_000 })
+      .toBeGreaterThan(5);
+    await page.getByTestId('film-play').tap();
+    await page.getByTestId('bottom-tab-review').click();
+    await page.getByTestId('note-text').fill('Longer');
+    await page.getByTestId('note-send').tap();
+    await expect(page.getByTestId('note')).toContainText('Longer');
+    expect(await overflow(page)).toBe(0);
+  });
+});

@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 import {
   SUBTITLE_RULES,
   TITLE_PRESETS,
+  getShots,
   TITLE_SAFE,
   breakLines,
   envelopeAt,
@@ -473,6 +474,27 @@ describe('what the film adds to shots', () => {
     expect(ok('film.note_remove', { shot: 'B' })).toMatchObject({ removed: 1, left: 1 });
     expect(no('film.note_set', { shot: 'B', note: 'none', text: 'x' })).toMatch(/has no note/);
     expect(no('film.note_set', { shot: 'B' })).toMatch(/text is missing/);
+  });
+
+  it('keeps lines drawn over the picture with a note', () => {
+    const { doc, ok, no } = cut();
+    const line = { color: '#ff5a4a', width: 0.006, points: [0.1, 0.2, 0.5, 0.5] };
+    const n = ok('film.note_set', { shot: 'B', frame: 10, drawing: [line] });
+    expect(n.note).toMatchObject({ text: '', drawing: [line] });
+    const id = n.note.id as string;
+    ok('film.note_set', { shot: 'B', note: id, text: 'Look here' });
+    const notes = () => getShots(doc).map((x) => doc.getShotFilm(x.id).notes)[1];
+    expect(notes()).toMatchObject([{ text: 'Look here', drawing: [line] }]);
+    const refused = [
+      { ...line, points: [0.1, 0.2, 0.3] },
+      { ...line, points: [0.1, 9] },
+      { ...line, color: 'red' },
+      { ...line, width: 1 },
+    ];
+    for (const bad of refused) expect(no('film.note_set', { shot: 'B', drawing: [bad] })).toBeTruthy();
+    expect(no('film.note_set', { shot: 'B', drawing: Array(61).fill(line) })).toBeTruthy();
+    ok('film.note_set', { shot: 'B', note: id, drawing: [] });
+    expect(notes()[0]).not.toHaveProperty('drawing');
   });
 
   it('sets the film as a whole', () => {

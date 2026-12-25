@@ -14,6 +14,7 @@ import { Icon } from '../../ui/icons';
 import { showMain, type PanelProps } from '../../ui/panels';
 import { FILE_NAMES, STATUS } from './ExportPanel';
 import { filmJobsOf, type FilmJobs } from './jobs';
+import { LocalFilmList } from './LocalFilm';
 import './deliver.css';
 
 /*
@@ -50,11 +51,13 @@ export function FilmsPage({ s }: PanelProps) {
     return (
       <div class="films-none" data-testid="films-none">
         <p>
-          {reason ??
+          {(reason &&
+            `${reason} This browser can make the film: press Export the film in the panel Export.`) ??
             (films.loaded.value
               ? 'No film was made yet. Choose what it is for in the panel Export, then press Export the film.'
               : 'Looking for finished films…')}
         </p>
+        <LocalFilmList s={s} />
       </div>
     );
   return (

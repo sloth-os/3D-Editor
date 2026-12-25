@@ -13,26 +13,34 @@ The tabs at the top follow the way a film is made, from left to right; on a phon
 workspace chooses the tab the area under the viewport opens on, the panels in the right column and,
 where it helps, how the viewport looks. Everything else stays where you put it.
 
-| Workspace | For                                            | Below the viewport                                      | Right column                                          | Entering it                          |
-| --------- | ---------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                 | **Tools**, Director (Shots)                           |                                      |
-| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                                              |                                      |
-| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Sets, **Properties**                                  |                                      |
-| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                                            |                                      |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                                            | Material Preview                     |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | Properties, Face, **Pose**, Motion                    |                                      |
-| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | **Effects**, Properties                               |                                      |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                       | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
-| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots)                            | The film                             |
-| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)                       | The film                             |
-| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                                            |                                      |
+| Workspace | For                                            | Below the viewport                                             | Right column                                          | Entering it                          |
+| --------- | ---------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------ |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Director (Shots)                           |                                      |
+| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                                   | Director                                              |                                      |
+| Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                  |                                      |
+| Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                            |                                      |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                              | Properties                                            | Material Preview                     |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                    |                                      |
+| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                               |                                      |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                              | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
+| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots), Review                    | The film                             |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render)               | The film                             |
+| Scripting | The console and the log of what the editor did | every tab, opens on the Console                                | Properties                                            |                                      |
+
+Three workspaces have pages that stand in place of the viewport, on tabs above it:
+
+| Workspace | In place of the viewport                                                  |
+| --------- | ------------------------------------------------------------------------- |
+| Story     | **[Script](#the-script)**, [Boards](#the-boards), 3D View                 |
+| Edit      | **Picture**, [Overview](#the-overview)                                    |
+| Deliver   | **Picture**, [Finished Films](#finished-films), [Overview](#the-overview) |
 
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
 - The camera view is entered only when the scene has a camera.
-- **Tools** stands in the right column of Story, Layout, Character, FX, Lighting, Edit and Deliver;
-  Story opens on it. **Media** is a tab below the viewport in Story, Shading, Lighting and Edit.
+- **Tools** stands in the right column of Story, Layout, Character, FX, Lighting, Edit and Deliver.
+  **Media** is a tab below the viewport in Story, Shading, Lighting and Edit.
 - Tabs that do not fit scroll sideways; the active one is always scrolled into view.
 - **On a phone** (760 pixels wide or less) the workspaces are a list in the top bar, and what a wide
   screen has in the right column, the Outliner and the workspace's panels, are tabs below the
@@ -486,6 +494,58 @@ film. What stays different:
 The preview of the film (**The film** in the viewport's bar, and the picture of the Look panel) is
 drawn by the film's renderer and has all of it.
 
+## The script
+
+Story opens on the script: a page to type a screenplay on, in Fountain
+([film-editing.md](film-editing.md)). Each line stands where its kind belongs while it is typed: a
+name in the middle, what is said under it, a heading at the edge.
+
+| Key               | What it does                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Enter             | Goes to what comes next: after a name to what is said, after everything else to a new paragraph                                            |
+| Shift+Enter       | A new line within the paragraph                                                                                                            |
+| Tab               | In an empty line: a name, then a transition, then a heading. In a line: action or name; in what somebody says: how it is said, in brackets |
+| ↑ ↓, Enter or Tab | Choose what is proposed; Escape closes the list                                                                                            |
+| Ctrl+B, I, U      | Marks chosen words bold, italic, underlined                                                                                                |
+| Ctrl+Z            | Takes back what was typed since the last pause                                                                                             |
+
+- A line that begins with INT. or EXT. becomes a heading by itself. Its places are proposed from the
+  script, then the hours; for a name first whoever spoke before the last one, since people answer
+  each other.
+- The list above the page says what the line at the caret is and changes it. Beside it stand the
+  pages and the minutes the script takes.
+- The **scenes** stand at the left with the light of their hour (or the colours they were given),
+  their length and their shots. A click goes there.
+- What two people type at the same time is merged; the caret stays at its words.
+- **Open…** reads a Fountain file, **Save as file** writes one.
+- **Shots from the script…** makes the shots of the scene the caret is in.
+
+### The scene and its cast
+
+The panel **Scene** beside the script says what the chosen scene needs to become film: its set (or
+builds one), its mood, and the steps in their order with a tick for what is done: which shots show
+it, its lines spoken, its people acting. Its shots stand below; a click shows one in the film.
+
+**Cast** has a line for each role: the colour of its lines, who plays it, its voice, and a button
+that says a line of the script with that voice. Names of the script that are no roles yet are added
+with one click.
+
+## The boards
+
+A card for each shot in the order of the film: a picture, what happens, what is said, how long it
+lasts. **Cards from the script** makes them before anything is built. A shot without a camera shows
+its board in the film too, with its lines and its sound: the first cut is made of drawings, and each
+is replaced by its shot when that has a camera.
+
+- Drag a card to where it belongs, or move it with the arrows. The number is its length in seconds;
+  what follows moves along.
+- Click the picture to draw on it: pen (P; a pen's pressure is its width), marker (M) for shades,
+  eraser (E), three widths, six colours, Ctrl+Z. **Over the shot's picture** puts what the camera
+  sees under the drawing, to draw over it what should change. **Keep the drawing** stores it as an
+  image of the project, as one step of the undo.
+- **Pictures** shows what the cameras see where there are drawings as well.
+- The strip above the cards has the colours of the film over its time.
+
 ## Playing the film
 
 The button **Film** over the viewport shows the film instead of the scene: each frame through the
@@ -568,6 +628,45 @@ pan and bus of a sound, camera, speed, hold, gap, transition and status of a sho
 all chosen strips. With nothing chosen it shows the settings of the film: title, picture size, bars,
 frame rate, fades and subtitles.
 
+## The mixer
+
+**Mixer**, the tab beside the edit timeline, has a strip for each kind of sound: dialogue, effects,
+ambience, music.
+
+- The **fader** sets the level of all of them together; letting go is one step of the undo, a double
+  click brings it back to 0 dB. **M** leaves them out of the film. **S** lets only you hear them
+  alone (Shift: several); the film stays as it is.
+- The **meters** show the highest sample of what is heard, up at once and down slowly, yellow from
+  −9 dB, red near the end of the scale.
+- Below each strip stands what makes its sounds: speaking the script, steps and touches, the echo of
+  rooms, the sound of places, a score.
+- **The film**: how loud the whole is brought to (web −16 LUFS, television −23 …), its highest peak,
+  and how far music goes down while somebody speaks. Below stands what came of it.
+
+These are the settings of `sound.mix_settings` ([film-sound.md](film-sound.md)); the export has the
+same mix.
+
+## Notes and checks
+
+**Review** in the right column of Edit and Deliver has two lists.
+
+**Notes**: write what should change at the frame that shows, or for the whole shot (Ctrl+Enter adds
+it). **Draw on the picture** lays lines over it, in four colours; they show again whenever that
+frame rests. The time of a note goes there; a tick settles it, and settled ones are hidden until
+they are asked for. Open notes stand as dots on the ruler of the edit timeline. Everybody who works
+on the project sees them, on a phone too.
+
+**Checks** looks through the film for what is missing or wrong (`film.check`): shots without a
+camera, words that stand too short, lines nobody speaks, people out of place. The worst come first.
+The time goes there; **Do it** opens the operator that helps, filled in. Then its sound is listened
+through as well: silence, clipping, voices the music covers.
+
+### The overview
+
+**Overview** in place of the viewport shows a picture of every shot at once, as large as the slider
+says. **Grey** leaves out the colours: does the light alone say where to look? Above it lie the
+colours of the film over its time. A click on a shot goes there; a red number is its open notes.
+
 ## Making the file
 
 The panel **Export** of the workspace Deliver makes the film's file on the server
@@ -575,7 +674,21 @@ The panel **Export** of the workspace Deliver makes the film's file on the serve
 each setting by itself. With In and Out set, **Range** exports that part alone. The panel shows how
 far it is and how long it still takes; then the film can be watched and its files (subtitles,
 poster, contact sheet) downloaded, and what the check of the file found is said in words. Earlier
-exports stay in the list. Without a server that exports video the panel says why.
+exports stay in the list.
+
+**In this browser** makes the film on your own computer, without a server
+([film-export.md](film-export.md#without-a-server)). The page has to stay open, but one can go on
+working: the film shows the project as it was. Download it: it is gone when the page is closed.
+Without a server that exports video the panel says why, and this is its button.
+
+### Finished films
+
+**Finished Films** in place of the viewport has every film the server made, with a player, its
+contact sheet, its files and what the check found.
+
+- **Publish…** gives one a name, a version and a note, and keeps it; the others are deleted after a
+  while. Versions of one name stand together, the newest first. **Take back** ends it.
+- **Go to this moment** opens the frame that shows in the editor, to change it or to write a note.
 
 ### An example: the first cut of a scene
 
@@ -607,7 +720,7 @@ One line in `apps/web/src/ui/film-panels.ts` adds a panel to the workspaces it n
 registerPanel({
   id: 'script',
   label: 'Script',
-  slot: 'right', // the right column; 'bottom': a tab under the viewport
+  slot: 'right', // the right column; 'bottom': a tab under the viewport; 'main': in its place
   workspaces: ['Story'], // where it is offered
   before: 'director', // the tab it stands before; without it: at the end
   opens: true, // its workspaces open on it; without it, on their own first panel
@@ -630,7 +743,10 @@ export function ScriptPanel({ s }: PanelProps) {
   small; while it loads the panel says so, and a failed load offers another try. A panel that throws
   says what happened and leaves the rest of the editor alone.
 - With `slot: 'right'` it stands under the Outliner; two or more panels there are tabs
-  (`right-tab-<id>`). On a phone every panel is a tab below the viewport (`bottom-tab-<id>`).
+  (`right-tab-<id>`). With `slot: 'main'` it stands in place of the viewport, on a tab above it
+  (`main-tab-<id>`; `before: 'viewport'` puts it before that of the viewport);
+  `showMain(workspace, id)` opens it, `null` the viewport. On a phone every other panel is a tab
+  below the viewport (`bottom-tab-<id>`).
 - A component that reads any signal is rendered for its own signals and for changed properties only,
   not with its parent. Read the counter ([What changed](#what-changed)) in every component that
   shows something of the document, or hand the values down as properties.
@@ -828,6 +944,9 @@ function MarkerEditor({ s }: PanelProps) {
 | A picture of a film frame, drawn in a worker           | `picturesOf(s).pool.draw({frame, width, height, quality}, urgency, signal)`                                                                                                       |
 | A shot's little picture                                | `thumbsOf(s).get(shot)`                                                                                                                                                           |
 | Whether a frame is drawn ahead                         | `previewOf(s).has(frame)`                                                                                                                                                         |
+| The levels of the buses at a frame, for meters         | `transportOf(s).levelsAt(frame)`; `solo` holds the buses this person hears alone                                                                                                  |
+| The script with its scenes, cast and shots             | `storyOf(s).told` (`apps/web/src/film/story/state.ts`); `openScene(s, number)` shows a scene                                                                                      |
+| The exports of the film                                | `filmJobsOf(s.id)` (server), `localFilmsOf(s)` (made in this browser)                                                                                                             |
 | What is chosen in the edit                             | `editStateOf(s).chosen`; `runTogether(s, ops)` runs several operators as one undo step                                                                                            |
 
 `frame` changes with every frame played: read it with `peek()` in what draws an editor.
@@ -858,6 +977,11 @@ commits it in batches; changes others make to the text meanwhile are merged into
 
 ## Limits
 
+- The script page has no revisions or coloured pages: **Save as file** keeps a draft.
+- Boards are drawn on one layer. Cards are dragged with a mouse; on a touch screen the arrows move
+  them.
+- Voices and sounds are not recorded from the microphone: record them elsewhere and bring the file
+  in ([Bringing files in](#bringing-files-in)).
 - Textures and weights are not painted and surfaces are not unwrapped by hand in these panels; props
   are scattered over an area by a form, not with a brush.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the

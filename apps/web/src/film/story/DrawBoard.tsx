@@ -139,7 +139,8 @@ export function DrawBoard({ s, shot, onClose }: { s: ProjectSession; shot: FilmS
           quality: 'draft',
           bare: true,
         },
-        URGENCY.THUMB,
+        // (before the little pictures of the cards, for which nobody waits)
+        URGENCY.EXACT,
       );
       if (!p.data) throw new Error('there is no picture of it yet');
       const c = Object.assign(document.createElement('canvas'), { width: p.width, height: p.height });
@@ -261,7 +262,7 @@ export function DrawBoard({ s, shot, onClose }: { s: ProjectSession; shot: FilmS
               data-testid="board-from-shot"
               onClick={() => void fromShot()}
             >
-              <Icon name="camera" /> Over the shot’s picture
+              <Icon name="camera" /> {busy ? 'One moment …' : 'Over the shot’s picture'}
             </button>
           )}
         </div>
