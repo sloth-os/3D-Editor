@@ -240,7 +240,13 @@ const smooth = (u: number) => {
 };
 
 /** Between two poses: joints by their angles, feet by where they stand; a foot that has to move is lifted. */
-export function mixPoses(perf: Performance, a: BodyPose, b: BodyPose, w: number, legs: boolean): BodyPose {
+export function mixPoses(
+  perf: Pick<Performance, 'body' | 'posedOf'>,
+  a: BodyPose,
+  b: BodyPose,
+  w: number,
+  legs: boolean,
+): BodyPose {
   if (w <= 0) return a;
   if (w >= 1) return b;
   const rot: Record<string, Vec3> = { ...a.rot };

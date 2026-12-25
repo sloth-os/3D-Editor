@@ -50,3 +50,16 @@ export {
   type TogetherWhat,
 } from './act/together';
 export { openDoor, swingOf as doorSwing, type DoorOptions, type DoorResult } from './act/door';
+export { BvhError, looksLikeBvh, parseBvh, type Bvh, type BvhJoint } from './mocap/bvh';
+export { slotsOf, type RigBone, type Slot } from './mocap/slots';
+export { takeOfBvh, type Take, type TakeOptions } from './mocap/take';
+export {
+  armatureSource,
+  clipSource,
+  librarySource,
+  retargetMotion,
+  type MotionSource,
+  type RetargetOptions,
+  type Retargeted,
+} from './mocap/retarget';
+export { MAX_BVH_TEXT } from './mocap/operators';
