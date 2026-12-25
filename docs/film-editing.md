@@ -410,11 +410,15 @@ second late or more, the answer names it in `late`, with the shot it is in: make
 or the shots anew with `film.shots_from_script {"scene": "2", "replace": true}`.
 
 **What it cannot act.** The answer says so in `not_acted`, with the sentence and why: a thing nobody
-has made, a verb the library has no movement for, something that should move by itself and does not
-(weather, a door, a boat: animate it, or use an [effect](film-effects.md)). What people look after
-or follow comes first: make the [swarm](film-effects.md#a-swarm-of-lights) or the keys of the ball,
-then `film.perform`; and again when its way has changed. Hands go to where the movement takes them;
-a thing glides the last centimetres into them.
+has made, a verb the library has no movement for, something that should move or change by itself and
+does nothing yet: "The gate opens", "The beam flickers and dies", "The wind blows the candle out",
+"Lights wake in the grass". That is the list of what is left to do by hand: key its place, its light
+or its colour at that time, or make an [effect](film-effects.md) called so, and act the scene again;
+what has its keys is no longer told of. How things are is not in it: a road climbs, smoke rises from
+a chimney, a sign swings in the wind. What people look after or follow comes first: make the
+[swarm](film-effects.md#a-swarm-of-lights) or the keys of the ball, then `film.perform`; and again
+when its way has changed. Hands go to where the movement takes them; a thing glides the last
+centimetres into them.
 
 **Again, and by hand.** Acting a scene again takes its own keys out first and makes them anew, in
 this scene only: other scenes and what was animated between them stay. Who has other animation in

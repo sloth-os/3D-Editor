@@ -225,11 +225,11 @@ export class PerformGaze {
     const word = headNoun(what);
     const known = this.s.players.get(word.toUpperCase());
     if (known && known !== p) return { type: 'WHO', who: known.b.who };
-    const out = this.outOf(p, word, what);
-    if (out) return { type: 'POINT', at: out, what };
     const [thing] = this.s.things(what, p.at);
     // nobody looks at the boat they are on
     if (thing?.id && thing.id === p.b.aboard) return null;
+    const out = this.outOf(p, word, thing);
+    if (out) return { type: 'POINT', at: out, what };
     if (thing) return this.thingAt(thing, middle(thing), what);
     if (SKY.test(word)) return { type: 'POINT', at: this.s.ahead(p, 4, 3.2), what };
     if (DOWN.test(word)) return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };
@@ -248,14 +248,13 @@ export class PerformGaze {
    * Where somebody looks who is at the mark of what a word names, or has it all round them: to where the mark faces
    * (out of the window), else to its nearest side; null for what is elsewhere.
    */
-  private outOf(p: Player, word: string, what: string): Vec3 | null {
+  private outOf(p: Player, word: string, t: PerformThing | undefined): Vec3 | null {
     const eyes = (p.floor ?? p.at[2]) + this.s.eyes(p);
     const ahead = (yaw: number): Vec3 => [p.at[0] + 3 * Math.sin(yaw), p.at[1] - 3 * Math.cos(yaw), eyes];
     const mark = this.s.o.marks.find(
       (m) => !isSeat(m) && markCalled(m, word) === 2 && flat(m.at, p.at) < AT_MARK_M,
     );
     if (mark && OUT_OF.test(word)) return ahead(mark.yaw);
-    const [t] = this.s.things(what, p.at);
     if (!t) return null;
     const sides = [
       { off: p.at[0] - t.min[0], yaw: -Math.PI / 2 },

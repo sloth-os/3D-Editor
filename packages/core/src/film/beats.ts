@@ -16,8 +16,10 @@ import {
   isVerbWord,
   scriptWords,
   shownThing,
+  standsStill,
   unknownVerb,
   verbObject,
+  whatHappens,
   type ActKind,
   type BodyPart,
   type CameraHint,
@@ -51,6 +53,8 @@ export interface ScriptBeat {
   object: string;
   /** What 'it' and 'its' stand for in it, '' without. */
   about: string;
+  /** What moves or changes in it when nobody does it, and has to be made to: 'The gate opens'. '' without. */
+  happens: string;
   /** At whose body it happens, when nobody does it: 'A firefly drifts past her face'. */
   near: { name: string; part: BodyPart } | null;
   /** Things named in capitals. */
@@ -583,7 +587,11 @@ export class BeatReader {
     let kinds = verbs.map((v) => v.kind);
     if (!by)
       kinds = kinds.map((k, i) =>
-        LIVING.has(k) || SHOWS_UP.test(verbs[i].base) ? 'STATE' : k === 'ENTER' || k === 'EXIT' ? 'MOVE' : k,
+        LIVING.has(k) || SHOWS_UP.test(verbs[i].base) || standsStill(subject)
+          ? 'STATE'
+          : k === 'ENTER' || k === 'EXIT'
+            ? 'MOVE'
+            : k,
       );
     // what somebody breaks or slams is work of the hands
     else kinds = kinds.map((k, i) => (k === 'IMPACT' && verbObject(text, verbs[i]) ? 'HANDLE' : k));
@@ -647,6 +655,11 @@ export class BeatReader {
       subject: by ? '' : subject,
       object,
       about,
+      happens: by
+        ? ''
+        : kind === 'MOVE' || kind === 'IMPACT'
+          ? subject || things[0] || ''
+          : whatHappens(text, verbs, subject),
       near,
       things,
       sounds,

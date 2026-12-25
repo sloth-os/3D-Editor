@@ -268,7 +268,7 @@ const VERY = /^(?:still|already|fast|sound|very|so|too|quite|really|almost|all|n
 const STARTS_NOUN = /^(?:an?|the|his|her|their|its|my|our|your|these|those|two|three|four|five|many|some)$/;
 /** Verbs that take another word of the lists as what they do ('takes hold', 'helps carry'), and words after a verb. */
 const LIGHT_VERB =
-  /^(?:takes|gives|keeps|makes|lets|helps|goes|comes|gets|holds|stands|sits|lies|stops|has|plays)$/;
+  /^(?:is|was|takes|gives|keeps|makes|lets|helps|goes|comes|gets|holds|stands|sits|lies|stops|has|plays)$/;
 const NO_VERB_HERE = /^(?:open|close|clear|empty|clean|warm|light|back|head|hand|help|still)$/;
 
 /** Verbs that are more often how something is when they begin a sentence, and what follows a command. */
@@ -535,6 +535,57 @@ export function verbObject(sentence: string, verb: ScriptVerb): string {
   )
     ? ''
     : text;
+}
+
+/** What stands or lies where it is, whatever its verb: a road climbs, a tower rises over the roofs. */
+const STANDS =
+  /^(?:road|path|track|trail|lane|street|alley|river|stream|valley|staircase|stair|step|wall|fence|hedge|coast|shore|corridor|tunnel|ridge|mountain|hill|cliff|rock|tower|lighthouse|house|building|tree|forest|wood|city|town|village|island|square|room|field|meadow|garden|cave|hall)s?$/;
+/** What rises, lifts and streams all the time, or is heard and not seen. */
+const DRIFTS =
+  /^(?:smoke|steam|mist|fog|haze|dust|sun|moon|sunlight|moonlight|daylight|water|tears|snow|rain|waves?|wind|storm|thunder|night|day|music|sounds?|noise|voices?|songs?|echo(?:es)?|footsteps|applause|silence)$/;
+/** What a thing does by itself and has to be seen doing, by verbs that tell of people, or of how things are, too. */
+const HAPPENS = new Set(
+  (
+    'open close shut turn swing tilt whirl twirl unroll unfold lift lower rise wind die fade darken brighten wake ' +
+    'stream appear disappear vanish emerge stop'
+  ).split(' '),
+);
+/** … and what the weather does to a thing: 'The wind blows its flame out'. */
+const CARRIES_OFF = /^(?:blow|carry|tear|sweep|knock|throw|push|rip|snatch|take|pull)$/;
+const WEATHER_HANDS = /^(?:wind|gust|storm|breeze|draught|draft|waves?|current|water|rain)$/;
+
+/** Whether what a verb says of a thing is how it is: 'The road climbs the hill'. */
+export const standsStill = (thing: string): boolean => STANDS.test(headNoun(thing).toLowerCase());
+
+/**
+ * What changes or moves in a sentence nobody acts in, and does so only when somebody makes it: 'The gate opens', 'The
+ * beam flickers and dies', 'The wind blows its flame out'. '' where it tells how things are.
+ */
+export function whatHappens(sentence: string, verbs: readonly ScriptVerb[], subject: string): string {
+  const head = headNoun(subject).toLowerCase();
+  if (!head || STANDS.test(head)) return '';
+  const words = scriptWords(sentence).map((w) => w.word.toLowerCase());
+  for (const v of verbs) {
+    const next = words[v.at + 1] ?? '';
+    if (WEATHER_HANDS.test(head)) {
+      const what = CARRIES_OFF.test(v.base) ? verbObject(sentence, v) : '';
+      const goes = /^(?:out|away|off|over|open|shut|down|from|into|across)$/;
+      if (what && words.slice(v.at + 1 + scriptWords(what).length).some((w) => goes.test(w))) return what;
+      continue;
+    }
+    // 'The lights go out', 'The lamp comes on', 'Warm light grows'
+    const lights =
+      (v.base === 'go' && /^(?:out|dark|black|on|off)$/.test(next)) ||
+      (v.base === 'come' && next === 'on') ||
+      (v.base === 'grow' && /^(?:light|lights|glow|flames?|fire|beam|shadows?)$/.test(head));
+    if (lights) return subject;
+    if (DRIFTS.test(head) || !HAPPENS.has(v.base)) continue;
+    if (/\bin the (?:wind|breeze|storm|draught|air|sun)\b/i.test(sentence)) continue;
+    // 'The hatch opens onto the yard'
+    if (v.base === 'open' && /^(?:into|onto|on|before|upon)$/.test(next)) continue;
+    return subject;
+  }
+  return '';
 }
 
 const SLOW =

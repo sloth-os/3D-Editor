@@ -49,6 +49,10 @@ export interface PerformThing extends StageThing {
    * null for what is all round them.
    */
   moves?(frame: number): (Pick<StageThing, 'min' | 'max'> & { id: string | null }) | null;
+  /** Whether anything about it changes between two frames: its place, its light, its colour. */
+  changes?(from: number, to: number): boolean;
+  /** It goes somewhere with everybody on it: how far its farthest end gets between two frames (m). */
+  carries?(from: number, to: number): number;
 }
 
 /** A clip of the library that fits. */
@@ -307,6 +311,7 @@ export class PerformStage {
 
   /** How far a thing goes by itself between two frames (m), 0 for one that stays where it is. */
   travels(t: PerformThing, from: number, to: number): number {
+    if (t.carries) return t.carries(from, to);
     let [far, last]: [number, Vec3 | null] = [0, null];
     for (let k = 0; t.moves && k <= 6; k++) {
       const box = t.moves(Math.round(from + ((to - from) * k) / 6));

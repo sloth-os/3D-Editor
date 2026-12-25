@@ -57,6 +57,8 @@ const STEPS_BACK = /^(?:step|move|back|stagger|stumble|shrink|recoil|retreat|edg
 const FROM = /^(?:from|off|out|away)$/;
 /** Going where something else goes. */
 const FOLLOWS = /^(?:follow|chase|pursue|trail|shadow|hunt)$/;
+/** What changes so much before or after its sentence does it with it (s). */
+const EARLY_S = 1;
 /** What goes no farther than this has not gone anywhere (m). */
 const STIRS_M = 0.4;
 /** What one goes to for a thing that lies there. */
@@ -173,7 +175,7 @@ class Performance extends PerformHands {
 
   /** Something happens that nobody does: whoever is there sees it, and starts at a loud one. */
   private byItself(b: ScriptBeat, t: ScriptTime): void {
-    const what = b.subject || b.things[0] || '';
+    const what = b.happens || b.subject || b.things[0] || '';
     this.s.now = t.from;
     const seen = b.kind !== 'WAIT' && !!what && this.gaze.shown(what, t.from, b.text);
     if (LOUD.test(b.text))
@@ -181,12 +183,14 @@ class Performance extends PerformHands {
         const clip = p.here && p.stance !== 'lie' ? this.o.clip(p.b.who, 'startle', '', p.stance) : null;
         if (clip && p.free <= t.from + 4) this.play(p, clip, t.from + 2, t.to, b.text, 0.8);
       }
-    if (b.kind === 'STATE' || b.kind === 'WAIT' || b.kind === 'SOUND') return;
+    if (!b.happens && (b.kind === 'STATE' || b.kind === 'WAIT' || b.kind === 'SOUND')) return;
     if (what && this.flies(headNoun(what), t.from)) return;
     const [thing] = what ? this.s.things(what, [...this.s.players.values()][0]?.at ?? [0, 0, 0]) : [];
-    if (thing && (thing.effect || this.s.travels(thing, t.from, t.to) > STIRS_M)) return;
+    const early = this.frames(EARLY_S);
+    if (thing?.effect || thing?.changes?.(t.from - early, t.to + early)) return;
+    if (thing && this.s.travels(thing, t.from, t.to) > STIRS_M) return;
     const why = seen ? 'they look at it, but it' : what || 'what it tells of';
-    this.s.leave(b.text, t.from, `${why} moves by itself: key it, or use an effect`);
+    this.s.leave(b.text, t.from, `${why} does nothing yet: key it, or use an effect`);
   }
 
   /** Has somebody do one thing; the answer: why not. */

@@ -435,6 +435,32 @@ describe('what goes about by itself', () => {
     expect(apart(spot(y.doc, y.id('Anna'), to), a)).toBeLessThan(0.05);
   });
 
+  it('is told of until its light, its colour or its place changes', () => {
+    const y = yard('EXT. YARD - NIGHT\n\nANNA stands in the yard.\n\nThe lamp flickers and dies.\n');
+    const lamp = y.box('Lamp', [1, -1, 1], [0.3, 0.3, 0.3]);
+    const light = y.doc.addLight({ type: 'POINT', energy: 40 });
+    const bulb = y.doc.addObject({ name: 'Bulb', type: 'LIGHT', data: light, parent: lamp });
+    expect(bulb).toBeTruthy();
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    expect(perform(y).scenes[0].not_acted).toEqual([
+      {
+        frame: expect.any(Number),
+        by: 'The lamp flickers and dies.',
+        why: expect.stringMatching(/does nothing yet/),
+      },
+    ]);
+    const { from, to } = sceneTimes(y.doc, filmBreakdown(y.doc).scenes[0])!.beats[1];
+    y.doc.setFCurve({
+      ...createFCurve({ target_type: 'light', target_id: light, path: 'energy', index: 0 }),
+      keyframes: [
+        [from, 40],
+        [to, 0],
+      ].map(([frame, value]) => ({ frame, value, interpolation: 'LINEAR' as const })),
+    });
+    expect(perform(y).scenes[0].not_acted).toEqual([]);
+  });
+
   it('is told of when it stands still', () => {
     const y = yard('EXT. YARD - DAY\n\nANNA stands in the yard.\n\nThe ball rolls to the gate.\n');
     y.actor('Anna');
@@ -443,7 +469,7 @@ describe('what goes about by itself', () => {
       perform(y)
         .scenes[0].not_acted.map((n) => n.why)
         .join(),
-    ).toMatch(/moves by itself/);
+    ).toMatch(/does nothing yet/);
     const [from, to] = span(y.doc, '1');
     const way = { target_type: 'object', target_id: y.id('Ball'), path: 'location' } as const;
     [0, 1].forEach((index) =>
