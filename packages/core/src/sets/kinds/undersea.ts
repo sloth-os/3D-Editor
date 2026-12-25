@@ -444,13 +444,15 @@ function plan(b: SetBasics, p: Params): SetPlan {
     const a = rng.range(-0.9, 0.9);
     const r = hy * rng.range(0.1, 0.75);
     const q: Vec2 = [Math.sin(a) * hx * 0.75, r];
-    const z = site.height(q[0], q[1]) + rng.range(2.2, 4.6);
+    const radius = [1.6, 1.1, 2.1, 0.9][i % 4];
+    // over the heads of whoever walks there
+    const z = site.height(q[0], q[1]) + Math.max(rng.range(2.2, 4.6), radius + 2);
     pl.put(
       'fish_school',
       'fish_school',
       {
         count: [36, 22, 54, 14][i % 4],
-        radius: [1.6, 1.1, 2.1, 0.9][i % 4],
+        radius,
         fish: [0.24, 0.32, 0.2, 0.44][i % 4],
         seed: 1 + (i % 6),
       },

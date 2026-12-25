@@ -26,7 +26,7 @@ export const isDark = (l: SetLight): boolean => l === 'NIGHT' || l === 'DUSK' ||
 /** Whether there are stars and a moon. */
 export const hasStars = (l: SetLight): boolean => l === 'NIGHT';
 
-interface LightRecipe {
+export interface LightRecipe {
   elevation: number;
   sun: string;
   zenith: string;
@@ -39,7 +39,7 @@ interface LightRecipe {
   floor: number;
 }
 
-const LIGHTS: Record<SetLight, LightRecipe> = {
+export const LIGHTS: Readonly<Record<SetLight, LightRecipe>> = {
   DAY: {
     elevation: 42,
     sun: '#fff0cc',
@@ -90,8 +90,8 @@ const LIGHTS: Record<SetLight, LightRecipe> = {
     zenith: '#0b1c40',
     horizon: '#23466a',
     ground: '#18222e',
-    intensity: 1.7,
-    ambient: 0.82,
+    intensity: 2,
+    ambient: 1.05,
     haze: 0.5,
     floor: 0.0002,
   },
