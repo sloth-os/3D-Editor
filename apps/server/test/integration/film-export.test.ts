@@ -361,4 +361,15 @@ describe.runIf(run)('film export', () => {
     expect(done.film!.pictures.kept).toBeGreaterThanOrEqual(3);
     expect(await framemd5(await download(done, 'tiny-film.mp4'))).toHaveLength(done.film!.frames);
   }, 180_000);
+
+  it('keeps no pictures of a project that was deleted', async () => {
+    const kept = async () => (await readdir(path.join(dataDir, 'film-cache'))).includes(projectId);
+    expect(await kept()).toBe(true);
+    const r = await api(server.url, `/api/projects/${projectId}`, { method: 'DELETE' });
+    expect(r.status).toBeLessThan(300);
+    // the clean-up runs when a server starts, and every quarter of an hour
+    await server.close();
+    server = await startServer(env());
+    await eventually(async () => !(await kept()), 20_000, 'its pictures to go');
+  }, 60_000);
 });

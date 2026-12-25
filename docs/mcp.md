@@ -1081,18 +1081,18 @@ What the formats contain:
   `usemtl` material groups; STL is binary and triangulated; PLY is binary with UVs and vertex
   colours when present. Particle and collection instances are included.
 - **glTF / GLB** <!-- re-check: gltf-export (matched packages/core/src/io/gltf-export.ts on
-  2026-11-07) -->: the object hierarchy (armature bones as nodes, bone-parented objects under
+  2026-12-25) -->: the object hierarchy (armature bones as nodes, bone-parented objects under
   their bone), meshes with one primitive per material, principled materials (with
   `KHR_materials_emissive_strength`, `_transmission`, `_ior`, `_clearcoat` and `_sheen`), cameras,
   lights (`KHR_lights_punctual`; area lights become point lights, with a warning), and particle and
   collection instances as nodes sharing their source's mesh.
-  - **Animation** is sampled once per frame over the scene frame range (at most 10000 frames):
-    node transforms wherever an object or bone moves, whatever moves it (keyframes, drivers,
-    constraints, IK, rigid bodies). Where an object's motion curves between frames (a fast orbit),
-    it gets 2 or 4 keys per frame in those frame intervals; motion that is straight between frames
-    (LINEAR keys, rigid bodies) keeps one key per frame. A warning names a node whose sub-frame
-    samples still deviate by more than 0.5 mm (or 0.1 % of its path's extent), or says when the
-    budget of 3000 sub-frame scene evaluations ran out.
+  - **Animation** is sampled once per frame over the scene frame range (at most 10000 frames): node
+    transforms wherever an object or bone moves, whatever moves it (keyframes, clips on tracks,
+    drivers, constraints, IK, rigid bodies). Where an object's motion curves between frames (a fast
+    orbit), it gets 2 or 4 keys per frame in those frame intervals; motion that is straight between
+    frames (LINEAR keys, rigid bodies) keeps one key per frame. A warning names a node whose
+    sub-frame samples still deviate by more than 0.5 mm (or 0.1 % of its path's extent), or says
+    when the budget of 3000 sub-frame scene evaluations ran out.
   - **Deformation**: shape keys become morph targets; a mesh deformed only by an Armature modifier
     becomes a glTF skin (at most 4 bone influences per vertex; with `apply_modifiers: false`, a
     mesh whose first Armature modifier uses an exported armature, without its other modifiers);
@@ -1108,11 +1108,13 @@ What the formats contain:
     without UVs, or with overlapping UVs, gets generated UVs (Smart UV Project) for its
     GENERATED/OBJECT-mapped textures, with a warning; when image textures or UV-mapped procedurals
     need its own UVs, those are kept and a warning says the bake is wrong where faces overlap. Image
-    textures on a mesh without UVs are dropped, with a warning.
-  - **Not exported**: the sky, mist, the world, drivers and constraints themselves, and animated
-    camera, light, material and world properties (a warning names them; the file keeps their values
-    at the export frame; a value held by two equal BEZIER keys can be reported too, from rounding);
-    camera lens shift is dropped with a warning.
+    textures on a mesh without UVs are dropped, with a warning, and so are pictures laid on by `BOX`
+    projection, as `texture.dress` lays most surfaces.
+  - **Not exported**: the sky, mist, the world, drivers and constraints themselves, soft particles
+    (fire, smoke, weather, swarms: in no format, with a warning), and animated camera, light,
+    material and world properties (a warning names them; the file keeps their values at the export
+    frame; a value held by two equal BEZIER keys can be reported too, from rounding); camera lens
+    shift is dropped with a warning.
 
 ### Rendering
 
@@ -1144,7 +1146,7 @@ window (`NOT_FOUND`, as all its UI operators).
   the viewport's Material Preview).
 
 <!-- re-check: browser raster shading (apps/web/src/editor/rpc.ts rpcRenderShading,
-viewport/engine.ts renderPixels) matched the code on 2026-11-07 -->
+viewport/engine.ts renderPixels) matched the code on 2026-12-25 -->
 
 `engine` defaults to the scene's render engine (`set_scene_settings {engine}`), whichever renderer
 is used. `render_image` chooses where to render with `renderer`:

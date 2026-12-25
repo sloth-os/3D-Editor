@@ -572,7 +572,7 @@ function mtlName(s: string): string {
 }
 
 export function exportOBJ(doc: SceneDoc, opts: ExportOptions = {}): ExportResult {
-  const { items } = collectExport(doc, opts);
+  const { items, warnings } = collectExport(doc, opts);
   const lines: string[] = ['# 3D-Editor OBJ export', `# ${doc.name}`];
   let vBase = 0;
   let tBase = 0;
@@ -664,6 +664,6 @@ export function exportOBJ(doc: SceneDoc, opts: ExportOptions = {}): ExportResult
   }
   lines.splice(2, 0, `# ${count} object(s)`);
   lines.push('');
-  const warnings = count ? [] : ['No mesh objects to export'];
+  if (!count) warnings.push('No mesh objects to export');
   return { data: utf8Encode(lines.join('\n')), mime: 'model/obj', extension: 'obj', warnings };
 }

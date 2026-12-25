@@ -97,6 +97,31 @@ describe('kept pictures', () => {
     expect(await cleanPictures(path.join(root, 'nothing'), 0)).toMatchObject({ files: 0, bytes: 0 });
   });
 
+  it('loses the pictures of projects that are gone, whatever room there is', async () => {
+    const root = await temp();
+    const [a, b] = [path.join(root, 'a'), path.join(root, 'b')];
+    const size = writePicture(a, key(1), picture(5));
+    writePicture(b, key(2), picture(5));
+    writePicture(b, key(3), picture(5));
+    const asked: string[] = [];
+    const exists = async (project: string) => {
+      asked.push(project);
+      return project === 'a';
+    };
+    // while a film is exported nothing goes
+    expect(await cleanPictures(root, 1e9, { exists, stop: () => true })).toMatchObject({ files: 3 });
+    // theirs make the room, so nothing of the others has to go
+    expect(await cleanPictures(root, size, { exists })).toEqual({
+      files: 1,
+      bytes: size,
+      deleted: 2,
+      freed: size * 2,
+    });
+    expect(asked).toEqual(['a', 'b', 'a', 'b']);
+    expect(await readdir(root)).toEqual(['a']);
+    expect(readPicture(a, key(1))).not.toBeNull();
+  });
+
   it('loses what a stopped process left half written', async () => {
     const root = await temp();
     const dir = path.join(root, 'a', '00');
