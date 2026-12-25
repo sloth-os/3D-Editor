@@ -14,6 +14,7 @@ import { evaluateFCurve } from '../../anim/fcurve';
 import { computePose } from '../../armature/pose';
 import { createConstraint } from '../../constraints/catalogue';
 import { axisLengths, matrixToCompatibleEuler, normalizedAxes } from '../../constraints/math';
+import { hangingFrom } from '../../constraints/relation';
 import { FrameState } from '../../eval/frame-state';
 import { meshBounds } from '../../mesh/types';
 import { OperatorError } from '../../operators/context';
@@ -23,6 +24,7 @@ import { DESK_PROPS } from '../props';
 import { keyPose, poseChannelPaths } from './actor';
 import { legFrame, legRigs, solveLeg, type LegSolution } from './gait';
 import { blueprintOf, isHumanoidKind, onlyDeskBones, requireBuiltKind } from './kinds';
+import { hangingOf, hungAt, subtreeBounds } from './handles';
 import { KeyWriter, bonePath, channelKeys } from './keys';
 import { humanoidStoop } from './mannequin';
 import { HUMAN_POSE_SPECS, groundedPose, humanRotations, poseBones, type HumanPoseSpec } from './poses';
@@ -441,6 +443,10 @@ const channelsOf = (m: Readonly<Mat4>, oldRot: Readonly<Vec3>): { location: Vec3
  * force it over whatever the arm is keyed to do, their influence keyed with the hold.
  */
 const HOLD_ARM: HumanPoseSpec = { arm: [16, 16], armOut: [10, 10], armTwist: [20, 20], elbow: [80, 80] };
+/** … and what hangs from a hand beside the leg, clear of it: a bucket, a bag. */
+const HANG_ARM: HumanPoseSpec = { arm: [4, 4], armOut: [16, 16], armTwist: [0, 0], elbow: [14, 14] };
+/** What reaches further down than this (statures) would drag on the ground there: it is carried before the body. */
+const HANGS_LOW = 0.3;
 
 /**
  * Frames the arm takes to come up into the carrying posture before the grab (and to go down after
@@ -505,10 +511,11 @@ function holdArm(
   release: number,
   free: readonly (readonly [number, number])[],
   w: KeyWriter,
+  posture = HOLD_ARM,
 ): void {
   const kind = requireBuiltKind(meta.kind);
   if (!isHumanoidKind(kind)) return;
-  const { rot } = humanRotations(HOLD_ARM, humanoidStoop(kind), meta.height);
+  const { rot } = humanRotations(posture, humanoidStoop(kind), meta.height);
   const arm = Object.fromEntries(['upper_arm', 'forearm'].map((b) => [`${b}.${side}`, rot[`${b}.${side}`]]));
   const keys = carryKeys(frame, release, free);
   if (keys.length) keepBones(doc, meta, arm, propName, holdId, frame, release, keys, w);
@@ -662,6 +669,7 @@ export function renewHolds(doc: SceneDoc, actorId: string): void {
         hand: m[1] === 'L' ? 'left' : 'right',
         frame: s.grab,
         ...(Number.isFinite(s.release) ? { release_frame: s.release } : {}),
+        hang: hangAt(s.constraint) !== undefined,
       });
     }
 }
@@ -669,35 +677,6 @@ export function renewHolds(doc: SceneDoc, actorId: string): void {
 /** Whether a finger bone is kept closed round a prop at some time (keepBones). */
 export const holdsFinger = (pb: PoseBone | undefined): boolean =>
   !!pb?.constraints?.some((c) => c.type === 'LIMIT_ROTATION' && c.name.startsWith(HOLD_PREFIX));
-
-/** World bounds of an object and its children's meshes (a store model's root holds its pieces). */
-function subtreeBounds(doc: SceneDoc, fs: FrameState, rootId: string): { min: Vec3; max: Vec3 } | null {
-  const kids = doc.childrenIndex();
-  const stack = [rootId];
-  const min: Vec3 = [Infinity, Infinity, Infinity];
-  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  while (stack.length) {
-    const id = stack.pop()!;
-    const o = doc.getObject(id);
-    const mesh = o?.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
-    const b = mesh ? meshBounds(mesh) : null;
-    const m = b ? fs.world(id) : null;
-    if (b && m)
-      for (let c = 0; c < 8; c++) {
-        const p = transformPoint3(m, [
-          c & 1 ? b.max[0] : b.min[0],
-          c & 2 ? b.max[1] : b.min[1],
-          c & 4 ? b.max[2] : b.min[2],
-        ]);
-        for (let k = 0; k < 3; k++) {
-          min[k] = Math.min(min[k], p[k]);
-          max[k] = Math.max(max[k], p[k]);
-        }
-      }
-    for (const c of kids.get(id) ?? []) stack.push(c);
-  }
-  return Number.isFinite(min[0]) ? { min, max } : null;
-}
 
 /** An object's own transform without its scale (parent · location · rotation) as animated at `fs`. */
 function ownRigid(fs: FrameState, id: string): Mat4 {
@@ -711,6 +690,17 @@ const asTaken = (c: ConstraintData, fs: FrameState, id: string, world: Mat4): Ma
   (c.params as { without_parent?: boolean }).without_parent
     ? multiply4(invert4(fs.parent(id)), world)
     : world;
+
+/** The point of the hand a prop hangs from, when its hold has it hang. */
+const hangAt = (c: ConstraintData): number[] | undefined => (c.params as { hang_at?: number[] }).hang_at;
+
+/** What a held prop goes with: the hand, or upright what hangs from it. */
+function carrierOf(fs: FrameState, c: ConstraintData): Mat4 | null {
+  const hand = fs.boneMatrix(c.target!, c.subtarget!)?.matrix ?? null;
+  const at = hangAt(c);
+  const figure = at ? fs.world(c.target!) : null;
+  return hand && at && figure ? hangingFrom(hand, figure, at) : hand;
+}
 
 /** Whether object `id` has own location or rotation keys strictly between frames a and b. */
 function ownKeysBetween(doc: SceneDoc, id: string, a: number, b: number): boolean {
@@ -781,9 +771,7 @@ export function rekeyHolds(doc: SceneDoc, propId: string): void {
     ),
   );
   const hands = spans.map((s) =>
-    Number.isFinite(s.release)
-      ? (at(s.release - RELEASE_EPS).boneMatrix(s.constraint.target!, s.constraint.subtarget)?.matrix ?? null)
-      : null,
+    Number.isFinite(s.release) ? carrierOf(at(s.release - RELEASE_EPS), s.constraint) : null,
   );
   for (const s of spans) {
     at(ownFrame(s)).parent(propId);
@@ -868,6 +856,8 @@ export interface HoldOptions {
   glide?: number;
   /** Frames in which the arm moves as it is keyed to and not in the carrying posture: a clip uses it. */
   free?: readonly (readonly [from: number, to: number])[];
+  /** It hangs upright from the hand of a person by the handle on its top (handles.ts). */
+  hang?: boolean;
 }
 
 /** What a hold did: its constraint, the bone, how far the prop glides into the hand, and warnings. */
@@ -884,7 +874,7 @@ export interface HoldResult {
 /**
  * The actor takes `propId` at `frame`: a person's arm comes up into a carrying posture (HOLD_ARM)
  * and the prop glides over the HOLD_BLEND frames before into that hand (its middle against the
- * palm, keeping its orientation; animals take it in the mouth), then follows the hand until
+ * palm, keeping its orientation; with `hang` upright below the hand; animals take it in the mouth), then follows the hand until
  * release_frame, where it stays as it was seen and the arm goes down again. A prop handed on (let
  * go by another hand at the frame) goes straight from hand to hand. Holding a prop again with the
  * same hand replaces the hold; see settleHolds for other hands. Warns when the prop lies beyond the
@@ -923,9 +913,11 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
     show_expanded: false,
     params: { set_inverse_pending: false, ...(hangsFromMover(doc, prop.id) ? { without_parent: true } : {}) },
   });
+  const hung = human && o.hang ? hangingOf(doc, new FrameState(doc, grab - RELEASE_EPS), prop.id) : null;
   if (human) {
+    const beside = hung && !hung.lamp && hung.drop < HANGS_LOW * meta.height;
     const wa = new KeyWriter();
-    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa);
+    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa, beside ? HANG_ARM : HOLD_ARM);
     wa.commit(doc);
   }
 
@@ -944,17 +936,17 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
   const palm = transformDirection3(hand.matrix, human ? [sign, 0, 0] : [0, 0, 1]);
   // in the hand: the prop's orientation as it lies, its middle at the grip (scale left out: the
   // prop's own scale applies on top, as its channels have it)
-  const desired = normalizedAxes(seen);
+  let desired = normalizedAxes(seen);
   const box = subtreeBounds(doc, before, prop.id);
   // a character's hand closes round the prop: how far it reaches from its middle along a direction
   const through = (d: Readonly<Vec3>): number =>
     Math.min(...[0, 1, 2].map((k) => (box!.max[k] - box!.min[k]) / 2 / Math.max(1e-6, Math.abs(d[k]))));
-  const palmHalf = box ? through(palm) : 0;
+  const palmHalf = hung ? hung.radius : box ? through(palm) : 0;
   const grasp = human
     ? blueprintOf(meta).grasp?.(
         side,
         palmHalf,
-        box ? through(normalize3(transformDirection3(hand.matrix, [0, 1, 0]))) : 0,
+        hung ? hung.radius : box ? through(normalize3(transformDirection3(hand.matrix, [0, 1, 0]))) : 0,
       )
     : undefined;
   if (grasp) {
@@ -963,16 +955,24 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
     wf.commit(doc);
     grip = transformPoint3(hand.matrix, [sign * grasp.off, grasp.along, 0]);
   }
-  const centre: Vec3 = box
-    ? (box.min.map((v, k) => (v + box.max[k]) / 2) as Vec3)
-    : [seen[12], seen[13], seen[14]];
-  if (box) {
+  const centre: Vec3 = hung
+    ? transformPoint3(desired, hung.handle)
+    : box
+      ? (box.min.map((v, k) => (v + box.max[k]) / 2) as Vec3)
+      : [seen[12], seen[13], seen[14]];
+  if (hung) {
+    // the hand closes round the middle of the handle
+    const at = transformPoint3(invert4(hand.matrix), grip);
+    at[0] += sign * hung.radius;
+    c.params = { ...c.params, hang_at: at };
+    desired = hungAt(hung, seen, transformPoint3(hand.matrix, at));
+  } else if (box) {
     const half = [0, 1, 2].reduce((a, k) => a + Math.abs(palm[k]) * (box.max[k] - box.min[k]) * 0.5, 0);
     const push = grasp ? palmHalf : human ? Math.max(0, half - 0.004 * meta.height) : 0;
     for (let k = 0; k < 3; k++) desired[12 + k] += grip[k] + palm[k] * push - centre[k];
   } else for (let k = 0; k < 3; k++) desired[12 + k] = grip[k];
   // CHILD_OF: result = hand · inverse · own; the placement (hand-relative) is hand⁻¹ · desired
-  const placement = multiply4(invert4(hand.matrix), desired);
+  const placement = multiply4(invert4(carrierOf(fs, c)!), desired);
   c.params = {
     ...c.params,
     inverse_matrix: Array.from(multiply4(placement, invert4(asTaken(c, fs, prop.id, ownRigid(fs, prop.id))))),

@@ -376,26 +376,26 @@ it makes are keys on the characters and the things they use, to be changed like 
 
 **What a sentence makes them do.**
 
-| The script says                                | What happens                                                                                                         |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `walks to the window`, `runs over to Ben`      | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person         |
-| `crosses the square`, `walks across the yard`  | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins   |
-| `stops`, `pauses`, `stays`                     | They stand where the way has brought them, and breathe                                                               |
-| `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                     |
-| `follows the firefly`, `runs after the ball`   | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect    |
-| `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
-| `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
-| `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                            |
-| `jumps up`, `wakes` as the first thing told    | They begin on a seat, or in a bed, near what they do next                                                            |
-| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it                        |
-| `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start  |
-| `lifts the lamp`, `holds it up`                | Off its place into the hand, and then up high; what is in the hand already goes up from there                        |
-| `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                              |
-| `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground    |
-| `puts the lamp on the bench`                   | Down on the top of the bench, or on the ground before them                                                           |
-| `hugs`, `takes her hand`, `touches his arm`    | They go close enough for it                                                                                          |
-| `smiles`, `in tears`, `(angry)`                | An expression, from there until the shot is over or another feeling comes                                            |
-| `waves`, `laughs`, `points at the tower` …     | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held |
+| The script says                                | What happens                                                                                                                                                                                    |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `walks to the window`, `runs over to Ben`      | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person                                                                                    |
+| `crosses the square`, `walks across the yard`  | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins                                                                              |
+| `stops`, `pauses`, `stays`                     | They stand where the way has brought them, and breathe                                                                                                                                          |
+| `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                |
+| `follows the firefly`, `runs after the ball`   | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect                                                                               |
+| `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                                                                                               |
+| `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                  |
+| `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                                                                                                       |
+| `jumps up`, `wakes` as the first thing told    | They begin on a seat, or in a bed, near what they do next                                                                                                                                       |
+| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it                                                                                                   |
+| `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start. What has a handle (a lantern, a bucket, a bag) hangs upright from the hand |
+| `lifts the lamp`, `holds it up`                | Off its place into the hand, and then up high; what is in the hand already goes up from there                                                                                                   |
+| `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                                                                                                         |
+| `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground                                                                               |
+| `puts the lamp on the bench`                   | Down on the top of the bench, or on the ground before them                                                                                                                                      |
+| `hugs`, `takes her hand`, `touches his arm`    | They go close enough for it                                                                                                                                                                     |
+| `smiles`, `in tears`, `(angry)`                | An expression, from there until the shot is over or another feeling comes                                                                                                                       |
+| `waves`, `laughs`, `points at the tower` …     | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held                                                                            |
 
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to

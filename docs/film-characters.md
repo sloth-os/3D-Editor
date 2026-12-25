@@ -268,8 +268,8 @@ Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3
 The desk's poses bring hand shapes of their own: `point` points, `run` makes fists, `sit` lays the
 hands flat on the thighs. Shape the hands after posing. A hand that takes a prop with
 `desk.actor_hold` closes round it by itself, as far as the prop is thick, and opens when it lets go;
-a wide flat prop lies on the open hand. While a hand holds something, `character.hands` does not
-show on it, and says so.
+a wide flat prop lies on the open hand, and a lantern, a bucket or a bag hangs upright by its handle
+(`hang`). While a hand holds something, `character.hands` does not show on it, and says so.
 
 ## Acting with the face
 
