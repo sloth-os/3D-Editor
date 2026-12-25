@@ -23,9 +23,15 @@ export function tableMarkdown(t: Table): string {
       .replace(/([\\|*_`<>[\]])/g, '\\$1')
       .trim();
   const row = (r: readonly Cell[]) => `| ${r.map(cell).join(' | ')} |`;
-  return [`## ${t.title}`, '', row(t.head), row(t.head.map(() => '-')).replace(/\\?-/g, '---'), ...t.rows.map(row)].join(
-    '\n',
-  ) + '\n';
+  return (
+    [
+      `## ${t.title}`,
+      '',
+      row(t.head),
+      row(t.head.map(() => '-')).replace(/\\?-/g, '---'),
+      ...t.rows.map(row),
+    ].join('\n') + '\n'
+  );
 }
 
 /** The shots with what they show and what is said in them. */

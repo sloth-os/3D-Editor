@@ -62,7 +62,10 @@ beforeAll(() => {
   f.ok('film.shot', { shot: ['010', '020'], scene: '1' });
   f.ok('film.shot', { shot: '030', gap: 24 });
   f.ok('film.transition', { shot: '020', type: 'DISSOLVE', length: 12 });
-  f.ok('film.subtitles', { from: 'CUES', cues: [{ from: 1, to: 3, text: 'Is anybody here?', speaker: 'ANNA' }] });
+  f.ok('film.subtitles', {
+    from: 'CUES',
+    cues: [{ from: 1, to: 3, text: 'Is anybody here?', speaker: 'ANNA' }],
+  });
   whole = f.doc.encodeState();
 }, 60_000);
 
@@ -97,9 +100,7 @@ describe('film.export_text', () => {
   it('writes the cut as events of the exported film', () => {
     const lines = film().text('EDL').split('\n');
     expect(lines.slice(0, 2)).toEqual(['TITLE: The Barn & the Bell', 'FCM: NON-DROP FRAME']);
-    expect(lines).toContain(
-      '001  THEBARNT V     C        00:00:00:00 00:00:02:00 01:00:00:00 01:00:02:00',
-    );
+    expect(lines).toContain('001  THEBARNT V     C        00:00:00:00 00:00:02:00 01:00:00:00 01:00:02:00');
     expect(lines).toContain('* FROM CLIP NAME: The Barn & the Bell.mp4');
     expect(lines).toContain('* BEGINS WITH: DISSOLVE 12');
     // 4 shots, the card, the end, and the sound of it all
@@ -155,7 +156,9 @@ describe('film.export_text', () => {
   it('says what is missing', () => {
     const f = film();
     expect(f.run('film.export_text', { what: 'EDL', drop_frame: true }).error).toMatch(/29\.97/);
-    expect(f.run('film.export_text', { what: 'EDL', media: 'SHOTS', file: 'x.mov' }).error).toMatch(/\{shot\}/);
+    expect(f.run('film.export_text', { what: 'EDL', media: 'SHOTS', file: 'x.mov' }).error).toMatch(
+      /\{shot\}/,
+    );
     expect(f.run('film.export_text', { what: 'OTIO', start: 'noon' }).error).toMatch(/timecode/);
     const empty = on(SceneDoc.create({ empty: true }));
     expect(empty.run('film.export_text', { what: 'OTIO' }).error).toMatch(/no shots/);

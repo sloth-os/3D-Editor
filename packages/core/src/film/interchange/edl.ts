@@ -95,7 +95,8 @@ export function readEdl(text: string, fps: number): ReadCut {
       if (to <= from) continue;
       if (m[4] !== 'C')
         notes.push(`Event ${m[1]} is not a cut (${m[4]}): transitions are not read from an EDL`);
-      if (Math.abs(b - a - (to - from)) > 1) notes.push(`Event ${m[1]} changes the speed: it is read at its own`);
+      if (Math.abs(b - a - (to - from)) > 1)
+        notes.push(`Event ${m[1]} changes the speed: it is read at its own`);
       const empty = /^(?:BL|BLACK)$/i.test(m[2]);
       now = { name: m[2], source: a, length: to - from, shot: null, empty, at: from };
       events.push(now);

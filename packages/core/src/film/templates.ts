@@ -18,6 +18,8 @@ export interface TemplateScene {
   mood: string;
   /** Effects of the scene (fx.add), what is named in the script besides. */
   effects?: readonly Record<string, unknown>[];
+  /** Things the story needs (set.prop), each on top of the first thing of the set called so. */
+  props?: readonly { on: string; prop: Record<string, unknown> }[];
 }
 
 export interface FilmTemplate {
@@ -85,7 +87,7 @@ const TOLL = `EXT. OLD STONE BRIDGE - MORNING
 
 A river winds through a green valley. FINN, a fox, stands on the bridge.
 
-RUTH (30), a knight, walks to the bridge.
+RUTH (30), a knight, walks to Finn.
 
 FINN
 Halt! Nobody crosses my bridge without paying.
@@ -130,7 +132,7 @@ Finn laughs.
 
 const GREEN = `INT. SPACESHIP BRIDGE - NIGHT
 
-Stars before a wide window. ZURI (35) sits in the pilot's seat.
+Stars before a wide window. ZURI (35) stands at the consoles.
 
 SHIP (V.O.)
 Good morning, Zuri. This is day four hundred.
@@ -142,8 +144,6 @@ Is anybody out there?
 SHIP (V.O.)
 Nobody yet. But the laboratory reports something green.
 
-Zuri stands up.
-
 ZURI
 Green? Nothing here is green.
 
@@ -151,7 +151,7 @@ INT. LABORATORY - CONTINUOUS
 
 Tanks, screens, a round window full of stars.
 
-Zuri runs to the table and looks at a tiny PLANT.
+Zuri runs to the table and looks at a tiny plant.
 
 She gasps.
 
@@ -192,9 +192,13 @@ Quiet. Do you hear that?
 
 EXT. OLD QUARTER - LATER
 
-TABS, a cat, sits on the pavement.
+TABS, a cat, stands on the pavement.
 
-Miles walks to Tabs and stops.
+TABS
+(singing)
+La la, la la laaa.
+
+Miles walks to Tabs.
 
 MILES
 (whispering)
@@ -203,7 +207,7 @@ That is it. That is my song.
 VOSS
 Do you want it back?
 
-Miles listens. He shakes his head.
+Miles shakes his head.
 
 MILES
 No. She sings it better.
@@ -220,7 +224,11 @@ export const FILM_TEMPLATES: readonly FilmTemplate[] = [
     script: GRUM,
     cast: {
       PIM: { character: { preset: 'pupil' }, voice: 'BOY', notes: 'Eight, wide awake, kind' },
-      GRUM: { character: { preset: 'grum' }, voice: 'CREATURE', notes: 'A monster who should frighten others' },
+      GRUM: {
+        character: { preset: 'grum' },
+        voice: 'CREATURE',
+        notes: 'A monster who should frighten others',
+      },
     },
     scenes: {
       '1': { set: { kind: 'INTERIOR', variant: 'BEDROOM' }, mood: 'tender, playful' },
@@ -262,9 +270,21 @@ export const FILM_TEMPLATES: readonly FilmTemplate[] = [
     },
     scenes: {
       '1': { set: { kind: 'SPACE', variant: 'BRIDGE' }, mood: 'mysterious, lonely' },
-      '2': { set: { kind: 'SPACE', variant: 'LABORATORY' }, mood: 'wonder' },
+      '2': {
+        set: { kind: 'SPACE', variant: 'LABORATORY' },
+        mood: 'wonder',
+        props: [
+          {
+            on: 'table',
+            prop: {
+              ...{ model: 'potted_plant', name: 'Plant', params: { height: 0.3, form: 'SMALL' } },
+              colors: { leaf_b: '#4fc24a' },
+            },
+          },
+        ],
+      },
     },
-    look: 'neutral',
+    look: 'teal_orange',
     style: 'LYRICAL',
   },
   {
@@ -276,7 +296,7 @@ export const FILM_TEMPLATES: readonly FilmTemplate[] = [
     cast: {
       VOSS: { character: { preset: 'detective' }, voice: 'DEEP_MAN', notes: 'Has heard it all' },
       MILES: { character: { preset: 'musician' }, voice: 'MAN', notes: 'In despair, and wet' },
-      TABS: { character: { preset: 'tabs' }, notes: 'A cat with an ear for music' },
+      TABS: { character: { preset: 'tabs' }, voice: 'GIRL', notes: 'A cat with an ear for music' },
     },
     scenes: {
       '1': { set: { kind: 'CITY_STREET', variant: 'SIDE_STREET', light: 'NIGHT' }, mood: 'mysterious' },

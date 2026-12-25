@@ -188,8 +188,7 @@ export function readOtio(text: string, fps: number): ReadCut {
   const videos = read.data.tracks.children.filter((t) => t.kind === 'Video');
   const track = videos[0];
   if (!track) throw new Error('The timeline has no picture track');
-  if (videos.length > 1)
-    notes.push(`Only the first of ${videos.length} picture tracks is read`);
+  if (videos.length > 1) notes.push(`Only the first of ${videos.length} picture tracks is read`);
   const pieces: ReadPiece[] = [];
   for (const item of track.children) {
     const schema = item.OTIO_SCHEMA.split('.')[0];

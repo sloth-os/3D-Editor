@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { filmCreditsText, filmCues, filmShotList, cuesInSeconds, readSubtitles, writeSrt, writeVtt } from '../../export/film-files';
+import {
+  filmCreditsText,
+  filmCues,
+  filmShotList,
+  cuesInSeconds,
+  readSubtitles,
+  writeSrt,
+  writeVtt,
+} from '../../export/film-files';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { CallRunner } from '../call-runner';
 import { filmCall } from '../calls';
@@ -56,9 +64,7 @@ const exportText = defineOperator({
   category: 'Film',
   undo: false,
   schema: z.object({
-    what: z
-      .enum(KINDS)
-      .describe(KINDS.map((k) => `${k}: ${FILM_TEXTS[k][1]}`).join('. ')),
+    what: z.enum(KINDS).describe(KINDS.map((k) => `${k}: ${FILM_TEXTS[k][1]}`).join('. ')),
     media: z
       .enum(CUT_MEDIA)
       .default('FILM')
@@ -84,7 +90,9 @@ const exportText = defineOperator({
     sounds: z
       .boolean()
       .default(false)
-      .describe('OTIO: also every line, sound and piece of music, on tracks of their own, as clips without files'),
+      .describe(
+        'OTIO: also every line, sound and piece of music, on tracks of their own, as clips without files',
+      ),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
@@ -155,7 +163,8 @@ function importText(reg: OperatorRegistry) {
         return { what, ...(run.run(filmCall('film.script_set', { text: p.text }), true) as object) };
       if (what === 'SUBTITLES') {
         const cues = cuesInSeconds(readSubtitles(p.text));
-        if (!cues.length) refuse('There are no subtitles in it: times are written 00:00:01,000 --> 00:00:03,000');
+        if (!cues.length)
+          refuse('There are no subtitles in it: times are written 00:00:01,000 --> 00:00:03,000');
         return { what, ...(run.run(filmCall('film.subtitles', { from: 'CUES', cues }), true) as object) };
       }
       const { fps, shots } = filmTimeline(doc);

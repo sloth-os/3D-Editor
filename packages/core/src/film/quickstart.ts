@@ -1,4 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
+import { DeskScene } from '../desk/layout';
+import { setAround } from '../fx/home';
 import { filmBreakdown } from './breakdown';
 import type { CallRunner } from './call-runner';
 import { filmCall, type FilmCall } from './calls';
@@ -54,9 +56,7 @@ function templateCalls(doc: SceneDoc, t: FilmTemplate): FilmCall[] {
     const { character, voice, notes } = who;
     const label = role[0] + role.slice(1).toLowerCase();
     if (character && !roleActor(doc, role))
-      calls.push(
-        filmCall('character.create', { name: label, location: [i * ASIDE_M, 0, 0], ...character }),
-      );
+      calls.push(filmCall('character.create', { name: label, location: [i * ASIDE_M, 0, 0], ...character }));
     calls.push(filmCall('film.role', { name: role, notes, ...(voice ? { voice } : {}) }));
   });
   for (const [number, s] of Object.entries(t.scenes)) {
@@ -69,6 +69,24 @@ function templateCalls(doc: SceneDoc, t: FilmTemplate): FilmCall[] {
     for (const e of s.effects ?? []) calls.push(filmCall('fx.add', { ...e, scene: number }));
   }
   return calls;
+}
+
+/** The things a template puts on others of its sets, once those are there. */
+function propCalls(doc: SceneDoc, t: FilmTemplate): FilmCall[] {
+  const scene = new DeskScene(doc);
+  const film = doc.getFilm();
+  return Object.entries(t.scenes).flatMap(([number, s]) => {
+    const set = film.scenes[number]?.set;
+    if (!set) return [];
+    const own = doc.listObjects().filter((o) => setAround(doc, o.collection) === set);
+    return (s.props ?? []).flatMap(({ on, prop }) => {
+      const under = own.find((o) => o.type === 'MESH' && new RegExp(`\\b${on}\\b`, 'i').test(o.name));
+      if (!under || own.some((o) => o.name === prop.name)) return [];
+      const { min, max } = scene.bounds(under.id, doc.getScene().frame_start);
+      const location = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
+      return [filmCall('set.prop', { ...prop, set, location })];
+    });
+  });
 }
 
 export interface QuickstartInput {
@@ -90,7 +108,10 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
   for (const c of scriptCalls(o)) run.run(c, c.operator === 'film.script_set');
   steps('SCRIPT');
   if (stage >= 1) {
-    if (o.template) for (const c of templateCalls(doc, o.template)) run.run(c);
+    if (o.template) {
+      for (const c of templateCalls(doc, o.template)) run.run(c);
+      for (const c of propCalls(doc, o.template)) run.run(c);
+    }
     steps('SHOTS');
   }
   if (stage >= 2) {
@@ -109,13 +130,23 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
         const step = filmSteps(doc).find((s) => s.id === id);
         if (!step || step.state === 'done' || step.state === 'none') break;
         if (step.state === 'optional' && id !== 'subtitles') break;
-        const calls = step.calls.map(known).map(adapted).filter((c) => {
-          const key = JSON.stringify(c);
-          return !/<[^>]+>/.test(key) && !sent.has(key) && sent.add(key);
-        });
+        const calls = step.calls
+          .filter(seen)
+          .map(known)
+          .map(adapted)
+          .filter((c) => {
+            const key = JSON.stringify(c);
+            return !/<[^>]+>/.test(key) && !sent.has(key) && sent.add(key);
+          });
         if (!calls.length) break;
         for (const c of calls) run.run(c);
       }
+  }
+
+  /** Whom the template knows as a voice only gets no body. */
+  function seen(c: FilmCall): boolean {
+    const name = c.operator === 'character.create' ? String(c.params.name).toUpperCase() : '';
+    return o.template?.cast[name]?.character !== null;
   }
 
   /** A place outdoors the catalog has no word for is a meadow until somebody knows better. */
@@ -139,7 +170,9 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     if (!first || !title) return;
     const lacks = title.frame_start + title.frame_length + Math.round(film.fps / 2) - first.length;
     if (lacks > 2)
-      run.run(filmCall('film.shot_time', { shot: first.shot.id, by: Math.round((lacks / film.fps) * 100) / 100 }));
+      run.run(
+        filmCall('film.shot_time', { shot: first.shot.id, by: Math.round((lacks / film.fps) * 100) / 100 }),
+      );
   }
 }
 

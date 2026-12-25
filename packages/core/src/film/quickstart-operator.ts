@@ -45,7 +45,10 @@ export function registerQuickstart(reg: OperatorRegistry): void {
             'How far: SCRIPT with what it calls for; SHOTS: people, places and the shots; FILM: also voices, acting, light, ' +
               'titles, music, sounds. Call it again without a story to go on',
           ),
-        replace: z.boolean().default(false).describe('Put the story in the place of the script and shots there are'),
+        replace: z
+          .boolean()
+          .default(false)
+          .describe('Put the story in the place of the script and shots there are'),
       }),
       execute(ctx, p) {
         const { doc } = ctx;
@@ -69,7 +72,8 @@ export function registerQuickstart(reg: OperatorRegistry): void {
           });
         const now = doc.getFilm();
         // a story that was begun before goes on as it began
-        const template = asked ?? (text ? null : (FILM_TEMPLATES.find((t) => t.script.trim() === has) ?? null));
+        const template =
+          asked ?? (text ? null : (FILM_TEMPLATES.find((t) => t.script.trim() === has) ?? null));
         const written = parseFountain(text ?? has)
           .title_page.find((x) => /^title$/i.test(x.key))
           ?.value.replace(/[*_]/g, '')

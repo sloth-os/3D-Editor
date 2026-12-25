@@ -66,3 +66,13 @@ export { readEdl, writeEdl, type ReadCut, type ReadPiece } from './interchange/e
 export { readOtio, writeOtio, OTIO_METADATA } from './interchange/otio';
 export { writeFcpxml } from './interchange/fcpxml';
 export { breakdownTables, shotTable, tableMarkdown } from './interchange/lists';
+export {
+  drawSketch,
+  penciled,
+  SKETCH_FACINGS,
+  SKETCH_POSES,
+  type SketchItem,
+  type SketchPose,
+} from './sketch';
+export { plannedSketch } from './boards';
+export { BOARD_HEIGHT } from './board-operators';
