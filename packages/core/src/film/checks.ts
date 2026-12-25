@@ -7,7 +7,7 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { filmBreakdown, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
-import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
@@ -263,7 +263,10 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         `${names(uncast)} ${uncast.length > 1 ? 'have' : 'has'} no actor in the scene`,
         'Add an actor of that name, or give it one with film.role',
         {},
-        castCall(script.cast.find((r) => r.name === uncast[0])!),
+        castCalls(
+          script.cast,
+          script.cast.filter((r) => r.name === uncast[0]),
+        )[0],
       );
   }
 

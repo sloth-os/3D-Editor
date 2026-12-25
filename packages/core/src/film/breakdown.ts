@@ -6,6 +6,7 @@ import { ACTOR_PALETTE, type ActorKind } from '../desk/characters/types';
 import { DESK_PROPS } from '../desk/props';
 import { isGroupName, isNarratorName, nameBook, type NameBook } from './beats';
 import { fountainPlain, parseFountain, type FountainScript } from './fountain';
+import { roleSex, type RoleSaid } from './role-looks';
 import { withSet } from './scene-set';
 import { scenesOf, type Daytime, type ScriptScene, type ScriptTiming } from './scenes';
 import { scriptWords } from './script-words';
@@ -315,10 +316,10 @@ const voiceGroup = (pitch: number): number => (pitch < 155 ? 0 : pitch < 235 ? 1
 
 /** A voice for a character: by what it is, and a little different from those the cast has already. */
 export function roleVoice(
-  role: Pick<RoleBreakdown, 'kind' | 'age' | 'called'>,
+  role: RoleSaid & Pick<RoleBreakdown, 'age'>,
   others: readonly VoiceSettings[] = [],
 ): VoiceSettings {
-  const low = role.kind === 'man' || role.called === 'he';
+  const low = roleSex(role) === 'man';
   const group = role.kind === 'child' || role.kind === 'toddler' ? 2 : low ? 0 : 1;
   const base = VOICES[group];
   const like = others.filter((v) => voiceGroup(v.pitch) === group).length;

@@ -95,8 +95,8 @@ export const MIN_SET_DEPTH_M = 10;
 const SET_MARGIN_M = 2;
 const MAX_SET_M = 200;
 
-/** Colours a prop's words may name (sRGB). */
-const COLOR_WORDS: Readonly<Record<string, string>> = {
+/** Colours words may name (sRGB). */
+export const COLOR_WORDS: Readonly<Record<string, string>> = {
   red: '#c8322d',
   crimson: '#a51d2d',
   orange: '#e8772e',

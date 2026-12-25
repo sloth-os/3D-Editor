@@ -15,7 +15,7 @@ import { listRigs } from '../sets/light/rig-write';
 import { listSets } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
-import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { filmChecks, type FilmFinding } from './checks';
 import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
@@ -266,9 +266,9 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       'cast',
       stateOf(people.length - missing.length, people.length),
       missing.length
-        ? `Not in the scene yet: ${few(missing.map(told), 6)}. Give each their own hair, clothes and colours`
+        ? `Not in the scene yet: ${few(missing.map(told), 6)}. The calls give each their own hair, clothes and colours, and character.update changes them`
         : `${few(people.map((r) => r.name))} ${people.length > 1 ? 'are' : 'is'} in the scene`,
-      missing.map(castCall),
+      castCalls(people, missing),
     );
   }
 

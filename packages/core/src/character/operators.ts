@@ -23,7 +23,13 @@ import { HAND_SHAPE_NAMES } from './hand-shape';
 import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
-import { characterSpecSchema, mergeCharacterSpec, resolveCharacter, type CharacterSpec } from './spec';
+import {
+  characterSpecSchema,
+  CLOTHES_SLOT,
+  mergeCharacterSpec,
+  resolveCharacter,
+  type CharacterSpec,
+} from './spec';
 
 /*
  * The operators of film characters: making one, casting one on an actor that is blocked already,
@@ -169,6 +175,15 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           .default(1)
           .describe('Which person: every seed another one'),
         kind: spec.kind.describe('Age and sex (default: by chance)'),
+        sex: z
+          .enum(['man', 'woman'])
+          .optional()
+          .describe(
+            'Of a child, an adult or an elder: a boy or a girl, a man or a woman (default: by chance)',
+          ),
+        wears: spec.clothes.describe(
+          'What it wears for sure, in the place of what chance gives that part of the body',
+        ),
         detail: spec.detail,
         name: z.string().min(1).max(64).optional().describe('Name (default: the kind)'),
         location: vec3.optional().describe('Where the feet stand, in metres (default: the 3D cursor)'),
@@ -181,7 +196,13 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
         pose: z.enum(HUMAN_POSES).default('stand').describe('Pose to start in'),
       }),
       execute(ctx, p) {
-        const chosen = randomCharacterSpec(p.seed, p.kind);
+        const chosen = randomCharacterSpec(p.seed, p.kind, p.sex);
+        if (p.wears?.length) {
+          const mine = new Set<string>(p.wears.map((c) => CLOTHES_SLOT[c.item]));
+          // nobody wears trousers under a dress
+          if (p.wears.some((c) => c.item === 'dress')) mine.add('bottom');
+          chosen.clothes = [...chosen.clothes!.filter((c) => !mine.has(CLOTHES_SLOT[c.item])), ...p.wears];
+        }
         if (p.detail !== undefined) chosen.detail = p.detail;
         const r = createCharacter(ctx.doc, chosen, {
           name: p.name,

@@ -1,8 +1,8 @@
-import { HUMANOID_KINDS } from '../desk/characters/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { listSets } from '../sets/write';
 import type { RoleBreakdown } from './breakdown';
 import { filmLibrary } from './library';
+import { roleLooks } from './role-looks';
 import type { ScriptScene } from './scenes';
 import { autoCredits } from './titles';
 
@@ -21,12 +21,19 @@ export const filmCall = (operator: string, params: Record<string, unknown> = {})
   params,
 });
 
-/** The call that brings somebody of the script into the scene: an animal of the desk, or a character. */
-export function castCall(role: Pick<RoleBreakdown, 'name' | 'kind'>): FilmCall {
-  const name = role.name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
-  if (role.kind && !HUMANOID_KINDS.includes(role.kind))
-    return filmCall('desk.actor_add', { kind: role.kind, name });
-  return filmCall('character.create', { name, ...(role.kind ? { kind: role.kind } : {}) });
+/**
+ * The calls that bring some of a script's cast into the scene: characters that look like the script says
+ * (role-looks.ts), or animals of the desk.
+ */
+export function castCalls(cast: readonly RoleBreakdown[], missing: readonly RoleBreakdown[]): FilmCall[] {
+  const looks = roleLooks(cast);
+  return missing.map((role) => {
+    const name = role.name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
+    const look = looks.get(role.name);
+    return look
+      ? filmCall(look.operator, { name, ...look.params })
+      : filmCall('desk.actor_add', { kind: role.kind, name });
+  });
 }
 
 /** Kinds of places that are indoors, with those of their variants that are. */

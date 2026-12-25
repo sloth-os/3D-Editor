@@ -68,10 +68,11 @@ Each is one undo step and works in Object Mode. `character.create` takes the fie
 it has, so that its steps still fit; a character of another age (a child for a grown-up) brings its
 own, and the answer then warns that walks made before slide and should be made again.
 
-`character.random` takes `seed`, `kind`, `detail` and the last four of these. The same seed and kind
-always give the same person, every other seed somebody else: build, face, hair and an outfit whose
-colours go together. The answer holds the `spec`, to go on with in `character.update` or
-`character.create`.
+`character.random` takes `seed`, `kind`, `detail`, `sex` (`man` or `woman`, for a child, an adult or
+an elder), `wears` (clothes it has on in any case, as in `clothes`) and the last four of these. The
+same values always give the same person, every other seed somebody else: build, face, hair and an
+outfit whose colours go together. The answer holds the `spec`, to go on with in `character.update`
+or `character.create`.
 
 ```json
 { "op": "character.random", "params": { "seed": 12, "kind": "elder", "detail": 0, "location": [3, 6, 0] } }

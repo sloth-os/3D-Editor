@@ -155,8 +155,12 @@ const SHAPES: readonly FaceShapeName[] = ['oval', 'round', 'square', 'heart', 'l
 const NOSES: readonly NoseName[] = ['button', 'snub', 'round', 'straight', 'long', 'broad', 'hooked'];
 const KINDS: readonly HumanoidKind[] = ['man', 'woman', 'man', 'woman', 'child', 'child', 'elder', 'toddler'];
 
-/** A person by chance: the same seed and kind give the same one. */
-export function randomCharacterSpec(seed: number, kind?: HumanoidKind): CharacterSpec {
+/** A person by chance: the same seed, kind and sex give the same one. `sex` tells of a child, an adult or an elder. */
+export function randomCharacterSpec(
+  seed: number,
+  kind?: HumanoidKind,
+  sex?: 'man' | 'woman' | null,
+): CharacterSpec {
   let n = 0;
   const u = (): number => chance(seed, 500 + n++);
   const pick = <T>(list: readonly T[]): T => list[Math.min(list.length - 1, Math.floor(u() * list.length))];
@@ -165,7 +169,8 @@ export function randomCharacterSpec(seed: number, kind?: HumanoidKind): Characte
 
   const first = pick(KINDS);
   const who = kind ?? first;
-  const manly = who === 'man' || (who !== 'woman' && u() < 0.5);
+  const drawn = who === 'man' || (who !== 'woman' && u() < 0.5);
+  const manly = sex && who !== 'man' && who !== 'woman' ? sex === 'man' : drawn;
   const small = who === 'child' || who === 'toddler';
   const look = pick(LOOKS);
   const dark = LOOKS.indexOf(look) > 3;
@@ -189,12 +194,12 @@ export function randomCharacterSpec(seed: number, kind?: HumanoidKind): Characte
   );
   const extra = who === 'toddler' ? null : pick(EXTRAS[small ? 'child' : 'grown']);
   const clothes = [...outfit, ...(extra ? [extra] : [])].map((x) => {
-    const drawn = x.p !== undefined && u() < 0.5;
+    const patterned = x.p !== undefined && u() < 0.5;
     return {
       item: x.item,
       color: palette[x.c],
       ...(x.t !== undefined ? { trim: palette[x.t] } : {}),
-      ...(drawn
+      ...(patterned
         ? { pattern: pick(['stripes', 'checks', 'dots'] as const), pattern_color: palette[x.p!] }
         : {}),
     };

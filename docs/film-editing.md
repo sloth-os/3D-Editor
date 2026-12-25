@@ -125,6 +125,14 @@ settings of which only those given change (`{"rate": 110}`), with `like` those o
 (`{"like": "OLD_MAN", "rough": 0.6}`). `rename` changes the name in the script too, in cues and in
 the action.
 
+Who has no actor yet is brought in with the calls of [the step `cast`](#what-to-do-next). They make
+people as the script tells of them where they come in:
+`NORA (34), a baker in a red dress and a straw hat,` is a woman of that age in those clothes,
+`MOSS, a small green creature,` a green monster. Whether a man or a woman is meant is taken from he
+or she, from words such as `mother`, else from the first name. What is not told is left to chance,
+by the name: the same script gives the same people, and no two of them have the same hair or the
+same main colour of clothes. `character.update` or a preset changes them.
+
 `film.scene {number, set?, only?, not_only?, hide?, show?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
 says what holds for all shots of a scene: its set, its light, its look
 ([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
@@ -1098,8 +1106,8 @@ They last about a minute each. Called without a story, it goes on with the film 
 `{template: "cosy", to: "SCRIPT"}`, change the lines, then `{}`. Everything together takes a minute
 or two. The answer has the length, scenes, cast and [steps](#what-to-do-next), and `made_by`: every
 call it made, to learn from or to make again with other values. Scenes in bright sun are exposed a
-little less, so that colours stay full. For a scene whose
-place no set is known for it takes a meadow and says so.
+little less, so that colours stay full. For a scene whose place no set is known for it takes a
+meadow and says so.
 
 ## A film from its script, step by step
 

@@ -157,7 +157,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
 
   /** Whom the template knows as a voice only gets no body. */
   function seen(c: FilmCall): boolean {
-    const name = c.operator === 'character.create' ? String(c.params.name).toUpperCase() : '';
+    const name = c.operator.startsWith('character.') ? String(c.params.name).toUpperCase() : '';
     return o.template?.cast[name]?.character !== null;
   }
 
