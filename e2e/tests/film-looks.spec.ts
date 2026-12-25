@@ -1,0 +1,126 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PLAIN, newProject } from './helpers';
+
+/*
+ * What a film looks like, made by hand (docs/film-interface.md) in a real browser, on a wide screen and on
+ * a phone: a set is built, a character is made and put on one of its marks, its face is pulled into a smile,
+ * the shot gets an hour, a rig and a look. The pictures in the panels are drawn by the film's renderer.
+ */
+
+interface Editor {
+  run(id: string, p: unknown, by: string): { ok: boolean; result?: unknown };
+}
+const run = (page: Page, id: string, params: Record<string, unknown> = {}) =>
+  page.evaluate(
+    ([op, p]) => {
+      const { run: go } = (window as unknown as { __editor: Editor }).__editor;
+      const { ok, result } = go(op as string, p, 'ui');
+      return { ok, result: result as Record<string, unknown> };
+    },
+    [id, params] as const,
+  );
+const narrow = (page: Page) => page.viewportSize()!.width <= 760;
+
+async function start(page: Page): Promise<void> {
+  if (narrow(page)) {
+    await page.goto(`${PLAIN}/`);
+    await page.getByTestId('new-project').click();
+    await expect(page.getByTestId('viewport')).toBeVisible();
+  } else await newProject(page);
+}
+async function open(page: Page, workspace: string, panel: string): Promise<void> {
+  if (narrow(page)) await page.getByTestId('workspace-select').selectOption(workspace);
+  else await page.getByTestId(`workspace-${workspace.toLowerCase()}`).click();
+  await page.getByTestId(narrow(page) ? `bottom-tab-${panel}` : `right-tab-${panel}`).click();
+}
+/** Waits until the picture in an element is one of the wish it shows now. */
+const drawn = (at: Locator) =>
+  expect(at.locator('.studio-view.drawn').first()).toBeVisible({ timeout: 90_000 });
+
+/** Nothing sticks out of the page, and nothing in the panel out of the panel. */
+async function fits(page: Page, panel: string): Promise<void> {
+  const wide = await page.getByTestId(panel).evaluate((el) => {
+    const right = el.getBoundingClientRect().right + 1;
+    const out = [...el.querySelectorAll('button, select, input, canvas, li')]
+      .filter((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > right)
+      .map((x) => x.outerHTML.slice(0, 80));
+    return { page: document.documentElement.scrollWidth - innerWidth, out };
+  });
+  expect(wide).toEqual({ page: 0, out: [] });
+}
+
+for (const [title, viewport] of [
+  ['on a wide screen', { width: 1280, height: 800 }],
+  ['on a phone', { width: 390, height: 844 }],
+] as const)
+  test.describe(title, () => {
+    test.use({ viewport, hasTouch: viewport.width < 760 });
+
+    test('a set, a character on its mark, a face, light and a look', async ({ page }) => {
+      test.setTimeout(420_000);
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await start(page);
+
+      // a set
+      await open(page, 'Layout', 'sets');
+      await page.getByTestId('sets-kind-MEADOW').click();
+      await drawn(page.getByTestId('sets-preview'));
+      await fits(page, 'sets-panel');
+      await page.getByTestId('sets-build').click();
+      await expect(page.getByText('Marks and cameras')).toBeVisible();
+      await expect(page.getByTestId('stage-overlay')).toHaveAttribute('data-spots', /[1-9]/);
+
+      // somebody in it
+      await open(page, 'Character', 'creator');
+      await page.getByTestId('creator-chance-all').click();
+      await drawn(page.getByTestId('creator-preview'));
+      await fits(page, 'creator-panel');
+      await page.getByTestId('creator-name').fill('Ida');
+      await page.getByTestId('creator-name').press('Tab');
+      expect(await page.getByTestId('creator-place').inputValue()).not.toBe('cursor');
+      await page.getByTestId('creator-create').click();
+      await expect(page.getByTestId('creator-panel')).toContainText('Change Ida');
+
+      // her face
+      await open(page, 'Character', 'face');
+      await drawn(page.getByTestId('face-map'));
+      await fits(page, 'face-panel');
+      const corner = page.getByTestId('face-point-corner-L');
+      const b = (await corner.boundingBox())!;
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 24, { steps: 4 });
+      await page.mouse.up();
+      await page.getByTestId('face-key').click();
+      await expect(page.getByText('What it does (1)')).toBeVisible();
+
+      // a shot of her at sunset, lit
+      const camera = await run(page, 'object.camera_add', { location: [0, -8, 1.6] });
+      expect(camera.ok).toBe(true);
+      expect((await run(page, 'desk.shot_add', { name: '1-010' })).ok).toBe(true);
+      await open(page, 'Lighting', 'light');
+      await expect(page.getByTestId('light-panel')).toContainText('1-010');
+      await page.getByTestId('light-time-SUNSET').click();
+      await expect(page.getByTestId('light-sun')).toBeVisible();
+      await page.getByTestId('light-rig-THREE_POINT').click();
+      await expect(page.getByTestId('light-used-THREE_POINT')).toBeVisible();
+      await fits(page, 'light-panel');
+
+      // and its look
+      await open(page, 'Lighting', 'look');
+      await expect(page.locator('[data-testid=look-picture][data-ready=yes]')).toBeVisible({
+        timeout: 120_000,
+      });
+      await page.getByTestId('look-preset-storybook').click();
+      await fits(page, 'look-panel');
+
+      // fire where she is
+      await open(page, 'FX', 'effects');
+      await page.getByTestId('effect-campfire').click();
+      await expect(page.getByText('In the scene (1)')).toBeVisible();
+      await fits(page, 'effects-panel');
+      expect(errors).toEqual([]);
+    });
+  });
