@@ -8,6 +8,7 @@ import { shotSets } from '../eval/shot-scene';
 import { filmBreakdown, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
@@ -52,6 +53,7 @@ export const FILM_ISSUE_SEVERITY = {
   scene_without_set: 'info',
   places_outdated: 'warning',
   acting_outdated: 'warning',
+  left_behind: 'warning',
   nobody_acts: 'info',
   image_missing: 'error',
   sound_missing: 'error',
@@ -426,6 +428,17 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         `film.perform {"scene": "${n}"} has them act it anew`,
         { shot: first?.shot.id, frame: first?.start },
         filmCall('film.perform', { scene: n }),
+      );
+    }
+    for (const { actor, on, scene } of leftBehind(doc)) {
+      const first = film.shots.find((f) => f.film.scene === scene);
+      const [who, what] = [actor, on].map((id) => doc.getObject(id)?.name ?? id);
+      add(
+        'left_behind',
+        `${who} stands on ${quoted(what)} in scene ${scene}, which goes somewhere without them`,
+        `film.stage {"scene": "${scene}"} takes them along`,
+        { shot: first?.shot.id, frame: first?.start },
+        filmCall('film.stage', { scene }),
       );
     }
     const still = scenesWithoutActing(doc, script.scenes);

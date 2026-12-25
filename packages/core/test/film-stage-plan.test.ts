@@ -109,6 +109,13 @@ describe('what the script says about where somebody begins', () => {
     expect(mainMark(sceneOf('Nothing.'), MARKS)).toBe(CENTRE);
     expect(mainMark(sceneOf('Nothing.', 'INT. WORKSHOP, WINDOW - DAY'), MARKS)).toBe(WINDOW);
     expect(mainMark(sceneOf('Nothing.'), [SOFA, BED])).toBeNull();
+    // who is inside is not out on the balcony, however much room there is
+    const out = { ...CENTRE, name: 'balcony', radius: 5, note: 'outside, over the yard' };
+    const deck = { ...CENTRE, name: 'deck', radius: 4, note: 'outside before the door' };
+    expect(mainMark(sceneOf('Nothing.', 'INT. HOUSE - DAY'), [DOOR, out, CENTRE])).toBe(CENTRE);
+    expect(mainMark(sceneOf('Nothing.', 'EXT. HOUSE - DAY'), [DOOR, out, CENTRE])).toBe(out);
+    expect(mainMark(sceneOf('Nothing.', 'INT. HOUSE, BALCONY - DAY'), [DOOR, out, CENTRE])).toBe(out);
+    expect(mainMark(sceneOf('Nothing.', 'INT. HOUSE - DAY'), [out, deck])).toBe(out);
     // by what the place is, or by the mark's own name, and not by what else lies there
     const shelf = { ...WINDOW, name: 'shelf', note: 'at the shelf with the hand lamp' };
     expect(headingMark(sceneOf('Nothing.', 'INT. LAMP ROOM - NIGHT'), [shelf])).toBeNull();
@@ -208,6 +215,13 @@ const body = (who: string, o: Partial<StageBody> = {}): StageBody => ({
 /** A wide floor with nothing on it. */
 const OPEN: StageRoom = { stand: () => 0, taken: () => null, sees: () => true };
 
+/** The same with something to lie on where the bed is. */
+const BEDS: StageRoom = {
+  ...OPEN,
+  stand: (_x, _y, near) => near?.[2] ?? 0,
+  bed: (at, yaw) => (at[0] === BED.at[0] ? { at: [at[0], at[1], at[2]], yaw } : null),
+};
+
 const plan = (
   text: string,
   who: readonly (string | StageBody)[],
@@ -306,6 +320,57 @@ describe('the places of a scene', () => {
     const room: StageRoom = { ...OPEN, ledge: () => ({ at: [-6, 0.4, 0.4], yaw: 0, floor: 0 }) };
     const [step] = plan('ANNA sits at the door.', ['ANNA'], { room });
     expect(step).toMatchObject({ pose: 'sit', floor: 0, at: [-6, 0.4, 0.4] });
+  });
+
+  describe('who gets up first of all', () => {
+    it.each([
+      // the seat the words name, else the one nearest to what comes next
+      ['ANNA gets up from the couch.', 'seat_sofa sit'],
+      ['ANNA (11) jumps up. She taps on the window.', 'bed sit'],
+      ['ANNA springs to her feet and runs to the door.', 'seat_sofa sit'],
+      ['ANNA rises slowly.', 'seat_sofa sit'],
+      ['ANNA wakes. She looks at the window.', 'bed lie'],
+      ['ANNA sits up.', 'bed lie'],
+    ])('%s', (text, expected) => {
+      const [p] = plan(text, ['ANNA'], { room: BEDS });
+      expect(`${p.mark} ${p.pose}`).toBe(expected);
+      expect(p.why).toContain('the script:');
+    });
+
+    it.each([
+      // she stands already, or does something else
+      'ANNA stands at the window. She jumps up.',
+      'ANNA jumps up and down.',
+      'ANNA climbs up on the bench.',
+      'ANNA stands by the bench.',
+      'BEN gets up. ANNA looks at him.',
+    ])('not: %s', (text) => {
+      const [p] = plan(text, ['ANNA'], { room: BEDS });
+      expect(p.pose).not.toMatch(/sit|lie/);
+    });
+
+    it('stands where there is no seat', () => {
+      const [p] = plan('ANNA jumps up.', ['ANNA'], { marks: [DOOR, CENTRE] });
+      expect(p).toMatchObject({ pose: 'stand', floor: null });
+    });
+  });
+
+  describe('who steers a boat', () => {
+    const HELM_MARK = { ...CENTRE, name: 'helm', at: [4, 4, 0] as Vec3, radius: 0.4, note: 'at the wheel' };
+    const BENCH = { ...SOFA, name: 'boat_bench', note: 'on the bench of the boat' };
+    const marks = [CENTRE, HELM_MARK, BENCH];
+    it.each([
+      ['ANNA steers the boat through the waves.', 'helm'],
+      ['ANNA looks at the sea. She turns the wheel.', 'helm'],
+      ['ANNA sits. She takes the tiller.', 'helm'],
+      ['ANNA sits on the bench.', 'boat_bench'],
+      // she has to go there first
+      ['ANNA walks to the bench. She takes the helm.', ''],
+      ['BEN steers. ANNA looks at him.', 'centre'],
+    ])('%s', (text, mark) => {
+      const [p] = plan(text, ['ANNA'], { marks });
+      expect(p.mark).toBe(mark);
+    });
   });
 
   it('puts who enters away until their shot', () => {

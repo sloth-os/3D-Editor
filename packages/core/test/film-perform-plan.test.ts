@@ -91,6 +91,18 @@ describe('where people go', () => {
     expect(back.from).toBeGreaterThanOrEqual(rises.to);
   });
 
+  it('jumps up from the seat, when that is the first the script tells', () => {
+    const more = (y: Yard) => y.mark('Seat Bench', [0, 3, 0.45]);
+    const s = act('ANNA jumps up. She runs to the gate.', { only: ['Anna'], more });
+    expect(s.y.doc.getFilm().scenes['1'].staging!.places[0]).toMatchObject({ pose: 'sit' });
+    const [up] = s.of('Anna', 'STANCE');
+    expect(up).toMatchObject({ stance: 'stand', was: 'sit', sudden: true });
+    expect(s.of('Anna', 'WALK')[0].from).toBeGreaterThanOrEqual(up.to);
+    // and calmly by other words
+    const calm = act('ANNA gets up. She walks to the gate.', { only: ['Anna'], more });
+    expect(calm.of('Anna', 'STANCE')[0]).toMatchObject({ was: 'sit', sudden: false });
+  });
+
   it('leaves the picture to go, and is not there any more', () => {
     const s = act('ANNA and BEN stand by the gate.\n\nBen walks away.\n\nAnna sits down on the ground.');
     const [gone] = s.of('Ben', 'CUT');
@@ -228,6 +240,21 @@ describe('what the hands do', () => {
     const off = apart(end(walk), BALL);
     expect(off).toBeGreaterThan(0.25);
     expect(off).toBeLessThan(0.75);
+  });
+
+  it('lifts a thing off the ground and then up high, and what is in the hand by calling it ‘it’', () => {
+    const more = (y: Yard) => y.box('Lantern', [-2, -1, 0.15], [0.2, 0.2, 0.3]);
+    const clips = (text: string) => {
+      const s = act(`ANNA stands in the yard.\n\n${text}`, { only: ['Anna'], more });
+      expect(s.not).toEqual([]);
+      expect(s.of('Anna', 'HOLD').map((h) => h.what)).toEqual(['Lantern']);
+      const [held] = s.of('Anna', 'HOLD');
+      const did = s.of('Anna', 'CLIP').filter((c) => /pick_up|lift_lamp/.test(c.clip));
+      expect(did.map((c) => c.clip)).toEqual(['pick_up', 'lift_lamp']);
+      expect(did[1].from).toBeGreaterThan(held.from);
+    };
+    clips('Anna lifts the lantern.');
+    clips('Anna picks up the lantern. She walks to the gate and lifts it high.');
   });
 
   it('throws to somebody who catches it: from hand to hand', () => {

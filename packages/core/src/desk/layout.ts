@@ -7,6 +7,7 @@ import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { writeChannel } from '../anim/properties';
 import { FrameState } from '../eval/frame-state';
 import { shotSets, takenOut, type TakenOut } from '../eval/shot-scene';
+import { liesAlways, liesAt, lyingThings, type LyingThings } from '../eval/still';
 import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
 import { collectionAncestry } from '../instancing/collections';
 import { cameraFovY, orthoHalfExtents } from '../eval/camera';
@@ -23,6 +24,7 @@ import {
   type SolidCaster,
 } from '../sets/space';
 import { HUMANOID_KINDS, actorInfo, isActor, type ActorKind } from './characters';
+import { influencePath, isTie } from './aboard';
 import { RIDE_PREFIX } from './characters/rig';
 import { collapsedBox, hiddenByScale, maybeCollapsed } from './hide';
 import { DESK_PROPS } from './props';
@@ -452,6 +454,8 @@ export class DeskScene {
   private readonly sim = new RigidBodySimulator();
   /** Whether the scene is a film's, once asked. */
   private film: boolean | null = null;
+  /** What lay still when this reading began (eval/still.ts). */
+  private readonly lying: LyingThings | null;
   /** The reading subjects, set pieces and other objects than cameras come from (this one, or `subjects`). */
   private readonly reading: DeskScene;
 
@@ -461,6 +465,7 @@ export class DeskScene {
   ) {
     this.aspect = o.aspect ?? o.subjects?.aspect ?? deskAspect(doc);
     this.reading = o.subjects ? o.subjects.reading : this;
+    this.lying = lyingThings(doc);
     // sharing a reading, only the cameras are read anew (in the document's order, by name)
     const from = this.reading !== this ? this.reading.objects : null;
     const list = from
@@ -511,14 +516,13 @@ export class DeskScene {
     const key = Number.isFinite(frame) ? frame : 0;
     let fs = this.frames.get(key);
     if (fs) return fs;
-    const plain = this.base
-      ? new FrameState(this.doc, key, null, { base: this.base })
-      : new FrameState(this.doc, key);
+    const { lying } = this;
+    const plain = new FrameState(this.doc, key, null, { lying, ...(this.base && { base: this.base }) });
     this.base ??= plain;
     fs = plain;
     if (this.physics) {
       const simulated = this.simulatedAt(key, plain);
-      if (simulated) fs = new FrameState(this.doc, key, simulated, { base: plain });
+      if (simulated) fs = new FrameState(this.doc, key, simulated, { base: plain, lying });
     }
     if (this.frames.size >= 256) this.frames.delete(this.frames.keys().next().value as number);
     this.frames.set(key, fs);
@@ -528,7 +532,8 @@ export class DeskScene {
   private simulatedAt(frame: number, fs: FrameState): Map<string, Mat4> | null {
     try {
       return this.sim.evaluate(this.doc, frame, {
-        transformsAt: (f) => new FrameState(this.doc, f, null, { base: fs }).allWorldMatrices(),
+        transformsAt: (f) =>
+          new FrameState(this.doc, f, null, { base: fs, lying: this.lying }).allWorldMatrices(),
         meshOf: (id) => {
           const o = this.objects.get(id);
           return o?.type === 'MESH' && o.data ? this.doc.getMesh(o.data) : null;
@@ -627,7 +632,7 @@ export class DeskScene {
 
   /**
    * The world matrix of an object that is just its own channels and its parents' at `frame`: no
-   * constraints, rigid body or drivers on it or on any parent, and no bone parent; its location,
+   * constraints, waves, rigid body or drivers on it or on any parent, and no bone parent; its location,
    * rotation and scale as its F-curves give them, times its parent's world: what a frame state
    * evaluates for it, without evaluating the scene (a baked prop under its model's root, a lake's
    * water part). Null for other objects.
@@ -640,10 +645,19 @@ export class DeskScene {
     return world;
   }
 
+  /** Whether constraints may move an object at a frame: a tie to what somebody is aboard of counts only there. */
+  private isHeld(o: ObjectData, frame: number): boolean {
+    return !!o.constraints?.some(
+      (c) => !isTie(c) || this.channel(o.id, influencePath(c.name), 0, frame) !== 0,
+    );
+  }
+
   /** ownWorld, worked out. */
   private ownWorldAt(id: string, frame: number, depth: number): Mat4 | null {
+    const lies = this.lying && liesAt(this.lying, id, frame);
+    if (lies) return lies;
     const o = this.objects.get(id);
-    if (!o || o.constraints?.length || o.rigid_body?.enabled || depth > 64) return null;
+    if (!o || o.float || this.isHeld(o, frame) || o.rigid_body?.enabled || depth > 64) return null;
     if (
       o.parent &&
       (o.parent === id || !this.objects.has(o.parent) || (o.parent_type === 'BONE' && o.parent_bone))
@@ -684,7 +698,7 @@ export class DeskScene {
    * The frames between which object `id`'s own channels and its parents' move it: the first and last
    * keys of their location, rotation and scale curves ([Infinity, -Infinity] when none is keyed: it
    * stands still), held before and after (CONSTANT extrapolation). Null when more may move it: a
-   * constraint, a rigid body, a driver, a bone parent (see ownWorld), or a curve that cycles,
+   * constraint, waves, a rigid body, a driver, a bone parent (see ownWorld), or a curve that cycles,
    * extrapolates or has modifiers.
    */
   motionSpan(id: string): [number, number] | null {
@@ -692,9 +706,11 @@ export class DeskScene {
     let lo = Infinity;
     let hi = -Infinity;
     const seen = new Set<string>();
-    for (let cur: string | null = id; cur;) {
+    for (let cur: string | null = id; cur && !liesAlways(this.lying, cur);) {
+      // it lies still in some shots alone
+      if (this.lying?.has(cur)) return null;
       const o = this.objects.get(cur);
-      if (!o || seen.has(cur) || o.constraints?.length || o.rigid_body?.enabled) return null;
+      if (!o || seen.has(cur) || o.float || o.constraints?.length || o.rigid_body?.enabled) return null;
       if (o.parent && (!this.objects.has(o.parent) || (o.parent_type === 'BONE' && o.parent_bone)))
         return null;
       seen.add(cur);

@@ -1,7 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import { moodOf, type ScriptDeed } from './deeds';
-import { deedShares, DOOR, GOES, goesSomewhere, paceOf } from './going';
+import { deedShares, DOOR, getsUp, GOES, goesSomewhere, paceOf } from './going';
 import { PerformHands } from './perform-hands';
 import type { ActTime } from './perform-moves';
 import {
@@ -37,7 +37,7 @@ const STANCES: readonly [RegExp, BodyStance][] = [
   [/^(?:kneel)$/, 'kneel'],
   [/^(?:crouch|squat)$/, 'crouch'],
   [/^(?:lie|sleep|doze|nap)$/, 'lie'],
-  [/^(?:stand|rise|get|wake)$/, 'stand'],
+  [/^(?:stand|rise|arise|get|wake|awake|awaken)$/, 'stand'],
 ];
 /** Going down on a seat by other words: 'sinks into the chair'. */
 const DROPS = /^(?:sink|drop|fall|slump|flop|collapse|plop|climb|jump|crawl|slide)$/;
@@ -101,6 +101,8 @@ class Performance extends PerformHands {
       if (p.type === 'BEAT') this.beat(p.beat, t);
       else this.line(p.line, t);
     });
+    // the picture may be cut while they still turn
+    for (const p of this.s.players.values()) this.keepsSight(p, times.end + this.frames(0.4));
     const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
     acts.sort((a, b) => a.from - b.from);
     return { acts, not: this.s.not, late: this.s.late, needs: this.needs };
@@ -194,6 +196,7 @@ class Performance extends PerformHands {
     if (!p.here) return `${p.b.who} is not there any more`;
     const from = Math.max(t.from, Math.min(p.free, t.to + this.frames(WAITS_S)));
     if (from > this.o.times.end) return 'the scene is over before they come to it';
+    this.keepsSight(p, from);
     this.s.now = from;
     const { verb } = d;
     const at = { ...t, from };
@@ -203,7 +206,7 @@ class Performance extends PerformHands {
     if (stance) {
       const goal =
         stance === 'stand' ? null : (this.goals.seatFor(p, d, b) ?? this.goals.goalOf(p, d, b, lead));
-      return this.settle(p, stance, goal, at, b.text);
+      return this.settle(p, stance, goal, at, b.text, /^(?:jump|leap|spring|shoot|bolt)$/.test(verb));
     }
     if (d.kind === 'EXIT' && d.ways.some((w) => w.how === 'off') && p.stance !== 'stand') {
       this.rise(p, at.from, b.text);
@@ -224,7 +227,7 @@ class Performance extends PerformHands {
     const hit = STANCES.find(([re]) => re.test(d.verb))?.[1] ?? null;
     // 'gets the cup', 'gets ready' are none
     if (d.verb === 'get' && d.particle !== 'up') return null;
-    if (d.verb === 'jump' && d.particle === 'up' && p.stance !== 'stand') return 'stand';
+    if (getsUp(d)) return p.stance === 'stand' && !hit ? null : 'stand';
     if (hit === 'sit' && /\b(?:floor|ground|grass|rug|carpet|sand|snow)\b/i.test(d.rest)) return 'ground';
     return hit;
   }
@@ -402,6 +405,7 @@ class Performance extends PerformHands {
     if (!p?.here || l.off) return;
     const mood = l.parenthetical ? moodOf(l.parenthetical) : null;
     const listener = this.listener(l);
+    for (const x of [p, ...this.s.others(p)]) this.keepsSight(x, t.from - 5);
     this.gaze.speaks(p, listener, l, t.from, t.to);
     if (mood) this.feel(p, mood, t.from - 2, t.to, l.text);
     if (p.b.face)

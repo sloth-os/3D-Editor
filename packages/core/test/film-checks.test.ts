@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FILM_ISSUE_SEVERITY,
+  createFCurve,
   describeFilm,
   filmChecks,
   filmTimeline,
@@ -83,6 +84,21 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
     e.ok('film.perform', { scene: '1' });
     e.ok('film.script_set', { text: SCRIPT.replace('PIP\n', 'Pip sits down.\n\nPIP\n') });
+  },
+  left_behind: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
+    e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+    e.ok('mesh.primitive_cube_add', { size: 2, location: [1, 1, 1] });
+    const cart = e.doc.listObjects().find((o) => o.type === 'MESH' && o.name.startsWith('Cube'))!;
+    e.ok('film.stage', { scene: '1', places: [{ who: 'PIP', at: [1, 1, 2] }] });
+    e.doc.setFCurve({
+      ...createFCurve({ target_type: 'object', target_id: cart.id, path: 'location', index: 0 }),
+      keyframes: [
+        { frame: 1, value: 1, interpolation: 'LINEAR' },
+        { frame: 100, value: 9, interpolation: 'LINEAR' },
+      ],
+    });
   },
   nobody_acts: (e) => {
     e.ok('film.script_set', { text: SCRIPT });

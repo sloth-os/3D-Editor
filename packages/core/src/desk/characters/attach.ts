@@ -18,6 +18,7 @@ import { FrameState } from '../../eval/frame-state';
 import { meshBounds } from '../../mesh/types';
 import { OperatorError } from '../../operators/context';
 import { uniqueName } from '../../util/names';
+import { hangsFromMover } from '../aboard';
 import { DESK_PROPS } from '../props';
 import { keyPose, poseChannelPaths } from './actor';
 import { legFrame, legRigs, solveLeg, type LegSolution } from './gait';
@@ -705,6 +706,12 @@ function ownRigid(fs: FrameState, id: string): Mat4 {
   return multiply4(fs.parent(id), local);
 }
 
+/** A place of a prop as its hold reads it: without what its parent does, when that goes somewhere by itself. */
+const asTaken = (c: ConstraintData, fs: FrameState, id: string, world: Mat4): Mat4 =>
+  (c.params as { without_parent?: boolean }).without_parent
+    ? multiply4(invert4(fs.parent(id)), world)
+    : world;
+
 /** Whether object `id` has own location or rotation keys strictly between frames a and b. */
 function ownKeysBetween(doc: SceneDoc, id: string, a: number, b: number): boolean {
   for (const p of OWN)
@@ -770,7 +777,7 @@ export function rekeyHolds(doc: SceneDoc, propId: string): void {
   const placements = spans.map((s) =>
     multiply4(
       (s.constraint.params as { inverse_matrix: number[] }).inverse_matrix as Mat4,
-      ownRigid(at(s.grab), propId),
+      asTaken(s.constraint, at(s.grab), propId, ownRigid(at(s.grab), propId)),
     ),
   );
   const hands = spans.map((s) =>
@@ -796,7 +803,7 @@ export function rekeyHolds(doc: SceneDoc, propId: string): void {
       rest && rest.frame <= from + FRAME_EPS && !ownKeysBetween(doc, propId, rest.frame, from)
         ? rest.matrix
         : ownRigid(fsFrom, propId);
-    const inverse = multiply4(placements[j], invert4(ref));
+    const inverse = multiply4(placements[j], invert4(asTaken(s.constraint, fsFrom, propId, ref)));
     const old = (s.constraint.params as { inverse_matrix: number[] }).inverse_matrix;
     if (inverse.some((v, i) => Math.abs(v - old[i]) > 1e-9)) {
       const i = list.findIndex((c) => c.id === s.constraint.id);
@@ -914,7 +921,7 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
     subtarget: bone,
     influence: 0,
     show_expanded: false,
-    params: { set_inverse_pending: false },
+    params: { set_inverse_pending: false, ...(hangsFromMover(doc, prop.id) ? { without_parent: true } : {}) },
   });
   if (human) {
     const wa = new KeyWriter();
@@ -968,7 +975,7 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
   const placement = multiply4(invert4(hand.matrix), desired);
   c.params = {
     ...c.params,
-    inverse_matrix: Array.from(multiply4(placement, invert4(ownRigid(fs, prop.id)))),
+    inverse_matrix: Array.from(multiply4(placement, invert4(asTaken(c, fs, prop.id, ownRigid(fs, prop.id))))),
   };
   doc.updateObject(prop.id, { constraints: [...(doc.getObject(prop.id)?.constraints ?? []), c] });
 

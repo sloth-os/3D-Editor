@@ -26,6 +26,8 @@ export interface Performer extends StageBody {
   /** The desk's pose they begin in, when it is another than that of the stance. */
   pose?: string;
   frame: number | null;
+  /** What goes somewhere with them on it (film/aboard.ts). */
+  aboard?: string;
 }
 
 /** What is looked at, or gone to. */
@@ -93,6 +95,8 @@ export type Act = ActOf &
         turned: number;
         stance: BodyStance;
         was: BodyStance;
+        /** They jump up. */
+        sudden?: boolean;
         at: Vec3;
         yaw: number;
         floor: number;

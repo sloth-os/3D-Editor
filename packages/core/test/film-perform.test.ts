@@ -13,6 +13,7 @@ import {
   type SceneDoc,
   type Vec3,
 } from '../src';
+import { DeskScene } from '../src/desk/layout';
 import { undoManager } from './film-script-fixture';
 import { apart, yardFilm, type Yard } from './film-yard-fixture';
 
@@ -381,6 +382,39 @@ describe('what goes about by itself', () => {
     const was = values(y.doc, [anna], every(frames[0], frames[1], 7));
     perform(y);
     expect(values(y.doc, [anna], every(frames[0], frames[1], 7))).toEqual(was);
+  });
+
+  it('is turned after when it passes behind somebody', () => {
+    const y = yard(
+      'EXT. YARD - NIGHT\n\nANNA stands in the yard.\n\nA FIREFLY drifts past her face. Her eyes follow it.\n',
+    );
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [from, to] = span(y.doc, '1');
+    const anna = y.id('Anna');
+    const a = spot(y.doc, anna, from);
+    const passes = sceneTimes(y.doc, filmBreakdown(y.doc).scenes[0])!.beats[1].from;
+    const round = (frame: number, dx: number, dy: number) => ({ frame, at: [a[0] + dx, a[1] + dy, 1.5] });
+    y.ok('fx.swarm', {
+      count: 1,
+      name: 'Firefly',
+      path: [
+        round(from, 0, -0.8),
+        round(passes, 0, -0.8),
+        round((passes + to) >> 1, 0.8, 0),
+        round(to, 0, 1.2),
+      ],
+    });
+    const [scene] = perform(y).scenes;
+    expect(scene.acts.map((x) => x.does).join('; ')).toMatch(/turns to/);
+    const face = (frame: number): number => {
+      const p = new DeskScene(y.doc).subject(anna, frame)!;
+      return (Math.atan2(p.facing[0], -p.facing[1]) * 180) / Math.PI;
+    };
+    // round by her left hand, where it went
+    expect(Math.abs(face(passes))).toBeLessThan(25);
+    expect(face(to)).toBeGreaterThan(100);
+    expect(apart(spot(y.doc, anna, to), a)).toBeLessThan(0.1);
   });
 
   it('is only looked at where it stays near', () => {

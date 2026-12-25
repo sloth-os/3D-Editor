@@ -4,12 +4,14 @@ import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { DeskScene } from '../desk/layout';
 import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { SceneActing } from '../doc/types';
+import type { SceneActing, ScenePlace } from '../doc/types';
 import { swarmBox, swarmOf, type SwarmData } from '../fx/swarm';
+import { whileStill } from '../eval/still';
 import { emittersOf } from '../fx/tracks';
-import type { Vec3 } from '../math/types';
+import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import { ContentHash } from '../util/content-hash';
+import { Carriers, carriedBy, tieAboard, worldFrom } from './aboard';
 import { filmBreakdown } from './breakdown';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
@@ -72,6 +74,29 @@ function untouched(doc: SceneDoc, acting: SceneActing | undefined, span: SceneSp
 
 /** Plans, and unless told otherwise writes, how a scene is acted; null while it has no shots. */
 export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOptions): PerformedScene | null {
+  const info = doc.getFilm().scenes[scene.number];
+  const by = new Carriers(doc, info?.set ?? null);
+  if (by.none) return performOnGround(doc, scene, o);
+  const places = info?.staging?.places ?? [];
+  const span = sceneSpan(doc, scene.number);
+  // as they see it who are on what goes somewhere: that lies still, and the world goes about it
+  const desk = new DeskScene(doc, { physics: false });
+  const sails = span && worldFrom(desk, by, places, span.from, span.to);
+  const out = whileStill(doc, by.lying(places), () => performOnGround(doc, scene, o, by, sails));
+  if (out && o.apply) tieAboard(doc);
+  return out;
+}
+
+/** What everybody of a scene is aboard of, and where a point of the world is for them at a frame. */
+type Sails = { on: string; world(frame: number): Mat4 } | null;
+
+function performOnGround(
+  doc: SceneDoc,
+  scene: ScriptScene,
+  o: PerformOptions,
+  by: Carriers | null = null,
+  sails: Sails = null,
+): PerformedScene | null {
   const heard = o.heard === false ? new Map<number, HeardLine>() : heardLines(doc, scene);
   const times = sceneTimes(doc, scene, heard);
   const span = sceneSpan(doc, scene.number);
@@ -114,13 +139,15 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     else if (asked) plays.add(who);
     const meta = requireActor(doc, actor);
     metas.set(who, meta);
-    people.push(performerOf(doc, desk, who, meta, times, info?.staging?.places));
+    const place = info?.staging?.places.find((p) => p.actor === actor);
+    const aboard = place && by ? (by.byMark(place.mark) ?? by.under(place.at)) : null;
+    people.push({ ...performerOf(doc, desk, who, meta, times, place), ...(aboard && { aboard }) });
   }
   const plan = planPerformance({
     scene,
     times,
     people,
-    ...placeOf(doc, desk, scene, info?.set ?? null, times, ours),
+    ...placeOf(doc, desk, scene, info?.set ?? null, times, ours, sails),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
@@ -213,16 +240,8 @@ function performerOf(
   who: string,
   meta: ActorMeta,
   times: SceneTimes,
-  places: readonly {
-    actor: string;
-    at: Vec3;
-    yaw: number;
-    floor: number | null;
-    pose: string;
-    from: number;
-  }[] = [],
+  place?: Pick<ScenePlace, 'at' | 'yaw' | 'floor' | 'pose' | 'from'>,
 ): Performer {
-  const place = places.find((p) => p.actor === meta.id);
   const m = desk.world(meta.id, times.start);
   const stance = place ? (STANCE_OF[place.pose] ?? 'stand') : 'stand';
   const usual = poseOf(isHumanoidKind(meta.kind), stance);
@@ -241,6 +260,16 @@ function performerOf(
 /** How far over the ground an effect is looked at that is all around the viewer (fireflies, snow), in metres. */
 const AROUND_M = 1.1;
 
+/** The box round a box that is carried elsewhere. */
+function boxFrom(by: Mat4, b: { min: Vec3; max: Vec3 }): { min: Vec3; max: Vec3 } {
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) =>
+    transformPoint3(by, [0, 1, 2].map((i) => (k & (1 << i) ? b.max[i] : b.min[i])) as Vec3),
+  );
+  const side = (f: (...v: number[]) => number) =>
+    [0, 1, 2].map((i) => f(...corners.map((c) => c[i]))) as Vec3;
+  return { min: side(Math.min), max: side(Math.max) };
+}
+
 /** The set of a scene as its people find it: marks, room, and the things the script calls by a word. */
 function placeOf(
   doc: SceneDoc,
@@ -250,6 +279,7 @@ function placeOf(
   times: SceneTimes,
   /** What the scene's people were made to move before: it goes nowhere by itself. */
   ours: ReadonlySet<string>,
+  sails: Sails,
 ) {
   const marks = stageMarks(doc, set);
   const room = stageRoom(doc, desk, set, times.start, mainMark(scene, marks)?.at ?? null);
@@ -260,6 +290,11 @@ function placeOf(
   };
   /** Where something that goes about by itself is at a frame, undefined for what stands still in this scene. */
   const goes = (id: string): PerformThing['moves'] => {
+    if (sails && !carriedBy(doc, id, sails.on))
+      return (frame) => {
+        const box = boxAt(id, frame, frame);
+        return box && { ...boxFrom(sails.world(frame), box), id };
+      };
     const span = ours.has(id) ? [0, 0] : desk.motionSpan(id);
     const still = span && !(span[0] < span[1] && span[0] < times.end && span[1] > times.start);
     return still
@@ -269,9 +304,17 @@ function placeOf(
           return box && { min: box.min, max: box.max, id };
         };
   };
+  const deck = sails && desk.bounds(sails.on, times.start);
+  /** Whether a piece of the set no object stands for is not on what goes somewhere with everybody. */
+  const ashore = (t: StageThing): boolean =>
+    !!deck &&
+    [0, 1].some((i) => (t.min[i] + t.max[i]) / 2 < deck.min[i] || (t.min[i] + t.max[i]) / 2 > deck.max[i]);
+  const passes =
+    (t: StageThing): PerformThing['moves'] =>
+    (frame) => ({ ...boxFrom(sails!.world(frame), t), id: null });
   const thing = (t: StageThing, id: string | null): PerformThing => {
     const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < IN_HAND_M;
-    const moves = id ? goes(id) : undefined;
+    const moves = id ? goes(id) : ashore(t) ? passes(t) : undefined;
     // what stands still is looked at in its middle, what moves where it is
     const follow = id && (small || moves || doc.listFCurves(id).length) ? id : null;
     return { ...t, id: follow, small, ...(moves && { moves }) };

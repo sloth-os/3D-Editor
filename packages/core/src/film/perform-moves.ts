@@ -1,6 +1,6 @@
 import type { Vec3 } from '../math/types';
 import { presenceOf, type ScenePresence } from './going';
-import { PerformGaze } from './perform-gaze';
+import { PerformGaze, TURNS_FROM } from './perform-gaze';
 import { PerformGoals } from './perform-goals';
 import {
   flat,
@@ -46,6 +46,10 @@ const FOLLOWS_S = 0.17;
 const STEPS_M = 0.5;
 /** Steps in which the way on is looked at (m). */
 const ONWARD_M = 0.4;
+
+/** Where what goes about is gets looked at anew after so many frames, and nobody turns farther at once (radians). */
+const SIGHT_EVERY = 4;
+const MOST_AT_ONCE = 2.6;
 
 /** Seconds of getting down and up. */
 const STANCE_SECONDS: Readonly<Record<BodyStance, number>> = {
@@ -395,6 +399,7 @@ export class PerformMoves {
     goal: Goal | null,
     t: ActTime,
     text: string,
+    sudden = false,
   ): string | null {
     if (stance === 'sit') {
       if (p.stance === 'sit' && (!goal?.seat || flat(goal.seat.at, p.at) < 0.8)) return null;
@@ -424,7 +429,7 @@ export class PerformMoves {
     }
     if (stance === p.stance) return null;
     if (stance === 'stand') {
-      this.rise(p, Math.max(t.from, p.free), text);
+      this.rise(p, Math.max(t.from, p.free), text, undefined, sudden);
       return null;
     }
     const from = Math.max(t.from, p.free);
@@ -472,7 +477,7 @@ export class PerformMoves {
   }
 
   /** Gets somebody on their feet, at `at` when they sat on something. */
-  protected rise(p: Player, frame: number, text: string, at?: Readonly<Vec3>): void {
+  protected rise(p: Player, frame: number, text: string, at?: Readonly<Vec3>, sudden = false): void {
     if (p.stance === 'stand') return;
     const floor = p.floor ?? p.at[2];
     const feet =
@@ -488,6 +493,7 @@ export class PerformMoves {
       text,
       stance: 'stand',
       was: p.stance,
+      sudden,
       at: [feet[0], feet[1], floor],
       yaw: p.yaw,
       floor,
@@ -506,6 +512,25 @@ export class PerformMoves {
   /** The body follows the eyes, nearly as far as they went. */
   protected turnsBy(p: Player, off: number, frame: number, text: string): void {
     this.turn(p, wrap(p.yaw + off - Math.sign(off) * 0.25), frame + 2, text);
+  }
+
+  /**
+   * Whoever has the eyes on something that goes about turns after it, up to a frame: from when the head alone reaches it
+   * no longer, to where it is once they have turned.
+   */
+  protected keepsSight(p: Player, until: number): void {
+    if (!p.look || !p.here || p.stance !== 'stand') return;
+    const { text } = p.look;
+    for (let f = Math.max(p.free, p.look.from); f < until; f = Math.max(f + SIGHT_EVERY, p.free)) {
+      const off = this.gaze.astray(p, f);
+      if (off === null || Math.abs(off) <= TURNS_FROM) continue;
+      const turned = f + this.frames(0.7);
+      if (turned > until) return;
+      const later = this.gaze.astray(p, turned) ?? off;
+      // round the way it went, not the other
+      const way = Math.sign(off);
+      this.turnsBy(p, Math.sign(later) === way ? later : way * MOST_AT_ONCE, f, text);
+    }
   }
 
   protected partnerTarget(p: Player): ActTarget | null {

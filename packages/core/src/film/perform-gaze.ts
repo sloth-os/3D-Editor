@@ -87,6 +87,14 @@ export class PerformGaze {
     private readonly goals: PerformGoals,
   ) {}
 
+  /** How far beside the way they face somebody sees at a frame what goes about, null when they look at no such thing. */
+  astray(p: Player, frame: number): number | null {
+    const t = p.look?.target;
+    const box = t?.type === 'OBJECT' ? t.moves?.(frame) : null;
+    const at = box && middle(box);
+    return !at || flat(at, p.at) < 0.3 ? null : wrap(yawTo(p.at, at) - p.yaw);
+  }
+
   /** How far a target is beside the way somebody faces (radians), null where it is not known. */
   private beside(p: Player, t: ActTarget, yaw = p.yaw, from: Readonly<Vec3> = p.at): number | null {
     const at = this.s.pointOf(t);
@@ -220,6 +228,8 @@ export class PerformGaze {
     const out = this.outOf(p, word, what);
     if (out) return { type: 'POINT', at: out, what };
     const [thing] = this.s.things(what, p.at);
+    // nobody looks at the boat they are on
+    if (thing?.id && thing.id === p.b.aboard) return null;
     if (thing) return this.thingAt(thing, middle(thing), what);
     if (SKY.test(word)) return { type: 'POINT', at: this.s.ahead(p, 4, 3.2), what };
     if (DOWN.test(word)) return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };

@@ -19,6 +19,7 @@ import {
   DESK_MOVES,
   DESK_SIDES,
 } from '../doc/types';
+import { lyingInShots } from '../desk/aboard';
 import { ACTOR_KINDS } from '../desk/characters';
 import {
   MAX_PRE_ROLL,
@@ -93,6 +94,7 @@ import {
 import { checkShots, jumpCut, jumpCutViews, type DeskIssue } from '../desk/checks';
 import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
+import { whileStill } from '../eval/still';
 import { isFilm } from '../sets/space';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
 import type { OperatorContext } from './context';
@@ -2045,7 +2047,13 @@ function pairHidden(scene: DeskScene, line: LineOfAction | null, frame: number):
  * shot whose camera widens its framing, loses a subject, gives up its plan or has a subject hidden
  * behind an actor outside the shot (the result says which).
  */
-export function solveShotCameras(
+export const solveShotCameras: typeof solveCameras = (ctx, ids, o) => {
+  // what a camera goes along with lies still for it
+  const shots = getShots(ctx.doc).filter((s) => ids.includes(s.id));
+  return whileStill(ctx.doc, lyingInShots(ctx.doc, shots), () => solveCameras(ctx, ids, o));
+};
+
+function solveCameras(
   ctx: OperatorContext,
   ids: readonly string[],
   o: {

@@ -183,6 +183,8 @@ The others are placed by what the action says and by the room there is:
   met waits for them. "Walks up the pier" leads along it: they begin on the side of its other end.
   Two who go to each other come from two sides. Who throws something to another stands 3.2 m off.
   Who takes a thing with the first thing they do begins at an arm's length from it.
+- **Steering.** Who steers, or turns the wheel, before they go anywhere is at the helm of the boat
+  from the start.
 - **At a thing.** Where no mark is meant, a thing of the set is found by its name: "hides behind the
   crates", "stands by the lamp", "sits on the log". Of several called alike the one nearest to where
   the scene plays is taken.
@@ -212,6 +214,36 @@ scene does not run into the next, whichever is animated first. A scene without s
 yet; its places wait for them. `film.shots_from_script` keys them anew where the shots are then;
 after other changes of the shots or the cast `film.check` finds `places_outdated`, and `film.stage`
 with the scene's number keys them anew. The answer says who stands where, and why.
+
+### On board
+
+A boat on the waves, a cart that is pulled, a lift, a carousel: whoever stands on something that
+goes somewhere goes along with it. Nothing has to be said for that. A thing carries people when it,
+or what it hangs from, has keys of its place, floats (`fx.float`), is driven or held by a
+constraint, and has marks of the set on it or somebody standing on it.
+
+- **It lies still for them.** Where people stand and what they do on it is worked out as if the
+  thing lay where it was built: a walk over the deck is a walk over the deck, whatever the sea does.
+  The constraint `Aboard <thing>` on the character brings them along. It counts as long as they are
+  on the thing: who steps ashore stays there, who comes on board leaves with it.
+- **Points are those of the picture.** `at` in `film.stage` is where somebody stands when the scene
+  begins, on the boat as it lies then. The answer names what carries whom (`aboard`).
+- **The world goes about them.** When everybody of a scene is on the same thing and it travels or
+  turns, they look and turn to where the shore is by then, not to where it was.
+- **When it changes.** New keys of the boat need nothing: everybody comes along. When it only begins
+  to go after the scene was staged, `fx.float` and `fx.ocean_add` with `floats` tie who is on it;
+  after other keys `film.check` finds `left_behind`, and `film.stage` with the scene's number ties
+  them.
+- **By hand.** Who is parented to the thing, or held to it by a constraint of your own, is left as
+  they are.
+- **What they take** from it into their hands leaves its table and goes with the hand; what they put
+  down on it goes with it again.
+
+Cameras go along, too: one that is on the boat rocks with it and sees the horizon lean; one beside
+it that shows its people whole or closer keeps up with it, but stays level; one that looks at the
+boat from farther off stays where it is and sees it go, unless it would lose them before the shot
+ends. `film.camera` does the same for the places you give it and takes `aboard` to say otherwise.
+Moves of such a camera, `desk.camera_move` included, are moves over the deck.
 
 From there [the acting](#acting-the-script) goes on, or your own animation: `desk.actor_move` with
 `frame_start` in a shot's frames. After moving somebody by hand,
@@ -354,8 +386,10 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
 | `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                            |
+| `jumps up`, `wakes` as the first thing told    | They begin on a seat, or in a bed, near what they do next                                                            |
 | `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it                        |
 | `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start  |
+| `lifts the lamp`, `holds it up`                | Off its place into the hand, and then up high; what is in the hand already goes up from there                        |
 | `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                              |
 | `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground    |
 | `puts the lamp on the bench`                   | Down on the top of the bench, or on the ground before them                                                           |
@@ -416,6 +450,7 @@ the camera of a shot there, in the words of a set:
 | `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything            |
 | `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                   |
 | `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it  |
+| `aboard`   | A thing the camera goes along with ([On board](#on-board)); null: it stays where it is         |
 
 ```json
 [
@@ -444,6 +479,10 @@ the camera of a shot there, in the words of a set:
   }
 ]
 ```
+
+On something that goes somewhere, or close to somebody who is on it, the camera goes along with it
+without being told; the answer says so (`aboard`). With `aboard` given, the points of `at`, `look`
+and `focus` are those on the thing as it was built, whatever it does in the shot.
 
 Without a place the camera stays where it is, and only what is given changes: `{shot, lens_mm: 85}`
 goes closer by the lens, `{shot, focus: "Otto"}` pulls the focus to Otto. The focus follows whom it
@@ -690,6 +729,7 @@ timecode and a line of text, as the operator answers them.
 | `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
 | `nobody_acts`            | info     | A scene has shots of its characters, but none of them moves yet                  |
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
+| `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |
