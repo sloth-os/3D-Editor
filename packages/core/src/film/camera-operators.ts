@@ -22,7 +22,8 @@ import {
 } from './camera-place';
 import { listed, refuse, shotOf } from './params';
 import { stageMarks } from './set-marks';
-import { roleActor, setCameraSpots, thingBox, thingNamed } from './stage-shots';
+import { setCameraSpots, thingBox } from './stage-shots';
+import { saidOf, thingIn, type Said } from './things';
 
 /* The camera of a shot by hand, in a director's words (docs/film-editing.md, "The camera by hand"). */
 
@@ -35,24 +36,17 @@ const rounded = (p: Readonly<Vec3>): Vec3 => [round(p[0]), round(p[1]), round(p[
 
 /** What the words of an operator mean in a shot: people by the script's names, things, marks. */
 class ShotWords {
-  readonly number: string;
-  readonly set: string | null;
+  readonly said: Said;
   constructor(
     private readonly doc: SceneDoc,
     private readonly shot: ShotData,
   ) {
-    const film = doc.getShotFilm(shot.id);
-    this.number = film.scene;
-    this.set = film.sets?.[0] ?? doc.getFilm().scenes[film.scene]?.set ?? null;
+    this.said = saidOf(doc, doc.getShotFilm(shot.id));
   }
 
   /** The object somebody or something is; null when nothing is called so. */
   object(ref: string): string | null {
-    return (
-      roleActor(this.doc, ref) ??
-      this.doc.resolveObject(ref)?.id ??
-      thingNamed(this.doc, ref, this.set, this.number || undefined)
-    );
+    return thingIn(this.doc, ref, this.said);
   }
 
   /** Where a name is, as something to look at: a face, the middle of a thing, somebody at a mark. */
@@ -67,7 +61,7 @@ class ShotWords {
         const m = scene.world(id, f);
         return [m[12], m[13], m[14]];
       };
-    const marks = stageMarks(this.doc, this.set);
+    const marks = stageMarks(this.doc, this.said.set);
     const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
     const mark = marks.find((m) => plain(m.name) === plain(ref));
     if (mark) return () => [mark.at[0], mark.at[1], mark.at[2] + 1.3];
@@ -183,7 +177,7 @@ const camera = defineOperator({
         if (p[k] !== undefined) refuse(`${k} is measured from somebody: give who with it`);
     if (p.framing && p.distance) refuse('Give framing or distance, not both');
 
-    const spots = setCameraSpots(doc, words.set);
+    const spots = setCameraSpots(doc, words.said.set);
     const spot = p.spot === undefined ? null : spots.find((x) => x.name === p.spot);
     if (spot === undefined)
       refuse(

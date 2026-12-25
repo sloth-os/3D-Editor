@@ -8,6 +8,7 @@ export * from './coverage';
 export * from './stage-shots';
 export * from './stage-marks';
 export * from './set-marks';
+export * from './things';
 export * from './stage-plan';
 export * from './staging';
 export * from './ways';

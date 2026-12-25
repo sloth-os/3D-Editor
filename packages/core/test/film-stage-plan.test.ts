@@ -109,6 +109,13 @@ describe('what the script says about where somebody begins', () => {
     expect(mainMark(sceneOf('Nothing.'), MARKS)).toBe(CENTRE);
     expect(mainMark(sceneOf('Nothing.', 'INT. WORKSHOP, WINDOW - DAY'), MARKS)).toBe(WINDOW);
     expect(mainMark(sceneOf('Nothing.'), [SOFA, BED])).toBeNull();
+    // by what the place is, or by the mark's own name, and not by what else lies there
+    const shelf = { ...WINDOW, name: 'shelf', note: 'at the shelf with the hand lamp' };
+    expect(headingMark(sceneOf('Nothing.', 'INT. LAMP ROOM - NIGHT'), [shelf])).toBeNull();
+    expect(headingMark(sceneOf('Nothing.', 'INT. LAMP ROOM, THE SHELF - NIGHT'), [shelf])).toBe(shelf);
+    const cliff = { ...WINDOW, name: 'cliff', note: 'high over the sea' };
+    expect(headingMark(sceneOf('Nothing.', 'EXT. CLIFF EDGE - DAY'), [shelf, cliff])).toBe(cliff);
+    expect(headingMark(sceneOf('Nothing.', 'EXT. HUT BY THE SEA - DAY'), [cliff])).toBeNull();
   });
 });
 

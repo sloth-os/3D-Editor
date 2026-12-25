@@ -121,7 +121,7 @@ settings of which only those given change (`{"rate": 110}`), with `like` those o
 (`{"like": "OLD_MAN", "rough": 0.6}`). `rename` changes the name in the script too, in cues and in
 the action.
 
-`film.scene {number, set?, only?, not_only?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
+`film.scene {number, set?, only?, not_only?, hide?, show?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
 says what holds for all shots of a scene: its set, its light, its look
 ([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
 of that set with it, unless somebody has given it others; `world` changes single values of them.
@@ -131,6 +131,9 @@ boat that lies on the beach in the last one. What hangs from them goes with them
 kept to several scenes, one call each; `not_only` takes it back, and a thing kept to no scene is
 seen wherever its set is. The planner looks for the things of a scene among those that are there.
 (It stands in the custom property `film_scenes` of the object: `"2, 5"`.)
+
+`hide` takes things of the set out of all shots of the scene, `show` puts them back
+([what the film adds to a shot](#what-the-film-adds-to-a-shot)).
 
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
@@ -466,11 +469,18 @@ cameras of a scene anew.
 | `lines`                   | The scene's lines heard in it, by number from 1, one after the other |
 | `sets`                    | The sets it plays in, null for its scene's                           |
 | `world`, `lights`, `look` | What it changes of the light and the look; given fields only         |
+| `hide`, `show`            | Things it is shown without, and things it shows again                |
 | `gap`                     | Empty film frames before it                                          |
 | `speed`                   | Scene frames per film frame: 0.5 is slow motion                      |
 | `hold`                    | Film frames it stays on its last frame                               |
 | `board`                   | An image that stands for it until it is drawn                        |
 | `clear`                   | Fields to set back                                                   |
+
+A studio takes out a wall where the camera has to stand, or the post that stands before the lens.
+`film.shot {shot: "6-020", hide: ["Window Bars"]}` does that for one shot, with what hangs from the
+thing; `film.scene {number, hide}` for all shots of a scene. Things are named as the script names
+them, and those of the shot's own set are meant first. Cameras stand and look through what is gone,
+and the checks know it too; people do not walk through it.
 
 `film.transition {shot, type, length, color, angle_deg, softness}` says how a shot begins from the
 one before it: `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRIS`, `WHIP`. It

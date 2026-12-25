@@ -230,6 +230,10 @@ function placeWords(text: string, look = false): PlaceWord[] {
   return out;
 }
 
+/** The words of a mark's name that tell a place. */
+const nameWords = (m: Pick<StageMark, 'name'>): string[] =>
+  m.name.split(/[^\p{L}]+/u).filter((w) => w && !PLAIN.has(w.toLowerCase()));
+
 /** The words of a mark with what each weighs: its name's, then what the note names first. */
 function markWords(m: StageMark): Map<string, { weight: number; how: string }> {
   const out = new Map<string, { weight: number; how: string }>();
@@ -238,7 +242,7 @@ function markWords(m: StageMark): Map<string, { weight: number; how: string }> {
     if (!out.has(word)) out.set(word, { weight: i ? 1 : 1.5, how });
   });
   if (MIDDLE.test(m.name.toLowerCase())) out.set('middle', { weight: 2, how: 'in' });
-  const name = m.name.split(/[^\p{L}]+/u).filter((w) => w && !PLAIN.has(w.toLowerCase()));
+  const name = nameWords(m);
   // 'at the door' is only half of the mark 'church_door'
   for (const w of name) {
     const word = plainWord(w);
@@ -469,17 +473,22 @@ function inHand(
   return !had && there(word) ? { way: 'by', word } : null;
 }
 
-/** The mark the heading of a scene names ('EXT. VILLAGE - CHURCH DOOR'), null when it names none. */
+/**
+ * The mark the heading of a scene names ('EXT. VILLAGE - CHURCH DOOR'), null when it names none. It does so by what
+ * the place is, or by the name of the mark: a lamp room is not the shelf 'with the hand lamp' in it.
+ */
 export function headingMark(
   scene: Pick<ScriptScene, 'place' | 'area'>,
   marks: readonly StageMark[],
 ): StageMark | null {
   for (const text of [scene.area, scene.place]) {
-    const mark = markIn(
-      text,
-      marks.filter((m) => !isSeat(m)),
-      { look: false, sits: false },
+    if (!text) continue;
+    const is = plainWord(headNoun(text));
+    const words = new Set(placeWords(text).map((w) => w.word));
+    const named = marks.filter(
+      (m) => !isSeat(m) && (markWords(m).has(is) || nameWords(m).some((w) => words.has(plainWord(w)))),
     );
+    const mark = markIn(text, named, { look: false, sits: false });
     if (mark) return mark.mark;
   }
   return null;

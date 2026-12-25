@@ -160,7 +160,7 @@ export function seenIn(scene: DeskScene, v: CameraView, id: string, frame: numbe
 
 /** What is wrong with where a camera stands, in words. */
 export function cameraFaults(scene: DeskScene, v: CameraView, target: Vec3, frame: number): string[] {
-  const space = scene.setSpace(frame);
+  const space = scene.viewSpace(frame);
   if (!space) return [];
   const stands = space.cameraIn(v.position);
   if (stands) return [`the camera stands in '${stands.label}'`];

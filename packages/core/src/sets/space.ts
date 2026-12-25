@@ -410,16 +410,18 @@ const topOf = (rays: SceneRaycaster): number => {
 
 /**
  * Reads what the sets `sets` (collections) put in the way, as the scene is at `frame`; null: nothing.
- * `moves` tells the objects that do not stand still.
+ * `moves` tells the objects that do not stand still, `without` names those that are not there.
  */
 export function readSetPieces(
   doc: SceneDoc,
   sets: readonly string[],
   frame: number,
-  moves: (id: string) => boolean = () => false,
+  how: { moves?: (id: string) => boolean; without?: ReadonlySet<string> } = {},
 ): SetPieces | null {
+  const { moves = () => false, without } = how;
   const members = new Map<string, ObjectData>();
-  for (const id of sets) for (const o of collectionMembers(doc, id)) members.set(o.id, o);
+  for (const id of sets)
+    for (const o of collectionMembers(doc, id)) if (!without?.has(o.id)) members.set(o.id, o);
   if (!members.size) return null;
   const known = new Map<string, boolean>();
   /** Whether the desk knows the object, or it hangs from one the desk knows, or from a skeleton. */
