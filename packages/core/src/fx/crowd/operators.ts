@@ -634,7 +634,7 @@ function standingOf(
   const how: Arrangement = p.arrange ?? 'SCATTER';
   const at = middleOf(p);
   const seated = !!p.seated;
-  const side = Math.sqrt(count * (how === 'GROUPS' ? 3.2 : 1.8));
+  const side = Math.sqrt(count * (how === 'GROUPS' ? 4 : 1.8));
   const lines = p.rows ?? Math.max(1, Math.round(Math.sqrt(count / 3)));
   const across = Math.ceil(count / lines);
   const size =

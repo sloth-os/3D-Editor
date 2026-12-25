@@ -153,7 +153,7 @@ function clustered(m: MeshData, want: number): MeshData {
 /** Faces a part may have at detail 1. */
 const BUDGET: Partial<Record<CrowdPart, number>> = {
   SKIN: 700,
-  HAIR: 550,
+  HAIR: 1000,
   TOP: 750,
   BOTTOM: 450,
   SHOES: 220,
@@ -178,7 +178,10 @@ function thinned(doc: SceneDoc, parts: { part: string; id: string }[], detail: n
     const o = doc.getObject(id)!;
     const whole = doc.getMesh(o.data!)!;
     const count = whole.faces.length;
-    const want = Math.min(count, Math.max(60, (BUDGET[partOf(part)] ?? 500) * (part === 'Eyes' ? 0.4 : 1) * detail));
+    const want = Math.min(
+      count,
+      Math.max(60, (BUDGET[partOf(part)] ?? 500) * (part === 'Eyes' ? 0.4 : 1) * detail),
+    );
     // borders of stuffs and seams would hold their places: colours are taken over point by point instead
     const plain: MeshData = { ...whole, uvs: null, colors: null, faceMaterials: whole.faces.map(() => 0) };
     const thin =

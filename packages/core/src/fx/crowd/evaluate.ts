@@ -84,7 +84,9 @@ function coarseShape(s: Shape, height: number): Shape {
   const sum: number[] = [];
   const first: number[] = [];
   for (let v = 0; v < parts.length; v++) {
-    const k = [0, 1, 2].map((a) => Math.floor(p[v * 3 + a] / cell)).join() + `|${skin[v * 8]}|${parts[v]}|${slotOf[v]}`;
+    const k =
+      [0, 1, 2].map((a) => Math.floor(p[v * 3 + a] / cell)).join() +
+      `|${skin[v * 8]}|${parts[v]}|${slotOf[v]}`;
     let n = boxes.get(k);
     if (n === undefined) {
       boxes.set(k, (n = first.length));

@@ -245,6 +245,8 @@ export class SceneObjects {
   readonly views = new Map<string, ObjectView>();
   /** Instanced meshes keyed by `${ownerId}|${sourceId}`. */
   private readonly instanced = new Map<string, THREE.InstancedMesh>();
+  /** Bodies of crowds as they are bent at the frame (evaluated objects of no document object), by id. */
+  private readonly bent = new Map<string, { key: string; geometry: THREE.BufferGeometry }>();
   readonly textures: TextureCache;
   /** {@link SceneObjects.shadowBoxes} of the last sync (null: not computed yet). */
   private boxes: THREE.Box3[] | null = null;
@@ -434,8 +436,9 @@ export class SceneObjects {
       g.matrices.push(inst.matrix);
     }
     const tmp = new THREE.Matrix4();
+    const used = new Set<string>();
     for (const [key, g] of groups) {
-      const src = this.views.get(g.source)?.mesh;
+      const src = this.views.get(g.source)?.mesh ?? this.bentSource(ev, g.source, used);
       const owner = ev.byId.get(g.owner);
       let im = this.instanced.get(key);
       if (!src || !owner) {
@@ -472,6 +475,26 @@ export class SceneObjects {
       im.dispose();
       this.instanced.delete(key);
     }
+    for (const [id, b] of this.bent) {
+      if (used.has(id)) continue;
+      b.geometry.dispose();
+      this.bent.delete(id);
+    }
+  }
+
+  /** What copies of a crowd are drawn from: a shape of the frame alone with the materials of its body. */
+  private bentSource(ev: EvaluatedScene, id: string, used: Set<string>) {
+    const o = ev.byId.get(id);
+    const material = o?.mesh && this.views.get(o.data.id)?.mesh?.material;
+    if (!o?.mesh || !material) return undefined;
+    used.add(id);
+    const key = o.meshKey ?? '';
+    let b = this.bent.get(id);
+    if (b?.key !== key) {
+      b?.geometry.dispose();
+      this.bent.set(id, (b = { key, geometry: geometryFromMesh(o.mesh).geometry }));
+    }
+    return { geometry: b!.geometry, material, visible: true };
   }
 
   private clearMesh(v: ObjectView): void {
@@ -873,6 +896,8 @@ export class SceneObjects {
       im.dispose();
     }
     this.instanced.clear();
+    for (const b of this.bent.values()) b.geometry.dispose();
+    this.bent.clear();
     for (const v of this.views.values()) {
       this.retireMaterials(v);
       disposeObject(v.root);
