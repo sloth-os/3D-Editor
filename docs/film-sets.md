@@ -469,7 +469,7 @@ otherwise.
 | `church`   | true, false                        | true       | A church with its tower behind the square                                       |
 | `gardens`  | 0 … 6                              | 0          | Depth of the front gardens with their fences; 0: houses stand at the street (m) |
 | `shops`    | 0 … 1                              | 0.5        | Share of the houses that are shops                                              |
-| `lamps`    | true, false                        | true       | Street lamps                                                                    |
+| `lamps`    | true, false                        | true       | Street lamps; one close to a house shines more softly, to spare its wall        |
 | `market`   | true, false                        | false      | Market stalls on the square                                                     |
 | `bunting`  | true, false                        | false      | Little flags across the street                                                  |
 | `vehicles` | true, false                        | false      | Parked cars                                                                     |

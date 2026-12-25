@@ -277,4 +277,15 @@ describe('film.describe', () => {
     expect(ok('film.describe', { detail: false }).text.length).toBeLessThan(d.text.length);
     expect(describeFilm(filmEditor().doc).text.length).toBeGreaterThan(0);
   });
+
+  it('names who plays a part, also the figure that has only the name of the character', () => {
+    const { doc, ok } = filmEditor();
+    ok('film.script_set', { text: 'INT. MILL - DAY\n\nPIP\nHello?\n\nTOVE\nHello!\n' });
+    ok('film.script_breakdown', { apply: true });
+    expect(describeFilm(doc).text).toContain('Cast: PIP (not cast), TOVE (not cast).');
+    ok('desk.actor_add', { name: 'Tove', kind: 'child' });
+    const d = describeFilm(doc);
+    expect(d.text).toContain('Cast: PIP (not cast), TOVE (played by Tove).');
+    expect(d.cast.map((r) => r.actor)).toEqual([null, 'Tove']);
+  });
 });

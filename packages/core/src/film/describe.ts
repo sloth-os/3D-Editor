@@ -5,6 +5,7 @@ import { lookWords } from '../look/words';
 import { completeLook, isNeutralLook } from '../look/settings';
 import { filmBreakdown, tellsLine } from './breakdown';
 import { filmChecks } from './checks';
+import { roleActor } from './stage-shots';
 import { titlePlain } from './title-layout';
 import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timeline';
 
@@ -138,7 +139,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
   const seconds = film.length / fps;
   const cast = settings.cast.map((r) => ({
     name: r.name,
-    actor: object(r.actor),
+    actor: object(roleActor(doc, r.name)),
     notes: r.notes,
     ...((c) => (c ? { lines: c.lines, scenes: c.scenes } : { lines: 0, scenes: [] }))(
       script.cast.find((c) => c.name === r.name.toUpperCase()),

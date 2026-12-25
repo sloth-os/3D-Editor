@@ -121,8 +121,7 @@ describe('publishing an export', { timeout: 60_000 }, () => {
     await exports.close();
     // a server that deletes everything older than a moment
     open({ ttlMs: 1 });
-    await new Promise((r) => setTimeout(r, 20));
-    expect((await exports.list('p1')).map((j) => j.id)).toEqual([a.id]);
+    await vi.waitFor(async () => expect((await exports.list('p1')).map((j) => j.id)).toEqual([a.id]));
     await expect(exports.status(b.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
     const back = await exports.publish(a.id, { publish: false });
