@@ -4,6 +4,8 @@ import { SIDES, sideSign, type Side } from '../desk/characters/rig';
 import { ShapeField, ellipsoidShape, loftShape, type LoftAxis, type LoftSection } from './field';
 import { characterSkeleton, type CharacterSkeleton } from './skeleton';
 import { faceForm } from './face-measures';
+import { creatureSkull } from './creature';
+import { formOf } from './species';
 import type { CharacterDesign } from './spec';
 
 /*
@@ -107,13 +109,14 @@ export function bodyShape(design: CharacterDesign): BodyShape {
 
   // ---- neck, up into the skull
   const neckR = (child ? 0.0265 : 0.0285) * h * (1 + 0.24 * strong + 0.18 * fat - 0.06 * thin);
+  const [neckK, throat] = formOf(design.species)?.neck ?? [1, 1];
   const neckTop = m.chin + 0.3 * m.headH;
   const neck: BodyLoft = {
     axis: { from: [0, 0.006 * h, neckBase - 0.02 * h], to: [0, 0.002 * h, neckTop], front: [0, -1, 0] },
     sections: [
-      { t: 0, w: neckR * 1.12, f: neckR * 1.02, b: neckR * 1.16 },
-      { t: 0.35, w: neckR, f: neckR, b: neckR * 1.04 },
-      { t: 1, w: neckR * 1.02, f: neckR, b: neckR * 1.06 },
+      { t: 0, w: neckK * neckR * 1.12, f: neckK * neckR * 1.02, b: neckK * neckR * 1.16 },
+      { t: 0.35, w: neckK * neckR, f: neckK * neckR, b: neckK * neckR * 1.04 },
+      { t: 1, w: neckK * throat * neckR * 1.02, f: neckK * throat * neckR, b: neckK * throat * neckR * 1.06 },
     ],
     cap: [0.02 * h, 0.02 * h],
   };
@@ -235,6 +238,8 @@ export function bodyShape(design: CharacterDesign): BodyShape {
 
 /** The skull, the face, the chin, then cheeks, jaw and brow in pairs: the head without its features. */
 function skullOf(design: CharacterDesign, H: number, chin: number, child: boolean): BodyMass[] {
+  const creature = formOf(design.species);
+  if (creature) return creatureSkull(creature, H, chin, design.build.weight);
   const f = faceForm(design);
   const thin = Math.max(0, -design.build.weight);
   const at = (x: number, y: number, z: number): Vec3 => [x * H, y * H, chin + z * H];
@@ -283,6 +288,13 @@ export function neckSeam(shape: BodyShape): number {
   return neckBase + Math.min(0.012 * shape.h, 0.4 * (chin - neckBase));
 }
 
+/** The skull with its jaw and cheeks. */
+export function skullField(shape: BodyShape): ShapeField {
+  const f = new ShapeField();
+  for (const m of shape.skull) f.add(massOf(m), m.k);
+  return f;
+}
+
 /**
  * The seam as a surface: positive on the head's side of it. Outside the neck it climbs, so that broad
  * shoulders under a short neck stay with the body.
@@ -293,8 +305,7 @@ export function pastNeck(shape: BodyShape): (p: Readonly<Vec3>) => number {
   const neck = new ShapeField();
   for (const S of SIDES) neck.add(loftOf(shape.slope[S]), shape.seam.neck);
   neck.add(loftOf(shape.neck), shape.seam.neck);
-  const skull = new ShapeField();
-  for (const m of shape.skull) skull.add(massOf(m), m.k);
+  const skull = skullField(shape);
   // a jaw that hangs beside the neck, lower than the seam, is the head's
   return (p) =>
     Math.max(

@@ -216,6 +216,14 @@ export class ShapeField implements LocalField {
     return this;
   }
 
+  /** The same shapes in a field of its own, to go on from. */
+  copy(): ShapeField {
+    const f = new ShapeField();
+    f.entries.push(...this.entries);
+    f.widest = this.widest;
+    return f;
+  }
+
   readonly value: SignedField = (x, y, z) => evaluate(this.entries, x, y, z);
 
   /**

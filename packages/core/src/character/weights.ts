@@ -5,6 +5,7 @@ import { SIDES, type Side } from '../desk/characters/rig';
 import type { SignedField } from '../generate/surface-nets';
 import { ShapeField } from './field';
 import { loftOf, massOf, type BodyShape } from './shape';
+import { alongChain } from './chains';
 import { fingerBone, fingerJoints, type Finger, type HandFrame } from './skeleton';
 
 /*
@@ -60,9 +61,10 @@ interface FingerLine {
 
 /**
  * What a surface is: skin and clothes bend at the ankle, a shoe is stiff up to its collar; clothes
- * without sleeves stay with the trunk when an arm goes up.
+ * without sleeves stay with the trunk when an arm goes up. No clothes go with the head, however near
+ * to it they are. A skirt goes round both thighs together, and its lower part swings with its chains.
  */
-export type WeightStyle = 'skin' | 'shoe' | 'trunk';
+export type WeightStyle = 'skin' | 'cloth' | 'shoe' | 'trunk' | 'skirt';
 
 /** Collects the weights of a point by bone. */
 class Tally {
@@ -186,6 +188,51 @@ export class WeightField {
     this.tally.add(this.bone(`shoulder.${S}`), collar);
     const hips = this.chain(this.spine, z, share - collar);
     this.tally.add(this.bone('hips'), hips);
+  }
+
+  /** The part of a skirt or a coat below the hips: with both thighs, and with the chains that swing. */
+  private onSkirt(p: Readonly<Vec3>, share: number): number {
+    const { marks: m, chains, model } = this.shape.skeleton;
+    const h = this.shape.h;
+    const down = spread((m.hipZ + 0.02 * h - p[2]) / (0.15 * h));
+    if (!(down > 0)) return 0;
+    const left = spread(0.5 + p[0] / (3.2 * m.hipX));
+    let given = 0;
+    for (const S of SIDES) {
+      const own = share * down * (S === 'L' ? left : 1 - left);
+      if (!(own > 1e-4)) continue;
+      const { axis } = this.shape.leg[S];
+      const d: Vec3 = [axis.to[0] - axis.from[0], axis.to[1] - axis.from[1], axis.to[2] - axis.from[2]];
+      const s =
+        ((p[0] - axis.from[0]) * d[0] + (p[1] - axis.from[1]) * d[1] + (p[2] - axis.from[2]) * d[2]) /
+        Math.hypot(...d);
+      const hip = this.limbs[S].joints.leg[0];
+      const g = spread((s + hip.before) / (hip.before + hip.after));
+      const stay = Math.max(0, 1 - 2 * g);
+      const turn = Math.max(0, 2 * g - 1);
+      this.tally.add(hip.bones[1], own * (1 - stay - turn));
+      given += own * (1 - stay);
+      // the lower half swings: front, side and back, by the angle round the leg
+      const mine = chains.filter((c) => c.name.startsWith('coat_') && c.name.endsWith(S));
+      let thigh = own * turn;
+      if (mine.length && thigh > 0) {
+        const points = mine.map((c) => c.points.map((q) => transformPoint3(model.get(c.parent)!, q)));
+        const from = Math.max(...points.map((q) => q[0][2]));
+        const to = Math.min(...points.map((q) => q[q.length - 1][2]));
+        const low = spread((from - p[2]) / (0.6 * (from - to)));
+        const angle = (Math.abs(Math.atan2(p[0], -p[1])) / Math.PI) * 2;
+        mine.forEach((c, i) => {
+          // front 0, side 1, back 2
+          const w = Math.max(0, 1 - Math.abs(angle - i));
+          const part = thigh * low * w;
+          if (!(part > 0)) return;
+          alongChain(points[i], p).forEach((x, k) => this.tally.add(this.bone(c.bones[k]), part * x));
+        });
+        thigh *= 1 - low;
+      }
+      this.tally.add(hip.bones[2], thigh);
+    }
+    return given;
   }
 
   /** The front of the ribs goes with the breath. */
@@ -321,7 +368,7 @@ export class WeightField {
     const m = this.shape.skeleton.marks;
     const dTrunk = this.trunk.value(p[0], p[1], p[2]);
     let trunk = 1;
-    if (p[2] > m.neckBase) {
+    if (p[2] > m.neckBase && style === 'skin') {
       // the jaw goes with the head, though it hangs lower than the top of the neck
       const d = this.skull.value(p[0], p[1], p[2]);
       const head = spread((dTrunk - d) / (0.035 * h) + 0.5);
@@ -330,7 +377,7 @@ export class WeightField {
       if (trunk < 1e-9) return;
     }
     for (const limb of ['arm', 'leg'] as const) {
-      if (limb === 'arm' && style === 'trunk') continue;
+      if (limb === 'arm' ? style === 'trunk' : style === 'skirt') continue;
       const d = this.limbs[S][limb](p[0], p[1], p[2]);
       const w = 0.021 * h;
       const member = spread((dTrunk - d) / (2 * w) + 0.5);
@@ -354,6 +401,7 @@ export class WeightField {
       if (limb === 'arm') this.onHand(p, S);
       else this.onFoot(p, S);
     }
+    if (style === 'skirt') trunk -= this.onSkirt(p, trunk);
     if (trunk > 1e-9) this.onTrunk(p, trunk);
     this.onBreath(p);
   }

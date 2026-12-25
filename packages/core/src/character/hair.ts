@@ -1,287 +1,290 @@
 import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
-import { headField } from './face';
-import { ShapeField } from './field';
+import { ellipsoidShape, ShapeField } from './field';
+import { addLock, ease, lockLine, Scalp, type HairHold, type HairSurface, type HatRoom } from './hair-lock';
+import { hairPlan, lineHeight, type Hairline, type HairPlan } from './hair-styles';
 import { massOf, type BodyShape } from './shape';
-import { addBand, evenLoop, keepFaces, openLoops, splitAlong, surfaceOf, type Surface } from './surface';
+import {
+  addBand,
+  evenLoop,
+  keepFaces,
+  mergeSurface,
+  openLoops,
+  splitAlong,
+  surfaceOf,
+  type Surface,
+} from './surface';
 
 /*
- * Hair: a cap over the skull and, on it, sculpted locks that follow a flow from the parting to the
- * hairline. The locks overlap like tiles, each a tapering body with a ridge, so that the light breaks
- * on them and the outline of the head is not one line.
+ * The hair of a character: a cap over the skull and, on it, the locks of its cut. Under a hat it lies
+ * flat, and what sticks out below the brim keeps its shape.
  */
 
-/** Two shades of the hair: the locks and the roots under them. */
+/** Material slots of the hair. */
 export const HAIR_LOCKS = 0;
+export const HAIR_TIE = 1;
+/** The layer under the locks: matt, and the skin shining through where it is shaved. */
+export const HAIR_CAP = 2;
 
-export interface HairMesh {
-  surface: Surface;
-  /** Linear RGBA per vertex. */
-  colors: number[];
+/** Fineness by detail: vertices round a strand, rows a head height. */
+const GRAINS = [
+  { across: 5, along: 7 },
+  { across: 7, along: 11 },
+  { across: 10, along: 18 },
+] as const;
+
+/** The hair of a character, or null for a bald one. */
+export function hairSurface(
+  shape: BodyShape,
+  cell: number,
+  around: { clothes?: readonly { field: ShapeField; gap: number }[]; hat?: HatRoom | null } = {},
+): HairSurface | null {
+  const { style, length, volume } = shape.design.hair;
+  const plan = hairPlan(style, { seed: shape.design.seed, length, volume });
+  if (!plan) return null;
+  const scalp = new Scalp(shape, around.clothes);
+  const grain = GRAINS[shape.design.detail];
+  const h: HairSurface = { surface: surfaceOf([], []), colors: [], holds: [], shaved: !!plan.cap?.shaved };
+  if (plan.cap) addPart(h, capOf(shape, cell, plan.cap), () => plan.cap!.shade, null);
+  if (plan.masses?.length) addMasses(h, scalp, plan.masses, cell);
+  for (const k of plan.locks) addLock(h, scalp, k, grain);
+  for (const p of plan.plaits ?? []) addPlait(h, scalp, p, grain);
+  for (const t of plan.ties ?? []) addTie(h, scalp, t, grain.across + 9);
+  if (around.hat) pressUnder(h.surface, scalp, around.hat);
+  return h;
 }
 
-const ease = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-/** Direction on the head: 0 front, ±π back, positive to the character's left; `up` from the horizon to the crown. */
-const dirOf = (a: number, up: number): Vec3 => [
-  Math.cos(up) * Math.sin(a),
-  -Math.cos(up) * Math.cos(a),
-  Math.sin(up),
-];
-
-function slerp(a: Readonly<Vec3>, b: Readonly<Vec3>, t: number): Vec3 {
-  const d = Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
-  const w = Math.acos(d);
-  if (w < 1e-4) return [...a] as Vec3;
-  const [p, q] = [Math.sin((1 - t) * w) / Math.sin(w), Math.sin(t * w) / Math.sin(w)];
-  return [a[0] * p + b[0] * q, a[1] * p + b[1] * q, a[2] * p + b[2] * q];
+function addPart(h: HairSurface, s: Surface, shade: (v: number) => number, hold: HairHold): void {
+  mergeSurface(h.surface, s);
+  for (let v = 0; v < s.positions.length / 3; v++) {
+    const c = shade(v);
+    h.colors.push(c, c, c, 1);
+    h.holds.push(hold);
+  }
 }
 
-/** A number in 0…1 from integers: the same on every machine. */
-export function chance(seed: number, n: number): number {
-  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(n + 0x165667b1, 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-}
-
-export interface Lock {
-  /** Directions from the middle of the head: root, a place on the way, tip. */
-  from: Vec3;
-  over: Vec3;
-  to: Vec3;
-  /** Half its width in the middle and its thickness (head heights). */
-  width: number;
-  thick: number;
-  /** Lift over the skull at the root, in the middle and at the tip (head heights). */
-  lift: [number, number, number];
-}
-
-/** Short hair with a side parting, or null for a bald head. */
-export function hairSurface(shape: BodyShape, cell: number): HairMesh | null {
-  if (shape.design.hair.style === 'none') return null;
-  const m = shape.skeleton.face;
-  const { H, chin } = m;
-  const seed = shape.design.seed;
-  const detail = shape.design.detail;
-  // ---- the cap: the skull with some room, cut along the hairline
+/** The layer over the skull, cut along the hairline and finished with a soft edge. */
+function capOf(shape: BodyShape, cell: number, cap: NonNullable<HairPlan['cap']>): Surface {
+  const { H, chin } = shape.skeleton.face;
   const f = new ShapeField();
   for (const [k, b] of shape.skull.slice(0, 2).entries())
-    f.add(massOf({ ...b, radii: b.radii.map((r) => r + (k ? 0.012 : 0.02) * H) as Vec3 }), k ? 0.1 * H : 0);
-  const line = hairline(H, chin);
-  cell *= 1.7;
-  const { min, max } = f.bounds(2 * cell);
-  const net = surfaceNet(f, { min, max, cell });
-  const near = (p: Readonly<Vec3>) => f.near(p[0], p[1], p[2], 2 * cell);
-  const onto = (p: Vec3): Vec3 => projectToField(near(p), p, 0.02 * cell, cell, 2);
-  let s = surfaceOf(net.positions, net.quads);
-  s = keepFaces(s, splitAlong(s, (p) => p[2] - line(p), onto).positive);
+    f.add(
+      massOf({ ...b, radii: b.radii.map((r) => r + (k ? 0.6 : 1) * cap.room * H) as Vec3 }),
+      k ? 0.1 * H : 0,
+    );
+  const step = 1.7 * cell;
+  const { min, max } = f.bounds(2 * step);
+  const net = surfaceNet(f, { min, max, cell: step });
+  const near = (p: Readonly<Vec3>) => f.near(p[0], p[1], p[2], 2 * step);
+  const onto = (p: Vec3): Vec3 => projectToField(near(p), p, 0.02 * step, step, 2);
+  const height = (line: Hairline, p: Readonly<Vec3>): number =>
+    chin + H * lineHeight(line, (Math.atan2(p[0], -(p[1] - 0.03 * H)) * 180) / Math.PI);
+  let s = surfaceOf(net.positions, net.quads, HAIR_CAP);
+  s = keepFaces(s, splitAlong(s, (p) => p[2] - height(cap.line, p), onto).positive);
+  if (cap.top) s = keepFaces(s, splitAlong(s, (p) => height(cap.top!, p) - p[2], onto).positive);
   const normal = (p: Readonly<Vec3>): Vec3 =>
-    normalize3(fieldGradient(near(p), p[0], p[1], p[2], 0.2 * cell));
-  const r = 0.024 * H;
+    normalize3(fieldGradient(near(p), p[0], p[1], p[2], 0.2 * step));
+  const r = Math.max(0.6 * cap.room, 0.012) * H;
   for (const loop of openLoops(s)) {
     const edge = loop.map(
       (v) => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]] as Vec3,
     );
-    addBand(s, evenLoop(edge, 0.7 * cell), normal, {
-      mat: 0,
+    addBand(s, evenLoop(edge, 0.7 * step), normal, {
+      mat: HAIR_CAP,
       profile: [
         [-0.8 * r, -0.02 * r],
-        [-0.2 * r, -0.05 * r],
-        [0.15 * r, -0.35 * r],
-        [0.2 * r, -0.8 * r],
-        [0, -1.5 * r],
+        [-0.1 * r, -0.05 * r],
+        [0.5 * r, -0.4 * r],
+        [0.7 * r, -1 * r],
+        [0.5 * r, -2 * r],
       ],
     });
   }
-  const colors: number[] = [];
-  for (let v = 0; v < s.positions.length / 3; v++) colors.push(0.72, 0.72, 0.72, 1);
-
-  // ---- the locks
-  const O: Vec3 = [0, 0.03 * H, chin + 0.6 * H];
-  const skin = headField(shape, false);
-  const lineAt = (a: number): number => line([Math.sin(a), 0.03 * H - Math.cos(a), 0]);
-  /** Elevation over the middle of the head of the hairline at angle `a`. */
-  const edge = (a: number): number => Math.atan2(lineAt(a) - O[2], 0.41 * H);
-  const locks = partedLocks(edge, seed);
-  const across = [7, 10, 14][detail];
-  const along = [7, 12, 20][detail];
-  locks.forEach((k, i) =>
-    addLock(s, colors, k, { O, H, skin, across, along, shade: 0.88 + 0.24 * chance(seed, 400 + i) }),
-  );
-  return { surface: s, colors };
+  return s;
 }
 
-/** Height of the hairline by the direction round the head: over the forehead, in front of the ears, down the nape. */
-function hairline(H: number, chin: number): (p: Readonly<Vec3>) => number {
-  const keys: [number, number][] = [
-    [0, 0.86],
-    [0.12, 0.83],
-    [0.2, 0.75],
-    [0.3, 0.66],
-    [0.4, 0.45],
-    [0.47, 0.44],
-    [0.52, 0.53],
-    [0.6, 0.45],
-    [0.7, 0.24],
-    [1, 0.17],
-  ];
-  return (p) => {
-    const a = Math.atan2(Math.abs(p[0]), -(p[1] - 0.03 * H)) / Math.PI;
-    let i = 0;
-    while (i + 2 < keys.length && keys[i + 1][0] < a) i++;
-    const u = (a - keys[i][0]) / (keys[i + 1][0] - keys[i][0]);
-    const e = u * u * (3 - 2 * u);
-    return chin + H * (keys[i][1] + (keys[i + 1][1] - keys[i][1]) * e);
-  };
-}
-
-/** The flow of a short cut parted on the character's left: over the top to the right, down the sides, down the nape. */
-function partedLocks(edge: (a: number) => number, seed: number): Lock[] {
-  const D = Math.PI / 180;
-  const out: Lock[] = [];
-  const part = 26 * D;
-  let n = 0;
-  const jit = (k: number) => (chance(seed, n++) - 0.5) * 2 * k;
-  const crown = dirOf(150 * D, 66 * D);
-  // back and nape, from the crown down, the lower layer first
-  for (const [layer, count, stop] of [
-    [0, 9, 0.02],
-    [1, 8, 0.34],
-  ] as const)
-    for (let i = 0; i < count; i++) {
-      const a = (95 + (170 * (i + 0.5 * layer + 0.5)) / count) * D;
-      const e = edge(a);
-      const to = dirOf(a + jit(0.05), e - 0.05 + stop + jit(0.05));
-      const from = slerp(crown, dirOf(a, 60 * D), 0.35);
-      out.push({
-        from,
-        over: dirOf(a - jit(0.04), (e + stop + 62 * D) / 2),
-        to,
-        width: 0.125 - 0.01 * layer,
-        thick: 0.03,
-        lift: [0.012, 0.03 + 0.01 * layer + 0.01 * (i % 2), 0.012],
-      });
-    }
-  // the sides, combed back a little from the temple over the ear
-  for (const s of [1, -1])
-    for (let i = 0; i < 4; i++) {
-      const t = i / 3;
-      const a = s * (58 + 46 * t) * D;
-      const e = edge(a);
-      const root = s > 0 ? dirOf(part + 0.1 + 0.55 * t, 58 * D) : dirOf(-(40 + 60 * t) * D, 62 * D);
-      out.push({
-        from: root,
-        over: dirOf(a - s * 0.06, (e + 56 * D) / 2 + 0.05),
-        to: dirOf(a + s * 0.06 + jit(0.03), e - 0.03 + jit(0.03)),
-        width: 0.105,
-        thick: 0.03,
-        lift: [0.014, 0.034 + 0.01 * (i % 2), 0.012],
-      });
-    }
-  // over the top from the parting to the right, falling towards the brow
-  const sweep = 7;
-  for (let i = 0; i < sweep; i++) {
-    const t = i / (sweep - 1);
-    const from = slerp(dirOf(part, 40 * D), dirOf(120 * D, 78 * D), t * 0.95);
-    const a = (-34 - 92 * t) * D;
-    const e = edge(a) + (0.03 + 0.12 * t);
-    out.push({
-      from,
-      over: dirOf(a * 0.42, (60 + 18 * Math.sin(Math.PI * t)) * D),
-      to: dirOf(a + jit(0.05), e + jit(0.04)),
-      width: 0.13 - 0.02 * t,
-      thick: 0.045 - 0.01 * t,
-      lift: [0.02, 0.085 - 0.03 * t + 0.012 * (i % 2), 0.028],
-    });
-  }
-  // the front: three locks swept up from the parting and over the forehead
-  for (let i = 0; i < 3; i++) {
-    const t = i / 2;
-    out.push({
-      from: dirOf(part - 0.02 - 0.05 * t, (40 + 7 * t) * D),
-      over: dirOf((4 - 10 * t) * D, (45 + 9 * t) * D),
-      to: dirOf((-30 - 17 * t) * D + jit(0.03), (23 + 4 * t) * D + jit(0.02)),
-      width: 0.088,
-      thick: 0.045,
-      lift: [0.02, 0.075 + 0.012 * t, 0.035],
-    });
-  }
-  // on the short side of the parting, down to the temple
-  for (let i = 0; i < 3; i++) {
-    const t = i / 2;
-    const a = (38 + 30 * t) * D;
-    out.push({
-      from: slerp(dirOf(part + 0.03, 41 * D), dirOf(100 * D, 76 * D), t * 0.8),
-      over: dirOf(a - 0.03, 42 * D),
-      to: dirOf(a + 0.1 + jit(0.03), edge(a + 0.1) + 0.02),
-      width: 0.095,
-      thick: 0.034,
-      lift: [0.016, 0.04, 0.016],
-    });
-  }
-  return out;
-}
-
-/** Adds a lock: a tapering body along its way over the head, with a ridge along the middle. */
-export function addLock(
-  s: Surface,
-  colors: number[],
-  k: Lock,
-  o: { O: Vec3; H: number; skin: ShapeField; across: number; along: number; shade: number },
+/** Hair that is one soft body: a knot, a cloud of curls. */
+function addMasses(
+  h: HairSurface,
+  scalp: Scalp,
+  masses: NonNullable<HairPlan['masses']>,
+  cell: number,
 ): void {
-  const { O, H, skin, across, along } = o;
-  const step = 0.01 * H;
-  const place = (t: number): { p: Vec3; n: Vec3 } => {
-    // a curve through the middle direction
-    const a = slerp(k.from, k.over, t);
-    const b = slerp(k.over, k.to, t);
-    const d = normalize3(slerp(a, b, t));
-    const reach: Vec3 = [O[0] + d[0] * 0.43 * H, O[1] + d[1] * 0.43 * H, O[2] + d[2] * 0.42 * H];
-    const on = projectToField(skin.near(reach[0], reach[1], reach[2], 0.12 * H), reach, step, 0.12 * H, 4);
-    const n = normalize3(fieldGradient(skin.near(on[0], on[1], on[2], 2 * step), on[0], on[1], on[2], step));
-    const u = 1 - t;
-    const mid = 2 * k.lift[1] - (k.lift[0] + k.lift[2]) / 2;
-    const h = (u * u * k.lift[0] + 2 * u * t * mid + t * t * k.lift[2]) * H;
-    return { p: [on[0] + n[0] * h, on[1] + n[1] * h, on[2] + n[2] * h], n };
-  };
-  const line = Array.from({ length: along + 1 }, (_, i) => place(i / along));
-  const first = s.positions.length / 3;
-  for (let i = 0; i <= along; i++) {
-    const t = i / along;
-    const [a, b] = [line[Math.max(0, i - 1)].p, line[Math.min(along, i + 1)].p];
-    const dir = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
-    const { p, n } = line[i];
-    const side = normalize3(cross3(dir, n));
-    const up = cross3(side, dir);
-    const w = k.width * H * (0.3 + 0.7 * ease(0, 0.35, t)) * (1 - 0.93 * ease(0.45, 1, t) ** 1.3);
-    const h = k.thick * H * (0.4 + 0.6 * ease(0, 0.3, t)) * (1 - 0.8 * ease(0.6, 1, t));
-    for (let j = 0; j < across; j++) {
-      const q = (2 * Math.PI * j) / across;
-      const [c, z] = [Math.cos(q), Math.sin(q)];
-      // round above, flat below, the edges bent down to the head
-      const x = c * w;
-      const y = z > 0 ? h * z ** 0.85 : 0.35 * h * z;
-      const bend = (0.55 * (x * x)) / (0.42 * H);
-      s.positions.push(...([0, 1, 2].map((d) => p[d] + side[d] * x + up[d] * (y - bend)) as Vec3));
-      const g = o.shade * (0.62 + 0.38 * Math.max(0, z)) * (0.86 + 0.24 * ease(0.1, 0.8, t));
-      colors.push(g, g, g, 1);
+  const { H, chin } = scalp;
+  const f = new ShapeField();
+  const many = masses.length > 4;
+  for (const m of masses)
+    f.add(
+      ellipsoidShape([m.c[0] * H, m.c[1] * H, chin + m.c[2] * H], m.r.map((r) => r * H) as Vec3),
+      many ? 0.04 * H : 0,
+    );
+  const step = (many ? 0.95 : 1.1) * cell;
+  const { min, max } = f.bounds(2 * step);
+  const net = surfaceNet(f, { min, max, cell: step });
+  let s = surfaceOf(net.positions, net.quads);
+  // the inside of a cloud is never seen
+  if (many) s = keepFaces(s, shellOf(s, [0, 0.04 * H, chin + 0.6 * H]));
+  const middle: Vec3 = [0, 0.04 * H, chin + 0.6 * H];
+  const far = (v: number) =>
+    Math.hypot(s.positions[v * 3], s.positions[v * 3 + 1] - middle[1], s.positions[v * 3 + 2] - middle[2]) /
+    H;
+  // the hollows between the curls are dark
+  const reach = many ? Math.max(...Array.from({ length: s.positions.length / 3 }, (_, v) => far(v))) : 1;
+  addPart(h, s, (v) => (many ? 0.5 + 0.62 * ease(reach - 0.13, reach - 0.015, far(v)) : 0.8), null);
+}
+
+/** Faces that look away from the middle. */
+function shellOf(s: Surface, c: Readonly<Vec3>): number[] {
+  const at = (v: number): Vec3 => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]];
+  const keep: number[] = [];
+  s.faces.forEach((f, i) => {
+    const [p, q, r] = [at(f[0]), at(f[1]), at(f[2])];
+    const n = cross3([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]]);
+    if (n[0] * (p[0] - c[0]) + n[1] * (p[1] - c[1]) + n[2] * (p[2] - c[2]) > 0) keep.push(i);
+  });
+  return keep;
+}
+
+/** A plait: three strands that cross over each other, tied at the end over a loose tuft. */
+function addPlait(
+  h: HairSurface,
+  scalp: Scalp,
+  k: NonNullable<HairPlan['plaits']>[number],
+  grain: (typeof GRAINS)[number],
+): void {
+  const { H } = scalp;
+  const pitch = 3.1 * k.width[0] * H;
+  let long = 0;
+  const mids = lockLine(scalp, k.path, (l) => {
+    long = l;
+    return Math.round((l / pitch) * (grain.along * 0.9 + 3));
+  });
+  const rows = mids.length - 1;
+  const around = grain.across + 1;
+  const chain = (t: number): HairHold => [{ name: k.chain, share: ease(0, k.hold, t) }];
+  for (let q = 0; q < 3; q++) {
+    const s = surfaceOf([], []);
+    const colors: number[] = [];
+    const holds: HairHold[] = [];
+    const centre = (i: number): Vec3 => {
+      const m = mids[Math.min(rows, Math.max(0, i))];
+      const t = i / rows;
+      const w = (k.width[0] + (k.width[1] - k.width[0]) * t) * H * (0.75 + 0.25 * ease(0, 0.12, t));
+      const f = 2 * Math.PI * ((long * t) / pitch + q / 3);
+      const [x, y] = [0.6 * w * Math.sin(f), 0.34 * w * Math.sin(2 * f) + 0.4 * w];
+      return [0, 1, 2].map((d) => m.p[d] + m.side[d] * x + m.up[d] * y) as Vec3;
+    };
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows;
+      const [a, b] = [centre(Math.max(0, i - 1)), centre(Math.min(rows, i + 1))];
+      const dir = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+      const side = normalize3(cross3(dir, mids[i].up));
+      const up = cross3(side, dir);
+      const p = centre(i);
+      const w = (k.width[0] + (k.width[1] - k.width[0]) * t) * H * (0.75 + 0.25 * ease(0, 0.12, t));
+      for (let e = 0; e < around; e++) {
+        const f = (2 * Math.PI * e) / around;
+        const [x, y] = [Math.cos(f) * 0.5 * w, Math.sin(f) * 0.4 * w];
+        for (let d = 0; d < 3; d++) s.positions.push(p[d] + side[d] * x + up[d] * y);
+        const v = 0.62 + 0.45 * ease(-0.3, 1, Math.sin(f) * Math.abs(Math.cos(0.5 * f)) + 0.35 * Math.sin(f));
+        colors.push(v, v, v, 1);
+        holds.push(chain(t));
+      }
+    }
+    for (let i = 0; i < rows; i++)
+      for (let j = 0; j < around; j++) {
+        const [a, b] = [i * around, (i + 1) * around];
+        const r = (j + 1) % around;
+        s.faces.push([a + j, b + j, b + r, a + r]);
+      }
+    s.faces.push(Array.from({ length: around }, (_, j) => j));
+    s.faces.push(Array.from({ length: around }, (_, j) => rows * around + around - 1 - j));
+    s.materials = s.faces.map(() => HAIR_LOCKS);
+    mergeSurface(h.surface, s);
+    h.colors.push(...colors);
+    h.holds.push(...holds);
+  }
+  // the tie and what hangs out of it
+  const end = mids[rows];
+  const w = k.width[1] * H;
+  const local = (p: Readonly<Vec3>): Vec3 => [p[0] / H, p[1] / H, (p[2] - scalp.chin) / H];
+  const off = (d: number, out: number): Vec3 =>
+    local([0, 1, 2].map((j) => end.p[j] + end.dir[j] * d + end.up[j] * out) as Vec3);
+  addTie(
+    h,
+    scalp,
+    { at: { p: off(0, 0.4 * w) }, way: end.dir, r: (0.85 * w) / H, thick: (0.45 * w) / H, chain: k.chain },
+    grain.across + 5,
+  );
+  addLock(
+    h,
+    scalp,
+    {
+      path: [{ p: off(0, 0.4 * w) }, { p: off(1.3 * w, 0.55 * w) }, { p: off(3.4 * w, 0.35 * w) }],
+      width: (1.05 * w) / H,
+      thick: (0.8 * w) / H,
+      flat: 0.2,
+      root: 0.6,
+      belly: 0.4,
+      fan: 0.5,
+      chain: [{ name: k.chain, share: 1 }],
+      hold: -1,
+    },
+    grain,
+  );
+}
+
+/** A band round gathered hair. */
+function addTie(
+  h: HairSurface,
+  scalp: Scalp,
+  k: NonNullable<HairPlan['ties']>[number],
+  around: number,
+): void {
+  const { H } = scalp;
+  const c = scalp.place(k.at);
+  const n = normalize3(k.way as Vec3);
+  const x = normalize3(cross3(n, Math.abs(n[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1]));
+  const y = cross3(n, x);
+  const first = h.surface.positions.length / 3;
+  const ring = 7;
+  for (let i = 0; i < around; i++) {
+    const a = (2 * Math.PI * i) / around;
+    const out = [0, 1, 2].map((d) => x[d] * Math.cos(a) + y[d] * Math.sin(a)) as Vec3;
+    for (let j = 0; j < ring; j++) {
+      const b = (2 * Math.PI * j) / ring;
+      const [r, l] = [(k.r + 0.5 * k.thick * Math.cos(b)) * H, 0.8 * k.thick * Math.sin(b) * H];
+      for (let d = 0; d < 3; d++) h.surface.positions.push(c[d] + out[d] * r + n[d] * l);
+      h.colors.push(1, 1, 1, 1);
+      h.holds.push(k.chain ? [{ name: k.chain, share: 1 }] : null);
     }
   }
-  const put = (f: number[]) => {
-    s.faces.push(f);
-    s.materials.push(0);
-  };
-  for (let i = 0; i < along; i++)
-    for (let j = 0; j < across; j++) {
-      const [a, b] = [first + i * across, first + (i + 1) * across];
-      const q = (j + 1) % across;
-      put([a + j, b + j, b + q, a + q]);
+  for (let i = 0; i < around; i++)
+    for (let j = 0; j < ring; j++) {
+      const [a, b] = [first + i * ring, first + ((i + 1) % around) * ring];
+      const r = (j + 1) % ring;
+      h.surface.faces.push([a + j, b + j, b + r, a + r]);
+      h.surface.materials.push(HAIR_TIE);
     }
-  put(Array.from({ length: across }, (_, j) => first + j));
-  put(Array.from({ length: across }, (_, j) => first + along * across + across - 1 - j));
+}
+
+/** Presses the hair under a hat flat on the head, softly towards the brim. */
+function pressUnder(s: Surface, scalp: Scalp, hat: HatRoom): void {
+  const p = s.positions;
+  for (let v = 0; v < p.length; v += 3) {
+    let q: Vec3 = [p[v], p[v + 1], p[v + 2]];
+    const deep = hat.under(q);
+    // it is flat at the edge already and stands off again below it
+    if (deep <= -0.13 * scalp.H) continue;
+    const w = ease(-0.13 * scalp.H, -0.01 * scalp.H, deep);
+    for (let i = 0; i < 3; i++) {
+      const high = scalp.over(q) - hat.room;
+      if (high <= 0) break;
+      const n = scalp.out(q);
+      q = [q[0] - n[0] * high * w, q[1] - n[1] * high * w, q[2] - n[2] * high * w];
+      if (w < 1) break;
+    }
+    [p[v], p[v + 1], p[v + 2]] = q;
+  }
 }

@@ -14,6 +14,7 @@ import {
   type Section,
 } from '../desk/characters/rig';
 import { bodyArms } from './arms';
+import { earsOver } from './creature';
 import { footReach } from './foot';
 import { graspOf } from './grasp';
 import { poseHands } from './hand-shape';
@@ -194,7 +195,7 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
       eyeR: v(face.eye.R[0], face.eye.R[1] - face.eyeR, face.eye.R[2]),
       earL: face.ear.L,
       earR: face.ear.R,
-      top: v(0, 0, h),
+      top: v(0, 0, h + earsOver(shape)),
     },
     chest: v(0, 0, m.hipZ + 0.66 * m.T),
     points: {},

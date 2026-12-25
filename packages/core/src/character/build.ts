@@ -2,10 +2,10 @@ import type { Mat4, Vec3 } from '../math/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { createMesh, type MeshData } from '../mesh/types';
 import type { VertexGroupData } from '../doc/types';
-import { transformPoint3 } from '../math/vec3';
+import { cross3, normalize3, transformPoint3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
-import { TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
+import { MIXED, SECOND, TRIM, drawnIn, garmentOf, garmentSurface, showing, type Garment } from './clothes';
 import { FOOT_SEAM, SHOE_TRIM, footSurface, shoeSurface } from './foot';
 import { HAND_SEAM, handSurface } from './hand';
 import { EYE_GLINT, EYE_IRIS, EYE_PUPIL, EYE_WHITE, eyeSurface } from './eyes';
@@ -13,8 +13,14 @@ import { HEAD_SLOTS, faceMesh, type FaceMesh, type HeadSlot } from './face';
 import { faceShifts } from './face-keys';
 import { bodyColors, faceColors, faceGroups, lidShifts } from './face-skin';
 import { hairSurface } from './hair';
+import { beardArea } from './beard';
+import { alongChain, tailRoot } from './chains';
+import { bodyCoat, coatBase, coatPaint, tailCoat, tailLine, tailSurface, type CoatTone } from './creature';
+import { formOf } from './species';
+import type { HairHold } from './hair-lock';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
-import { CLOTHES_SLOT, type CharacterDesign } from './spec';
+import { CLOTHES_SLOT, type CharacterDesign, type ClothesItem, type ClothesSlot } from './spec';
+import { hatOf, wornSurface } from './wear';
 import { loopAt, mergeSurface, sewLoops, sewOn, surfaceOf, trimSurface, type Surface } from './surface';
 import { WeightField, toRest, type SkinWeights, type WeightStyle } from './weights';
 
@@ -71,14 +77,34 @@ function shaded(hex: string, k: number, towards: readonly [number, number, numbe
   return `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
 }
 
-const TITLES: Record<string, string> = {
+/** `t` of the way from one colour to another. */
+const blended = (a: string, b: string, t: number): string =>
+  shaded(a, t, [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16)) as [number, number, number]);
+
+const ones = (n: number): Float32Array => new Float32Array(n).fill(1);
+
+const TITLES: Partial<Record<ClothesItem, string>> = {
   tshirt: 'T-shirt',
-  longsleeve: 'Longsleeve',
   tank: 'Tank Top',
-  trousers: 'Trousers',
-  shorts: 'Shorts',
-  sneakers: 'Sneakers',
-  boots: 'Boots',
+  sou_wester: "Sou'wester",
+  space_helmet: 'Space Helmet',
+  wellies: 'Rubber Boots',
+};
+/** The name of an item as people read it. */
+const clothesTitle = (item: ClothesItem): string =>
+  TITLES[item] ?? item.charAt(0).toUpperCase() + item.slice(1);
+
+/** Roughness of what is not made of cloth. */
+const SHINE: Partial<Record<ClothesItem, number>> = {
+  sneakers: 0.6,
+  boots: 0.55,
+  wellies: 0.32,
+  raincoat: 0.38,
+  sou_wester: 0.38,
+  glasses: 0.35,
+  backpack: 0.7,
+  helmet: 0.34,
+  space_helmet: 0.3,
 };
 
 /** Vertex groups of weights, only of the bones that carry something. */
@@ -93,6 +119,54 @@ function groupsOf(w: SkinWeights): [string, Float32Array][] {
     g[i >> 2] = w.weight[i];
   }
   return [...dense].sort((a, b) => a[0] - b[0]).map(([b, weights]) => [w.bones[b], weights]);
+}
+
+/** The weights of what hangs on `base` and swings with chains of bones, as far as each vertex is held by them. */
+function swingGroups(
+  shape: BodyShape,
+  positions: readonly number[],
+  holds: readonly HairHold[],
+  base: string,
+): [string, Float32Array][] {
+  const n = positions.length / 3;
+  const out = new Map<string, Float32Array>([[base, new Float32Array(n).fill(1)]]);
+  const chains = new Map(shape.skeleton.chains.map((c) => [c.name, c]));
+  const rest = out.get(base)!;
+  holds.forEach((hold, v) => {
+    for (const { name, share } of hold ?? []) {
+      const c = chains.get(name);
+      if (!c || !(share > 1e-3)) continue;
+      const w = alongChain(c.points, [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]]);
+      w.forEach((x, i) => {
+        if (!(x > 1e-3)) return;
+        let g = out.get(c.bones[i]);
+        if (!g) out.set(c.bones[i], (g = new Float32Array(n)));
+        g[v] += x * share;
+        rest[v] -= x * share;
+      });
+    }
+    rest[v] = Math.max(0, rest[v]);
+  });
+  return [...out];
+}
+
+/** Gives the vertices from `first` on, as far as they are held by chains, from the bones they have to those. */
+function hangOn(
+  shape: BodyShape,
+  groups: Map<string, Float32Array>,
+  positions: readonly number[],
+  first: number,
+  holds: readonly HairHold[],
+): void {
+  const swing = swingGroups(shape, positions.slice(3 * first, 3 * (first + holds.length)), holds, '');
+  const keep = swing.find(([b]) => b === '')![1];
+  for (const g of groups.values()) keep.forEach((k, i) => (g[first + i] *= k));
+  for (const [bone, w] of swing) {
+    if (!bone) continue;
+    const g = groups.get(bone) ?? new Float32Array(positions.length / 3);
+    w.forEach((x, i) => (g[first + i] += x));
+    groups.set(bone, g);
+  }
 }
 
 const vertexAt = (s: Surface, v: number): Vec3 => [
@@ -139,8 +213,57 @@ function redness(shape: BodyShape): (p: Readonly<Vec3>) => number {
   };
 }
 
+/** The coat of a creature's body, with its paws. */
+function coatOf(shape: BodyShape): (p: Readonly<Vec3>) => CoatTone {
+  const m = shape.skeleton.marks;
+  const past = ({ axis }: BodyShape['arm']['L'], p: Readonly<Vec3>, from: number, to: number): number => {
+    const d = [0, 1, 2].map((k) => axis.to[k] - axis.from[k]);
+    const l = Math.hypot(d[0], d[1], d[2]);
+    const t = [0, 1, 2].reduce((a, k) => a + ((p[k] - axis.from[k]) * d[k]) / l, 0) / l;
+    const x = Math.min(1, Math.max(0, (t - from) / (to - from)));
+    return x * x * (3 - 2 * x);
+  };
+  /** How far a place lies beside the line of a limb. */
+  const off = ({ axis }: BodyShape['arm']['L'], p: Readonly<Vec3>): number => {
+    const d = normalize3([0, 1, 2].map((k) => axis.to[k] - axis.from[k]) as Vec3);
+    const v = [0, 1, 2].map((k) => p[k] - axis.from[k]) as Vec3;
+    return Math.hypot(...cross3(v, d));
+  };
+  return bodyCoat(shape.design, {
+    h: shape.h,
+    hipZ: m.hipZ,
+    chestZ: m.chestZ,
+    mitten: (p) => {
+      const S: Side = p[0] >= 0 ? 'L' : 'R';
+      const down = p[2] < m.hipZ - 0.1 * shape.h && Math.abs(p[0]) < 3.2 * m.hipX;
+      return down
+        ? { hand: 0, foot: past(shape.leg[S], p, 0.62, 0.7) }
+        : { hand: off(shape.arm[S], p) < 0.075 * shape.h ? past(shape.arm[S], p, 0.66, 0.74) : 0, foot: 0 };
+    },
+  });
+}
+
+/** Leaves every vertex its four strongest bones, the most a game engine or a glTF file takes; in place. */
+function strongestFour(groups: readonly (readonly [string, Float32Array])[]): void {
+  if (groups.length < 5) return;
+  for (let v = 0; v < groups[0][1].length; v++) {
+    const held: Float32Array[] = [];
+    for (const [, w] of groups) if (w[v] > 0) held.push(w);
+    if (held.length < 5) continue;
+    held.sort((a, b) => b[v] - a[v]);
+    let all = 0;
+    held.forEach((w, i) => (i < 4 ? (all += w[v]) : (w[v] = 0)));
+    for (const w of held.slice(0, 4)) w[v] /= all;
+  }
+}
+
 /** The skin of body, hands and feet as one surface, open at the neck. */
-function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: boolean): Surface {
+function skinSurface(
+  shape: BodyShape,
+  cells: (typeof CELLS)[number],
+  shod: boolean,
+  gloved = false,
+): Surface {
   const h = shape.h;
   const cell = cells.body * h;
   const f = bodyField(shape);
@@ -163,7 +286,9 @@ function skinSurface(shape: BodyShape, cells: (typeof CELLS)[number], shod: bool
         0.03 * h - arm(p[0], p[1], p[2]),
       );
     s = trimSurface(s, (p) => -past(p) - 0.45 * cell);
-    sewOn(s, handSurface(shape, S, cells.hand * L), past, 0.6 * cell);
+    const hand = handSurface(shape, S, cells.hand * L);
+    if (gloved) hand.materials.fill(1);
+    sewOn(s, hand, past, 0.6 * cell);
     if (shod) continue;
     const leg = shape.leg[S].axis;
     const long = Math.hypot(leg.to[0] - leg.from[0], leg.to[2] - leg.from[2]);
@@ -202,6 +327,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     weights: readonly (readonly [string, Float32Array])[],
     colors: number[] | null = null,
   ): void => {
+    strongestFour(weights);
     // slots nothing uses are left out
     const used = [...new Set(s.materials)].sort((a, b) => a - b);
     parts.push({
@@ -237,32 +363,51 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     );
   };
 
-  // from the skin outwards: a top hangs over the trousers
-  const worn = new Map(design.clothes.map((c) => [CLOTHES_SLOT[c.item], c]));
-  const low = worn.get('bottom');
-  const high = worn.get('top');
-  const bottom = low ? garmentOf(shape, low.item) : null;
-  const top = high ? garmentOf(shape, high.item, bottom ? [bottom] : []) : null;
-  const garments = [bottom, top].filter((g): g is Garment => !!g);
-  const feet = worn.get('feet');
+  // from the skin outwards, each over what is under it
+  const garments: Garment[] = [];
+  const cutOf = new Map<string, Garment>();
+  for (const c of design.clothes) {
+    const g = garmentOf(shape, c.item, garments, c);
+    if (!g) continue;
+    garments.push(g);
+    cutOf.set(c.item, g);
+  }
+  const has = (slot: ClothesSlot) => design.clothes.find((c) => CLOTHES_SLOT[c.item] === slot);
+  const feet = has('feet');
+  const gloved = has('hands');
+  const headgear = hatOf(shape);
+  /** What hair and beards lie on. */
+  const around = garments.map((g) => ({ field: g.field, gap: 0.004 * h }));
 
-  const skin = material('skin', 'Skin', design.skin, 0.55);
-  let body = skinSurface(shape, cells, !!feet);
+  const form = formOf(design.species);
+  const skin = form
+    ? material('skin', 'Coat', coatBase(design), 0.8)
+    : material('skin', 'Skin', design.skin, 0.55);
+  let body = skinSurface(shape, cells, !!feet, !!gloved);
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
   // far enough in that nobody sees its end in the mouth of a wide sleeve
   body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
-  add('Body', body, [skin], 'skin', bodyColors(body.positions, design, redness(shape)));
+  const hands = gloved ? material('gloves', 'Gloves', gloved.color, 0.8) : skin;
+  add(
+    'Body',
+    body,
+    [skin, hands],
+    'skin',
+    bodyColors(body.positions, design, redness(shape), form && coatOf(shape)),
+  );
 
   // ---- the head: one mesh with all that the face moves
-  const face = faceMesh(shape, cells.head * H);
+  const face = faceMesh(shape, cells.head * H, around);
   const head = face.surface;
   if (edge.length) {
     // the edge of the body, taken over point by point
     const first = mergeSurface(head, { positions: edge.flat(), faces: [], materials: [] });
     for (const list of Object.values(face.info) as unknown[][])
       for (let i = 0; i < edge.length; i++)
-        list.push(list === face.info.zone ? 'skin' : list === face.info.side ? null : 0);
+        list.push(
+          list === face.info.zone ? 'skin' : list === face.info.side || list === face.info.root ? null : 0,
+        );
     sewLoops(
       head,
       face.neck,
@@ -279,15 +424,20 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     mouth: material('mouth', 'Mouth', '#7c2226', 0.6),
     teeth: material('teeth', 'Teeth', '#fffaf0', 0.25),
     tongue: material('tongue', 'Tongue', '#d0626a', 0.4),
+    nose: material('nose', 'Nose', design.coat.nose, 0.32),
+    whiskers: material('whiskers', 'Whiskers', '#f4f0ea', 0.5),
+    beard: material('beard', 'Beard', design.hair.beard_color, 0.55),
   };
   const groups = faceGroups(face, field.weights(head.positions));
+  if (face.ears) hangOn(shape, groups, head.positions, face.ears.first, face.ears.holds);
+  if (face.beard) hangOn(shape, groups, head.positions, face.beard.first, face.beard.holds);
   put(
     'Head',
     head,
     HEAD_SLOTS.map((k) => slots[k]),
     head.positions,
     [...groups],
-    faceColors(face, design),
+    faceColors(face, design, beardArea(shape)),
   );
   parts[parts.length - 1].keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
   const eyes: string[] = [];
@@ -311,25 +461,53 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     [bone('eye.L', (x) => x === 'L'), bone('eye.R', (x) => x === 'R'), bone('head', (x) => x === null)],
     eye.colors,
   );
-  const hair = hairSurface(shape, cells.hair * H);
+  if (form?.tail) {
+    const line = tailLine(form.tail, tailRoot(design, shape.skeleton.marks), h);
+    const tail = tailSurface(form.tail, line, h, design.detail);
+    const tone = tailCoat(design);
+    const paint = coatPaint(design);
+    put(
+      'Tail',
+      tail.surface,
+      [skin],
+      tail.surface.positions,
+      swingGroups(
+        shape,
+        tail.surface.positions,
+        tail.along.map((t) => [{ name: 'tail_swing', share: Math.min(1, Math.max(0, 8 * t)) }]),
+        'hips',
+      ),
+      tail.along.flatMap((t, i) => [...paint(tone(t, tail.round[i])), 1]),
+    );
+  }
+  const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room ?? undefined });
   if (hair)
     put(
       'Hair',
       hair.surface,
-      [material('hair', 'Hair', design.hair.color, 0.5)],
+      [
+        material('hair', 'Hair', design.hair.color, 0.5),
+        material('hair_tie', 'Hair Tie', design.hair.tie, 0.7),
+        material(
+          'hair_roots',
+          'Hair Roots',
+          hair.shaved ? blended(design.hair.color, design.skin, 0.4) : design.hair.color,
+          0.9,
+        ),
+      ],
       hair.surface.positions,
-      [['head', new Float32Array(hair.surface.positions.length / 3).fill(1)]],
+      swingGroups(shape, hair.surface.positions, hair.holds, 'head'),
       hair.colors,
     );
 
   for (const c of design.clothes) {
     const slot = CLOTHES_SLOT[c.item];
-    const title = TITLES[c.item];
-    const cloth = material(c.item, title, c.color, slot === 'feet' ? 0.6 : 0.85);
-    const trim =
-      c.trim === c.color
-        ? cloth
-        : material(`${c.item}_trim`, `${title} Trim`, c.trim, slot === 'feet' ? 0.7 : 0.85);
+    if (slot === 'hands') continue;
+    const title = clothesTitle(c.item);
+    const rough = SHINE[c.item] ?? 0.85;
+    const cloth = material(c.item, title, c.color, rough);
+    const trim = c.trim === c.color ? cloth : material(`${c.item}_trim`, `${title} Trim`, c.trim, rough);
+    const second = () => material(`${c.item}_pattern`, `${title} Pattern`, c.pattern_color, rough);
     const mats: string[] = [cloth];
     mats[slot === 'feet' ? SHOE_TRIM : TRIM] = trim;
     if (slot === 'feet') {
@@ -338,14 +516,41 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       add(title, both, mats, 'shoe');
       continue;
     }
-    const g = slot === 'top' ? top! : bottom!;
-    add(title, garmentSurface(shape, g, cell, slot === 'bottom' && top ? [top] : []), mats, g.bind);
+    const g = cutOf.get(c.item);
+    if (g) {
+      if (c.pattern !== 'plain') {
+        mats[SECOND] = second();
+        if (c.pattern === 'checks')
+          mats[MIXED] = material(
+            `${c.item}_mixed`,
+            `${title} Mixed`,
+            blended(c.color, c.pattern_color, 0.5),
+            rough,
+          );
+      }
+      const pattern = c.pattern === 'plain' ? null : { kind: c.pattern, width: c.pattern_size };
+      const over = garments.slice(garments.indexOf(g) + 1);
+      add(title, garmentSurface(shape, g, cell, over, pattern), mats, g.bind);
+      continue;
+    }
+    const w = slot === 'head' && headgear ? headgear.worn : wornSurface(shape, c.item, garments, cell);
+    if (!w || !w.surface.faces.length) continue;
+    mats[2] = trim;
+    const skirted = garments.some((x) => x.bind === 'skirt');
+    const base = w.bone ? null : field.weights(w.surface.positions, skirted ? 'skirt' : 'cloth');
+    const groups = base ? new Map(groupsOf(base)) : new Map([[w.bone!, ones(w.holds.length)]]);
+    hangOn(shape, groups, w.surface.positions, 0, w.holds);
+    const rest = base
+      ? toRest(w.surface.positions, base, shape.skeleton.model as ReadonlyMap<string, Mat4>)
+      : w.surface.positions;
+    put(title, w.surface, mats, rest, [...groups]);
   }
+  const seen = new Set(parts.flatMap((p) => p.materials));
   return {
     shape,
     face,
     parts,
-    materials,
+    materials: materials.filter((m) => seen.has(m.key)),
     vertices: parts.reduce((a, p) => a + p.mesh.positions.length / 3, 0),
     faces: parts.reduce((a, p) => a + p.mesh.faces.length, 0),
   };

@@ -1,10 +1,10 @@
 # Film characters
 
-People for a film: a body with proportions of its own, hands with fingers, a face, hair and clothes,
-described in a few fields and built from them. A character is an actor of the
-[director's desk](director-desk.md): it is posed, walks, looks, holds and rides with the desk's own
-operators, and shots, checks and the export treat it like the mannequin it can take the place of.
-Code: `packages/core/src/character`; operators: `character.*`.
+People and creatures for a film: a body with proportions of its own, hands with fingers, a face that
+acts, hair and clothes, described in a few fields and built from them. A character is an actor of
+the [director's desk](director-desk.md): it is posed, walks, looks, holds and rides with the desk's
+own operators, and shots, checks and the export treat it like the mannequin it can take the place
+of. Code: `packages/core/src/character`; operators: `character.*`.
 
 Part of [making an animated film](film.md).
 
@@ -41,6 +41,7 @@ that names it.
 | Operator               | What it does                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------- |
 | `character.create`     | Makes a character from a preset, from fields of its own, or from both                    |
+| `character.random`     | Makes a person left to chance, for passers-by and crowds                                 |
 | `character.dress`      | Turns an actor that is in the scene already into a character; its animation stays        |
 | `character.update`     | Changes single fields of a character; ids, keys and materials changed by hand stay       |
 | `character.hands`      | Gives one or both hands a shape, keyed at a frame or as the unkeyed pose                 |
@@ -55,17 +56,26 @@ that names it.
 
 Each is one undo step and works in Object Mode. `character.create` takes the fields below and:
 
-| Parameter    | Default       | Meaning                                               |
-| ------------ | ------------- | ----------------------------------------------------- |
-| `preset`     | none          | A person to start from; the other fields change it    |
-| `name`       | the preset's  | Name of the character; its parts are named after it   |
-| `location`   | the 3D cursor | Where the feet stand                                  |
-| `facing_deg` | 0             | Heading about +Z: 0 faces the front (−Y), 90 faces +X |
-| `pose`       | `stand`       | Pose of the desk to start in                          |
+| Parameter    | Default       | Meaning                                                          |
+| ------------ | ------------- | ---------------------------------------------------------------- |
+| `preset`     | none          | Somebody of the cast to start from; the other fields change them |
+| `name`       | the preset's  | Name of the character; its parts are named after it              |
+| `location`   | the 3D cursor | Where the feet stand                                             |
+| `facing_deg` | 0             | Heading about +Z: 0 faces the front (−Y), 90 faces +X            |
+| `pose`       | `stand`       | Pose of the desk to start in                                     |
 
 `character.dress` takes `actor`, `preset` and the fields. Without a `height` the actor keeps the one
 it has, so that its steps still fit; a character of another age (a child for a grown-up) brings its
 own, and the answer then warns that walks made before slide and should be made again.
+
+`character.random` takes `seed`, `kind`, `detail` and the last four of these. The same seed and kind
+always give the same person, every other seed somebody else: build, face, hair and an outfit whose
+colours go together. The answer holds the `spec`, to go on with in `character.update` or
+`character.create`.
+
+```json
+{ "op": "character.random", "params": { "seed": 12, "kind": "elder", "detail": 0, "location": [3, 6, 0] } }
+```
 
 ## What a character is made from
 
@@ -74,15 +84,18 @@ were given (`spec`) and with every open one filled in (`resolved`).
 
 | Field     | Default                     | Meaning                                                                             |
 | --------- | --------------------------- | ----------------------------------------------------------------------------------- |
+| `species` | `person`                    | A person or a creature, see [Creatures](#creatures)                                 |
+| `coat`    | the species'                | Colours and pattern of a creature's fur                                             |
 | `kind`    | `adult`                     | `adult`, `man`, `woman`, `child`, `toddler`, `elder`: the proportions to start from |
 | `height`  | the kind's                  | Metres to the top of the head without hair, 0.4 to 3                                |
 | `build`   | the kind's                  | Proportions, see below                                                              |
 | `skin`    | a light brown               | Skin colour, `#rrggbb` like all colours                                             |
-| `hair`    | `cap`, brown                | `style` (`cap` or `none`) and `color`, which the brows take too                     |
+| `hair`    | the kind's                  | Cut, colour, length, volume and beard, see [Hair](#hair-and-beards)                 |
 | `eyes`    | the kind's                  | Colour, size and shape of the eyes, see below                                       |
 | `face`    | the kind's                  | Shape of the head, nose, mouth and brows, see below                                 |
-| `clothes` | T-shirt, trousers, sneakers | What is worn: a list of `item`, `color` and `trim`                                  |
+| `clothes` | T-shirt, trousers, sneakers | What is worn, see [Clothes](#clothes)                                               |
 | `detail`  | 1                           | Fineness of the meshes: 0 for crowds, 1, 2 for close-ups                            |
+| `seed`    | 0                           | Seed of what is left to chance: how the locks fall                                  |
 
 ### Build
 
@@ -132,20 +145,111 @@ Dials go from −1 to 1, with 0 the shape's own.
 | `lids`          | −1 … 1   | Wide open to heavy          |
 | `lashes`        | 0 … 1    | Length of the lashes        |
 
+### Hair and beards
+
+Hair is sculpted from locks with volume. The brows take its colour.
+
+| Field of `hair` | Values                                                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `style`         | `side_part`, `short`, `tousled`, `bob`, `fringe`, `long`, `ponytail`, `bun`, `curls`, `afro`, `braids`, `undercut`, `spiky`, `combed_back`, `wreath` (a bald crown), `none` |
+| `color`         | Hair and brows                                                                                                                                                              |
+| `length`        | −1 … 1, shorter to longer within the style                                                                                                                                  |
+| `volume`        | −1 … 1, lying close to full                                                                                                                                                 |
+| `beard`         | `none`, `stubble`, `moustache`, `goatee`, `short`, `full`, `long`                                                                                                           |
+| `beard_color`   | Default: the hair                                                                                                                                                           |
+| `tie`           | Bands of a ponytail, a bun or braids                                                                                                                                        |
+
+A beard moves with the lips and the jaw. Under a hat the hair is pressed flat and what stands above
+it is left out.
+
 ### Clothes
 
-One item for each part of the body; what is left out is bare.
+One item for each part of the body; what is left out is bare. Items lie over each other in the order
+of the table: a coat over a sweater, a cape over the coat.
 
-| Part | Items                          | `trim` colours             |
-| ---- | ------------------------------ | -------------------------- |
-| Top  | `tshirt`, `longsleeve`, `tank` | Collar, armholes of a tank |
-| Legs | `trousers`, `shorts`           | Waistband                  |
-| Feet | `sneakers`, `boots`            | Sole, laces, toe cap       |
+| Part  | Items                                                                      | `trim` colours             |
+| ----- | -------------------------------------------------------------------------- | -------------------------- |
+| Legs  | `trousers`, `shorts`, `skirt`, `dungarees`                                 | Waistband, buttons         |
+| Top   | `tshirt`, `longsleeve`, `tank`, `shirt`, `sweater`, `hoodie`, `dress`      | Collar, cuffs, belt, cords |
+| Over  | `jacket`, `coat`, `raincoat`                                               | Buttons, collar            |
+| Apron | `apron`                                                                    | Strings                    |
+| Feet  | `sneakers`, `boots`, `wellies`                                             | Sole, laces, toe cap       |
+| Hands | `gloves`                                                                   |                            |
+| Back  | `backpack`                                                                 | Lid and straps             |
+| Cape  | `cape`                                                                     | Lining and clasps          |
+| Neck  | `scarf`                                                                    | Bands and fringe           |
+| Eyes  | `glasses`                                                                  |                            |
+| Head  | `cap`, `beanie`, `hat`, `headband`, `sou_wester`, `helmet`, `space_helmet` | Band, brim, crest, ring    |
+
+| Field           | Default              | Meaning                                                             |
+| --------------- | -------------------- | ------------------------------------------------------------------- |
+| `item`          | required             | What it is                                                          |
+| `color`, `trim` | the item's           | Its colours                                                         |
+| `pattern`       | `plain`              | `stripes`, `checks` or `dots` on tops, coats, skirts and trousers   |
+| `pattern_color` | the trim, else white | Second colour of the pattern                                        |
+| `pattern_size`  | 1/45 of the height   | Width of a stripe or a check, or the way from dot to dot, in metres |
+| `fit`           | 0                    | −1 tight … 1 far too large                                          |
+| `length`        | 0                    | −1 shorter … 1 longer                                               |
+
+Patterns are cut into the cloth as faces of a second material; no textures are needed, and the
+colours are changed like any other.
+
+### Creatures
+
+`species` makes a creature that stands on two legs on a person's bones: it walks, sits, holds,
+talks, wears clothes and feels with the same operators, poses and clips as a person, and every
+expression works on its face.
+
+| Species   | What it is like                                           |
+| --------- | --------------------------------------------------------- |
+| `cat`     | Ginger tabby, white paws, whiskers, long tail             |
+| `dog`     | Hanging ears, a dark patch round one eye, white blaze     |
+| `fox`     | White cheeks and throat, dark legs, tall ears, bushy tail |
+| `bear`    | 1.7 m, heavy, round ears, pale muzzle and belly           |
+| `rabbit`  | Long ears, front teeth, large feet                        |
+| `mouse`   | 0.85 m, very large round ears, front teeth, thin tail     |
+| `monster` | Small and round, horns, fangs, spots                      |
+
+`skin` is the main colour of the coat. `coat` holds `second` (muzzle, belly), `dark` (stripes,
+patches), `inner` (hollow of the ears), `nose` and `pattern` (`plain`, `pale`, `tabby`, `patches`,
+`mask`, `spots`). A species brings its own height, build, eyes and brows; `build`, `face` and `eyes`
+change them as they do a person's, `face.ears` the size of its ears. `kind` still tells the age its
+postures have. Clothes are left out unless the spec names some.
+
+```json
+{
+  "op": "character.create",
+  "params": {
+    "name": "Snow",
+    "species": "fox",
+    "skin": "#eef1f4",
+    "coat": { "dark": "#8b98a6", "second": "#ffffff" },
+    "clothes": [{ "item": "scarf", "color": "#3a5f9e" }]
+  }
+}
+```
+
+### What swings
+
+Hair that hangs, a beard, the ears of an animal and its tail, a scarf, a coat, a skirt and a cape
+have chains of bones. The armature lists them in its custom property `follow`, and
+`anim.follow_through {object}` makes them swing after the body once its movement is done. Without it
+they keep their shape and go with the body; a skirt and a long coat then still lie down on the lap
+of somebody who sits.
 
 ### Presets
 
-`ben`, `amara`, `tom`, `mila`, `jun`, `otto`, `walter` and `kara` are eight people of different ages
-and builds. Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3}}`.
+| Presets                                                   | Who                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------- |
+| `ben`, `amara`, `tom`, `kara`                             | Grown-ups in plain clothes                                      |
+| `mila`, `jun`, `otto`, `walter`                           | Two children, a toddler, an old man                             |
+| `mira`, `grandpa`                                         | A girl in a yellow oilskin, an old fisherman with a white beard |
+| `baker`, `sailor`, `gardener`, `astronaut`, `knight`      | People by their work                                            |
+| `musician`, `detective`, `pupil`, `grandmother`, `keeper` |                                                                 |
+| `finn`, `bruno`, `hazel`, `tabs`, `pip`, `rusty`, `grum`  | Fox, bear, rabbit, cat, mouse, dog and monster                  |
+
+Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3}}`. A list of
+`clothes` replaces the preset's as a whole.
 
 ## Hands
 
@@ -287,7 +391,8 @@ property `film_face` of the armature.
 
 - **Bones.** The armature has the 22 bones of the desk's mannequins under the same names, then the
   bones of the fingers (`index.1.L` to `index.3.L`), then helpers, and the bones of the face: `gaze`
-  and `eye`, `lid_upper`, `lid_mid` and `lid_lower` on each side, `jaw`, and `breath` in the chest.
+  and `eye`, `lid_upper`, `lid_mid` and `lid_lower` on each side, `jaw`, and `breath` in the chest;
+  last the chains of what swings (`hair_side.1.L`, `tail_swing.1`, `scarf_…`).
 - **Helpers.** `deltoid`, `elbow`, `buttock` and `knee` follow half of the turn of their joint with
   a Copy Rotation constraint, which keeps the limbs round when they bend. They need no keys, and the
   desk never sets any on them or on bones added by hand.
@@ -306,19 +411,22 @@ in `character_part`. The same spec always gives the same meshes.
 
 ## Cost
 
-At `detail` 1 a character has about 29,000 vertices (0: about 15,000, 2: about 55,000), takes two to
-three seconds to build and 10 to 20 milliseconds a frame to pose, shape and bind. The shape keys of
-its head are 2.6 megabytes of the saved project (0: 1.4, 2: 4.6).
+At `detail` 1 a dressed character has 23,000 to 42,000 vertices (0: 12,000 to 23,000, 2: 45,000 to
+75,000) and takes two to four seconds to build. Dots cost the most: up to 30,000 faces on a long
+coat. Posing, shaping and binding takes 10 to 30 milliseconds a frame. The shape keys of the head
+are 2.6 megabytes of the saved project (0: 1.4, 2: 4.6). Use `detail` 0 for crowds and whoever stays
+small in the picture.
 
 ## Limits
 
-- The skin has no wrinkles, and tears, sweat and beards are not part of the face.
+- The skin has no wrinkles; tears and sweat are not part of the face.
 - The skin over the eyes follows keyed eyes exactly; under a look far up it can show a small fold in
   an extreme close-up.
 - Cues made from a `text` know letters, not pronunciation. Sounds with cues of their own are better.
 - `desk.actor_look_at` turns the head without the eyes.
-- Hair is one short cut or none.
-- Clothes follow the body; they do not swing. A long top bends with the thigh when the character
-  sits, and a short sleeve shows a sharp crease under an arm that is stretched forward.
+- Fur is colour and form, without single hairs.
+- A short sleeve shows a sharp crease under an arm that is stretched forward.
+- `anim.follow_through` is made for the movement there is: run it again after changing that.
+- Whiskers throw thin shadows on the face in hard light.
 - Hands hold one prop each; a prop held by two hands follows the hand it was given to.
-- Characters are people. Animals stay the desk's own.
+- Creatures stand upright. Animals that go on four legs stay the desk's own, without acting faces.

@@ -14,6 +14,7 @@ import {
 } from '../desk/characters/rig';
 import { faceMeasures, type FaceMeasures } from './face-measures';
 import type { CharacterDesign } from './spec';
+import { chainSpecs, swingChains, type SwingChain } from './chains';
 
 /*
  * The bones of a film character. The desk's 22 come first, with their names, order, directions and
@@ -76,6 +77,8 @@ export interface CharacterSkeleton {
   extra: BoneSpec[];
   helpers: HelperBone[];
   fingers: FingerPlan[];
+  /** What swings: hair, scarves, skirts of coats. */
+  chains: SwingChain[];
   hands: Record<Side, HandFrame>;
   /** Rest matrices (character space) of every bone. */
   rest: Map<string, Mat4>;
@@ -159,6 +162,13 @@ const FOUR: readonly FingerPlan[] = [
   },
 ];
 
+/** A paw that can hold things: the cartoon hand with short round fingers. */
+const PAW: readonly FingerPlan[] = FOUR.map((f) => ({
+  ...f,
+  lengths: f.lengths.map((x) => 0.8 * x) as [number, number, number],
+  radius: f.radius.map((r) => 1.16 * r) as [number, number],
+}));
+
 /** A direction of the hand's frame in character space. */
 export function handDirection(h: HandFrame, d: Readonly<Vec3>): Vec3 {
   return [0, 1, 2].map((k) => h.along[k] * d[0] + h.across[k] * d[1] + h.palm[k] * d[2]) as Vec3;
@@ -237,6 +247,15 @@ function faceBones(f: FaceMeasures, extra: BoneSpec[], helpers: HelperBone[]): v
     helpers.push({ name: `lid_mid.${S}`, follows: `lid_upper.${S}` });
   }
   extra.push({ name: 'jaw', parent: 'head', head: f.jaw.head, tail: f.jaw.tail, zAxis: down });
+  if (f.ears)
+    for (const S of SIDES)
+      extra.push({
+        name: `ear.${S}`,
+        parent: 'head',
+        head: f.ears.root[S],
+        tail: f.ears.tip[S],
+        zAxis: [0, 1, 0],
+      });
 }
 
 /** The bones of a character, their rest and the pose its meshes are modelled in. */
@@ -248,7 +267,9 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
   const model = new Map<string, Mat4>();
   for (const b of desk) model.set(b.name, identity4());
   const spec = new Map(desk.map((b) => [b.name, b]));
-  const fingers = (design.build.fingers === 3 ? FOUR : FIVE).map((f) => ({ ...f }));
+  const fingers = (design.species !== 'person' ? PAW : design.build.fingers === 3 ? FOUR : FIVE).map((f) => ({
+    ...f,
+  }));
   const hands = {} as Record<Side, HandFrame>;
 
   for (const S of SIDES) {
@@ -320,7 +341,12 @@ export function characterSkeleton(design: CharacterDesign): CharacterSkeleton {
     zAxis: [0, 0, 1],
   });
   for (const b of extra) if (!model.has(b.name)) model.set(b.name, model.get('head')!);
+  const chains = swingChains(design, marks, face);
+  for (const b of chainSpecs(chains)) {
+    extra.push(b);
+    model.set(b.name, model.get(b.parent!)!);
+  }
   const rest = new Map<string, Mat4>();
   for (const [name, r] of restMatrices(boneData([...bones, ...extra]))) rest.set(name, r.matrix);
-  return { marks, face, bones, extra, helpers, fingers, hands, rest, model };
+  return { marks, face, bones, extra, helpers, fingers, chains, hands, rest, model };
 }
