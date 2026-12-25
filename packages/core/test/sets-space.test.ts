@@ -154,7 +154,7 @@ describe('the pieces of a set, for cameras and people', () => {
     const { collection, marks } = ok('set.create', { kind: 'INTERIOR', variant: 'KITCHEN' });
     const space = spaceOf(doc, collection);
     const [x, y] = marks.find((m: { name: string }) => m.name === 'door').at;
-    const hall = space.rooms.find((r) => r.label === 'Hallway')!;
+    const hall = space.pieces((label) => /hallway$/i.test(label))[0];
     const behind: Vec3 = [(hall.min[0] + hall.max[0]) / 2, y, 1];
     expect(Math.abs(behind[0] - x)).toBeLessThan(2.5);
     expect(space.inRoom(behind)).toBe(false);

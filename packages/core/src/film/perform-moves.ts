@@ -120,7 +120,7 @@ export class PerformMoves {
     const { who } = p.b;
     const { room } = this.o;
     const [near] = goal.places;
-    const there = !!near && p.stance === 'stand' && !goal.seat && flat(near, p.at) < 0.3;
+    const there = !!near && p.stance === 'stand' && !goal.seat && flat(near, p.at) < (goal.exact ? 0.05 : 0.3);
     if (there && !goal.out) {
       const yaw = goal.yaw(p.at);
       if (yaw !== null) this.turn(p, yaw, t.from, text);
@@ -214,7 +214,7 @@ export class PerformMoves {
       return null;
     }
     const yaw = goal.yaw(p.at);
-    if (yaw !== null && Math.abs(wrap(yaw - p.yaw)) > 0.35) this.turn(p, yaw, to, text);
+    if (yaw !== null && Math.abs(wrap(yaw - p.yaw)) > (goal.exact ? 0.06 : 0.35)) this.turn(p, yaw, to, text);
     this.gaze.arrives(p, to, back, text, goal.what);
     return null;
   }

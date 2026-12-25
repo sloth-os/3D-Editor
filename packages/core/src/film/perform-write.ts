@@ -58,6 +58,8 @@ export type SpokenLine = (line: number) => string | null;
 /** How far a door is opened (degrees), and how long it swings (s). */
 export const DOOR_DEG = 82;
 const DOOR_SWINGS_S = 1.4;
+/** So long after somebody has arrived a hand sets off (s). */
+const ARRIVES_S = 0.15;
 
 /** Somebody's body as far as it is written. */
 class BodyRun {
@@ -66,6 +68,8 @@ class BodyRun {
   /** How high they sit over the floor. */
   seat: number | undefined;
   free: number;
+  /** From here on their hands are free: after a walk the feet still close the last step. */
+  hands: number;
   shown = true;
   /** They are here since a cut: what they do then begins with it. */
   sudden = true;
@@ -81,7 +85,7 @@ class BodyRun {
     this.person = isHumanoidKind(meta.kind);
     this.stance = p.stance;
     this.seat = p.floor === null || p.stance === 'lie' ? undefined : p.at[2] - p.floor;
-    this.free = p.frame ?? span.from;
+    this.free = this.hands = p.frame ?? span.from;
     this.round = seedOf(p.who);
     this.waits = !!p.pose;
   }
@@ -172,10 +176,10 @@ export class PerformWriter {
 
   /** Something that takes somebody's whole body. */
   private whole(r: BodyRun, a: Act): void {
-    const { doc } = this;
+    const { doc, times } = this;
     const { p, person } = r;
     const id = p.actor;
-    const from = Math.max(r.free, a.from);
+    const from = Math.max(a.type === 'DOOR' ? r.hands : r.free, a.from);
     this.tried(p, a, () => {
       if (!r.waits) this.idle(r, from);
       r.waits = false;
@@ -191,7 +195,9 @@ export class PerformWriter {
           refreshAttached(doc, id);
           r.free = Math.ceil(w.frame_settled);
           r.stance = 'stand';
-          break;
+          r.hands = Math.min(r.free, Math.ceil(w.frame_end) + Math.round(ARRIVES_S * times.fps));
+          r.sudden = false;
+          return;
         }
         case 'CUT':
           // the picture is cut here: what they were doing goes on up to it
@@ -203,13 +209,15 @@ export class PerformWriter {
           });
           r.shown = a.shown;
           r.stance = a.stance;
-          r.free = a.from;
+          r.free = r.hands = a.from;
           r.sudden = true;
           return;
         case 'TURN':
           this.turn(id, a.yaw, a.from, a.to);
           r.free = Math.max(r.free, a.to);
-          break;
+          r.hands = Math.max(r.hands, a.to);
+          r.sudden = false;
+          return;
         case 'STANCE':
           r.free = this.stance(id, a, person, r.seat);
           r.stance = a.stance;
@@ -224,6 +232,7 @@ export class PerformWriter {
           break;
       }
       r.sudden = false;
+      r.hands = r.free;
     });
   }
 
@@ -231,7 +240,7 @@ export class PerformWriter {
   private together(r: BodyRun, other: BodyRun | undefined, a: ActOfType<'TOGETHER'>): void {
     if (!other) return;
     const both = [r, other];
-    const from = Math.max(a.from, ...both.map((x) => x.free));
+    const from = Math.max(a.from, ...both.map((x) => x.hands));
     this.tried(r.p, a, () => {
       for (const x of both) {
         if (!x.waits) this.idle(x, from);
@@ -250,7 +259,7 @@ export class PerformWriter {
         { frame: ends, what: 'part' },
       ]);
       for (const x of both) {
-        x.free = Math.max(x.free, Math.ceil(done.frames[1]));
+        x.free = x.hands = Math.max(x.free, Math.ceil(done.frames[1]));
         x.stance = 'stand';
         x.sudden = false;
       }

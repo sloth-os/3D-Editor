@@ -232,9 +232,9 @@ describe('who he and she are', () => {
   });
 
   it('is who was named before, in a sentence that opens with it and names another', () => {
-    const text = 'PIP stands up. She runs to BEN and hugs him.\n\nBen laughs.';
-    const b = scene(text).beats.find((x) => x.deeds.some((d) => d.verb === 'hug'))!;
-    expect(b.by).toBe('PIP');
+    const text = 'ANNA stands up. She runs to BEN and hugs him.';
+    const b = scene(text, TALK).beats.find((x) => x.deeds.some((d) => d.verb === 'hug'))!;
+    expect(b.by).toBe('ANNA');
     expect(b.deeds.find((d) => d.verb === 'hug')!.partner).toBe('BEN');
   });
 

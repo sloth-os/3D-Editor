@@ -487,7 +487,7 @@ const FLOOR_UNDER_WALLS_M = 0.12;
 const SHELL = /\b(?:floor|wall|ceiling|roof)$/i;
 
 /** What lies behind the door of a room (kinds/room.ts), and how far it reaches into the wall between (m). */
-const HALLWAY = /^hallway\b/i;
+const HALLWAY = /\bhallway(?: \d+)?$/i;
 const HALL_REACH_M = 0.25;
 const reaching = (b: Pick<SetPiece, 'min' | 'max'>, by: number): Pick<SetPiece, 'min' | 'max'> => ({
   min: [b.min[0] - by, b.min[1] - by, b.min[2]],

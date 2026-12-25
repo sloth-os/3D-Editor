@@ -12,12 +12,13 @@ import {
   yawTo,
   type Act,
   type ActClip,
+  type Bodies,
   type ClipAct,
+  type Goal,
   type HandsAt,
   type PerformThing,
   type Player,
 } from './perform-stage';
-import type { TogetherWhat } from '../clips/act/together';
 import { TURNS_FROM } from './perform-gaze';
 import { headNoun } from './script-words';
 import { isCalled } from './stage-marks';
@@ -67,24 +68,15 @@ const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/
 const PICKS_UP = 'pick_up';
 /** The clip of hands on a wheel. */
 const STEERS = 'turn_wheel';
-/** What two do with each other's bodies. */
-type Both = Exclude<TogetherWhat, 'give' | 'hand_in_hand'>;
-/** How far apart they are about, how long it lasts and how long they hold it (s). */
-const APART_M: Readonly<Record<Both, number>> = {
-  hug: 0.45,
-  handshake: 0.8,
-  high_five: 0.75,
-  shoulder: 0.6,
-  arm_around: 0.45,
-};
-const TOGETHER_S: Readonly<Record<Both, number>> = {
+/** How long what two do together lasts, and how long they hold it (s). */
+const TOGETHER_S: Readonly<Record<Bodies, number>> = {
   hug: 4.2,
   handshake: 2.4,
   high_five: 1.4,
   shoulder: 2.6,
   arm_around: 2.8,
 };
-const HOLDS_S: Readonly<Record<Both, number>> = {
+const HOLDS_S: Readonly<Record<Bodies, number>> = {
   hug: 1.6,
   handshake: 1.1,
   high_five: 0.1,
@@ -272,7 +264,7 @@ export class PerformHands extends PerformMoves {
   }
 
   /** What two do together by the words of a deed, with the hands of both; null for anything else. */
-  protected togetherIn(d: ScriptDeed): Both | null {
+  protected togetherIn(d: ScriptDeed): Bodies | null {
     const words = `${d.object} ${d.rest}`;
     if (HUGS.test(d.verb) && d.verb !== 'hold') return 'hug';
     if (d.verb === 'shake' && /\bhands?\b/i.test(words)) return 'handshake';
@@ -289,7 +281,7 @@ export class PerformHands extends PerformMoves {
   /** Has two do something with each other, on their feet: whoever begins it goes there. */
   protected together(
     p: Player,
-    what: Both,
+    what: Bodies,
     d: ScriptDeed,
     b: ScriptBeat,
     t: ActTime,
@@ -305,8 +297,16 @@ export class PerformHands extends PerformMoves {
     // once they are where they go
     const meets = other.way && other.way.to > t.from ? Math.min(other.free, t.to + this.frames(3)) : 0;
     const begin = Math.max(t.from, meets);
-    const why = this.stepsTo(p, other, APART_M[what], 0.2, { from: begin, to: t.to }, b.text);
-    if (why) return why;
+    const place = this.o.meet?.(p.b.who, other.b.who, what, p.at, { at: other.at, yaw: other.yaw });
+    if (place) {
+      const goal: Goal = { places: [place.at], yaw: () => place.yaw, what: other.b.who, exact: true };
+      const pace = 1.1 * Math.sqrt(p.b.height / 1.7);
+      // no room to stand before them: as near as they get
+      const why = this.walk(p, goal, this.forHands({ from: begin, to: t.to }), pace, b.text, 'walk');
+      if (why) return d.partner ? this.touches(p, d, b, t) : why;
+      if (other.free <= p.free)
+        this.turn(other, place.turn, Math.max(begin, other.free, p.free - this.frames(0.5)), b.text);
+    }
     const from = Math.max(begin, p.free, Math.min(other.free, begin + this.frames(3)));
     const low = Math.min(p.b.height, other.b.height) < KNEELS * Math.max(p.b.height, other.b.height);
     const to = from + this.frames(TOGETHER_S[what] + (what === 'hug' && low ? KNEEL_S : 0));
@@ -317,7 +317,7 @@ export class PerformHands extends PerformMoves {
       this.gaze.look(x, { type: 'WHO', who: y.b.who }, from - 4, b.text);
       // cheek to cheek nobody looks at the other
       if (what === 'hug') this.gaze.end(x, from + this.frames(0.6));
-      x.yaw = yawTo(x.at, y.at);
+      x.yaw = place ? (x === p ? place.yaw : place.turn) : yawTo(x.at, y.at);
       x.free = to;
       x.way = null;
       x.seat = null;
@@ -400,7 +400,7 @@ export class PerformHands extends PerformMoves {
     if (behind) this.put(p, at, place.at, place.yaw, text);
     else {
       if (was === 'open') room.open?.(id, true);
-      const goal = { places: [place.at], yaw: () => place.yaw, what: thing.label };
+      const goal = { places: [place.at], yaw: () => place.yaw, what: thing.label, exact: true };
       const why = this.walk(p, goal, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), text, 'walk');
       if (why) return why;
     }

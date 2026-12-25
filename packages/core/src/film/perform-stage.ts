@@ -1,7 +1,7 @@
 import type { ExpressionName } from '../character/face-controls';
 import type { Vec3 } from '../math/types';
 import type { DoorPlace } from '../clips/act/door';
-import type { TogetherWhat } from '../clips/act/together';
+import type { TogetherPlace, TogetherWhat } from '../clips/act/together';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
@@ -176,6 +176,9 @@ export interface LateAct {
   shot: string;
 }
 
+/** What two do with each other's bodies. */
+export type Bodies = Exclude<TogetherWhat, 'give' | 'hand_in_hand'>;
+
 export interface PerformInput {
   scene: PresenceScene & Pick<ScriptScene, 'lines'>;
   times: SceneTimes;
@@ -196,6 +199,14 @@ export interface PerformInput {
     from: Readonly<Vec3>,
     o: { to: 'open' | 'closed'; swing: 'push' | 'pull'; was: 'open' | 'closed' },
   ): DoorPlace | null;
+  /** Where `who` coming from `from` stands to do something with somebody on their feet. */
+  meet?(
+    who: string,
+    other: string,
+    what: Bodies,
+    from: Readonly<Vec3>,
+    to: { at: Readonly<Vec3>; yaw: number },
+  ): TogetherPlace;
   /** Somebody's way to talk: a clip for a line of so many seconds. */
   talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
 }
@@ -254,6 +265,8 @@ export interface Goal {
   /** Whoever sits down there does so on the ground. */
   low?: boolean;
   what: string;
+  /** To the hand: both the place and the way to face there. */
+  exact?: boolean;
   /** They are gone when they arrive. */
   out?: boolean;
   /** They step back to it. */
@@ -261,10 +274,6 @@ export interface Goal {
   /** Where the way begins when nobody sees them get there: on this side of the square they cross. */
   from?: Vec3;
 }
-
-/** What a body does with somebody else: both are busy with it. */
-export const isWith = (a: Act, who: string): boolean =>
-  a.who === who || (a.type === 'TOGETHER' && a.with === who);
 
 /** The people of a scene as it goes on. */
 export class PerformStage {

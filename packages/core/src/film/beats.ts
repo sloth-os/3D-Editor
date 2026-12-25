@@ -550,8 +550,12 @@ export class BeatReader {
         const lately = not
           ? [...this.recent].reverse().find((n) => n !== not && this.book.called.get(n) === g)
           : this.lastOf.get(g);
+        // 'runs to BEN and hugs him', when nothing else tells what Ben is called
+        const beside = not
+          ? people.filter((x) => x.at < i && x.name !== not && !this.book.called.get(x.name)).pop()?.name
+          : undefined;
         const one = this.last === not || this.book.called.get(this.last ?? '') ? null : this.last;
-        const name = earlier ?? lately ?? one;
+        const name = earlier ?? beside ?? lately ?? one;
         if (name && !named.some((n) => i >= n.at && i < n.to))
           people.push({
             name,

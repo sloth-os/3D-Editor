@@ -14,6 +14,7 @@ import { ContentHash } from '../util/content-hash';
 import { Carriers, carriedBy, tieAboard, worldFrom } from './aboard';
 import { filmBreakdown } from './breakdown';
 import { doorPlace } from '../clips/act/door';
+import { togetherPlace } from '../clips/act/together';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
@@ -163,6 +164,8 @@ function performOnGround(
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     door: (id, who, from, how) =>
       doorPlace(doc, metas.get(who)!.id, id, times.start, from, { ...how, angle: DOOR_DEG }),
+    meet: (who, other, what, from, to) =>
+      togetherPlace(doc, metas.get(who)!.id, metas.get(other)!.id, what, times.start, from, to),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
   /** Things that stay as they are. */
