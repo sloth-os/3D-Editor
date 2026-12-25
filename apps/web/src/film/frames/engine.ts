@@ -1,6 +1,7 @@
 import {
   SceneDoc,
   createExportRenderDocument,
+  filmChecks,
   renderFilmFrame,
   type ExportRenderDocument,
 } from '@3d-editor/core';
@@ -48,6 +49,7 @@ export function serveFrames(
         return post({ id: r.id, ok: true, result: null }, []);
       }
       if (!entry) throw new Error('No document yet');
+      if (r.type === 'checks') return post({ id: r.id, ok: true, result: filmChecks(entry.doc) }, []);
       const result = await draw(entry, r.wish);
       post({ id: r.id, ok: true, result }, result.data ? [result.data.buffer] : []);
     } catch (e) {

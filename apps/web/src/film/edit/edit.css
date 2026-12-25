@@ -46,6 +46,12 @@
   width: 74px;
   accent-color: var(--accent-hi);
 }
+.edit-place {
+  flex: 1;
+  min-width: 60px;
+  margin: 0 8px;
+  accent-color: var(--accent-hi);
+}
 .edit-names {
   display: flex;
   flex-direction: column;

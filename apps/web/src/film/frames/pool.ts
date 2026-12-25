@@ -1,4 +1,4 @@
-import type { SceneDoc } from '@3d-editor/core';
+import type { FilmFinding, SceneDoc } from '@3d-editor/core';
 import { DocThread, pageWorker, type Answer, type WorkerLike } from '../../playback/doc-thread';
 import { serveFrames } from './engine';
 import type { FrameRequest, Picture, PictureWish } from './protocol';
@@ -20,11 +20,11 @@ export interface FramePoolOptions {
 }
 
 interface Job {
-  wish: PictureWish;
+  work: { type: 'picture'; wish: PictureWish } | { type: 'checks' };
   urgency: number;
   order: number;
   signal?: AbortSignal;
-  resolve(p: Picture): void;
+  resolve(result: never): void;
   reject(e: Error): void;
 }
 
@@ -53,8 +53,17 @@ export class FramePool {
 
   /** Draws a picture; rejects with `Dropped` when `signal` says it is not wanted before it begins. */
   draw(wish: PictureWish, urgency: number, signal?: AbortSignal): Promise<Picture> {
+    return this.ask({ type: 'picture', wish }, urgency, signal);
+  }
+
+  /** What is missing or wrong in the film as it is (core `filmChecks`), found without holding up the page. */
+  checks(signal?: AbortSignal): Promise<FilmFinding[]> {
+    return this.ask({ type: 'checks' }, URGENCY.AHEAD, signal);
+  }
+
+  private ask<T>(work: Job['work'], urgency: number, signal?: AbortSignal): Promise<T> {
     return new Promise((resolve, reject) => {
-      this.queue.push({ wish, urgency, order: this.order++, signal, resolve, reject });
+      this.queue.push({ work, urgency, order: this.order++, signal, resolve, reject });
       this.pump();
     });
   }
@@ -90,7 +99,7 @@ export class FramePool {
       mine.busy = true;
       mine.thread.send(this.source.doc, this.source.revision());
       mine.thread
-        .ask<Picture>({ type: 'picture', wish: job.wish })
+        .ask<never>(job.work)
         .then(job.resolve, job.reject)
         .finally(() => {
           mine.busy = false;

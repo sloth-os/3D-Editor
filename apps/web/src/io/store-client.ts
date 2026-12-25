@@ -351,6 +351,8 @@ export interface ExportJob {
   files: ExportFile[];
   /** The export of a film: absent on one of single shots. */
   film?: FilmJob;
+  /** It stays under this name until it is taken back. */
+  published?: { name: string; version: number; note: string; at: string };
 }
 
 /** Whether a job has ended (it changes no more). */
@@ -424,6 +426,18 @@ export async function deleteVideoExport(
   return requestJson<ExportJob>(videoExportsPath(project, exportId), 'Deleting the export', {
     method: 'DELETE',
     signal,
+  });
+}
+
+/** Keeps a finished export under a name and a version, or takes it back (`publish: false`). */
+export async function publishVideoExport(
+  project: string,
+  exportId: string,
+  body: { publish?: boolean; name?: string; version?: number; note?: string },
+): Promise<ExportJob> {
+  return requestJson<ExportJob>(`${videoExportsPath(project, exportId)}/publish`, 'Publishing the film', {
+    method: 'POST',
+    body,
   });
 }
 

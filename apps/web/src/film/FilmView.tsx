@@ -9,6 +9,7 @@ import { FilmComposer, type Composed } from './composer';
 import { Dropped, URGENCY } from './frames/pool';
 import { picturesOf } from './pictures';
 import { previewOf } from './preview';
+import { NotesOverlay } from './review/NotesOverlay';
 import './film.css';
 
 /*
@@ -194,6 +195,7 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
         />
         {exact?.picture && <ExactPicture picture={exact.picture} />}
         {s.view.cameraGuides.value && <i class="film-safe" />}
+        {!playing && <NotesOverlay s={s} frame={picture.frame} />}
       </div>
       <div class="film-corner" onPointerDown={(e) => e.stopPropagation()}>
         <span class="film-time" data-testid="film-time">

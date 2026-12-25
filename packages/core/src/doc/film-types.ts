@@ -464,6 +464,15 @@ export interface SceneHour {
 }
 
 /** A note of a review of the shot. */
+/** A line drawn over the picture of a review note. */
+export interface NoteStroke {
+  /** '#rrggbb' */
+  color: string;
+  /** Width as a share of the picture's height. */
+  width: number;
+  /** x, y, x, y …: shares of the picture's width and height, from its upper left corner. */
+  points: number[];
+}
 export interface ReviewNote {
   id: string;
   author: string;
@@ -472,6 +481,8 @@ export interface ReviewNote {
   frame: number | null;
   resolved: boolean;
   created_at: string;
+  /** What was drawn over the picture (absent: nothing). */
+  drawing?: NoteStroke[];
 }
 
 /** A line of the script heard in a shot (or the part of it heard there). */

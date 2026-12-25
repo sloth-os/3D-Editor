@@ -19,7 +19,7 @@ import { SequenceStrip } from './director/SequenceStrip';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
 import { settleWorkspace } from './enter-workspace';
-import { LoadedPanel, opensOn, panelsOf, placeTabs } from './panels';
+import { LoadedPanel, mainShown, opensOn, panelsOf, placeTabs, showMain } from './panels';
 import { TabStrip, useTabStrip } from './tab-strip';
 import { hoveredArea, run } from '../editor/editor';
 import { createProject } from '../project/manager';
@@ -505,6 +505,41 @@ function workspaceTabs(s: ProjectSession, ws: Workspace): ExtraBottomTab[] {
   ];
 }
 
+/**
+ * The area over the bottom one: the viewport, and where the workspace has main panels (panels.tsx) a strip
+ * of tabs that puts one of them in its place. The viewport stays under it, so nothing is loaded again.
+ */
+function MainArea({ s, ws }: { s: ProjectSession; ws: Workspace }) {
+  const panels = panelsOf(ws, 'main');
+  const id = mainShown(ws);
+  const def = panels.find((p) => p.id === id);
+  return (
+    <div class="column main-area">
+      {panels.length > 0 && (
+        <TabStrip
+          label="What the main area shows"
+          testIdPrefix="main-tab-"
+          chosen={def?.id ?? 'viewport'}
+          onChoose={(tab) => showMain(ws, tab === 'viewport' ? null : tab)}
+          tabs={[
+            ...panels.filter((p) => opensOn(p, ws)),
+            { id: 'viewport', label: WORKSPACES[ws].enter?.filmView ? 'Picture' : '3D View' },
+            ...panels.filter((p) => !opensOn(p, ws)),
+          ]}
+        />
+      )}
+      <div class="column main-stage">
+        <Viewport session={s} />
+        {def && (
+          <div class="main-panel" onPointerEnter={() => (hoveredArea.value = 'other')}>
+            <LoadedPanel key={def.id} def={def} s={s} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Editor({ s }: { s: ProjectSession }) {
   const ws = workspace.value;
   const { bottom, tabs, minBottom, side, sizes } = WORKSPACES[ws];
@@ -520,7 +555,7 @@ function Editor({ s }: { s: ProjectSession }) {
   return (
     <div class="main">
       <div class="column" style={{ flex: 1 }}>
-        <Viewport session={s} />
+        <MainArea s={s} ws={ws} />
         <BottomPane
           s={s}
           initial={opens?.id ?? bottom}

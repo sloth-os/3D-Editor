@@ -1,0 +1,160 @@
+/* the mixer (Mixer.tsx) */
+.mixer {
+  height: 100%;
+}
+.mixer-desk {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto hidden;
+  touch-action: pan-x;
+}
+.mixer-strip {
+  display: flex;
+  flex: 0 1 132px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 112px;
+  padding: 8px 12px 10px;
+  border-right: 1px solid var(--border);
+}
+.mixer-strip h3 {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--border-light);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mixer-strip.quiet .mixer-throw,
+.mixer-strip.quiet output {
+  opacity: 0.45;
+}
+.mixer-level {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 90px;
+}
+.mixer-throw {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+}
+.mixer-scale {
+  position: relative;
+  width: 16px;
+  margin: 8px 0;
+}
+.mixer-scale i {
+  position: absolute;
+  right: 0;
+  color: var(--text-faint);
+  font-size: 9.5px;
+  font-style: normal;
+  line-height: 1;
+  transform: translateY(50%);
+}
+.mixer-fader {
+  width: 24px;
+  height: 100%;
+  margin: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  accent-color: var(--accent-hi);
+  cursor: ns-resize;
+  touch-action: none;
+}
+.mixer-meter {
+  width: 10px;
+  height: calc(100% - 16px);
+  margin: 8px 0;
+  border-radius: 2px;
+}
+.whole .mixer-meter {
+  width: 24px;
+}
+.mixer output {
+  padding-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.mixer-switches {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.mixer-switch {
+  width: 28px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-input);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mixer-switch:hover {
+  background: var(--bg-input-hover);
+}
+.mixer-switch.mute.on {
+  background: #a5473a;
+  color: #fff;
+}
+.mixer-switch.solo.on {
+  background: #d9b23a;
+  color: #221c06;
+}
+.mixer-make {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 34px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.mixer-make button {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #9cc0ff;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.mixer-make button:hover {
+  text-decoration: underline;
+}
+.mixer-strip.whole {
+  display: grid;
+  flex: 1 0 300px;
+  grid-template-columns: 60px minmax(200px, 300px);
+  grid-template-rows: auto 1fr;
+  gap: 6px 14px;
+  border-right: 0;
+}
+.mixer-strip.whole h3 {
+  grid-column: 1 / -1;
+}
+.mixer-fields {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.mixer-fields label {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+}
+.mixer-fields p {
+  margin: 2px 0;
+  color: var(--text-dim);
+}

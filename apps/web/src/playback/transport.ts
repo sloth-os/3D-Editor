@@ -1,5 +1,8 @@
 import { batch, effect, signal, untracked, type Signal } from '@preact/signals';
 import {
+  filmSample,
+  type FilmFinding,
+  type SoundBus,
   filmFrameOfScene,
   filmPictureAt,
   type FilmShot,
@@ -17,7 +20,7 @@ import { stopSequence } from '../ui/director/playback';
 import { cutOf } from './film';
 import { decodeSoundFile, SoundPlayer, type SoundPlayerOptions, type SoundProgram } from './sound-player';
 import { SoundThread, type SoundWorkerFactory } from './sound-thread';
-import type { MixBlock, Peaks } from './protocol';
+import { METER_STEP, type MixBlock, type Peaks } from './protocol';
 
 /*
  * The film's transport (docs/film-interface.md, "Playing the film"): the film frame shown, playing it at
@@ -29,6 +32,8 @@ import type { MixBlock, Peaks } from './protocol';
 const VOLUME_KEY = '3d-editor:film-volume';
 /** Columns a second of the waveforms. */
 export const PEAK_RATE = 60;
+/** Mixed blocks whose levels are kept for the meters. */
+const METERS_KEPT = 48;
 /** Quiet time after an edit before the film's loudness is measured again. */
 const MEASURE_AFTER_MS = 700;
 /** Speeds J and L go through. */
@@ -69,6 +74,9 @@ export class Transport {
   readonly problems = signal<readonly string[]>([]);
   /** The loudness of the film as last measured. */
   readonly levels = signal<MixMeasurement['levels'] | null>(null);
+  /** Buses this person listens to alone; none: to all. */
+  readonly solo = signal<ReadonlySet<SoundBus>>(new Set());
+  private readonly meters: { start: number; count: number; levels: MixBlock['levels'] }[] = [];
   readonly player: SoundPlayer;
 
   private readonly mixing: SoundThread;
@@ -119,7 +127,15 @@ export class Transport {
 
   private async mix(start: number, count: number): Promise<MixBlock> {
     this.mixing.send(this.s.doc, this.revision());
-    const b = await this.mixing.ask<MixBlock & { problems: string[] }>({ type: 'mix', start, count });
+    const solo = this.solo.peek();
+    const b = await this.mixing.ask<MixBlock & { problems: string[] }>({
+      type: 'mix',
+      start,
+      count,
+      ...(solo.size ? { buses: [...solo] } : {}),
+    });
+    this.meters.push({ start, levels: b.levels, count });
+    if (this.meters.length > METERS_KEPT) this.meters.shift();
     if (b.problems.join() !== this.problems.peek().join()) this.problems.value = b.problems;
     return b;
   }
@@ -134,6 +150,10 @@ export class Transport {
         const gain = this.muted.value ? 0 : this.volume.value;
         this.player.setVolume(gain);
         writeStorage(VOLUME_KEY, String(this.volume.value));
+      }),
+      effect(() => {
+        void this.solo.value;
+        if (this.player.playing) this.player.renew();
       }),
       // the film was changed: the same frame of it, and the sound from now on
       effect(() => {
@@ -281,6 +301,24 @@ export class Transport {
     const p = await this.measuring.ask<PcmSound>({ type: 'sound', recipe });
     this.player.playOnce(p.channels, p.rate);
     return p.channels[0].length / p.rate;
+  }
+
+  /** The levels (highest samples, 1: full scale) at a film frame, as far as it was mixed for playing. */
+  levelsAt(frame: number): MixBlock['levels'] | null {
+    const at = filmSample(frame, this.fps());
+    for (let i = this.meters.length - 1; i >= 0; i--) {
+      const m = this.meters[i];
+      if (at < m.start || at >= m.start + m.count) continue;
+      const k = Math.floor((at - m.start) / METER_STEP);
+      return Object.fromEntries(Object.entries(m.levels).map(([bus, v]) => [bus, v.subarray(k, k + 1)]));
+    }
+    return null;
+  }
+
+  /** What is heard to be wrong in the whole film (core `listenFilm`); null when it changed meanwhile. */
+  listenThrough(): Promise<FilmFinding[] | null> {
+    this.measuring.send(this.s.doc, this.revision());
+    return this.measuring.ask<FilmFinding[] | null>({ type: 'listen' });
   }
 
   /** Moves to a film frame; playing goes on from there. */

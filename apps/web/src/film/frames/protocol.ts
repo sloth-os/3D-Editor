@@ -16,7 +16,10 @@ export interface PictureWish {
 }
 
 export type FrameRequest = { id: number } & (
-  { type: 'doc'; doc: DocPayload } | { type: 'picture'; wish: PictureWish }
+  | { type: 'doc'; doc: DocPayload }
+  | { type: 'picture'; wish: PictureWish }
+  /** Looks through the film for what is missing or wrong: FilmFinding[]. */
+  | { type: 'checks' }
 );
 
 export type Picture =

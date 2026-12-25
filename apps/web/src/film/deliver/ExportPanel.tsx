@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   filmExportSize,
   filmTimecode,
@@ -9,15 +9,7 @@ import {
 } from '@3d-editor/core';
 import { readStorage, writeStorage } from '../../app/safe-storage';
 import { serverConfig } from '../../app/store';
-import {
-  deleteVideoExport,
-  exportFinished,
-  listVideoExports,
-  startFilmExport,
-  videoExportFileUrl,
-  type ExportFile,
-  type ExportJob,
-} from '../../io/store-client';
+import { exportFinished, videoExportFileUrl, type ExportFile, type ExportJob } from '../../io/store-client';
 import { transportOf } from '../../playback/transport';
 import { filmRevisionOf } from '../../project/revisions';
 import {
@@ -25,12 +17,12 @@ import {
   formatSeconds,
   projectOnServer,
   serverExportReason,
-  useExportPolling,
 } from '../../ui/dialogs/ExportVideoDialog';
 import { Checkbox, EnumButtons, Panel, Row, SelectField } from '../../ui/fields/fields';
 import { Icon } from '../../ui/icons';
-import type { PanelProps } from '../../ui/panels';
+import { showMain, type PanelProps } from '../../ui/panels';
 import '../edit/edit.css';
+import { filmJobsOf } from './jobs';
 import './deliver.css';
 
 /*
@@ -163,8 +155,6 @@ function kept(): DeliverChoice {
   }
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 export function ExportPanel({ s }: PanelProps) {
   void filmRevisionOf(s).value;
   const t = transportOf(s);
@@ -173,58 +163,23 @@ export function ExportPanel({ s }: PanelProps) {
   const cfg = serverConfig.value;
   const reason = serverExportReason(cfg, projectOnServer(s));
   const [choice, setChoice] = useState<DeliverChoice>(kept);
-  const [jobs, setJobs] = useState<ExportJob[]>([]);
-  const [shown, setShown] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const films = filmJobsOf(s.id);
+  const jobs = films.list.value;
+  const error = films.error.value;
   const [busy, setBusy] = useState(false);
-  const gone = useRef(new Set<string>());
-  const job = jobs.find((j) => j.id === shown) ?? null;
+  const job = jobs.find((j) => j.id === films.shown.value) ?? null;
   const set = (patch: Partial<DeliverChoice>) => {
     const next = { ...choice, ...patch };
     setChoice(next);
     writeStorage(KEY, JSON.stringify(next));
   };
 
-  useEffect(() => {
-    if (reason) return;
-    const ctrl = new AbortController();
-    listVideoExports(s.id, ctrl.signal)
-      .then((list) => {
-        const films = list.filter((j) => j.film);
-        setJobs(films);
-        setShown((id) => id ?? films.find((j) => !exportFinished(j.status))?.id ?? films[0]?.id ?? null);
-      })
-      .catch((e: unknown) => ctrl.signal.aborted || setError(message(e)));
-    return () => ctrl.abort();
-  }, [s.id, reason]);
-  const onJob = useCallback((j: ExportJob) => {
-    // an answer from before it was cancelled
-    if (!gone.current.has(j.id)) setJobs((list) => list.map((x) => (x.id === j.id ? j : x)));
-  }, []);
-  useExportPolling(reason ? null : s.id, job, onJob, setError);
+  useEffect(() => (reason ? undefined : films.watch()), [films, reason]);
 
   const start = async () => {
     setBusy(true);
-    setError(null);
-    try {
-      const j = await startFilmExport(s.id, deliverParams(choice, range));
-      setJobs((list) => [j, ...list]);
-      setShown(j.id);
-    } catch (e) {
-      setError(message(e));
-    }
+    await films.start(deliverParams(choice, range));
     setBusy(false);
-  };
-  const drop = async (j: ExportJob) => {
-    gone.current.add(j.id);
-    try {
-      await deleteVideoExport(s.id, j.id);
-      setJobs((list) => list.filter((x) => x.id !== j.id));
-      setShown((id) => (id === j.id ? null : id));
-    } catch (e) {
-      gone.current.delete(j.id);
-      setError(message(e));
-    }
   };
 
   const preset = PRESETS.find((p) =>
@@ -366,15 +321,15 @@ export function ExportPanel({ s }: PanelProps) {
           {error}
         </p>
       )}
-      {job && <Job key={job.id} job={job} onDrop={() => void drop(job)} />}
+      {job && <Job key={job.id} job={job} onDrop={() => void films.drop(job.id)} />}
       {jobs.length > 1 && (
         <Panel title="Earlier exports" id="deliver-earlier">
           {jobs.map((j) => (
             <button
               key={j.id}
               type="button"
-              class={`deliver-old ${j.id === shown ? 'active' : ''}`}
-              onClick={() => setShown(j.id)}
+              class={`deliver-old ${j.id === job?.id ? 'active' : ''}`}
+              onClick={() => (films.shown.value = j.id)}
             >
               <span>
                 {new Date(j.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
@@ -382,7 +337,7 @@ export function ExportPanel({ s }: PanelProps) {
               <span>
                 {j.film!.width} × {j.film!.height}
               </span>
-              <span>{STATUS[j.status]}</span>
+              <span>{j.published ? `${j.published.name} ${j.published.version}` : STATUS[j.status]}</span>
             </button>
           ))}
         </Panel>
@@ -391,7 +346,7 @@ export function ExportPanel({ s }: PanelProps) {
   );
 }
 
-const STATUS: Record<ExportJob['status'], string> = {
+export const STATUS: Record<ExportJob['status'], string> = {
   queued: 'Waiting',
   running: 'Drawing',
   encoding: 'Finishing',
@@ -400,7 +355,7 @@ const STATUS: Record<ExportJob['status'], string> = {
   cancelled: 'Cancelled',
 };
 
-const NAMES: Partial<Record<ExportFile['kind'], string>> = {
+export const FILE_NAMES: Partial<Record<ExportFile['kind'], string>> = {
   film: 'The film',
   subtitles: 'Subtitles',
   poster: 'Poster',
@@ -479,7 +434,7 @@ function Job({ job, onDrop }: { job: ExportJob; onDrop: () => void }) {
             {job.files.map((x) => (
               <li key={x.name}>
                 <a href={videoExportFileUrl(x)} download={x.name} title={x.name}>
-                  {NAMES[x.kind] ?? x.name}
+                  {FILE_NAMES[x.kind] ?? x.name}
                   {x.kind === 'poster' || x.kind === 'subtitles' ? ` (${x.name.split('.').pop()})` : ''}
                 </a>
                 <span>{formatBytes(x.bytes)}</span>
@@ -490,9 +445,21 @@ function Job({ job, onDrop }: { job: ExportJob; onDrop: () => void }) {
       )}
       {exportFinished(job.status) && (
         <div class="film-buttons">
-          <button type="button" class="btn" onClick={onDrop}>
-            Delete this export
-          </button>
+          {done && (
+            <button
+              type="button"
+              class="btn primary"
+              data-testid="film-export-open"
+              onClick={() => showMain('Deliver', 'films')}
+            >
+              Look at it large
+            </button>
+          )}
+          {!job.published && (
+            <button type="button" class="btn" onClick={onDrop}>
+              Delete this export
+            </button>
+          )}
         </div>
       )}
     </section>

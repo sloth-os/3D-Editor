@@ -104,6 +104,41 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'mixer',
+  label: 'Mixer',
+  slot: 'bottom',
+  workspaces: ['Edit'],
+  before: 'timeline',
+  minHeight: 300,
+  load: () => import('../film/mixer/Mixer').then((m) => m.Mixer),
+});
+
+registerPanel({
+  id: 'films',
+  label: 'Finished Films',
+  slot: 'main',
+  workspaces: ['Deliver'],
+  load: () => import('../film/deliver/FilmsPage').then((m) => m.FilmsPage),
+});
+
+registerPanel({
+  id: 'overview',
+  label: 'Overview',
+  slot: 'main',
+  workspaces: ['Edit', 'Deliver'],
+  load: () => import('../film/review/Overview').then((m) => m.Overview),
+});
+
+registerPanel({
+  id: 'review',
+  label: 'Review',
+  slot: 'right',
+  workspaces: ['Edit', 'Deliver'],
+  before: 'properties',
+  load: () => import('../film/review/ReviewPanel').then((m) => m.ReviewPanel),
+});
+
+registerPanel({
   id: 'tools',
   label: 'Tools',
   slot: 'right',

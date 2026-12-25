@@ -12,18 +12,21 @@ import { BOTTOM_EDITORS, SIDE_PANELS, type Workspace } from './workspaces';
  * step nobody opens. The embedded desk registers none (its page must load no code after its start).
  */
 
-export type PanelSlot = 'bottom' | 'right';
+export type PanelSlot = 'main' | 'bottom' | 'right';
 
 export interface PanelProps {
   s: ProjectSession;
 }
 
 export interface PanelDef {
-  /** Names it everywhere: `bottom-tab-<id>`, `right-tab-<id>`. */
+  /** Names it everywhere: `main-tab-<id>`, `bottom-tab-<id>`, `right-tab-<id>`. */
   id: string;
   /** Its tab's text. */
   label: string;
-  /** The area under the viewport, or the right column (on a phone a tab under the viewport too). */
+  /**
+   * In place of the viewport, under a strip of tabs that leads back to it; the area under it; or the right
+   * column (on a phone a tab under the viewport too).
+   */
   slot: PanelSlot;
   /** Where it is offered. */
   workspaces: readonly Workspace[];
@@ -59,6 +62,22 @@ export function panelsOf(workspace: Workspace, slot: PanelSlot): PanelDef[] {
 /** Whether a workspace opens on a panel (the first of those that say so). */
 export function opensOn(p: Pick<PanelDef, 'opens'>, workspace: Workspace): boolean {
   return Array.isArray(p.opens) ? p.opens.includes(workspace) : p.opens === true;
+}
+
+/** The panel each workspace shows in place of the viewport; null: the viewport. */
+const chosenMain = signal<Partial<Record<Workspace, string | null>>>({});
+
+/** The id of the main panel a workspace shows (subscribes), null: the viewport. */
+export function mainShown(workspace: Workspace): string | null {
+  const panels = panelsOf(workspace, 'main');
+  const chosen = chosenMain.value[workspace];
+  if (chosen === null) return null;
+  return (panels.find((p) => p.id === chosen) ?? panels.find((p) => opensOn(p, workspace)))?.id ?? null;
+}
+
+/** Shows a main panel of a workspace, or its viewport (null). */
+export function showMain(workspace: Workspace, id: string | null): void {
+  chosenMain.value = { ...chosenMain.peek(), [workspace]: id };
 }
 
 /** `tabs` with `more` among them, each before the tab it names, at the end without one. */

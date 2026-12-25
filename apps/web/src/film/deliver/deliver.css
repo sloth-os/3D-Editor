@@ -95,3 +95,256 @@
   color: var(--text);
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* the finished films (FilmsPage.tsx) */
+.films {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.films-none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 20px;
+  color: var(--text-dim);
+  text-align: center;
+}
+.films-none p {
+  max-width: 44ch;
+}
+.films-list {
+  flex: none;
+  width: 216px;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+  border-right: 1px solid var(--border);
+  touch-action: pan-y;
+}
+.films-list h3 {
+  margin: 10px 2px 6px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.films-card {
+  display: flex;
+  gap: 9px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.films-card:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.films-card.active {
+  border-color: var(--accent-hi);
+  background: rgba(71, 114, 179, 0.22);
+}
+.films-poster {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 76px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #111214;
+  color: var(--text-faint);
+}
+.films-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.films-poster progress {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  width: calc(100% - 8px);
+  height: 5px;
+  accent-color: var(--accent-hi);
+}
+.films-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.films-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.films-words > b {
+  font-weight: 600;
+}
+.films-words > span {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.films-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.films-screen {
+  display: flex;
+  flex: 1 0 200px;
+  min-height: 0;
+  background: #0b0c0d;
+}
+.films-screen video,
+.films-sheet {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.films-screen video {
+  position: relative;
+  flex: 1;
+  height: auto;
+}
+.films-sheet {
+  display: flex;
+}
+.films-sheet img {
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.films-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(360px, 80%);
+  margin: auto;
+  color: var(--text-dim);
+  text-align: center;
+}
+.films-progress b {
+  color: var(--text);
+  font-weight: 600;
+}
+.films-progress progress {
+  width: 100%;
+  accent-color: var(--accent-hi);
+}
+.films-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px 8px;
+}
+.films-head > div:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.films-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.films-head p {
+  margin: 2px 0 0;
+  color: var(--text-dim);
+}
+.films-head p b {
+  color: var(--text);
+  font-weight: 600;
+}
+.films-head .films-said {
+  color: var(--text);
+}
+.films-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.films-buttons a.btn {
+  color: inherit;
+  text-decoration: none;
+}
+.films-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 14px 8px;
+  padding: 10px;
+  border-radius: 5px;
+  background: var(--bg-panel);
+}
+.films-form label {
+  display: flex;
+  flex: 1 1 170px;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-dim);
+}
+.films-form p {
+  flex-basis: 100%;
+  max-width: 78ch;
+  margin: 0;
+  color: var(--text-dim);
+}
+.films-stage .deliver-found {
+  margin: 0 14px 8px;
+}
+.films-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 4px 14px 10px;
+}
+.films-foot a {
+  color: #9cc0ff;
+}
+.films-foot a span {
+  margin-left: 5px;
+  color: var(--text-dim);
+}
+.films-gap {
+  flex: 1;
+}
+@media (max-width: 760px) {
+  .films {
+    flex-direction: column-reverse;
+  }
+  .films-list {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    width: 100%;
+    overflow: auto hidden;
+    padding: 4px 6px;
+    border-top: 1px solid var(--border);
+    border-right: 0;
+    touch-action: pan-x;
+  }
+  .films-list section {
+    display: flex;
+    flex: none;
+    gap: 4px;
+  }
+  .films-list h3 {
+    display: none;
+  }
+  .films-card {
+    width: 170px;
+    margin: 0;
+  }
+}
