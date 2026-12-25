@@ -9,6 +9,7 @@ import { SET_TOKENS, hexLinear, type SetToken, type TokenDef } from './palette';
 import type { SetExtras } from './extras';
 import { SET_PROPS, buildProp, propKey } from './props';
 import { SWAY_PROP } from '../instancing/sway';
+import { layMissing } from '../paint/lay';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
@@ -559,6 +560,8 @@ export function writeSet(
       }),
     },
   });
+  // boards made anew take the grain of their dressed material (paint/lay.ts)
+  layMissing(doc, objects);
   return { collection, root, objects, cameras, faces, instances, kept, left_out: leftOut, removed: gone };
 }
 

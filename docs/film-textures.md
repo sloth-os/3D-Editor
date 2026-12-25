@@ -1,7 +1,8 @@
 # Textures and materials
 
-Images in the project, painting on models, laying out UV maps, baking, layered materials. Code:
-`packages/core/src/paint`; operators: `texture.*`.
+Pictures in the project and on materials, a library of generated materials (wood, brick, wool, rust,
+rock …), whole sets and characters dressed in them in one step, and decals: names, posters, dirt,
+moss, rust, snow. Code: `packages/core/src/paint`; operators: `texture.*`.
 
 Part of [making an animated film](film.md).
 
@@ -61,6 +62,118 @@ turns the picture counter-clockwise, `scale` counts its repeats, `offset` shifts
 | `strength`      | 1        | How much of the picture counts, 0 … 1; for a normal map 0 … 10 |
 | `blend`         | 0.25     | BOX: softness from side to side, 0 … 1                         |
 
+## The library
+
+`texture.generate` makes a finished material: its colour, its bumps, how rough and how metallic it
+is, and where little light gets in. Nothing is downloaded; the pictures are computed from the
+numbers, the same for the same numbers on every machine, and kept in the project as JPEG files. They
+repeat without a seam, and what is dark or light over a whole repeat is evened out, so that one does
+not see where they begin again.
+
+| Kind            | Repeat | Colours (`colors`, in this order)   | For                                                                                                           |
+| --------------- | ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `WOOD`          | 1.2 m  | wood, dark grain                    | The sawn face of one board: beams, furniture, handles, boards that are modelled one by one                    |
+| `PLANKS`        | 2.4 m  | wood, dark grain                    | Boards side by side with nails: floors, walls, decks, piers, doors; boards run across (rotation π/2: upright) |
+| `PAINTED_WOOD`  | 1.6 m  | paint, bare wood, under-coat        | Boards under old paint that chips at the edges and along the grain: boats, fences, doors, shutters, signs     |
+| `BARK`          | 1.5 m  | ridges, furrows, moss               | Furrowed bark; the furrows run along the trunk                                                                |
+| `SHINGLES`      | 2 m    | shingle, dark, moss                 | Split shingles in overlapping rows, for roofs and gables                                                      |
+| `THATCH`        | 1.8 m  | straw, shade                        | Straw or reed in layers, for roofs                                                                            |
+| `PAPER`         | 0.6 m  | paper, stain                        | Paper and card with fibres and faint creases                                                                  |
+| `BRICK`         | 2 m    | brick, mortar, burnt bricks         | A brick wall in running bond with mortar                                                                      |
+| `CUT_STONE`     | 3.2 m  | stone, joints, lichen               | Large cut blocks in rows of different height: castles, bridges, quays, churches                               |
+| `RUBBLE_WALL`   | 2.6 m  | stones, mortar, moss                | A wall of field stones of all sizes: cottages, garden walls, cellars, harbour walls                           |
+| `COBBLES`       | 2 m    | stones, joints, grass in the joints | Rounded paving stones with sand and grass between them                                                        |
+| `STONE`         | 1.8 m  | stone, stains, lichen               | The plain face of one stone: for blocks, steps and statues that are modelled one by one                       |
+| `ROCK`          | 4 m    | rock, cracks, light veins           | Raw rock with ledges and cracks: cliffs, boulders, caves; with little roughness it is wet                     |
+| `PLASTER`       | 3 m    | plaster, stains                     | Lime plaster put on by hand: house walls, rooms, whitewash; with wear it is stained and cracked               |
+| `CONCRETE`      | 3 m    | concrete, stains                    | Cast concrete with pores, stains and the joints of its boards                                                 |
+| `ROOF_TILES`    | 2 m    | tile, shade, moss                   | Clay tiles with round ends in overlapping rows                                                                |
+| `TILES`         | 1.2 m  | tiles, joints, second colour        | Square glazed tiles with light joints: kitchens, baths, floors in two colours                                 |
+| `MARBLE`        | 2.4 m  | marble, veins, clouds               | Polished marble with veins                                                                                    |
+| `GRASS`         | 3 m    | grass, deep, dry                    | A meadow seen from above, blades over one another; blades that stand up are modelled                          |
+| `FOREST_FLOOR`  | 2.4 m  | leaves, earth, moss, bright leaves  | Fallen leaves, needles and twigs on dark earth                                                                |
+| `SOIL`          | 2.4 m  | earth, damp, pebbles                | Earth with clods and small stones: fields, paths, banks                                                       |
+| `GRAVEL`        | 1.6 m  | pebbles, between, warm pebbles      | Loose pebbles of many greys: drives, beaches, river banks                                                     |
+| `SAND`          | 3 m    | sand, hollows                       | Sand with the ripples of the wind                                                                             |
+| `SNOW`          | 4 m    | snow, hollows                       | Fresh snow, softly blown, with blue in its hollows                                                            |
+| `ASPHALT`       | 3 m    | asphalt, grit, cracks               | Road surface with grit, patches and cracks                                                                    |
+| `WATER`         | 4 m    | water, crests                       | Small waves for ponds, harbours, puddles: bumps above all, for a smooth or see-through material               |
+| `LINEN`         | 0.3 m  | cloth, between the threads, worn    | A plain weave with uneven threads: shirts, sheets, curtains, sails, sacks; large enough to be seen            |
+| `TWILL`         | 0.3 m  | cloth, between the threads, worn    | Diagonal ribs: denim, work trousers, wool coats, upholstery                                                   |
+| `KNIT`          | 0.24 m | wool, between the stitches, fluff   | Plain stitches of thick wool: sweaters, scarves, caps, blankets                                               |
+| `LEATHER`       | 0.4 m  | leather, creases, worn              | Grained leather with creases, lighter where it is worn                                                        |
+| `OILSKIN`       | 0.7 m  | oilskin, creases                    | Waxed or rubbered cloth with soft creases and a wet sheen: rain coats, tarpaulins, boots                      |
+| `FUR`           | 0.5 m  | fur, under, tips                    | Short fur that lies down the body; hairs that stand up are modelled                                           |
+| `BRUSHED_METAL` | 0.8 m  | metal, stains                       | Fine lines along the metal: steel, aluminium, brass fittings                                                  |
+| `OLD_METAL`     | 0.9 m  | metal, tarnish, patina              | Cast or hammered metal, dark in the hollows and bright where hands touch it: brass, copper, iron, bells       |
+| `PAINTED_METAL` | 2 m    | paint, rust, primer                 | Thick paint on iron with chips and rust that runs down: ships, railings, doors, machines, towers              |
+| `RUST`          | 1.2 m  | rust, dark scale, fresh rust        | Iron rusted through: orange bloom, dark scale, pits                                                           |
+
+- `style`: `PAINTED` (default) lays the colours on with brush strokes, simplified and warm, for
+  drawn and storybook looks; `NATURAL` keeps to photographs.
+- `colors`: with the first alone the others follow it, except those that are what they are: rust,
+  moss, bare wood under paint. `texture.describe` with `library: true` lists kinds and colours.
+- `wear`: 0 new … 1 old: chipped paint, rust, lichen, stains, cracks, worn threads.
+- `size`: metres of one repeat (default: its true size, as in the table).
+- `resolution`: 1024 (default) is right for things that fill the picture; 512 for small things and
+  for looking around; 2048 for a close-up of a large repeat.
+
+**How it lies.** `lay: AUTO` chooses. Most kinds are thrown on by `BOX` (above) and need nothing of
+the mesh. Two lays give the mesh a UV map in metres, made from its shape:
+
+| Lay     | Kinds                                          | Lies                                                                                                                                                       |
+| ------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GRAIN` | Wood, bark, brushed metal                      | Along the longest side of every connected part of the mesh, each part elsewhere in the picture: the boards of a pier made as one mesh are different boards |
+| `LEVEL` | Bricks, stones in rows, tiles, shingles, roofs | In level rows whatever the wall turns to, round a tower without a seam in the middle of a stone, up the slope of a roof                                    |
+
+A mesh that has a UV map of its own keeps it; such objects get BOX.
+
+## Dressing sets and characters
+
+`texture.dress` gives every material of a [film set](film-sets.md), a
+[character](film-characters.md), a collection or named objects the kind that suits it: by what the
+material stands for in the set (beams, plaster, cliffs), by the garment (knitting for sweaters,
+scarves and caps, oilskin for rain coats, twill for trousers), or by the words of its name ("Old
+Brick", "Copper Pipe"). The answer lists what got which kind and what stayed plain; name those in
+`materials`, with a kind, or with null for none.
+
+The pictures of `texture.dress` are nearly white and multiply the colour the material has. Palettes,
+hours of the day and `character.update` go on working, and materials of different colours share the
+same files. Kinds with several colours of their own (chipped paint, brick) are made for the
+material's colour. Glass, water, lights, skin, eyes and hair are left alone, and so is what has
+pictures already, unless `replace: true`.
+
+Dress a set when it stands; `set.update` keeps the pictures, and gives boards it makes anew their
+grain. One call is one undo step.
+
+## Decals
+
+`texture.decal` puts a picture on part of a surface: a thin skin cut out of the surface itself, a
+child of the object. It needs no UV map, follows every bump, moves along, and on a character it
+takes over the weights of the cloth below and bends with it. `object.delete` takes it off again.
+
+| `mark`                                                        | Goes                                             | What it is                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `TEXT`                                                        | On a place                                       | Letters in paint: `text` (several lines), `font` (`SANS`, `ROUNDED` or an imported one)      |
+| `IMAGE`                                                       | On a place                                       | An image of the project: a poster, a label; clear parts stay clear                           |
+| `STRIPE`, `CIRCLE`, `RING`, `STAR`, `HEART`, `ARROW`, `CROSS` | On a place                                       | Shapes in paint; an arrow points to the right                                                |
+| `SOOT`, `STAIN`, `SPLASH`, `CRACK`, `SCRATCHES`               | On a place                                       | The black above a fire, a dried stain, a splash with drops, a crack that branches, scratches |
+| `GRIME`, `DAMP`, `MOSS`                                       | Up from the lower edge, all round (`LOWER_EDGE`) | Splashed dirt, a wet wall foot, moss                                                         |
+| `RUST_RUNS`                                                   | Down from the upper edge (`UPPER_EDGE`)          | Rust that rain has washed down                                                               |
+| `SNOW`, `DUST`, `LEAVES`                                      | On all that looks up (`TOP`)                     | A layer that thins out where it gets steep; at `amount` 1 it covers                          |
+
+- **The place** is a `side` of the object (its own axes: FRONT is −Y, a character's face) and a
+  `place` on it from [−1, −1] (lower left) to [1, 1]; or a point `at` in the world, of which the
+  nearest surface is taken. `rotation` turns it, `size` is its height or [width, height] in metres.
+- **Edges**: `size` is how far the dirt rises or the rust runs, `level` the height in the world
+  where it begins, where that is not the end of the object: rust under a gallery begins at the
+  gallery.
+- `amount` says how much there is, `wear` how much of letters and shapes has come off, `opacity` how
+  clear the whole is. `only: "Plaster"` keeps it to faces with such a material.
+- `on` may be a list, a collection or a whole set: `{ on: "Village", mark: "SNOW" }`.
+- Decals lie over one another in the order they were made. The bumps of a surface textured by BOX
+  show through them. In Solid shading they are not drawn.
+
 ## How the film draws them
 
 The film's rasterizer reads all channels (`materialMaps`, which `look/picture.ts` sets); code:
@@ -81,19 +194,54 @@ Stills of `render_image` and the previews draw the same as soon as a material of
 slot's projection, which `texture.assign` always writes. In projects without one, the plain
 rasterizer goes on drawing PNG base colours only, and their pictures stay as they were.
 
+The 3D viewport and the browser's own renders lay the pictures the same way, by BOX, turned, at
+their strength, with occlusion (`apps/web/src/viewport/slot-glsl.ts`), in Material Preview and
+Rendered shading. Their filter is the graphics card's: what lies flat towards the horizon is softer
+there.
+
 **Limits.** Textures that fill the picture add about a quarter to the time of a film frame, and
-layers of cut-out cards (a bush, grass) more, since each layer is looked up. The interactive
-viewport shows BOX pictures by the UV map and leaves out a slot's rotation, strength and occlusion:
-a rendered still shows how they lie. Blended materials cast no shadow in the rasterizer.
+layers of cut-out cards (a bush, grass) more, since each layer is looked up. Blended materials cast
+no shadow in the rasterizer. In the browser a cut-out that is laid by BOX or turned casts the shadow
+of its whole surface. A set of the library takes one to three seconds to compute at 1024, a whole
+film set 10 to 40, and 0.1 to 0.7 MB in the project; a dressed set 7 to 10 MB. Bumps are drawn, not
+built: outlines stay smooth, so stones at the edge of a wall and cobbles seen from the ground want
+real shapes. A decal has at most 120 000 faces, one call 200 000; on a mesh deformed by other
+modifiers than bones it is cut from the shape at that moment and does not follow later changes.
+There is no brush for painting on a model by hand, no unwrapping and no baking.
 
 ## Operators
 
-| Operator               | Parameters                                                                                                                                                                            | Does                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `texture.image_import` | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG or JPEG file (32 MB at most); the same file is kept once |
-| `texture.assign`       | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                              |
-| `texture.remove`       | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                              |
-| `texture.describe`     | `material` or `object` (default: the whole project)                                                                                                                                   | Lists images and slots, and what keeps a picture from showing            |
+| Operator               | Parameters                                                                                                                                                                            | Does                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `texture.image_import` | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG or JPEG file (32 MB at most); the same file is kept once         |
+| `texture.generate`     | `kind`, `material` or `object` + `slot`, `single_user`, `style`, `colors`, `wear`, `size`, `lay`, `rotation`, `bumps`, `seed`, `resolution`, `name`                                   | Makes a material of the library and puts it on; without a target only its images |
+| `texture.dress`        | `on`, `style`, `materials`, `wear`, `strength`, `bumps`, `scale`, `seed`, `resolution`, `replace`                                                                                     | Gives every material of a set, a character or objects what suits it              |
+| `texture.decal`        | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                   |
+| `texture.assign`       | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                                      |
+| `texture.remove`       | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                                      |
+| `texture.describe`     | `material` or `object` (default: the whole project), `library`                                                                                                                        | Lists images and slots, and what keeps a picture from showing                    |
+
+### A lighthouse on the coast
+
+The set, dressed, with rust under the gallery, moss at its foot, a name on the boat, and a girl in
+oilskin:
+
+```js
+ops('set.create', { kind: 'COAST', name: 'Cove' });
+ops('texture.dress', { on: 'Cove' });
+ops('texture.decal', { on: 'Lighthouse', mark: 'RUST_RUNS', level: 21.1, size: 3.2, amount: 0.7 });
+ops('texture.decal', { on: 'Lighthouse', mark: 'MOSS', size: 0.9 });
+ops('texture.decal', {
+  ...{ on: 'Fishing Boat', mark: 'TEXT', text: 'Marie' },
+  ...{ side: 'RIGHT', place: [-0.4, -0.4], size: 0.42, wear: 0.25 },
+});
+ops('character.create', { name: 'Ida', clothes: [{ item: 'raincoat', color: '#e0b020' }] });
+ops('texture.dress', { on: 'Ida' });
+// a door of her own: chipped blue paint, boards upright
+ops('texture.generate', { object: 'Shed Door', kind: 'PAINTED_WOOD', colors: ['#3f6b7a'], wear: 0.6 });
+```
+
+### A picture of one's own
 
 A brick wall two metres wide in the picture, on a wall without a UV map, with bumps:
 
