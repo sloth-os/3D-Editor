@@ -940,15 +940,16 @@ nothing, and `film_export` makes the file.
   `apply_modifiers`, frame and `bake_resolution` (after later edits it gives the project as it is
   then); it needs the server's `AUTH_TOKEN` when one is set.
 - OBJ, STL and PLY hold static, world-space meshes.
-- <!-- re-check: gltf-export (matched packages/core/src/io/gltf-export.ts on 2026-11-07) --> glTF:
-  hierarchy, materials (procedural textures baked to PNG), cameras, lights (area lights become
-  point lights), instances, and animation sampled every frame over the scene range (keyframes,
-  drivers, constraints, IK and physics as node transforms, with 2 or 4 keys per frame where a
-  motion curves between frames; shape keys as morph targets; armature-deformed meshes as skins,
-  also with `apply_modifiers: false`; other deformation baked to morph targets, every n-th frame
-  beyond a size budget, with a warning). Sky, mist, the drivers and constraints themselves and
-  animated camera, light, material and world properties are not exported (a warning names the
-  properties; the file keeps their values at the export frame).
+- <!-- re-check: gltf-export (matched packages/core/src/io/gltf-export.ts on 2026-12-25) --> glTF:
+  hierarchy, materials (procedural textures baked to PNG), cameras, lights (area lights become point
+  lights), instances, and animation sampled every frame over the scene range (keyframes, clips,
+  drivers, constraints, IK and physics as node transforms, with 2 or 4 keys per frame where a motion
+  curves between frames; shape keys as morph targets; armature-deformed meshes as skins, also with
+  `apply_modifiers: false`; other deformation baked to morph targets, every n-th frame beyond a size
+  budget, with a warning). Sky, mist, the drivers and constraints themselves and animated camera,
+  light, material and world properties are not exported (a warning names the properties; the file
+  keeps their values at the export frame). Nor are soft particles (fire, smoke, weather, swarms) and
+  pictures laid on by `BOX` projection, as `texture.dress` lays most surfaces; warnings name them.
 - Procedural bakes are sized per mesh at about 64 texels per metre of surface (512–2048 px),
   within a budget for the whole export, but never below 512 px. A material whose bake depends on
   the mesh (GENERATED or OBJECT mapping, bump) is baked once per distinct mesh and written as
@@ -1100,14 +1101,26 @@ Pitfalls the example projects ran into:
 
 ## Example projects
 
-Five projects were built from nothing through MCP alone, and re-run on the final editor. Each
-folder has a re-runnable `build.mjs` (it deletes and rebuilds its project, checks it and writes its
-renders into the folder; `--export-only` writes `scene.glb` instead, and each script's header lists
-its other modes; run it with `MCP_URL=http://host:port/mcp node examples/<name>/build.mjs`), the
-outputs it produced (`render.png`, `contact_sheet.png`, `preview.gif`, `scene.glb`, `editor.png`)
-and a README. The [examples index](../examples/README.md) summarizes each project, the editor
-features and MCP tools it uses and how to rebuild it. The operator ids below are the best search
-terms in the scripts.
+A short film and five scenes were built from nothing through MCP alone. Each folder has a
+re-runnable `build.mjs` (it deletes and rebuilds its project, checks it and writes its renders into
+the folder; `--export-only` writes `scene.glb` instead, and each script's header lists its other
+modes; run it with `MCP_URL=http://host:port/mcp node examples/<name>/build.mjs`), the outputs it
+produced (`render.png`, `contact_sheet.png`, `preview.gif`, `scene.glb`, `editor.png`) and a README.
+The [examples index](../examples/README.md) summarizes each project, the editor features and MCP
+tools it uses and how to rebuild it. The operator ids below are the best search terms in the
+scripts.
+
+### Small Lights
+
+[Folder](../examples/small-lights/), [build.mjs](../examples/small-lights/build.mjs),
+[README](../examples/small-lights/README.md). An animated short film with sound. Look for: a
+screenplay taken in with `media_import` and `film.script_breakdown`; `film.shots_from_script` with
+a pace for each scene; what moves by itself (`fx.ocean_add`, `fx.swarm`, keys of the boat) made
+before `film.perform`, so that people look after it; cameras corrected with `film.camera` by who is
+seen, how high and where in the picture; one sea and one weather for each set; a lamp that dies
+with keys on its light, its beam and its material; `fx.swarm` paths tied to a person, a bone and a
+tower; `sound.design` after the credits and all trims, then `sound.score` by sections; and
+`film_check`, `film_listen` and `film_export` at the end.
 
 ### Lighthouse Cove
 

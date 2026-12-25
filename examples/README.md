@@ -1,16 +1,17 @@
 # Example projects
 
-Five original scenes, each built from scratch by an AI agent that used **only the editor's MCP
-server**: the same tools (`run_operator`, `batch`, `add_object`, `get_object`, `render_image`,
-`export_scene` …) that any external agent gets. Nothing was modelled by hand or imported: every
-object, material, light, animation and render comes from a tool call, and the scripts only
-compute numbers and check what they read back. Each folder holds the agent's build script,
-`build.mjs`, which deletes the project on the server, rebuilds it from nothing, checks the result
-numerically and renders the outputs, so every project is reproducible on a fresh server.
+An animated short film and five original scenes, each built from scratch by an AI agent that used
+**only the editor's MCP server**: the same tools (`run_operator`, `batch`, `add_object`,
+`get_object`, `render_image`, `export_scene` …) that any external agent gets. Nothing was modelled
+by hand or imported: every object, material, light, animation and render comes from a tool call,
+and the scripts only compute numbers and check what they read back. Each folder holds the agent's
+build script, `build.mjs`, which deletes the project on the server, rebuilds it from nothing, checks
+the result numerically and renders the outputs, so every project is reproducible on a fresh server.
 Besides the tools listed per project below, every build uses `list_projects`, `delete_project` and
 `create_project`.
 
-Every folder contains:
+The folder of the film holds its screenplay, `build.mjs`, a README, a poster and a contact sheet.
+Every other folder contains:
 
 - `build.mjs`: the reproducible build (all design numbers are constants in the file);
 - `README.md`: how the scene is made, what the build checks, the timings of the final run and the
@@ -20,6 +21,28 @@ Every folder contains:
 - `scene.glb`: the scene as glTF 2.0 binary with its animation, checked with the repository's glTF
   validator and with three.js;
 - `editor.png`: the project open in the web editor.
+
+## Small Lights
+
+<a href="small-lights/"><img src="small-lights/poster.jpg" width="420" alt="Small Lights: a girl in a yellow oilskin coat among hundreds of fireflies at night"></a>
+
+[Project folder](small-lights/) · [All shots](small-lights/contact_sheet.jpg)
+
+An animated short film of 2 minutes and 22 seconds with voices, music and sound: on a storm night
+the great lamp of a lighthouse dies while a boat is still out, and the young keeper finds that light
+can be asked for. The build reads the screenplay, casts, builds the places, plans 34 shots, has the
+script acted, directs cameras, effects and light, scores and mixes the film, checks it and exports
+it as an MP4.
+
+- **Editor features**: screenplay import and breakdown; characters with faces, voices and lip-sync;
+  generated sets by hour and weather; shot planning and cameras placed by faces; acting from the
+  script; sea that mirrors, rain, wind, lightning, swarms and visible beams of light; light set for
+  every shot, surfaces from the material library, letters and rust on them, looks by scene; titles,
+  transitions, credits and subtitles; sound designed from the picture, a composed score and a mix at
+  −16 LUFS; the film check and the film export.
+- **MCP tools**: `media_import`, `run_operator`, `batch`, `insert_keyframe`, `set_parent`,
+  `transform_object`, `get_scene`, `film_check`, `film_listen`, `film_frames`, `film_export`,
+  `export_status`.
 
 ## Lighthouse Cove
 
@@ -137,14 +160,16 @@ npm ci && npm run build && npm start
 MCP_URL=http://127.0.0.1:8080/mcp node examples/<slug>/build.mjs
 ```
 
-`<slug>` is the folder name: `lighthouse-cove`, `clockwork-orrery`, `robot-workcell`,
-`domino-cascade` or `product-shot`. The default mode rebuilds the project and renders
-`render.png`, `contact_sheet.png` and `preview.gif` into its folder, replacing the committed
-files; the final runs took 9 to 14 minutes per project on a busy 4-core machine with 3 render
-threads (`RENDER_WORKERS=3`). The quicker modes rebuild and check the scene without path tracing:
+`<slug>` is the folder name: `small-lights`, `lighthouse-cove`, `clockwork-orrery`,
+`robot-workcell`, `domino-cascade` or `product-shot`. For a scene the default mode rebuilds the
+project and renders `render.png`, `contact_sheet.png` and `preview.gif` into its folder, replacing
+the committed files; the final runs took 9 to 14 minutes per project on a busy 4-core machine with 3
+render threads (`RENDER_WORKERS=3`). The film takes longer: [its README](small-lights/README.md) has
+the times. The quicker modes rebuild and check without the final pictures:
 
-| Project | Scene and checks only | Scene, checks and `scene.glb` |
+| Project | Build and checks only | Build, checks and `scene.glb` |
 | --- | --- | --- |
+| `small-lights` | `--build-only`, or `--sheet-only` with a contact sheet | – |
 | `lighthouse-cove` | `--build-only` | `--export-only` |
 | `clockwork-orrery` | `--build-only` | `--export-only` |
 | `robot-workcell` | `--no-render` | `--export-only` |

@@ -175,6 +175,68 @@ describe('fx.swarm', () => {
     expect(doc.listFCurves()).toHaveLength(0);
   });
 
+  it('keeps its lamps when it changes: who looks at one goes on looking at it', () => {
+    const { ok, doc } = film();
+    const r = ok('fx.swarm', { count: 80, path, lamps: 3 });
+    ok('desk.actor_add', { kind: 'woman', name: 'Eva', location: [2, -3, 0] });
+    ok('desk.actor_look_at', { actor: 'Eva', target: r.swarm, frame: 1 });
+    const eva = doc.resolveObject('Eva')!.id;
+    const followed = () =>
+      Object.values(doc.getObject(eva)!.pose.bones)
+        .flatMap((b) => (b.constraints ?? []).map((c) => c.target))
+        .filter(Boolean);
+    // the object of the swarm stays where it was made; its lamp flies
+    expect(new Set(followed())).toEqual(new Set([r.lights[1]]));
+    const energies = () => doc.listFCurves().filter((c) => c.path === 'energy').length;
+    const more = ok('fx.swarm', {
+      swarm: r.swarm,
+      name: 'Sparks',
+      path: [{ frame: 1, at: [4, 4, 4] }],
+      lamps: 4,
+    });
+    expect(more.lights.slice(0, 3)).toEqual(r.lights);
+    expect(doc.getObject(r.lights[0])!.name).toBe('Sparks Light 1');
+    expect(new FrameState(doc, 50).world(r.lights[1])![12]).toBeCloseTo(4, 0);
+    expect(energies()).toBe(4);
+    const fewer = ok('fx.swarm', { swarm: r.swarm, lamps: 2 });
+    expect(fewer.lights).toEqual(r.lights.slice(0, 2));
+    expect(doc.getObject(r.lights[2])).toBeNull();
+    expect(energies()).toBe(2);
+    expect(followed()).toContain(fewer.lights[1]);
+  });
+
+  it('puts a light into somebody’s hands: among closed ones, over open ones', () => {
+    const { ok, run, doc } = film();
+    ok('desk.actor_add', { kind: 'woman', name: 'Eva', location: [2, -3, 0] });
+    ok('desk.actor_add', { kind: 'dog', name: 'Rex', location: [4, -3, 0] });
+    ok('action.apply', { actor: 'Eva', clip: 'open_hands', frame: 1 });
+    const [closed, open] = [27, 71];
+    const eva = doc.resolveObject('Eva')!.id;
+    const palm = (frame: number, S: 'L' | 'R') => {
+      const { matrix: m, length } = new FrameState(doc, frame).boneMatrix(eva, `hand.${S}`)!;
+      return [0, 1, 2].map((k) => m[12 + k] + 0.55 * length * m[4 + k]);
+    };
+    const place = (frame: number, bone: string, more = {}) =>
+      ok('fx.swarm', {
+        count: 1,
+        path: [{ frame, object: 'Eva', bone, form: 'FILL', radius: 0, ...more }],
+      }).way[0].at as number[];
+    const [l, r] = (['L', 'R'] as const).map((S) => palm(closed, S));
+    expect(apart(l, r)).toBeLessThan(0.1);
+    for (const p of [l, r]) expect(apart(place(closed, 'palms'), p)).toBeLessThan(0.07);
+    const [ol, or] = (['L', 'R'] as const).map((S) => palm(open, S));
+    const over = place(open, 'palms');
+    expect(over[2] - Math.max(ol[2], or[2])).toBeGreaterThan(0.02);
+    expect(Math.hypot(over[0] - (ol[0] + or[0]) / 2, over[1] - (ol[1] + or[1]) / 2)).toBeLessThan(0.05);
+    expect(apart(place(open, 'palm.R'), or)).toBeLessThan(apart(place(open, 'palm.R'), ol));
+    // `at` goes on from there
+    expect(place(open, 'palms', { at: [0, 0, 0.5] })[2] - over[2]).toBeCloseTo(0.5, 2);
+    expect(run('fx.swarm', { path: [{ frame: 1, object: 'Rex', bone: 'palms' }] }).error).toMatch(/no hands/);
+    expect(run('fx.swarm', { path: [{ frame: 1, object: 'Eva', bone: 'hands' }] }).error).toMatch(
+      /no bone 'hands' .*palms/,
+    );
+  });
+
   it('shows the same lights at a frame whichever way it is reached', () => {
     const s = film();
     s.ok('fx.swarm', { count: 50, path });

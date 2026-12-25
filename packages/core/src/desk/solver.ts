@@ -1537,6 +1537,14 @@ export function clearView(
   return true;
 }
 
+/** Whether a camera and the end of its move stand in the open, and no piece of the set lies on its way. */
+export function wayClear(scene: DeskScene, c: SolvedCamera, frame: number): boolean {
+  if (!inTheOpen(scene, c, frame)) return false;
+  const way = (c.end?.position ?? c.position).map((v, i) => v - c.position[i]) as Vec3;
+  const far = Math.hypot(...way);
+  return far < 1e-6 || scene.viewRays(frame).rc.cast(c.position, way, far) === null;
+}
+
 /** The most of a picture that pieces of a set right before the lens may cover (clearView). */
 export const FOREGROUND_MOST = 0.25;
 

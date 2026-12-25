@@ -1,20 +1,25 @@
-import type { ShotData } from '../doc/types';
+import type { DeskMove, ShotData } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import { mergedIn } from './checks';
 import { projectPoint, viewFromPose, type CameraView, type DeskScene } from './layout';
-import { movePoseAt, shotFitLosses, shotOcclusions, type CameraPose } from './moves';
+import { movePoseAt, PAN_DEG, shotFitLosses, shotOcclusions, TILT_DEG, type CameraPose } from './moves';
 import { hiddenBehind } from './stand';
 import {
+  CRANE_M,
+  DOLLY_M,
   FOLLOW_MOVES,
+  ORBIT_DEG,
   bodySeen,
   clearView,
   followedPose,
   inTheOpen,
   lineSide,
   pictureRays,
+  wayClear,
   type LinePoints,
   type SolveSpec,
 } from './solver';
+import { isFilm } from '../sets/space';
 
 /*
  * A camera among the pieces of a film's set (sets/space.ts). The solver turns a blocked camera a little or
@@ -27,7 +32,7 @@ import {
 /** A view of a shot's subjects that no piece of a set blocks. */
 export interface FreeView {
   pose: CameraPose;
-  /** How much of the shot's move has room (0 … 1). */
+  /** How much of the shot's move there is time and room for (0 … 1). */
   amount: number;
   /** What it took: degrees turned, metres raised, and its distance as a share of what it was. */
   turned: number;
@@ -44,7 +49,7 @@ const WIDEST_FACE_MM = 28;
 /** The most a camera looks down more than it did (degrees), at a figure and at a face. */
 const STEEPEST = 38;
 const STEEPEST_FACE = 18;
-/** How much of a move is tried, the most first. */
+/** How much of what a shot has time for is tried, the most first. */
 const AMOUNTS = [1, 0.75, 0.5, 0.3];
 
 const FACES: ReadonlySet<string> = new Set(['medium_close', 'close_up', 'extreme_close_up', 'over_shoulder']);
@@ -182,31 +187,85 @@ function strangers(
   return [crowdIn(scene, v, ids, frame), outsideIn(scene, v, p.target, frame)];
 }
 
+/** How much of the library's push a film's makes in its shortest shots, and for every second of longer ones. */
+const PUSH_LEAST = 0.4;
+const PUSH_A_SECOND = 0.08;
+/** How fast a film's camera at most goes round somebody, pans and tilts (degrees a second), slides and rises (m). */
+const ROUND_DEG_S = 6;
+const PAN_DEG_S = 8;
+const TILT_DEG_S = 4.5;
+const SLIDE_M_S = 0.5;
+
 /**
- * How much of a shot's move from `pose` stays clear of the set's pieces, and shows nothing that does not belong
- * into the picture and was not in it before; 0: none of it.
+ * How much of a move of the library (0 … 1) a shot of a film has time for. The library's moves are those of a previs,
+ * to be read at a glance in a shot of any length; whoever watches a film is not to see the camera go, but what it
+ * goes to. Moves that are to be seen (a whip, a dolly zoom), and those that go along with somebody, stay whole.
+ */
+export function filmPace(move: DeskMove | null, seconds: number): number {
+  const at = (a_second: number, whole: number) => Math.min(1, (a_second * seconds) / whole);
+  switch (move) {
+    case 'push_in':
+    case 'pull_out':
+      return Math.min(1, Math.max(PUSH_LEAST, PUSH_A_SECOND * seconds));
+    case 'orbit_left':
+    case 'orbit_right':
+      return at(ROUND_DEG_S, ORBIT_DEG);
+    case 'pan_left':
+    case 'pan_right':
+      return at(PAN_DEG_S, PAN_DEG);
+    case 'tilt_up':
+    case 'tilt_down':
+      return at(TILT_DEG_S, TILT_DEG);
+    case 'dolly_left':
+    case 'dolly_right':
+      return at(SLIDE_M_S, DOLLY_M);
+    case 'crane_up':
+    case 'crane_down':
+      return at(SLIDE_M_S, CRANE_M);
+    default:
+      return 1;
+  }
+}
+
+/** How much of its move a shot has time for: the pace of a film (filmPace); a desk that is no film makes all of it. */
+export function shotPace(
+  scene: DeskScene,
+  shot: Pick<ShotData, 'move' | 'frame_start' | 'frame_end'>,
+): number {
+  if (!isFilm(scene.doc)) return 1;
+  return filmPace(shot.move, (shot.frame_end - shot.frame_start + 1) / scene.doc.getScene().fps);
+}
+
+/**
+ * How much of a shot's move from `pose` there is time for (shotPace) that stays clear of the set's pieces, and shows
+ * nothing that does not belong into the picture and was not in it before; 0: none of it. `sees`: whether what the
+ * shot is of is seen from a point, for a thing. Its middle lies inside of it, and the line there tells nothing; nor
+ * does that to a point in something the camera looks at.
  */
 export function freeAmount(
   scene: DeskScene,
-  shot: Pick<ShotData, 'move' | 'frame_end' | 'subjects'>,
+  shot: Pick<ShotData, 'move' | 'frame_start' | 'frame_end' | 'subjects'>,
   pose: CameraPose,
+  sees?: (eye: Readonly<Vec3>) => boolean,
 ): number {
   if (!shot.move || FOLLOW_MOVES.has(shot.move)) return 1;
-  const had = strangers(scene, pose, shot.subjects, shot.frame_end);
-  for (const amount of AMOUNTS) {
+  const most = shotPace(scene, shot);
+  const last = shot.frame_end;
+  const from = { position: pose.position, target: pose.target, lens_mm: pose.lens, end: null };
+  const within = !!sees || !clearView(scene, from, last);
+  const had = strangers(scene, pose, shot.subjects, last);
+  for (const share of AMOUNTS) {
+    const amount = share * most;
     const mid = movePoseAt(pose, shot.move, 0.5, scene.aspect, amount);
     const end = movePoseAt(pose, shot.move, 1, scene.aspect, amount);
     const still = Math.hypot(...end.position.map((v, i) => v - pose.position[i])) < 1e-6;
-    if (still) return 1;
-    const free = [mid, end].every((e) =>
-      clearView(
-        scene,
-        { position: pose.position, target: pose.target, lens_mm: e.lens, end: e },
-        shot.frame_end,
-      ),
-    );
+    if (still) return most;
+    const free = [mid, end].every((e) => {
+      const to = { ...from, lens_mm: e.lens, end: e };
+      return within ? wayClear(scene, to, last) && (!sees || sees(e.position)) : clearView(scene, to, last);
+    });
     if (!free) continue;
-    const has = strangers(scene, end, shot.subjects, shot.frame_end);
+    const has = strangers(scene, end, shot.subjects, last);
     if (has[0] <= Math.max(CROWD_MOST, had[0]) && has[1] <= Math.max(OUTSIDE_MOST, had[1])) return amount;
   }
   return 0;
@@ -266,18 +325,19 @@ export function freeView(
     return !!a && !!b && Math.hypot(a.chest[0] - b.chest[0], a.chest[1] - b.chest[1]) > 0.1;
   });
   const follows = !!shot.move && FOLLOW_MOVES.has(shot.move);
+  const pace = shotPace(scene, shot);
   const sees = (p: CameraPose, ids: readonly string[], body: ReturnType<typeof bodySeen>): boolean => {
     const at = (x: CameraPose) => ({ position: x.position, target: x.target, lens_mm: x.lens, end: null });
     if (!clearView(scene, at(p), first, ids, body)) return false;
     if (follows) return wayOpen(scene, shot, p);
-    return !travels || clearView(scene, at(movePoseAt(p, shot.move, 1, scene.aspect)), last, ids);
+    return !travels || clearView(scene, at(movePoseAt(p, shot.move, 1, scene.aspect, pace)), last, ids);
   };
   const halfway = Math.round((first + last) / 2);
   const along = followedPose(scene, shot.subjects, shot.move, shot);
   const poseAt = (p: CameraPose, f: number): CameraPose => {
     if (f === first) return p;
     if (along) return { ...p, position: along(p.position, f), target: along(p.target, f) };
-    return movePoseAt(p, shot.move, (f - first) / (last - first), scene.aspect);
+    return movePoseAt(p, shot.move, (f - first) / (last - first), scene.aspect, pace);
   };
   const people = spec.framing === 'over_shoulder' ? [] : spec.subjects.filter((id) => scene.isActor(id));
   /**
@@ -301,10 +361,10 @@ export function freeView(
   const body = bodySeen(spec);
   const seen = sees(pose, spec.subjects, body);
   const tidy = isTidy(pose);
-  /** The pose as it is, with as much of its move as has room. */
+  /** The pose as it is, with as much of its move as has room; null: all there is time for. */
   const stays = (): FreeView | null => {
     const amount = freeAmount(scene, shot, pose);
-    return amount === 1 ? null : { pose, amount, turned: 0, risen: 0, nearer: 1 };
+    return amount === pace ? null : { pose, amount, turned: 0, risen: 0, nearer: 1 };
   };
   if (seen && (tidy || spec.angle === 'pov')) return stays();
   if (spec.angle === 'pov') return 'blocked';
