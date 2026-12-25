@@ -1421,6 +1421,15 @@ export class DeskScene {
       : new Set([...on[0][what]].filter((id) => on.every((s) => s[what].has(id))));
   }
 
+  /**
+   * Whether somebody is at another place of the film than the shots at `frame` show: in a set they do not show, or
+   * left behind where the scene plays. Somebody put away by a hide key is not elsewhere.
+   */
+  elsewhere(id: string, frame: number): boolean {
+    const o = this.objects.get(id);
+    return !!o && this.offStage(o, frame);
+  }
+
   /** Whether an object is in a set of the film that no shot at `frame` shows, or kept to other scenes. */
   private offStage(o: ObjectData, frame: number): boolean {
     this.setShots ??= this.readSetShots();

@@ -4,9 +4,11 @@ import {
   aimAside,
   evaluateScene,
   getShots,
+  lineOfShot,
   projectPoint,
   setCameraSpots,
   viewFromPose,
+  type LineOfAction,
   type SeenInShot,
   type ShotData,
   type Vec3,
@@ -262,11 +264,17 @@ describe('film.camera', () => {
     expect(new DeskScene(y.doc).hidden(double, frame)).toBe(true);
     expect(against()).toEqual([]);
     expect(seen()).toBe(false);
+    // no line runs from her to somebody at sea, whichever side a camera there is on
+    const cut = getShots(y.doc);
+    const line: LineOfAction = { a: y.id('Anna'), b: double, side: 1 };
+    const both = { ...cut.find((s) => s.name === shot)!, angle: null, subjects: [line.a, line.b] };
+    expect(lineOfShot(new DeskScene(y.doc), line, cut, both)).toBeNull();
     // and back when the shot shows both places
     y.ok('film.shot', { shot, sets: ['Yard', 'Sea'] });
     expect(new DeskScene(y.doc).hidden(double, frame)).toBe(false);
     expect(against()).toContain('occluded_subject');
     expect(seen()).toBe(true);
+    expect(lineOfShot(new DeskScene(y.doc), line, cut, both)).toBe(line);
   });
 
   it('changes only what is given where no place is', () => {

@@ -150,7 +150,7 @@ export function lineOfPair(
  * them that most of `shots` show, and keeps to the side the first of these showed it from. Null for what somebody
  * sees: from their eyes, there is no side; and for one of the pair who looks away from the other through most of its
  * shot (into the fire, out of the window), or goes somewhere else in it: what it looks at or goes to is not on their
- * line.
+ * line. Null too for two at different places (one in the lamp room, one out at sea): nobody sees them side by side.
  */
 export function lineOfShot(
   scene: DeskScene,
@@ -162,9 +162,10 @@ export function lineOfShot(
   const cast = shot.subjects.filter((id) => scene.isActor(id));
   if (cast.length === 1 && (looksAway(scene, line, cast[0], shot) || goesAside(scene, line, cast[0], shot)))
     return null;
-  if (cast.length < 2 || (cast.includes(line.a) && cast.includes(line.b))) return line;
-  const pair = mainPairOf(shots, (id) => cast.includes(id), apartIn(scene));
-  return pair ? lineOfPair(scene, pair, shots) : line;
+  const alone = cast.length < 2 || (cast.includes(line.a) && cast.includes(line.b));
+  const pair = alone ? null : mainPairOf(shots, (id) => cast.includes(id), apartIn(scene));
+  const own = pair ? lineOfPair(scene, pair, shots) : line;
+  return [own.a, own.b].some((id) => scene.elsewhere(id, shot.frame_start)) ? null : own;
 }
 
 /** How far off the way to the other of the pair one looks who does not look at it (degrees). */
