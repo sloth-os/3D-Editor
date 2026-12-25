@@ -85,6 +85,17 @@ export function joinCasters(a: SolidCaster, b: SolidCaster): SolidCaster {
 
 type SkipTarget = (t: RaycastTarget) => boolean;
 
+/** Rays that pass some targets. */
+export const passing = (rays: SolidCaster, gone: SkipTarget): SolidCaster => {
+  const without = (skip?: SkipTarget): SkipTarget => (skip ? (t) => gone(t) || skip(t) : gone);
+  return {
+    cast: (origin, direction, most, opts) =>
+      rays.cast(origin, direction, most, { ...opts, skip: without(opts?.skip) }),
+    castAll: (origin, direction, most, hits, opts) =>
+      rays.castAll(origin, direction, most, hits, { ...opts, skip: without(opts?.skip) }),
+  };
+};
+
 /**
  * Height of what somebody near height `z` stands on at a place: ground, a floor, a bridge, a stair, not more
  * than a step above; null when nothing carries them.

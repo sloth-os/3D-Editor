@@ -503,24 +503,40 @@ A camera placed so counts as placed by hand: `film.perform` and `film.shots_from
 where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
 cameras of a scene anew.
 
+### Plants before the lens
+
+On a location somebody trims what grows between the lens and the actors. Here a shot does it by
+itself: what a set has scattered over its ground (grass, ferns, reeds, flowers, stones) is left out
+of a shot where it stands before the face or the breast of those the shot is of, or where the lens
+stands in it. Everything else stays: the grass at the sides of the picture, at their feet and behind
+them, and trees, which are too tall to be trimmed; one of those before a face is named in
+`hidden_by`.
+
+What is left out is the same from the first frame of the shot to the last, along the whole way of
+the camera and of the people, so nothing comes or goes in the picture. The set keeps its plants: the
+other shots show them, and people walk round what they always walked round.
+
+A shot that is meant to look through the reeds says so: `film.shot {shot, through_plants: true}`.
+
 ## What the film adds to a shot
 
 `film.shot` changes what the film knows of one or several shots:
 
-| Parameter                 | What it is                                                           |
-| ------------------------- | -------------------------------------------------------------------- |
-| `shot`                    | Id or name, or a list of them                                        |
-| `scene`                   | Number of the script scene it belongs to                             |
-| `status`                  | `PLANNED`, `BLOCKING`, `ANIMATION`, `LIGHTING`, `EFFECTS`, `FINAL`   |
-| `lines`                   | The scene's lines heard in it, by number from 1, one after the other |
-| `sets`                    | The sets it plays in, null for its scene's                           |
-| `world`, `lights`, `look` | What it changes of the light and the look; given fields only         |
-| `hide`, `show`            | Things it is shown without, and things it shows again                |
-| `gap`                     | Empty film frames before it                                          |
-| `speed`                   | Scene frames per film frame: 0.5 is slow motion                      |
-| `hold`                    | Film frames it stays on its last frame                               |
-| `board`                   | An image that stands for it until it is drawn                        |
-| `clear`                   | Fields to set back                                                   |
+| Parameter                 | What it is                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `shot`                    | Id or name, or a list of them                                                   |
+| `scene`                   | Number of the script scene it belongs to                                        |
+| `status`                  | `PLANNED`, `BLOCKING`, `ANIMATION`, `LIGHTING`, `EFFECTS`, `FINAL`              |
+| `lines`                   | The scene's lines heard in it, by number from 1, one after the other            |
+| `sets`                    | The sets it plays in, null for its scene's                                      |
+| `world`, `lights`, `look` | What it changes of the light and the look; given fields only                    |
+| `hide`, `show`            | Things it is shown without, and things it shows again                           |
+| `through_plants`          | Whether plants stay that stand before a face ([above](#plants-before-the-lens)) |
+| `gap`                     | Empty film frames before it                                                     |
+| `speed`                   | Scene frames per film frame: 0.5 is slow motion                                 |
+| `hold`                    | Film frames it stays on its last frame                                          |
+| `board`                   | An image that stands for it until it is drawn                                   |
+| `clear`                   | Fields to set back                                                              |
 
 A shot may show another place than its scene: what somebody sees far off, what goes on elsewhere at
 the same time. `film.shot {shot: "2-060", sets: ["Sea in the Storm"]}` cuts from the lamp room to

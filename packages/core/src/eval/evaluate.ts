@@ -41,6 +41,7 @@ import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError, type FramePreview } from './frame-state';
 import { SceneHistory } from './history';
 import { shotScene } from './shot-scene';
+import { trimmedFor } from './trimmed';
 
 export type { EvalError, FramePreview } from './frame-state';
 
@@ -110,7 +111,8 @@ export interface EvaluateOptions {
   noPhysics?: boolean;
   /**
    * The shot (id) the scene is evaluated for: only the sets it plays in are visible, with its own
-   * world and lights (ShotFilmData, eval/shot-scene.ts). Without it the scene is seen as it is.
+   * world and lights (ShotFilmData, eval/shot-scene.ts), without the plants before its lens
+   * (eval/trimmed.ts). Without it the scene is seen as it is.
    */
   shot?: string | null;
   /** What an editor shows before it is stored (a pose or a curve being dragged, a take being recorded). */
@@ -558,7 +560,7 @@ export class SceneEvaluator {
     if (!only && fs.objects.some((o) => o.instance_type === 'COLLECTION' || o.particle_systems?.length)) {
       try {
         const res = expandInstances({ doc, frame, forRender, objects: out, byId });
-        instances = res.instances;
+        instances = opts.shot ? trimmedFor(doc, opts.shot, res.instances, byId) : res.instances;
         for (const e of res.errors) fs.errors.push({ source: `instances:${e.objectId}`, message: e.message });
       } catch (e) {
         fs.errors.push({ source: 'instances', message: (e as Error).message });

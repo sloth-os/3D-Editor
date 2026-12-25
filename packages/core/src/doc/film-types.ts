@@ -533,6 +533,8 @@ export interface ShotFilmData {
   materials?: Record<string, ShotMaterial>;
   /** The hour it plays at when it is not that of its scene (set.time_of_day). */
   hour?: SceneHour | null;
+  /** Shows the plants that stand before the faces of its people too (eval/trimmed.ts leaves them out else). */
+  through_plants?: boolean;
   /** What this shot changes of the film's look. */
   look: Partial<LookSettings> | null;
   /** How it begins from the shot before it (null: a cut). */

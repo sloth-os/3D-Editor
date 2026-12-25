@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FrameState, type Mat4, type SceneDoc, type Vec3 } from '../src';
+import { FrameState, ROOT_COLLECTION_ID, type Mat4, type SceneDoc, type Vec3 } from '../src';
 import { renewHolds } from '../src/desk/characters/attach';
 import { hasHandle } from '../src/desk/characters/handles';
 import { yardFilm, type Yard } from './film-yard-fixture';
@@ -13,7 +13,7 @@ function carrying(name: string, script = SCRIPT, foot: Vec3 = [0.3, -0.5, 0]) {
   const e = yardFilm(script);
   const who = e.actor('Anna', 'woman');
   const thing = e.box(name, [foot[0], foot[1], foot[2] + 0.15], [0.2, 0.2, 0.3]);
-  e.doc.updateObject(thing, { collection: null });
+  e.doc.updateObject(thing, { collection: ROOT_COLLECTION_ID });
   return { ...e, who, thing };
 }
 
