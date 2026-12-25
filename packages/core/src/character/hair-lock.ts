@@ -73,6 +73,11 @@ export interface HairSurface {
   /** Linear RGBA per vertex. */
   colors: number[];
   holds: HairHold[];
+  /**
+   * Two numbers per vertex, the UV map of the hair: round a strand, and along it, from the root (1) to the
+   * tip (0). What shines on hair runs along the second.
+   */
+  along?: number[];
   /** The sides are shaved: skin shines through the layer under the locks. */
   shaved?: boolean;
 }
@@ -323,6 +328,7 @@ export function addLock(
         const deep = strands === 1 ? 1 : 1 - 0.1 * Math.abs(o);
         const v = bright * deep * (0.66 + 0.34 * Math.max(0, z)) * (0.8 + 0.3 * ease(0.05, 0.8, t));
         h.colors.push(v, v, v, 1);
+        h.along?.push((q + e / across) / strands, 1 - t);
         if (roots) h.roots!.push(roots[Math.min(rows, Math.round(g))]);
         const swing = k.chain ? ease(k.hold ?? 0.3, 1, t) : 0;
         h.holds.push(swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null);

@@ -84,6 +84,17 @@ function qualityOptions(
   };
 }
 
+/** What of a look the renderer draws itself, because it needs the scene: steps of light, lines, beams. */
+function drawnOptions(look: LookSettings): Pick<SoftwareRenderOptions, 'toon' | 'ink' | 'beams'> {
+  return {
+    ...(look.toon >= 2 && { toon: { steps: look.toon, softness: look.toon_softness } }),
+    ...(look.outline > 0 && {
+      ink: { width: look.outline, color: look.outline_color, inner: look.outline_inner },
+    }),
+    ...(look.shafts > 0 && { beams: look.shafts }),
+  };
+}
+
 function renderShot(
   entry: ExportRenderDocument,
   shot: ShotRef,
@@ -93,6 +104,7 @@ function renderShot(
 ): RenderedImage {
   return renderSceneSoftware(entry.doc, {
     ...qualityOptions(opts),
+    ...drawnOptions(finalLook(entry.doc, shot.id)),
     frame: sceneFrame,
     shot: shot.id,
     cameraId: shot.camera ?? undefined,
@@ -182,7 +194,7 @@ export function renderShotPicture(
     plain: opts.plain,
   };
   const plan = planFinish(look, width, height, finish);
-  if (isPlainFinish(plan) && plan.exposure === 1 && !blurs(doc, shot, sceneFrame, opts))
+  if (isPlainFinish(plan) && plan.exposure === 1 && !(look.shafts > 0) && !blurs(doc, shot, sceneFrame, opts))
     return renderShot(entry, shot, sceneFrame, opts, {});
   const { film } = renderShotLinear(entry, shot, sceneFrame, opts);
   return {
@@ -204,12 +216,12 @@ export function estimateShotPictureBytes(
   const { width, height } = opts;
   const look = finalLook(doc, shotId);
   const plan = planFinish(look, width, height, { lut: lookLut(doc, look) });
-  const render = qualityOptions(opts);
+  const render = { ...qualityOptions(opts), ...drawnOptions(look) };
   const view = shotScene(doc, shotId);
   const textures = estimateTextureBytes(doc, { maps: true, seen: (o) => !view?.hides(o) });
   const shutter = shutterOf(doc, 0, opts).shutter;
   const lensBlur = focuses(doc, { camera: getShots(doc).find((s) => s.id === shotId)?.camera ?? null });
-  if (isPlainFinish(plan) && plan.exposure === 1 && !shutter && !lensBlur)
+  if (isPlainFinish(plan) && plan.exposure === 1 && !(look.shafts > 0) && !shutter && !lensBlur)
     return textures + estimateRenderBufferBytes(render, doc);
   return (
     textures +

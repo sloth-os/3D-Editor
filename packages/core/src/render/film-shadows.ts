@@ -358,6 +358,30 @@ function through(
   return all > 0 && lit < all * 0.999999 ? lit / all : 1;
 }
 
+/**
+ * Metres between a point and the nearest thing before it on the way from the light, by the texel it falls
+ * on; 0 where nothing is, and what lies within a texel of the point is the point's own surface.
+ */
+function inFront(m: TiledMap, px: number, py: number, pz: number): number {
+  const lx = px - m.ox;
+  const ly = py - m.oy;
+  const lz = pz - m.oz;
+  const x = lx * m.rx + ly * m.ry + lz * m.rz;
+  const y = lx * m.ux + ly * m.uy + lz * m.uz;
+  const d = lx * m.fx + ly * m.fy + lz * m.fz;
+  const k = m.ortho ? 1 : 1 / d;
+  if (!m.ortho && !(d > m.near)) return 0;
+  const u = Math.floor(m.width / 2 + x * k * m.su);
+  const v = Math.floor(m.height / 2 - y * k * m.sv);
+  if (!(u >= 0 && v >= 0 && u < m.width && v < m.height)) return 0;
+  const z = m.depth[v * m.width + u];
+  if (z === -Infinity) return 0;
+  const t = m.ortho
+    ? d + z - 1 / m.su
+    : ((d - 1 / z) / d) * Math.sqrt(lx * lx + ly * ly + lz * lz) - d / m.su;
+  return t > 0 ? t : 0;
+}
+
 /** Answers for a light how much of it reaches a point (the arguments of `shadowVisibility`). */
 export interface FilmShadow {
   /** Share of the light's power at a point that is too little for a shadow to be seen. */
@@ -373,6 +397,8 @@ export interface FilmShadow {
     sy: number,
     sz: number,
   ): number;
+  /** How far behind the first thing the light meets a point lies on its way (metres; 0: in the light). */
+  ahead(px: number, py: number, pz: number): number;
 }
 
 /** The depth keys of a pass (1 / w, or 1 − z of the view's cube; 0: nothing) as nearness, in place. */
@@ -430,21 +456,25 @@ export function lampShadow(lamp: FilmLamp, size: number, pass: FilmDepthPass, ro
     const view = perspectiveView(p, forward, up, fov, 1, near, far);
     return (sides[k] = mapOf(view, size, lamp.radius, pass(`${role}:${k}`, p)));
   };
+  /** The map of the side a point lies on. */
+  const towards = (px: number, py: number, pz: number): TiledMap => {
+    const dx = px - p[0];
+    const dy = py - p[1];
+    const dz = pz - p[2];
+    const x = dx * X[0] + dy * X[1] + dz * X[2];
+    const y = dx * Y[0] + dy * Y[1] + dz * Y[2];
+    const z = dx * Z[0] + dy * Z[1] + dz * Z[2];
+    const ax = x < 0 ? -x : x;
+    const ay = y < 0 ? -y : y;
+    const az = z < 0 ? -z : z;
+    const k = ax > ay && ax > az ? (x < 0 ? 1 : 0) : ay > az ? (y < 0 ? 3 : 2) : z < 0 ? 5 : 4;
+    return sides[k] ?? side(k);
+  };
   return {
     dim,
-    visibility(px, py, pz, gx, gy, gz, sx, sy, sz) {
-      const dx = px - p[0];
-      const dy = py - p[1];
-      const dz = pz - p[2];
-      const x = dx * X[0] + dy * X[1] + dz * X[2];
-      const y = dx * Y[0] + dy * Y[1] + dz * Y[2];
-      const z = dx * Z[0] + dy * Z[1] + dz * Z[2];
-      const ax = x < 0 ? -x : x;
-      const ay = y < 0 ? -y : y;
-      const az = z < 0 ? -z : z;
-      const k = ax > ay && ax > az ? (x < 0 ? 1 : 0) : ay > az ? (y < 0 ? 3 : 2) : z < 0 ? 5 : 4;
-      return through(sides[k] ?? side(k), px, py, pz, gx, gy, gz, sx, sy, sz);
-    },
+    visibility: (px, py, pz, gx, gy, gz, sx, sy, sz) =>
+      through(towards(px, py, pz), px, py, pz, gx, gy, gz, sx, sy, sz),
+    ahead: (px, py, pz) => inFront(towards(px, py, pz), px, py, pz),
   };
 }
 
@@ -459,24 +489,17 @@ export function spotShadow(
   // (past 150° the rim of the cone is lit without shadows)
   const half = withMargin(Math.tan(Math.min(150, Math.max(0.1, (angle * 180) / Math.PI)) * (Math.PI / 360)));
   let map: TiledMap | null = null;
+  const drawn = (): TiledMap => {
+    const { position: p, back, up } = lamp;
+    const fov = 2 * Math.atan(half);
+    const view = perspectiveView(p, scaled(back, -1), up, fov, 1, nearOf(lamp), lampReach(lamp));
+    return (map = mapOf(view, size, lamp.radius, pass(role, p)));
+  };
   return {
     dim: DIM / Math.max(lamp.power, 1e-9),
-    visibility(px, py, pz, gx, gy, gz, sx, sy, sz) {
-      if (!map) {
-        const { position: p, back, up } = lamp;
-        const view = perspectiveView(
-          p,
-          scaled(back, -1),
-          up,
-          2 * Math.atan(half),
-          1,
-          nearOf(lamp),
-          lampReach(lamp),
-        );
-        map = mapOf(view, size, lamp.radius, pass(role, p));
-      }
-      return through(map, px, py, pz, gx, gy, gz, sx, sy, sz);
-    },
+    visibility: (px, py, pz, gx, gy, gz, sx, sy, sz) =>
+      through(map ?? drawn(), px, py, pz, gx, gy, gz, sx, sy, sz),
+    ahead: (px, py, pz) => inFront(map ?? drawn(), px, py, pz),
   };
 }
 
@@ -546,6 +569,12 @@ export function sunShadow(
   };
   return {
     dim: 0,
+    ahead(px, py, pz) {
+      const d = camera.ortho ? 0 : Math.hypot(px - eye[0], py - eye[1], pz - eye[2]) / RUNG;
+      let k = 0;
+      for (let reach = 1; d > reach && k < 12; reach *= 4) k++;
+      return inFront(rungs[k] ?? rung(k), px, py, pz);
+    },
     visibility(px, py, pz, gx, gy, gz, sx, sy, sz) {
       if (camera.ortho) return through(rungs[0] ?? rung(0), px, py, pz, gx, gy, gz, sx, sy, sz);
       const d = Math.hypot(px - eye[0], py - eye[1], pz - eye[2]) / RUNG;

@@ -520,6 +520,20 @@ export interface MaterialData {
   normal_strength: number;
   use_backface_culling: boolean;
   textures: Partial<Record<MaterialMapChannel, TextureSlot | null>>;
+  // what only the pictures of the film show (render/film-shade.ts); absent: nothing of it
+  /** Light that goes under the surface and comes out beside it: skin, wax (0…1). */
+  subsurface_weight?: number;
+  /** How far it goes, in metres (default 0.01). */
+  subsurface_radius?: number;
+  /**
+   * How far each colour goes against that (linear; default a skin's red); with `translucency`, the
+   * colour of the light that shines through (default the base colour).
+   */
+  subsurface_color?: Vec3;
+  /** Light from behind that shines through something thin: leaves, paper, curtains (0…1). */
+  translucency?: number;
+  /** The two shines along strands, as hair has (0…1); they run along v of the UV map, else down the object. */
+  strand_shine?: number;
 }
 
 export interface ImageData {
@@ -592,6 +606,12 @@ export interface WorldSettings {
   /** Distance fog (Blender mist): 0 disables. */
   mist_density: number;
   mist_color: Vec3;
+  /**
+   * Mist that lies on the ground, in pictures of the film and the desk: over `mist_base` (world height,
+   * default 0) it thins out to a third in every `mist_height` metres. Absent: as thick everywhere.
+   */
+  mist_height?: number;
+  mist_base?: number;
 }
 
 export interface SceneSettings {

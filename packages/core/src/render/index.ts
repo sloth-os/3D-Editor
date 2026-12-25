@@ -65,6 +65,9 @@ import {
   type BounceLight,
   type CoarsePass,
 } from './film-bounce';
+import { FilmShader, filmSurface, type Toon } from './film-shade';
+import { drawInk, inkBytes, type InkLines } from './film-ink';
+import { addBeams, airBytes, AIR_GRID, mistShare, mistToSky, type BeamLight } from './film-air';
 import {
   filmShadowBytes,
   filmShadowSizes,
@@ -315,6 +318,18 @@ export interface SoftwareRenderOptions {
    */
   lensBlur?: boolean;
   /**
+   * RASTER with `filmLight`: draws in a few steps of light, from bright to dark (`steps` 2 to 8), instead of
+   * shading smoothly (film-shade.ts).
+   */
+  toon?: Toon;
+  /** RASTER with `filmLight`: ink lines around and inside the shapes (film-ink.ts). */
+  ink?: InkLines;
+  /**
+   * RASTER with `filmLight` and `linear`: how much the mist and dust of the air throw back of the light of
+   * suns and lamps with shadows (0…1): beams (film-air.ts).
+   */
+  beams?: number;
+  /**
    * RASTER: draw every image map of the materials like the path tracer (base colour, metallic,
    * roughness, normal, emission, alpha; occlusion darkens the ambient light), from PNG and JPEG files, by
    * UV map or BOX projection, filtered by mip levels. Default: when a material's texture slot names its
@@ -444,6 +459,7 @@ function surfaceFromMaterial(
     transmission,
     ior: Number.isFinite(m.ior) ? Math.max(1, m.ior) : 1.5,
     maps,
+    film: textures ? filmSurface(m) : null,
   };
 }
 
@@ -803,6 +819,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // procedural sky (environment SKY): radiance × strength × environment_strength, like the path tracer
   const sky = !solid && world.environment === 'SKY' ? skySetup(world, ws) : null;
   const materialMaps = opts.materialMaps ?? usesMaterialMaps(doc);
+  const asFilm = !!opts.filmLight && !solid && !clay && !colour;
+  if (asFilm) r.film = new FilmShader(opts.toon ?? null);
+  const ink = asFilm && opts.ink && opts.ink.width > 0 ? opts.ink : null;
   const textures = new TextureCache(doc, { jpeg: materialMaps });
   // studio / image world (like the path tracer): image-based lighting instead of the flat ambient
   const env =
@@ -862,6 +881,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       r.mistDensity = mist;
       const mc = world.mist_color ?? [0, 0, 0];
       r.mistColor = [Math.max(0, mc[0] || 0), Math.max(0, mc[1] || 0), Math.max(0, mc[2] || 0)];
+      const height = world.mist_height;
+      if (typeof height === 'number' && height > 0 && Number.isFinite(height))
+        r.mistGround = { base: Number.isFinite(world.mist_base) ? world.mist_base! : 0, height };
     }
   }
   if (opts.wireframe) {
@@ -952,6 +974,17 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const unlit = unlitBy ? unlitBy(o.object.id) : null;
     return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet, unlit };
   });
+  if (ink) {
+    // (more than 255 materials: some share a number, and no line runs between those)
+    const numbers = new Map<MaterialData | null, number>();
+    for (const d of draws)
+      d.mats.forEach((m, i) => {
+        const of = d.o.materials[i];
+        if (!numbers.has(of)) numbers.set(of, 1 + (numbers.size % 255));
+        m.number = numbers.get(of);
+      });
+    r.parts = pooledUint32('main:parts', W * H);
+  }
   // world-space vertices per item, shared by the main view, the shadow maps and the probe's faces
   const worldCache = new Map<Mat4, WorldVertices>();
   const drawItem = (ras: Rasterizer, d: (typeof draws)[number]) => {
@@ -1086,8 +1119,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // the nearest sample of every output pixel: AOV passes, ambient occlusion and line occlusion
   const shutter = linear && !solid && opts.shutter && opts.shutter[1] > opts.shutter[0] ? opts.shutter : null;
   const lens = linear && !solid && opts.lensBlur ? lensBlurOf(doc, scene, opts, view, height) : null;
+  const beams = linear && asFilm && opts.beams && opts.beams > 0 ? opts.beams : 0;
   const pixels: PixelBuffers | null =
-    aovNames.size || opts.ao || lines || shutter || lens
+    aovNames.size || opts.ao || lines || shutter || lens || ink || beams
       ? {
           width,
           height,
@@ -1147,6 +1181,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       ras.worldCache = worldCache;
       ras.mistDensity = r.mistDensity;
       ras.mistColor = r.mistColor;
+      ras.mistGround = r.mistGround;
       light(ras);
       for (const e of draws) if (!e.wet) drawItem(ras, e);
       ras.flushTransparent();
@@ -1186,6 +1221,37 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     applyAmbientOcclusion(r.color, r.ambientShare, ao, W, H, k);
     r.ambientShare = null;
   }
+  if (ink && r.parts && pixels) {
+    const quiet = new Uint8Array(draws.length + 1);
+    for (const d of draws) quiet[d.itemIndex] = d.o.particle ? 2 : d.wet ? 1 : 0;
+    const { mistDensity, mistGround } = r;
+    drawInk(
+      {
+        width: W,
+        height: H,
+        block: k,
+        color: r.color,
+        cov: r.cov,
+        depth: r.depth,
+        part: r.parts,
+        normal: pixels.normal,
+        quiet,
+        view,
+        clear:
+          mistDensity > 0
+            ? (z) => {
+                const q =
+                  mistDensity *
+                  z *
+                  (mistGround ? mistShare(mistGround, view.eye[2], mistGround.base + 1) : 1);
+                return Math.exp(-q * q);
+              }
+            : null,
+      },
+      ink,
+    );
+    r.parts = null;
+  }
   // the see-through surfaces and the effects' soft particles between them, back to front
   const particles = !solid && !clay && scene.sprites.length ? visibleSprites(scene) : null;
   // (a film camera's blur takes those before the scene for themselves, by their own distances)
@@ -1215,17 +1281,18 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // the world behind uncovered samples (scene-linear, before exposure)
   const bg: [number, number, number] = [world.color[0] * ws, world.color[1] * ws, world.color[2] * ws];
   // the procedural sky / studio / image as background, per pixel along the camera ray
-  const skyBg =
-    (sky || env) && !background && !transparent && world.show_environment_background
-      ? pixelRays(view, width, height)
-      : null;
+  const seesSky = !!(sky || env) && !background && !transparent && world.show_environment_background;
+  // (mist on the ground hides the horizon behind it; mist that is as thick everywhere leaves the sky alone)
+  const hazy = r.mistGround && !background && !transparent && !view.ortho ? r.mistGround : null;
+  const skyBg = seesSky || hazy ? pixelRays(view, width, height) : null;
   const skyPx = [0, 0, 0];
   const envPx = new Float64Array(3);
   /** The world behind pixel (x, y) into `bg` (sky, studio or image background). */
   const sampleBackground = (x: number, y: number) => {
     if (!skyBg) return;
-    if (sky) {
-      const d = skyBg.dir(x, y);
+    const d = skyBg.dir(x, y);
+    if (!seesSky) for (let c = 0; c < 3; c++) bg[c] = world.color[c] * ws;
+    else if (sky) {
       // a previz's look (clay, colour) draws the sky without its sun's disc: a blazing blob in the frame
       // reads as a light in the scene ("the sun is in frame")
       if (clay || colour) sampleSkyModel(sky.model, d[0], d[1], d[2], false, skyPx);
@@ -1235,11 +1302,15 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       bg[2] = skyPx[2] * sky.scale;
     } else if (env) {
       // the full-resolution world (not the prefiltered lighting maps)
-      const d = skyBg.dir(x, y);
       sampleEnvironmentBackground(env, d[0], d[1], d[2], envPx);
       bg[0] = envPx[0];
       bg[1] = envPx[1];
       bg[2] = envPx[2];
+    }
+    if (hazy) {
+      const q = r.mistDensity * mistToSky(hazy, view.eye[2], d[2]);
+      const m = 1 - Math.exp(-q * q);
+      for (let c = 0; c < 3; c++) bg[c] += (r.mistColor[c] - bg[c]) * m;
     }
   };
   // Standard keeps the exact sRGB conversion and linear compositing of an explicit background; the
@@ -1398,6 +1469,36 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     if (film && !linear) filmRowsToRGBA8(film, width, y, 1, out, exposure, vt, explicit, dither);
   }
   const data = out;
+  if (film && pixels && beams && lights) {
+    const from = lights.casters.flatMap((c, i): BeamLight[] => {
+      const map = shadowMaps?.[i];
+      if (!c || !map?.film || lights.only[i]) return [];
+      const L = lights.data.subarray(i * LIGHT_STRIDE, (i + 1) * LIGHT_STRIDE);
+      const kind = (['lamp', 'spot', 'area', 'sun'] as const)[L[0]];
+      return [
+        {
+          kind,
+          position: [L[1], L[2], L[3]],
+          direction: [L[4], L[5], L[6]],
+          color: [L[7], L[8], L[9]],
+          cosHalf: L[10],
+          rim: L[11],
+          size2: L[12],
+          map,
+        },
+      ];
+    });
+    addBeams(
+      film,
+      linearDepths(pixels.key, view, pooledFloat32('air:depth', width * height)),
+      width,
+      height,
+      view,
+      from,
+      { density: r.mistDensity, ground: r.mistGround, strength: beams, exposure },
+      opts.filmLight!,
+    );
+  }
   if (film && pixels && (shutter || lens)) {
     const depth = linearDepths(pixels.key, view, pooledFloat32('blur:depth', width * height));
     // what the shutter sees: the scene when it opens and when it closes
@@ -1521,6 +1622,14 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
     // the triangle and item of every pixel (and its normal and depth key), its distance
     bytes += n * 4 * 3 + (aovs.size || ao || lines ? 0 : n * 16) + (sprites ? n * 24 : 0);
     bytes += blurBufferBytes(width, height, !!opts.shutter, sprites);
+  }
+  if (opts.filmLight && !solid && opts.ink) {
+    // what every sample shows, the edges and the lines; the pixels' depth keys and normals
+    bytes += samples * 4 + inkBytes(width, height, k) + (aovs.size || ao || lines ? 0 : n * 16);
+  }
+  if (opts.filmLight && !solid && opts.linear && opts.beams) {
+    const step = Math.max(1, Math.round((AIR_GRID[opts.filmLight] * height) / 720));
+    bytes += n * 4 + airBytes(width, height, step) + (aovs.size || ao || lines || opts.ink ? 0 : n * 16);
   }
   // returned: the RGBA8 image (`linear`: the film, counted above) and the passes
   if (!opts.linear) bytes += n * 4;

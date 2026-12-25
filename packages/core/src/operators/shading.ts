@@ -684,7 +684,7 @@ export function registerShadingOperators(reg: OperatorRegistry): void {
       id: 'world.mist_set',
       label: 'Set Mist',
       description:
-        "Set the world mist (distance fog) used by the viewport (Material Preview/Rendered), the CPU renderers and the path tracer: surfaces blend towards the mist colour by 1 − exp(−(density × view depth)²) (quadratic near the camera like Blender's default mist falloff, saturating smoothly; the background is not fogged). Give density, or distance (the depth in metres where the mist reaches 95 %). density 0 disables. Returns { mist_density, mist_color, distance_95 }.",
+        "Set the world mist (distance fog) used by the viewport (Material Preview/Rendered), the CPU renderers and the path tracer: surfaces blend towards the mist colour by 1 − exp(−(density × view depth)²) (quadratic near the camera like Blender's default mist falloff, saturating smoothly; the background is not fogged). Give density, or distance (the depth in metres where the mist reaches 95 %). density 0 disables. With height the mist lies on the ground and hides the horizon (CPU renderer and film only). Returns { mist_density, mist_color, distance_95, mist_height, mist_base }.",
       category: 'World',
       schema: z.object({
         density: z
@@ -704,6 +704,22 @@ export function registerShadingOperators(reg: OperatorRegistry): void {
         color: vec3
           .optional()
           .describe('Linear RGB mist colour (default unchanged; doc default [0.7, 0.75, 0.8]).'),
+        height: z
+          .number()
+          .min(0)
+          .max(1e5)
+          .optional()
+          .describe(
+            'Ground mist: metres over `base` in which it thins out to a third (e.g. 2 for a meadow at dawn, 40 for a valley); 0: as thick everywhere (default unchanged).',
+          ),
+        base: z
+          .number()
+          .min(-1e5)
+          .max(1e5)
+          .optional()
+          .describe(
+            'World height up to which ground mist is as thick as at the ground (default unchanged, 0).',
+          ),
       }),
       execute(ctx, p) {
         if (p.density !== undefined && p.distance !== undefined)
@@ -712,12 +728,16 @@ export function registerShadingOperators(reg: OperatorRegistry): void {
         if (p.density !== undefined) patch.mist_density = p.density;
         if (p.distance !== undefined) patch.mist_density = MIST_95 / p.distance;
         if (p.color) patch.mist_color = [p.color[0], p.color[1], p.color[2]];
+        if (p.height !== undefined) patch.mist_height = p.height;
+        if (p.base !== undefined) patch.mist_base = p.base;
         if (Object.keys(patch).length) ctx.doc.updateWorld(patch);
         const w = ctx.doc.getWorld();
         return {
           mist_density: w.mist_density,
           mist_color: w.mist_color,
           distance_95: w.mist_density > 0 ? MIST_95 / w.mist_density : null,
+          mist_height: w.mist_height || null,
+          mist_base: w.mist_base ?? 0,
         };
       },
     }),

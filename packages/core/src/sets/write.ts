@@ -99,6 +99,9 @@ export function markOf(v: unknown): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
+/** How thick a crown of leaves or a tuft of grass may be for some light to come through (metres). */
+const THROUGH = 0.12;
+
 /** The material of a palette token: its colour (default: the token's own) and how its surface behaves. */
 export function tokenMaterial(prefix: string, token: string, color?: string): Partial<MaterialData> {
   const def: TokenDef = SET_TOKENS[token as SetToken] ?? {
@@ -113,6 +116,7 @@ export function tokenMaterial(prefix: string, token: string, color?: string): Pa
     roughness: def.roughness,
     metallic: def.metallic ?? 0,
     ...(def.transmission ? { transmission: def.transmission } : {}),
+    ...(def.through ? { translucency: def.through, subsurface_radius: THROUGH } : {}),
     ...(def.alpha !== undefined ? { alpha: def.alpha, blend_method: 'BLEND' as const } : {}),
     ...(def.glow ? { emission_color: c, emission_strength: def.glow } : {}),
   };
