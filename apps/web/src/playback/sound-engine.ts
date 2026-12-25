@@ -1,8 +1,10 @@
 import {
+  SOUND_BUSES,
   SceneDoc,
   atMostStereo,
   createFilmMixer,
   isWav,
+  listenFilm,
   readWav,
   renderRecipe,
   soundPeaks,
@@ -13,7 +15,14 @@ import {
   type SoundRecipe,
 } from '@3d-editor/core';
 import * as Y from 'yjs';
-import type { MixBlock, Peaks, PeaksWish, SoundRequest, SoundResponse } from './protocol';
+import {
+  METER_STEP,
+  type MixBlock,
+  type Peaks,
+  type PeaksWish,
+  type SoundRequest,
+  type SoundResponse,
+} from './protocol';
 
 /*
  * The work of a sound worker: the film's mix block by block for playing it, its loudness, and the
@@ -48,6 +57,19 @@ export class SoundShelf {
     }
     return s;
   }
+}
+
+/** The highest sample in every METER_STEP samples of the given sides. */
+export function meterLevels(...sides: Float32Array[]): Float32Array {
+  const n = sides[0].length;
+  const out = new Float32Array(Math.ceil(n / METER_STEP));
+  for (const x of sides)
+    for (let i = 0; i < n; i++) {
+      const k = Math.floor(i / METER_STEP);
+      const v = Math.abs(x[i]);
+      if (v > out[k]) out[k] = v;
+    }
+  return out;
 }
 
 /** Decodes a compressed file: the page's work. */
@@ -105,6 +127,22 @@ export class SoundEngine {
     return this.mixer.ready;
   }
 
+  /** Work on the document as it is; null as soon as another one comes. */
+  private async unlessChanged<T>(work: (pause: () => Promise<void>) => Promise<T>): Promise<T | null> {
+    const { turn } = this;
+    const stopped = Symbol('stopped');
+    try {
+      const result = await work(async () => {
+        await this.breathe();
+        if (this.turn !== turn) throw stopped;
+      });
+      return this.turn === turn ? result : null;
+    } catch (e) {
+      if (e === stopped) return null;
+      throw e;
+    }
+  }
+
   async handle(req: SoundRequest): Promise<{ result: unknown; transfer: Transferable[] }> {
     switch (req.type) {
       case 'doc': {
@@ -118,31 +156,44 @@ export class SoundEngine {
       }
       case 'mix': {
         const mixer = await this.playing();
-        const [left, right] = mixer.mixBlock(req.start, req.count);
+        let [left, right] = mixer.mixBlock(req.start, req.count);
+        const levels: MixBlock['levels'] = {};
+        if (req.buses) [left, right] = [new Float32Array(req.count), new Float32Array(req.count)];
+        for (const bus of SOUND_BUSES) {
+          const stem = mixer.stemBlock(bus, req.start, req.count);
+          const heard = meterLevels(...stem);
+          if (heard.some((v) => v > 0)) levels[bus] = heard;
+          if (req.buses?.includes(bus))
+            for (let i = 0; i < req.count; i++) {
+              left[i] += stem[0][i];
+              right[i] += stem[1][i];
+            }
+        }
+        levels.LEFT = meterLevels(left);
+        levels.RIGHT = meterLevels(right);
         const result: MixBlock & { problems: string[] } = {
           start: req.start,
           left,
           right,
+          levels,
           problems: mixer.problems,
         };
         return { result, transfer: [left.buffer, right.buffer] };
       }
       case 'measure': {
-        const turn = this.turn;
         const mixer = this.newMixer();
-        const stopped = Symbol('stopped');
-        try {
-          await mixer.prepare({
-            pause: async () => {
-              await this.breathe();
-              if (this.turn !== turn) throw stopped;
-            },
-          });
-        } catch (e) {
-          if (e === stopped) return { result: null, transfer: [] };
-          throw e;
-        }
-        return { result: this.turn === turn ? mixer.measurement : null, transfer: [] };
+        const result = await this.unlessChanged(async (pause) => {
+          await mixer.prepare({ pause });
+          return mixer.measurement;
+        });
+        return { result, transfer: [] };
+      }
+      case 'listen': {
+        const result = await this.unlessChanged(async (pause) => {
+          const heard = await listenFilm(this.document(), { decode: this.decodeOnce, pause, width: 0 });
+          return heard.findings;
+        });
+        return { result, transfer: [] };
       }
       case 'levels': {
         this.levels = req.levels;

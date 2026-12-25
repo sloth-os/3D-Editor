@@ -728,10 +728,12 @@ from the lowest channel up; the bars of the film's shape cover them, subtitles c
 the default) or of the scene (`SCENE`), and answers with the shot and the timecode it stands at;
 with `marker` it changes one. `film.marker_remove {marker}` takes one or several away.
 
-`film.note_set {shot, note?, text, author?, frame?, resolved?}` writes a note of a review to a shot,
-on one of its film frames (0 = its first) or on all of it; with `note` (its id) it changes one, and
-`resolved: true` closes it. `film.note_remove {shot, notes?}` deletes the notes named, or without
-`notes` those that are resolved.
+`film.note_set {shot, note?, text, author?, frame?, resolved?, drawing?}` writes a note of a review
+to a shot, on one of its film frames (0 = its first) or on all of it; with `note` (its id) it
+changes one, and `resolved: true` closes it. `drawing` lays lines over the picture of its frame: up
+to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the picture from its upper
+left corner. `film.note_remove {shot, notes?}` deletes the notes named, or without `notes` those
+that are resolved.
 
 ## Checks
 

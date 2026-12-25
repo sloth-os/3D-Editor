@@ -13,6 +13,8 @@ export const MAX_STRIPS = 2000;
 export const MAX_MARKERS = 2000;
 export const MAX_ROLES = 200;
 export const MAX_NOTES = 200;
+/** Lines drawn on one note. */
+export const MAX_NOTE_STROKES = 60;
 
 const kindOf = (type: StripType): string =>
   type === 'SOUND' || type === 'SUBTITLE' || type === 'TITLE' ? type : 'PICTURE';

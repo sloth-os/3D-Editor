@@ -11,6 +11,8 @@ import { picturesOf } from './pictures';
  */
 
 const HEIGHT = 96;
+/** Height of the pictures of the overview. */
+const LARGE = 216;
 /** Quiet time after a change of the scene before pictures are drawn anew. */
 const AFTER_MS = 1500;
 
@@ -30,7 +32,10 @@ export class ShotThumbs {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private settled = -1;
 
-  constructor(private readonly s: ProjectSession) {}
+  constructor(
+    private readonly s: ProjectSession,
+    private readonly height = HEIGHT,
+  ) {}
 
   private keyOf(x: FilmShot): string {
     const { frame_start, frame_end, camera } = x.shot;
@@ -86,14 +91,14 @@ export class ShotThumbs {
     const t: Thumb = { key, canvas: old?.canvas ?? null, busy: true };
     this.thumbs.set(id, t);
     const r = this.s.doc.getRender();
-    const width = Math.max(16, Math.round((HEIGHT * r.resolution_x) / Math.max(1, r.resolution_y)));
+    const width = Math.max(16, Math.round((this.height * r.resolution_x) / Math.max(1, r.resolution_y)));
     picturesOf(this.s)
       .pool.draw(
         {
           // past a transition, where the shot is itself
           frame: x.start + Math.floor((x.length - x.hold) / 2),
-          width: Math.min(256, width),
-          height: HEIGHT,
+          width: Math.min(Math.round((this.height * 8) / 3), width),
+          height: this.height,
           quality: 'draft',
           bare: true,
         },
@@ -122,10 +127,14 @@ export class ShotThumbs {
   }
 }
 
-const all = new WeakMap<object, ShotThumbs>();
+const all = new WeakMap<object, Map<number, ShotThumbs>>();
 
-export function thumbsOf(s: ProjectSession): ShotThumbs {
-  let t = all.get(s);
-  if (!t) all.set(s, (t = new ShotThumbs(s)));
+/** `large`: the pictures of the overview and the boards. */
+export function thumbsOf(s: ProjectSession, large = false): ShotThumbs {
+  const height = large ? LARGE : HEIGHT;
+  let mine = all.get(s);
+  if (!mine) all.set(s, (mine = new Map()));
+  let t = mine.get(height);
+  if (!t) mine.set(height, (t = new ShotThumbs(s, height)));
   return t;
 }

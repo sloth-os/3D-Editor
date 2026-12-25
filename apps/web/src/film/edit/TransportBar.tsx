@@ -49,25 +49,13 @@ function Clock({ s }: { s: ProjectSession }) {
   );
 }
 
-export function TransportBar(p: {
-  s: ProjectSession;
-  onFit: () => void;
-  onZoom: (k: number) => void;
-  onAdd: (x: number, y: number) => void;
-  onRange: (side: 'in' | 'out') => void;
-  unit: ComponentChildren;
-}) {
-  const { s } = p;
+/** To the beginning, play, to the end, the time, round and round. */
+function PlayButtons({ s }: { s: ProjectSession }) {
   const t = transportOf(s);
-  const state = editStateOf(s);
   const playing = t.playing.value;
   const none = !t.cut.value.film.length;
-  const c = state.chosen.value;
-  const range = t.range.value;
-  const preview = previewOf(s);
-  const quiet = t.muted.value || t.volume.value === 0;
   return (
-    <div class="area-header time-header edit-bar">
+    <>
       <Tool icon="first" title="To the beginning (Home)" testId="film-first" onClick={() => t.seek(0)} />
       <button
         type="button"
@@ -93,6 +81,84 @@ export function TransportBar(p: {
           if (t.playing.peek()) t.play({ from: t.frame.peek() });
         }}
       />
+    </>
+  );
+}
+
+function Volume({ s }: { s: ProjectSession }) {
+  const t = transportOf(s);
+  const quiet = t.muted.value || t.volume.value === 0;
+  return (
+    <>
+      <Tool
+        icon={quiet ? 'soundOff' : 'sound'}
+        title={quiet ? 'Sound on' : 'Sound off'}
+        testId="film-mute"
+        on={quiet}
+        onClick={() => {
+          if (t.volume.peek() === 0) t.volume.value = 1;
+          t.muted.value = !quiet;
+        }}
+      />
+      <input
+        type="range"
+        class="edit-volume"
+        min={0}
+        max={1}
+        step={0.02}
+        value={t.volume.value}
+        aria-label="Volume"
+        title="How loud the film plays here; the film itself does not change"
+        data-testid="film-volume"
+        onInput={(e) => {
+          t.volume.value = Number((e.target as HTMLInputElement).value);
+          t.muted.value = false;
+        }}
+      />
+    </>
+  );
+}
+
+/** The bar for panels without a timeline: playing, a slider over the film, the volume. */
+export function PlayBar({ s }: { s: ProjectSession }) {
+  const t = transportOf(s);
+  const { film } = t.cut.value;
+  return (
+    <div class="area-header time-header edit-bar">
+      <PlayButtons s={s} />
+      <input
+        type="range"
+        class="edit-place"
+        min={0}
+        max={Math.max(1, film.length - 1)}
+        value={t.frame.value}
+        aria-label="Place in the film"
+        data-testid="film-place"
+        onInput={(e) => t.scrub(Number(e.currentTarget.value))}
+      />
+      <Volume s={s} />
+    </div>
+  );
+}
+
+export function TransportBar(p: {
+  s: ProjectSession;
+  onFit: () => void;
+  onZoom: (k: number) => void;
+  onAdd: (x: number, y: number) => void;
+  onRange: (side: 'in' | 'out') => void;
+  unit: ComponentChildren;
+}) {
+  const { s } = p;
+  const t = transportOf(s);
+  const state = editStateOf(s);
+  const none = !t.cut.value.film.length;
+  const c = state.chosen.value;
+  const range = t.range.value;
+  const preview = previewOf(s);
+  return (
+    <div class="area-header time-header edit-bar">
+      <PlayButtons s={s} />
       <Tool
         label="In"
         title="Play from the playhead on (I)"
@@ -159,31 +225,7 @@ export function TransportBar(p: {
         onClick={() => (state.snapping.value = !state.snapping.peek())}
       />
       <span class="edit-sep wide" />
-      <Tool
-        icon={quiet ? 'soundOff' : 'sound'}
-        title={quiet ? 'Sound on' : 'Sound off'}
-        testId="film-mute"
-        on={quiet}
-        onClick={() => {
-          if (t.volume.peek() === 0) t.volume.value = 1;
-          t.muted.value = !quiet;
-        }}
-      />
-      <input
-        type="range"
-        class="edit-volume"
-        min={0}
-        max={1}
-        step={0.02}
-        value={t.volume.value}
-        aria-label="Volume"
-        title="How loud the film plays here; the film itself does not change"
-        data-testid="film-volume"
-        onInput={(e) => {
-          t.volume.value = Number((e.target as HTMLInputElement).value);
-          t.muted.value = false;
-        }}
-      />
+      <Volume s={s} />
       <Tool
         icon="minus"
         title="See more of the film (−)"
