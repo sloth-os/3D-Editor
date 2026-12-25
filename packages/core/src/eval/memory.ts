@@ -261,6 +261,34 @@ function estimateParsed(
       const faces = THROWN_FACES[p.kind === 'FOUNTAIN' ? 'FOUNTAIN' : 'CROWN'];
       return { result: { faces, corners: 4 * faces, vertices: faces }, bytes: K.OCEAN * faces, lower: '' };
     }
+    case 'BOLT': {
+      // a channel of 256 parts and its branches of 32 and 16, each with a core and a glow
+      const lines =
+        p.kind === 'LIGHTNING' ? 256 + 48 * num(p.branches, 8) : (64 + 96) * Math.max(1, num(p.strands, 1));
+      const faces = 17 * lines * (p.kind === 'LIGHTNING' ? Math.min(4, num(p.strikes, 1)) : 1);
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: K.OCEAN * faces,
+        lower: 'the branches',
+      };
+    }
+    case 'TRAIL': {
+      const faces = 24 * 6 * 201;
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: K.OCEAN * faces,
+        lower: '',
+      };
+    }
+    case 'DISSOLVE': {
+      // made finer up to a most, each face cut in three at the worst
+      const faces = 3 * Math.max(4 * 160_000, 2 * F);
+      return {
+        result: { faces: faces / 3, corners: faces, vertices: faces / 3 },
+        bytes: K.OCEAN * (faces / 3),
+        lower: 'the size of the spots, or fewer things that dissolve',
+      };
+    }
     case 'ROPE': {
       // a line has at most 420 rows of nine faces or 260 links of fifty, a bridge its planks and posts
       const lines = Math.max(1, Math.floor(V / Math.max(2, num(p.points, 24))));

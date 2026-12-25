@@ -36,6 +36,7 @@ import { EFFECT_PRESETS, EFFECT_PRESET_NAMES, type EffectPreset, type EffectPres
 import { EMITTER_DEFAULTS, EmitterPatchSchema, emitterChanges, type EmitterPatch } from './settings';
 import { emittersOf, storedEmitterSettings } from './tracks';
 import { oceanOf } from './water/float';
+import { isEnergy, registerEnergyOperators, removeEnergy } from './energy/operators';
 import { describeCrowd, registerCrowdOperator, removeCrowd } from './crowd/operators';
 import { crowdOf } from './crowd/data';
 import { registerClothOperators, removeCloth } from './cloth/operators';
@@ -266,6 +267,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
   registerWindOperator(reg);
   registerSwarmOperator(reg);
   registerCrowdOperator(reg);
+  registerEnergyOperators(reg);
   reg.register(
     defineOperator({
       id: 'fx.add',
@@ -474,8 +476,8 @@ export function registerFxOperators(reg: OperatorRegistry): void {
       id: 'fx.remove',
       label: 'Remove Effect',
       description:
-        'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, swarms of fx.swarm, crowds of fx.crowd, and moving waters of fx.ocean_add ' +
-        '(the still water they stood for is seen again, what floated on them stands still). What fx.shatter broke is whole again.',
+        'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, swarms of fx.swarm, crowds of fx.crowd, bolts and trails, and moving waters of fx.ocean_add ' +
+        '(the still water they stood for is seen again, what floated on them stands still). What fx.shatter broke or fx.dissolve burnt is whole again.',
       category: 'Effects',
       schema: z.object({
         effects: z.array(effectRef).min(1).max(500).describe('The effects: ids or names of their objects'),
@@ -485,7 +487,12 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           const o = ctx.doc.resolveObject(ref);
           const broken = o && piecesOf(ctx.doc, o);
           if (broken) return broken;
-          return o && (o.swarm || crowdOf(o) || oceanOf(o) || o.modifiers.some((m) => m.type === 'CLOTH'))
+          return o &&
+            (o.swarm ||
+              crowdOf(o) ||
+              isEnergy(ctx.doc, o) ||
+              oceanOf(o) ||
+              o.modifiers.some((m) => m.type === 'CLOTH'))
             ? o
             : resolveEffect(ctx, ref);
         });
@@ -499,6 +506,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
             removeShatter(ctx.doc, id) ||
             removeSwarm(ctx.doc, id) ||
             removeCrowd(ctx.doc, id) ||
+            removeEnergy(ctx.doc, id) ||
             removeEffect(ctx.doc, id);
         const left = ctx.state.selectedIds.filter((id) => ctx.doc.getObject(id));
         const active = ctx.state.activeId;

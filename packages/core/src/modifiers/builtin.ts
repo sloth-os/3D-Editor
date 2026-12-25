@@ -20,6 +20,7 @@ import { bevelModifier } from './bevel';
 import { armatureModifier } from './armature';
 import { curveModifier } from './curve';
 import { clothModifier } from './cloth';
+import { boltModifier, dissolveModifier, trailModifier } from './energy';
 import { shatterModifier } from './shatter';
 import { ropeModifier } from './rope';
 import { thrownWaterModifier } from './thrown';
@@ -39,6 +40,9 @@ const BUILTIN: ModifierDef<any>[] = [
   thrownWaterModifier,
   clothModifier,
   shatterModifier,
+  boltModifier,
+  trailModifier,
+  dissolveModifier,
   ropeModifier,
   screwModifier,
   solidifyModifier,
@@ -71,6 +75,7 @@ const DEFAULT_NAMES: Record<string, string> = {
 const OBJECT_PARAMS: Record<string, string[]> = {
   ARMATURE: ['object'],
   ARRAY: ['offset_object', 'start_cap', 'end_cap'],
+  BOLT: ['target'],
   BOOLEAN: ['object'],
   CAST: ['object'],
   CURVE: ['object'],
@@ -78,6 +83,8 @@ const OBJECT_PARAMS: Record<string, string[]> = {
   OCEAN: [],
   CLOTH: [],
   SHATTER: [],
+  TRAIL: [],
+  DISSOLVE: [],
   ROPE: ['load'],
   SCREW: ['object'],
   SHRINKWRAP: ['target'],

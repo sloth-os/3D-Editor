@@ -173,7 +173,7 @@ describe('arrange', () => {
 describe('fx.crowd', () => {
   it('makes people, changes them, shares their bodies and leaves nothing behind', () => {
     const { doc, run, ok } = setup();
-    const hill = createGrid({ xSubdivisions: 8, ySubdivisions: 8, size: 30 });
+    const hill = createGrid({ x_subdivisions: 8, y_subdivisions: 8, size: 30 });
     for (let i = 0; i < hill.positions.length; i += 3) hill.positions[i + 2] = hill.positions[i] * 0.1;
     doc.addObject({ type: 'MESH', name: 'Hill', data: doc.addMesh('Hill', hill) });
     const r = ok('fx.crowd', { at: [2, 0, 0], count: 24, variants: 1, ground: 'Hill', acts: [{ frame: 20, do: 'CLAP' }] }); // prettier-ignore

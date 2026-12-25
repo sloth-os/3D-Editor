@@ -483,7 +483,9 @@ export class SceneEvaluator {
     // objects of sets the shot leaves out need no geometry, unless something still seen instances them
     const skipHidden =
       !!view?.hidesAny &&
-      !fs.objects.some((o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o) || !!o.crowd));
+      !fs.objects.some(
+        (o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o) || !!o.crowd),
+      );
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {

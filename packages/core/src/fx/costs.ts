@@ -51,6 +51,12 @@ const crowdObjects: Estimator = (_ctx, p) => {
   return made && { ...made, bytes: made.bytes + 180_000_000 };
 };
 
+/** A slot, a modifier and a few numbers for each part; the scene is looked at once. */
+const dissolvedObject: Estimator = (ctx) => {
+  const made = withObjects(null, { objects: 1, datablocks: { materials: 1 }, extraJson: 200 * 1500 });
+  return made && { ...made, bytes: made.bytes + estimateRenderMemory(ctx.doc).bytes };
+};
+
 /** Looks at one frame of the scene: its evaluation, and the particles it may have. */
 const PARTICLE_BYTES = 200;
 const lookAtFrame: Estimator = (ctx) => {
@@ -72,6 +78,7 @@ export const FX_COSTS: OperatorCosts = {
     'fx.rope_add': clothObject,
     'fx.shatter': brokenObject,
     'fx.crowd': crowdObjects,
+    'fx.dissolve': dissolvedObject,
     'fx.describe': lookAtFrame,
     'fx.emitter': lookAtFrame,
   },
@@ -80,11 +87,18 @@ export const FX_COSTS: OperatorCosts = {
     { match: 'fx.ocean_update', reason: 'changes numbers of a water, whose grid has a fixed most' },
     { match: 'fx.cloth_update', reason: 'changes numbers of a cloth' },
     { match: 'fx.soft_add', reason: 'one modifier with a few numbers' },
+    { match: 'fx.bolt', reason: 'one modifier and at most two lamps with 1,500 keys each' },
+    { match: 'fx.trail', reason: 'one modifier with a few numbers' },
     { match: 'fx.wind', reason: 'one empty with a few numbers' },
     { match: 'fx.swarm', reason: 'one object that holds its way; at most 5,000 lights' },
     { match: 'fx.float', reason: 'a few numbers on at most twelve objects' },
   ],
   boundedGrowth: {
+    'fx.bolt.frame': 'at most two lamps with 1,500 keys each, whatever the frames',
+    'fx.bolt.length': 'at most two lamps with 1,500 keys each, whatever the frames',
+    'fx.bolt.width': 'width of a line in metres, not a count',
+    'fx.trail.frame': 'one number of its modifier',
+    'fx.trail.width': 'width of a line in metres, not a count',
     'fx.cloth_update.steps': 'steps of the simulation a frame, at most 60: time, not memory',
     'fx.float.objects': 'at most twelve objects with a few numbers each',
     'fx.float.length': 'length of a hull in metres, not a count',
