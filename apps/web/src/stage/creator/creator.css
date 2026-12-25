@@ -17,6 +17,22 @@
   width: 100%;
   margin: 0 auto;
 }
+/* the picture stays while the panel is scrolled: every dial is judged by it */
+.creator-seen,
+.creator-stays {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg-area);
+}
+.creator-stays {
+  padding: 0 8px 1px;
+}
+/* as high as it may be, as wide as that makes it */
+.creator-seen > .creator-picture {
+  --high: clamp(150px, 34vh, 380px);
+  width: min(100%, calc(var(--high) * var(--aspect, 1)));
+}
 .creator-view,
 .creator-give {
   display: flex;

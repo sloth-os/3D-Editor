@@ -11,7 +11,7 @@ import {
   type SetTimeOfDay,
   type ShotLight,
 } from '@3d-editor/core';
-import { run, runResult } from '../../editor/editor';
+import { run, runResult } from '../act';
 import { shownFrame } from '../../editor/shown-frame';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
+  readSet,
   SET_KINDS,
   SET_LIGHTS,
   SET_PALETTE_NAMES,
@@ -12,9 +13,11 @@ import {
   type SetSpot,
   type Vec3,
 } from '@3d-editor/core';
-import { run, runResult } from '../../editor/editor';
+import { viewport } from '../../editor/editor';
+import { run, runResult } from '../act';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
+import { clonePose } from '../../viewport/navigation';
 import { Checkbox, Panel, Row, SelectField } from '../../ui/fields/fields';
 import { OperatorPanel, type OperatorGroup } from '../../ui/operators/OperatorPanel';
 import { jsonSchemaOf } from '../../ui/operators/schemas';
@@ -85,7 +88,7 @@ export function SetsPanel({ s }: PanelProps) {
       <Wizard key={set?.root ?? 'new'} s={s} set={set} onMade={choose} />
       {set && <Spots s={s} set={set} />}
       <Props s={s} set={set} />
-      {set && <OperatorPanel key={set.root} s={s} id="sets-more" groups={moreOf(set)} />}
+      {set && <OperatorPanel key={`more ${set.root}`} s={s} id="sets-more" groups={moreOf(set)} />}
     </div>
   );
 }
@@ -138,7 +141,9 @@ function Wizard({
     }
     const r = runResult('set.create', { ...made, ...(scene ? { scene } : {}) });
     const root = r?.ok ? (r.result as { root?: string }).root : undefined;
-    if (root) onMade(root);
+    if (!root) return;
+    standBefore(s, root);
+    onMade(root);
   };
   return (
     <>
@@ -475,6 +480,26 @@ export function standAt(s: ProjectSession, actor: string, spot: Pick<SetSpot, 'a
     location: spot.at.map((x) => Math.round(x * 1000) / 1000),
     rotation_euler: [o.rotation_euler[0], o.rotation_euler[1], spot.yaw],
   });
+}
+
+/** The viewport looks at a set from its first camera spot: what the preview showed. */
+function standBefore(s: ProjectSession, root: string): void {
+  const e = viewport.engine;
+  const spot = readSet(s.doc, root)?.spots.find((x) => x.kind === 'camera' && x.look);
+  if (!e || !spot?.look) return;
+  s.view.cameraView.value = false;
+  const [dx, dy, dz] = [0, 1, 2].map((a) => spot.at[a] - spot.look![a]);
+  const distance = Math.hypot(dx, dy, dz);
+  if (distance < 0.1) return;
+  const pose = clonePose(e.pose);
+  pose.target.set(...spot.look);
+  pose.distance = distance;
+  pose.yaw = Math.atan2(dx, -dy);
+  pose.pitch = Math.asin(dz / distance);
+  pose.ortho = false;
+  // a little wider than the camera: the viewport is often narrow
+  pose.fovY = 2 * Math.atan(18 / Math.min(35, spot.lens ?? 35));
+  e.setPose(pose);
 }
 
 /** Looks through the set's camera at a spot, or through one put there. */

@@ -11,7 +11,9 @@ export function windShown(view: object): Signal<boolean> {
   return v;
 }
 
-const EACH_SIDE = 6;
+const EACH_SIDE = 5;
+/** Arrows shorter than this say nothing (pixels): those far away, those seen end on. */
+const SHORTEST = 14;
 
 type Project = (p: Vec3) => { x: number; y: number; z: number };
 
@@ -24,7 +26,7 @@ export function paintWind(
   reach: number,
   project: Project,
 ): number {
-  const gap = Math.max(0.25, Math.min(8, reach / 9));
+  const gap = Math.max(0.25, Math.min(8, reach / 6));
   let drawn = 0;
   g.lineCap = 'round';
   for (let i = -EACH_SIDE; i <= EACH_SIDE; i++)
@@ -44,7 +46,7 @@ export function paintWind(
       if (a.z > 1 || b.z > 1 || a.z < -1 || b.z < -1) continue;
       const [dx, dy] = [b.x - a.x, b.y - a.y];
       const long = Math.hypot(dx, dy);
-      if (long < 3 || long > 600) continue;
+      if (long < SHORTEST || long > 600) continue;
       const [ux, uy] = [dx / long, dy / long];
       const head = Math.min(7, long * 0.4);
       drawn++;

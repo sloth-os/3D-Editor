@@ -4,8 +4,7 @@
 }
 .face-map {
   margin: 0 auto 6px;
-  max-width: 320px;
-  width: calc(100% - 16px);
+  width: min(100%, clamp(180px, 34vh, 330px));
   cursor: default;
 }
 .face-point {

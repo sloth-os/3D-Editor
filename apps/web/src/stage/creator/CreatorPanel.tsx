@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   BEARDS,
@@ -14,8 +15,11 @@ import {
   SPECIES,
   resolveCharacter,
   type CharacterSpec,
+  type Vec3,
 } from '@3d-editor/core';
-import { runResult } from '../../editor/editor';
+import { viewport } from '../../editor/editor';
+import { poseDirection, posePosition } from '../../viewport/navigation';
+import { run, runResult } from '../act';
 import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { EnumButtons, Panel, Row, SelectField, TextField } from '../../ui/fields/fields';
@@ -153,6 +157,7 @@ function Preview({ spec }: { spec: CharacterSpec }) {
         class="creator-picture"
         data-testid="creator-preview"
         title="Drag to turn"
+        style={{ '--aspect': view === 'body' ? 0.86 : 1.08 }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = { x: e.clientX, turn };
@@ -173,8 +178,8 @@ function Preview({ spec }: { spec: CharacterSpec }) {
             turn: ((((turn + 180) % 360) + 360) % 360) - 180,
             ...(feels !== 'neutral' ? { expression: feels } : {}),
           }}
-          width={300}
-          height={view === 'body' ? 330 : 280}
+          width={view === 'body' ? 292 : 324}
+          height={view === 'body' ? 340 : 300}
           wait={200}
           first
           label="The character as it will be"
@@ -266,21 +271,32 @@ function Give({ s, draft }: { s: ProjectSession; draft: Draft }) {
         type="button"
         class="btn primary"
         data-testid="creator-create"
-        onClick={() =>
-          after(
-            runResult('character.create', {
-              ...draft.spec,
-              ...(draft.name ? { name: draft.name } : {}),
-              location: place.at,
-              facing_deg: place.facing_deg,
-            }),
-          )
-        }
+        onClick={() => {
+          const r = runResult('character.create', {
+            ...draft.spec,
+            ...(draft.name ? { name: draft.name } : {}),
+            location: place.at,
+            facing_deg: place.facing_deg,
+          });
+          after(r);
+          if (r?.ok) nearer(place.at);
+        }}
       >
         Put in the scene
       </button>
     </div>
   );
+}
+
+/** Brings the viewport to somebody put where it shows nothing of them: far away, or out of the picture. */
+function nearer(at: Readonly<Vec3>): void {
+  const e = viewport.engine;
+  if (!e) return;
+  const eye = posePosition(e.pose);
+  const to = new Vector3(...at).sub(eye);
+  const away = to.length();
+  const ahead = poseDirection(e.pose).negate().dot(to) / away;
+  if (away > 9 || ahead < 0.8) run('view3d.view_selected', {});
 }
 
 // ------------------------------------------------------------------ presets and chance

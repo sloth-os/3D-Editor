@@ -3,12 +3,18 @@
   min-width: 0;
 }
 .sets-seen {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg-area);
   display: grid;
   gap: 5px;
   padding: 0 8px 8px;
 }
 .sets-seen .creator-picture {
   position: relative;
+  width: min(100%, calc(clamp(110px, 24vh, 240px) * 16 / 9));
+  margin: 0 auto;
   border-radius: var(--radius);
   overflow: hidden;
 }

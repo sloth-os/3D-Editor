@@ -10,7 +10,8 @@ import {
   type ObjectData,
   type Vec3,
 } from '@3d-editor/core';
-import { run, runResult, viewport } from '../../editor/editor';
+import { viewport } from '../../editor/editor';
+import { run, runResult } from '../act';
 import { shownFrame } from '../../editor/shown-frame';
 import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
@@ -20,6 +21,7 @@ import { StudioView } from '../studio/StudioPicture';
 import { dragMade } from '../studio/drag';
 import { Dial, HexField, Tile, inWords } from '../studio/parts';
 import { windShown } from './wind-arrows';
+import { placesFor } from '../sets/places';
 import '../stage.css';
 import '../look/look.css';
 import '../sets/sets.css';
@@ -102,17 +104,18 @@ export function EffectsPanel({ s }: PanelProps) {
 
 function Browser({ s }: { s: ProjectSession }) {
   const [sort, setSort] = useState('FIRE');
-  const [on, setOn] = useState(false);
+  const [at, setAt] = useState('cursor');
   const active = s.state.$activeId.value;
   const carrier = active ? s.doc.getObject(active) : null;
   const holds = carrier && !carrier.effect && ['MESH', 'EMPTY', 'ARMATURE'].includes(carrier.type);
+  const places = placesFor(s).reverse();
+  const place = places.find((p) => p.id === at) ?? places[0];
+  const on = at === 'on' && holds;
   const add = (preset: PresetName) => {
     const { kind } = EFFECT_PRESETS[preset];
     const r = runResult('fx.add', {
       preset,
-      ...(on && holds
-        ? { object: carrier.id }
-        : { location: s.state.cursorLocation.map((x) => Math.round(x * 1000) / 1000) }),
+      ...(on ? { object: carrier.id } : { location: place.at.map((x) => Math.round(x * 1000) / 1000) }),
       ...(kind === 'ONCE' ? { frame: Math.round(s.state.frame) } : {}),
     });
     const id = r?.ok ? (r.result as { effect?: string }).effect : undefined;
@@ -160,18 +163,18 @@ function Browser({ s }: { s: ProjectSession }) {
           );
         })}
       </div>
-      <div class="effects-where">
-        {holds ? (
-          <Checkbox
-            value={on}
-            onChange={setOn}
-            testId="effects-on"
-            label={`On ${carrier.name}: goes along with it`}
-          />
-        ) : (
-          <p class="hint">Click: at the 3D cursor. Or drag one into the picture.</p>
-        )}
-      </div>
+      <Row label="Where" title="What fills the air goes with the camera or the set wherever this is">
+        <SelectField
+          testId="effects-place"
+          value={on ? 'on' : place.id}
+          options={[
+            ...(holds ? [{ value: 'on', label: `On ${carrier.name}, goes along` }] : []),
+            ...places.map((p) => ({ value: p.id, label: p.label })),
+          ]}
+          onChange={setAt}
+        />
+      </Row>
+      <p class="hint">Click one, or drag it into the picture.</p>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import {
   type ExpressionName,
   type FaceEvent,
 } from '@3d-editor/core';
-import { run } from '../../editor/editor';
+import { run } from '../act';
 import { shownFrame } from '../../editor/shown-frame';
 import { runTogether } from '../../film/edit/actions';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
@@ -201,74 +201,76 @@ function FaceMap(p: {
     (point.sided ? (['L', 'R'] as const) : [null]).map((side) => ({ point, side })),
   );
   return (
-    <div class="face-map creator-picture" ref={box} data-testid="face-map">
-      <StudioView
-        wish={{
-          kind: 'person',
-          spec: p.spec,
-          view: 'face',
-          turn: 0,
-          ...(Object.keys(controls).length ? { controls } : { expression: 'neutral' }),
-        }}
-        width={300}
-        height={300}
-        first
-        label="The face at this frame"
-        onDrawn={(d) => d.places && setPlaces(d.places)}
-      />
-      {points.map(({ point, side }) => {
-        const id = side ? `${point.id}.${side}` : point.id;
-        const at = places[id];
-        if (!at) return null;
-        return (
-          <button
-            key={id}
-            type="button"
-            class={`face-point ${held === id ? 'held' : ''}`}
-            title={point.label}
-            aria-label={`${point.label}${side ? (side === 'L' ? ' (its left)' : ' (its right)') : ''}`}
-            data-testid={`face-point-${point.id}${side ? `-${side}` : ''}`}
-            style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%` }}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              drag.current = { point, side, x: e.clientX, y: e.clientY, from: { ...p.values } };
-              setHeld(id);
-            }}
-            onPointerMove={(e) => {
-              const d = drag.current;
-              const width = box.current?.getBoundingClientRect().width;
-              if (!d || !width) return;
-              p.onPull(
-                dragFace(
-                  d.point,
-                  d.side,
-                  p.both,
-                  d.from,
-                  (e.clientX - d.x) / width,
-                  (e.clientY - d.y) / width,
-                ),
-              );
-            }}
-            onPointerUp={() => {
-              drag.current = null;
-              setHeld('');
-            }}
-            onPointerCancel={() => {
-              drag.current = null;
-              setHeld('');
-            }}
-            onKeyDown={(e) => {
-              const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
-                e.key
-              ];
-              if (!step) return;
-              e.preventDefault();
-              e.stopPropagation();
-              p.onPull(dragFace(point, side, p.both, p.values, step[0] * 0.013, step[1] * 0.013));
-            }}
-          />
-        );
-      })}
+    <div class="creator-stays">
+      <div class="face-map creator-picture" ref={box} data-testid="face-map">
+        <StudioView
+          wish={{
+            kind: 'person',
+            spec: p.spec,
+            view: 'face',
+            turn: 0,
+            ...(Object.keys(controls).length ? { controls } : { expression: 'neutral' }),
+          }}
+          width={300}
+          height={300}
+          first
+          label="The face at this frame"
+          onDrawn={(d) => d.places && setPlaces(d.places)}
+        />
+        {points.map(({ point, side }) => {
+          const id = side ? `${point.id}.${side}` : point.id;
+          const at = places[id];
+          if (!at) return null;
+          return (
+            <button
+              key={id}
+              type="button"
+              class={`face-point ${held === id ? 'held' : ''}`}
+              title={point.label}
+              aria-label={`${point.label}${side ? (side === 'L' ? ' (its left)' : ' (its right)') : ''}`}
+              data-testid={`face-point-${point.id}${side ? `-${side}` : ''}`}
+              style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%` }}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = { point, side, x: e.clientX, y: e.clientY, from: { ...p.values } };
+                setHeld(id);
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                const width = box.current?.getBoundingClientRect().width;
+                if (!d || !width) return;
+                p.onPull(
+                  dragFace(
+                    d.point,
+                    d.side,
+                    p.both,
+                    d.from,
+                    (e.clientX - d.x) / width,
+                    (e.clientY - d.y) / width,
+                  ),
+                );
+              }}
+              onPointerUp={() => {
+                drag.current = null;
+                setHeld('');
+              }}
+              onPointerCancel={() => {
+                drag.current = null;
+                setHeld('');
+              }}
+              onKeyDown={(e) => {
+                const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
+                  e.key
+                ];
+                if (!step) return;
+                e.preventDefault();
+                e.stopPropagation();
+                p.onPull(dragFace(point, side, p.both, p.values, step[0] * 0.013, step[1] * 0.013));
+              }}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }
