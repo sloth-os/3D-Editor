@@ -1,3 +1,4 @@
+import { mistShare } from './film-air';
 import { evalSkyIrradiance } from './sky';
 import { environmentIrradiance } from './env-light';
 import { shadowVisibility } from './shadows';
@@ -586,7 +587,7 @@ export class SpritePainter implements SeeThroughLayer {
     else light.fill(0);
     let clear = 1;
     if (r.mistDensity > 0) {
-      const q = r.mistDensity * z;
+      const q = r.mistDensity * z * (r.mistGround ? mistShare(r.mistGround, r.view.eye[2], zw) : 1);
       clear = Math.exp(-q * q);
     }
     for (let c = 0; c < 3; c++) {

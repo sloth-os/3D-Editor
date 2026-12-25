@@ -15,6 +15,18 @@ import {
 } from './env-light';
 import type { RenderView } from './view';
 import type { BounceField } from './film-bounce';
+import { mistShare, type GroundMist } from './film-air';
+import {
+  FilmShader,
+  keepsDiffuse,
+  keepsGloss,
+  LIT_STRIDE,
+  strandDirections,
+  TOON_AMBIENT,
+  TOON_SHADE,
+  UNKNOWN,
+  type FilmSurface,
+} from './film-shade';
 import { sampleMirror, type MirrorField } from './film-mirror';
 import { shadowVisibility, type ShadowMap } from './shadows';
 import { MapSampler, SRGB_TO_LINEAR, spreadRoughness, undeformedNormals, type SurfaceMaps } from './textures';
@@ -123,6 +135,10 @@ export interface SurfaceMaterial {
   maps?: SurfaceMaps | null;
   /** Water shaded point by point (water.ts), in place of the values above. */
   water?: WaterShade | null;
+  /** What only the film camera sees of the material (film-shade.ts; drawn with `Rasterizer.film`). */
+  film?: FilmSurface | null;
+  /** Number of the material among those of the picture (1…255), for `Rasterizer.parts`. */
+  number?: number;
 }
 
 /** Per-object state the shading of a deferred (transparent) triangle needs. */
@@ -228,6 +244,13 @@ export class Rasterizer {
   /** World mist (MATERIAL shading): 1 − exp(−(density·depth)²) towards `mistColor`; 0 disables. */
   mistDensity = 0;
   mistColor: [number, number, number] = [0, 0, 0];
+  /** Mist that lies on the ground (film-air.ts); null: as thick everywhere. */
+  mistGround: GroundMist | null = null;
+  /**
+   * What every sample shows (`InkedScene.part`: number of the thing × 256 + number of its material), for
+   * the lines of a drawn look; null: not kept.
+   */
+  parts: Uint32Array | null = null;
   /**
    * Samples per output pixel side (the caller's supersampling factor): procedural textures are
    * evaluated once per output pixel and triangle and shared by its samples (like MSAA shading).
@@ -287,6 +310,16 @@ export class Rasterizer {
   /** Light that comes back from lit surfaces (film-bounce.ts), part of the ambient light. */
   bounce: BounceField | null = null;
   private readonly bounceTmp = new Float64Array(3);
+  /** The film camera's shading of skin, hair, cloth and the like, and steps of light (film-shade.ts). */
+  film: FilmShader | null = null;
+  /** What the material of the triangle being drawn asks of it. */
+  private filmOf: FilmSurface | null = null;
+  /** Direction of the strands at the triangle's corners (`strandAt`), and at the point being shaded. */
+  private readonly strands = new Float64Array(9);
+  private hasStrands = false;
+  private strandX = 0;
+  private strandY = 0;
+  private strandZ = 1;
   /**
    * Per sample (opaque pass): the share of its colour that is ambient / environment light (diffuse
    * and reflected), packed 3 × 10 bits (see `packAmbient`), for ambient occlusion.
@@ -459,7 +492,7 @@ export class Rasterizer {
     fallback: SurfaceMaterial,
     texSpace?: { min: Readonly<Vec3>; max: Readonly<Vec3>; orco?: ArrayLike<number> | null } | null,
   ): void {
-    if (!mesh.faces.length || this.offscreen(mesh, world)) return;
+    if (!mesh.faces.length || offscreen(this.view, mesh, world)) return;
     const procedural = materials.some((m) => m?.procedural);
     const boxed = materials.some((m) => m?.maps?.box);
     const water = this.mode === SHADE_MATERIAL ? (fallback.water ?? null) : null;
@@ -611,6 +644,15 @@ export class Rasterizer {
     // (shadows of the film camera fall on the smooth surface the triangles stand for)
     const film = this.shadowMaps !== null && this.shadowMaps.some((m) => m?.film);
     this.hasCorners = film;
+    let strands: Float64Array | null = null;
+    if (this.film && materials.some((m) => m?.film?.strand)) {
+      ws.strands ??= strandDirections(rb.indices, rb.uvs, wp);
+      strands = ws.strands;
+      this.strandX = M[8];
+      this.strandY = M[9];
+      this.strandZ = M[10];
+    }
+    this.hasStrands = !!strands;
     const colors = rb.colors;
     const uvs = rb.uvs;
     const eye = this.view.eye;
@@ -683,6 +725,13 @@ export class Rasterizer {
           }
         }
       }
+      if (strands)
+        for (let k = 0; k < 3; k++) {
+          const v = idx[t * 3 + k] * 3;
+          this.strands[k * 3] = strands[v];
+          this.strands[k * 3 + 1] = strands[v + 1];
+          this.strands[k * 3 + 2] = strands[v + 2];
+        }
       const wire = edges ? edges[t] : 0;
       this.triIndex = t;
       // alpha-blended and transmissive surfaces wait for the sorted transparent pass
@@ -812,35 +861,6 @@ export class Rasterizer {
       Math.min(this.width - 1, Math.ceil(Math.max(S[0], S[VS], S[2 * VS]))),
       Math.min(this.height - 1, Math.ceil(Math.max(S[1], S[VS + 1], S[2 * VS + 1]))),
     );
-  }
-
-  /** Whole-object frustum rejection from the transformed bounding box. */
-  private offscreen(mesh: MeshData, M: Mat4): boolean {
-    const bb = meshBounds(mesh);
-    if (!bb) return true;
-    const VP = this.view.viewProj;
-    let all = 63;
-    for (let i = 0; i < 8; i++) {
-      const x = i & 1 ? bb.max[0] : bb.min[0];
-      const y = i & 2 ? bb.max[1] : bb.min[1];
-      const z = i & 4 ? bb.max[2] : bb.min[2];
-      const wx = M[0] * x + M[4] * y + M[8] * z + M[12];
-      const wy = M[1] * x + M[5] * y + M[9] * z + M[13];
-      const wz = M[2] * x + M[6] * y + M[10] * z + M[14];
-      const cx = VP[0] * wx + VP[4] * wy + VP[8] * wz + VP[12];
-      const cy = VP[1] * wx + VP[5] * wy + VP[9] * wz + VP[13];
-      const cz = VP[2] * wx + VP[6] * wy + VP[10] * wz + VP[14];
-      const cw = VP[3] * wx + VP[7] * wy + VP[11] * wz + VP[15];
-      all &=
-        (cx < -cw ? 1 : 0) |
-        (cx > cw ? 2 : 0) |
-        (cy < -cw ? 4 : 0) |
-        (cy > cw ? 8 : 0) |
-        (cz < -cw ? 16 : 0) |
-        (cz > cw ? 32 : 0);
-      if (!all) return false;
-    }
-    return all !== 0;
   }
 
   private loadScreen(
@@ -1052,6 +1072,14 @@ export class Rasterizer {
     const wc = this.wireColor;
     const flip = back ? -1 : 1;
     const zMin = this.zMin;
+    this.filmOf = this.film ? (mat.film ?? null) : null;
+    if (this.film?.toon) {
+      // how far the surface turns from one output pixel to the next
+      const turn = (p: number, q: number) =>
+        Math.abs(S[p + 4] - S[q + 4]) + Math.abs(S[p + 5] - S[q + 5]) + Math.abs(S[p + 6] - S[q + 6]);
+      this.film.at.turn =
+        (Math.max(turn(oa, ob), turn(oa, oc), turn(ob, oc)) * this.shadingBlock) / Math.sqrt(Math.abs(area));
+    }
     const blend = mat.blend;
     const depthOnly = this.mode === SHADE_DEPTH;
     // depth passes read textures only for the alpha of alpha-clipped surfaces
@@ -1080,6 +1108,8 @@ export class Rasterizer {
     // the samples' alpha decides their coverage (clip, or blend in the transparent pass)
     const needAlpha = blend === 1 || (blend === 2 && this.blendPass);
     const amb = this.blendPass ? null : this.ambientShare;
+    const parts = this.blendPass ? null : this.parts;
+    const partOf = this.itemIndex * 256 + (mat.number ?? 0);
     const occluded = maps?.occlusion ?? null;
     this.trackAmbient = amb !== null || occluded !== null;
     const pix = this.pixels;
@@ -1386,6 +1416,12 @@ export class Rasterizer {
             this.shadeX = msaa ? slot : px;
             this.shadeY = msaa ? rowBlk : py;
           }
+          if (this.hasStrands && this.filmOf !== null) {
+            const T = this.strands;
+            this.strandX = l0 * T[0] + l1 * T[3] + l2 * T[6];
+            this.strandY = l0 * T[1] + l1 * T[4] + l2 * T[7];
+            this.strandZ = l0 * T[2] + l1 * T[5] + l2 * T[8];
+          }
           if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
           else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
           if (water) {
@@ -1436,7 +1472,8 @@ export class Rasterizer {
             // is misted by its own depth, so the mist behind glass matches the mist around it)
             const e = this.view.eye;
             const f = this.view.forward;
-            const k = this.mistDensity * ((wx - e[0]) * f[0] + (wy - e[1]) * f[1] + (wz - e[2]) * f[2]);
+            let k = this.mistDensity * ((wx - e[0]) * f[0] + (wy - e[1]) * f[1] + (wz - e[2]) * f[2]);
+            if (this.mistGround !== null) k *= mistShare(this.mistGround, e[2], wz);
             const m = 1 - Math.exp(-k * k);
             const mc = this.mistColor;
             r += (mc[0] * (1 - tr) - r) * m;
@@ -1501,6 +1538,7 @@ export class Rasterizer {
         color[row * 3 + 1] = g;
         color[row * 3 + 2] = b;
         cov[row] = 1;
+        if (parts !== null) parts[row] = partOf;
         if (amb) amb[row] = packed >= 0 ? packed : packAmbient(ar, ag, ab, r, g, b);
         if (pixKey !== null) {
           // as `coverPixel`
@@ -1760,6 +1798,15 @@ export class Rasterizer {
       vy *= l;
       vz *= l;
     }
+    if (this.blendPass && this.film !== null && m.alpha < GLOW_ALPHA && m.er + m.eg + m.eb > 1) {
+      // a beam, a glow: light in the air has no surface to be lit
+      this.outNdv = 1;
+      this.outAR = this.outAG = this.outAB = 0;
+      this.outR = m.er;
+      this.outG = m.eg;
+      this.outB = m.eb;
+      return;
+    }
     const met = m.metallic;
     // transmission (glass) replaces the diffuse part; the light it lets through is blended in by
     // the transparent pass
@@ -1779,6 +1826,11 @@ export class Rasterizer {
     let g: number;
     let b: number;
     const sky = this.sky;
+    const film = this.film;
+    const skin = this.filmOf;
+    const toon = film !== null && film.toon !== null;
+    // the light around of a drawn look has less of a direction
+    const flat = toon ? TOON_AMBIENT : 1;
     const ndv = nx * vx + ny * vy + nz * vz;
     this.outNdv = ndv;
     // mirror direction
@@ -1788,13 +1840,13 @@ export class Rasterizer {
     const d = this.skyTmp;
     if (sky) {
       // diffuse: SH irradiance (the sun disc is a separate light)
-      evalSkyIrradiance(sky.sh, nx, ny, nz, d);
+      evalSkyIrradiance(sky.sh, nx * flat, ny * flat, nz * flat, d);
       r = sky.scale * d[0] * dr + m.er;
       g = sky.scale * d[1] * dg + m.eg;
       b = sky.scale * d[2] * db + m.eb;
     } else if (this.env) {
       // studio / image environment: SH irradiance
-      environmentIrradiance(this.env, nx, ny, nz, d);
+      environmentIrradiance(this.env, nx * flat, ny * flat, nz * flat, d);
       r = d[0] * dr + m.er;
       g = d[1] * dg + m.eg;
       b = d[2] * db + m.eb;
@@ -1829,10 +1881,22 @@ export class Rasterizer {
     } else if (probe) {
       // the radiance prefiltered for the roughness in the mirror direction (reflection probe: the
       // lit scene around the camera; else the studio / image) with the split-sum BRDF
-      if (this.mirror) sampleMirror(this.mirror, px, py, pz, rx, ry, rz, rough, sp);
-      else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       const ab = this.brdfTmp;
       envBRDF(rough, ndv, ab);
+      if (this.mirror)
+        sampleMirror(
+          this.mirror,
+          px,
+          py,
+          pz,
+          rx,
+          ry,
+          rz,
+          rough,
+          sp,
+          (Math.max(f0r, f0g, f0b) * ab[0] + ab[1]) * (this.blendPass ? m.alpha : 1),
+        );
+      else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       r += sp[0] * (f0r * ab[0] + ab[1]);
       g += sp[1] * (f0g * ab[0] + ab[1]);
       b += sp[2] * (f0b * ab[0] + ab[1]);
@@ -1867,6 +1931,19 @@ export class Rasterizer {
     const maps = this.shadowMaps;
     let onSmooth = false;
     const L = this.lights;
+    // (a surface of the film camera: the lamps are gone over again, by what is noted of them here)
+    let lit: Float64Array | null = null;
+    let direct = INV_PI;
+    let gloss = 1;
+    if (film !== null && (toon || skin !== null)) {
+      film.prepare(this.lightCount);
+      lit = film.lit;
+      for (let i = 0; i < this.lightCount; i++) lit[i * LIT_STRIDE + 3] = 0;
+      if (skin !== null) {
+        direct *= keepsDiffuse(skin);
+        gloss = keepsGloss(skin);
+      }
+    }
     // GGX microfacet specular (the path tracer's principled BSDF): α = roughness², Smith
     // height-correlated visibility, Schlick Fresnel
     const alpha = rough * rough;
@@ -1942,6 +2019,14 @@ export class Rasterizer {
         }
       }
       const ndl = nx * lx + ny * ly + nz * lz;
+      if (lit !== null) {
+        const q = i * LIT_STRIDE;
+        lit[q] = lx;
+        lit[q + 1] = ly;
+        lit[q + 2] = lz;
+        lit[q + 3] = e;
+        lit[q + 4] = UNKNOWN;
+      }
       if (ndl <= 0) continue;
       // the light's shadow map: how much of it reaches this point
       let vis = 1;
@@ -1974,6 +2059,10 @@ export class Rasterizer {
           );
           if (vis <= 0) continue;
         }
+      }
+      if (lit !== null) {
+        lit[i * LIT_STRIDE + 4] = vis;
+        if (toon) continue;
       }
       let sr = 0;
       let sg = 0;
@@ -2018,7 +2107,7 @@ export class Rasterizer {
           const fv2 = fv * fv;
           const fw = fv2 * fv2 * fv;
           // per unit irradiance on the surface (× nds / ndl: the lamp's cosine is applied below)
-          const k = (D * V * nds) / ndl;
+          const k = ((D * V * nds) / ndl) * gloss;
           sr = (f0r + (1 - f0r) * fw) * k;
           sg = (f0g + (1 - f0g) * fw) * k;
           sb = (f0b + (1 - f0b) * fw) * k;
@@ -2026,13 +2115,113 @@ export class Rasterizer {
       }
       // (× 1 when unshadowed: the same value as without shadows)
       const k = e * ndl * vis;
-      r += L[o + 7] * k * (dr * INV_PI + sr);
-      g += L[o + 8] * k * (dg * INV_PI + sg);
-      b += L[o + 9] * k * (db * INV_PI + sb);
+      r += L[o + 7] * k * (dr * direct + sr);
+      g += L[o + 8] * k * (dg * direct + sg);
+      b += L[o + 9] * k * (db * direct + sb);
+    }
+    if (lit !== null) {
+      const at = film!.at;
+      at.nx = nx;
+      at.ny = ny;
+      at.nz = nz;
+      at.vx = vx;
+      at.vy = vy;
+      at.vz = vz;
+      at.px = px;
+      at.py = py;
+      at.pz = pz;
+      at.ndv = ndv;
+      at.dr = dr;
+      at.dg = dg;
+      at.db = db;
+      at.f0r = f0r;
+      at.f0g = f0g;
+      at.f0b = f0b;
+      at.rough = rough;
+      this.shadeFilm(film!, skin, toon, rx, ry, rz, r, g, b);
+      r = this.outR;
+      g = this.outG;
+      b = this.outB;
     }
     this.outR = r;
     this.outG = g;
     this.outB = b;
+  }
+
+  /**
+   * Adds to the plain shading (r, g, b) what the film camera sees of the surface `s` or draws in steps of
+   * light, with the point in `film.at` and what `shadeMaterial` noted of the lamps; into outR, outG, outB.
+   */
+  private shadeFilm(
+    film: FilmShader,
+    s: FilmSurface | null,
+    toon: boolean,
+    rx: number,
+    ry: number,
+    rz: number,
+    r: number,
+    g: number,
+    b: number,
+  ): void {
+    const at = film.at;
+    if (s !== null) {
+      // the light around, and what a coat mirrors of it
+      const { around, mirrored } = film;
+      const amb = this.ambient;
+      const d = this.skyTmp;
+      const k = this.sky ? this.sky.scale : 1;
+      for (let c = 0; c < 3; c++) around[c] = this.sky || this.env ? d[c] * k : amb[c];
+      if (this.bounce) for (let c = 0; c < 3; c++) around[c] += this.bounceTmp[c];
+      if (s.coat > 0) {
+        const probe = this.probe ?? this.env;
+        if (this.mirror && this.probe)
+          sampleMirror(this.mirror, at.px, at.py, at.pz, rx, ry, rz, s.coatRoughness, mirrored);
+        else if (probe) sampleEnvironmentLighting(probe, rx, ry, rz, s.coatRoughness, mirrored);
+        else if (this.sky) {
+          sampleSkyModel(this.sky.model, rx, ry, rz, false, mirrored);
+          for (let c = 0; c < 3; c++) mirrored[c] *= k;
+        } else for (let c = 0; c < 3; c++) mirrored[c] = amb[c];
+      }
+      if (s.strand > 0) {
+        // along the surface
+        const { nx, ny, nz } = at;
+        let tx = this.strandX;
+        let ty = this.strandY;
+        let tz = this.strandZ;
+        const n = tx * nx + ty * ny + tz * nz;
+        tx -= n * nx;
+        ty -= n * ny;
+        tz -= n * nz;
+        const l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+        at.tx = tx / l;
+        at.ty = ty / l;
+        at.tz = tz / l;
+      }
+      const v = this.view;
+      const w = v.ortho
+        ? 1
+        : (at.px - v.eye[0]) * v.forward[0] +
+          (at.py - v.eye[1]) * v.forward[1] +
+          (at.pz - v.eye[2]) * v.forward[2];
+      at.pixel = (2 * w * this.shadingBlock) / (v.proj[5] * this.height);
+    }
+    film.shade(s, this.lights, LIGHT_STRIDE, this.lightCount, this.shadowMaps);
+    const add = film.out;
+    const keep = add[6];
+    if (toon) {
+      // (everything the plain shading has worked out is light from all sides here)
+      r *= TOON_SHADE[0];
+      g *= TOON_SHADE[1];
+      b *= TOON_SHADE[2];
+    }
+    this.outR = r * keep + add[0];
+    this.outG = g * keep + add[1];
+    this.outB = b * keep + add[2];
+    if (this.trackAmbient) {
+      this.outAR = this.outAR * keep + add[3];
+      this.outAG = this.outAG * keep + add[4];
+      this.outAB = this.outAB * keep + add[5];
+    }
   }
 
   private readonly waterTmp = new Float64Array(3);
@@ -2346,6 +2535,66 @@ export function clusteredRenderBuffers(rb: RenderBuffers, cells: number): Render
   };
 }
 
+/** See-through things thinner than this that shine by themselves are light, not surfaces (film pictures). */
+const GLOW_ALPHA = 0.35;
+
+/** Whole-object frustum rejection from the transformed bounding box. */
+export function offscreen(view: RenderView, mesh: MeshData, M: Mat4): boolean {
+  const bb = meshBounds(mesh);
+  if (!bb) return true;
+  const VP = view.viewProj;
+  // a ball around the box settles most cases: it lies inside of every plane, or outside of one
+  const hx = (bb.max[0] - bb.min[0]) / 2;
+  const hy = (bb.max[1] - bb.min[1]) / 2;
+  const hz = (bb.max[2] - bb.min[2]) / 2;
+  const x0 = bb.min[0] + hx;
+  const y0 = bb.min[1] + hy;
+  const z0 = bb.min[2] + hz;
+  const X = M[0] * x0 + M[4] * y0 + M[8] * z0 + M[12];
+  const Y = M[1] * x0 + M[5] * y0 + M[9] * z0 + M[13];
+  const Z = M[2] * x0 + M[6] * y0 + M[10] * z0 + M[14];
+  const size =
+    hx * Math.sqrt(M[0] * M[0] + M[1] * M[1] + M[2] * M[2]) +
+    hy * Math.sqrt(M[4] * M[4] + M[5] * M[5] + M[6] * M[6]) +
+    hz * Math.sqrt(M[8] * M[8] + M[9] * M[9] + M[10] * M[10]);
+  let inside = true;
+  for (let k = 0; k < 6; k++) {
+    const row = k >> 1;
+    const s = k & 1 ? -1 : 1;
+    const a = VP[3] + s * VP[row];
+    const b = VP[7] + s * VP[4 + row];
+    const c = VP[11] + s * VP[8 + row];
+    const d = VP[15] + s * VP[12 + row];
+    const off = a * X + b * Y + c * Z + d;
+    const reach = size * Math.sqrt(a * a + b * b + c * c);
+    if (off < -reach) return true;
+    if (off < reach) inside = false;
+  }
+  if (inside) return false;
+  let all = 63;
+  for (let i = 0; i < 8; i++) {
+    const x = i & 1 ? bb.max[0] : bb.min[0];
+    const y = i & 2 ? bb.max[1] : bb.min[1];
+    const z = i & 4 ? bb.max[2] : bb.min[2];
+    const wx = M[0] * x + M[4] * y + M[8] * z + M[12];
+    const wy = M[1] * x + M[5] * y + M[9] * z + M[13];
+    const wz = M[2] * x + M[6] * y + M[10] * z + M[14];
+    const cx = VP[0] * wx + VP[4] * wy + VP[8] * wz + VP[12];
+    const cy = VP[1] * wx + VP[5] * wy + VP[9] * wz + VP[13];
+    const cz = VP[2] * wx + VP[6] * wy + VP[10] * wz + VP[14];
+    const cw = VP[3] * wx + VP[7] * wy + VP[11] * wz + VP[15];
+    all &=
+      (cx < -cw ? 1 : 0) |
+      (cx > cw ? 2 : 0) |
+      (cy < -cw ? 4 : 0) |
+      (cy > cw ? 8 : 0) |
+      (cz < -cw ? 16 : 0) |
+      (cz > cw ? 32 : 0);
+    if (!all) return false;
+  }
+  return all !== 0;
+}
+
 /** World-space vertices of one drawn item (see `Rasterizer.worldCache`). */
 export interface WorldVertices {
   mesh: MeshData;
@@ -2353,6 +2602,8 @@ export interface WorldVertices {
   rb: RenderBuffers;
   wp: Float64Array;
   wn: Float64Array;
+  /** Directions of the strands of hair (film-shade.ts). */
+  strands?: Float64Array | null;
   og?: Float64Array;
   ogSource?: ArrayLike<number> | null;
   /** Undeformed normals of the render vertices (BOX projection), made from `og`. */

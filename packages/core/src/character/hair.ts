@@ -45,7 +45,13 @@ export function hairSurface(
   if (!plan) return null;
   const scalp = new Scalp(shape, around.clothes);
   const grain = GRAINS[shape.design.detail];
-  const h: HairSurface = { surface: surfaceOf([], []), colors: [], holds: [], shaved: !!plan.cap?.shaved };
+  const h: HairSurface = {
+    surface: surfaceOf([], []),
+    colors: [],
+    holds: [],
+    along: [],
+    shaved: !!plan.cap?.shaved,
+  };
   if (plan.cap) addPart(h, capOf(shape, cell, plan.cap), () => plan.cap!.shade, null);
   if (plan.masses?.length) addMasses(h, scalp, plan.masses, cell);
   for (const k of plan.locks) addLock(h, scalp, k, grain);
@@ -61,6 +67,9 @@ function addPart(h: HairSurface, s: Surface, shade: (v: number) => number, hold:
     const c = shade(v);
     h.colors.push(c, c, c, 1);
     h.holds.push(hold);
+    // (it falls from the crown on all sides)
+    const [x, y, z] = s.positions.slice(v * 3, v * 3 + 3);
+    h.along?.push(0.5 + Math.atan2(x, -y) / (2 * Math.PI), z);
   }
 }
 
@@ -190,6 +199,7 @@ function addPlait(
         const v = 0.62 + 0.45 * ease(-0.3, 1, Math.sin(f) * Math.abs(Math.cos(0.5 * f)) + 0.35 * Math.sin(f));
         colors.push(v, v, v, 1);
         holds.push(chain(t));
+        h.along?.push((q + e / around) / 3, 1 - t);
       }
     }
     for (let i = 0; i < rows; i++)
@@ -257,6 +267,7 @@ function addTie(
       const [r, l] = [(k.r + 0.5 * k.thick * Math.cos(b)) * H, 0.8 * k.thick * Math.sin(b) * H];
       for (let d = 0; d < 3; d++) h.surface.positions.push(c[d] + out[d] * r + n[d] * l);
       h.colors.push(1, 1, 1, 1);
+      h.along?.push(i / around, j / ring);
       h.holds.push(k.chain ? [{ name: k.chain, share: 1 }] : null);
     }
   }
