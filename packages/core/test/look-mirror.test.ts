@@ -194,6 +194,67 @@ describe('what a place in the open mirrors', () => {
   });
 });
 
+describe('what a place outside of a room mirrors', () => {
+  /** A room 5 × 5 × 3 m with windows on all sides from 0.8 to 2.3 m, high above the sea, and a lamp in it. */
+  const LAMP: Vec = [1.7, 0.3, 1.1];
+  const GLARE: Vec = [40, 20, 6];
+  const DROP = 20;
+  const tower: World = (from, dir) => {
+    const hits: { t: number; rgb: Vec }[] = [];
+    for (let k = 0; k < 3; k++) {
+      if (!dir[k]) continue;
+      const wall = k === 2 ? (dir[k] > 0 ? 3 : 0) : Math.sign(dir[k]) * 2.5;
+      const t = (wall - from[k]) / dir[k];
+      const at = [0, 1, 2].map((c) => from[c] + t * dir[c]);
+      const inside = at.every((x, c) => c === k || (c === 2 ? x >= 0 && x <= 3 : Math.abs(x) <= 2.5));
+      if (!inside || (k < 2 && at[2] > 0.8 && at[2] < 2.3 && Math.abs(at[1 - k]) % 1.2 > 0.05)) continue;
+      // lit by the lamp, the more the nearer
+      const near = 0.3 / (0.02 + (at[0] - LAMP[0]) ** 2 + (at[1] - LAMP[1]) ** 2 + (at[2] - LAMP[2]) ** 2);
+      hits.push({ t, rgb: [near, near * 0.5, 0] });
+    }
+    const box = [0, 1, 2].map((k) => [
+      (LAMP[k] - 0.06 - from[k]) / dir[k],
+      (LAMP[k] + 0.06 - from[k]) / dir[k],
+    ]);
+    const enter = Math.max(...box.map((e) => Math.min(...e)));
+    if (enter > 0 && enter < Math.min(...box.map((e) => Math.max(...e)))) hits.push({ t: enter, rgb: GLARE });
+    if (dir[2] < 0) hits.push({ t: -(from[2] + DROP) / dir[2], rgb: [0, 0.05, 0.1] });
+    return hits.sort((a, b) => a.t - b.t)[0] ?? null;
+  };
+  const eye: Vec = [0.6, -0.4, 1.5];
+  // close to the lamp, as when the camera looks at it
+  const field = mirrorField([1.55, 0.2, 1.15], facesOf([1.55, 0.2, 1.15], tower), sky);
+
+  it('is the sky for the sea under the windows, wherever one looks, and none of the lamp in the room', () => {
+    for (const far of [70, 160, 900])
+      for (let turn = 0; turn < 2 * Math.PI; turn += 0.01)
+        for (const roughness of [0.05, 0.15, 0.35, 0.9]) {
+          const p: Vec = [far * Math.cos(turn), far * Math.sin(turn), -DROP];
+          const dir: Vec = [p[0] - eye[0], p[1] - eye[1], eye[2] + DROP];
+          const [red, green, blue] = mirrored(field, p, dir, roughness);
+          const where = `${far} m away, ${turn.toFixed(2)} rad, roughness ${roughness}`;
+          expect(red, where).toBeLessThan(0.03);
+          // (the flatter one looks and the duller the surface, the more of the dark sea around it, up to half)
+          expect(blue + green, where).toBeGreaterThan(far < 100 && roughness < 0.1 ? 0.95 : 0.55);
+        }
+  });
+
+  it('does not lay the glare next to the lamp over the far side of the room', () => {
+    for (const roughness of [0.6, 0.8, 1])
+      for (const p of [
+        [-2.4, 0, 1],
+        [-1, -2.4, 0.5],
+        [-1, 1, 0.01],
+      ] as Vec[]) {
+        const [red] = mirrored(field, p, [1, 0.2, 0.3], roughness);
+        // (the walls there: 0.3 / 17 to 0.3 / 2)
+        expect(red).toBeLessThan(0.3);
+      }
+    // but right beside it the lamp shows
+    expect(mirrored(field, [1.6, 0.05, 1.1], [0.35, 1, 0], 0.4)[0]).toBeGreaterThan(5);
+  });
+});
+
 describe('pictures of the film', () => {
   const W = 160;
   const H = 90;
