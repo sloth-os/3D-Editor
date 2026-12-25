@@ -5,7 +5,10 @@ import { DeskScene } from '../desk/layout';
 import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { SceneActing } from '../doc/types';
+import { swarmBox, swarmOf, type SwarmData } from '../fx/swarm';
+import { emittersOf } from '../fx/tracks';
 import type { Vec3 } from '../math/types';
+import { transformPoint3 } from '../math/vec3';
 import { ContentHash } from '../util/content-hash';
 import { filmBreakdown } from './breakdown';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
@@ -117,7 +120,7 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
     scene,
     times,
     people,
-    ...placeOf(doc, desk, scene, info?.set ?? null, times),
+    ...placeOf(doc, desk, scene, info?.set ?? null, times, ours),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
@@ -239,35 +242,77 @@ function performerOf(
 const AROUND_M = 1.1;
 
 /** The set of a scene as its people find it: marks, room, and the things the script calls by a word. */
-function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string | null, times: SceneTimes) {
+function placeOf(
+  doc: SceneDoc,
+  desk: DeskScene,
+  scene: ScriptScene,
+  set: string | null,
+  times: SceneTimes,
+  /** What the scene's people were made to move before: it goes nowhere by itself. */
+  ours: ReadonlySet<string>,
+) {
   const marks = stageMarks(doc, set);
   const room = stageRoom(doc, desk, set, times.start, mainMark(scene, marks)?.at ?? null);
   const objects = doc.listObjects().filter((x) => x.type === 'MESH' && !x.hide_render);
+  const boxAt = (id: string, from: number, to: number) => {
+    const box = thingBox(desk, id, { ...times.shots[0], frame_start: from, frame_end: to });
+    return box?.min.every(Number.isFinite) ? box : null;
+  };
+  /** Where something that goes about by itself is at a frame, undefined for what stands still in this scene. */
+  const goes = (id: string): PerformThing['moves'] => {
+    const span = ours.has(id) ? [0, 0] : desk.motionSpan(id);
+    const still = span && !(span[0] < span[1] && span[0] < times.end && span[1] > times.start);
+    return still
+      ? undefined
+      : (frame) => {
+          const box = boxAt(id, frame, frame);
+          return box && { min: box.min, max: box.max, id };
+        };
+  };
   const thing = (t: StageThing, id: string | null): PerformThing => {
     const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < IN_HAND_M;
+    const moves = id ? goes(id) : undefined;
     // what stands still is looked at in its middle, what moves where it is
-    return { ...t, id: id && (small || doc.listFCurves(id).length) ? id : null, small };
+    const follow = id && (small || moves || doc.listFCurves(id).length) ? id : null;
+    return { ...t, id: follow, small, ...(moves && { moves }) };
+  };
+  /** A swarm of lights: eyes follow the lamp that goes with it. */
+  const swarm = (id: string, label: string, s: SwarmData): PerformThing => {
+    const moves = (frame: number) => {
+      const m = desk.world(id, frame);
+      const box = swarmBox(s, frame, times.fps);
+      const [a, b] = [transformPoint3(m, box.min), transformPoint3(m, box.max)];
+      const side = (f: (...v: number[]) => number) => [0, 1, 2].map((i) => f(a[i], b[i])) as Vec3;
+      return { min: side(Math.min), max: side(Math.max), id: s.lights[s.lights.length >> 1] ?? null };
+    };
+    const first = moves(times.start);
+    return { label, ...first, floor: first.min[2], small: false, effect: true, moves };
   };
   /** What somebody made and named so: an object, or an effect. */
   const named = (word: string): PerformThing[] => {
     const id = thingNamed(doc, word, set, scene.number);
     if (!id || desk.isActor(id)) return [];
-    const { name } = doc.getObject(id)!;
-    const box = thingBox(desk, id, { ...times.shots[0], frame_start: times.start, frame_end: times.end });
+    const o = doc.getObject(id)!;
+    const lights = swarmOf(o);
+    if (lights) return [swarm(id, o.name, lights)];
+    const effect = emittersOf(o).length > 0;
+    const box = boxAt(id, times.start, times.end);
     const m = desk.world(id, times.start);
     const at: Vec3 = [m[12], m[13], m[14]];
-    if (!box?.min.every(Number.isFinite))
+    if (!box)
       return [
         {
-          label: name,
+          label: o.name,
           min: at,
           max: [at[0], at[1], at[2] + 2 * AROUND_M],
           floor: at[2],
           id: null,
           small: false,
+          effect,
         },
       ];
-    return [thing({ label: name, min: box.min, max: box.max, floor: box.min[2] }, id)];
+    const t = thing({ label: o.name, min: box.min, max: box.max, floor: box.min[2] }, id);
+    return [effect ? { ...t, effect } : t];
   };
   const found = new Map<string, PerformThing[]>();
   const all = (word: string): PerformThing[] => {

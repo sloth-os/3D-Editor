@@ -350,6 +350,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `crosses the square`, `walks across the yard`  | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins   |
 | `stops`, `pauses`, `stays`                     | They stand where the way has brought them, and breathe                                                               |
 | `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                     |
+| `follows the firefly`, `runs after the ball`   | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect    |
 | `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
 | `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                            |
@@ -365,8 +366,8 @@ it makes are keys on the characters and the things they use, to be changed like 
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
 them a moment later. Everybody looks up when somebody comes in or does something, and looks at a
-thing the script shows. They start at a bang. In between they breathe, blink, shift their weight.
-Where a figure has no face, the face is left out.
+thing the script shows; eyes go along with what moves. They start at a bang. In between they
+breathe, blink, shift their weight. Where a figure has no face, the face is left out.
 
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
 begins when they are done with the one before. Nobody runs because a shot is short. Where the
@@ -375,9 +376,11 @@ second late or more, the answer names it in `late`, with the shot it is in: make
 or the shots anew with `film.shots_from_script {"scene": "2", "replace": true}`.
 
 **What it cannot act.** The answer says so in `not_acted`, with the sentence and why: a thing nobody
-has made, a verb the library has no movement for, something that moves by itself (weather, a door, a
-boat: animate it, or use an [effect](film-effects.md)). Hands go to where the movement takes them; a
-thing glides the last centimetres into them.
+has made, a verb the library has no movement for, something that should move by itself and does not
+(weather, a door, a boat: animate it, or use an [effect](film-effects.md)). What people look after
+or follow comes first: make the [swarm](film-effects.md#a-swarm-of-lights) or the keys of the ball,
+then `film.perform`; and again when its way has changed. Hands go to where the movement takes them;
+a thing glides the last centimetres into them.
 
 **Again, and by hand.** Acting a scene again takes its own keys out first and makes them anew, in
 this scene only: other scenes and what was animated between them stay. Who has other animation in

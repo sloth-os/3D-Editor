@@ -13,6 +13,7 @@ import {
   type ActTarget,
   type LookAct,
   type PerformStage,
+  type PerformThing,
   type Player,
 } from './perform-stage';
 
@@ -177,7 +178,7 @@ export class PerformGaze {
 
   /** What people look at when a scene begins. */
   begin(p: Player, frame: number): void {
-    const near = DRAWS.flatMap((word) => this.s.o.things(word, p.at).slice(0, 1))
+    const near = DRAWS.flatMap((word) => this.s.things(word, p.at).slice(0, 1))
       .map((t) => ({ t, at: middle(t) }))
       .filter(({ at }) => flat(at, p.at) < 3.2 && Math.abs(wrap(yawTo(p.at, at) - p.yaw)) < 1.2);
     const first = this.s.o.scene.parts.find((x) => x.type === 'LINE');
@@ -189,10 +190,7 @@ export class PerformGaze {
     const together = mate && flat(mate.at, p.at) < 2;
     if (near[0] && !speaks && !(together && p.stance === 'stand')) {
       const { t, at } = near[0];
-      const target: ActTarget = t.id
-        ? { type: 'OBJECT', id: t.id, at, what: t.label }
-        : { type: 'POINT', at, what: t.label };
-      this.look(p, target, frame, '');
+      this.look(p, this.thingAt(t, at, t.label), frame, '');
     } else if (mate && (together || speaks)) this.look(p, { type: 'WHO', who: mate.b.who }, frame, '');
   }
 
@@ -221,16 +219,19 @@ export class PerformGaze {
     if (known && known !== p) return { type: 'WHO', who: known.b.who };
     const out = this.outOf(p, word, what);
     if (out) return { type: 'POINT', at: out, what };
-    const [thing] = this.s.o.things(what, p.at);
-    if (thing) {
-      const at = middle(thing);
-      return thing.id ? { type: 'OBJECT', id: thing.id, at, what } : { type: 'POINT', at, what };
-    }
+    const [thing] = this.s.things(what, p.at);
+    if (thing) return this.thingAt(thing, middle(thing), what);
     if (SKY.test(word)) return { type: 'POINT', at: this.s.ahead(p, 4, 3.2), what };
     if (DOWN.test(word)) return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };
     const mark = this.goals.markNamed(p, word, false);
     if (mark) return { type: 'POINT', at: [mark.at[0], mark.at[1], mark.at[2] + 0.9 * p.b.height], what };
     return how === 'to' && FAR.test(word) ? { type: 'POINT', at: this.s.ahead(p, 30, 0), what } : null;
+  }
+
+  /** A thing as something to look at: eyes follow what goes about. */
+  thingAt(t: PerformThing, at: Vec3, what: string): ActTarget {
+    if (!t.id) return { type: 'POINT', at, what };
+    return { type: 'OBJECT', id: t.id, at, what, ...(t.moves && { moves: t.moves }) };
   }
 
   /**
@@ -244,7 +245,7 @@ export class PerformGaze {
       (m) => !isSeat(m) && markCalled(m, word) === 2 && flat(m.at, p.at) < AT_MARK_M,
     );
     if (mark && OUT_OF.test(word)) return ahead(mark.yaw);
-    const [t] = this.s.o.things(what, p.at);
+    const [t] = this.s.things(what, p.at);
     if (!t) return null;
     const sides = [
       { off: p.at[0] - t.min[0], yaw: -Math.PI / 2 },
@@ -252,7 +253,10 @@ export class PerformGaze {
       { off: p.at[1] - t.min[1], yaw: 0 },
       { off: t.max[1] - p.at[1], yaw: Math.PI },
     ].sort((a, b) => a.off - b.off);
-    return sides[0].off > 0.05 && sides[3].off > ROUND_M ? ahead(sides[0].yaw) : null;
+    if (!(sides[0].off > 0.05 && (sides[3].off > ROUND_M || t.moves))) return null;
+    // no higher than it is: at the lights in the grass, at the rug
+    const [x, y, z] = ahead(sides[0].yaw);
+    return [x, y, Math.min(z, Math.max(t.max[2], t.floor))];
   }
 
   // ----------------------------------------------------------------------------- what draws the eyes
@@ -336,12 +340,9 @@ export class PerformGaze {
       const [first, second] = m[1].split(/\s+/);
       for (const word of second ? [`${first} ${second}`, first] : [first]) {
         if (word.length < 3) continue;
-        const [thing] = this.s.o.things(word, p.at);
+        const [thing] = this.s.things(word, p.at);
         if (!thing) continue;
-        const at = middle(thing);
-        const target: ActTarget = thing.id
-          ? { type: 'OBJECT', id: thing.id, at, what: word }
-          : { type: 'POINT', at, what: word };
+        const target = this.thingAt(thing, middle(thing), word);
         if (Math.abs(this.beside(p, target) ?? 0) > TURNS_FROM + 0.3) return null;
         return { target, share: Math.min(0.7, m.index / Math.max(1, line.length)) };
       }

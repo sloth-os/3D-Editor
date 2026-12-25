@@ -11,7 +11,6 @@ import {
   yawTo,
   type Act,
   type ActClip,
-  type ActTarget,
   type PerformThing,
   type Player,
 } from './perform-stage';
@@ -251,10 +250,7 @@ export class PerformHands extends PerformMoves {
 
   /** Looks at a thing. */
   private seesThing(p: Player, thing: PerformThing, from: number, text: string): void {
-    const at = middle(thing);
-    const target: ActTarget = thing.id
-      ? { type: 'OBJECT', id: thing.id, at, what: thing.label }
-      : { type: 'POINT', at, what: thing.label };
+    const target = this.gaze.thingAt(thing, middle(thing), thing.label);
     this.gaze.sees(target);
     this.look(p, target, from, text);
   }
