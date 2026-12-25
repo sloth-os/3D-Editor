@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { signal } from '@preact/signals';
 import {
+  DECAL_PROP,
   MATERIAL_PRESETS,
   SceneDoc,
   SceneEvaluator,
@@ -108,6 +109,29 @@ afterEach(() => {
   for (const e of engines.splice(0)) e.dispose();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
+});
+
+describe('decals', () => {
+  it('are drawn in Material Preview and Rendered shading, not as blank sheets in Solid', () => {
+    const s = session();
+    const e = engine(s);
+    const { table } = dominoes(s);
+    const doc = s.doc;
+    const decal = doc.addObject({
+      type: 'MESH',
+      name: 'Stain',
+      data: doc.addMesh('Stain', createCube({ size: 1 })),
+      parent: table,
+      custom_props: { [DECAL_PROP]: 'STAIN' },
+    });
+    const shown = (id: string) => e.objects.views.get(id)!.mesh!.visible;
+    for (const shading of ['SOLID', 'MATERIAL', 'RENDERED', 'SOLID'] as const) {
+      s.view.shading.value = shading;
+      frame(e);
+      expect(shown(table), shading).toBe(true);
+      expect(shown(decal), shading).toBe(shading !== 'SOLID');
+    }
+  });
 });
 
 describe('shader programs of the viewport (three.js on a stand-in WebGL2 context)', () => {

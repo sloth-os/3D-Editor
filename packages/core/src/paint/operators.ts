@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot } from '../doc/types';
+import type { MaterialData, MaterialMapChannel, TextureSlot } from '../doc/types';
 import { sniffImageMime } from '../io/image-info';
-import { activeObject } from '../operators/helpers';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import type { PNGImage } from '../render/png';
@@ -9,18 +8,31 @@ import { base64Decode } from '../util/json';
 import {
   MAP_CHANNEL_READS,
   MATERIAL_MAP_CHANNELS,
-  MATERIAL_OBJECTS,
   hasUVMap,
   materialUsers,
   metresPerUV,
   textureProblems,
   textureUses,
 } from './assign';
+import { registerDecalOperators } from './decal-operators';
 import { readImagePixels, MAX_IMAGE_FILE_BYTES } from './decode';
+import { keepImage } from './generated';
+import { TEXTURE_KINDS, TEXTURE_LIBRARY } from './library';
+import { registerLibraryOperators } from './library-operators';
+import {
+  materialNamed,
+  materialParam,
+  objectParam,
+  ownMaterial,
+  singleUserParam,
+  slotParam,
+  targetMaterial,
+  targetObject,
+} from './target';
 
 /*
  * The operators of images on surfaces: texture.image_import, texture.assign, texture.remove,
- * texture.describe.
+ * texture.describe; those that make textures are in library-operators.ts.
  */
 
 /** Side from which on a picture is larger than a film's surfaces need. */
@@ -28,22 +40,6 @@ const LARGE_SIDE = 4096;
 
 const round = (v: number, d = 4) => Math.round(v * 10 ** d) / 10 ** d;
 const listChannels = MATERIAL_MAP_CHANNELS.join(', ');
-
-const materialParam = z
-  .string()
-  .optional()
-  .describe('Material id or exact name. Default: the material of `object`.');
-const objectParam = z
-  .string()
-  .optional()
-  .describe('Object id or name whose material is meant (default: the active object).');
-const slotParam = z
-  .number()
-  .int()
-  .min(0)
-  .max(63)
-  .default(0)
-  .describe('Material slot of the object (default 0).');
 
 /** What a picture holds, for a caller who cannot see it. */
 function pictureFacts(img: PNGImage) {
@@ -83,46 +79,6 @@ function resolveImage(ctx: OperatorContext, ref: string): string {
       'NOT_FOUND',
     );
   return found[0]!.id;
-}
-
-/** The object named (or active), when it can have materials. */
-function targetObject(ctx: OperatorContext, ref: string | undefined): ObjectData {
-  const o = ref ? ctx.doc.resolveObject(ref) : activeObject(ctx);
-  if (!o)
-    throw new OperatorError(
-      ref ? `Object '${ref}' not found` : 'Say which material or object is meant (there is no active object)',
-      ref ? 'NOT_FOUND' : 'INVALID_PARAMS',
-    );
-  if (!MATERIAL_OBJECTS.has(o.type))
-    throw new OperatorError(`'${o.name}' is ${o.type}: only meshes, curves and text have materials`);
-  return o;
-}
-
-function materialNamed(ctx: OperatorContext, ref: string): MaterialData {
-  const m = ctx.doc.getMaterial(ref) ?? ctx.doc.listMaterials().find((x) => x.name === ref);
-  if (!m) throw new OperatorError(`Material '${ref}' not found`, 'NOT_FOUND');
-  return m;
-}
-
-/** The material of the parameters `material` / `object` + `slot`; null when the object's slot is empty. */
-function targetMaterial(
-  ctx: OperatorContext,
-  p: { material?: string; object?: string; slot: number },
-): { material: MaterialData | null; object: ObjectData | null } {
-  if (p.material) {
-    const object = p.object ? targetObject(ctx, p.object) : null;
-    return { material: materialNamed(ctx, p.material), object };
-  }
-  const object = targetObject(ctx, p.object);
-  const id = object.material_slots[p.slot];
-  return { material: id ? ctx.doc.getMaterial(id) : null, object };
-}
-
-function fillSlot(ctx: OperatorContext, o: ObjectData, slot: number, material: string): void {
-  const slots = [...o.material_slots];
-  while (slots.length <= slot) slots.push(null);
-  slots[slot] = material;
-  ctx.doc.updateObject(o.id, { material_slots: slots });
 }
 
 export function registerPaintOperators(reg: OperatorRegistry): void {
@@ -167,14 +123,10 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
         } catch (e) {
           throw new OperatorError(`The picture cannot be read: ${(e as Error).message}`, 'INVALID_PARAMS');
         }
-        const same = ctx.doc.listImages().find((i) => {
-          const b = ctx.doc.getImageBytes(i.id);
-          return !!b && b.length === bytes.length && b.every((v, k) => v === bytes[k]);
-        });
         const mime = sniffImageMime(bytes)!;
-        const id =
-          same?.id ??
-          ctx.doc.addImage({ name: p.name, mime, width: img.width, height: img.height, data: bytes });
+        const { id, there } = keepImage(ctx.doc, p.name, {
+          ...{ mime, width: img.width, height: img.height, bytes },
+        });
         if (Math.max(img.width, img.height) > LARGE_SIDE)
           ctx.report(
             'WARNING',
@@ -187,7 +139,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
           height: img.height,
           mime,
           file_bytes: bytes.length,
-          already_there: !!same,
+          already_there: there,
           ...pictureFacts(img),
         };
       },
@@ -214,12 +166,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
         material: materialParam,
         object: objectParam,
         slot: slotParam,
-        single_user: z
-          .boolean()
-          .default(false)
-          .describe(
-            'With `object`: when other objects share its material, give this one a copy of its own first (default false: all of them change).',
-          ),
+        single_user: singleUserParam,
         projection: z
           .enum(['UV', 'BOX'])
           .optional()
@@ -290,23 +237,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
             'INVALID_PARAMS',
           );
 
-        const target = targetMaterial(ctx, p);
-        const { object } = target;
-        let material = target.material;
-        let created = false;
-        if (!material) {
-          const id = ctx.doc.addMaterial({ name: object!.name });
-          fillSlot(ctx, object!, p.slot, id);
-          material = ctx.doc.getMaterial(id)!;
-          created = true;
-        } else if (p.single_user && object && materialUsers(ctx.doc, material.id).length > 1) {
-          const { id: _id, ...values } = material;
-          const slot = object.material_slots.indexOf(material.id);
-          const id = ctx.doc.addMaterial({ ...values, name: `${material.name} ${object.name}` });
-          fillSlot(ctx, object, slot >= 0 ? slot : p.slot, id);
-          material = ctx.doc.getMaterial(id)!;
-          created = true;
-        }
+        const { material, object, created } = ownMaterial(ctx, p);
         const users = materialUsers(ctx.doc, material.id);
         const guide = object ?? users[0] ?? null;
 
@@ -420,14 +351,31 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
       id: 'texture.describe',
       label: 'Describe Textures',
       description:
-        'Which images the project has, where they are used, and how they lie on materials; with `material` or `object` only that material. Names what keeps a picture from showing (no UV map, a value of 0, OPAQUE with an alpha picture). Returns { images: [{ id, name, width, height, mime, file_bytes, render_bytes, used_by }], materials: [{ id, name, objects, textures, problems }], totals }.',
+        'Which images the project has, where they are used, and how they lie on materials; with `material` or `object` only that material. Names what keeps a picture from showing (no UV map, a value of 0, OPAQUE with an alpha picture). `library: true` lists the textures that texture.generate makes, with their size and colours, instead. Returns { images: [{ id, name, width, height, mime, file_bytes, render_bytes, used_by }], materials: [{ id, name, objects, textures, problems }], totals }.',
       category: 'Material',
       undo: false,
       schema: z.object({
         material: z.string().optional().describe('Only this material (id or exact name).'),
         object: z.string().optional().describe('Only the materials of this object (id or name).'),
+        library: z
+          .boolean()
+          .default(false)
+          .describe('List the material library of texture.generate instead (default false).'),
       }),
       execute(ctx, p) {
+        if (p.library)
+          return {
+            library: TEXTURE_KINDS.map((kind) => {
+              const r = TEXTURE_LIBRARY[kind];
+              return {
+                kind,
+                what: r.note,
+                group: r.group,
+                metres_per_repeat: r.size,
+                colors: r.colors.map((c) => ({ for: c.name, painted: c.painted, natural: c.natural })),
+              };
+            }),
+          };
         const all = ctx.doc.listMaterials();
         let shown = all.filter((m) => textureUses(ctx.doc, m).length);
         if (p.material) shown = [materialNamed(ctx, p.material)];
@@ -477,4 +425,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
       },
     }),
   );
+
+  registerLibraryOperators(reg);
+  registerDecalOperators(reg);
 }

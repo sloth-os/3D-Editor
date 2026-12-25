@@ -123,6 +123,7 @@ export { releaseRenderBuffers } from './buffers';
 export {
   TextureCache,
   boxProjectionScale,
+  slotMapping,
   decodedTextureBytes,
   estimateTextureBytes,
   releaseTextures,

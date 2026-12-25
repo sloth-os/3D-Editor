@@ -14,7 +14,7 @@ This page is the way through and the plan behind it. Each department has a page 
 | [film-animation.md](film-animation.md)   | Curves and handles, clips and the NLA, poses, motion capture, follow-through   |
 | [film-characters.md](film-characters.md) | Film characters: bodies, faces, hair, clothes, expressions, speech             |
 | [film-sets.md](film-sets.md)             | Sets, dressing, light rigs, time of day                                        |
-| [film-textures.md](film-textures.md)     | Images, painting, unwrapping, baking, material layers                          |
+| [film-textures.md](film-textures.md)     | Images on materials, a library of materials, dressed sets, decals              |
 | [film-effects.md](film-effects.md)       | Particles, weather, wind, cloth, water, fire and smoke, destruction, crowds    |
 | [film-look.md](film-look.md)             | The film renderer: blur, focus, shadows, glow, grade, grain, drawn looks       |
 | [film-sound.md](film-sound.md)           | Sounds, voices, music, the mix, loudness, lip-sync cues                        |
@@ -111,7 +111,7 @@ cost in `costs.ts` (every operator has a memory estimate or a reason why it need
 | `fx/`        | `fx.*`              | `EFFECT_PRESETS`, the sprites of an evaluated scene                            |
 | `look/`      | `look.*`            | `renderShotPicture`, `finalLook`, `LOOK_PRESETS`                               |
 | `sets/`      | `set.*`             | `SET_KINDS`, `SET_PROPS`, `planSet`, `readSet`                                 |
-| `paint/`     | `texture.*`         | `decodeImage`, `readImagePixels`                                               |
+| `paint/`     | `texture.*`         | `decodeImage`, `readImagePixels`, `TEXTURE_LIBRARY`                            |
 
 ### Rules
 

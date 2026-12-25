@@ -858,7 +858,10 @@ function RenderAnimationDialog() {
         return {
           // one frame per animation frame, so the window keeps updating; multisampled, so that
           // every frame gets the same anti-aliasing (ViewportEngine.finalSampling)
-          done: nextPaint().then(() => e.renderPixels({ frame, width, height, animation: true })),
+          done: nextPaint()
+            // (once the materials' images are decoded; an engine without images has nothing to wait for)
+            .then(() => (e as Partial<typeof e>).imagesReady?.())
+            .then(() => e.renderPixels({ frame, width, height, animation: true })),
           cancel: () => undefined,
         };
       const pt = e.startPathTrace({
