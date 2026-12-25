@@ -94,3 +94,9 @@
   padding-left: 6px;
   border-left: 2px solid var(--border);
 }
+/* a phone gives the panel half its height: the dials need theirs */
+@media (max-width: 760px) {
+  .creator-seen > .creator-picture {
+    --high: 25vh;
+  }
+}
