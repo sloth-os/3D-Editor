@@ -20,6 +20,7 @@ import {
   saidSounds,
   setShots,
   writeWav,
+  type DesignPart,
   type FeetInput,
   type Place,
   type StripData,
@@ -612,5 +613,139 @@ describe('things and effects in the picture', () => {
     const fire = cues.filter((c) => c.source.generator === 'sfx.fire');
     expect(fire).toHaveLength(1);
     expect(fire[0].length).toBeCloseTo(r.film.shots.at(-1)!.start + r.film.shots.at(-1)!.length, 0);
+  });
+
+  const heard = (y: ReturnType<typeof yardFilm>, parts: DesignPart[] = ['EFFECTS', 'SCRIPT']) => {
+    const r = new PictureReader(y.doc);
+    return { r, cues: pictureCues(r, { parts: new Set(parts), replace: false, rooms: false }).cues };
+  };
+
+  it('thunder after a flash, the later and the duller the farther away it strikes, and once', () => {
+    const y = yardFilm('EXT. YARD - NIGHT\n\nLightning strikes the old tree.\n', ['1']);
+    y.ok('film.shots_from_script', {});
+    const [shot] = filmTimeline(y.doc).shots;
+    const frame = shot.shot.frame_start + 10;
+    y.ok('film.camera', { shot: shot.shot.name, at: [0, -8, 1.6], look: [0, 0, 1.5] });
+    y.ok('fx.bolt', { name: 'Near', from: [4, 6, 40], to: [3, 5, 0], frame });
+    y.ok('fx.bolt', { name: 'Far', from: [0, 1100, 300], to: [0, 1000, 0], frame });
+    const { r, cues } = heard(y);
+    const thunder = cues.filter((c) => c.source.generator === 'sfx.thunder');
+    // the word in the script is not heard a third time
+    expect(thunder.map((c) => c.part)).toEqual(['EFFECTS', 'EFFECTS']);
+    const [near, far] = thunder.sort((a, b) => a.at - b.at);
+    expect(near.at / r.fps - 10 / r.fps).toBeLessThan(0.15);
+    expect(far.at / r.fps - 10 / r.fps).toBeGreaterThan(2.7);
+    expect(far.at / r.fps - 10 / r.fps).toBeLessThan(3.3);
+    expect(near.source.params.distance).toBeLessThan(0.1);
+    expect(far.source.params.distance).toBeGreaterThan(0.6);
+    expect(cues.filter((c) => c.accent)).toHaveLength(2);
+    // without a bolt the word is what is heard
+    y.ok('fx.remove', { effects: ['Near', 'Far'] });
+    expect(heard(y).cues.map((c) => [c.part, c.source.generator])).toEqual([['SCRIPT', 'sfx.thunder']]);
+  });
+
+  it('what crackles and shines for as long as it does', () => {
+    const y = yardFilm('EXT. YARD - NIGHT\n\nNobody is here.\n', ['1']);
+    y.ok('film.shots_from_script', {});
+    const [shot] = filmTimeline(y.doc).shots;
+    const frame = shot.shot.frame_start + 6;
+    y.ok('fx.bolt', { kind: 'ARC', name: 'Arc', from: [0, 0, 1], to: [1, 0, 1], frame, length: 24 });
+    y.ok('fx.bolt', { kind: 'BEAM', name: 'Ray', from: [0, 0, 1], to: [1, 0, 1], frame, length: null });
+    const { r, cues } = heard(y);
+    const of = (name: string) => cues.find((c) => c.name === name)!;
+    expect(of('Arc').source).toMatchObject({ generator: 'sfx.laser', params: { kind: 'ZAP', seconds: 1 } });
+    expect(of('Arc').loop).toBe(false);
+    expect(of('Ray').source.params.kind).toBe('BEAM');
+    expect(of('Ray').loop).toBe(true);
+    expect(of('Ray').length).toBeCloseTo(r.film.length - of('Ray').at, 0);
+  });
+
+  it(
+    'a pane that breaks, a wall that falls into its stones, and what burns away',
+    { timeout: 60_000 },
+    () => {
+      const y = yardFilm('EXT. YARD - NIGHT\n\nNobody is here.\n', ['1']);
+      y.box('Pane', [0, 0, 1.5], [1, 0.02, 1]);
+      y.box('Wall', [3, 0, 1], [2, 0.3, 2]);
+      y.box('Letter', [-2, 0, 1], [0.3, 0.02, 0.4]);
+      y.ok('film.shots_from_script', {});
+      const [shot] = filmTimeline(y.doc).shots;
+      const frame = shot.shot.frame_start + 12;
+      y.ok('fx.shatter', { object: 'Pane', kind: 'GLASS', frame, pieces: 12, dust: 0 });
+      y.ok('fx.shatter', {
+        object: 'Wall',
+        kind: 'STONE',
+        way: 'CRUMBLE',
+        seconds: 2,
+        frame,
+        pieces: 8,
+        dust: 0,
+      });
+      y.ok('fx.dissolve', { object: 'Letter', frame, length: 24, look: 'BURN', sparks: 0 });
+      const { cues } = heard(y);
+      expect(cues.map((c) => [c.name, c.source.generator]).sort()).toEqual([
+        ['Letter burns away', 'sfx.fire'],
+        ['Pane breaks', 'sfx.glass_break'],
+        ['Wall falls to pieces', 'sfx.debris'],
+      ]);
+      for (const c of cues) expect(c.at).toBeCloseTo(12, 0);
+      const stones = cues.find((c) => c.source.generator === 'sfx.debris')!.source.params;
+      expect(stones).toMatchObject({ material: 'STONE' });
+      expect(Number(stones.seconds)).toBeGreaterThan(2.3);
+      // each can be made into a strip
+      y.ok('sound.design', { parts: ['EFFECTS'] });
+      expect(y.doc.listStrips().filter((s) => s.type === 'SOUND')).toHaveLength(3);
+    },
+  );
+
+  it('a crowd that talks, cheers at its time and claps, and a flock on its way', { timeout: 60_000 }, () => {
+    const y = yardFilm('EXT. YARD - DAY\n\nNobody is here.\n', ['1']);
+    y.ok('film.shots_from_script', {});
+    const [shot] = filmTimeline(y.doc).shots;
+    const from = shot.shot.frame_start;
+    y.ok('fx.crowd', {
+      name: 'Guests',
+      count: 12,
+      variants: 2,
+      at: [0, 0, 0],
+      size: [6, 4],
+      acts: [
+        { frame: from, do: 'TALK' },
+        { frame: from + 20, do: 'CHEER', spread: 0 },
+      ],
+    });
+    y.ok('fx.crowd', {
+      name: 'Gulls',
+      kind: 'GULLS',
+      count: 9,
+      path: [
+        [-20, 10, 9],
+        [20, 10, 9],
+      ],
+      closed: false,
+    });
+    y.ok('fx.crowd', {
+      name: 'Fish',
+      kind: 'FISH',
+      count: 9,
+      path: [
+        [-20, 10, 1],
+        [20, 10, 1],
+      ],
+      closed: false,
+    });
+    const { cues } = heard(y);
+    const of = (g: string) => cues.filter((c) => c.source.generator === g);
+    const [talk] = of('ambience.crowd');
+    expect(talk).toMatchObject({ bus: 'AMBIENCE', loop: true, at: 0 });
+    expect(talk.length).toBeCloseTo(20, 0);
+    const [cheer] = of('sfx.crowd_reaction');
+    expect(cheer.source.params.kind).toBe('CHEER');
+    expect(cheer.at).toBeCloseTo(20, 0);
+    const [gulls] = of('ambience.birds');
+    expect(gulls.source.params.place).toBe('HARBOUR');
+    // they come from one side and leave on the other: it is heard
+    expect(cues.map((c) => c.name)).not.toContain('Fish');
+    expect(cues).toHaveLength(3);
   });
 });

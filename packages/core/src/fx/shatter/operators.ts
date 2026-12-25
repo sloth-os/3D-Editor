@@ -25,6 +25,8 @@ import { CRUMBLE_ORDERS, SHATTER_WAYS, shatterSchema, type ShatterParams } from 
 
 /** Custom property of the pieces' object: the ids of what it took the place of. */
 export const SHATTER_PROP = 'fx_shatter';
+/** And what it is made of: a key of SHATTER_KINDS. */
+export const SHATTER_KIND_PROP = 'fx_shatter_kind';
 const PART_PROP = 'fx_shatter_part';
 const DUST_PROP = 'fx_shatter_dust';
 
@@ -453,7 +455,7 @@ export function registerShatterOperator(reg: OperatorRegistry): void {
           collection: root.collection,
           material_slots: [...materials, inner],
           modifiers: [modifier('SHATTER', 'Shatter', params)],
-          custom_props: { [SHATTER_PROP]: ids.join(' ') },
+          custom_props: { [SHATTER_PROP]: ids.join(' '), [SHATTER_KIND_PROP]: p.kind },
         });
         showUntil(doc, id, frame, true);
         for (const x of ids) showUntil(doc, x, frame);

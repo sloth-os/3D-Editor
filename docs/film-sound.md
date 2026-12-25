@@ -329,7 +329,7 @@ and writes ordinary strips. What it makes, by `parts`:
 | `STEPS`   | The feet of everybody who is seen: when a foot stops on the ground, on what it stands, walking, running, stamping, shuffling or landing, harder when faster                                                   |
 | `CLOTHES` | Coats, jackets, cotton, where arms and bodies move                                                                                                                                                            |
 | `TOUCHES` | What `film.perform` had people do with their hands and bodies: taps on glass, levers, things taken and put down, knees, sitting down, laughs and gasps in the voice of the role                               |
-| `EFFECTS` | Effects that are seen: fire, torches, splashes, fountains, explosions, fireworks, magic                                                                                                                       |
+| `EFFECTS` | Effects that are seen: fire, torches, splashes, fountains, explosions, fireworks, magic, lightning, electricity, what breaks, burns away or appears, crowds that talk, cheer and clap, flocks of birds        |
 | `IMPACTS` | Things that hit something, from physics, keys or a bounce, by their size, speed and material; a whoosh for what flies past the camera                                                                         |
 | `SCRIPT`  | What the action names: a horn, a knock, a door, a telephone, thunder, animals, a car. "Far off" makes it quiet, dull and wide                                                                                 |
 
@@ -341,6 +341,9 @@ and writes ordinary strips. What it makes, by `parts`:
   place. Grass in heavy rain is mud. **Shoes** and weight come from the figure.
 - **Distance and direction** are those from the camera of the shot. Level, side and high tones
   follow while somebody walks. What the script names is never pushed far down.
+- **Thunder** follows its flash by three seconds for each kilometre between the bolt and the camera,
+  and is a crack near by and a roll far away. What the script names and the picture shows
+  ("lightning strikes the tower") is heard once: where it is seen.
 - **Cuts.** The beds of two scenes overlap by a quarter of a second on either side of the cut and
   cross over; a transition gets its whole length. Steps belong to their shot and move with it.
 - **Rooms.** Every scene gets the room its place has (`room` of the scene), in which its voices and

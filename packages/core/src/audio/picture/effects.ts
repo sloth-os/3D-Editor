@@ -1,5 +1,6 @@
 import { effectOptions } from '../../fx/effects';
 import { seedOf, type SoundCue, type SoundSource } from './cue';
+import { lasting } from './lasting';
 import type { PictureReader, SceneRun } from './reader';
 
 /*
@@ -49,9 +50,6 @@ const SOUNDS: Readonly<Record<string, EffectSound>> = {
   confetti: once('sfx.pop', { kind: 'BALLOON', size: 0.5 }, -4),
 };
 
-/** Effects that are in the picture as a mood, not as a thing one hears, once their script has said so. */
-const QUIET_FAR_DB = -18;
-
 /** The sounds of the effects in some stretches of the film. */
 export function effectCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue[] {
   const out: SoundCue[] = [];
@@ -62,16 +60,14 @@ export function effectCues(r: PictureReader, runs: readonly SceneRun[]): SoundCu
       if (!sound || !r.inScene(o, run)) continue;
       const opts = effectOptions(e);
       const first = opts.frame ?? -Infinity;
-      const shots = run.shots.filter((s) => s.shot.frame_end >= first);
       const last = opts.length === null ? Infinity : first + opts.length;
-      const seen = shots.filter((s) => s.shot.frame_start < last);
-      if (!seen.length) continue;
-      const at = r.desk.origin(o.id, Math.max(first, seen[0].shot.frame_start));
-      const label = `${o.name.replace(/[_.\d]+$/, '')}`;
+      const seen = run.shots.find((s) => s.shot.frame_end >= first && s.shot.frame_start < last);
+      if (!seen) continue;
+      const at = r.desk.origin(o.id, Math.max(first, seen.shot.frame_start));
       const base = {
         part: 'EFFECTS' as const,
         scene: run.scene,
-        name: label,
+        name: o.name.replace(/[_.\d]+$/, ''),
         bus: 'EFFECTS' as const,
         gain: sound.gain + 6 * Math.log2(Math.max(0.3, Math.min(2.5, opts.intensity))) * 0.6,
       };
@@ -89,61 +85,19 @@ export function effectCues(r: PictureReader, runs: readonly SceneRun[]): SoundCu
         });
         continue;
       }
-      // one strip through all shots of the scene: its level follows the camera from shot to shot
-      const start = seen[0];
-      const from = start.start + Math.max(0, (first - start.shot.frame_start) / start.speed);
-      const end = seen[seen.length - 1];
-      const to = Math.min(
-        end.start + end.length,
-        end.start + Math.max(0, (last - end.shot.frame_start) / end.speed),
-      );
-      if (to - from < 2) continue;
-      const envelope: [number, number][] = [];
-      const pans: [number, number][] = [];
-      for (const s of seen) {
-        const a = Math.max(from, s.start);
-        const h = r.heardAt(s, s.shot.frame_start, [{ frame: s.shot.frame_start, at }]);
-        const db = Math.max(QUIET_FAR_DB, h.envelope[0]?.[1] ?? -6);
-        // the level changes over the cut, not at it
-        envelope.push(
-          [a - from + (s === start ? 0 : 3), db],
-          [Math.min(to, s.start + s.length) - from - 3, db],
-        );
-        pans.push(
-          [a - from + (s === start ? 0 : 3), h.pan],
-          [Math.min(to, s.start + s.length) - from - 3, h.pan],
-        );
-      }
-      const moves = pans.some((p) => Math.abs(p[1] - pans[0][1]) > 0.08);
+      const cue = lasting(r, run, first, last, () => at);
+      if (!cue) continue;
       out.push({
         ...base,
+        ...cue,
         key: `effect:${run.scene}:${run.part}:${o.id}`,
         source: {
-          ...sound.source({ seconds: (to - from) / r.fps, intensity: opts.intensity }),
+          ...sound.source({ seconds: cue.length / r.fps, intensity: opts.intensity }),
           seed: seedOf(o.id),
         },
-        shot: start.shot.id,
-        at: from - start.start,
-        length: to - from,
-        loop: true,
         fade_in: opts.frame === null ? Math.round(r.fps / 3) : 3,
         fade_out: Math.round(r.fps / 2),
-        heard: {
-          envelope: ordered(envelope),
-          pan: moves ? 0 : (pans[0]?.[1] ?? 0),
-          ...(moves ? { pan_curve: ordered(pans) } : {}),
-        },
       });
     }
   return out;
 }
-
-const ordered = (points: readonly [number, number][]): [number, number][] => {
-  const out: [number, number][] = [];
-  for (const [t, v] of points) {
-    const last = out[out.length - 1];
-    if (last && t <= last[0]) continue;
-    out.push([Math.round(t * 100) / 100, v]);
-  }
-  return out;
-};

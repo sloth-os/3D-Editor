@@ -10,6 +10,7 @@ import { soundOfRecipe } from '../placing';
 import { bedOf } from './beds';
 import type { DesignPart, SoundCue } from './cue';
 import { effectCues } from './effects';
+import { happeningCues } from './happenings';
 import { impactCues } from './impacts';
 import { peopleCues } from './people';
 import { placeCues } from './places';
@@ -88,9 +89,11 @@ export function pictureCues(r: PictureReader, o: DesignOptions): { cues: SoundCu
     );
   if (has('TOUCHES'))
     cues.push(...touchCues(r, scenes, o.who).filter((c) => !o.shots || (!!c.shot && o.shots.has(c.shot))));
-  if (has('EFFECTS')) cues.push(...effectCues(r, runs));
+  const seen = has('EFFECTS') || has('SCRIPT') ? [...effectCues(r, runs), ...happeningCues(r, runs)] : [];
+  if (has('EFFECTS')) cues.push(...seen);
   if (has('IMPACTS')) cues.push(...impactCues(r, shots, o.things));
-  if (has('SCRIPT')) cues.push(...scriptCues(r, scenes));
+  if (has('SCRIPT'))
+    cues.push(...scriptCues(r, scenes).filter((c) => !seen.some((x) => sameMoment(r, c, x))));
   const levels = r.doc.getFilm().sound_design?.levels;
   for (const c of cues) {
     c.gain += levels?.[c.part] ?? 0;
@@ -100,6 +103,16 @@ export function pictureCues(r: PictureReader, o: DesignOptions): { cues: SoundCu
   }
   return { cues, steps };
 }
+
+/** What the words name and the picture shows is heard once: where it is seen. */
+function sameMoment(r: PictureReader, said: SoundCue, seen: SoundCue): boolean {
+  if (said.scene !== seen.scene || said.source.generator !== seen.source.generator) return false;
+  const start = (c: SoundCue) => (r.film.shots.find((s) => s.shot.id === c.shot)?.start ?? 0) + c.at;
+  const [a, b] = [start(said), start(seen)];
+  return a > b - SAME_S * r.fps && a < b + (seen.length ?? 0) + SAME_S * r.fps;
+}
+/** Seconds between a word and its picture that are still one thing. */
+const SAME_S = 5;
 
 /** Whether a strip made before belongs to what is made now, and is replaced by it. */
 function inScope(key: string, r: PictureReader, o: DesignOptions): boolean {

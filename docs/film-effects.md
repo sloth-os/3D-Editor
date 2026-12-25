@@ -815,8 +815,9 @@ stay on the objects they are given.
 { "kind": "ARC", "from": "Ruth", "from_bone": "hand.R", "to": "Otto", "frame": 30, "length": 20, "color": [0.5, 1, 0.4] }
 ```
 
-It returns the frames of the strikes. Thunder comes later than the flash, 3 seconds for each
-kilometre.
+It returns the frames of the strikes. `sound.design` lets the thunder follow each flash, three
+seconds for each kilometre, and gives arcs, beams, what breaks, burns away or appears, crowds and
+flocks [their sounds](film-sound.md#sound-to-picture) as well.
 
 ### `fx.bolt`
 
