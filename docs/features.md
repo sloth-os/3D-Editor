@@ -19,30 +19,30 @@ only" means there is no menu entry or panel for it in the web UI yet.
 
 ## Summary
 
-| Area                                                    | Status              | Main gaps                                                                                                                      |
-| ------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [Interface](#interface)                                 | 🟡                  | fixed area layout; no node, image or text editors                                                                              |
-| [Navigation](#navigation)                               | ✅                  | no fly/walk navigation                                                                                                         |
-| [Object Mode](#object-mode)                             | ✅                  | XYZ Euler rotations only; no delta transforms, lasso select or library linking                                                 |
-| [Edit Mode (meshes)](#edit-mode-meshes)                 | 🟡                  | no knife, bisect, rip, slide or grid fill; one UV map and one color layer per mesh                                             |
-| [UV editing](#uv-editing)                               | 🟡                  | no conformal (LSCM/ABF) unwrap; the UV editor only displays the layout                                                         |
-| [Modifiers](#modifiers)                                 | 🟡                  | 26 types, among them moving water, cloth and ropes; no Multiresolution, Remesh, Lattice, Hook or Geometry Nodes                |
-| [Curves & text](#curves-and-text)                       | 🟡                  | no curve Edit Mode in the viewport, taper objects, text boxes or NURBS surfaces; font files for film titles only               |
-| [Constraints](#constraints)                             | 🟡                  | 16 object types plus IK; WORLD and LOCAL spaces only                                                                           |
-| [Rigging](#rigging)                                     | 🟡                  | no armature Edit Mode, no weight painting, XYZ Euler bones, no B-Bones                                                         |
-| [Shape keys](#shape-keys)                               | 🟡                  | edited numerically, not in Edit Mode                                                                                           |
-| [Particles & instancing](#particles-and-instancing)     | 🟡                  | emission over time with fields, collisions and ready effects; no hair and no fluid particles                                   |
-| [Physics](#physics)                                     | 🟡                  | rigid bodies, cloth, ropes, soft bodies, wind and waves; no rigid body constraints, smoke, fire or fluid volumes               |
-| [Sculpt & paint](#sculpt-and-paint)                     | 🟡                  | 7 brushes; no dynamic topology, multires, masks, texture or weight paint                                                       |
-| [Materials](#materials)                                 | 🟡                  | one fixed Principled-style model with image and procedural textures; no shader nodes                                           |
-| [Lights, cameras, world](#lights-cameras-and-world)     | 🟡                  | analytic sky, studio and PNG image environments only; no world nodes or HDR/EXR images                                         |
-| [Rendering](#rendering)                                 | 🟡                  | CPU only (path tracer, film pictures); no volumes, glass caustics or compositor; skin and beams of light in film pictures only |
-| [Animation](#animation)                                 | 🟡                  | no shape key editor; of motion capture files BVH is read, FBX is not                                                           |
-| [Generators & scene tools](#generators-and-scene-tools) | ✅ (beyond Blender) | –                                                                                                                              |
-| [Import / export](#import-and-export)                   | 🟡                  | glTF, OBJ, STL and PLY only; no `.blend`, FBX, USD or Alembic                                                                  |
-| [Scripting & MCP](#scripting-and-mcp)                   | 🟡                  | JavaScript console and MCP instead of Python; no add-ons                                                                       |
-| [Collaboration](#collaboration)                         | ✅ (beyond Blender) | –                                                                                                                              |
-| [Director's desk](#directors-desk)                      | ✅ (beyond Blender) | duck and bird actors not built                                                                                                 |
+| Area                                                    | Status              | Main gaps                                                                                                                          |
+| ------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [Interface](#interface)                                 | 🟡                  | fixed area layout; no node, image or text editors                                                                                  |
+| [Navigation](#navigation)                               | ✅                  | no fly/walk navigation                                                                                                             |
+| [Object Mode](#object-mode)                             | ✅                  | XYZ Euler rotations only; no delta transforms, lasso select or library linking                                                     |
+| [Edit Mode (meshes)](#edit-mode-meshes)                 | 🟡                  | no knife, bisect, rip, slide or grid fill; one UV map and one color layer per mesh                                                 |
+| [UV editing](#uv-editing)                               | 🟡                  | no conformal (LSCM/ABF) unwrap; the UV editor only displays the layout                                                             |
+| [Modifiers](#modifiers)                                 | 🟡                  | 30 types, among them moving water, cloth, ropes and things that break; no Multiresolution, Remesh, Lattice, Hook or Geometry Nodes |
+| [Curves & text](#curves-and-text)                       | 🟡                  | no curve Edit Mode in the viewport, taper objects, text boxes or NURBS surfaces; font files for film titles only                   |
+| [Constraints](#constraints)                             | 🟡                  | 16 object types plus IK; WORLD and LOCAL spaces only                                                                               |
+| [Rigging](#rigging)                                     | 🟡                  | no armature Edit Mode, no weight painting, XYZ Euler bones, no B-Bones                                                             |
+| [Shape keys](#shape-keys)                               | 🟡                  | edited numerically, not in Edit Mode                                                                                               |
+| [Particles & instancing](#particles-and-instancing)     | 🟡                  | emission over time with fields, collisions and ready effects; no hair and no fluid particles                                       |
+| [Physics](#physics)                                     | 🟡                  | rigid bodies, cloth, ropes, soft bodies, wind and waves; no rigid body constraints, smoke, fire or fluid volumes                   |
+| [Sculpt & paint](#sculpt-and-paint)                     | 🟡                  | 7 brushes; no dynamic topology, multires, masks, texture or weight paint                                                           |
+| [Materials](#materials)                                 | 🟡                  | one fixed Principled-style model with image and procedural textures; no shader nodes                                               |
+| [Lights, cameras, world](#lights-cameras-and-world)     | 🟡                  | analytic sky, studio and PNG image environments only; no world nodes or HDR/EXR images                                             |
+| [Rendering](#rendering)                                 | 🟡                  | CPU only (path tracer, film pictures); no volumes, glass caustics or compositor; skin and beams of light in film pictures only     |
+| [Animation](#animation)                                 | 🟡                  | no shape key editor; of motion capture files BVH is read, FBX is not                                                               |
+| [Generators & scene tools](#generators-and-scene-tools) | ✅ (beyond Blender) | –                                                                                                                                  |
+| [Import / export](#import-and-export)                   | 🟡                  | glTF, OBJ, STL and PLY only; no `.blend`, FBX, USD or Alembic                                                                      |
+| [Scripting & MCP](#scripting-and-mcp)                   | 🟡                  | JavaScript console and MCP instead of Python; no add-ons                                                                           |
+| [Collaboration](#collaboration)                         | ✅ (beyond Blender) | –                                                                                                                                  |
+| [Director's desk](#directors-desk)                      | ✅ (beyond Blender) | duck and bird actors not built                                                                                                     |
 
 ## Interface
 

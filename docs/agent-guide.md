@@ -1091,14 +1091,26 @@ Pitfalls the example projects ran into:
 
 ## Example projects
 
-Five projects were built from nothing through MCP alone, and re-run on the final editor. Each
-folder has a re-runnable `build.mjs` (it deletes and rebuilds its project, checks it and writes its
-renders into the folder; `--export-only` writes `scene.glb` instead, and each script's header lists
-its other modes; run it with `MCP_URL=http://host:port/mcp node examples/<name>/build.mjs`), the
-outputs it produced (`render.png`, `contact_sheet.png`, `preview.gif`, `scene.glb`, `editor.png`)
-and a README. The [examples index](../examples/README.md) summarizes each project, the editor
-features and MCP tools it uses and how to rebuild it. The operator ids below are the best search
-terms in the scripts.
+A short film and five scenes were built from nothing through MCP alone. Each folder has a
+re-runnable `build.mjs` (it deletes and rebuilds its project, checks it and writes its renders into
+the folder; `--export-only` writes `scene.glb` instead, and each script's header lists its other
+modes; run it with `MCP_URL=http://host:port/mcp node examples/<name>/build.mjs`), the outputs it
+produced (`render.png`, `contact_sheet.png`, `preview.gif`, `scene.glb`, `editor.png`) and a README.
+The [examples index](../examples/README.md) summarizes each project, the editor features and MCP
+tools it uses and how to rebuild it. The operator ids below are the best search terms in the
+scripts.
+
+### Small Lights
+
+[Folder](../examples/small-lights/), [build.mjs](../examples/small-lights/build.mjs),
+[README](../examples/small-lights/README.md). An animated short film with sound. Look for: a
+screenplay taken in with `media_import` and `film.script_breakdown`; `film.shots_from_script` with
+a pace for each scene; what moves by itself (`fx.ocean_add`, `fx.swarm`, keys of the boat) made
+before `film.perform`, so that people look after it; cameras corrected with `film.camera` by who is
+seen, how high and where in the picture; one sea and one weather for each set; a lamp that dies
+with keys on its light, its beam and its material; `fx.swarm` paths tied to a person, a bone and a
+tower; `sound.design` after the credits and all trims, then `sound.score` by sections; and
+`film_check`, `film_listen` and `film_export` at the end.
 
 ### Lighthouse Cove
 

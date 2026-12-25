@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_SHOTS, getShots, newShotId, setShots, MAX_SHOT_NAME } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { StripData } from '../doc/types';
+import type { ShotData, StripData } from '../doc/types';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { movedPlan, splitShot, stripsAfterTrim, trimShot, TRIM_MODES } from './cut';
 import { freeStripChannel, MAX_CHANNEL, MAX_STRIPS } from './edit';
@@ -99,8 +99,7 @@ const trimOp = defineOperator({
       (Math.abs(r.start_by) < Math.abs(p.start_by) || Math.abs(r.end_by) < Math.abs(p.end_by))
     )
       ctx.report('WARNING', `Moved by ${r.start_by} and ${r.end_by} frames: there were no more to give`);
-    const at = filmTimeline(doc).shots.find((s) => s.shot.id === shot.id);
-    const other = at && beyond(at.shot.frame_start, at.shot.frame_end, before, shot.id);
+    const other = seenTwice(before, filmTimeline(doc), shot.id);
     if (other)
       ctx.report(
         'WARNING',
@@ -126,15 +125,16 @@ const changed = (a: FilmCut['shots'], b: FilmCut['shots']): string[] =>
     )
     .map((x) => x.shot.id);
 
-/** The name of a shot that showed some of these scene frames apart from this one, if it did not before. */
-function beyond(from: number, to: number, before: FilmTimeline, id: string): string | null {
-  const own = before.shots.find((s) => s.shot.id === id);
-  for (const s of before.shots) {
-    if (s.shot.id === id) continue;
-    const over = (a: number, b: number) => a <= s.shot.frame_end && b >= s.shot.frame_start;
-    if (over(from, to) && !(own && over(own.shot.frame_start, own.shot.frame_end))) return s.shot.name;
-  }
-  return null;
+/** The name of a shot that shows scene frames a shot shows as well, if it did not before. */
+function seenTwice(before: FilmTimeline, now: FilmTimeline, id: string): string | null {
+  const over = (a?: ShotData, b?: ShotData) =>
+    !!a && !!b && a.frame_start <= b.frame_end && a.frame_end >= b.frame_start;
+  const was = new Map(before.shots.map((s) => [s.shot.id, s.shot]));
+  const own = now.shots.find((s) => s.shot.id === id)?.shot;
+  const both = now.shots.find(
+    ({ shot }) => shot.id !== id && over(own, shot) && !over(was.get(id), was.get(shot.id)),
+  );
+  return both?.shot.name ?? null;
 }
 
 const shotSplit = defineOperator({
