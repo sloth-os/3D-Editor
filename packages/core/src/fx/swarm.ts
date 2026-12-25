@@ -570,6 +570,22 @@ export function swarmLegs(s: SwarmData, fps: number): SwarmLeg[] {
   return out;
 }
 
+/** A box round the lights of a swarm at a frame, in the space of its object: round some of many. */
+export function swarmBox(s: SwarmData, frame: number, fps: number): { min: Vec3; max: Vec3 } {
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  const p = new Float64Array(4);
+  const step = Math.max(1, Math.floor(s.count / 60));
+  for (let i = 0; i < s.count; i += step) {
+    swarmLight(s, i, frame, fps, null, p);
+    for (let c = 0; c < 3; c++) {
+      min[c] = Math.min(min[c], p[c] - s.size);
+      max[c] = Math.max(max[c], p[c] + s.size);
+    }
+  }
+  return { min, max };
+}
+
 export interface SwarmLampKey {
   frame: number;
   x: number;
@@ -581,7 +597,6 @@ export interface SwarmLampKey {
 
 /** Where lamp `k` of `of` stands in the form of a point: among the lights, not in who they go round. */
 function lampIn(p: SwarmPoint, s: SwarmData, k: number, of: number, t: number): Vec3 {
-  if (s.count === 1) return p.form === 'REST' ? [0, 0, p.height * 0.6] : [0, 0, 0];
   const a = TAU * (k / of) + 0.6;
   const r = of > 1 ? 0.5 * p.radius : 0;
   switch (p.form) {
@@ -626,6 +641,11 @@ export function swarmLampKeys(s: SwarmData, k: number, of: number, fps: number, 
     const a = lampIn(s.points[w.from], s, k, of, f / fps);
     const b = lampIn(s.points[w.to], s, k, of, f / fps);
     const t = smooth(0, 1, w.share);
+    if (s.count === 1) {
+      // the lamp of a single one is where it is
+      all.push({ frame: f, x: p[0], y: p[1], z: p[2], glow: bright });
+      continue;
+    }
     all.push({
       frame: f,
       x: w.x + a[0] + (b[0] - a[0]) * t,

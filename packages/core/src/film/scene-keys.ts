@@ -54,6 +54,8 @@ export function sceneSpan(doc: SceneDoc, number: string): SceneSpan | null {
 /** What a scene's action moves: places, bones, and how much looks and hands hold. */
 const ACTED =
   /^(?:location|rotation_euler|scale|pose\.bones\[.+\]\.(?:location|rotation_euler)|(?:pose\.bones\[.+\]\.)?constraints\[.+\]\.influence)$/;
+/** How much somebody is tied to what they are aboard of: aboard.ts tells, by where they go. */
+const TIED = /^constraints\["Aboard /;
 /** So long before a scene looks and holds may come up that it begins with (s). */
 const AHEAD_S = 3;
 /** Farther apart than this two values differ. */
@@ -70,7 +72,8 @@ function actedCurves(doc: SceneDoc, id: string): FCurve[] {
   const face = faceCurveKeys(doc, id);
   return doc
     .listFCurves(id)
-    .filter((c) => c.target_type === 'object' && ACTED.test(c.path) && !face.has(fcurveKey(c)));
+    .filter((c) => c.target_type === 'object' && ACTED.test(c.path) && !TIED.test(c.path))
+    .filter((c) => !face.has(fcurveKey(c)));
 }
 
 /** What a channel is without keys. */

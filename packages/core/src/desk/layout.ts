@@ -6,7 +6,8 @@ import { compose4, identity4, invert4, multiply4 } from '../math/mat4';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { writeChannel } from '../anim/properties';
 import { FrameState } from '../eval/frame-state';
-import { shotSets } from '../eval/shot-scene';
+import { shotSets, takenOut, type TakenOut } from '../eval/shot-scene';
+import { liesAlways, liesAt, lyingThings, type LyingThings } from '../eval/still';
 import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
 import { collectionAncestry } from '../instancing/collections';
 import { cameraFovY, orthoHalfExtents } from '../eval/camera';
@@ -23,6 +24,7 @@ import {
   type SolidCaster,
 } from '../sets/space';
 import { HUMANOID_KINDS, actorInfo, isActor, type ActorKind } from './characters';
+import { influencePath, isTie } from './aboard';
 import { RIDE_PREFIX } from './characters/rig';
 import { collapsedBox, hiddenByScale, maybeCollapsed } from './hide';
 import { DESK_PROPS } from './props';
@@ -147,6 +149,7 @@ export function isWaterLabel(label: string): boolean {
 }
 
 const EPS = 1e-9;
+const NOTHING_OUT: ReadonlySet<string> = new Set();
 
 /** How far below its soles (m) an actor's body must reach to rest on it (a lying animal, hooves up). */
 const BODY_REST_M = 0.1;
@@ -426,16 +429,18 @@ export class DeskScene {
   private readonly views = new Map<string, CameraView | null>();
   private readonly meshBoxes = new Map<string, Box | null>();
   private readonly solidLists = new Map<number, Solid[]>();
-  private readonly rayLists = new Map<number, SolidRays>();
-  private readonly viewLists = new Map<number, SolidRays>();
+  private readonly rayLists = new Map<string, SolidRays>();
+  private readonly viewLists = new Map<string, SolidRays>();
   /** What the film's sets put in the way: read by the sets that are shown, placed by frame. */
   private readonly setPieces = new Map<string, SetPieces | null>();
   private readonly setSpaces = new Map<string, SetSpace | null>();
   /** The film's set each collection belongs to, null for none. */
   private readonly setOf = new Map<string, string | null>();
-  /** The film's sets, and the frames of the shots with the sets each shows (null: all of them). */
-  private setShots: { all: string[]; shots: { from: number; to: number; sets: string[] | null }[] } | null =
-    null;
+  /** The film's sets, and the frames of the shots with the sets each shows (null: all) and what it leaves out. */
+  private setShots: {
+    all: string[];
+    shots: ({ from: number; to: number; sets: string[] | null } & TakenOut)[];
+  } | null = null;
   /** Datablocks' own F-curves (`type:id`; null: a driver writes the datablock too). */
   private readonly curveLists = new Map<string, SortedCurve[] | null>();
   /** Objects' own F-curves by `path:index` (null: a driver writes the object), see {@link channel}. */
@@ -449,6 +454,8 @@ export class DeskScene {
   private readonly sim = new RigidBodySimulator();
   /** Whether the scene is a film's, once asked. */
   private film: boolean | null = null;
+  /** What lay still when this reading began (eval/still.ts). */
+  private readonly lying: LyingThings | null;
   /** The reading subjects, set pieces and other objects than cameras come from (this one, or `subjects`). */
   private readonly reading: DeskScene;
 
@@ -458,6 +465,7 @@ export class DeskScene {
   ) {
     this.aspect = o.aspect ?? o.subjects?.aspect ?? deskAspect(doc);
     this.reading = o.subjects ? o.subjects.reading : this;
+    this.lying = lyingThings(doc);
     // sharing a reading, only the cameras are read anew (in the document's order, by name)
     const from = this.reading !== this ? this.reading.objects : null;
     const list = from
@@ -508,14 +516,13 @@ export class DeskScene {
     const key = Number.isFinite(frame) ? frame : 0;
     let fs = this.frames.get(key);
     if (fs) return fs;
-    const plain = this.base
-      ? new FrameState(this.doc, key, null, { base: this.base })
-      : new FrameState(this.doc, key);
+    const { lying } = this;
+    const plain = new FrameState(this.doc, key, null, { lying, ...(this.base && { base: this.base }) });
     this.base ??= plain;
     fs = plain;
     if (this.physics) {
       const simulated = this.simulatedAt(key, plain);
-      if (simulated) fs = new FrameState(this.doc, key, simulated, { base: plain });
+      if (simulated) fs = new FrameState(this.doc, key, simulated, { base: plain, lying });
     }
     if (this.frames.size >= 256) this.frames.delete(this.frames.keys().next().value as number);
     this.frames.set(key, fs);
@@ -525,7 +532,8 @@ export class DeskScene {
   private simulatedAt(frame: number, fs: FrameState): Map<string, Mat4> | null {
     try {
       return this.sim.evaluate(this.doc, frame, {
-        transformsAt: (f) => new FrameState(this.doc, f, null, { base: fs }).allWorldMatrices(),
+        transformsAt: (f) =>
+          new FrameState(this.doc, f, null, { base: fs, lying: this.lying }).allWorldMatrices(),
         meshOf: (id) => {
           const o = this.objects.get(id);
           return o?.type === 'MESH' && o.data ? this.doc.getMesh(o.data) : null;
@@ -624,7 +632,7 @@ export class DeskScene {
 
   /**
    * The world matrix of an object that is just its own channels and its parents' at `frame`: no
-   * constraints, rigid body or drivers on it or on any parent, and no bone parent; its location,
+   * constraints, waves, rigid body or drivers on it or on any parent, and no bone parent; its location,
    * rotation and scale as its F-curves give them, times its parent's world: what a frame state
    * evaluates for it, without evaluating the scene (a baked prop under its model's root, a lake's
    * water part). Null for other objects.
@@ -637,10 +645,19 @@ export class DeskScene {
     return world;
   }
 
+  /** Whether constraints may move an object at a frame: a tie to what somebody is aboard of counts only there. */
+  private isHeld(o: ObjectData, frame: number): boolean {
+    return !!o.constraints?.some(
+      (c) => !isTie(c) || this.channel(o.id, influencePath(c.name), 0, frame) !== 0,
+    );
+  }
+
   /** ownWorld, worked out. */
   private ownWorldAt(id: string, frame: number, depth: number): Mat4 | null {
+    const lies = this.lying && liesAt(this.lying, id, frame);
+    if (lies) return lies;
     const o = this.objects.get(id);
-    if (!o || o.constraints?.length || o.rigid_body?.enabled || depth > 64) return null;
+    if (!o || o.float || this.isHeld(o, frame) || o.rigid_body?.enabled || depth > 64) return null;
     if (
       o.parent &&
       (o.parent === id || !this.objects.has(o.parent) || (o.parent_type === 'BONE' && o.parent_bone))
@@ -681,7 +698,7 @@ export class DeskScene {
    * The frames between which object `id`'s own channels and its parents' move it: the first and last
    * keys of their location, rotation and scale curves ([Infinity, -Infinity] when none is keyed: it
    * stands still), held before and after (CONSTANT extrapolation). Null when more may move it: a
-   * constraint, a rigid body, a driver, a bone parent (see ownWorld), or a curve that cycles,
+   * constraint, waves, a rigid body, a driver, a bone parent (see ownWorld), or a curve that cycles,
    * extrapolates or has modifiers.
    */
   motionSpan(id: string): [number, number] | null {
@@ -689,9 +706,11 @@ export class DeskScene {
     let lo = Infinity;
     let hi = -Infinity;
     const seen = new Set<string>();
-    for (let cur: string | null = id; cur;) {
+    for (let cur: string | null = id; cur && !liesAlways(this.lying, cur);) {
+      // it lies still in some shots alone
+      if (this.lying?.has(cur)) return null;
       const o = this.objects.get(cur);
-      if (!o || seen.has(cur) || o.constraints?.length || o.rigid_body?.enabled) return null;
+      if (!o || seen.has(cur) || o.float || o.constraints?.length || o.rigid_body?.enabled) return null;
       if (o.parent && (!this.objects.has(o.parent) || (o.parent_type === 'BONE' && o.parent_bone)))
         return null;
       seen.add(cur);
@@ -1297,16 +1316,21 @@ export class DeskScene {
    * not its box; the room under a tree's crown, not the crown's box).
    */
   solidRays(frame: number): SolidRays {
-    if (this.reading !== this) return this.reading.solidRays(frame);
-    const cached = this.rayLists.get(frame);
+    return this.reading.raysOf(frame, 'gone');
+  }
+
+  private raysOf(frame: number, without: keyof TakenOut): SolidRays {
+    const key = `${frame} ${without}`;
+    const cached = this.rayLists.get(key);
     if (cached) return cached;
+    const out = this.leftOut(frame, without);
     const fs = this.frameState(frame);
     const targets: RaycastTarget[] = [];
     const owners = new Map<string, { owner: string; label: string }>();
     for (const o of this.objects.values()) {
       const role = deskProp(o, DESK_PROPS.role);
       if (role !== 'landmark' && role !== 'prop' && role !== 'set') continue;
-      if (o.hide_render || isWater(o) || this.offStage(o, frame)) continue;
+      if (o.hide_render || isWater(o) || this.offStage(o, frame) || out.has(o.id)) continue;
       const label = deskProp(o, DESK_PROPS.label) || o.name;
       const visit = (id: string, root: boolean) => {
         const x = this.objects.get(id);
@@ -1326,33 +1350,45 @@ export class DeskScene {
       };
       visit(o.id, true);
     }
-    const out: SolidRays = { rc: new SceneRaycaster(targets), owners };
-    this.rayLists.set(frame, out);
-    return out;
+    const rays: SolidRays = { rc: new SceneRaycaster(targets), owners };
+    this.rayLists.set(key, rays);
+    return rays;
   }
 
   /**
-   * What the film's sets put in the way at `frame` (sets/space.ts): `sets`, else those of the shots that
-   * cover the frame, at a frame no shot covers all of them. Null without any.
+   * What the film's sets put in the way of people at `frame` (sets/space.ts): `sets`, else those of the shots
+   * that cover the frame, at a frame no shot covers all of them. Null without any.
    */
-  setSpace(frame: number, sets: readonly string[] = this.reading.setsAt(frame)): SetSpace | null {
-    if (this.reading !== this) return this.reading.setSpace(frame, sets);
+  setSpace(frame: number, sets?: readonly string[]): SetSpace | null {
+    return this.reading.spaceOf(frame, sets ?? this.reading.setsAt(frame), 'gone');
+  }
+
+  /** {@link setSpace} for a camera: without what the shots there are shown without. */
+  viewSpace(frame: number): SetSpace | null {
+    return this.reading.spaceOf(frame, this.reading.setsAt(frame), 'hidden');
+  }
+
+  private spaceOf(frame: number, sets: readonly string[], out: keyof TakenOut): SetSpace | null {
     if (!sets.length) return null;
-    const key = sets.join(' ');
+    const without = this.leftOut(frame, out);
+    const key = [...sets, ...(without.size ? ['without', ...without] : [])].join(' ');
     const at = `${frame} ${key}`;
     const was = this.setSpaces.get(at);
     if (was !== undefined) return was;
     let pieces = this.setPieces.get(key);
     if (pieces === undefined) {
-      pieces = readSetPieces(this.doc, sets, frame, (id) => {
-        const span = this.motionSpan(id);
-        return !span || span[0] < span[1];
+      pieces = readSetPieces(this.doc, sets, frame, {
+        moves: (id) => {
+          const span = this.motionSpan(id);
+          return !span || span[0] < span[1];
+        },
+        without,
       });
       this.setPieces.set(key, pieces);
     }
-    const out = pieces?.at((id) => this.world(id, frame)) ?? null;
-    this.setSpaces.set(at, out);
-    return out;
+    const space = pieces?.at((id) => this.world(id, frame)) ?? null;
+    this.setSpaces.set(at, space);
+    return space;
   }
 
   /** The film's sets that are shown at `frame`, sorted. */
@@ -1365,7 +1401,17 @@ export class DeskScene {
     return all.filter((id) => shown.has(id));
   }
 
-  /** Whether an object is in a set of the film that no shot at `frame` shows. */
+  /** The things of the film's sets that all shots at `frame` are without (eval/shot-scene.ts). */
+  private leftOut(frame: number, what: keyof TakenOut): ReadonlySet<string> {
+    this.setShots ??= this.readSetShots();
+    const on = this.setShots.shots.filter((s) => s.from <= frame && frame <= s.to);
+    if (!on.length || on.some((s) => !s[what].size)) return NOTHING_OUT;
+    return on.length === 1
+      ? on[0][what]
+      : new Set([...on[0][what]].filter((id) => on.every((s) => s[what].has(id))));
+  }
+
+  /** Whether an object is in a set of the film that no shot at `frame` shows, or kept to other scenes. */
   private offStage(o: ObjectData, frame: number): boolean {
     this.setShots ??= this.readSetShots();
     const { all } = this.setShots;
@@ -1375,7 +1421,7 @@ export class DeskScene {
       set = collectionAncestry(this.doc, o.collection).find((id) => all.includes(id)) ?? null;
       this.setOf.set(o.collection, set);
     }
-    return !!set && !this.setsAt(frame).includes(set);
+    return (!!set && !this.setsAt(frame).includes(set)) || this.leftOut(frame, 'gone').has(o.id);
   }
 
   private readSetShots(): NonNullable<DeskScene['setShots']> {
@@ -1388,21 +1434,34 @@ export class DeskScene {
         from: s.frame_start,
         to: s.frame_end,
         sets: shotSets(film, this.doc.getShotFilm(s.id)),
+        ...takenOut(this.doc, s.id),
       }));
     return { all, shots };
   }
 
-  /** {@link solidRays} with the film's sets: everything that can stand between a camera and somebody. */
+  /** {@link solidRays} with the film's sets: everything somebody can stand on. */
+  footRays(frame: number): SolidRays {
+    return this.reading.joinedRays(frame, 'gone');
+  }
+
+  /** The same for a camera: what can stand between it and somebody, without what is taken out for it. */
   viewRays(frame: number): SolidRays {
-    if (this.reading !== this) return this.reading.viewRays(frame);
-    const cached = this.viewLists.get(frame);
+    return this.reading.joinedRays(frame, 'hidden');
+  }
+
+  private joinedRays(frame: number, what: keyof TakenOut): SolidRays {
+    // nothing is taken out for the camera: the same rays
+    const same = this.leftOut(frame, 'hidden').size === this.leftOut(frame, 'gone').size;
+    const without = same ? 'gone' : what;
+    const key = `${frame} ${without}`;
+    const cached = this.viewLists.get(key);
     if (cached) return cached;
-    const own = this.solidRays(frame);
-    const space = this.setSpace(frame);
+    const own = this.raysOf(frame, without);
+    const space = this.spaceOf(frame, this.setsAt(frame), without);
     const out: SolidRays = space
       ? { rc: joinCasters(own.rc, space), owners: new Map([...own.owners, ...space.owners]) }
       : own;
-    this.viewLists.set(frame, out);
+    this.viewLists.set(key, out);
     return out;
   }
 
@@ -1411,8 +1470,8 @@ export class DeskScene {
    * box), or a piece or the ground of the film's sets; null in the open.
    */
   cameraIn(p: Readonly<Vec3>, frame: number): { owner: string; label: string } | null {
-    const piece = this.insideSolid(p, frame) && pointInside(this.solidRays(frame), p);
-    return piece || (this.setSpace(frame)?.cameraIn(p) ?? null);
+    const piece = this.insideSolid(p, frame) && pointInside(this.reading.raysOf(frame, 'hidden'), p);
+    return piece || (this.viewSpace(frame)?.cameraIn(p) ?? null);
   }
 
   /** The solid a point stands in at `frame` (see {@link solids}), or null. */

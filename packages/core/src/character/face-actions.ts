@@ -10,7 +10,9 @@ import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, FModifierData, ObjectData, PoseBone } from '../doc/types';
 import { FrameState } from '../eval/frame-state';
 import { filmPictureAt, filmTimeline, stripLength, stripStart } from '../film/timeline';
+import { invert4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
+import { transformPoint3 } from '../math/vec3';
 import { OperatorError } from '../operators/context';
 import { shakeModifiers } from '../clips/shake';
 import { requireCharacter } from './character';
@@ -309,6 +311,8 @@ const influencePath = (bone: string, name: string) =>
 export interface LookOptions {
   target?: string;
   point?: Vec3;
+  /** What the point goes along with from then on: a boat they are on. */
+  along?: string;
   /** The camera that films at `from`. */
   camera?: boolean;
   from: number;
@@ -318,19 +322,24 @@ export interface LookOptions {
   blink?: boolean;
 }
 
-/** An empty at a place, one for each place a character looks at. */
-function lookPoint(doc: SceneDoc, meta: ActorMeta, p: Vec3): string {
+/** An empty at a place, one for each place a character looks at; on what it goes along with, if it does. */
+function lookPoint(doc: SceneDoc, meta: ActorMeta, at: Vec3, frame: number, along?: string): string {
+  const on = along && doc.has('objects', along) ? along : null;
+  const world = on ? new FrameState(doc, frame).world(on) : null;
+  const p = world ? transformPoint3(invert4(world), at) : at;
   const have = doc
     .listObjects()
     .find(
       (o) =>
         o.custom_props?.[LOOK_POINT_PROP] === meta.id &&
+        (o.parent ?? null) === on &&
         o.location.every((x, i) => Math.abs(x - p[i]) < 1e-4),
     );
   if (have) return have.id;
   return doc.addObject({
     type: 'EMPTY',
     name: `${meta.name} looks here`,
+    parent: on,
     location: [...p],
     empty_display_size: 0.05,
     hide_render: true,
@@ -426,7 +435,7 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
   const k = doc.getScene().fps / 24;
   return doc.transact(() => {
     let target: { id: string; bone?: string } | null = null;
-    if (o.point) target = { id: lookPoint(doc, meta, o.point) };
+    if (o.point) target = { id: lookPoint(doc, meta, o.point, o.from, o.along) };
     else if (o.camera) {
       const id = cameraForFrame(doc, o.from) ?? doc.getScene().camera;
       if (!id) throw new OperatorError('No camera films at this frame: add one, or a shot', 'INVALID_PARAMS');

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  createFCurve,
   evaluateFCurve,
   fcurveKey,
   filmBreakdown,
@@ -7,10 +8,12 @@ import {
   getShots,
   outdatedActing,
   scenesWithoutActing,
+  sceneTimes,
   type FCurve,
   type SceneDoc,
   type Vec3,
 } from '../src';
+import { DeskScene } from '../src/desk/layout';
 import { undoManager } from './film-script-fixture';
 import { apart, yardFilm, type Yard } from './film-yard-fixture';
 
@@ -327,5 +330,148 @@ describe('film.perform as an operator', () => {
     const r = perform(e).scenes[0];
     expect(r.left_as_they_are).toContainEqual({ who: 'CLARA', why: 'nobody plays them' });
     expect(e.reports.join('\n')).toMatch(/Nobody plays CLARA: character\.create/);
+  });
+});
+
+describe('what goes about by itself', () => {
+  const TEXT =
+    'EXT. YARD - NIGHT\n\nANNA stands in the yard.\n\nA FIREFLY drifts past her face.\n\n' +
+    'Anna follows the firefly.\n';
+  /** The yard with one firefly that hovers before Anna and flies off as she is told to follow it. */
+  const night = (): { y: Yard; lamp: string; frames: [number, number]; follow: number } => {
+    const y = yard(TEXT);
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const frames = span(y.doc, '1');
+    const times = sceneTimes(y.doc, filmBreakdown(y.doc).scenes[0])!;
+    const follow = times.beats[2].from;
+    const a = spot(y.doc, y.id('Anna'), frames[0]);
+    const r = y.ok('fx.swarm', {
+      count: 1,
+      name: 'Firefly',
+      scene: '1',
+      path: [
+        { frame: frames[0], at: [a[0] + 0.8, a[1] - 0.9, 1.5], until: times.beats[1].from },
+        { frame: times.beats[1].to, at: [a[0] - 0.6, a[1] - 0.9, 1.5], until: follow },
+        { frame: frames[1], at: [a[0] - 5, a[1] - 3, 1.3] },
+      ],
+    }) as { lights: string[] };
+    return { y, lamp: r.lights[0], frames, follow };
+  };
+
+  it('is followed by eyes and feet, and nobody has to key it', () => {
+    const { y, lamp, frames, follow } = night();
+    const [scene] = perform(y).scenes;
+    expect(scene.not_acted).toEqual([]);
+    const did = scene.acts.map((a) => a.does).join('; ');
+    expect(did).toMatch(/looks at (?:the |a )?firefly/i);
+    expect(did).toMatch(/(?:walks|runs) \d/);
+    const anna = y.id('Anna');
+    const [first, last] = [spot(y.doc, anna, follow), spot(y.doc, anna, frames[1])];
+    const light = spot(y.doc, lamp, frames[1]);
+    // some steps behind it, on the ground
+    expect(apart(first, last)).toBeGreaterThan(1.5);
+    expect(apart(last, light)).toBeLessThan(apart(first, light) - 1.5);
+    expect(apart(last, light)).toBeGreaterThan(0.6);
+    expect(Math.abs(last[2])).toBeLessThan(0.02);
+    // the head is turned to where it is, not to where it was
+    const bones = Object.values(y.doc.getObject(anna)!.pose.bones);
+    const target = bones.flatMap((b) => (b.constraints ?? []).map((c) => c.target));
+    expect(target).toContain(lamp);
+    // again: the same
+    const was = values(y.doc, [anna], every(frames[0], frames[1], 7));
+    perform(y);
+    expect(values(y.doc, [anna], every(frames[0], frames[1], 7))).toEqual(was);
+  });
+
+  it('is turned after when it passes behind somebody', () => {
+    const y = yard(
+      'EXT. YARD - NIGHT\n\nANNA stands in the yard.\n\nA FIREFLY drifts past her face. Her eyes follow it.\n',
+    );
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [from, to] = span(y.doc, '1');
+    const anna = y.id('Anna');
+    const a = spot(y.doc, anna, from);
+    const passes = sceneTimes(y.doc, filmBreakdown(y.doc).scenes[0])!.beats[1].from;
+    const round = (frame: number, dx: number, dy: number) => ({ frame, at: [a[0] + dx, a[1] + dy, 1.5] });
+    y.ok('fx.swarm', {
+      count: 1,
+      name: 'Firefly',
+      path: [
+        round(from, 0, -0.8),
+        round(passes, 0, -0.8),
+        round((passes + to) >> 1, 0.8, 0),
+        round(to, 0, 1.2),
+      ],
+    });
+    const [scene] = perform(y).scenes;
+    expect(scene.acts.map((x) => x.does).join('; ')).toMatch(/turns to/);
+    const face = (frame: number): number => {
+      const p = new DeskScene(y.doc).subject(anna, frame)!;
+      return (Math.atan2(p.facing[0], -p.facing[1]) * 180) / Math.PI;
+    };
+    // round by her left hand, where it went
+    expect(Math.abs(face(passes))).toBeLessThan(25);
+    expect(face(to)).toBeGreaterThan(100);
+    expect(apart(spot(y.doc, anna, to), a)).toBeLessThan(0.1);
+  });
+
+  it('is only looked at where it stays near', () => {
+    const y = yard(TEXT);
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [from, to] = span(y.doc, '1');
+    const a = spot(y.doc, y.id('Anna'), from);
+    const near = (frame: number, dx: number) => ({ frame, at: [a[0] + dx, a[1] - 0.8, 1.5] });
+    y.ok('fx.swarm', {
+      count: 1,
+      name: 'Firefly',
+      path: [near(from, 0.6), near((from + to) >> 1, -0.6), near(to, 0.4)],
+    });
+    const [scene] = perform(y).scenes;
+    expect(scene.not_acted).toEqual([]);
+    expect(scene.acts.filter((x) => /walks|runs/.test(x.does))).toEqual([]);
+    expect(apart(spot(y.doc, y.id('Anna'), to), a)).toBeLessThan(0.05);
+  });
+
+  it('is told of when it stands still', () => {
+    const y = yard('EXT. YARD - DAY\n\nANNA stands in the yard.\n\nThe ball rolls to the gate.\n');
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    expect(
+      perform(y)
+        .scenes[0].not_acted.map((n) => n.why)
+        .join(),
+    ).toMatch(/moves by itself/);
+    const [from, to] = span(y.doc, '1');
+    const way = { target_type: 'object', target_id: y.id('Ball'), path: 'location' } as const;
+    [0, 1].forEach((index) =>
+      y.doc.setFCurve({
+        ...createFCurve({ ...way, index }),
+        keyframes: [
+          { frame: from, value: [1.5, -1][index], interpolation: 'LINEAR' },
+          { frame: to, value: [6, 4][index], interpolation: 'LINEAR' },
+        ],
+      }),
+    );
+    expect(perform(y).scenes[0].not_acted).toEqual([]);
+  });
+
+  it('is all round somebody: they look at the lights before them', () => {
+    const y = yard('EXT. YARD - NIGHT\n\nANNA stands in the yard.\n\nAnna looks at the fireflies.\n');
+    // with eyes that turn
+    y.ok('character.create', { name: 'Anna', preset: 'amara', detail: 0, location: [0, 0, 0] });
+    y.ok('film.shots_from_script', { scene: '1' });
+    const a = spot(y.doc, y.id('Anna'), span(y.doc, '1')[0]);
+    y.ok('fx.swarm', { count: 90, path: [{ frame: 1, at: [a[0], a[1], 0], form: 'REST', radius: 5 }] });
+    const [scene] = perform(y).scenes;
+    expect(scene.not_acted).toEqual([]);
+    const points = y.doc
+      .listObjects()
+      .filter((o) => o.name.endsWith('looks here'))
+      .map((o) => spot(y.doc, o.id, 1));
+    // three metres before her, down in the grass
+    expect(points.some((p) => apart(p, a) > 2 && p[2] < 1)).toBe(true);
   });
 });

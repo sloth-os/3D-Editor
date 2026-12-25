@@ -1,4 +1,5 @@
 import { createFCurve } from '../anim/fcurve';
+import { tieTo } from '../desk/aboard';
 import { DeskScene, projectPoint, viewFromPose, type CameraView, type DeskSubject } from '../desk/layout';
 import { applyCameraMove, addDeskCamera, prepareDeskCamera, type CameraPose } from '../desk/moves';
 import { getShots, setShots } from '../desk/shots';
@@ -12,8 +13,9 @@ import {
 import { freeAmount } from '../desk/free-view';
 import { hiddenBehind } from '../desk/stand';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { DeskFraming, Keyframe, ShotData } from '../doc/types';
-import type { Vec3 } from '../math/types';
+import type { ConstraintData, DeskFraming, Keyframe, ShotData } from '../doc/types';
+import { whileStill } from '../eval/still';
+import type { Mat4, Vec3 } from '../math/types';
 
 /*
  * A shot's camera where a director says it is (film.camera): at a place, at one of the camera places of its set, or
@@ -160,7 +162,7 @@ export function seenIn(scene: DeskScene, v: CameraView, id: string, frame: numbe
 
 /** What is wrong with where a camera stands, in words. */
 export function cameraFaults(scene: DeskScene, v: CameraView, target: Vec3, frame: number): string[] {
-  const space = scene.setSpace(frame);
+  const space = scene.viewSpace(frame);
   if (!space) return [];
   const stands = space.cameraIn(v.position);
   if (stands) return [`the camera stands in '${stands.label}'`];
@@ -230,10 +232,29 @@ export function ownCamera(doc: SceneDoc, s: ShotData, lens: number): string {
 }
 
 /**
- * Puts a shot's camera to a pose and keys its move from there: as much of it as has room, or `amount`. The answer: how
- * much of the move there is.
+ * Puts a shot's camera to a pose and keys its move from there: as much of it as has room, or `amount`. `aboard`: what
+ * it goes along with, and where that lies when the camera stands so. The answer: how much of the move there is.
  */
-export function putCamera(doc: SceneDoc, s: ShotData, pose: CameraPose, amount: number | null): number {
+export function putCamera(
+  doc: SceneDoc,
+  s: ShotData,
+  pose: CameraPose,
+  amount: number | null,
+  aboard: { on: string; at: Mat4; level: boolean } | null = null,
+): number {
+  if (!aboard) return keyCamera(doc, s, pose, amount, []);
+  const { on, at, level } = aboard;
+  const tie = tieTo(doc, on, at, level);
+  return whileStill(doc, new Map([[on, [{ at }]]]), () => keyCamera(doc, s, pose, amount, [tie]));
+}
+
+function keyCamera(
+  doc: SceneDoc,
+  s: ShotData,
+  pose: CameraPose,
+  amount: number | null,
+  constraints: ConstraintData[],
+): number {
   s.camera = ownCamera(doc, s, pose.lens);
   const shots = getShots(doc);
   setShots(
@@ -241,8 +262,8 @@ export function putCamera(doc: SceneDoc, s: ShotData, pose: CameraPose, amount: 
     shots.map((x) => (x.id === s.id ? s : x)),
   );
   const strength = amount ?? freeAmount(new DeskScene(doc), s, pose);
-  // a constraint would turn it away from where it is put
-  doc.updateObject(s.camera, { constraints: [] });
+  // any other constraint would turn it away from where it is put
+  doc.updateObject(s.camera, { constraints });
   applyCameraMove(doc, s.camera, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,

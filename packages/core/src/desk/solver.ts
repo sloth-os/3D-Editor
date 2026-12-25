@@ -1545,7 +1545,7 @@ export const FOREGROUND_MOST = 0.25;
  * (sets/space.ts), with no more than FOREGROUND_MOST of the picture covered by what is right before it.
  */
 export function inTheOpen(scene: DeskScene, c: SolvedCamera, frame: number): boolean {
-  const space = scene.setSpace(frame);
+  const space = scene.viewSpace(frame);
   if (!space) return true;
   return [{ position: c.position, target: c.target }, c.end].every(
     (at) =>

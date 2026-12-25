@@ -26,12 +26,14 @@ export interface Performer extends StageBody {
   /** The desk's pose they begin in, when it is another than that of the stance. */
   pose?: string;
   frame: number | null;
+  /** What goes somewhere with them on it (film/aboard.ts). */
+  aboard?: string;
 }
 
 /** What is looked at, or gone to. */
 export type ActTarget =
   | { type: 'WHO'; who: string }
-  | { type: 'OBJECT'; id: string; at: Vec3; what: string }
+  | { type: 'OBJECT'; id: string; at: Vec3; what: string; moves?: PerformThing['moves'] }
   | { type: 'POINT'; at: Vec3; what: string };
 
 /** A thing the script speaks of, as far as there is one. */
@@ -40,6 +42,13 @@ export interface PerformThing extends StageThing {
   id: string | null;
   /** Small enough for a hand. */
   small: boolean;
+  /** An effect: what it does happens by itself. */
+  effect?: boolean;
+  /**
+   * Where it is at a frame, when it goes about by itself (a firefly, a boat), and the object eyes follow it by:
+   * null for what is all round them.
+   */
+  moves?(frame: number): (Pick<StageThing, 'min' | 'max'> & { id: string | null }) | null;
 }
 
 /** A clip of the library that fits. */
@@ -86,6 +95,8 @@ export type Act = ActOf &
         turned: number;
         stance: BodyStance;
         was: BodyStance;
+        /** They jump up. */
+        sudden?: boolean;
         at: Vec3;
         yaw: number;
         floor: number;
@@ -207,6 +218,8 @@ export class PerformStage {
   readonly fps: number;
   /** Where the middle of a thing is that somebody took elsewhere, by its object. */
   readonly moved = new Map<string, Vec3>();
+  /** The frame of what is being planned: things that go about by themselves are where they are then. */
+  now: number;
   /** By how many frames people were hurried, as there was no time to take it easy. */
   hurried = 0;
   /** From which frame on the picture may leave somebody who is not done with an act yet. */
@@ -215,6 +228,7 @@ export class PerformStage {
 
   constructor(readonly o: PerformInput) {
     this.fps = o.times.fps;
+    this.now = o.times.start;
     for (const b of o.people)
       this.players.set(b.who, {
         b,
@@ -275,12 +289,32 @@ export class PerformStage {
       .things(what, near)
       .map((t) => {
         const at = t.id ? (this.handAt(t.id) ?? this.moved.get(t.id)) : undefined;
-        if (!at) return t;
+        if (!at) return this.where(t);
         const by = middle(t).map((v, i) => at[i] - v);
         const [min, max] = [t.min, t.max].map((c) => c.map((v, i) => v + by[i]) as Vec3);
         return { ...t, min, max, floor: min[2] };
       })
       .sort((a, b) => fits(b) - fits(a) || off(a) - off(b));
+  }
+
+  /** A thing where it is now, when it goes about by itself. */
+  private where(t: PerformThing): PerformThing {
+    const now = t.moves?.(this.now);
+    if (!now) return t;
+    // over the ground it was over, as far as a room or a slope lets it
+    return { ...t, ...now, floor: Math.min(now.max[2], t.floor) };
+  }
+
+  /** How far a thing goes by itself between two frames (m), 0 for one that stays where it is. */
+  travels(t: PerformThing, from: number, to: number): number {
+    let [far, last]: [number, Vec3 | null] = [0, null];
+    for (let k = 0; t.moves && k <= 6; k++) {
+      const box = t.moves(Math.round(from + ((to - from) * k) / 6));
+      const at = box && middle(box);
+      if (at && last) far += Math.hypot(...at.map((v, i) => v - last![i]));
+      last = at;
+    }
+    return far;
   }
 
   /** Where a thing is that somebody has in the hand. */
@@ -344,7 +378,9 @@ export class PerformStage {
   /** Where a target is, as far as that is known. */
   pointOf(t: ActTarget): Vec3 | null {
     if (t.type === 'WHO') return this.players.get(t.who)?.at ?? null;
-    return (t.type === 'OBJECT' ? this.handAt(t.id) : null) ?? t.at;
+    if (t.type === 'POINT') return t.at;
+    const now = t.moves?.(this.now);
+    return this.handAt(t.id) ?? (now ? middle(now) : t.at);
   }
 
   /** Whom somebody has to do with now: whom they last looked at or spoke with, else who is nearest. */

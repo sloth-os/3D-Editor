@@ -121,7 +121,7 @@ settings of which only those given change (`{"rate": 110}`), with `like` those o
 (`{"like": "OLD_MAN", "rough": 0.6}`). `rename` changes the name in the script too, in cues and in
 the action.
 
-`film.scene {number, set?, only?, not_only?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
+`film.scene {number, set?, only?, not_only?, hide?, show?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
 says what holds for all shots of a scene: its set, its light, its look
 ([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
 of that set with it, unless somebody has given it others; `world` changes single values of them.
@@ -131,6 +131,9 @@ boat that lies on the beach in the last one. What hangs from them goes with them
 kept to several scenes, one call each; `not_only` takes it back, and a thing kept to no scene is
 seen wherever its set is. The planner looks for the things of a scene among those that are there.
 (It stands in the custom property `film_scenes` of the object: `"2, 5"`.)
+
+`hide` takes things of the set out of all shots of the scene, `show` puts them back
+([what the film adds to a shot](#what-the-film-adds-to-a-shot)).
 
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
@@ -180,6 +183,8 @@ The others are placed by what the action says and by the room there is:
   met waits for them. "Walks up the pier" leads along it: they begin on the side of its other end.
   Two who go to each other come from two sides. Who throws something to another stands 3.2 m off.
   Who takes a thing with the first thing they do begins at an arm's length from it.
+- **Steering.** Who steers, or turns the wheel, before they go anywhere is at the helm of the boat
+  from the start.
 - **At a thing.** Where no mark is meant, a thing of the set is found by its name: "hides behind the
   crates", "stands by the lamp", "sits on the log". Of several called alike the one nearest to where
   the scene plays is taken.
@@ -209,6 +214,36 @@ scene does not run into the next, whichever is animated first. A scene without s
 yet; its places wait for them. `film.shots_from_script` keys them anew where the shots are then;
 after other changes of the shots or the cast `film.check` finds `places_outdated`, and `film.stage`
 with the scene's number keys them anew. The answer says who stands where, and why.
+
+### On board
+
+A boat on the waves, a cart that is pulled, a lift, a carousel: whoever stands on something that
+goes somewhere goes along with it. Nothing has to be said for that. A thing carries people when it,
+or what it hangs from, has keys of its place, floats (`fx.float`), is driven or held by a
+constraint, and has marks of the set on it or somebody standing on it.
+
+- **It lies still for them.** Where people stand and what they do on it is worked out as if the
+  thing lay where it was built: a walk over the deck is a walk over the deck, whatever the sea does.
+  The constraint `Aboard <thing>` on the character brings them along. It counts as long as they are
+  on the thing: who steps ashore stays there, who comes on board leaves with it.
+- **Points are those of the picture.** `at` in `film.stage` is where somebody stands when the scene
+  begins, on the boat as it lies then. The answer names what carries whom (`aboard`).
+- **The world goes about them.** When everybody of a scene is on the same thing and it travels or
+  turns, they look and turn to where the shore is by then, not to where it was.
+- **When it changes.** New keys of the boat need nothing: everybody comes along. When it only begins
+  to go after the scene was staged, `fx.float` and `fx.ocean_add` with `floats` tie who is on it;
+  after other keys `film.check` finds `left_behind`, and `film.stage` with the scene's number ties
+  them.
+- **By hand.** Who is parented to the thing, or held to it by a constraint of your own, is left as
+  they are.
+- **What they take** from it into their hands leaves its table and goes with the hand; what they put
+  down on it goes with it again.
+
+Cameras go along, too: one that is on the boat rocks with it and sees the horizon lean; one beside
+it that shows its people whole or closer keeps up with it, but stays level; one that looks at the
+boat from farther off stays where it is and sees it go, unless it would lose them before the shot
+ends. `film.camera` does the same for the places you give it and takes `aboard` to say otherwise.
+Moves of such a camera, `desk.camera_move` included, are moves over the deck.
 
 From there [the acting](#acting-the-script) goes on, or your own animation: `desk.actor_move` with
 `frame_start` in a shot's frames. After moving somebody by hand,
@@ -347,11 +382,14 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `crosses the square`, `walks across the yard`  | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins   |
 | `stops`, `pauses`, `stays`                     | They stand where the way has brought them, and breathe                                                               |
 | `comes in`, `leaves`, `runs out into the yard` | They come from outside the picture or by the door, and are gone when the picture has let them go                     |
+| `follows the firefly`, `runs after the ball`   | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect    |
 | `steps back from the fire`, `paces`            | A step or two with the face to it; to and fro while nothing else is asked of them                                    |
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground       |
 | `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                            |
+| `jumps up`, `wakes` as the first thing told    | They begin on a seat, or in a bed, near what they do next                                                            |
 | `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it                        |
 | `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start  |
+| `lifts the lamp`, `holds it up`                | Off its place into the hand, and then up high; what is in the hand already goes up from there                        |
 | `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                              |
 | `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground    |
 | `puts the lamp on the bench`                   | Down on the top of the bench, or on the ground before them                                                           |
@@ -362,8 +400,8 @@ it makes are keys on the characters and the things they use, to be changed like 
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
 them a moment later. Everybody looks up when somebody comes in or does something, and looks at a
-thing the script shows. They start at a bang. In between they breathe, blink, shift their weight.
-Where a figure has no face, the face is left out.
+thing the script shows; eyes go along with what moves. They start at a bang. In between they
+breathe, blink, shift their weight. Where a figure has no face, the face is left out.
 
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
 begins when they are done with the one before. Nobody runs because a shot is short. Where the
@@ -372,9 +410,11 @@ second late or more, the answer names it in `late`, with the shot it is in: make
 or the shots anew with `film.shots_from_script {"scene": "2", "replace": true}`.
 
 **What it cannot act.** The answer says so in `not_acted`, with the sentence and why: a thing nobody
-has made, a verb the library has no movement for, something that moves by itself (weather, a door, a
-boat: animate it, or use an [effect](film-effects.md)). Hands go to where the movement takes them; a
-thing glides the last centimetres into them.
+has made, a verb the library has no movement for, something that should move by itself and does not
+(weather, a door, a boat: animate it, or use an [effect](film-effects.md)). What people look after
+or follow comes first: make the [swarm](film-effects.md#a-swarm-of-lights) or the keys of the ball,
+then `film.perform`; and again when its way has changed. Hands go to where the movement takes them;
+a thing glides the last centimetres into them.
 
 **Again, and by hand.** Acting a scene again takes its own keys out first and makes them anew, in
 this scene only: other scenes and what was animated between them stay. Who has other animation in
@@ -410,6 +450,7 @@ the camera of a shot there, in the words of a set:
 | `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything            |
 | `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                   |
 | `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it  |
+| `aboard`   | A thing the camera goes along with ([On board](#on-board)); null: it stays where it is         |
 
 ```json
 [
@@ -439,6 +480,10 @@ the camera of a shot there, in the words of a set:
 ]
 ```
 
+On something that goes somewhere, or close to somebody who is on it, the camera goes along with it
+without being told; the answer says so (`aboard`). With `aboard` given, the points of `at`, `look`
+and `focus` are those on the thing as it was built, whatever it does in the shot.
+
 Without a place the camera stays where it is, and only what is given changes: `{shot, lens_mm: 85}`
 goes closer by the lens, `{shot, focus: "Otto"}` pulls the focus to Otto. The focus follows whom it
 is on for the whole shot, whatever the two of them do.
@@ -466,11 +511,18 @@ cameras of a scene anew.
 | `lines`                   | The scene's lines heard in it, by number from 1, one after the other |
 | `sets`                    | The sets it plays in, null for its scene's                           |
 | `world`, `lights`, `look` | What it changes of the light and the look; given fields only         |
+| `hide`, `show`            | Things it is shown without, and things it shows again                |
 | `gap`                     | Empty film frames before it                                          |
 | `speed`                   | Scene frames per film frame: 0.5 is slow motion                      |
 | `hold`                    | Film frames it stays on its last frame                               |
 | `board`                   | An image that stands for it until it is drawn                        |
 | `clear`                   | Fields to set back                                                   |
+
+A studio takes out a wall where the camera has to stand, or the post that stands before the lens.
+`film.shot {shot: "6-020", hide: ["Window Bars"]}` does that for one shot, with what hangs from the
+thing; `film.scene {number, hide}` for all shots of a scene. Things are named as the script names
+them, and those of the shot's own set are meant first. Cameras stand and look through what is gone,
+and the checks know it too; people do not walk through it.
 
 `film.transition {shot, type, length, color, angle_deg, softness}` says how a shot begins from the
 one before it: `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRIS`, `WHIP`. It
@@ -682,6 +734,7 @@ timecode and a line of text, as the operator answers them.
 | `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
 | `nobody_acts`            | info     | A scene has shots of its characters, but none of them moves yet                  |
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
+| `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |

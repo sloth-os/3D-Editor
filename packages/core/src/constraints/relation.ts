@@ -58,7 +58,8 @@ export function childOfInverseMatrix(target: Mat4, p: ChildOfParams): Mat4 {
 
 export function solveChildOf(m: Mat4, p: ChildOfParams, env: SolveEnv): Mat4 {
   const { parent, inverse } = childOfMatrices(env.target('WORLD', 0), p);
-  const out = multiply4(parent, multiply4(inverse, m));
+  const own = p.without_parent ? multiply4(invertSafe(env.ctx.parentMatrix), m) : m;
+  const out = multiply4(parent, multiply4(inverse, own));
   // disabled location channels keep the owner's own value (rotation/scale of the parent would
   // otherwise still move it)
   const loc = [p.use_location_x, p.use_location_y, p.use_location_z];

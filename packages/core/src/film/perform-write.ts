@@ -317,7 +317,8 @@ export class PerformWriter {
   private stance(id: string, a: ActOfType<'STANCE'>, person: boolean, sat: number | undefined): number {
     const { doc } = this;
     if (a.turned > a.from) this.turn(id, a.yaw, a.from, a.turned);
-    const clip = person ? libraryClip((a.stance === 'stand' ? OUT_OF[a.was] : INTO[a.stance]) ?? '') : null;
+    const up = a.sudden && a.was === 'sit' ? 'jump_up' : OUT_OF[a.was];
+    const clip = person ? libraryClip((a.stance === 'stand' ? up : INTO[a.stance]) ?? '') : null;
     if (!clip) {
       applyPose(doc, id, poseOf(person, a.stance), {
         frame: a.to,
@@ -415,7 +416,7 @@ export class PerformWriter {
       return;
     }
     lookFace(doc, p.actor, {
-      ...(target.type === 'POINT' ? { point: target.at } : { target: id! }),
+      ...(target.type === 'POINT' ? { point: target.at, along: p.aboard } : { target: id! }),
       from,
       ...(to === null ? {} : { to }),
       ...(already ? { blink: false } : {}),

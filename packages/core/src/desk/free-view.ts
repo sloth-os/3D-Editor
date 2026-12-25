@@ -87,7 +87,7 @@ export function crowdIn(scene: DeskScene, v: CameraView, ids: readonly string[],
 
 /** How much of a pose's picture (0 … 1) shows what is not in the room its target is in (SetSpace.outside). */
 export function outsideIn(scene: DeskScene, v: CameraView, target: Readonly<Vec3>, frame: number): number {
-  return scene.setSpace(frame)?.outside(v.position, target, pictureRays(v)) ?? 0;
+  return scene.viewSpace(frame)?.outside(v.position, target, pictureRays(v)) ?? 0;
 }
 
 /** Where a head is looked at: across it, at the height of the eyes and of the mouth (shares of its half). */

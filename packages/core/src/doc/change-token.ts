@@ -49,6 +49,11 @@ export function ydocChangeToken(y: Y.Doc): string {
   return `${t.version}:${integrated(y)}:${deletions}`;
 }
 
+/** Has whatever is kept for the present state of a document be made anew, though nothing in it changed. */
+export function countAsChanged(doc: SceneDoc): void {
+  if (docChangeToken(doc) !== null) trackers.get(doc.ydoc)!.version++;
+}
+
 /**
  * Token that changes whenever `doc` may have changed (null: unknown, always re-read: a document
  * without a Y.Doc, or whose Y.Doc was destroyed, which drops every listener, the counter's too).

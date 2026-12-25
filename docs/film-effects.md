@@ -408,8 +408,9 @@ Changes a water; what is not given stays. It takes the numbers of `fx.ocean_add`
 
 ### `fx.float`
 
-A boat goes where its keys take it; height, roll and pitch come from the waves under its hull, and
-who sits in it comes along.
+A boat goes where its keys take it; height, roll and pitch come from the waves under its hull.
+Whoever stands or sits in it in a scene comes along ([On board](film-editing.md#on-board)), and so
+does what is parented to it.
 
 | Parameter | Meaning                                                                                 |
 | --------- | --------------------------------------------------------------------------------------- |
