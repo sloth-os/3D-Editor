@@ -59,7 +59,7 @@ describe('what the script puts into hands', () => {
       expect(step(e.doc, 'things')).toMatchObject({ state: 'done', calls: [] });
       // it stands on something, and is seen in its scenes alone
       const o = e.doc.listObjects().find((x) => x.name === 'Paper Lantern')!;
-      const at = new FrameState(e.doc, e.doc.getScene().frame_start).world(o.id);
+      const at = new FrameState(e.doc, e.doc.getScene().frame_start).world(o.id)!;
       expect(at[14]).toBeGreaterThan(0.4);
       // whoever has it takes it from there
       e.ok('film.shots_from_script');

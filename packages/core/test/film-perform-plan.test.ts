@@ -461,6 +461,19 @@ describe('what the hands do', () => {
     expect(apart(places[0].at, places[1].at)).toBeLessThan(1.6);
   });
 
+  it('has the other one come for what somebody who sits gives', () => {
+    const s = act(
+      'ANNA sits on the bench and holds a BALL. BEN stands by the gate.\n\nAnna gives Ben the ball.',
+    );
+    const [walk] = s.of('Ben', 'WALK');
+    const [hers] = s.of('Anna', 'HOLD');
+    const [his] = s.of('Ben', 'HOLD');
+    expect(apart(end(walk), [0, 3, 0])).toBeLessThan(1.2);
+    expect(hers.let_go).toBeGreaterThanOrEqual(walk.to);
+    expect(his.from).toBeGreaterThan(walk.to);
+    expect(s.of('Anna', 'WALK')).toEqual([]);
+  });
+
   it('puts a thing down where the script says, turned to it', () => {
     const s = act('ANNA stands by the gate. Anna holds a BALL.\n\nAnna puts the ball on the bench.', {
       only: ['Anna'],

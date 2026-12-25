@@ -27,6 +27,7 @@ import {
   type Vec3,
 } from '../src';
 import { checkSoundParams } from '../src/audio/placing';
+import { workSound } from '../src/audio/picture/touches';
 import { undoManager } from './film-script-fixture';
 import { yardFilm, type Yard } from './film-yard-fixture';
 
@@ -748,4 +749,17 @@ describe('things and effects in the picture', () => {
     expect(cues.map((c) => c.name)).not.toContain('Fish');
     expect(cues).toHaveLength(3);
   });
+});
+
+describe('work at a table', () => {
+  it.each([
+    ['Ada types a letter on her computer.', 'keyboard'],
+    ['Ada writes in her diary.', 'pencil'],
+    ['She sits at the workbench and mends a paper lantern.', 'paper'],
+    ['He sews a button on.', 'needlework'],
+    ['Otto repairs a clock.', 'tool'],
+  ])('%s', (text, what) => {
+    expect(workSound(text, 3)?.what).toBe(what);
+  });
+  it('leaves an instrument to the music', () => expect(workSound('Ada plays the piano.', 3)).toBeNull());
 });

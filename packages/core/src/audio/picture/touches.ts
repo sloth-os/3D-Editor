@@ -42,6 +42,53 @@ function thingSound(name: string, force: number): SoundSource {
   return { generator: 'sfx.impact', params: { material, size: 0.14, force, damped: 0.55 } };
 }
 
+const MACHINE = /\btypewriter\b/i;
+const KEYBOARD = /\b(?:typ(?:e|es|ing)|keyboard|computer|laptop|screen|emails?)\b/i;
+const WRITES = /\b(?:writ(?:e|es|ing)|draw(?:s|ing)?|sketch(?:es|ing)?|diary)\b/i;
+const SEWS = /\b(?:sew(?:s|ing)?|knit(?:s|ting)?|stitch(?:es|ing)?|nets?|sails?)\b/i;
+const PLAYS = /\b(?:piano|organ|accordion)\b/i;
+
+/** What hands do before somebody who sits at work, by the words of the script; null for the keys of an instrument. */
+export function workSound(
+  text: string,
+  seconds: number,
+): (Omit<TouchSound, 'gain'> & { gain?: number }) | null {
+  const written = (what: string, kind: string) => ({
+    what,
+    source: { generator: 'sfx.typing', params: { kind, seconds } },
+  });
+  if (PLAYS.test(text)) return null;
+  if (MACHINE.test(text)) return written('typewriter', 'TYPEWRITER');
+  if (KEYBOARD.test(text)) return written('keyboard', 'KEYBOARD');
+  if (WRITES.test(text)) return written('pencil', 'PENCIL');
+  if (SEWS.test(text))
+    return {
+      what: 'needlework',
+      source: { generator: 'sfx.cloth', params: { seconds: Math.min(seconds, 4), energy: 0.25 } },
+    };
+  if (isPaper(text))
+    return {
+      what: 'paper',
+      source: { generator: 'sfx.paper', params: { kind: 'SHUFFLE', seconds: Math.min(seconds, 4) } },
+      gain: -6,
+    };
+  // a file, a knife, a small tool
+  const material = materialNamed(text);
+  return {
+    what: 'tool',
+    source: {
+      generator: 'sfx.scrape',
+      params: {
+        material: material === 'METAL' || material === 'STONE' ? material : 'WOOD',
+        size: 0.12,
+        pressure: 0.25,
+        seconds: Math.min(seconds, 3),
+      },
+    },
+    gain: -10,
+  };
+}
+
 /** What a voice does without words. */
 const VOICES: Readonly<Record<string, readonly [string, number, number]>> = {
   laugh: ['LAUGH', 0.5, -3],
@@ -74,13 +121,10 @@ function soundsOf({ t, thing, surface, seconds, voice }: TouchInfo): TouchSound[
           { material: 'WOOD', seconds: clampSeconds(seconds, 0.6, 6), pitch: 0.35 },
           -4,
         );
-      case 'type':
-        return over(
-          'keyboard',
-          'sfx.typing',
-          { kind: 'KEYBOARD', seconds: clampSeconds(seconds, 0.4, 20) },
-          0,
-        );
+      case 'type': {
+        const work = workSound(text, clampSeconds(seconds, 0.4, 20));
+        return work ? [{ gain: 0, ...work }] : [];
+      }
       case 'eat':
         return over(
           'chewing',

@@ -713,6 +713,36 @@ function figureIn(scene: DeskScene, pose: CameraPose, id: string, frame: number,
   return p.stature / (2 * chest.depth * view.tanV);
 }
 
+/** Points of a body from the eyes to the feet: how far down from the eyes, and how much each counts. */
+const BODY_PARTS = [
+  [0, 2],
+  [0.2, 2],
+  [0.45, 2],
+  [0.72, 1],
+  [1, 1],
+] as const;
+/** More of somebody than this is not behind crates, when another side shows them better by so much. */
+const COVERED_MOST = 0.3;
+const COVERED_LESS = 0.25;
+
+/** How much of what a shot shows of somebody stands behind the set (0–1), over its length. */
+function coveredShare(scene: DeskScene, s: ShotData, id: string): number {
+  let [all, covered] = [0, 0];
+  for (const f of new Set([s.frame_start, Math.round((s.frame_start + s.frame_end) / 2), s.frame_end])) {
+    const p = scene.subject(id, f);
+    const v = s.camera ? scene.camera(s.camera, f) : null;
+    if (!p || p.hidden || !v) continue;
+    const rays = scene.viewRays(f);
+    for (const [down, weight] of BODY_PARTS) {
+      const at = p.eyes.map((e, i) => e + (p.feet[i] - e) * down) as Vec3;
+      if (!inPicture(projectPoint(v, at), 1)) continue;
+      all += weight;
+      if (hiddenBehind(rays, v.position, [at])) covered += weight;
+    }
+  }
+  return all ? covered / all : 0;
+}
+
 /** Somebody this tall, standing where a scene plays, is seen well enough at this share of a picture's height. */
 const SOMEBODY_M = 1.6;
 const SEEN_WELL = 0.13;
@@ -1343,23 +1373,45 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       said = said.filter(([, text]) => !stuck.some((s) => text.startsWith(`Shot '${s.name}'`)));
       for (const s of solveShotCameras(quiet, [...ids], how)) solved.set(s.id, s);
     }
-    // a piece of the set stands before what is shown from the angle it was planned with: from another then
+    // a piece of the set stands before what is shown from the angle it was planned with, or before most of it: from
+    // another then
+    const before = new DeskScene(doc);
     for (const s of getShots(doc)) {
-      if (!solved.get(s.id)?.blocked || s.framing === 'over_shoulder' || s.subjects.length !== 1) continue;
+      if (!solved.has(s.id) || s.framing === 'over_shoulder' || s.subjects.length !== 1) continue;
       if (views.has(s.id) || things.has(s.id) || watched.has(s.id)) continue;
+      const [id] = s.subjects;
+      const blocked = !!solved.get(s.id)!.blocked;
+      const covered = blocked ? 2 : isActor(doc, id) ? coveredShare(before, s, id) : 0;
+      if (covered <= COVERED_MOST) continue;
       const planned = s.angle;
-      const tried: typeof said = [];
-      const others: readonly (DeskAngle | null)[] = ranked.get(s.id) ?? OTHER_ANGLES;
-      for (const angle of [...others.filter((a) => a !== planned), planned]) {
+      let tried: typeof said = [];
+      const from = (angle: DeskAngle | null): boolean => {
         setShots(
           doc,
           getShots(doc).map((x) => (x.id === s.id ? { ...x, angle } : x)),
         );
-        tried.length = 0;
+        tried = [];
         const [r] = solveShotCameras({ ...ctx, report: (...x) => void tried.push(x) }, [s.id], how);
         solved.set(s.id, r);
-        if (!r.blocked) break;
+        return !r.blocked;
+      };
+      const others = (ranked.get(s.id) ?? OTHER_ANGLES).filter((a) => a !== planned);
+      let best: { angle: DeskAngle | null; covered: number } = { angle: planned, covered };
+      let last: DeskAngle | null | undefined;
+      for (const angle of others) {
+        last = angle;
+        if (!from(angle)) continue;
+        const now = isActor(doc, id)
+          ? coveredShare(
+              new DeskScene(doc),
+              getShots(doc).find((x) => x.id === s.id)!,
+              id,
+            )
+          : 0;
+        if (now < best.covered - COVERED_LESS) best = { angle, covered: now };
+        if (now <= COVERED_MOST) break;
       }
+      if (best.angle !== last) from(best.angle);
       said = [...said.filter(([, text]) => !text.startsWith(`Shot '${s.name}'`)), ...tried];
     }
     for (const s of solved.values())

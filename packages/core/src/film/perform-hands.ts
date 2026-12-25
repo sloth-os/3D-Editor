@@ -243,7 +243,10 @@ export class PerformHands extends PerformMoves {
     return { ...t, rest: this.frames(HANDS_ON_S) };
   }
 
-  /** Goes up to somebody until they are `reach` apart, when they are farther than `more` from that. */
+  /**
+   * Goes up to somebody until they are `reach` apart, when they are farther than `more` from that; to somebody who
+   * sits or lies the other one comes.
+   */
   private stepsTo(
     p: Player,
     other: Player,
@@ -252,7 +255,13 @@ export class PerformHands extends PerformMoves {
     t: ActTime,
     text: string,
   ): string | null {
-    if (flat(p.at, other.at) <= reach + more || p.stance !== 'stand') return null;
+    if (flat(p.at, other.at) <= reach + more) return null;
+    if (p.stance !== 'stand') {
+      if (other.stance !== 'stand') return null;
+      const why = this.stepsTo(other, p, reach, more, t, text);
+      p.free = Math.max(p.free, other.free);
+      return why;
+    }
     const goal = this.goals.closeTo(p, other, reach);
     return goal && this.walk(p, goal, this.forHands(t), 1.1 * Math.sqrt(p.b.height / 1.7), text, 'walk');
   }
