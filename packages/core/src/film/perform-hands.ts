@@ -11,6 +11,7 @@ import {
   yawTo,
   type Act,
   type ActClip,
+  type ClipAct,
   type PerformThing,
   type Player,
 } from './perform-stage';
@@ -48,10 +49,12 @@ const IDLES = /(?:^|_)idle(?:_|$)/;
 const EASY = 1.2;
 /** So long a gesture is seen at least (s). */
 const UNDERSTOOD_S = 1.8;
+/** So long after it goes up they look at what they lift, before they look where it shines (s). */
+const LOOKS_PAST_S = 0.5;
 /** What a hand needs for something where somebody went for it (s). */
 const HANDS_ON_S = 1.6;
 /** What is done by doing nothing more: a walk has ended by then. */
-const STILL = /^(?:stop|halt|pause|freeze|stay|remain|linger)$/;
+const STILL = /^(?:be|stop|halt|pause|freeze|stay|remain|linger)$/;
 /** Who does not get what is thrown to them. */
 const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
 
@@ -317,7 +320,8 @@ export class PerformHands extends PerformMoves {
     const own = !!p.holds && !thing && (!word || isCalled(p.holds.act.what, word) > 0);
     const does = this.clipWith(p, d, own ? p.holds!.act.what : '');
     // 'lifts the lamp' off the shelf: the hand goes to it, and then up with it
-    const lifts = keeps && (LIFTS.test(d.verb) || HIGH.test(d.rest)) && does?.id !== PICKS_UP ? does : null;
+    const up = (LIFTS.test(d.verb) || HIGH.test(d.rest)) && does?.id !== PICKS_UP ? does : null;
+    const lifts = keeps ? up : null;
     const clip =
       (high ? this.reaching(p) : null) ?? (lifts ? this.o.clip(p.b.who, 'pick', 'up', p.stance) : does);
     const arrives = this.reach(p, clip, from, t.to, b.text);
@@ -326,9 +330,43 @@ export class PerformHands extends PerformMoves {
       if (p.holds) this.letGo(p, arrives - 1);
       this.hold(p, thing, arrives, b.text);
     }
-    if (lifts) this.play(p, lifts, Math.max(p.free, arrives + 1), t.to, b.text);
+    if (lifts) {
+      const then = Math.max(p.free, arrives + 1);
+      this.play(p, lifts, then, t.to, b.text);
+      this.stays(p, lifts, then, b.text);
+    } else if (own && up) this.stays(p, up, from, b.text);
     if (clip) return null;
     return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
+  }
+
+  /** What a clip has brought up stays there (`staysUp`), and they look past it. */
+  private stays(p: Player, clip: ActClip, from: number, text: string): void {
+    const act = this.s.acts.findLast((a): a is ClipAct => a.type === 'CLIP' && a.who === p.b.who);
+    if (act?.clip === clip.id && clip.holds) p.raised = act;
+    this.gaze.past(p, from + this.frames(LOOKS_PAST_S), text);
+  }
+
+  /**
+   * What somebody holds up is there until what comes next is over (`to`), or until their hands or their body do something
+   * else. Asked after each part of the scene, from `since` on.
+   */
+  protected staysUp(since: number, to: number): void {
+    for (const p of this.s.players.values()) {
+      const act = p.raised;
+      if (!act || act.from >= since) continue;
+      p.raised = null;
+      const other = this.s.acts.filter(
+        (a) =>
+          a !== act &&
+          a.who === act.who &&
+          a.from > act.from &&
+          (a.type === 'CLIP' || a.type === 'STANCE' || (a.type === 'WALK' && !act.upper)),
+      );
+      const until = Math.min(to, ...other.map((a) => a.from));
+      if (until <= act.to) continue;
+      act.hold += until - act.to;
+      act.to = until;
+    }
   }
 
   /** What somebody has in the hand by the words for it, taken first when it lies somewhere. */

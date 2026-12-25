@@ -12,6 +12,7 @@ import type {
 } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { getShots } from '../desk/shots';
 import { frameInput } from './frame-input';
 
 /*
@@ -23,7 +24,7 @@ import { frameInput } from './frame-input';
  * changed: an evaluation asked for a shot (EvaluateOptions.shot) sees it this way.
  */
 export interface ShotScene {
-  /** Whether an object is left out: it is in a set this shot does not play in, or kept to other scenes. */
+  /** Whether an object is left out: it is in a set this shot does not play in, kept to other scenes, or not here. */
   hides(o: Pick<ObjectData, 'id' | 'collection'>): boolean;
   /** Whether it leaves out any object at all. */
   hidesAny: boolean;
@@ -83,12 +84,37 @@ export function keptFrom(
   return false;
 }
 
-/** The objects that are not seen in a scene because they are kept to others. */
-function keptElsewhere(doc: SceneDoc, scene: string): Set<string> {
+/**
+ * The people who are not in a shot because it shows another place than its scene: 'Between the waves, a small boat' is
+ * seen without her who stands in the lamp room. Those the shot is of are in it, but for the one it sees with the eyes of.
+ */
+function leftBehind(film: FilmSettings, shotId: string, shot: ShotFilmData, doc: SceneDoc): Set<string> {
+  const info = film.scenes[shot.scene];
+  if (!shot.sets || !info?.set || shot.sets.includes(info.set)) return new Set();
+  const cut = getShots(doc).find((s) => s.id === shotId);
+  const looks = cut?.framing === 'pov' || cut?.angle === 'pov' ? cut.subjects[0] : null;
+  const people = [
+    ...film.cast.flatMap((r) => r.actor ?? []),
+    ...(info.staging?.places ?? []).map((p) => p.actor),
+  ];
+  return new Set(people.filter((id) => id === looks || !cut?.subjects.includes(id)));
+}
+
+/** The objects that are not seen in a shot because they are kept to other scenes, or hang from who is not in it. */
+function elsewhereIn(doc: SceneDoc, film: FilmSettings, shotId: string, shot: ShotFilmData): Set<string> {
   const { raw, rawById } = frameInput(doc);
   const out = new Set<string>();
-  if (!raw.some(ownScenes)) return out;
-  for (const o of raw) if (keptFrom(rawById, o.id, scene)) out.add(o.id);
+  const away = leftBehind(film, shotId, shot, doc);
+  if (!away.size && !raw.some(ownScenes)) return out;
+  const hangs = (id: string): boolean => {
+    const seen = new Set<string>();
+    for (let cur: string | null = id; cur && !seen.has(cur); cur = rawById.get(cur)?.parent ?? null) {
+      if (away.has(cur)) return true;
+      seen.add(cur);
+    }
+    return false;
+  };
+  for (const o of raw) if (keptFrom(rawById, o.id, shot.scene) || (away.size && hangs(o.id))) out.add(o.id);
   return out;
 }
 
@@ -109,7 +135,7 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
   const lights = both<ShotLight>(scene?.lights, shot.lights) ?? {};
   const objects = both<ShotObject>(scene?.objects, shot.objects);
   const materials = both<ShotMaterial>(scene?.materials, shot.materials);
-  const elsewhere = keptElsewhere(doc, shot.scene);
+  const elsewhere = elsewhereIn(doc, film, shotId, shot);
   const some = away.size > 0 || elsewhere.size > 0;
   if (!some && !world && !Object.keys(lights).length && !objects && !materials) return null;
   const known = new Map<string, boolean>();
@@ -162,16 +188,17 @@ function ruleOf(
 
 /** What of its own sets a shot is without, each with what hangs from it. */
 export interface TakenOut {
-  /** Kept to other scenes: not there for anybody. */
+  /** Kept to other scenes, or people who are not where the shot is: not there for anybody. */
   gone: ReadonlySet<string>;
   /** That, and what is taken out for the camera alone, in this shot or its scene (ShotObject.hide). */
   hidden: ReadonlySet<string>;
 }
 
 export function takenOut(doc: SceneDoc, shotId: string): TakenOut {
+  const film = doc.getFilm();
   const shot = doc.getShotFilm(shotId);
-  const gone = keptElsewhere(doc, shot.scene);
-  const objects = both<ShotObject>(doc.getFilm().scenes[shot.scene]?.objects, shot.objects);
+  const gone = elsewhereIn(doc, film, shotId, shot);
+  const objects = both<ShotObject>(film.scenes[shot.scene]?.objects, shot.objects);
   if (!objects || !Object.values(objects).some((o) => o.hide)) return { gone, hidden: gone };
   const rule = ruleOf(doc, objects);
   const hidden = new Set(gone);

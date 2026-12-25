@@ -608,6 +608,13 @@ const shotOp = defineOperator({
         'before the lens',
     ).optional(),
     show: refs('Things it shows again').optional(),
+    through_plants: z
+      .boolean()
+      .optional()
+      .describe(
+        'Seen through grass and leaves: what a set scatters stays where it stands before a face. Without it such ' +
+          'plants are left out of the shot',
+      ),
     gap: frames('Empty film frames before it: a card, a held breath').optional(),
     speed: z
       .number()
@@ -656,7 +663,7 @@ const shotOp = defineOperator({
         else Object.assign(patch, { [k]: d[k] });
       const base = { ...old, ...patch };
       if (p.scene !== undefined) patch.scene = p.scene;
-      for (const k of ['status', 'gap', 'speed', 'hold'] as const)
+      for (const k of ['status', 'gap', 'speed', 'hold', 'through_plants'] as const)
         if (p[k] !== undefined) Object.assign(patch, { [k]: p[k] });
       if (sets !== undefined) patch.sets = sets;
       if (board !== undefined) patch.board = board;

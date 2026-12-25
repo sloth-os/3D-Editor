@@ -270,6 +270,14 @@ export const childOfSchema = z.object({
       "Leave out what the owner's own parent does: its own channels alone go with the target (a cup taken from the " +
         'table of a boat)',
     ),
+  hang_at: z
+    .array(z.number())
+    .length(3)
+    .optional()
+    .describe(
+      'Hang the owner from this point of the target (in the axes of the target): it goes with the point and stays ' +
+        'upright, and of all turning only the heading of the target object counts (a lantern in a hand)',
+    ),
 });
 
 export const followPathSchema = z.object({

@@ -140,7 +140,12 @@ export interface DocChanges {
 export type DocChangeListener = (changes: DocChanges) => void;
 
 /** Fields of a shot's film record that are absent until something writes them. */
-const SHOT_FILM_MORE = ['objects', 'materials', 'hour'] as const satisfies readonly (keyof ShotFilmData)[];
+const SHOT_FILM_MORE = [
+  'objects',
+  'materials',
+  'hour',
+  'through_plants',
+] as const satisfies readonly (keyof ShotFilmData)[];
 
 export function fcurveKey(fc: Pick<FCurve, 'target_type' | 'target_id' | 'path' | 'index'>): string {
   return `${fc.target_type}:${fc.target_id}:${fc.path}:${fc.index}`;

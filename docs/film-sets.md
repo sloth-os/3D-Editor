@@ -240,6 +240,9 @@ built by `set.create` or by hand.
 
 - **In the way** are meshes, and instances of things at least 0.9 m high: trees and bushes, not
   grass and pebbles. Glass and other surfaces one sees through are not in the way.
+- **Trimmed for the lens.** What a set scatters is left out of a shot where it stands before a face,
+  up to 2.5 m high: reeds and bushes hide nobody
+  ([plants before the lens](film-editing.md#plants-before-the-lens)).
 - **Ground.** The ground, the floor and the paths of a set carry feet, on slopes too. A camera stays
   at least 0.25 m above them, and above water.
 - **Walls from behind.** The walls of a room are seen from inside only. A camera may stand behind

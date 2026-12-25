@@ -76,6 +76,16 @@ export const lightFields = {
     .describe(
       'AREA with shape RECTANGLE or ELLIPSE: size along the light’s local Y axis in meters (default 1)',
     ),
+  beam: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'POINT, SPOT and AREA: how much the air shows of the light, in pictures of the film: 1 for the beam of a ' +
+        'lighthouse or a torch (SPOT) or the glow around a lantern in the night (POINT). Needs use_shadow. The look’s ' +
+        '`shafts` do it for all lights at once (default 0)',
+    ),
   angle: z
     .number()
     .min(0)
@@ -204,6 +214,9 @@ export function lightPatch(
   if (type === 'AREA') unused(['shadow_soft_size'], 'area lights use size/size_y');
   if (type === 'SUN') unused(['shadow_soft_size'], 'sun lights use angle');
   if (type !== 'SUN') unused(['angle'], 'SUN lights only');
+  else unused(['beam'], 'shafts of sunlight come from the look: look.set {shafts}');
+  if (type !== 'SUN' && patch.beam && !(patch.use_shadow ?? current.use_shadow))
+    unused(['beam'], 'only lights with use_shadow throw beams');
   return { patch, warnings };
 }
 
@@ -480,7 +493,7 @@ export function registerLightCameraOperators(reg: OperatorRegistry): void {
             if (!Object.keys(patch).length)
               throw new OperatorError(
                 'No light properties given: pass at least one of type, energy, color, use_shadow, ' +
-                  'shadow_soft_size, spot_size, spot_blend, shape, size, size_y, angle',
+                  'shadow_soft_size, spot_size, spot_blend, shape, size, size_y, angle, beam',
                 'INVALID_PARAMS',
               );
             ctx.doc.updateLight(t.data, patch);

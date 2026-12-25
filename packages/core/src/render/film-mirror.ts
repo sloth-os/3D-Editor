@@ -43,6 +43,11 @@ const CROSSING = 0.3;
 /** Roughness up to which rays are followed, and from which on surfaces are dull. */
 const FOLLOWED = 0.55;
 const DULL = 0.7;
+/** Share of the light a surface mirrors up to which it counts as `RATHER` rougher, and from which on not. */
+const FAINT = [0.05, 0.12] as const;
+const RATHER = 0.4;
+/** The same for next to nothing, the image in a clear pane: it is taken as the probe has it, however smooth. */
+const NOTHING = [0.01, 0.025] as const;
 /** A place counts as behind the sheet from this share more of the way to it on; and as hidden from the probe. */
 const BEHIND = 0.05;
 const HIDDEN = 0.33;
@@ -192,7 +197,10 @@ function sheetOf(raw: Float32Array, n: number, reach: number): Sheet {
   const stride = n + 2;
   const near = new Float32Array(6 * stride * stride);
   const span = new Float32Array(6 * stride * stride);
-  const [plain, rows, even, jumps, spread] = Array.from({ length: 5 }, () => new Float32Array(wide * wide));
+  const [plain, rows, even, jumps, spread, lies, spans] = Array.from(
+    { length: 7 },
+    () => new Float32Array(wide * wide),
+  );
   const blur = blurred(reach);
   const most = largest(reach);
   const place = (k: number) => ((k + 0.5 - margin) / n) * 2 - 1;
@@ -225,13 +233,24 @@ function sheetOf(raw: Float32Array, n: number, reach: number): Sheet {
     most(rows, spread, wide, wide, 1);
     blur(spread, rows, wide, 1, wide);
     blur(rows, spread, wide, wide, 1);
+    for (let p = 0; p < lies.length; p++) {
+      lies[p] = plain[p] + (even[p] - plain[p]) * spread[p];
+      const larger = Math.max(lies[p], plain[p]);
+      spans[p] = larger > 0 ? smooth(TRUE, SPAN, Math.abs(lies[p] - plain[p]) / larger) : 0;
+    }
     for (let j = 0; j < stride; j++)
       for (let i = 0; i < stride; i++) {
         const p = (j + margin - 1) * wide + i + margin - 1;
         const o = (s * stride + j) * stride + i;
-        near[o] = plain[p] + (even[p] - plain[p]) * spread[p];
-        const larger = Math.max(near[o], plain[p]);
-        span[o] = larger > 0 ? smooth(TRUE, SPAN, Math.abs(near[o] - plain[p]) / larger) : 0;
+        near[o] = lies[p];
+        // the last place that is still what lies behind (or the sky): from here the sheet rises to the outline
+        // of a thing, and what is far away meets it before the next place
+        let spanned = spans[p];
+        for (let e = 0; e < 9 && spanned < 1; e++) {
+          const b = p + (((e / 3) | 0) - 1) * wide + (e % 3) - 1;
+          if (lies[b] > lies[p] * (1 + SPAN) && spans[b] > spanned) spanned = spans[b];
+        }
+        span[o] = spanned;
       }
   }
   return { n, near, span };
@@ -344,7 +363,8 @@ const other = new Float64Array(3);
 
 /**
  * The light that comes to the place (px, py, pz) out of its mirror direction (dx, dy, dz; unit), blurred for
- * its `roughness`, into out.
+ * its `roughness`, into out. `worth`: the share of it the surface gives back, for dull surfaces that mirror
+ * little need no rays.
  */
 export function sampleMirror(
   f: MirrorField,
@@ -356,12 +376,17 @@ export function sampleMirror(
   dz: number,
   roughness: number,
   out: Float64Array,
+  worth = 1,
 ): void {
   const vx = px - f.at[0];
   const vy = py - f.at[1];
   const vz = pz - f.at[2];
   const off = Math.sqrt(vx * vx + vy * vy + vz * vz);
-  const dull = smooth(FOLLOWED, DULL, roughness);
+  const rougher =
+    worth < FAINT[1]
+      ? RATHER * (1 - smooth(FAINT[0], FAINT[1], worth)) + DULL * (1 - smooth(NOTHING[0], NOTHING[1], worth))
+      : 0;
+  const dull = smooth(FOLLOWED, DULL, roughness + rougher);
   if (dull >= 1) {
     equirectOf(dx, dy, dz, uv);
     around(f, off, roughness, out);

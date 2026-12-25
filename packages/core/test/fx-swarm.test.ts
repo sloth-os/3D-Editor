@@ -53,6 +53,19 @@ describe('the way of a swarm', () => {
     expect(counts[4]).toBe(s.count);
   });
 
+  it('comes out of the dark where it hovers too', () => {
+    const one = swarmSchema.parse({
+      count: 1,
+      points: [
+        { frame: 1, at: [0, 0, 0], form: 'CLOUD', radius: 0, wake: 40, until: 60 },
+        { frame: 90, at: [4, 0, 1], form: 'CLOUD', radius: 0 },
+      ],
+    });
+    expect([1, 39].map((f) => at(one, 0, f)[3])).toEqual([0, 0]);
+    expect(at(one, 0, 55)[3]).toBeGreaterThan(0.3);
+    expect(at(one, 0, 100)[3]).toBeGreaterThan(0.3);
+  });
+
   it('gathers round its places at their frames', () => {
     for (let i = 0; i < s.count; i++) {
       const [x, y, z] = at(s, i, 200);

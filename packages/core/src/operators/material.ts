@@ -33,6 +33,39 @@ const materialProps = {
   coat_roughness: z.number().min(0).max(1).optional(),
   sheen_weight: z.number().min(0).max(1).optional(),
   sheen_tint: vec3.optional().describe('Linear RGB colour of the sheen (default white)'),
+  subsurface_weight: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe('Light that goes under the surface: skin 0.5, wax 0.8 (seen in pictures of the film only)'),
+  subsurface_radius: z
+    .number()
+    .min(0.0001)
+    .max(10)
+    .optional()
+    .describe('How far that light goes, in metres (default 0.01); thinner things glow against a lamp'),
+  subsurface_color: vec3
+    .optional()
+    .describe(
+      'Linear RGB: how far each colour goes under the surface (default a skin’s red [1, 0.36, 0.22]), and the colour of the light that translucency lets through (default the base colour)',
+    ),
+  translucency: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'Light from behind shines through: leaves 0.6, paper, curtains (seen in pictures of the film only)',
+    ),
+  strand_shine: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'Shine along strands, as hair has: along v of the UV map, else down the object (seen in pictures of the film only)',
+    ),
   normal_strength: z
     .number()
     .min(0)

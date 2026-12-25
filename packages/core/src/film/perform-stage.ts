@@ -49,6 +49,10 @@ export interface PerformThing extends StageThing {
    * null for what is all round them.
    */
   moves?(frame: number): (Pick<StageThing, 'min' | 'max'> & { id: string | null }) | null;
+  /** Whether anything about it changes between two frames: its place, its light, its colour. */
+  changes?(from: number, to: number): boolean;
+  /** It goes somewhere with everybody on it: how far its farthest end gets between two frames (m). */
+  carries?(from: number, to: number): number;
 }
 
 /** A clip of the library that fits. */
@@ -119,6 +123,7 @@ export type Act = ActOf &
   );
 export type ActType = Act['type'];
 export type LookAct = Extract<Act, { type: 'LOOK' }>;
+export type ClipAct = Extract<Act, { type: 'CLIP' }>;
 
 /** What of the action nobody acts, and why. */
 export interface NotActed {
@@ -187,6 +192,8 @@ export interface Player {
   seat: Goal | null;
   /** What they hold, by its act. */
   holds: { act: Extract<Act, { type: 'HOLD' }> } | null;
+  /** The movement that holds something up, as long as it stays there. */
+  raised: ClipAct | null;
   /** What they look at now, and the last thing or person they looked at. */
   look: LookAct | null;
   sees: ActTarget | null;
@@ -242,6 +249,7 @@ export class PerformStage {
         way: null,
         seat: null,
         holds: null,
+        raised: null,
         look: null,
         sees: null,
         mood: null,
@@ -307,6 +315,7 @@ export class PerformStage {
 
   /** How far a thing goes by itself between two frames (m), 0 for one that stays where it is. */
   travels(t: PerformThing, from: number, to: number): number {
+    if (t.carries) return t.carries(from, to);
     let [far, last]: [number, Vec3 | null] = [0, null];
     for (let k = 0; t.moves && k <= 6; k++) {
       const box = t.moves(Math.round(from + ((to - from) * k) / 6));

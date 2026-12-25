@@ -159,6 +159,27 @@ describe('what a place in the open mirrors', () => {
       expect(mirrored(field, [8, 90, 0], [0.1, 1, 0.3], roughness)[0]).toBeLessThan(0.02);
   });
 
+  it('is the sky far out at sea, also right beside the outline of someone next to the probe', () => {
+    // a wall 0.6 m wide and 1.8 m high, 1.2 m ahead of the probe, and the sea a long way below and behind it
+    const near: World = (from, dir) => {
+      const t = (1.2 - from[1]) / dir[1];
+      const x = from[0] + t * dir[0];
+      const z = from[2] + t * dir[2];
+      if (dir[1] > 0 && Math.abs(x) < 0.3 && Math.abs(z - 1.5) < 0.9) return { t, rgb: [1, 0, 0] };
+      return dir[2] < 0 ? { t: -(from[2] + 1) / dir[2], rgb: [0, 0.4, 0] } : null;
+    };
+    const beside = mirrorField([0, 0, 1.5], facesOf([0, 0, 1.5], near), sky);
+    for (const far of [20, 45, 100])
+      for (let turn = -0.6; turn <= 0.6; turn += 0.004) {
+        const p: Vec = [far * Math.sin(turn), far * Math.cos(turn), -1];
+        // (as a camera a little to the side of the probe sees it in still water)
+        const dir: Vec = [p[0] + 0.8, p[1] + 0.3, 2.7];
+        const [red, green, blue] = mirrored(beside, p, dir, 0.03);
+        expect(red, `${far} m away, ${turn.toFixed(3)} rad`).toBeLessThan(0.1);
+        expect(blue + green).toBeGreaterThan(0.85);
+      }
+  });
+
   it('does not change suddenly at the outlines of the hut', () => {
     for (const roughness of [0.1, 0.25, 0.5]) {
       let last = mirrored(field, [-3, 1, 0], [0, 1, 0.5], roughness);

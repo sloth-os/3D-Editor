@@ -417,6 +417,7 @@ export class PerformWriter {
     }
     lookFace(doc, p.actor, {
       ...(target.type === 'POINT' ? { point: target.at, along: p.aboard } : { target: id! }),
+      head: a.head,
       from,
       ...(to === null ? {} : { to }),
       ...(already ? { blink: false } : {}),
