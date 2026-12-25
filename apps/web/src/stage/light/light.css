@@ -1,0 +1,95 @@
+.look-tiles.light-hours {
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  max-height: none;
+  margin-bottom: 6px;
+}
+.light-hours svg {
+  display: block;
+  width: 100%;
+}
+.look-tiles.light-rigs {
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  max-height: 300px;
+  margin: 4px 0 6px;
+}
+.light-dial {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.light-dial svg {
+  width: 92px;
+  height: 92px;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+}
+.light-dial .sky {
+  fill: #24354d;
+  stroke: var(--border);
+}
+.light-dial .ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.13);
+}
+.light-dial .set {
+  fill: #7f8a78;
+}
+.light-dial .ray {
+  stroke: #ffd98a;
+  stroke-width: 1.2;
+  stroke-dasharray: 2 2;
+}
+.light-dial .sun {
+  fill: #ffd98a;
+  stroke: #000;
+}
+.light-dial text {
+  fill: var(--text-dim);
+  font-size: 7px;
+  text-anchor: middle;
+}
+.light-dial > span {
+  color: var(--text-dim);
+}
+.light-rig {
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.light-rig:last-child {
+  border-bottom: 0;
+}
+.light-rig-head,
+.light-lamp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+}
+.light-rig-head .hint {
+  margin: 0;
+  white-space: nowrap;
+}
+.light-panel .face-event {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border: 0;
+  padding: 0 2px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.light-lamp .prop-row {
+  flex: 0 0 76px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.light-lamp .prop-row > label {
+  display: none;
+}
+.light-lamp .colorfield {
+  flex: 0 0 24px;
+}

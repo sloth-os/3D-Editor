@@ -1,0 +1,80 @@
+.creator > .stage-title .select {
+  flex: 1;
+  min-width: 0;
+}
+.creator-seen {
+  padding: 0 8px 6px;
+  display: grid;
+  gap: 5px;
+}
+.creator-picture {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+}
+.creator-view,
+.creator-give {
+  display: flex;
+  gap: 5px;
+}
+.creator-view > .enum-row {
+  flex: 1 1 60%;
+}
+.creator-view > .select {
+  flex: 1 1 40%;
+  min-width: 0;
+}
+.creator-give {
+  flex-wrap: wrap;
+  padding: 0 8px 8px;
+}
+.creator-give > * {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.creator-give > .btn.primary {
+  flex-basis: 130px;
+}
+.creator .look-tiles.creator-people {
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  max-height: 236px;
+}
+.creator-swatches {
+  display: flex;
+  gap: 3px;
+  flex: 1 1 auto;
+}
+.creator-swatches button {
+  flex: 1 1 14px;
+  height: 18px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.creator .prop-row > div,
+.sets-panel .prop-row > div {
+  gap: 4px;
+}
+.creator .prop-row .colorfield {
+  flex: 0 1 34px;
+  min-width: 22px;
+}
+.creator .prop-row .select {
+  flex: 1 1 70px;
+  min-width: 0;
+}
+.creator .prop-row .btn.icon {
+  flex: 0 0 22px;
+}
+.creator-cut {
+  margin: 0 0 6px 12px;
+  padding-left: 6px;
+  border-left: 2px solid var(--border);
+}

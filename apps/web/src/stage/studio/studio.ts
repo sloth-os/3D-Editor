@@ -3,9 +3,8 @@ import { serveStudio } from './engine';
 import type { StudioPicture, StudioRequest, StudioWish } from './protocol';
 
 /*
- * The page's side of the studio (protocol.ts): pictures by wish, each drawn once and kept. What is asked
- * for last comes first, because that is what somebody looks at; what nobody waits for any more is not
- * drawn. Two workers at the most, gone when nothing was asked for a while.
+ * The page's side of the studio (protocol.ts): pictures by wish, each drawn once and kept. What nobody
+ * waits for any more is not drawn. Two workers at the most, gone when nothing was asked for a while.
  */
 
 const IDLE_MS = 30_000;
@@ -24,6 +23,7 @@ interface Job {
   resolve(p: StudioPicture): void;
   reject(e: Error): void;
   running: boolean;
+  first: boolean;
 }
 
 const studioWorker = (name: string): WorkerLike<Answer> =>
@@ -34,7 +34,7 @@ const studioWorker = (name: string): WorkerLike<Answer> =>
 /** What two wishes must share to be drawn from one scene: a worker keeps the scenes it used last. */
 const sceneOf = (w: StudioWish): string =>
   w.kind === 'person'
-    ? `person ${JSON.stringify(w.spec)} ${w.rig ?? ''}`
+    ? `person ${JSON.stringify(w.spec)} ${w.rig ? 'lit' : ''}`
     : `${w.kind} ${JSON.stringify(w.params)}`;
 
 export class Studio {
@@ -63,8 +63,17 @@ export class Studio {
     return p;
   }
 
-  /** Draws a picture; rejects with `Unwanted` when everybody who asked for it has let go (`signal`). */
-  draw(wish: StudioWish, width: number, height: number, signal?: AbortSignal): Promise<StudioPicture> {
+  /**
+   * Draws a picture; rejects with `Unwanted` when everybody who asked for it has let go (`signal`).
+   * `first`: before all that wait, for the large picture somebody works on.
+   */
+  draw(
+    wish: StudioWish,
+    width: number,
+    height: number,
+    signal?: AbortSignal,
+    first = false,
+  ): Promise<StudioPicture> {
     const ready = this.has(wish, width, height);
     if (ready) return Promise.resolve(ready);
     const key = `${width}x${height} ${JSON.stringify(wish)}`;
@@ -73,8 +82,9 @@ export class Studio {
       let resolve!: Job['resolve'];
       let reject!: Job['reject'];
       const promise = new Promise<StudioPicture>((a, b) => ((resolve = a), (reject = b)));
-      job = { key, wish, width, height, wanted: 0, promise, resolve, reject, running: false };
-      this.jobs.push(job);
+      job = { key, wish, width, height, wanted: 0, promise, resolve, reject, running: false, first };
+      if (first) this.jobs.unshift(job);
+      else this.jobs.push(job);
     }
     const mine = job;
     mine.wanted++;
@@ -104,6 +114,7 @@ export class Studio {
       const mine = t;
       const taken = new Set(this.threads.filter((x) => x !== mine && x.busy).map((x) => x.scene));
       const job =
+        waiting.find((j) => j.first) ??
         waiting.find((j) => sceneOf(j.wish) === mine.scene) ??
         waiting.find((j) => !taken.has(sceneOf(j.wish))) ??
         waiting[0];

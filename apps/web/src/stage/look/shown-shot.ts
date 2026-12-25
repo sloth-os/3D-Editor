@@ -172,7 +172,10 @@ export function finished(
 }
 
 /** The same light at a fraction of the size, for thumbnails. */
-export function smaller(p: ShotLightPicture, by: number): Pick<ShotLightPicture, 'film' | 'width' | 'height'> {
+export function smaller(
+  p: ShotLightPicture,
+  by: number,
+): Pick<ShotLightPicture, 'film' | 'width' | 'height'> {
   const width = Math.floor(p.width / by);
   const height = Math.floor(p.height / by);
   const film = new Float32Array(width * height * 4);

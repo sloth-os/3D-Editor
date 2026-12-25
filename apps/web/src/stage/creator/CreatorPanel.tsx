@@ -8,13 +8,12 @@ import {
   EXPRESSION_NAMES,
   FACE_SHAPES,
   HAIR_STYLES,
-  HUMANOID_DEFAULT_HEIGHTS,
+  HUMANOID_KINDS,
   NOSES,
   PATTERNS,
   SPECIES,
   resolveCharacter,
   type CharacterSpec,
-  type HumanoidKind,
 } from '@3d-editor/core';
 import { runResult } from '../../editor/editor';
 import { sceneRevisionOf } from '../../project/revisions';
@@ -52,6 +51,7 @@ import './creator.css';
  * preset or from chance, put on a mark of the set or in the place of an actor, and changed later on.
  */
 
+type Kind = NonNullable<CharacterSpec['kind']>;
 type Set = (spec: CharacterSpec, final?: boolean) => void;
 
 export function CreatorPanel({ s }: PanelProps) {
@@ -103,9 +103,8 @@ export function CreatorPanel({ s }: PanelProps) {
         />
         <button
           type="button"
-          class="btn icon"
-          title="One step back"
-          aria-label="One step back"
+          class="btn"
+          title="Undoes the last change here"
           data-testid="creator-back"
           disabled={!draft.past.length}
           onClick={() => {
@@ -114,7 +113,7 @@ export function CreatorPanel({ s }: PanelProps) {
             signal.value = { ...draft, spec, past };
           }}
         >
-          <Icon name="undo" size={13} />
+          Back
         </button>
       </div>
       <Preview spec={draft.spec} />
@@ -177,6 +176,7 @@ function Preview({ spec }: { spec: CharacterSpec }) {
           width={300}
           height={view === 'body' ? 330 : 280}
           wait={200}
+          first
           label="The character as it will be"
         />
       </div>
@@ -253,7 +253,7 @@ function Give({ s, draft }: { s: ProjectSession; draft: Draft }) {
         value={draft.name}
         testId="creator-name"
         title="Name"
-        onCommit={(name) => (signal.value = { ...signal.peek(), name: name.trim() })}
+        onChange={(name) => (signal.value = { ...signal.peek(), name: name.trim() })}
       />
       <SelectField
         value={place.id}
@@ -295,15 +295,7 @@ const CHANCES: { value: Chance; label: string }[] = [
 /** The numbers of the people left to chance, one after the other: never the same twice in a sitting. */
 let throwOf = Date.now() % 900_000;
 
-function Presets({
-  draft,
-  set,
-  onName,
-}: {
-  draft: Draft;
-  set: Set;
-  onName: (name: string) => void;
-}) {
+function Presets({ draft, set, onName }: { draft: Draft; set: Set; onName: (name: string) => void }) {
   return (
     <Panel title="Begin with" id="creator-presets">
       <Row label="By chance" title="The age and the sex chosen under Body stay">
@@ -350,7 +342,13 @@ function Presets({
 // ------------------------------------------------------------------ fields
 
 const BUILD: { key: string; label: string; min: number; max: number; integer?: true; title: string }[] = [
-  { key: 'heads', label: 'Heads high', min: 2.4, max: 8, title: 'Fewer heads: a larger head, more of a toon' },
+  {
+    key: 'heads',
+    label: 'Heads high',
+    min: 2.4,
+    max: 8,
+    title: 'Fewer heads: a larger head, more of a toon',
+  },
   { key: 'weight', label: 'Weight', min: -1, max: 1, title: 'Thin to heavy' },
   { key: 'muscle', label: 'Muscle', min: 0, max: 1, title: 'Soft to strong' },
   { key: 'shoulders', label: 'Shoulders', min: -1, max: 1, title: 'Narrow to broad' },
@@ -406,7 +404,7 @@ function Body({ spec, set }: { spec: CharacterSpec; set: Set }) {
         <SelectField
           testId="creator-kind"
           value={d.kind}
-          options={wordOptions(Object.keys(HUMANOID_DEFAULT_HEIGHTS) as HumanoidKind[])}
+          options={wordOptions(HUMANOID_KINDS as readonly Kind[])}
           onChange={(kind) => {
             const { height: _, build, ...rest } = spec;
             const { heads: __, ...own } = build ?? {};
@@ -446,7 +444,14 @@ function Body({ spec, set }: { spec: CharacterSpec; set: Set }) {
             {(['second', 'dark', 'inner', 'nose'] as const).map((k) => (
               <HexField
                 key={k}
-                label={{ second: 'Belly and muzzle', dark: 'Stripes and patches', inner: 'Ears inside', nose: 'Nose' }[k]}
+                label={
+                  {
+                    second: 'Belly and muzzle',
+                    dark: 'Stripes and patches',
+                    inner: 'Ears inside',
+                    nose: 'Nose',
+                  }[k]
+                }
                 value={d.coat[k]}
                 onChange={(v, final) => set(withField(spec, 'coat', k, v), final)}
               />
@@ -574,11 +579,7 @@ function Hair({ spec, set }: { spec: CharacterSpec; set: Set }) {
           value={d.hair.color}
           onChange={(v, final) => set(withField(spec, 'hair', 'color', v), final)}
         />
-        <Swatches
-          colours={HAIRS}
-          label="Hair"
-          onChange={(v) => set(withField(spec, 'hair', 'color', v))}
-        />
+        <Swatches colours={HAIRS} label="Hair" onChange={(v) => set(withField(spec, 'hair', 'color', v))} />
       </Row>
       <Dial
         label="Length"

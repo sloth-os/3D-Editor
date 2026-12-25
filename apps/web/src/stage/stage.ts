@@ -7,6 +7,7 @@ import {
   type PathPoint,
   type Vec3,
   type VertexGroupData,
+  readSet,
 } from '@3d-editor/core';
 import { toast } from '../app/store';
 import { lastOperator } from '../editor/runner';
@@ -28,6 +29,9 @@ import { Ghosts, ghostFrames } from './ghosts';
 import type { ScreenPoint, StageTools } from './hooks';
 import { paintBones, paintPaths } from './overlay-paint';
 import { Paths } from './paths';
+import { paintSpots } from './sets/paint-spots';
+import { spotsShown } from './sets/places';
+import { paintWind, windShown } from './effects/wind-arrows';
 import { chooseBones, clearPose, copyPose, keyPose, pastePose, unkeyPose } from './pose-actions';
 import { PoseTransform, editPose, plantedByDefault } from './pose-modal';
 import { poseClipboard, poseStateOf } from './pose-state';
@@ -144,6 +148,8 @@ class Stage implements StageTools {
         void sceneRevisionOf(s).value;
         void pose.bones.value;
         void pose.paths.value;
+        void spotsShown(s.view).value;
+        void windShown(s.view).value;
         void s.view.playing.value;
         this.schedule();
       }),
@@ -239,6 +245,15 @@ class Stage implements StageTools {
         pinned: this.pins(),
       });
     }
+    const spots = spotsShown(s.view).peek();
+    const set = spots && !playing && !s.view.filmPicture.peek() ? readSet(s.doc, spots.set) : null;
+    canvas.dataset.spots = String(set ? paintSpots(g, set, spots!.hover, project, engine) : 0);
+    const { pose: view } = engine;
+    canvas.dataset.wind = String(
+      windShown(s.view).peek() && !s.view.filmPicture.peek()
+        ? paintWind(g, s.doc, frame, [view.target.x, view.target.y, view.target.z], view.distance, project)
+        : 0,
+    );
     canvas.dataset.bones = String(this.pixels.length);
     // where the active bone is taken hold of (browser tests press there)
     const active = this.pixels.find((p) => p.name === pose.bones.peek().at(-1));

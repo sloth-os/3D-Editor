@@ -39,6 +39,8 @@ export function StudioView(p: {
   height: number;
   label: string;
   wait?: number;
+  /** The picture somebody works on: before the thumbnails. */
+  first?: boolean;
   class?: string;
   onDrawn?: (picture: Drawn) => void;
 }) {
@@ -60,7 +62,7 @@ export function StudioView(p: {
     const wanted = new AbortController();
     const timer = setTimeout(() => {
       studio()
-        .draw(p.wish, p.width, p.height, wanted.signal)
+        .draw(p.wish, p.width, p.height, wanted.signal, p.first)
         .then(
           (r) => !wanted.signal.aborted && done(r),
           (e: Error) => {

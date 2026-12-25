@@ -193,9 +193,10 @@ function Presets(p: { s: ProjectSession; source: ShotLightSource; target: Target
   const { s, source } = p;
   void filmRevisionOf(s).value;
   const picture = source.picture.value;
-  const small = useMemo(() => (picture ? smaller(picture, Math.max(1, Math.round(picture.width / 96))) : null), [
-    picture,
-  ]);
+  const small = useMemo(
+    () => (picture ? smaller(picture, Math.max(1, Math.round(picture.width / 96))) : null),
+    [picture],
+  );
   const [amount, setAmount] = useState(1);
   const own = ownLook(s, p.target, p.id);
   const apply = (preset: string, a = amount) =>
@@ -212,7 +213,9 @@ function Presets(p: { s: ProjectSession; source: ShotLightSource; target: Target
             aria-pressed={own?.preset === x.id}
             data-testid={`look-preset-${x.id}`}
             onClick={() => apply(x.id)}
-            onPointerEnter={(e) => e.pointerType === 'mouse' && (triedLook(s.view).value = presetLook(x, amount))}
+            onPointerEnter={(e) =>
+              e.pointerType === 'mouse' && (triedLook(s.view).value = presetLook(x, amount))
+            }
             onPointerLeave={() => (triedLook(s.view).value = null)}
           >
             <Thumb s={s} picture={small} look={x.look} />
@@ -261,11 +264,7 @@ const ownLook = (s: ProjectSession, target: Target, id?: string): Partial<LookSe
 };
 
 /** Who says what a field of a look is: the shot, its scene, the film, or nobody. */
-function saidBy(
-  s: ProjectSession,
-  place: { id: string; scene: string },
-  key: LookFieldName,
-): Target | null {
+function saidBy(s: ProjectSession, place: { id: string; scene: string }, key: LookFieldName): Target | null {
   const film = s.doc.getFilm();
   if (place.id && s.doc.getShotFilm(place.id).look?.[key] !== undefined) return 'shot';
   if (place.scene && film.scenes[place.scene]?.look?.[key] !== undefined) return 'scene';

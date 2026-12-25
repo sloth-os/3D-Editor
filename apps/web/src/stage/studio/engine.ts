@@ -1,6 +1,7 @@
 import {
   SceneDoc,
   SceneEvaluator,
+  characterSkeleton,
   createEditorState,
   createOperatorRegistry,
   effectBody,
@@ -13,10 +14,19 @@ import {
   type CharacterSpec,
   type OperatorContext,
   type SoftwareRenderOptions,
+  type Mat4,
   type Vec3,
+  cross3,
+  dot3,
+  identity4,
+  invert4,
+  multiply4,
+  normalize3,
+  sub3,
+  transformPoint3,
 } from '@3d-editor/core';
 import type { Answer } from '../../playback/doc-thread';
-import type { EffectWish, PersonWish, SetWish, StudioPicture, StudioRequest } from './protocol';
+import type { EffectWish, PersonWish, PropWish, SetWish, StudioPicture, StudioRequest } from './protocol';
 
 /*
  * The work of the studio worker: each wish gets a scene of its own, made with the same operators the
@@ -32,6 +42,8 @@ interface Stage {
   evaluator: SceneEvaluator;
   /** What was made in it. */
   id: string;
+  /** The rig that lights a person. */
+  rig: string;
   run<T = Record<string, unknown>>(id: string, params: Record<string, unknown>): T;
 }
 
@@ -49,6 +61,7 @@ function openStage(key: string): Stage {
     doc,
     evaluator: new SceneEvaluator(doc),
     id: '',
+    rig: '',
     run<T>(id: string, params: Record<string, unknown>): T {
       const r = registry.run<T>(ctx, id, params);
       if (!r.ok) throw new Error(r.error);
@@ -98,6 +111,19 @@ function ground(s: Stage, color: Vec3): void {
   s.doc.updateObject(plane.id, { material_slots: [m] });
 }
 
+/** A wall behind: what a rig throws on the background is part of it. */
+function wall(s: Stage, away: number, color: Vec3): void {
+  const known = new Set(s.doc.listObjects().map((o) => o.id));
+  s.run('mesh.primitive_plane_add', { size: 60 });
+  const plane = s.doc.listObjects().find((o) => !known.has(o.id))!;
+  const m = s.doc.addMaterial({ name: 'Wall', base_color: [...color, 1], roughness: 0.95, metallic: 0 });
+  s.doc.updateObject(plane.id, {
+    material_slots: [m],
+    location: [0, away, 0],
+    rotation_euler: [Math.PI / 2, 0, 0],
+  });
+}
+
 function sun(s: Stage, energy: number, color: Vec3): void {
   s.run('object.light_add', { type: 'SUN', location: [0, 0, 30] });
   const o = s.doc.listObjects().find((x) => x.type === 'LIGHT')!;
@@ -110,57 +136,122 @@ const FACE_FRAME = 40;
 const FOV = 0.42;
 
 function person(w: PersonWish, width: number, height: number): StudioPicture {
-  const s = stageOf(`person ${JSON.stringify(w.spec)} ${w.rig ?? ''}`, (t) => {
-    t.doc.updateWorld({
-      environment: 'NONE',
-      color: w.rig ? [0.012, 0.014, 0.02] : [0.3, 0.34, 0.4],
-      strength: 1,
-    });
-    const spec: CharacterSpec = mergeCharacterSpec(w.spec, { detail: w.view === 'body' ? 0 : 1 });
-    t.id = t.run<{ character: string }>('character.create', {
-      ...spec,
-      name: 'P',
-      location: [0, 0, 0],
-    }).character;
-    ground(t, w.rig ? [0.1, 0.1, 0.11] : [0.32, 0.37, 0.44]);
-    if (!w.rig) sun(t, 3, [1, 0.95, 0.88]);
-  });
+  const s = stageOf(
+    `person ${JSON.stringify(w.spec)} ${w.view === 'body' ? 'far' : ''} ${w.rig ? 'lit' : ''}`,
+    (t) => {
+      t.doc.updateWorld({
+        environment: 'NONE',
+        color: w.rig ? [0.012, 0.014, 0.02] : [0.3, 0.34, 0.4],
+        strength: 1,
+      });
+      const spec: CharacterSpec = mergeCharacterSpec(w.spec, { detail: w.view === 'body' ? 0 : 1 });
+      t.id = t.run<{ character: string }>('character.create', {
+        ...spec,
+        name: 'P',
+        location: [0, 0, 0],
+      }).character;
+      ground(t, w.rig ? [0.1, 0.1, 0.11] : [0.32, 0.37, 0.44]);
+      if (w.rig) wall(t, 2.6, [0.12, 0.125, 0.14]);
+      else sun(t, 3, [1, 0.95, 0.88]);
+    },
+  );
   const d = resolveCharacter(w.spec);
   const head = d.height / d.build.heads;
   if (w.expression || w.controls) {
     if (faceEvents(s.doc.getObject(s.id)).length) s.run('character.face_clear', { character: s.id });
     if (w.controls)
-      s.run('character.face_key', { character: s.id, controls: w.controls, frame: FACE_FRAME, in: 0 });
+      s.run('character.face_key', {
+        character: s.id,
+        controls: w.controls,
+        frame: FACE_FRAME,
+        blend_frames: 0,
+      });
     else if (w.expression !== 'neutral')
       s.run('character.expression', { character: s.id, expression: w.expression, frame: FACE_FRAME, in: 0 });
   }
+  const frame = FACE_FRAME + 2;
+  const at = headPlaces(s, d, frame);
+  const tall0 = at.top[2] - at.chin[2];
   const target: Vec3 =
     w.view === 'body'
       ? [0, 0, d.height * 0.49]
       : w.view === 'bust'
-        ? [0, 0, d.height - head * 0.86]
-        : [0, 0, d.height - head * 0.47];
+        ? [at.top[0], at.top[1], at.top[2] - head * 0.86]
+        : [at.top[0], at.top[1], at.chin[2] + tall0 * 0.55];
   // hair and hats need room above; a wide picture is cut to the height
-  const room = w.view === 'body' ? d.height * 1.2 : head * (w.view === 'bust' ? 2.15 : 1.36);
+  const room = w.view === 'body' ? d.height * 1.2 : w.view === 'bust' ? head * 2.15 : tall0 * 1.42;
   const across = w.view === 'body' ? 0.5 * d.height : room * 0.95;
   const tall = Math.max(room, (across * height) / width);
   const away = tall / 2 / Math.tan(FOV / 2);
   const turn = ((w.turn ?? 18) * Math.PI) / 180;
   const position: Vec3 = [
-    Math.sin(turn) * away,
-    -Math.cos(turn) * away,
+    target[0] + Math.sin(turn) * away,
+    target[1] - Math.cos(turn) * away,
     target[2] + away * (w.view === 'body' ? 0.08 : 0.03),
   ];
-  if (w.rig && !s.doc.listObjects().some((o) => o.name === 'Studio Rig')) {
-    s.run('object.camera_add', { location: position });
-    const cam = s.doc.listObjects().find((o) => o.type === 'CAMERA')!;
-    s.run('light_rig.add', { rig: w.rig, subject: s.id, camera: cam.id, frame: 1, name: 'Studio Rig' });
+  if (w.rig && s.rig !== w.rig) {
+    if (s.rig) s.run('light_rig.remove', { all: true });
+    if (!s.doc.listObjects().some((o) => o.type === 'CAMERA'))
+      s.run('object.camera_add', { location: position });
+    const camera = s.doc.listObjects().find((o) => o.type === 'CAMERA')!.id;
+    s.run('light_rig.add', { rig: w.rig, subject: s.id, camera, frame: 1 });
+    s.rig = w.rig;
   }
-  return shoot(s, width, height, {
-    frame: FACE_FRAME + 2,
+  const picture = shoot(s, width, height, {
+    frame,
     view: { position, target, fovY: FOV },
     ...(w.rig ? {} : { background: [0.55, 0.61, 0.68, 1] }),
   });
+  if (w.view !== 'face') return picture;
+  const seen = seenFrom(position, target, FOV, width / height);
+  return {
+    ...picture,
+    places: Object.fromEntries(Object.entries(at.parts).map(([k, p]) => [k, seen(p)])),
+  };
+}
+
+/** Where the head of a person stands at a frame, whatever its posture, and the parts of its face (world). */
+function headPlaces(
+  s: Stage,
+  d: ReturnType<typeof resolveCharacter>,
+  frame: number,
+): { top: Vec3; chin: Vec3; parts: Record<string, Vec3> } {
+  const { face, marks, rest } = characterSkeleton(d);
+  const ev = s.evaluator.evaluate(frame).byId.get(s.id);
+  const [posed, was] = [ev?.pose?.bones.get('head')?.matrix, rest.get('head')];
+  const m =
+    posed && was
+      ? multiply4(ev!.worldMatrix as Mat4, multiply4(posed as Mat4, invert4(was)))
+      : ((ev?.worldMatrix ?? identity4()) as Mat4);
+  const to = (x: number, y: number, z: number): Vec3 => transformPoint3(m, [x, y, z]);
+  const parts: Record<string, Vec3> = {};
+  const front = face.eye.L[1] - face.eyeR;
+  for (const side of ['L', 'R'] as const) {
+    const [x, , z] = face.eye[side];
+    const out = Math.sign(x);
+    parts[`brow.${side}`] = to(x + out * face.eyeR * 0.3, front, z + face.brow);
+    parts[`inner.${side}`] = to(x * 0.45, front, z + face.brow * 0.95);
+    parts[`lid.${side}`] = to(x + out * face.eyeR * 0.1, front, z + face.eyeR * 0.6);
+    parts[`cheek.${side}`] = to(x * 1.3, front, (z + face.mouth.z) / 2 - face.eyeR * 0.15);
+    parts[`corner.${side}`] = to(out * face.mouth.half, front, face.mouth.z + face.mouth.curve);
+  }
+  parts.gaze = to(0, front, face.eye.L[2]);
+  parts.lips = to(0, front, face.mouth.z);
+  parts.jaw = to(0, front, (marks.chin + face.mouth.z) / 2 - (face.mouth.z - marks.chin) * 0.25);
+  return { top: to(0, 0, d.height), chin: to(0, 0, marks.chin), parts };
+}
+
+/** The place of a point on a picture taken from `eye`, 0 … 1 from the upper left. */
+function seenFrom(eye: Vec3, target: Vec3, fovY: number, aspect: number): (p: Vec3) => [number, number] {
+  const ahead = normalize3(sub3(target, eye));
+  const right = normalize3(cross3(ahead, [0, 0, 1]));
+  const up = cross3(right, ahead);
+  const k = 1 / Math.tan(fovY / 2);
+  return (p) => {
+    const v = sub3(p, eye);
+    const depth = dot3(v, ahead);
+    return [0.5 + (dot3(v, right) * k) / depth / aspect / 2, 0.5 - (dot3(v, up) * k) / depth / 2];
+  };
 }
 
 function set(w: SetWish, width: number, height: number): StudioPicture {
@@ -185,6 +276,42 @@ function set(w: SetWish, width: number, height: number): StudioPicture {
       warnings: [],
     },
   };
+}
+
+function prop(w: PropWish, width: number, height: number): StudioPicture {
+  // small things are many: none of them is worth keeping its scene
+  const s = openStage('');
+  s.doc.updateWorld({ environment: 'NONE', color: [0.42, 0.46, 0.52], strength: 1 });
+  ground(s, [0.36, 0.4, 0.45]);
+  sun(s, 2.8, [1, 0.95, 0.88]);
+  const { dimensions: size, object } = s.run<{ dimensions: Vec3; object: string }>('set.prop', {
+    ...w.params,
+    location: [0, 0, 0],
+  });
+  const box = boundsOf(s.doc.getMesh(s.doc.getObject(object)!.data!)!.positions);
+  const middle = [0, 1, 2].map((a) => (box.lo[a] + box.hi[a]) / 2) as Vec3;
+  const across = Math.hypot(size[0], size[1]) * 0.86;
+  const tall = Math.max(size[2] * 1.12 + size[1] * 0.3, (across * height) / width, 0.02);
+  const away = tall / 2 / Math.tan(FOV / 2) + size[1] / 2;
+  return shoot(s, width, height, {
+    frame: 1,
+    view: {
+      position: [middle[0] + away * 0.5, middle[1] - away * 0.82, middle[2] + away * 0.34],
+      target: middle,
+      fovY: FOV,
+    },
+    background: [0.62, 0.66, 0.71, 1],
+  });
+}
+
+function boundsOf(positions: readonly number[]): { lo: Vec3; hi: Vec3 } {
+  const lo: Vec3 = [Infinity, Infinity, Infinity];
+  const hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  positions.forEach((v, i) => {
+    lo[i % 3] = Math.min(lo[i % 3], v);
+    hi[i % 3] = Math.max(hi[i % 3], v);
+  });
+  return { lo, hi };
 }
 
 /** Seconds a moving picture of an effect that goes on lasts. */
@@ -270,6 +397,7 @@ function effect(w: EffectWish, width: number, height: number): StudioPicture {
 export function drawWish({ wish, width, height }: Omit<StudioRequest, 'id'>): StudioPicture {
   if (wish.kind === 'person') return person(wish, width, height);
   if (wish.kind === 'set') return set(wish, width, height);
+  if (wish.kind === 'prop') return prop(wish, width, height);
   return effect(wish, width, height);
 }
 

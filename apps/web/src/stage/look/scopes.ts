@@ -49,7 +49,12 @@ function lines(g: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 /** Lays counts over the canvas as light: the more pixels, the brighter. */
-function glow(g: CanvasRenderingContext2D, w: number, h: number, paint: (px: Uint8ClampedArray) => void): void {
+function glow(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  paint: (px: Uint8ClampedArray) => void,
+): void {
   const image = g.getImageData(0, 0, w, h);
   paint(image.data);
   g.putImageData(image, 0, 0);

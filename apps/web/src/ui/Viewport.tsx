@@ -653,7 +653,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
         onDrop={(e) => {
           e.preventDefault();
           // a model dragged from the Asset Browser lands where it was dropped; files are imported
-          if (dropAsset(e)) return;
+          if (dropAsset(e) || stageModule.drop?.(e)) return;
           const files = [...(e.dataTransfer?.files ?? [])];
           if (files.length) void importFiles(files);
         }}

@@ -19,7 +19,9 @@ export function Wheel(p: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const at = toWheel(p.value, p.reach);
-  const drag = useRef<{ x: number; y: number; from: { x: number; y: number }; last: Vec3 | null } | null>(null);
+  const drag = useRef<{ x: number; y: number; from: { x: number; y: number }; last: Vec3 | null } | null>(
+    null,
+  );
   useEffect(() => {
     const g = canvas.current?.getContext('2d');
     if (!g) return;
@@ -29,7 +31,8 @@ export function Wheel(p: {
     g.clearRect(0, 0, n, n);
     const rim = g.createConicGradient(0, c, c);
     // canvas angles go clockwise from the right, the wheel's the other way
-    for (let i = 0; i <= 24; i++) rim.addColorStop(i / 24, `rgb(${rimColour(-(i / 24) * 2 * Math.PI).join(',')})`);
+    for (let i = 0; i <= 24; i++)
+      rim.addColorStop(i / 24, `rgb(${rimColour(-(i / 24) * 2 * Math.PI).join(',')})`);
     g.fillStyle = rim;
     g.beginPath();
     g.arc(c, c, r, 0, 7);

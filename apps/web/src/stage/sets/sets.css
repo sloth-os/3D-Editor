@@ -1,0 +1,79 @@
+.sets-panel > .stage-title .select {
+  flex: 1;
+  min-width: 0;
+}
+.sets-seen {
+  display: grid;
+  gap: 5px;
+  padding: 0 8px 8px;
+}
+.sets-seen .creator-picture {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.sets-turn {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  opacity: 0.85;
+}
+.sets-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sets-do > * {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+.sets-find {
+  display: flex;
+  gap: 5px;
+}
+.sets-find > * {
+  flex: 1 1 50%;
+  min-width: 0;
+}
+.look-tiles.sets-things {
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  max-height: 268px;
+}
+.sets-things > .hint {
+  grid-column: 1 / -1;
+}
+.sets-thing {
+  cursor: grab;
+}
+.sets-thing > button {
+  width: 100%;
+}
+.sets-spots {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.sets-spots li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 1px 0 1px 6px;
+  border-radius: var(--radius);
+}
+.sets-spots li:hover {
+  background: var(--bg-hover);
+}
+.sets-spots li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sets-spots .btn {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

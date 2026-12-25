@@ -38,7 +38,13 @@ export interface EffectWish {
   at?: number;
 }
 
-export type StudioWish = PersonWish | SetWish | EffectWish;
+export interface PropWish {
+  kind: 'prop';
+  /** Parameters of `set.prop`. */
+  params: Record<string, unknown> & { model: string };
+}
+
+export type StudioWish = PersonWish | SetWish | EffectWish | PropWish;
 
 export interface StudioRequest {
   id: number;
@@ -53,4 +59,9 @@ export interface StudioPicture {
   data: Uint8ClampedArray;
   /** Of a set: what it has, for the caption. */
   facts?: { cameras: number; marks: number; warnings: string[] };
+  /**
+   * Of a face: where its parts are on the picture, 0 … 1 from the upper left; `.L` and `.R` are its own left
+   * and right.
+   */
+  places?: Record<string, [number, number]>;
 }
