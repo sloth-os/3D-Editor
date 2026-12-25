@@ -60,7 +60,10 @@ export function serveFrames(
       }
       if (!entry) throw new Error('No document yet');
       const result = await draw(entry, r.wish);
-      post({ id: r.id, ok: true, result }, result.data ? [result.data.buffer] : result.film ? [result.film.buffer] : []);
+      post(
+        { id: r.id, ok: true, result },
+        result.data ? [result.data.buffer] : result.film ? [result.film.buffer] : [],
+      );
     } catch (e) {
       post({ id: r.id, ok: false, error: e instanceof Error ? e.message : String(e) }, []);
     }

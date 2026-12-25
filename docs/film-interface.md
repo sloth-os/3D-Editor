@@ -13,20 +13,20 @@ The tabs at the top follow the way a film is made, from left to right; on a phon
 workspace chooses the tab the area under the viewport opens on, the panels in the right column and,
 where it helps, how the viewport looks. Everything else stays where you put it.
 
-| Workspace | For                                            | Below the viewport                                      | Right column                                          | Entering it           |
-| --------- | ---------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- | --------------------- |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                 | **Tools**, Director (Shots)                           |                       |
-| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                                              |                       |
-| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Sets, **Properties**                                  |                       |
-| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                                            |                       |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                                            | Material Preview      |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Director, Creator, Face, **Pose**, Motion |                       |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | **Properties**, Face, Pose, Motion                    |                       |
-| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | **Effects**, Properties                               |                       |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | **Look**, Light, Properties                           | Rendered, camera view |
-| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet        | **Clip**, Director (Shots)                            | The film              |
-| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)                       | The film              |
-| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                                            |                       |
+| Workspace | For                                            | Below the viewport                                      | Right column                                          | Entering it                          |
+| --------- | ---------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------ |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                 | **Tools**, Director (Shots)                           |                                      |
+| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                                              |                                      |
+| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Sets, **Properties**                                  |                                      |
+| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                                            |                                      |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                                            | Material Preview                     |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | **Properties**, Face, Pose, Motion                    |                                      |
+| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | **Effects**, Properties                               |                                      |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
+| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet        | **Clip**, Director (Shots)                            | The film                             |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)                       | The film                             |
+| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                                            |                                      |
 
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
