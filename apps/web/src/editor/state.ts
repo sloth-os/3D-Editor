@@ -174,6 +174,11 @@ export class ViewState {
    * what lies over it (playback/transport.ts keeps `filmPicture`). Never on in the embedded desk.
    */
   readonly filmView = signal(false);
+  /**
+   * Rendered shading shows the scene as the film will: the shot at the frame with its own sets, world and
+   * lights, finished with its look (viewport/film-hook.ts). Never on in the embedded desk.
+   */
+  readonly filmLook = signal(false);
   /** What the film shows now; null while the film view is off or the film has no shots. */
   readonly filmPicture = signal<ShownPicture | null>(null);
   /** How the film is drawn there; the scene keeps its own shading. */

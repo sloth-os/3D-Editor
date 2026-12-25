@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getShots, listMedia, readSubtitles, writeSrt, writeVtt, writeWav } from '../src';
+import { getShots, listMedia, readSubtitleFile, writeSrt, writeVtt, writeWav } from '../src';
 import { encodePNG } from '../src/render/png';
 import { filmEditor, undoManager } from './film-script-fixture';
 import { tinyFont } from './font-helpers';
@@ -86,12 +86,12 @@ describe('subtitle files', () => {
   ];
 
   it('are read back as they were written', () => {
-    const lines = readSubtitles(writeVtt(cues));
+    const lines = readSubtitleFile(writeVtt(cues));
     expect(lines).toEqual([
       { from: 1.5, to: 3.25, text: 'Where is it?\nTell me.', speaker: 'Mira' },
       { from: 3661, to: 3662.5, text: 'Rain & <wind>' },
     ]);
-    expect(readSubtitles(writeSrt([cues[0]]))).toEqual([
+    expect(readSubtitleFile(writeSrt([cues[0]]))).toEqual([
       { from: 1.5, to: 3.25, text: 'Where is it?\nTell me.' },
     ]);
   });
@@ -99,13 +99,13 @@ describe('subtitle files', () => {
   it('are read as other programs write them', () => {
     const srt =
       '\uFEFF1\r\n0:00:01,5 --> 0:00:02,000 X1:10 Y1:20\r\n{\\an8}<i>Hush.</i>\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n<font color="#fff">12</font>\r\n\r\n3\r\n00:00:05,000 --> 00:00:05,000\r\nno time\r\n';
-    expect(readSubtitles(srt)).toEqual([
+    expect(readSubtitleFile(srt)).toEqual([
       { from: 1.5, to: 2, text: 'Hush.' },
       { from: 3, to: 4, text: '12' },
     ]);
     const vtt =
       'WEBVTT\n\nNOTE a word\n\nintro\n00:01.000 --> 00:02.000 align:start\n<v.loud Theo>Stop!</v>\n';
-    expect(readSubtitles(vtt)).toEqual([{ from: 1, to: 2, text: 'Stop!', speaker: 'Theo' }]);
-    expect(readSubtitles('Only words')).toEqual([]);
+    expect(readSubtitleFile(vtt)).toEqual([{ from: 1, to: 2, text: 'Stop!', speaker: 'Theo' }]);
+    expect(readSubtitleFile('Only words')).toEqual([]);
   });
 });

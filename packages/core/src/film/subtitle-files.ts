@@ -37,7 +37,7 @@ function plainText(line: string): string {
 }
 
 /** The subtitles of a file, in the order they come; empty when it holds none. */
-export function readSubtitles(text: string): SubtitleLine[] {
+export function readSubtitleFile(text: string): SubtitleLine[] {
   const out: SubtitleLine[] = [];
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
   for (let i = 0; i < lines.length; i++) {

@@ -16,10 +16,12 @@ import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { filmModule } from '../playback/hooks';
 import { stageModule } from '../stage/hooks';
+import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
 import { registerPanel } from './panels';
 
 stageModule.load = () => import('../stage/stage');
+finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
 mediaImport.load = () => import('../io/media');
 // a file dropped beside the areas that take files themselves comes in too, instead of the browser

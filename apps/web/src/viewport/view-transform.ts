@@ -229,6 +229,18 @@ function curveTexture(view: ViewTransform): THREE.DataTexture {
   return t;
 }
 
+/** The uniforms of a view transform for shaders with the functions of {@link VIEW_TRANSFORM_SHADER}. */
+export function viewTransformUniforms(view: ViewTransform | string | undefined): {
+  mode: number;
+  inset: number;
+  outset: number;
+  curve: THREE.Texture | null;
+} {
+  const vt = viewTransformOf(view);
+  const { mode, inset, outset } = PARAMS[vt];
+  return { mode, inset, outset, curve: mode === 1 ? curveTexture(vt) : null };
+}
+
 /**
  * The output pass of the viewport and of rasterized final renders (instead of three.js's
  * OutputPass): exposure, Blender view transform and sRGB encoding (see the file comment).
@@ -242,14 +254,9 @@ export class ViewTransformPass extends ShaderPass {
 
   /** Sets the view transform (unknown values: STANDARD) and the exposure in stops. */
   setTransform(view: ViewTransform | string | undefined, exposureStops = 0): void {
-    const vt = viewTransformOf(view);
-    const p = PARAMS[vt];
-    this.view = vt;
+    this.view = viewTransformOf(view);
     const u = this.uniforms as typeof VIEW_TRANSFORM_SHADER.uniforms;
-    u.mode.value = p.mode;
-    u.inset.value = p.inset;
-    u.outset.value = p.outset;
+    for (const [k, v] of Object.entries(viewTransformUniforms(view))) this.uniforms[k].value = v;
     u.exposure.value = Math.pow(2, Number.isFinite(exposureStops) ? exposureStops : 0);
-    u.curve.value = p.mode === 1 ? curveTexture(vt) : null;
   }
 }
