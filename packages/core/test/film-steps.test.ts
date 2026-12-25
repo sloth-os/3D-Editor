@@ -87,8 +87,8 @@ describe('the steps of a film', () => {
       'look',
       'titles',
       'music',
+      // sound.design makes the sounds of what happens with those of the places
       'ambience',
-      'sounds',
     ]);
     expect(states(e.doc)).toMatchObject({
       settings: 'done',
@@ -97,13 +97,15 @@ describe('the steps of a film', () => {
       check: 'done',
     });
     // each scene has the place its heading names, and what is heard there
-    const kinds = e.doc
-      .listStrips()
-      .flatMap((s) => (s.bus === 'AMBIENCE' && s.sound ? [e.doc.getSound(s.sound)!] : []));
-    expect(kinds.map((s) => (s.recipe as { generator: string }).generator).sort()).toEqual([
-      'ambience.rain',
-      'ambience.room',
-    ]);
+    const kinds = new Set(
+      e.doc
+        .listStrips()
+        .flatMap((s) =>
+          s.bus === 'AMBIENCE' && s.sound ? [e.doc.getSound(s.sound)!.recipe!.generator] : [],
+        ),
+    );
+    expect(kinds).toContain('ambience.rain');
+    expect(kinds).toContain('ambience.room');
     expect(filmChecks(e.doc).filter((f) => f.severity === 'error')).toEqual([]);
   });
 
@@ -158,20 +160,19 @@ describe('the steps of a film', () => {
       const [call] = step(e.doc, 'ambience').calls;
       // what is proposed can be sent
       e.ok(call.operator, call.params);
-      const [strip] = e.doc.listStrips();
-      e.ok('film.strip_remove', { strip: strip.id });
-      return [call.params.generator, call.params.params];
+      const beds = e.doc.listStrips().filter((s) => s.bus === 'AMBIENCE' && s.loop);
+      const heard = beds.map((s) => e.doc.getSound(s.sound!)!.recipe!);
+      e.ok('film.strip_remove', { strip: e.doc.listStrips().map((s) => s.id) });
+      return Object.fromEntries(heard.map((r) => [r.generator, r.params]));
     };
-    expect(hears('EXT. SQUARE - DUSK', 'It snows.')).toEqual([
-      'ambience.wind',
-      { kind: 'SNOW', strength: 0.15 },
-    ]);
-    expect(hears('INT. HUT - NIGHT', 'A blizzard rages outside.')).toEqual([
-      'ambience.wind',
-      { kind: 'HOWL', strength: 0.8 },
-    ]);
-    expect(hears('INT. KITCHEN - DAY', 'Rain on the panes.')).toEqual(['ambience.rain', { on: 'WINDOW' }]);
-    expect(hears('EXT. SQUARE - DAY', 'Nobody is there.')[0]).not.toBe('ambience.rain');
+    expect(hears('EXT. SQUARE - DUSK', 'It snows.')['ambience.wind']).toMatchObject({ kind: 'SNOW' });
+    expect(hears('INT. HUT - NIGHT', 'A blizzard rages outside.')['ambience.wind']).toMatchObject({
+      kind: 'HOWL',
+    });
+    expect(hears('INT. KITCHEN - DAY', 'Rain on the panes.')['ambience.rain']).toMatchObject({
+      on: 'WINDOW',
+    });
+    expect(hears('EXT. SQUARE - DAY', 'Nobody is there.')).not.toHaveProperty('ambience.rain');
   });
 
   it('see which effect a script asks for, and take a like one for it', () => {

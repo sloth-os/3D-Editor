@@ -17,6 +17,7 @@ import {
   soundOfRecipe,
 } from './placing';
 import { registerMusicOperators } from './music/operators';
+import { registerPictureOperators } from './picture/operators';
 import { registerVoiceOperators } from './voice/operators';
 import { readWav, wavInfo } from './wav';
 
@@ -292,4 +293,5 @@ export function registerSoundOperators(reg: OperatorRegistry): void {
 
   registerVoiceOperators(reg);
   registerMusicOperators(reg);
+  registerPictureOperators(reg);
 }

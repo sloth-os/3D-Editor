@@ -273,6 +273,33 @@ describe('listenFilm', () => {
     expect(two.height).toBeGreaterThan(one.height);
   });
 
+  it('says which sounds are cut off flat, which are played nowhere, and that the cut has changed', async () => {
+    const doc = SceneDoc.create();
+    setShots(doc, [
+      { id: 'shot000000000000', name: 'One', frame_start: 1, frame_end: 48 },
+      { id: 'shot000000000001', name: 'Two', frame_start: 49, frame_end: 96 },
+    ]);
+    const x = tone(2, 1.6).map((v) => Math.max(-1, Math.min(1, v)));
+    const strip = lay(doc, 'EFFECTS', x, 0);
+    const codes = async () => (await listenFilm(doc, { width: 0 })).findings.map((f) => f.code);
+    expect(await codes()).toContain('sound_clipped');
+    expect(await codes()).not.toContain('sound_unused');
+    doc.addSound({
+      name: 'Left over',
+      source: 'RECIPE',
+      recipe: { generator: 'sfx.bell', params: {}, seed: 1 },
+    });
+    expect((await listenFilm(doc, { width: 0 })).unused).toEqual(['Left over']);
+    expect(await codes()).toContain('sound_unused');
+    const id = typeof strip === 'string' ? strip : doc.listStrips()[0].id;
+    doc.updateFilm({
+      sound_design: { strips: [{ strip: id, key: 'steps:shot000000000001:a:WOOD', mark: '' }], rooms: {} },
+    });
+    expect(await codes()).not.toContain('sound_outdated');
+    setShots(doc, [{ id: 'shot000000000000', name: 'One', frame_start: 1, frame_end: 48 }]);
+    expect(await codes()).toContain('sound_outdated');
+  });
+
   it('has a severity for every code and nothing else', () => {
     const all: Record<FilmHeardCode, true> = {
       line_buried: true,
@@ -280,6 +307,9 @@ describe('listenFilm', () => {
       sound_silent: true,
       sound_loudness: true,
       sound_limited: true,
+      sound_clipped: true,
+      sound_unused: true,
+      sound_outdated: true,
     };
     expect(Object.keys(FILM_HEARD_SEVERITY).sort()).toEqual(Object.keys(all).sort());
   });

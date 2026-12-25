@@ -66,6 +66,27 @@ export interface SpeechData {
   words: SpeechWord[];
 }
 
+/** Rooms a sound can be heard in, and what it can come through (audio/space.ts). */
+export const SOUND_ROOMS = [
+  'SMALL_ROOM',
+  'ROOM',
+  'HALL',
+  'CHURCH',
+  'CAVE',
+  'OUTDOORS',
+  'UNDERWATER',
+  'NEXT_DOOR',
+  'PHONE',
+  'RADIO',
+] as const;
+export type SoundRoomType = (typeof SOUND_ROOMS)[number];
+
+export interface SoundRoom {
+  type: SoundRoomType;
+  /** 0 nothing of it … 1 all: far from the microphone, or only through the telephone. */
+  amount: number;
+}
+
 /** A sound datablock: an encoded audio file (its bytes: SceneDoc.getSoundBytes), or a recipe. */
 export interface SoundData {
   id: string;
@@ -173,6 +194,12 @@ export interface StripData {
   loop: boolean;
   /** Level changes over the strip: [frame from the strip's start, dB], linear in dB between them. */
   envelope: [number, number][];
+  /** Where it is over the strip: [frame from the strip's start, pan]; it then stands for `pan`. */
+  pan_curve?: [number, number][];
+  /** Hertz above which it is softened: far away, or behind a wall (absent: nothing is). */
+  lowpass?: number;
+  /** The room it sounds in. Absent: a line or an effect sounds in the room of its shot's scene; null: in none. */
+  room?: SoundRoom | null;
 
   // pictures (TITLE, SUBTITLE, IMAGE, COLOR, ADJUSTMENT)
   opacity: number;
@@ -577,6 +604,8 @@ export interface FilmSceneInfo {
   acting?: SceneActing;
   /** What its light was laid for (light_rig.auto, sets/light/lit.ts); absent: it was not laid by itself. */
   lit?: string;
+  /** The room its lines and effects sound in (absent: none). */
+  room?: SoundRoom;
 }
 
 /** Where somebody of a script scene is when it begins. */
@@ -620,6 +649,76 @@ export interface SceneActing {
    * of its keys in the scene (another one now: they were changed by hand).
    */
   parts: { who: string; object: string; mark: string }[];
+  /** What was touched, stepped on or let go when, for its sound (absent: not known). */
+  touches?: SceneTouch[];
+}
+
+/** A moment of the acting that is heard: a hit of a clip, or a thing taken or let go. */
+export interface SceneTouch {
+  who: string;
+  /** Who does it, as an object. */
+  object: string;
+  frame: number;
+  /** What a hit of the clip is called ('tap', 'rattle', 'knee'), or 'take' and 'let go'. */
+  what: string;
+  /** The clip, '' for none; the thing taken or let go. */
+  clip: string;
+  thing?: string;
+  /** The words of the script it comes from. */
+  text: string;
+}
+
+/** A strip `sound.design` made, and how it was then: one that is no longer so was changed by hand. */
+export interface DesignedStrip {
+  strip: string;
+  /** What it is for: making the same again replaces it. */
+  key: string;
+  mark: string;
+}
+
+/** What somebody chose for the sound of a scene's place, in place of what the film tells of it. */
+export interface PlaceSoundChoice {
+  /** Words for the place ('forest', 'kitchen'). */
+  place?: string;
+  inside?: boolean;
+  night?: boolean;
+  /** 0…1 each. */
+  rain?: number;
+  wind?: number;
+  snow?: number;
+  thunder?: boolean;
+  /** dB added to it. */
+  level?: number;
+  /** Seconds its sound begins before its picture, and goes on after it. */
+  lead?: number;
+  lag?: number;
+  /** Whether single sounds come now and then. */
+  spots?: boolean;
+}
+
+/** What somebody chose for how people are heard to move; where several fit, the last one counts. */
+export interface PeopleSoundChoice {
+  /** The object of an actor, a script scene and a shot (id); null: all. */
+  who: string | null;
+  scene: string | null;
+  shot: string | null;
+  /** Surface and shoes of sfx.steps_in_time. */
+  surface?: string;
+  shoes?: string;
+  /** dB added to steps and clothes. */
+  level?: number;
+}
+
+/** What `sound.design` has made in the film, and what was chosen for it. */
+export interface SoundDesign {
+  strips: DesignedStrip[];
+  /** The rooms it gave to scenes, by their number. */
+  rooms: Record<string, SoundRoom>;
+  /** Choices for all scenes ('*') and for single ones, by their number. */
+  places?: Record<string, PlaceSoundChoice>;
+  people?: PeopleSoundChoice[];
+  /** dB added to its parts. */
+  levels?: Record<string, number>;
 }
 
 /** Levels of the mix. */
@@ -659,4 +758,6 @@ export interface FilmSettings {
   mix: FilmMix;
   cast: FilmRole[];
   scenes: Record<string, FilmSceneInfo>;
+  /** What the film's sound was given by itself (absent: nothing). */
+  sound_design?: SoundDesign;
 }

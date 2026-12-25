@@ -167,6 +167,10 @@ export function performScene(doc: SceneDoc, scene: ScriptScene, o: PerformOption
         ...(info?.acting?.parts ?? []).filter((p) => !plays.has(p.who) && !parts.has(p.object)),
         ...[...parts].map(([object, who]) => ({ who, object, mark: doneInSpan(doc, object, span) ?? '' })),
       ],
+      touches: [
+        ...(info?.acting?.touches ?? []).filter((t) => !plays.has(t.who)),
+        ...writer.touches.sort((a, b) => a.frame - b.frame),
+      ],
     });
   });
   return out;
@@ -192,7 +196,8 @@ export function clearActing(doc: SceneDoc, number: string): string[] {
     for (const id of ours) clearSpan(doc, id, span);
     for (const id of ours) dropUnused(doc, id);
     const parts = acting.parts.filter((p) => !ours.has(p.object));
-    record(doc, number, parts.length ? { ...acting, parts } : null);
+    const touches = acting.touches?.filter((t) => !ours.has(t.object));
+    record(doc, number, parts.length ? { ...acting, parts, ...(touches ? { touches } : {}) } : null);
   });
   return [...new Set(acting.parts.flatMap((p) => (ours.has(p.object) ? [p.who] : [])))];
 }
