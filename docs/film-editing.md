@@ -501,6 +501,10 @@ before them (`hidden_by`). A warning says when the camera stands in something, o
 right before the lens covers the picture. As much of the move is made as has room, unless `amount`
 says how much.
 
+A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked for
+through the whole shot: put before `who`, it keeps that distance and side; from a point or a place of
+the set it starts there.
+
 A camera placed so counts as placed by hand: `film.perform` and `film.shots_from_script` leave it
 where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
 cameras of a scene anew.

@@ -4,7 +4,7 @@ import { isActor } from '../desk/characters';
 import { DeskScene, viewFromPose, type DeskSubject } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
 import { SHOT_LENS_MAX, SHOT_LENS_MIN, getShots } from '../desk/shots';
-import { FRAMING_TABLE } from '../desk/solver';
+import { FOLLOW_MOVES, FRAMING_TABLE, followedPose, followMap } from '../desk/solver';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { DESK_FRAMINGS, DESK_MOVES, type ShotData } from '../doc/types';
 import { invert4, multiply4 } from '../math/mat4';
@@ -262,8 +262,8 @@ const camera = defineOperator({
         seen ?? (about ? aimOf(about.p, holds) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
       if (Math.hypot(...aim.map((v, i) => v - position[i])) < 0.01)
         refuse('The camera stands where it is to look: give look another place');
-      const target = aimAside(position, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);
-      const pose: CameraPose = { position, target, lens };
+      const laid = (from: Vec3): Vec3 => aimAside(from, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);
+      const target = laid(position);
       if (p.move !== undefined) s.move = p.move;
       s.lens_mm = lens;
       const view = viewFromPose(position, target, lens, scene.aspect);
@@ -275,7 +275,11 @@ const camera = defineOperator({
         })
         .sort((a, b) => b.size - a.size)
         .map((x) => x.id);
-      const subjects = about ? [about.id, ...there.filter((id) => id !== about.id)] : there;
+      // it goes along with the one it is put before or looks at, whoever else is in the picture and stays there
+      const looked = typeof p.look === 'string' ? words.object(p.look) : null;
+      const one = about?.id ?? (looked && isActor(doc, looked) ? looked : null);
+      const goes = !!one && !!s.move && FOLLOW_MOVES.has(s.move);
+      const subjects = goes ? [one] : about ? [about.id, ...there.filter((id) => id !== about.id)] : there;
       if (subjects.length) s.subjects = subjects.slice(0, 16);
       const main = about?.p ?? (subjects[0] ? scene.subject(subjects[0], frame) : null);
       if (framing) s.framing = framing;
@@ -286,9 +290,20 @@ const camera = defineOperator({
       s.angle = null;
       s.height = null;
       s.layout = [];
+      // one that goes along with somebody has the picture asked for at the frame it is measured at, and starts from
+      // where that puts it at the first: before them it is there at that frame, at a place it is there at the first
+      const back = followMap(scene, s.subjects, s.move, s);
+      const on = followedPose(scene, s.subjects, s.move, s);
+      const pose: CameraPose =
+        !back || !on
+          ? { position, target, lens }
+          : about
+            ? { position: back(position, frame), target: back(target, frame), lens }
+            : { position, target: back(laid(on(position, frame)), frame), lens };
       const kept = p.aboard === undefined ? with_ : boat;
-      const ride =
-        p.aboard === undefined && places
+      const ride = back
+        ? null
+        : p.aboard === undefined && places
           ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
           : kept && rideOn(scene, kept, position, frame);
       const amount = putCamera(
