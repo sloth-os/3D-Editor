@@ -182,6 +182,20 @@ describe('props of the sets', () => {
     }
   });
 
+  it('give clouds a round outline, which stands alone before the sky', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const { mesh } = buildProp('cloud', { size: 10, seed });
+      const p = mesh.positions;
+      const apart = (a: number, b: number) =>
+        Math.hypot(...[0, 1, 2].map((i) => p[a * 3 + i] - p[b * 3 + i]));
+      const longest = Math.max(
+        ...mesh.faces.flatMap((f) => f.map((v, i) => apart(v, f[(i + 1) % f.length]))),
+      );
+      // straight pieces of 1.4 m (a seventh of the cloud) made it a polygon
+      expect(longest, `seed ${seed}`).toBeLessThan(0.95);
+    }
+  });
+
   it('build the same mesh again', () => {
     for (const d of SET_PROPS.values()) {
       const parsed = d.schema.parse({});
