@@ -36,6 +36,8 @@ export * from './script-lines';
 export * from './subtitles';
 export * from './edit';
 export * from './cut';
+export * from './ripple';
+export * from './pacing';
 export * from './calls';
 export * from './checks';
 export * from './shots-from-script';

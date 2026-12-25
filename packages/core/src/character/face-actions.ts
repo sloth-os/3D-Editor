@@ -16,7 +16,7 @@ import { transformPoint3 } from '../math/vec3';
 import { OperatorError } from '../operators/context';
 import { shakeModifiers } from '../clips/shake';
 import { requireCharacter } from './character';
-import { faceEvents, writeFace, type CurveTarget, type FaceWritten } from './face-curves';
+import { faceEvents, moveFace, writeFace, type CurveTarget, type FaceWritten } from './face-curves';
 import { parseControl, FACE_CONTROL_NAMES, type ExpressionName, type FaceValues } from './face-controls';
 import { blinkAt, eventEnd, speechFrames, type FaceEvent, type SpeechEvent } from './face-track';
 import { characterSkeleton } from './skeleton';
@@ -585,4 +585,16 @@ export function idleFace(doc: SceneDoc, character: string, o: IdleOptions) {
     }
     return { ...r, seed, swaying };
   });
+}
+
+/** Gives a character's face its events at other frames, after the curves of the whole scene were moved. */
+export function moveFaceEvents(
+  doc: SceneDoc,
+  character: string,
+  events: readonly FaceEvent[],
+  made: readonly string[],
+): string[] {
+  const { meta, spec } = requireCharacter(doc, character);
+  const { face } = characterSkeleton(resolveCharacter(spec));
+  return moveFace(doc, meta, face, events, made);
 }

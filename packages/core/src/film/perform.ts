@@ -193,7 +193,7 @@ function performOnGround(
     for (const p of cast) writer.face(p, mine(p));
     restore();
     record(doc, scene.number, {
-      made_from: madeFrom(doc, scene, times),
+      made_from: actingMadeFrom(doc, scene, times),
       parts: [
         ...(info?.acting?.parts ?? []).filter((p) => !plays.has(p.who) && !parts.has(p.object)),
         ...[...parts].map(([object, who]) => ({ who, object, mark: doneInSpan(doc, object, span) ?? '' })),
@@ -385,7 +385,7 @@ function placeOf(
 }
 
 /** A mark of what a scene's acting is made from. */
-function madeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
+export function actingMadeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
   const info = doc.getFilm().scenes[scene.number];
   return new ContentHash()
     .value(scene.beats.map((b) => b.text))
@@ -406,7 +406,7 @@ export function outdatedActing(doc: SceneDoc): string[] {
   return filmBreakdown(doc).scenes.flatMap((scene) => {
     const { acting } = scenes[scene.number] ?? {};
     const times = acting && sceneTimes(doc, scene, heardLines(doc, scene, film));
-    return times && madeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
+    return times && actingMadeFrom(doc, scene, times) !== acting.made_from ? [scene.number] : [];
   });
 }
 
