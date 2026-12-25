@@ -114,6 +114,33 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'script',
+  label: 'Script',
+  slot: 'main',
+  workspaces: ['Story'],
+  opens: true,
+  load: () => import('../film/story/ScriptPage').then((m) => m.ScriptPage),
+});
+
+registerPanel({
+  id: 'boards',
+  label: 'Boards',
+  slot: 'main',
+  workspaces: ['Story'],
+  load: () => import('../film/story/BoardsPage').then((m) => m.BoardsPage),
+});
+
+registerPanel({
+  id: 'scenes',
+  label: 'Scene',
+  slot: 'right',
+  workspaces: ['Story'],
+  before: 'director',
+  opens: true,
+  load: () => import('../film/story/ScenePanel').then((m) => m.ScenePanel),
+});
+
+registerPanel({
   id: 'films',
   label: 'Finished Films',
   slot: 'main',
@@ -143,7 +170,7 @@ registerPanel({
   label: 'Tools',
   slot: 'right',
   workspaces: TOOL_WORKSPACES,
-  opens: ['Story', 'FX', 'Lighting'],
+  opens: ['FX', 'Lighting'],
   load: () => import('./operators/ToolsPanel').then((m) => m.ToolsPanel),
 });
 

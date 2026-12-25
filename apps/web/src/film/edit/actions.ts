@@ -19,7 +19,11 @@ import { chooseShots, chooseStrips, editStateOf, known, NOTHING } from './state'
 
 /* What the edit timeline's keys, buttons and menus do. Each is one step of the undo history. */
 
-type Op = readonly [id: string, params: Record<string, unknown>];
+/** An operator; its parameters may come from what those before it answered. */
+type Op = readonly [
+  id: string,
+  params: Record<string, unknown> | ((results: readonly unknown[]) => Record<string, unknown>),
+];
 
 /** Runs operators that belong together as one step; stops at the first that refuses. */
 export function runTogether(s: ProjectSession, ops: readonly Op[]): unknown[] | null {
@@ -27,7 +31,7 @@ export function runTogether(s: ProjectSession, ops: readonly Op[]): unknown[] | 
   const { undo } = s;
   for (const [i, [id, params]] of ops.entries()) {
     const steps = undo.undoStack.length;
-    const r = runResult(id, params, 'ui');
+    const r = runResult(id, typeof params === 'function' ? params(results) : params, 'ui');
     if (!r?.ok) return null;
     results.push(r.result);
     if (i > 0 && undo.undoStack.length > steps && steps > 0) {
