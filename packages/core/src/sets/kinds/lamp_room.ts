@@ -5,6 +5,7 @@ import { Planner, facing } from '../planner';
 import { Shape, addBevelBox, addDrum } from '../shape';
 import type { SetPlan } from '../types';
 import { finish, r2, seasonColors, type SetBasics } from './define';
+import { LANTERN_FLAME } from '../props/things';
 import { cloudColor, hasStars, isDark, nightPalette, nightSky, placeLight, type SetLight } from './light';
 import { sea } from './sea';
 
@@ -366,7 +367,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     const b1 = a0 + ((a1 - a0) * (i + 1)) / bays;
     if (i < bays || open > 0) {
       bars.tint(1);
-      addTube(bars, [P(a, R + 0.02, WALL - 0.02), P(a, R + 0.02, top + 0.02)], 0.026, 6, {
+      addTube(bars, [P(a, R + 0.02, WALL - 0.02), P(a, R + 0.02, top + 0.02)], 0.026, 10, {
         mat: S.iron,
         smooth: true,
       });
@@ -590,7 +591,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     pl.lamp({
       key: 'hand_lamp_light',
       label: 'Hand Lamp Light',
-      at: [lampAt[0] + (0 - lampAt[0]) * 0.03, lampAt[1] + (0 - lampAt[1]) * 0.03, lampAt[2] + 0.16],
+      at: [lampAt[0], lampAt[1], lampAt[2] + LANTERN_FLAME * 1.15],
       energy: dark ? 34 : 0,
       color: '#ffae5e',
       size: 0.05,

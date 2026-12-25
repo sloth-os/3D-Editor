@@ -31,18 +31,20 @@ export function addOptic(
   const at = (a: number, q: number, z: number): Vec3 => [Math.cos(a) * q, Math.sin(a) * q, z];
   // the lamp in the middle
   b.tint(1);
-  addDrum(b, [0, 0, 0], r * 0.2, r * 0.16, h * 0.3, 10, { mat: m.brass, chamfer: 0.01 });
+  addDrum(b, [0, 0, 0], r * 0.2, r * 0.16, h * 0.3, near ? 24 : 14, { mat: m.brass, chamfer: 0.01 });
   addLathe(
     b,
     [
       [r * 0.1, h * 0.3],
-      [r * 0.21, h * 0.4],
+      [r * 0.175, h * 0.35],
+      [r * 0.23, h * 0.42],
       [r * 0.25, h * 0.5],
-      [r * 0.2, h * 0.62],
-      [r * 0.08, h * 0.68],
-      [0, h * 0.69],
+      [r * 0.235, h * 0.57],
+      [r * 0.18, h * 0.63],
+      [r * 0.09, h * 0.67],
+      [0, h * 0.685],
     ],
-    near ? 16 : 8,
+    near ? 32 : 18,
     { mat: m.bulb, smooth: true },
   );
   addLathe(
@@ -54,7 +56,7 @@ export function addOptic(
       [r * 0.04, h],
       [0, h],
     ],
-    8,
+    near ? 20 : 12,
     { mat: m.brass, smooth: true },
   );
   // rings of prisms: above and below lean inwards, a bull's eye in the middle of every side
@@ -68,13 +70,13 @@ export function addOptic(
     for (let i = 0; i < sides; i++) {
       const a0 = (TAU * i) / sides + 0.03;
       const a1 = (TAU * (i + 1)) / sides - 0.03;
-      const cuts = near ? 4 : 1;
+      const cuts = near ? 6 : 3;
       for (let k = 0; k < cuts; k++) {
         const u0 = a0 + ((a1 - a0) * k) / cuts;
         const u1 = a0 + ((a1 - a0) * (k + 1)) / cuts;
         const [q0, q1] = [profile(z0), profile(z1)];
         const out = eye ? 0.012 : 0.03;
-        b.tint(0.82 + 0.18 * ((i + j + k) % 2));
+        b.tint(0.86 + 0.14 * ((i + j) % 2));
         const v = [
           b.vert(at(u0, q0, z0)),
           b.vert(at(u1, q0, z0)),
@@ -83,8 +85,8 @@ export function addOptic(
           b.vert(at(u1, q1, z1)),
           b.vert(at(u0, q1, z1)),
         ];
-        b.face([v[0], v[1], v[2], v[3]], m.lens, false);
-        b.face([v[3], v[2], v[4], v[5]], m.lens, false);
+        b.face([v[0], v[1], v[2], v[3]], m.lens, true);
+        b.face([v[3], v[2], v[4], v[5]], m.lens, true);
       }
       if (near && eye && j === Math.floor(bands / 2)) {
         // the bull's eye
@@ -102,8 +104,8 @@ export function addOptic(
               [q * r * 1.2, w * r * 1.6],
               [Math.max(0, q - 0.06) * r * 1.35, w * r * 0.9],
             ],
-            14,
-            { mat: m.lens, smooth: false },
+            36,
+            { mat: m.lens, smooth: true },
           );
         tipY(b, c, Math.PI / 2, [profile(h / 2) * 1.0, 0, h / 2]);
         b.place(c, [0, 0, 0], am);
@@ -122,21 +124,24 @@ export function addOptic(
         [r * 0.08, h + r * 0.36],
         [0, h + r * 0.4],
       ],
-      24,
+      32,
       { mat: m.brass, smooth: true },
     );
   }
-  // the brass frame
+  // the brass frame (its bars bend most at their ends)
   for (let i = 0; i < sides; i++) {
     const a = (TAU * i) / sides;
-    const n = near ? 8 : 3;
+    const n = near ? 20 : 10;
     b.tint(i % 2 ? 1 : 0.9);
     addTube(
       b,
-      Array.from({ length: n + 1 }, (_, k) => at(a, profile((h * k) / n) + 0.008, (h * k) / n)),
+      Array.from({ length: n + 1 }, (_, k) => {
+        const z = (h * (1 - Math.cos((Math.PI * k) / n))) / 2;
+        return at(a, profile(z) + 0.008, z);
+      }),
       near ? 0.018 : 0.02,
-      near ? 5 : 3,
-      { mat: m.brass, smooth: true },
+      near ? 8 : 5,
+      { mat: m.brass, smooth: true, up: [-Math.sin(a), Math.cos(a), 0] },
     );
   }
   for (const z of near ? [0, h * 0.33, h * 0.67, h] : [0, h]) {
@@ -150,8 +155,8 @@ export function addOptic(
         [q + 0.03, z + 0.03],
         [q - 0.03, z + 0.03],
       ],
-      near ? 32 : 12,
-      { mat: m.brass, loop: true },
+      near ? 48 : 24,
+      { mat: m.brass, loop: true, smooth: true },
     );
   }
 }
@@ -165,7 +170,7 @@ export function buildGreatLens(o: { height: number; radius: number }): Shape {
   const foot = o.height * 0.36;
   const r = o.radius;
   b.tint(1);
-  addDrum(b, [0, 0, 0], r * 0.86, r * 0.82, 0.09, 24, { mat: LENS.iron, chamfer: 0.02 });
+  addDrum(b, [0, 0, 0], r * 0.86, r * 0.82, 0.09, 40, { mat: LENS.iron, chamfer: 0.02 });
   b.tint(0.95);
   addLathe(
     b,
@@ -180,7 +185,7 @@ export function buildGreatLens(o: { height: number; radius: number }): Shape {
       [r * 0.76, foot],
       [0, foot],
     ],
-    24,
+    40,
     { mat: LENS.paint, smooth: true },
   );
   // brass rings, rivets and the teeth it is turned by
@@ -197,7 +202,7 @@ export function buildGreatLens(o: { height: number; radius: number }): Shape {
         [q + 0.02, z + 0.04],
         [q, z + 0.05],
       ],
-      24,
+      40,
       { mat: LENS.brass, smooth: true },
     );
   }
@@ -211,7 +216,7 @@ export function buildGreatLens(o: { height: number; radius: number }): Shape {
   }
   for (let i = 0; i < 12; i++) {
     const a = (TAU * (i + 0.5)) / 12;
-    addDrum(b, [Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, 0.085], 0.022, 0.018, 0.025, 6, {
+    addDrum(b, [Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, 0.085], 0.022, 0.018, 0.025, 12, {
       mat: LENS.brass,
     });
   }
@@ -229,10 +234,10 @@ export function buildLever(o: { height: number }): Shape {
   addBevelBox(b, [-0.17, -0.24, 0], [0.17, 0.24, 0.07], 0.015, { mat: 3 });
   for (const x of [-1, 1]) {
     b.tint(0.9);
-    addPanel(b, [[-0.2, 0.07], [0.2, 0.07], ...arc(0, 0.32, 0.2, 0, Math.PI, 8)] as Vec2[], -0.012, 0.012, {
+    const n = b.vertexCount;
+    addPanel(b, [[-0.2, 0.07], [0.2, 0.07], ...arc(0, 0.32, 0.2, 0, Math.PI, 20)] as Vec2[], -0.012, 0.012, {
       mat: 0,
     });
-    const n = b.vertexCount - 2 * 11;
     b.move(n, [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, x * 0.085, 0, 0, 1]);
   }
   const s = b.vertexCount;
@@ -244,22 +249,27 @@ export function buildLever(o: { height: number }): Shape {
       [0, 0, o.height],
     ],
     0.02,
-    8,
+    12,
     { mat: 1, smooth: true },
   );
   addLathe(
     b,
     [
-      [0, o.height - 0.16],
-      [0.032, o.height - 0.15],
-      [0.036, o.height - 0.06],
-      [0.026, o.height],
-      [0, o.height + 0.012],
+      [0, o.height - 0.166],
+      [0.022, o.height - 0.165],
+      [0.028, o.height - 0.155],
+      [0.032, o.height - 0.125],
+      [0.036, o.height - 0.08],
+      [0.036, o.height - 0.045],
+      [0.031, o.height - 0.015],
+      [0.021, o.height + 0.005],
+      [0.009, o.height + 0.013],
+      [0, o.height + 0.014],
     ],
-    10,
+    24,
     { mat: 2, smooth: true },
   );
-  addDrum(b, [0, 0, 0.27], 0.05, 0.05, 0.09, 10, { mat: 1, chamfer: 0.01 });
+  addDrum(b, [0, 0, 0.27], 0.05, 0.05, 0.09, 20, { mat: 1, chamfer: 0.01 });
   tipX(b, s, 0.32, [0, 0, 0]);
   b.tint(1);
   return b;
@@ -953,7 +963,7 @@ export function buildPier(o: {
         [at[0], at[1], 2.75],
       ],
       0.06,
-      7,
+      10,
       { mat: 1, smooth: true },
     );
     const inward = -Math.sign(at[0]);
@@ -973,23 +983,29 @@ export function buildPier(o: {
       b,
       [
         [0, 0.08],
-        [0.04, 0.07],
-        [0.17, -0.02],
-        [0.16, -0.03],
+        [0.022, 0.077],
+        [0.042, 0.064],
+        [0.1, 0.028],
+        [0.168, -0.018],
+        [0.172, -0.026],
+        [0.164, -0.028],
         [0, -0.01],
       ],
-      12,
+      28,
       { mat: 2, smooth: true },
     );
     addLathe(
       b,
       [
         [0.05, -0.01],
-        [0.075, -0.07],
-        [0.06, -0.13],
+        [0.068, -0.04],
+        [0.075, -0.075],
+        [0.068, -0.11],
+        [0.045, -0.138],
+        [0.018, -0.149],
         [0, -0.15],
       ],
-      10,
+      20,
       { mat: o.lit ? 4 : 5, smooth: true },
     );
     offset(b, c, [at[0] + inward * 0.42, at[1], 2.52]);
@@ -1296,38 +1312,44 @@ export function buildFishingBoat(o: {
     b,
     [
       [0, 0.17],
-      [0.03, 0.16],
-      [0.1, 0.1],
+      [0.022, 0.166],
+      [0.035, 0.155],
+      [0.098, 0.103],
+      [0.102, 0.096],
       [0.1, 0.085],
       [0.06, 0.085],
     ],
-    10,
+    24,
     { mat: F.iron, smooth: true },
   );
   addLathe(
     b,
     [
       [0.055, -0.09],
-      [0.08, -0.03],
-      [0.08, 0.04],
+      [0.071, -0.06],
+      [0.081, -0.02],
+      [0.082, 0.02],
+      [0.074, 0.058],
       [0.06, 0.085],
     ],
-    12,
+    24,
     { mat: o.lit ? F.red_lamp : F.band, smooth: true },
   );
-  addDrum(b, [0, 0, -0.13], 0.075, 0.065, 0.045, 10, { mat: F.iron });
+  addDrum(b, [0, 0, -0.13], 0.075, 0.065, 0.045, 24, { mat: F.iron });
   for (let i = 0; i < 4; i++) {
     const a = (TAU * i) / 4;
     addTube(
       b,
       [
-        [Math.cos(a) * 0.07, Math.sin(a) * 0.07, -0.09],
-        [Math.cos(a) * 0.095, Math.sin(a) * 0.095, 0],
-        [Math.cos(a) * 0.075, Math.sin(a) * 0.075, 0.09],
+        [Math.cos(a) * 0.066, Math.sin(a) * 0.066, -0.09],
+        [Math.cos(a) * 0.084, Math.sin(a) * 0.084, -0.045],
+        [Math.cos(a) * 0.091, Math.sin(a) * 0.091, 0],
+        [Math.cos(a) * 0.087, Math.sin(a) * 0.087, 0.045],
+        [Math.cos(a) * 0.074, Math.sin(a) * 0.074, 0.09],
       ],
-      0.006,
-      3,
-      { mat: F.iron },
+      0.005,
+      6,
+      { mat: F.iron, smooth: true, up: [-Math.sin(a), Math.cos(a), 0] },
     );
   }
   offset(b, q, [0, ly - 0.28, lz - 0.04]);

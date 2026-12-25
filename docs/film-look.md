@@ -130,9 +130,16 @@ ceiling, a sunlit road fills the shade of the houses. There is nothing to set.
 
 Water, wet stone, polished floors, glass and metal mirror what stands around them, in the right
 place: a lamp shows below itself in the wet street, a wall rises out of its own reflection, and the
-sea far out mirrors the sky and not the red door the camera looks at. The rougher a material
-(`roughness`), the softer the mirrored picture; from about 0.7 on a surface shows only the colour of
-the light around it. There is nothing to set.
+sea far out mirrors the sky and not the red door the camera looks at, nor the lamp in the room from
+whose window one sees it. The rougher a material (`roughness`), the softer the mirrored picture;
+from about 0.7 on a surface shows only the colour of the light around it. There is nothing to set.
+
+### Highlights
+
+Small round things shine steadily: where a surface turns much within one pixel, its highlight gets
+as much wider and dimmer. A window bar, a rivet or a strand of hair in a wide shot has a calm edge
+of light, without a row of bright dots along it and without glitter from frame to frame. There is
+nothing to set.
 
 ### Skin, eyes, hair, cloth and leaves
 

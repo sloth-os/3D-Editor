@@ -146,6 +146,29 @@ const MOST_GLOSS = 12;
 /** Narrowest highlight (roughness squared), which holds still from frame to frame. */
 const LEAST_GLOSS = 0.02;
 
+/**
+ * How much of a lamp's highlight counts where a smooth normal turns away from the viewer (`ndv`) on a face that is
+ * seen by `square` (1 head on … 0 edge on). A round thing of a few faces shows its rim on a strip many times too
+ * broad: a grazing glint, a hairline on the round thing itself, would shine from half a face.
+ */
+export function rimShare(ndv: number, square: number): number {
+  if (ndv >= square || ndv >= 0.4) return 1;
+  if (ndv <= 0) return 0;
+  const share = ndv / square;
+  return share + (1 - share) * smooth(0.15, 0.4, ndv);
+}
+
+/** Most that is added to the width of a highlight (roughness to the fourth power). */
+const MOST_SPREAD = 0.18;
+
+/**
+ * What a highlight gets wider by (added to roughness to the fourth power) where the normal turns within an output
+ * pixel; `turn2` is the square of its change from pixel to pixel, along both sides. The lobe then covers what
+ * the pixel covers: small round things shine steadily and do not glitter from frame to frame (Tokuyoshi and
+ * Kaplanyan 2019, "Improved Geometric Specular Antialiasing").
+ */
+export const highlightSpread = (turn2: number): number => Math.min(MOST_SPREAD, 0.5 * turn2);
+
 export interface ShadePoint {
   nx: number;
   ny: number;
@@ -157,6 +180,10 @@ export interface ShadePoint {
   py: number;
   pz: number;
   ndv: number;
+  /** Share of the highlights of lamps that counts ({@link rimShare}). */
+  rim: number;
+  /** What highlights and reflections get wider by ({@link highlightSpread}). */
+  spread: number;
   /** Diffuse colour, reflectance seen head on, roughness. */
   dr: number;
   dg: number;
@@ -189,6 +216,8 @@ export class FilmShader {
     py: 0,
     pz: 0,
     ndv: 1,
+    rim: 1,
+    spread: 0,
     dr: 0,
     dg: 0,
     db: 0,
@@ -407,7 +436,7 @@ export class FilmShader {
         const lamp = L[i * stride] === SUN ? 0.005 : Math.sqrt(L[i * stride + 12] * e) * 0.7;
         const a = Math.min(1, cw + lamp);
         const f = schlick(0.04, vx * hx + vy * hy + vz * hz);
-        const k = coat * Math.min(MOST_GLOSS, f * glossLobe(ndh, ndl, ndv, a)) * ndl * seen;
+        const k = coat * Math.min(MOST_GLOSS, f * glossLobe(ndh, ndl, ndv, a)) * p.rim * ndl * seen;
         r += er * k;
         g += eg * k;
         b += eb * k;
