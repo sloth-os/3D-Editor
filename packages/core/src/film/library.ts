@@ -39,6 +39,8 @@ import { WATER_KINDS, type WaterKindName } from '../fx/water/presets';
 import { WINDS } from '../fx/wind-operator';
 import { LOOK_PRESETS } from '../look/presets';
 import { MATERIAL_PRESETS } from '../material/presets';
+import { DECAL_STAINS, type DecalShape, type DecalStain } from '../paint/decal-pictures';
+import { TEXTURE_KINDS, TEXTURE_LIBRARY, type TextureKind } from '../paint/library';
 import { LIGHT_RIGS } from '../sets/light/rigs';
 import { TIMES_OF_DAY } from '../sets/light/times';
 import { SET_KINDS } from '../sets/plan';
@@ -63,7 +65,9 @@ export const LIBRARY_KINDS = {
   light_rig: 'Lamps for a person, laid out in one step',
   prop: 'A thing in the style of the sets: furniture, trees, lamps, rocks, houses',
   model: 'A model of the built-in store in its real size: people, animals, vehicles, things',
-  material: 'A surface: metal, glass, wood, stone, cloth',
+  material: 'A plain surface: metal, glass, wood, stone, cloth',
+  texture: 'A surface with its pattern, bumps and wear: boards, bricks, rock, wool, rust',
+  decal: 'What lies on a surface: letters, a poster, dirt, rust, moss, snow',
   character: 'A person or a creature with a face, hands, hair and clothes',
   garment: 'Something a character wears',
   hair: 'A haircut or a beard',
@@ -459,6 +463,72 @@ const ANIMAL_POSE_WORDS: Partial<Record<ActorPose, Told>> = {
   eat: ['The head down to the ground', 'graze feed'],
 };
 
+/** More words for the surfaces of the material library; what they are called and used for says the library itself. */
+const TEXTURE_WORDS: Readonly<Partial<Record<TextureKind, string>>> = {
+  WOOD: 'wooden timber oak pine grain beam',
+  PLANKS: 'wooden timber floorboards parquet floor deck',
+  PAINTED_WOOD: 'peeling chipped paint wooden',
+  BARK: 'tree trunk',
+  SHINGLES: 'roof wooden',
+  THATCH: 'straw reed roof',
+  BRICK: 'bricks wall masonry',
+  CUT_STONE: 'ashlar castle wall stones blocks',
+  RUBBLE_WALL: 'dry stone wall fieldstone',
+  COBBLES: 'cobblestones cobblestone paving street',
+  ROCK: 'cliff boulder rocky',
+  PLASTER: 'stucco whitewash wall',
+  CONCRETE: 'cement',
+  ROOF_TILES: 'roof terracotta clay',
+  TILES: 'bathroom kitchen ceramic floor',
+  GRASS: 'lawn meadow ground',
+  FOREST_FLOOR: 'leaves needles ground woods',
+  SOIL: 'dirt earth mud ground field',
+  GRAVEL: 'pebbles ground path',
+  SAND: 'beach desert ground',
+  SNOW: 'snowy ground winter',
+  ASPHALT: 'road tarmac street ground',
+  WATER: 'waves pond',
+  LINEN: 'cotton fabric canvas shirt',
+  TWILL: 'denim jeans fabric wool coat',
+  KNIT: 'knitted wool sweater jumper scarf fabric',
+  OILSKIN: 'raincoat rubber waxed fabric',
+  FUR: 'animal coat hair',
+  BRUSHED_METAL: 'steel aluminium',
+  OLD_METAL: 'brass copper iron bronze patina',
+  PAINTED_METAL: 'ship railing machine chipped',
+  RUST: 'rusty rusted iron',
+};
+
+/** What is laid on a surface by hand, and what time and weather leave there. */
+const DECAL_MARK_WORDS: Readonly<Record<'TEXT' | 'IMAGE' | DecalShape, Told>> = {
+  TEXT: [
+    'Letters in paint: a name on a boat, a sign, a number',
+    'letters lettering writing name sign number',
+  ],
+  IMAGE: ['A picture on a surface: a poster, a label', 'picture poster label sticker sign print'],
+  STRIPE: ['A painted stripe', 'line band painted'],
+  CIRCLE: ['A painted circle', 'dot disc painted'],
+  RING: ['A painted ring', 'circle painted'],
+  STAR: ['A painted star', 'painted'],
+  HEART: ['A painted heart', 'love painted'],
+  ARROW: ['A painted arrow that points the way', 'direction pointing sign painted'],
+  CROSS: ['A painted cross', 'mark painted'],
+};
+const DECAL_STAIN_WORDS: Readonly<Record<DecalStain, string>> = {
+  GRIME: 'dirt dirty mud muddy splashed',
+  DAMP: 'wet moisture wall',
+  MOSS: 'mossy green overgrown',
+  RUST_RUNS: 'rusty streaks runs',
+  SOOT: 'sooty burnt black smoke chimney fire',
+  STAIN: 'stained spot dirty',
+  SPLASH: 'splatter spatter paint mud',
+  CRACK: 'cracked cracks broken',
+  SCRATCHES: 'scratched worn',
+  SNOW: 'snowy covered winter roof',
+  DUST: 'dusty old covered',
+  LEAVES: 'fallen leaves autumn covered',
+};
+
 // ------------------------------------------------------------------------------------ the index
 
 const plain = (id: string): string => id.replace(/_/g, ' ').toLowerCase();
@@ -555,6 +625,43 @@ function items(): Item[] {
       preset: m.id,
       objects: ['<object>'],
     });
+  add(
+    'texture',
+    'DRESS',
+    'dressed surfaces',
+    'Everything in a set or on a person gets the surface that suits it, in one step: boards, bricks, rock, wool, oilskin',
+    'textures dress dressing everything whole set character realistic painted detail',
+    'texture.dress',
+    { on: '<set, character or object>' },
+  );
+  for (const kind of TEXTURE_KINDS) {
+    const r = TEXTURE_LIBRARY[kind];
+    add(
+      'texture',
+      kind,
+      r.label,
+      `${r.label}: ${r.note}`,
+      `texture pattern ${plain(r.group)} ${TEXTURE_WORDS[kind] ?? ''}`,
+      'texture.generate',
+      { kind, object: '<object>' },
+    );
+  }
+  const marks = Object.keys(DECAL_MARK_WORDS) as (keyof typeof DECAL_MARK_WORDS)[];
+  told('decal', marks, DECAL_MARK_WORDS, 'texture.decal', (mark) => ({
+    on: '<object>',
+    mark,
+    ...(mark === 'TEXT' ? { text: '<text>' } : mark === 'IMAGE' ? { image: '<image>' } : {}),
+  }));
+  for (const [mark, d] of Object.entries(DECAL_STAINS))
+    add(
+      'decal',
+      mark,
+      plain(mark),
+      `${d.note[0]!.toUpperCase()}${d.note.slice(1)}`,
+      DECAL_STAIN_WORDS[mark as DecalStain],
+      'texture.decal',
+      { on: '<object>', mark },
+    );
 
   for (const [id, p] of Object.entries(CHARACTER_PRESETS)) {
     // nobody looks for a Walter: who a character is stands in the sentence about them, before what they wear

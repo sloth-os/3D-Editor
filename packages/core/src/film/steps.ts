@@ -9,6 +9,7 @@ import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
 import { swarmOf } from '../fx/swarm';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
+import { textureUses } from '../paint/assign';
 import { sceneLit } from '../sets/light/lit';
 import { listRigs } from '../sets/light/rig-write';
 import { listSets } from '../sets/write';
@@ -40,6 +41,7 @@ export const FILM_STEPS = {
   voices: 'The voices',
   acting: 'The acting',
   effects: 'Weather, fire, magic',
+  surfaces: 'What things are made of',
   light: 'The light',
   look: 'The look',
   titles: 'Title and credits',
@@ -230,6 +232,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   voices();
   acting();
   effects();
+  surfaces();
   light();
   look();
   titles();
@@ -428,6 +431,37 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         // (without a frame it happens where its scene begins)
         return filmCall(use.operator, { ...params, scene: numbers.length > 1 ? numbers : numbers[0] });
       }),
+    );
+  }
+
+  /** Boards, bricks, wool where plain colours are: a matter of taste, so the film lacks nothing without them. */
+  function surfaces(): void {
+    const patterned = (materials: readonly (string | null)[]): boolean =>
+      materials.some((id) => {
+        const m = id ? doc.getMaterial(id) : null;
+        return !!m && textureUses(doc, m).length > 0;
+      });
+    const players = new Set(
+      scenes.flatMap((s) => s.characters.map((c) => roleActor(doc, c))).filter((id) => id !== null),
+    );
+    const all = [
+      ...listSets(doc).map((s) => ({ name: s.name, has: patterned(Object.values(s.materials)) })),
+      ...[...players].map((id) => ({
+        name: doc.getObject(id)!.name,
+        has: doc.childrenOf(id).some((o) => patterned(o.material_slots)),
+      })),
+    ];
+    const plain = all.filter((x) => !x.has).map((x) => x.name);
+    const dressed = all.filter((x) => x.has).map((x) => x.name);
+    if (!all.length) return add('surfaces', 'none', 'There is no set and nobody to dress');
+    add(
+      'surfaces',
+      plain.length ? 'optional' : 'done',
+      [
+        ...(dressed.length ? [`Boards, stone, cloth on ${few(dressed)}`] : []),
+        ...(plain.length ? [`Plain colours on ${few(plain)}`] : []),
+      ].join('. '),
+      plain.length ? [filmCall('texture.dress', { on: plain })] : [],
     );
   }
 
