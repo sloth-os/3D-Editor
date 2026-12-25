@@ -5,7 +5,7 @@ import { setAround } from '../fx/home';
 import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
-import { listSets, readSet } from '../sets/write';
+import { listSets } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
 import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
@@ -423,10 +423,9 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
           : `Under ${count(played.length, 'scene')}`,
         bare.length
           ? [
-              filmCall(
-                'sound.design',
-                bare.length < played.length ? { scene: bare.map((s) => s.number) } : {},
-              ),
+              settings.sound_design
+                ? filmCall('sound.ambience', { scene: bare.map((s) => s.number), again: true })
+                : filmCall('sound.design'),
             ]
           : [],
       );

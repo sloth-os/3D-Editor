@@ -564,11 +564,11 @@ function soundStrip(doc: SceneDoc, ref: string): StripData {
   return s;
 }
 
-/** Writes a strip whose optional fields may be gone. */
+/** Writes a strip; optional fields it no longer has are taken away. */
 function rewriteStrip(doc: SceneDoc, s: StripData): void {
-  const { id, ...rest } = s;
-  doc.removeStrip(id);
-  doc.addStrip(rest, id);
+  const gone = (['room', 'lowpass', 'pan_curve'] as const).filter((k) => s[k] === undefined);
+  if (gone.length) doc.clearFields('strips', s.id, gone);
+  doc.updateStrip(s.id, s);
 }
 
 /** Level, direction and dullness of a strip that comes from an object, through every shot it plays under. */

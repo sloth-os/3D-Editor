@@ -131,8 +131,8 @@ function soundsOf({ t, thing, surface, seconds, voice }: TouchInfo): TouchSound[
       if (DOOR.test(text) && !LEVER.test(text))
         return one('door rattles', 'sfx.knock', { on: 'WOOD', with: 'FIST', knocks: 1, force: 0.35 }, -4);
       return [
-        ...one('lever', 'sfx.switch', { kind: 'LEVER' }, 2),
-        ...one('lever', 'sfx.impact', { material: 'METAL', size: 0.4, force: 0.35, damped: 0.75 }, -9),
+        ...one('lever', 'sfx.switch', { kind: 'LEVER' }, -3),
+        ...one('lever', 'sfx.impact', { material: 'METAL', size: 0.4, force: 0.35, damped: 0.75 }, -12),
       ];
     case 'clap':
       return one('clap', 'sfx.bonk', { kind: 'SLAP', force: 0.35, size: 0.3 }, -7);

@@ -75,5 +75,9 @@ export function searchSounds(search: string): SoundGenerator[] {
     return { g, score, missed };
   }).filter((x) => x.score > 0);
   const whole = scored.filter((x) => !x.missed);
-  return (whole.length ? whole : scored).sort((a, b) => b.score - a.score).map((x) => x.g);
+  // those that take a list of moments are made by sound.foley: by hand one takes the plain ones
+  const timed = (g: SoundGenerator) => Number(g.id.endsWith('_in_time'));
+  return (whole.length ? whole : scored)
+    .sort((a, b) => timed(a.g) - timed(b.g) || b.score - a.score)
+    .map((x) => x.g);
 }

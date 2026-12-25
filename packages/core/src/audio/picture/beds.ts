@@ -1,3 +1,4 @@
+import { findSoundGenerator, readSoundParams } from '../generators';
 import type { SoundRoom } from '../../doc/film-types';
 import type { SoundSource } from './cue';
 
@@ -125,11 +126,24 @@ const layer = (what: string, source: SoundSource, gain: number, lowpass?: number
   ...(lowpass ? { lowpass } : {}),
 });
 
+/** Loudness the layers of a bed add up to at most (LUFS, before the film's own gain): a storm over a voice. */
+const LOUDEST_BED = -28;
+
+/** Loudness a sound is made with (LUFS); layers are dulled by a wall as well, which is not counted. */
+function levelOf(s: SoundSource): number {
+  const g = findSoundGenerator(s.generator);
+  return g ? g.level(readSoundParams(g, s.params)) : -40;
+}
+
 /** The bed of a place. */
 export function bedOf(p: Place): Bed {
   const bed = p.inside ? indoors(p) : outdoors(p);
   // the first layers carry the place: more than five are only noise
-  bed.layers = bed.layers.slice(0, 5);
+  const layers = bed.layers.slice(0, 5);
+  // several that are loud at once add up to one that is no louder than a place is
+  const sum = 10 * Math.log10(layers.reduce((e, l) => e + 10 ** ((l.gain + levelOf(l.source)) / 10), 0));
+  const over = Math.max(0, Math.round((sum - LOUDEST_BED) * 2) / 2);
+  bed.layers = layers.map((l) => ({ ...l, gain: l.gain - over }));
   return bed;
 }
 
@@ -147,7 +161,7 @@ function weatherLayers(p: Place, open: boolean): BedLayer[] {
     layer(
       thunder ? 'driving rain' : 'rain',
       src('ambience.rain', { on, amount: clamp(0.3 + 0.6 * rain) }),
-      open ? 0 : -3,
+      open ? 0 : -8,
     ),
   ];
 }

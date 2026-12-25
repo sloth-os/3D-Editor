@@ -2,7 +2,7 @@ import { heardLines } from '../../film/script-lines';
 import { sceneTimes } from '../../film/scene-times';
 import { filmStrips } from '../../film/timeline';
 import { Rng } from '../../generate/random';
-import { bedOf, type Bed } from './beds';
+import { bedOf } from './beds';
 import { seedOf, type SoundCue } from './cue';
 import type { PictureReader, SceneRun } from './reader';
 

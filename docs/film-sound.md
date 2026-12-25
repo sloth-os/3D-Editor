@@ -49,11 +49,13 @@ length, and choices are written in capitals: `{"surface": "GRAVEL", "gait": "RUN
 
 **Footsteps and movement**
 
-| Generator       | Makes     | Choices                                                                                                                                                                                             | Also                      |
-| --------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `sfx.footsteps` | Footsteps | `surface` wood, stone, tile, carpet, gravel, grass, leaves, snow, sand, mud, water, metal; `shoe` barefoot, sneaker, shoe, boot, heels, paws, hooves; `gait` walk, run, sneak, stomp, land, shuffle | `steps`, `pace`, `weight` |
-| `sfx.cloth`     | Cloth     | `fabric` cotton, silk, coat, jacket, leather; `move` rustle, swish, flap                                                                                                                            | `seconds`, `energy`       |
-| `sfx.body_fall` | Body fall | `surface` wood, stone, tile, carpet, gravel, grass, leaves, snow, sand, mud, water, metal                                                                                                           | `weight`, `force`         |
+| Generator           | Makes                    | Choices                                                                                                                                                                                             | Also                      |
+| ------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `sfx.footsteps`     | Footsteps                | `surface` wood, stone, tile, carpet, gravel, grass, leaves, snow, sand, mud, water, metal; `shoe` barefoot, sneaker, shoe, boot, heels, paws, hooves; `gait` walk, run, sneak, stomp, land, shuffle | `steps`, `pace`, `weight` |
+| `sfx.cloth`         | Cloth                    | `fabric` cotton, silk, coat, jacket, leather; `move` rustle, swish, flap                                                                                                                            | `seconds`, `energy`       |
+| `sfx.steps_in_time` | Steps at given moments   | `surface`, `shoe` as in `sfx.footsteps`; `steps`: up to 400 of `{at, gait, force, foot}`, seconds up to 60                                                                                          | `weight`                  |
+| `sfx.moves_in_time` | Clothes at given moments | `fabric` as in `sfx.cloth`; `moves`: up to 200 of `{at, seconds, energy}`                                                                                                                           |                           |
+| `sfx.body_fall`     | Body fall                | `surface` wood, stone, tile, carpet, gravel, grass, leaves, snow, sand, mud, water, metal                                                                                                           | `weight`, `force`         |
 
 **Doors, switches and tools**
 
@@ -349,6 +351,9 @@ changed by hand since, or removed, stays as it is and is listed in `kept`; `agai
 What was chosen in `sound.foley` (ground, shoes, level), in `sound.ambience` (place, weather, level,
 overlap) and in `levels` is kept in the film and counts every time. A sound that was placed any
 other way is never touched.
+
+Steps and clothes of one person in one shot are one strip each (`sfx.steps_in_time`,
+`sfx.moves_in_time`), with the moments in the recipe.
 
 `sound.foley` makes only what bodies and things do, for some people, scenes or shots, and
 `sound.ambience` only the beds. `lead` and `lag` of a bed let a scene be heard before its picture

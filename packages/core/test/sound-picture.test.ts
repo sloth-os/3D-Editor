@@ -533,3 +533,63 @@ describe('sound.mix_settings', () => {
 it('knows its parts', () => {
   expect(DESIGN_PARTS).toHaveLength(7);
 });
+
+describe('strips with a way from side to side', () => {
+  it('keep it when they are cut, and lose it when they get one place', () => {
+    const y = yardFilm(TEXT, ['1']);
+    y.ok('film.shots_from_script', { scene: '1', cameras: 'NONE' });
+    y.ok('sound.place', { generator: 'ambience.wind', frame: 0, length: 100 });
+    const [s] = y.doc.listStrips();
+    y.doc.updateStrip(s.id, {
+      pan_curve: [
+        [0, -1],
+        [100, 1],
+      ],
+    });
+    y.ok('film.strip_split', { strip: s.name, frame: 50 });
+    const [a, b] = y.doc.listStrips().sort((p, q) => p.frame_start - q.frame_start);
+    expect(a.pan_curve![0]).toEqual([0, -1]);
+    expect(b.pan_curve![0]).toEqual([0, 0]);
+    expect(b.pan_curve!.at(-1)).toEqual([50, 1]);
+    y.ok('film.strip_update', { strip: b.name, pan: 0.5 });
+    expect(y.doc.getStrip(b.id)).toMatchObject({ pan: 0.5 });
+    expect(y.doc.getStrip(b.id)!.pan_curve).toBeUndefined();
+  });
+});
+
+describe('steps and moves in time', () => {
+  it('sound at their times, harder when they are harder, and are the same every time', () => {
+    const steps = [0, 0.5, 1.25].map((at, i) => ({
+      at,
+      gait: 'WALK',
+      force: [0.2, 0.9, 0.2][i],
+      foot: i % 2,
+    }));
+    const recipe = {
+      generator: 'sfx.steps_in_time',
+      params: { surface: 'STONE', shoe: 'BOOT', steps },
+      seed: 5,
+    };
+    const s = renderRecipe(recipe);
+    expect(renderRecipe(recipe).channels[0]).toEqual(s.channels[0]);
+    const loud = (from: number, to: number) => {
+      let e = 0;
+      for (let i = Math.round(from * s.rate); i < to * s.rate; i++) e += (s.channels[0][i] ?? 0) ** 2;
+      return e;
+    };
+    expect(loud(0.5, 0.75)).toBeGreaterThan(2 * loud(0, 0.25));
+    expect(loud(1.25, 1.5)).toBeGreaterThan(20 * loud(1, 1.24));
+    const moves = renderRecipe({
+      generator: 'sfx.moves_in_time',
+      params: {
+        fabric: 'JACKET',
+        moves: [
+          { at: 0, seconds: 0.4, energy: 0.8 },
+          { at: 2, seconds: 0.4, energy: 0.8 },
+        ],
+      },
+      seed: 5,
+    });
+    expect(moves.channels[0].length / moves.rate).toBeGreaterThan(2.3);
+  });
+});

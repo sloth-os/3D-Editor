@@ -4,6 +4,7 @@ import {
   MOST_BOOST_DB,
   SceneDoc,
   createFilmMixer,
+  defaultSceneInfo,
   filmSample,
   gainToDb,
   measureLoudness,
@@ -315,5 +316,53 @@ describe('film mixer', () => {
     await m.prepare({ measure: false });
     expect(m.problems).toHaveLength(1);
     expect(rms(m.mixBlock(0, RATE)[0], 1000, 40000)).toBeGreaterThan(0.02);
+  });
+});
+
+describe('the space of a strip', () => {
+  /** Sound for a tenth of a second, then nothing. */
+  const burst = () => Float32Array.from({ length: RATE }, (_, i) => (i < 4800 ? 0.5 * Math.sin(i / 8) : 0));
+  const both = (m: FilmMixer, bus: SoundBus, from: number, n: number) => m.stemBlock(bus, from, n);
+
+  it('is the room of its scene for voices and effects, not for music and places, and its own if it has one', async () => {
+    const tail = async (bus: SoundBus, more: Partial<StripData> = {}, room = true) => {
+      const doc = film(4);
+      doc.updateShotFilm('shot000000000000', { scene: '1' });
+      if (room)
+        doc.updateFilm({ scenes: { '1': { ...defaultSceneInfo(), room: { type: 'CHURCH', amount: 0.8 } } } });
+      place(doc, addFile(doc, [burst()]), { bus, shot: 'shot000000000000', ...more });
+      const [l] = both(await plain(doc), bus, 0, 2 * RATE);
+      return rms(l, 0.3 * RATE, 1.5 * RATE);
+    };
+    expect(await tail('DIALOGUE')).toBeGreaterThan(1e-3);
+    expect(await tail('EFFECTS')).toBeGreaterThan(1e-3);
+    expect(await tail('MUSIC')).toBe(0);
+    expect(await tail('AMBIENCE')).toBe(0);
+    expect(await tail('EFFECTS', { room: null })).toBe(0);
+    expect(await tail('MUSIC', { room: { type: 'HALL', amount: 0.6 } })).toBeGreaterThan(1e-3);
+    expect(await tail('EFFECTS', {}, false)).toBe(0);
+  });
+
+  it('goes from side to side along its curve, and loses its high tones, in any order', async () => {
+    const doc = film(4);
+    const x = tone(4, 6000, 0.3);
+    place(doc, addFile(doc, [x]), {
+      bus: 'EFFECTS',
+      pan_curve: [
+        [0, -1],
+        [96, 1],
+      ],
+    });
+    place(doc, addFile(doc, [x]), { bus: 'MUSIC', lowpass: 400 });
+    const m = await plain(doc);
+    const [l, r] = both(m, 'EFFECTS', 0, 4 * RATE);
+    const at = (c: Float32Array, s: number) => rms(c, (s - 0.05) * RATE, (s + 0.05) * RATE);
+    expect(at(r, 0.1)).toBeLessThan(0.1 * at(l, 0.1));
+    expect(at(l, 2)).toBeCloseTo(at(r, 2), 2);
+    expect(at(l, 3.9)).toBeLessThan(0.1 * at(r, 3.9));
+    const [dull] = both(m, 'MUSIC', 0, 4 * RATE);
+    expect(at(dull, 2)).toBeLessThan(0.02);
+    const again = both(await plain(doc), 'EFFECTS', 77_777, 3000);
+    for (const side of [0, 1]) expect([...again[side]]).toEqual([...[l, r][side].slice(77_777, 80_777)]);
   });
 });

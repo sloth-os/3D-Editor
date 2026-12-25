@@ -386,6 +386,8 @@ const stripUpdate = defineOperator({
         if (k === 'fades') Object.assign(patch, { fade_in: 0, fade_out: 0 });
         else Object.assign(patch, { [k]: d[k] });
       Object.assign(patch, patchOf(doc, s.type, p, { ...s, ...patch }));
+      // one place takes the place of a way from side to side
+      if (p.pan !== undefined && s.pan_curve) doc.clearFields('strips', s.id, ['pan_curve']);
       if (p.frame_start !== undefined) patch.frame_start = p.frame_start;
       if (p.channel !== undefined) patch.channel = p.channel;
       if (p.frame_length !== undefined) {
