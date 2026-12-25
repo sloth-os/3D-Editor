@@ -8,6 +8,9 @@ import { decodeJPEG } from './jpeg';
  * allocate follows from its header, which has to fit its length, and the header has a limit.
  */
 
+/** Largest image file (bytes): every image is saved with the project. */
+export const MAX_IMAGE_FILE_BYTES = 32 * 1024 * 1024;
+
 /** Pixels of the largest picture that is decoded (8192 × 8192; 256 MB of RGBA). */
 export const MAX_IMAGE_PIXELS = 8192 * 8192;
 

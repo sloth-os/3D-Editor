@@ -1022,6 +1022,10 @@ export class SceneDoc {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  updateImage(id: string, patch: Partial<Pick<ImageData, 'name'>>): void {
+    this.updateBlock('images', id, patch);
+  }
+
   removeImage(id: string): void {
     this.transact(() => this.map('images').delete(id));
     this.forgetNames('images');

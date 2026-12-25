@@ -399,6 +399,15 @@ export const SHORTCUT_HELP: [string, string][] = [
     'I insert keyframe · Alt+I delete · Space play · ←/→ frame · ↑/↓ keyframes · Shift+←/→ start/end',
   ],
   [
+    'Operators',
+    'F3 search · Enter run, or open the form of what needs settings · Shift+Enter always the form · in a form Ctrl+Enter run · Escape close',
+  ],
+  ['Menus', '↑/↓ move · → open submenu · ← back · a letter jumps to its entry · Enter choose · Escape close'],
+  [
+    'Files',
+    'Drop models, pictures, sounds, fonts, scripts (.fountain, .txt), subtitles (.srt, .vtt) and look-up tables (.cube) on the page · on the edit timeline sounds and pictures land at that frame',
+  ],
+  [
     'General',
     'Ctrl+Z undo · Ctrl+Shift+Z redo · F3 search · F12 render · Ctrl+F12 render animation · Ctrl+Shift+F12 export video · Ctrl+S save · Shift+R repeat last · N sidebar · T toolbar',
   ],

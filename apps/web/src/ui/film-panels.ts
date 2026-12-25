@@ -12,11 +12,27 @@
  *     load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
  *   });
  */
+import { importFiles } from '../io/import-export';
+import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { filmModule } from '../playback/hooks';
 import { stageModule } from '../stage/hooks';
+import { TOOL_WORKSPACES } from './operators/tool-workspaces';
 import { registerPanel } from './panels';
 
 stageModule.load = () => import('../stage/stage');
+mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
+mediaImport.load = () => import('../io/media');
+// a file dropped beside the areas that take files themselves comes in too, instead of the browser
+// leaving the editor to show it
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+});
+window.addEventListener('drop', (e) => {
+  const files = [...(e.dataTransfer?.files ?? [])];
+  if (e.defaultPrevented || !files.length) return;
+  e.preventDefault();
+  void importFiles(files);
+});
 filmModule.load = () => import('../playback/player').then((m) => m.filmPlayer);
 
 registerPanel({
@@ -85,4 +101,23 @@ registerPanel({
   before: 'properties',
   opens: true,
   load: () => import('../film/deliver/ExportPanel').then((m) => m.ExportPanel),
+});
+
+registerPanel({
+  id: 'tools',
+  label: 'Tools',
+  slot: 'right',
+  workspaces: TOOL_WORKSPACES,
+  opens: ['Story', 'FX', 'Lighting'],
+  load: () => import('./operators/ToolsPanel').then((m) => m.ToolsPanel),
+});
+
+registerPanel({
+  id: 'media',
+  label: 'Media',
+  slot: 'bottom',
+  workspaces: ['Story', 'Shading', 'Lighting', 'Edit'],
+  before: 'info',
+  minHeight: 240,
+  load: () => import('./media/MediaBrowser').then((m) => m.MediaBrowser),
 });

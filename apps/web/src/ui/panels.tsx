@@ -29,8 +29,8 @@ export interface PanelDef {
   workspaces: readonly Workspace[];
   /** The id of the tab it stands before, its place in the strip (at the end without one). */
   before?: string;
-  /** Its workspaces open on it. */
-  opens?: boolean;
+  /** Its workspaces open on it, or those named do. */
+  opens?: boolean | readonly Workspace[];
   /** The least height of the bottom area while it shows, in pixels. */
   minHeight?: number;
   load: () => Promise<ComponentType<PanelProps>>;
@@ -54,6 +54,11 @@ export function registerPanel(def: PanelDef): () => void {
 /** The panels registered for a slot of a workspace, in the order they were registered (subscribes). */
 export function panelsOf(workspace: Workspace, slot: PanelSlot): PanelDef[] {
   return registered.value.filter((p) => p.slot === slot && p.workspaces.includes(workspace));
+}
+
+/** Whether a workspace opens on a panel (the first of those that say so). */
+export function opensOn(p: Pick<PanelDef, 'opens'>, workspace: Workspace): boolean {
+  return Array.isArray(p.opens) ? p.opens.includes(workspace) : p.opens === true;
 }
 
 /** `tabs` with `more` among them, each before the tab it names, at the end without one. */

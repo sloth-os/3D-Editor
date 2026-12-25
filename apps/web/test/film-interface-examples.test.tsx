@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useMemo } from 'preact/hooks';
-import { act, cleanup, fireEvent, render } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { SceneDoc } from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { shownFrame } from '../src/editor/shown-frame';
 import { filmRevisionOf, sceneRevisionOf } from '../src/project/revisions';
+import { OperatorPanel, type OperatorGroup } from '../src/ui/operators/OperatorPanel';
 import type { PanelProps } from '../src/ui/panels';
 import { useTextDraft } from '../src/ui/text-draft';
 import {
@@ -31,6 +32,28 @@ function ScriptPanel({ s }: PanelProps) {
   void filmRevisionOf(s).value; // renders when the film changes, not with every object moved
   const field = useTextDraft(s.doc.getScript(), (text) => run('film.script_set', { text }, 'ui'));
   return <textarea class="script" aria-label="Script" {...field.props} />;
+}
+
+const RAIN: OperatorGroup[] = [
+  {
+    title: 'Weather',
+    rows: [
+      {
+        id: 'fx.add', // the operator; a row is left out while the editor does not have it
+        title: 'Let it rain',
+        preset: { preset: 'rain' }, // always given, not shown
+        only: ['intensity', 'area'], // in this order; without it: all
+        labels: { intensity: 'How hard', area: 'Over' },
+        units: { area: 'm' },
+        start: () => ({ intensity: 1.5 }), // what the form begins with
+        verb: 'Rain',
+      },
+    ],
+  },
+];
+
+function WeatherPanel({ s }: PanelProps) {
+  return <OperatorPanel s={s} id="weather" groups={RAIN} />;
 }
 
 function MarkerEditor({ s }: PanelProps) {
@@ -159,4 +182,15 @@ it('the example editor drags a marker: one operator on release, none after Escap
     send('pointerup', 80);
   });
   expect(frame()).toBe(63);
+});
+
+it('a panel made of a table of operators runs them with what the table gives', async () => {
+  const s = filmSession(SceneDoc.create({ empty: true }));
+  sessionSignal.value = s;
+  const { getByTestId, getByText } = render(<WeatherPanel s={s} />);
+  fireEvent.click(getByTestId('weather-fx.add-open'));
+  getByText('How hard');
+  await act(() => void fireEvent.click(getByText('Rain')));
+  await waitFor(() => expect(s.doc.listObjects().length).toBeGreaterThan(0));
+  expect(s.undo.undoStack).toHaveLength(1);
 });

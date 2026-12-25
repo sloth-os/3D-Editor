@@ -51,3 +51,5 @@ export * from './listen';
 export * from './seen';
 export * from './library';
 export * from './steps';
+export * from './media';
+export * from './subtitle-files';

@@ -53,11 +53,10 @@ export function filmKeys(s: ProjectSession, t: Transport): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (!s.view.filmPicture.peek() || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
     if (dialog.peek() || paletteOpen.peek() || popupMenu.peek() || viewport.interaction?.modal) return;
-    if (
-      hoveredArea.peek() === 'other' &&
-      (e.target as HTMLElement | null)?.closest?.('[role=menu], [role=tree]')
-    )
-      return;
+    const el = e.target as HTMLElement | null;
+    // an open menu has the keys; a menu's button only when the keyboard went to it, not after a click
+    if (el?.closest?.('[role=menu], [aria-haspopup=menu]:focus-visible')) return;
+    if (hoveredArea.peek() === 'other' && el?.closest?.('[role=tree]')) return;
     if (!filmKey(t, e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();

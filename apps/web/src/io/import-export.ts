@@ -3,13 +3,15 @@ import { session, toast } from '../app/store';
 import { runResult } from '../editor/editor';
 import { pageGuard } from '../editor/page-guard';
 import { telemetry } from '../telemetry/telemetry';
+import { mediaImport } from './media-hook';
+import type { MediaTarget } from './media';
 
-/** Lets the user pick model files and imports them through the import operators (undoable). */
+/** Lets the user pick files and brings them in through the operators of their kind (undoable). */
 export async function importFromFilePicker(): Promise<void> {
   const input = document.createElement('input');
   input.type = 'file';
   input.multiple = true;
-  input.accept = '.glb,.gltf,.obj,.stl,.ply';
+  input.accept = ['.glb,.gltf,.obj,.stl,.ply', ...mediaImport.accept.map((x) => `.${x}`)].join(',');
   input.onchange = () => {
     void importFiles([...(input.files ?? [])]);
   };
@@ -25,17 +27,24 @@ const IMPORT_OPS: Record<string, string> = {
 };
 
 /**
- * Imports model files (a drop on the viewport, the file picker, files opened through the OS) through
+ * Brings files in (a drop on the page, the file picker, files opened through the OS) through
  * the import operators only: what refuses them (their Object Mode check, a page that refuses every
  * change to the scene, such as the read-only embeddable desk) refuses the import, and says why.
- * Nothing writes the document past the operator. A file the page refuses is not even read.
+ * Nothing writes the document past the operator. A file the page refuses is not even read. Models are
+ * read here; pictures, sounds and the other kinds a film takes in io/media.ts, where the page has it.
  */
-export async function importFiles(files: File[]): Promise<void> {
+export async function importFiles(files: File[], target?: MediaTarget): Promise<void> {
   if (!session.value) return;
   // what the page refuses, said once for all the files it refuses it for
   const told = new Set<string>();
   for (const file of files) {
     const fmt = detectFormat(file.name);
+    if (!fmt && mediaImport.load) {
+      const media = await mediaImport.load().catch(() => null);
+      if (media) await media.importMedia(file, target);
+      else toast(`${file.name} could not be read: the page lost its connection. Try again`, 'error');
+      continue;
+    }
     if (!fmt) {
       toast(`Unsupported file type: ${file.name}`, 'error');
       continue;
