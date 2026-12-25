@@ -22,3 +22,23 @@ export {
 export { flightSeconds, jumpClip } from './act/jump';
 export type { ClipGroup, HandPlace, HumanClip, Stance } from './act/types';
 export { applyAnimalClip, type AnimalClip, type AnimalClipOptions } from './act/animals';
+export {
+  applyClipAt,
+  goToReach,
+  plainReach,
+  reachWithHand,
+  type ClipReach,
+  type HandReachOptions,
+  type WentTo,
+  type WhichHand,
+} from './act/hands';
+export {
+  reachContacts,
+  standFor,
+  type HandContact,
+  type HandGoal,
+  type ReachOptions,
+  type ReachResult,
+} from './act/reach';
+export { BODY_PARTS, contactsOn, reacher, type BodyPart as TouchPart, type ReachFor } from './act/goals';
+export { THING_PLACES, type ThingPlace } from './act/grip';

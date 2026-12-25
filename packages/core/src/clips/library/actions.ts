@@ -53,6 +53,9 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 1.85, heel: 4, y: 0, knee: 0 },
       { t: 2, heel: 0 },
     ],
+    contacts: [
+      { hand: 'R', t: 1, to: 1.22, how: 'grip' },
+    ],
     armR: [
       { t: 0.15, to: 'hang' },
       { t: 0.6, to: [0.12, 0.42, -0.74], elbow: 30, palm: 'in' },
@@ -127,6 +130,9 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 1.4, y: -0.04, heel: 34 },
       { t: 1.9, y: 0, heel: 3, knee: 0 },
       { t: 2.05, heel: 0 },
+    ],
+    contacts: [
+      { hand: 'R', t: 1, to: 1.2, how: 'grip' },
     ],
     armR: [
       { t: 0, to: 'hang' },
@@ -310,6 +316,10 @@ export const ACTION_CLIPS: HumanClip[] = [
       { t: 2.75, y: -0.02, heel: 40 },
       { t: 3, z: 0.05, heel: 26, y: 0.3 },
       { t: 3.3, y: 0.62, z: 0, heel: 0 },
+    ],
+    contacts: [
+      { hand: 'L', t: 0.6, to: 2.72, how: 'palm' },
+      { hand: 'R', t: 0.65, to: 2.72, how: 'palm' },
     ],
     armL: [
       { t: 0.15, to: 'hang' },

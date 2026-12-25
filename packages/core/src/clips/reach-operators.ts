@@ -1,0 +1,150 @@
+import { z } from 'zod';
+import type { Vec3 } from '../math/types';
+import { OperatorError, type OperatorContext } from '../operators/context';
+import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { HAND_SHAPE_NAMES } from '../character/hand-shape';
+import { HUMANOID_KINDS, type ActorKind } from '../desk/characters/types';
+import { requireActor, type ActorMeta } from '../desk/characters/rig';
+import { BODY_PARTS, type ReachFor } from './act/goals';
+import { THING_PLACES } from './act/grip';
+import { goToReach, reachWithHand } from './act/hands';
+import type { ReachResult } from './act/reach';
+import { frameNumber, Warnings } from './lookup';
+
+/*
+ * Operators of hands (docs/film-animation.md, "Hands that reach"): anim.reach; `reach` of action.apply takes
+ * the same words for where the hands go.
+ */
+
+/** Whether somebody goes there first. */
+export const goThere = z
+  .boolean()
+  .default(false)
+  .describe('Walk to where it is easily in reach first, from `frame` on; the hand comes after that');
+
+/** Where a hand goes, in the words of the operators. */
+export const targetSchema = {
+  object: z.string().min(1).optional().describe('The thing, by name or id; the hand goes along when it moves'),
+  who: z.string().min(1).optional().describe('Somebody (actor or character) instead of a thing'),
+  part: z.enum(BODY_PARTS).optional().describe("Part of 'who' the hand goes to (default: the nearer shoulder)"),
+  side: z
+    .enum(['left', 'right'])
+    .optional()
+    .describe("Of two parts of 'who' the one on that side of the body (default: the nearer)"),
+  point: z
+    .array(z.number())
+    .length(3)
+    .optional()
+    .describe("A place in the world (metres), or with 'object' in the object's own space"),
+  at: z
+    .enum(THING_PLACES)
+    .optional()
+    .describe(
+      "Part of the thing as the actor sees it; 'near' (default) where the hand comes to: levers and handles near their free end",
+    ),
+  lean: z
+    .number()
+    .min(0)
+    .max(1)
+    .default(1)
+    .describe('How far back and knees help an arm that is too short; 0: only the arm'),
+};
+
+export type TargetWords = { [K in keyof typeof targetSchema]: z.output<(typeof targetSchema)[K]> };
+
+export const targetOf = (p: Partial<TargetWords>): ReachFor => ({
+  object: p.object,
+  actor: p.who,
+  part: p.part,
+  side: p.side,
+  point: p.point as Vec3 | undefined,
+  at: p.at,
+});
+
+export function requirePerson(ctx: OperatorContext, ref: string): ActorMeta {
+  const meta = requireActor(ctx.doc, ref);
+  if (!HUMANOID_KINDS.includes(meta.kind as ActorKind))
+    throw new OperatorError(`'${meta.name}' goes on four legs: it has no hands`, 'INVALID_PARAMS');
+  return meta;
+}
+
+export const reached = (r: ReachResult) => ({
+  hands: r.hands,
+  ...(r.lean_deg ? { leans_deg: r.lean_deg } : {}),
+  ...(r.stand ? { stand_at: r.stand.at, stand_facing_deg: r.stand.facing_deg } : {}),
+});
+
+export function registerReachOperators(reg: OperatorRegistry): void {
+  reg.register(
+    defineOperator({
+      id: 'anim.reach',
+      label: 'Reach',
+      description:
+        "Brings a person's hand to a thing, a point or somebody, over whatever they do (stand, sit, walk): there at `frame`, held until `until`, then back. The hand closes round bars and handles and lies flat on surfaces, follows what moves, and the back bends when the arm is too short. Says how many metres were missing, and where to stand then. For clips whose hands do something at the place (tap_glass, shake_lever, turn_wheel, push, pull, pick_up, put_down) use action.apply with `reach`.",
+      category: 'Animation',
+      schema: z.object({
+        actor: z.string().describe('Actor or character (name or id)'),
+        hand: z
+          .enum(['auto', 'left', 'right', 'both'])
+          .default('auto')
+          .describe("'auto': the one on the side of the thing"),
+        ...targetSchema,
+        go_there: goThere,
+        frame: frameNumber.int().optional().describe('Frame the hand is there (default: the current one)'),
+        until: frameNumber.int().optional().describe('Frame it lets go (default: 0.6 s later)'),
+        come: z
+          .number()
+          .int()
+          .min(2)
+          .max(480)
+          .optional()
+          .describe('Frames for the way there (default: what the distance takes)'),
+        go: z.number().int().min(2).max(480).optional().describe('Frames for the way back'),
+        touch: z
+          .enum(['auto', 'palm', 'fingertips'])
+          .default('auto')
+          .describe("'auto': grips what a hand can close round, else lies on it; 'fingertips': presses, points on it"),
+        shape: z.enum(HAND_SHAPE_NAMES).optional().describe('Fingers of film characters (default: what fits)'),
+        look: z.number().min(0).max(1).default(0.7).describe('How far the head turns to it; 0: it does not'),
+      }),
+      execute: (ctx, p) => {
+        const meta = requirePerson(ctx, p.actor);
+        const w = new Warnings(ctx);
+        const start = p.frame ?? Math.round(ctx.state.frame);
+        const went = p.go_there
+          ? goToReach(ctx.doc, meta.id, targetOf(p), {
+              frame: start,
+              hand: p.hand,
+              grip: p.touch === 'auto',
+            })
+          : null;
+        // it is there as long after the walk as it was to be after `frame`
+        const later = went ? went.frame + (p.come ?? Math.round(0.6 * ctx.doc.getScene().fps)) - start : 0;
+        const r = reachWithHand(ctx.doc, meta.id, {
+          ...targetOf(p),
+          hand: p.hand,
+          frame: start + later,
+          until: p.until === undefined ? undefined : p.until + later,
+          come: p.come,
+          go: p.go,
+          touch: p.touch,
+          shape: p.shape,
+          lean: p.lean,
+          look: p.look,
+        });
+        r.warnings.forEach((x) => w.add(x));
+        return {
+          actor: r.actor,
+          frame_start: r.frames[0],
+          frame_end: r.frames[1],
+          ...(went ? { goes: went } : {}),
+          ...reached(r),
+          as: r.as,
+          keys: r.keys,
+          ...(r.strip ? { strip: r.strip } : {}),
+          ...w.result,
+        };
+      },
+    }),
+  );
+}
