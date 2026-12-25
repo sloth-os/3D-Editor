@@ -106,11 +106,21 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'look',
+  label: 'Look',
+  slot: 'right',
+  workspaces: ['Lighting'],
+  before: 'properties',
+  opens: true,
+  load: () => import('../stage/look/LookPanel').then((m) => m.LookPanel),
+});
+
+registerPanel({
   id: 'tools',
   label: 'Tools',
   slot: 'right',
   workspaces: TOOL_WORKSPACES,
-  opens: ['Story', 'FX', 'Lighting'],
+  opens: ['Story'],
   load: () => import('./operators/ToolsPanel').then((m) => m.ToolsPanel),
 });
 
