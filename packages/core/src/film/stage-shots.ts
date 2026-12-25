@@ -4,7 +4,15 @@ import type { DeskAngle, DeskFraming, ShotData, ShotPlan, TransitionData } from 
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
 import { freeAmount, outsideIn } from '../desk/free-view';
-import { DeskScene, deskProp, inPicture, projectPoint, viewFromPose, type Box } from '../desk/layout';
+import {
+  DeskScene,
+  deskProp,
+  inPicture,
+  projectPoint,
+  viewFromPose,
+  type Box,
+  type CameraView,
+} from '../desk/layout';
 import {
   crossesLine,
   goesAside,
@@ -53,7 +61,8 @@ import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
 import { isOverhead, isVast, outlook, skyView, vastSpot } from './outlook';
-import { isCalled } from './stage-marks';
+import { stageMarks } from './set-marks';
+import { headingMark, isCalled } from './stage-marks';
 
 /*
  * From a plan in names and seconds (coverage.ts) to shots of the scene: who plays the names, which
@@ -86,6 +95,10 @@ const wordsOf = (text: string): string[] =>
     .map((w) => w.word.toLowerCase().replace(/['’]s$/, ''))
     .filter((w) => w && !NOISE.has(w));
 
+/** After what a thing is, where it is: 'the hollow behind the tower' is no tower. */
+const WHERE_IT_IS =
+  /\s+(?:behind|beside|before|in front of|next to|near|under|beneath|below|above|over|between|among|by|at|on|in|from|with)\s+/i;
+
 /**
  * The object the script means by a thing: 'the PAPER BOAT' is 'Paper Boat', 'Boat.002' or a landmark
  * labelled 'paper boat'. `set`: the set of its scene: an object of it is preferred, and those of other sets
@@ -100,7 +113,7 @@ export function thingNamed(
 ): string | null {
   const want = wordsOf(thing);
   if (!want.length) return null;
-  const last = want[want.length - 1];
+  const last = wordsOf(thing.split(WHERE_IT_IS)[0]).pop() ?? want[want.length - 1];
   const sets = doc.getFilm().sets.filter((id) => doc.getCollection(id));
   const named = new Map(sets.map((id) => [id, new Set(wordsOf(doc.getCollection(id)!.name))]));
   const roots = new Set(listSets(doc).map((r) => r.root));
@@ -591,9 +604,29 @@ function figureIn(scene: DeskScene, pose: CameraPose, id: string, frame: number,
   return p.stature / (2 * chest.depth * view.tanV);
 }
 
+/** Somebody this tall, standing where a scene plays, is seen well enough at this share of a picture's height. */
+const SOMEBODY_M = 1.6;
+const SEEN_WELL = 0.13;
+
+/** Whether a picture shows somebody who stands at a place, less than `aside` (of its half) from its middle. */
+export function showsPlace(
+  scene: DeskScene,
+  v: CameraView,
+  at: Readonly<Vec3>,
+  aside: number,
+  frame: number,
+) {
+  const chest: Vec3 = [at[0], at[1], at[2] + 0.7 * SOMEBODY_M];
+  const p = projectPoint(v, chest);
+  if (!(p.depth > 0.5 && Math.abs(p.x) < aside && Math.abs(p.y) < 0.8)) return false;
+  if (SOMEBODY_M / (2 * p.depth * v.tanV) < SEEN_WELL) return false;
+  return !hiddenBehind(scene.viewRays(frame), v.position, [chest]);
+}
+
 /**
  * The place the shot `s` shows its set from: the first way no other shot of the film shows it, in which those
- * of `people` are seen doing what they do. Null when they are in none.
+ * of `people` are seen doing what they do. Null when they are in none. `there`: the ways that show the part of
+ * the set the scene's heading names: they come first, and rather one of them again than another.
  */
 function placeSpot(
   scene: DeskScene,
@@ -602,10 +635,13 @@ function placeSpot(
   people: readonly string[],
   chosen: readonly CameraSpot[],
   order: readonly string[] = PLACE_VIEWS,
+  there: readonly CameraSpot[] = [],
 ): CameraSpot | null {
-  const views = order
+  const seen = order
     .flatMap((v) => spots.filter((x) => x.shot === v))
     .filter((v) => people.every((id) => figureIn(scene, v.pose, id, s.frame_start, LOOKED_AT) >= SEEN_DOING));
+  const best = seen.filter((v) => there.includes(v));
+  const views = best.length ? best : seen;
   const taken = getShots(scene.doc).flatMap((x) => {
     const c = x.camera && x.id !== s.id ? scene.camera(x.camera, x.frame_start) : null;
     return c ? [c.position] : [];
@@ -882,19 +918,24 @@ export interface CameraScene {
   /** Whom it has, by the script's names, without voices. */
   everybody: readonly string[];
   place?: string;
+  /** Where in the set it plays, when its heading names a part of it. */
+  plays?: Vec3 | null;
 }
 
 /** Gives shots of a script scene their cameras, by what the script and the film say of it. */
-export const camerasOfScene = (
+export function camerasOfScene(
   ctx: OperatorContext,
-  s: Pick<ScriptScene, 'number' | 'characters' | 'voices' | 'place'>,
+  s: Pick<ScriptScene, 'number' | 'characters' | 'voices' | 'place' | 'area'>,
   ids: readonly string[],
-): StagedCameras =>
-  stageCameras(ctx, ids, {
-    set: ctx.doc.getFilm().scenes[s.number]?.set ?? null,
+): StagedCameras {
+  const set = ctx.doc.getFilm().scenes[s.number]?.set ?? null;
+  return stageCameras(ctx, ids, {
+    set,
     everybody: s.characters.filter((n) => !s.voices.includes(n)),
     place: s.place,
+    plays: headingMark(s, stageMarks(ctx.doc, set))?.at ?? null,
   });
+}
 
 function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraScene): StagedCameras {
   const { doc } = ctx;
@@ -914,6 +955,13 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
   /** Shots of the place, and the camera place of its set each is shown from. */
   const places = new Map<string, CameraSpot>();
   const spots = setCameraSpots(doc, o.set);
+  /** Those that show the part of the set the scene's heading names. */
+  const there = o.plays
+    ? spots.filter(({ pose }) => {
+        const view = viewFromPose(pose.position, pose.target, pose.lens, scene.aspect);
+        return showsPlace(scene, view, o.plays!, 0.7, mine[0]?.frame_start ?? 0);
+      })
+    : [];
   /** Shots of a thing nobody has made, which show the place. */
   const missing = new Map<string, string>();
 
@@ -929,7 +977,7 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     const box = cast.thing ? thingBox(scene, cast.thing, s) : null;
     const ofThing = plan.purpose === 'INSERT' || (!plan.who.length && !!plan.what);
     const vast = !!box && isVast(box);
-    const over = ofThing && vast ? vastSpot(scene, spots, cast.thing!, s.frame_start) : null;
+    const over = ofThing && vast ? vastSpot(scene, spots, cast.thing!, s.frame_start, there) : null;
     if (over) {
       places.set(s.id, over);
       s.subjects = [];
@@ -957,7 +1005,7 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     const order = around ? AROUND_VIEWS : absent ? DETAIL_VIEWS : PLACE_VIEWS;
     const spot =
       isThere || around || absent
-        ? placeSpot(scene, spots, s, isThere ? cast.actors : [], [...places.values()], order)
+        ? placeSpot(scene, spots, s, isThere ? cast.actors : [], [...places.values()], order, there)
         : null;
     if (absent && spot) missing.set(s.id, plan.what);
     if (spot) {

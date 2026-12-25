@@ -294,7 +294,7 @@ export class PerformHands extends PerformMoves {
       const far =
         this.isLow(p, c[2]) && thing.small ? this.goals.reachDown(p, thing) + 0.2 : REACH_M + p.b.radius;
       if (flat(c, p.at) > far) {
-        const at = this.goals.atThing(p, thing, 'to');
+        const at = this.goals.atThing(p, thing, 'to', true);
         const why =
           at && this.walk(p, at, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
         if (why) return why;

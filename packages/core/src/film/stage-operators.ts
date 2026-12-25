@@ -12,15 +12,8 @@ import { listed, refuse, sceneNumberParam } from './params';
 import { isSeat, type StageMark } from './stage-marks';
 import type { GivenPlace } from './stage-plan';
 import { roleActor, thingNamed } from './stage-shots';
-import {
-  clearStaging,
-  facingDeg,
-  planStaging,
-  sceneCast,
-  stageMarks,
-  writeStaging,
-  type StagedPlaces,
-} from './staging';
+import { clearStaging, facingDeg, planStaging, sceneCast, writeStaging, type StagedPlaces } from './staging';
+import { stageMarks } from './set-marks';
 
 /* The operator that puts the people of a script scene into its set (staging.ts, docs/film-editing.md). */
 

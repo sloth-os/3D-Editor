@@ -448,6 +448,9 @@ describe('shots from the script in a set', () => {
     expect(thingNamed(y.doc, 'the lighthouse', y.yard)).toBe(tower);
     expect(thingNamed(y.doc, 'the lighthouse island', y.yard)).toBeNull();
     expect(thingNamed(y.doc, 'the island', y.yard)).toBeNull();
+    // where something is, is not what it is
+    expect(thingNamed(y.doc, 'the hollow behind the lighthouse', y.yard)).toBeNull();
+    expect(thingNamed(y.doc, 'the lighthouse by the hollow', y.yard)).toBe(tower);
   });
 
   /** The shots a script gives in the clearing of a small forest, and where their cameras stand at first. */

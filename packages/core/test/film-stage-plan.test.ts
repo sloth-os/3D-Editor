@@ -11,6 +11,7 @@ import {
   scriptScenes,
   scriptedStart,
   talkDistance,
+  wholeOf,
   type PlannedPlace,
   type StageBody,
   type StageInput,
@@ -143,12 +144,23 @@ describe('describedAs', () => {
   it.each([
     ['Hand Lamp', 'a hand lamp', 1],
     ['Ceiling Lamp', 'a hand lamp', 0],
-    ['Great Lens', 'the glass of the great lamp', 1],
+    ['Great Lamp with Lens', 'the glass of the great lamp', 2],
     ['Old Boat', 'his old wooden boat', 1],
     ['Books', 'the book', 0],
     ['Lamp', 'lamp', 0],
   ])('%s, called %s: %i', (label, what, expected) => {
     expect(describedAs(label, what)).toBe(expected);
+  });
+});
+
+describe('wholeOf', () => {
+  it.each([
+    ['the glass of the great lamp', 'the great lamp'],
+    ['the door of his boat', 'his boat'],
+    ['a glass of water', null],
+    ['the lever', null],
+  ])('%s is part of %s', (what, whole) => {
+    expect(wholeOf(what)).toBe(whole);
   });
 });
 

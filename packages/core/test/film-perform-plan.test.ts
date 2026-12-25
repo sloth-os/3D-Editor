@@ -246,6 +246,39 @@ describe('what the hands do', () => {
     expect(s.not).toEqual([]);
   });
 
+  it('looks at and goes to the whole thing where the script names a part of it nobody made', () => {
+    const more = (y: Yard) => {
+      y.box('Great Lamp with Lens', [4, 0, 1], [1, 1, 2]);
+      y.box('Hand Lamp', [0.6, 0.6, 0.9], [0.2, 0.2, 0.3]);
+    };
+    const s = act('The great lamp is dark.\n\nANNA taps the glass of the great lamp.', {
+      only: ['Anna'],
+      more,
+    });
+    const [walk] = s.of('Anna', 'WALK');
+    expect(apart(end(walk), [4, 0, 0])).toBeGreaterThan(0.5);
+    expect(apart(end(walk), [4, 0, 0])).toBeLessThan(1.3);
+    for (const l of s.of('Anna', 'LOOK'))
+      if (l.target.type !== 'WHO') expect(apart(l.target.at, [4, 0, 0])).toBeLessThan(0.1);
+  });
+
+  it('works on a thing from where the hands reach it, round what stands before it', () => {
+    const lever = [3, 0, 0.5] as Vec3;
+    const s = act('ANNA stands in the yard.\n\nAnna shakes the lever.', {
+      only: ['Anna'],
+      at: { Anna: [0, 0, 0] },
+      more: (y) => {
+        y.box('Lever', lever, [0.1, 0.1, 1]);
+        // one could stand no nearer than a metre on the side she comes from
+        y.box('Chest', [2.4, 0, 0.3], [0.7, 0.9, 0.6]);
+      },
+    });
+    const [walk] = s.of('Anna', 'WALK');
+    expect(apart(end(walk), lever)).toBeGreaterThan(0.3);
+    expect(apart(end(walk), lever)).toBeLessThan(0.75);
+    expect(s.of('Anna', 'CLIP').map((c) => c.clip)).toContain('shake_lever');
+  });
+
   it('takes the thing all the words of the script fit, not the nearest of its kind', () => {
     const lamps = (y: Yard) => {
       y.box('Ceiling Lamp', [0.6, 0, 1.2], [0.2, 0.2, 0.3]);

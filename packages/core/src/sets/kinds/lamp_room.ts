@@ -521,7 +521,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
   const lensH = r2(Math.min(2.45, h - 0.35));
   const burns = p.great_lamp;
   pl.put('great_lens', 'great_lens', { height: lensH, radius: r2(lensR) }, 0, 0, {
-    label: 'Great Lens',
+    label: 'Great Lamp with Lens',
     layer: 'structures',
     ...(burns ? { tokens: { bulb: 'lamp' } } : {}),
   });

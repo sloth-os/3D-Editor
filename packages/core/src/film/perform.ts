@@ -16,12 +16,13 @@ import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSp
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
-import { headNoun } from './script-words';
+import { headNoun, wholeOf } from './script-words';
 import { describedAs, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
-import { stageMarks, sceneCast, stageBody } from './staging';
+import { stageMarks } from './set-marks';
+import { sceneCast, stageBody } from './staging';
 import { filmTimeline } from './timeline';
 
 /*
@@ -285,10 +286,13 @@ function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string
   return {
     marks,
     room,
-    things: (what: string, near: Readonly<Vec3>): PerformThing[] =>
-      [...all(headNoun(what))].sort(
+    things: (what: string, near: Readonly<Vec3>): PerformThing[] => {
+      const own = all(headNoun(what));
+      const whole = own.length ? null : wholeOf(what);
+      return [...(whole ? all(headNoun(whole)) : own)].sort(
         (a, b) => describedAs(b.label, what) - describedAs(a.label, what) || far(a, near) - far(b, near),
-      ),
+      );
+    },
   };
 }
 

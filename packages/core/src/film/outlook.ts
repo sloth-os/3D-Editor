@@ -190,14 +190,16 @@ const [COLUMNS, ROWS] = [12, 7];
 const FILLS = 0.2;
 
 /**
- * The camera place of its set that shows a vast thing: one that looks at where it comes from (its origin), else
- * the one it fills most of. Null when it is in none.
+ * The camera place of its set that shows a vast thing: the one it fills most of, else one that looks at where
+ * it comes from (its origin). Null when it is in none. `there`: the ones that show where the scene plays; what
+ * is everywhere (grass, water) is shown there.
  */
 export function vastSpot(
   scene: DeskScene,
   spots: readonly CameraSpot[],
   id: string,
   frame: number,
+  there: readonly CameraSpot[] = [],
 ): CameraSpot | null {
   const m = scene.world(id, frame);
   const origin: Vec3 = [m[12], m[13], m[14]];
@@ -216,8 +218,12 @@ export function vastSpot(
       }
     return n / (COLUMNS * ROWS);
   };
-  const filled = spots.map((s) => ({ s, n: fills(s) })).sort((a, b) => b.n - a.n)[0];
-  if (filled && filled.n >= FILLS) return filled.s;
+  const filled = spots
+    .map((s) => ({ s, n: fills(s) }))
+    .filter((x) => x.n >= FILLS)
+    .sort((a, b) => b.n - a.n);
+  const most = filled.find((x) => there.includes(x.s)) ?? filled[0];
+  if (most) return most.s;
   const shows = (s: CameraSpot): boolean => {
     const v = viewOf(s);
     const p = projectPoint(v, origin);

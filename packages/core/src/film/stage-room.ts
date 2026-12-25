@@ -2,13 +2,12 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { attachedTo } from '../desk/characters/estimate';
 import { deskProp, projectPoint, viewFromPose, type CameraView, type DeskScene } from '../desk/layout';
 import { DESK_PROPS } from '../desk/props';
-import { hiddenBehind } from '../desk/stand';
 import type { RaycastTarget } from '../generate/spatial';
 import type { Vec3 } from '../math/types';
 import { bodyHit, footingOn, joinCasters, type SolidCaster } from '../sets/space';
 import { isCalled } from './stage-marks';
 import { bodyCircles, type StageBox, type StageRoom, type StageThing } from './stage-plan';
-import { setCameraSpots } from './stage-shots';
+import { setCameraSpots, showsPlace } from './stage-shots';
 
 /*
  * The room of a set for the people of a scene (stage-plan.ts): where they can stand, sit and lie, what is in
@@ -44,10 +43,6 @@ const EDGE_REACH_M = 1.2;
 const BARS = /\b(?:fence|gate|railings?|handrail|banisters?|balustrade|hedge)\b/i;
 const BAR_M = 0.07;
 
-/** Somebody this tall, standing where a scene plays, is seen well enough at this share of a picture's height. */
-const SOMEBODY_M = 1.6;
-const SEEN_WELL = 0.13;
-
 /**
  * The camera place of a set that shows where a scene plays, `at`: the first wide one that sees somebody there,
  * else the first. Its picture is what the places are arranged for.
@@ -63,13 +58,7 @@ function wideView(
     .filter((s) => s.shot === 'WIDE')
     .map((s) => viewFromPose(s.pose.position, s.pose.target, s.pose.lens, scene.aspect));
   if (!at || views.length < 2) return views[0] ?? null;
-  const chest: Vec3 = [at[0], at[1], at[2] + 0.7 * SOMEBODY_M];
-  const shows = (aside: number) => (v: CameraView) => {
-    const p = projectPoint(v, chest);
-    if (!(p.depth > 0.5 && Math.abs(p.x) < aside && Math.abs(p.y) < 0.8)) return false;
-    if (SOMEBODY_M / (2 * p.depth * v.tanV) < SEEN_WELL) return false;
-    return !hiddenBehind(scene.viewRays(frame), v.position, [chest]);
-  };
+  const shows = (aside: number) => (v: CameraView) => showsPlace(scene, v, at, aside, frame);
   // near the middle of the picture, else anywhere in it
   return views.find(shows(0.7)) ?? views.find(shows(0.95)) ?? views[0];
 }
