@@ -146,8 +146,14 @@ const camera = defineOperator({
       .union([z.string().min(1).max(200), point])
       .optional()
       .describe('What it looks at: somebody (their face), a thing, a mark of the set, or a point'),
-    x: aside.optional().describe('Where that lies across the picture: -1 left, 0 the middle, 1 right'),
-    y: aside.optional().describe('Where it lies up the picture: -1 the bottom, 0 the middle, 1 the top'),
+    x: aside
+      .optional()
+      .describe('Where that (without look: who) lies across the picture: -1 left, 0 the middle, 1 right'),
+    y: aside
+      .optional()
+      .describe(
+        'Where it (without look: the face of who) lies up the picture: -1 the bottom, 0 the middle, 1 the top',
+      ),
     lens_mm: z
       .number()
       .min(SHOT_LENS_MIN)
@@ -258,8 +264,12 @@ const camera = defineOperator({
         typeof p.look === 'string' ? words.place(p.look)(frame, scene) : p.look ? given(p.look) : null;
       if (typeof p.look === 'string' && !seen)
         refuse(`'${p.look}' is not there at frame ${frame} of the scene`, 'FAILED');
+      // who is to be at some height of the picture is so with their face
+      const face = about && p.y !== undefined ? words.place(p.who!)(frame, scene) : null;
       const aim: Vec3 =
-        seen ?? (about ? aimOf(about.p, holds) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
+        seen ??
+        face ??
+        (about ? aimOf(about.p, holds) : (spot?.pose.target ?? (now ? ahead(now) : [0, 0, 1])));
       if (Math.hypot(...aim.map((v, i) => v - position[i])) < 0.01)
         refuse('The camera stands where it is to look: give look another place');
       const laid = (from: Vec3): Vec3 => aimAside(from, aim, lens, scene.aspect, [p.x ?? 0, p.y ?? 0]);

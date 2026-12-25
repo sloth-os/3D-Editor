@@ -99,6 +99,21 @@ describe('film.camera', () => {
     expect(whole.eyes[1]).toBeLessThan(0.95);
   });
 
+  it('has the face of the one it is put before as high in the picture as it is asked to', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    const o = { shot, who: 'Anna', side_deg: 25, lens_mm: 50 };
+    for (const how of [{ distance: 2 }, { framing: 'full' }, { framing: 'close_up' }])
+      for (const at of [-0.2, 0.3]) {
+        const { eyes } = anna(y.ok('film.camera', { ...o, ...how, x: 0.1, y: at }));
+        expect(eyes[1]).toBeCloseTo(at, 1);
+        expect(eyes[0]).toBeCloseTo(0.1, 1);
+      }
+    // without a height the picture is laid out as its framing wants it: the whole of her
+    const { eyes } = anna(y.ok('film.camera', { ...o, framing: 'full', x: 0.1 }));
+    expect(eyes[1]).toBeGreaterThan(0.5);
+  });
+
   it('lays a face on a third of the picture, and says what stands before it', () => {
     const y = yard();
     const shot = y.shot.name;

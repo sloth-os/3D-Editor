@@ -455,7 +455,7 @@ the camera of a shot there, in the words of a set:
 | `spot`     | Or a camera place of the shot's set by its name                                                |
 | `at`       | Or a point                                                                                     |
 | `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                   |
-| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without them in the middle        |
+| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without `look` the face of `who`  |
 | `lens_mm`  | Focal length on 36 mm film                                                                     |
 | `move`     | How it moves from there over the shot, null for none; `amount` is how much, 1 the usual        |
 | `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything            |
