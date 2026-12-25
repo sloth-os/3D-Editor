@@ -10,13 +10,14 @@ import {
 /**
  * Most a set of each kind takes: faces stored, objects, instances. Measured on every variant with all
  * its parameters at their largest and at their smallest, at the largest size, and rounded up
- * (village: 296,817 faces; forest 92,628; mountains 68,593; meadow 57,879; rooms 40,677). Tests check
+ * (village: 296,817 faces; forest 92,628; mountains 68,593; meadow 63,386; rooms 79,222: a shop with
+ * full shelves and no window behind them). Tests check
  * that sets stay below.
  */
 export const SET_MOST: Readonly<Record<string, { faces: number; objects: number; instances: number }>> = {
   FOREST: { faces: 130_000, objects: 400, instances: 12_000 },
   VILLAGE_STREET: { faces: 330_000, objects: 300, instances: 6_000 },
-  INTERIOR: { faces: 60_000, objects: 320, instances: 0 },
+  INTERIOR: { faces: 110_000, objects: 320, instances: 0 },
   MEADOW: { faces: 90_000, objects: 360, instances: 16_000 },
   MOUNTAIN_VALLEY: { faces: 100_000, objects: 330, instances: 17_000 },
   CITY_STREET: { faces: 250_000, objects: 400, instances: 2_000 },
