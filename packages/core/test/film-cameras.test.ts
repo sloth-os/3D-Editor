@@ -248,6 +248,30 @@ describe('cameras among the pieces of a film’s set', () => {
     expect(checkShots(y.doc).issues.map((i) => i.code)).not.toContain('line_crossed');
   });
 
+  it('has no side of the line in a picture where people are dots', () => {
+    /** Two in a yard, first from −X `far` metres away, then from +X near them. */
+    const cut = (far: number) => {
+      const y = yard();
+      put(y, y.anna, [0, 0.6, 0], 180);
+      put(y, y.actor('Tom'), [0, -0.6, 0], 0);
+      const both = { framing: 'full', subjects: ['Anna', 'Tom'] };
+      film(y, { name: 'Far', ...both, frame_start: 1, frame_end: 48 });
+      film(y, { name: 'Near', ...both, frame_start: 49, frame_end: 96 });
+      const from = (shot: string, x: number) =>
+        y.ok('film.camera', { shot, at: [x, 0, 1.6], look: [0, 0, 1], lens_mm: 35, move: null });
+      from('Far', -far);
+      from('Near', 4);
+      const line = lineOfAction(new DeskScene(y.doc), getShots(y.doc))!;
+      // (as seen from Anna to Tom)
+      const side = line.a === y.anna ? line.side : -line.side;
+      return { side, codes: checkShots(y.doc).issues.map((i) => i.code) };
+    };
+    expect(cut(12).codes).toContain('line_crossed');
+    const island = cut(80);
+    expect(island.codes).not.toContain('line_crossed');
+    expect(island.side).toBe(-cut(12).side);
+  });
+
   it('holds two of three people to the line between these two', () => {
     const y = yard();
     const [tom, mila] = [y.actor('Tom'), y.actor('Mila', 'woman')];
