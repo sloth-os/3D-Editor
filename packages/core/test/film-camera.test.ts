@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DeskScene,
   aimAside,
+  evaluateScene,
   getShots,
   projectPoint,
   setCameraSpots,
@@ -121,6 +122,36 @@ describe('film.camera', () => {
     y.ok('film.camera', { shot, focus: null });
     expect(cam().dof_use).toBe(false);
     expect(y.doc.listFCurves(cam().id).some((c) => c.path === 'dof_focus_distance')).toBe(false);
+  });
+
+  it('looks past what the shot is shown without, which people still do not walk through', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    const behind = { shot, at: [0, -5, 1.5], look: 'Anna' };
+    expect(anna(y.ok('film.camera', behind)).hidden_by).toBe('Post');
+    y.ok('film.shot', { shot, hide: ['the post'] });
+    expect(anna(y.ok('film.camera', behind)).hidden_by).toBeUndefined();
+    const { id, frame_start } = y.shot;
+    const drawn = (of: string) =>
+      evaluateScene(y.doc, frame_start, { noPhysics: true, shot: of }).byId.get(y.id('Post'))?.renderVisible;
+    expect(drawn(id)).not.toBe(true);
+    const scene = new DeskScene(y.doc);
+    const post: Vec3 = [0, -1.2, 0.05];
+    expect(scene.setSpace(frame_start)!.bodyIn(post, 1.6, 0.2)?.label).toBe('Post');
+    expect(scene.viewSpace(frame_start)!.bodyIn(post, 1.6, 0.2)).toBeNull();
+    // the other shots of the scene have it
+    const other = getShots(y.doc).find((s) => s.id !== id);
+    if (other) expect(drawn(other.id)).toBe(true);
+    y.ok('film.shot', { shot, show: 'Post' });
+    expect(y.doc.getShotFilm(id).objects).toEqual({});
+    expect(anna(y.ok('film.camera', behind)).hidden_by).toBe('Post');
+    // out of the whole scene, and back in one of its shots
+    y.ok('film.scene', { number: '1', hide: 'Post' });
+    expect(drawn(id)).not.toBe(true);
+    y.ok('film.shot', { shot, show: 'Post' });
+    expect(drawn(id)).toBe(true);
+    expect(anna(y.ok('film.camera', behind)).hidden_by).toBe('Post');
+    expect(y.no('film.shot', { shot, hide: 'Fountain' })).toMatch(/Nothing is called 'Fountain'/);
   });
 
   it('changes only what is given where no place is', () => {

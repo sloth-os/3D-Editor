@@ -495,7 +495,8 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     share: readonly [i: number, n: number] = [0, 1],
   ): { at: Vec3; floor: number; yaw?: number } | null => {
     const [sx, sy] = turned([1, 0], m.yaw);
-    if (b.person && (given.get(b.who)?.pose ?? start.get(b.who)?.pose) === 'lie') {
+    const begins = start.get(b.who);
+    if (b.person && (given.get(b.who)?.pose ?? begins?.pose ?? begins?.up?.from) === 'lie') {
       const bed = room.bed?.(m.at, m.yaw, b.height);
       const empty = (p: ScenePlace): boolean =>
         p.who === b.who || flat(p.at, bed!.at) > (p.pose === 'lie' ? 0.3 : 0.6) * b.height;
@@ -531,6 +532,25 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
       return { at: hipsOnSeat(room, [at[0], at[1], top], m.yaw, b), floor };
     }
     return null;
+  };
+
+  /** The free seat somebody gets up from: the one the words name, else the nearest to what they do next. */
+  const seatUpFrom = (b: StageBody, s: ScriptedStart): StageMark | null => {
+    if (s.mark && isSeat(s.mark)) return s.mark;
+    const thing = s.thing ? room.things?.(s.thing.word)[0] : undefined;
+    const near: Readonly<Vec3> =
+      s.mark?.at ??
+      (thing && [(thing.min[0] + thing.max[0]) / 2, (thing.min[1] + thing.max[1]) / 2, thing.floor]) ??
+      (heading ?? main)?.at ??
+      o.centre;
+    const lies = s.up!.from === 'lie';
+    let best: { m: StageMark; d: number } | null = null;
+    for (const m of o.marks) {
+      if (!isSeat(m) || (lies && !room.bed?.(m.at, m.yaw, b.height)) || !onSeat(b, m)) continue;
+      const d = flat(m.at, near);
+      if (!best || d < best.d - 1e-9) best = { m, d };
+    }
+    return best?.m ?? null;
   };
 
   /** Who stands at a mark already. */
@@ -791,6 +811,11 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
           { far, there, byDoor },
         );
       let s = begins();
+      const seat = s.up && !given.get(b.who)?.pose ? seatUpFrom(b, s) : null;
+      if (seat) {
+        putAt(b, seat, `the script: ${quoted(s.up!.text)}`, { pose: s.up!.from });
+        continue;
+      }
       const mate = s.thing ? atWords.get(s.text) : undefined;
       if (mate && s.pose !== 'sit') {
         putBeside(b, placed.get(mate.who)!, `the script: ${quoted(s.text)}`);

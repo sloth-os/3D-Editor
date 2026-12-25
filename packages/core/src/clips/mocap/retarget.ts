@@ -13,7 +13,7 @@ import { nameList } from '../../operators/datablocks';
 import { createActor, isActor, refreshAttached } from '../../desk/characters';
 import { HUMANOID_KINDS, type ActorKind } from '../../desk/characters/types';
 import { requireActor } from '../../desk/characters/rig';
-import { actBody, clearHead, clearTrunk, type ActBody } from '../act/body';
+import { actBody, clearFace, clearHead, clearThighs, clearTrunk, type ActBody } from '../act/body';
 import {
   ANGLE_TOLERANCE,
   applyClip,
@@ -344,11 +344,14 @@ export function retargetMotion(
     meta && arm && HUMANOID_KINDS.includes(meta.kind as ActorKind) ? actBody(meta, arm) : null;
   if (person)
     clearHands(m, rig, (S, posed, points) => {
+      const face = clearFace(person, posed, points);
+      if (face) return face;
       const head = clearHead(person, posed, S, points);
       if (length3(head) > 0) return head;
       let most: Vec3 = [0, 0, 0];
       for (const p of points.slice(0, 3)) {
-        const out = sub3(clearTrunk(person, posed, p, 0.012 * person.height), p);
+        const gap = 0.012 * person.height;
+        const out = sub3(clearThighs(person, posed, clearTrunk(person, posed, p, gap), gap), p);
         if (length3(out) > length3(most)) most = out;
       }
       return most;

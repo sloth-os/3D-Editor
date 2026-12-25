@@ -53,6 +53,8 @@ export interface WorkspaceEntry {
   followShots?: true;
   /** Shows the film, when it has shots. */
   filmView?: true;
+  /** Shows the look of the film in Rendered shading. */
+  filmLook?: true;
   propertiesTab?: PropertiesTabId;
   directorTab?: DirectorTab;
   /** What it set stays when the workspace is left (else it is put back, see enter-workspace.ts). */
@@ -115,7 +117,7 @@ export const WORKSPACES: Readonly<Record<Workspace, WorkspaceDef>> = {
     bottom: 'timeline',
     tabs: ['timeline', 'dopesheet', 'info'],
     side: ['properties'],
-    enter: { shading: 'RENDERED', cameraView: true },
+    enter: { shading: 'RENDERED', cameraView: true, followShots: true, filmLook: true },
   },
   Edit: {
     hint: 'The cut, sound, titles',

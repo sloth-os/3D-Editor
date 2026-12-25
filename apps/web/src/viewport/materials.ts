@@ -12,6 +12,7 @@ import {
   type ProceduralSurface,
   type SceneDoc,
 } from '@3d-editor/core';
+import { installLightLinks } from './light-links';
 import { installSunShadowOffset } from './sun-shadow';
 import { installTransmissionLayer } from './transmission';
 import {
@@ -135,6 +136,7 @@ export function buildMaterial(
   const mat = new THREE.MeshPhysicalMaterial();
   // sun shadow normal offsets follow the map's texels along each face's slope (sun-shadow.ts)
   installSunShadowOffset(mat);
+  installLightLinks(mat);
   const d = m;
   if (!d) {
     mat.color.copy(DEFAULT_GREY);
@@ -353,12 +355,13 @@ function installProcedural(
   const key = proceduralProgramKey(channels);
   // before the sun shadow offset patch installed by buildMaterial
   const after = mat.onBeforeCompile;
+  const inner = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     Object.assign(shader.uniforms, uniforms);
     injectProceduralShader(shader, channels);
     after.call(mat, shader, renderer);
   };
-  mat.customProgramCacheKey = () => `${key}|sun-offset`;
+  mat.customProgramCacheKey = () => `${key}|${inner.call(mat)}`;
   mat.onBeforeRender = (_renderer, scene, _camera, geometry, object) => {
     const b = texSpaceOf(doc, object, geometry);
     if (b) {

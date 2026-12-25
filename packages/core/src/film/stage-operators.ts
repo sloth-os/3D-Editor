@@ -138,6 +138,7 @@ export function stagingReport(doc: SceneDoc, p: StagedPlaces) {
         facing_deg: facingDeg(x.yaw),
         pose: x.pose,
         ...(x.floor === null ? {} : { seated: true }),
+        ...(x.aboard ? { aboard: doc.getObject(x.aboard)?.name } : {}),
         ...(x.from > 0 ? { comes_in_after_s: x.from } : {}),
         why: x.why,
         ...(x.warning ? { warning: x.warning } : {}),

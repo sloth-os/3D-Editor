@@ -1,7 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import { moodOf, type ScriptDeed } from './deeds';
-import { deedShares, DOOR, GOES, goesSomewhere, paceOf } from './going';
+import { deedShares, DOOR, getsUp, GOES, goesSomewhere, paceOf } from './going';
 import { PerformHands } from './perform-hands';
 import type { ActTime } from './perform-moves';
 import {
@@ -15,6 +15,7 @@ import {
   type LateAct,
   type NotActed,
   type PerformInput,
+  type PerformThing,
   type Player,
 } from './perform-stage';
 import type { ScriptLine } from './scenes';
@@ -36,7 +37,7 @@ const STANCES: readonly [RegExp, BodyStance][] = [
   [/^(?:kneel)$/, 'kneel'],
   [/^(?:crouch|squat)$/, 'crouch'],
   [/^(?:lie|sleep|doze|nap)$/, 'lie'],
-  [/^(?:stand|rise|get|wake)$/, 'stand'],
+  [/^(?:stand|rise|arise|get|wake|awake|awaken)$/, 'stand'],
 ];
 /** Going down on a seat by other words: 'sinks into the chair'. */
 const DROPS = /^(?:sink|drop|fall|slump|flop|collapse|plop|climb|jump|crawl|slide)$/;
@@ -54,6 +55,10 @@ const LOUD =
 const STEPS_BACK = /^(?:step|move|back|stagger|stumble|shrink|recoil|retreat|edge|shuffle)$/;
 /** Ways that name where from, not where to. */
 const FROM = /^(?:from|off|out|away)$/;
+/** Going where something else goes. */
+const FOLLOWS = /^(?:follow|chase|pursue|trail|shadow|hunt)$/;
+/** What goes no farther than this has not gone anywhere (m). */
+const STIRS_M = 0.4;
 /** What one goes to for a thing that lies there. */
 const FETCHES = /^(?:pick|take|grab|lift|snatch|fetch|get)$/;
 
@@ -96,6 +101,8 @@ class Performance extends PerformHands {
       if (p.type === 'BEAT') this.beat(p.beat, t);
       else this.line(p.line, t);
     });
+    // the picture may be cut while they still turn
+    for (const p of this.s.players.values()) this.keepsSight(p, times.end + this.frames(0.4));
     const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
     acts.sort((a, b) => a.from - b.from);
     return { acts, not: this.s.not, late: this.s.late, needs: this.needs };
@@ -167,6 +174,7 @@ class Performance extends PerformHands {
   /** Something happens that nobody does: whoever is there sees it, and starts at a loud one. */
   private byItself(b: ScriptBeat, t: ScriptTime): void {
     const what = b.subject || b.things[0] || '';
+    this.s.now = t.from;
     const seen = b.kind !== 'WAIT' && !!what && this.gaze.shown(what, t.from, b.text);
     if (LOUD.test(b.text))
       for (const p of this.s.players.values()) {
@@ -175,6 +183,8 @@ class Performance extends PerformHands {
       }
     if (b.kind === 'STATE' || b.kind === 'WAIT' || b.kind === 'SOUND') return;
     if (what && this.flies(headNoun(what), t.from)) return;
+    const [thing] = what ? this.s.things(what, [...this.s.players.values()][0]?.at ?? [0, 0, 0]) : [];
+    if (thing && (thing.effect || this.s.travels(thing, t.from, t.to) > STIRS_M)) return;
     const why = seen ? 'they look at it, but it' : what || 'what it tells of';
     this.s.leave(b.text, t.from, `${why} moves by itself: key it, or use an effect`);
   }
@@ -186,6 +196,8 @@ class Performance extends PerformHands {
     if (!p.here) return `${p.b.who} is not there any more`;
     const from = Math.max(t.from, Math.min(p.free, t.to + this.frames(WAITS_S)));
     if (from > this.o.times.end) return 'the scene is over before they come to it';
+    this.keepsSight(p, from);
+    this.s.now = from;
     const { verb } = d;
     const at = { ...t, from };
     const drops = DROPS.test(verb) ? this.goals.seatFor(p, d, b, true) : null;
@@ -194,7 +206,7 @@ class Performance extends PerformHands {
     if (stance) {
       const goal =
         stance === 'stand' ? null : (this.goals.seatFor(p, d, b) ?? this.goals.goalOf(p, d, b, lead));
-      return this.settle(p, stance, goal, at, b.text);
+      return this.settle(p, stance, goal, at, b.text, /^(?:jump|leap|spring|shoot|bolt)$/.test(verb));
     }
     if (d.kind === 'EXIT' && d.ways.some((w) => w.how === 'off') && p.stance !== 'stand') {
       this.rise(p, at.from, b.text);
@@ -215,7 +227,7 @@ class Performance extends PerformHands {
     const hit = STANCES.find(([re]) => re.test(d.verb))?.[1] ?? null;
     // 'gets the cup', 'gets ready' are none
     if (d.verb === 'get' && d.particle !== 'up') return null;
-    if (d.verb === 'jump' && d.particle === 'up' && p.stance !== 'stand') return 'stand';
+    if (getsUp(d)) return p.stance === 'stand' && !hit ? null : 'stand';
     if (hit === 'sit' && /\b(?:floor|ground|grass|rug|carpet|sand|snow)\b/i.test(d.rest)) return 'ground';
     return hit;
   }
@@ -229,6 +241,8 @@ class Performance extends PerformHands {
     // who follows sets off a moment later
     const from = t.from + (lead || d.ways.some((w) => w.how === 'after') ? this.frames(0.3) : 0);
     const pace = paceOf(d, p.b.height);
+    const ahead = leaves ? null : this.goesAfter(p, d, b, from, t.to);
+    if (ahead) return this.follow(p, ahead, { ...t, from }, pace, b.text, d.verb);
     const back = STEPS_BACK.test(d.verb) && (d.verb === 'back' || /^(?:back|away)$/.test(d.particle));
     if (back && !leaves && !d.ways.some((w) => w.where && !FROM.test(w.how) && w.how !== 'back')) {
       const goal = this.goals.backOf(p, d);
@@ -251,6 +265,16 @@ class Performance extends PerformHands {
     if (goal.seat && /^(?:in|on)$/.test(d.ways.find((w) => w.where)?.how ?? ''))
       this.sitDown(p, goal.seat, p.free, b.text);
     return null;
+  }
+
+  /** What somebody goes after that goes about by itself: 'follows the firefly', 'runs after the ball'. */
+  private goesAfter(p: Player, d: ScriptDeed, b: ScriptBeat, from: number, to: number): PerformThing | null {
+    const after = d.ways.find((w) => w.how === 'after');
+    if (d.partner || after?.who || !(after || FOLLOWS.test(d.verb))) return null;
+    const words = after?.where || d.object;
+    const what = b.about && (!words || /^its?\b/i.test(words)) ? b.about : words;
+    const [thing] = what ? this.s.things(what, p.at) : [];
+    return thing && this.s.travels(thing, from, to) > STIRS_M ? thing : null;
   }
 
   /** Where a deed leads: to where what comes next is done, when that is there; out of the place when they leave. */
@@ -381,6 +405,7 @@ class Performance extends PerformHands {
     if (!p?.here || l.off) return;
     const mood = l.parenthetical ? moodOf(l.parenthetical) : null;
     const listener = this.listener(l);
+    for (const x of [p, ...this.s.others(p)]) this.keepsSight(x, t.from - 5);
     this.gaze.speaks(p, listener, l, t.from, t.to);
     if (mood) this.feel(p, mood, t.from - 2, t.to, l.text);
     if (p.b.face)

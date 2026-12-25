@@ -130,20 +130,8 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
     known.set(id, hit);
     return hit;
   };
-  const ruled = new Map<string, boolean | null>();
-  /** What an object's own record says, or that of the nearest it hangs from. */
-  const hidden = (o: Pick<ObjectData, 'id' | 'parent'>): boolean | null => {
-    if (!objects) return null;
-    let hit = ruled.get(o.id);
-    if (hit !== undefined) return hit;
-    ruled.set(o.id, null);
-    const parent = o.parent ? doc.getObject(o.parent) : null;
-    hit = objects[o.id]?.hide ?? (parent ? hidden(parent) : null);
-    ruled.set(o.id, hit);
-    return hit;
-  };
   return {
-    hidden,
+    hidden: ruleOf(doc, objects),
     slots: (o) => objects?.[o.id]?.materials ?? o.material_slots,
     material: (m) => shotMaterial(materials?.[m.id], m),
     hides: (o) => elsewhere.has(o.id) || (away.size > 0 && inAway(o.collection)),
@@ -151,6 +139,44 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
     world: (w) => (world ? { ...w, ...world } : w),
     light: (id, l) => shotLight(lights[id], l),
   };
+}
+
+/** What the records say of an object: its own, or that of the nearest it hangs from; null: nothing. */
+function ruleOf(
+  doc: SceneDoc,
+  objects: Readonly<Record<string, ShotObject>> | null,
+): (o: Pick<ObjectData, 'id' | 'parent'>) => boolean | null {
+  const ruled = new Map<string, boolean | null>();
+  const rule = (o: Pick<ObjectData, 'id' | 'parent'>): boolean | null => {
+    if (!objects) return null;
+    let hit = ruled.get(o.id);
+    if (hit !== undefined) return hit;
+    ruled.set(o.id, null);
+    const parent = o.parent ? doc.getObject(o.parent) : null;
+    hit = objects[o.id]?.hide ?? (parent ? rule(parent) : null);
+    ruled.set(o.id, hit);
+    return hit;
+  };
+  return rule;
+}
+
+/** What of its own sets a shot is without, each with what hangs from it. */
+export interface TakenOut {
+  /** Kept to other scenes: not there for anybody. */
+  gone: ReadonlySet<string>;
+  /** That, and what is taken out for the camera alone, in this shot or its scene (ShotObject.hide). */
+  hidden: ReadonlySet<string>;
+}
+
+export function takenOut(doc: SceneDoc, shotId: string): TakenOut {
+  const shot = doc.getShotFilm(shotId);
+  const gone = keptElsewhere(doc, shot.scene);
+  const objects = both<ShotObject>(doc.getFilm().scenes[shot.scene]?.objects, shot.objects);
+  if (!objects || !Object.values(objects).some((o) => o.hide)) return { gone, hidden: gone };
+  const rule = ruleOf(doc, objects);
+  const hidden = new Set(gone);
+  for (const o of frameInput(doc).raw) if (rule(o)) hidden.add(o.id);
+  return { gone, hidden };
 }
 
 function shotLight(s: ShotLight | undefined, l: LightData): LightData | null {

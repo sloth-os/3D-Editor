@@ -255,7 +255,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     'media_import',
     {
       title: 'Import media',
-      description: `Brings a file into the film from an http(s) address, as base64 or as text (max ${MAX_IMPORT_BYTES / 1048576} MB): a picture (PNG, JPEG; WebP, GIF, TIFF, AVIF, BMP, PSD become PNG), a sound (WAV, MP3, Ogg, Opus, FLAC, M4A, AIFF; its length and loudness are measured), a font, a .cube look-up table, a script in Fountain, subtitles (SRT, VTT). Answers with what the file is and the id it has here; \`params\` are further parameters of the operator it ends in. Give \`credit\` with maker and licence: it goes into the credits. Use only files you may use.`,
+      description: `Brings a file into the film from an http(s) address, as base64 or as text (max ${MAX_IMPORT_BYTES / 1048576} MB): a picture (PNG, JPEG; WebP, GIF, TIFF, AVIF, BMP, PSD become PNG), a sound (WAV, MP3, Ogg, Opus, FLAC, M4A, AIFF; its length and loudness are measured), a font, a .cube look-up table, a script in Fountain, subtitles (SRT, VTT), motion capture (BVH). Answers with what the file is and the id it has here; \`params\` are further parameters of the operator it ends in. Give \`credit\` with maker and licence: it goes into the credits. Use only files you may use.`,
       annotations: { ...EDIT, openWorldHint: true },
     },
     {

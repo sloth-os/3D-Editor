@@ -3,6 +3,7 @@ import { getState } from 'yjs';
 import type { Mat4 } from '../math/types';
 import type { MeshData } from '../mesh/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { lyingThings } from '../eval/still';
 import { stableStringify } from '../util/json';
 import {
   sanitizeRigidBody,
@@ -442,6 +443,8 @@ export function animationInputsKey(
     hashCurves(h, fcurves.get(key) ?? [], last);
     parts.push(`${key}<${last}=${h.digest()}`);
   }
+  const still = lyingThings(doc);
+  if (still) parts.push(`still:${JSON.stringify([...still])}`);
   return parts.sort().join('|');
 }
 

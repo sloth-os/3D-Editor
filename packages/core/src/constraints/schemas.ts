@@ -263,6 +263,13 @@ export const childOfSchema = z.object({
     .describe(
       'Parent inverse correction applied between the target and the owner (column-major 4x4, identity = none)',
     ),
+  without_parent: z
+    .boolean()
+    .optional()
+    .describe(
+      "Leave out what the owner's own parent does: its own channels alone go with the target (a cup taken from the " +
+        'table of a boat)',
+    ),
 });
 
 export const followPathSchema = z.object({

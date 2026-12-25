@@ -24,7 +24,7 @@ import {
 import type { ShadingMode } from '../editor/state';
 import type { ProjectSession } from '../project/session';
 import { sceneRevisionOf } from '../project/revisions';
-import { followedCameraId, shotPin } from './follow-shots';
+import { followedCameraId, followedShot, shotPin } from './follow-shots';
 import {
   INSTANCE_BYTES,
   RASTER_BYTES_PER_TRIANGLE,
@@ -53,6 +53,7 @@ import { SceneObjects, drawContext, type SyncOptions } from './scene-objects';
 import { ViewportSky } from './sky';
 import { ViewportSprites } from './sprites';
 import { ViewTransformPass } from './view-transform';
+import { finishModule, triedLook, type FilmFinish, type FinishModule } from './film-hook';
 import { STUDIO_RIG, STUDIO_RIG_AMBIENT, WorldEnvironment, aimStudioRig, needsStudioRig } from './world-env';
 import { EditOverlay } from './edit-overlay';
 import { MAX_TRANSMISSION_LEVELS, TransmissionLayers } from './transmission';
@@ -518,6 +519,11 @@ export class ViewportEngine {
   private sceneEnd = new SceneEndPass();
   /** Exposure, view transform and sRGB encoding of the viewport (see view-transform.ts). */
   private outputPass = new ViewTransformPass();
+  /** The finish of the film's look, drawn in place of the output pass while that look is shown. */
+  private finish: FilmFinish | null = null;
+  private finishCode: FinishModule | 'LOADING' | null = null;
+  /** The shot whose sets, world, lights and look the scene is drawn with (null: none; '' the film's look). */
+  private lookShot: string | null = null;
   /** The view transform and exposure (stops) the last `applyShading` chose. */
   private colorManagement: { view: string; exposure: number } = { view: 'STANDARD', exposure: 0 };
   /** Pictures of transmissive objects seen through other ones (transmission.ts). */
@@ -699,7 +705,17 @@ export class ViewportEngine {
         // the camera the camera view looks through (viewCamera)
         void v.followShots.value;
         void shotPin(v).value;
-        this.requestRender();
+        // the film's look draws the scene as that camera's shot shows it
+        if (v.filmLook.value) this.invalidate();
+        else this.requestRender();
+      }),
+      effect(() => {
+        void triedLook(v).value;
+        if (this.lookShot !== null) this.requestRender();
+      }),
+      effect(() => {
+        void v.filmLook.value;
+        this.invalidate();
       }),
       effect(() => {
         const follow = v.following.value;
@@ -1027,8 +1043,10 @@ export class ViewportEngine {
     const editId = st.mode === 'EDIT' ? st.activeId : null;
     const film = this.filmShown();
     this.drawnFilm = film;
+    this.lookShot = this.filmLookShot(film);
+    const shot = film ? film.shot.shot.id : this.lookShot;
     this.ev = s.evaluator.evaluate(film ? film.sceneFrame : st.frame, {
-      ...(film ? { shot: film.shot.shot.id } : {}),
+      ...(shot ? { shot } : {}),
       editObjectId: editId,
       meshOverrides: this.meshOverrides,
       ...(this.preview ? { preview: this.preview } : {}),
@@ -1044,6 +1062,8 @@ export class ViewportEngine {
     // origins, the grid, the 3D cursor, peers' boxes (and, in Viewport.tsx, the text info,
     // statistics and camera frame). Wireframe shading itself stays.
     const overlays = v.overlays.value && !film;
+    // through a shot's camera, in the look of the film: nothing lies over the picture but what is chosen
+    const looking = !!this.lookShot && v.cameraView.value;
     const opts: SyncOptions = {
       shading,
       showWireOverlay: v.showWireframe.value,
@@ -1057,6 +1077,7 @@ export class ViewportEngine {
       castShadows: shading === 'RENDERED' && render.use_shadows,
       imagesRevision: this.imagesRevision,
       overlays,
+      chosenOnly: looking,
     };
     // another draw context (shading, X-ray) draws with other materials and render state: the GPU
     // builds pipelines for the next frame also where their programs are compiled already (by a
@@ -1107,8 +1128,8 @@ export class ViewportEngine {
     this.originDots.geometry = new THREE.BufferGeometry();
     this.originDots.geometry.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3));
     this.syncPeers();
-    this.grid.visible = overlays && v.showGrid.value;
-    this.cursor.visible = overlays;
+    this.grid.visible = overlays && !looking && v.showGrid.value;
+    this.cursor.visible = overlays && !looking;
     span.setAttribute('scene.objects', this.ev.objects.length).end();
   }
 
@@ -1317,6 +1338,57 @@ export class ViewportEngine {
     return (this.filmSide === 'TO' ? p.mix?.to : null) ?? p.view ?? p.mix?.to ?? null;
   }
 
+  /**
+   * The shot whose look the viewport shows: that of the film while it plays there, else with Film Look on
+   * the shot at the frame seen through its camera ('' when there is none: the film's own look). Null
+   * outside Rendered shading.
+   */
+  private filmLookShot(film: FilmView | null): string | null {
+    const v = this.session.view;
+    if (!finishModule.load || this.shading !== 'RENDERED') return null;
+    if (film) return film.shot.shot.id;
+    if (!v.filmLook.value) return null;
+    const pin = shotPin(v).value;
+    const shot = v.cameraView.value ? followedShot(this.session.doc, this.session.state.frame, pin) : null;
+    return shot && this.followsCamera(shot) ? shot.id : '';
+  }
+
+  /** Whether the camera view shows this shot's camera. */
+  private followsCamera(shot: { camera: string | null }): boolean {
+    return this.session.view.followShots.value || shot.camera === this.session.doc.getScene().camera;
+  }
+
+  /** Puts the finish of the shown look in place of the output pass, or takes it out again. */
+  private syncFinish(): void {
+    const on = this.lookShot !== null;
+    if (on && !this.finishCode && finishModule.load) {
+      this.finishCode = 'LOADING';
+      void finishModule.load().then(
+        (m) => {
+          this.finishCode = m;
+          this.requestRender();
+        },
+        () => (this.finishCode = null),
+      );
+    }
+    const code = this.finishCode;
+    const ready = on && code !== null && code !== 'LOADING';
+    if (ready && !this.finish) {
+      this.finish = code.createFinish();
+      this.composer.addPass(this.finish);
+    }
+    if (this.finish) this.finish.enabled = ready;
+    this.outputPass.enabled = !ready;
+    if (!ready || !this.finish) return;
+    const { doc, view, sceneRevision } = this.session;
+    const pr = this.renderer.getPixelRatio();
+    const r = this.cameraFrameRect() ?? { x: 0, y: 0, w: this.width, h: this.height };
+    this.finish.setLook(
+      code.shownLook(doc, this.lookShot || null, sceneRevision.peek(), triedLook(view).value),
+      { x: r.x * pr, y: (this.height - r.y - r.h) * pr, w: r.w * pr, h: r.h * pr },
+    );
+  }
+
   /** The film is seen in Rendered shading unless the person chose another one for it. */
   private get shading(): ShadingMode {
     const v = this.session.view;
@@ -1438,6 +1510,7 @@ export class ViewportEngine {
       1,
       this.transmissionLevels(),
     );
+    this.syncFinish();
     this.composer.render();
     // three.js has given the materials drawn their shader programs: those they replaced can go
     // unless kept for a draw context they have not been drawn in yet (scene-objects.ts replaceSlot)

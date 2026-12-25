@@ -15,6 +15,7 @@ import { dependencyGraph, inParentLoop } from '../constraints/depgraph';
 import type { ConstraintContext, ConstraintError } from '../constraints/types';
 import { buildCurvePath, type CurvePath } from '../curve/path';
 import { frameInput, type FrameInput, type NlaInput } from './frame-input';
+import { liesAt, lyingThings, type LyingThings } from './still';
 
 export interface EvalError {
   /** What failed, e.g. `driver:object:<id>:location:0`, `pose:<objectId>`. */
@@ -83,6 +84,8 @@ export interface FrameStateOptions {
    * objects while G.moving is set). With `affected` they must be among it.
    */
   unsimulated?: ReadonlySet<string>;
+  /** Things that lie where this says (still.ts); absent: those of the document as it is now. */
+  lying?: LyingThings | null;
 }
 
 /** The frame whose pose an object holds at `frame` when it is animated every `step` frames. */
@@ -286,6 +289,7 @@ export class FrameState {
    * FrameStateOptions.unsimulated.
    */
   readonly simulated: ReadonlyMap<string, Mat4> | null;
+  private readonly lying: LyingThings | null;
 
   constructor(
     readonly doc: SceneDoc,
@@ -295,6 +299,7 @@ export class FrameState {
     options: FrameStateOptions = {},
   ) {
     const released = options.unsimulated;
+    this.lying = options.lying === undefined ? lyingThings(doc) : options.lying;
     this.simulated =
       simulated && released && [...released].some((id) => simulated.has(id))
         ? new Map([...simulated].filter(([id]) => !released.has(id)))
@@ -412,6 +417,11 @@ export class FrameState {
         }
       }
       this.parentM.set(id, parent);
+      const lies = this.lying ? liesAt(this.lying, id, this.frame) : undefined;
+      if (lies) {
+        this.worldM.set(id, lies);
+        return lies;
+      }
       let m = multiply4(parent, local);
       const sim = this.simulated?.get(id);
       if (sim) m = sim;

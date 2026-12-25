@@ -1,8 +1,10 @@
 import type { SceneDoc } from '../doc/scene-doc';
-import type { Vec3 } from '../math/types';
+import type { Mat4, Vec3 } from '../math/types';
+import { transformPoint3 } from '../math/vec3';
 import type { DeskAngle, DeskFraming, ShotData, ShotPlan, TransitionData } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
+import { lyingInShots, tieCamera } from '../desk/aboard';
 import { freeAmount, outsideIn } from '../desk/free-view';
 import {
   DeskScene,
@@ -48,6 +50,7 @@ import {
 } from '../desk/solver';
 import { SceneEvaluator } from '../eval/evaluate';
 import { keptFrom } from '../eval/shot-scene';
+import { whileStill } from '../eval/still';
 import { effectBody } from '../fx/seen';
 import { emittersOf } from '../fx/tracks';
 import { collectionAncestry } from '../instancing/collections';
@@ -56,13 +59,14 @@ import { filmSolve, solveShotCameras } from '../operators/desk-shots';
 import { listSets, readSet } from '../sets/write';
 import type { CoverageShot, ShotPurpose } from './coverage';
 import type { ScriptBeat } from './beats';
+import { aboardOf, cameraRide, Carriers, carrierOfShot, rideOn } from './aboard';
 import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
 import { isOverhead, isVast, outlook, skyView, vastSpot } from './outlook';
-import { stageMarks } from './set-marks';
-import { headingMark, isCalled } from './stage-marks';
+import { levelled, lyingOff, movedTo, spotCarriers, stageMarks } from './set-marks';
+import { headingMark, isCalled, type StageMark } from './stage-marks';
 
 /*
  * From a plan in names and seconds (coverage.ts) to shots of the scene: who plays the names, which
@@ -542,23 +546,52 @@ export interface CameraSpot {
   /** Size of the shot it is meant for. */
   shot: string;
   note: string;
+  /** The object it belongs to. */
+  on?: string;
 }
 
-/** The camera places a set came with (set.create), as the set stands now. */
-export function setCameraSpots(doc: SceneDoc, set: string | null): CameraSpot[] {
-  if (!set || !doc.getCollection(set)) return [];
-  return (readSet(doc, set)?.spots ?? []).flatMap((s) =>
-    s.kind === 'camera' && s.look
-      ? [
-          {
-            name: s.name,
-            pose: { position: s.at, target: s.look, lens: s.lens ?? 32 },
-            shot: s.shot ?? 'WIDE',
-            note: s.note,
-          },
-        ]
-      : [],
-  );
+/**
+ * The camera places a set came with (set.create), as the set stands now; with `seen`, those that belong to something
+ * that goes somewhere where they are at that frame: on it, or beside it, where they do not rock with it.
+ */
+export function setCameraSpots(
+  doc: SceneDoc,
+  set: string | null,
+  seen?: { scene: DeskScene; frame: number },
+): CameraSpot[] {
+  const record = set && doc.getCollection(set) ? readSet(doc, set) : null;
+  if (!record) return [];
+  const carrier = spotCarriers(doc, record.root);
+  const gone = new Map<string, (at: Vec3) => Mat4 | null>();
+  const by = (on: string): ((at: Vec3) => Mat4 | null) => {
+    if (!seen) {
+      const off = lyingOff(doc, on);
+      return () => off;
+    }
+    const whole = movedTo(doc, on, seen.scene.world(on, seen.frame));
+    const level = levelled(doc, on, whole);
+    const { min, max } = seen.scene.bounds(on, seen.frame);
+    return (at) => {
+      const p = transformPoint3(whole, at);
+      return [0, 1].every((i) => p[i] > min[i] - 0.3 && p[i] < max[i] + 0.3) ? whole : level;
+    };
+  };
+  return record.spots.flatMap((s) => {
+    if (s.kind !== 'camera' || !s.look) return [];
+    const on = carrier(s.on);
+    if (on && !gone.has(on)) gone.set(on, by(on));
+    const m = on ? gone.get(on)!(s.at) : null;
+    const at = (p: Vec3): Vec3 => (m ? transformPoint3(m, p) : p);
+    return [
+      {
+        name: s.name,
+        pose: { position: at(s.at), target: at(s.look), lens: s.lens ?? 32 },
+        shot: s.shot ?? 'WIDE',
+        note: s.note,
+        ...(on ? { on } : {}),
+      },
+    ];
+  });
 }
 
 /**
@@ -572,7 +605,7 @@ export function thingHasCome(doc: SceneDoc, s: ShotData, set: string | null): bo
   if (!thing) return false;
   const scene = new DeskScene(doc);
   const at = scene.camera(s.camera, s.frame_start)?.position;
-  const spots = at ? setCameraSpots(doc, set) : [];
+  const spots = at ? setCameraSpots(doc, set, { scene, frame: s.frame_start }) : [];
   const unmoved = spots.some((v) => Math.hypot(...v.pose.position.map((p, i) => p - at![i])) < 0.02);
   return unmoved && !!thingBox(scene, thing, s);
 }
@@ -906,10 +939,53 @@ export interface StagedCameras {
  * count for the line of action and for jump cuts: other scenes play elsewhere.
  */
 export function stageCameras(ctx: OperatorContext, ids: readonly string[], o: CameraScene): StagedCameras {
-  const out = placeCameras(ctx, ids, o);
-  const solved = new Set(out.solved.map((s) => s.id));
-  for (const s of getShots(ctx.doc)) if (solved.has(s.id)) markCamera(ctx.doc, s);
+  const { doc } = ctx;
+  const mine = getShots(doc).filter((s) => ids.includes(s.id));
+  for (const s of mine) if (s.camera) tieCamera(doc, s.camera, null);
+  const before = new DeskScene(doc);
+  const boats = new Carriers(doc, o.set).marked;
+  // who is on a boat is seen from the boat: that lies still for such a camera, and the world goes about it
+  const riding = new Map<string, string | null>();
+  for (const s of mine) {
+    const who = (doc.getShotFilm(s.id).plan?.who ?? []).flatMap((w) => roleActor(doc, w) ?? []);
+    const shows = { framing: s.framing, subjects: who.length ? who : s.subjects };
+    riding.set(s.id, carrierOfShot(before, shows, s.frame_start));
+  }
+  const lying = lyingInShots(doc, mine, (s) => riding.get(s.id) ?? null);
+  const [out, tied] = whileStill(doc, lying, () => {
+    const placed = placeCameras(ctx, ids, o);
+    const scene = new DeskScene(doc);
+    const rides = new Set<string>();
+    for (const s of getShots(doc)) {
+      const at = placed.solved.some((x) => x.id === s.id) && scene.camera(s.camera!, s.frame_start)?.position;
+      if (!at) continue;
+      const on = riding.get(s.id);
+      const ride = on ? rideOn(scene, on, at, s.frame_start) : cameraRide(scene, s, at, s.frame_start, boats);
+      if (!ride) continue;
+      tieCamera(doc, s.camera!, { ...ride, at: scene.world(ride.on, s.frame_start) });
+      rides.add(s.id);
+    }
+    return [placed, rides];
+  });
+  const scene = new DeskScene(doc);
+  for (const s of getShots(doc)) {
+    if (!out.solved.some((x) => x.id === s.id)) continue;
+    if (!tied.has(s.id)) keepInPicture(scene, s);
+    markCamera(doc, s);
+  }
   return out;
+}
+
+/** Has a camera that sees somebody's boat go from far off go along with it if it would lose them before the shot ends. */
+function keepInPicture(scene: DeskScene, s: ShotData): void {
+  const on = s.subjects.length ? aboardOf(scene, s.subjects[0], s.frame_start) : null;
+  if (!on) return;
+  const seen = (frame: number): boolean => {
+    const [p, view] = [scene.subject(s.subjects[0], frame), scene.camera(s.camera!, frame)];
+    return !!p && !!view && inPicture(projectPoint(view, p.chest), 0.95);
+  };
+  if (seen(s.frame_start) && !seen(s.frame_end))
+    tieCamera(scene.doc, s.camera!, { on, at: scene.world(on, s.frame_start), level: true });
 }
 
 /** What is known of the script scene whose shots get cameras. */
@@ -919,7 +995,7 @@ export interface CameraScene {
   everybody: readonly string[];
   place?: string;
   /** Where in the set it plays, when its heading names a part of it. */
-  plays?: Vec3 | null;
+  plays?: Pick<StageMark, 'at' | 'on'> | null;
 }
 
 /** Gives shots of a script scene their cameras, by what the script and the film say of it. */
@@ -933,7 +1009,7 @@ export function camerasOfScene(
     set,
     everybody: s.characters.filter((n) => !s.voices.includes(n)),
     place: s.place,
-    plays: headingMark(s, stageMarks(ctx.doc, set))?.at ?? null,
+    plays: headingMark(s, stageMarks(ctx.doc, set)),
   });
 }
 
@@ -954,14 +1030,23 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
   const views = new Set<string>();
   /** Shots of the place, and the camera place of its set each is shown from. */
   const places = new Map<string, CameraSpot>();
-  const spots = setCameraSpots(doc, o.set);
-  /** Those that show the part of the set the scene's heading names. */
-  const there = o.plays
-    ? spots.filter(({ pose }) => {
-        const view = viewFromPose(pose.position, pose.target, pose.lens, scene.aspect);
-        return showsPlace(scene, view, o.plays!, 0.7, mine[0]?.frame_start ?? 0);
-      })
-    : [];
+  /** The camera places of the set at a frame, and those that show the part of it the scene's heading names. */
+  const viewsAt = (frame: number): { spots: CameraSpot[]; there: CameraSpot[] } => {
+    const spots = setCameraSpots(doc, o.set, { scene, frame });
+    const plays = o.plays?.on
+      ? transformPoint3(movedTo(doc, o.plays.on, scene.world(o.plays.on, frame)), o.plays.at)
+      : o.plays?.at;
+    const there = spots.filter(({ pose }) => {
+      const view = viewFromPose(pose.position, pose.target, pose.lens, scene.aspect);
+      return !!plays && showsPlace(scene, view, plays, 0.7, frame);
+    });
+    return { spots, there };
+  };
+  const atFirst = viewsAt(mine[0]?.frame_start ?? 0);
+  const afloat = atFirst.spots.some(({ on }) => {
+    const span = on ? scene.motionSpan(on) : [0, 0];
+    return !span || span[0] < span[1];
+  });
   /** Shots of a thing nobody has made, which show the place. */
   const missing = new Map<string, string>();
 
@@ -969,6 +1054,7 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     if (!free.has(s.id)) continue;
     const { plan, scene: number } = doc.getShotFilm(s.id);
     if (!plan) continue;
+    const { spots, there } = afloat ? viewsAt(s.frame_start) : atFirst;
     const cast = castPlan(doc, plan, { set: o.set, scene, frame: s.frame_start, number });
     const why = (text: string) => {
       free.delete(s.id);

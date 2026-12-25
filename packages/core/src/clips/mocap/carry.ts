@@ -493,8 +493,8 @@ function joints(m: BodyMotion, rig: MotionRig, i: number): (s: Slot) => { at: Ve
 /** How a figure keeps a hand out of itself: how far the hand must go, for points along it (figure's space). */
 export type KeepClear = (S: 'L' | 'R', posed: ReadonlyMap<string, Mat4>, points: readonly Vec3[]) => Vec3;
 
-/** The trunk and head a hand can run into. */
-const SOLID: readonly Slot[] = ['hips', 'spine', 'chest', 'head'];
+/** What a hand can run into. */
+const SOLID: readonly Slot[] = ['hips', 'spine', 'chest', 'head', 'thigh.L', 'thigh.R'];
 
 /** Takes hands out of a head that is larger, or a belly that is rounder, than the ones they were recorded with. */
 export function clearHands(m: BodyMotion, rig: MotionRig, clear: KeepClear): number {

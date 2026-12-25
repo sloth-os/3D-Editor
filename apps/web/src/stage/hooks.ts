@@ -40,5 +40,11 @@ export type StageLoader = () => Promise<{
   createStage(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): StageTools;
 }>;
 
-/** The module with the animation tools; none in the embedded desk. */
-export const stageModule: { load: StageLoader | null } = { load: null };
+/**
+ * The module with the animation tools, and what takes a tile dropped on the viewport; none in the embedded
+ * desk.
+ */
+export const stageModule: { load: StageLoader | null; drop: ((e: DragEvent) => boolean) | null } = {
+  load: null,
+  drop: null,
+};
