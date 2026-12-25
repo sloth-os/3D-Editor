@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { UndoManager } from 'yjs';
 import {
+  CHARACTER_PRESETS,
   SceneDoc,
   SceneEvaluator,
+  base64Decode,
   createEditorState,
   createGrid,
   createOperatorRegistry,
   effectBounds,
   renderItems,
+  type MeshData,
 } from '../src';
 import { CREATURES } from '../src/fx/crowd/creatures';
-import { crowdOf, type CrowdData } from '../src/fx/crowd/data';
+import { crowdBody } from '../src/fx/crowd/body';
+import { CROWD_PARTS, crowdOf, skinned, unpackMatrices, type CrowdData } from '../src/fx/crowd/data';
 import { CrowdPlaces } from '../src/fx/crowd/place';
 import { arrange } from '../src/fx/crowd/arrange';
 
@@ -170,6 +174,41 @@ describe('arrange', () => {
   });
 });
 
+describe('the bodies of a crowd', () => {
+  it('raise their arms without pulling the hip along, and keep iris and pupil', () => {
+    const { mesh, body } = crowdBody(
+      CHARACTER_PRESETS.grandpa.spec,
+      [{ name: 'cheer', clip: 'cheer', seated: true }],
+      1,
+    );
+    const skin = base64Decode(body.skin);
+    const [loop] = body.loops;
+    const matrices = unpackMatrices(loop.data);
+    const long = (m: MeshData, a: number, b: number) =>
+      Math.hypot(...[0, 1, 2].map((i) => m.positions[a * 3 + i] - m.positions[b * 3 + i]));
+    let worst = 0;
+    for (let step = 0; step < loop.steps; step++) {
+      const from = step * body.bones * 12;
+      const bent = skinned(mesh, skin, matrices.subarray(from, from + body.bones * 12), null);
+      for (const f of mesh.faces)
+        f.forEach((v, k) => {
+          const w = f[(k + 1) % f.length];
+          worst = Math.max(worst, long(bent, v, w) - long(mesh, v, w));
+        });
+    }
+    // (a cuff that hangs on the hip is pulled out by half a metre and more, an armpit by less than this)
+    expect(worst).toBeLessThan(0.3);
+    // white, blue, black and a glint: colours of their own, not one mixed from all
+    const eyes = new Set<string>();
+    base64Decode(body.parts).forEach((part, v) => {
+      if (CROWD_PARTS[part] !== 'OTHER') return;
+      const color = mesh.colors!.slice(v * 4, v * 4 + 3);
+      eyes.add(color.map((c) => c.toFixed(2)).join());
+    });
+    expect(eyes.size).toBeGreaterThanOrEqual(4);
+  });
+});
+
 describe('fx.crowd', () => {
   it('makes people, changes them, shares their bodies and leaves nothing behind', () => {
     const { doc, run, ok } = setup();
@@ -180,7 +219,7 @@ describe('fx.crowd', () => {
     expect(r).toMatchObject({ kind: 'PEOPLE', does: 'STANDS', count: 24 });
     expect(r.acts.map((a: any) => a.frame)).toEqual([1, 20]);
     expect(r.bodies).toHaveLength(1);
-    expect(r.bodies[0].faces).toBeLessThan(5000);
+    expect(r.bodies[0].faces).toBeLessThan(6500);
     const people = copies(doc, 5);
     expect(people).toHaveLength(24);
     for (const i of people) expect(i.matrix[14]).toBeCloseTo(i.matrix[12] * 0.1, 1);

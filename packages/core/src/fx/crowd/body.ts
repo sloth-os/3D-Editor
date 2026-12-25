@@ -4,6 +4,7 @@ import { SceneDoc } from '../../doc/scene-doc';
 import type { MaterialData } from '../../doc/types';
 import { SceneEvaluator } from '../../eval/evaluate';
 import { createMesh, type MeshData } from '../../mesh/types';
+import { computeVertexNormals } from '../../mesh/normals';
 import { decodeFloat32 } from '../../mesh/shape-keys';
 import { collapseDecimate } from '../../modifiers/decimate';
 import { createCharacter } from '../../character/character';
@@ -18,7 +19,7 @@ import { base64Encode, stableStringify } from '../../util/json';
 import { CROWD_PARTS, packMatrices, type CrowdBody, type CrowdLoop, type CrowdPart } from './data';
 
 /*
- * The bodies of a crowd. A character is made once in a scene of its own, thinned to some three thousand
+ * The bodies of a crowd. A character is made once in a scene of its own, thinned to some five thousand
  * faces, its parts joined into one mesh that carries their colours at the vertices, and the matrices of its bones taken
  * down while it does what the crowd is to do.
  */
@@ -63,14 +64,23 @@ interface Thin {
   height: number;
 }
 
-/** The nearest vertex of `p` for each vertex of `q`, over a grid. */
-function nearest(p: readonly number[], q: readonly number[]): Int32Array {
+/** A vertex that faces the other way counts as this much further away (m) when the nearest is looked for. */
+const TURNED_AWAY = 0.09;
+
+/**
+ * The vertex of `whole` each vertex of `thin` stands for: the nearest one that faces the same way, over a
+ * grid. The cuff of a hanging sleeve is nearer to the hip than to the next point of the sleeve, but it looks
+ * at the hip: taken by distance alone it would stay there when the arm goes up.
+ */
+function standsFor(whole: MeshData, thin: MeshData): Int32Array {
+  const [p, q] = [whole.positions, thin.positions];
+  const [pn, qn] = [computeVertexNormals(whole), computeVertexNormals(thin)];
   const cell = 0.03;
-  const key = (x: number, y: number, z: number) =>
-    (Math.floor(x / cell) + 4096) * 67108864 + (Math.floor(y / cell) + 4096) * 8192 + Math.floor(z / cell);
+  const key = (x: number, y: number, z: number) => (x + 4096) * 67108864 + (y + 4096) * 8192 + z;
+  const at = (x: number) => Math.floor(x / cell);
   const grid = new Map<number, number[]>();
   for (let v = 0; v * 3 < p.length; v++) {
-    const k = key(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+    const k = key(at(p[v * 3]), at(p[v * 3 + 1]), at(p[v * 3 + 2]));
     const list = grid.get(k);
     if (list) list.push(v);
     else grid.set(k, [v]);
@@ -82,18 +92,55 @@ function nearest(p: readonly number[], q: readonly number[]): Int32Array {
     let least = Infinity;
     const look = (v: number) => {
       const d = (p[v * 3] - x) ** 2 + (p[v * 3 + 1] - y) ** 2 + (p[v * 3 + 2] - z) ** 2;
-      if (d < least) {
-        least = d;
+      if (d >= least) return;
+      const same = pn[v * 3] * qn[i * 3] + pn[v * 3 + 1] * qn[i * 3 + 1] + pn[v * 3 + 2] * qn[i * 3 + 2];
+      const far = d + ((1 - same) / 2) * TURNED_AWAY ** 2;
+      if (far < least) {
+        least = far;
         best = v;
       }
     };
-    for (let a = -1; a <= 1; a++)
-      for (let b = -1; b <= 1; b++)
-        for (let c = -1; c <= 1; c++) grid.get(key(x + a * cell, y + b * cell, z + c * cell))?.forEach(look);
+    const [a, b, c] = [at(x), at(y), at(z)];
+    // ring by ring around the place, until nothing in the next one can be nearer
+    for (let ring = 0; ring < 8 && ((ring - 1) * cell) ** 2 < least; ring++)
+      for (let da = -ring; da <= ring; da++)
+        for (let db = -ring; db <= ring; db++)
+          for (let dc = -ring; dc <= ring; dc++)
+            if (Math.max(Math.abs(da), Math.abs(db), Math.abs(dc)) === ring)
+              grid.get(key(a + da, b + db, c + dc))?.forEach(look);
     if (best < 0) for (let v = 0; v * 3 < p.length; v++) look(v);
     out[i] = best;
   }
   return out;
+}
+
+/**
+ * Points on the rim of a cuff look neither here nor there: one that shares its bones with hardly any of the
+ * points around it in `thin` stands for what the one of them stands for that is most at one with the rest.
+ */
+function atOne(thin: MeshData, from: Int32Array, weights: readonly ArrayLike<number>[]): void {
+  const around: Set<number>[] = Array.from(from, () => new Set());
+  for (const f of thin.faces)
+    f.forEach((v, k) => {
+      const w = f[(k + 1) % f.length];
+      around[v].add(w);
+      around[w].add(v);
+    });
+  const share = (a: number, b: number): boolean => {
+    let n = 0;
+    for (const w of weights) n += Math.min(w[a] ?? 0, w[b] ?? 0);
+    return n > 0.1;
+  };
+  for (let pass = 0; pass < 3; pass++)
+    around.forEach((ring, v) => {
+      const fits = (s: number): number => [...ring].filter((n) => share(s, from[n])).length;
+      let most = fits(from[v]);
+      if (most * 4 >= ring.size) return;
+      for (const n of ring) {
+        const k = fits(from[n]);
+        if (k > most) [most, from[v]] = [k, from[n]];
+      }
+    });
 }
 
 const partOf = (name: string): CrowdPart =>
@@ -160,6 +207,9 @@ const BUDGET: Partial<Record<CrowdPart, number>> = {
   OTHER: 160,
 };
 
+/** The same of parts that need more, or less: what one looks at first is the face. */
+const BUDGET_OF: Record<string, number> = { Head: 1100, Eyes: 300 };
+
 /** Triangles of a mesh. */
 const corners = (m: MeshData): number => m.faces.reduce((n, f) => n + f.length - 2, 0);
 
@@ -178,33 +228,42 @@ function thinned(doc: SceneDoc, parts: { part: string; id: string }[], detail: n
     const o = doc.getObject(id)!;
     const whole = doc.getMesh(o.data!)!;
     const count = whole.faces.length;
-    const want = Math.min(
-      count,
-      Math.max(60, (BUDGET[partOf(part)] ?? 500) * (part === 'Eyes' ? 0.4 : 1) * detail),
-    );
-    // borders of stuffs and seams would hold their places: colours are taken over point by point instead
-    const plain: MeshData = { ...whole, uvs: null, colors: null, faceMaterials: whole.faces.map(() => 0) };
+    const want = Math.min(count, Math.max(60, (BUDGET_OF[part] ?? BUDGET[partOf(part)] ?? 500) * detail));
+    // Borders of stuffs and seams would hold their places: colours are taken over point by point instead. Not
+    // so in a face, where brows, lips and the iris have to keep theirs.
+    const drawn = part === 'Head' || part === 'Eyes';
+    const plain: MeshData = {
+      ...whole,
+      uvs: null,
+      colors: null,
+      faceMaterials: drawn ? whole.faceMaterials : whole.faces.map(() => 0),
+    };
     const thin =
       want >= count * 0.9
         ? plain
         : partOf(part) === 'HAIR'
           ? clustered(plain, want)
           : collapseDecimate(plain, want / corners(whole), { triangulate: true });
-    const from = nearest(whole.positions, thin.positions);
+    const from = standsFor(whole, thin);
     const slotAt = new Uint8Array(whole.positions.length / 3);
     whole.faces.forEach((f, i) => f.forEach((v) => (slotAt[v] = Math.min(63, whole.faceMaterials[i] ?? 0))));
     const groups = doc.getVertexGroups(o.data!).map((g) => ({ name: g.name, w: decodeFloat32(g.weights) }));
+    atOne(
+      thin,
+      from,
+      groups.map((g) => g.w),
+    );
     const slots = o.material_slots.map((s) => (s ? doc.getMaterial(s) : null));
     const kind = partOf(part);
     const slot = kind === 'SKIN' ? 0 : kind === 'HAIR' || kind === 'OTHER' ? 2 : 1;
     const placed = new Map<number, number>();
-    const vertex = (v: number): number => {
-      const known = placed.get(v);
+    const vertex = (v: number, stuff: number): number => {
+      const s = from[v];
+      const m = drawn ? stuff : slotAt[s];
+      const known = placed.get(v * 64 + m);
       if (known !== undefined) return known;
       const n = positions.length / 3;
-      placed.set(v, n);
-      const s = from[v];
-      const m = slotAt[s];
+      placed.set(v * 64 + m, n);
       positions.push(thin.positions[v * 3], thin.positions[v * 3 + 1], thin.positions[v * 3 + 2]);
       top = Math.max(top, thin.positions[v * 3 + 2]);
       const c = tint(slots[m], whole, s);
@@ -229,8 +288,9 @@ function thinned(doc: SceneDoc, parts: { part: string; id: string }[], detail: n
       for (let i = 0; i < 4; i++) skin.push(held[i] ? Math.round((held[i].w / all) * 255) : 0);
       return n;
     };
-    thin.faces.forEach((f) => {
-      faces.push(f.map(vertex));
+    thin.faces.forEach((f, i) => {
+      const stuff = Math.min(63, thin.faceMaterials[i] ?? 0);
+      faces.push(f.map((v) => vertex(v, stuff)));
       faceMaterials.push(slot);
     });
   }
