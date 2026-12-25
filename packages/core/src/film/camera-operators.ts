@@ -27,7 +27,7 @@ import {
 } from './camera-place';
 import { listed, refuse, shotOf } from './params';
 import { movedTo, stageMarks } from './set-marks';
-import { setCameraSpots, thingBox } from './stage-shots';
+import { lookedAt, setCameraSpots } from './stage-shots';
 import { saidOf, thingIn, type Said } from './things';
 
 /* The camera of a shot by hand, in a director's words (docs/film-editing.md, "The camera by hand"). */
@@ -57,15 +57,7 @@ class ShotWords {
   /** Where a name is, as something to look at: a face, the middle of a thing, somebody at a mark. */
   place(ref: string): (frame: number, scene: DeskScene) => Vec3 | null {
     const id = this.object(ref);
-    if (id && isActor(this.doc, id)) return (f, scene) => scene.subject(id, f)?.eyes ?? null;
-    if (id)
-      return (f, scene) => {
-        const box = thingBox(scene, id, { ...this.shot, frame_start: f });
-        if (box?.min.every(Number.isFinite))
-          return [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2) as Vec3;
-        const m = scene.world(id, f);
-        return [m[12], m[13], m[14]];
-      };
+    if (id) return (f, scene) => lookedAt(scene, id, f, this.shot);
     const marks = stageMarks(this.doc, this.said.set);
     const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
     const mark = marks.find((m) => plain(m.name) === plain(ref));

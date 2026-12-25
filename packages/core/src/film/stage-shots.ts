@@ -7,6 +7,7 @@ import { defaultTransition } from '../doc/film-defaults';
 import { lyingInShots, tieCamera } from '../desk/aboard';
 import { freeAmount, outsideIn } from '../desk/free-view';
 import {
+  boxCenter,
   DeskScene,
   deskProp,
   inPicture,
@@ -52,6 +53,7 @@ import { SceneEvaluator } from '../eval/evaluate';
 import { keptFrom } from '../eval/shot-scene';
 import { whileStill } from '../eval/still';
 import { effectBody } from '../fx/seen';
+import { swarmBox, swarmOf, type SwarmData } from '../fx/swarm';
 import { emittersOf } from '../fx/tracks';
 import { collectionAncestry } from '../instancing/collections';
 import type { OperatorContext } from '../operators/context';
@@ -315,13 +317,46 @@ export function shotsOfPlan(
 const effectBoxes = new WeakMap<DeskScene, Map<string, Box | null>>();
 /** When in a shot an effect is looked at: it may begin in it, or burst and be gone. */
 const EFFECT_LOOKS = [0.2, 0.5, 0.8];
+const framesLooked = (s: Pick<ShotData, 'frame_start' | 'frame_end'>): number[] => {
+  const long = s.frame_end - s.frame_start;
+  return long > 0
+    ? [...new Set(EFFECT_LOOKS.map((u) => Math.round(s.frame_start + u * long)))]
+    : [s.frame_start];
+};
 
 /** Empties shown so stand for the room they show: a part of something larger, by its own name. */
 const SHOWN_ROOM: ReadonlySet<string> = new Set(['SPHERE', 'CUBE']);
 
+/** The room the lights of a swarm fly through in a shot. */
+function swarmRoom(
+  scene: DeskScene,
+  id: string,
+  lights: SwarmData,
+  s: Pick<ShotData, 'frame_start' | 'frame_end'>,
+): Box {
+  const fps = scene.doc.getScene().fps || 24;
+  const room: Box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (const f of framesLooked(s)) {
+    const m = scene.world(id, f);
+    const { min, max } = swarmBox(lights, f, fps);
+    for (let k = 0; k < 8; k++) {
+      const p = transformPoint3(m, [
+        k & 1 ? max[0] : min[0],
+        k & 2 ? max[1] : min[1],
+        k & 4 ? max[2] : min[2],
+      ]);
+      for (let a = 0; a < 3; a++) {
+        room.min[a] = Math.min(room.min[a], p[a]);
+        room.max[a] = Math.max(room.max[a], p[a]);
+      }
+    }
+  }
+  return room;
+}
+
 /**
- * The room a thing takes up in a shot: its geometry, the particles of its effect (a fire, a splash), or the sphere
- * or cube an empty is shown as. Null for an effect that is all around the viewer (rain, fireflies) or shows
+ * The room a thing takes up in a shot: its geometry, the particles of its effect (a fire, a splash), the lights of a
+ * swarm, or the sphere or cube an empty is shown as. Null for an effect that is all around the viewer (rain, fireflies) or shows
  * nothing then.
  */
 export function thingBox(
@@ -333,6 +368,8 @@ export function thingBox(
   const box = scene.bounds(id, s.frame_start);
   const o = doc.getObject(id);
   if (!o || box.max.some((v, a) => v - box.min[a] > 0.001)) return box;
+  const lights = swarmOf(o);
+  if (lights) return swarmRoom(scene, id, lights, s);
   if (!emittersOf(o).length) {
     if (o.type !== 'EMPTY' || !SHOWN_ROOM.has(o.empty_display_type)) return box;
     const m = scene.world(id, s.frame_start);
@@ -345,16 +382,53 @@ export function thingBox(
   const key = `${id}:${s.frame_start}:${s.frame_end}`;
   if (!known.has(key)) {
     const eye = new SceneEvaluator(doc);
-    const frames = EFFECT_LOOKS.map((u) => Math.round(s.frame_start + u * (s.frame_end - s.frame_start)));
     known.set(
       key,
       effectBody(
-        [...new Set(frames)].map((f) => eye.evaluate(f, { forRender: true, shot: s.id })),
+        framesLooked(s).map((f) => eye.evaluate(f, { forRender: true, shot: s.id })),
         id,
       ),
     );
   }
   return known.get(key)!;
+}
+
+/**
+ * Where somebody or something is at a frame of a shot, as something to look at: a face, the middle of a thing, or of
+ * what an effect shows then (a swarm is where its lights are); one that shows nothing then, where it is in the shot.
+ */
+export function lookedAt(
+  scene: DeskScene,
+  id: string,
+  frame: number,
+  s: Pick<ShotData, 'id' | 'frame_start' | 'frame_end'>,
+): Vec3 | null {
+  if (isActor(scene.doc, id)) return scene.subject(id, frame)?.eyes ?? null;
+  const box =
+    thingBox(scene, id, { id: s.id, frame_start: frame, frame_end: frame }) ??
+    thingBox(scene, id, { id: s.id, frame_start: frame, frame_end: Math.max(frame, s.frame_end) }) ??
+    thingBox(scene, id, s);
+  if (box?.min.every(Number.isFinite)) return boxCenter(box);
+  const m = scene.world(id, frame);
+  return [m[12], m[13], m[14]];
+}
+
+/**
+ * Where that lies in the picture of a camera, in shares from the left and from the top (outside of 0 to 1: beside the
+ * picture); null when nobody sees it: behind the camera, away in the scene, no such camera.
+ */
+export function placeInPicture(
+  scene: DeskScene,
+  camera: string,
+  id: string,
+  frame: number,
+  s: Pick<ShotData, 'id' | 'frame_start' | 'frame_end'>,
+): [number, number] | null {
+  const eye = scene.camera(camera, frame);
+  const at = eye && lookedAt(scene, id, frame, s);
+  if (!at) return null;
+  const p = projectPoint(eye, at);
+  return p.depth > 0 && Number.isFinite(p.x) && Number.isFinite(p.y) ? [(p.x + 1) / 2, (1 - p.y) / 2] : null;
 }
 
 /** Metres of the scene a picture must be high to hold a whole thing with some air round it. */
@@ -378,7 +452,9 @@ export function framingOfThing(
   const { doc } = scene;
   const id = thingNamed(doc, thing, set, number);
   // how large an effect is shows when its shot is there
-  if (!id || scene.isActor(id) || emittersOf(doc.getObject(id)!).length) return null;
+  if (!id || scene.isActor(id)) return null;
+  const o = doc.getObject(id)!;
+  if (emittersOf(o).length || swarmOf(o)) return null;
   return framingOfHeight(heightOfBox(scene.bounds(id, doc.getScene().frame_start)));
 }
 

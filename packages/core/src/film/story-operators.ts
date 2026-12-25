@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { VOICE_NAMES, VOICES } from '../audio/voice/voices';
-import type { FilmSceneInfo, FilmSettings, ShotFilmData } from '../doc/types';
+import type { FilmSceneInfo, FilmSettings, ShotData, ShotFilmData } from '../doc/types';
 import { SHOT_STATUSES, TRANSITION_TYPES } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultShotFilm, defaultTransition } from '../doc/film-defaults';
 import { ACTOR_PALETTE } from '../desk/characters/types';
+import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { ownScenes } from '../eval/shot-scene';
 import { keepToScenes } from '../fx/home';
@@ -39,8 +40,9 @@ import { hourOfHeading, withSet } from './scene-set';
 import { scriptScenes, type ScriptScene } from './scenes';
 import { shotsFromScript } from './shots-from-script';
 import { stagingReport } from './stage-operators';
+import { placeInPicture } from './stage-shots';
 import { saidOf, takeOut, thingsIn, type Said } from './things';
-import { SHOT_SPEEDS, filmTimecode, filmTimeline } from './timeline';
+import { SHOT_SPEEDS, filmTimecode, filmTimeline, sceneFrameOf, type FilmShot } from './timeline';
 import { newId } from '../util/id';
 
 /*
@@ -817,6 +819,21 @@ const transitionOp = defineOperator({
       f.code.startsWith('transition_'),
     );
     for (const f of found) ctx.report('WARNING', `${f.message}. ${f.fix}`);
+    const scene = typeof p.center === 'string' ? new DeskScene(doc) : null;
+    // where the picture has what the circle is to close on or to open from, at the last or the first frame
+    const circleAt = (s: ShotData, at: FilmShot | undefined): [number, number] | null => {
+      const id = doc.getShotFilm(s.id)[field]?.center;
+      if (!scene || typeof id !== 'string' || !at || !s.camera) return null;
+      const frame = sceneFrameOf(at, p.end ? at.start + at.length - 1 : at.start);
+      const seen = placeInPicture(scene, s.camera, id, frame, s);
+      if (!seen || seen.some((v) => v < 0 || v > 1))
+        ctx.report(
+          'WARNING',
+          `${doc.getObject(id)?.name ?? p.center} is not in the picture at the ${p.end ? 'end' : 'beginning'} of ` +
+            `shot ${s.name}: the circle ${p.end ? 'closes' : 'opens'} ${seen ? 'at its edge' : 'in its middle'}`,
+        );
+      return seen && (seen.map((v) => Math.round(v * 100) / 100) as [number, number]);
+    };
     return {
       shots: targets.map((s) => {
         const at = film.shots.find((x) => x.shot.id === s.id);
@@ -829,6 +846,7 @@ const transitionOp = defineOperator({
             ending: doc.getShotFilm(s.id).transition_out ?? null,
             length: at?.ending?.length ?? 0,
             film_frames: at?.ending ? [end - at.ending.length, end - 1] : null,
+            ...(scene ? { closes_at: circleAt(s, at) } : {}),
             empty_frames_after: at ? (after ? after.gap : film.tail) : null,
           };
         }
@@ -837,6 +855,7 @@ const transitionOp = defineOperator({
           transition: doc.getShotFilm(s.id).transition,
           // what the shots leave room for
           length: at?.transition?.length ?? 0,
+          ...(scene ? { opens_at: circleAt(s, at) } : {}),
           film_frames: at?.transition
             ? [
                 Math.ceil(at.start - (before ? at.transition.length / 2 : 0)),

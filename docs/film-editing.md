@@ -583,8 +583,10 @@ film's own `fade_out` gives way to it. A transition the next shot begins with go
 nothing lies between the two shots: `film.check` says so.
 
 `center` is a place in the picture, `[x, y]` in shares from the left and from the top, or somebody
-or something by name. That is followed through the shot's camera, an actor by the face:
-`film.transition {shot: "2-070", end: true, type: "IRIS", center: "TABS"}` closes on the cat.
+or something by name. That is followed through the shot's camera, an actor by the face, an effect by
+what it shows: `film.transition {shot: "2-070", end: true, type: "IRIS", center: "TABS"}` closes on
+the cat. The answer says where in the picture that is (`closes_at`, `opens_at`), with a warning when
+it is not seen there.
 
 ### Trimming and splitting shots
 

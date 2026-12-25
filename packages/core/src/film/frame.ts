@@ -1,6 +1,6 @@
 import { docChangeToken } from '../doc/change-token';
 import type { SceneDoc } from '../doc/scene-doc';
-import { boxCenter, DeskScene, projectPoint } from '../desk/layout';
+import { DeskScene } from '../desk/layout';
 import type { FilmSettings, ShotData, StripData, TransitionData } from '../doc/types';
 import type { ExportRenderDocument } from '../export/document';
 import { estimateFinishBytes, gradePicture, lookMovesWithFilm } from '../look/finish';
@@ -35,6 +35,7 @@ import {
 import { titleFace } from './fonts/face';
 import { imageLayer, imageLevels, imagePlaceAt, type ImageLevels } from './image-layer';
 import { slateLayers } from './slate';
+import { placeInPicture } from './stage-shots';
 import {
   filmFade,
   filmPictureAt,
@@ -516,15 +517,12 @@ function irisCenter(
   const camera = view?.shot.shot.camera;
   if (!camera || !doc.getObject(center)) return null;
   const scene = (cache.scene ??= new DeskScene(doc));
-  const eye = scene.camera(camera, view.sceneFrame);
-  const seen = scene.subject(center, view.sceneFrame);
-  if (!eye || !seen) return null;
-  const at = projectPoint(eye, seen.actor ? seen.eyes : boxCenter(scene.bounds(center, view.sceneFrame)));
-  if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+  const at = placeInPicture(scene, camera, center, view.sceneFrame, view.shot.shot);
+  if (!at) return null;
   // on a grid, for the last bit of a turned camera differs between machines
   const within = (v: number, lo: number, hi: number): number =>
     Math.min(hi, Math.max(lo, Math.round(v * 16) / 16));
-  return [within(((at.x + 1) / 2) * width, r.x0, r.x1), within(((1 - at.y) / 2) * height, r.y0, r.y1)];
+  return [within(at[0] * width, r.x0, r.x1), within(at[1] * height, r.y0, r.y1)];
 }
 
 /** Where strips are drawn: the picture's size, the film's shape in it, and its frames a second. */

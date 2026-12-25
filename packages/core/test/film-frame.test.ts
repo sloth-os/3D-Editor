@@ -333,6 +333,29 @@ describe('the end of a shot', () => {
     const lamp = e.doc.listObjects().find((o) => o.name === 'Lamp')!;
     e.doc.updateObject(lamp.id, { location: [-1.5, 0, 0.8] });
     expect(hole(draw(e.doc, 20))[0]).toBeLessThan(0.45);
+    // a light of a swarm is where it flies, not where the swarm stands
+    e.ok('fx.swarm', {
+      name: 'Firefly',
+      count: 1,
+      wander: 0,
+      lamps: 0,
+      path: [
+        { frame: 1, at: [-1.5, 0, 0.8], form: 'FILL', radius: 0 },
+        { frame: 24, at: [1.5, 0, -0.8], form: 'FILL', radius: 0 },
+      ],
+    });
+    const { shots } = e.ok('film.transition', {
+      shot: 'A',
+      end: true,
+      type: 'IRIS',
+      length: 12,
+      center: 'Firefly',
+    });
+    expect(shots[0].closes_at[0]).toBeGreaterThan(0.55);
+    expect(shots[0].closes_at[1]).toBeGreaterThan(0.6);
+    const [u, v] = hole(draw(e.doc, 21));
+    expect(u).toBeGreaterThan(0.55);
+    expect(v).toBeGreaterThan(0.55);
     expect(e.no('film.transition', { shot: 'A', end: true, type: 'IRIS', center: 'Nobody' })).toMatch(
       /Nobody/,
     );
