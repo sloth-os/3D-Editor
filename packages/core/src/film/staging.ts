@@ -9,12 +9,14 @@ import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { evaluateScene } from '../eval/evaluate';
 import { FrameState } from '../eval/frame-state';
+import { whileStill, type LyingThings } from '../eval/still';
 import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
 import { collectionMembers } from '../instancing/collections';
 import type { Vec3 } from '../math/types';
 import { readSet } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown } from './breakdown';
+import { Carriers, tieAboard } from './aboard';
 import type { ScriptScene } from './scenes';
 import { presenceOf } from './going';
 import { sceneTimes, type SceneTimes } from './scene-times';
@@ -104,6 +106,8 @@ export interface StageOptions {
 export interface StagedSomebody extends PlannedPlace {
   /** It had this place already. */
   kept?: boolean;
+  /** What goes somewhere with them on it. */
+  aboard?: string;
 }
 
 export interface StagedPlaces {
@@ -204,8 +208,29 @@ function standsThere(
   });
 }
 
-/** Plans who stands where in a scene; nothing is changed. */
+/**
+ * Plans who stands where in a scene; nothing is changed. Who has a place on something that goes somewhere has it as that
+ * lies for them (aboard.ts).
+ */
 export function planStaging(doc: SceneDoc, scene: ScriptScene, o: StageOptions): StagedPlaces {
+  const info = doc.getFilm().scenes[scene.number];
+  const by = new Carriers(doc, info?.set ?? null);
+  if (by.none) return planOnGround(doc, scene, o);
+  const at = sceneFrames(doc, scene.number)?.start ?? doc.getScene().frame_start;
+  const desk = new DeskScene(doc, { physics: false });
+  const given = (o.given ?? []).map((g) => (g.at ? { ...g, at: by.onBoard(desk, g.at, at) } : g));
+  const has = [...(info?.staging?.places ?? []), ...given.flatMap((g) => (g.at ? [{ at: g.at }] : []))];
+  return whileStill(doc, by.lying(has), () => {
+    const plan = planOnGround(doc, scene, { ...o, given });
+    const places = plan.places.map((p) => {
+      const aboard = by.byMark(p.mark) ?? by.under(p.at);
+      return aboard ? { ...p, aboard } : p;
+    });
+    return { ...plan, places };
+  });
+}
+
+function planOnGround(doc: SceneDoc, scene: ScriptScene, o: StageOptions): StagedPlaces {
   const info = doc.getFilm().scenes[scene.number] ?? defaultSceneInfo();
   const frames = sceneFrames(doc, scene.number);
   const given = o.given ?? [];
@@ -513,18 +538,38 @@ const inOrder = (s: SceneStaging) => [
 
 /** Keys the places of all scenes as they should be; the numbers of the scenes that changed. */
 export function refreshStaging(doc: SceneDoc): string[] {
-  if (!Object.values(doc.getFilm().scenes).some((s) => s.staging)) return [];
+  if (!Object.values(doc.getFilm().scenes).some((s) => s.staging)) {
+    tieAboard(doc);
+    return [];
+  }
   const changed = wantedStagings(doc).filter(
     (w) => !alike(w.now && inOrder(w.now), w.want && inOrder(w.want)),
   );
-  if (!changed.length) return [];
-  for (const w of changed) if (w.now) unkeyStaging(doc, w.now);
-  const film = doc.getFilm();
-  const scenes = { ...film.scenes };
-  for (const w of changed) scenes[w.number] = withStaging(scenes[w.number] ?? defaultSceneInfo(), w.want);
-  doc.updateFilm({ scenes });
-  for (const w of changed) if (w.want) keyStaging(doc, w.want);
+  whileStill(doc, lyingFor(doc, changed), () => {
+    for (const w of changed) if (w.now) unkeyStaging(doc, w.now);
+    const film = doc.getFilm();
+    const scenes = { ...film.scenes };
+    for (const w of changed) scenes[w.number] = withStaging(scenes[w.number] ?? defaultSceneInfo(), w.want);
+    if (changed.length) doc.updateFilm({ scenes });
+    for (const w of changed) if (w.want) keyStaging(doc, w.want);
+  });
+  tieAboard(doc);
   return changed.map((w) => w.number);
+}
+
+/** What carries somebody in some scenes, where it lies for them. */
+function lyingFor(doc: SceneDoc, scenes: readonly WantedStaging[]): LyingThings {
+  const sets = new Map<string | null, Carriers>();
+  return new Map(
+    scenes.flatMap(({ now, want }) =>
+      [now, want].flatMap((s) => {
+        if (!s?.places.length) return [];
+        let by = sets.get(s.set);
+        if (!by) sets.set(s.set, (by = new Carriers(doc, s.set)));
+        return by.none ? [] : [...by.lying(s.places)];
+      }),
+    ),
+  );
 }
 
 function withStaging(info: FilmSceneInfo, staging: SceneStaging | null): FilmSceneInfo {

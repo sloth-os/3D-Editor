@@ -3,6 +3,7 @@ import {
   createExportRenderDocument,
   filmChecks,
   renderFilmFrame,
+  renderShotLinear,
   type ExportRenderDocument,
 } from '@3d-editor/core';
 import * as Y from 'yjs';
@@ -13,6 +14,16 @@ import type { FrameRequest, Picture, PictureWish } from './protocol';
 
 async function draw(entry: ExportRenderDocument, w: PictureWish): Promise<Picture> {
   const { width, height } = w;
+  if (w.light) {
+    const { shot, camera, frame } = w.light;
+    const { film } = renderShotLinear(entry, { id: shot, camera }, frame, {
+      width,
+      height,
+      quality: w.quality,
+      plain: true,
+    });
+    return { width, height, film: new Float32Array(film!.subarray(0, width * height * 4)) };
+  }
   const { data } = renderFilmFrame(
     entry,
     w.frame,
@@ -55,7 +66,10 @@ export function serveFrames(
       if (!entry) throw new Error('No document yet');
       if (r.type === 'checks') return post({ id: r.id, ok: true, result: filmChecks(entry.doc) }, []);
       const result = await draw(entry, r.wish);
-      post({ id: r.id, ok: true, result }, result.data ? [result.data.buffer] : []);
+      post(
+        { id: r.id, ok: true, result },
+        result.data ? [result.data.buffer] : result.film ? [result.film.buffer] : [],
+      );
     } catch (e) {
       post({ id: r.id, ok: false, error: e instanceof Error ? e.message : String(e) }, []);
     }

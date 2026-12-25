@@ -1,10 +1,11 @@
 import type { Vec3 } from '../math/types';
 import { presenceOf, type ScenePresence } from './going';
-import { PerformGaze } from './perform-gaze';
+import { PerformGaze, TURNS_FROM } from './perform-gaze';
 import { PerformGoals } from './perform-goals';
 import {
   flat,
   headingOf,
+  middle,
   PerformStage,
   wrap,
   yawTo,
@@ -13,6 +14,7 @@ import {
   type BodyStance,
   type Goal,
   type PerformInput,
+  type PerformThing,
   type Player,
 } from './perform-stage';
 import { besideSeat, firstWay, type InTheWay, type StageWay } from './ways';
@@ -37,8 +39,17 @@ const SETS_OFF = 0.55;
 /** Whoever is out before the picture is cut goes slower, down to this share, and sets off later, up to so long (s). */
 const LINGERS = 0.6;
 const LINGERS_S = 1.2;
+/** So far behind what they follow somebody keeps (shares of their height), looked at anew so often (s). */
+const BEHIND_M = 0.8;
+const FOLLOWS_S = 0.17;
+/** A way shorter than this is none: they look after it (m). */
+const STEPS_M = 0.5;
 /** Steps in which the way on is looked at (m). */
 const ONWARD_M = 0.4;
+
+/** Where what goes about is gets looked at anew after so many frames, and nobody turns farther at once (radians). */
+const SIGHT_EVERY = 4;
+const MOST_AT_ONCE = 2.6;
 
 /** Seconds of getting down and up. */
 const STANCE_SECONDS: Readonly<Record<BodyStance, number>> = {
@@ -188,30 +199,8 @@ export class PerformMoves {
       }
     }
     const to = from + time(speed);
-    const k = Math.sqrt(p.b.height / 1.7);
     const back = goal.backwards ? null : this.gaze.goes(p, from, start, points, goal.what);
-    const act: Act = {
-      type: 'WALK',
-      who,
-      from,
-      to,
-      text,
-      start,
-      points,
-      length,
-      gait: speed > RUNS * k ? 'run' : 'walk',
-      clip: /^(?:sneak|creep|tiptoe)$/.test(verb) ? 'sneak' : '',
-      ...(goal.backwards ? { backwards: true } : {}),
-    };
-    this.s.acts.push(act);
-    this.s.enough.set(act, Math.min(to, from + this.frames(WAY_S)));
-    p.before = [...start];
-    p.way = { points, from, to };
-    p.at = [...points[points.length - 1]] as Vec3;
-    if (!goal.backwards) p.yaw = headingOf(start, points, p.yaw);
-    p.floor = null;
-    p.stance = 'stand';
-    p.free = to;
+    this.along(p, { from, to, text, start, points, length, verb, backwards: goal.backwards });
     p.seat = goal.seat ? goal : null;
     if (goal.out) return this.gone(p, Math.min(to, Math.max(seen, from + 1)), text);
     if (goal.seat) {
@@ -221,6 +210,99 @@ export class PerformMoves {
     const yaw = goal.yaw(p.at);
     if (yaw !== null && Math.abs(wrap(yaw - p.yaw)) > 0.35) this.turn(p, yaw, to, text);
     this.gaze.arrives(p, to, back, text);
+    return null;
+  }
+
+  /** Puts somebody on a way: the act, and where they are and what they can do once it is over. */
+  private along(
+    p: Player,
+    w: Pick<Extract<Act, { type: 'WALK' }>, 'from' | 'to' | 'text' | 'start' | 'points' | 'length'> & {
+      verb: string;
+      backwards?: boolean;
+    },
+  ): void {
+    const { from, to, start, points } = w;
+    const speed = w.length / Math.max(0.05, (to - from) / this.s.fps - SETS_OFF);
+    const act: Act = {
+      type: 'WALK',
+      who: p.b.who,
+      from,
+      to,
+      text: w.text,
+      start,
+      points,
+      length: w.length,
+      gait: speed > RUNS * Math.sqrt(p.b.height / 1.7) ? 'run' : 'walk',
+      clip: /^(?:sneak|creep|tiptoe)$/.test(w.verb) ? 'sneak' : '',
+      ...(w.backwards ? { backwards: true } : {}),
+    };
+    this.s.acts.push(act);
+    this.s.enough.set(act, Math.min(to, from + this.frames(WAY_S)));
+    p.before = [...start];
+    p.way = { points, from, to };
+    p.at = [...points[points.length - 1]] as Vec3;
+    if (!w.backwards) p.yaw = headingOf(start, points, p.yaw);
+    p.floor = null;
+    p.stance = 'stand';
+    p.free = to;
+    p.seat = null;
+  }
+
+  /**
+   * Goes after something that goes about by itself, some steps behind it, eyes on it, as long as nothing else needs
+   * them and the picture shows it. What stays near enough they only look at. The answer: why not.
+   */
+  protected follow(
+    p: Player,
+    thing: PerformThing,
+    t: ActTime,
+    v: number,
+    text: string,
+    verb: string,
+  ): string | null {
+    const { who } = p.b;
+    const { fps } = this.s;
+    this.gaze.look(p, this.gaze.thingAt(thing, middle(thing), thing.label), t.from, text);
+    if (p.stance !== 'stand') this.rise(p, t.from, text);
+    const until = Math.min(Math.max(t.to, this.needed(who, true)), this.s.lastSeen(who, t.from));
+    const start = [...p.at] as Vec3;
+    const step = this.frames(FOLLOWS_S);
+    const points: Vec3[] = [];
+    let [at, length, to] = [start, 0, 0];
+    for (let f = Math.max(t.from, p.free); f + step <= until; f += step) {
+      const box = thing.moves?.(f + step);
+      if (!box) break;
+      const aim = middle(box);
+      const far = Math.min(flat(aim, at) - BEHIND_M * p.b.height, (HURRIES * v * step) / fps);
+      if (far < 0.04) continue;
+      const next = this.stepTo(p, at, yawTo(at, aim), far);
+      if (!next) break;
+      length += flat(at, next);
+      points.push(next);
+      [at, to] = [next, f + step];
+    }
+    if (length < STEPS_M) return null;
+    // it drifts slower than anybody walks: they watch it go before they go after it
+    const least = this.frames(length / (LINGERS * v) + SETS_OFF);
+    const from = Math.max(t.from, p.free, to - least);
+    const last = points.length - 1;
+    const ground = points.filter((_q, i) => i === last || i % 3 === 2);
+    this.along(p, { from, to, text, start, points: ground, length, verb });
+    return null;
+  }
+
+  /** A step towards a way to face, a little beside it where something is in the way; null when there is none. */
+  private stepTo(p: Player, at: Readonly<Vec3>, yaw: number, step: number): Vec3 | null {
+    const { room } = this.o;
+    const slim = { ...p.b, radius: 0.8 * p.b.radius };
+    for (const off of [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2]) {
+      const a = yaw + off;
+      const [x, y] = [at[0] + Math.sin(a) * step, at[1] - Math.cos(a) * step];
+      const z = room.stand(x, y, at, 0.3);
+      if (z === null || room.taken([x, y, z], a, slim) || this.s.taken([x, y, z], p.b, p)) continue;
+      if (room.barred?.(at, [x, y, z], p.b.height)) continue;
+      return [x, y, z];
+    }
     return null;
   }
 
@@ -317,6 +399,7 @@ export class PerformMoves {
     goal: Goal | null,
     t: ActTime,
     text: string,
+    sudden = false,
   ): string | null {
     if (stance === 'sit') {
       if (p.stance === 'sit' && (!goal?.seat || flat(goal.seat.at, p.at) < 0.8)) return null;
@@ -346,7 +429,7 @@ export class PerformMoves {
     }
     if (stance === p.stance) return null;
     if (stance === 'stand') {
-      this.rise(p, Math.max(t.from, p.free), text);
+      this.rise(p, Math.max(t.from, p.free), text, undefined, sudden);
       return null;
     }
     const from = Math.max(t.from, p.free);
@@ -394,7 +477,7 @@ export class PerformMoves {
   }
 
   /** Gets somebody on their feet, at `at` when they sat on something. */
-  protected rise(p: Player, frame: number, text: string, at?: Readonly<Vec3>): void {
+  protected rise(p: Player, frame: number, text: string, at?: Readonly<Vec3>, sudden = false): void {
     if (p.stance === 'stand') return;
     const floor = p.floor ?? p.at[2];
     const feet =
@@ -410,6 +493,7 @@ export class PerformMoves {
       text,
       stance: 'stand',
       was: p.stance,
+      sudden,
       at: [feet[0], feet[1], floor],
       yaw: p.yaw,
       floor,
@@ -428,6 +512,25 @@ export class PerformMoves {
   /** The body follows the eyes, nearly as far as they went. */
   protected turnsBy(p: Player, off: number, frame: number, text: string): void {
     this.turn(p, wrap(p.yaw + off - Math.sign(off) * 0.25), frame + 2, text);
+  }
+
+  /**
+   * Whoever has the eyes on something that goes about turns after it, up to a frame: from when the head alone reaches it
+   * no longer, to where it is once they have turned.
+   */
+  protected keepsSight(p: Player, until: number): void {
+    if (!p.look || !p.here || p.stance !== 'stand') return;
+    const { text } = p.look;
+    for (let f = Math.max(p.free, p.look.from); f < until; f = Math.max(f + SIGHT_EVERY, p.free)) {
+      const off = this.gaze.astray(p, f);
+      if (off === null || Math.abs(off) <= TURNS_FROM) continue;
+      const turned = f + this.frames(0.7);
+      if (turned > until) return;
+      const later = this.gaze.astray(p, turned) ?? off;
+      // round the way it went, not the other
+      const way = Math.sign(off);
+      this.turnsBy(p, Math.sign(later) === way ? later : way * MOST_AT_ONCE, f, text);
+    }
   }
 
   protected partnerTarget(p: Player): ActTarget | null {

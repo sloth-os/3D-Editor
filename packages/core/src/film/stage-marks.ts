@@ -1,7 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import type { ScriptDeed } from './deeds';
-import { DOOR, deedShares, goesSomewhere, presenceOf, type PresenceScene } from './going';
+import { deedShares, DOOR, getsUp, goesSomewhere, presenceOf, type PresenceScene, wakes } from './going';
 import type { ScriptScene } from './scenes';
 import { headNoun, scriptWords, type ActKind } from './script-words';
 
@@ -22,6 +22,8 @@ export interface StageMark {
   radius: number;
   /** Where it is, in words. */
   note: string;
+  /** The object it belongs to: it is where that goes. */
+  on?: string;
 }
 
 export const isSeat = (m: StageMark): boolean => m.radius === 0;
@@ -139,16 +141,23 @@ export function describedAs(label: string, what: string): number {
 export const markCalled = (m: Pick<StageMark, 'name'>, word: string): 0 | 1 | 2 =>
   isCalled(m.name.replace(/_\d+$|_/g, ' ').trim(), word);
 
-/** The mark a scene plays at that says nothing else: the one its heading names, else the one with the most room. */
+/** Where one is under the open sky, by the name or the note of a mark. */
+const OPEN_AIR = /\b(?:outside|outdoors?|balcony|terrace|veranda|porch)\b/i;
+
+/**
+ * The mark a scene plays at that says nothing else: the one its heading names, else the one with the most room; a scene
+ * that plays inside (INT.) does so at one that is, if there is any.
+ */
 export function mainMark(
-  scene: Pick<ScriptScene, 'place' | 'area'>,
+  scene: Pick<ScriptScene, 'place' | 'area'> & Partial<Pick<ScriptScene, 'int_ext'>>,
   marks: readonly StageMark[],
 ): StageMark | null {
   const standing = marks.filter((m) => !isSeat(m));
-  return (
-    headingMark(scene, standing) ??
-    standing.reduce<StageMark | null>((a, m) => (!a || m.radius > a.radius ? m : a), null)
-  );
+  const named = headingMark(scene, standing);
+  if (named) return named;
+  const inside = standing.filter((m) => !OPEN_AIR.test(`${m.name.replace(/_/g, ' ')} ${m.note}`));
+  const there = scene.int_ext === 'INT' && inside.length ? inside : standing;
+  return there.reduce<StageMark | null>((a, m) => (!a || m.radius > a.radius ? m : a), null);
 }
 
 /** How a place is said to lie to a thing. */
@@ -230,6 +239,10 @@ function placeWords(text: string, look = false): PlaceWord[] {
   return out;
 }
 
+/** The words of a mark's name that tell a place. */
+const nameWords = (m: Pick<StageMark, 'name'>): string[] =>
+  m.name.split(/[^\p{L}]+/u).filter((w) => w && !PLAIN.has(w.toLowerCase()));
+
 /** The words of a mark with what each weighs: its name's, then what the note names first. */
 function markWords(m: StageMark): Map<string, { weight: number; how: string }> {
   const out = new Map<string, { weight: number; how: string }>();
@@ -238,7 +251,7 @@ function markWords(m: StageMark): Map<string, { weight: number; how: string }> {
     if (!out.has(word)) out.set(word, { weight: i ? 1 : 1.5, how });
   });
   if (MIDDLE.test(m.name.toLowerCase())) out.set('middle', { weight: 2, how: 'in' });
-  const name = m.name.split(/[^\p{L}]+/u).filter((w) => w && !PLAIN.has(w.toLowerCase()));
+  const name = nameWords(m);
   // 'at the door' is only half of the mark 'church_door'
   for (const w of name) {
     const word = plainWord(w);
@@ -307,10 +320,23 @@ const doesIt = (b: ScriptBeat, who: string): boolean =>
   b.by === who || b.with.includes(who) || EVERYBODY.test(b.text);
 
 /** Who steers a boat is at its wheel, whatever the script calls the boat. */
-const STEERS = /\b(?:steers?|steering|steered|at the (?:helm|wheel|tiller))\b/i;
+const STEERS =
+  /\b(?:steers?|steering|steered|(?:at|turns?|takes?|spins?|grips?|holds?) the (?:steering )?(?:helm|wheel|tiller))\b/i;
 const HELM = /\b(?:helm|tiller|steering wheel)\b/i;
 
 const LEAVES: ReadonlySet<ActKind> = new Set(['MOVE', 'ENTER', 'EXIT']);
+
+/** The wheel somebody is at from the start, who steers before they go anywhere. */
+function helmOf(scene: PresenceScene, who: string, marks: readonly StageMark[]): StageMark | null {
+  const wheel = marks.find((m) => !isSeat(m) && HELM.test(m.name.replace(/_/g, ' ')));
+  if (!wheel) return null;
+  for (const b of scene.beats) {
+    if (!doesIt(b, who)) continue;
+    if (STEERS.test(b.text)) return wheel;
+    if (b.kinds.some((k) => LEAVES.has(k))) return null;
+  }
+  return null;
+}
 
 /** What lets somebody be on a thing instead of at it: 'puts a coin on the counter' is at the counter. */
 const ON_TOP =
@@ -353,6 +379,8 @@ export interface ScriptedStart {
   score: number;
   /** The pose, null when nothing says. */
   pose: string | null;
+  /** The first they do is get up, or wake: they begin on a seat or in a bed, near what they do next. */
+  up: { from: 'sit' | 'lie'; text: string } | null;
   /** They have to do with something at the mark, and with nobody. */
   busy: boolean;
   /** The sentence that says so. */
@@ -380,10 +408,12 @@ export function scriptedStart(
     goes: null,
     score: 0,
     pose: null,
+    up: null,
     busy: false,
     text: '',
   };
   let first = true;
+  const wheel = helmOf(scene, who, marks);
   for (const b of scene.beats) {
     if (!doesIt(b, who)) {
       if (inTouch(b, who)) return out;
@@ -391,6 +421,17 @@ export function scriptedStart(
     }
     const kind = b.kinds[0] ?? b.kind;
     const [deed] = b.deeds;
+    if (first && deed && b.by === who && (getsUp(deed) || wakes(deed)) && !ON_THE_FLOOR.test(b.text)) {
+      out.up = { from: wakes(deed) ? 'lie' : 'sit', text: b.text };
+      out.text = b.text;
+      // 'gets up from the chair'
+      const from = deed.ways.find((w) => w.where && /^(?:from|off|out)$/.test(w.how))?.where;
+      const seat = from && markIn(`sits on ${from}`, marks, { look: false, sits: true, far: o.far });
+      if (seat && isSeat(seat.mark)) return { ...out, ...seat, pose: out.up.from };
+      first = false;
+      if (b.deeds.length > 1) return out;
+      continue;
+    }
     if (first && deed && goesSomewhere(deed)) {
       out.goes = { deed, seconds: b.seconds * deedShares(b.deeds)[0] };
       out.text = b.text;
@@ -403,11 +444,8 @@ export function scriptedStart(
     }
     first = false;
     const sits = (out.pose === 'sit' || out.pose === 'lie') && !ON_THE_FLOOR.test(b.text);
-    const helm = STEERS.test(b.text)
-      ? marks.find((m) => !isSeat(m) && HELM.test(m.name.replace(/_/g, ' ')))
-      : null;
-    let hit: (Pick<ScriptedStart, 'mark' | 'score'> & { thing?: ScriptedThing }) | null = helm
-      ? { mark: helm, score: MEANT }
+    let hit: (Pick<ScriptedStart, 'mark' | 'score'> & { thing?: ScriptedThing }) | null = wheel
+      ? { mark: wheel, score: MEANT }
       : markIn(b.text, marks, { look: kind === 'LOOK', sits, far: o.far });
     if (o.there && !(hit?.mark && (isSeat(hit.mark) || hit.score >= MEANT))) {
       const thing = thingIn(b.text, kind === 'LOOK', o.there) ?? inHand(scene, b, who, o.there);
@@ -469,17 +507,22 @@ function inHand(
   return !had && there(word) ? { way: 'by', word } : null;
 }
 
-/** The mark the heading of a scene names ('EXT. VILLAGE - CHURCH DOOR'), null when it names none. */
+/**
+ * The mark the heading of a scene names ('EXT. VILLAGE - CHURCH DOOR'), null when it names none. It does so by what
+ * the place is, or by the name of the mark: a lamp room is not the shelf 'with the hand lamp' in it.
+ */
 export function headingMark(
   scene: Pick<ScriptScene, 'place' | 'area'>,
   marks: readonly StageMark[],
 ): StageMark | null {
   for (const text of [scene.area, scene.place]) {
-    const mark = markIn(
-      text,
-      marks.filter((m) => !isSeat(m)),
-      { look: false, sits: false },
+    if (!text) continue;
+    const is = plainWord(headNoun(text));
+    const words = new Set(placeWords(text).map((w) => w.word));
+    const named = marks.filter(
+      (m) => !isSeat(m) && (markWords(m).has(is) || nameWords(m).some((w) => words.has(plainWord(w)))),
     );
+    const mark = markIn(text, named, { look: false, sits: false });
     if (mark) return mark.mark;
   }
   return null;

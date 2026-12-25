@@ -10,6 +10,7 @@ import { setSelection, vec3 } from '../../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { listSets, readSet, type SetRecord } from '../../sets/write';
 import { FrameState } from '../../eval/frame-state';
+import { tieAboard } from '../../film/aboard';
 import { homeOf, setAround } from '../home';
 import { oceanOf, floatWater } from './float';
 import { waterCells } from './mesh';
@@ -374,6 +375,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           });
           doc.updateObject(o.id, { hide_render: true, hide_viewport: true });
           for (const f of floats) floatObject(doc, f, doc.getObject(id)!, {});
+          if (floats.length) tieAboard(doc);
           setSelection(ctx, [id], id);
           return report(doc, id, warnings);
         }
@@ -428,6 +430,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           modifiers: [{ ...modifier, params: { ...modifier.params, ...fine, ground: ground.ids } }],
         });
         for (const f of floats) floatObject(doc, f, doc.getObject(id)!, {});
+        if (floats.length) tieAboard(doc);
         setSelection(ctx, [id], id);
         return report(doc, id, warnings);
       },
@@ -522,7 +525,8 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
       description:
         'Lets objects ride the waves of a moving water: boats, buoys, barrels, a message in a bottle. Their own ' +
         'place and keys still say where on the water they are and where they head; height, roll and pitch come ' +
-        'from the waves, and whoever is parented to them comes along. Put them on the still water first, as deep ' +
+        'from the waves, and whoever stands on them in a scene (film.stage) or is parented to them comes along. Put ' +
+        'them on the still water first, as deep ' +
         'as they swim. A thing that moves leaves a wake. Returns for each its size and how far it goes up and ' +
         'down and tilts over the scene.',
       category: 'Effects',
@@ -561,6 +565,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
         const things = thingsOf(ctx, p.objects);
         if (p.remove) {
           for (const o of things) endFloat(doc, o);
+          tieAboard(doc);
           return { floating: [], removed: things.map((o) => o.name) };
         }
         const water = requireWater(doc, p.water);
@@ -577,6 +582,7 @@ export function registerWaterOperators(reg: OperatorRegistry): void {
           if (Math.abs(z - level) > 3)
             warnings.push(`'${o.name}' is ${r2(z - level)} m from the level of the water and stays so`);
         }
+        tieAboard(doc);
         const { frame_start: a, frame_end: b, fps } = doc.getScene();
         return {
           water: water.name,

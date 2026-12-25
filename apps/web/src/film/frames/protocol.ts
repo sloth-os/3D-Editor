@@ -13,6 +13,11 @@ export interface PictureWish {
   bare?: boolean;
   /** How an export asks for its frames (core `planFilmExport`), in place of what is said above. */
   options?: Omit<FilmFrameOptions, 'shotPicture'>;
+  /**
+   * In place of a finished picture the light of a shot at a scene frame (`film`), for somebody who tries
+   * looks on it (stage/look): `frame` counts for nothing then.
+   */
+  light?: { shot: string; camera: string | null; frame: number };
   /** A JPEG at this quality (0…1) in place of pixels: smaller to keep. */
   jpeg?: number;
 }
@@ -25,5 +30,6 @@ export type FrameRequest = { id: number } & (
 );
 
 export type Picture =
-  | { width: number; height: number; data: Uint8ClampedArray; blob?: undefined }
-  | { width: number; height: number; blob: Blob; data?: undefined };
+  | { width: number; height: number; data: Uint8ClampedArray; blob?: undefined; film?: undefined }
+  | { width: number; height: number; blob: Blob; data?: undefined; film?: undefined }
+  | { width: number; height: number; film: Float32Array; data?: undefined; blob?: undefined };

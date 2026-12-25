@@ -1324,7 +1324,7 @@ function offGround(
     if (!sub || !view) return null;
     if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) return null;
     const [x, y, z] = sub.feet;
-    const rays = scene.viewRays(f);
+    const rays = scene.footRays(f);
     const held = (owner: string | undefined): boolean => !!owner && holds(scene, owner, id);
     const floor =
       footingOn(rays.rc, x, y, z, (t) => held(rays.owners.get(t.id)?.owner)) ?? space.groundAt(x, y);

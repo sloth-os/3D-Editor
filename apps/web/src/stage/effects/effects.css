@@ -1,0 +1,20 @@
+.effects-browser {
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+.look-tiles.effects-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  max-height: 340px;
+}
+.effects-frames {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.effects-frames .numfield {
+  flex: 1;
+}
+.effects-where .hint {
+  margin: 0;
+}

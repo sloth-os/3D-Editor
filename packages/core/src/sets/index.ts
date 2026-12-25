@@ -2,10 +2,11 @@
 export { SET_KINDS, planSet, type SetRequest } from './plan';
 export type { SetKindDef, SetVariant } from './kinds/define';
 export type { SetPlan, SetSpot, SetLayer } from './types';
-export { SET_PALETTES, SET_PALETTE_NAMES, SET_TOKENS } from './palette';
+export { SET_PALETTES, SET_PALETTE_NAMES, SET_TOKENS, hexLinear, linearHex } from './palette';
 export { SET_PROPS } from './props';
 export {
   listSets,
+  pieceOf as setPiece,
   readSet,
   skyOfSet,
   writeSet,
@@ -31,3 +32,5 @@ export {
 } from './light/hours';
 export { lightScene, type AutoOptions, type LitScene } from './light/auto';
 export { ShotLightProbe, type MeasuredFace } from './light/measure';
+export { requestOf as setRequestOf } from './request';
+export { SET_LIGHTS } from './kinds/light';

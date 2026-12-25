@@ -53,6 +53,18 @@ export const GOES: Readonly<Record<string, number>> = {
   back: 0.8,
 };
 
+/** Whether a deed gets somebody on their feet: 'jumps up', 'gets up from the chair', 'springs to her feet'. */
+export const getsUp = (d: ScriptDeed): boolean =>
+  /\bto (?:his|her|their|its) feet\b/i.test(d.rest) ||
+  ((/^(?:rise|arise)$/.test(d.verb) ||
+    (/^(?:get|stand|jump|leap|spring|shoot|bolt|scramble|struggle)$/.test(d.verb) && d.particle === 'up')) &&
+    // 'jumps up and down', 'climbs up on the wall', 'rises into the air' do not
+    !d.ways.some((w) => /^(?:down|on|onto|to|at|in|into|over|above)$/.test(w.how)));
+
+/** Whether a deed ends somebody's sleep. */
+export const wakes = (d: ScriptDeed): boolean =>
+  /^(?:wake|awake|awaken)$/.test(d.verb) || (d.verb === 'sit' && d.particle === 'up');
+
 /** What the way of going is changed by. */
 const MANNERS: readonly [RegExp, number][] = [
   [/\b(?:slow\w*|careful\w*|cautious\w*|hesitant\w*|heav\w+)\b/i, 0.7],

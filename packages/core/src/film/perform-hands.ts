@@ -11,7 +11,6 @@ import {
   yawTo,
   type Act,
   type ActClip,
-  type ActTarget,
   type PerformThing,
   type Player,
 } from './perform-stage';
@@ -28,6 +27,9 @@ import { isCalled } from './stage-marks';
 const TAKES = /^(?:pick|take|grab|lift|hold|carry|catch|snatch|fetch|raise|grasp|seize|get|pull|clutch)$/;
 /** What one has in the hand while one does it. */
 const HOLDS = /^(?:hold|carry|clutch|read|eat|drink|sip|bite|unfold|polish|wave|swing)$/;
+/** What brings a thing up high, which is seen after it is in the hand. */
+const LIFTS = /^(?:lift|raise)$/;
+const HIGH = /\b(?:up|high|aloft|over (?:his|her|their) heads?)\b/i;
 /** What needs no movement: the arm keeps it before the body. */
 const CARRIES = /^(?:hold|carry|clutch)$/;
 const PUTS = /^(?:put|drop|set|lay|place|hang|release)$/;
@@ -53,6 +55,8 @@ const STILL = /^(?:stop|halt|pause|freeze|stay|remain|linger)$/;
 /** Who does not get what is thrown to them. */
 const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
 
+/** The clip that brings the hand down to a thing and up with it as far as the waist. */
+const PICKS_UP = 'pick_up';
 const TOUCH_M = 0.42;
 /** Farther than this from a thing one goes to it before one takes it (m). */
 const REACH_M = 0.75;
@@ -205,6 +209,8 @@ export class PerformHands extends PerformMoves {
 
   /** What 'it' is: what one has in the hand to give or to put down, what the sentence named last, or the one before. */
   private itOf(p: Player, d: ScriptDeed, b: ScriptBeat): string {
+    // 'goes to the window and lifts it': the lamp in the hand, not the window
+    if (p.holds && /^(?:lift|raise|hold)$/.test(d.verb)) return '';
     if (p.holds && !TAKES.test(d.verb)) return b.about;
     for (const x of b.deeds.slice(0, b.deeds.indexOf(d)).reverse()) {
       const named = x.object || x.ways.find((w) => w.where && !w.who && !/^its?\b/i.test(w.where))?.where;
@@ -251,10 +257,7 @@ export class PerformHands extends PerformMoves {
 
   /** Looks at a thing. */
   private seesThing(p: Player, thing: PerformThing, from: number, text: string): void {
-    const at = middle(thing);
-    const target: ActTarget = thing.id
-      ? { type: 'OBJECT', id: thing.id, at, what: thing.label }
-      : { type: 'POINT', at, what: thing.label };
+    const target = this.gaze.thingAt(thing, middle(thing), thing.label);
     this.gaze.sees(target);
     this.look(p, target, from, text);
   }
@@ -264,10 +267,15 @@ export class PerformHands extends PerformMoves {
     const from = Math.max(t.from, p.free);
     if (d.verb !== 'carry') this.seesThing(p, thing, from - 3, b.text);
     // who only has it carries it before them
-    if (CARRIES.test(d.verb) && !/\b(?:up|high|out)\b/i.test(d.rest)) return null;
-    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    if (CARRIES.test(d.verb) && !HIGH.test(d.rest) && !/\bout\b/i.test(d.rest)) return null;
+    const clip = this.clipWith(p, d, thing.label);
     if (clip) this.play(p, clip, from, t.to, b.text);
     return null;
+  }
+
+  /** The movement for a deed with what is in the hand: 'lifts it' is read as what 'it' is. */
+  private clipWith(p: Player, d: ScriptDeed, held: string): ActClip | null {
+    return this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object || held} ${d.rest}`, p.stance);
   }
 
   /** Whether something lies so low that one bends down for it. */
@@ -306,17 +314,20 @@ export class PerformHands extends PerformMoves {
     else if (d.partner) this.look(p, { type: 'WHO', who: d.partner }, from - 3, b.text);
     const keeps = !!thing?.id && thing.small && TAKES.test(d.verb);
     const high = keeps && (!!holder || !this.isLow(p, middle(thing)[2]));
+    const own = !!p.holds && !thing && (!word || isCalled(p.holds.act.what, word) > 0);
+    const does = this.clipWith(p, d, own ? p.holds!.act.what : '');
+    // 'lifts the lamp' off the shelf: the hand goes to it, and then up with it
+    const lifts = keeps && (LIFTS.test(d.verb) || HIGH.test(d.rest)) && does?.id !== PICKS_UP ? does : null;
     const clip =
-      (high ? this.reaching(p) : null) ??
-      this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+      (high ? this.reaching(p) : null) ?? (lifts ? this.o.clip(p.b.who, 'pick', 'up', p.stance) : does);
     const arrives = this.reach(p, clip, from, t.to, b.text);
     if (keeps) {
       if (holder && holder !== p) this.letGo(holder, arrives);
       if (p.holds) this.letGo(p, arrives - 1);
       this.hold(p, thing, arrives, b.text);
     }
+    if (lifts) this.play(p, lifts, Math.max(p.free, arrives + 1), t.to, b.text);
     if (clip) return null;
-    const own = !!p.holds && (!word || isCalled(p.holds.act.what, word) > 0);
     return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
   }
 

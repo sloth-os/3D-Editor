@@ -89,8 +89,10 @@ describe('entering a workspace', () => {
 
   it('sets what helps there and puts it back on leaving', () => {
     const s = camera();
+    // the light and the look are those of the shot at the current frame
     enterWorkspace(s, 'Lighting');
-    expect(seen(s.view)).toEqual(['RENDERED', true, false]);
+    expect(seen(s.view)).toEqual(['RENDERED', true, true]);
+    expect(s.view.filmLook.value).toBe(true);
     enterWorkspace(s, 'Edit');
     expect(seen(s.view)).toEqual(['SOLID', true, true]);
     enterWorkspace(s, 'Deliver');
@@ -98,6 +100,7 @@ describe('entering a workspace', () => {
     expect(activePropertiesTab.value).toBe('render');
     enterWorkspace(s, 'Modeling');
     expect(seen(s.view)).toEqual(['SOLID', false, false]);
+    expect(s.view.filmLook.value).toBe(false);
     expect(activePropertiesTab.value).toBe('object');
   });
 

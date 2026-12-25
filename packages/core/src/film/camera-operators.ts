@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { carrierOfCamera } from '../desk/aboard';
 import { isActor } from '../desk/characters';
 import { DeskScene, viewFromPose, type DeskSubject } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
@@ -6,9 +7,12 @@ import { SHOT_LENS_MAX, SHOT_LENS_MIN, getShots } from '../desk/shots';
 import { FRAMING_TABLE } from '../desk/solver';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { DESK_FRAMINGS, DESK_MOVES, type ShotData } from '../doc/types';
+import { invert4, multiply4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
+import { transformPoint3 } from '../math/vec3';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { suggestNames } from '../operators/params-check';
+import { cameraRide, Carriers, rideOn } from './aboard';
 import {
   aimAside,
   aimOf,
@@ -21,8 +25,9 @@ import {
   type SeenInShot,
 } from './camera-place';
 import { listed, refuse, shotOf } from './params';
-import { stageMarks } from './set-marks';
-import { roleActor, setCameraSpots, thingBox, thingNamed } from './stage-shots';
+import { movedTo, stageMarks } from './set-marks';
+import { setCameraSpots, thingBox } from './stage-shots';
+import { saidOf, thingIn, type Said } from './things';
 
 /* The camera of a shot by hand, in a director's words (docs/film-editing.md, "The camera by hand"). */
 
@@ -35,24 +40,17 @@ const rounded = (p: Readonly<Vec3>): Vec3 => [round(p[0]), round(p[1]), round(p[
 
 /** What the words of an operator mean in a shot: people by the script's names, things, marks. */
 class ShotWords {
-  readonly number: string;
-  readonly set: string | null;
+  readonly said: Said;
   constructor(
     private readonly doc: SceneDoc,
     private readonly shot: ShotData,
   ) {
-    const film = doc.getShotFilm(shot.id);
-    this.number = film.scene;
-    this.set = film.sets?.[0] ?? doc.getFilm().scenes[film.scene]?.set ?? null;
+    this.said = saidOf(doc, doc.getShotFilm(shot.id));
   }
 
   /** The object somebody or something is; null when nothing is called so. */
   object(ref: string): string | null {
-    return (
-      roleActor(this.doc, ref) ??
-      this.doc.resolveObject(ref)?.id ??
-      thingNamed(this.doc, ref, this.set, this.number || undefined)
-    );
+    return thingIn(this.doc, ref, this.said);
   }
 
   /** Where a name is, as something to look at: a face, the middle of a thing, somebody at a mark. */
@@ -67,10 +65,14 @@ class ShotWords {
         const m = scene.world(id, f);
         return [m[12], m[13], m[14]];
       };
-    const marks = stageMarks(this.doc, this.set);
+    const marks = stageMarks(this.doc, this.said.set);
     const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
     const mark = marks.find((m) => plain(m.name) === plain(ref));
-    if (mark) return () => [mark.at[0], mark.at[1], mark.at[2] + 1.3];
+    if (mark)
+      return (f, scene) => {
+        const over: Vec3 = [mark.at[0], mark.at[1], mark.at[2] + 1.3];
+        return mark.on ? transformPoint3(movedTo(this.doc, mark.on, scene.world(mark.on, f)), over) : over;
+      };
     const names = [
       ...this.doc.getFilm().cast.map((r) => r.name),
       ...this.doc.listObjects().map((o) => o.name),
@@ -99,7 +101,8 @@ const camera = defineOperator({
     'Puts the camera of a shot where a director says: before somebody (who, with framing or distance, side_deg, ' +
     'height), to a camera place of its set (spot), or to a point (at); looking at a face, a thing, a mark or a ' +
     'point (look), which x and y lay in the picture; with a lens, a move, and the focus on somebody for the whole ' +
-    'shot. Without a place it stays where it is and only what is given changes. It answers what the picture then ' +
+    'shot. On a boat, a cart or a lift, or close to somebody who is on it, it goes along with that (aboard). Without ' +
+    'a place it stays where it is and only what is given changes. It answers what the picture then ' +
     'shows at the start and the end of the shot: who, how large, where, and what is before them. film.perform and ' +
     'the planner leave a camera placed so alone.',
   category: 'Film',
@@ -163,6 +166,16 @@ const camera = defineOperator({
       .optional()
       .describe('What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything'),
     f_stop: z.number().min(0.1).max(64).optional().describe('Small numbers blur the rest more: 1.4 … 16'),
+    aboard: z
+      .string()
+      .min(1)
+      .max(200)
+      .nullable()
+      .optional()
+      .describe(
+        'A thing the camera goes along with, by its name: points given with it are those on the thing as it was ' +
+          'built. null: it stays where it is',
+      ),
     when: z
       .number()
       .min(0)
@@ -183,7 +196,14 @@ const camera = defineOperator({
         if (p[k] !== undefined) refuse(`${k} is measured from somebody: give who with it`);
     if (p.framing && p.distance) refuse('Give framing or distance, not both');
 
-    const spots = setCameraSpots(doc, words.set);
+    const boat = typeof p.aboard === 'string' ? words.object(p.aboard) : null;
+    if (typeof p.aboard === 'string' && (!boat || isActor(doc, boat)))
+      refuse(boat ? `'${p.aboard}' carries no camera` : `Nothing is called '${p.aboard}'`, 'NOT_FOUND');
+    /** A point given by hand, where it is at the frame. */
+    const given = (v: Readonly<Vec3>): Vec3 =>
+      boat ? transformPoint3(movedTo(doc, boat, scene.world(boat, frame)), [...v]) : [...v];
+
+    const spots = setCameraSpots(doc, words.said.set, { scene, frame });
     const spot = p.spot === undefined ? null : spots.find((x) => x.name === p.spot);
     if (spot === undefined)
       refuse(
@@ -197,7 +217,7 @@ const camera = defineOperator({
       );
     const now = s.camera ? scene.camera(s.camera, s.frame_start) : null;
     const moves = [p.look, p.x, p.y, p.lens_mm, p.move, p.amount].some((v) => v !== undefined);
-    if (!places && !now && (moves || p.focus !== undefined || p.f_stop !== undefined))
+    if (!places && !now && (moves || p.focus !== undefined || p.f_stop !== undefined || boat))
       refuse(`Shot ${s.name} has no camera yet: say where it stands with who, spot or at`);
 
     const about = p.who === undefined ? null : words.subject(p.who, scene, frame);
@@ -205,7 +225,13 @@ const camera = defineOperator({
     const asked = framing ? FRAMING_TABLE[framing].lens_mm : null;
     const lens = p.lens_mm ?? spot?.pose.lens ?? asked ?? now?.lens ?? 35;
 
-    if (places || moves) {
+    if (places || moves || p.aboard !== undefined) {
+      const with_ = carrierOfCamera(doc, s.camera);
+      // where the camera stands on what carries it, at the frame the rest is measured at
+      const along =
+        !places && now && with_
+          ? multiply4(scene.world(with_, frame), invert4(scene.world(with_, s.frame_start)))
+          : null;
       const position: Vec3 = about
         ? placeRound(
             about.p,
@@ -214,13 +240,18 @@ const camera = defineOperator({
             scene.aspect,
           )
         : p.at
-          ? [...p.at]
+          ? given(p.at)
           : spot
             ? [...spot.pose.position]
-            : [...now!.position];
-      const ahead = (v: { position: Vec3; forward: Vec3 }): Vec3 =>
-        v.position.map((c, i) => c + 5 * v.forward[i]) as Vec3;
-      const seen = typeof p.look === 'string' ? words.place(p.look)(frame, scene) : (p.look ?? null);
+            : along
+              ? transformPoint3(along, now!.position)
+              : [...now!.position];
+      const ahead = (v: { position: Vec3; forward: Vec3 }): Vec3 => {
+        const q = v.position.map((c, i) => c + 5 * v.forward[i]) as Vec3;
+        return along ? transformPoint3(along, q) : q;
+      };
+      const seen =
+        typeof p.look === 'string' ? words.place(p.look)(frame, scene) : p.look ? given(p.look) : null;
       if (typeof p.look === 'string' && !seen)
         refuse(`'${p.look}' is not there at frame ${frame} of the scene`, 'FAILED');
       const aim: Vec3 =
@@ -251,7 +282,18 @@ const camera = defineOperator({
       s.angle = null;
       s.height = null;
       s.layout = [];
-      const amount = putCamera(doc, s, pose, p.amount ?? null);
+      const kept = p.aboard === undefined ? with_ : boat;
+      const ride =
+        p.aboard === undefined && places
+          ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
+          : kept && rideOn(scene, kept, position, frame);
+      const amount = putCamera(
+        doc,
+        s,
+        pose,
+        p.amount ?? null,
+        ride ? { ...ride, at: scene.world(ride.on, frame) } : null,
+      );
       if (s.move && p.amount === undefined && amount < 0.95)
         ctx.report('INFO', `There is room for ${Math.round(100 * amount)} % of the move ${s.move}`);
     }
@@ -271,7 +313,8 @@ const camera = defineOperator({
                 const v = sc.camera(s.camera!, f);
                 return v && (v.position.map((c, i) => c + focus * v.forward[i]) as Vec3);
               }
-            : (): Vec3 => [...focus];
+            : (f: number, sc: DeskScene): Vec3 =>
+                boat ? transformPoint3(movedTo(doc, boat, sc.world(boat, f)), [...focus]) : [...focus];
       holdFocus(doc, s, at, p.f_stop ?? null);
     } else if (data && p.f_stop !== undefined)
       doc.updateCamera(data, { dof_use: true, dof_aperture_fstop: p.f_stop });
@@ -292,9 +335,11 @@ const camera = defineOperator({
     ]))
       ctx.report('WARNING', `Shot ${shot.name}: ${why}`);
     const cam = doc.getCamera(doc.getObject(shot.camera!)!.data!)!;
+    const carrier = carrierOfCamera(doc, shot.camera);
     return {
       shot: shot.name,
       camera: doc.getObject(shot.camera!)!.name,
+      ...(carrier ? { aboard: doc.getObject(carrier)!.name } : {}),
       at: rounded(view.position),
       looks: rounded(view.forward),
       lens_mm: round(view.lens, 1),

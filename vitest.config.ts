@@ -57,6 +57,10 @@ export default defineConfig({
           include: ['test/**/*.test.{ts,tsx}'],
           environment: 'happy-dom',
           setupFiles: ['./test/setup.ts'],
+          // the film's panels build whole sets, characters and lights: up to 3 s here, twice that
+          // and more on a busy machine, past vitest's 5 s default
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
           env: FREEZE_EVALUATION_INPUT,
         },
       },

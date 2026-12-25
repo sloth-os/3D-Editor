@@ -10,6 +10,7 @@ import {
   type MeshData,
   type SceneDoc,
 } from '@3d-editor/core';
+import { lightLinks, linkedDecay, listRectLinks, setLinking } from './light-links';
 import { buildMaterial, materialKey, TextureCache, type ShadingKind } from './materials';
 import { boneLines, cameraLines, emptyLines, lightLines, linesObject } from './helpers';
 import { fitSunShadow, SUN_SHADOW_MAP_SIZE } from './sun-shadow';
@@ -235,6 +236,8 @@ export interface SyncOptions {
    * Display As Wire) are hidden and cannot be clicked, like in Blender; Wireframe shading stays.
    */
   overlays: boolean;
+  /** Helpers of selected objects only: the picture of the film is not to be hidden behind them. */
+  chosenOnly?: boolean;
 }
 
 /** Keeps three.js objects in sync with an evaluated scene (incremental, cached by keys). */
@@ -308,6 +311,27 @@ export class SceneObjects {
       this.views.delete(id);
     }
     this.syncInstances(ev, opts);
+    this.syncLinks(ev);
+  }
+
+  /** Lamps kept to figures: their numbers, and those of the objects they light (light-links.ts). */
+  private syncLinks(ev: EvaluatedScene): void {
+    const links = lightLinks(ev);
+    const rebuild = setLinking(links.any);
+    if (!links.any && !rebuild) return;
+    for (const [id, v] of this.views) {
+      const l = v.light;
+      if (l instanceof THREE.PointLight || l instanceof THREE.SpotLight)
+        l.decay = linkedDecay(2, links.lampSet(id));
+      if (!v.mesh) continue;
+      for (const set of v.materialSets?.values() ?? [])
+        for (const m of set.materials) {
+          const own = m.userData.lightLinks as { value: number } | undefined;
+          if (own) own.value = links.bits(id);
+          if (own && rebuild) m.needsUpdate = true;
+        }
+    }
+    listRectLinks(this.scene, (l) => links.lampSet(String(l.userData.objectId ?? '')));
   }
 
   /** Materials no slot uses any more (objects, meshes or slots removed): disposed after the next render. */
@@ -629,7 +653,7 @@ export class SceneObjects {
       const sel = opts.selected.has(o.id);
       mat.color.copy(o.id === opts.activeId ? COLORS.active : sel ? COLORS.selected : COLORS.helper);
       mat.depthTest = !opts.xray;
-      v.helper.visible = opts.overlays;
+      v.helper.visible = opts.overlays && (sel || !opts.chosenOnly);
     }
   }
 

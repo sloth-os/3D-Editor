@@ -16,10 +16,14 @@ import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { filmModule } from '../playback/hooks';
 import { stageModule } from '../stage/hooks';
+import { dropMade } from '../stage/studio/drag';
+import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
 import { registerPanel } from './panels';
 
 stageModule.load = () => import('../stage/stage');
+stageModule.drop = dropMade;
+finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
 mediaImport.load = () => import('../io/media');
 // a file dropped beside the areas that take files themselves comes in too, instead of the browser
@@ -168,11 +172,67 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'look',
+  label: 'Look',
+  slot: 'right',
+  workspaces: ['Lighting'],
+  before: 'properties',
+  opens: true,
+  load: () => import('../stage/look/LookPanel').then((m) => m.LookPanel),
+});
+
+registerPanel({
+  id: 'creator',
+  label: 'Creator',
+  slot: 'right',
+  workspaces: ['Character'],
+  before: 'pose',
+  load: () => import('../stage/creator/CreatorPanel').then((m) => m.CreatorPanel),
+});
+
+registerPanel({
+  id: 'face',
+  label: 'Face',
+  slot: 'right',
+  workspaces: ['Character', 'Animation'],
+  before: 'pose',
+  load: () => import('../stage/face/FacePanel').then((m) => m.FacePanel),
+});
+
+registerPanel({
+  id: 'sets',
+  label: 'Sets',
+  slot: 'right',
+  workspaces: ['Layout'],
+  // the first workspace of everybody: it opens on the properties
+  before: 'properties',
+  load: () => import('../stage/sets/SetsPanel').then((m) => m.SetsPanel),
+});
+
+registerPanel({
+  id: 'effects',
+  label: 'Effects',
+  slot: 'right',
+  workspaces: ['FX'],
+  before: 'properties',
+  opens: true,
+  load: () => import('../stage/effects/EffectsPanel').then((m) => m.EffectsPanel),
+});
+
+registerPanel({
+  id: 'light',
+  label: 'Light',
+  slot: 'right',
+  workspaces: ['Lighting'],
+  before: 'properties',
+  load: () => import('../stage/light/LightPanel').then((m) => m.LightPanel),
+});
+
+registerPanel({
   id: 'tools',
   label: 'Tools',
   slot: 'right',
   workspaces: TOOL_WORKSPACES,
-  opens: ['FX', 'Lighting'],
   load: () => import('./operators/ToolsPanel').then((m) => m.ToolsPanel),
 });
 

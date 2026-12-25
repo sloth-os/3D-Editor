@@ -14,11 +14,13 @@ import type {
 } from '../doc/types';
 import { DESK_MOVES } from '../doc/types';
 import { compose4, invert4, multiply4 } from '../math/mat4';
+import { transformPoint3 } from '../math/vec3';
 import { createFCurve, evaluateFCurve, insertKeyframe } from '../anim/fcurve';
 import { createFModifier } from '../anim/fmodifiers';
 import { matrixToCompatibleEuler } from '../constraints/math';
 import { decomposeCompatible, trackRotation } from '../generate/layout';
 import { OperatorError } from '../operators/context';
+import { asTied } from './aboard';
 import { DESK_PROPS } from './props';
 import {
   DeskScene,
@@ -811,9 +813,36 @@ export interface CameraMoveResult {
  * Keys `move` on camera `cameraId` over [frame_start, frame_end], replacing the camera's keys in the
  * range, from the start pose (given: a solved pose, level; else where the camera stands, its roll
  * kept). A move of a single frame (or amount 0) keys the start pose only. The views at `holds`
- * (other shots' frames) stay as they were.
+ * (other shots' frames) stay as they were. A camera that is aboard of something (aboard.ts) moves over
+ * that: from where the start pose is on it at frame_start.
  */
 export function applyCameraMove(
+  doc: SceneDoc,
+  cameraId: string,
+  move: DeskMove | null,
+  o: CameraMoveOptions,
+): CameraMoveResult {
+  return asTied(doc, cameraId, (tie) => {
+    if (!tie) return keyCameraMove(doc, cameraId, move, o);
+    const from = tie.seen(o.frame_start);
+    const to = tie.seen(o.frame_end);
+    const r = keyCameraMove(doc, cameraId, move, {
+      ...o,
+      scene: new DeskScene(doc, { aspect: o.scene?.aspect }),
+      ...(o.start && { start: poseBy(multiply4(tie.lies, invert4(from)), o.start) }),
+    });
+    return { ...r, end: r.end && poseBy(multiply4(to, invert4(tie.lies)), r.end) };
+  });
+}
+
+/** A camera's pose carried along. */
+const poseBy = (by: Mat4, p: CameraPose): CameraPose => ({
+  position: transformPoint3(by, p.position),
+  target: transformPoint3(by, p.target),
+  lens: p.lens,
+});
+
+function keyCameraMove(
   doc: SceneDoc,
   cameraId: string,
   move: DeskMove | null,

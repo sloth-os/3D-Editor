@@ -39,6 +39,7 @@ import { hourOfHeading, withSet } from './scene-set';
 import { scriptScenes, type ScriptScene } from './scenes';
 import { shotsFromScript } from './shots-from-script';
 import { stagingReport } from './stage-operators';
+import { saidOf, takeOut, thingsIn, type Said } from './things';
 import { SHOT_SPEEDS, filmTimecode, filmTimeline } from './timeline';
 import { newId } from '../util/id';
 
@@ -474,6 +475,8 @@ const sceneOp = defineOperator({
         'on the beach in one of the scenes of a set',
     ).optional(),
     not_only: refs('Things that are no longer kept to this scene').optional(),
+    hide: refs('Things of its set all its shots are shown without, with what hangs from them').optional(),
+    show: refs('Things they show again').optional(),
     mood: z.string().max(500).optional().describe('How it feels, in words'),
     palette: z
       .array(z.string().regex(/^#[0-9a-f]{6}$/i))
@@ -502,6 +505,11 @@ const sceneOp = defineOperator({
     const thing = (ref: string) =>
       blockOf(doc.listObjects(), ref, 'Object', 'object.add, store.add, set.prop and fx.add make some');
     const [only, freed] = [p.only, p.not_only].map((x) => (x ? asList(x).map(thing) : []));
+    const at: Said = {
+      set: p.set ? setOf(doc, p.set) : (film.scenes[p.number]?.set ?? null),
+      scene: p.number,
+    };
+    const [hide, show] = [p.hide, p.show].map((x) => thingsIn(doc, x ? asList(x) : [], at));
     const d = defaultSceneInfo();
     const had = film.scenes[p.number]?.set ?? null;
     const other =
@@ -519,6 +527,7 @@ const sceneOp = defineOperator({
     next.world = mergeWorld(next.world, p.world);
     next.lights = mergeLights(doc, next.lights, p.lights);
     next.look = mergeLook(next.look, p.look);
+    if (hide.length || show.length) next.objects = takeOut(next.objects, hide, show);
     // a set the film does not know as one yet would hide nothing in the other scenes
     const sets = next.set && !film.sets.includes(next.set) ? [...film.sets, next.set] : film.sets;
     doc.updateFilm({
@@ -572,9 +581,9 @@ const shotOp = defineOperator({
   id: 'film.shot',
   label: 'Film Shot',
   description:
-    'Changes what the film knows of one or several shots: script scene, status, sets, light, look, the pause before ' +
-    'it, slow motion, a held last frame, a storyboard image. Camera and scene frames are desk.shot_update, how it ' +
-    'begins is film.transition.',
+    'Changes what the film knows of one or several shots: script scene, status, sets, light, look, what is taken ' +
+    'out of the picture, the pause before it, slow motion, a held last frame, a storyboard image. Its camera is ' +
+    'film.camera, its scene frames are desk.shot_update, how it begins is film.transition.',
   category: 'Film',
   redoable: true,
   schema: z.object({
@@ -595,6 +604,11 @@ const shotOp = defineOperator({
     world: worldParam.nullable().optional(),
     lights: lightsParam.nullable().optional(),
     look: lookParam.nullable().optional(),
+    hide: refs(
+      'Things it is shown without, with what hangs from them: the wall where the camera has to stand, the post ' +
+        'before the lens',
+    ).optional(),
+    show: refs('Things it shows again').optional(),
     gap: frames('Empty film frames before it: a card, a held breath').optional(),
     speed: z
       .number()
@@ -629,7 +643,13 @@ const shotOp = defineOperator({
       typeof p.board === 'string'
         ? blockOf(doc.listImages(), p.board, 'Image', 'Images are imported or painted first')
         : p.board;
-    for (const s of targets) {
+    // (found before anything is written)
+    const out = targets.map((s) => {
+      const film = { ...doc.getShotFilm(s.id), ...(p.scene === undefined ? {} : { scene: p.scene }) };
+      const said = saidOf(doc, sets === undefined ? film : { ...film, sets });
+      return [p.hide, p.show].map((x) => thingsIn(doc, x ? asList(x) : [], said));
+    });
+    for (const [i, s] of targets.entries()) {
       const old = doc.getShotFilm(s.id);
       const patch: Partial<ShotFilmData> = {};
       for (const k of p.clear)
@@ -644,6 +664,11 @@ const shotOp = defineOperator({
       if (p.world !== undefined) patch.world = mergeWorld(base.world, p.world);
       if (p.lights !== undefined) patch.lights = mergeLights(doc, base.lights, p.lights);
       if (p.look !== undefined) patch.look = mergeLook(base.look, p.look);
+      const [hide, show] = out[i];
+      if (hide.length || show.length) {
+        const scene = doc.getFilm().scenes[p.scene ?? base.scene];
+        patch.objects = takeOut(base.objects, hide, show, scene?.objects);
+      }
       if (p.lines) {
         const number = p.scene ?? base.scene;
         const scene = script.find((x) => x.number === number);
