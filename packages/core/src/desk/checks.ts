@@ -1234,7 +1234,7 @@ function walksOnWater(
  * (feet, chest or head in the picture). A prop the actor holds (a 'Hold …' CHILD_OF on it targets the
  * actor) is left alone, as are a rider (her mount carries her), an actor renders do not draw, one
  * put away by a hide key and the seat one sits on (DeskScene.seat). So is what takes the room of one in
- * a film's set (inSetPiece).
+ * a film's set (inSetPiece), but for the seat one is just getting up from or sitting down on.
  */
 function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readonly number[]): DeskIssue[] {
   const out: DeskIssue[] = [];
@@ -1251,7 +1251,7 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
       const hit =
         bodyInside(scene.solidRays(f), sub, (owner) => holds(scene, owner, id), seat) ??
         inSetPiece(scene, sub, seat && seat.hips[2], f);
-      if (!hit) continue;
+      if (!hit || (!seat && leavesSeat(scene, id, sub, f))) continue;
       const was = found.get(hit.owner) ?? { label: hit.label, frames: [] };
       was.frames.push(f);
       found.set(hit.owner, was);
@@ -1273,6 +1273,21 @@ function standsInside(scene: DeskScene, s: ShotData, cam: string, frames: readon
 /** Whether an actor holds a prop (a 'Hold …' CHILD_OF on it targets the actor). */
 const holds = (scene: DeskScene, owner: string, actor: string): boolean =>
   (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
+
+/** How long getting up from a seat takes, or sitting down on one (s), and how far off it the feet are then (m). */
+const RISES_S = 1;
+const RISES_M = 0.6;
+
+/** Whether an actor in a film's set sits a moment before or after `frame` where it stands now. */
+function leavesSeat(scene: DeskScene, id: string, now: DeskSubject, frame: number): boolean {
+  if (!scene.setSpace(frame)) return false;
+  const { fps } = scene.doc.getScene();
+  return [-1, -0.5, 0.5, 1].some((t) => {
+    const f = Math.round(frame + t * RISES_S * fps);
+    const then = scene.seat(id, f) && scene.subject(id, f);
+    return !!then && Math.hypot(then.feet[0] - now.feet[0], then.feet[1] - now.feet[1]) < RISES_M;
+  });
+}
 
 /** How far round its middle (share of its height standing) a body needs room in a film's set: less than its shoulders. */
 const BODY_ROOM = 0.07;

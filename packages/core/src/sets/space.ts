@@ -283,9 +283,9 @@ export class SetSpace implements SolidCaster {
 
   /**
    * What a camera at `p` cannot stand in: a piece round it, one it all but touches, or the ground it would
-   * be under or hardly over; null in the open.
+   * be under or hardly over; null in the open. `skip` leaves out pieces a camera does not see.
    */
-  cameraIn(p: Readonly<Vec3>): SetPieceRef | null {
+  cameraIn(p: Readonly<Vec3>, skip?: (t: RaycastTarget) => boolean): SetPieceRef | null {
     const over = this.ground.cast(p, [0, 0, 1], REACH_M);
     const under = this.ground.cast(p, [0, 0, -1], REACH_M);
     // below the ground, or below a floor with nothing under it
@@ -293,7 +293,7 @@ export class SetSpace implements SolidCaster {
     if (under && under.distance < CAMERA_ABOVE_M) return this.ref(under);
     const held = new Map<string, number>();
     for (const d of AROUND) {
-      const hit = this.cast(p, d, REACH_M);
+      const hit = this.cast(p, d, REACH_M, { skip });
       if (!hit) continue;
       if (hit.distance < CAMERA_ROOM_M) return this.ref(hit);
       if (hit.front) continue;
@@ -308,16 +308,21 @@ export class SetSpace implements SolidCaster {
   /**
    * How much of a picture (0 … 1) pieces before its subject cover: a branch before the lens, the corner of
    * a house. `far` is how far away the subject is, `ray` the direction at x and y in −1 … 1 of the frame.
-   * The ground covers nothing.
+   * The ground covers nothing, nor does what `skip` leaves out.
    */
-  cover(eye: Readonly<Vec3>, ray: (x: number, y: number) => Readonly<Vec3>, far: number): number {
+  cover(
+    eye: Readonly<Vec3>,
+    ray: (x: number, y: number) => Readonly<Vec3>,
+    far: number,
+    skip?: (t: RaycastTarget) => boolean,
+  ): number {
     const near = Math.min(FOREGROUND_M, 0.45 * far);
     const [nx, ny] = [9, 6];
     let n = 0;
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < ny; j++) {
         const d = ray(((i + 0.5) / nx) * 2 - 1, ((j + 0.5) / ny) * 2 - 1);
-        const hit = this.cast(eye, d, near);
+        const hit = this.cast(eye, d, near, { skip });
         if (hit && this.owners.get(hit.target.id)!.kind === 'SOLID') n++;
       }
     return n / (nx * ny);

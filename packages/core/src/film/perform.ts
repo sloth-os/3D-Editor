@@ -457,21 +457,35 @@ export function leavingActing<T>(doc: SceneDoc, change: () => T): T {
   if (!Object.values(doc.getFilm().scenes).some((s) => s.acting)) return change();
   const before = new Set(outdatedActing(doc));
   const out = change();
-  const scenes = { ...doc.getFilm().scenes };
+  markActing(doc, before);
+  return out;
+}
+
+/**
+ * Marks the acting of all scenes but those in `outdated` as made from what they are made from now. `parts` gives
+ * what each of them does, in all scenes, as it is to be kept.
+ */
+export function markActing(
+  doc: SceneDoc,
+  outdated: ReadonlySet<string>,
+  parts: (scene: string, parts: SceneActing['parts']) => SceneActing['parts'] = (_, p) => p,
+): void {
+  const { scenes } = doc.getFilm();
   const film = filmTimeline(doc);
-  let marked = false;
+  const next = { ...scenes };
   for (const scene of filmBreakdown(doc).scenes) {
     const info = scenes[scene.number];
-    const times =
-      info?.acting && !before.has(scene.number) ? sceneTimes(doc, scene, heardLines(doc, scene, film)) : null;
-    if (!info?.acting || !times) continue;
-    const made_from = actingMadeFrom(doc, scene, times);
-    if (made_from === info.acting.made_from) continue;
-    scenes[scene.number] = { ...info, acting: { ...info.acting, made_from } };
-    marked = true;
+    if (!info?.acting) continue;
+    const times = outdated.has(scene.number) ? null : sceneTimes(doc, scene, heardLines(doc, scene, film));
+    const acting = {
+      ...info.acting,
+      ...(times && { made_from: actingMadeFrom(doc, scene, times) }),
+      parts: parts(scene.number, info.acting.parts),
+    };
+    if (acting.made_from !== info.acting.made_from || acting.parts !== info.acting.parts)
+      next[scene.number] = { ...info, acting };
   }
-  if (marked) doc.updateFilm({ scenes });
-  return out;
+  if (Object.keys(next).some((n) => next[n] !== scenes[n])) doc.updateFilm({ scenes: next });
 }
 
 /** Numbers of the scenes with shots of people in which nobody does anything yet. */

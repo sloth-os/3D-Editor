@@ -5,7 +5,8 @@ import { moveActor } from '../desk/characters/locomotion';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
-import { cutCurve, withKeysAt } from '../anim/keys';
+import { insertKeyframe } from '../anim/fcurve';
+import { curveValue, cutCurve, withKeysAt } from '../anim/keys';
 import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
@@ -21,6 +22,7 @@ import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
 import type { SceneTouch } from '../doc/film-types';
+import type { FCurve } from '../doc/types';
 import { roleActor } from './stage-shots';
 
 /*
@@ -526,14 +528,26 @@ export class PerformWriter {
   private shift(id: string, from: number, to: number, by: readonly [number, number]): void {
     if (Math.hypot(...by) < 0.004) return;
     const at = Array.from({ length: 7 }, (_x, i) => from + ((to - from) * i) / 6);
-    for (const c of this.doc.listFCurves(id)) {
-      if (c.target_type !== 'object' || c.path !== 'location' || c.index > 1) continue;
-      const keyframes = withKeysAt(c.keyframes, at).map((k) => {
+    for (const index of [0, 1] as const) {
+      const curve = { target_type: 'object', target_id: id, path: 'location', index } as const;
+      let was: FCurve = this.doc.getFCurve(fcurveKey(curve)) ?? {
+        ...curve,
+        keyframes: [],
+        extrapolation: 'CONSTANT',
+        mute: false,
+      };
+      // who came straight from the front has no keys to the side from then on: the way lies between two keys
+      for (const f of [from, to]) {
+        const keys = was.keyframes;
+        if (keys.some((k) => k.frame <= f) && keys.some((k) => k.frame >= f)) continue;
+        was = insertKeyframe(was, f, curveValue(was, f) ?? this.doc.getObject(id)!.location[index]);
+      }
+      const keyframes = withKeysAt(was.keyframes, at).map((k) => {
         if (k.frame <= from) return k;
         const t = Math.min(1, (k.frame - from) / Math.max(1, 0.6 * (to - from)));
-        return { ...k, value: k.value + by[c.index] * t * t * (3 - 2 * t) };
+        return { ...k, value: k.value + by[index] * t * t * (3 - 2 * t) };
       });
-      this.doc.setFCurve({ ...c, keyframes });
+      this.doc.setFCurve({ ...was, keyframes });
     }
   }
 

@@ -12,6 +12,7 @@ import {
   type DeskSubject,
   type RVec,
 } from './layout';
+import type { RaycastTarget } from '../generate/spatial';
 import type { SetSpace } from '../sets/space';
 import { hiddenBehind } from './stand';
 
@@ -1547,11 +1548,12 @@ export const FOREGROUND_MOST = 0.25;
 export function inTheOpen(scene: DeskScene, c: SolvedCamera, frame: number): boolean {
   const space = scene.viewSpace(frame);
   if (!space) return true;
+  const skip = scene.trims(frame);
   return [{ position: c.position, target: c.target }, c.end].every(
     (at) =>
       !at ||
-      (!space.cameraIn(at.position) &&
-        foregroundCover(scene, space, at.position, at.target, c.lens_mm) <= FOREGROUND_MOST),
+      (!space.cameraIn(at.position, skip) &&
+        foregroundCover(scene, space, at.position, at.target, c.lens_mm, skip) <= FOREGROUND_MOST),
   );
 }
 
@@ -1567,17 +1569,18 @@ export function pictureRays(v: CameraView): (x: number, y: number) => Vec3 {
   };
 }
 
-/** How much of a camera's picture (0 … 1) pieces of a set right before it cover. */
-export function foregroundCover(
+/** How much of a camera's picture (0 … 1) pieces of a set right before it cover, but for what is trimmed there. */
+function foregroundCover(
   scene: DeskScene,
   space: SetSpace,
   position: Readonly<Vec3>,
   target: Readonly<Vec3>,
   lens: number,
+  skip?: (t: RaycastTarget) => boolean,
 ): number {
   const v = viewFromPose(position, target, lens, scene.aspect);
   const far = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2]);
-  return space.cover(position, pictureRays(v), far);
+  return space.cover(position, pictureRays(v), far, skip);
 }
 
 /**

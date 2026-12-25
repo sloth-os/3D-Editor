@@ -168,7 +168,7 @@ export function seenIn(scene: DeskScene, v: CameraView, id: string, frame: numbe
 export function cameraFaults(scene: DeskScene, v: CameraView, target: Vec3, frame: number): string[] {
   const space = scene.viewSpace(frame);
   if (!space) return [];
-  const stands = space.cameraIn(v.position);
+  const stands = space.cameraIn(v.position, scene.trims(frame));
   if (stands) return [`the camera stands in '${stands.label}'`];
   const at = { position: v.position, target, lens_mm: v.lens, end: null };
   return inTheOpen(scene, at, frame)
