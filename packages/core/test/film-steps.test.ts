@@ -137,6 +137,23 @@ describe('the steps of a film', () => {
     expect(step(e.doc, 'titles').calls).toEqual([{ operator: 'film.credits', params: {} }]);
   });
 
+  it('offer boards, stone and cloth for sets and people in plain colours', { timeout: 60_000 }, () => {
+    const e = filmEditor();
+    expect(step(e.doc, 'surfaces')).toMatchObject({ state: 'none', calls: [] });
+    e.ok('film.script_set', { text: 'INT. HUT - NIGHT\n\nMARA, 40, sits by the stove.\n' });
+    e.ok('film.script_breakdown', { apply: true });
+    e.ok('character.create', { name: 'Mara', preset: 'kara' });
+    e.ok('film.role', { name: 'MARA', actor: 'Mara' });
+    e.ok('set.create', { kind: 'STAGE', variant: 'STUDIO', name: 'Hut' });
+    const [call] = step(e.doc, 'surfaces').calls;
+    expect(step(e.doc, 'surfaces')).toMatchObject({ state: 'optional', about: 'Plain colours on Hut, Mara' });
+    expect(call).toEqual({ operator: 'texture.dress', params: { on: ['Hut', 'Mara'] } });
+    e.ok(call.operator, { ...call.params, on: ['Mara'], resolution: 256 });
+    expect(step(e.doc, 'surfaces').about).toBe('Boards, stone, cloth on Mara. Plain colours on Hut');
+    e.ok(call.operator, { ...call.params, resolution: 256 });
+    expect(step(e.doc, 'surfaces')).toMatchObject({ state: 'done', calls: [] });
+  });
+
   it('have the music last as long as the film, credits and all', () => {
     const e = filmEditor();
     e.ok('film.settings', { title: 'Night Bus', author: 'Ada' });

@@ -951,6 +951,7 @@ first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first o
 | `voices`    | Lines of the script nobody has spoken                                                |
 | `acting`    | Scenes in which nobody moves                                                         |
 | `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them |
+| `surfaces`  | Sets and people in plain colours; `texture.dress` gives them boards, stone, wool     |
 | `light`     | Scenes whose hour is not the script's, people nobody has lit                         |
 | `look`      | Whether the film has a look                                                          |
 | `titles`    | Title and credits                                                                    |
@@ -966,11 +967,11 @@ there, to be looked at and made better.
 `filmLibrary({search?, kind?, limit?})` finds everything ready-made by plain words: "waves", "it
 rains", "spooky", "sits down". An entry is `{kind, id, about, use}`; `use` is the call that brings
 it in, with what it still needs in angle brackets (`<character>`, `<shot>`). It covers movements and
-faces, characters, voices, props and places, effects, crowds and flocks, lightning, things that
-break or dissolve, moving water, wind, cloth, ropes, soft things, sounds and music, looks, framings,
-camera moves, transitions and titles; under `setting` it knows which operator sets motion blur,
-depth of field, soft shadows, haze, slow motion or a held picture. Without `search` it tells the
-kinds and how many there are of each.
+faces, characters, voices, props and places, surfaces, letters and dirt on them, effects, crowds and
+flocks, lightning, things that break or dissolve, moving water, wind, cloth, ropes, soft things,
+sounds and music, looks, framings, camera moves, transitions and titles; under `setting` it knows
+which operator sets motion blur, depth of field, soft shadows, haze, slow motion or a held picture.
+Without `search` it tells the kinds and how many there are of each.
 
 ## The picture of a film frame
 

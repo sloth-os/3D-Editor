@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   MATERIAL_TEXTURE_CHANNELS,
+  boxProjectionScale,
   buildRenderBuffers,
   meshBounds,
   orcoMesh,
@@ -8,6 +9,7 @@ import {
   sceneOrcoDependencies,
   type EvaluatedScene,
   type MaterialData,
+  type MaterialMapChannel,
   type MeshData,
   type ProceduralSurface,
   type SceneDoc,
@@ -21,6 +23,7 @@ import {
   proceduralUniformName,
   proceduralUniformValue,
 } from './procedural-glsl';
+import { injectSlotShader, needsSlotShader, slotProgramKey, slotReads, type SlotRead } from './slot-glsl';
 
 let matcap: THREE.Texture | null = null;
 
@@ -80,34 +83,81 @@ export type ShadingKind = 'SOLID' | 'PBR';
 
 /** Image datablock → GPU texture cache (decoded asynchronously). */
 export class TextureCache {
-  private cache = new Map<string, { texture: THREE.Texture; bytes: Uint8Array }>();
+  private cache = new Map<
+    string,
+    { texture: THREE.Texture; bytes: Uint8Array; laid: Map<string, THREE.Texture>; loaded: boolean }
+  >();
+  private pending = new Set<Promise<void>>();
   constructor(private readonly onLoaded: () => void) {}
 
-  get(doc: SceneDoc, imageId: string, srgb: boolean): THREE.Texture | null {
+  /**
+   * An image's texture. With `lay` (repeats and offset) one that lies so: materials that lay the same
+   * image differently share its picture, each with a texture of its own.
+   */
+  get(
+    doc: SceneDoc,
+    imageId: string,
+    srgb: boolean,
+    lay?: { scale: readonly number[]; offset: readonly number[] },
+  ): THREE.Texture | null {
     const bytes = doc.getImageBytes(imageId);
     if (!bytes) return null;
     const key = `${imageId}:${srgb ? 's' : 'l'}`;
     const hit = this.cache.get(key);
-    if (hit && hit.bytes === bytes) return hit.texture;
-    hit?.texture.dispose();
+    if (hit && hit.bytes === bytes) return this.laid(hit, lay);
+    if (hit) for (const t of [hit.texture, ...hit.laid.values()]) t.dispose();
     const tex = new THREE.Texture();
     tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.flipY = false;
-    this.cache.set(key, { texture: tex, bytes });
+    const entry = { texture: tex, bytes, laid: new Map<string, THREE.Texture>(), loaded: false };
+    this.cache.set(key, entry);
     const mime = doc.getImage(imageId)?.mime ?? 'image/png';
-    void createImageBitmap(new Blob([bytes as BlobPart], { type: mime }), { imageOrientation: 'flipY' })
+    const loading: Promise<void> = createImageBitmap(new Blob([bytes as BlobPart], { type: mime }), {
+      imageOrientation: 'flipY',
+    })
       .then((bmp) => {
         tex.image = bmp;
-        tex.needsUpdate = true;
+        entry.loaded = true;
+        for (const t of [tex, ...entry.laid.values()]) t.needsUpdate = true;
         this.onLoaded();
       })
-      .catch(() => undefined);
-    return tex;
+      .catch(() => undefined)
+      .finally(() => this.pending.delete(loading));
+    this.pending.add(loading);
+    return this.laid(entry, lay);
+  }
+
+  /** Resolves once the images of all materials are decoded: a picture taken then shows them. Null: they are. */
+  ready(doc: SceneDoc): Promise<unknown> | null {
+    for (const m of doc.listMaterials())
+      for (const [channel, slot] of Object.entries(m.textures))
+        if (slot && !slot.procedural && slot.image)
+          this.get(doc, slot.image, channel === 'base_color' || channel === 'emission');
+    return this.pending.size ? Promise.all(this.pending) : null;
+  }
+
+  private laid(
+    e: { texture: THREE.Texture; laid: Map<string, THREE.Texture>; loaded: boolean },
+    lay: { scale: readonly number[]; offset: readonly number[] } | undefined,
+  ): THREE.Texture {
+    const key = lay ? [...lay.scale, ...lay.offset].join() : '1,1,0,0';
+    if (key === '1,1,0,0') return e.texture;
+    let t = e.laid.get(key);
+    if (!t) {
+      // (a clone shares the picture and its upload to the GPU)
+      t = e.texture.clone();
+      t.repeat.set(lay!.scale[0], lay!.scale[1]);
+      t.offset.set(lay!.offset[0], lay!.offset[1]);
+      if (e.loaded) t.needsUpdate = true;
+      e.laid.set(key, t);
+    }
+    return t;
   }
 
   dispose(): void {
-    for (const { texture } of this.cache.values()) texture.dispose();
+    for (const { texture, laid } of this.cache.values())
+      for (const t of [texture, ...laid.values()]) t.dispose();
     this.cache.clear();
   }
 }
@@ -160,31 +210,37 @@ export function buildMaterial(
   mat.sheenColor.setRGB(d.sheen_tint[0], d.sheen_tint[1], d.sheen_tint[2]);
   const alpha = d.alpha * d.base_color[3];
   mat.opacity = alpha;
-  mat.transparent = d.blend_method === 'BLEND' && alpha < 1;
+  // (an image whose format can be clear in places makes a blended material so)
+  const cover = d.textures.alpha ?? d.textures.base_color;
+  const clear = !!cover && !cover.procedural && doc.getImage(cover.image)?.mime !== 'image/jpeg';
+  mat.transparent = d.blend_method === 'BLEND' && (alpha < 1 || clear);
   mat.alphaTest = d.blend_method === 'CLIP' ? d.alpha_threshold : 0;
   mat.depthWrite = !mat.transparent;
   mat.side = d.use_backface_culling ? THREE.FrontSide : THREE.DoubleSide;
   mat.vertexColors = !!opts.vertexColors;
-  const tex = (ch: keyof MaterialData['textures'], srgb: boolean) => {
+  const tex = (ch: MaterialMapChannel, srgb: boolean) => {
     const slot = d.textures[ch];
-    // procedural slots are evaluated in the shader (see installProcedural)
-    if (!slot || slot.procedural) return null;
-    const t = textures.get(doc, slot.image, srgb);
-    if (t) {
-      t.repeat.set(slot.scale?.[0] ?? 1, slot.scale?.[1] ?? 1);
-      t.offset.set(slot.offset?.[0] ?? 0, slot.offset?.[1] ?? 0);
-    }
-    return t;
+    // procedural slots are evaluated in the shader (see installProcedural), and so are images that
+    // three.js cannot lay as the film does (see installSlots)
+    if (!slot || slot.procedural || needsSlotShader(slot, ch)) return null;
+    return textures.get(doc, slot.image, srgb, {
+      scale: [slot.scale?.[0] ?? 1, slot.scale?.[1] ?? 1],
+      offset: [slot.offset?.[0] ?? 0, slot.offset?.[1] ?? 0],
+    });
   };
   mat.map = tex('base_color', true);
   mat.roughnessMap = tex('roughness', false);
   mat.metalnessMap = tex('metallic', false);
   mat.normalMap = tex('normal', false);
-  if (mat.normalMap) mat.normalScale.set(d.normal_strength, d.normal_strength);
+  const bumps = d.normal_strength * (d.textures.normal?.strength ?? 1);
+  if (mat.normalMap) mat.normalScale.set(bumps, bumps);
+  mat.aoMap = tex('occlusion', false);
+  if (mat.aoMap) mat.aoMapIntensity = d.textures.occlusion?.strength ?? 1;
   mat.emissiveMap = tex('emission', true);
   mat.alphaMap = tex('alpha', false);
   const surface = proceduralSurface(d);
   if (surface) installProcedural(mat, d, surface, doc);
+  installSlots(mat, d, doc, textures);
   // glass and liquids seen through other glass refract their own layer picture (transmission.ts)
   if (mat.transmission > 0) installTransmissionLayer(mat, surface?.roughness ? 1 : mat.roughness);
   return mat;
@@ -243,8 +299,17 @@ const ORCO_TEXTURE_SIZE = 2048;
 const orcoTextures = new Map<MeshData, OrcoTexture | null>();
 const ORCO_CACHE_SIZE = 32;
 
+/** A direction in one float: its place on an octahedron in 4096 × 4096 steps (slot-glsl.ts unpacks it). */
+export function packNormal(x: number, y: number, z: number): number {
+  const s = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let u = x / s;
+  let v = y / s;
+  if (z < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)];
+  return Math.round((u + 1) * 2047.5) * 4096 + Math.round((v + 1) * 2047.5);
+}
+
 /**
- * Orco texture of a mesh: its render-vertex positions in the order `buildRenderBuffers` emits them,
+ * Orco texture of a mesh: its render-vertex positions (and packed normals) in the order `buildRenderBuffers` emits them,
  * which is also the vertex order of the deformed geometry built from the same topology. Null for
  * empty or too large meshes (more than 2048² render vertices).
  */
@@ -266,7 +331,7 @@ export function orcoTexture(orco: MeshData): OrcoTexture | null {
       data[i * 4] = rb.positions[i * 3];
       data[i * 4 + 1] = rb.positions[i * 3 + 1];
       data[i * 4 + 2] = rb.positions[i * 3 + 2];
-      data[i * 4 + 3] = 1;
+      data[i * 4 + 3] = packNormal(rb.normals[i * 3], rb.normals[i * 3 + 1], rb.normals[i * 3 + 2]);
     }
     const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
     texture.minFilter = THREE.NearestFilter;
@@ -374,6 +439,63 @@ function installProcedural(
       orco.value = t?.texture ?? null;
       orcoWidth.value = t?.width ?? 0;
     }
+  };
+}
+
+/**
+ * Reads the image slots that three.js's maps cannot show (projected by BOX, turned, counting in part) in
+ * the shader (slot-glsl.ts), with the undeformed surface and the stored scale of the object drawn.
+ */
+function installSlots(
+  mat: THREE.MeshPhysicalMaterial,
+  d: MaterialData,
+  doc: SceneDoc,
+  textures: TextureCache,
+): void {
+  const slots = (Object.keys(d.textures) as MaterialMapChannel[]).flatMap((channel) => {
+    const slot = d.textures[channel];
+    return slot && needsSlotShader(slot, channel) && doc.getImageBytes(slot.image) ? [{ channel, slot }] : [];
+  });
+  if (!slots.length) return;
+  const reads: SlotRead[] = slotReads(slots);
+  const scale = { value: new THREE.Vector3(1, 1, 1) };
+  const orco = { value: null as THREE.Texture | null };
+  const orcoWidth = { value: 0 };
+  const uniforms: Record<string, { value: unknown }> = {
+    slotScale: scale,
+    slotOrco: orco,
+    slotOrcoWidth: orcoWidth,
+  };
+  reads.forEach((r, i) => {
+    uniforms[`slotMap${i}`] = { value: textures.get(doc, r.image, r.srgb) };
+    uniforms[`slotU${i}`] = { value: r.rowU };
+    uniforms[`slotV${i}`] = { value: r.rowV };
+    uniforms[`slotTurn${i}`] = { value: r.turn };
+    for (const u of r.uses)
+      uniforms[`slotStrength_${u.channel}`] = {
+        value: u.channel === 'normal' ? u.strength * d.normal_strength : u.strength,
+      };
+  });
+  const box = reads.some((r) => r.turn[2] >= 0);
+  const compile = mat.onBeforeCompile;
+  const inner = mat.customProgramCacheKey;
+  const before = mat.onBeforeRender;
+  const key = slotProgramKey(reads);
+  mat.onBeforeCompile = (shader, renderer) => {
+    Object.assign(shader.uniforms, uniforms);
+    injectSlotShader(shader, reads);
+    compile.call(mat, shader, renderer);
+  };
+  mat.customProgramCacheKey = () => `${key}|${inner.call(mat)}`;
+  mat.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
+    before.call(mat, renderer, scene, camera, geometry, object, group);
+    if (!box) return;
+    const id = (object.userData.instanceOf ?? object.userData.objectId) as string | undefined;
+    const data = id ? doc.getObject(id) : null;
+    if (data) scale.value.fromArray(boxProjectionScale(doc, { id: data.id, data }));
+    const t = viewportOrco(doc, scene, object, geometry);
+    orco.value = t?.texture ?? null;
+    orcoWidth.value = t?.width ?? 0;
   };
 }
 

@@ -303,8 +303,10 @@ Each agent has its own selection, active object and mode, separate from every hu
   colour; `paint.vertex_color_set_data {object, colors}` (with `indices` or `start`, or `ranges`
   instead) writes exact linear colours per vertex in one call (in `get_mesh_data` vertex order),
   e.g. computed from height and slope; `get_mesh_data {include: ["colors"]}` reads them back.
-- Image textures cannot be loaded through MCP; they arrive with imported glTF files or through
-  the web editor's Material tab.
+- **Image textures**: `media_import {kind: "image"}` brings a picture in and `texture.assign` puts
+  it on a surface, in metres, turned, on the channel you name. `texture.generate {kind, object}`
+  makes a finished surface of the library: boards, bricks, rock, wool, rust. See
+  [film-textures.md](film-textures.md).
 
 ## Curves and text
 

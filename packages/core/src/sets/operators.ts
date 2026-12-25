@@ -12,6 +12,7 @@ import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
 import { SET_PALETTES, SET_PALETTE_NAMES, makePalette } from './palette';
+import { layMissing } from '../paint/lay';
 import { filmBreakdown } from '../film/breakdown';
 import { lightOfScene, ownWorld } from '../film/scene-set';
 import { DRESS_THEMES, applyExtras, skyFor, type SetExtras } from './extras';
@@ -591,6 +592,7 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     scale: [p.scale, p.scale, p.scale],
     ...(layer ? { collection: layer, parent: set!.root } : {}),
   });
+  layMissing(doc, [id]);
   setSelection(ctx, [id]);
   for (const w of warnings) ctx.report('WARNING', w);
   const size = built.max.map((v, i) => round((v - built.min[i]) * p.scale));

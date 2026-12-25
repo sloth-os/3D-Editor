@@ -17,6 +17,8 @@ const SAMPLES: Record<string, unknown> = {
   '<scene frame>': 1,
   '<set>': 'Island',
   '<object>': 'Cube',
+  '<set, character or object>': 'Island',
+  '<image>': 'Poster',
   '<camera>': 'Camera',
   '<light>': 'Lamp',
   '<character>': 'Mira',
@@ -123,6 +125,15 @@ describe('the library of ready-made things', () => {
     expect(found('a hanging bridge')[0]).toBe('rope BRIDGE');
     expect(found('the jelly wobbles')[0]).toBe('soft JELLY');
     expect(found('a cape')[0]).toMatch(/^(cloth CAPE|garment cape)$/);
+    expect(found('a brick wall').slice(0, 2)).toContain('texture BRICK');
+    expect(found('knitted wool')[0]).toBe('texture KNIT');
+    expect(found('cobblestones')[0]).toBe('texture COBBLES');
+    expect(found('peeling paint').slice(0, 2)).toContain('texture PAINTED_WOOD');
+    expect(found('textures').slice(0, 3)).toContain('texture DRESS');
+    expect(found('the name of the boat in letters').slice(0, 3)).toContain('decal TEXT');
+    expect(found('a poster').slice(0, 2)).toContain('decal IMAGE');
+    expect(found('snow on the roofs').slice(0, 4)).toContain('decal SNOW');
+    expect(found('moss')[0]).toBe('decal MOSS');
     // what somebody wears comes before who wears one, and who somebody is before their beard
     expect(found('scarf').slice(0, 2).sort()).toEqual(['cloth SCARF', 'garment scarf']);
     expect(found('a hat')[0]).toBe('garment hat');
