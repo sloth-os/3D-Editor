@@ -172,10 +172,11 @@ is, and can be left.
 
 The job is that of the video export ([jobs](video-export.md#jobs)): one runs at a time, others wait,
 finished ones are deleted after `EXPORT_TTL_HOURS`. The export shows the project as it was when it
-was asked for. How many render processes it uses is decided as described
-[there](video-export.md#memory). Its `film` field holds what is the film's own: `params`, `title`,
-`from`, `to`, `frames`, `fps`, `width`, `height`, `duration_s`, `shots`, `pictures`, `sound`,
-`check`.
+was asked for, and it outlives the project: after `delete_project` it runs on, and its files stay
+until `cancel_export {delete_files: true}` or the time above. How many render processes it uses is
+decided as described [there](video-export.md#memory). Its `film` field holds what is the film's own:
+`params`, `title`, `from`, `to`, `frames`, `fps`, `width`, `height`, `duration_s`, `shots`,
+`pictures`, `sound`, `check`.
 
 A film export that is interrupted by the end of the server, or by its crash, waits and goes on at
 the next start, up to five times (counted in `resumed`); other exports fail then.

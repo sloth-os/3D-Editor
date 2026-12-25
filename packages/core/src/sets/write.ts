@@ -1,6 +1,7 @@
 import type { Mat4, Vec3, Vec4 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData, WorldSettings } from '../doc/types';
+import { isOfHour, SET_HOUR } from '../eval/shot-scene';
 import type { MeshData } from '../mesh/types';
 import { createMesh } from '../mesh/types';
 import { compose4, decompose4, invert4, multiply4 } from '../math/mat4';
@@ -49,7 +50,7 @@ export const SET_PROPS_KEYS = {
   /** The root: the keys of everything that was written (JSON): one that is missing was deleted by hand. */
   keys: 'set_keys',
   /** What a set has at another hour alone (sets/light/hours.ts): what it is and was made from. Such objects have no `key`. */
-  hour: 'set_hour',
+  hour: SET_HOUR,
 } as const;
 
 export interface WrittenSet {
@@ -672,8 +673,7 @@ export function readSet(doc: SceneDoc, id: string): SetRecord | null {
 const isRoot = (o: ObjectData): boolean => typeof o.custom_props[SET_PROPS_KEYS.info] === 'string';
 /** Whether an object was written for a set: one of its parts, or what stands for one at another hour. */
 const isPart = (o: ObjectData): boolean =>
-  typeof o.custom_props[SET_PROPS_KEYS.key] === 'string' ||
-  typeof o.custom_props[SET_PROPS_KEYS.hour] === 'string';
+  typeof o.custom_props[SET_PROPS_KEYS.key] === 'string' || isOfHour(o);
 
 /**
  * The objects of a set: what hangs from its root, and the parts of it that hang from one of these, as the

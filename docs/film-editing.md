@@ -947,7 +947,7 @@ first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first o
 | `breakdown` | Roles and scenes of the script kept in the film                                                     |
 | `cast`      | Roles that nobody plays yet, with a character for each                                              |
 | `sets`      | Scenes without a place; scenes at one place share a set                                             |
-| `things`    | What the script puts into hands: a lantern that is mended, given, held up; made if it is ready-made |
+| `things`    | What stands there in the script and not in the set (`sits on a log`, `a tent stands`), and what it puts into hands (a lantern that is mended, given, held up); made if it is ready-made |
 | `shots`     | Scenes without shots, shots without a camera                                                        |
 | `voices`    | Lines of the script nobody has spoken                                                               |
 | `acting`    | Scenes in which nobody moves                                                                        |

@@ -196,6 +196,19 @@ const HOUR_WORDS: Readonly<Record<string, string>> = {
   FOG: 'foggy mist misty haze',
   SNOW_LIGHT: 'winter snowy',
 };
+
+/** Places a script calls otherwise, that can be played in one of these. */
+const PLACE_WORDS: Readonly<Record<string, string>> = {
+  'INTERIOR/LIVING_ROOM': 'parlour lounge flat apartment library study office lobby',
+  'INTERIOR/KITCHEN': 'canteen dining scullery',
+  'INTERIOR/BEDROOM': 'nursery hospital ward hotel dormitory',
+  'INTERIOR/CLASSROOM': 'school lecture',
+  'INTERIOR/SHOP': 'bakery store cafe pharmacy bookshop grocery bar pub',
+  'INTERIOR/ATTIC': 'loft barn storeroom',
+  'INTERIOR/WORKSHOP': 'garage shed smithy studio forge',
+  'SPACE/LABORATORY': 'lab',
+};
+
 const RIG_WORDS: Readonly<Record<string, string>> = {
   SOFT_PORTRAIT: 'romantic gentle',
   RIM: 'backlight edge outline',
@@ -592,7 +605,7 @@ function items(): Item[] {
         id,
         `${plain(k.id)} ${plain(variant)}`,
         `${k.name}: ${v.note}`,
-        k.name,
+        `${k.name} ${PLACE_WORDS[id] ?? ''}`,
         'set.create',
         params,
       );

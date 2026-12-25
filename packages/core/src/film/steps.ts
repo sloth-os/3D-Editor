@@ -7,8 +7,10 @@ import { crowdOf } from '../fx/crowd/data';
 import { setAround } from '../fx/home';
 import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
 import { swarmOf } from '../fx/swarm';
+import { collectionMembers } from '../instancing/collections';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
+import type { Vec3 } from '../math/types';
 import { textureUses } from '../paint/assign';
 import { sceneLit } from '../sets/light/lit';
 import { listRigs } from '../sets/light/rig-write';
@@ -22,7 +24,9 @@ import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
 import { missingHour } from './scene-set';
 import type { ScriptScene } from './scenes';
+import { isCalled } from './stage-marks';
 import { roleActor } from './stage-shots';
+import { standingCalls, standingThings } from './standing';
 import { filmStrips, filmTimeline, type FilmShot, type FilmStrip } from './timeline';
 
 /*
@@ -38,7 +42,7 @@ export const FILM_STEPS = {
   breakdown: 'What the script calls for',
   cast: 'The people',
   sets: 'The places',
-  things: 'What they have in their hands',
+  things: 'What stands there and lies in their hands',
   shots: 'The shots and their cameras',
   voices: 'The voices',
   acting: 'The acting',
@@ -272,7 +276,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       'cast',
       stateOf(people.length - missing.length, people.length),
       missing.length
-        ? `Not in the scene yet: ${few(missing.map(told), 6)}. Give each their own hair, clothes and colours`
+        ? `Not in the scene yet: ${few(missing.map(told), 6)}. The call reads their looks from what the script says`
         : `${few(people.map((r) => r.name))} ${people.length > 1 ? 'are' : 'is'} in the scene`,
       missing.map(castCall),
     );
@@ -313,21 +317,32 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
 
   /** What the script puts into hands has to be there before shots show it and people take it. */
   function things(): void {
-    const all = heldThings(scenes);
-    if (!all.length) return add('things', 'none', 'The script puts nothing into their hands');
-    const missing = all.flatMap((t) => {
+    const held = heldThings(scenes);
+    const stand = standingThings(doc, scenes);
+    const lacking = stand.filter((t) => !t.there);
+    const all = [...held, ...stand];
+    if (!all.length)
+      return add('things', 'none', 'The script puts nothing there and nothing into their hands');
+    const missing = held.flatMap((t) => {
       const lack = scenesWithout(doc, t);
       return lack.length ? [{ ...t, scenes: lack }] : [];
     });
+    const named = (list: readonly { what: string; scenes: string[] }[]): string =>
+      few(list.map((t) => `${t.what} (scene ${t.scenes.join(', ')})`));
+    const about = [
+      ...(lacking.length ? [`The script has in its place what its set has not: ${named(lacking)}`] : []),
+      ...(missing.length
+        ? [
+            `Nothing in the project is called so and fits into a hand: ${named(missing)}. Without it nobody can take, hold or give it`,
+          ]
+        : []),
+    ];
     add(
       'things',
-      stateOf(all.length - missing.length, all.length),
-      missing.length
-        ? `Nothing in the project is called so and fits into a hand: ${few(
-            missing.map((t) => `${t.what} (scene ${t.scenes.join(', ')})`),
-          )}. Without it nobody can take, hold or give it`
-        : few(all.map((t) => t.what)),
-      missing.flatMap((t) => heldCalls(doc, t, scenes)),
+      // (what the set has of its own is no step made)
+      stateOf(held.length - missing.length, held.length + lacking.length),
+      about.length ? about.join('. ') : few([...new Set(all.map((t) => t.what))]),
+      [...standingCalls(doc, lacking, scenes), ...missing.flatMap((t) => heldCalls(doc, t, scenes))],
     );
   }
 
@@ -459,10 +474,25 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       [...calls.values()].map(({ name, scenes: numbers }) => {
         const { use } = filmLibrary({ kind: 'effect', limit: 1000 }).matches.find((m) => m.id === name)!;
         const { frame: _, ...params } = use.params;
+        const at = 'location' in params ? placeCalled(plain(name), numbers[0]) : null;
         // (without a frame it happens where its scene begins)
-        return filmCall(use.operator, { ...params, scene: numbers.length > 1 ? numbers : numbers[0] });
+        return filmCall(use.operator, {
+          ...params,
+          ...(at ? { location: at } : {}),
+          scene: numbers.length > 1 ? numbers : numbers[0],
+        });
       }),
     );
+  }
+
+  /** Where what a scene calls so stands in its set: the flames of a campfire are on its logs. */
+  function placeCalled(what: string, scene: string): Vec3 | null {
+    const set = settings.scenes[scene]?.set;
+    if (!set || !doc.getCollection(set)) return null;
+    const o = collectionMembers(doc, set).find((x) => x.type === 'MESH' && isCalled(x.name, what) === 2);
+    if (!o) return null;
+    const m = doc.worldMatrix(o.id);
+    return [m[12], m[13], m[14]].map((v) => Math.round(v * 1000) / 1000) as Vec3;
   }
 
   /** Boards, bricks, wool where plain colours are: a matter of taste, so the film lacks nothing without them. */

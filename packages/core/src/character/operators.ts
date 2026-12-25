@@ -15,6 +15,7 @@ import {
   updateCharacter,
   type CharacterObjects,
 } from './character';
+import { describedCharacterSpec } from './described';
 import { EXPRESSIONS, EXPRESSION_NAMES, FACE_CONTROLS, FACE_CONTROL_NAMES } from './face-controls';
 import { faceEvents } from './face-curves';
 import { registerFaceOperators } from './face-operators';
@@ -46,11 +47,16 @@ const characterField = z
 const SPEC_KEYS = Object.keys(spec) as (keyof CharacterSpec)[];
 
 /** The spec fields of an operator's parameters over a preset's. */
-function specOf(p: Record<string, unknown> & { preset?: CharacterPresetName }): CharacterSpec {
+function specOf(
+  p: Record<string, unknown> & { preset?: CharacterPresetName; about?: string; name?: string },
+): CharacterSpec {
   const own = Object.fromEntries(
     SPEC_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]),
   ) as CharacterSpec;
-  return p.preset ? mergeCharacterSpec(CHARACTER_PRESETS[p.preset].spec, own) : own;
+  const base = p.preset && CHARACTER_PRESETS[p.preset].spec;
+  if (p.about)
+    return mergeCharacterSpec(describedCharacterSpec(p.about, { kind: own.kind, name: p.name, base }), own);
+  return base ? mergeCharacterSpec(base, own) : own;
 }
 
 const round = (v: number, digits = 3): number => Math.round(v * 10 ** digits) / 10 ** digits;
@@ -127,6 +133,15 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       schema: z.object({
         name: z.string().min(1).max(64).optional().describe('Name (default: the preset’s, or the kind)'),
         preset: presetField,
+        about: z
+          .string()
+          .max(400)
+          .optional()
+          .describe(
+            'Who it is, as a script says it: "a bearded man in a thick grey coat". Age, build, hair, beard, trade, ' +
+              'clothes and their colours are read from it; what it leaves open is chosen by the name, always the ' +
+              'same for the same one. The other fields count over it',
+          ),
         ...spec,
         location: vec3.optional().describe('Where the feet stand, in metres (default: the 3D cursor)'),
         facing_deg: z

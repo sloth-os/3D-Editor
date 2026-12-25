@@ -485,6 +485,17 @@ describe('what the hands do', () => {
     expect(s.of('Anna', 'WALK')).toEqual([]);
   });
 
+  it('puts a thing on the ground where they are, wherever what is called so has its middle', () => {
+    const s = act('ANNA stands by the gate. Anna holds a BALL.\n\nAnna puts the ball on the ground.', {
+      only: ['Anna'],
+      more: (y) => y.box('Meadow Ground', [-20, -20, -0.1], [3, 3, 0.2]),
+    });
+    const [puts] = s.of('Anna', 'FLY');
+    const stands = s.y.doc.getFilm().scenes['1'].staging!.places[0].at;
+    expect(apart(puts.at, stands)).toBeLessThan(1.2);
+    expect(s.of('Anna', 'WALK')).toEqual([]);
+  });
+
   it('puts a thing down where the script says, turned to it', () => {
     const s = act('ANNA stands by the gate. Anna holds a BALL.\n\nAnna puts the ball on the bench.', {
       only: ['Anna'],

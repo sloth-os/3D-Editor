@@ -167,8 +167,8 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
   };
 }
 
-/** The custom property of what a set has at another hour alone (SET_PROPS_KEYS.hour in sets/write.ts). */
-const SET_HOUR = 'set_hour';
+/** The custom property of what a set has at another hour alone. */
+export const SET_HOUR = 'set_hour';
 /** Whether an object stands for a part of a set at another hour (sets/light/hours.ts): it hangs from that part. */
 export const isOfHour = (o: Pick<ObjectData, 'custom_props'>): boolean =>
   typeof o.custom_props[SET_HOUR] === 'string';

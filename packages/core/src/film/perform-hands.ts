@@ -59,6 +59,7 @@ const LIFTED_M = 1.5;
 /** What is farther off is not what somebody has in mind who lifts or holds it without going there (m). */
 const AT_HAND_M = 6;
 const PUTS = /^(?:put|drop|set|lay|place|hang|release)$/;
+const BARE = /\b(?:ground|floor|grass|sand|snow|earth)$/i;
 const GIVES = /^(?:give|hand|pass|offer|bring)$/;
 /** How fast it flies, by the verb (m/s). */
 const FLIES: Readonly<Record<string, number>> = { hurl: 11, fling: 9, pitch: 11, lob: 5, toss: 5.5, kick: 8 };
@@ -512,7 +513,8 @@ export class PerformHands extends PerformMoves {
   private puts(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, what: string): string | null {
     const why = this.inHands(p, what, b, t);
     if (why) return why;
-    const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how));
+    // 'on the ground' is where they are, no place to go to
+    const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how) && !BARE.test(w.where));
     const [place] = on ? this.s.things(on.where, p.at) : [];
     const goal = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
     if (

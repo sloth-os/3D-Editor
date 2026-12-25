@@ -59,10 +59,34 @@ Each is one undo step and works in Object Mode. `character.create` takes the fie
 | Parameter    | Default       | Meaning                                                          |
 | ------------ | ------------- | ---------------------------------------------------------------- |
 | `preset`     | none          | Somebody of the cast to start from; the other fields change them |
+| `about`      | none          | Who it is in words, see [In words](#in-words)                    |
 | `name`       | the preset's  | Name of the character; its parts are named after it              |
 | `location`   | the 3D cursor | Where the feet stand                                             |
 | `facing_deg` | 0             | Heading about +Z: 0 faces the front (−Y), 90 faces +X            |
 | `pose`       | `stand`       | Pose of the desk to start in                                     |
+
+### In words
+
+`about` takes what a script says of somebody, and `film_overview` sends it for every role:
+
+```json
+{ "op": "character.create", "params": { "name": "Bo", "about": "60, a bearded man in a thick grey coat" } }
+```
+
+| Read from it | Words, for example                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| Age          | `11`, `a girl`, `an old man`; from 55 on the hair is grey unless it is said to be otherwise  |
+| Build        | `tall`, `small`, `thin`, `stout`, `strong`; `pale` and `dark-skinned`                       |
+| Hair         | `red-haired`, `blonde`, `long white hair`, `a grey bun`, `braids`, `curly`, `bald`           |
+| Beard        | `bearded`, `a long white beard`, `a moustache`, `unshaven`                                   |
+| Clothes      | Every item of the table [Clothes](#clothes), `cardigan`, `jeans`, `rucksack` and their like |
+| Their look   | Colours before the item, `striped`, `checked`, `spotted`, `long`, `thick`, `too large`       |
+| Trade        | `baker`, `sailor`, `fisherman`, `gardener`, `knight`, `astronaut`, `detective`, `musician`   |
+
+What the words leave open (skin, face, the other clothes) is left to chance by the name, so two people
+of whom a script says nothing do not look alike, and the same name always gives the same person. Hats,
+scarves and glasses are only put on when the words have them. A `preset` beside it gives what is left
+open instead, and every other field counts over the words. The answer's `wears` says what was read.
 
 `character.dress` takes `actor`, `preset` and the fields. Without a `height` the actor keeps the one
 it has, so that its steps still fit; a character of another age (a child for a grown-up) brings its

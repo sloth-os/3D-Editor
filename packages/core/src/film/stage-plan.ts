@@ -191,6 +191,8 @@ const OFF_SIDES: readonly number[] = [
 /** The least and the most they begin off it, and what of it they do when there is no room for all (m). */
 const OFF_M = [1.8, 7] as const;
 const OFF_SHARES: readonly number[] = [1, 0.75, 1.3, 0.55];
+/** What burns low on the ground: nothing of it is in the way of a body, and nobody stands in it. */
+const HOT = /\b(?:(?:camp|bon) ?fire|fire|embers)\b/i;
 /** So far off somebody stops to whom another comes (m). */
 const MET_M = 3;
 /** So far apart are people of whom one throws something to another (m). */
@@ -401,7 +403,7 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
     const half = (Math.abs(x) * (t.max[0] - t.min[0]) + Math.abs(y) * (t.max[1] - t.min[1])) / 2;
     // what lies on the ground is no obstacle, but nobody stands on it: an arm's length off, they reach it
     const small = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i])) < SMALL_M;
-    const least = small ? half + REACHES * b.height : 0;
+    const least = small ? half + REACHES * b.height : HOT.test(t.label) ? half + b.radius : 0;
     let last: Vec3 | null = null;
     for (let d = half + b.radius + 0.6; d >= least; d -= 0.1) {
       const [px, py] = [cx + x * d, cy + y * d];
