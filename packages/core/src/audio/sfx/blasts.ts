@@ -392,7 +392,7 @@ const thunder = defineSound({
   label: 'Thunder',
   group: 'Weather',
   about: 'Thunder after a flash: a tearing crack near by, or a long low roll from far away.',
-  words: 'storm lightning bolt crack rumble weather',
+  words: 'thunderstorm storm lightning bolt crack rumble weather',
   params: {
     distance: share(0.4, '0 it strikes here … 1 a storm on the horizon'),
     seconds: seconds(7, 2, 20),

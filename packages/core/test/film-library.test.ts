@@ -112,6 +112,12 @@ describe('the library of ready-made things', () => {
     expect(found('fireflies fly round her')).toEqual(
       expect.arrayContaining(['effect fireflies', 'effect swarm']),
     );
+    expect(found('a crowd at the market').slice(0, 3)).toContain('effect crowd');
+    expect(found('the audience claps').slice(0, 3)).toContain('effect audience');
+    expect(found('gulls circle over the harbour').slice(0, 3)).toContain('effect GULLS');
+    expect(found('lightning strikes')[0]).toBe('effect lightning');
+    expect(found('the window shatters')[0]).toBe('effect break_glass');
+    expect(found('the ghost vanishes').slice(0, 3)).toContain('effect dissolve');
     expect(found('the flag flutters in the wind')[0]).toBe('cloth FLAG');
     expect(found('it is windy')).toContain('wind WIND');
     expect(found('a hanging bridge')[0]).toBe('rope BRIDGE');

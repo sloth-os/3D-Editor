@@ -1,8 +1,12 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { StripData } from '../doc/film-types';
+import type { ObjectData } from '../doc/types';
 import { ownScenes } from '../eval/shot-scene';
+import type { CREATURES } from '../fx/crowd/creatures';
+import { crowdOf } from '../fx/crowd/data';
 import { setAround } from '../fx/home';
 import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
+import { swarmOf } from '../fx/swarm';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
 import { sceneLit } from '../sets/light/lit';
@@ -69,8 +73,12 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n ==
 const stateOf = (have: number, all: number): FilmStepState =>
   have >= all ? 'done' : have > 0 ? 'partly' : 'open';
 
+/** Effects by the names of the library (film/library.ts): those of fx.add, and those with an operator of their own. */
+type EffectName = EffectPresetName | 'swarm' | 'lightning' | 'crowd' | 'audience' | 'passers_by' | FlockName;
+type FlockName = keyof typeof CREATURES;
+
 /** Weather, fire and the like in the words of a script, with the effect that shows it. The first counts. */
-const EFFECT_WORDS: readonly (readonly [RegExp, EffectPresetName])[] = [
+const EFFECT_WORDS: readonly (readonly [RegExp, EffectName])[] = [
   [
     /\b(?:pouring|heavy|lashing|driving|torrential) rain\b|\bdownpour\b|\brain (?:lashes|pours|whips|beats)\b/i,
     'downpour',
@@ -88,7 +96,10 @@ const EFFECT_WORDS: readonly (readonly [RegExp, EffectPresetName])[] = [
   [/\bexplo(?:des?|ding|sions?)\b|\bblows up\b/i, 'explosion'],
   [/\bsmok(?:e|es|ing) (?:from|out of) the chimney\b|\bchimney smokes\b/i, 'chimney_smoke'],
   [/\bsteam(?:s|ing)?\b(?! ?(?:boat|ship|er\b|engine))/i, 'steam'],
+  [/\b(?:bank|wall) of fog\b|\bfog ?bank\b|\bthick fog\b|\bfog rolls in\b/i, 'fog_bank'],
   [/\bfog\b|\bmist\b/i, 'fog_wisps'],
+  [/\b(?:through|above|among|into) (?:the |a )?clouds?\b(?! of\b)|\bsea of clouds\b/i, 'cloud'],
+  [/\blightning\b|\bthunder ?(?:storm|bolt)s?\b/i, 'lightning'],
   [/\bsplash(?:es|ing)?\b/i, 'splash'],
   [/\bbubbles?\b/i, 'bubbles'],
   [/\bfalling leaves\b|\bleaves (?:fall|swirl|blow|dance|whirl)\b/i, 'leaves'],
@@ -98,25 +109,61 @@ const EFFECT_WORDS: readonly (readonly [RegExp, EffectPresetName])[] = [
   [/\bconfetti\b/i, 'confetti'],
   [/\bportal\b/i, 'portal'],
   [/\bwaterfall\b/i, 'waterfall_mist'],
+  [/\baudience\b|\bspectators\b/i, 'audience'],
+  [/\bpassers-?by\b|\bpedestrians\b/i, 'passers_by'],
+  [/\bcrowds?\b|\b(?:onlookers|bystanders|villagers|townsfolk|townspeople)\b/i, 'crowd'],
+  [/\b(?:sea ?)?gulls\b/i, 'GULLS'],
+  [/\bravens\b|\bcrows (?:fly|circle|rise|scatter|caw)\b|\bflock of crows\b/i, 'CROWS'],
+  [/\bpigeons\b|\bdoves\b/i, 'PIGEONS'],
+  [/\bgeese\b/i, 'GEESE'],
+  [/\bbats (?:fly|flutter|hang|circle|rise|burst)\b|\b(?:cloud|colony|swarm) of bats\b/i, 'BATS'],
+  [/\b(?:school|shoal) of (?:\w+ )?fish\b|\bfish (?:swim|dart|glide|scatter)\b/i, 'FISH'],
+  [/\bbutterflies\b/i, 'BUTTERFLIES'],
+  [/\bswallows (?:fly|dart|circle)\b|\bsparrows\b|\bstarlings\b|\bflock of birds\b/i, 'SONGBIRDS'],
+  [/\bbirds (?:fly|circle|rise|scatter|dart|wheel)\b/i, 'SONGBIRDS'],
 ];
 /** Effects that show the same thing. */
-const LIKE: Partial<Record<EffectPresetName, readonly EffectPresetName[]>> = {
+const LIKE: Partial<Record<EffectName, readonly EffectName[]>> = {
   rain: ['downpour'],
   downpour: ['rain'],
   snow: ['blizzard'],
   blizzard: ['snow'],
   fire: ['campfire', 'torch'],
   campfire: ['fire'],
+  fireflies: ['swarm'],
+  fog_bank: ['fog_wisps'],
+  fog_wisps: ['fog_bank'],
+  crowd: ['audience', 'passers_by'],
+  audience: ['crowd'],
+  passers_by: ['crowd'],
 };
 
 /** The effects the words of a scene ask for. */
-function spokenEffects(scene: ScriptScene): EffectPresetName[] {
+function spokenEffects(scene: ScriptScene): EffectName[] {
   const said = [scene.heading, ...scene.action].join('\n');
-  const out: EffectPresetName[] = [];
-  for (const [re, preset] of EFFECT_WORDS)
-    if (re.test(said) && !out.some((x) => LIKE[x]?.includes(preset))) out.push(preset);
+  const out: EffectName[] = [];
+  for (const [re, name] of EFFECT_WORDS)
+    if (re.test(said) && !out.includes(name) && !out.some((x) => LIKE[x]?.includes(name))) out.push(name);
   return out;
 }
+
+/** The effect an object is, by the names of the library; null for none. */
+function effectOf(o: ObjectData): string | null {
+  if (o.effect) return o.effect.preset;
+  if (swarmOf(o)) return 'swarm';
+  const crowd = crowdOf(o);
+  if (crowd) {
+    if (crowd.move.form === 'WALKING') return 'passers_by';
+    return crowd.move.form === 'STANDING' ? 'crowd' : String(crowd.asked?.kind ?? 'flock');
+  }
+  const bolt = o.modifiers?.find((m) => m.type === 'BOLT');
+  return bolt ? (BOLT_NAMES[String(bolt.params.kind)] ?? null) : null;
+}
+const BOLT_NAMES: Readonly<Record<string, string>> = {
+  LIGHTNING: 'lightning',
+  ARC: 'electric arc',
+  BEAM: 'beam',
+};
 
 export interface FilmStepsOptions {
   breakdown?: ScriptBreakdown;
@@ -331,12 +378,15 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   }
 
   function effects(): void {
-    const there = doc.listObjects().filter((x) => x.effect);
-    const wanted = scenes.flatMap((s) => spokenEffects(s).map((preset) => ({ preset, scene: s.number })));
+    const there = doc.listObjects().flatMap((o) => {
+      const name = effectOf(o);
+      return name ? [{ o, name }] : [];
+    });
+    const wanted = scenes.flatMap((s) => spokenEffects(s).map((name) => ({ name, scene: s.number })));
     /** Whether an effect that shows it is seen in the scene. */
-    const seen = (w: { preset: EffectPresetName; scene: string }): boolean =>
-      there.some((o) => {
-        if (![w.preset, ...(LIKE[w.preset] ?? [])].some((k) => k === o.effect!.preset)) return false;
+    const seen = (w: { name: EffectName; scene: string }): boolean =>
+      there.some(({ o, name }) => {
+        if (![w.name, ...(LIKE[w.name] ?? [])].some((k) => k === name)) return false;
         const own = ownScenes(o);
         if (own && !own.includes(w.scene)) return false;
         const set = setAround(doc, o.collection);
@@ -344,7 +394,8 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         return !set || !plays || set === plays;
       });
     const missing = wanted.filter((w) => !seen(w));
-    const names = [...new Set(there.map((o) => o.effect!.preset.replace(/_/g, ' ')))];
+    const plain = (name: string): string => name.replace(/_/g, ' ').toLowerCase();
+    const names = [...new Set(there.map((x) => plain(x.name)))];
     if (!wanted.length)
       return add(
         'effects',
@@ -352,27 +403,27 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         there.length ? few(names) : 'The script asks for none',
       );
     // what falls or drifts all around is one effect for all its scenes; what has a place is one for each
-    const calls = new Map<string, { preset: EffectPresetName; scenes: string[] }>();
+    const calls = new Map<string, { name: EffectName; scenes: string[] }>();
     for (const w of missing) {
-      const around = EFFECT_PRESETS[w.preset].kind === 'AROUND';
-      const key = around ? w.preset : `${w.preset} ${w.scene}`;
+      const around = w.name in EFFECT_PRESETS && EFFECT_PRESETS[w.name as EffectPresetName].kind === 'AROUND';
+      const key = around ? w.name : `${w.name} ${w.scene}`;
       const c = calls.get(key);
       if (c) c.scenes.push(w.scene);
-      else calls.set(key, { preset: w.preset, scenes: [w.scene] });
+      else calls.set(key, { name: w.name, scenes: [w.scene] });
     }
     add(
       'effects',
       stateOf(wanted.length - missing.length, wanted.length),
       missing.length
         ? `The script speaks of ${few(
-            [...new Set(missing.map((w) => w.preset))].map(
+            [...new Set(missing.map((w) => w.name))].map(
               (k) =>
-                `${k.replace(/_/g, ' ')} (scene ${missing.flatMap((w) => (w.preset === k ? w.scene : [])).join(', ')})`,
+                `${plain(k)} (scene ${missing.flatMap((w) => (w.name === k ? w.scene : [])).join(', ')})`,
             ),
           )}`
         : few(names),
-      [...calls.values()].map(({ preset, scenes: numbers }) => {
-        const { use } = filmLibrary({ kind: 'effect', limit: 1000 }).matches.find((m) => m.id === preset)!;
+      [...calls.values()].map(({ name, scenes: numbers }) => {
+        const { use } = filmLibrary({ kind: 'effect', limit: 1000 }).matches.find((m) => m.id === name)!;
         const { frame: _, ...params } = use.params;
         // (without a frame it happens where its scene begins)
         return filmCall(use.operator, { ...params, scene: numbers.length > 1 ? numbers : numbers[0] });

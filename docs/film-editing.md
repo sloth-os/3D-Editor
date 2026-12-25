@@ -287,7 +287,8 @@ and makes them. The plan is a function of the script and the parameters alone.
 - After a run of tight shots the scene opens again; a scene ends on its last reaction.
 - No two shots after another look the same: the size changes by at least a third, or the camera
   turns by at least 30°. All cameras of a scene stay on one side of the line between its two main
-  characters (the 180° rule), so everybody keeps looking the same way.
+  characters (the 180° rule), so everybody keeps looking the same way. Between people at different
+  places (one in the lamp room, one out at sea) there is no such line.
 - Nobody is seen before the script has them come in; then the picture is cut to them. When one gives
   another something, throws it to them or takes it from them, both are in the picture.
 - A shot lasts as long as what it shows needs: its line with a breath before and after, its action,
@@ -939,24 +940,25 @@ order that works, each `{id, label, state, about, calls}`. `state` is `done`, `p
 and what is missing; `calls` go on with it and can be sent as they are. What somebody has to say
 first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first one that is not done.
 
-| Step        | What it looks at                                                   |
-| ----------- | ------------------------------------------------------------------ |
-| `settings`  | Title and shape of the film                                        |
-| `script`    | Whether there is one, its scenes and lines                         |
-| `breakdown` | Roles and scenes of the script kept in the film                    |
-| `cast`      | Roles that nobody plays yet, with a character for each             |
-| `sets`      | Scenes without a place; scenes at one place share a set            |
-| `shots`     | Scenes without shots, shots without a camera                       |
-| `voices`    | Lines of the script nobody has spoken                              |
-| `acting`    | Scenes in which nobody moves                                       |
-| `effects`   | Rain, fire, fireflies, steam …, in the scenes that speak of it     |
-| `look`      | Whether the film has a look                                        |
-| `titles`    | Title and credits                                                  |
-| `music`     | Whether there is a score, and whether it lasts as long as the film |
-| `ambience`  | Scenes whose place and weather cannot be heard                     |
-| `sounds`    | What the script writes in capitals or as a sound                   |
-| `subtitles` | Spoken lines without a subtitle                                    |
-| `check`     | What `film.check` finds, with the calls that mend it               |
+| Step        | What it looks at                                                                     |
+| ----------- | ------------------------------------------------------------------------------------ |
+| `settings`  | Title and shape of the film                                                          |
+| `script`    | Whether there is one, its scenes and lines                                           |
+| `breakdown` | Roles and scenes of the script kept in the film                                      |
+| `cast`      | Roles that nobody plays yet, with a character for each                               |
+| `sets`      | Scenes without a place; scenes at one place share a set                              |
+| `shots`     | Scenes without shots, shots without a camera                                         |
+| `voices`    | Lines of the script nobody has spoken                                                |
+| `acting`    | Scenes in which nobody moves                                                         |
+| `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them |
+| `light`     | Scenes whose hour is not the script's, people nobody has lit                         |
+| `look`      | Whether the film has a look                                                          |
+| `titles`    | Title and credits                                                                    |
+| `music`     | Whether there is a score, and whether it lasts as long as the film                   |
+| `ambience`  | Scenes whose place and weather cannot be heard                                       |
+| `sounds`    | What the script writes in capitals or as a sound                                     |
+| `subtitles` | Spoken lines without a subtitle                                                      |
+| `check`     | What `film.check` finds, with the calls that mend it                                 |
 
 Following the calls step by step makes a whole film from a script: a draft in which everything is
 there, to be looked at and made better.
@@ -964,10 +966,11 @@ there, to be looked at and made better.
 `filmLibrary({search?, kind?, limit?})` finds everything ready-made by plain words: "waves", "it
 rains", "spooky", "sits down". An entry is `{kind, id, about, use}`; `use` is the call that brings
 it in, with what it still needs in angle brackets (`<character>`, `<shot>`). It covers movements and
-faces, characters, voices, props and places, effects, moving water, wind, cloth, ropes, soft things,
-sounds and music, looks, framings, camera moves, transitions and titles; under `setting` it knows
-which operator sets motion blur, depth of field, soft shadows, haze, slow motion or a held picture.
-Without `search` it tells the kinds and how many there are of each.
+faces, characters, voices, props and places, effects, crowds and flocks, lightning, things that
+break or dissolve, moving water, wind, cloth, ropes, soft things, sounds and music, looks, framings,
+camera moves, transitions and titles; under `setting` it knows which operator sets motion blur,
+depth of field, soft shadows, haze, slow motion or a held picture. Without `search` it tells the
+kinds and how many there are of each.
 
 ## The picture of a film frame
 

@@ -32,7 +32,9 @@ import {
 } from '../doc/types';
 import { GARMENTS } from '../fx/cloth/garments';
 import { CLOTH_PRESETS } from '../fx/cloth/operators';
+import { CREATURES } from '../fx/crowd/creatures';
 import { EFFECT_PRESETS } from '../fx/presets';
+import type { ShatterKind } from '../fx/shatter/operators';
 import { WATER_KINDS, type WaterKindName } from '../fx/water/presets';
 import { WINDS } from '../fx/wind-operator';
 import { LOOK_PRESETS } from '../look/presets';
@@ -397,6 +399,30 @@ const SOFT_WORDS = {
   BALLOON: ['Light and round, full of air', 'air beach ball'],
 } as const satisfies Record<string, Told>;
 
+const FLOCK_WORDS: Readonly<Record<keyof typeof CREATURES, Told>> = {
+  GULLS: ['Gulls that glide and circle over the water', 'seagull seagulls bird birds sea harbour flock'],
+  CROWS: ['Crows that flap over a field or a ruin', 'raven ravens bird birds flock gloomy'],
+  PIGEONS: ['Pigeons that fly up from a square', 'dove doves bird birds flock town'],
+  SONGBIRDS: ['Small birds that dart about', 'sparrow swallow starling bird birds flock'],
+  GEESE: ['Geese that cross the sky in a wedge', 'goose duck swan wild bird birds flock formation'],
+  BATS: ['Bats that flutter at dusk or in a cave', 'bat night vampire flock'],
+  FISH: ['A school of fish that turns together', 'shoal school swim underwater'],
+  REEF_FISH: ['A few bright fish of a reef', 'tropical coral aquarium swim underwater'],
+  BUTTERFLIES: ['Butterflies, each on its own way over the flowers', 'butterfly moth insects meadow'],
+};
+
+const SHATTER_WORDS: Readonly<Record<ShatterKind, Told>> = {
+  STONE: [
+    'Rock, concrete or plaster breaks in lumps, with dust',
+    'break breaks crumble collapse statue rubble',
+  ],
+  BRICK: ['A wall falls into its bricks', 'break breaks crumble collapse tower ruin'],
+  GLASS: ['A pane or a bottle breaks in shards', 'break breaks smash window mirror shards'],
+  WOOD: ['A crate, a door, a boat breaks in splinters', 'break breaks smash barrel plank splinters'],
+  CERAMIC: ['A cup, a vase, a plate breaks', 'break breaks smash pot jug porcelain crockery'],
+  ICE: ['Ice breaks in clear blocks', 'break breaks crack frozen'],
+};
+
 const POSE_WORDS: Partial<Record<ActorPose, Told>> = {
   stand: ['Stands upright'],
   walk: ['A stride of a walk (desk.actor_move walks a way)', 'step stride'],
@@ -695,6 +721,105 @@ function items(): Item[] {
     'fx.swarm',
     { path: ['<{frame, object or at, form: REST|CLOUD|RING|STREAM|FILL}>'] },
   );
+  const place = '<[x, y, z]>';
+  const crowd = (id: string, about: string, words: string, params: Record<string, unknown>) =>
+    add('effect', id, plain(id), about, words, 'fx.crowd', params);
+  crowd(
+    'crowd',
+    'Many people who stand in groups and talk: a market, a party, a festival. `count` up to hundreds',
+    'people bystanders villagers guests market party festival square extras background',
+    { at: place, count: 40, arrange: 'GROUPS' },
+  );
+  crowd(
+    'audience',
+    'Rows of people who watch, clap and cheer (`acts`): a theatre, a stadium, a school hall',
+    'crowd people spectators viewers fans stadium theatre applaud clap cheer rows seats',
+    { at: place, face: place, count: 60, rows: 5, arrange: 'ROWS', seated: true },
+  );
+  crowd(
+    'passers_by',
+    'People who walk along a street or over a square, both ways',
+    'crowd people pedestrians walkers passersby street traffic busy extras background',
+    { path: [place, place], width: 4, count: 20 },
+  );
+  told(
+    'effect',
+    Object.keys(FLOCK_WORDS) as (keyof typeof FLOCK_WORDS)[],
+    FLOCK_WORDS,
+    'fx.crowd',
+    (kind) => ({
+      kind,
+      at: place,
+    }),
+  );
+  add(
+    'effect',
+    'lightning',
+    'lightning',
+    'Lightning strikes and lights the whole scene for a moment; `strikes` over `length` frames make a storm',
+    'thunderstorm flash thunderbolt bolt strike strikes',
+    'fx.bolt',
+    { from: place, to: place, frame: '<scene frame>' },
+  );
+  add(
+    'effect',
+    'electric_arc',
+    'electric arc',
+    'Electricity crackles between two things for a while; a spell from a hand',
+    'electricity spark sparks spell magic crackle laboratory current shock',
+    'fx.bolt',
+    { kind: 'ARC', from: '<object>', to: '<object>', frame: '<scene frame>' },
+  );
+  add(
+    'effect',
+    'beam',
+    'beam',
+    'A steady ray of light between two places: a laser, a spell',
+    'laser ray light spell magic scanner',
+    'fx.bolt',
+    { kind: 'BEAM', from: place, to: place, frame: '<scene frame>' },
+  );
+  add(
+    'effect',
+    'light_trail',
+    'trail of light',
+    'The light that something moving leaves behind: the sweep of a sword, a wand, a comet',
+    'sword blade swoosh swing wand comet shooting star streak ribbon',
+    'fx.trail',
+    { object: '<object>' },
+  );
+  add(
+    'effect',
+    'dissolve',
+    'dissolve',
+    'A thing or a person burns away along a glowing front and is gone',
+    'burn burns away vanish vanishes disappear disappears ashes disintegrate',
+    'fx.dissolve',
+    { object: '<object>', frame: '<scene frame>' },
+  );
+  add(
+    'effect',
+    'materialize',
+    'materialize',
+    'A thing or a person appears out of light',
+    'appear appears magic teleport ghost summon arrive',
+    'fx.dissolve',
+    { object: '<object>', frame: '<scene frame>', appear: true, look: 'MAGIC' },
+  );
+  for (const [kind, [about, words]] of Object.entries(SHATTER_WORDS))
+    add(
+      'effect',
+      `break_${kind.toLowerCase()}`,
+      `break ${plain(kind)}`,
+      about,
+      `${words} shatter shatters`,
+      'fx.shatter',
+      {
+        object: '<object>',
+        kind,
+        frame: '<scene frame>',
+      },
+    );
   for (const [id, w] of Object.entries(WATER_KINDS))
     add(
       'water',

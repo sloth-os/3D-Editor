@@ -191,6 +191,32 @@ describe('the steps of a film', () => {
     expect(step(e.doc, 'effects').calls.map((c) => c.params.preset)).toEqual(['explosion']);
   });
 
+  it('ask for crowds, flocks and lightning with the calls that make them', () => {
+    const e = filmEditor();
+    const asks = (action: string) => {
+      e.ok('film.script_set', { text: `EXT. SQUARE - NIGHT\n\n${action}\n` });
+      return step(e.doc, 'effects').calls.map((c) => [c.operator, c.params.preset ?? c.params.kind ?? '']);
+    };
+    expect(asks('Lightning. The thunderstorm is over them.')).toEqual([['fx.bolt', '']]);
+    expect(asks('A crowd fills the square. Gulls circle above.')).toEqual([
+      ['fx.crowd', ''],
+      ['fx.crowd', 'GULLS'],
+    ]);
+    expect(asks('Out of a bank of fog comes a ship.')).toEqual([['fx.add', 'fog_bank']]);
+    // words that only look like them
+    expect(asks('The cock crows. A bat and a ball. Mia bats her eyes. A gull lands on the rail.')).toEqual(
+      [],
+    );
+    e.ok('film.script_set', { text: 'EXT. SQUARE - NIGHT\n\nSpectators wait. Fireflies. Butterflies.\n' });
+    e.ok('fx.crowd', { at: [0, 0, 0], count: 3, variants: 1 });
+    e.ok('fx.swarm', { path: [{ frame: 1, at: [0, 0, 1] }], count: 5 });
+    const now = step(e.doc, 'effects');
+    expect(now).toMatchObject({ state: 'partly' });
+    expect(now.about).toBe('The script speaks of butterflies (scene 1)');
+    e.ok('fx.crowd', { kind: 'BUTTERFLIES', at: [0, 0, 1], count: 3 });
+    expect(step(e.doc, 'effects')).toMatchObject({ state: 'done', calls: [] });
+  });
+
   it('ask for an effect in the scenes that speak of it, one for all where it is all around', () => {
     const e = filmEditor();
     e.ok('film.script_set', {
