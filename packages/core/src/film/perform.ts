@@ -61,6 +61,8 @@ export interface PerformedScene {
   late: LateAct[];
   /** By the place of a sentence among the scene's: the seconds its people need for it, where that is known. */
   needs: Map<number, number>;
+  /** By the place of a sentence with a way: the seconds after its beginning at which they are there. */
+  arrives: Map<number, number>;
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
   warnings: string[];
@@ -109,6 +111,7 @@ function performOnGround(
     not: [],
     late: [],
     needs: new Map(),
+    arrives: new Map(),
     left: [],
     warnings: [],
   };
@@ -166,6 +169,7 @@ function performOnGround(
   out.not = plan.not;
   out.late = plan.late;
   out.needs = plan.needs;
+  out.arrives = plan.arrives;
   if (!o.apply || !plays.size) return out;
 
   const parts = new Map<string, string>();

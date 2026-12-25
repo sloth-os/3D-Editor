@@ -73,8 +73,7 @@ function pose(doc: SceneDoc, frame: number, camera: string | null): number[] {
   const out: number[] = [];
   for (const o of doc.listObjects()) {
     if (o.type === 'ARMATURE')
-      for (const b of ['Head', 'Hand.L', 'Foot.R', 'Hips'])
-        out.push(...(s.boneMatrix(o.id, b)?.matrix ?? []));
+      for (const b of ['head', 'hand.L', 'foot.R', 'hips']) out.push(...s.boneMatrix(o.id, b)!.matrix);
     if (o.id === camera) out.push(...(s.world(o.id) ?? []));
   }
   return out.map((v) => Math.round(v * 1e3) / 1e3);
@@ -117,9 +116,10 @@ describe('film.shot_time', () => {
     expect(r.seconds).toBeCloseTo(r.was_seconds + 1.5, 2);
     const now = shots(doc);
     expect(now.slice(k + 1).map((s) => s.frame_start)).toEqual(later.map((s) => s.frame_start + 36));
-    expect(pose(doc, now[0].frame_end, now[0].camera)).toEqual(early);
+    // somebody who idles longer breathes in another rhythm
+    expect(far(pose(doc, now[0].frame_end, now[0].camera), early)).toBeLessThan(0.05);
     later.forEach((s, i) =>
-      at[i].forEach((f, j) => expect(far(pose(doc, f + 36, s.camera), was[i][j])).toBeLessThan(0.03)),
+      at[i].forEach((f, j) => expect(far(pose(doc, f + 36, s.camera), was[i][j])).toBeLessThan(0.05)),
     );
     // lines tied to later shots go with them; burst and marker too
     for (const s of strips)
@@ -184,7 +184,7 @@ describe('film.shot_time', () => {
     y.ok('film.shot_time', { shot: list[0].name, by: -0.5 });
     const by = last.frame_start - shots(doc).at(-1)!.frame_start;
     expect(by).toBeGreaterThan(0);
-    frames.forEach((f, i) => expect(far(pose(doc, f - by, last.camera), was[i])).toBeLessThan(0.03));
+    frames.forEach((f, i) => expect(far(pose(doc, f - by, last.camera), was[i])).toBeLessThan(0.05));
     expect(outdatedActing(doc)).toEqual([]);
   });
 

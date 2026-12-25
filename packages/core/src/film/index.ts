@@ -57,3 +57,5 @@ export * from './looks';
 export * from './media';
 export * from './seen';
 export * from './steps';
+export * from './templates';
+export { QUICKSTART_STAGES, type QuickstartStage } from './quickstart';

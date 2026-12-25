@@ -85,6 +85,9 @@ export const FILM_ISSUE_SEVERITY = {
 } as const satisfies Record<string, FilmSeverity>;
 export type FilmIssueCode = keyof typeof FILM_ISSUE_SEVERITY;
 
+/** What the script says of the length of anything shorter means nothing (s). */
+const SHORT_FILM_S = 6;
+
 export interface FilmFinding {
   /** Those of listening to the film and of looking at its pictures come from listen.ts and seen.ts. */
   code: FilmIssueCode | DeskIssueCode | FilmHeardCode | FilmSeenCode;
@@ -904,7 +907,9 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
       script.seconds > 0
     ) {
       const ratio = seconds / script.seconds;
-      if (ratio > 1.6 || ratio < 0.6)
+      // a few seconds are read too roughly to be compared: a shot has its least length, a line its pause
+      const short = Math.max(seconds, script.seconds) < SHORT_FILM_S;
+      if (!short && (ratio > 1.6 || ratio < 0.6))
         add(
           'length_off',
           `The shots last ${seconds.toFixed(0)} s; the script reads as ${script.seconds.toFixed(0)} s`,

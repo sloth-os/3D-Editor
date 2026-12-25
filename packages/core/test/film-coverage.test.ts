@@ -43,6 +43,22 @@ describe('the shots of a scene', () => {
     expect(of(shots, 'sits on the steps').who).toEqual(['BEN']);
   });
 
+  it('cuts to what somebody does at the end of a way when they are there', () => {
+    const action = `${THREE}Anna runs to the gate and looks out.`;
+    const shots = plan(action);
+    const [way, then] = shots.slice(-2);
+    expect([way.text, then.text]).toEqual(['Anna runs to the gate', 'Anna looks out.']);
+    expect([way.framing, then.framing]).toEqual(['full', 'medium_close']);
+    expect(way.beats.map((b) => b.beat)).toEqual(then.beats.map((b) => b.beat));
+    // the cut falls where people going through it have found the way to end
+    const beat = way.beats[0].beat;
+    expect(plan(action, { ways: new Map([[beat, 3.2]]) }).at(-2)!.seconds).toBeCloseTo(3.2, 1);
+    // one picture: long takes, a way without a goal, and what goes on in the way itself
+    expect(plan(action, { style: 'LYRICAL' }).at(-1)!.text).toBe('Anna runs to the gate and looks out.');
+    expect(plan(`${THREE}Anna runs through the yard and laughs.`).at(-1)!.text).toMatch(/runs .* and laughs/);
+    expect(plan(`${THREE}Anna walks to the chair and sits down.`).at(-1)!.text).toMatch(/walks .* and sits/);
+  });
+
   it('leaves at the end of the film, but not somebody who goes somewhere', () => {
     const end = (action: string, last = true) => plan(`Rain.\n\nWind.\n\n${action}`, { last }).pop()!;
     expect(end('ANNA (9) sits on the steps and reads.').move).toBe('pull_out');
