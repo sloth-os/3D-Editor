@@ -387,9 +387,9 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `sits down on the bench beside her`            | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                  |
 | `kneels`, `lies down`, `gets up`               | The movement from one to the other. Who has to walk or to pick something up gets up first                                                                                                       |
 | `jumps up`, `wakes` as the first thing told    | They begin on a seat, or in a bed, near what they do next                                                                                                                                       |
-| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it                                                                                                   |
+| `looks at the tower`, `turns to him`           | Eyes and head; the body too when it is beside or behind them. At a window they look out of it. `looks at the lamp, then at her`, `looks from the boat to the shore`: one after the other        |
 | `picks up the lamp`, `holds the lamp`          | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start. What has a handle (a lantern, a bucket, a bag) hangs upright from the hand |
-| `lifts the lamp`, `holds it up`                | Off its place into the hand, and then up high; what is in the hand already goes up from there                                                                                                   |
+| `lifts the lamp`, `holds it up`                | Off its place into the hand, and then up high; what is in the hand already goes up from there. It stays up until what comes next has happened, and they look past it                            |
 | `gives her the lamp`, `takes it from him`      | Both hands go out, and it changes hands                                                                                                                                                         |
 | `throws the ball to Ben`, `Ben catches it`     | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground                                                                               |
 | `puts the lamp on the bench`                   | Down on the top of the bench, or on the ground before them                                                                                                                                      |
@@ -400,8 +400,10 @@ it makes are keys on the characters and the things they use, to be changed like 
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
 them a moment later. Everybody looks up when somebody comes in or does something, and looks at a
-thing the script shows; eyes go along with what moves. They start at a bang. In between they
-breathe, blink, shift their weight. Where a figure has no face, the face is left out.
+thing the script shows; eyes go along with what moves. The head takes three quarters of the way to
+what they look at and the eyes the rest, and whoever turns to somebody to say something is there
+with the first word. They start at a bang. In between they breathe, blink, shift their weight. Where
+a figure has no face, the face is left out.
 
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
 begins when they are done with the one before. Nobody runs because a shot is short. Where the

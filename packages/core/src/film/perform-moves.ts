@@ -209,7 +209,7 @@ export class PerformMoves {
     }
     const yaw = goal.yaw(p.at);
     if (yaw !== null && Math.abs(wrap(yaw - p.yaw)) > 0.35) this.turn(p, yaw, to, text);
-    this.gaze.arrives(p, to, back, text);
+    this.gaze.arrives(p, to, back, text, goal.what);
     return null;
   }
 

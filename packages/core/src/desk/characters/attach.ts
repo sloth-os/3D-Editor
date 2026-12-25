@@ -98,8 +98,11 @@ export function lookAtObject(
   doc: SceneDoc,
   actorId: string,
   target: string | null,
-  /** `subtarget`: a bone of an armature target to look at (another actor's 'head'), not its origin. */
-  o: { frame: number; blend_frames?: number; subtarget?: string },
+  /**
+   * `subtarget`: a bone of an armature target to look at (another actor's 'head'), not its origin. `share`: how much
+   * of the way to it neck and head go together (0…1), where eyes do the rest; absent: all of it.
+   */
+  o: { frame: number; blend_frames?: number; subtarget?: string; share?: number },
 ): { constraint: string | null } {
   const meta = requireActor(doc, actorId);
   const human = isHumanoidKind(requireBuiltKind(meta.kind));
@@ -116,14 +119,27 @@ export function lookAtObject(
   // shoulder, his face at the point and his crown tipped 68° toward the trunk); animals along the head bone (the
   // muzzle), the shortest way. A neck turning half the way leaves the head no more than its limit's 80° to turn for
   // a look 160° round (at a third it turned past that, short of the point and tipped up)
+  const share = Math.min(1, Math.max(0, o.share ?? 1));
+  // the head goes on from where the neck has brought it
+  const neck = Math.min(0.5, share / 1.5);
   const rig: { bone: string; weight: number; type: ConstraintType; params: Record<string, unknown> }[] = human
     ? [
-        { bone: 'neck', weight: 0.5, type: 'TRACK_TO', params: PERSON_LOOK },
-        { bone: 'head', weight: 1, type: 'TRACK_TO', params: PERSON_LOOK },
+        { bone: 'neck', weight: neck, type: 'TRACK_TO', params: PERSON_LOOK },
+        { bone: 'head', weight: (share - neck) / (1 - neck), type: 'TRACK_TO', params: PERSON_LOOK },
       ]
     : [
-        { bone: 'neck', weight: 0.3, type: 'DAMPED_TRACK', params: { track_axis: 'TRACK_Y', head_tail: 0 } },
-        { bone: 'head', weight: 0.8, type: 'DAMPED_TRACK', params: { track_axis: 'TRACK_Y', head_tail: 0 } },
+        {
+          bone: 'neck',
+          weight: 0.3 * share,
+          type: 'DAMPED_TRACK',
+          params: { track_axis: 'TRACK_Y', head_tail: 0 },
+        },
+        {
+          bone: 'head',
+          weight: 0.8 * share,
+          type: 'DAMPED_TRACK',
+          params: { track_axis: 'TRACK_Y', head_tail: 0 },
+        },
       ];
   // the influences a switch starts from: at its frame, or for a switch at once the frame before (keyed there: a look a
   // cut ended at this frame stays on until it, and one blended in before it does not fade out over the shot)

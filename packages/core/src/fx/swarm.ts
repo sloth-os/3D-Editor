@@ -367,7 +367,7 @@ const blinksIn = (f: SwarmForm): number =>
 
 /** How bright a light is at a point of the way (0: asleep). */
 function awake(p: SwarmPoint, own: Own, i: number, frame: number, fps: number): number {
-  if (p.form !== 'REST' || p.wake === null) return p.glow;
+  if (p.wake === null) return p.glow;
   const at = p.wake + p.wake_over * own.wake[i];
   const s = (frame - at) / fps;
   // it flares up as it wakes

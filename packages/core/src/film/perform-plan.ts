@@ -102,6 +102,7 @@ class Performance extends PerformHands {
       this.s.arrive(Math.max(t.from, t.to - 1));
       if (p.type === 'BEAT') this.beat(p.beat, t);
       else this.line(p.line, t);
+      this.staysUp(t.from, t.to);
     });
     // the picture may be cut while they still turn
     for (const p of this.s.players.values()) this.keepsSight(p, times.end + this.frames(0.4));
@@ -342,7 +343,8 @@ class Performance extends PerformHands {
   // ------------------------------------------------------------------------------- eyes and face
 
   private looks(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
-    const target = this.gaze.targetOf(p, d, b);
+    const all = this.gaze.targetsOf(p, d, b);
+    const target = all.at(-1);
     if (!target) {
       if (d.particle === 'up' || d.particle === 'down') {
         const at = this.s.ahead(p, 2, d.particle === 'up' ? 0.8 : -1);
@@ -353,9 +355,12 @@ class Performance extends PerformHands {
       const named = d.ways.find((w) => w.where)?.where || d.object;
       return named ? `there is no '${named}' to look at` : null;
     }
-    this.gaze.sees(target);
     const glance = d.verb === 'glance' ? { until: t.from + this.frames(0.9) } : {};
-    this.look(p, target, t.from, b.text, glance);
+    // one after the other, each as long
+    all.forEach((x, i) => {
+      this.gaze.sees(x);
+      this.look(p, x, Math.round(t.from + ((t.to - t.from) * i) / all.length), b.text, i ? {} : glance);
+    });
     // 'points at the window', 'reads the letter'
     if (!LOOKS.test(d.verb) && d.verb !== 'turn') this.gesture(p, d, t, b.text);
     if (p.look || glance.until) return null;
@@ -415,7 +420,8 @@ class Performance extends PerformHands {
     if (p.b.face)
       this.s.acts.push({ type: 'SPEAK', who: p.b.who, from: t.from, to: t.to, text: l.text, line: l.index });
     if (t.to - t.from > this.frames(HANDS_S)) {
-      const clip = this.o.talk(l, p.stance, mood?.expression ?? null);
+      // whoever holds something up keeps it there
+      const clip = p.raised ? null : this.o.talk(l, p.stance, mood?.expression ?? null);
       const free = Math.max(t.from - 2, p.way && p.way.to > t.from ? t.from : p.free);
       if (clip && free < t.to - this.frames(0.8))
         this.play(p, clip, free, t.to, l.text, l.index % 2 ? 0.8 : 1);

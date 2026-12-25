@@ -123,6 +123,7 @@ export type Act = ActOf &
   );
 export type ActType = Act['type'];
 export type LookAct = Extract<Act, { type: 'LOOK' }>;
+export type ClipAct = Extract<Act, { type: 'CLIP' }>;
 
 /** What of the action nobody acts, and why. */
 export interface NotActed {
@@ -191,6 +192,8 @@ export interface Player {
   seat: Goal | null;
   /** What they hold, by its act. */
   holds: { act: Extract<Act, { type: 'HOLD' }> } | null;
+  /** The movement that holds something up, as long as it stays there. */
+  raised: ClipAct | null;
   /** What they look at now, and the last thing or person they looked at. */
   look: LookAct | null;
   sees: ActTarget | null;
@@ -246,6 +249,7 @@ export class PerformStage {
         way: null,
         seat: null,
         holds: null,
+        raised: null,
         look: null,
         sees: null,
         mood: null,
