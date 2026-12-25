@@ -22,6 +22,19 @@ const clothObject: Estimator = (_ctx, p) => {
   });
 };
 
+/** The pieces of a broken thing: its own faces once more, and uneven faces between them. */
+const brokenObject: Estimator = (ctx, p) => {
+  const pieces = typeof p.pieces === 'number' ? Math.min(400, Math.max(2, p.pieces)) : 120;
+  const scene = estimateRenderMemory(ctx.doc);
+  const made = withObjects(null, {
+    objects: 6,
+    datablocks: { meshes: 4, materials: 1 },
+    // (a face with three corners and their places, as text)
+    extraJson: 60_000 * 60 + pieces * 300 * 90,
+  });
+  return { ...made, bytes: made.bytes + scene.bytes };
+};
+
 /** Looks at one frame of the scene: its evaluation, and the particles it may have. */
 const PARTICLE_BYTES = 200;
 const lookAtFrame: Estimator = (ctx) => {
@@ -41,6 +54,7 @@ export const FX_COSTS: OperatorCosts = {
     'fx.ocean_add': effectObjects,
     'fx.cloth_add': clothObject,
     'fx.rope_add': clothObject,
+    'fx.shatter': brokenObject,
     'fx.describe': lookAtFrame,
     'fx.emitter': lookAtFrame,
   },

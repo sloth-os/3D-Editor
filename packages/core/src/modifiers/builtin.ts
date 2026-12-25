@@ -20,6 +20,7 @@ import { bevelModifier } from './bevel';
 import { armatureModifier } from './armature';
 import { curveModifier } from './curve';
 import { clothModifier } from './cloth';
+import { shatterModifier } from './shatter';
 import { ropeModifier } from './rope';
 import { thrownWaterModifier } from './thrown';
 import { oceanModifier } from './ocean';
@@ -37,6 +38,7 @@ const BUILTIN: ModifierDef<any>[] = [
   oceanModifier,
   thrownWaterModifier,
   clothModifier,
+  shatterModifier,
   ropeModifier,
   screwModifier,
   solidifyModifier,
@@ -75,6 +77,7 @@ const OBJECT_PARAMS: Record<string, string[]> = {
   MIRROR: ['mirror_object'],
   OCEAN: [],
   CLOTH: [],
+  SHATTER: [],
   ROPE: ['load'],
   SCREW: ['object'],
   SHRINKWRAP: ['target'],

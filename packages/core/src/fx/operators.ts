@@ -38,6 +38,7 @@ import { emittersOf, storedEmitterSettings } from './tracks';
 import { oceanOf } from './water/float';
 import { registerClothOperators, removeCloth } from './cloth/operators';
 import { registerRopeOperators } from './cloth/rope-operators';
+import { piecesOf, registerShatterOperator, removeShatter } from './shatter/operators';
 import { registerWaterOperators, removeWater } from './water/operators';
 import { describeSwarm, registerSwarmOperator, removeSwarm } from './swarm-operator';
 import { registerWindOperator } from './wind-operator';
@@ -259,6 +260,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
   registerWaterOperators(reg);
   registerClothOperators(reg);
   registerRopeOperators(reg);
+  registerShatterOperator(reg);
   registerWindOperator(reg);
   registerSwarmOperator(reg);
   reg.register(
@@ -470,7 +472,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
       label: 'Remove Effect',
       description:
         'Removes effects made by fx.add, with their lights and hidden pieces, cloths of fx.cloth_add, swarms of fx.swarm, and moving waters of fx.ocean_add ' +
-        '(the still water they stood for is seen again, what floated on them stands still).',
+        '(the still water they stood for is seen again, what floated on them stands still). What fx.shatter broke is whole again.',
       category: 'Effects',
       schema: z.object({
         effects: z.array(effectRef).min(1).max(500).describe('The effects: ids or names of their objects'),
@@ -478,6 +480,8 @@ export function registerFxOperators(reg: OperatorRegistry): void {
       execute(ctx, p) {
         const list = p.effects.map((ref) => {
           const o = ctx.doc.resolveObject(ref);
+          const broken = o && piecesOf(ctx.doc, o);
+          if (broken) return broken;
           return o && (o.swarm || oceanOf(o) || o.modifiers.some((m) => m.type === 'CLOTH'))
             ? o
             : resolveEffect(ctx, ref);
@@ -489,6 +493,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           removed +=
             removeWater(ctx.doc, id) ||
             removeCloth(ctx.doc, id) ||
+            removeShatter(ctx.doc, id) ||
             removeSwarm(ctx.doc, id) ||
             removeEffect(ctx.doc, id);
         const left = ctx.state.selectedIds.filter((id) => ctx.doc.getObject(id));
