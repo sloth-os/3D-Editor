@@ -13,12 +13,16 @@ import type { FrameRequest, Picture, PictureWish } from './protocol';
 
 async function draw(entry: ExportRenderDocument, w: PictureWish): Promise<Picture> {
   const { width, height } = w;
-  const { data } = renderFilmFrame(entry, w.frame, {
-    width,
-    height,
-    quality: w.quality,
-    ...(w.bare ? { strips: false, subtitles: false, plain: true } : { subtitles: true }),
-  });
+  const { data } = renderFilmFrame(
+    entry,
+    w.frame,
+    w.options ?? {
+      width,
+      height,
+      quality: w.quality,
+      ...(w.bare ? { strips: false, subtitles: false, plain: true } : { subtitles: true }),
+    },
+  );
   const pixels = data instanceof Uint8ClampedArray ? data : new Uint8ClampedArray(data);
   if (w.jpeg && typeof OffscreenCanvas === 'function') {
     const canvas = new OffscreenCanvas(width, height);

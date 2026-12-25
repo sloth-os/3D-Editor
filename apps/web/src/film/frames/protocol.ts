@@ -1,4 +1,4 @@
-import type { FilmQuality } from '@3d-editor/core';
+import type { FilmFrameOptions, FilmQuality } from '@3d-editor/core';
 import type { DocPayload } from '../../render/protocol';
 
 /* Messages between the page and the workers that draw pictures of the film (film/frames/pool.ts). */
@@ -11,6 +11,8 @@ export interface PictureWish {
   quality: FilmQuality;
   /** Only the shot, without titles, subtitles, motion blur and grain. */
   bare?: boolean;
+  /** How an export asks for its frames (core `planFilmExport`), in place of what is said above. */
+  options?: Omit<FilmFrameOptions, 'shotPicture'>;
   /** A JPEG at this quality (0…1) in place of pixels: smaller to keep. */
   jpeg?: number;
 }

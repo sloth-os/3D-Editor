@@ -23,6 +23,8 @@ import { Icon } from '../../ui/icons';
 import { showMain, type PanelProps } from '../../ui/panels';
 import '../edit/edit.css';
 import { filmJobsOf } from './jobs';
+import { LocalFilmList } from './LocalFilm';
+import { localFilmsOf } from './local-films';
 import './deliver.css';
 
 /*
@@ -182,6 +184,10 @@ export function ExportPanel({ s }: PanelProps) {
     setBusy(false);
   };
 
+  const local = localFilmsOf(s);
+  const making = local.list.value.some((x) => x.status === 'making');
+  const here = () => void local.start(deliverParams(choice, range));
+
   const preset = PRESETS.find((p) =>
     Object.entries({ subtitles: 'own', ...p.set }).every(
       ([k, v]) => JSON.stringify(choice[k as keyof DeliverChoice]) === JSON.stringify(v),
@@ -300,9 +306,22 @@ export function ExportPanel({ s }: PanelProps) {
         frames)
       </p>
       {reason ? (
-        <p class="hint" data-testid="film-export-unavailable">
-          {reason}
-        </p>
+        <>
+          <p class="hint" data-testid="film-export-unavailable">
+            {reason} This browser can make the film itself: it takes longer, and the page has to stay open.
+          </p>
+          <div class="film-buttons">
+            <button
+              type="button"
+              class="btn primary"
+              disabled={making || !film.length}
+              data-testid="film-export-here"
+              onClick={here}
+            >
+              <Icon name="film" /> {making ? 'Being made …' : 'Export the film'}
+            </button>
+          </div>
+        </>
       ) : (
         <div class="film-buttons">
           <button
@@ -314,6 +333,16 @@ export function ExportPanel({ s }: PanelProps) {
           >
             <Icon name="film" /> {running ? 'Being made …' : 'Export the film'}
           </button>
+          <button
+            type="button"
+            class="btn"
+            disabled={making || !film.length}
+            title="Without the server, on this computer: the page has to stay open"
+            data-testid="film-export-here"
+            onClick={here}
+          >
+            In this browser
+          </button>
         </div>
       )}
       {error && (
@@ -321,6 +350,7 @@ export function ExportPanel({ s }: PanelProps) {
           {error}
         </p>
       )}
+      <LocalFilmList s={s} />
       {job && <Job key={job.id} job={job} onDrop={() => void films.drop(job.id)} />}
       {jobs.length > 1 && (
         <Panel title="Earlier exports" id="deliver-earlier">
