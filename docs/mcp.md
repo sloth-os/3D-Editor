@@ -543,7 +543,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 429 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 437 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -1014,43 +1014,45 @@ one is the least recently used without a session), and when the project is unloa
 
 Arguments: `project`, `format` (`gltf`, `glb`, `obj`, `stl`, `ply`; detected from the URL or
 `name` when omitted), `data_base64` or `url` (exactly one), `name` (base name for the created
-objects), `location`.
+objects), `location`, `rigs` (glTF: `true` makes skins armatures with vertex groups and their
+animations clips; without it joints become empties and the mesh keeps the pose it was bound in).
 
 Imports a file of at most 50 MB as one undo step. URLs must be http(s); downloads time out after 60
 seconds and cloud metadata addresses are refused. Y-up formats are converted to Z-up. The imported
-objects become selected. The result is `{format, bytes, objects, warnings}`. The import runs in the
-server's own process, which checks first that it has the memory for it, as for operators, counted
-from the file: a glTF or GLB file by the meshes, nodes and keyframes its JSON makes the importer
-decode and by the images embedded in it, which the importer keeps as they are (every mesh is decoded
-into a mesh of its own, also where meshes share the same accessors; images the file links to by URL
-are not counted), a PLY file by the elements its body holds (a header that declares more than that
-fails the import with "Import failed: PLY data is truncated"), a binary STL by its triangles and
-distinct vertices, an ASCII STL by its size, faces and vertices, an OBJ file by its size, objects,
-vertices and faces. When it has not, nothing is imported and the call fails with code
-`OUT_OF_MEMORY` (`{"code": "OUT_OF_MEMORY"}` after the message) and what to lower. When the server's
-free heap is too small for the import, the message also says how a browser editor that has the
-project open runs it in its own memory, for example (one line, for a GLB of 8 meshes that use the
-accessors of one grid of 300 × 300 quads): "Import failed: not run on the server: it would need
-about … MB of JavaScript heap for 8 meshes of about 1,440,000 faces in all and 8 new objects, and
-the server's process has … MB of its … MB heap free and keeps … MB of it for its other work. Lower
-the meshes of the file (every glTF mesh is decoded into a mesh of its own, also where meshes share
-the same accessors) to run it on the server (a browser editor runs it in its own memory:
-editor_command {command: 'run_operator', params: {operator: 'import_scene.gltf', params:
-{data_base64}}})" (`import_mesh.stl`, `import_mesh.ply` or `import_scene.obj` for those files). An
-import that would make the project hold more than the server keeps for one project, counting what a
-save of it takes for a moment, fails with "Import failed: not run on the server: the project's
-meshes, objects, keyframes and images would then take about … MB of memory with … new objects (now
-… MB with … objects), and a save of it about … MB more for a moment (3 times what its objects,
-datablocks and keyframes take, 5 times its images): … MB in all, more than the … MB the server's
-process keeps for one project (half of its … MB heap less the … MB it keeps for its other work).
-Lower the nodes (objects) of the file, or delete objects and meshes the project no longer needs"
-(without " with … new objects" for a file of one object, and with what else the file has too much of
-in place of its nodes: its size, its meshes, its keyframes, "the images embedded in the file (fewer
-or smaller textures)", or for an OBJ file "the objects of the file (its o and g lines)"), and one
-that would take all the projects the server has open past what it keeps for them with "Import
-failed: not run on the server: the open projects' meshes, objects, keyframes and images would then
-take about … MB …" (see the `OUT_OF_MEMORY` row of [Errors](#errors)). These two do not say how a
-browser editor imports the file: the server refuses that editor's changes for the same reason.
+objects become selected. The result is `{format, bytes, objects, warnings}`, with `rigs` also
+`armatures` and `clips`. The import runs in the server's own process, which checks first that it has
+the memory for it, as for operators, counted from the file: a glTF or GLB file by the meshes, nodes
+and keyframes its JSON makes the importer decode and by the images embedded in it, which the
+importer keeps as they are (every mesh is decoded into a mesh of its own, also where meshes share
+the same accessors; images the file links to by URL are not counted), a PLY file by the elements its
+body holds (a header that declares more than that fails the import with "Import failed: PLY data is
+truncated"), a binary STL by its triangles and distinct vertices, an ASCII STL by its size, faces
+and vertices, an OBJ file by its size, objects, vertices and faces. When it has not, nothing is
+imported and the call fails with code `OUT_OF_MEMORY` (`{"code": "OUT_OF_MEMORY"}` after the
+message) and what to lower. When the server's free heap is too small for the import, the message
+also says how a browser editor that has the project open runs it in its own memory, for example (one
+line, for a GLB of 8 meshes that use the accessors of one grid of 300 × 300 quads): "Import failed:
+not run on the server: it would need about … MB of JavaScript heap for 8 meshes of about 1,440,000
+faces in all and 8 new objects, and the server's process has … MB of its … MB heap free and keeps …
+MB of it for its other work. Lower the meshes of the file (every glTF mesh is decoded into a mesh of
+its own, also where meshes share the same accessors) to run it on the server (a browser editor runs
+it in its own memory: editor_command {command: 'run_operator', params: {operator:
+'import_scene.gltf', params: {data_base64}}})" (`import_mesh.stl`, `import_mesh.ply` or
+`import_scene.obj` for those files). An import that would make the project hold more than the server
+keeps for one project, counting what a save of it takes for a moment, fails with "Import failed: not
+run on the server: the project's meshes, objects, keyframes and images would then take about … MB of
+memory with … new objects (now … MB with … objects), and a save of it about … MB more for a moment
+(3 times what its objects, datablocks and keyframes take, 5 times its images): … MB in all, more
+than the … MB the server's process keeps for one project (half of its … MB heap less the … MB it
+keeps for its other work). Lower the nodes (objects) of the file, or delete objects and meshes the
+project no longer needs" (without " with … new objects" for a file of one object, and with what else
+the file has too much of in place of its nodes: its size, its meshes, its keyframes, "the images
+embedded in the file (fewer or smaller textures)", or for an OBJ file "the objects of the file (its
+o and g lines)"), and one that would take all the projects the server has open past what it keeps
+for them with "Import failed: not run on the server: the open projects' meshes, objects, keyframes
+and images would then take about … MB …" (see the `OUT_OF_MEMORY` row of [Errors](#errors)). These
+two do not say how a browser editor imports the file: the server refuses that editor's changes for
+the same reason.
 
 #### `export_scene`
 
@@ -1894,6 +1896,7 @@ or the timecode `"00:01:04:12"`.
   | `sound`     | WAV, MP3, Ogg, Opus, FLAC, M4A, AAC, AIFF  | `sound.import`         |
   | `font`      | TrueType, OpenType, WOFF                   | `film.font_import`     |
   | `lut`       | `.cube` look-up tables                     | `look.lut_import`      |
+  | `motion`    | Motion capture: BVH                        | `mocap.import`         |
   | `script`    | Fountain screenplays                       | `film.script_set`      |
   | `subtitles` | SRT and WebVTT                             | `film.subtitles`       |
 
