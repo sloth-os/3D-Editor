@@ -32,6 +32,7 @@ import { followedShot, shotPin } from '../viewport/follow-shots';
 import { workspace } from '../app/store';
 import { isDeskRuntime } from '../app/runtime';
 import { useTabStrip } from './tab-strip';
+import { finishModule } from '../viewport/film-hook';
 import { stageModule } from '../stage/hooks';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
@@ -260,6 +261,17 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
         {shadingBtn('MATERIAL', 'matPreview', 'Material Preview')}
         {shadingBtn('RENDERED', 'rendered', 'Rendered')}
       </div>
+      {finishModule.load && shading === 'RENDERED' && !filming && (
+        <button
+          class={`btn ${s.view.filmLook.value ? 'active' : ''}`}
+          title="Film Look: the shot at this frame with its own sets, world and lights, in the look of the film"
+          aria-pressed={s.view.filmLook.value}
+          data-testid="toggle-film-look"
+          onClick={() => (s.view.filmLook.value = !s.view.filmLook.value)}
+        >
+          Look
+        </button>
+      )}
     </div>
   );
 }
@@ -641,7 +653,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
         onDrop={(e) => {
           e.preventDefault();
           // a model dragged from the Asset Browser lands where it was dropped; files are imported
-          if (dropAsset(e)) return;
+          if (dropAsset(e) || stageModule.drop?.(e)) return;
           const files = [...(e.dataTransfer?.files ?? [])];
           if (files.length) void importFiles(files);
         }}

@@ -49,6 +49,7 @@ export function enterWorkspace(s: Entered, workspace: Workspace): void {
     set(v.cameraView, camera ? enter?.cameraView : undefined);
     // (the transport shows it once the film has shots)
     set(v.filmView, camera ? enter?.filmView : undefined);
+    set(v.filmLook, enter?.filmLook);
     set(activePropertiesTab, enter?.propertiesTab);
     set(directorTab, enter?.directorTab);
     entered.set(v, { workspace, held });

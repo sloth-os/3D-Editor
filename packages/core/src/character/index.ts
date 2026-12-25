@@ -8,6 +8,7 @@ export {
   EXPRESSION_NAMES,
   FACE_CONTROLS,
   FACE_CONTROL_NAMES,
+  expressionValues,
   visemeControls,
   type ExpressionName,
   type FaceControl,
@@ -15,10 +16,12 @@ export {
   type FaceValues,
 } from './face-controls';
 export { FACE_KEYS } from './face-keys';
+export { characterSkeleton, type CharacterSkeleton } from './skeleton';
 export * from './face-actions';
 export { FACE_EVENT_LIMIT, FILM_FACE_PROP, faceEvents } from './face-curves';
 export {
   FaceTimeline,
+  eventEnd,
   type BlinkEvent,
   type ExpressionEvent,
   type FaceEvent,

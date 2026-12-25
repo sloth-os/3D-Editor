@@ -2,7 +2,8 @@
 
 The workspaces of a film's steps, the panels in them, and the time canvas on which keys, shots and
 strips are moved. Code: `apps/web/src/ui` (workspaces, panels, `apps/web/src/ui/time`),
-`packages/core/src/anim` (what the rows of a time editor are made from).
+`packages/core/src/anim` (what the rows of a time editor are made from), `apps/web/src/stage` (the
+panels for characters, faces, sets, effects, light and the look, and Pose Mode).
 
 Part of [making an animated film](film.md).
 
@@ -12,27 +13,26 @@ The tabs at the top follow the way a film is made, from left to right; on a phon
 workspace chooses the tab the area under the viewport opens on, the panels in the right column and,
 where it helps, how the viewport looks. Everything else stays where you put it.
 
-| Workspace | For                                            | Below the viewport                                      | Right column                       | Entering it           |
-| --------- | ---------------------------------------------- | ------------------------------------------------------- | ---------------------------------- | --------------------- |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                 | **Tools**, Director (Shots)        |                       |
-| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                           |                       |
-| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Properties                         |                       |
-| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                         |                       |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                         | Material Preview      |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Pose, Motion, Director |                       |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | Properties, Pose, Motion           |                       |
-| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | Properties                         |                       |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | Properties                         | Rendered, camera view |
-| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet        | **Clip**, Director (Shots)         | The film              |
-| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)    | The film              |
-| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                         |                       |
+| Workspace | For                                            | Below the viewport                                      | Right column                                          | Entering it                          |
+| --------- | ---------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------ |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                 | **Tools**, Director (Shots)                           |                                      |
+| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                            | Director                                              |                                      |
+| Layout    | Building and placing                           | every tab, opens on the Timeline                        | Sets, **Properties**                                  |                                      |
+| Modeling  | Shapes                                         | every tab, opens on the Timeline                        | Properties                                            |                                      |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                       | Properties                                            | Material Preview                     |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                      | **Properties**, Face, Pose, Motion                    |                                      |
+| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                              | **Effects**, Properties                               |                                      |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Info                              | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
+| Edit      | The cut, sound, titles                         | **Edit**, Timeline, Sequence, Assets, Dope Sheet        | **Clip**, Director (Shots)                            | The film                             |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                   | **Export**, Properties (Render)                       | The film                             |
+| Scripting | The console and the log of what the editor did | every tab, opens on the Console                         | Properties                                            |                                      |
 
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
 - The camera view is entered only when the scene has a camera.
 - **Tools** stands in the right column of Story, Layout, Character, FX, Lighting, Edit and Deliver;
-  Story, FX and Lighting open on it. **Media** is a tab below the viewport in Story, Shading,
-  Lighting and Edit.
+  Story opens on it. **Media** is a tab below the viewport in Story, Shading, Lighting and Edit.
 - Tabs that do not fit scroll sideways; the active one is always scrolled into view.
 - **On a phone** (760 pixels wide or less) the workspaces are a list in the top bar, and what a wide
   screen has in the right column, the Outliner and the workspace's panels, are tabs below the
@@ -360,6 +360,131 @@ The first step from a script, a walk of two seconds:
 const path = Array.from({ length: 49 }, (_, i) => [0, (-1.3 * i) / 24]);
 ops('anim.drive', { actor: 'Mara', from: 1, path });
 ```
+
+## Making a character
+
+The **Creator** of the Character workspace makes a person or an animal of
+[film characters](film-characters.md) and changes one that stands in the scene. The picture on top
+is drawn by the film's own renderer, stays while the panel is scrolled, and turns when it is
+dragged; under it are the whole figure, the bust or the face, and an expression to try.
+
+| Part             | What it has                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| Whom             | **New character**, or one of the scene; **Back** takes a step of the draft back          |
+| Begin with       | Everybody the library has, and **By chance**: anybody, or only body, face, hair, clothes |
+| Body             | Kind or species, height, skin or coat, build                                             |
+| Face             | Shape, nose, mouth, the eyes' size and colour, brows, freckles, make-up                  |
+| Hair and beard   | Cut, colour, streaks                                                                     |
+| Clothes          | One item for each part of the body, with its colours; another item keeps the colours     |
+| Put in the scene | Its name, and where: the free marks of the set the shot plays in, else the 3D cursor     |
+
+**Change** writes what differs to the character of the scene (`character.update`): its poses, keys
+and place stay. **Play** puts a film character in the place of a mannequin of the Director
+(`character.dress`), which keeps its blocking. **As a new one** begins another character from it.
+
+## The face
+
+The **Face** panel (Character, Animation) shows the face of the selected character at the current
+frame.
+
+- **Take hold of it.** The rings on the picture are dragged: the corners of the mouth up for a smile
+  and down for a frown, the brows, the lids, the cheeks, the jaw, the point between the eyes for
+  where they look. **Both sides** moves the two halves together. **Key** stores the face at the
+  current frame (`character.face_key`), **Let go** forgets it.
+- **Expressions** are pictures of this face. A click puts one on at the current frame
+  (`character.expression`) with the **Strength** below.
+- **Eyes, life and lines**: look at a character, a thing or the camera; blink, wink, sleepy lids;
+  **Alive** for the shot or the whole film (small movements, blinks, breath); **Speak** moves the
+  lips to a line of the sound.
+- **Every control** has a slider, by the part of the face.
+- **What it does** lists the events on this face. A click goes to one, the cross takes it out.
+
+## Building a set
+
+The panel **Sets** of the Layout workspace.
+
+1. **Where** has the kinds of [sets](film-sets.md) as pictures. The large picture shows the set as
+   it will be; **Another one** gives another place of the same sort, **View** goes through its
+   camera spots.
+2. **What it is like**: variant, season, light, palette, size, how full and how old it is, mist, and
+   what only this kind has.
+3. **Build it** makes it (`set.create`), for the script scene at the current frame when there is
+   one. The viewport then stands where the picture was taken from. Later the same fields and
+   **Change the set** build it anew (`set.update`).
+
+**Marks and cameras** lists the spots a set offers, and the viewport shows them: a ring with a
+pointer for a mark, a small camera for a camera spot. **Here** puts the selected character on a
+mark, turned as it faces; **Cursor** sends the 3D cursor there; **Look** looks through a camera at
+the spot, made when the set has none there.
+
+**Things to put in it** has the props with pictures: a click puts one at the 3D cursor, dragged into
+the viewport it stands where it is dropped. **More** holds the operators for dressing an area,
+paths, the ground and colours as forms.
+
+## Effects and wind
+
+The panel **Effects** of the FX workspace shows every effect of [the effects](film-effects.md) as a
+picture that runs under the pointer. **Where** says where a click puts it: the 3D cursor, a mark of
+the set, or on the selected object, with which it goes along. Dragged into the viewport it burns
+where it is dropped. One that happens once, such as an explosion, begins at the current frame.
+
+**In the scene** lists the effects of the project; the chosen one has its amount, size, colour,
+begin and end. **Wind** sets calm, breeze, wind or storm, its direction and its gusts for all that
+moves in it (`fx.wind`), and draws it into the viewport as arrows: longer and warmer is faster.
+
+## Look
+
+The panel **Look** of the Lighting workspace grades the picture
+([the look of the picture](film-look.md)). On top is the shot at the current frame as the film's
+renderer makes it; its light is drawn once, and every change of the look is seen at once.
+
+- **Film, Scene, Shot** is whose look is changed. A field that a scene or the shot says itself has a
+  badge; a click on it goes back to what comes from above.
+- **Finished looks** are pictures of this very shot. **Amount** mixes one with the shot without it.
+- **Compare** puts the picture before beside the one after, with an edge to drag, or another shot;
+  **Match** changes this shot until the two go together (`look.match`).
+- The **scope** shows brightness from left to right (waveform), the same for red, green and blue
+  (parade), the colours round a circle (vectorscope), or how much there is of each value.
+- **Colour wheels** for shadows, middle tones and lights; double click resets one. Below them are
+  exposure and colour, film grain, glow, lens and the look-up table as sliders.
+- **Check the exposure** measures the shot and says what is too dark, too bright or hard to read.
+
+## Light
+
+The panel **Light** of the Lighting workspace, for the film, the scene or the shot.
+
+- **Hour and weather**: fifteen skies from dawn to snow light (`set.time_of_day`). For an hour of a
+  scene's or a shot's own, the sun is dragged on a dial seen from above: the middle is overhead, the
+  rim the horizon; the arrow keys move it by 5°. **Mist** and **Brightness** are beside it. The
+  button below goes back to the hour of the scene or the set.
+- **Light on people**: the light rigs shown on the face of the character they are for. A click lays
+  one (`light_rig.add`). **Light scene … by itself** measures every shot of the scene and adds to
+  each face what it lacks (`light_rig.auto`).
+- **Rigs that burn here** has strength, warmth and side of each, and a bin.
+- **Lamps in this shot** lists the other lamps, the sun and the strongest first: on or off, a factor
+  and a colour, for this shot alone (`light_rig.shot_light`). A badge says whether the scene or the
+  shot changed it; a click on **Shot** takes that back.
+
+What these panels do needs no form of the last operation: it is changed in the panel itself.
+
+## What the viewport shows of the film
+
+In Rendered shading, looking through the camera of a shot, the viewport finishes its picture as the
+film does: exposure and white balance, glow, vignette, the view transform and the grade with its
+look-up table, computed with the same numbers. Lamps that light one figure alone light nothing else
+there, a scene and a shot show their own hour and lamps, and sea, wind and effects move as in the
+film. What stays different:
+
+| In the film                                 | In the viewport                                         |
+| ------------------------------------------- | ------------------------------------------------------- |
+| Soft shadows and light that is thrown back  | Shadow maps, and an even light from the sky             |
+| Mirrors and water show what is round them   | They show the sky, and what lies behind glass and water |
+| Depth of field, motion blur                 | Sharp                                                   |
+| Lens fringes and bending, sharpening, grain | Left out                                                |
+| Ink lines and the grain of a painted look   | Left out                                                |
+
+The preview of the film (**The film** in the viewport's bar, and the picture of the Look panel) is
+drawn by the film's renderer and has all of it.
 
 ## Playing the film
 
@@ -733,6 +858,10 @@ commits it in batches; changes others make to the text meanwhile are merged into
 
 ## Limits
 
+- Textures and weights are not painted and surfaces are not unwrapped by hand in these panels; props
+  are scattered over an area by a form, not with a brush.
+- The pictures of characters, sets and effects are drawn in the browser: on a slow computer the
+  first of a set takes some seconds.
 - Motion capture files (.bvh) are not read yet: the editor says so.
 - The media browser hears one sound at a time, whole; it does not cut sounds or pictures.
 - A setting that takes values of several quite different shapes is a text field for JSON; it says
