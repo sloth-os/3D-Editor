@@ -26,9 +26,16 @@ export const goThere = z
 
 /** Where a hand goes, in the words of the operators. */
 export const targetSchema = {
-  object: z.string().min(1).optional().describe('The thing, by name or id; the hand goes along when it moves'),
+  object: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('The thing, by name or id; the hand goes along when it moves'),
   who: z.string().min(1).optional().describe('Somebody (actor or character) instead of a thing'),
-  part: z.enum(BODY_PARTS).optional().describe("Part of 'who' the hand goes to (default: the nearer shoulder)"),
+  part: z
+    .enum(BODY_PARTS)
+    .optional()
+    .describe("Part of 'who' the hand goes to (default: the nearer shoulder)"),
   side: z
     .enum(['left', 'right'])
     .optional()
@@ -105,8 +112,13 @@ export function registerReachOperators(reg: OperatorRegistry): void {
         touch: z
           .enum(['auto', 'palm', 'fingertips'])
           .default('auto')
-          .describe("'auto': grips what a hand can close round, else lies on it; 'fingertips': presses, points on it"),
-        shape: z.enum(HAND_SHAPE_NAMES).optional().describe('Fingers of film characters (default: what fits)'),
+          .describe(
+            "'auto': grips what a hand can close round, else lies on it; 'fingertips': presses, points on it",
+          ),
+        shape: z
+          .enum(HAND_SHAPE_NAMES)
+          .optional()
+          .describe('Fingers of film characters (default: what fits)'),
         look: z.number().min(0).max(1).default(0.7).describe('How far the head turns to it; 0: it does not'),
       }),
       execute: (ctx, p) => {

@@ -9,7 +9,14 @@ import { HUMANOID_KINDS, type ActorKind } from '../desk/characters/types';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { refreshAttached } from '../desk/characters';
 import { actBody } from './act/body';
-import { applyClip, clipFrames, mirrorClip, writeValues, type AppliedClip, type ApplyClipOptions } from './act/apply';
+import {
+  applyClip,
+  clipFrames,
+  mirrorClip,
+  writeValues,
+  type AppliedClip,
+  type ApplyClipOptions,
+} from './act/apply';
 import { applyClipAt, goToReach } from './act/hands';
 import { jumpClip } from './act/jump';
 import type { HumanClip } from './act/types';
@@ -314,7 +321,8 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
               "Clips of animals are written as keys: leave 'as' out, nla.push_down makes a strip of them afterwards",
               'INVALID_PARAMS',
             );
-          if (reach) throw new OperatorError(`${meta.name} has no hands: leave 'reach' out`, 'INVALID_PARAMS');
+          if (reach)
+            throw new OperatorError(`${meta.name} has no hands: leave 'reach' out`, 'INVALID_PARAMS');
           const extra = (['seat', 'travel'] as const).find((k) => p[k] !== undefined);
           if (extra) w.add(`'${extra}' is for people and does nothing for ${meta.name}`);
           const def = requireClip(clip, 'animals', animalClip, animalClipsForVerb, searchAnimalClips);
@@ -346,7 +354,13 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             ? goToReach(ctx.doc, meta.id, targetOf(reach), {
                 frame: start,
                 hand:
-                  reach.hand !== 'auto' ? reach.hand : hands.size > 1 ? 'both' : hands.has('L') ? 'left' : 'right',
+                  reach.hand !== 'auto'
+                    ? reach.hand
+                    : hands.size > 1
+                      ? 'both'
+                      : hands.has('L')
+                        ? 'left'
+                        : 'right',
                 grip: !!def.contacts?.some((k) => k.how === 'grip'),
               })
             : null;

@@ -327,7 +327,7 @@ export function findLoop(m: BodyMotion, least: number): { from: number; to: numb
         if (i < 0 || j >= n) continue;
         sum += w * Math.acos(Math.min(1, Math.abs(dot(list[i], list[j]))));
       }
-    return sum + 6 * Math.abs(m.mid[a][2] - m.mid[b][2]);
+    return sum + 6 * Math.abs(m.mid[a][2] - m.mid[b][2]) + 1.5 * Math.abs(yaw[a] - yaw[b]);
   };
   const step = Math.max(1, Math.ceil(n / 220));
   let best: { from: number; to: number; gap: number } | null = null;
@@ -767,17 +767,18 @@ export interface FigureWay {
  * Splits a motion in what the figure as a whole does (its place on the ground and its heading, the slow
  * part) and what its body does on top. The motion is then seen from the figure, which begins at the origin and faces −Y.
  */
-export function splitWay(m: BodyMotion, rig: MotionRig, fps: number, even = false): FigureWay {
+export function splitWay(m: BodyMotion, rig: MotionRig, fps: number): FigureWay {
   const n = m.frames;
-  const yaw = headings(m);
   const r = 0.4 * fps;
-  const line = (v: ArrayLike<number>) =>
-    Float64Array.from(v, (_x, i) => v[0] + ((v[n - 1] - v[0]) * i) / Math.max(1, n - 1));
-  // the slow part begins and ends where the hips do, so that takes follow each other
-  const slow = (v: number[]) => (even ? line(v) : smoothTake(v, r));
-  const x = slow(m.mid.map((p) => p[0]));
-  const y = slow(m.mid.map((p) => p[1]));
-  const t = even ? line(yaw) : smoothTake(yaw, r);
+  const x = smoothTake(
+    m.mid.map((p) => p[0]),
+    r,
+  );
+  const y = smoothTake(
+    m.mid.map((p) => p[1]),
+    r,
+  );
+  const t = smoothTake(headings(m), r);
   const [x0, y0, t0] = [x[0], y[0], t[0]];
   const first = turnZ(-t0);
   const at: Vec3[] = [];
@@ -791,6 +792,15 @@ export function splitWay(m: BodyMotion, rig: MotionRig, fps: number, even = fals
     for (const list of m.turns.values()) list[i] = near(multiplyQuat(back, list[i]), list[i - 1]);
   }
   return { at, turn };
+}
+
+/** A part of a way, seen from where it begins. */
+export function cutWay(w: FigureWay, from: number, to: number): FigureWay {
+  const back = turnZ(-w.turn[from]);
+  return {
+    at: w.at.slice(from, to + 1).map((p) => rotateVec3ByQuat(back, sub3(p, w.at[from]))),
+    turn: w.turn.slice(from, to + 1).map((t) => t - w.turn[from]),
+  };
 }
 
 /** The turns of the bones of a rig in their own axes, and the hips' offset, one a frame. */

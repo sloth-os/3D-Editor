@@ -337,6 +337,10 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           w.add(
             'No stretch of the source really repeats: the seam was spread over the whole round, look at it',
           );
+        const still = [
+          ...r.still.filter((s) => !/\.\d\./.test(s)),
+          ...(r.still.some((s) => /\.\d\./.test(s)) ? ['fingers'] : []),
+        ];
         const steps = r.feet
           ? (['L', 'R'] as const)
               .flatMap((S) =>
@@ -354,7 +358,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           ...(r.strip ? { strip: r.strip } : {}),
           keys: r.keys,
           moved: r.moved.filter((s) => !/\.\d\./.test(s)),
-          ...(r.still.length ? { no_motion_for: r.still.filter((s) => !/\.\d\./.test(s)) } : {}),
+          ...(still.length ? { no_motion_for: still } : {}),
           stands_at: r.at.map(round3),
           travelled_m: round3(r.travelled),
           turned_deg: degrees(r.turned),

@@ -33,6 +33,7 @@ import {
   clearHands,
   closeMotion,
   cutMotion,
+  cutWay,
   findLoop,
   mirrorMotion,
   motionRig,
@@ -290,6 +291,7 @@ export function retargetMotion(
   let loop: Retargeted['loop'];
   const upper = o.layer === 'upper';
   let round = 0;
+  let margin = 0;
   if (o.loop) {
     let [a, b, gap] = [0, m.frames - 1, 0];
     if (o.from === undefined || o.to === undefined) {
@@ -322,20 +324,18 @@ export function retargetMotion(
         `${total} frames are more than one call fills (${MAX_CLIP_FRAMES})`,
         'INVALID_PARAMS',
       );
-    // a round before and after it, so that the feet find the same ground in every round
-    m = repeatMotion(closed, total + 1 + 2 * round);
+    // rounds before and after it, so that feet and way are the same in every round
+    margin = round * Math.ceil((1.5 * fps) / round);
+    m = repeatMotion(closed, total + 1 + 2 * margin);
   } else if (o.until !== undefined || (o.repeat ?? 1) !== 1)
     warnings.push("'repeat' and 'until' are for loops: say loop: true");
 
   const feet = !upper && (o.feet ?? true) ? plantFeet(m, rig, fps, { lift: true }) : null;
-  if (o.loop) {
-    m = cutMotion(m, round, round + total);
-    if (feet)
-      for (const S of ['L', 'R'] as const)
-        feet.stands[S] = feet.stands[S].flatMap(([a, b]): [number, number][] =>
-          b < round || a > round + total ? [] : [[Math.max(0, a - round), Math.min(total, b - round)]],
-        );
-  }
+  if (margin && feet)
+    for (const S of ['L', 'R'] as const)
+      feet.stands[S] = feet.stands[S].flatMap(([a, b]): [number, number][] =>
+        b < margin || a > margin + total ? [] : [[Math.max(0, a - margin), Math.min(total, b - margin)]],
+      );
   if (feet && !feet.stands.L.length && !feet.stands.R.length)
     warnings.push('no foot stands still long enough to be held: the feet were left as they came');
 
@@ -357,20 +357,26 @@ export function retargetMotion(
   // ---------------------------------------------------------------- the figure's way
 
   const now = new FrameState(doc, o.frame).get<ObjectData>('object', target.id) ?? target;
-  let way: FigureWay;
-  if (upper) way = { at: m.mid.map(() => [0, 0, 0]), turn: new Float64Array(m.frames) };
-  else if (o.in_place) {
-    way = splitWay(m, rig, fps, o.loop);
-    // on the spot the hips still turn, the figure does not
+  let way: FigureWay | null = upper ? null : splitWay(m, rig, fps);
+  if (margin) {
+    m = cutMotion(m, margin, margin + total);
+    if (way) way = cutWay(way, margin, margin + total);
+  }
+  if (way && o.in_place) {
+    // on the spot the hips still turn, the figure does not; a loop does not wind itself up
     const about = (a: number): Quat => [0, 0, Math.sin(a / 2), Math.cos(a / 2)];
     const { turn } = way;
-    for (const list of m.turns.values()) list.forEach((q, i) => (list[i] = multiplyQuat(about(turn[i]), q)));
-    m.mid.forEach((p, i) => {
-      const d = rotateVec3ByQuat(about(turn[i]), [p[0] - rig.mid[0], p[1] - rig.mid[1], 0]);
-      m.mid[i] = [rig.mid[0] + d[0], rig.mid[1] + d[1], p[2]];
-    });
-    way = { at: way.at.map(() => [0, 0, 0]), turn: new Float64Array(m.frames) };
-  } else way = splitWay(m, rig, fps, o.loop);
+    if (!o.loop) {
+      for (const list of m.turns.values())
+        list.forEach((q, i) => (list[i] = multiplyQuat(about(turn[i]), q)));
+      m.mid.forEach((p, i) => {
+        const d = rotateVec3ByQuat(about(turn[i]), [p[0] - rig.mid[0], p[1] - rig.mid[1], 0]);
+        m.mid[i] = [rig.mid[0] + d[0], rig.mid[1] + d[1], p[2]];
+      });
+    }
+    way = null;
+  }
+  way ??= { at: m.mid.map((): Vec3 => [0, 0, 0]), turn: new Float64Array(m.frames) };
   const bones = bonesOf(m, rig);
   if (upper)
     for (const bone of [...bones.rot.keys()]) {

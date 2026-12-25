@@ -351,18 +351,23 @@ export function keyPoseBefore(doc: SceneDoc, o: ObjectData, channels: ChannelRef
   }
 }
 
-/**
- * Keys bones of a pose on an armature at a frame, all of it or by a share mixed with what is there; the pose before
- * is keyed too where it was not. Gives how many of the bones it has.
- */
-export function keyPose(
+export interface PoseMix {
+  /** Factor on locations: the target's size against that of the figure the pose is from. */
+  ratio?: number;
+  mirror?: boolean;
+  /** How much of it: 1 all, 0.5 halfway from what is there. */
+  blend?: number;
+}
+
+/** The values bones of a pose give an armature at a frame, all of it or by a share mixed with what is there. */
+export function poseValues(
   doc: SceneDoc,
   to: ObjectData,
   pose: PoseChannels,
   names: readonly string[],
   at: number,
-  o: { ratio?: number; mirror?: boolean; blend?: number } = {},
-): number {
+  o: PoseMix = {},
+): { bones: number; keys: (ChannelRef & { value: number })[] } {
   const [ratio, blend] = [o.ratio ?? 1, o.blend ?? 1];
   const there = new FrameState(doc, at).get<ObjectData>('object', to.id)?.pose?.bones ?? {};
   const animated = new Set(animatedChannels(doc, to).map(channelKey));
@@ -397,6 +402,19 @@ export function keyPose(
       keys.push(...refs.map((r) => ({ ...r, value: value[r.index] })));
     }
   }
+  return { bones, keys };
+}
+
+/** Keys bones of a pose at a frame, and the pose before where it was not keyed. Gives how many bones it has. */
+export function keyPose(
+  doc: SceneDoc,
+  to: ObjectData,
+  pose: PoseChannels,
+  names: readonly string[],
+  at: number,
+  o: PoseMix = {},
+): number {
+  const { bones, keys } = poseValues(doc, to, pose, names, at, o);
   if (!bones) return 0;
   keyPoseBefore(doc, to, keys, at);
   for (const k of keys) pasteKeys(doc, to, k, [plainKey(k.path, at, k.value)], at, at);

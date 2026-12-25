@@ -5,6 +5,7 @@ export * from './hidden';
 export * from './shake';
 export * from './place';
 export * from './pose-data';
+export { bonesOfPart, POSE_CLIP_TAG, POSE_PARTS, type PosePart } from './pose-library';
 export { editKeys, type KeyEdit } from './key-operators';
 export * from './library';
 export * from './follow';
