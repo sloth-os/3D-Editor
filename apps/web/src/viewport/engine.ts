@@ -1660,7 +1660,11 @@ export class ViewportEngine {
         }).result;
         span.setAttribute('render.samples', r.samples);
         img = r;
-      } else img = this.renderPixels(opts);
+      } else {
+        const decoding = this.imagesReady();
+        if (decoding) await decoding;
+        img = this.renderPixels(opts);
+      }
       span.setAttribute('render.width', img.width).setAttribute('render.height', img.height).setOk();
       return { dataUrl: pixelsToDataUrl(img), width: img.width, height: img.height };
     } catch (err) {
@@ -1781,6 +1785,14 @@ export class ViewportEngine {
     }
     const sceneCamera = doc.getScene().camera;
     return isCamera(sceneCamera) ? sceneCamera : null;
+  }
+
+  /**
+   * Resolves once the images of the materials are decoded (null: they are). The viewport draws them as they arrive; a
+   * render taken before (from Solid shading, which loads none) showed black where a picture lies.
+   */
+  imagesReady(): Promise<unknown> | null {
+    return this.objects.textures.ready(this.session.doc);
   }
 
   /**

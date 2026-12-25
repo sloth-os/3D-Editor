@@ -504,6 +504,11 @@ const BUILTINS: Record<string, (...args: Value[]) => Value> = {
     const p = zip(a, b, (x, y) => x * y);
     return typeof p === 'number' ? p : p.reduce((s, x) => s + x, 0);
   },
+  cross: (a, b) => {
+    const [x, y, z] = a as number[];
+    const [u, v, w] = b as number[];
+    return [y * w - z * v, z * u - x * w, x * v - y * u];
+  },
   normalize: (v) => {
     const l = length(v);
     return each(v, (x) => x / l);

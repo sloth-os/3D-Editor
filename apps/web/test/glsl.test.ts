@@ -28,6 +28,9 @@ describe('GLSL interpreter', () => {
     }
     expect(run('applyIorToRoughness', 0.5, 1.25)).toBeCloseTo(0.25, 12);
     expect(run('applyIorToRoughness', 0.5, 3)).toBe(0.5);
+    const turn = glslProgram('vec3 up( vec3 a, vec3 b ) { return cross( a, b ); }');
+    expect(turn('up', [1, 0, 0], [0, 1, 0])).toEqual([0, 0, 1]);
+    expect(turn('up', [0, 1, 0], [0, 0, 1])).toEqual([1, 0, 0]);
   });
 
   it('computes with vectors, swizzles, loops and value semantics', () => {

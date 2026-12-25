@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import {
+  DECAL_PROP,
   buildEdgeIndexList,
   buildRenderBuffers,
   type EvaluatedObject,
@@ -548,8 +549,13 @@ export class SceneObjects {
       if (t) t.thickness.value = thickness;
     }
     const isEdit = opts.editObjectId === o.id;
+    // Solid shading draws no pictures: a decal's skin would be a blank sheet there
+    const blank = kind === 'SOLID' && o.data.custom_props[DECAL_PROP] !== undefined;
     v.mesh.visible =
-      opts.shading !== 'WIREFRAME' && o.data.display_type !== 'WIRE' && o.data.display_type !== 'BOUNDS';
+      !blank &&
+      opts.shading !== 'WIREFRAME' &&
+      o.data.display_type !== 'WIRE' &&
+      o.data.display_type !== 'BOUNDS';
     v.mesh.castShadow = opts.castShadows;
     v.mesh.receiveShadow = opts.castShadows;
     // wireframe overlay (the wires of Wireframe shading are the shading, not an overlay). The object
