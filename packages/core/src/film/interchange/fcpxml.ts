@@ -40,7 +40,7 @@ export function writeFcpxml(
 <!DOCTYPE fcpxml>
 <fcpxml version="1.9">
   <resources>
-    <format id="r1" name="${o.width}x${o.height}" frameDuration="${den}/${num}s" width="${o.width}" height="${o.height}"/>
+    <format id="r1" frameDuration="${den}/${num}s" width="${o.width}" height="${o.height}"/>
 ${assets.join('\n')}
   </resources>
   <library>

@@ -1,6 +1,10 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { DeskScene } from '../desk/layout';
+import { createExportRenderDocument } from '../export/document';
 import { setAround } from '../fx/home';
+import { sampleShot } from '../look/match';
+import { finalLook } from '../look/picture';
+import { releaseRenderBuffers } from '../render/buffers';
 import { filmBreakdown } from './breakdown';
 import type { CallRunner } from './call-runner';
 import { filmCall, type FilmCall } from './calls';
@@ -23,9 +27,14 @@ const STEPS_OF = {
   SCRIPT: ['breakdown'],
   SHOTS: ['cast', 'sets', 'effects', 'shots'],
   ACTING: ['voices', 'acting', 'titles'],
-  // (these go by the final lengths of the shots)
-  FINISH: ['light', 'subtitles', 'music', 'ambience', 'sounds'],
+  // (all of these go by the final lengths of the shots)
+  LIGHT: ['light'],
+  FINISH: ['subtitles', 'music', 'ambience', 'sounds'],
 } as const satisfies Record<string, readonly FilmStepId[]>;
+/** Mean brightness a scene in the sun may have, how far its exposure may go down for it, and how many shots tell. */
+const BRIGHT = 0.6;
+const MOST_STOPS = 1;
+const MEASURED_SHOTS = 4;
 /** A step may ask for another round of calls (a set for one scene lets others share it). */
 const ROUNDS = 4;
 
@@ -119,6 +128,8 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     steps('ACTING');
     openWithTitle();
     closeWithEnding();
+    steps('LIGHT');
+    settleExposure();
     steps('FINISH');
   }
   return { guessed };
@@ -161,6 +172,42 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     if (c.operator === 'film.shots_from_script') return filmCall(c.operator, { ...c.params, style: o.style });
     if (c.operator === 'sound.score') return filmCall(c.operator, { ...c.params, ...o.template?.music });
     return c;
+  }
+
+  /**
+   * Sunshine, lamps and a bright look add up to pale colours: scenes brighter than a picture should be are taken down
+   * to it, all shots of a scene alike.
+   */
+  function settleExposure(): void {
+    const film = filmTimeline(doc);
+    const entry = createExportRenderDocument(doc);
+    for (const number of new Set(film.shots.map((s) => s.film.scene))) {
+      const shots = film.shots.filter((s) => s.film.scene === number && s.shot.camera);
+      if (!number || !shots.length) continue;
+      const step = Math.max(1, shots.length / MEASURED_SHOTS);
+      const samples = Array.from({ length: Math.min(MEASURED_SHOTS, shots.length) }, (_, i) => {
+        const { shot } = shots[Math.floor((i + 0.5) * step)];
+        return {
+          sample: sampleShot(entry, shot, Math.round((shot.frame_start + shot.frame_end) / 2)),
+          look: finalLook(doc, shot.id),
+        };
+      });
+      const brightness = (by: number): number =>
+        samples.reduce(
+          (n, { sample, look }) => n + sample.stats({ ...look, exposure: look.exposure + by }).mean,
+          0,
+        ) / samples.length;
+      let by = 0;
+      while (by > -MOST_STOPS && brightness(by) > BRIGHT) by -= 0.1;
+      if (by < 0)
+        run.run(
+          filmCall('look.set', {
+            ...{ target: 'scene', id: number },
+            exposure: Math.round((samples[0].look.exposure + by) * 100) / 100,
+          }),
+        );
+    }
+    releaseRenderBuffers();
   }
 
   /** The last shot closes the way the story asks for. */

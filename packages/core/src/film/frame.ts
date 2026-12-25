@@ -521,7 +521,9 @@ function irisCenter(
   if (!eye || !seen) return null;
   const at = projectPoint(eye, seen.actor ? seen.eyes : boxCenter(scene.bounds(center, view.sceneFrame)));
   if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
-  const within = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+  // on a grid, for the last bit of a turned camera differs between machines
+  const within = (v: number, lo: number, hi: number): number =>
+    Math.min(hi, Math.max(lo, Math.round(v * 16) / 16));
   return [within(((at.x + 1) / 2) * width, r.x0, r.x1), within(((1 - at.y) / 2) * height, r.y0, r.y1)];
 }
 

@@ -1080,8 +1080,9 @@ operators of [the steps](#what-to-do-next) one after the other, and all it makes
 They last about a minute each. Called without a story, it goes on with the film there is: first
 `{template: "cosy", to: "SCRIPT"}`, change the lines, then `{}`. Everything together takes a minute
 or two. The answer has the length, scenes, cast and [steps](#what-to-do-next), and `made_by`: every
-call it made, to learn from or to make again with other values. For a scene whose place no set is
-known for it takes a meadow and says so.
+call it made, to learn from or to make again with other values. Scenes in bright sun are exposed a
+little less, so that colours stay full. For a scene whose place no set is known for it takes a
+meadow and says so.
 
 ## A film from its script, step by step
 
@@ -1106,7 +1107,8 @@ a paper boat to her father, and an old man helps it on its way.
   { "op": "sound.speak_script", "params": {} },
   { "op": "film.perform", "params": {} },
   { "op": "light_rig.auto", "params": {} },
-  { "op": "look.apply_preset", "params": { "preset": "storybook", "target": "film" } }
+  { "op": "look.apply_preset", "params": { "preset": "storybook", "target": "film" } },
+  { "op": "look.set", "params": { "target": "film", "exposure": -0.5 } }
 ]
 ```
 
@@ -1116,6 +1118,7 @@ a paper boat to her father, and an old man helps it on its way.
 4. `sound.speak_script` says the lines, and the shots get as long as those need. `film.perform` has
    Mila and Otto act them, places the cameras by where they are now, and says in `not_acted` what is
    left to animate by hand.
+5. The look is a storybook, a little darker than it comes: this scene lies in bright sun.
 
 Then the edit. The first shot is called `1-010`, `<last>` stands for the name of the last one:
 
@@ -1139,11 +1142,11 @@ Then the edit. The first shot is called `1-010`, `<last>` stands for the name of
 ]
 ```
 
-5. `film.pacing` tells where the cut stands still. `film.shot_time` gives the first picture the time
+6. `film.pacing` tells where the cut stands still. `film.shot_time` gives the first picture the time
    its title needs; everything after it moves along, voices and faces too.
-6. The film closes on Mila's smile: half a second held, then the circle.
-7. Music, ambience and steps come last, for they follow the lengths of the shots.
-8. `film.check` says what is missing or wrong, each with the call that mends it. `film.describe`
+7. The film closes on Mila's smile: half a second held, then the circle.
+8. Music, ambience and steps come last, for they follow the lengths of the shots.
+9. `film.check` says what is missing or wrong, each with the call that mends it. `film.describe`
    shows the whole film as text at any time, `filmContactSheet` as pictures.
 
 ## Limits

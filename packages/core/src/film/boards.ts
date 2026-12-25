@@ -71,7 +71,10 @@ export function plannedSketch({ shot, film, scene }: BoardShot): SketchItem[] {
   const what = film.plan?.what || (framing === 'insert' ? said : '');
   if (!who.length) {
     // a place is seen already; its name says which
-    if (framing === 'extreme_wide' || framing === 'wide')
+    const place = PLACES.find(([re]) => re.test(what))?.[1];
+    const drawn =
+      !!place && height <= 1.2 && place === PLACES.find(([re]) => re.test(scene?.heading ?? ''))?.[1];
+    if (framing === 'extreme_wide' || framing === 'wide' || drawn)
       items.push({
         ...{ kind: 'TEXT', at: [0.5, 0.86], text: (what || scene?.heading || '').slice(0, 60) || ' ' },
         ...{ size: 0.055, align: 'CENTER' },
@@ -148,6 +151,26 @@ const PLACES: readonly (readonly [RegExp, 'HOUSES' | 'TREES' | 'PEAKS' | 'SEA'])
   [/\b(?:mountains?|valley|hills?|castle|bridge|pass|cliffs?|desert)\b/i, 'PEAKS'],
   [/\b(?:sea|coast|beach|harbour|harbor|lake|island|pier|ship|boat|lighthouse|shore)\b/i, 'SEA'],
 ];
+
+/** A circle, as a quarter of it turned four times. */
+const ROUND: readonly [number, number][] = [0, 1, 2, 3].flatMap((k) =>
+  [
+    [1, 0],
+    [0.966, 0.259],
+    [0.866, 0.5],
+    [0.707, 0.707],
+    [0.5, 0.866],
+    [0.259, 0.966],
+  ].map(
+    ([x, y]): [number, number] =>
+      [
+        [x, y],
+        [-y, x],
+        [-x, -y],
+        [y, -x],
+      ][k] as [number, number],
+  ),
+);
 
 /** The place as outlines behind the people, `y` the horizon. */
 function skyline(scene: ScriptScene | null, y: number, night: boolean): SketchItem[] {
@@ -251,16 +274,7 @@ function skyline(scene: ScriptScene | null, y: number, night: boolean): SketchIt
   if (night)
     out.unshift(
       shape(
-        [
-          [0, -1],
-          [0.7, -0.7],
-          [1, 0],
-          [0.7, 0.7],
-          [0, 1],
-          [-0.7, 0.7],
-          [-1, 0],
-          [-0.7, -0.7],
-        ].map(([a, b]): [number, number] => [0.5 + a * 0.035, 0.17 + b * 0.062]),
+        ROUND.map(([a, b]): [number, number] => [0.5 + a * 0.035, 0.17 + b * 0.062]),
         0,
       ),
     );

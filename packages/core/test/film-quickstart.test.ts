@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkShotExposure,
+  createExportRenderDocument,
   FILM_TEMPLATES,
   filmStrips,
   filmTimeline,
@@ -38,6 +40,7 @@ describe('the ready stories', () => {
         expect(SET_KINDS[s.set.kind as keyof typeof SET_KINDS].variants).toHaveProperty(
           s.set.variant as string,
         );
+    if (t.ending?.center) expect(Object.keys(t.cast)).toContain(t.ending.center);
     // about a minute
     const seconds = scenes.reduce((n, s) => n + s.seconds, 0);
     expect(seconds).toBeGreaterThan(25);
@@ -73,6 +76,13 @@ describe('film.quickstart', () => {
     // the title has gone before the first cut
     const title = filmStrips(doc, film).find((s) => s.strip.type === 'TITLE')!;
     expect(title.start + title.length).toBeLessThanOrEqual(film.shots[0].length);
+    // a meadow at noon is no paler than the kitchen, nor pale at all
+    const mean = (scene: string) => {
+      const { shot } = film.shots.find((x) => x.film.scene === scene)!;
+      return checkShotExposure(createExportRenderDocument(doc), shot, shot.frame_end - 10).stats.mean;
+    };
+    expect(mean('2')).toBeLessThan(0.68);
+    expect(doc.getFilm().scenes['2'].look?.exposure).toBeLessThan(doc.getFilm().look.exposure);
     // the music goes to the end
     const music = filmStrips(doc, film).filter((s) => s.strip.bus === 'MUSIC');
     expect(Math.max(...music.map((s) => s.start + s.length))).toBeGreaterThan(film.length - film.fps * 2);
