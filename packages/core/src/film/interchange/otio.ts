@@ -77,6 +77,7 @@ export function writeOtio(cut: CutList, o: OtioOptions = {}): string {
             scene_frames: p.sceneFrames,
             camera: p.camera,
             ...(p.transition ? { begins_with: `${p.transition.type} ${p.transition.length}` } : {}),
+            ...(p.ending ? { ends_with: `${p.ending.type} ${p.ending.length}` } : {}),
             ...(p.text ? { shows: p.text } : {}),
           },
   });

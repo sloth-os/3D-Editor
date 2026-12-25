@@ -100,6 +100,8 @@ const trimOp = defineOperator({
       );
     return {
       shots: [...new Set([shot.id, ...changed(cut.shots, r.shots)])].map((id) => shotReport(doc, id)),
+      // (at another speed than 1 these are not frames of the scene)
+      counted_in: 'film frames',
       start_by: r.start_by,
       end_by: r.end_by,
       strips_moved: moved.size,

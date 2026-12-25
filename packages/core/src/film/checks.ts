@@ -519,6 +519,20 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   }
 
   function checkTransition(f: FilmShot, before: FilmShot | null, at: { shot: string; frame: number }): void {
+    const out = f.film.transition_out;
+    if (out && (f.ending?.length ?? 0) < out.length - 1)
+      add(
+        'transition_too_long',
+        f.ending
+          ? `Shot ${f.shot.name} is to end with ${out.length} frames of ${out.type.toLowerCase()} and has room for ${f.ending.length}`
+          : `Shot ${f.shot.name} does not end with its ${out.type.toLowerCase()}: ${film.shots[f.index + 1]?.transition ? 'the next shot begins with a transition of its own over the same cut' : 'it has no frames for it'}`,
+        'Make it shorter with film.transition {end: true}, or take it away with type CUT; frames between the two shots (film.shot {gap}) let both show',
+        at,
+        filmCall('film.transition', {
+          ...{ shot: f.shot.id, end: true },
+          ...(f.ending ? { type: out.type, length: f.ending.length } : { type: 'CUT' }),
+        }),
+      );
     const want = f.film.transition;
     if (!want) return;
     const has = f.transition;

@@ -35,6 +35,8 @@ export interface FilmTemplate {
   look: string;
   style: 'CLASSIC' | 'LYRICAL' | 'DYNAMIC' | 'COMEDY' | 'SUSPENSE';
   music?: FilmCall['params'];
+  /** How its last shot ends (film.transition). */
+  ending?: FilmCall['params'];
 }
 
 const GRUM = `INT. BEDROOM - NIGHT
@@ -212,6 +214,8 @@ Miles shakes his head.
 MILES
 No. She sings it better.
 
+Tabs smiles and waves.
+
 > THE END <
 `;
 
@@ -304,6 +308,7 @@ export const FILM_TEMPLATES: readonly FilmTemplate[] = [
     },
     look: 'moonlit_night',
     style: 'CLASSIC',
+    ending: { type: 'IRIS', center: 'TABS' },
   },
 ];
 

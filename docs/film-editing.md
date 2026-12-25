@@ -13,12 +13,16 @@ frame of it is drawn stand there.
 - [Who stands where](#who-stands-where): the characters of a scene on the marks of its set
 - [Shots from the script](#shots-from-the-script): how a scene is covered, styles, cameras
 - [Acting the script](#acting-the-script): the characters do and say what is written
-- [What the film adds to a shot](#what-the-film-adds-to-a-shot): status, light, transitions
+- [What the film adds to a shot](#what-the-film-adds-to-a-shot): status, light, transitions, trims
+- [The time of the film](#the-time-of-the-film): longer and shorter, the rhythm, another order
+- [Storyboards](#storyboards): a film to look at before anything is built
 - [Strips](#strips): sounds, pictures and colours over the cut
 - [Titles, credits and subtitles](#titles-credits-and-subtitles)
 - [Markers and review notes](#markers-and-review-notes)
 - [Checks](#checks): every finding with its code
 - [What to do next](#what-to-do-next): the steps of a film, and everything ready-made it can use
+- [Files for other programs](#files-for-other-programs): cut lists, subtitles, tables, and back
+- [A film to begin with](#a-film-to-begin-with): `film.quickstart`
 - [A film from its script, step by step](#a-film-from-its-script-step-by-step)
 - [Limits](#limits)
 
@@ -551,10 +555,31 @@ thing; `film.scene {number, hide}` for all shots of a scene. Things are named as
 them, and those of the shot's own set are meant first. Cameras stand and look through what is gone,
 and the checks know it too; people do not walk through it.
 
-`film.transition {shot, type, length, color, angle_deg, softness}` says how a shot begins from the
-one before it: `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRIS`, `WHIP`. It
-answers with the length the shots allow and the scene frames each side has to spare; without any,
+`film.transition` says how a shot begins from the one before it, and how it ends:
+
+| Parameter   | Default                                   | What it is                                                                  |
+| ----------- | ----------------------------------------- | --------------------------------------------------------------------------- |
+| `shot`      |                                           | Id or name, or a list of them                                               |
+| `type`      | `DISSOLVE`                                | `CUT`, `DISSOLVE`, `DIP` (through a colour), `WIPE`, `PUSH`, `IRIS`, `WHIP` |
+| `end`       | false                                     | The shot ends with it; how it begins stays as it is                         |
+| `length`    | 1 s; `WHIP` 1/3 s; `IRIS` at an end 1.5 s | Film frames, half of them on each side of the cut; at an end all its own    |
+| `color`     | black                                     | What a `DIP` goes through, and what lies in a gap and after an end          |
+| `angle_deg` | 0                                         | Direction of `WIPE`, `PUSH` and `WHIP`: 0 to the right, 90 up               |
+| `softness`  | 0.1                                       | Width of the soft edge of `WIPE` and `IRIS`                                 |
+| `center`    | the middle                                | Where an `IRIS` opens or closes (below)                                     |
+
+It answers with the length the shots allow and the scene frames each side has to spare; without any,
 the transition shows a held frame.
+
+With `end: true` the last frames of the shot go into `color` by themselves: before empty frames (the
+`gap` of the next shot), at the end of the film, or right before a hard cut. `DISSOLVE` is then a
+fade to the colour, `IRIS` a circle that closes. The colour stays until the next shot begins; the
+film's own `fade_out` gives way to it. A transition the next shot begins with goes before it when
+nothing lies between the two shots: `film.check` says so.
+
+`center` is a place in the picture, `[x, y]` in shares from the left and from the top, or somebody
+or something by name. That is followed through the shot's camera, an actor by the face:
+`film.transition {shot: "2-070", end: true, type: "IRIS", center: "TABS"}` closes on the cat.
 
 ### Trimming and splitting shots
 
@@ -566,13 +591,84 @@ the transition shows a held frame.
 A trim is one of three kinds. `RIPPLE`: the shot gets longer or shorter, and what follows moves
 along. `ROLL`: only the cut moves, and the neighbour gives or takes the frames. `SLIP`: the shot
 stays as long as it is and shows the action `start_by` frames later. Lines, effects and subtitles
-tied to the shot stay with the action. The answer says by how many frames the ends really moved, and
-a warning when the shot now shows scene frames another shot shows too.
+tied to the shot stay with the action. The answer says by how many frames the ends really moved
+(`counted_in`: film frames, which are not scene frames at another `speed` than 1), and a warning
+when the shot now shows scene frames another shot shows too.
 
 `scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.
 Subtitles and spoken lines go by it. `heardLines(doc, scene)` says where the sounds that say them
 really lie: the acting goes by those.
+
+## The time of the film
+
+| Operator         | Parameters                                                   | What it does                                      |
+| ---------------- | ------------------------------------------------------------ | ------------------------------------------------- |
+| `film.shot_time` | `shot` or `scene`, `seconds` or `by`, `at` (s into the shot) | A shot or a scene lasts longer or shorter         |
+| `film.pacing`    | `scene` (numbers)                                            | The rhythm of the cut in numbers, with what to do |
+| `film.reorder`   | `shots` or `scene`, `before` or `after` (a shot, or a scene) | Shots or a scene go to another place of the cut   |
+
+**Time itself.** A trim shows more or less of what is there. `film.shot_time` changes how long
+things take: time goes in, or is taken out, where nobody moves or speaks, and everything after it in
+the scene moves along: keys, clips, faces, effects, places, lines, sounds, markers. So a hold gets
+longer and a gesture keeps its pace. What moves all through the shot (its camera, a walk, a mill) is
+spread over the new length. For a scene the change is shared by its shots.
+
+The answer says where time went in (`waits_at_frame`) or out (`taken_out`), what was spread, and
+which sounds or music should be made again. A line is never cut: a shot in which somebody speaks all
+the time cannot get shorter, and the operator says so.
+
+**The rhythm.** `film.pacing` answers with the number of shots, mean, median, shortest and longest
+shot, cuts a minute and `variety` (0: all of one length; a lively short has about 0.7), for the film
+and each scene; a `curve` of the mean length along the film; and which kind of film cuts like this:
+
+| `pace`    | Mean length of a shot | Like                                   |
+| --------- | --------------------- | -------------------------------------- |
+| `TRAILER` | up to 1.9 s           | a game trailer                         |
+| `LIVELY`  | up to 3.6 s           | an animated comedy short               |
+| `CALM`    | up to 8 s             | a story told quietly                   |
+| `LYRICAL` | longer                | a wordless animated film of long takes |
+
+`hints` say what an editor would look at again, most with the call that changes it (`do`): five or
+more shots in a row of one length (`even_beat`), a shot that lasts long after it is read
+(`long_and_empty`), a film all in one length (`one_length`), a film that is cut fastest at its
+beginning (`no_build`).
+
+**Another order.** `film.reorder` moves shots in the film alone. Scene time and script stay as they
+are, and lines, sounds and titles tied to the shots go along.
+
+## Storyboards
+
+A board is a picture that stands for a shot until it has a camera, so the film can be watched, timed
+and heard from the first day. `film.board` makes it:
+
+| Parameter   | What it is                                                                           |
+| ----------- | ------------------------------------------------------------------------------------ |
+| `shot`      | Name or id, or a list. Default: every shot that has neither a camera nor a board     |
+| `draw`      | Your own drawing: a list of things, one over the other (below)                       |
+| `from_view` | What the shot's camera sees now, `at` a share of the shot; `pencil: false`: as it is |
+| `image`     | An image of the project (`texture.image_import` brings one in); null takes it away   |
+
+With none of `draw`, `from_view` and `image` the board is drawn from what is known of the shot: who
+is in it, how large by its framing, what they do in the script, where the camera and the people move
+(arrows), and the place as a room or a horizon, dark at night. So a script becomes an animatic in
+three calls: `film.script_set`, `film.shots_from_script` with `cameras: NONE`, `film.board`.
+
+| `draw`   | Fields                                                      |
+| -------- | ----------------------------------------------------------- |
+| `FIGURE` | `at` (the feet), `height`, `pose`, `facing`, `name`, `tone` |
+| `ARROW`  | `from`, `to`, `width`                                       |
+| `LINE`   | `points`, `width`, `closed`, `fill`, `tone`                 |
+| `TONE`   | `area` (x0, y0, x1, y1), `tone`                             |
+| `TEXT`   | `at`, `text`, `size`, `align`                               |
+
+Places are shares of the picture from the left and from the top, tones go from 0 (paper) to 1
+(black). Poses: `stand`, `walk`, `run`, `sit`, `crouch`, `lie`, `point`, `wave`, `talk`, `carry`. A
+figure with its feet at `[0.5, 1.6]` and a height of 1.5 shows from the chest up.
+
+The boards of a finished film still play with `boards: ALWAYS`
+([below](#the-picture-of-a-film-frame)): the plan next to what became of it. An image strip with
+`motion` pushes in on a board or drifts over it ([images](#images-and-look-changes)).
 
 ## Strips
 
@@ -771,7 +867,7 @@ timecode and a line of text, as the operator answers them.
 | `shot_too_long`          | warning  | A shot is much longer than what happens in it                                    |
 | `line_cut_off`           | warning  | A shot ends before the line in it is said                                        |
 | `same_framing`           | warning  | Two planned shots after another show the same people from the same side and size |
-| `transition_too_long`    | warning  | A transition does not fit its shots and is shortened                             |
+| `transition_too_long`    | warning  | A transition does not fit its shots and is shortened, or does not show           |
 | `transition_no_handles`  | info     | A transition holds a frame, because no free frames lie beside the shot           |
 | `strip_lost`             | warning  | A strip's shot is not in the film                                                |
 | `strip_empty`            | warning  | A strip has nothing to show or to play                                           |
@@ -904,7 +1000,7 @@ outside the film the picture is black. `FilmFrameOptions`:
 - **The overlay** is for a viewport that draws the shot itself: straight RGBA with the film's fades,
   colours, images, titles, bars and subtitles, letter for letter as in the finished picture. Null
   when nothing lies over the shot; `exact` is false when the frame has what cannot be laid over (a
-  look change, a blend other than `OVER`, an iris). Transitions are not in it.
+  look change, a blend other than `OVER`, an iris). Transitions and ends of shots are not in it.
 
 `film.transition` types: `DISSOLVE`; `DIP` through `color`; `WIPE` along `angle_deg` with a soft
 edge; `PUSH` moves both pictures; `IRIS` opens a circle; `WHIP` pans past several pictures' widths.
@@ -928,39 +1024,127 @@ All but the dissolve set off and arrive softly; `PUSH` and `WHIP` are blurred by
   picture of every shot over its few main colours, stacked as they lie in the picture; `shots` has
   the colours as data (`{color, share, height}`). Shots that are not made yet have none.
 
+## Files for other programs
+
+`film.export_text {what}` answers `{name, what, text}`: the text of a file, to be saved under that
+name.
+
+| `what`                       | What it is                                                           |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `FOUNTAIN`                   | The script                                                           |
+| `SRT`, `VTT`                 | The subtitles; VTT names who speaks                                  |
+| `EDL`                        | The cut as CMX 3600, which every editing program reads               |
+| `OTIO`                       | The cut as OpenTimelineIO; `sounds: true` adds every sound as a clip |
+| `FCPXML`                     | The cut for Final Cut Pro and DaVinci Resolve                        |
+| `SHOT_LIST`, `SHOT_LIST_CSV` | The shots as a table to read (Markdown), or for a spreadsheet        |
+| `BREAKDOWN`, `BREAKDOWN_CSV` | Scenes and cast with what they need                                  |
+| `CREDITS`                    | Who and what has to be named                                         |
+
+A cut list speaks of picture files. With `media: FILM` that is the whole film as one file
+([film-export.md](film-export.md)), and every shot is a piece of it: the cuts are known to the other
+program, and transitions and titles are in the picture. With `media: SHOTS` every shot is a file of
+its own; `file` names them, `{shot}` in it stands for the name of the shot. `start` is the timecode
+of the first frame (01:00:00:00). `drop_frame: true` counts as a clock at 29.97 and 59.94 frames a
+second.
+
+`film.import_text {text, what, remove_missing}` reads a script, subtitles (SRT, VTT), or a cut that
+came from here as EDL or OTIO and was changed elsewhere: the order of the shots, their beginnings
+and ends, pauses between them, a shot cut in two. The shots, their scenes and their cameras stay
+what they are; what the cut asks for is done with `film.reorder`, `film.trim`, `film.shot_split` and
+`film.shot {gap}`. Shots the cut has no more are kept unless `remove_missing` is true. Clips of
+other films, effects and transitions of the other program are passed over, and the answer names
+them.
+
+## A film to begin with
+
+`film.quickstart` makes a film that plays, with everything in it: cast, sets, effects, shots with
+cameras, voices, acting, light, a look, title and credits, subtitles, music and sounds. It calls the
+operators of [the steps](#what-to-do-next) one after the other, and all it makes can be changed.
+
+| Parameter                    | What it is                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| `template`                   | A ready story (below)                                                        |
+| `script`                     | Or your own script                                                           |
+| `title`, `author`, `logline` | For the settings, the title and the credits                                  |
+| `style`, `look`              | How it is cut (`film.shots_from_script`), and a look of `look.apply_preset`  |
+| `to`                         | `SCRIPT`, `SHOTS` (people, places and cameras) or `FILM` (all of it)         |
+| `replace`                    | Puts the story in the place of the film there is; without it that is refused |
+
+| `template`  | Story                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `cosy`      | A Light for Grum: a small monster is afraid of the dark, and a boy looks at it with him    |
+| `adventure` | The Toll: a knight who fears bridges meets a fox who wants a true story for the way across |
+| `space`     | Something Green: on day four hundred of a lonely flight something begins to grow           |
+| `mystery`   | The Stolen Song: a musician has lost his song, and a detective finds who sings it now      |
+
+They last about a minute each. Called without a story, it goes on with the film there is: first
+`{template: "cosy", to: "SCRIPT"}`, change the lines, then `{}`. Everything together takes a minute
+or two. The answer has the length, scenes, cast and [steps](#what-to-do-next), and `made_by`: every
+call it made, to learn from or to make again with other values. For a scene whose place no set is
+known for it takes a meadow and says so.
+
 ## A film from its script, step by step
+
+What `film.quickstart` does at once, by hand and with a choice at each step. The film: a girl sends
+a paper boat to her father, and an old man helps it on its way.
 
 ```json
 [
-  { "op": "film.script_set", "params": { "text": "Title: The Paper Boat\n…" } },
+  {
+    "op": "film.script_set",
+    "params": {
+      "text": "Title: The Paper Boat\nAuthor: M. Lindqvist\n\nEXT. HARBOUR - MORNING\n\nMILA (9) walks to the water with a PAPER BOAT.\n\nOTTO (70) sits on a bench.\n\nOTTO\nThat is a small ship for a big sea.\n\nMILA\nIt only has to get to my dad.\n\nOtto stands up. He looks at the sea.\n\nOTTO\n(warm)\nThen it needs a good wind.\n\nMila smiles.\n"
+    }
+  },
   { "op": "film.script_breakdown", "params": { "apply": true } },
-  {
-    "op": "desk.actor_add",
-    "params": { "kind": "child", "name": "Mila", "location": [-0.6, 0, 0], "facing_deg": 90 }
-  },
-  {
-    "op": "desk.actor_add",
-    "params": { "kind": "elder", "name": "Otto", "location": [0.7, 0, 0], "facing_deg": -90 }
-  },
-  { "op": "film.role", "params": { "name": "MILA", "actor": "Mila" } },
-  { "op": "film.role", "params": { "name": "OTTO", "actor": "Otto" } },
-  { "op": "film.shots_from_script", "params": { "scene": "1" } },
-  { "op": "film.perform", "params": { "scene": "1" } },
-  { "op": "film.title", "params": { "preset": "OPENING" } },
-  { "op": "film.subtitles", "params": { "from": "SCRIPT" } },
-  { "op": "film.credits", "params": {} },
-  { "op": "film.check", "params": {} }
+  { "op": "character.create", "params": { "preset": "mila", "name": "Mila" } },
+  { "op": "character.create", "params": { "preset": "walter", "name": "Otto", "location": [1.5, 0, 0] } },
+  { "op": "film.role", "params": { "name": "MILA", "voice": "GIRL" } },
+  { "op": "film.role", "params": { "name": "OTTO", "voice": "OLD_MAN" } },
+  { "op": "set.create", "params": { "kind": "COAST", "variant": "HARBOUR", "scene": "1" } },
+  { "op": "film.shots_from_script", "params": { "scene": "1", "style": "CLASSIC" } },
+  { "op": "sound.speak_script", "params": {} },
+  { "op": "film.perform", "params": {} },
+  { "op": "light_rig.auto", "params": {} },
+  { "op": "look.apply_preset", "params": { "preset": "storybook", "target": "film" } }
 ]
 ```
 
 1. `film.script_breakdown` answers with the scenes, who is in them and how long they are.
-2. `film.shots_from_script` answers with the shots of scene 1 and the scene frames of each, and
-   solves their cameras. `film.perform` has Mila and Otto act them, places the cameras by where they
-   are now, and says what is left to animate by hand.
-3. `film.describe` shows the film so far; `film.check` says what to do next.
+2. The set takes the hour of the heading; its marks are where Mila and Otto stand, sit and walk.
+3. `film.shots_from_script` answers with the shots of the scene, their scene frames and cameras.
+4. `sound.speak_script` says the lines, and the shots get as long as those need. `film.perform` has
+   Mila and Otto act them, places the cameras by where they are now, and says in `not_acted` what is
+   left to animate by hand.
 
-With sets it is shorter still: `set.create {"kind": "INTERIOR", "scene": "1"}` before the shots
-gives the scene its place, and the actors need no positions, since the scene puts them on its marks.
+Then the edit. The first shot is called `1-010`, `<last>` stands for the name of the last one:
+
+```json
+[
+  { "op": "film.pacing", "params": {} },
+  { "op": "film.shot_time", "params": { "shot": "1-010", "by": 1.5 } },
+  { "op": "film.title", "params": { "preset": "OPENING", "shot": "1-010" } },
+  { "op": "film.shot", "params": { "shot": "<last>", "hold": 12 } },
+  {
+    "op": "film.transition",
+    "params": { "shot": "<last>", "end": true, "type": "IRIS", "center": "MILA" }
+  },
+  { "op": "film.credits", "params": {} },
+  { "op": "film.subtitles", "params": { "from": "SCRIPT" } },
+  { "op": "sound.score", "params": {} },
+  { "op": "sound.ambience", "params": {} },
+  { "op": "sound.foley", "params": {} },
+  { "op": "film.check", "params": {} },
+  { "op": "film.export_text", "params": { "what": "SHOT_LIST" } }
+]
+```
+
+5. `film.pacing` tells where the cut stands still. `film.shot_time` gives the first picture the time
+   its title needs; everything after it moves along, voices and faces too.
+6. The film closes on Mila's smile: half a second held, then the circle.
+7. Music, ambience and steps come last, for they follow the lengths of the shots.
+8. `film.check` says what is missing or wrong, each with the call that mends it. `film.describe`
+   shows the whole film as text at any time, `filmContactSheet` as pictures.
 
 ## Limits
 
@@ -976,6 +1160,12 @@ gives the scene its place, and the actors need no positions, since the scene put
 | Markers                   | 2,000                      |
 | Notes of a shot           | 200 of 2,000 characters    |
 | Subtitle cues in one call | 2,000                      |
+| Things in a drawn board   | 60                         |
+| Boards from cameras       | 40 in one call             |
+| Text of a file read       | 20,000,000 characters      |
+
+An EDL has no names for sounds, titles and colours, and no program reads the cameras: a cut list
+brings the cut, not the film. FCPXML is written only, not read.
 
 The word lists that tell a look from a walk are English. Scripts in other languages are read, parted
 into scenes and timed; their action is covered by its length alone, and only their lines are acted.

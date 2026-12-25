@@ -245,6 +245,7 @@ const pacing = defineOperator({
     'The rhythm of the cut in numbers: how long the shots are in the film and in each scene, how that changes over the film, ' +
     'what kind of film cuts like this, and what an editor would look at again, with the call that changes it.',
   category: 'Film',
+  undo: false,
   schema: z.object({ scene: refs('Numbers of the script scenes (default: the film)', 200).optional() }),
   execute(ctx, p) {
     const { doc } = ctx;

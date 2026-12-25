@@ -61,6 +61,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
               })),
               sets: sets ? sets.map((id) => collection(id) ?? 'a set that is gone') : null,
               transition: s.transition ? { type: s.transition.type, length: s.transition.length } : null,
+              ...(s.ending ? { ending: { type: s.ending.type, length: s.ending.length } } : {}),
               ...(s.gap ? { gap: s.gap } : {}),
               ...(s.speed !== 1 ? { speed: s.speed } : {}),
               ...(s.hold ? { hold: s.hold } : {}),
@@ -241,6 +242,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       x.camera ? '' : 'no camera',
       d.speed ? `speed ${d.speed}` : '',
       d.transition ? d.transition.type.toLowerCase().replace(/_/g, ' ') : '',
+      d.ending ? `ends with ${d.ending.type.toLowerCase()}` : '',
     ].filter(Boolean);
     const shows = oneLine(d.shows ?? '', SHOWS_TOLD);
     // the plan's words often hold the line already
@@ -266,6 +268,7 @@ interface ShotDetail {
   shows?: string;
   lines?: { speaker: string; text: string }[];
   transition?: { type: string } | null;
+  ending?: { type: string };
 }
 
 /** Strips of a kind, and characters of what a shot shows, that the text tells. */

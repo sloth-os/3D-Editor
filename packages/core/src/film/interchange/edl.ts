@@ -44,6 +44,7 @@ export function writeEdl(cut: CutList, o: EdlOptions = {}): string {
       out.push(`* SHOT ID: ${p.id} FROM ${p.source} FRAMES ${p.length}`);
       if (p.sceneFrames) out.push(`* SCENE FRAMES: ${p.sceneFrames.join('-')}`);
       if (p.transition) out.push(`* BEGINS WITH: ${p.transition.type} ${p.transition.length}`);
+      if (p.ending) out.push(`* ENDS WITH: ${p.ending.type} ${p.ending.length}`);
       if (p.text) out.push(`* COMMENT: ${oneLine(p.text).slice(0, 200)}`);
     }
   }

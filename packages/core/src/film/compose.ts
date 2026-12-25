@@ -189,10 +189,18 @@ function mixBy(a: FilmImage, b: FilmImage, r: PixelRect, of: (x: number, y: numb
     }
 }
 
-/** A circle that opens `b` over `a`: `open` 0 shut … 1 all of the picture. */
-export function irisInto(a: FilmImage, b: FilmImage, open: number, softness: number, r: PixelRect): void {
-  const [cx, cy] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
-  const [hx, hy] = [(r.x1 - r.x0) / 2, (r.y1 - r.y0) / 2];
+/** A circle round `at` (pixels; the middle) that opens `b` over `a`: `open` 0 shut … 1 all of the picture. */
+export function irisInto(
+  a: FilmImage,
+  b: FilmImage,
+  open: number,
+  softness: number,
+  r: PixelRect,
+  at: readonly [number, number] | null = null,
+): void {
+  const [cx, cy] = at ?? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+  // to the farthest corner
+  const [hx, hy] = [Math.max(cx - r.x0, r.x1 - cx), Math.max(cy - r.y0, r.y1 - cy)];
   const soft = Math.max(1.5, softness * (r.y1 - r.y0));
   const edge = open * (Math.sqrt(hx * hx + hy * hy) + soft);
   if (open <= 0) return;
@@ -315,6 +323,8 @@ export function transitionInto(
   rect: PixelRect,
   /** Whether `a` or `b` is nothing but the colour: a transition out of or into a gap. */
   alone: 'A' | 'B' | null = null,
+  /** The middle of an iris in pixels (null: that of the picture). */
+  center: readonly [number, number] | null = null,
 ): void {
   const step = 1 / Math.max(1, alone ? tr.length / 2 : tr.length);
   switch (tr.type) {
@@ -329,11 +339,11 @@ export function transitionInto(
       return wipeInto(a, b, 0.35 * t + 0.65 * smooth(t), tr.angle, tr.softness, rect);
     case 'IRIS': {
       const e = smooth(t);
-      if (alone !== 'B') return irisInto(a, b, e, tr.softness, rect);
+      if (alone !== 'B') return irisInto(a, b, e, tr.softness, rect, center);
       // into nothing: the circle closes over what was there
       const was: FilmImage = { ...a, data: new Uint8ClampedArray(a.data) };
       a.data.set(b.data);
-      return irisInto(a, was, 1 - e, tr.softness, rect);
+      return irisInto(a, was, 1 - e, tr.softness, rect, center);
     }
     case 'PUSH':
       return slideInto(a, b, tr.angle, 1, smoother(t), smoother(t + step / 2) - smoother(t - step / 2), rect);

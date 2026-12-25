@@ -56,7 +56,8 @@ export function shotTable(doc: SceneDoc): Table {
         s.shot.move ? String(s.shot.move).toLowerCase().replace(/_/g, ' ') : '',
         s.film.plan?.text ?? '',
         said.join(' / '),
-        s.transition ? s.transition.type.toLowerCase() : 'cut',
+        (s.transition ? s.transition.type.toLowerCase() : 'cut') +
+          (s.ending ? `, ends with ${s.ending.type.toLowerCase()}` : ''),
         s.film.status.toLowerCase().replace(/_/g, ' '),
       ];
     }),

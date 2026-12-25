@@ -29,6 +29,7 @@ export interface CutPiece {
   sceneFrames: [number, number] | null;
   camera: string;
   transition: TransitionData | null;
+  ending: TransitionData | null;
   /** What the script wants to see in it. */
   text: string;
 }
@@ -73,7 +74,7 @@ export function cutList(
         ...{ kind: 'BETWEEN', id: '', name, scene: '', start, length },
         ...{ file: media === 'FILM' ? file : null, source: media === 'FILM' ? start : 0 },
         ...{ available: media === 'FILM' ? film.length : length },
-        ...{ sceneFrames: null, camera: '', transition: null, text: '' },
+        ...{ sceneFrames: null, camera: '', transition: null, ending: null, text: '' },
       });
   };
   for (const s of film.shots) {
@@ -91,6 +92,7 @@ export function cutList(
       sceneFrames: [s.shot.frame_start, s.shot.frame_end],
       camera: (s.shot.camera && doc.getObject(s.shot.camera)?.name) || '',
       transition: s.transition,
+      ending: s.ending,
       text: s.film.plan?.text ?? '',
     });
   }

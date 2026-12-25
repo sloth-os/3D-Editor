@@ -118,6 +118,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     if (o.look) run.run(filmCall('look.apply_preset', { preset: o.look, target: 'film' }));
     steps('ACTING');
     openWithTitle();
+    closeWithEnding();
     steps('FINISH');
   }
   return { guessed };
@@ -160,6 +161,13 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     if (c.operator === 'film.shots_from_script') return filmCall(c.operator, { ...c.params, style: o.style });
     if (c.operator === 'sound.score') return filmCall(c.operator, { ...c.params, ...o.template?.music });
     return c;
+  }
+
+  /** The last shot closes the way the story asks for. */
+  function closeWithEnding(): void {
+    const last = filmTimeline(doc).shots.at(-1);
+    if (last && o.template?.ending && !last.film.transition_out)
+      run.run(filmCall('film.transition', { shot: last.shot.id, end: true, ...o.template.ending }));
   }
 
   /** The first picture lasts as long as its title takes to read. */

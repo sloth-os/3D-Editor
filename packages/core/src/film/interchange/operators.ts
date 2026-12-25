@@ -129,10 +129,10 @@ const exportText = defineOperator({
       refuse('The film has no subtitles yet: film.subtitles makes them from the script');
     if ((p.what === 'FOUNTAIN' || p.what.startsWith('BREAKDOWN')) && !doc.getScript().trim())
       refuse('The film has no script: film.script_set gives it one');
-    if (isCut && p.media === 'SHOTS' && film.shots.some((s) => s.transition))
+    if (isCut && p.media === 'SHOTS' && film.shots.some((s) => s.transition || s.ending))
       ctx.report(
         'WARNING',
-        'Some shots begin with a transition: files of single shots have none in the picture, and the cut list notes them only',
+        'Some shots begin or end with a transition: files of single shots have none in the picture, and the cut list notes them only',
       );
     const text = write[p.what]();
     return { name: `${fileName(title || 'film')}${FILM_TEXTS[p.what][0]}`, what: p.what, text };

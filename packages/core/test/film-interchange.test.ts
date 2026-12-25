@@ -112,7 +112,7 @@ describe('film.export_text', () => {
     const edl = f.text('EDL', { media: 'SHOTS', file: 'takes/{shot}.mov' });
     expect(edl).toContain('* FROM CLIP NAME: takes/030.mov');
     expect(edl).toMatch(/ BL {7}V {5}C {8}00:00:00:00 00:00:01:00 01:00:05:00 01:00:06:00/);
-    expect(f.said.join()).toMatch(/begin with a transition/);
+    expect(f.said.join()).toMatch(/begin or end with a transition/);
   });
 
   it('writes tables, the script and subtitles', () => {

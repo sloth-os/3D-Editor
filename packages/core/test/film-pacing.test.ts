@@ -24,7 +24,7 @@ describe('pacing', () => {
     const last = getShots(e.doc)[6];
     e.ok('desk.shot_update', { shot: '070', framing: 'medium' });
     e.doc.updateShotFilm(last.id, {
-      plan: { purpose: 'REACTION', who: [], over: null, what: '', text: '', lines: [] },
+      plan: { purpose: 'REACTION', who: [], what: '', text: '', lines: [] },
     });
     const r = e.ok('film.pacing');
     expect(r.film.shots).toBe(7);
@@ -39,7 +39,12 @@ describe('pacing', () => {
 
 describe('film.reorder', () => {
   it('puts shots and scenes at another place', () => {
-    expect(reordered(['a', 'b', 'c', 'd'], new Set(['a', 'c']), { after: 'd' })).toEqual(['b', 'd', 'a', 'c']);
+    expect(reordered(['a', 'b', 'c', 'd'], new Set(['a', 'c']), { after: 'd' })).toEqual([
+      'b',
+      'd',
+      'a',
+      'c',
+    ]);
     const e = cut([24, 48, 24, 48], 2);
     const undo = undoManager(e.doc);
     e.ok('film.reorder', { scene: '2', before: '1' });

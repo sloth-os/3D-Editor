@@ -1,6 +1,7 @@
 import { docChangeToken } from '../doc/change-token';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { FilmSettings, ShotData, StripData } from '../doc/types';
+import { boxCenter, DeskScene, projectPoint } from '../desk/layout';
+import type { FilmSettings, ShotData, StripData, TransitionData } from '../doc/types';
 import type { ExportRenderDocument } from '../export/document';
 import { estimateFinishBytes, gradePicture, lookMovesWithFilm } from '../look/finish';
 import { lookLut, type LookLut } from '../look/lut';
@@ -141,6 +142,14 @@ function movesWithFilm(doc: SceneDoc, index: FilmIndex, shot: string): boolean {
 function emptyColor(index: FilmIndex, frame: number): readonly number[] {
   const { timeline: t, film } = index;
   const next = t.shots.find((s) => s.start > frame);
+  const before = t.shots[(next?.index ?? t.shots.length) - 1];
+  if (before?.ending) {
+    const from = before.ending.color;
+    if (!next?.transition) return from;
+    // from the colour one ended in to the one the next comes from
+    const w = (frame - before.start - before.length + 0.5) / next.gap;
+    return next.transition.color.map((v, k) => from[k] + (v - from[k]) * Math.min(1, Math.max(0, w)));
+  }
   if (!next) return t.shots.length && film.fade_out > 0 ? film.fade_color : [0, 0, 0];
   if (next.index === 0 && film.fade_in > 0) return film.fade_color;
   return next.transition ? next.transition.color : [0, 0, 0];
@@ -316,6 +325,8 @@ interface FrameCache {
   layers: Map<string, Layer | null>;
   layouts: Map<string, TitleLayout>;
   luts: Map<string, LookLut | null>;
+  /** What the cameras see, for an iris that follows somebody. */
+  scene?: DeskScene;
 }
 
 const caches = new WeakMap<SceneDoc, FrameCache>();
@@ -332,6 +343,7 @@ function cacheOf(doc: SceneDoc): FrameCache {
     c.layers.clear();
     c.layouts.clear();
     c.luts.clear();
+    c.scene = undefined;
     c.token = token;
   }
   return c;
@@ -441,7 +453,8 @@ export function renderFilmFrame(
     // the renderer's picture belongs to us: it makes a new one each time
     if (mix) {
       const b = side(mix.to, plan.views.to, mix.transition.color);
-      transitionInto(out, b, mix.transition, mix.t, rect, view ? (mix.to ? null : 'B') : 'A');
+      const center = irisCenter(doc, cache, mix.to ?? view, mix.transition, rect, width, height);
+      transitionInto(out, b, mix.transition, mix.t, rect, view ? (mix.to ? null : 'B') : 'A', center);
     }
     // 4: the film's opening and closing
     if (plan.fade < 1) {
@@ -482,6 +495,34 @@ export function renderFilmFrame(
       }
     }
   }
+}
+
+/**
+ * The pixel an iris closes on or opens from, null for the middle of the picture. An object is followed as the shot's
+ * camera sees it, an actor by the face; what is out of the picture draws the circle to its edge.
+ */
+function irisCenter(
+  doc: SceneDoc,
+  cache: FrameCache,
+  view: FilmView | null,
+  tr: TransitionData,
+  r: PixelRect,
+  width: number,
+  height: number,
+): [number, number] | null {
+  const { center } = tr;
+  if (tr.type !== 'IRIS' || !center) return null;
+  if (typeof center !== 'string') return [r.x0 + center[0] * (r.x1 - r.x0), r.y0 + center[1] * (r.y1 - r.y0)];
+  const camera = view?.shot.shot.camera;
+  if (!camera || !doc.getObject(center)) return null;
+  const scene = (cache.scene ??= new DeskScene(doc));
+  const eye = scene.camera(camera, view.sceneFrame);
+  const seen = scene.subject(center, view.sceneFrame);
+  if (!eye || !seen) return null;
+  const at = projectPoint(eye, seen.actor ? seen.eyes : boxCenter(scene.bounds(center, view.sceneFrame)));
+  if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+  const within = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+  return [within(((at.x + 1) / 2) * width, r.x0, r.x1), within(((1 - at.y) / 2) * height, r.y0, r.y1)];
 }
 
 /** Where strips are drawn: the picture's size, the film's shape in it, and its frames a second. */

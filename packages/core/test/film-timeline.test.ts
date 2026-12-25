@@ -228,6 +228,31 @@ describe('the film’s timeline', () => {
     expect(filmTimeline(tight).shots[0]).toMatchObject({ speed: 1, gap: 0, hold: 0, start: 0, length: 24 });
   });
 
+  it('ends a shot by itself, before a gap, a cut and the end of the film', () => {
+    const doc = doc3();
+    const out = (length: number) => ({ ...defaultTransition('IRIS'), length });
+    doc.updateShotFilm(S[0], { transition_out: out(6) });
+    doc.updateShotFilm(S[1], { gap: 10, transition: dissolve(8), transition_out: out(4) });
+    doc.updateShotFilm(S[2], { transition: null, transition_out: out(400) });
+    doc.updateFilm({ tail: 0, fade_in: 0, fade_out: 3 });
+    const film = filmTimeline(doc);
+    const [a, b, c] = film.shots;
+    const t = (f: number) => filmPictureAt(film, f)!.mix?.t ?? null;
+    const [end, cut] = [a.start + a.length, b.start + b.length];
+    // all of it is the shot's own, also where the next one comes out of the gap
+    expect([a.ending!.length, t(end - 7), t(end - 6), t(end - 1)]).toEqual([6, null, 0.5 / 6, 5.5 / 6]);
+    expect(filmPictureAt(film, end - 1)!.mix!.to).toBeNull();
+    expect(t(b.start)).toBe(0.125);
+    // before a cut its last frame is the closed one
+    expect([cut - 5, cut - 4, cut - 1].map(t)).toEqual([null, 0.25, 1]);
+    // the film's own fade gives way to it, and it is no longer than the shot
+    expect([c.ending!.length, t(film.length - 1)]).toEqual([c.length, 1]);
+    expect(filmFade(film, doc.getFilm(), film.length - 1)).toBe(1);
+    // a transition over the cut goes before it
+    doc.updateShotFilm(S[2], { transition: dissolve(4) });
+    expect(filmTimeline(doc).shots.map((s) => s.ending?.length ?? null)).toEqual([6, null, c.length - 2]);
+  });
+
   it('shortens transitions to what the shots around them have', () => {
     const doc = doc3([
       [1, 24],
