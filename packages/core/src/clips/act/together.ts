@@ -478,7 +478,16 @@ function hugOf(
   }
   // clothes give a little
   const d = best.d - 0.012 * tall(small);
-  return { small, big, ratio, kneels, down, d, aside: best.aside, clip: (f: Figure) => clipOf(f, best.tilt, best.side) };
+  return {
+    small,
+    big,
+    ratio,
+    kneels,
+    down,
+    d,
+    aside: best.aside,
+    clip: (f: Figure) => clipOf(f, best.tilt, best.side),
+  };
 }
 
 /** When the arms open in a hug, and when they are shut (s). */
@@ -503,8 +512,7 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
   }
   // the arms open on the last steps
   const f0 = Math.max(o.frame, start - (came.moved > 0.06 || kneels ? Math.round(0.5 * fps) : 0));
-  for (const f of [a, b])
-    applyClip(doc, f.meta.id, h.clip(f), { frame: f0, layer: 'upper', blend_in: 3 });
+  for (const f of [a, b]) applyClip(doc, f.meta.id, h.clip(f), { frame: f0, layer: 'upper', blend_in: 3 });
   const [t0, t1] = [f0 + Math.round(SHUT * fps), f0 + Math.round((SHUT + T) * fps)];
   // each to the back the other one has now
   const [A, B] = [reacher(doc, a.meta.id), reacher(doc, b.meta.id)];

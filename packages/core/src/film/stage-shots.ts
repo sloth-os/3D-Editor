@@ -788,7 +788,14 @@ function placeView(
 
 // ---------------------------------------------------------------------------- things
 
-/** The angles somebody alone is filmed from when a piece of the set is before the planned one, the best first. */
+/** How much stands before what a camera shows: 0 nothing; a piece of the set counts more than somebody passing. */
+const hidden = (r: {
+  blocked?: unknown;
+  occluded: readonly { frames: readonly number[]; body_frames: readonly number[] }[];
+}): number =>
+  (r.blocked ? 100 : 0) + r.occluded.reduce((n, x) => n + x.frames.length + 0.5 * x.body_frames.length, 0);
+
+/** The angles to film from when something stands before the planned one, the best first. */
 const OTHER_ANGLES: readonly (DeskAngle | null)[] = [
   null,
   'three_quarter_left',
@@ -1341,24 +1348,43 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       said = said.filter(([, text]) => !stuck.some((s) => text.startsWith(`Shot '${s.name}'`)));
       for (const s of solveShotCameras(quiet, [...ids], how)) solved.set(s.id, s);
     }
-    // a piece of the set stands before what is shown from the angle it was planned with: from another then
+    // a piece of the set, or somebody else, stands before what is shown from the angle it was planned with: from
+    // another then, or from the one that shows the most
     for (const s of getShots(doc)) {
-      if (!solved.get(s.id)?.blocked || s.framing === 'over_shoulder' || s.subjects.length !== 1) continue;
+      if (s.framing === 'over_shoulder' || !s.subjects.length || s.subjects.length > 2) continue;
       if (views.has(s.id) || things.has(s.id) || watched.has(s.id)) continue;
-      const planned = s.angle;
-      const tried: typeof said = [];
-      const others: readonly (DeskAngle | null)[] = ranked.get(s.id) ?? OTHER_ANGLES;
-      for (const angle of [...others.filter((a) => a !== planned), planned]) {
+      const first = solved.get(s.id);
+      if (!first || !hidden(first)) continue;
+      const from = (angle: DeskAngle | null, move: ShotData['move']) => {
         setShots(
           doc,
-          getShots(doc).map((x) => (x.id === s.id ? { ...x, angle } : x)),
+          getShots(doc).map((x) => (x.id === s.id ? { ...x, angle, move } : x)),
         );
-        tried.length = 0;
-        const [r] = solveShotCameras({ ...ctx, report: (...x) => void tried.push(x) }, [s.id], how);
-        solved.set(s.id, r);
-        if (!r.blocked) break;
+        const tells: typeof said = [];
+        const [r] = solveShotCameras({ ...ctx, report: (...x) => void tells.push(x) }, [s.id], how);
+        return { angle, move, r, tells, hides: hidden(r) };
+      };
+      let best: Omit<ReturnType<typeof from>, 'r'> & { r: typeof first } = {
+        ...{ angle: s.angle, move: s.move, r: first },
+        ...{ tells: [], hides: hidden(first) },
+      };
+      let last = best;
+      const others: readonly (DeskAngle | null)[] = ranked.get(s.id) ?? OTHER_ANGLES;
+      const ways = others.filter((a) => a !== s.angle).map((a) => [a, s.move] as const);
+      // a camera that goes along may get behind somebody: one that stands
+      const stands = !!s.move && FOLLOW_MOVES.has(s.move);
+      for (const [angle, move] of [
+        ...ways,
+        ...(stands ? [s.angle, ...others].map((a) => [a, null] as const) : []),
+      ]) {
+        last = from(angle, move);
+        if (last.hides < best.hides) best = last;
+        if (!best.hides) break;
       }
-      said = [...said.filter(([, text]) => !text.startsWith(`Shot '${s.name}'`)), ...tried];
+      if (last.r === first) continue;
+      if (last !== best) best = from(best.angle, best.move);
+      solved.set(s.id, best.r);
+      said = [...said.filter(([, text]) => !text.startsWith(`Shot '${s.name}'`)), ...best.tells];
     }
     for (const s of solved.values())
       out.solved.push({

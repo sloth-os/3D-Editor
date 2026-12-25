@@ -38,6 +38,10 @@ describe('two with each other', () => {
     expect(r.not_acted).toEqual([]);
     const shakes = r.acts.filter((a) => a.does.startsWith('handshake'));
     expect(shakes).toHaveLength(1);
+    // they meet when the acting says so, not once the feet have closed
+    const [begins] = shakes[0].frames;
+    const gap = (f: number) => near(at(y.doc, y.id('Anna'), f, 'hand.R'), at(y.doc, y.id('Ben'), f, 'hand.R'));
+    expect(gap(begins + 18)).toBeLessThan(0.25);
     const gaps = [];
     for (let f = shakes[0].frames[0]; f <= shakes[0].frames[1]; f += 3)
       gaps.push(near(at(y.doc, y.id('Anna'), f, 'hand.R'), at(y.doc, y.id('Ben'), f, 'hand.R')));
@@ -56,6 +60,8 @@ describe('two with each other', () => {
     const last = r.frame_end;
     const arm = near(at(y.doc, y.id('Anna'), last, 'hand.R'), at(y.doc, y.id('Ben'), last, 'chest'));
     expect(arm).toBeGreaterThan(0.3);
+    // … and stands as near to him as one talks
+    expect(apart(at(y.doc, y.id('Anna'), last), at(y.doc, y.id('Ben'), last))).toBeGreaterThan(0.6);
   });
 
   it('does nothing to somebody who sits but reach for them', () => {

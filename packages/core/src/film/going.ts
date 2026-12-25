@@ -133,7 +133,7 @@ function saidPassage(d: ScriptDeed, scene: PlaceOfScene, there: boolean): Passag
   const own = where !== '' && isPlaceOf(scene, where);
   if (d.kind === 'ENTER') {
     if (COMES.test(d.verb)) return 'IN';
-    if (way?.how !== 'in') return way?.how === 'from' || !way ? 'IN' : null;
+    if (way?.how !== 'in') return !way || /^(?:from|out)$/.test(way.how) ? 'IN' : null;
     // 'comes in', 'drifts into view'; 'into the sea', 'into the chair' is from where one is
     if (!where || own || VIEW.test(where)) return way.who ? null : 'IN';
     const inside = ROOMS.test(where);

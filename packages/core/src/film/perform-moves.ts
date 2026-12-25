@@ -120,7 +120,8 @@ export class PerformMoves {
     const { who } = p.b;
     const { room } = this.o;
     const [near] = goal.places;
-    const there = !!near && p.stance === 'stand' && !goal.seat && flat(near, p.at) < (goal.exact ? 0.05 : 0.3);
+    const there =
+      !!near && p.stance === 'stand' && !goal.seat && flat(near, p.at) < (goal.exact ? 0.05 : 0.3);
     if (there && !goal.out) {
       const yaw = goal.yaw(p.at);
       if (yaw !== null) this.turn(p, yaw, t.from, text);

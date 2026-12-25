@@ -95,8 +95,10 @@ export class PerformGoals {
     for (const m of this.s.o.marks) {
       if (isSeat(m) !== seat) continue;
       const how = markCalled(m, word);
-      if (!how || this.s.taken(m.at, p.b, p, 0.6)) continue;
-      const score = 10 * how - flat(m.at, p.at);
+      const taken = this.s.taken(m.at, p.b, p, 0.6);
+      // before a door there is room for two
+      if (!how || (taken && seat)) continue;
+      const score = 10 * how - flat(m.at, p.at) - (taken ? 5 : 0);
       if (!best || score > best.score) best = { m, score };
     }
     return best?.m ?? null;

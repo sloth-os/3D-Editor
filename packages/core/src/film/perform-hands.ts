@@ -68,6 +68,8 @@ const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/
 const PICKS_UP = 'pick_up';
 /** The clip of hands on a wheel. */
 const STEERS = 'turn_wheel';
+/** Work that goes on until they do or say something else. */
+const WORK = /^(?:stir_pot|eat|type|read)$/;
 /** How long what two do together lasts, and how long they hold it (s). */
 const TOGETHER_S: Readonly<Record<Bodies, number>> = {
   hug: 4.2,
@@ -130,11 +132,12 @@ export class PerformHands extends PerformMoves {
     p: Player,
     clip: ActClip,
     from: number,
-    to: number,
+    by: number,
     text: string,
     strength = 1,
     at?: HandsAt,
   ): number {
+    const to = WORK.test(clip.id) ? Math.max(by, this.needed(p.b.who, true) - this.frames(0.3)) : by;
     const upper = clip.from !== p.stance || p.stance !== 'stand' || (p.way !== null && p.way.to > from + 4);
     const own = this.frames(clip.seconds);
     const speed = clip.loops
@@ -332,7 +335,26 @@ export class PerformHands extends PerformMoves {
       what,
       seconds: HOLDS_S[what],
     });
+    if (what === 'hug' && !this.stepsApart(p, other, to, b.text)) this.stepsApart(other, p, to, b.text);
     return null;
+  }
+
+  /** After a hug one goes back as far as one talks, eyes on the other; false without room for it. */
+  private stepsApart(p: Player, other: Player, from: number, text: string): boolean {
+    const away = yawTo(other.at, p.at);
+    const d = Math.max(0.75, 0.27 * (p.b.height + other.b.height));
+    for (const r of [d, 0.8 * d, 0.65 * d])
+      for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+        const [x, y] = [other.at[0] + r * Math.sin(away + off), other.at[1] - r * Math.cos(away + off)];
+        const at = this.s.roomAt(p, x, y, p.at[2], p.yaw);
+        if (!at) continue;
+        const goal = { places: [at], yaw: () => null, what: other.b.who, backwards: true };
+        if (this.walk(p, goal, { from, to: from + this.frames(1) }, 0.7, text, 'step')) continue;
+        this.gaze.look(p, { type: 'WHO', who: other.b.who }, from, text);
+        this.gaze.look(other, { type: 'WHO', who: p.b.who }, from + 4, text);
+        return true;
+      }
+    return false;
   }
 
   // --------------------------------------------------------------------------------------- doors

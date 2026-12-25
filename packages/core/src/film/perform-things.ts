@@ -23,7 +23,7 @@ export type ThingAct = { p: Performer; a: ActOfType<'HOLD' | 'FLY'> };
 
 /** The clips that move the arm which has something in its hand; over the others it is carried before the body. */
 const USES_HAND =
-  /^(?:pose:.+|pick_up|put_down|throw|catch|lift_lamp|signal_lamp|eat|drink|read|phone|wave|point|tap_glass|shake_lever|turn_wheel|push|pull|climb|hug|clap|cheer|beckon|halt|type|dance.*)$/;
+  /^(?:pose:.+|pick_up|put_down|throw|catch|lift_lamp|signal_lamp|eat|stir_pot|drink|read|phone|wave|point|tap_glass|shake_lever|turn_wheel|push|pull|climb|hug|clap|cheer|beckon|halt|type|dance.*)$/;
 
 const G = 9.81;
 /** Turns a second of what is thrown. */

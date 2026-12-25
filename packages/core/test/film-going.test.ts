@@ -158,7 +158,9 @@ describe('doors', () => {
   });
 
   it('has whoever opens the door and comes in be on the other side of it before', () => {
-    const scene = sceneOf('BEN sits at the bench.\n\nANNA opens the door and comes in.\n\nBEN\nYou are late.');
+    const scene = sceneOf(
+      'BEN sits at the bench.\n\nANNA opens the door and comes in.\n\nBEN\nYou are late.',
+    );
     const here = presenceOf(scene);
     const beat = scene.beats.find((b) => b.deeds.some((d) => d.verb === 'open'))!;
     const [opens, comes] = beat.deeds;
@@ -168,5 +170,12 @@ describe('doors', () => {
     const stays = sceneOf('BEN sits at the bench.\n\nANNA opens the door.\n\nANNA walks to the bench.');
     const there = presenceOf(stays);
     expect(stays.beats.flatMap((b) => b.deeds).map((d) => there.passage('ANNA', d))).not.toContain('IN');
+  });
+});
+
+describe('who comes out', () => {
+  it('was not there before', () => {
+    const scene = sceneOf('BEN sits at the bench.\n\nANNA comes out.\n\nANNA\nHello.', 'EXT. YARD - DAY');
+    expect(presenceOf(scene).comes('ANNA')).toBe(1);
   });
 });
