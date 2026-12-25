@@ -4,11 +4,12 @@ import {
   type SoundBus,
   type SoundData,
   type SoundRecipe,
+  type SoundRoom,
   type StripData,
 } from '../doc/film-types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { fpsRational } from '../export/timing';
-import { filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../film/timeline';
+import { filmShotAt, filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../film/timeline';
 import { LIMIT_AFTER, LIMIT_BEFORE, LIMIT_CELL, limitGains } from './dsp/limit';
 import { findSoundGenerator, renderRecipe } from './generators';
 import {
@@ -22,6 +23,7 @@ import {
 } from './loudness';
 import { atMostStereo, SOUND_RATE, soundSamples, type PcmSound } from './pcm';
 import { readAt } from './resample';
+import { inSpace, spaceKey, spaceOf, tailSeconds, type SoundSpace } from './space';
 import { isWav, readWav } from './wav';
 
 /*
@@ -115,6 +117,8 @@ export interface MixLevels {
 interface Voice {
   strip: StripData;
   sound: SoundData;
+  /** What it is heard through (null: nothing). */
+  space: SoundSpace | null;
   /** First film sample, and the one after the last. */
   from: number;
   to: number;
@@ -127,8 +131,9 @@ interface Voice {
   /** Whether it starts or stops in the middle of the sound. */
   openCut: boolean;
   endCut: boolean;
-  /** Its envelope in film samples from its start. */
+  /** Its envelope in film samples from its start, and where it is over the strip. */
   envelope: readonly (readonly [number, number])[];
+  pans: readonly (readonly [number, number])[];
 }
 
 interface Chunk {
@@ -157,6 +162,7 @@ export class FilmMixer {
   levels: MixLevels | null = null;
 
   private readonly strips: FilmStrip[];
+  private readonly rooms: ReadonlyMap<string, SoundRoom | null>;
   private readonly sounds = new Map<string, { data: SoundData; bytes: Uint8Array | null }>();
   private readonly files = new Map<string, PcmSound>();
   private readonly sources = new Map<string, PcmSound>();
@@ -183,6 +189,8 @@ export class FilmMixer {
       const data = doc.getSound(id);
       if (data) this.sounds.set(id, { data, bytes: data.source === 'FILE' ? doc.getSoundBytes(id) : null });
     }
+    const { scenes } = doc.getFilm();
+    this.rooms = new Map(this.film.shots.map((s) => [s.shot.id, scenes[s.film.scene]?.room ?? null]));
     this.wanted = new Set(opts.buses ?? SOUND_BUSES);
   }
 
@@ -250,11 +258,19 @@ export class FilmMixer {
       : this.files.has(data.id);
   }
 
-  /** The samples of a sound; those of recipes are made when they are first heard. */
-  private source(data: SoundData): PcmSound {
-    if (data.source === 'FILE') return this.files.get(data.id)!;
-    let s = this.sources.get(data.id);
-    if (!s) this.sources.set(data.id, (s = (this.opts.render ?? renderRecipe)(data.recipe!)));
+  /**
+   * The samples of a sound, as it is heard in a space; those of recipes and of spaces are made when they are
+   * first heard.
+   */
+  private source(data: SoundData, space: SoundSpace | null = null, loop = false): PcmSound {
+    if (data.source === 'FILE' && !space) return this.files.get(data.id)!;
+    const key = sourceKey(data, space, loop);
+    let s = this.sources.get(key);
+    if (!s) {
+      if (space) s = inSpace(this.source(data), space, loop);
+      else s = (this.opts.render ?? renderRecipe)(data.recipe!);
+      this.sources.set(key, s);
+    }
     return s;
   }
 
@@ -275,13 +291,19 @@ export class FilmMixer {
       const step = (rate * speed) / SOUND_RATE;
       const begin = step === 1 ? Math.round(strip.offset * rate) : strip.offset * rate;
       const from = filmSample(start, fps);
-      const ends = strip.loop ? Infinity : from + Math.max(0, Math.ceil((samples - begin) / step));
-      const asked = strip.frame_length > 0 ? filmSample(start + length, fps) : Infinity;
+      const over = strip.loop ? Infinity : from + Math.max(0, Math.ceil((samples - begin) / step));
+      const space = spaceOf(strip, this.roomAt(strip, start));
+      const tail = strip.fade_out > 0 ? 0 : Math.round(tailSeconds(space) * rate) / step;
+      const ends = over + tail;
+      let asked = strip.frame_length > 0 ? filmSample(start + length, fps) : Infinity;
+      // a strip as long as its sound does not cut off the room it sounds in
+      if (tail && asked >= over - SOUND_RATE / fps) asked = Infinity;
       const to = Math.min(this.length, asked, ends);
       if (to <= Math.max(0, from)) continue;
       this.voices.push({
         strip,
         sound,
+        space,
         from,
         to,
         step,
@@ -292,6 +314,7 @@ export class FilmMixer {
         openCut: begin > 0 || from < 0,
         endCut: to < ends,
         envelope: strip.envelope.map(([f, db]) => [filmSample(f, fps), db] as const),
+        pans: (strip.pan_curve ?? []).map(([f, pan]) => [filmSample(f, fps), pan] as const),
       });
       if (strip.bus === 'DIALOGUE') this.spoken.push(...this.wordsOf(this.voices[this.voices.length - 1]));
     }
@@ -305,6 +328,12 @@ export class FilmMixer {
       else joined.push([a, b]);
     }
     this.spoken = joined;
+  }
+
+  /** The room of the scene a strip is in: of its shot's, else of the shot it begins in. */
+  private roomAt(strip: StripData, start: number): SoundRoom | null {
+    const shot = strip.shot ?? filmShotAt(this.film, Math.max(0, Math.floor(start)))?.shot.id;
+    return (shot && this.rooms.get(shot)) || null;
   }
 
   /** When a line is heard in the film: by its words, else by where the sound is loud. */
@@ -349,20 +378,7 @@ export class FilmMixer {
     const t = sample - v.from;
     const left = v.to - sample;
     let g = v.gain;
-    const curve = v.envelope;
-    if (curve.length) {
-      let db = curve[curve.length - 1][1];
-      if (t <= curve[0][0]) db = curve[0][1];
-      else
-        for (let i = 1; i < curve.length; i++)
-          if (t < curve[i][0]) {
-            const [a, x] = curve[i - 1];
-            const [b, y] = curve[i];
-            db = x + ((y - x) * (t - a)) / Math.max(1, b - a);
-            break;
-          }
-      g *= dbToGain(db);
-    }
+    if (v.envelope.length) g *= dbToGain(along(v.envelope, t));
     // the same power while one strip fades into another
     if (v.fadeIn > 0 && t < v.fadeIn) g *= Math.sin((Math.PI / 2) * Math.max(0, t / v.fadeIn));
     if (v.fadeOut > 0 && left < v.fadeOut) g *= Math.sin((Math.PI / 2) * Math.max(0, left / v.fadeOut));
@@ -379,7 +395,7 @@ export class FilmMixer {
     const a = Math.max(at, v.from, 0);
     const b = Math.min(at + CHUNK, v.to);
     if (b <= a) return;
-    const src = this.source(v.sound).channels;
+    const src = this.source(v.sound, v.space, v.strip.loop).channels;
     const n = b - a;
     const pos = v.begin + (a - v.from) * v.step;
     const read = src.slice(0, 2).map((c) => {
@@ -387,22 +403,30 @@ export class FilmMixer {
       readAt(c, pos, v.step, x, 0, n, v.strip.loop);
       return x;
     });
-    const pan = Math.max(-1, Math.min(1, v.strip.pan));
     const [l, r] = out;
-    // a mono sound keeps its power wherever it is; of a stereo sound one side moves over to the other
-    const x = ((pan + 1) * Math.PI) / 4;
     const mono = read.length === 1;
-    const [ll, lr, rl, rr] = mono
-      ? [Math.cos(x), 0, Math.sin(x), 0]
-      : pan < 0
-        ? [1, -pan * Math.SQRT1_2, 0, 1 + pan]
-        : [1 - pan, 0, pan * Math.SQRT1_2, 1];
+    const { pans } = v;
+    const [ll, lr, rl, rr] = panGains(v.strip.pan, mono);
     const p = read[0];
     const q = read[mono ? 0 : 1];
     for (let c = Math.floor(a / CELL); c * CELL < b; c++) {
       const g0 = this.levelAt(v, c * CELL);
       const slope = (this.levelAt(v, (c + 1) * CELL) - g0) / CELL;
       const end = Math.min(b, (c + 1) * CELL);
+      if (pans.length) {
+        // over a cell (0.7 ms) a pan hardly moves: it goes there straight
+        const here = panGains(along(pans, c * CELL - v.from), mono);
+        const then = panGains(along(pans, (c + 1) * CELL - v.from), mono);
+        for (let s = Math.max(a, c * CELL); s < end; s++) {
+          const k = (s - c * CELL) / CELL;
+          const g = g0 + slope * (s - c * CELL);
+          const u = p[s - a] * g;
+          const w = q[s - a] * g;
+          l[s - at] += u * (here[0] + (then[0] - here[0]) * k) + w * (here[1] + (then[1] - here[1]) * k);
+          r[s - at] += u * (here[2] + (then[2] - here[2]) * k) + w * (here[3] + (then[3] - here[3]) * k);
+        }
+        continue;
+      }
       for (let s = Math.max(a, c * CELL); s < end; s++) {
         const g = g0 + slope * (s - c * CELL);
         const u = p[s - a] * g;
@@ -440,7 +464,11 @@ export class FilmMixer {
   private letGo(at: number): void {
     if (!this.sources.size) return;
     const near = new Set<string>();
-    for (const v of this.voices) if (v.from < at + NEAR && v.to > at - NEAR) near.add(v.sound.id);
+    for (const v of this.voices)
+      if (v.from < at + NEAR && v.to > at - NEAR) {
+        near.add(sourceKey(v.sound, null, false));
+        near.add(sourceKey(v.sound, v.space, v.strip.loop));
+      }
     for (const id of [...this.sources.keys()]) if (!near.has(id)) this.sources.delete(id);
   }
 
@@ -559,6 +587,32 @@ export class FilmMixer {
   stemBlock(bus: SoundBus, start: number, n: number): [Float32Array, Float32Array] {
     return this.finish(start, n, [bus]);
   }
+}
+
+const sourceKey = (data: SoundData, space: SoundSpace | null, loop: boolean): string =>
+  space ? `${data.id} ${spaceKey(space)}${loop ? ' loop' : ''}` : data.id;
+
+/** The value of a curve of [sample, value] points at a sample, straight between them. */
+function along(points: readonly (readonly [number, number])[], t: number): number {
+  if (t <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++)
+    if (t < points[i][0]) {
+      const [a, x] = points[i - 1];
+      const [b, y] = points[i];
+      return x + ((y - x) * (t - a)) / Math.max(1, b - a);
+    }
+  return points[points.length - 1][1];
+}
+
+/**
+ * What each side gets of the left and the right channel. A mono sound keeps its power wherever it is; of a
+ * stereo sound one side moves over to the other.
+ */
+function panGains(at: number, mono: boolean): [number, number, number, number] {
+  const pan = Math.max(-1, Math.min(1, at));
+  const x = ((pan + 1) * Math.PI) / 4;
+  if (mono) return [Math.cos(x), 0, Math.sin(x), 0];
+  return pan < 0 ? [1, -pan * Math.SQRT1_2, 0, 1 + pan] : [1 - pan, 0, pan * Math.SQRT1_2, 1];
 }
 
 /** Stretches in which a sound is loud, in seconds: where a line without word times is spoken. */

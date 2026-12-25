@@ -88,6 +88,7 @@ export function splitStrip(
         ...s.envelope.filter((p) => p[0] > at).map((p) => [p[0] - at, p[1]] as [number, number]),
       ];
     }
+    if (s.pan_curve?.length) b.pan_curve = cutEnvelope(s.pan_curve, at);
   }
   // the words are there already where the second half begins
   if (s.type === 'TITLE' && s.style.animation !== 'NONE' && s.style.animation !== 'FADE')
@@ -119,6 +120,7 @@ export function trimStripStart(s: StripData, by: number, length: number, o: { fp
   if (s.type === 'SOUND') {
     patch.offset = Math.max(0, s.offset + (d / o.fps) * s.speed);
     if (s.envelope.length) patch.envelope = cutEnvelope(s.envelope, d);
+    if (s.pan_curve?.length) patch.pan_curve = cutEnvelope(s.pan_curve, d);
   }
   return { by: d, patch };
 }

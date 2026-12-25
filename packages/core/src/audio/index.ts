@@ -6,6 +6,7 @@ export * from './loudness';
 export * from './spectrum';
 export * from './generators';
 export * from './mixer';
+export * from './space';
 export * from './library';
 export * from './files';
 export * from './voice';
