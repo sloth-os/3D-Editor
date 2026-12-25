@@ -131,6 +131,13 @@ const tupleSize = (s: JsonSchema): number => {
   return s.minItems !== undefined && s.minItems === s.maxItems && s.minItems <= 4 ? s.minItems : 0;
 };
 
+/** How long the vectors are that a tuple is made of (`[[x, y, z], [x, y, z]]`, two ends); null: it is made of others. */
+const vectorSizes = (s: JsonSchema): number[] | null => {
+  const items = s.prefixItems ?? (Array.isArray(s.items) ? s.items : null);
+  const sizes = items?.map((i) => tupleSize(unwrap(i))) ?? [];
+  return sizes.length && sizes.every((n) => n > 0) ? sizes : null;
+};
+
 function drawField(p: ParamFormProps, c: FieldContext): ComponentChildren | undefined {
   const { schema: s, raw, key, value } = c;
   const alts = alternatives(raw);
@@ -237,7 +244,10 @@ function drawField(p: ParamFormProps, c: FieldContext): ComponentChildren | unde
     const n = tupleSize(s);
     if (n === 3 && POINT_KEY.test(key) && !/degree|radian/i.test(s.description ?? ''))
       return row(<PointField s={p.s} c={c} />);
-    if (n || item?.enum || s.prefixItems) return undefined;
+    if (n || item?.enum) return undefined;
+    const sizes = vectorSizes(s);
+    if (sizes) return <VectorGroup c={c} sizes={sizes} />;
+    if (s.prefixItems) return <JsonField c={c} />;
     if (!item) return <JsonField c={c} />;
     if (typeOf(item) === 'object' && item.properties) return <PartList p={p} c={c} item={item} />;
     if (alternatives(s.items as JsonSchema).length === 1 && tupleSize(item))
@@ -803,6 +813,49 @@ function TakeOut(p: { label: string; onClick: () => void }) {
 
 /** At most this many rows of a list are drawn: longer ones are data, not something typed. */
 const MOST_LIST_ROWS = 60;
+
+/** A few vectors that belong together (the two ends of an edge): all of them, or none. */
+function VectorGroup({ c, sizes }: { c: FieldContext; sizes: readonly number[] }) {
+  const given = Array.isArray(c.value) ? (c.value as unknown[][]) : null;
+  const all = sizes.map((n, i) => Array.from({ length: n }, (_, j) => Number(given?.[i]?.[j] ?? 0)));
+  return (
+    <div class="param-list" data-testid={c.testId}>
+      <div class="param-list-head">
+        <label title={c.schema.description}>{c.label}</label>
+        {!given ? (
+          <button
+            type="button"
+            class="btn icon"
+            title="Set it"
+            aria-label={`${c.label}: set it`}
+            data-testid={c.testId ? `${c.testId}-add` : undefined}
+            onClick={() => c.onChange(all, true)}
+          >
+            <Icon name="plus" size={12} />
+          </button>
+        ) : (
+          !c.required && <TakeOut label={`${c.label}: leave it out`} onClick={() => cleared(c)} />
+        )}
+      </div>
+      {given &&
+        all.map((v, i) => (
+          <div key={i} class="param-list-row">
+            <VectorField
+              value={v}
+              step={0.01}
+              testId={c.testId ? `${c.testId}-${i}` : undefined}
+              onChange={(x, final) =>
+                c.onChange(
+                  all.map((y, j) => (j === i ? x : y)),
+                  final,
+                )
+              }
+            />
+          </div>
+        ))}
+    </div>
+  );
+}
 
 function TupleList({ c, item }: { c: FieldContext; item: JsonSchema }) {
   const list = Array.isArray(c.value) ? (c.value as number[][]) : [];
