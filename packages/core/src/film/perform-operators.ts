@@ -33,7 +33,7 @@ function inWords(a: Act, fps: number): string {
   switch (a.type) {
     case 'WALK': {
       const how = a.clip === 'sneak' ? 'sneaks' : a.gait === 'run' ? 'runs' : 'walks';
-      const speed = a.length / Math.max(0.1, (a.to - a.from) / fps);
+      const speed = a.speed;
       if (a.backwards) return `steps back ${round(a.length)} m to ${point(a.points[a.points.length - 1])}`;
       return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s)`;
     }
@@ -47,6 +47,10 @@ function inWords(a: Act, fps: number): string {
       return STANCE_WORDS[a.stance];
     case 'CLIP':
       return `${a.clip.replace(/^pose:/, 'pose ')}${a.upper ? ' (arms and head only)' : ''}${a.at ? `, hands at ${a.at.what}` : ''}`;
+    case 'TOGETHER':
+      return `${a.what.replace(/_/g, ' ')} with ${a.with}`;
+    case 'DOOR':
+      return `${a.does === 'open' ? 'opens' : 'closes'} ${a.what}`;
     case 'HOLD':
       return `takes ${a.what}${a.let_go === null ? '' : ` and lets go of it at frame ${a.let_go}`}`;
     case 'FLY':

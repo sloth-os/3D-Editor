@@ -221,3 +221,31 @@ describe('what “it” is', () => {
     expect(about('ANNA lifts a lamp. The wind blows.', 'It goes out.').subject).toBe('a lamp');
   });
 });
+
+describe('who he and she are', () => {
+  const doer = (text: string, part: string): string | null =>
+    scene(text).beats.find((b) => b.text.includes(part))!.by;
+
+  it('is somebody else than who does it to him', () => {
+    const text = 'NORA stares at him. BEN waits. NORA waves.\n\nNORA turns round. She sits down.';
+    expect(doer(text, 'She sits')).toBe('NORA');
+  });
+
+  it('is who was named before, in a sentence that opens with it and names another', () => {
+    const text = 'PIP stands up. She runs to BEN and hugs him.\n\nBen laughs.';
+    const b = scene(text).beats.find((x) => x.deeds.some((d) => d.verb === 'hug'))!;
+    expect(b.by).toBe('PIP');
+    expect(b.deeds.find((d) => d.verb === 'hug')!.partner).toBe('BEN');
+  });
+
+  it('is told by a name that says it', () => {
+    const text = 'GRANDPA JOE and NORA stand in the yard. She laughs. He hugs PIP.';
+    expect(doer(text, 'He hugs')).toBe('GRANDPA JOE');
+  });
+
+  it('comes to us who comes out and was not there before', () => {
+    const kinds = (text: string) => scene(text, TALK).beats.at(-1)!.kind;
+    expect(kinds('NORA comes out.')).toBe('ENTER');
+    expect(kinds('ANNA goes out.')).toBe('EXIT');
+  });
+});

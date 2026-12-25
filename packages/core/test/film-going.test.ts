@@ -10,6 +10,7 @@ import {
   presenceOf,
   scriptScenes,
   throwsTo,
+  worksDoor,
   type ScriptScene,
 } from '../src';
 
@@ -140,5 +141,32 @@ describe('who is met', () => {
     expect(metBy(late, 'ANNA', 0)).toBeNull();
     const away = sceneOf('ANNA waits. BEN walks away from Anna.');
     expect(metBy(away, 'ANNA', 0)).toBeNull();
+  });
+});
+
+describe('doors', () => {
+  it.each([
+    ['ANNA opens the door.', 'open'],
+    ['ANNA pushes the gate open.', 'open'],
+    ['ANNA closes the door.', 'closed'],
+    ['ANNA slams the door.', 'closed'],
+    ['ANNA opens the letter.', null],
+    ['ANNA knocks at the door.', null],
+    ['ANNA pushes the door.', null],
+  ])('%s %s', (text, expected) => {
+    expect(worksDoor(deedsOf(text)[0])).toBe(expected);
+  });
+
+  it('has whoever opens the door and comes in be on the other side of it before', () => {
+    const scene = sceneOf('BEN sits at the bench.\n\nANNA opens the door and comes in.\n\nBEN\nYou are late.');
+    const here = presenceOf(scene);
+    const beat = scene.beats.find((b) => b.deeds.some((d) => d.verb === 'open'))!;
+    const [opens, comes] = beat.deeds;
+    expect(here.passage('ANNA', opens)).toBeNull();
+    expect(here.passage('ANNA', comes)).toBe('IN');
+    // who opens a window or a door and stays was there all along
+    const stays = sceneOf('BEN sits at the bench.\n\nANNA opens the door.\n\nANNA walks to the bench.');
+    const there = presenceOf(stays);
+    expect(stays.beats.flatMap((b) => b.deeds).map((d) => there.passage('ANNA', d))).not.toContain('IN');
   });
 });

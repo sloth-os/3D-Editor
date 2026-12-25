@@ -55,6 +55,8 @@ export interface StageRoom {
   sees(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean;
   /** Whether a wall or a fence is between two places on the ground for somebody `height` tall. */
   barred?(a: Readonly<Vec3>, b: Readonly<Vec3>, height: number): boolean;
+  /** Opens or closes a door for the ways of people: they go through an open one, into the hallway behind it. */
+  open?(door: string, is: boolean): void;
   /**
    * What one can sit on the edge of near a place (a step, a rock), facing `towards` best, where nobody is
    * (`free`); `floor`: where the feet are. Null without.

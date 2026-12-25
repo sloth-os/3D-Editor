@@ -274,11 +274,25 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
   const votes = new Map<string, number>();
   let last: string | null = null;
   for (const s of sentences) {
-    const words = scriptWords(s).map((w) => w.word);
-    const who = [...new Set(find(words).map((x) => x.name))];
-    const low = words.map((w) => w.toLowerCase());
+    const read = scriptWords(s);
+    const words = read.map((w) => w.word);
+    const hits = find(words);
+    const who = [...new Set(hits.map((x) => x.name))];
+    // in 'NORA stares at him' he is somebody else than Nora
+    const acts = hits.length && !hits[0].owns ? (actionVerbs(s).find((v) => v.at >= hits[0].to)?.at ?? 0) : 0;
+    const low = words.map((w, i) => {
+      const p = w.toLowerCase();
+      return acts && i > acts && isObject(p, words, i, s, read) ? '' : p;
+    });
     const she = low.some((w) => w === 'she' || w === 'her' || w === 'herself' || w === 'hers');
     const he = low.some((w) => w === 'he' || w === 'his' || w === 'him' || w === 'himself');
+    // 'She runs to BEN and hugs him': she is who was named before, and nothing is told of Ben but that he is another
+    const opens = /^s?he$/.exec(low[0] ?? '')?.[0];
+    if (opens && hits.length) {
+      if (last && !who.includes(last)) votes.set(last, (votes.get(last) ?? 0) + (opens === 'she' ? 1 : -1));
+      last = who[0];
+      continue;
+    }
     const one = who.length === 1 ? who[0] : !who.length && /^(?:he|she|his|her)$/.test(low[0]) ? last : null;
     // 'BEN wipes her face', after ANNA who is called she: that tells nothing of BEN
     const own = low.some((w) => /^(?:s?he|himself|herself)$/.test(w));
@@ -293,9 +307,18 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
     if (who.length) last = who[0];
   }
   const called = new Map<string, 'he' | 'she'>();
+  for (const name of names) if (!votes.get(name) && calledBy(name)) called.set(name, calledBy(name)!);
   for (const [name, n] of votes) if (n) called.set(name, n > 0 ? 'she' : 'he');
   return { names, find, called };
 }
+
+const HE =
+  /\b(?:grandpa|grandad|granddad|grandfather|father|dad|daddy|papa|uncle|brother|son|nephew|husband|king|prince|lord|sir|mr|man|boy|gentleman|waiter)\b/i;
+const SHE =
+  /\b(?:grandma|granny|grandmother|mother|mum|mom|mommy|mama|aunt|auntie|sister|daughter|niece|wife|queen|princess|lady|madam|mrs|ms|miss|woman|girl|waitress)\b/i;
+/** Whether a name says by itself that somebody is a he or a she: 'GRANDPA JOE'. */
+const calledBy = (name: string): 'he' | 'she' | null =>
+  HE.test(name) ? 'he' : SHE.test(name) ? 'she' : null;
 
 /** Kinds of action nothing without life does: of the wind, 'takes the sail' is how things are. */
 const LIVING: ReadonlySet<ActKind> = new Set(['LOOK', 'HANDLE', 'POSE', 'FACE', 'SPEAK', 'TOUCH', 'WAIT']);
@@ -431,6 +454,9 @@ const SUPER = /^(?:SUPER|TITLE|CAPTION|CHYRON|TITLE CARD|TEXT ON SCREEN|ON SCREE
 /** What a thing does without going anywhere. */
 const SHOWS_UP = /^(?:appear|emerge|disappear|vanish)$/;
 const COMES_OUT = /\bout (?:of|from)\b/i;
+const COMES_BY = /\bout(?:side)?\b/i;
+/** Out of the picture into something farther on. */
+const OUT_TO = /\bout (?:to|into|onto|through|over|across|towards?)\b/i;
 const lastOf = (text: string): string => scriptWords(text).pop()?.word ?? '';
 
 /** Reads the action of a scene paragraph by paragraph. */
@@ -621,6 +647,11 @@ export class BeatReader {
     // 'She steps out of the door', first seen in the yard: she comes
     if (by && this.outside && kinds[0] === 'EXIT' && !this.seen.includes(by) && COMES_OUT.test(text))
       kinds[0] = doing[0].kind = 'ENTER';
+    // 'Nora comes out': wherever the scene plays, that is towards us
+    else if (by && kinds[0] === 'EXIT' && !this.seen.includes(by) && COMES_BY.test(text)) {
+      const comes = doing[0].base === 'come' || (this.outside && !OUT_TO.test(text));
+      if (comes) kinds[0] = doing[0].kind = 'ENTER';
+    }
     if (!kinds.length)
       kinds = [sounds.length ? 'SOUND' : /\b(?:beat|pause|silence)\b/i.test(text) ? 'WAIT' : 'STATE'];
     const kind = RANK.find((k) => kinds.includes(k)) ?? 'STATE';

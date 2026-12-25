@@ -13,10 +13,11 @@ import { transformPoint3 } from '../math/vec3';
 import { ContentHash } from '../util/content-hash';
 import { Carriers, carriedBy, tieAboard, worldFrom } from './aboard';
 import { filmBreakdown } from './breakdown';
+import { doorPlace } from '../clips/act/door';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
-import { PerformWriter } from './perform-write';
+import { DOOR_DEG, PerformWriter } from './perform-write';
 import {
   changesIn,
   clearSpan,
@@ -160,20 +161,25 @@ function performOnGround(
     people,
     ...placeOf(doc, desk, scene, info?.set ?? null, times, ours, sails),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
+    door: (id, who, from, how) =>
+      doorPlace(doc, metas.get(who)!.id, id, times.start, from, { ...how, angle: DOOR_DEG }),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
   /** Things that stay as they are. */
   const stays = new Set<string>();
-  const moved = (a: Act): string | null => (a.type === 'HOLD' || a.type === 'FLY' ? a.thing : null);
+  const moved = (a: Act): string | null =>
+    a.type === 'HOLD' || a.type === 'FLY' ? a.thing : a.type === 'DOOR' ? a.door : null;
   for (const a of plan.acts) {
     const thing = plays.has(a.who) ? moved(a) : null;
     if (!thing || stays.has(thing)) continue;
     const why = kept(thing);
     if (!why) continue;
     stays.add(thing);
-    out.left.push({ who: a.type === 'HOLD' || a.type === 'FLY' ? a.what : a.who, why });
+    out.left.push({ who: 'what' in a ? a.what : a.who, why });
   }
-  out.acts = plan.acts.filter((a) => plays.has(a.who) && !stays.has(moved(a) ?? ''));
+  out.acts = plan.acts.filter(
+    (a) => plays.has(a.who) && !stays.has(moved(a) ?? '') && (a.type !== 'TOGETHER' || plays.has(a.with)),
+  );
   out.not = plan.not;
   out.late = plan.late;
   out.needs = plan.needs;
@@ -193,7 +199,10 @@ function performOnGround(
     const writer = new PerformWriter(doc, times, span, spoken, out.warnings);
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
-    for (const p of cast) writer.body(p, metas.get(p.who)!, mine(p));
+    writer.bodies(
+      cast.map((p) => ({ p, meta: metas.get(p.who)! })),
+      out.acts,
+    );
     writer.things(
       out.acts.flatMap((a) => {
         const p = cast.find((x) => x.who === a.who);

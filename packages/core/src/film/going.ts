@@ -99,6 +99,18 @@ export function deedShares(deeds: readonly { kind: ActKind }[]): number[] {
 /** What one comes in and goes out by. */
 export const DOOR = /\b(?:door|doorway|entrance|exit|gate|gateway|entry)\b/i;
 
+/** Whether a deed opens or closes a door: 'opens the gate', 'pushes the door open', 'slams it shut' is not told of one. */
+export function worksDoor(
+  d: Pick<ScriptDeed, 'verb' | 'object' | 'rest' | 'particle'>,
+): 'open' | 'closed' | null {
+  if (!LEAF.test(d.object)) return null;
+  if (/^(?:close|shut|slam)$/.test(d.verb)) return 'closed';
+  if (/^(?:open|unlock)$/.test(d.verb)) return 'open';
+  if (!/^(?:push|pull|throw|kick|swing|fling|draw|tear)$/.test(d.verb)) return null;
+  return /\b(?:shut|closed|to)\b/i.test(d.rest) ? 'closed' : /\bopen\b/i.test(d.rest) ? 'open' : null;
+}
+const LEAF = /\b(?:door|gate)s?\b/i;
+
 /** Rooms, and places under the open sky: what one comes into, or leaves for. */
 const ROOMS =
   /\b(?:room|kitchen|hall(?:way)?|corridor|house|home|shop|store|workshop|studio|class(?:room)?|office|attic|cellar|basement|bed ?room|bath ?room|barn|stable|church|inn|tavern|caf[eé]|bakery|library|museum|station|cabin|hut|shed|tent|cave|castle|tower|lighthouse|building)\b/i;
@@ -177,12 +189,21 @@ export class ScenePresence {
       /** From which part on they are there; −1: they are away. */
       let since = 0;
       const said = (x: Doing, is: boolean): Passage => (x.deed ? saidPassage(x.deed, scene, is) : null);
-      if (doing.length && said(doing[0], false) === 'IN') since = -1;
+      // 'opens the door and comes in': from the other side of it
+      const [first, second] = doing;
+      const opens =
+        !!first?.deed && worksDoor(first.deed) === 'open' && !!second && first.part === second.part;
+      const comes = opens ? second : first;
+      if (comes && said(comes, false) === 'IN') since = -1;
       const from = since;
       doing.forEach((x, i) => {
         const goes = said(x, since >= 0);
         const next = doing[i + 1];
-        if (since < 0) {
+        if (from < 0 && opens && i < 2) {
+          since = x.part;
+          if (i && x.deed) mine.set(x.deed, 'IN');
+          else if (x.deed) this.first.set(who, x.beat);
+        } else if (since < 0) {
           // whoever speaks or acts is there, also when nothing says how they came
           since = x.part;
           if (goes === 'IN' && x.deed) {

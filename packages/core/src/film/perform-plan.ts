@@ -1,7 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import { moodOf, type ScriptDeed } from './deeds';
-import { deedShares, DOOR, getsUp, GOES, goesSomewhere, paceOf } from './going';
+import { deedShares, DOOR, getsUp, GOES, goesSomewhere, paceOf, worksDoor } from './going';
 import { PerformHands } from './perform-hands';
 import type { ActTime } from './perform-moves';
 import {
@@ -65,7 +65,7 @@ const STIRS_M = 0.4;
 const FETCHES = /^(?:pick|take|grab|lift|snatch|fetch|get)$/;
 
 /** What takes a body, or a thing it threw, its time. */
-const BUSY: ReadonlySet<Act['type']> = new Set(['WALK', 'TURN', 'STANCE', 'CLIP', 'FLY']);
+const BUSY: ReadonlySet<Act['type']> = new Set(['WALK', 'TURN', 'STANCE', 'CLIP', 'FLY', 'DOOR', 'TOGETHER']);
 /** A moment after what somebody did, before the picture goes on (s). */
 const REST_S = 0.2;
 /** Shorter lines than this are said without hands (s). */
@@ -227,9 +227,13 @@ class Performance extends PerformHands {
       return null;
     }
     if (verb === 'pace') return this.pace(p, at, b.text);
+    const door = worksDoor(d);
+    if (door) return this.atDoor(p, d, b, at, door, lead);
     if (goesSomewhere(d)) return this.go(p, d, b, at, lead);
     if (verb === 'turn' && !d.object) return this.turnsTo(p, d, b, at);
     if (d.kind === 'LOOK' || LOOKS.test(verb)) return this.looks(p, d, b, at);
+    const both = this.togetherIn(d);
+    if (both) return this.together(p, both, d, b, at, lead);
     if (d.kind === 'TOUCH' && d.partner) return this.touches(p, d, b, at);
     if (d.kind === 'HANDLE') return this.handles(p, d, b, at);
     return this.gesture(p, d, at, b.text);
@@ -252,6 +256,11 @@ class Performance extends PerformHands {
     const { who } = p.b;
     const passage = this.presence.passage(who, d);
     const leaves = passage === 'OUT';
+    // through a door that is shut: open it first
+    if (passage && !lead && !p.throughDoor) {
+      const free = this.throughTheDoor(p, passage, { ...t }, b.text);
+      if (free !== null) t = { ...t, from: free, to: Math.max(t.to, free) };
+    }
     // who follows sets off a moment later
     const from = t.from + (lead || d.ways.some((w) => w.how === 'after') ? this.frames(0.3) : 0);
     const pace = paceOf(d, p.b.height);
@@ -275,6 +284,7 @@ class Performance extends PerformHands {
     }
     if (leaves) goal = { ...goal, seat: undefined, out: true };
     const why = this.walk(p, goal, { ...t, from }, pace, b.text, d.verb);
+    p.throughDoor = null;
     if (why) return why;
     if (goal.seat && /^(?:in|on)$/.test(d.ways.find((w) => w.where)?.how ?? ''))
       this.sitDown(p, goal.seat, p.free, b.text);
@@ -304,6 +314,7 @@ class Performance extends PerformHands {
       const to = this.goals.goalOf(p, { ...d, object: '', partner: null, ways }, b, null);
       if (to && !DOOR.test(to.what)) return { ...to, yaw: () => null };
       const whom = d.ways.find((w) => w.how === 'from' && w.who);
+      if (p.throughDoor) return { places: [p.throughDoor], yaw: () => null, what: 'door' };
       return (whom && this.goals.wayGoal(p, whom, b)) ?? this.goals.wayOut(p) ?? to;
     }
     const goal = this.goals.goalOf(p, d, b, lead);

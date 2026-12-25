@@ -78,7 +78,10 @@ export function stageRoom(
   const space = set ? scene.setSpace(frame, [set]) : scene.setSpace(frame);
   const rays: SolidCaster = space ? joinCasters(desk.rc, space) : desk.rc;
   const held = new Set(scene.actorIds().flatMap((id) => attachedTo(doc, id)));
-  const skip = (t: RaycastTarget): boolean => held.has(desk.owners.get(t.id)?.owner ?? '');
+  /** Doors that stand open. */
+  const open = new Set<string>();
+  const skip = (t: RaycastTarget): boolean =>
+    open.has(t.objectId) || held.has(desk.owners.get(t.id)?.owner ?? '');
   const label = (id: string): string =>
     desk.owners.get(id)?.label ?? space?.owners.get(id)?.label ?? 'something';
   /** How high a place lies over the ground: on a table, a bridge. */
@@ -94,9 +97,10 @@ export function stageRoom(
   const view = wideView(doc, scene, set, frame, plays);
   return {
     camera: view ? [...view.position] : null,
+    open: (door, is) => void (is ? open.add(door) : open.delete(door)),
     stand(x, y, from, step) {
       // who is in a room is not in the garden before its window
-      if (space?.indoors && !space.inRoom([x, y, from[2] + 0.5])) return null;
+      if (space?.indoors && !space.inRoom([x, y, from[2] + 0.5], open.size > 0)) return null;
       // on the open sea there is nothing to stand on beside the boat
       const z =
         footingOn(rays, x, y, from[2], skip) ??

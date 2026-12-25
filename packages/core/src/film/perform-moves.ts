@@ -246,6 +246,7 @@ export class PerformMoves {
       start,
       points,
       length: w.length,
+      speed,
       gait: speed > RUNS * Math.sqrt(p.b.height / 1.7) ? 'run' : 'walk',
       clip: /^(?:sneak|creep|tiptoe)$/.test(w.verb) ? 'sneak' : '',
       ...(w.backwards ? { backwards: true } : {}),
@@ -355,7 +356,7 @@ export class PerformMoves {
   }
 
   /** Puts somebody elsewhere at a frame. */
-  private put(p: Player, frame: number, at: Readonly<Vec3>, yaw: number, text: string): void {
+  protected put(p: Player, frame: number, at: Readonly<Vec3>, yaw: number, text: string): void {
     this.s.acts.push({
       type: 'CUT',
       who: p.b.who,

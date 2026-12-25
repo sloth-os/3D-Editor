@@ -173,9 +173,11 @@ export class SetSpace implements SolidCaster {
     return this.rooms.length > 0;
   }
 
-  /** Whether a point is in one of the rooms. */
-  inRoom(p: Readonly<Vec3>): boolean {
-    return this.rooms.some((r) => p.every((v, i) => v >= r.min[i] && v <= r.max[i]));
+  /** Whether a point is in one of the rooms, or with `hallways` in what lies behind their doors. */
+  inRoom(p: Readonly<Vec3>, hallways = false): boolean {
+    return this.rooms.some(
+      (r) => (hallways || !HALLWAY.test(r.label)) && p.every((v, i) => v >= r.min[i] && v <= r.max[i]),
+    );
   }
 
   /** The single pieces (no copies of a wood) whose label a test accepts. */
@@ -484,6 +486,14 @@ const FLOOR_UNDER_WALLS_M = 0.12;
 
 const SHELL = /\b(?:floor|wall|ceiling|roof)$/i;
 
+/** What lies behind the door of a room (kinds/room.ts), and how far it reaches into the wall between (m). */
+const HALLWAY = /^hallway\b/i;
+const HALL_REACH_M = 0.25;
+const reaching = (b: Pick<SetPiece, 'min' | 'max'>, by: number): Pick<SetPiece, 'min' | 'max'> => ({
+  min: [b.min[0] - by, b.min[1] - by, b.min[2]],
+  max: [b.max[0] + by, b.max[1] + by, b.max[2]],
+});
+
 /** The rooms among some sets: from their floors to their ceilings. */
 function roomsOf(
   doc: SceneDoc,
@@ -509,7 +519,11 @@ function roomsOf(
       over('min', Math.min, FLOOR_UNDER_WALLS_M),
       over('max', Math.max, -FLOOR_UNDER_WALLS_M),
     ];
-    return [{ owner: set, label: 'Room', min, max }];
+    const halls = targets.filter((t) => mine.has(t.id) && HALLWAY.test(parts.get(t.id)!.label)).map(boxOf);
+    return [
+      { owner: set, label: 'Room', min, max },
+      ...halls.map((b) => ({ owner: set, label: 'Hallway', ...reaching(b, HALL_REACH_M) })),
+    ];
   });
 }
 

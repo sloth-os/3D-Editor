@@ -8,7 +8,9 @@ import { FrameState } from '../eval/frame-state';
 import { cutCurve, withKeysAt } from '../anim/keys';
 import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
-import { applyClip, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
+import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
+import { openDoor } from '../clips/act/door';
+import { actTogether } from '../clips/act/together';
 import type { ReachFor } from '../clips/act/goals';
 import { applyClipAt, reachWithHand } from '../clips/act/hands';
 import type { HumanClip } from '../clips/act/types';
@@ -40,7 +42,7 @@ const MOVES = /^(?:location|rotation_euler|pose\.bones\[.+\]\.(?:location|rotati
 
 type ActOfType<T extends ActType> = Extract<Act, { type: T }>;
 /** What takes the whole body, one after the other. */
-const WHOLE: ReadonlySet<ActType> = new Set(['WALK', 'CUT', 'TURN', 'STANCE']);
+const WHOLE: ReadonlySet<ActType> = new Set(['WALK', 'CUT', 'TURN', 'STANCE', 'CLIP', 'DOOR', 'TOGETHER']);
 
 const degrees = (yaw: number): number => (yaw * 180) / Math.PI;
 
@@ -52,6 +54,38 @@ const seedOf = (name: string): number => {
 
 /** The sound strip that says a line of the scene, null while nobody has spoken it. */
 export type SpokenLine = (line: number) => string | null;
+
+/** How far a door is opened (degrees), and how long it swings (s). */
+export const DOOR_DEG = 82;
+const DOOR_SWINGS_S = 1.4;
+
+/** Somebody's body as far as it is written. */
+class BodyRun {
+  readonly person: boolean;
+  stance: BodyStance;
+  /** How high they sit over the floor. */
+  seat: number | undefined;
+  free: number;
+  shown = true;
+  /** They are here since a cut: what they do then begins with it. */
+  sudden = true;
+  round: number;
+  /** A pose they were given to begin in lasts until they do something. */
+  waits: boolean;
+
+  constructor(
+    readonly p: Performer,
+    readonly meta: ActorMeta,
+    span: SceneSpan,
+  ) {
+    this.person = isHumanoidKind(meta.kind);
+    this.stance = p.stance;
+    this.seat = p.floor === null || p.stance === 'lie' ? undefined : p.at[2] - p.floor;
+    this.free = p.frame ?? span.from;
+    this.round = seedOf(p.who);
+    this.waits = !!p.pose;
+  }
+}
 
 export class PerformWriter {
   private readonly k: number;
@@ -93,94 +127,158 @@ export class PerformWriter {
 
   // ------------------------------------------------------------------------------------- the body
 
-  /** What a body does, in the order of time, with life in between; then what the arms do over it. */
-  body(p: Performer, meta: ActorMeta, acts: readonly Act[]): void {
-    const { doc, span, times } = this;
-    const id = p.actor;
-    const person = isHumanoidKind(meta.kind);
-    const { stance: begins } = p;
-    let stance: BodyStance = begins;
-    let seat = p.floor === null || begins === 'lie' ? undefined : p.at[2] - p.floor;
-    let free = p.frame ?? span.from;
-    let shown = true;
-    /** They are here since a cut: what they do then begins with it. */
-    let sudden = true;
-    let round = seedOf(p.who);
-
-    this.enter(p, person);
-    const idle = (to: number): void => {
-      while (person && shown && to - free >= (sudden ? 2 : IDLE_S * times.fps)) {
-        const clip = idleClip(stance, round++);
-        if (!clip) return;
-        const { frames } = applyClip(doc, id, clip, {
-          frame: free,
-          until: to,
-          face: false,
-          ...(sudden ? { blend_in: 0 } : {}),
-          ...(stance === 'sit' && seat ? { seat } : {}),
-        });
-        if (sudden && p.floor !== null && free === (p.frame ?? span.from)) this.restAt(p, free);
-        sudden = false;
-        // one that does not go round is over sooner
-        free = clip.loop ? to : Math.max(free + 1, frames[1]);
-      }
-    };
-    // a pose they were given to begin in lasts until they do something
-    let waits = !!p.pose;
+  /**
+   * What bodies do, in the order of time, with life in between; then what the arms do over it. Everybody goes on
+   * together: when two do something with each other, both are where they are by then.
+   */
+  bodies(cast: readonly { p: Performer; meta: ActorMeta }[], acts: readonly Act[]): void {
+    const runs = new Map(cast.map(({ p, meta }) => [p.who, new BodyRun(p, meta, this.span)]));
+    for (const run of runs.values()) this.enter(run.p, run.person);
     for (const a of acts) {
-      if (!WHOLE.has(a.type) && (a.type !== 'CLIP' || a.upper)) continue;
-      const from = Math.max(free, a.from);
-      this.tried(p, a, () => {
-        if (!waits) idle(from);
-        waits = false;
-        switch (a.type) {
-          case 'WALK': {
-            const r = moveActor(doc, id, a.points, {
-              frame_start: from,
-              frame_end: Math.max(from + 4, a.to),
-              gait: person && !a.backwards ? a.gait : 'auto',
-              end_pose: 'stand',
-              ...(a.backwards ? { face_path: false } : {}),
-            });
-            refreshAttached(doc, id);
-            free = Math.ceil(r.frame_settled);
-            stance = 'stand';
-            break;
-          }
-          case 'CUT':
-            // the picture is cut here: what they were doing goes on up to it
-            if (free > a.from) this.endAt(id, a.from);
-            cutActor(doc, id, {
-              frame: a.from,
-              shown: a.shown,
-              ...(a.shown ? { at: a.at, yaw: a.yaw, pose: poseOf(person, a.stance) } : {}),
-            });
-            shown = a.shown;
-            stance = a.stance;
-            free = a.from;
-            sudden = true;
-            return;
-          case 'TURN':
-            this.turn(id, a.yaw, a.from, a.to);
-            free = Math.max(free, a.to);
-            break;
-          case 'STANCE':
-            free = this.stance(id, a, person, seat);
-            stance = a.stance;
-            seat = a.stance === 'sit' ? a.at[2] - a.floor : undefined;
-            break;
-          case 'CLIP':
-            free = this.clip(meta, a, person, stance);
-            stance = (person && libraryClip(a.clip)?.to) || stance;
-            break;
-        }
-        sudden = false;
-      });
+      const run = runs.get(a.who);
+      if (!run || !WHOLE.has(a.type) || (a.type === 'CLIP' && a.upper)) continue;
+      if (a.type === 'TOGETHER') this.together(run, runs.get(a.with), a);
+      else this.whole(run, a);
     }
-    if (!waits) idle(span.to);
-    for (const a of acts)
-      if (a.type === 'CLIP' && a.upper)
-        this.tried(p, a, () => this.clip(meta, a, person, this.stanceAt(p, acts, a)));
+    for (const run of runs.values()) {
+      if (!run.waits) this.idle(run, this.span.to);
+      const own = acts.filter((a) => a.who === run.p.who);
+      for (const a of own)
+        if (a.type === 'CLIP' && a.upper)
+          this.tried(run.p, a, () => this.clip(run.meta, a, run.person, this.stanceAt(run.p, own, a)));
+    }
+  }
+
+  /** Fills the time up to a frame with breathing and shifting weight. */
+  private idle(r: BodyRun, to: number): void {
+    const { doc, span, times } = this;
+    const { p } = r;
+    while (r.person && r.shown && to - r.free >= (r.sudden ? 2 : IDLE_S * times.fps)) {
+      const clip = idleClip(r.stance, r.round++);
+      if (!clip) return;
+      const { frames } = applyClip(doc, p.actor, clip, {
+        frame: r.free,
+        until: to,
+        face: false,
+        ...(r.sudden ? { blend_in: 0 } : {}),
+        ...(r.stance === 'sit' && r.seat ? { seat: r.seat } : {}),
+      });
+      if (r.sudden && p.floor !== null && r.free === (p.frame ?? span.from)) this.restAt(p, r.free);
+      r.sudden = false;
+      // one that does not go round is over sooner
+      r.free = clip.loop ? to : Math.max(r.free + 1, frames[1]);
+    }
+  }
+
+  /** Something that takes somebody's whole body. */
+  private whole(r: BodyRun, a: Act): void {
+    const { doc } = this;
+    const { p, person } = r;
+    const id = p.actor;
+    const from = Math.max(r.free, a.from);
+    this.tried(p, a, () => {
+      if (!r.waits) this.idle(r, from);
+      r.waits = false;
+      switch (a.type) {
+        case 'WALK': {
+          const w = moveActor(doc, id, a.points, {
+            frame_start: from,
+            frame_end: Math.max(from + 4, a.to),
+            gait: person && !a.backwards ? a.gait : 'auto',
+            end_pose: 'stand',
+            ...(a.backwards ? { face_path: false } : {}),
+          });
+          refreshAttached(doc, id);
+          r.free = Math.ceil(w.frame_settled);
+          r.stance = 'stand';
+          break;
+        }
+        case 'CUT':
+          // the picture is cut here: what they were doing goes on up to it
+          if (r.free > a.from) this.endAt(id, a.from);
+          cutActor(doc, id, {
+            frame: a.from,
+            shown: a.shown,
+            ...(a.shown ? { at: a.at, yaw: a.yaw, pose: poseOf(person, a.stance) } : {}),
+          });
+          r.shown = a.shown;
+          r.stance = a.stance;
+          r.free = a.from;
+          r.sudden = true;
+          return;
+        case 'TURN':
+          this.turn(id, a.yaw, a.from, a.to);
+          r.free = Math.max(r.free, a.to);
+          break;
+        case 'STANCE':
+          r.free = this.stance(id, a, person, r.seat);
+          r.stance = a.stance;
+          r.seat = a.stance === 'sit' ? a.at[2] - a.floor : undefined;
+          break;
+        case 'CLIP':
+          r.free = this.clip(r.meta, a, person, r.stance);
+          r.stance = (person && libraryClip(a.clip)?.to) || r.stance;
+          break;
+        case 'DOOR':
+          r.free = this.door(id, a, from);
+          break;
+      }
+      r.sudden = false;
+    });
+  }
+
+  /** Two do something with each other. */
+  private together(r: BodyRun, other: BodyRun | undefined, a: ActOfType<'TOGETHER'>): void {
+    if (!other) return;
+    const both = [r, other];
+    const from = Math.max(a.from, ...both.map((x) => x.free));
+    this.tried(r.p, a, () => {
+      for (const x of both) {
+        if (!x.waits) this.idle(x, from);
+        x.waits = false;
+      }
+      const done = actTogether(this.doc, r.p.actor, other.p.actor, {
+        what: a.what,
+        frame: from,
+        approach: 'first',
+        kneel: 'auto',
+        ...(a.what === 'hug' ? { until: from + Math.round(a.seconds * this.times.fps) } : {}),
+      });
+      const [begins, ends] = done.touch;
+      this.touched(a.who, r.p.actor, a, a.what, [
+        { frame: begins, what: 'touch' },
+        { frame: ends, what: 'part' },
+      ]);
+      for (const x of both) {
+        x.free = Math.max(x.free, Math.ceil(done.frames[1]));
+        x.stance = 'stand';
+        x.sudden = false;
+      }
+      this.warnings.push(
+        ...done.warnings.map((w) => `${a.who} and ${a.with} at frame ${from} (${a.text}): ${w}`),
+      );
+    });
+  }
+
+  /** A hand opens or closes a door; the answer: the frame its hand is free again at. */
+  private door(id: string, a: ActOfType<'DOOR'>, from: number): number {
+    const { doc, span, times } = this;
+    if (a.stood_open)
+      writeValues(doc, { target_id: a.door, path: 'rotation_euler', index: 2 }, span.from, [a.open], 0.001);
+    const done = openDoor(doc, id, a.door, {
+      frame: from,
+      to: a.does,
+      angle: DOOR_DEG,
+      swing: a.swing,
+      goThere: true,
+      seconds: DOOR_SWINGS_S,
+      shut: a.shut,
+    });
+    const what = a.does === 'open' ? 'open' : 'close';
+    const hits = [{ frame: done.frames[a.does === 'open' ? 0 : 1], what }];
+    this.touched(a.who, id, a, 'door', hits, a.door);
+    const lets = Math.max(from, ...done.reach.hands.map((h) => h.frames[1]));
+    return Math.min(Math.max(a.to, lets), a.to + Math.round(0.5 * times.fps));
   }
 
   /** Turns somebody on the spot. The feet may still close the last step of a walk: from here on they face this way. */
