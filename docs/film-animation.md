@@ -210,10 +210,10 @@ the acting is done, because it does not follow later changes by itself.
 | `collide`   | true        | Chains stay out of the body, for the desk's actors and characters             |
 
 Which bones are chains: the ones named in `bones` (from root to tip); or the custom property
-`follow` of the armature object, a JSON list of `{"name", "bones": [], "stiffness", "damping"}` (and,
-if wanted, `limit`: the most degrees the bones of this chain leave their pose, for stiff cloth); or
-bones named for what they are (tail, ear, hair, pony, braid, cape, cloak, scarf, coat, skirt, hem,
-belly, antenna, feather, strap, trunk). `chains` picks some of them by name.
+`follow` of the armature object, a JSON list of `{"name", "bones": [], "stiffness", "damping"}`
+(and, if wanted, `limit`: the most degrees the bones of this chain leave their pose, for stiff
+cloth); or bones named for what they are (tail, ear, hair, pony, braid, cape, cloak, scarf, coat,
+skirt, hem, belly, antenna, feather, strap, trunk). `chains` picks some of them by name.
 
 ### Motion for props
 
