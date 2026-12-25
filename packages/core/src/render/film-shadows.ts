@@ -98,7 +98,23 @@ interface TiledMap extends ShadowMap {
 }
 
 /** How a light's maps are drawn: `role` names the buffer, `lamp` is where the light is (null: a sun). */
-export type FilmDepthPass = (role: string, lamp: Vec3 | null) => DepthPass;
+export type FilmDepthPass = (role: string, lamp: Vec3 | null) => FilmPass;
+
+export interface FilmPass extends DepthPass {
+  /**
+   * What the pass would draw into the view: the same values (compared one by one) give the same map. Null
+   * where that cannot be told.
+   */
+  what?(view: RenderView): readonly unknown[] | null;
+  /** The map the light had in the last render, as it was left. */
+  held?(texels: number): Float32Array | null;
+}
+
+/** What is in the maps drawn last: in the next frame most lamps still stand and shine on the same things. */
+const DRAWN = new WeakMap<Float32Array, { what: readonly unknown[]; map: TiledMap }>();
+
+const same = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
 function squaresOf({ width, height, depth: near }: ShadowMap, size: number): Squares {
   const across = Math.ceil(width / size);
@@ -409,13 +425,23 @@ function nearness(keys: Float32Array, view: RenderView): Float32Array {
   return keys;
 }
 
-function mapOf(view: RenderView, size: number, soft: number, pass: DepthPass): TiledMap {
+function mapOf(view: RenderView, size: number, soft: number, pass: FilmPass): TiledMap {
+  const what = pass.what?.(view) ?? null;
+  const held = what && (pass.held?.(size * size) ?? null);
+  const last = held && DRAWN.get(held);
   const map = emptyMap(view.ortho, view, size, size, view.near, view.far);
-  map.depth = nearness(pass(view, size, size), view);
   map.soft = soft;
   map.minRadius = MIN_FILTER;
   map.maxRadius = size * FILTER_SHARE;
-  return tiled(map);
+  if (last && same(last.what, what))
+    return { ...map, depth: held, tiles: last.map.tiles, blocks: last.map.blocks };
+  map.depth = pass(view, size, size);
+  // (while it is drawn the buffer holds something else than what is noted)
+  DRAWN.delete(map.depth);
+  nearness(map.depth, view);
+  const drawn = tiled(map);
+  if (what) DRAWN.set(map.depth, { what, map: drawn });
+  return drawn;
 }
 
 /** Half the width of a map's view at distance 1 that leaves room for the filter around `half`. */

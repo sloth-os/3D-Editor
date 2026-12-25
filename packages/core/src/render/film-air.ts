@@ -64,8 +64,12 @@ export interface Air {
   exposure: number;
 }
 
-/** Dust in every air (1 / metre): a beam through a window shows in a clear room too. */
-const DUST = 0.012;
+/**
+ * Dust in the air near the camera (1 / metre), and how far it is seen: a beam through a window or between
+ * trees shows without any mist, and an open view stays clear.
+ */
+const DUST = 0.016;
+const DUST_REACH = 9;
 /** How strongly the air throws light back at `shafts` 1. */
 const GAIN = 2.2;
 /** Way after which a sun's beams are not followed further, in lengths of the mist's own reach. */
@@ -82,17 +86,23 @@ const PATTERN = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((i) =
 
 /**
  * How strongly air throws light on by the angle it turns by (its cosine): much of it goes on nearly
- * straight, so the air is bright towards a sun. 1 / 4π on average over all directions.
+ * straight, so the air is bright towards a sun; `even`: the share that goes to all sides alike. 1 / 4π on
+ * average over all directions.
  */
-export function airPhase(cos: number): number {
+export function airPhase(cos: number, even = 0.45): number {
   const G = 0.62;
   const d = 1 + G * G - 2 * G * cos;
-  return ((0.55 * (1 - G * G)) / (d * Math.sqrt(d)) + 0.45) / (4 * Math.PI);
+  return (((1 - even) * (1 - G * G)) / (d * Math.sqrt(d)) + even) / (4 * Math.PI);
 }
+/** Of a sun less goes to all sides: it shines on all the air there is, and would lay a veil over every view. */
+const SUN_EVEN = 0.25;
+/** A sun's light on the air against a lamp's, and the part of it left out where nothing is in the shade. */
+const SUN_GAIN = 5;
+const SUN_VEIL = 0.92;
 
 /** Bytes `addBeams` works with. */
 export const airBytes = (width: number, height: number, step: number): number =>
-  Math.ceil(width / step + 1) * Math.ceil(height / step + 1) * 4 * 7;
+  Math.ceil(width / step + 1) * Math.ceil(height / step + 1) * 4 * 10;
 
 /**
  * Adds the beams of `lights` to a scene-linear picture (rgba). `depth`: view depth of the pixels
@@ -114,6 +124,9 @@ export function addBeams(
   const h = Math.ceil(height / step) + 1;
   const light = pooledFloat32('air:light', w * h * 3);
   const far = pooledFloat32('air:far', w * h);
+  /** The light of the suns alone, and how much of the air on all rays they reach. */
+  const sunny = pooledFloat32('air:sunny', w * h * 3);
+  const suns = { lit: 0, all: 0 };
   const { eye, right, up, forward } = view;
   const tx = 1 / view.proj[0];
   const ty = 1 / view.proj[5];
@@ -121,11 +134,13 @@ export function addBeams(
   const gain = GAIN * air.strength;
   const fog = Math.max(0, air.density);
   const thick = fog + DUST;
-  const reach = Math.min(FURTHEST, SUN_REACH / thick);
-  /** What the air at a height throws back, against that at the ground. */
-  const at = (z: number): number => {
+  const reach = Math.min(FURTHEST, Math.max(4 * DUST_REACH, fog > 0 ? SUN_REACH / fog : 0));
+  /** What comes back from the air at a height and a distance. */
+  const at = (z: number, t: number): number => {
     const m = air.ground;
-    return DUST + (m && z > m.base ? fog * Math.exp(-(z - m.base) / m.height) : fog);
+    const q = fog * t;
+    const mist = m && z > m.base ? fog * Math.exp(-(z - m.base) / m.height) : fog;
+    return (DUST * Math.exp(-t / DUST_REACH) + mist) * Math.exp(-q * q);
   };
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
@@ -154,14 +169,19 @@ export function addBeams(
             // (closer together near the eye, where a beam looks larger)
             const s = (n + shift) / places;
             const t = way * s * Math.sqrt(s);
+            const k = 1.5 * Math.sqrt(s);
             const x = eye[0] + dx * t;
             const y = eye[1] + dy * t;
             const v = eye[2] + dz * t;
+            const air = k * at(v, t);
+            suns.all += air * way;
             if (lamp.map.film!.ahead(x, y, v) > 0) continue;
-            const q = fog * t;
-            sum += 1.5 * Math.sqrt(s) * at(v) * Math.exp(-q * q - DUST * t);
+            sum += air;
           }
-          sum *= (way / places) * airPhase(dx * D[0] + dy * D[1] + dz * D[2]);
+          suns.lit += sum * way;
+          sum *= (way / places) * airPhase(-(dx * D[0] + dy * D[1] + dz * D[2]), SUN_EVEN) * SUN_GAIN * gain;
+          for (let k = 0; k < 3; k++) sunny[c * 3 + k] += lamp.color[k] * sum;
+          continue;
         } else {
           // the part of the ray the lamp can shine on
           const P = lamp.position;
@@ -207,8 +227,7 @@ export function addBeams(
               if (k <= 0) continue;
             }
             if (lamp.map.film!.ahead(x, y, v) > 0) continue;
-            const q = fog * t;
-            sum += k * at(v) * Math.exp(-q * q) * airPhase(fx * dx + fy * dy + fz * dz);
+            sum += k * at(v, t) * airPhase(fx * dx + fy * dy + fz * dz);
           }
           sum *= da / past;
         }
@@ -219,6 +238,20 @@ export function addBeams(
       light[c * 3] = r * gain;
       light[c * 3 + 1] = g * gain;
       light[c * 3 + 2] = bl * gain;
+    }
+  // Where a sun shines on all the air there is, its light would be a veil over the whole view; it shows
+  // where some of the air lies in the shade: between trees, behind a window.
+  const open = suns.all > 0 ? suns.lit / suns.all : 0;
+  const share = 1 - SUN_VEIL * open * open;
+  // (and what is brighter than the picture's mean stands out: beams, not a haze)
+  let mean = 0;
+  for (let i = 0; i < sunny.length; i += 3) mean += sunny[i] + sunny[i + 1] + sunny[i + 2];
+  mean /= w * h;
+  if (mean > 0)
+    for (let i = 0; i < sunny.length; i += 3) {
+      const s = sunny[i] + sunny[i + 1] + sunny[i + 2];
+      const k = (share * s) / (s + 1.5 * mean);
+      for (let c = 0; c < 3; c++) light[i + c] += k * sunny[i + c];
     }
   const calm = pooledFloat32('air:calm', w * h * 3);
   even(light, calm, far, w, h, 1);

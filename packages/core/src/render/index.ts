@@ -31,6 +31,7 @@ import {
   LIGHT_SUN,
   Rasterizer,
   SHADE_DEPTH,
+  offscreen,
   SHADE_MATERIAL,
   SHADE_SOLID,
   type PixelBuffers,
@@ -46,7 +47,7 @@ import {
   type RenderView,
 } from './view';
 import type { RenderEngine } from '../doc/types';
-import { pooledFloat32, pooledUint32 } from './buffers';
+import { heldFloat32, pooledFloat32, pooledUint32 } from './buffers';
 import { SpritePainter, spriteBufferBytes, visibleSprites, type AirLayer } from './sprites';
 import {
   SPOT_SHADOW_MAP_SIZE,
@@ -1029,27 +1030,44 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     /** The depths a lamp of the film sees, without its own glowing parts: bulbs, shades, flames. */
     const lampPass =
       (i: number): FilmDepthPass =>
-      (role, lamp) =>
-      (v, w, h) => {
-        const ras = new Rasterizer(w, h, v, {
-          color: NO_SAMPLES,
-          cov: NO_SAMPLES,
-          depth: pooledFloat32(`film shadow:${role}`, w * h),
+      (role, lamp) => {
+        const casting = (v: RenderView) =>
+          draws.filter(
+            (d) =>
+              !d.wet &&
+              // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
+              d.unlit?.[i] !== 1 &&
+              !offscreen(v, d.mesh, d.o.worldMatrix) &&
+              !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp)),
+          );
+        const draw = (v: RenderView, w: number, h: number) => {
+          const ras = new Rasterizer(w, h, v, {
+            color: NO_SAMPLES,
+            cov: NO_SAMPLES,
+            depth: pooledFloat32(`film shadow:${role}`, w * h),
+          });
+          ras.mode = SHADE_DEPTH;
+          ras.sortTriangles = false;
+          ras.nested = true;
+          ras.bufferCache = RENDER_BUFFERS;
+          ras.worldCache = worldCache;
+          for (const d of casting(v)) drawItem(ras, d);
+          return ras.depth;
+        };
+        return Object.assign(draw, {
+          held: (texels: number) => heldFloat32(`film shadow:${role}`, texels),
+          what: (v: RenderView) => {
+            const what: unknown[] = [...v.viewProj, v.near, v.far];
+            for (const d of casting(v)) {
+              // (holes cut by a texture would have to be compared too)
+              if (d.mats.some((m) => m?.blend === 1) || d.fallback.blend === 1) return null;
+              what.push(d.mesh, ...d.o.worldMatrix, d.mats.length);
+              for (const m of [...d.mats, d.fallback])
+                what.push(m?.blend === 2 || (m?.transmission ?? 0) > 0);
+            }
+            return what;
+          },
         });
-        ras.mode = SHADE_DEPTH;
-        ras.sortTriangles = false;
-        ras.nested = true;
-        ras.bufferCache = RENDER_BUFFERS;
-        ras.worldCache = worldCache;
-        for (const d of draws)
-          if (
-            !d.wet &&
-            // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
-            d.unlit?.[i] !== 1 &&
-            !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp))
-          )
-            drawItem(ras, d);
-        return ras.depth;
       };
     const lamps = lights.casters.filter((c) => c?.kind === 'lamp' && (c.use || shadowMode === true));
     const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
@@ -1571,6 +1589,8 @@ export type RenderBufferOptions = Pick<
   | 'shutter'
   | 'lensBlur'
   | 'filmLight'
+  | 'ink'
+  | 'beams'
 >;
 
 /** Bytes of a sun's shadow map (its longer side 2048 texels) and of a spot light's. */

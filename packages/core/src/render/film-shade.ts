@@ -321,7 +321,8 @@ export class FilmShader {
         if (ndl <= 0) continue;
         const x = sub > 0 ? (ndl + 0.12) / 1.12 : ndl;
         // (a shadow keeps a narrow half-shadow: its edge is as smooth as the maps make it)
-        const step = toonLight(toon, x, 0.6 * p.turn) * smooth(0.3, 0.7, seen) * 0.85 * INV_PI * (1 - 0.5 * thin);
+        const step =
+          toonLight(toon, x, 0.6 * p.turn) * smooth(0.3, 0.7, seen) * 0.85 * INV_PI * (1 - 0.5 * thin);
         r += er * dr * step;
         g += eg * dg * step;
         b += eb * db * step;
@@ -368,7 +369,7 @@ export class FilmShader {
           const col = c === 0 ? s!.sr : c === 1 ? s!.sg : s!.sb;
           const w = 0.45 * col;
           const d = (ndl + w) / (1 + w);
-          const v = near + soft * 0.8 * col;
+          const v = near + soft * 0.5 * col;
           const lightHere = (d > 0 ? d * v : 0) + (lean > 0 ? 0.5 * lean * q[c] : 0);
           const add = k * lightHere;
           if (c === 0) r += er * dr * add;

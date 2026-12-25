@@ -492,7 +492,7 @@ export class Rasterizer {
     fallback: SurfaceMaterial,
     texSpace?: { min: Readonly<Vec3>; max: Readonly<Vec3>; orco?: ArrayLike<number> | null } | null,
   ): void {
-    if (!mesh.faces.length || this.offscreen(mesh, world)) return;
+    if (!mesh.faces.length || offscreen(this.view, mesh, world)) return;
     const procedural = materials.some((m) => m?.procedural);
     const boxed = materials.some((m) => m?.maps?.box);
     const water = this.mode === SHADE_MATERIAL ? (fallback.water ?? null) : null;
@@ -861,35 +861,6 @@ export class Rasterizer {
       Math.min(this.width - 1, Math.ceil(Math.max(S[0], S[VS], S[2 * VS]))),
       Math.min(this.height - 1, Math.ceil(Math.max(S[1], S[VS + 1], S[2 * VS + 1]))),
     );
-  }
-
-  /** Whole-object frustum rejection from the transformed bounding box. */
-  private offscreen(mesh: MeshData, M: Mat4): boolean {
-    const bb = meshBounds(mesh);
-    if (!bb) return true;
-    const VP = this.view.viewProj;
-    let all = 63;
-    for (let i = 0; i < 8; i++) {
-      const x = i & 1 ? bb.max[0] : bb.min[0];
-      const y = i & 2 ? bb.max[1] : bb.min[1];
-      const z = i & 4 ? bb.max[2] : bb.min[2];
-      const wx = M[0] * x + M[4] * y + M[8] * z + M[12];
-      const wy = M[1] * x + M[5] * y + M[9] * z + M[13];
-      const wz = M[2] * x + M[6] * y + M[10] * z + M[14];
-      const cx = VP[0] * wx + VP[4] * wy + VP[8] * wz + VP[12];
-      const cy = VP[1] * wx + VP[5] * wy + VP[9] * wz + VP[13];
-      const cz = VP[2] * wx + VP[6] * wy + VP[10] * wz + VP[14];
-      const cw = VP[3] * wx + VP[7] * wy + VP[11] * wz + VP[15];
-      all &=
-        (cx < -cw ? 1 : 0) |
-        (cx > cw ? 2 : 0) |
-        (cy < -cw ? 4 : 0) |
-        (cy > cw ? 8 : 0) |
-        (cz < -cw ? 16 : 0) |
-        (cz > cw ? 32 : 0);
-      if (!all) return false;
-    }
-    return all !== 0;
   }
 
   private loadScreen(
@@ -2541,6 +2512,35 @@ export function clusteredRenderBuffers(rb: RenderBuffers, cells: number): Render
     triFace: triFace.slice(0, w / 3),
     vertexSource,
   };
+}
+
+/** Whole-object frustum rejection from the transformed bounding box. */
+export function offscreen(view: RenderView, mesh: MeshData, M: Mat4): boolean {
+  const bb = meshBounds(mesh);
+  if (!bb) return true;
+  const VP = view.viewProj;
+  let all = 63;
+  for (let i = 0; i < 8; i++) {
+    const x = i & 1 ? bb.max[0] : bb.min[0];
+    const y = i & 2 ? bb.max[1] : bb.min[1];
+    const z = i & 4 ? bb.max[2] : bb.min[2];
+    const wx = M[0] * x + M[4] * y + M[8] * z + M[12];
+    const wy = M[1] * x + M[5] * y + M[9] * z + M[13];
+    const wz = M[2] * x + M[6] * y + M[10] * z + M[14];
+    const cx = VP[0] * wx + VP[4] * wy + VP[8] * wz + VP[12];
+    const cy = VP[1] * wx + VP[5] * wy + VP[9] * wz + VP[13];
+    const cz = VP[2] * wx + VP[6] * wy + VP[10] * wz + VP[14];
+    const cw = VP[3] * wx + VP[7] * wy + VP[11] * wz + VP[15];
+    all &=
+      (cx < -cw ? 1 : 0) |
+      (cx > cw ? 2 : 0) |
+      (cy < -cw ? 4 : 0) |
+      (cy > cw ? 8 : 0) |
+      (cz < -cw ? 16 : 0) |
+      (cz > cw ? 32 : 0);
+    if (!all) return false;
+  }
+  return all !== 0;
 }
 
 /** World-space vertices of one drawn item (see `Rasterizer.worldCache`). */

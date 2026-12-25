@@ -2,6 +2,7 @@ import type { Mat4, Vec3 } from '../math/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { createMesh, type MeshData } from '../mesh/types';
 import type { MaterialData, VertexGroupData } from '../doc/types';
+import { hexToLinear } from '../desk/characters/rig';
 import { cross3, normalize3, transformPoint3 } from '../math/vec3';
 import { SIDES, type Side } from '../desk/characters/rig';
 import { surfaceNet } from '../generate/surface-nets';
@@ -422,7 +423,16 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     ? material('skin', 'Coat', coatBase(design), 0.8)
     : material('skin', 'Skin', design.skin, 0.55);
   // (light goes as deep under every skin: a small person glows more)
-  materials[0].film = form ? FUR : { subsurface_weight: 0.6, subsurface_radius: 0.009 };
+  const lightness = Math.min(1, Math.max(...hexToLinear(design.skin).slice(0, 3)) / 0.6);
+  materials[0].film = form
+    ? FUR
+    : {
+        // (a dark skin takes up what would come out of it again, and shines more)
+        subsurface_weight: 0.3 + 0.3 * lightness,
+        subsurface_radius: 0.009,
+        subsurface_color: [1, 0.44, 0.3],
+        ...(lightness < 0.5 && { coat_weight: 0.25 * (1 - lightness), coat_roughness: 0.45 }),
+      };
   let body = skinSurface(shape, cells, !!feet, !!gloved);
   const seam = pastNeck(shape);
   const edge = (loopAt(body, seam, 0.02 * cell) ?? []).map((v) => vertexAt(body, v));
