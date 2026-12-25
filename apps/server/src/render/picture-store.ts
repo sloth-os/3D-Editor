@@ -9,8 +9,9 @@ import zlib from 'node:zlib';
  * The pictures of a film's shots, kept between exports (docs/film-export.md): one file per picture under
  * the key of what it was drawn from (core `shotPictureKey`), `<root>/<project>/<first two digits>/<key>`,
  * without loss. Render processes read and write them, so that a kept picture never passes through the
- * server; the server only deletes the ones used longest ago when all of them take more than their limit
- * (FILM_CACHE_MB). The time a file was last changed is the time its picture was last used.
+ * server; the server only deletes those of projects that are gone, and the ones used longest ago when all
+ * of them take more than their limit (FILM_CACHE_MB). The time a file was last changed is the time its
+ * picture was last used.
  *
  * A file is written under another name and renamed, so a server that stops leaves no half pictures; what
  * cannot be read is drawn again.
@@ -161,6 +162,7 @@ export interface PictureStoreUse {
 }
 
 interface Kept {
+  project: string;
   file: string;
   bytes: number;
   used: number;
@@ -184,7 +186,7 @@ async function listKept(root: string): Promise<Kept[]> {
       for (const f of files) {
         const file = path.join(at, part.name, f.name);
         const st = await stat(file).catch(() => null);
-        if (st?.isFile()) out.push({ file, bytes: st.size, used: st.mtimeMs });
+        if (st?.isFile()) out.push({ project: project.name, file, bytes: st.size, used: st.mtimeMs });
       }
     }
   }
@@ -195,16 +197,23 @@ async function listKept(root: string): Promise<Kept[]> {
 const STALE_MS = 3_600_000;
 
 /**
- * Deletes the pictures used longest ago until all of them take at most `maxBytes`, and files left half
- * written. Not while a film is exported, whose pictures are in use: it ends when `stop` says so.
+ * Deletes the pictures of projects that are gone (`exists` answers false), the ones used longest ago until
+ * all of them take at most `maxBytes`, and files left half written. Not while a film is exported, whose
+ * pictures are in use: it ends when `stop` says so.
  */
 export async function cleanPictures(
   root: string,
   maxBytes: number,
-  o: { now?: number; stop?: () => boolean } = {},
+  o: { now?: number; stop?: () => boolean; exists?: (project: string) => Promise<boolean> } = {},
 ): Promise<PictureStoreUse & { deleted: number; freed: number }> {
   const now = o.now ?? Date.now();
-  const kept = (await listKept(root)).sort((a, b) => a.used - b.used);
+  const found = await listKept(root);
+  const gone = new Set<string>();
+  for (const project of new Set(found.map((k) => k.project)))
+    if (o.exists && !(await o.exists(project))) gone.add(project);
+  const kept = found.sort(
+    (a, b) => Number(gone.has(b.project)) - Number(gone.has(a.project)) || a.used - b.used,
+  );
   let bytes = kept.reduce((n, k) => n + k.bytes, 0);
   let files = kept.length;
   let deleted = 0;
@@ -212,7 +221,7 @@ export async function cleanPictures(
   const parents = new Set<string>();
   for (const k of kept) {
     const stale = k.file.endsWith('.tmp') && now - k.used > STALE_MS;
-    if (bytes <= maxBytes && !stale) continue;
+    if (bytes <= maxBytes && !stale && !gone.has(k.project)) continue;
     if (o.stop?.()) break;
     await rm(k.file, { force: true }).catch(() => undefined);
     parents.add(path.dirname(k.file));

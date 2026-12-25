@@ -106,14 +106,15 @@ does, for its shadow may fall into it. Moving grain differs from frame to frame,
 with grain is drawn frame by frame; its place in the film does not count, only the place in the
 shot.
 
-| What         | How                                                                                                            |
-| ------------ | -------------------------------------------------------------------------------------------------------------- |
-| Where        | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
-| How much     | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
-| Off          | `FILM_CACHE_MB=0`                                                                                              |
-| Nearly full  | With less than 2 GB free on the disk no more pictures are kept, and the export says so                         |
-| New renderer | A server with another renderer draws all pictures anew                                                         |
-| Damaged file | Its picture is drawn again                                                                                     |
+| What            | How                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| Where           | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
+| How much        | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
+| Deleted project | Its pictures go within a quarter of an hour, or once no film is exported any more                              |
+| Off             | `FILM_CACHE_MB=0`                                                                                              |
+| Nearly full     | With less than 2 GB free on the disk no more pictures are kept, and the export says so                         |
+| New renderer    | A server with another renderer draws all pictures anew                                                         |
+| Damaged file    | Its picture is drawn again                                                                                     |
 
 `pictures` in the job's `film` counts them: `drawn`, `kept` (found) and `repeated` (frames that show
 the same as the frame before them).
