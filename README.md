@@ -145,21 +145,23 @@ editor can be improved from real usage.
 
 ## Examples
 
-Each project in [`examples/`](examples) was built from scratch by an AI agent working only
-through the MCP server, with the same tools any external agent gets. The build is reproducible:
-run against a server, an example's `build.mjs` deletes and recreates its project, builds the
-whole scene and writes its renders next to itself (`--export-only` writes the glTF export
-`scene.glb` instead; each script's header lists its modes). Building a scene is quick; the
-path-traced renders take most of the time. The [examples index](examples/README.md) describes
-what each project shows, which editor features and MCP tools it uses, and how to rebuild it.
+Each project in [`examples/`](examples) – a short film with sound and five scenes – was built from
+scratch by an AI agent working only through the MCP server, with the same tools any external agent
+gets. The build is reproducible: run against a server, an example's `build.mjs` deletes and
+recreates its project, builds the whole scene and writes its renders next to itself (`--export-only`
+writes the glTF export `scene.glb` instead; each script's header lists its modes). Building a scene
+is quick; the path-traced renders take most of the time. The [examples index](examples/README.md)
+describes what each project shows, which editor features and MCP tools it uses, and how to rebuild
+it.
 
 ```bash
 npm start &                                   # or any running server
 MCP_URL=http://127.0.0.1:8080/mcp node examples/lighthouse-cove/build.mjs
 ```
 
-| Final still                                                                                                                                                             | Project                                                                                                                                                                                                                                                                                                                                                                   |
+| Picture                                                                                                                                                                 | Project                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a href="examples/small-lights/poster.jpg"><img src="examples/small-lights/poster.jpg" alt="Small Lights: a girl among fireflies at night" width="360"></a>             | **Small Lights** – an animated short film of 2 minutes and 22 seconds, from its screenplay to the MP4: characters who act and speak, six places, 34 shots, sea, storm and fireflies, light and looks, sound design, a composed score and a mix. [README](examples/small-lights/README.md) · [build.mjs](examples/small-lights/build.mjs)                                  |
 | <a href="examples/lighthouse-cove/render.png"><img src="examples/lighthouse-cove/render.png" alt="Lighthouse Cove: island with a lighthouse at dusk" width="360"></a>   | **Lighthouse Cove** – a rocky island at dusk: sculpted terrain, a lighthouse whose beams are turned by a driver, a generated cottage, a curve-swept path, scattered trees, rocks and grass, sky and mist. [README](examples/lighthouse-cove/README.md) · [build.mjs](examples/lighthouse-cove/build.mjs)                                                                  |
 | <a href="examples/clockwork-orrery/render.png"><img src="examples/clockwork-orrery/render.png" alt="Clockwork Orrery: brass orrery on a marble plinth" width="360"></a> | **Clockwork Orrery** – a brass orrery whose planets and meshing gear train are all turned by drivers from one keyframed master channel, with a moon riding a Follow Path constraint, in a seamless loop. [README](examples/clockwork-orrery/README.md) · [build.mjs](examples/clockwork-orrery/build.mjs)                                                                 |
 | <a href="examples/robot-workcell/render.png"><img src="examples/robot-workcell/render.png" alt="Robot Workcell: palletizing robot cell" width="360"></a>                | **Robot Workcell** – a palletizing robot: an armature rig with a three-bone IK chain (per-bone IK locks and limits) and bone-parented parts, a gripper shape key, a crate carried by an animated Child Of constraint, and a conveyor and pallets built with Array modifiers. [README](examples/robot-workcell/README.md) · [build.mjs](examples/robot-workcell/build.mjs) |
