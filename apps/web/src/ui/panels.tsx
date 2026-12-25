@@ -30,7 +30,10 @@ export interface PanelDef {
   slot: PanelSlot;
   /** Where it is offered. */
   workspaces: readonly Workspace[];
-  /** The id of the tab it stands before, its place in the strip (at the end without one). */
+  /**
+   * The id of the tab it stands before, its place in the strip (at the end without one); 'viewport' names
+   * that of the viewport among the main ones.
+   */
   before?: string;
   /** Its workspaces open on it, or those named do. */
   opens?: boolean | readonly Workspace[];

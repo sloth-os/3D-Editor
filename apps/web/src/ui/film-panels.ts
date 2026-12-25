@@ -118,6 +118,7 @@ registerPanel({
   label: 'Script',
   slot: 'main',
   workspaces: ['Story'],
+  before: 'viewport',
   opens: true,
   load: () => import('../film/story/ScriptPage').then((m) => m.ScriptPage),
 });
@@ -127,6 +128,7 @@ registerPanel({
   label: 'Boards',
   slot: 'main',
   workspaces: ['Story'],
+  before: 'viewport',
   load: () => import('../film/story/BoardsPage').then((m) => m.BoardsPage),
 });
 

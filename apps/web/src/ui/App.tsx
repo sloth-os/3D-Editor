@@ -521,11 +521,10 @@ function MainArea({ s, ws }: { s: ProjectSession; ws: Workspace }) {
           testIdPrefix="main-tab-"
           chosen={def?.id ?? 'viewport'}
           onChoose={(tab) => showMain(ws, tab === 'viewport' ? null : tab)}
-          tabs={[
-            ...panels.filter((p) => opensOn(p, ws)),
-            { id: 'viewport', label: WORKSPACES[ws].enter?.filmView ? 'Picture' : '3D View' },
-            ...panels.filter((p) => !opensOn(p, ws)),
-          ]}
+          tabs={placeTabs(
+            [{ id: 'viewport', label: WORKSPACES[ws].enter?.filmView ? 'Picture' : '3D View' }],
+            panels,
+          )}
         />
       )}
       <div class="column main-stage">

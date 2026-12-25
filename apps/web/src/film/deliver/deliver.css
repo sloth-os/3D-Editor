@@ -38,7 +38,7 @@
 .deliver-progress progress {
   width: 100%;
   height: 8px;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
 }
 .deliver-job video {
   display: block;
@@ -170,7 +170,7 @@
   bottom: 4px;
   width: calc(100% - 8px);
   height: 5px;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
 }
 .films-words {
   display: flex;
@@ -239,7 +239,7 @@
 }
 .films-progress progress {
   width: 100%;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
 }
 .films-head {
   display: flex;

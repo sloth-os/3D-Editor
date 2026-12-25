@@ -91,7 +91,7 @@
   width: 15px;
   height: 15px;
   margin: 1px 0 0;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
 }
 .review-go {
   display: flex;
@@ -219,7 +219,7 @@
 }
 .overview-bar input[type='range'] {
   width: 90px;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
 }
 .color-strip {
   position: relative;

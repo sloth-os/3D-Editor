@@ -163,8 +163,9 @@ function Card(p: {
   const { s, x } = p;
   const r = s.doc.getRender();
   const { fps } = transportOf(s).cut.value.film;
-  const lines = x.film.plan?.lines ?? [];
   const text = x.film.plan?.text || x.shot.notes;
+  // (what happens in it often says already what is said)
+  const lines = (x.film.plan?.lines ?? []).filter((l) => !text.includes(l.text));
   return (
     <article
       class={`board ${p.now ? 'now' : ''} ${p.before ? 'before' : ''} ${p.after ? 'after' : ''}`}

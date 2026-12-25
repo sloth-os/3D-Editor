@@ -63,7 +63,7 @@
   margin: 0;
   writing-mode: vertical-lr;
   direction: rtl;
-  accent-color: var(--accent-hi);
+  accent-color: #86b4ff;
   cursor: ns-resize;
   touch-action: none;
 }
