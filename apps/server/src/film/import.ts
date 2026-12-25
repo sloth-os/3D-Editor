@@ -3,9 +3,12 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  BvhError,
   MAX_SOUND_BYTES,
   base64Decode,
   base64Encode,
+  looksLikeBvh,
+  parseBvh,
   readImageInfo,
   cuesInSeconds,
   readSubtitles,
@@ -25,7 +28,7 @@ import { DECODE_TIMEOUT_MS, SOUND_DEMUXERS } from '../video/sound-decode';
  * anywhere: ffmpeg is told what each is by its first bytes and may open nothing but that one file.
  */
 
-export const MEDIA_KINDS = ['image', 'sound', 'font', 'lut', 'script', 'subtitles'] as const;
+export const MEDIA_KINDS = ['image', 'sound', 'font', 'lut', 'script', 'subtitles', 'motion'] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 /** The operator every kind ends in. */
@@ -36,6 +39,7 @@ export const MEDIA_OPERATORS: Readonly<Record<MediaKind, string>> = {
   lut: 'look.lut_import',
   script: 'film.script_set',
   subtitles: 'film.subtitles',
+  motion: 'mocap.import',
 };
 
 export interface MediaRequest {
@@ -66,7 +70,7 @@ const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 /** A WAV file above this is kept as FLAC: the same samples in about half the room. */
 const PACK_WAV_BYTES = 1024 * 1024;
 
-const TEXT_KINDS: readonly MediaKind[] = ['lut', 'script', 'subtitles'];
+const TEXT_KINDS: readonly MediaKind[] = ['lut', 'script', 'subtitles', 'motion'];
 const BY_ENDING: Readonly<Record<string, MediaKind>> = {
   ...Object.fromEntries(
     'png jpg jpeg webp gif bmp tif tiff avif heic qoi psd svg'.split(' ').map((e) => [e, 'image' as const]),
@@ -79,6 +83,7 @@ const BY_ENDING: Readonly<Record<string, MediaKind>> = {
   fountain: 'script',
   srt: 'subtitles',
   vtt: 'subtitles',
+  bvh: 'motion',
 };
 
 const ascii = (b: Uint8Array, at: number, n: number): string =>
@@ -120,6 +125,7 @@ export function mediaKindOf(b: Uint8Array, name = ''): MediaKind | null {
   const start = new TextDecoder().decode(b.subarray(0, 4000)).replace(/^\uFEFF/, '');
   if (/^WEBVTT/.test(start) || /^\s*\d+\s*\r?\n\s*\d{1,2}:\d{2}:\d{2}[,.]\d+\s*-->/.test(start))
     return 'subtitles';
+  if (looksLikeBvh(start)) return 'motion';
   if (/^\s*(#|TITLE|LUT_[13]D_SIZE|DOMAIN_)/m.test(start) && /LUT_[13]D_SIZE\s+\d+/.test(start)) return 'lut';
   if (BY_ENDING[ending]) return BY_ENDING[ending];
   if (/^\s*(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/im.test(start) || /^Title:/im.test(start)) return 'script';
@@ -331,11 +337,26 @@ export async function mediaCall(
     // eslint-disable-next-line no-control-regex
     if (/[\0-\x08]/.test(text.slice(0, 4000)))
       throw new ToolError(
-        `This is no text file, so it cannot be a ${kind === 'lut' ? '.cube table' : kind}.`,
+        `This is no text file, so it cannot be ${kind === 'lut' ? 'a .cube table' : kind === 'motion' ? 'motion capture: BVH files are read' : `a ${kind}`}.`,
         'INVALID_PARAMS',
       );
     if (kind === 'script') return call({ text });
     if (kind === 'lut') return call({ cube: text, ...(name ? { name } : {}) });
+    if (kind === 'motion') {
+      try {
+        const take = parseBvh(text);
+        Object.assign(about, {
+          joints: take.joints.length,
+          frames: take.frames,
+          seconds: Math.round(take.frames * take.frameTime * 1000) / 1000,
+        });
+      } catch (err) {
+        if (err instanceof BvhError) throw new ToolError(`${err.message}.`, 'INVALID_PARAMS');
+        throw err;
+      }
+      notes.push('mocap.retarget puts the clip on a figure');
+      return call({ data: text, ...(name ? { name: name.slice(0, 200) } : {}) });
+    }
     const cues = readSubtitles(text);
     if (!cues.length)
       throw new ToolError(
