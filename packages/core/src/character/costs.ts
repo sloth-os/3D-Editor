@@ -14,7 +14,7 @@ export const CHARACTER_FRAME_LIMIT = 10_000_000;
  * Faces by detail of the parts of a character, measured with the dials at their ends: head and body
  * with the longest hair, the longest beard, and a piece of clothing with much cloth or with little.
  */
-const FIGURE = [16_000, 33_000, 67_000] as const;
+const FIGURE = [16_500, 33_500, 68_000] as const;
 const BEARD = [4_500, 8_600, 19_500] as const;
 const LARGE = [5_600, 9_500, 16_600] as const;
 const SMALL = [1_300, 2_200, 4_000] as const;

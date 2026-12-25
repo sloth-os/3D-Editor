@@ -11,6 +11,7 @@ import {
   keepFaces,
   mergeSurface,
   openLoops,
+  partCrowded,
   splitAlong,
   surfaceOf,
   type Surface,
@@ -134,6 +135,7 @@ function addMasses(
   let s = surfaceOf(net.positions, net.quads);
   // the inside of a cloud is never seen
   if (many) s = keepFaces(s, shellOf(s, [0, 0.04 * H, chin + 0.6 * H]));
+  partCrowded(s);
   const middle: Vec3 = [0, 0.04 * H, chin + 0.6 * H];
   const far = (v: number) =>
     Math.hypot(s.positions[v * 3], s.positions[v * 3 + 1] - middle[1], s.positions[v * 3 + 2] - middle[2]) /
@@ -143,14 +145,16 @@ function addMasses(
   addPart(h, s, (v) => (many ? 0.5 + 0.62 * ease(reach - 0.13, reach - 0.015, far(v)) : 0.8), null);
 }
 
-/** Faces that look away from the middle. */
+/** Faces that do not look back to the middle: the flanks between two curls belong to what one sees. */
 function shellOf(s: Surface, c: Readonly<Vec3>): number[] {
   const at = (v: number): Vec3 => [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]];
   const keep: number[] = [];
   s.faces.forEach((f, i) => {
     const [p, q, r] = [at(f[0]), at(f[1]), at(f[2])];
     const n = cross3([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]]);
-    if (n[0] * (p[0] - c[0]) + n[1] * (p[1] - c[1]) + n[2] * (p[2] - c[2]) > 0) keep.push(i);
+    const out: Vec3 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+    const away = n[0] * out[0] + n[1] * out[1] + n[2] * out[2];
+    if (away > -0.6 * Math.hypot(...n) * Math.hypot(...out)) keep.push(i);
   });
   return keep;
 }

@@ -28,7 +28,7 @@ export interface HairPlan {
   }[];
 }
 
-const LINE: Hairline = [
+export const LINE: Hairline = [
   [0, 0.86],
   [22, 0.83],
   [36, 0.75],
@@ -63,7 +63,7 @@ export function lineHeight(line: Hairline, deg: number): number {
 }
 
 /** Elevation of a height over the chin at the side of the head, degrees. */
-const upOf = (z: number): number => (Math.atan2(z - 0.6, 0.41) * 180) / Math.PI;
+export const upOf = (z: number): number => (Math.atan2(z - 0.6, 0.41) * 180) / Math.PI;
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 class Dice {
@@ -419,6 +419,7 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         shade: 1.02 + 0.07 * d.j,
       });
     // the other side of the parting
+    locks.push(...partingEnd(d, o, 1, 60));
     for (const [a, up] of [
       [31, 20],
       [50, 6],
@@ -797,31 +798,16 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         ...(up < 45 ? { chain: b < 60 ? forehead() : swings(a), hold: 0.4 } : {}),
       });
     }
-    return { cap: { line: LINE, room: 0.05 * vol, shade: 0.7 }, locks };
+    // under the curls that hang free lie smaller ones: one looks into hair, not at the head
+    const masses = curlBalls(d, 120, 0.045 * vol, [0.055, 0.03], [4, 9, 4]);
+    return { cap: { line: LINE, room: 0.03, shade: 0.7 }, locks, masses };
   },
   /** A round cloud. */
-  afro: (d, { vol, long }) => {
-    const masses: NonNullable<HairPlan['masses']> = [];
-    const n = 120;
-    const grow = 0.14 * vol + 0.07 * long;
-    for (let i = 0; i < n; i++) {
-      const z = 1 - (1.5 * (i + 0.5)) / n;
-      const a = i * 137.508;
-      const deg = ((a + 180) % 360) - 180;
-      const up = (Math.asin(Math.max(-1, z)) * 180) / Math.PI;
-      const b = Math.abs(deg);
-      const line = upOf(lineHeight(LINE, deg)) + (b < 70 ? 7 : b < 105 ? 12 : 6);
-      if (up < line) continue;
-      const [t, e] = [(deg * Math.PI) / 180, (up * Math.PI) / 180];
-      const r = 0.43 + grow + 0.03 * d.j;
-      const s = 0.075 + 0.05 * d.u;
-      masses.push({
-        c: [Math.cos(e) * Math.sin(t) * r, 0.04 - Math.cos(e) * Math.cos(t) * r, 0.6 + Math.sin(e) * r],
-        r: [s, s, s],
-      });
-    }
-    return { cap: { line: LINE, room: 0.05, shade: 0.6 }, locks: [], masses };
-  },
+  afro: (d, { vol, long }) => ({
+    cap: { line: LINE, room: 0.05, shade: 0.6 },
+    locks: [],
+    masses: curlBalls(d, 120, 0.14 * vol + 0.07 * long, [0.075, 0.05], [7, 12, 6]),
+  }),
   /** Two plaits, parted in the middle. */
   braids: (d, { vol, long }) => {
     const o: Parting = { part: 0, low: 38 };
@@ -842,9 +828,9 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
       };
     });
     for (const s of [1, -1])
-      for (let i = 0; i < 9; i++) {
-        const t = (i + 0.5) / 9;
-        const a = s * mix(16, 172, t);
+      for (let i = 0; i < 10; i++) {
+        const t = (i + 0.5) / 10;
+        const a = s * mix(1, 172, t);
         const root = rootOf(o, a);
         locks.push({
           path: [
@@ -956,6 +942,30 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         shade: 1 + 0.1 * d.j,
       });
     }
+    // shorter ones that lie between them: one looks into hair, not at the head
+    const m = 90;
+    for (let i = 0; i < m; i++) {
+      const up = (Math.asin(Math.max(-1, 1 - (1.42 * (i + 0.5)) / m)) * 180) / Math.PI;
+      const a = ((i * 137.508 + 60) % 360) - 180;
+      if (up < upOf(lineHeight(LINE, a)) + 1) continue;
+      const front = Math.abs(a) < 60 && up < 60;
+      const h = vol * 0.055 * (1 + 0.25 * d.j);
+      locks.push({
+        path: [
+          { a, up: up + 5, lift: 0.012 },
+          { a: a + 4 * d.j, up: up - (front ? 1 : 4), lift: h },
+          { a: a + 12 * d.j, up: up - (front ? 6 : 14), lift: 0.8 * h },
+        ],
+        width: 0.082,
+        thick: 0.04,
+        flat: 0.6,
+        root: 0.7,
+        belly: 0.4,
+        tip: 0.05,
+        strands: 1,
+        shade: 0.88 + 0.08 * d.j,
+      });
+    }
     return { cap: { line: LINE, room: 0.03, shade: 0.7 }, locks };
   },
   /** An elder's: bald on top, a wreath from ear to ear. */
@@ -998,7 +1008,8 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
   },
   /** Thin and grey: receding, combed back. */
   combed_back: (d, { vol }) => {
-    const locks: Lock[] = [];
+    // what is combed over the head falls to the nape
+    const locks: Lock[] = shortBack(0.85 * vol, d, 100);
     for (const [n, start, stop, lift] of [
       [11, 0.0, 0.62, 0.05],
       [9, 0.28, 1, 0.075],
@@ -1014,7 +1025,8 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         const f = mix(start, stop, 0.5);
         locks.push({
           path: [
-            { ...p(start), lift: 0.012 },
+            // (what begins at the hairline grows out of the skin: no blunt end shows)
+            { ...p(start), lift: start ? 0.012 : -0.022 },
             { ...p(mix(start, f, 0.6)), lift: vol * lift * 1.2 },
             { ...p(mix(f, stop, 0.4)), lift: vol * lift },
             { ...p(stop - 0.05 * d.u), lift: 0.035 + 0.02 * d.u },
@@ -1028,6 +1040,39 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
     return { cap: { line: RECEDED, room: 0.02, shade: 0.75 }, locks };
   },
 };
+
+/**
+ * Balls of hair over the head like the seeds of a sunflower, `out` over the skull, down to `over` degrees above the
+ * hairline, and along it smaller ones that end it in small curls: no bare edge of a cap shows.
+ */
+function curlBalls(
+  d: Dice,
+  n: number,
+  out: number,
+  size: readonly [number, number],
+  over: readonly [number, number, number],
+): NonNullable<HairPlan['masses']> {
+  const balls: NonNullable<HairPlan['masses']> = [];
+  const put = (a: number, up: number, r: number, s: number) => {
+    const [t, e] = [(a * Math.PI) / 180, (up * Math.PI) / 180];
+    balls.push({
+      c: [Math.cos(e) * Math.sin(t) * r, 0.04 - Math.cos(e) * Math.cos(t) * r, 0.6 + Math.sin(e) * r],
+      r: [s, s, s],
+    });
+  };
+  for (let i = 0; i < n; i++) {
+    const a = ((i * 137.508 + 180) % 360) - 180;
+    const up = (Math.asin(Math.max(-1, 1 - (1.5 * (i + 0.5)) / n)) * 180) / Math.PI;
+    const b = Math.abs(a);
+    if (up < upOf(lineHeight(LINE, a)) + (b < 70 ? over[0] : b < 105 ? over[1] : over[2])) continue;
+    put(a, up, 0.43 + out + 0.03 * d.j, size[0] + size[1] * d.u);
+  }
+  for (let i = -8; i <= 8; i++) {
+    const a = 8.5 * i + 1.5 * d.j;
+    put(a, upOf(lineHeight(LINE, a)) + 5 + 2 * d.j, 0.455, 0.05 + 0.012 * d.u);
+  }
+  return balls;
+}
 
 /** Short locks that fall on the hairline over the forehead. */
 function frontRow(d: Dice, n: number, to: number, lift: number): Lock[] {
@@ -1069,6 +1114,35 @@ function edgeLocks(d: Dice, from: number, to: number): Lock[] {
   });
 }
 
+/**
+ * Small locks that fall from the front end of a parting to the hairline on its side `way`, close to the head:
+ * between the first long lock and the forehead one would look into the parting else, down to the cap.
+ */
+function partingEnd(d: Dice, o: Parting, way: 1 | -1, to = 56): Lock[] {
+  const p = o.part ?? 0;
+  const n = 6;
+  return Array.from({ length: n }, (_, i): Lock => {
+    const root = rootOf(o, p + way * (2 + 9 * i));
+    const a = p + way * mix(-3, to, i / (n - 1));
+    const z = lineHeight(LINE, a);
+    return {
+      path: [
+        { ...root, lift: 0.012 },
+        { ...between(root, { a, up: upOf(z) }, 0.5), lift: 0.05 },
+        { a: a + way * 3, at: z + 0.02, lift: 0.046 },
+        { a: a + way * (8 + 2 * d.j), at: z - 0.045 + 0.01 * d.j, lift: 0.028 },
+      ],
+      width: 0.085,
+      thick: 0.034,
+      root: 0.6,
+      belly: 0.55,
+      tip: 0.12,
+      strands: 2,
+      shade: 0.95 + 0.06 * d.j,
+    };
+  });
+}
+
 /** A fringe swept from the parting to one side of the forehead. */
 function sweptFringe(d: Dice, o: Parting, vol: number, way: 1 | -1): Lock[] {
   const p = o.part ?? 0;
@@ -1097,6 +1171,7 @@ function sweptFringe(d: Dice, o: Parting, vol: number, way: 1 | -1): Lock[] {
     });
   }
   // the short side of the parting
+  out.push(...partingEnd(d, o, way === 1 ? -1 : 1));
   for (const [a, up] of [
     [24, 22],
     [40, 4],

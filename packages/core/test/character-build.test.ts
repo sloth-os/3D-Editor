@@ -2,16 +2,28 @@ import { describe, expect, it, vi } from 'vitest';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from '../src/character/build';
 import { characterBlueprint } from '../src/character/blueprint';
 import { TRIM, coveredBy, drawnIn, garmentOf, garmentSurface } from '../src/character/clothes';
+import { headField } from '../src/character/face';
 import { ShapeField, ellipsoidShape } from '../src/character/field';
 import { graspOf } from '../src/character/grasp';
+import { HAIR_CAP, hairSurface } from '../src/character/hair';
+import { Scalp } from '../src/character/hair-lock';
+import { LINE, lineHeight, upOf } from '../src/character/hair-styles';
 import { HAND_SHAPE_NAMES, handRotations } from '../src/character/hand-shape';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES } from '../src/character/presets';
 import { bodyField, bodyShape } from '../src/character/shape';
-import { mergeCharacterSpec, resolveCharacter, type CharacterSpec } from '../src/character/spec';
+import {
+  HAIR_STYLES,
+  mergeCharacterSpec,
+  resolveCharacter,
+  type CharacterSpec,
+  type HairStyle,
+} from '../src/character/spec';
 import { characterSkeleton } from '../src/character/skeleton';
 import { WeightField, toRest } from '../src/character/weights';
 import { surfaceOf } from '../src/character/surface';
+import { SceneRaycaster } from '../src/generate/spatial';
 import { surfaceNet } from '../src/generate/surface-nets';
+import { createMesh } from '../src/mesh/types';
 
 /*
  * What a film character is built from: surfaces cut from fields, closed where they must be, bound to
@@ -377,5 +389,90 @@ describe('the blueprint for the desk', () => {
     let toe = 0;
     for (let v = 1; v < boots.length; v += 3) toe = Math.min(toe, boots[v]);
     expect(Math.abs(front - toe)).toBeLessThan(0.012 * m.shape.h);
+  });
+});
+
+describe('a head of hair', () => {
+  const RAD = Math.PI / 180;
+  const cut = (style: HairStyle) => {
+    const shape = bodyShape(resolveCharacter({ detail: 0, hair: { style } }));
+    const { H, chin } = shape.skeleton.face;
+    const { surface: s } = hairSurface(shape, 0.045 * H)!;
+    const mesh = createMesh({ positions: s.positions, faces: s.faces, faceMaterials: s.materials });
+    const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const rays = new SceneRaycaster([{ id: 'hair', objectId: 'hair', instancer: null, mesh, matrix }]);
+    const skin = headField(shape, false);
+    /** What one sees along a line of sight: a lock, the layer below, or no hair. */
+    const seen = (from: number[], d: number[]): 'lock' | 'cap' | null => {
+      const hit = rays.cast(from as [number, number, number], d as [number, number, number], 6 * H);
+      if (!hit) return null;
+      for (let q = 2 * H; q < hit.distance; q += 0.02 * H)
+        if (skin.value(from[0] + d[0] * q, from[1] + d[1] * q, from[2] + d[2] * q) < 0) return null;
+      return s.materials[hit.face] === HAIR_CAP ? 'cap' : 'lock';
+    };
+    /** The share of the hair that is the bare layer, seen from `yaw` round the head and `pitch` above. */
+    const bare = (yaw: number, pitch: number): number => {
+      const [t, e] = [yaw * RAD, pitch * RAD];
+      const f = [Math.cos(e) * Math.sin(t), -Math.cos(e) * Math.cos(t), Math.sin(e)];
+      const right = [Math.cos(t), Math.sin(t), 0];
+      const up = [-Math.sin(e) * Math.sin(t), Math.sin(e) * Math.cos(t), Math.cos(e)];
+      const mid = [0, 0.03 * H, chin + 0.75 * H];
+      let [cap, all] = [0, 0];
+      for (let i = -20; i <= 20; i++)
+        for (let j = -16; j <= 16; j++) {
+          const at = mid.map((m, k) => m + (f[k] * 3 + right[k] * 0.031 * i + up[k] * 0.031 * j) * H);
+          const what = seen(
+            at,
+            f.map((x) => -x),
+          );
+          if (what) all++;
+          if (what === 'cap') cap++;
+        }
+      return cap / all;
+    };
+    /** The same in a place of the head: from `a` to `b` round it, from the hairline up to `up` degrees over it. */
+    const bareAt = (a: number, b: number, up: number): number => {
+      const scalp = new Scalp(shape);
+      let [cap, all] = [0, 0];
+      for (let i = 0; i <= 12; i++)
+        for (let j = 1; j <= 8; j++) {
+          const x = a + ((b - a) * i) / 12;
+          const p = scalp.on(x, upOf(lineHeight(LINE, x)) + (up * j) / 8);
+          const [t, e] = [0.5 * (a + b) * RAD, 30 * RAD];
+          const f = [Math.cos(e) * Math.sin(t), -Math.cos(e) * Math.cos(t), Math.sin(e)];
+          const what = seen(
+            p.map((v, k) => v + 3 * H * f[k]),
+            f.map((v) => -v),
+          );
+          if (what) all++;
+          if (what === 'cap') cap++;
+        }
+      return cap / all;
+    };
+    return { bare, bareAt };
+  };
+
+  // (the sides of the undercut are shaved, and an elder's wreath is thin at the temples)
+  const styles = HAIR_STYLES.filter((x) => x !== 'none' && x !== 'undercut' && x !== 'wreath');
+  it.each(styles)('%s shows locks and not the layer below them, from all sides', (style) => {
+    const { bare } = cut(style);
+    // cropped hair ends short of its line at the temples
+    const most = style === 'short' || style === 'combed_back' ? 0.15 : 0.095;
+    for (const [side, yaw, pitch] of [
+      ['front above', 0, 35],
+      ['three-quarter', 35, 15],
+      ['the other three-quarter', -35, 15],
+      ['back', 180, 10],
+    ] as const)
+      expect(bare(yaw, pitch), side).toBeLessThan(most);
+  });
+
+  // the parting ends over the forehead: between the first long lock and the hairline lie small ones
+  it.each([
+    ['bob', -24, -50],
+    ['long', 18, 44],
+    ['tousled', 20, 46],
+  ] as const)('%s has no hollow at the front end of its parting', (style, part, to) => {
+    expect(cut(style).bareAt(part, to, 12)).toBeLessThan(0.12);
   });
 });
