@@ -49,3 +49,4 @@ export {
   type TogetherResult,
   type TogetherWhat,
 } from './act/together';
+export { openDoor, swingOf as doorSwing, type DoorOptions, type DoorResult } from './act/door';

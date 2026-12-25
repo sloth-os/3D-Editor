@@ -9,6 +9,7 @@ import { BODY_PARTS, type ReachFor } from './act/goals';
 import { THING_PLACES } from './act/grip';
 import { goToReach, reachWithHand } from './act/hands';
 import type { ReachResult } from './act/reach';
+import { openDoor } from './act/door';
 import { TOGETHER, actTogether } from './act/together';
 import { frameNumber, Warnings } from './lookup';
 
@@ -196,6 +197,60 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           touch_start: touch[0],
           touch_end: touch[1],
           frame_end: frames[1],
+          ...w.result,
+        };
+      },
+    }),
+  );
+
+  reg.register(
+    defineOperator({
+      id: 'action.door',
+      label: 'Open Door',
+      description:
+        "Somebody opens or closes a door with a hand: walks to it, lays the hand on it beside its free edge, takes it along as far as the arm goes and lets it swing on. The door is any object that hangs on its own Z axis: the prop door_leaf, 'Tower Door' of a coast, a gate whose origin is at its hinge. Tells when it moves and a place behind it to walk to (desk.actor_move).",
+      category: 'Animation',
+      schema: z.object({
+        actor: z.string().describe('Actor or character (name or id)'),
+        door: z.string().min(1).describe('The leaf of the door, by name or id'),
+        to: z
+          .enum(['open', 'closed'])
+          .default('open')
+          .describe("'closed': back to where it was before its first key"),
+        frame: frameNumber.int().optional().describe('Frame it begins, the walk included (default: current)'),
+        angle: z.number().min(5).max(175).default(80).describe('How far it opens, degrees from closed'),
+        swing: z
+          .enum(['push', 'pull'])
+          .default('push')
+          .describe("Opens away from the actor ('push') or towards them ('pull', they stand aside)"),
+        hand: z.enum(['left', 'right']).optional().describe('Default: the one beside the free edge'),
+        go_there: z.boolean().default(true).describe('Walk to it first; false: from where they stand'),
+        seconds: z.number().min(0.3).max(12).default(1.7).describe('Time the door takes (s)'),
+      }),
+      execute: (ctx, p) => {
+        const actor = requirePerson(ctx, p.actor);
+        const w = new Warnings(ctx);
+        const r = openDoor(ctx.doc, actor.id, p.door, {
+          frame: p.frame ?? Math.round(ctx.state.frame),
+          to: p.to,
+          angle: p.angle,
+          swing: p.swing,
+          hand: p.hand,
+          goThere: p.go_there,
+          seconds: p.seconds,
+        });
+        r.warnings.forEach((x) => w.add(x));
+        return {
+          actor: actor.name,
+          door: r.door,
+          from_deg: r.opens_deg[0],
+          to_deg: r.opens_deg[1],
+          door_start: r.frames[0],
+          door_end: r.frames[1],
+          frame_end: r.reach.frames[1],
+          stands: r.stand,
+          behind_it: r.through,
+          ...reached(r.reach),
           ...w.result,
         };
       },

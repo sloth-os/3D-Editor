@@ -271,6 +271,26 @@ const acted: Estimator = (ctx, p) => {
   );
 };
 
+/** Somebody goes somewhere and does something with the hands there; for each of the people. */
+const hands =
+  (who: (p: Record<string, unknown>) => unknown[]): Estimator =>
+  (ctx, p) => {
+    const people = refObjects(ctx, who(p));
+    if (!people.length) return null;
+    const fps = ctx.doc.getScene().fps;
+    const from = num(p.frame, ctx.state.frame);
+    const frames = Math.min(14_400, (20 + num(p.seconds, 0)) * fps + Math.max(0, num(p.until, from) - from));
+    let [bones, channels] = [0, 0];
+    for (const o of people) {
+      bones += Object.keys(o.pose?.bones ?? {}).length;
+      channels += 3 * Object.keys(o.pose?.bones ?? {}).length + 66;
+    }
+    return writes((frames / 3) * channels, channels, 'until', {
+      rewritten: keysOf(ctx.doc, people).keys,
+      bytes: frames * bones * 200 + frameSamplingBytes(ctx.doc, 40),
+    });
+  };
+
 /** Frames of the range of an operator, the scene without one. */
 const rangeFrames = (ctx: OperatorContext, p: Record<string, unknown>): number => {
   const s = ctx.doc.getScene();
@@ -328,6 +348,9 @@ export const CLIP_COSTS: OperatorCosts = {
     'pose.copy': pose,
     'pose.transforms_set': setPose,
     'anim.record': take,
+    'anim.reach': hands((p) => [p.actor]),
+    'action.together': hands((p) => list(p.who)),
+    'action.door': hands((p) => [p.actor]),
     'anim.drive': drive,
     'action.apply': acted,
     'anim.jump': acted,
