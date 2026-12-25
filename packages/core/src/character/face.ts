@@ -901,6 +901,10 @@ export function earSurface(shape: BodyShape, S: Side): Surface {
   return surfaceOf(net.positions, net.quads);
 }
 
+/** The sides of the row's section (between its points 2 and 3, 3 and 4) that lie in the gum and at the tongue. */
+const TEETH_ROOT = 2;
+const TEETH_BACK = 3;
+
 /** A row of teeth, as one smooth band along the inside of the lips. */
 function teeth(b: FaceBuilder, m: FaceMeasures, front: (x: number, z: number) => number, way: 1 | -1): void {
   const { H } = m;
@@ -932,11 +936,13 @@ function teeth(b: FaceBuilder, m: FaceMeasures, front: (x: number, z: number) =>
     rows.push(sect.map(([dy, dz]) => b.vertex([x, y + dy, edge + arc + way * dz], zone)));
   }
   const w = rows[0].length;
-  const put = (f: number[]) => b.face(way > 0 ? f : [...f].reverse(), 'teeth');
+  const put = (f: number[], slot: HeadSlot = 'teeth') => b.face(way > 0 ? f : [...f].reverse(), slot);
   for (let i = 0; i < n; i++)
     for (let k = 0; k < w; k++) {
       const q = (k + 1) % w;
-      put([rows[i][k], rows[i + 1][k], rows[i + 1][q], rows[i][q]]);
+      // the side of the tongue lies in the dark: white, the far teeth would look like a fang in an open mouth
+      const slot = k === TEETH_ROOT || k === TEETH_BACK ? 'mouth' : 'teeth';
+      put([rows[i][k], rows[i + 1][k], rows[i + 1][q], rows[i][q]], slot);
     }
   put([...rows[0]]);
   put([...rows[n]].reverse());

@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 import { characterParts } from '../src/character/character';
 import { FILM_FACE_PROP, faceEvents } from '../src/character/face-curves';
 import { FACE_KEYS } from '../src/character/face-keys';
-import { faceMesh } from '../src/character/face';
+import { HEAD_SLOTS, faceMesh } from '../src/character/face';
 import { bodyShape } from '../src/character/shape';
 import { FACE_SHAPES, NOSES, resolveCharacter } from '../src/character/spec';
 import { SceneDoc } from '../src/doc/scene-doc';
@@ -82,6 +82,25 @@ describe('the head', () => {
       expect(Math.max(...edges.values()), shape).toBe(1);
       expect(f.lids.L.length, shape).toBe(f.lids.R.length);
     }
+  });
+
+  it('has teeth that are white from the front and dark towards the tongue', () => {
+    const { surface, info } = faceMesh(bodyShape(resolveCharacter({ detail: 0 })), 0.02);
+    const P = surface.positions;
+    const seen = { front: new Set<string>(), back: new Set<string>() };
+    surface.faces.forEach((f, i) => {
+      if (!f.every((v) => info.zone[v].startsWith('teeth'))) return;
+      const [a, b, c] = f.map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
+      const n = [0, 1, 2].map((k) => {
+        const [p, q] = [(k + 1) % 3, (k + 2) % 3];
+        return (b[p] - a[p]) * (c[q] - a[q]) - (b[q] - a[q]) * (c[p] - a[p]);
+      });
+      // the middle of the row, where the face looks along −Y
+      const steep = n[1] / Math.hypot(...n);
+      if (Math.abs(steep) > 0.9) seen[steep < 0 ? 'front' : 'back'].add(HEAD_SLOTS[surface.materials[i]]);
+    });
+    expect([...seen.front]).toEqual(['teeth']);
+    expect([...seen.back]).toEqual(['mouth']);
   });
 
   it('has the shape keys the controls drive, at rest', () => {
