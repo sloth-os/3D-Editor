@@ -405,7 +405,7 @@ property `film_face` of the armature.
 - **In one set only.** A character plays in every scene of the film. To have one that belongs to a
   single place (a shopkeeper, a double far out in a boat), select it and move it to the collection of
   the set with `object.move_to_collection`: its parts go along, and only the shots of that set show
-  it.
+  it. For cameras and checks of all other shots it is not there either.
 - **Copies.** `object.duplicate` of a character with its parts gives a second one, independent of
   the first.
 - **Briefs.** `desk.update_from_brief` gives mannequins and store figures new looks and leaves

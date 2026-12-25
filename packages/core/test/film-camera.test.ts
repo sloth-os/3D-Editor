@@ -238,6 +238,37 @@ describe('film.camera', () => {
     expect(drawn()).toEqual([true, true, true]);
   });
 
+  it('counts nobody who belongs to a set it does not show: neither in its way nor against it', () => {
+    const y = yard();
+    const { name: shot, frame_start: frame } = y.shot;
+    y.ok('film.camera', { shot, who: 'Anna', distance: 2.5, side_deg: 80, move: null });
+    // a double right before her face, meant for a shot at sea
+    const double = y.actor('Double');
+    const { feet } = new DeskScene(y.doc).subject(y.id('Anna'), frame)!;
+    const eye = view(y, shot).v.position;
+    y.doc.updateObject(double, { location: [(feet[0] + eye[0]) / 2, (feet[1] + eye[1]) / 2, feet[2]] });
+    const against = (): string[] =>
+      y
+        .ok('desk.check', {})
+        .issues.filter((i: { message: string }) => i.message.includes('Double'))
+        .map((i: { code: string }) => i.code);
+    const seen = () =>
+      y.ok('film.camera', { shot, lens_mm: 35 }).start.some((p: SeenInShot) => p.name === 'Double');
+    expect(against()).toEqual(['absent_in_frame', 'occluded_subject']);
+    const sea = y.doc.addCollection({ name: 'Sea' });
+    y.doc.updateFilm({ sets: [...y.doc.getFilm().sets, sea] });
+    y.ok('object.select', { objects: ['Double'] });
+    y.ok('object.move_to_collection', { collection: 'Sea' });
+    expect(new DeskScene(y.doc).hidden(double, frame)).toBe(true);
+    expect(against()).toEqual([]);
+    expect(seen()).toBe(false);
+    // and back when the shot shows both places
+    y.ok('film.shot', { shot, sets: ['Yard', 'Sea'] });
+    expect(new DeskScene(y.doc).hidden(double, frame)).toBe(false);
+    expect(against()).toContain('occluded_subject');
+    expect(seen()).toBe(true);
+  });
+
   it('changes only what is given where no place is', () => {
     const y = yard();
     const shot = y.shot.name;
