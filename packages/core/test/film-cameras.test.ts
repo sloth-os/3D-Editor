@@ -16,7 +16,8 @@ import {
   type ShotData,
   type Vec3,
 } from '../src';
-import { crowdIn } from '../src/desk/free-view';
+import { crowdIn, filmPace } from '../src/desk/free-view';
+import { PAN_DEG } from '../src/desk/moves';
 import { hiddenBehind } from '../src/desk/stand';
 import { filmEditor } from './film-script-fixture';
 import { apart, yardFilm, type Yard } from './film-yard-fixture';
@@ -61,6 +62,50 @@ function ring(y: Yard, r: number, height = 3): void {
     y.doc.updateObject(wall, { rotation_euler: [0, 0, a] });
   }
 }
+
+describe('the pace of a film’s camera moves', () => {
+  it('makes as much of a move as the shot has time for', () => {
+    expect(filmPace('push_in', 2)).toBe(0.4);
+    expect(filmPace('pull_out', 8)).toBeCloseTo(0.64, 6);
+    for (const move of ['push_in', 'orbit_left', 'pan_right', 'tilt_up', 'dolly_left', 'crane_up'] as const) {
+      expect(filmPace(move, 20), move).toBe(1);
+      expect(filmPace(move, 4), move).toBeGreaterThan(filmPace(move, 1.5) - 1e-9);
+      expect(filmPace(move, 1.5), move).toBeLessThan(0.51);
+    }
+    // 16 degrees in two seconds
+    expect(filmPace('pan_left', 2) * PAN_DEG).toBeCloseTo(16, 6);
+  });
+
+  it('leaves moves whole that are to be seen, or go along with somebody', () => {
+    for (const move of [
+      'whip_pan',
+      'dolly_zoom',
+      'handheld',
+      'tracking_follow',
+      'steadicam_walk',
+      null,
+    ] as const)
+      expect(filmPace(move, 1), String(move)).toBe(1);
+  });
+
+  it('is kept by the shots of a film, and no matter to a desk that is none', () => {
+    const push = { framing: 'medium', angle: 'front', subjects: ['Anna'], move: 'push_in' };
+    /** How much of the way to her the camera goes. */
+    const share = (a: Vec3, b: Vec3) => apart(a, b) / apart(a, [0, 0, 0]);
+    const [short, long] = [48, 320].map((frame_end) => {
+      const r = film(yard(), { ...push, frame_end });
+      return share(r.first.position, r.last.position);
+    });
+    expect(short / long).toBeCloseTo(0.4, 1);
+    const { doc, ok } = filmEditor();
+    doc.updateScene({ fps: 24 });
+    ok('desk.actor_add', { kind: 'woman', name: 'Anna' });
+    ok('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 48, ...push });
+    const shot = getShots(doc)[0];
+    const at = (f: number) => new DeskScene(doc).camera(shot.camera!, f)!.position;
+    expect(share(at(1), at(48)) / long).toBeCloseTo(1, 1);
+  });
+});
 
 describe('cameras among the pieces of a film’s set', () => {
   it('goes round what stands before its subject', () => {
@@ -114,7 +159,7 @@ describe('cameras among the pieces of a film’s set', () => {
     const framed = { framing: 'medium', angle: 'front', subjects: ['Anna'], move: 'pull_out' };
     const open = film(yard(), framed);
     const way = apart(open.first.position, open.last.position);
-    expect(way).toBeGreaterThan(0.5);
+    expect(way).toBeGreaterThan(0.2);
     const y = yard();
     const r = apart(open.first.position, [0, 0, 0]) + 0.6 * way;
     ring(y, r);
@@ -123,6 +168,25 @@ describe('cameras among the pieces of a film’s set', () => {
     expect(apart(first.position, last.position)).toBeLessThan(0.8 * way);
     expect(apart(first.position, last.position)).toBeGreaterThan(0.1 * way);
     expect(scene.cameraIn(last.position, 48)).toBeNull();
+  });
+
+  it('goes nearer to a thing though its middle lies inside of it, and stops before what is in the way', () => {
+    const inn = (more?: (y: Yard) => void) => {
+      const y = yard();
+      y.box('Inn', [0, 6, 2], [6, 4, 4]);
+      more?.(y);
+      const { shot } = film(y, { frame_end: 240 });
+      y.ok('film.camera', { shot: 'A', at: [0, -8, 1.8], look: 'Inn', move: 'push_in' });
+      const at = (f: number) => new DeskScene(y.doc).camera(shot.camera!, f)!.position;
+      return { way: apart(at(shot.frame_start), at(shot.frame_end)), said: y.reports.join() };
+    };
+    const open = inn();
+    expect(open.way).toBeGreaterThan(1);
+    // a cart right on its way
+    const cart = inn((y) => void y.box('Cart', [0, -8 + 0.6 * open.way, 1], [2, 0.6, 2]));
+    expect(cart.way).toBeLessThan(0.7 * open.way);
+    expect(open.said).not.toMatch(/There is room for/);
+    expect(cart.said).toMatch(/There is room for \d+ % of the move/);
   });
 
   it('has nobody else right before its lens', () => {

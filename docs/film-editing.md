@@ -341,7 +341,10 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   turns round its subject until it does, on its side of the line and not behind the face, or rises.
 - Where the set is too narrow, it comes closer and takes a wider lens, so that the size of the shot
   stays: not below 18 mm, 28 mm for faces.
-- A move goes only as far as it has room.
+- A move goes only as far as it has room, and no faster than a film's: the moves of the
+  [library](director-desk.md#camera-moves) are made to be read at a glance. Here a push-in comes
+  nearer by a seventh of the way in a shot of up to five seconds and by a third in one of twelve; a
+  camera turns, pans, tilts, slides and rises at a pace the eye goes along with.
 - Nobody who does not belong into the picture stands right before the lens or with the head cut off
   beside the subject, and it does not show what lies past the open side of a room. Those who do
   belong into it stand beside each other, not one before the other, as long as the shot lasts, and
@@ -445,24 +448,24 @@ about, over its whole length.
 The planner frames what the script says; a director says where the camera stands. `film.camera` puts
 the camera of a shot there, in the words of a set:
 
-| Parameter  | What it is                                                                                     |
-| ---------- | ---------------------------------------------------------------------------------------------- |
-| `shot`     | Id or name of the shot                                                                         |
-| `who`      | Somebody of the cast, or a thing by its name, that the camera is put before                    |
-| `framing`  | How much of them the picture shows; the distance follows from it and the lens                  |
-| `distance` | Metres from them, instead of `framing`; the picture is aimed at what it holds from there       |
-| `side_deg` | How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind |
-| `height`   | Metres over the floor they are on; without it as high as what it looks at                      |
-| `spot`     | Or a camera place of the shot's set by its name                                                |
-| `at`       | Or a point                                                                                     |
-| `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                   |
-| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without `look` the face of `who`  |
-| `lens_mm`  | Focal length on 36 mm film                                                                     |
-| `move`     | How it moves from there over the shot, null for none; `amount` is how much, 1 the usual        |
-| `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything            |
-| `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                   |
-| `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it  |
-| `aboard`   | A thing the camera goes along with ([On board](#on-board)); null: it stays where it is         |
+| Parameter  | What it is                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| `shot`     | Id or name of the shot                                                                           |
+| `who`      | Somebody of the cast, or a thing by its name, that the camera is put before                      |
+| `framing`  | How much of them the picture shows; the distance follows from it and the lens                    |
+| `distance` | Metres from them, instead of `framing`; the picture is aimed at what it holds from there         |
+| `side_deg` | How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind   |
+| `height`   | Metres over the floor they are on; without it as high as what it looks at                        |
+| `spot`     | Or a camera place of the shot's set by its name                                                  |
+| `at`       | Or a point                                                                                       |
+| `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                     |
+| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without `look` the face of `who`    |
+| `lens_mm`  | Focal length on 36 mm film                                                                       |
+| `move`     | How it moves from there over the shot, null for none; `amount`: how much, 1 all of the library's |
+| `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything              |
+| `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                     |
+| `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it    |
+| `aboard`   | A thing the camera goes along with ([On board](#on-board)); null: it stays where it is           |
 
 ```json
 [
@@ -504,8 +507,8 @@ It answers what the picture then shows at the first and at the last frame of the
 `size` (the share of its height they would take standing), where the eyes are (`eyes`, in the same
 measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
 before them (`hidden_by`). A warning says when the camera stands in something, or when something
-right before the lens covers the picture. As much of the move is made as has room, unless `amount`
-says how much.
+right before the lens covers the picture. As much of the move is made as the shot has time and room
+for, unless `amount` says how much.
 
 A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
 for through the whole shot: put before `who`, it keeps that distance and side; from a point or a

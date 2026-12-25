@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { carrierOfCamera } from '../desk/aboard';
 import { isActor } from '../desk/characters';
+import { shotPace } from '../desk/free-view';
 import { DeskScene, viewFromPose, type DeskSubject } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
 import { SHOT_LENS_MAX, SHOT_LENS_MIN, getShots } from '../desk/shots';
@@ -315,8 +316,9 @@ const camera = defineOperator({
         p.amount ?? null,
         ride ? { ...ride, at: scene.world(ride.on, frame) } : null,
       );
-      if (s.move && p.amount === undefined && amount < 0.95)
-        ctx.report('INFO', `There is room for ${Math.round(100 * amount)} % of the move ${s.move}`);
+      const room = amount / shotPace(scene, s);
+      if (s.move && p.amount === undefined && room < 0.95)
+        ctx.report('INFO', `There is room for ${Math.round(100 * room)} % of the move ${s.move}`);
     }
 
     const data = s.camera ? doc.getObject(s.camera)?.data : null;
