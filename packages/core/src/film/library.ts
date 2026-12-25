@@ -7,6 +7,14 @@ import { STING_ABOUT, STINGS } from '../audio/music/stings';
 import { EXPRESSIONS } from '../character/face-controls';
 import { HAND_SHAPE_NAMES, type HandShape } from '../character/hand-shape';
 import { CHARACTER_PRESETS } from '../character/presets';
+import {
+  BEARDS,
+  CLOTHES_ITEMS,
+  HAIR_STYLES,
+  type BeardStyle,
+  type ClothesItem,
+  type HairStyle,
+} from '../character/spec';
 import { ANIMAL_CLIPS, HUMAN_CLIPS } from '../clips/library';
 import { MOTIONS } from '../clips/motion';
 import { SHAKES, type ShakePreset } from '../clips/shake';
@@ -29,7 +37,8 @@ import { WATER_KINDS, type WaterKindName } from '../fx/water/presets';
 import { WINDS } from '../fx/wind-operator';
 import { LOOK_PRESETS } from '../look/presets';
 import { MATERIAL_PRESETS } from '../material/presets';
-import { SET_LIGHTS, type SetLight } from '../sets/kinds/light';
+import { LIGHT_RIGS } from '../sets/light/rigs';
+import { TIMES_OF_DAY } from '../sets/light/times';
 import { SET_KINDS } from '../sets/plan';
 import { SET_PROPS } from '../sets/props';
 import { BUILTIN_CATALOG } from '../store/catalog';
@@ -48,11 +57,14 @@ import { TITLE_PRESETS, type TitlePreset } from './titles';
 /** The kinds in the order of making a film, with what each is. */
 export const LIBRARY_KINDS = {
   place: 'A whole place to film in, planned and built in one step',
-  light: 'An hour and a weather for a set',
+  light: 'An hour and a weather: for the film, for a scene, for a shot',
+  light_rig: 'Lamps for a person, laid out in one step',
   prop: 'A thing in the style of the sets: furniture, trees, lamps, rocks, houses',
   model: 'A model of the built-in store in its real size: people, animals, vehicles, things',
   material: 'A surface: metal, glass, wood, stone, cloth',
-  character: 'A person with a face, hands, hair and clothes',
+  character: 'A person or a creature with a face, hands, hair and clothes',
+  garment: 'Something a character wears',
+  hair: 'A haircut or a beard',
   voice: 'A voice for a role',
   movement: 'Something a person does',
   animal_movement: 'Something an animal on four legs does',
@@ -159,14 +171,92 @@ const CAMERA_MOVES: Readonly<Record<DeskMove, Told>> = {
   rack_focus: ['The sharpness goes from one thing to another', 'focus pull blur depth'],
 };
 
-const LIGHTS: Readonly<Record<SetLight, Told>> = {
-  DAY: ['A clear day', 'noon midday sunny sun blue sky morning afternoon daylight'],
-  GOLDEN: ['A low golden sun', 'golden hour sunset evening late afternoon warm'],
-  DAWN: ['The pink before sunrise', 'sunrise morning early daybreak pink'],
-  DUSK: ['After sunset, lamps are lit', 'evening twilight blue hour nightfall sunset'],
-  NIGHT: ['Moon and stars, windows are lit', 'moonlight midnight dark moonlit starry'],
-  OVERCAST: ['A grey sky without shadows', 'cloudy grey gray clouds dull rainy'],
-  STORM: ['Dark clouds, hard wind', 'stormy thunderstorm dark clouds tempest rain'],
+/** More words the hours and weathers are looked for by. */
+const HOUR_WORDS: Readonly<Record<string, string>> = {
+  DAWN: 'early daybreak morning pink',
+  SUNRISE: 'morning early',
+  MORNING: 'sunny day daylight',
+  NOON: 'midday sunny day daylight',
+  AFTERNOON: 'day sunny daylight',
+  GOLDEN_HOUR: 'evening late afternoon warm',
+  SUNSET: 'evening',
+  DUSK: 'evening twilight nightfall',
+  BLUE_HOUR: 'evening twilight',
+  NIGHT: 'midnight dark starry',
+  FULL_MOON: 'night moonlight moonlit',
+  OVERCAST: 'cloudy grey gray clouds dull rainy',
+  STORM: 'stormy thunderstorm tempest rain clouds',
+  FOG: 'foggy mist misty haze',
+  SNOW_LIGHT: 'winter snowy',
+};
+const RIG_WORDS: Readonly<Record<string, string>> = {
+  SOFT_PORTRAIT: 'romantic gentle',
+  RIM: 'backlight edge outline',
+  SILHOUETTE: 'backlight outline',
+  LOW_KEY: 'dark noir thriller',
+  HIGH_KEY: 'bright comedy cheerful',
+  UNDERLIGHT: 'horror scary',
+};
+
+const WARDROBE: Readonly<Record<ClothesItem, Told>> = {
+  trousers: ['Long trousers', 'pants jeans slacks'],
+  shorts: ['Short trousers'],
+  tshirt: ['A T-shirt', 'tee shirt'],
+  longsleeve: ['A shirt with long sleeves', 'shirt top'],
+  tank: ['A top without sleeves', 'tank top vest'],
+  shirt: ['A shirt with collar and buttons', 'blouse'],
+  skirt: ['A skirt'],
+  dungarees: ['Trousers with a bib and straps', 'overalls'],
+  sweater: ['A knitted sweater', 'jumper pullover wool'],
+  hoodie: ['A sweater with a hood', 'hooded'],
+  dress: ['A dress', 'gown frock'],
+  jacket: ['An open jacket'],
+  coat: ['A long coat', 'overcoat'],
+  raincoat: ['An oilskin coat with a hood', 'rain oilskin mac'],
+  apron: ['An apron', 'cook baker'],
+  sneakers: ['Sneakers', 'trainers shoes'],
+  boots: ['Boots', 'shoes'],
+  wellies: ['Rubber boots', 'wellington shoes rain'],
+  gloves: ['Gloves', 'mittens'],
+  backpack: ['A rucksack on the back', 'rucksack bag satchel school'],
+  cape: ['A cape that lies on the shoulders', 'cloak hero'],
+  scarf: ['A scarf round the neck', 'shawl'],
+  glasses: ['Glasses', 'spectacles'],
+  headband: ['A band round the head', 'hair band'],
+  beanie: ['A wool cap', 'knitted hat bobble'],
+  cap: ['A cap with a peak', 'baseball hat'],
+  hat: ['A hat with a brim', 'straw'],
+  sou_wester: ['A rain hat of a fisherman', 'oilskin sailor'],
+  helmet: ['A helmet', 'knight armour armor'],
+  space_helmet: ['The helmet of an astronaut', 'space suit'],
+};
+
+const HAIRCUTS: Readonly<Record<HairStyle, Told>> = {
+  side_part: ['Hair parted at the side', 'parting neat'],
+  short: ['Short hair'],
+  tousled: ['Hair that stands every way', 'messy wild'],
+  bob: ['Hair to the chin'],
+  fringe: ['Hair over the forehead', 'bangs'],
+  long: ['Long hair'],
+  ponytail: ['Long hair tied behind', 'pony tail'],
+  bun: ['Hair tied up in a knot', 'updo knot chignon'],
+  curls: ['Curly hair', 'curly locks'],
+  afro: ['A round head of tight curls', 'curly'],
+  braids: ['Two braids', 'plaits pigtails'],
+  undercut: ['Short at the sides, long on top', 'shaved'],
+  spiky: ['Hair in spikes', 'punk gel'],
+  combed_back: ['Hair combed back', 'slick slicked'],
+  wreath: ['Hair round a bald crown', 'balding old'],
+  none: ['No hair', 'bald'],
+};
+const BEARD_WORDS: Readonly<Record<BeardStyle, Told>> = {
+  none: ['No beard', 'shaved'],
+  stubble: ['A beard of three days'],
+  moustache: ['A moustache', 'mustache'],
+  goatee: ['A beard on the chin'],
+  short: ['A short beard'],
+  full: ['A full beard'],
+  long: ['A long beard', 'wizard'],
 };
 
 const TRANSITIONS: Readonly<Record<TransitionType, Told>> = {
@@ -395,7 +485,25 @@ function items(): Item[] {
         params,
       );
     }
-  told('light', SET_LIGHTS, LIGHTS, 'set.sky', (light) => ({ set: '<set>', light }));
+  for (const t of Object.values(TIMES_OF_DAY))
+    add('light', t.id, t.label, t.description, HOUR_WORDS[t.id] ?? '', 'set.time_of_day', {
+      time: t.id,
+      id: '<scene>',
+    });
+  for (const r of Object.values(LIGHT_RIGS))
+    add(
+      'light_rig',
+      r.id,
+      plain(r.id),
+      r.description,
+      `lamps lighting ${RIG_WORDS[r.id] ?? ''}`,
+      'light_rig.add',
+      {
+        rig: r.id,
+        subject: '<character>',
+        shot: '<shot>',
+      },
+    );
   for (const p of SET_PROPS.values())
     add('prop', p.id, p.name, `${p.name}: ${p.description}`, plain(p.category), 'set.prop', {
       model: p.id,
@@ -422,16 +530,40 @@ function items(): Item[] {
       objects: ['<object>'],
     });
 
-  for (const [id, p] of Object.entries(CHARACTER_PRESETS))
-    // nobody looks for a Walter: who a character is stands in the sentence about them
+  for (const [id, p] of Object.entries(CHARACTER_PRESETS)) {
+    // nobody looks for a Walter: who a character is stands in the sentence about them, before what they wear
+    const [who] = p.about.split(/[:,.]|\b(?:in|with)\b/);
     add(
       'character',
       id,
-      `${p.label} ${p.about}`,
+      `${p.label} ${who}`,
       p.about,
-      `person actor figure human people ${p.spec.kind ?? ''}`,
+      `${p.about.slice(who.length)} person actor figure human people ${p.spec.kind ?? ''}`,
       'character.create',
       { preset: id, name: '<name>' },
+    );
+  }
+  // (the list of clothes is given whole)
+  told('garment', CLOTHES_ITEMS, WARDROBE, 'character.update', (item) => ({
+    character: '<character>',
+    clothes: ['<what else they wear>', { item, color: '<#rrggbb>' }],
+  }));
+  told('hair', HAIR_STYLES, HAIRCUTS, 'character.update', (style) => ({
+    character: '<character>',
+    hair: { style },
+  }));
+  for (const beard of [...BEARDS.slice(1), BEARDS[0]])
+    add(
+      'hair',
+      `beard_${beard}`,
+      `${beard} beard`,
+      BEARD_WORDS[beard][0],
+      BEARD_WORDS[beard][1] ?? '',
+      'character.update',
+      {
+        character: '<character>',
+        hair: { beard },
+      },
     );
   told('voice', VOICE_NAMES, VOICE_WORDS, 'film.role', (voice) => ({ name: '<role>', voice }));
   add(

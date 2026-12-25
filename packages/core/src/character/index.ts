@@ -28,3 +28,5 @@ export {
 } from './face-track';
 export { SPOKEN_TEXT_LIMIT, speechCues } from './speech-text';
 export { knownPoses, type KnownPose } from './known-poses';
+export { randomCharacterSpec } from './random';
+export { COATS, SPECIES, SPECIES_FORMS, type CoatPattern, type Species, type SpeciesForm } from './species';

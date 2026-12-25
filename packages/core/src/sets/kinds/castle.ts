@@ -235,17 +235,17 @@ function plan(b: SetBasics, p: Params): SetPlan {
       free: 0.5,
     });
     const m: Vec2 = [r.p[0] - s * 3, r.p[1] - 5.6];
-    pl.camera('medium', eye(m, 1.5), [r.p[0], r.p[1], site.height(r.p[0], r.p[1]) + 1.3], {
+    pl.camera('medium', eye(m, 0.9), [r.p[0], r.p[1], site.height(r.p[0], r.p[1]) + 2.3], {
       shot: 'MEDIUM',
-      lens: 40,
+      lens: 27,
       note: 'somebody on the road, the castle behind',
       free: 0.8,
       reach: 1.5,
     });
-    const l: Vec2 = [gateX + s * 5.5, gateAt[1] - 11];
-    pl.camera('low', eye(l, 0.5), [gateX, C[1], level + p.walls * 0.9], {
+    const l: Vec2 = [gateX + s * 1.6, gateAt[1] - 8.5];
+    pl.camera('low', eye(l, 0.45), [gateX - s * 3.4, gateAt[1], level + p.walls * 1.35], {
       shot: 'LOW',
-      lens: 24,
+      lens: 18,
       note: 'up at the gate and its towers',
       free: 0.5,
     });

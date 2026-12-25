@@ -4,6 +4,7 @@ import { GradientNoise } from '../generate/noise';
 import { clouds } from './kinds/land';
 import { cloudColor, hasStars, isDark, nightSky, placeLight, type SetLight } from './kinds/light';
 import { hexLinear, mixHex, type SetToken } from './palette';
+import { TIMES_OF_DAY, worldAt, type HourWish } from './light/times';
 import { Planner, facing, titleOf } from './planner';
 import { buildProp, fitProp } from './props';
 import { nearLine, smoothLine } from './site';
@@ -77,6 +78,8 @@ export interface SetExtras {
   ground?: GroundWork[];
   dress?: DressLayer[];
   sky?: SkyChange;
+  /** The time of day of the whole project (set.time_of_day). */
+  hour?: HourWish & { time: string };
 }
 
 // ---------------------------------------------------------------- themes
@@ -427,7 +430,8 @@ export class PlanGround {
 
 /** A plan with a set's extras applied. The plan itself is not changed. */
 export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPlan {
-  if (!extras || (!extras.ground?.length && !extras.dress?.length && !extras.sky)) return base;
+  if (!extras || (!extras.ground?.length && !extras.dress?.length && !extras.sky && !extras.hour))
+    return base;
   const plan: SetPlan = {
     ...base,
     palette: { ...base.palette },
@@ -444,8 +448,16 @@ export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPl
   for (const g of extras.ground ?? []) shapeGround(plan, g);
   for (const d of extras.dress ?? []) dress(plan, d);
   if (extras.sky) changeSky(plan, extras.sky);
+  if (extras.hour) {
+    const t = TIMES_OF_DAY[extras.hour.time];
+    if (t) plan.world = worldAt(plan.world, t, extras.hour, isRoom(plan));
+  }
   return plan;
 }
+
+/** Whether a set is a closed room, where fog stays outside. The lamp room is glass all round. */
+const isRoom = (p: SetPlan): boolean =>
+  (p.kind === 'INTERIOR' && p.variant !== 'LAMP_ROOM') || p.params.place === 'HALL';
 
 // ---------------------------------------------------------------- ground works
 

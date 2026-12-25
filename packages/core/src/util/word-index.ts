@@ -91,7 +91,7 @@ export class WordIndex<T> {
       if (asked.length >= PART_LETTERS)
         for (const [w, weight] of e.words)
           if (w !== asked && w.length >= PART_LETTERS && (isPart(asked, w) || isPart(w, asked)))
-            best = Math.max(best, weight * PART_SHARE * (this.rarity.get(w) ?? 1));
+            best = Math.max(best, weight * PART_SHARE * (this.rarity.get(asked) ?? this.rarity.get(w) ?? 1));
       if (best > 0) met++;
       score += best;
     }

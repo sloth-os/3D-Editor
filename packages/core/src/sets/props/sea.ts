@@ -1059,7 +1059,9 @@ export function buildFishingBoat(o: { length: number; load: boolean; lit: boolea
   const rows = 7;
   const sheer = (t: number): number => 0.98 + 0.62 * (1 - t) ** 2.6 + 0.16 * smoothstep(0.7, 1, t);
   const breadth = (t: number): number =>
-    p.half * Math.sin(Math.PI * Math.min(1, 0.02 + t * 0.6)) ** 0.62 * (1 - 0.16 * smoothstep(0.7, 1, t));
+    p.half *
+    Math.sin(Math.PI * Math.min(1, 0.0015 + t * 0.6185)) ** 0.62 *
+    (1 - 0.16 * smoothstep(0.7, 1, t));
   /** A section from keel to rail on one side: k 0 … rows. */
   const point = (t: number, k: number, inset: number): Vec3 => {
     const u = k / rows;
@@ -1173,7 +1175,9 @@ export function buildFishingBoat(o: { length: number; load: boolean; lit: boolea
     addBox(b, [-w, y0, fz - 0.04], [w, y1, fz], { mat: F.plank });
   }
   b.tint(0.8);
-  addBox(b, [-inner(f0, 0.8), f0 - 0.02, p.deck - 0.02], [inner(f0, 0.8), f0 + 0.02, fz], { mat: F.white });
+  addBox(b, [-inner(f0, 0.8), f0 - 0.02, p.deck - 0.02], [inner(f0, 0.8), f0 + 0.02, fz - 0.004], {
+    mat: F.white,
+  });
   for (let k = 0; k < 4; k++)
     addTube(
       b,

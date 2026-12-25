@@ -543,13 +543,13 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 412 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 421 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
 - a **registry category**: Add, Animation, Armature, Collection, Curve, Data, Desk, Effects, Export,
-  Film, Import, Layout, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt, Select,
-  Sets, Snap, Sound, Store, Text, Transform, UV, World;
+  Film, Import, Layout, Light, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt,
+  Select, Sets, Snap, Sound, Store, Text, Transform, UV, World;
 - a **feature group**, which collects the operators of one feature across categories: Curves,
   Text, Constraints, Rigging, Shape Keys, Vertex Groups, Instancing, Particles, Generators, Drivers,
   Shading, Modifiers, Lights and Cameras (also `Lights`, `Cameras`, `Lighting`), Rendering (also
@@ -1880,8 +1880,8 @@ or the timecode `"00:01:04:12"`.
   small and judges it: `picture_dark`, `picture_burnt`, `face_dark` and others; `sound` listens to
   the mix: lines that are drowned, a limiter at work, silence.
 - **`film_library`** knows what is ready-made in every department and finds it by plain words: "she
-  waves", "thunderstorm", "old man". `use` is the operator call that brings it in. `kind` alone
-  lists a kind.
+  waves", "thunderstorm", "old man", "a hat", "candle light". `use` is the operator call that brings
+  it in. `kind` alone lists a kind.
 - **`media_import`** takes a file from an http(s) address, as base64 or as text, at most 50 MB, and
   ends in the operator of its kind. Pictures that are neither PNG nor JPEG (WebP, GIF, TIFF, AVIF,
   BMP, PSD) become PNG, and `max_side` makes them smaller. The length and loudness of a sound are

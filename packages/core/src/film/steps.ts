@@ -5,6 +5,8 @@ import { setAround } from '../fx/home';
 import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
+import { sceneLit } from '../sets/light/lit';
+import { listRigs } from '../sets/light/rig-write';
 import { listSets, readSet } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
@@ -12,6 +14,7 @@ import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls
 import { filmChecks, type FilmFinding } from './checks';
 import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
+import { missingHour } from './scene-set';
 import type { ScriptScene } from './scenes';
 import { roleActor } from './stage-shots';
 import { filmStrips, filmTimeline, type FilmShot, type FilmStrip } from './timeline';
@@ -33,6 +36,7 @@ export const FILM_STEPS = {
   voices: 'The voices',
   acting: 'The acting',
   effects: 'Weather, fire, magic',
+  light: 'The light',
   look: 'The look',
   titles: 'Title and credits',
   music: 'The music',
@@ -238,6 +242,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   voices();
   acting();
   effects();
+  light();
   look();
   titles();
   sound();
@@ -431,6 +436,54 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         // (without a frame it happens where its scene begins)
         return filmCall(use.operator, { ...params, scene: numbers.length > 1 ? numbers : numbers[0] });
       }),
+    );
+  }
+
+  function light(): void {
+    if (!film.shots.length)
+      return add('light', scenes.length ? 'open' : 'optional', 'It is laid for shots with cameras');
+    const rigs = listRigs(doc);
+    if (!scenes.length)
+      return add(
+        'light',
+        rigs.length ? 'done' : 'optional',
+        rigs.length ? count(rigs.length, 'rig') : 'As it is in the scene; light_rig.add gives a person lamps',
+      );
+    const played = scenes.filter((s) => shotsOf(s.number).some((x) => x.shot.camera));
+    const other = played.flatMap((s) => {
+      const hour = missingHour(doc, s);
+      return hour ? [{ scene: s.number, hour }] : [];
+    });
+    const peopled = played.filter((s) => s.characters.some((c) => roleActor(doc, c)));
+    const lit = new Map(peopled.map((s) => [s.number, sceneLit(doc, s.number, rigs)]));
+    const dark = [...lit].flatMap(([n, how]) => (how === null || how === 'OLD' ? [n] : []));
+    const old = dark.filter((n) => lit.get(n) === 'OLD');
+    const never = dark.filter((n) => lit.get(n) === null);
+    const all = peopled.length + other.length;
+    if (!all) return add('light', 'none', 'Nobody is seen who needs lamps, and the sets have their hours');
+    add(
+      'light',
+      stateOf(all - dark.length - other.length, all),
+      [
+        ...(other.length
+          ? [`By their headings it is another hour: ${few(other.map((x) => `scene ${x.scene} (${x.hour})`))}`]
+          : []),
+        ...(never.length ? [`Nobody has lit the people of scene ${few(never)}`] : []),
+        ...(old.length ? [`Scene ${few(old)} has changed since it was lit`] : []),
+        ...(other.length || dark.length
+          ? []
+          : [
+              `The people of ${count(peopled.length, 'scene')} have their light, ${count(rigs.length, 'rig')} of lamps`,
+            ]),
+      ].join('. '),
+      [
+        ...(other.length
+          ? [filmCall('set.time_of_day', { time: 'SCRIPT', id: other.map((x) => x.scene) })]
+          : []),
+        ...(dark.length
+          ? [filmCall('light_rig.auto', dark.length === peopled.length ? {} : { scene: dark })]
+          : []),
+      ],
     );
   }
 

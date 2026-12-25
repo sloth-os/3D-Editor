@@ -108,7 +108,10 @@ export function stageRoom(
     stand(x, y, from, step) {
       // who is in a room is not in the garden before its window
       if (space?.indoors && !space.inRoom([x, y, from[2] + 0.5])) return null;
-      const z = footingOn(rays, x, y, from[2], skip) ?? (bare ? 0 : null);
+      // on the open sea there is nothing to stand on beside the boat
+      const z =
+        footingOn(rays, x, y, from[2], skip) ??
+        (bare && !(space && space.groundAt(x, y, true) !== null) ? 0 : null);
       if (z === null) return null;
       const rise = Math.abs(z - from[2]);
       if (step !== undefined) {

@@ -73,6 +73,8 @@ function sums(p: CharacterPart): { total: Float64Array; count: Uint8Array } {
 
 function checkMeshes(m: CharacterMeshes, bones: ReadonlySet<string>): void {
   const h = m.shape.h;
+  // ears and horns stand over the head
+  const top = m.shape.design.species === 'person' ? 1.12 : 1.4;
   for (const p of m.parts) {
     const pos = p.mesh.positions;
     const n = pos.length / 3;
@@ -80,7 +82,7 @@ function checkMeshes(m: CharacterMeshes, bones: ReadonlySet<string>): void {
     expect(pos.every(Number.isFinite), p.name).toBe(true);
     // nobody is wider than the arms reach, or lower than the ground by more than a sole's rounding
     for (let v = 0; v < n; v++) {
-      if (Math.abs(pos[v * 3]) > 0.42 * h || pos[v * 3 + 2] < -0.004 * h || pos[v * 3 + 2] > 1.12 * h)
+      if (Math.abs(pos[v * 3]) > 0.42 * h || pos[v * 3 + 2] < -0.004 * h || pos[v * 3 + 2] > top * h)
         throw new Error(`${p.name}: vertex ${v} at ${pos.slice(v * 3, v * 3 + 3).join(', ')}`);
     }
     expect(

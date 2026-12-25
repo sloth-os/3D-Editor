@@ -30,6 +30,8 @@ export interface FollowChain {
   stiffness: number;
   /** 0: swings for ever, 1: comes to rest without a swing. */
   damping: number;
+  /** Most degrees each of its bones leaves its pose, where that is less than what is asked for all. */
+  limit?: number;
 }
 
 /** Name of the custom property of an armature object that lists its chains (JSON). */
@@ -243,6 +245,7 @@ export function simulateFollow(
     for (const c of chains) {
       const s = (2 * Math.PI * c.stiffness) ** 2;
       const d = 2 * c.damping * Math.sqrt(s);
+      const limit = Math.min(opts.limit, ((c.limit ?? 180) * Math.PI) / 180);
       for (const [i, bone] of c.bones.entries()) {
         const own = bones.get(bone)!;
         const p = parentOf.get(bone);
@@ -281,10 +284,10 @@ export function simulateFollow(
           dir = length3(dir) > 1e-9 ? normalize3(dir) : aim;
           const cos = Math.max(-1, Math.min(1, dot3(dir, aim)));
           const angle = Math.acos(cos);
-          if (angle > opts.limit) {
+          if (angle > limit) {
             const side = normalize3(vsub(dir, vscale(aim, cos)));
-            dir = vadd(vscale(aim, Math.cos(opts.limit)), vscale(side, Math.sin(opts.limit)));
-            const out = vadd(vscale(aim, -Math.sin(opts.limit)), vscale(side, Math.cos(opts.limit)));
+            dir = vadd(vscale(aim, Math.cos(limit)), vscale(side, Math.sin(limit)));
+            const out = vadd(vscale(aim, -Math.sin(limit)), vscale(side, Math.cos(limit)));
             const away = dot3(v, out);
             if (away > 0) v = vsub(v, vscale(out, away));
           }

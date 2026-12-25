@@ -200,6 +200,19 @@ Grass, flowers, ferns, reeds, bushes, kelp and the leaves of trees lean and sway
 leans follows from its place and the time alone, so any frame can be drawn by itself. The set's root
 carries the strength; `set.update {set, wind: 0}` holds everything still.
 
+### The open sea
+
+`COAST` with the variant `OPEN_SEA` is a fishing boat alone on the water, the lighthouse island
+small behind it. Its marks `helm`, `boat_bench` and `bow` and the cameras aboard belong to the boat.
+`fx.ocean_add {kind: "ROUGH", set, floats: ["Fishing Boat"]}` puts it on a
+[moving sea](film-effects.md#moving-water): boat, people and cameras aboard ride the waves together.
+
+### Parts with a name
+
+Some parts of large pieces have a name of their own, so that people can look at them and cameras
+find them: the lamp of the lighthouse, `Church Clock`, `Cabin Window`, `Cabin Door`,
+`Cottage Window`, `Cottage Door`.
+
 ## Reading a set
 
 `set.describe` without parameters gives a line for every set: ids, name, kind, variant, seed, the
@@ -231,6 +244,177 @@ built by `set.create` or by hand.
 - **Only in its own shots.** A set is there at the frames of the shots that show it. Sets that lie
   on top of each other at the origin do not disturb each other, and at frames no shot covers, all of
   them are there.
+
+## One set at several hours
+
+A film comes back to its places: the same island in the storm, at night and at dawn. It needs one
+set for them.
+
+`set.time_of_day {time: "NIGHT", id: "3"}` gives film scene 3 an hour of its own. Sun, sky, mist and
+the look of the scene change; when it is dark lamps burn, windows are lit, stars and a moon stand in
+the sky, and a lighthouse burns. The set stays as it is, and so do the other scenes that play in it.
+`set.time_of_day {time: "SCRIPT"}` gives every scene the hour its heading names
+(`EXT. ISLAND - NIGHT`), where that is not the hour of its set; `light_rig.auto` does this first by
+itself.
+
+| Time          | What it is                                                                     |
+| ------------- | ------------------------------------------------------------------------------ |
+| `DAWN`        | Before and with the first sun: pink low, blue above, mist, no hard shadow      |
+| `SUNRISE`     | The first sun over the horizon: long shadows, gold against a cool sky          |
+| `MORNING`     | Clear and fresh: a sun at a third of its height, light still cool in the shade |
+| `NOON`        | High, white sun, short hard shadows, deep blue sky                             |
+| `AFTERNOON`   | The warm, slanting light of the day                                            |
+| `GOLDEN_HOUR` | Low golden sun: everything glows and throws long shadows                       |
+| `SUNSET`      | The sun on the horizon, orange and red, the land already in the shade          |
+| `DUSK`        | After sunset: a last glow, the first lamps and windows                         |
+| `BLUE_HOUR`   | The sun is gone, the sky a deep even blue, every lamp a jewel                  |
+| `NIGHT`       | A blue night with stars and a moon: dark, but everything can be read           |
+| `FULL_MOON`   | Bright moonlight with clear shadows, silver edges                              |
+| `OVERCAST`    | An even grey sky, hardly a shadow, quiet colours                               |
+| `STORM`       | Dark, driving clouds, a cold light without a direction, lamps on               |
+| `FOG`         | Thick, bright fog: what is near stands out, the rest dissolves                 |
+| `SNOW_LIGHT`  | A white sky over snow: bright from above and below, bluish shade               |
+
+| Parameter       | Values                     | Default | Meaning                                                                                                                                                                        |
+| --------------- | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `time`          | see above, `SCRIPT`        |         | The hour or weather; light_rig.describe tells what each is. SCRIPT gives scenes the hour of their headings, wherever that is not the hour of their set. Needed unless `remove` |
+| `target`        | `project`, `scene`, `shot` |         | What gets it; default: what `id` names, else the project with its sets                                                                                                         |
+| `id`            | one or a list              |         | Number of a scene, name or id of a shot, or a list of them                                                                                                                     |
+| `set`           | text                       |         | The set (collection id or name); default: that of the scene, for a project all its sets                                                                                        |
+| `sun_azimuth`   | -360 … 360                 |         | Where sun or moon stand in the set (degrees): 0 in front of it, 90 to its right, 180 behind it                                                                                 |
+| `sun_elevation` | 1 … 89                     |         | How high it stands (degrees)                                                                                                                                                   |
+| `mist`          | 0 … 1                      |         | Mist besides that of the hour: 0 none … 1 thick                                                                                                                                |
+| `brightness`    | 0.1 … 5                    |         | Factor of the light of sun and sky                                                                                                                                             |
+| `params`        | an object                  |         | Scenes and shots: parameters of the set’s kind that differ then, such as calmer waves                                                                                          |
+| `remove`        | true, false                | false   | Take the hour of a scene or shot away: it plays at that of its set                                                                                                             |
+
+- **A project** gets the hour for good: its sets are planned anew for it. The look stays as it is.
+- **A scene or a shot** keeps what differs in its record: `world`, `lights`, `objects` (pieces that
+  look different then, such as a house with lit windows) and `materials`. Scenes with the same hour
+  share these pieces. They are hidden in the project and shown by the scenes that need them.
+- **It goes on fitting.** When the set changes, the hour is laid again. A lamp or colour of the
+  scene that somebody has set by hand is kept. With `remove` the scene plays at the hour of its set,
+  and what no scene needs any more is deleted.
+- **The wind** is that of the set at every hour; `set.update {wind}` changes it.
+
+## Light
+
+### Light that comes by itself
+
+`light_rig.auto` lights the people of every scene in one step. It looks at each shot in a small
+picture, finds what lights the scene (sun, moon, a window, a lamp, a fire) and keeps the key on the
+side of it in all the shots, so that a cut never turns the light round. Then it adds to each face
+what it lacks for the hour and the `mood` of the scene:
+
+- a **key** on the side of the source, in its colour, when the face is too dark or too flat;
+- a **fill** when half of the face is lost;
+- a **rim** when hair or shoulders are as dark as what is behind them;
+- an **eye light**, small and near the camera, so that the eyes live at night too.
+
+A face in good light gets nothing, and one seen from behind only its edge. The lamps light their
+figure alone, go along with it and burn in the shots they are made for.
+
+| Parameter    | Values      | Default | Meaning                                                                                                                                                          |
+| ------------ | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scene`      | text        |         | Scenes by number; default: every scene of the film                                                                                                               |
+| `brightness` | 0.4 … 1.8   | 1       | Factor of how bright faces are brought to stand; 1 is usual for the hour                                                                                         |
+| `contrast`   | -1 … 1      | 0       | −1 soft and flat … 1 deep shadows; the mood of the scene counts besides                                                                                          |
+| `replace`    | true, false | false   | Lay rigs anew too whose lamps somebody has changed                                                                                                               |
+| `hours`      | true, false | true    | First give scenes the hour of their headings when their set is made for another (set.time_of_day SCRIPT); scenes that have an hour or a sky of their own keep it |
+
+It returns, for each scene, where the light comes from and why, and for each person of each shot
+`did` (in words) with the brightness of the face before and after. Run it after staging and cameras,
+and again when these change: it replaces its own lamps and keeps a rig one of whose lamps somebody
+has changed. A scene remembers what its light was laid for: when its set, hour, mood, shots or
+acting are others, `film_overview` proposes to lay it again.
+
+### Rigs
+
+`light_rig.add {rig: "CANDLE", subject: "Anna", shot: "2-040"}` lays one light by hand. Its
+strengths follow from the size of the figure and the distances, so a face is lit the same whether
+the figure is a child or a giant, the lamp near or far.
+
+| Rig             | What it is for                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `THREE_POINT`   | Key from the front and one side, soft fill from the other, an edge from behind: reads in any shot      |
+| `SOFT_PORTRAIT` | One large, near source and a lot of fill: tender, young, without hard shadows                          |
+| `REMBRANDT`     | A high key far to the side of the face leaves a triangle of light on the dark cheek: grave, thoughtful |
+| `BUTTERFLY`     | Key straight before the face and high, a reflector under the chin: glamour, a star, a hero shot        |
+| `SPLIT`         | Key from right beside the face: one half lit, one half dark. Conflict, a secret, two minds             |
+| `RIM`           | Only edges, from behind on both sides: a figure drawn by light, the moment before it is seen           |
+| `SILHOUETTE`    | A bright, soft light behind the figure and none before it: a dark shape                                |
+| `HIGH_KEY`      | Bright from everywhere, hardly a shadow: comedy, a happy morning, an advertisement                     |
+| `LOW_KEY`       | One hard, narrow light and darkness: thriller, night, danger                                           |
+| `WINDOW`        | The large, soft light of a window on one side, and what the room gives back                            |
+| `CANDLE`        | One flame, near and a little low, that breathes                                                        |
+| `CAMPFIRE`      | Fire on the ground before the figure, restless, and the cold night behind                              |
+| `STREET_LAMP`   | A pool of light from a lamp on a pole, the rest of the street dark                                     |
+| `MOONLIGHT`     | The night as a colour: a cool key from behind and the side, blue fill                                  |
+| `NEON`          | Two coloured signs, one on each side: magenta against cyan                                             |
+| `UNDERLIGHT`    | From below: a torch under the chin, a glowing chest, a ghost story                                     |
+| `FLASHLIGHT`    | A narrow beam straight into the face from beside the camera                                            |
+| `CAR_INTERIOR`  | The glow of the instruments from below, street light sweeping over                                     |
+| `STAGE_SPOT`    | A hard follow spot from the front and above, coloured edges from behind                                |
+| `UNDERWATER`    | Light from the surface that moves like water, blue-green from everywhere                               |
+
+| Parameter     | Values                  | Default  | Meaning                                                                                               |
+| ------------- | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `rig`         | see above               | (needed) | Which rig; light_rig.describe lists them with what they are for                                       |
+| `subject`     | text                    | (needed) | The character it lights (name or id)                                                                  |
+| `shot`        | one or a list           |          | The shots it burns in (names or ids); the sides are chosen for the camera of the first                |
+| `scene`       | text                    |          | The film scenes it burns in, by number. Without shot and scene it burns everywhere                    |
+| `camera`      | text                    |          | Camera (name or id) the sides are chosen for; default: that of the shot, else of the scene            |
+| `frame`       | a frame                 |          | Frame at which it is laid; default: middle of the shot, else now                                      |
+| `side`        | `AUTO`, `LEFT`, `RIGHT` | `AUTO`   | Side of the picture the key light stands on; AUTO: the cheek that is turned from the camera           |
+| `intensity`   | 0 … 20                  | 1        | Factor of the strength of all its lamps                                                               |
+| `warmth`      | -1 … 1                  | 0        | −1 cooler (blue) … 1 warmer (orange)                                                                  |
+| `distance`    | 0.2 … 10                | 1        | Factor of the distances: farther is harder, and falls off less over the set; the face stays as bright |
+| `figure_only` | true, false             |          | Its lamps light the figure alone (true) or the set as well (false); default: as the rig has it        |
+| `follow`      | true, false             | true     | Its lamps go along with the figure                                                                    |
+| `name`        | text                    |          | Name of the rig; default: figure and rig                                                              |
+
+`light_rig.update {name, …}` changes a rig: `rig`, `shot`, `scene`, `frame`, `side`, `intensity`,
+`warmth`, `distance`, `figure_only`, `follow`. What is not given stays. `light_rig.remove` takes
+rigs away: by `name`, all of a `scene`, all of a `shot`, or `all`. `light_rig.describe` lists the
+rigs and times there are, and those of the project with their lamps.
+
+A rig is an empty that follows its figure, with its lamps as children: they can be moved, coloured
+and keyed like any lamp.
+
+### A lamp in one shot
+
+`light_rig.shot_light {shot: "3-020", light: "Pier Lamp", gain: 0.4}` turns a lamp down in one shot
+and leaves it as it is in the others.
+
+| Parameter | Values        | Default  | Meaning                                                                                   |
+| --------- | ------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `shot`    | one or a list |          | Shots by name or id                                                                       |
+| `scene`   | text          |          | Scenes by number                                                                          |
+| `light`   | one or a list | (needed) | Lamps by name or id; a rig's name means all its lamps, 'ALL' every lamp but those of rigs |
+| `mute`    | true, false   |          | Off (true) or on (false)                                                                  |
+| `gain`    | 0 … 100       |          | Factor of its strength; 1 leaves it as it is                                              |
+| `color`   | one or a list |          | Its colour here: '#rrggbb' or [red, green, blue] in 0…1                                   |
+
+### Is the light good?
+
+`light_rig.report {scene: "3"}` measures instead of guessing. For each face it gives the brightness
+(`face_pct`, 25 to 60 is usual by day, 20 to 40 at night), the lit side against the dark one
+(`ratio`, 2 is soft, 8 is hard), the side of the picture and the height the light comes from, how
+bright it is behind the face, and whether the light is warm or cool.
+
+| Warning                                | What helps                                                        |
+| -------------------------------------- | ----------------------------------------------------------------- |
+| too dark to read, burns out            | `light_rig.auto {scene}`, or `intensity` of the rig               |
+| as bright as what is behind it         | a rig with a rim, another background, mist                        |
+| flat                                   | a key from one side: `THREE_POINT`, `REMBRANDT`                   |
+| half of the face is lost               | more fill: `SOFT_PORTRAIT`, or wanted (`SPLIT`, `LOW_KEY`)        |
+| the key comes from the other side than | the same `side` for both, or `light_rig.auto` for the whole scene |
+
+| Parameter | Values        | Default | Meaning                                           |
+| --------- | ------------- | ------- | ------------------------------------------------- |
+| `shot`    | one or a list |         | Shots by name or id; default: all, from `from` on |
+| `scene`   | text          |         | All shots of this scene                           |
+| `from`    | 0 …           | 0       | Number of the shot to begin with (0 is the first) |
 
 ## Kinds of sets
 
@@ -387,14 +571,15 @@ otherwise.
 ### Coast (`COAST`)
 
 A place at the sea: a rocky island with a lighthouse, a pier and a hollow of tall grass; a harbour
-with painted houses and boats; or a beach with dunes, driftwood and surf. 36 to 130 m wide, 60 m
-unless told otherwise.
+with painted houses and boats; a beach with dunes, driftwood and surf; or a fishing boat alone on
+the open sea. 36 to 130 m wide, 60 m unless told otherwise.
 
-| Variant             | What it is                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `LIGHTHOUSE_ISLAND` | a lighthouse on its rock in the sea, a pier in a cove, behind the tower a sheltered hollow of tall grass     |
-| `HARBOUR`           | a long wooden pier before a quay with painted houses, boats, nets and crates, the lighthouse on its headland |
-| `BEACH`             | dunes with grass, wide sand with driftwood, the open sea behind                                              |
+| Variant             | What it is                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `LIGHTHOUSE_ISLAND` | a lighthouse on its rock in the sea, a pier in a cove, behind the tower a sheltered hollow of tall grass           |
+| `HARBOUR`           | a long wooden pier before a quay with painted houses, boats, nets and crates, the lighthouse on its headland       |
+| `BEACH`             | dunes with grass, wide sand with driftwood, the open sea behind                                                    |
+| `OPEN_SEA`          | a fishing boat alone on the open sea with its helm, bench and bow, far behind it the island with its burning light |
 
 | Parameter | Values                                                        | Default | Meaning                                                                                                        |
 | --------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
@@ -726,10 +911,14 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
 3. `set.prop {model: "barrel", set: "Mountain Valley", spot: "door"}` puts a barrel before the
    cabin, and `set.dress {set: "Mountain Valley", theme: "FLOWERS", spot: "meadow", radius: 6}`
    flowers into the meadow.
-4. `set.sky {set: "Mountain Valley", light: "GOLDEN", clouds: 0.6}` lowers the sun.
+4. `set.sky {set: "Mountain Valley", light: "GOLDEN", clouds: 0.6}` lowers the sun. Scene 3 plays at
+   the lake by night: `film.scene {number: "3", set: "Mountain Valley"}`, then
+   `set.time_of_day {time: "FULL_MOON", id: "3"}`.
 5. `film.shots_from_script` puts the characters of each scene on the marks of its set and makes the
    shots; `film.stage {scene: "1", places: [{who: "ANNA", mark: "landing_stage"}]}` says where
    somebody stands ([who stands where](film-editing.md#who-stands-where)).
+6. `light_rig.auto` lights everybody in every shot. `light_rig.report` names what is left to mend,
+   and `light_rig.add {rig: "CAMPFIRE", subject: "Anna", scene: "3"}` lights her by her fire.
 
 ## Limits
 
@@ -737,8 +926,8 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   room) to 215,000 (an old town). What repeats is instanced: up to 17,000 plants and stones.
 - Planning and building take 0.2 seconds (a room) to 4 (a mountain valley), the largest valleys 7.
   Each operator that changes a set plans all of it again and takes as long.
-- What sways is placed anew at every frame that is drawn. Where a cache of still instances matters
-  more than the movement, set `wind` to 0.
+- What sways is placed anew at every frame that is drawn. A frame of a meadow takes about a tenth
+  longer than without wind (3.9 against 3.5 seconds at 960 × 540), one of a forest no longer.
 - `set.ground` works on land. A street, a square or a river that belongs to the kind stays where the
   kind puts it; its parameters move it.
 - The numbers of a kind that do not go together are brought within what the props allow: a birch is
@@ -748,4 +937,8 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
 - To open the curtain of the stage in a shot, make the set with `curtain: 0` and animate the objects
   `Left Curtain` and `Right Curtain`: scale X from 1 to 0.25 while X moves outwards by 0.75 × (half
   the size of the set + 0.3 m), so that the outer edges stay where they hang.
-- Rigs of lights are not built yet.
+- Lamps that light certain figures alone do so in the film picture (drafts and finals of shots). The
+  view one works in and the path tracer let them light everything near them.
+- Lamps of rigs are never seen themselves. A candle or a lantern in the picture is a prop.
+- `light_rig.auto` takes one to two seconds for a shot. It lights people and animals of the
+  character and desk operators, not things.

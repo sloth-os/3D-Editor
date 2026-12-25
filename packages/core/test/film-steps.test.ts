@@ -83,6 +83,7 @@ describe('the steps of a film', () => {
       'voices',
       'acting',
       'effects',
+      'light',
       'look',
       'titles',
       'music',
@@ -119,6 +120,7 @@ describe('the steps of a film', () => {
       voices: 'none',
       acting: 'none',
       effects: 'optional',
+      light: 'optional',
       look: 'open',
       music: 'open',
       titles: 'open',
@@ -212,6 +214,31 @@ describe('the steps of a film', () => {
     e.ok('fx.add', { preset: 'fire' });
     e.ok('fx.add', { preset: 'downpour' });
     expect(step(e.doc, 'effects')).toMatchObject({ state: 'done', calls: [] });
+  });
+
+  it('have the people of a scene lit, again when it has changed, and leave lamps set by hand alone', () => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: 'EXT. YARD - NIGHT #1#\n\nPIP, 9, waits and looks up.\n' });
+    expect(step(e.doc, 'light')).toMatchObject({ state: 'open', calls: [] });
+    e.ok('character.create', { name: 'Pip', preset: 'jun' });
+    e.ok('film.shots_from_script', {});
+    const auto = { operator: 'light_rig.auto', params: {} };
+    expect(step(e.doc, 'light')).toMatchObject({ state: 'open', calls: [auto] });
+    e.ok(auto.operator, auto.params);
+    expect(step(e.doc, 'light')).toMatchObject({ state: 'done', calls: [] });
+    // for another mood the light is another
+    e.ok('film.scene', { number: '1', mood: 'tense, a threat' });
+    expect(step(e.doc, 'light')).toMatchObject({
+      state: 'open',
+      about: 'Scene 1 has changed since it was lit',
+      calls: [auto],
+    });
+    e.ok(auto.operator, auto.params);
+    expect(step(e.doc, 'light').state).toBe('done');
+    e.ok('light_rig.remove', { all: true });
+    expect(step(e.doc, 'light').state).toBe('open');
+    e.ok('light_rig.add', { rig: 'CAMPFIRE', subject: 'Pip', scene: '1' });
+    expect(step(e.doc, 'light')).toMatchObject({ state: 'done', calls: [] });
   });
 
   it('give a second scene at a place the set of the first', () => {

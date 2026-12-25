@@ -98,6 +98,34 @@ describe('the pages on making a film', () => {
     }
   });
 
+  it('counts what is ready-made as the code has it', () => {
+    const size = (o: object) => Object.keys(o).length;
+    const variants = Object.values(core.SET_KINDS).reduce((n, k) => n + size(k.variants), 0);
+    const clips = [core.HUMAN_CLIPS.length, core.ANIMAL_CLIPS.length];
+    const says: [doc: string, words: RegExp, numbers: number[]][] = [
+      ['README.md', /(\d+) ready characters/, [size(core.CHARACTER_PRESETS)]],
+      ['README.md', /(\d+) kinds of places in (\d+) variants/, [size(core.SET_KINDS), variants]],
+      ['README.md', /(\d+) ready movements/, [clips[0]! + clips[1]!]],
+      ['README.md', /(\d+) finished looks/, [size(core.LOOK_PRESETS)]],
+      ['docs/features.md', /with (\d+) ready effects/, [size(core.EFFECT_PRESETS)]],
+      ['docs/features.md', /(\d+) presets and numbers/, [size(core.CHARACTER_PRESETS)]],
+      ['docs/features.md', /(\d+) haircuts/, [core.HAIR_STYLES.length - 1]],
+      ['docs/features.md', /(\d+) kinds of places in (\d+) variants/, [size(core.SET_KINDS), variants]],
+      [
+        'docs/features.md',
+        /one of (\d+) rigs, (\d+) ready looks/,
+        [size(core.LIGHT_RIGS), size(core.LOOK_PRESETS)],
+      ],
+    ];
+    for (const [doc, words, numbers] of says) {
+      const said = words.exec(read(path.join(ROOT, doc)).replace(/\s+/g, ' '));
+      expect(said?.slice(1).map(Number), `${doc}: ${words}`).toEqual(numbers);
+    }
+    // about as many operators as there are
+    const [, about] = /about (\d+) operators/.exec(read(path.join(ROOT, 'README.md')))!;
+    expect(Math.abs(Number(about) - createOperatorRegistry().list().length)).toBeLessThan(10);
+  });
+
   it.each(pages)('%s: aligned tables, code spans on one line, prose within 100 columns', (_name, doc) => {
     let table: string[] = [];
     let fence = false;

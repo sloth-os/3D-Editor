@@ -1,6 +1,8 @@
 import type { Vec3 } from '../math/types';
 import type { HumanoidMarks } from '../desk/characters/mannequin';
 import { sideSign, type Side } from '../desk/characters/rig';
+import { earLine } from './creature';
+import { formOf, type SpeciesForm } from './species';
 import type { CharacterDesign, FaceShapeName, NoseName } from './spec';
 
 /*
@@ -54,6 +56,8 @@ export interface FaceMeasures {
   /** Height of the middle of the brows over the middle of the eyes. */
   brow: number;
   jaw: { head: Vec3; tail: Vec3 };
+  /** Ears that act, of a creature: where they are rooted and which way they point. */
+  ears: { root: Record<Side, Vec3>; tip: Record<Side, Vec3>; hang: boolean } | null;
 }
 
 /** What a shape of the face changes: jaw, chin, cheeks, width of the forehead, length of the lower face. */
@@ -111,6 +115,8 @@ export function faceMeasures(design: CharacterDesign, marks: HumanoidMarks): Fac
   const both = <T>(f: (s: 1 | -1) => T) => ({ L: f(sideSign('L') as 1), R: f(sideSign('R') as -1) });
   const tip = NOSE_TIPS[face.nose];
   const noseK = 1 + 0.3 * face.nose_size;
+  const creature = formOf(design.species);
+  if (creature) return creatureMeasures(creature, design, H, chin);
   const half = 0.142 * H * (1 + 0.2 * face.mouth) * (child ? 0.94 : 1);
   return {
     H,
@@ -141,6 +147,57 @@ export function faceMeasures(design: CharacterDesign, marks: HumanoidMarks): Fac
     earK: 1 + 0.22 * face.ears,
     brow: (0.212 + 0.02 * eyes.size) * H,
     jaw: { head: [0, 0.0 * H, chin + 0.3 * H], tail: [0, -0.34 * H, chin + 0.3 * H] },
+    ears: null,
+  };
+}
+
+/** The measures of a creature's face: the same places on another skull. */
+function creatureMeasures(form: SpeciesForm, design: CharacterDesign, H: number, chin: number): FaceMeasures {
+  const { face, eyes } = design;
+  const f = form.head;
+  const both = <T>(g: (s: 1 | -1) => T) => ({ L: g(1), R: g(-1) });
+  const eyeR = f.eye.r * H * (1 + 0.15 * eyes.size);
+  const ear = form.ear;
+  const line = ear && both((s) => earLine(ear, s > 0 ? 'L' : 'R', H, chin, 1 + 0.3 * face.ears).points);
+  return {
+    H,
+    chin,
+    eye: both((s): Vec3 => [
+      s * (f.eye.x + 0.014 * eyes.spacing) * H,
+      (f.eye.y ?? -0.268) * H,
+      chin + f.eye.z * H,
+    ]),
+    eyeR,
+    lidR: 1.075 * eyeR,
+    lids: {
+      corner: 60 * DEG,
+      upper: (30 - 9 * eyes.lids) * DEG,
+      lower: (-38 + 5 * Math.max(0, eyes.lids)) * DEG,
+      tilt: 7 * eyes.tilt * DEG,
+      closed: -20 * DEG,
+    },
+    // more iris than a person's: an animal shows little white
+    iris: 44 * DEG,
+    pupil: 23 * DEG,
+    mouth: {
+      z: chin + f.mouth.z * H,
+      half: f.mouth.half * H * (1 + 0.2 * face.mouth),
+      upper: (0.014 + 0.017 * face.lips) * H,
+      lower: (0.018 + 0.021 * face.lips) * H,
+      full: (0.008 + 0.012 * face.lips) * H,
+      curve: f.mouth.curve * H,
+    },
+    nose: [0, -f.muzzle.out * H, chin + (f.nose?.z ?? f.muzzle.z + 0.6 * f.muzzle.tall) * H],
+    noseK: 1 + 0.3 * face.nose_size,
+    ear: both((s): Vec3 => [s * f.skull * H, 0.035 * H, chin + 0.45 * H]),
+    earK: 1 + 0.22 * face.ears,
+    brow: (f.brow + 0.02 * eyes.size) * H,
+    jaw: { head: [0, 0.0 * H, chin + 0.28 * H], tail: [0, -0.34 * H, chin + 0.28 * H] },
+    ears: line && {
+      root: { L: line.L[0], R: line.R[0] },
+      tip: { L: line.L[2], R: line.R[2] },
+      hang: ear!.kind === 'hanging',
+    },
   };
 }
 

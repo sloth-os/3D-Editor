@@ -5,6 +5,8 @@ import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ObjectData } from '../doc/types';
 import { registerSetChanges, setWind } from './change-operators';
+import { writeHour } from './light/hours';
+import { registerLight } from './light/operators';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
@@ -324,10 +326,11 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
   const record = readSet(doc, made.collection)!;
   const world = skyOfSet(doc, record) ?? {};
   if (target === 'PROJECT') doc.updateWorld(world);
-  const was = p.scene ? (film.scenes[p.scene] ?? defaultSceneInfo()) : null;
+  if (p.scene) writeHour(doc, { scene: p.scene }, null, null);
+  const was = p.scene ? (doc.getFilm().scenes[p.scene] ?? defaultSceneInfo()) : null;
   const scenes = was
     ? {
-        ...film.scenes,
+        ...doc.getFilm().scenes,
         [p.scene!]: {
           ...was,
           set: made.collection,
@@ -794,4 +797,5 @@ export function registerSetOperators(reg: OperatorRegistry): void {
     }),
   );
   registerSetChanges(reg);
+  registerLight(reg);
 }

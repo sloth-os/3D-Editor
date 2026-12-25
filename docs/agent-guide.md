@@ -669,7 +669,8 @@ one, ready to be sent, and what only you can know stands in them in angle bracke
 | Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                         |
 | Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`           |
 | Weather, magic  | `fx.add {preset, scene}`, `fx.swarm`, `fx.cloth_add`, `fx.ocean_add`                                      | `film_frames {shots}` of the shots that show them                 |
-| Look            | `set.sky`, `look.apply_preset`, `film.scene {lights, look}`                                               | `film_check {pictures: true}`                                     |
+| Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                    |
+| Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                     |
 | Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                      |
 | Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                     |
 | The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                  |
@@ -738,6 +739,7 @@ sees, and her line with moving lips. `film_frames {per_shot: 2}` shows it. The r
     "operator": "fx.cloth_add",
     "params": { "preset": "SCARF", "wearer": "Tove", "color": [0.45, 0.02, 0.02], "fabric": "WOOL" }
   },
+  { "operator": "light_rig.auto", "params": {} },
   { "operator": "look.apply_preset", "params": { "preset": "winter", "target": "film" } },
   { "operator": "film.title", "params": { "preset": "OPENING", "text": "First Snow" } },
   { "operator": "film.credits", "params": {} },
@@ -787,7 +789,7 @@ nothing, and `film_export` makes the file.
 | Rain or fireflies in every scene          | An effect without `scene` belongs to all of them: `fx.update {effect, scene}`                                                                                                     |
 | A thing of one scene stands in another    | `film.scene {number, only: [...]}` keeps it to its scene                                                                                                                          |
 | The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. Without `replace` it keeps what was changed by hand                                                                        |
-| Faces too dark at night                   | Light them, not the scene: `film.scene {lights}`, or a small lamp beside the camera without shadow (`light.properties_set {use_shadow: false}`)                                   |
+| Faces too dark at night                   | Light them, not the scene: `light_rig.auto` again after a change, or `light_rig.add {rig, subject, shot}` for one person                                                          |
 | The music stops before the film does      | Titles and credits came later: call `sound.score` again, it replaces the old one                                                                                                  |
 | A line cannot be understood               | `film_listen` says how far it stands above the rest; `film.strip_update {gain_db}` of the line, or less music there                                                               |
 | Colours look dull or neon                 | Characters take `#rrggbb`; materials, lights and cloth take linear RGB from 0 to 1, where 0.2 is already a middle tone                                                            |

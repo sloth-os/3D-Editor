@@ -110,7 +110,9 @@ export function splitAlong(s: Surface, g: (p: Readonly<Vec3>) => number, onto?: 
     const under: number[] = [];
     for (let k = 0; k < f.length; k++) {
       const [a, b] = [f[k], f[(k + 1) % f.length]];
-      if (value[a] >= 0) over.push(a);
+      // of two corners on the line in a row, the one beside the lower part is that part's alone
+      const before = f[(k + f.length - 1) % f.length];
+      if (value[a] > 0 || (value[a] === 0 && Math.max(value[before], value[b]) > 0)) over.push(a);
       if (value[a] <= 0) under.push(a);
       if (value[a] !== 0 && value[b] !== 0 && value[a] > 0 !== value[b] > 0) {
         const m = middle(a, b);
@@ -203,6 +205,8 @@ export interface Band {
   profile: readonly (readonly [number, number])[];
   /** Material slot. */
   mat: number;
+  /** Knitted in ribs: how much lower every other row stands (0 … 1). */
+  ribs?: number;
 }
 
 /**
@@ -236,7 +240,8 @@ export function addBand(
         q = onto(q);
         away = normal(q);
       }
-      s.positions.push(q[0] + away[0] * v, q[1] + away[1] * v, q[2] + away[2] * v);
+      const w = i % 2 && v > 0 ? v * (1 - (band.ribs ?? 0)) : v;
+      s.positions.push(q[0] + away[0] * w, q[1] + away[1] * w, q[2] + away[2] * w);
     }
   }
   for (let i = 0; i < n; i++)

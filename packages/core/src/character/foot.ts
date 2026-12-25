@@ -132,11 +132,12 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
   const k = f.k;
   const field = new ShapeField();
   const inner = -f.outer;
+  const paw = shape.design.species !== 'person';
   field.add(
     loftAlongFoot(
       f,
       0,
-      outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], -0.0025 * k).slice(0, 4),
+      outline(f, [0.026, 0.034, 0.03, 0.021, 0.013], (paw ? 0.0045 : -0.0025) * k).slice(0, 4),
       0.004 * k,
       0.45,
     ),
@@ -169,7 +170,7 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
     ),
     0.02 * h,
   );
-  for (const side of [1, -1])
+  for (const side of paw ? [] : [1, -1])
     field.add(
       ellipsoidShape(
         [f.x + side * 0.0185 * h, 0.001 * h, m.ankleZ + 0.002 * h],
@@ -177,21 +178,26 @@ export function footSurface(shape: BodyShape, S: Side, cell: number): Surface {
       ),
       0.012 * h,
     );
-  // the big toe on the inside, four smaller ones in an arc
-  const toes: [number, number, number, number][] = [
+  // the big toe on the inside, four smaller ones in an arc; a paw has three alike
+  const PAW: [number, number, number, number][] = [
+    [0.0225, 0.004, 0.0142, 0.022],
+    [-0.001, 0, 0.0152, 0.023],
+    [-0.0245, 0.006, 0.0142, 0.022],
+  ];
+  const FOOT: [number, number, number, number][] = [
     [0.018, 0, 0.0108, 0.02],
     [0.0025, 0.002, 0.0074, 0.018],
     [-0.0108, 0.006, 0.0069, 0.017],
     [-0.0232, 0.012, 0.0065, 0.016],
     [-0.0342, 0.0195, 0.006, 0.015],
   ];
-  for (const [across, back, r, long] of toes)
+  for (const [across, back, r, long] of paw ? PAW : FOOT)
     field.add(
       ellipsoidShape(
         [f.x + inner * across * k, f.toe + (back + long) * k, r * 0.92 * k],
         [r * k, long * k, r * 0.95 * k],
       ),
-      0.0022 * k,
+      (paw ? 0.005 : 0.0022) * k,
     );
   field.cut(ground(0), 0.004 * k);
   const seam = m.ankleZ + FOOT_SEAM * h;
@@ -213,6 +219,8 @@ interface ShoeCut {
   up: readonly number[];
   cap: boolean;
   laces: number;
+  /** Room round the leg (heights): boots that go over the trousers, up to WELLIES_TOP. */
+  room?: number;
 }
 
 const SHOES: Partial<Record<ClothesItem, ShoeCut>> = {
@@ -234,7 +242,20 @@ const SHOES: Partial<Record<ClothesItem, ShoeCut>> = {
     cap: false,
     laces: 0,
   },
+  wellies: {
+    sole: 0.014,
+    open: 0,
+    slope: 0,
+    heel: 0.006,
+    up: [0.043, 0.048, 0.046, 0.04, 0.036],
+    cap: false,
+    laces: 0,
+    room: 0.0155,
+  },
 };
+
+/** Where rubber boots end, a share of the leg from the hip to the ankle. */
+export const WELLIES_TOP = 0.68;
 
 /** A shoe in the modelling pose: its upper, its sole, a padded edge at the opening, laces. */
 export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: number): Surface | null {
@@ -249,10 +270,11 @@ export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: 
   const leg = shape.leg[S];
   const len = m.hipZ - m.ankleZ;
   const at = (z: number) => sectionAt(leg.sections, Math.min(1, (m.hipZ - z) / len));
-  const room = 0.0062 * h;
+  const room = (cut.room ?? 0.0062) * h;
+  const openZ = cut.room ? m.hipZ - WELLIES_TOP * len : m.ankleZ + (cut.open - 0.045) * h;
   const upper = new ShapeField();
   upper.add(loftAlongFoot(f, 0, outline(f, cut.up, 0), 0.001 * k), 0);
-  const topZ = m.ankleZ + (cut.open - 0.045) * h + 0.02 * h;
+  const topZ = openZ + 0.02 * h;
   const shaft = [0, 0.25, 0.5, 0.75, 1].map((t): LoftSection => {
     const z = topZ + (0.35 * m.ankleZ - topZ) * t;
     const s = at(z);
@@ -275,7 +297,6 @@ export function shoeSurface(shape: BodyShape, item: ClothesItem, S: Side, cell: 
   const onto = (p: Vec3): Vec3 => projectToField(upper.value, p, 0.02 * cell, cell, 2);
   const normal = (p: Readonly<Vec3>): Vec3 =>
     normalize3(fieldGradient(upper.value, p[0], p[1], p[2], 0.2 * cell));
-  const openZ = m.ankleZ + (cut.open - 0.045) * h;
   const opening = (p: Readonly<Vec3>) => openZ - cut.slope * (p[1] + 0.01 * h) - p[2];
   s = keepFaces(s, splitAlong(s, opening, onto).positive);
   // what the sole hides goes, but for an edge under it

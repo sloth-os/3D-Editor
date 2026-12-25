@@ -32,10 +32,13 @@ import { characterMeshes, type CharacterMeshes, type CharacterPart } from './bui
 import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
+import { FOLLOW_PROP } from '../clips/follow';
+import { skirtHang } from './chains';
 import { bodyShape } from './shape';
 import { LID_FOLLOWS } from './face-skin';
 import type { CharacterSkeleton } from './skeleton';
 import {
+  CLOTHES_SLOT,
   checkCharacterSpec,
   mergeCharacterSpec,
   readCharacterSpec,
@@ -44,6 +47,7 @@ import {
   writeCharacterSpec,
   type CharacterDesign,
   type CharacterSpec,
+  type ClothesSlot,
 } from './spec';
 
 /*
@@ -97,6 +101,26 @@ const lidFollows = (actor: string, bone: 'gaze' | 'eye', side: Side, influence: 
   },
 });
 
+/** A skirt's constraint: when the thigh goes up it gives a part of the turn back and sinks onto the lap. */
+const skirtHangs = (actor: string, thigh: string, influence: number): ConstraintData => ({
+  id: 'hang',
+  name: 'Hang',
+  type: 'COPY_ROTATION',
+  target: actor,
+  subtarget: thigh,
+  influence,
+  mute: false,
+  show_expanded: false,
+  params: {
+    use_y: false,
+    use_z: false,
+    invert_x: true,
+    mix_mode: 'ADD',
+    target_space: 'LOCAL',
+    owner_space: 'LOCAL',
+  },
+});
+
 /** The shape keys of a part, over the values they have. */
 function shapeKeysOf(p: CharacterPart, before: readonly ShapeKeyData[]): ShapeKeyData[] {
   const values = new Map(before.map((k) => [k.name, k.value]));
@@ -142,21 +166,58 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
     ]),
   );
   // bones without a pose of their own could not be keyed
-  const rest = sk.extra.map((b): [string, PoseBone] => [
-    b.name,
-    { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] },
-  ]);
+  const rest = sk.extra.map((b): [string, PoseBone] => {
+    const hang = skirtHang(b.name);
+    return [
+      b.name,
+      {
+        location: [0, 0, 0],
+        rotation_euler: [0, 0, 0],
+        scale: [1, 1, 1],
+        ...(hang ? { constraints: [skirtHangs(actor, `thigh.${b.name.slice(-1)}`, hang)] } : {}),
+      },
+    ];
+  });
   return { ...Object.fromEntries(rest), ...helpers, ...Object.fromEntries(lids) };
 }
+
+type Props = Record<string, string | number | boolean>;
+const withoutGaps = (o: Record<string, Props[string] | undefined>): Props =>
+  Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as Props;
 
 const bonesOf = (sk: CharacterSkeleton): ArmatureData['bones'] =>
   boneData([...sk.bones, ...sk.extra]).map((b) => ({ ...b, use_deform: true }));
 
 /** The colour the desk's plans show a character in: that of its largest garment. */
 function plainColour(design: CharacterDesign): string {
-  const item = (names: readonly string[]) => design.clothes.find((c) => names.includes(c.item))?.color;
-  return item(['tshirt', 'longsleeve', 'tank']) ?? item(['trousers', 'shorts']) ?? design.skin;
+  const item = (slot: ClothesSlot) => design.clothes.find((c) => CLOTHES_SLOT[c.item] === slot)?.color;
+  return item('outer') ?? item('top') ?? item('bottom') ?? design.skin;
 }
+
+/** The custom property that lists what swings: the character's own chains, then those somebody added. */
+function followProp(sk: CharacterSkeleton, before: unknown): Record<string, string | undefined> {
+  const own = sk.chains.map(({ name, bones, stiffness, damping, limit }) => ({
+    name,
+    bones,
+    stiffness: Math.round(stiffness * 100) / 100,
+    damping,
+    ...(limit ? { limit } : {}),
+  }));
+  let added: { name?: unknown; bones?: unknown }[] = [];
+  if (typeof before === 'string')
+    try {
+      const list = JSON.parse(before) as unknown;
+      const mine = (x: unknown) => typeof x === 'string' && SWINGS.test(x);
+      if (Array.isArray(list))
+        added = (list as typeof added).filter((c) => Array.isArray(c?.bones) && !c.bones.some(mine));
+    } catch {
+      // not readable: replaced
+    }
+  const all = [...own, ...added];
+  return { [FOLLOW_PROP]: all.length ? JSON.stringify(all) : undefined };
+}
+/** Bones a character's own chains are made of. */
+const SWINGS = /^(hair|scarf|coat|skirt|cape|ear|tail)_\w+\.\d/;
 
 const deskProps = (design: CharacterDesign, spec: CharacterSpec) => ({
   [DESK_PROPS.role]: 'actor',
@@ -285,7 +346,7 @@ export function createCharacter(
       data,
       location: [loc[0], loc[1], loc[2]],
       rotation_euler: [0, 0, (o.facing_deg ?? 0) * DEG],
-      custom_props: deskProps(design, spec),
+      custom_props: withoutGaps({ ...deskProps(design, spec), ...followProp(sk, undefined) }),
     });
     const bones = posedBones(design.kind, doc.getArmature(data)!, characterBlueprint(meshes.shape), pose);
     doc.updateObject(id, { pose: { bones: { ...bones, ...helperPoses(id, sk) } } });
@@ -393,7 +454,11 @@ function putOn(
   // hands nobody has shaped yet hang as the pose they are in would have them: relaxed
   doc.updateObject(meta.id, {
     pose: { ...o.pose, bones },
-    custom_props: { ...o.custom_props, ...deskProps(design, spec) },
+    custom_props: withoutGaps({
+      ...o.custom_props,
+      ...deskProps(design, spec),
+      ...followProp(sk, o.custom_props?.[FOLLOW_PROP]),
+    }),
   });
   const parts = writeParts(doc, meta.id, meta.name, meshes, before);
   warnings.push(...refreshFace(doc, { ...meta, height: design.height }, sk.face));

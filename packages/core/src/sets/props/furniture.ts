@@ -1775,7 +1775,7 @@ export function buildTrunk(o: { width: number; open: boolean }): Shape {
     box(b, [-w + 0.02, -d + 0.02, h - 0.03], [w - 0.02, d - 0.02, h + 0.001], 0, 0.25);
   } else offset(b, lid, [0, 0, h]);
   for (const x of [-w * 0.55, w * 0.55]) box(b, [x - 0.025, -d - 0.007, 0.02], [x + 0.025, -d, h], 2);
-  for (const x of [-w, w - 0.03]) box(b, [x, -d - 0.006, 0.0], [x + 0.03, d, 0.07], 1);
+  for (const x of [-w - 0.006, w - 0.024]) box(b, [x, -d - 0.006, 0.0], [x + 0.03, d, 0.07], 1);
   if (!o.open) {
     b.tint(1);
     addBevelBox(b, [-0.035, -d - 0.018, h - 0.07], [0.035, -d, h + 0.05], 0.005, { mat: 1 });

@@ -22,6 +22,9 @@ const SAMPLES: Record<string, unknown> = {
   '<character>': 'Mira',
   '<animal>': 'Rex',
   '<shot>': '1-010',
+  '<scene>': '1',
+  '<what else they wear>': { item: 'trousers' },
+  '<#rrggbb>': '#a04030',
   '<role>': 'MIRA',
   '<name>': 'Mira',
   '<text>': 'The Lamp',
@@ -113,7 +116,17 @@ describe('the library of ready-made things', () => {
     expect(found('it is windy')).toContain('wind WIND');
     expect(found('a hanging bridge')[0]).toBe('rope BRIDGE');
     expect(found('the jelly wobbles')[0]).toBe('soft JELLY');
-    expect(found('a cape')[0]).toBe('cloth CAPE');
+    expect(found('a cape')[0]).toMatch(/^(cloth CAPE|garment cape)$/);
+    // what somebody wears comes before who wears one, and who somebody is before their beard
+    expect(found('scarf').slice(0, 2).sort()).toEqual(['cloth SCARF', 'garment scarf']);
+    expect(found('a hat')[0]).toBe('garment hat');
+    expect(found('pigtails')[0]).toBe('hair braids');
+    expect(found('an old fisherman')[0]).toBe('character grandpa');
+    expect(found('a fox')[0]).toBe('character finn');
+    expect(found('sunset')[0]).toBe('light SUNSET');
+    expect(found('a foggy morning').slice(0, 2)).toContain('light FOG');
+    expect(found('candle light').slice(0, 2)).toContain('light_rig CANDLE');
+    expect(found('a boat alone on the open sea')[0]).toBe('place COAST/OPEN_SEA');
     expect(found('motion blur')[0]).toBe('setting motion_blur');
     expect(found('depth of field')[0]).toBe('setting depth_of_field');
     expect(found('slow motion')[0]).toBe('setting slow_motion');

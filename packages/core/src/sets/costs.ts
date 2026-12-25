@@ -1,3 +1,4 @@
+import { getShots } from '../desk/shots';
 import {
   OPERATOR_FIXED_BYTES,
   decodedFaces,
@@ -86,6 +87,39 @@ const propEstimate: Estimator = () => {
   );
 };
 
+/** Lamps a rig has at most (tests hold the rigs to it). */
+export const RIG_MOST_LAMPS = 8;
+
+const rigEstimate: Estimator = () =>
+  withObjects(
+    { bytes: OPERATOR_FIXED_BYTES, faces: 0, addedStoredBytes: 0, lower: 'the number of rigs' },
+    { objects: 1 + RIG_MOST_LAMPS, datablocks: { lights: RIG_MOST_LAMPS } },
+  );
+
+/** Working memory of a small picture of a shot: its layers, and the scene as the renderer holds it. */
+const PROBE_BYTES = 60_000_000;
+
+/** A rig of four lamps for each person of a shot at most, for the shots of the scenes that are lit. */
+const autoEstimate: Estimator = (ctx, p) => {
+  const film = ctx.doc.getFilm();
+  const asked = p.scene === undefined ? null : new Set([p.scene].flat().map(String));
+  const actors = ctx.doc.listObjects().filter((o) => o.type === 'ARMATURE').length;
+  const shots = getShots(ctx.doc).filter((s) => {
+    const { scene } = ctx.doc.getShotFilm(s.id);
+    return s.enabled && s.camera && (asked ? asked.has(scene) : scene !== '' || !!film.scenes[scene]);
+  }).length;
+  const rigs = shots * Math.min(actors, 12);
+  return withObjects(
+    {
+      bytes: OPERATOR_FIXED_BYTES + PROBE_BYTES,
+      faces: 0,
+      addedStoredBytes: 0,
+      lower: 'the number of scenes at a time',
+    },
+    { objects: rigs * 5, datablocks: { lights: rigs * 4 } },
+  );
+};
+
 /** What the operators of sets and light cost (operators/memory-base.ts OperatorCosts). */
 export const SET_COSTS: OperatorCosts = {
   estimates: {
@@ -95,10 +129,18 @@ export const SET_COSTS: OperatorCosts = {
     'set.dress': changeEstimate,
     'set.ground': changeEstimate,
     'set.sky': changeEstimate,
+    'set.time_of_day': changeEstimate,
+    'light_rig.add': rigEstimate,
+    'light_rig.update': rigEstimate,
+    'light_rig.auto': autoEstimate,
   },
   unestimated: [
     { match: 'set.describe', reason: 'reads the document and returns a list' },
     { match: 'set.catalog', reason: 'returns the catalogue, which does not depend on the document' },
+    { match: 'light_rig.remove', reason: 'only removes objects and records' },
+    { match: 'light_rig.describe', reason: 'reads the document and returns a list' },
+    { match: 'light_rig.shot_light', reason: 'writes a few numbers for lamps that are there' },
+    { match: 'light_rig.report', reason: 'returns numbers; its pictures are 200 pixels wide, one at a time' },
   ],
   boundedGrowth: {},
 };

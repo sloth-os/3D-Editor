@@ -45,6 +45,8 @@ export const SET_PROPS_KEYS = {
   made: 'set_made',
   /** The root: the keys of everything that was written (JSON): one that is missing was deleted by hand. */
   keys: 'set_keys',
+  /** What a set has at another hour alone (sets/light/hours.ts): what it is and was made from. Such objects have no `key`. */
+  hour: 'set_hour',
 } as const;
 
 export interface WrittenSet {
@@ -87,7 +89,7 @@ export interface SetInfo {
 }
 
 /** A short number of anything that is data. */
-function markOf(v: unknown): string {
+export function markOf(v: unknown): string {
   const s = JSON.stringify(v);
   let [a, b] = [0x811c9dc5, 0x9e3779b9];
   for (let i = 0; i < s.length; i++) {
@@ -536,7 +538,11 @@ export function writeSet(
       [SET_PROPS_KEYS.keys]: JSON.stringify(written),
       [SET_PROPS_KEYS.info]: JSON.stringify(info),
       [SET_PROPS_KEYS.spots]: JSON.stringify(plan.spots.map(roundSpot)),
-      [SET_PROPS_KEYS.materials]: JSON.stringify(Object.fromEntries(materials)),
+      // those that only other hours of it use are kept
+      [SET_PROPS_KEYS.materials]: JSON.stringify({
+        ...Object.fromEntries(Object.entries(into?.materials ?? {}).filter(([, id]) => doc.getMaterial(id))),
+        ...Object.fromEntries(materials),
+      }),
     },
   });
   return { collection, root, objects, cameras, faces, instances, kept, left_out: leftOut, removed: gone };
@@ -553,7 +559,7 @@ function isMoved(o: ObjectData): boolean {
   );
 }
 
-const roundVec = (v: Readonly<Vec3>): Vec3 => [r4(v[0]), r4(v[1]), r4(v[2])];
+export const roundVec = (v: Readonly<Vec3>): Vec3 => [r4(v[0]), r4(v[1]), r4(v[2])];
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 const roundSpot = (s: SetSpot): SetSpot => ({
   ...s,
@@ -562,7 +568,7 @@ const roundSpot = (s: SetSpot): SetSpot => ({
   ...(s.look ? { look: roundVec(s.look) } : {}),
 });
 
-function surfaceMesh(s: SetSurface): MeshData {
+export function surfaceMesh(s: SetSurface): MeshData {
   const mesh = createMesh();
   mesh.positions = s.positions.slice();
   mesh.faces = s.faces.map((f) => f.slice());
@@ -628,7 +634,12 @@ function recordOf(doc: SceneDoc, root: ObjectData): SetRecord | null {
     // a place on a piece goes where the piece has been moved
     if (!carriers.has(s.on)) carriers.set(s.on, movedBy(doc, root, s.on));
     const by = carriers.get(s.on) ?? m;
-    return { ...s, at: transformPoint3(by, s.at), yaw: s.yaw + Math.atan2(by[1], by[0]) };
+    return {
+      ...s,
+      at: transformPoint3(by, s.at),
+      yaw: s.yaw + Math.atan2(by[1], by[0]),
+      ...(s.look ? { look: transformPoint3(by, s.look) } : {}),
+    };
   });
   return {
     collection: root.collection,
@@ -644,8 +655,15 @@ const TURN = Math.PI * 2;
 
 /** The sky, sun and mist a set brings, as it stands in the scene: the sun turns with it. Null without any. */
 export function skyOfSet(doc: SceneDoc, set: SetRecord): Partial<WorldSettings> | null {
-  const { world } = set.info;
-  if (!world) return null;
+  return set.info.world ? skyInScene(doc, set, set.info.world) : null;
+}
+
+/** A sky in a set's own coordinates as it stands in the scene. */
+export function skyInScene(
+  doc: SceneDoc,
+  set: SetRecord,
+  world: Partial<WorldSettings>,
+): Partial<WorldSettings> {
   const m = doc.worldMatrix(set.root);
   return {
     ...world,

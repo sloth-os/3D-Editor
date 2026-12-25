@@ -271,10 +271,16 @@ export function faceShifts(face: FaceMesh): Map<string, Float32Array> {
   for (const key of FACE_KEYS) {
     const d = new Float32Array(n * 3);
     for (let v = 0; v < n; v++) {
-      const p: Vec3 = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+      // hair moves with the skin it grows in
+      const p: Vec3 = face.info.root[v] ?? [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
       if (p[1] > 0.12 * face.measures.H && face.info.zone[v] !== 'tongue') continue;
       const m = moveOf(key, face, face.info, v, p);
       if (!m || Math.abs(m.x) + Math.abs(m.z) + Math.abs(m.out) < least) continue;
+      if (face.measures.ears && face.info.zone[v] === 'skin') {
+        // the throat under a muzzle stays: seen from the front it lies behind another place
+        const hidden = ease(0.01 * face.measures.H, 0.1 * face.measures.H, p[1] - face.front(p[0], p[2]));
+        for (const k of ['x', 'z', 'out'] as const) m[k] *= 1 - hidden;
+      }
       let y = 0;
       if (face.info.zone[v] !== 'tongue') {
         y = face.front(p[0] + m.x, p[2] + m.z) - face.front(p[0], p[2]);

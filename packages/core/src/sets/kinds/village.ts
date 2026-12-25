@@ -1,4 +1,5 @@
 import type { Vec2, Vec3 } from '../../math/types';
+import { namePart } from '../views';
 import { clampNum, smoothstep } from '../../generate/builder';
 import { choice, flag, metres, share } from '../props/define';
 import { SHOPS, wallHeight, type Shop } from '../props/house';
@@ -415,8 +416,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
   }
 
   // ------------------------------------------------------------ houses
-  if (p.church)
-    pl.put(
+  if (p.church) {
+    const tower = pl.put(
       'church',
       'church',
       {
@@ -438,6 +439,8 @@ function plan(b: SetBasics, p: Params): SetPlan {
         tokens: { plaster: style === 'COTTAGES' ? 'stone' : 'plaster_b' },
       },
     );
+    namePart(pl, tower, 'Church Clock', ['cloth_b']);
+  }
   const walls =
     style === 'OLD_TOWN'
       ? (['TIMBER', 'PLASTER', 'TIMBER', 'PLASTER', 'TIMBER'] as const)

@@ -288,7 +288,7 @@ function outside(basics: SetBasics, p: Params): SetPlan {
     note: 'over the ground to what is built, much sky',
     free: 0.5,
   });
-  pl.camera('medium', eye([M[0] - s * 2.2, M[1] - 5.2], 1.5 + up * 0.2), [M[0], M[1], zM + 1.35], {
+  pl.camera('medium', eye([M[0] + s * 2.6, M[1] - 5.2], 1.5 + up * 0.2), [M[0], M[1], zM + 1.45], {
     shot: 'MEDIUM',
     lens: 40,
     note: 'somebody on the open ground',
