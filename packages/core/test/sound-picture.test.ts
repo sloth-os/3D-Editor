@@ -7,6 +7,7 @@ import {
   SceneDoc,
   bedOf,
   createFilmMixer,
+  defaultRigidBody,
   distanceDb,
   distanceLowpass,
   filmSample,
@@ -591,5 +592,25 @@ describe('steps and moves in time', () => {
       seed: 5,
     });
     expect(moves.channels[0].length / moves.rate).toBeGreaterThan(2.3);
+  });
+});
+
+describe('things and effects in the picture', () => {
+  it('are heard where the physics lets them fall, and as long as they burn', { timeout: 60_000 }, () => {
+    const y = yardFilm('EXT. YARD - NIGHT\n\nA BALL falls. A fire burns.\n', ['1']);
+    y.box('Metal Ball', [0, 0, 3], [0.3, 0.3, 0.3]);
+    y.doc.updateObject(y.id('Metal Ball'), { rigid_body: defaultRigidBody('ACTIVE') });
+    y.doc.updateObject(y.id('Ground'), { rigid_body: defaultRigidBody('PASSIVE') });
+    y.ok('film.shots_from_script', {});
+    y.ok('fx.add', { preset: 'campfire', location: [2, 2, 0] });
+    const r = new PictureReader(y.doc);
+    const { cues } = pictureCues(r, { parts: new Set(['IMPACTS', 'EFFECTS']), replace: false, rooms: false });
+    const [hit] = cues.filter((c) => c.part === 'IMPACTS');
+    expect(hit.source).toMatchObject({ generator: 'sfx.impact', params: { material: 'METAL' } });
+    // 2.85 m take 0.76 s
+    expect(Math.abs(hit.at / r.fps - Math.sqrt((2 * 2.85) / 9.81))).toBeLessThan(0.1);
+    const fire = cues.filter((c) => c.source.generator === 'sfx.fire');
+    expect(fire).toHaveLength(1);
+    expect(fire[0].length).toBeCloseTo(r.film.shots.at(-1)!.start + r.film.shots.at(-1)!.length, 0);
   });
 });

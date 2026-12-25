@@ -737,3 +737,5 @@ loudness, with the storm heard a second before it is seen:
 - Physics is heard as one sound for each hit, at most 24 for a thing and shot; rolling and sliding
   make none. The script is read for about fifty English words and phrases, and words in capitals are
   looked up in the library.
+- A film with beds, steps and rooms throughout has more samples than are kept: measuring it and
+  mixing it make its sounds once each, together about two thirds of its length on a busy machine.
