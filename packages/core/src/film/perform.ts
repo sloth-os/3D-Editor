@@ -16,7 +16,8 @@ import { clearSpan, doneInSpan, dropUnused, sceneSpan, workInScene, type SceneSp
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
-import { isCalled, mainMark } from './stage-marks';
+import { headNoun } from './script-words';
+import { describedAs, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
@@ -279,8 +280,10 @@ function placeOf(doc: SceneDoc, desk: DeskScene, scene: ScriptScene, set: string
   return {
     marks,
     room,
-    things: (word: string, near: Readonly<Vec3>): PerformThing[] =>
-      [...all(word)].sort((a, b) => far(a, near) - far(b, near)),
+    things: (what: string, near: Readonly<Vec3>): PerformThing[] =>
+      [...all(headNoun(what))].sort(
+        (a, b) => describedAs(b.label, what) - describedAs(a.label, what) || far(a, near) - far(b, near),
+      ),
   };
 }
 

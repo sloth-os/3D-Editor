@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  comesByDoor,
+  describedAs,
   groupShape,
   headingMark,
   isCalled,
@@ -106,6 +108,47 @@ describe('what the script says about where somebody begins', () => {
     expect(mainMark(sceneOf('Nothing.'), MARKS)).toBe(CENTRE);
     expect(mainMark(sceneOf('Nothing.', 'INT. WORKSHOP, WINDOW - DAY'), MARKS)).toBe(WINDOW);
     expect(mainMark(sceneOf('Nothing.'), [SOFA, BED])).toBeNull();
+  });
+});
+
+describe('coming into a place under the open sky', () => {
+  const HOLLOW = mark('hollow', [-12, 8, 0], 'in the middle of the hollow, tall grass around', 1.1);
+  const TOWER = mark('door', [2, 0, 0], 'before the door of the tower', 0.9);
+  const marks = [TOWER, HOLLOW];
+  const text = 'ANNA wades into it.';
+
+  it('is by no door where the heading names a place without one', () => {
+    const hollow = sceneOf(text, 'EXT. HOLLOW BEHIND THE TOWER - NIGHT');
+    expect(comesByDoor(hollow, marks)).toBe(false);
+    expect(comesByDoor(sceneOf(text, 'EXT. TOWER DOOR - NIGHT'), marks)).toBe(true);
+    expect(comesByDoor(sceneOf(text, 'EXT. ISLAND - NIGHT'), marks)).toBe(true);
+    // a room has its door, whatever part of it the heading names
+    expect(comesByDoor(sceneOf(text, 'INT. WORKSHOP - WINDOW - DAY'), MARKS)).toBe(true);
+    expect(scriptedStart(hollow, 'ANNA', marks).mark).toBe(TOWER);
+    expect(scriptedStart(hollow, 'ANNA', marks, { byDoor: false }).mark).toBeNull();
+  });
+
+  it('is from some way off to where the scene plays', () => {
+    const [anna] = plan(text, ['ANNA'], {
+      marks,
+      scene: sceneOf(text, 'EXT. HOLLOW BEHIND THE TOWER - NIGHT'),
+    });
+    const off = Math.hypot(anna.at[0] - HOLLOW.at[0], anna.at[1] - HOLLOW.at[1]);
+    expect(off).toBeGreaterThan(1);
+    expect(off).toBeLessThan(6);
+  });
+});
+
+describe('describedAs', () => {
+  it.each([
+    ['Hand Lamp', 'a hand lamp', 1],
+    ['Ceiling Lamp', 'a hand lamp', 0],
+    ['Great Lens', 'the glass of the great lamp', 1],
+    ['Old Boat', 'his old wooden boat', 1],
+    ['Books', 'the book', 0],
+    ['Lamp', 'lamp', 0],
+  ])('%s, called %s: %i', (label, what, expected) => {
+    expect(describedAs(label, what)).toBe(expected);
   });
 });
 

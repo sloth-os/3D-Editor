@@ -280,7 +280,7 @@ class Performance extends PerformHands {
     const other = next.deed.kind === 'TOUCH' ? this.s.players.get(next.deed.partner ?? '') : undefined;
     if (other?.here && near(other.at)) return this.goals.closeTo(p, other, this.touching(p, other)) ?? goal;
     if (next.deed.kind === 'HANDLE' && FETCHES.test(next.deed.verb) && next.deed.object) {
-      const [thing] = this.s.things(headNoun(next.deed.object), goal?.places[0] ?? p.at);
+      const [thing] = this.s.things(next.deed.object, goal?.places[0] ?? p.at);
       const at = thing && near(middle(thing)) ? this.goals.atThing(p, thing, 'to') : null;
       if (at) return at;
     }

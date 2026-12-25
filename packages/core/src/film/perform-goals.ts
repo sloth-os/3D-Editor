@@ -76,7 +76,7 @@ export class PerformGoals {
     if (seat) return this.seatAt(p, seat, where);
     const mark = /^(?:to|by|before|in|on|up|down|along)$/.test(w.how) ? this.markNamed(p, word, false) : null;
     if (mark) return this.aroundPoint(p, mark.at, mark.yaw, mark.name);
-    const [thing] = this.s.things(word, p.at);
+    const [thing] = this.s.things(where, p.at);
     if (thing) return this.atThing(p, thing, w.how);
     return null;
   }
@@ -122,7 +122,7 @@ export class PerformGoals {
     const mark = this.markNamed(p, word, true);
     if (mark) return this.seatAt(p, mark, what);
     if (marks) return null;
-    for (const t of this.s.things(word, p.at).slice(0, 3)) {
+    for (const t of this.s.things(what, p.at).slice(0, 3)) {
       const c = middle(t);
       const ledge = this.ledge(p, [c[0], c[1], t.floor], word);
       if (ledge) return ledge;
@@ -330,7 +330,7 @@ export class PerformGoals {
     const from = d.ways.find((w) => w.how === 'from');
     const who = from?.who ?? d.partner;
     const other = who ? this.s.players.get(who) : undefined;
-    const [thing] = from?.where ? this.s.things(headNoun(from.where), p.at) : [];
+    const [thing] = from?.where ? this.s.things(from.where, p.at) : [];
     const at = other?.at ?? (thing && middle(thing));
     const yaw = at && flat(at, p.at) > 0.3 ? yawTo(p.at, at) : p.yaw;
     const places: Vec3[] = [];
@@ -375,7 +375,7 @@ export class PerformGoals {
       .filter((m) => !isSeat(m) && flat(m.at, p.at) > 1.5 && !this.s.taken(m.at, p.b, p))
       .sort((a, b) => flat(b.at, p.at) - flat(a.at, p.at))[0];
     if (far) return { ...this.aroundPoint(p, far.at, far.yaw, what) };
-    const [thing] = this.s.things(word, p.at);
+    const [thing] = this.s.things(what, p.at);
     return thing ? this.beyond(p, middle(thing), what) : null;
   }
 

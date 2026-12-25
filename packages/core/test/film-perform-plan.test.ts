@@ -246,6 +246,20 @@ describe('what the hands do', () => {
     expect(s.not).toEqual([]);
   });
 
+  it('takes the thing all the words of the script fit, not the nearest of its kind', () => {
+    const lamps = (y: Yard) => {
+      y.box('Ceiling Lamp', [0.6, 0, 1.2], [0.2, 0.2, 0.3]);
+      y.box('Hand Lamp', [3, 0.4, 0.9], [0.2, 0.2, 0.3]);
+    };
+    const id = (s: Acted, name: string) => s.y.doc.listObjects().find((o) => o.name === name)!.id;
+    const o = { only: ['Anna'], at: { Anna: [0, -0.6, 0] as Vec3 }, more: lamps };
+    const s = act('ANNA stands in the yard.\n\nAnna picks up a hand lamp.', o);
+    expect(s.of('Anna', 'HOLD').map((a) => a.thing)).toEqual([id(s, 'Hand Lamp')]);
+    // with nothing said of it the nearest will do
+    const near = act('ANNA stands in the yard.\n\nAnna picks up a lamp.', o);
+    expect(near.of('Anna', 'HOLD').map((a) => a.thing)).toEqual([id(near, 'Ceiling Lamp')]);
+  });
+
   it('misses what the script says is missed: it comes down on the ground', () => {
     const s = act(
       'ANNA and BEN stand in the yard. Anna holds a BALL.\n\nAnna throws the ball to Ben.\n\nBen misses it.',
