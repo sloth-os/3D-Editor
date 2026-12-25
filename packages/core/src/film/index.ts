@@ -44,3 +44,5 @@ export * from './image-layer';
 export * from './frame';
 export * from './picture-key';
 export * from './overview';
+export * from './media';
+export * from './subtitle-files';
