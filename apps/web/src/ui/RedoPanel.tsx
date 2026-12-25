@@ -6,7 +6,6 @@ import {
   getConstraintTypeInfo,
   poseBonePath,
   resolveConstraintType,
-  safeJsonSchema,
   transformPoint3,
   type AnimTargetType,
   type ConstraintData,
@@ -23,6 +22,8 @@ import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { registry } from '../editor/editor';
 import { lastOperator, redoLast, type LastOperator } from '../editor/runner';
+import { formRun } from './operators/state';
+import { paramSchema } from './operators/schemas';
 import { SchemaForm, type SchemaChoice } from './SchemaForm';
 import { isRecord } from './properties/ObjectTab';
 import { ikSettingValues, shapeKeyPath } from './properties/DataTab';
@@ -57,15 +58,6 @@ const OBJECT_CONSTRAINT_CHOICES: SchemaChoice[] = CONSTRAINT_TYPES.filter((t) =>
 const ACTIVE_DEFAULT = /default:?\s*(the\s+)?active object/i;
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-
-const schemas = new WeakMap<object, unknown>();
-/** JSON schema of an operator's parameters (converted once per operator schema). */
-function paramSchema(id: string): unknown {
-  const def = registry.get(id);
-  if (!def) return null;
-  if (!schemas.has(def.schema)) schemas.set(def.schema, safeJsonSchema(def.schema));
-  return schemas.get(def.schema);
-}
 
 /** The object a parameter refers to (id or name); unset: the active object the operation ran with. */
 function objectOrActive(doc: SceneDoc, last: LastOperator, ref: unknown): ObjectData | null {
@@ -455,6 +447,8 @@ export function RedoPanel({ s }: { s: ProjectSession }) {
   const [open, setOpen] = useState(true);
   // bumped when a value is rejected, so the fields show the kept parameters again
   const [, setRejected] = useState(0);
+  // the form it was run from changes it itself, and does not lie over the picture
+  if (last && formRun.value?.serial === last.serial) return null;
   if (!last || s.undo.undoStack.length !== last.undoDepth) return null;
   const def = registry.get(last.id);
   if (!def) return null;

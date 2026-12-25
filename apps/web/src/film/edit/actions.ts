@@ -10,8 +10,8 @@ import { toast } from '../../app/store';
 import { run, runResult } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
 import { foldStep } from '../../editor/runner';
+import { importMedia } from '../../io/media';
 import { cutOf } from '../../playback/film';
-import { decodeSoundFile } from '../../playback/sound-player';
 import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
 import { stripsOfShot } from './model';
@@ -224,7 +224,10 @@ export function addItems(s: ProjectSession, openSounds: () => void): MenuItem[] 
     { label: 'Credits', action: () => make(s, 'film.credits', {}) },
     { sep: true },
     { label: 'Sound…', action: openSounds },
-    { label: 'Sound file…', action: () => pickFiles('audio/*', (f) => void addSoundFile(s, f, frame())) },
+    {
+      label: 'Sound file…',
+      action: () => pickFiles('audio/*', (f) => void importMedia(f, { frame: frame() })),
+    },
     { sep: true },
     {
       label: 'Image',
@@ -302,37 +305,6 @@ export function pickFiles(accept: string, use: (f: File) => void): void {
     if (f) use(f);
   };
   input.click();
-}
-
-function base64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-/** Stores a sound file in the project and lays it at a film frame. */
-export async function addSoundFile(s: ProjectSession, file: File, frame: number): Promise<void> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let about: { seconds?: number; channels?: number } = {};
-  try {
-    const pcm = await decodeSoundFile(bytes);
-    about = { seconds: pcm.channels[0].length / pcm.rate, channels: pcm.channels.length };
-  } catch {
-    if (!/wav/i.test(file.type) && !/\.wav$/i.test(file.name))
-      return toast(`${file.name} is no sound this browser can read`, 'error');
-  }
-  const name = file.name.replace(/\.[^.]+$/, '').slice(0, 200) || 'Sound';
-  const made = runTogether(s, [['sound.import', { data_base64: base64(bytes), name, ...about }]]);
-  const id =
-    (made?.[0] as { sound?: string; id?: string } | undefined)?.sound ?? (made?.[0] as { id?: string })?.id;
-  if (!id) return;
-  const steps = s.undo.undoStack.length;
-  if (!make(s, 'sound.place', { sound: id, frame })) return;
-  // the file and its strip are one step
-  if (s.undo.undoStack.length > steps && steps > 0) {
-    const [extra] = s.undo.undoStack.splice(s.undo.undoStack.length - 2, 1);
-    foldStep(s.undo, s.undo.undoStack[s.undo.undoStack.length - 1], extra);
-  }
 }
 
 /** Gives look strips what the shot at the playhead has of its own. */

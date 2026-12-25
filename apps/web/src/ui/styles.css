@@ -365,6 +365,7 @@ select.select {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   max-height: calc(100vh - 20px);
   overflow-y: auto;
+  outline: none;
 }
 .menu-title {
   padding: 3px 12px 5px;
@@ -1099,6 +1100,7 @@ select.select {
   max-height: 92vh;
   display: flex;
   flex-direction: column;
+  outline: none;
 }
 .modal-header {
   display: flex;
@@ -1314,6 +1316,39 @@ select.select {
 .palette .result .cat {
   color: var(--text-dim);
   margin-left: auto;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette .result.hover .cat {
+  color: #dfe6f2;
+}
+.palette .result > span:first-child {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.result-form {
+  flex: none;
+  width: 24px;
+  margin: -3px -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.result-form:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.palette-foot {
+  padding: 5px 12px;
+  border-top: 1px solid var(--border-light);
+  color: var(--text-dim);
   font-size: 11px;
 }
 .log {

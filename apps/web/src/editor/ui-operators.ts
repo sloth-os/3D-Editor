@@ -590,7 +590,8 @@ export function registerUiOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'wm.import',
       label: 'Import…',
-      description: 'Import glTF/GLB, OBJ, STL or PLY files.',
+      description:
+        'Choose files to bring in: models (glTF/GLB, OBJ, STL, PLY), pictures, sounds, fonts, scripts, subtitles, look-up tables.',
       category: 'File',
       ...ui,
       schema: z.object({}),

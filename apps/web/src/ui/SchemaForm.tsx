@@ -9,11 +9,12 @@ import {
   VectorField,
   RAD,
 } from './fields/fields';
+import type { ComponentChildren } from 'preact';
 import type { ObjectData, SceneDoc } from '@3d-editor/core';
 import { session } from '../app/store';
 
 /** Minimal JSON-schema shape produced by zod's toJSONSchema for operator/modifier params. */
-interface JsonSchema {
+export interface JsonSchema {
   type?: string | string[];
   properties?: Record<string, JsonSchema>;
   /** Parameters without a default that must be given. */
@@ -31,6 +32,8 @@ interface JsonSchema {
   maxItems?: number;
   anyOf?: JsonSchema[];
   oneOf?: JsonSchema[];
+  maxLength?: number;
+  additionalProperties?: JsonSchema | boolean;
 }
 
 /** String parameters that hold an object id or name (rendered as object pickers). */
@@ -70,23 +73,23 @@ function isAngleParam(key: string, s: JsonSchema, extra?: readonly string[]): bo
   return ANGLE_KEYS.test(key);
 }
 
-function typeOf(s: JsonSchema): string | undefined {
+export function typeOf(s: JsonSchema): string | undefined {
   return Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type;
 }
 
-function isNullable(raw: JsonSchema): boolean {
+export function isNullable(raw: JsonSchema): boolean {
   if (Array.isArray(raw.type) && raw.type.includes('null')) return true;
   return !!(raw.anyOf ?? raw.oneOf)?.some((a) => a.type === 'null');
 }
 
-function humanize(k: string): string {
+export function humanize(k: string): string {
   return k
     .replace(/^use_/, '')
     .replace(/_/g, ' ')
     .replace(/^\w/, (c) => c.toUpperCase());
 }
 
-function unwrap(s: JsonSchema): JsonSchema {
+export function unwrap(s: JsonSchema): JsonSchema {
   const alt = s.anyOf ?? s.oneOf;
   if (alt) {
     const nonNull = alt.find((a) => a.type !== 'null');
@@ -121,6 +124,20 @@ function implicitVector(key: string, s: JsonSchema, length: number): number[] | 
   if (key === 'scale') return Array.from({ length }, () => 1);
   if (key === 'rotation') return Array.from({ length }, () => 0);
   return null;
+}
+
+/** One parameter as a form shows it: what {@link SchemaForm}'s `field` draws in its place. */
+export interface FieldContext {
+  key: string;
+  /** The parameter's schema without its null alternative, and as it is written. */
+  schema: JsonSchema;
+  raw: JsonSchema;
+  /** What was given, else the default. */
+  value: unknown;
+  label: string;
+  testId: string | undefined;
+  required: boolean;
+  onChange: (value: unknown, final: boolean) => void;
 }
 
 /** A fixed choice of a {@link SchemaForm} dropdown ('' stands for none / null). */
@@ -167,6 +184,10 @@ export function SchemaForm(p: {
    * uses when the parameter is left unset, e.g. "This armature" for a bone target.
    */
   emptyLabels?: Record<string, string>;
+  /** Draws a parameter in its own way; undefined leaves it to the form. */
+  field?: (c: FieldContext) => ComponentChildren | undefined;
+  /** What stands around each parameter's row. */
+  wrap?: (key: string, row: ComponentChildren) => ComponentChildren;
 }) {
   const schema = p.schema as JsonSchema;
   const objectKeys = new Set([...OBJECT_REF_KEYS, ...(p.objectKeys ?? [])]);
@@ -176,249 +197,249 @@ export function SchemaForm(p: {
   const rows = keys.filter((k) => !p.exclude?.includes(k)).map((k) => [k, props[k]] as const);
   const enumText = (key: string, e: unknown) =>
     p.enumLabel?.(key, String(e)) ?? humanize(String(e).toLowerCase());
-  return (
-    <>
-      {rows.map(([key, raw]) => {
-        const s = unwrap(raw);
-        const value = p.values[key] ?? s.default;
-        const label = p.labels?.[key] ?? humanize(key);
-        const tid = p.testIdPrefix ? `${p.testIdPrefix}-${key}` : undefined;
-        const type = typeOf(s);
-        const choices = p.choices?.[key];
-        if (choices) {
-          const current = value === null || value === undefined ? '' : String(value);
-          const known = choices.some((c) => c.value === current);
-          return (
-            <Row key={key} label={label} title={s.description}>
-              <SelectField
-                value={current}
-                testId={tid}
-                title={s.description}
-                options={known ? choices : [...choices, { value: current, label: `${current} (missing)` }]}
-                onChange={(v) => p.onChange(key, v === '' && isNullable(raw) ? null : v, true)}
-              />
-            </Row>
-          );
-        }
-        if (s.enum) {
-          // an optional enum without default that was left out is not one of its values (the
-          // operator does without it): '— not set —', which leaves it out again; null, where the
-          // schema allows it, is '— none —'
-          const unset = !required.has(key) && s.default === undefined;
-          const nullable = isNullable(raw);
-          // (`value` has turned a given null into the default)
-          const current =
-            p.values[key] === null && nullable
-              ? ENUM_NULL
-              : value === undefined || value === null
-                ? unset
-                  ? ''
-                  : String(s.enum[0])
-                : String(value);
-          const options = [
-            ...(unset ? [{ value: '', label: p.emptyLabels?.[key] ?? '— not set —' }] : []),
-            ...(nullable ? [{ value: ENUM_NULL, label: '— none —' }] : []),
-            ...s.enum.map((e) => ({ value: String(e), label: enumText(key, e) })),
-          ];
-          const pick = (v: string) => (v === '' ? undefined : v === ENUM_NULL ? null : v);
-          return (
-            <Row key={key} label={label} title={s.description}>
-              {p.expandEnums?.includes(key) ? (
-                <EnumButtons
-                  value={current}
-                  testId={tid}
-                  title={s.description}
-                  compact
-                  options={options.filter((o) => o.value !== '' && o.value !== ENUM_NULL)}
-                  onChange={(v) => p.onChange(key, v, true)}
-                />
-              ) : (
-                <SelectField
-                  value={current}
-                  testId={tid}
-                  title={s.description}
-                  options={options}
-                  onChange={(v) => p.onChange(key, pick(v), true)}
-                />
-              )}
-            </Row>
-          );
-        }
-        if (objectKeys.has(key) && p.doc && type === 'string') {
-          const types = OBJECT_REF_TYPES[key];
-          const objs = p.doc
-            .listObjects()
-            .filter((o) => (!types || types.includes(o.type)) && (p.objectFilter?.(key, o) ?? true));
-          const stored = typeof value === 'string' ? value : '';
-          // operators accept object ids or names: a name shows as its object
-          const match = objs.find((o) => o.id === stored) ?? objs.find((o) => o.name === stored);
-          const other = stored && !match ? p.doc.resolveObject(stored) : null;
-          const nullable = isNullable(raw);
-          const optional = nullable || !required.has(key);
-          const selected = match?.id ?? stored;
-          return (
-            <Row key={key} label={label} title={s.description}>
-              <SelectField
-                value={selected}
-                testId={tid}
-                title={s.description}
-                options={[
-                  ...(optional || !selected
-                    ? [{ value: '', label: optional ? (p.emptyLabels?.[key] ?? '— none —') : '— choose —' }]
-                    : []),
-                  ...objs.map((o) => ({ value: o.id, label: o.name })),
-                  ...(stored && !match
-                    ? [{ value: stored, label: other ? `${other.name} (invalid)` : `${stored} (missing)` }]
-                    : []),
-                ]}
-                onChange={(v) => {
-                  if (v) p.onChange(key, v, true);
-                  // cleared: null where the schema allows it, otherwise left out (the operator's default)
-                  else if (optional) p.onChange(key, nullable ? null : undefined, true);
-                }}
-              />
-            </Row>
-          );
-        }
-        if (type === 'boolean') {
-          return (
-            <Row key={key} label="" title={s.description}>
-              <Checkbox
-                value={!!value}
-                label={label}
-                testId={tid}
-                onChange={(v) => p.onChange(key, v, true)}
-              />
-            </Row>
-          );
-        }
-        if (type === 'number' || type === 'integer') {
-          const isAngle = isAngleParam(key, s, p.angleKeys);
-          // an optional parameter without default that was left out is computed by the operator
-          const unset = value === undefined || value === null;
-          return (
-            <Row key={key} label={label} title={s.description}>
-              <NumberField
-                value={unset ? NaN : Number(value)}
-                placeholder={unset ? 'Auto' : undefined}
-                integer={type === 'integer'}
-                min={s.minimum ?? s.exclusiveMinimum}
-                max={s.maximum}
-                slider={s.minimum !== undefined && s.maximum !== undefined && s.maximum - s.minimum <= 10}
-                step={type === 'integer' ? 1 : isAngle ? 1 : 0.01}
-                unit={p.units?.[key] ?? (isAngle ? '°' : undefined)}
-                {...(isAngle ? RAD : {})}
-                testId={tid}
-                title={s.description}
-                onChange={(v, final) => p.onChange(key, v, final)}
-              />
-            </Row>
-          );
-        }
-        if (type === 'array') {
-          const arr = Array.isArray(value) ? (value as unknown[]) : [];
-          const single = s.items && !Array.isArray(s.items) ? unwrap(s.items) : null;
-          if (single?.enum) {
-            // a set of enum values (e.g. axes ['X', 'Z']): one toggle per value
-            const all = single.enum.map(String);
-            const min = s.minItems ?? 0;
-            const atMin = arr.length <= min;
-            return (
-              <Row key={key} label={label} title={s.description}>
-                <ToggleGroup
-                  testId={tid}
-                  options={all.map((e) => {
-                    const on = arr.map(String).includes(e);
-                    return {
-                      label: enumText(key, e),
-                      value: on,
-                      title:
-                        on && atMin ? `At least ${min} value${min === 1 ? '' : 's'} required` : undefined,
-                    };
-                  })}
-                  onChange={(i, on) => {
-                    const set = new Set(arr.map(String));
-                    if (on) set.add(all[i]);
-                    else set.delete(all[i]);
-                    // the operator rejects fewer values than the schema's minimum
-                    if (set.size < min) return;
-                    p.onChange(
-                      key,
-                      all.filter((e) => set.has(e)),
-                      true,
-                    );
+  const draw = (key: string, raw: JsonSchema): ComponentChildren => {
+    const s = unwrap(raw);
+    const value = p.values[key] ?? s.default;
+    const label = p.labels?.[key] ?? humanize(key);
+    const tid = p.testIdPrefix ? `${p.testIdPrefix}-${key}` : undefined;
+    const type = typeOf(s);
+    const choices = p.choices?.[key];
+    const own =
+      !choices &&
+      p.field?.({
+        key,
+        schema: s,
+        raw,
+        value,
+        label,
+        testId: tid,
+        required: required.has(key),
+        onChange: (v, final) => p.onChange(key, v, final),
+      });
+    if (own !== undefined && own !== false) return own;
+    if (choices) {
+      const current = value === null || value === undefined ? '' : String(value);
+      const known = choices.some((c) => c.value === current);
+      return (
+        <Row key={key} label={label} title={s.description}>
+          <SelectField
+            value={current}
+            testId={tid}
+            title={s.description}
+            options={known ? choices : [...choices, { value: current, label: `${current} (missing)` }]}
+            onChange={(v) => p.onChange(key, v === '' && isNullable(raw) ? null : v, true)}
+          />
+        </Row>
+      );
+    }
+    if (s.enum) {
+      // an optional enum without default that was left out is not one of its values (the
+      // operator does without it): '— not set —', which leaves it out again; null, where the
+      // schema allows it, is '— none —'
+      const unset = !required.has(key) && s.default === undefined;
+      const nullable = isNullable(raw);
+      // (`value` has turned a given null into the default)
+      const current =
+        p.values[key] === null && nullable
+          ? ENUM_NULL
+          : value === undefined || value === null
+            ? unset
+              ? ''
+              : String(s.enum[0])
+            : String(value);
+      const options = [
+        ...(unset ? [{ value: '', label: p.emptyLabels?.[key] ?? '— not set —' }] : []),
+        ...(nullable ? [{ value: ENUM_NULL, label: '— none —' }] : []),
+        ...s.enum.map((e) => ({ value: String(e), label: enumText(key, e) })),
+      ];
+      const pick = (v: string) => (v === '' ? undefined : v === ENUM_NULL ? null : v);
+      return (
+        <Row key={key} label={label} title={s.description}>
+          {p.expandEnums?.includes(key) ? (
+            <EnumButtons
+              value={current}
+              testId={tid}
+              title={s.description}
+              compact
+              options={options.filter((o) => o.value !== '' && o.value !== ENUM_NULL)}
+              onChange={(v) => p.onChange(key, v, true)}
+            />
+          ) : (
+            <SelectField
+              value={current}
+              testId={tid}
+              title={s.description}
+              options={options}
+              onChange={(v) => p.onChange(key, pick(v), true)}
+            />
+          )}
+        </Row>
+      );
+    }
+    if (objectKeys.has(key) && p.doc && type === 'string') {
+      const types = OBJECT_REF_TYPES[key];
+      const objs = p.doc
+        .listObjects()
+        .filter((o) => (!types || types.includes(o.type)) && (p.objectFilter?.(key, o) ?? true));
+      const stored = typeof value === 'string' ? value : '';
+      // operators accept object ids or names: a name shows as its object
+      const match = objs.find((o) => o.id === stored) ?? objs.find((o) => o.name === stored);
+      const other = stored && !match ? p.doc.resolveObject(stored) : null;
+      const nullable = isNullable(raw);
+      const optional = nullable || !required.has(key);
+      const selected = match?.id ?? stored;
+      return (
+        <Row key={key} label={label} title={s.description}>
+          <SelectField
+            value={selected}
+            testId={tid}
+            title={s.description}
+            options={[
+              ...(optional || !selected
+                ? [{ value: '', label: optional ? (p.emptyLabels?.[key] ?? '— none —') : '— choose —' }]
+                : []),
+              ...objs.map((o) => ({ value: o.id, label: o.name })),
+              ...(stored && !match
+                ? [{ value: stored, label: other ? `${other.name} (invalid)` : `${stored} (missing)` }]
+                : []),
+            ]}
+            onChange={(v) => {
+              if (v) p.onChange(key, v, true);
+              // cleared: null where the schema allows it, otherwise left out (the operator's default)
+              else if (optional) p.onChange(key, nullable ? null : undefined, true);
+            }}
+          />
+        </Row>
+      );
+    }
+    if (type === 'boolean') {
+      return (
+        <Row key={key} label="" title={s.description}>
+          <Checkbox value={!!value} label={label} testId={tid} onChange={(v) => p.onChange(key, v, true)} />
+        </Row>
+      );
+    }
+    if (type === 'number' || type === 'integer') {
+      const isAngle = isAngleParam(key, s, p.angleKeys);
+      // an optional parameter without default that was left out is computed by the operator
+      const unset = value === undefined || value === null;
+      return (
+        <Row key={key} label={label} title={s.description}>
+          <NumberField
+            value={unset ? NaN : Number(value)}
+            placeholder={unset ? 'Auto' : undefined}
+            integer={type === 'integer'}
+            min={s.minimum ?? s.exclusiveMinimum}
+            max={s.maximum}
+            slider={s.minimum !== undefined && s.maximum !== undefined && s.maximum - s.minimum <= 10}
+            step={type === 'integer' ? 1 : isAngle ? 1 : 0.01}
+            unit={p.units?.[key] ?? (isAngle ? '°' : undefined)}
+            {...(isAngle ? RAD : {})}
+            testId={tid}
+            title={s.description}
+            onChange={(v, final) => p.onChange(key, v, final)}
+          />
+        </Row>
+      );
+    }
+    if (type === 'array') {
+      const arr = Array.isArray(value) ? (value as unknown[]) : [];
+      const single = s.items && !Array.isArray(s.items) ? unwrap(s.items) : null;
+      if (single?.enum) {
+        // a set of enum values (e.g. axes ['X', 'Z']): one toggle per value
+        const all = single.enum.map(String);
+        const min = s.minItems ?? 0;
+        const atMin = arr.length <= min;
+        return (
+          <Row key={key} label={label} title={s.description}>
+            <ToggleGroup
+              testId={tid}
+              options={all.map((e) => {
+                const on = arr.map(String).includes(e);
+                return {
+                  label: enumText(key, e),
+                  value: on,
+                  title: on && atMin ? `At least ${min} value${min === 1 ? '' : 's'} required` : undefined,
+                };
+              })}
+              onChange={(i, on) => {
+                const set = new Set(arr.map(String));
+                if (on) set.add(all[i]);
+                else set.delete(all[i]);
+                // the operator rejects fewer values than the schema's minimum
+                if (set.size < min) return;
+                p.onChange(
+                  key,
+                  all.filter((e) => set.has(e)),
+                  true,
+                );
+              }}
+            />
+          </Row>
+        );
+      }
+      const fixed =
+        single && s.minItems !== undefined && s.minItems === s.maxItems && s.minItems <= 4
+          ? Array.from({ length: s.minItems }, () => single)
+          : null;
+      const items = s.prefixItems ?? (Array.isArray(s.items) ? s.items : fixed);
+      if (items && items.every((i) => unwrap(i).type === 'boolean')) {
+        return (
+          <Row key={key} label={label} title={s.description}>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {items.map((_, i) => (
+                <Checkbox
+                  key={i}
+                  value={!!arr[i]}
+                  label={'XYZW'[i]}
+                  onChange={(v) => {
+                    const next = items.map((__, j) => !!arr[j]);
+                    next[i] = v;
+                    p.onChange(key, next, true);
                   }}
                 />
-              </Row>
-            );
-          }
-          const fixed =
-            single && s.minItems !== undefined && s.minItems === s.maxItems && s.minItems <= 4
-              ? Array.from({ length: s.minItems }, () => single)
-              : null;
-          const items = s.prefixItems ?? (Array.isArray(s.items) ? s.items : fixed);
-          if (items && items.every((i) => unwrap(i).type === 'boolean')) {
-            return (
-              <Row key={key} label={label} title={s.description}>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {items.map((_, i) => (
-                    <Checkbox
-                      key={i}
-                      value={!!arr[i]}
-                      label={'XYZW'[i]}
-                      onChange={(v) => {
-                        const next = items.map((__, j) => !!arr[j]);
-                        next[i] = v;
-                        p.onChange(key, next, true);
-                      }}
-                    />
-                  ))}
-                </div>
-              </Row>
-            );
-          }
-          if (items && items.every((i) => ['number', 'integer'].includes(String(unwrap(i).type)))) {
-            const isAngle = isAngleParam(key, s, p.angleKeys);
-            // an optional vector left unset shows what the operator uses instead ('Auto' when the
-            // operator computes it); editing one component keeps the shown values of the others
-            const shown = Array.isArray(value)
-              ? items.map((_, i) => Number(arr[i] ?? 0))
-              : (implicitVector(key, s, items.length) ?? items.map(() => NaN));
-            return (
-              <Row key={key} label={label} title={s.description}>
-                <VectorField
-                  value={shown}
-                  placeholder="Auto"
-                  step={isAngle ? 1 : 0.01}
-                  unit={p.units?.[key] ?? (isAngle ? '°' : undefined)}
-                  {...(isAngle ? RAD : {})}
-                  testId={tid}
-                  onChange={(v, final) =>
-                    p.onChange(
-                      key,
-                      v.map((x) => (Number.isFinite(x) ? x : 0)),
-                      final,
-                    )
-                  }
-                />
-              </Row>
-            );
-          }
-          return null;
-        }
-        if (type === 'string') {
-          return (
-            <Row key={key} label={label} title={s.description}>
-              <TextField
-                value={String(value ?? '')}
-                testId={tid}
-                onChange={(v) => p.onChange(key, v, true)}
-              />
-            </Row>
-          );
-        }
-        return null;
-      })}
-    </>
-  );
+              ))}
+            </div>
+          </Row>
+        );
+      }
+      if (items && items.every((i) => ['number', 'integer'].includes(String(unwrap(i).type)))) {
+        const isAngle = isAngleParam(key, s, p.angleKeys);
+        // an optional vector left unset shows what the operator uses instead ('Auto' when the
+        // operator computes it); editing one component keeps the shown values of the others
+        const shown = Array.isArray(value)
+          ? items.map((_, i) => Number(arr[i] ?? 0))
+          : (implicitVector(key, s, items.length) ?? items.map(() => NaN));
+        return (
+          <Row key={key} label={label} title={s.description}>
+            <VectorField
+              value={shown}
+              placeholder="Auto"
+              step={isAngle ? 1 : 0.01}
+              unit={p.units?.[key] ?? (isAngle ? '°' : undefined)}
+              {...(isAngle ? RAD : {})}
+              testId={tid}
+              onChange={(v, final) =>
+                p.onChange(
+                  key,
+                  v.map((x) => (Number.isFinite(x) ? x : 0)),
+                  final,
+                )
+              }
+            />
+          </Row>
+        );
+      }
+      return null;
+    }
+    if (type === 'string') {
+      return (
+        <Row key={key} label={label} title={s.description}>
+          <TextField value={String(value ?? '')} testId={tid} onChange={(v) => p.onChange(key, v, true)} />
+        </Row>
+      );
+    }
+    return null;
+  };
+  return <>{rows.map(([key, raw]) => (p.wrap ? p.wrap(key, draw(key, raw)) : draw(key, raw)))}</>;
 }
