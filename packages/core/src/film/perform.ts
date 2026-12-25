@@ -433,6 +433,31 @@ export function outdatedActing(doc: SceneDoc): string[] {
   });
 }
 
+/**
+ * Changes the cut without touching what people do at its frames (a trim, a shot parted in two): a scene that was
+ * acted by its script, shots and places before still counts as such.
+ */
+export function leavingActing<T>(doc: SceneDoc, change: () => T): T {
+  if (!Object.values(doc.getFilm().scenes).some((s) => s.acting)) return change();
+  const before = new Set(outdatedActing(doc));
+  const out = change();
+  const scenes = { ...doc.getFilm().scenes };
+  const film = filmTimeline(doc);
+  let marked = false;
+  for (const scene of filmBreakdown(doc).scenes) {
+    const info = scenes[scene.number];
+    const times =
+      info?.acting && !before.has(scene.number) ? sceneTimes(doc, scene, heardLines(doc, scene, film)) : null;
+    if (!info?.acting || !times) continue;
+    const made_from = madeFrom(doc, scene, times);
+    if (made_from === info.acting.made_from) continue;
+    scenes[scene.number] = { ...info, acting: { ...info.acting, made_from } };
+    marked = true;
+  }
+  if (marked) doc.updateFilm({ scenes });
+  return out;
+}
+
 /** Numbers of the scenes with shots of people in which nobody does anything yet. */
 export function scenesWithoutActing(doc: SceneDoc, scenes: readonly ScriptScene[]): string[] {
   return scenes.flatMap((scene) => {

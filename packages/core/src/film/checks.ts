@@ -1,7 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData, StripData } from '../doc/types';
 import { SHOT_STATUSES } from '../doc/types';
-import { checkShots, type DeskIssueCode } from '../desk/checks';
+import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '../desk/checks';
 import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
@@ -64,6 +64,7 @@ export const FILM_ISSUE_SEVERITY = {
   same_framing: 'warning',
   transition_too_long: 'warning',
   transition_no_handles: 'info',
+  enters_or_leaves: 'info',
   strip_lost: 'warning',
   strip_empty: 'warning',
   strip_outside: 'warning',
@@ -127,6 +128,8 @@ const SOLVED_AGAIN: ReadonlySet<DeskIssueCode> = new Set([
   'subject_out_of_frame',
   'subjects_merged',
 ]);
+/** Moments of a shot at which is looked whether somebody is in its picture. */
+const LOOKS = 9;
 /** Findings of the desk a film has its own words for, or does not need. */
 const DESK_LEFT_OUT: ReadonlySet<DeskIssueCode> = new Set([
   'missing_camera',
@@ -545,6 +548,22 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     );
   }
 
+  /**
+   * How somebody comes into a shot or goes out of it, who is not in its picture or behind something at one end
+   * only and seen for most of it: that is no mistake as it is for the desk. Null: they do not.
+   */
+  function comesOrGoes(scene: DeskScene, s: ShotData, id: string): string | null {
+    const seen = Array.from({ length: LOOKS }, (_, k) => {
+      const f = Math.round(s.frame_start + (k / (LOOKS - 1)) * (s.frame_end - s.frame_start));
+      return !!subjectInFrame(scene, s.camera!, id, f) && !subjectBehind(scene, s.camera!, id, f);
+    });
+    const [first, last] = [seen.indexOf(true), seen.lastIndexOf(true)];
+    if (first < 0 || last - first + 1 < LOOKS / 2 || seen.slice(first, last).includes(false)) return null;
+    const [comes, goes] = [first > 0, last < LOOKS - 1];
+    if (!comes && !goes) return null;
+    return comes && goes ? 'passes through' : comes ? 'comes into' : 'goes out of';
+  }
+
   function checkDesk(): void {
     const scene = new DeskScene(doc);
     const groups = new Map<string, ShotData[]>();
@@ -567,6 +586,20 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         // seen with somebody's eyes: the line runs through the camera, and who is there is seen
         const pov = i.shot && cut.find((s) => s.id === i.shot)?.framing === 'pov';
         if (pov && (i.code === 'line_crossed' || i.code === 'absent_in_frame')) continue;
+        if (i.code === 'subject_out_of_frame' || i.code === 'subject_blocked') {
+          const s = seen.find((x) => x.id === i.shot);
+          const [id] = i.objects;
+          const way = s && scene.isActor(id) ? comesOrGoes(scene, s, id) : null;
+          if (s && way) {
+            add(
+              'enters_or_leaves',
+              `${scene.name(id)} ${way} the picture of shot ${s.name}`,
+              'Nothing, where that is meant; else a wider framing, or a move that follows (tracking_follow)',
+              { shot: s.id, frame: starts.get(s.id) },
+            );
+            continue;
+          }
+        }
         out.push({
           code: i.code,
           severity: i.severity,

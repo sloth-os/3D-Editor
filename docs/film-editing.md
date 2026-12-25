@@ -211,9 +211,10 @@ The others are placed by what the action says and by the room there is:
 Places belong to the scene (`film.scenes[number].staging`) and are keyed as a cut in the free frames
 before its first shot: a dissolve finds everybody at their places, and what somebody does in one
 scene does not run into the next, whichever is animated first. A scene without shots has no frames
-yet; its places wait for them. `film.shots_from_script` keys them anew where the shots are then;
-after other changes of the shots or the cast `film.check` finds `places_outdated`, and `film.stage`
-with the scene's number keys them anew. The answer says who stands where, and why.
+yet; its places wait for them. `film.shots_from_script` keys them anew where the shots are then, and
+trimming a shot keeps them good; after other changes of the shots or the cast `film.check` finds
+`places_outdated`, and `film.stage` with the scene's number keys them anew. The answer says who
+stands where, and why.
 
 ### On board
 
@@ -501,9 +502,9 @@ before them (`hidden_by`). A warning says when the camera stands in something, o
 right before the lens covers the picture. As much of the move is made as has room, unless `amount`
 says how much.
 
-A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked for
-through the whole shot: put before `who`, it keeps that distance and side; from a point or a place of
-the set it starts there.
+A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
+for through the whole shot: put before `who`, it keeps that distance and side; from a point or a
+place of the set it starts there.
 
 A camera placed so counts as placed by hand: `film.perform` and `film.shots_from_script` leave it
 where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
@@ -571,7 +572,9 @@ A trim is one of three kinds. `RIPPLE`: the shot gets longer or shorter, and wha
 along. `ROLL`: only the cut moves, and the neighbour gives or takes the frames. `SLIP`: the shot
 stays as long as it is and shows the action `start_by` frames later. Lines, effects and subtitles
 tied to the shot stay with the action. The answer says by how many frames the ends really moved, and
-a warning when the shot now shows scene frames another shot shows too.
+a warning when the shot now shows scene frames another shot shows too. The scene's places and acting
+stay good: a trim or a split does not make them outdated, and a scene that begins earlier than its
+places were keyed has them keyed before its new beginning.
 
 `scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.
@@ -777,6 +780,7 @@ timecode and a line of text, as the operator answers them.
 | `same_framing`           | warning  | Two planned shots after another show the same people from the same side and size |
 | `transition_too_long`    | warning  | A transition does not fit its shots and is shortened                             |
 | `transition_no_handles`  | info     | A transition holds a frame, because no free frames lie beside the shot           |
+| `enters_or_leaves`       | info     | Somebody comes into a shot, or goes out of it, and is seen for most of it        |
 | `strip_lost`             | warning  | A strip's shot is not in the film                                                |
 | `strip_empty`            | warning  | A strip has nothing to show or to play                                           |
 | `strip_outside`          | warning  | A strip begins before the film or ends after it                                  |

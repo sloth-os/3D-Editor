@@ -328,10 +328,12 @@ describe('what the hands do', () => {
       });
       const [clip] = s.of('Anna', 'CLIP').filter((c) => c.at);
       expect(clip.at).toMatchObject({ what: thing });
-      return s.of('Anna', 'LOOK').filter((l) => l.from >= clip.from - 6);
+      return s
+        .of('Anna', 'LOOK')
+        .flatMap(({ from, target }) => (from >= clip.from - 6 && target.type !== 'WHO' ? [target.what] : []));
     };
-    expect(looks('wheel', 'turns').map((l) => l.target.what)).toEqual(['ahead']);
-    expect(looks('lever', 'shakes')[0].target.what).toBe('lever');
+    expect(looks('wheel', 'turns')).toEqual(['ahead']);
+    expect(looks('lever', 'shakes')[0]).toBe('lever');
   });
 
   it('keeps up what it lifts until what comes next is over, and looks past it', () => {

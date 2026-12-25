@@ -634,13 +634,7 @@ export function checkShots(
     // a pan or a tilt may also bring a subject in (a reveal): one out of frame at its first frame and
     // in it at its last is revealed (a warning), not out of frame
     const turning = !!s.move && TURNING_MOVES.has(s.move) && s.frame_end > s.frame_start;
-    const inFrameAt = (id: string, f: number): boolean | null => {
-      const v = scene.camera(cam, f);
-      const sub = scene.subject(id, f);
-      if (!v || !sub || sub.hidden) return null;
-      const p = projectPoint(v, sub.actor ? sub.eyes : sub.center);
-      return Number.isFinite(p.x) && Math.abs(p.x) <= 1 && p.y >= -1 && p.y <= 1.15;
-    };
+    const inFrameAt = (id: string, f: number) => subjectInFrame(scene, cam, id, f);
     // one its words take out of the frame past a side (brief/words.ts frameExits: "fully OUT of frame past the right
     // edge on the final frame") is out past that side by design, once in the frame at its first frame (brief/exits.ts)
     const exits = s.notes
@@ -1671,28 +1665,12 @@ function shoulderRoom(scene: DeskScene, s: ShotData, cam: string, frame: number)
  */
 function subjectsBlocked(scene: DeskScene, s: ShotData, cam: string, frames: readonly number[]): DeskIssue[] {
   const out: DeskIssue[] = [];
-  const holds = (owner: string, actor: string) =>
-    (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === actor);
   for (const id of s.subjects) {
     // the people a shot frames (a sign or a stream it frames too stands behind what it stands behind)
     if (!scene.objects.has(id) || !scene.isActor(id)) continue;
     const found = new Map<string, { label: string; frames: number[] }>();
     for (const f of frames) {
-      if (scene.hidden(id, f)) continue;
-      const sub = scene.subject(id, f);
-      const view = scene.camera(cam, f);
-      if (!sub || !view) continue;
-      if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) continue;
-      // a camera in a piece is camera_inside's (by its test: in the box, and in the geometry)
-      if (scene.cameraIn(view.position, f)) continue;
-      const hips: Vec3 = [
-        (sub.feet[0] + sub.chest[0]) / 2,
-        (sub.feet[1] + sub.chest[1]) / 2,
-        (sub.feet[2] + sub.chest[2]) / 2,
-      ];
-      const hit = hiddenBehind(scene.viewRays(f), view.position, [sub.head, sub.chest, hips], (owner) =>
-        holds(owner, id),
-      );
+      const hit = subjectBehind(scene, cam, id, f);
       if (!hit) continue;
       const was = found.get(hit.owner) ?? { label: hit.label, frames: [] };
       was.frames.push(f);
@@ -1710,6 +1688,39 @@ function subjectsBlocked(scene: DeskScene, s: ShotData, cam: string, frames: rea
       );
   }
   return out;
+}
+
+/** The piece that hides somebody in the picture of a camera at a frame (subject_blocked), null for none. */
+export function subjectBehind(
+  scene: DeskScene,
+  cam: string,
+  id: string,
+  frame: number,
+): { owner: string; label: string } | null {
+  if (scene.hidden(id, frame)) return null;
+  const sub = scene.subject(id, frame);
+  const view = scene.camera(cam, frame);
+  if (!sub || !view) return null;
+  if (![sub.feet, sub.chest, sub.head].some((q) => inPicture(projectPoint(view, q)))) return null;
+  // a camera in a piece is camera_inside's (by its test: in the box, and in the geometry)
+  if (scene.cameraIn(view.position, frame)) return null;
+  const hips: Vec3 = [
+    (sub.feet[0] + sub.chest[0]) / 2,
+    (sub.feet[1] + sub.chest[1]) / 2,
+    (sub.feet[2] + sub.chest[2]) / 2,
+  ];
+  const holds = (owner: string) =>
+    (scene.objects.get(owner)?.constraints ?? []).some((c) => c.type === 'CHILD_OF' && c.target === id);
+  return hiddenBehind(scene.viewRays(frame), view.position, [sub.head, sub.chest, hips], holds);
+}
+
+/** Whether a subject's eyes (a thing's middle) are in the picture of a camera at a frame; null: it is not there. */
+export function subjectInFrame(scene: DeskScene, cam: string, id: string, frame: number): boolean | null {
+  const view = scene.camera(cam, frame);
+  const sub = scene.subject(id, frame);
+  if (!view || !sub || sub.hidden) return null;
+  const p = projectPoint(view, sub.actor ? sub.eyes : sub.center);
+  return Number.isFinite(p.x) && Math.abs(p.x) <= 1 && p.y >= -1 && p.y <= 1.15;
 }
 
 /** A desk physics body: baked by a bake (its keys) or simulated live, and the frame it floats from (null: never). */
