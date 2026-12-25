@@ -79,7 +79,12 @@ describe('the scene and the cast', () => {
     const ui = render(<ScenePanel s={s} />);
     expect(ui.getByTestId('scene-panel').textContent).toContain('Not cast yet: BEN, ANNA');
     act(() => ui.getByTestId('cast-all').click());
-    expect(s.doc.getFilm().cast.map((r) => r.name).sort()).toEqual(['ANNA', 'BEN']);
+    expect(
+      s.doc
+        .getFilm()
+        .cast.map((r) => r.name)
+        .sort(),
+    ).toEqual(['ANNA', 'BEN']);
     const voice = ui.getByTestId('role-anna').querySelector<HTMLSelectElement>('[data-testid=role-voice]')!;
     act(() => void fireEvent.change(voice, { target: { value: 'GIRL' } }));
     expect(voiceName(s.doc.getFilm().cast.find((r) => r.name === 'ANNA')!.voice)).toBe('GIRL');
