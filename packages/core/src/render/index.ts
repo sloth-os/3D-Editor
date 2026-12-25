@@ -606,8 +606,11 @@ function buildLights(
   casters: (LightCaster | null)[];
   /** For the lamps that light certain objects only: which (null: all). */
   only: (readonly string[] | null)[];
+  /** How much the air shows of each (LightData.beam). */
+  beams: number[];
 } {
   const out: number[] = [];
+  const beams: number[] = [];
   const only: (readonly string[] | null)[] = [];
   // per packed light: how it casts shadows (`SoftwareRenderOptions.shadows`), or null
   const casters: (LightCaster | null)[] = [];
@@ -617,6 +620,7 @@ function buildLights(
     if (skyLight.length) {
       casters.push(skyCaster);
       only.push(null);
+      beams.push(0);
     }
   }
   for (const o of scene.objects) {
@@ -638,6 +642,7 @@ function buildLights(
     const cosHalf = Math.cos(Math.min(Math.PI, Math.max(0, l.spot_size)) / 2);
     const radius = Math.max(0.01, l.type === 'AREA' ? l.size / 2 : l.shadow_soft_size);
     only.push(l.only?.length ? l.only : null);
+    beams.push(kind === LIGHT_SUN ? 0 : Math.min(1, Math.max(0, l.beam ?? 0)));
     out.push(
       kind,
       M[12],
@@ -694,7 +699,14 @@ function buildLights(
     );
   }
   if (out.length || skyLight || envLit || otherLight)
-    return { data: new Float64Array(out), count: out.length / LIGHT_STRIDE, studio: false, casters, only };
+    return {
+      data: new Float64Array(out),
+      count: out.length / LIGHT_STRIDE,
+      studio: false,
+      casters,
+      only,
+      beams,
+    };
   // studio rig: key, fill and rim suns fixed relative to the camera (view-space directions → world)
   const rig: [number, number, number, number][] = [
     [-0.45, 0.6, 0.65, 2.0],
@@ -711,7 +723,14 @@ function buildLights(
   }
   // (the camera-relative rig never casts shadows)
   const none = rig.map(() => null);
-  return { data: new Float64Array(out), count: rig.length, studio: true, casters: none, only: none };
+  return {
+    data: new Float64Array(out),
+    count: rig.length,
+    studio: true,
+    casters: none,
+    only: none,
+    beams: rig.map(() => 0),
+  };
 }
 
 /**
@@ -1031,15 +1050,20 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const lampPass =
       (i: number): FilmDepthPass =>
       (role, lamp) => {
-        const casting = (v: RenderView) =>
-          draws.filter(
+        let asked: RenderView | null = null;
+        let found: typeof draws = [];
+        const casting = (v: RenderView) => {
+          if (asked === v) return found;
+          asked = v;
+          return (found = draws.filter(
             (d) =>
               !d.wet &&
               // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
               d.unlit?.[i] !== 1 &&
               !offscreen(v, d.mesh, d.o.worldMatrix) &&
               !(lamp && d.mats.some(glows) && holds(itemBounds(d.mesh, d.o.worldMatrix), lamp)),
-          );
+          ));
+        };
         const draw = (v: RenderView, w: number, h: number) => {
           const ras = new Rasterizer(w, h, v, {
             color: NO_SAMPLES,
@@ -1137,7 +1161,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // the nearest sample of every output pixel: AOV passes, ambient occlusion and line occlusion
   const shutter = linear && !solid && opts.shutter && opts.shutter[1] > opts.shutter[0] ? opts.shutter : null;
   const lens = linear && !solid && opts.lensBlur ? lensBlurOf(doc, scene, opts, view, height) : null;
-  const beams = linear && asFilm && opts.beams && opts.beams > 0 ? opts.beams : 0;
+  const shafts = linear && asFilm && opts.beams && opts.beams > 0 ? opts.beams : 0;
+  const beams = shafts > 0 || (linear && asFilm && !!lights?.beams.some((b) => b > 0));
   const pixels: PixelBuffers | null =
     aovNames.size || opts.ao || lines || shutter || lens || ink || beams
       ? {
@@ -1490,7 +1515,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   if (film && pixels && beams && lights) {
     const from = lights.casters.flatMap((c, i): BeamLight[] => {
       const map = shadowMaps?.[i];
-      if (!c || !map?.film || lights.only[i]) return [];
+      if (!c || !map?.film || !(lights.beams[i] > 0 || (shafts > 0 && !lights.only[i]))) return [];
       const L = lights.data.subarray(i * LIGHT_STRIDE, (i + 1) * LIGHT_STRIDE);
       const kind = (['lamp', 'spot', 'area', 'sun'] as const)[L[0]];
       return [
@@ -1502,7 +1527,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           cosHalf: L[10],
           rim: L[11],
           size2: L[12],
+          lens: 2 * Math.sqrt(L[12]),
           map,
+          strength: shafts,
+          own: lights.beams[i],
         },
       ];
     });
@@ -1513,7 +1541,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       height,
       view,
       from,
-      { density: r.mistDensity, ground: r.mistGround, strength: beams, exposure },
+      { density: r.mistDensity, ground: r.mistGround, exposure },
       opts.filmLight!,
     );
   }

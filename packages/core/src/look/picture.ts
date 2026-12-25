@@ -95,6 +95,10 @@ function drawnOptions(look: LookSettings): Pick<SoftwareRenderOptions, 'toon' | 
   };
 }
 
+/** Whether light shows in the air: by the look, or by a lamp's own beam. The renderer adds it to the linear film. */
+const beams = (doc: SceneDoc, look: LookSettings): boolean =>
+  look.shafts > 0 || doc.listLights().some((l) => (l.beam ?? 0) > 0);
+
 function renderShot(
   entry: ExportRenderDocument,
   shot: ShotRef,
@@ -194,7 +198,7 @@ export function renderShotPicture(
     plain: opts.plain,
   };
   const plan = planFinish(look, width, height, finish);
-  if (isPlainFinish(plan) && plan.exposure === 1 && !(look.shafts > 0) && !blurs(doc, shot, sceneFrame, opts))
+  if (isPlainFinish(plan) && plan.exposure === 1 && !beams(doc, look) && !blurs(doc, shot, sceneFrame, opts))
     return renderShot(entry, shot, sceneFrame, opts, {});
   const { film } = renderShotLinear(entry, shot, sceneFrame, opts);
   return {
@@ -216,12 +220,12 @@ export function estimateShotPictureBytes(
   const { width, height } = opts;
   const look = finalLook(doc, shotId);
   const plan = planFinish(look, width, height, { lut: lookLut(doc, look) });
-  const render = { ...qualityOptions(opts), ...drawnOptions(look) };
+  const render = { ...qualityOptions(opts), ...drawnOptions(look), beams: beams(doc, look) ? 1 : 0 };
   const view = shotScene(doc, shotId);
   const textures = estimateTextureBytes(doc, { maps: true, seen: (o) => !view?.hides(o) });
   const shutter = shutterOf(doc, 0, opts).shutter;
   const lensBlur = focuses(doc, { camera: getShots(doc).find((s) => s.id === shotId)?.camera ?? null });
-  if (isPlainFinish(plan) && plan.exposure === 1 && !(look.shafts > 0) && !shutter && !lensBlur)
+  if (isPlainFinish(plan) && plan.exposure === 1 && !render.beams && !shutter && !lensBlur)
     return textures + estimateRenderBufferBytes(render, doc);
   return (
     textures +

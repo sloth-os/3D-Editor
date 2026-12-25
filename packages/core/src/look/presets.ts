@@ -75,8 +75,9 @@ export const LOOK_PRESETS: readonly LookPreset[] = [
   preset(
     'golden_hour',
     'Golden hour',
-    'Low, honey-coloured sun: farewells, first kisses, homecomings; best with a sun near the horizon.',
+    'Low, honey-coloured sun with shafts in the air: farewells, first kisses, homecomings; best with a sun near the horizon.',
     {
+      shafts: 0.3,
       exposure: 0.22,
       temperature: 0.34,
       tint: 0.04,
@@ -299,8 +300,9 @@ export const LOOK_PRESETS: readonly LookPreset[] = [
   preset(
     'dream',
     'Dream',
-    'Everything glows and floats, colours pale: dreams, visions, heaven, falling in love.',
+    'Everything glows and floats, the air is full of light, colours pale: dreams, visions, heaven, falling in love.',
     {
+      shafts: 0.25,
       exposure: 0.35,
       temperature: 0.08,
       tint: 0.07,

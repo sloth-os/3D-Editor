@@ -51,6 +51,11 @@ const FULL = 45;
 const FOLD = 0.8;
 const SHARP = 0.35;
 /** Pixels of a side of the squares in which lines are counted, and the shares that begin and end their fading. */
+/**
+ * Strength of a line at a groove or ridge one sample wide, inside a thing: which rows of samples such a thing
+ * meets is chance, and a full line would be broken into dashes that wander when the camera moves.
+ */
+const NARROW = 0.2;
 const SQUARE = 16;
 const DENSE = 0.16;
 const FULLY_DENSE = 0.5;
@@ -80,6 +85,16 @@ export function drawInk(s: InkedScene, ink: InkLines): void {
   const line = pooledFloat32('ink:line', W * H);
   const inner = Math.min(1, Math.max(0, ink.inner));
 
+  /** Whether the surface before p goes on right behind q, or the one behind q lay right before p. */
+  const narrow = (p: number, q: number, d: number, before: boolean, after: boolean): boolean => {
+    const thing = part[p] >>> 8;
+    const most = STEP * pixel * Math.max(depth[p], depth[q]);
+    return (
+      (after && part[q + d] >>> 8 === thing && Math.abs(depth[q + d] - depth[p]) < most) ||
+      (before && part[p - d] >>> 8 === thing && Math.abs(depth[p - d] - depth[q]) < most)
+    );
+  };
+
   /** Strength of the edge between samples p and q, a step `d` apart. */
   const between = (p: number, q: number, d: number, before: boolean, after: boolean): number => {
     const a = part[p];
@@ -101,7 +116,10 @@ export function drawInk(s: InkedScene, ink: InkLines): void {
     const same = a >>> 8 === b >>> 8;
     if (same && na === 1) return 0;
     const jump = far > STEP ? smooth(STEP, FULL, far) : 0;
-    if (jump > 0) return inner + (1 - inner) * jump * (same ? jump : 1);
+    if (jump > 0) {
+      const line = inner + (1 - inner) * jump * (same ? jump : 1);
+      return same && narrow(p, q, d, before, after) ? line * NARROW : line;
+    }
     return a === b || (a & 255) === (b & 255) ? 0 : inner * (same ? 0.6 : 0.8);
   };
 
@@ -178,16 +196,23 @@ export function drawInk(s: InkedScene, ink: InkLines): void {
       }
     }
   const [r, g, b] = ink.color;
+  // dark ink darkens: over the night it is not a pale line (chalk, a bright colour, covers what is there)
+  const dark = r + g + b < 1.2;
   for (let p = 0; p < line.length; p++) {
     const a = line[p];
     if (!(a > 0)) continue;
     const keep = 1 - a;
-    color[p * 3] = color[p * 3] * keep + r * a;
-    color[p * 3 + 1] = color[p * 3 + 1] * keep + g * a;
-    color[p * 3 + 2] = color[p * 3 + 2] * keep + b * a;
+    const most = dark && cov[p] > 0.5 ? 0.5 : Infinity;
+    color[p * 3] = color[p * 3] * keep + least(r, most, color[p * 3]) * a;
+    color[p * 3 + 1] = color[p * 3 + 1] * keep + least(g, most, color[p * 3 + 1]) * a;
+    color[p * 3 + 2] = color[p * 3 + 2] * keep + least(b, most, color[p * 3 + 2]) * a;
     cov[p] = cov[p] * keep + a;
   }
 }
+
+/** A colour, but no more than a share of what is there (all of it: no such limit). */
+const least = (ink: number, share: number, there: number): number =>
+  share < Infinity && share * there < ink ? share * there : ink;
 
 /** Adds the folds of a surface, by the normals of the pixels, to the edges of the samples. */
 function creases(s: InkedScene, edges: Float32Array, inner: number): void {
@@ -195,6 +220,11 @@ function creases(s: InkedScene, edges: Float32Array, inner: number): void {
   const w = W / k;
   const h = H / k;
   const mid = k >> 1;
+  const even = (p: number, q: number): boolean =>
+    normal[p * 3] * normal[q * 3] +
+      normal[p * 3 + 1] * normal[q * 3 + 1] +
+      normal[p * 3 + 2] * normal[q * 3 + 2] >
+    0.95;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const p = y * w + x;
@@ -210,7 +240,12 @@ function creases(s: InkedScene, edges: Float32Array, inner: number): void {
           normal[p * 3 + 1] * normal[q * 3 + 1] +
           normal[p * 3 + 2] * normal[q * 3 + 2];
         if (c >= FOLD) continue;
-        const e = inner * (1 - smooth(SHARP, FOLD, c));
+        let e = inner * (1 - smooth(SHARP, FOLD, c));
+        // (a fold back to where the surface was, a pixel on: see NARROW)
+        const step = q - p;
+        const more = turn ? y + 2 < h : x + 2 < w;
+        const less = turn ? y > 0 : x > 0;
+        if ((more && even(p, q + step)) || (less && even(p - step, q))) e *= NARROW;
         // along the border of the two pixels
         let o = turn ? ((y + 1) * k - 1) * W + x * k : y * k * W + (x + 1) * k - 1;
         for (let i = 0; i < k; i++, o += turn ? 1 : W) if (e > edges[o]) edges[o] = e;

@@ -51,15 +51,18 @@ export interface BeamLight {
   rim: number;
   /** What the packed lamps add to the squared distance. */
   size2: number;
+  /** Radius of the lamp (metres). */
+  lens: number;
   map: ShadowMap;
+  /** The look's `shafts` (0…1), and what the lamp asks for itself (LightData.beam). */
+  strength: number;
+  own: number;
 }
 
 export interface Air {
   /** 1 / metre, as the world's mist has it. */
   density: number;
   ground: GroundMist | null;
-  /** The look's `shafts` (0…1). */
-  strength: number;
   /** Factor of the light in the picture (the render settings' exposure). */
   exposure: number;
 }
@@ -70,6 +73,11 @@ export interface Air {
  */
 const DUST = 0.016;
 const DUST_REACH = 9;
+/** The dust in the way of a lamp with a beam of its own, and how far such a beam goes (metres). */
+const OWN_DUST = 0.02;
+const OWN_REACH = 60;
+/** Such a beam is a thing of the scene: it is nearly as bright from behind as from before. */
+const OWN_EVEN = 0.85;
 /** How strongly the air throws light back at `shafts` 1. */
 const GAIN = 2.2;
 /** Way after which a sun's beams are not followed further, in lengths of the mist's own reach. */
@@ -96,13 +104,16 @@ export function airPhase(cos: number, even = 0.45): number {
 }
 /** Of a sun less goes to all sides: it shines on all the air there is, and would lay a veil over every view. */
 const SUN_EVEN = 0.25;
+/** The dust of a room is seen from the side too, and brighter the darker the room. */
+const DUST_EVEN = 0.5;
+const INDOORS = 36;
 /** A sun's light on the air against a lamp's, and the part of it left out where nothing is in the shade. */
 const SUN_GAIN = 5;
 const SUN_VEIL = 0.92;
 
 /** Bytes `addBeams` works with. */
 export const airBytes = (width: number, height: number, step: number): number =>
-  Math.ceil(width / step + 1) * Math.ceil(height / step + 1) * 4 * 10;
+  Math.ceil(width / step + 1) * Math.ceil(height / step + 1) * 4 * 14;
 
 /**
  * Adds the beams of `lights` to a scene-linear picture (rgba). `depth`: view depth of the pixels
@@ -118,7 +129,7 @@ export function addBeams(
   air: Air,
   quality: keyof typeof PLACES,
 ): void {
-  if (!lights.length || !(air.strength > 0) || view.ortho) return;
+  if (!lights.length || view.ortho) return;
   const step = Math.max(1, Math.round((AIR_GRID[quality] * height) / 720));
   const w = Math.ceil(width / step) + 1;
   const h = Math.ceil(height / step) + 1;
@@ -127,21 +138,25 @@ export function addBeams(
   /** The light of the suns alone, and how much of the air on all rays they reach. */
   const sunny = pooledFloat32('air:sunny', w * h * 3);
   const suns = { lit: 0, all: 0 };
+  /** The same of the dust near the camera alone. */
+  const dusty = pooledFloat32('air:dusty', w * h * 3);
+  const dust = { lit: 0, all: 0 };
+  /** Per ray, how much of it is dark: a beam seen from the side stands out, an open sky beyond a window does not. */
+  const between = pooledFloat32('air:between', w * h);
   const { eye, right, up, forward } = view;
   const tx = 1 / view.proj[0];
   const ty = 1 / view.proj[5];
   const places = PLACES[quality];
-  const gain = GAIN * air.strength;
   const fog = Math.max(0, air.density);
   const thick = fog + DUST;
   const reach = Math.min(FURTHEST, Math.max(4 * DUST_REACH, fog > 0 ? SUN_REACH / fog : 0));
-  /** What comes back from the air at a height and a distance. */
-  const at = (z: number, t: number): number => {
+  /** What comes back from the mist, and from the dust, at a height and a distance. */
+  const misty = (z: number, t: number): number => {
     const m = air.ground;
     const q = fog * t;
-    const mist = m && z > m.base ? fog * Math.exp(-(z - m.base) / m.height) : fog;
-    return (DUST * Math.exp(-t / DUST_REACH) + mist) * Math.exp(-q * q);
+    return (m && z > m.base ? fog * Math.exp(-(z - m.base) / m.height) : fog) * Math.exp(-q * q);
   };
+  const dustAt = (t: number): number => DUST * Math.exp(-t / DUST_REACH - fog * fog * t * t);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const c = j * w + i;
@@ -165,6 +180,8 @@ export function addBeams(
         let sum = 0;
         if (lamp.kind === 'sun') {
           const way = Math.min(end, reach);
+          let near = 0;
+          let long = 0;
           for (let n = 0; n < places; n++) {
             // (closer together near the eye, where a beam looks larger)
             const s = (n + shift) / places;
@@ -173,32 +190,51 @@ export function addBeams(
             const x = eye[0] + dx * t;
             const y = eye[1] + dy * t;
             const v = eye[2] + dz * t;
-            const air = k * at(v, t);
-            suns.all += air * way;
+            const mist = k * misty(v, t);
+            const speck = k * dustAt(t);
+            suns.all += mist * way;
+            dust.all += speck * way;
             if (lamp.map.film!.ahead(x, y, v) > 0) continue;
-            sum += air;
+            sum += mist;
+            near += speck;
+            long += k;
           }
           suns.lit += sum * way;
-          sum *= (way / places) * airPhase(-(dx * D[0] + dy * D[1] + dz * D[2]), SUN_EVEN) * SUN_GAIN * gain;
-          for (let k = 0; k < 3; k++) sunny[c * 3 + k] += lamp.color[k] * sum;
+          dust.lit += near * way;
+          const turn = -(dx * D[0] + dy * D[1] + dz * D[2]);
+          between[c] = Math.max(0, 1 - long / places) ** 2;
+          const back = (way / places) * SUN_GAIN * GAIN * lamp.strength;
+          sum *= back * airPhase(turn, SUN_EVEN);
+          near *= back * airPhase(turn, DUST_EVEN);
+          for (let k = 0; k < 3; k++) {
+            sunny[c * 3 + k] += lamp.color[k] * sum;
+            dusty[c * 3 + k] += lamp.color[k] * near;
+          }
           continue;
         } else {
           // the part of the ray the lamp can shine on
-          const P = lamp.position;
+          const { own } = lamp;
+          const cone = own > 0 && lamp.kind === 'spot';
+          // (a beam begins as wide as the lens it comes from: its tip lies behind the lamp)
+          const behind = cone
+            ? lamp.lens / Math.tan(Math.acos(Math.min(0.99999, Math.max(0.05, lamp.cosHalf))))
+            : 0;
+          const P = [0, 1, 2].map((k) => lamp.position[k] - D[k] * behind);
           const ox = eye[0] - P[0];
           const oy = eye[1] - P[1];
           const oz = eye[2] - P[2];
           const along = -(ox * dx + oy * dy + oz * dz);
           const past = Math.sqrt(Math.max(1e-6, ox * ox + oy * oy + oz * oz - along * along + lamp.size2));
           const power = Math.max(lamp.color[0], lamp.color[1], lamp.color[2]) * air.exposure;
-          if ((power * gain * thick) / past < UNSEEN) continue;
+          const gain = GAIN * Math.max(lamp.strength, own);
+          if (!cone && (power * gain * Math.max(thick, OWN_DUST * own)) / past < UNSEEN) continue;
           let t0 = 0;
           let t1 = Math.min(end, along + 60 * past + 60);
           if (lamp.kind === 'spot') {
-            const cone = inCone(ox, oy, oz, dx, dy, dz, D, lamp.cosHalf);
-            if (!cone) continue;
-            t0 = Math.max(t0, cone[0]);
-            t1 = Math.min(t1, cone[1]);
+            const inside = inCone(ox, oy, oz, dx, dy, dz, D, lamp.cosHalf);
+            if (!inside) continue;
+            t0 = Math.max(t0, inside[0]);
+            t1 = Math.min(t1, inside[1]);
           }
           if (!(t1 > t0)) continue;
           // places at even angles seen from the lamp: many where the ray passes close by it
@@ -219,6 +255,7 @@ export function addBeams(
             const fz = (v - P[2]) * m;
             if (lamp.kind !== 'lamp') {
               const c = fx * D[0] + fy * D[1] + fz * D[2];
+              if (cone && c < behind * m) continue;
               if (lamp.kind === 'area') k = c > 0 ? c : 0;
               else {
                 const e = (c - lamp.cosHalf) / (lamp.rim > 1e-6 ? lamp.rim : 1e-6);
@@ -227,22 +264,36 @@ export function addBeams(
               if (k <= 0) continue;
             }
             if (lamp.map.film!.ahead(x, y, v) > 0) continue;
-            sum += k * at(v, t) * airPhase(fx * dx + fy * dy + fz * dz);
+            let thickness = misty(v, t) + dustAt(t);
+            if (own > 0) {
+              // its own beam is seen from afar; that of a cone is held together by a lens, and does not thin out
+              // with the square of the way
+              const far = 1 / m;
+              thickness = Math.max(thickness, OWN_DUST);
+              if (cone) k *= Math.max(1, far) * Math.exp(-far / OWN_REACH);
+            }
+            sum += k * thickness * airPhase(fx * dx + fy * dy + fz * dz, own > 0 ? OWN_EVEN : undefined);
           }
-          sum *= da / past;
+          sum *= (da / past) * gain;
         }
         r += lamp.color[0] * sum;
         g += lamp.color[1] * sum;
         bl += lamp.color[2] * sum;
       }
-      light[c * 3] = r * gain;
-      light[c * 3 + 1] = g * gain;
-      light[c * 3 + 2] = bl * gain;
+      light[c * 3] = r;
+      light[c * 3 + 1] = g;
+      light[c * 3 + 2] = bl;
     }
   // Where a sun shines on all the air there is, its light would be a veil over the whole view; it shows
-  // where some of the air lies in the shade: between trees, behind a window.
-  const open = suns.all > 0 ? suns.lit / suns.all : 0;
-  const share = 1 - SUN_VEIL * open * open;
+  // where some of the air lies in the shade: between trees, behind a window. In a room, where most of the
+  // air near the camera is dark, the dust in the light stands out as it does to an eye used to the dark.
+  const veil = ({ lit, all }: typeof suns) => (all > 0 ? (lit / all) ** 2 : 0);
+  const share = 1 - SUN_VEIL * veil(suns);
+  const dark = dust.all > 0 ? 1 - dust.lit / dust.all : 0;
+  const specks = 1 - SUN_VEIL * veil(dust);
+  const indoors = INDOORS * dark ** 4;
+  for (let i = 0; i < sunny.length; i++)
+    sunny[i] = share * sunny[i] + specks * (1 + indoors * between[(i / 3) | 0]) * dusty[i];
   // (and what is brighter than the picture's mean stands out: beams, not a haze)
   let mean = 0;
   for (let i = 0; i < sunny.length; i += 3) mean += sunny[i] + sunny[i + 1] + sunny[i + 2];
@@ -250,39 +301,63 @@ export function addBeams(
   if (mean > 0)
     for (let i = 0; i < sunny.length; i += 3) {
       const s = sunny[i] + sunny[i + 1] + sunny[i + 2];
-      const k = (share * s) / (s + 1.5 * mean);
+      const k = s / (s + 1.5 * mean);
       for (let c = 0; c < 3; c++) light[i + c] += k * sunny[i + c];
     }
   const calm = pooledFloat32('air:calm', w * h * 3);
   even(light, calm, far, w, h, 1);
   even(calm, light, far, w, h, w);
   // laid over the picture: of the four rays around a pixel those count that end as far away as it
-  for (let y = 0; y < height; y++) {
+  const lay = (o: number, x: number, y: number, share: number): void => {
+    const i = Math.min(w - 2, Math.floor(x / step));
     const j = Math.min(h - 2, Math.floor(y / step));
+    const fu = Math.min(1, x / step - i);
     const fv = Math.min(1, y / step - j);
-    for (let x = 0; x < width; x++) {
-      const i = Math.min(w - 2, Math.floor(x / step));
-      const fu = Math.min(1, x / step - i);
-      const z = depth[y * width + x];
-      const c = j * w + i;
-      let sum = 0;
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      for (let n = 0; n < 4; n++) {
-        const q = c + (n & 1) + (n >> 1) * w;
-        const k = (n & 1 ? fu : 1 - fu) * (n >> 1 ? fv : 1 - fv) * like(z, far[q]) + 1e-6;
-        sum += k;
-        r += light[q * 3] * k;
-        g += light[q * 3 + 1] * k;
-        b += light[q * 3 + 2] * k;
-      }
-      const o = (y * width + x) * 4;
-      film[o] += r / sum;
-      film[o + 1] += g / sum;
-      film[o + 2] += b / sum;
+    const z = depth[y * width + x];
+    const c = j * w + i;
+    let sum = 0;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (let n = 0; n < 4; n++) {
+      const q = c + (n & 1) + (n >> 1) * w;
+      const k = (n & 1 ? fu : 1 - fu) * (n >> 1 ? fv : 1 - fv) * like(z, far[q]) + 1e-6;
+      sum += k;
+      r += light[q * 3] * k;
+      g += light[q * 3 + 1] * k;
+      b += light[q * 3 + 2] * k;
     }
-  }
+    const k = share / sum;
+    film[o] += r * k;
+    film[o + 1] += g * k;
+    film[o + 2] += b * k;
+  };
+  /** Whether a pixel lies as far away as its neighbour at `q`, or there is none. */
+  const level = (z: number, q: number): boolean => like(z, depth[q]) > 0.6;
+  for (let y = 0; y < height; y++)
+    for (let x = 0, p = y * width; x < width; x++, p++) {
+      const z = depth[p];
+      const l = x > 0;
+      const r = x + 1 < width;
+      const u = y > 0;
+      const d = y + 1 < height;
+      if (
+        (!l || level(z, p - 1)) &&
+        (!r || level(z, p + 1)) &&
+        (!u || level(z, p - width)) &&
+        (!d || level(z, p + width))
+      ) {
+        lay(p * 4, x, y, 1);
+        continue;
+      }
+      // the pixel of an outline shows some of both sides
+      const n = 1 / (2 + +l + +r + +u + +d);
+      lay(p * 4, x, y, 2 * n);
+      if (l) lay(p * 4, x - 1, y, n);
+      if (r) lay(p * 4, x + 1, y, n);
+      if (u) lay(p * 4, x, y - 1, n);
+      if (d) lay(p * 4, x, y + 1, n);
+    }
 }
 
 /** How far two pixels count as the same place, by their depths. */

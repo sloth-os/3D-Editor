@@ -18,15 +18,15 @@ sun is a dark, blue noon. Light the scene first, then choose the look.
 
 ## Operators
 
-| Operator              | Main parameters                                                         | What it does                                                                                         |
-| --------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `look.apply_preset`   | `preset`, `target`, `id`, `amount`                                      | One of the finished looks below; replaces the whole look kept there                                  |
-| `look.set`            | `target`, `id`, any field of a look, `clear`                            | Sets single fields, or takes them back (`clear: ["all"]` takes all)                                  |
-| `look.describe`       | `target`, `id`, `presets`                                               | The look in words and numbers, and whether each part comes from the film, the scene or the shot      |
-| `look.match`          | `shot`, `reference_shot`, `frame`, `reference_frame`, `parts`, `amount` | Makes a shot look like another; writes the difference into the shot's look                           |
-| `look.exposure_check` | `shots` (at most 8), `from`, `frame`                                    | Brightness, black and burnt-out area, brightness of the faces, and what to do about what is wrong    |
-| `look.lut_import`     | `cube`, `name`, `size`, `target`, `id`, `amount`                        | Reads a `.cube` table (1D, 3D or both) into an image, and puts it into a look when `target` is given |
-| `look.lut_export`     | `image`, or `target` and `id`; `size`                                   | A stored table, or the grade of a look, as `.cube` text                                              |
+| Operator              | Main parameters                                                         | What it does                                                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `look.apply_preset`   | `preset`, `target`, `id`, `amount`                                      | One of the finished looks below; replaces the whole look kept there                                                                                           |
+| `look.set`            | `target`, `id`, any field of a look, `clear`                            | Sets single fields, or takes them back (`clear: ["all"]` takes all)                                                                                           |
+| `look.describe`       | `target`, `id`, `presets`                                               | The look in words and numbers, whether each part comes from the film, the scene or the shot, and for a shot what makes its frames slow and what has no effect |
+| `look.match`          | `shot`, `reference_shot`, `frame`, `reference_frame`, `parts`, `amount` | Makes a shot look like another; writes the difference into the shot's look                                                                                    |
+| `look.exposure_check` | `shots` (at most 8), `from`, `frame`                                    | Brightness, black and burnt-out area, brightness of the faces, and what to do about what is wrong                                                             |
+| `look.lut_import`     | `cube`, `name`, `size`, `target`, `id`, `amount`                        | Reads a `.cube` table (1D, 3D or both) into an image, and puts it into a look when `target` is given                                                          |
+| `look.lut_export`     | `image`, or `target` and `id`; `size`                                   | A stored table, or the grade of a look, as `.cube` text                                                                                                       |
 
 `target` is `film` (the default), `scene` with the number of the script scene as `id`, or `shot`
 with the shot's id or name. Setting the look of the film warns when a scene or a shot has a word of
@@ -41,7 +41,7 @@ At `amount` 0.5 every strength is half; colours, radii and drawing steps stay.
 | `neutral`       | The picture as it is lit, without any finish: to work on, or to start a look of your own from.                                                  |
 | `storybook`     | Warm light, rich but soft colours, a gentle glow: the safe choice for children's films and cosy scenes.                                         |
 | `sunny`         | Bright, clear and colourful with a light glow: comedies, adventures by day, the everyday look of a family film.                                 |
-| `golden_hour`   | Low, honey-coloured sun: farewells, first kisses, homecomings; best with a sun near the horizon.                                                |
+| `golden_hour`   | Low, honey-coloured sun with shafts in the air: farewells, first kisses, homecomings; best with a sun near the horizon.                         |
 | `cool_dawn`     | Pale blue-pink morning before the sun: quiet beginnings, loneliness, fresh air.                                                                 |
 | `moonlit_night` | Dark, blue and quiet, windows and lamps glow: for scenes lit as night. To make a night of a day scene, take two stops off the exposure as well. |
 | `noir`          | Hard black and white with deep corners and grain: detectives, alleys, rain, a secret told.                                                      |
@@ -51,7 +51,7 @@ At `amount` 0.5 every strength is half; colours, radii and drawing steps stay.
 | `underwater`    | Blue-green water light with soft glowing highlights; add mist to the scene for depth.                                                           |
 | `desert_heat`   | Bleached, dusty and hot, the sky drained of its blue: deserts, droughts, a road without shade.                                                  |
 | `neon_night`    | Cyan shadows, magenta lights, strong glow: cities at night, arcades, chases; wants bright coloured lights.                                      |
-| `dream`         | Everything glows and floats, colours pale: dreams, visions, heaven, falling in love.                                                            |
+| `dream`         | Everything glows and floats, the air is full of light, colours pale: dreams, visions, heaven, falling in love.                                  |
 | `horror`        | Sick green-grey, dark edges, restless grain: cellars, empty corridors, the thing behind the door.                                               |
 | `bleach_bypass` | Hard contrast with half the colour, silvery highlights: war, hunger, hard decisions.                                                            |
 | `teal_orange`   | Teal shadows against warm skin: adventures, action, trailers; makes people stand out.                                                           |
@@ -81,8 +81,8 @@ Sizes are shares of the picture's height, or pixels of a picture 1080 lines high
 shows the same glow and grain as the final picture. The same film frame always gets the same grain,
 on every machine and in any order.
 
-`toon`, `outline` and `shafts` are kept with a look and set by the presets `watercolor` and `ink`,
-but the renderer does not draw them yet; those presets show only their colours.
+`toon`, `outline` and `shafts` belong to a look too, but they need the scene and not only its
+picture: the renderer draws them before the finish (see "Drawn looks" and "Air").
 
 ## Camera and light
 
@@ -134,6 +134,61 @@ sea far out mirrors the sky and not the red door the camera looks at. The roughe
 (`roughness`), the softer the mirrored picture; from about 0.7 on a surface shows only the colour of
 the light around it. There is nothing to set.
 
+### Skin, eyes, hair, cloth and leaves
+
+Five values of a material, all optional, show only in pictures of the film. Characters, leaves,
+petals and curtains of the sets bring them along; `material.update` sets them for anything else.
+
+| Material value      | For                         | What it does                                                                                    |
+| ------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| `subsurface_weight` | skin 0.5, wax 0.8           | Light goes under the surface: the edge of the light is soft and reddish, thin parts (ears) glow |
+| `subsurface_radius` | metres, 0.01 unless given   | How far that light goes; for leaves, how thick a crown still lets light through                 |
+| `subsurface_color`  | a skin's red unless given   | How far each colour goes; with `translucency` the colour of the light that comes through        |
+| `translucency`      | leaves 0.6, curtains, paper | Light from behind shines through                                                                |
+| `strand_shine`      | hair, fur, silk 0.6 to 1    | Two shines across the strands, a pale and a coloured one; strands run along v of the UV map     |
+
+`coat_weight` with `coat_roughness` (eyes, wet or lacquered things) and `sheen_weight` with
+`sheen_tint` (velvet, wool, felt) are drawn in pictures of the film as well: a clear coat mirrors
+the lamps as a catch light and the surroundings at its edge, cloth gets a soft bright rim.
+
+### Drawn looks
+
+`toon` draws light in that many steps, from 2 (light and shade) to 8. `toon_softness` 0 cuts them
+hard, 1 lets them run into each other. The shade is a little cooler, highlights are single clear
+spots, and the side of a figure towards a lamp gets a bright edge. Colours, textures, shadows and
+the light that comes back stay.
+
+`outline` draws ink lines around whatever stands before something farther away, in pixels of a
+picture 1080 lines high, `outline_color` is their linear colour, and `outline_inner` (0 to 1) the
+strength of the lines inside a shape: folds, creases, borders of materials. A drawing leaves things
+out, and so do they: lines get thinner with the distance, pale in mist, and fade where they would
+lie side by side, as in grass or on far roofs. Grooves narrower than a pixel get hardly any. Dark
+ink only ever darkens; a bright `outline_color` works as chalk on a dark scene. Water, glass, smoke
+and particles have no lines.
+
+The presets `watercolor` and `ink` use both. Steps and lines work with every other look, too.
+
+### Air
+
+`shafts` (0 to 1) lets the air show the light on its way: beams through a window, between trees,
+around a lamp in the fog, cut off by whatever stands in them.
+
+- They come from the sun (of the sky, or a SUN light) and from lamps that cast shadows. Lights with
+  `use_shadow: false`, and those that light only a figure, throw none.
+- Mist (`world.mist_set`) makes them thicker. Without any, dust near the camera still shows them: in
+  a dark room clearly, in the open hardly. Where the sun shines on all the air there is, nothing is
+  added, so an open view keeps its colours.
+- The air is brighter towards the light. For strong beams put the sun in front of the camera or
+  beside it, behind trees or a window, and let the background be dark.
+- 0.3 is a touch of dust in a room, 0.6 a forest in the morning, 1 a church window.
+
+`beam` of a single light (`light.properties_set`, 0 to 1) does it for this lamp alone, whatever the
+look says, and holds a spot light's beam together over some 60 m as a lens does: the lighthouse, a
+torch, a car. It starts as wide as the lamp's `shadow_soft_size`. A point light gets a glow.
+
+Mist can lie on the ground: `world.mist_set` with `height` (metres in which it thins out to a third)
+and `base` (the height up to which it is thick). 2 m is a meadow at dawn, 40 m a valley.
+
 ## Matching and checking
 
 `look.match` renders both shots 160 pixels wide, compares brightness, contrast, strength of colour
@@ -160,6 +215,23 @@ A warm film with a cold flashback in its scene 4, whose shot 4B came out too dar
 {"op": "look.describe", "params": {"target": "shot", "id": "4B"}}
 ```
 
+A morning in the forest: ground mist, beams between the trees, and a drawn look for the dream:
+
+```json
+{"op": "world.mist_set", "params": {"density": 0.02, "height": 4}}
+{"op": "look.set", "params": {"target": "scene", "id": "2", "shafts": 0.6}}
+{"op": "look.apply_preset", "params": {"preset": "ink", "target": "shot", "id": "2C"}}
+```
+
+A lighthouse whose lens throws its beam into the night:
+
+```json
+{
+  "op": "light.properties_set",
+  "params": { "object": "Lens", "energy": 2500, "spot_size": 0.12, "shadow_soft_size": 0.4, "beam": 1 }
+}
+```
+
 A hand lamp at night, with the focus on the face and a slightly longer shutter:
 
 ```json
@@ -180,6 +252,12 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   `render/film-bounce.ts` the light that comes back; `render/film-mirror.ts` follows mirror rays
   through what a reflection probe near the middle of the picture sees and how far away that is. None
   of them uses chance or an earlier frame.
+- `render/film-shade.ts` holds what skin, coats, cloth, hair and steps of light add to the plain
+  shading of the rasterizer, `render/film-ink.ts` lays the lines over the samples of a picture
+  (`drawInk`), `render/film-air.ts` follows rays through the air (`addBeams`) and knows the mist on
+  the ground. The options are `toon`, `ink` and `beams`, with `filmLight` only.
+- `shotEffort(doc, shotId, look)` is the `effort` that `look.describe` gives for a shot: what makes
+  its frames slow, and which settings have no effect.
 - `finishFilm(film, width, height, look, options)` finishes a scene-linear picture. `planFinish`
   gives the numbers and tables of each step for drawing on a graphics card.
 - `gradePicture(image, look, amount, filmFrame, { lut })` lays a look over a finished picture in
@@ -189,6 +267,15 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
 
 ## Limits and cost
 
+- The viewport, desk pictures and the path tracer show none of the film's values of materials and no
+  steps, lines or beams; ground mist (`mist_height`) shows in pictures of the film and the desk.
+- Beams are followed through every sixth pixel (every fourth in `high`) and stay soft; a bar thinner
+  than some 3 cm at a few metres throws no shadow into them. They are not seen in mirrors.
+- Drawn pictures are more restless in motion: with a slowly moving camera in a paved street, the
+  look `ink` changed about twice as much from frame to frame as the neutral look. Fine lines and
+  hard steps crawl where edges are close together.
+- See-through things that shine by themselves (a painted beam, a glow with an opacity under 0.35)
+  get no light from lamps.
 - A table is an image of n × n by n pixels, n from 2 to 64, 8 bits a channel; larger `.cube` files
   are resampled to 64 steps, the text may be 12 million characters long.
 - Exported grades hold no light, lens or grain and no sharpening: those are not a matter of one
@@ -230,3 +317,19 @@ noise.
 At `standard`, shadows and the light that comes back take 1.3 to 2.6 s of it in the first three
 scenes, the light that comes back being the smaller part (up to about 1 s), motion blur up to about
 0.9 s, and lens blur up to about 1 s. A quick draft leaves out shadows with `use_shadows: false`.
+
+Frames of a short film with characters, sets and lamps at `standard`, 1280 × 720, the least of four
+measurements each, on a machine that was fully busy with other work:
+
+| Frame                                   | Neutral look | `shafts` | `outline` | `toon` |
+| --------------------------------------- | ------------ | -------- | --------- | ------ |
+| Lighthouse on its island, night         | 5.5          | 5.0      | 4.3       | 4.7    |
+| Its lamp from near, with a painted beam | 4.8          | 4.3      | 4.1       | 4.3    |
+| Lamp room, a person before the lens     | 6.0          | 6.3      | 6.3       | 6.9    |
+| Face in profile, a lantern, wide panes  | 6.5          | 6.3      | 6.3       | 6.9    |
+
+The noise is as large as the differences, so the table says only that none of the three is a large
+part of a frame. The most seen in any measurement was about a fifth for beams and a sixth for lines
+or steps of light. The shadow maps of lamps are kept from frame to frame as long as neither the lamp
+nor anything it shines on moves; grass in the wind and waves have them drawn again. `look.describe`
+says for a shot what makes it slow.

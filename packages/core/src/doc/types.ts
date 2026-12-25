@@ -421,6 +421,11 @@ export interface LightData {
    * the film: a fill or an edge of light on a figure leaves the set alone. Viewport and path tracer light all.
    */
   only?: string[];
+  /**
+   * How much the air shows of its light, in pictures of the film (0…1): the beam of a lighthouse or a torch,
+   * the glow around a lantern, whatever the look's `shafts` say. Only with `use_shadow`. Absent: 0.
+   */
+  beam?: number;
 }
 
 export type CameraType = 'PERSP' | 'ORTHO';

@@ -23,6 +23,7 @@ import {
 } from './lut';
 import { checkShotExposure, MATCH_PARTS, matchLook, sampleShot } from './match';
 import type { PictureStats } from './measure';
+import { shotEffort } from './effort';
 import { finalLook } from './picture';
 import { LOOK_PRESETS, lookPreset, presetLook } from './presets';
 import {
@@ -363,7 +364,8 @@ const describeLook = defineOperator({
   label: 'Describe Look',
   description:
     'What the look of the film, a script scene or a shot is, in words and numbers, and where each part of it comes from ' +
-    '(film, scene or shot). Changes nothing.',
+    '(film, scene or shot). For a shot also `effort`: what makes its frames slow, and which settings have no ' +
+    'effect there. Changes nothing.',
   category: 'Look',
   schema: z.object({
     target: targetParam,
@@ -409,6 +411,7 @@ const describeLook = defineOperator({
       fields: Object.fromEntries(used.map((f) => [f.key, { value: tidy(look[f.key]), from: from(f.key) }])),
       render_settings: { exposure: exposure ?? 0, view_transform },
       own_looks_below: ownLooksBelow(doc, place),
+      ...(place.target === 'shot' ? { effort: shotEffort(doc, place.id, look) } : {}),
       ...(p.presets
         ? { presets: LOOK_PRESETS.map(({ id, label, description }) => ({ id, label, description })) }
         : {}),

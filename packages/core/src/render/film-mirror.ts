@@ -43,6 +43,11 @@ const CROSSING = 0.3;
 /** Roughness up to which rays are followed, and from which on surfaces are dull. */
 const FOLLOWED = 0.55;
 const DULL = 0.7;
+/** Share of the light a surface mirrors up to which it counts as `RATHER` rougher, and from which on not. */
+const FAINT = [0.05, 0.12] as const;
+const RATHER = 0.4;
+/** The same for next to nothing, the image in a clear pane: it is taken as the probe has it, however smooth. */
+const NOTHING = [0.01, 0.025] as const;
 /** A place counts as behind the sheet from this share more of the way to it on; and as hidden from the probe. */
 const BEHIND = 0.05;
 const HIDDEN = 0.33;
@@ -344,7 +349,8 @@ const other = new Float64Array(3);
 
 /**
  * The light that comes to the place (px, py, pz) out of its mirror direction (dx, dy, dz; unit), blurred for
- * its `roughness`, into out.
+ * its `roughness`, into out. `worth`: the share of it the surface gives back, for dull surfaces that mirror
+ * little need no rays.
  */
 export function sampleMirror(
   f: MirrorField,
@@ -356,12 +362,17 @@ export function sampleMirror(
   dz: number,
   roughness: number,
   out: Float64Array,
+  worth = 1,
 ): void {
   const vx = px - f.at[0];
   const vy = py - f.at[1];
   const vz = pz - f.at[2];
   const off = Math.sqrt(vx * vx + vy * vy + vz * vz);
-  const dull = smooth(FOLLOWED, DULL, roughness);
+  const rougher =
+    worth < FAINT[1]
+      ? RATHER * (1 - smooth(FAINT[0], FAINT[1], worth)) + DULL * (1 - smooth(NOTHING[0], NOTHING[1], worth))
+      : 0;
+  const dull = smooth(FOLLOWED, DULL, roughness + rougher);
   if (dull >= 1) {
     equirectOf(dx, dy, dz, uv);
     around(f, off, roughness, out);

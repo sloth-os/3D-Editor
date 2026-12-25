@@ -1798,6 +1798,15 @@ export class Rasterizer {
       vy *= l;
       vz *= l;
     }
+    if (this.blendPass && this.film !== null && m.alpha < GLOW_ALPHA && m.er + m.eg + m.eb > 1) {
+      // a beam, a glow: light in the air has no surface to be lit
+      this.outNdv = 1;
+      this.outAR = this.outAG = this.outAB = 0;
+      this.outR = m.er;
+      this.outG = m.eg;
+      this.outB = m.eb;
+      return;
+    }
     const met = m.metallic;
     // transmission (glass) replaces the diffuse part; the light it lets through is blended in by
     // the transparent pass
@@ -1872,10 +1881,22 @@ export class Rasterizer {
     } else if (probe) {
       // the radiance prefiltered for the roughness in the mirror direction (reflection probe: the
       // lit scene around the camera; else the studio / image) with the split-sum BRDF
-      if (this.mirror) sampleMirror(this.mirror, px, py, pz, rx, ry, rz, rough, sp);
-      else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       const ab = this.brdfTmp;
       envBRDF(rough, ndv, ab);
+      if (this.mirror)
+        sampleMirror(
+          this.mirror,
+          px,
+          py,
+          pz,
+          rx,
+          ry,
+          rz,
+          rough,
+          sp,
+          (Math.max(f0r, f0g, f0b) * ab[0] + ab[1]) * (this.blendPass ? m.alpha : 1),
+        );
+      else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       r += sp[0] * (f0r * ab[0] + ab[1]);
       g += sp[1] * (f0g * ab[0] + ab[1]);
       b += sp[2] * (f0b * ab[0] + ab[1]);
@@ -2514,11 +2535,42 @@ export function clusteredRenderBuffers(rb: RenderBuffers, cells: number): Render
   };
 }
 
+/** See-through things thinner than this that shine by themselves are light, not surfaces (film pictures). */
+const GLOW_ALPHA = 0.35;
+
 /** Whole-object frustum rejection from the transformed bounding box. */
 export function offscreen(view: RenderView, mesh: MeshData, M: Mat4): boolean {
   const bb = meshBounds(mesh);
   if (!bb) return true;
   const VP = view.viewProj;
+  // a ball around the box settles most cases: it lies inside of every plane, or outside of one
+  const hx = (bb.max[0] - bb.min[0]) / 2;
+  const hy = (bb.max[1] - bb.min[1]) / 2;
+  const hz = (bb.max[2] - bb.min[2]) / 2;
+  const x0 = bb.min[0] + hx;
+  const y0 = bb.min[1] + hy;
+  const z0 = bb.min[2] + hz;
+  const X = M[0] * x0 + M[4] * y0 + M[8] * z0 + M[12];
+  const Y = M[1] * x0 + M[5] * y0 + M[9] * z0 + M[13];
+  const Z = M[2] * x0 + M[6] * y0 + M[10] * z0 + M[14];
+  const size =
+    hx * Math.sqrt(M[0] * M[0] + M[1] * M[1] + M[2] * M[2]) +
+    hy * Math.sqrt(M[4] * M[4] + M[5] * M[5] + M[6] * M[6]) +
+    hz * Math.sqrt(M[8] * M[8] + M[9] * M[9] + M[10] * M[10]);
+  let inside = true;
+  for (let k = 0; k < 6; k++) {
+    const row = k >> 1;
+    const s = k & 1 ? -1 : 1;
+    const a = VP[3] + s * VP[row];
+    const b = VP[7] + s * VP[4 + row];
+    const c = VP[11] + s * VP[8 + row];
+    const d = VP[15] + s * VP[12 + row];
+    const off = a * X + b * Y + c * Z + d;
+    const reach = size * Math.sqrt(a * a + b * b + c * c);
+    if (off < -reach) return true;
+    if (off < reach) inside = false;
+  }
+  if (inside) return false;
   let all = 63;
   for (let i = 0; i < 8; i++) {
     const x = i & 1 ? bb.max[0] : bb.min[0];
