@@ -447,7 +447,7 @@ describe('what goes about by itself', () => {
       {
         frame: expect.any(Number),
         by: 'The lamp flickers and dies.',
-        why: expect.stringMatching(/does nothing yet/),
+        why: expect.stringMatching(/nothing makes The lamp do that yet/),
       },
     ]);
     const { from, to } = sceneTimes(y.doc, filmBreakdown(y.doc).scenes[0])!.beats[1];
@@ -469,7 +469,7 @@ describe('what goes about by itself', () => {
       perform(y)
         .scenes[0].not_acted.map((n) => n.why)
         .join(),
-    ).toMatch(/does nothing yet/);
+    ).toMatch(/nothing makes The ball do that yet/);
     const [from, to] = span(y.doc, '1');
     const way = { target_type: 'object', target_id: y.id('Ball'), path: 'location' } as const;
     [0, 1].forEach((index) =>

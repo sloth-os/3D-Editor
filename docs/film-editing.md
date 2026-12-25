@@ -442,7 +442,7 @@ the camera of a shot there, in the words of a set:
 | `shot`     | Id or name of the shot                                                                         |
 | `who`      | Somebody of the cast, or a thing by its name, that the camera is put before                    |
 | `framing`  | How much of them the picture shows; the distance follows from it and the lens                  |
-| `distance` | Metres from them, instead of `framing`                                                         |
+| `distance` | Metres from them, instead of `framing`; the picture is aimed at what it holds from there       |
 | `side_deg` | How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind |
 | `height`   | Metres over the floor they are on; without it as high as what it looks at                      |
 | `spot`     | Or a camera place of the shot's set by its name                                                |
@@ -521,6 +521,11 @@ cameras of a scene anew.
 | `hold`                    | Film frames it stays on its last frame                               |
 | `board`                   | An image that stands for it until it is drawn                        |
 | `clear`                   | Fields to set back                                                   |
+
+A shot may show another place than its scene: what somebody sees far off, what goes on elsewhere at
+the same time. `film.shot {shot: "2-060", sets: ["Sea in the Storm"]}` cuts from the lamp room to
+the sea. The people of the scene are then not in it, but for the subjects of the shot; in a `pov`
+shot the first subject is who looks, and is not seen either.
 
 A studio takes out a wall where the camera has to stand, or the post that stands before the lens.
 `film.shot {shot: "6-020", hide: ["Window Bars"]}` does that for one shot, with what hangs from the

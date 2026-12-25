@@ -186,7 +186,10 @@ export class PerformGaze {
 
   /** What people look at when a scene begins. */
   begin(p: Player, frame: number): void {
+    // what is all round them (the panes of a lamp room) has no middle to look at
+    const round = (t: PerformThing): boolean => [0, 1].every((i) => t.min[i] < p.at[i] && t.max[i] > p.at[i]);
     const near = DRAWS.flatMap((word) => this.s.things(word, p.at).slice(0, 1))
+      .filter((t) => !round(t))
       .map((t) => ({ t, at: middle(t) }))
       .filter(({ at }) => flat(at, p.at) < 3.2 && Math.abs(wrap(yawTo(p.at, at) - p.yaw)) < 1.2);
     const first = this.s.o.scene.parts.find((x) => x.type === 'LINE');

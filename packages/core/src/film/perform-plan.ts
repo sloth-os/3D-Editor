@@ -189,8 +189,8 @@ class Performance extends PerformHands {
     const early = this.frames(EARLY_S);
     if (thing?.effect || thing?.changes?.(t.from - early, t.to + early)) return;
     if (thing && this.s.travels(thing, t.from, t.to) > STIRS_M) return;
-    const why = seen ? 'they look at it, but it' : what || 'what it tells of';
-    this.s.leave(b.text, t.from, `${why} does nothing yet: key it, or use an effect`);
+    const does = `nothing makes ${what || 'it'} do that yet: use an effect, or keys`;
+    this.s.leave(b.text, t.from, seen ? `they look there, but ${does}` : does);
   }
 
   /** Has somebody do one thing; the answer: why not. */

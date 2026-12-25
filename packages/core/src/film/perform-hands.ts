@@ -51,7 +51,7 @@ const UNDERSTOOD_S = 1.8;
 /** What a hand needs for something where somebody went for it (s). */
 const HANDS_ON_S = 1.6;
 /** What is done by doing nothing more: a walk has ended by then. */
-const STILL = /^(?:stop|halt|pause|freeze|stay|remain|linger)$/;
+const STILL = /^(?:be|stop|halt|pause|freeze|stay|remain|linger)$/;
 /** Who does not get what is thrown to them. */
 const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/i;
 
