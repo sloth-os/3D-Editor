@@ -114,7 +114,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     {
       title: 'Film overview',
       description:
-        'How far a film is and what comes next. The film as a table (every shot with film frame, timecode, length, framing, what it is to show, its lines; the strips over it), the steps of making one with what each has and lacks, and `next`: the step to go on with, as operator calls ready to be sent (words in <angle brackets> are yours to fill in). `step` gives the calls of another step. Call it first on a film you do not know, and after every step.',
+        'How far a film is and what comes next. The film as a table (every shot with film frame, timecode, length, framing, what it is to show, its lines; the strips over it), the steps of making one with what each has and lacks, and `next`: the step to go on with, as operator calls ready to be sent, all with batch {operations: next.calls} (words in <angle brackets> are yours to fill in). `step` gives the calls of another step. Call it first on a film you do not know, and after every step.',
       annotations: READ_ONLY,
     },
     { project: projectArg, ...filmOverviewShape },

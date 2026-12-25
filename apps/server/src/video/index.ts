@@ -569,7 +569,10 @@ export class VideoExports {
     } else {
       if (job.status !== 'done')
         throw new ToolError(
-          `Only a finished export can be published: this one is ${job.status}.`,
+          `Only a finished export can be published: this one is ${job.status}` +
+            (/^(?:queued|running)$/.test(job.status)
+              ? ' (export_status {export, wait_s} waits for it).'
+              : ': film_export makes a new one.'),
           'POLL_FAILED',
         );
       const others = [...this.jobs.values()].filter(

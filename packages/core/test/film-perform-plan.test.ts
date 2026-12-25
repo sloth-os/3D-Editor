@@ -143,6 +143,17 @@ describe('where people go', () => {
     expect(s.of('Ben', 'LOOK')[0].target).toEqual({ type: 'WHO', who: 'ANNA' });
   });
 
+  it('comes in by the door from it, and goes up to who is there', () => {
+    const s = act(
+      'ANNA stands by the bench.\n\nANNA\nWho is there?\n\nBEN runs in through the gate.\n\nBEN\nThe lamp is out!',
+    );
+    const [walk] = s.of('Ben', 'WALK');
+    const gate: Vec3 = [6, 3.8, 0];
+    expect(apart(walk.start, gate)).toBeLessThan(0.8);
+    expect(apart(end(walk), gate)).toBeGreaterThan(1.5);
+    expect(s.of('Ben', 'LOOK')[0].target).toEqual({ type: 'WHO', who: 'ANNA' });
+  });
+
   it('crosses a place from one side to the other, begun there when nobody saw them come', () => {
     const square = (y: Yard) => y.mark('Square', [0, -8, 0]);
     const s = act('The yard lies still.\n\nANNA walks across the square.', { only: ['Anna'], more: square });

@@ -266,7 +266,11 @@ class Performance extends PerformHands {
     }
     let goal = this.goalFor(p, d, b, leaves ? null : lead, leaves);
     if (leaves) goal = lead?.way ? (this.goals.besideOf(p, lead) ?? goal) : goal;
-    if (passage === 'IN' && (!goal || (goal.places[0] && flat(goal.places[0], p.at) < 1)))
+    // who comes in by the door does not go to it
+    if (
+      passage === 'IN' &&
+      (!goal || DOOR.test(goal.what) || (goal.places[0] && flat(goal.places[0], p.at) < 1))
+    )
       goal = this.goals.comesTo(p, this.part) ?? goal;
     if (d.kind === 'ENTER' && !goal) goal = this.goals.comesTo(p, this.part);
     if (!goal) {

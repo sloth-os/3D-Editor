@@ -570,6 +570,10 @@ function errorCode(res: RunResult): ErrorCode {
   return res.code ?? 'FAILED';
 }
 
+/** What an operator reported; what it failed with is told as its error. */
+const reportsOf = (res: RunResult): RunResult['reports'] =>
+  res.ok ? res.reports : res.reports.filter((r) => r.message !== res.error);
+
 /**
  * The kind of a failure thrown around an operator (an unknown project or object, a selection that
  * cannot be applied): the code the error carries (ToolError, NotFoundError, core OperatorError),
@@ -1437,8 +1441,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
           operator,
           result: res.result ?? null,
           ...(res.ok ? {} : { error: oneLine(res.error ?? 'unknown error'), code: errorCode(res) }),
-          // (what it failed with is `error` already)
-          reports: res.ok ? res.reports : res.reports.filter((r) => r.message !== res!.error),
+          reports: reportsOf(res),
           duration_ms: round(res.durationMs, 2),
           selection: selectionSummary(p),
         };
@@ -1544,7 +1547,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
                 ? { result: res.result ?? null }
                 : { error: oneLine(res.error ?? 'unknown error'), code: errorCode(res) }),
               // warnings and info the operator reported (like run_operator's `reports`)
-              ...(res.reports.length ? { reports: res.reports } : {}),
+              ...(reportsOf(res).length ? { reports: reportsOf(res) } : {}),
             });
             if (!res.ok) {
               restoreState(ap, before);
