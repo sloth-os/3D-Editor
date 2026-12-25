@@ -70,7 +70,8 @@ export function paintScope(g: CanvasRenderingContext2D, scope: Scope, p: Pixels)
   if (scope === 'HISTOGRAM') return histogram(g, w, h, p);
   const parts: (0 | 1 | 2 | 'luma')[] = scope === 'PARADE' ? [0, 1, 2] : ['luma'];
   const each = Math.floor(w / parts.length);
-  const gain = (34 * each * h) / (p.width * p.height);
+  // what a column of the picture weighs together: a scope is as bright for a small picture as for a large one
+  const gain = (9 * each) / (p.width * p.height);
   glow(g, w, h, (px) =>
     parts.forEach((channel, n) => {
       const counts = waveform(p, channel, each);
@@ -80,7 +81,7 @@ export function paintScope(g: CanvasRenderingContext2D, scope: Scope, p: Pixels)
           const c = counts[x * 256 + v];
           if (!c) continue;
           const at = (Math.round((1 - v / 255) * (h - 1)) * w + n * each + x) * 4;
-          const k = Math.min(1, 0.22 + c * gain * 0.05);
+          const k = Math.min(1, 0.05 + c * gain);
           for (let i = 0; i < 3; i++) px[at + i] = Math.min(255, px[at + i] + tint[i] * k);
         }
     }),

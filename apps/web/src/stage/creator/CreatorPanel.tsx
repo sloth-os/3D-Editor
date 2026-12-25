@@ -1,0 +1,720 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import {
+  BEARDS,
+  BROWS,
+  CHARACTER_PRESETS,
+  CLOTHES_SLOT,
+  COATS,
+  EXPRESSION_NAMES,
+  FACE_SHAPES,
+  HAIR_STYLES,
+  HUMANOID_DEFAULT_HEIGHTS,
+  NOSES,
+  PATTERNS,
+  SPECIES,
+  resolveCharacter,
+  type CharacterSpec,
+  type HumanoidKind,
+} from '@3d-editor/core';
+import { runResult } from '../../editor/editor';
+import { sceneRevisionOf } from '../../project/revisions';
+import type { ProjectSession } from '../../project/session';
+import { EnumButtons, Panel, Row, SelectField, TextField } from '../../ui/fields/fields';
+import { Icon } from '../../ui/icons';
+import type { PanelProps } from '../../ui/panels';
+import { placesFor } from '../sets/places';
+import { StudioView } from '../studio/StudioPicture';
+import { Dial, HexField, Tile, inWords, wordOptions } from '../studio/parts';
+import type { PersonView } from '../studio/protocol';
+import {
+  SLOTS,
+  actorOf,
+  actorsIn,
+  byChance,
+  changesOf,
+  draftOf,
+  itemsOf,
+  newDraft,
+  stepped,
+  wear,
+  wearLike,
+  withField,
+  wornOf,
+  type Chance,
+  type Draft,
+} from './draft';
+import '../stage.css';
+import '../look/look.css';
+import './creator.css';
+
+/*
+ * The Creator (docs/film-interface.md, "Making a character"): somebody drawn while one chooses, from a
+ * preset or from chance, put on a mark of the set or in the place of an actor, and changed later on.
+ */
+
+type Set = (spec: CharacterSpec, final?: boolean) => void;
+
+export function CreatorPanel({ s }: PanelProps) {
+  void sceneRevisionOf(s).value;
+  const signal = draftOf(s.view);
+  const draft = signal.value;
+  const actors = actorsIn(s.doc);
+  const chosen = actorOf(s.doc, s.state.$activeId.value);
+  // the panel goes along with the selection as long as nothing has been changed
+  const seen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const id = chosen?.spec ? chosen.id : null;
+    if (seen.current === id) return;
+    const first = seen.current === undefined;
+    seen.current = id;
+    const d = signal.peek();
+    if (chosen?.spec && d.of !== id && !d.past.length) signal.value = draftFor(s, id!);
+    else if (!first && !id && d.of && !d.past.length) signal.value = newDraft();
+  });
+  // it was taken out of the scene
+  const gone = draft.of !== null && !actors.some((a) => a.id === draft.of);
+  useEffect(() => {
+    if (gone) signal.value = { ...signal.peek(), of: null };
+  }, [gone]);
+  const last = useRef<CharacterSpec | null>(null);
+  const set: Set = (spec, final = true) => {
+    const d = signal.peek();
+    // a slider's way is one step back
+    if (!final) {
+      last.current ??= d.spec;
+      signal.value = stepped(d, spec, true);
+      return;
+    }
+    signal.value = { ...stepped({ ...d, spec: last.current ?? d.spec }, spec) };
+    last.current = null;
+  };
+  return (
+    <div class="stage-panel creator" data-testid="creator-panel">
+      <div class="stage-title">
+        <SelectField
+          testId="creator-target"
+          title="Somebody new, or somebody of the scene"
+          value={draft.of ?? ''}
+          options={[
+            { value: '', label: 'New character' },
+            ...actors.map((a) => ({ value: a.id, label: a.spec ? a.name : `${a.name} (mannequin)` })),
+          ]}
+          onChange={(id) => (signal.value = id ? draftFor(s, id) : newDraft())}
+        />
+        <button
+          type="button"
+          class="btn icon"
+          title="One step back"
+          aria-label="One step back"
+          data-testid="creator-back"
+          disabled={!draft.past.length}
+          onClick={() => {
+            const past = [...draft.past];
+            const spec = past.pop()!;
+            signal.value = { ...draft, spec, past };
+          }}
+        >
+          <Icon name="undo" size={13} />
+        </button>
+      </div>
+      <Preview spec={draft.spec} />
+      <Give s={s} draft={draft} />
+      <Presets draft={draft} set={set} onName={(name) => (signal.value = { ...signal.peek(), name })} />
+      <Body spec={draft.spec} set={set} />
+      <Head spec={draft.spec} set={set} />
+      <Hair spec={draft.spec} set={set} />
+      <Clothes spec={draft.spec} set={set} />
+    </div>
+  );
+}
+
+function draftFor(s: ProjectSession, id: string): Draft {
+  const a = actorOf(s.doc, id);
+  if (a?.spec) return { of: a.id, spec: a.spec, from: a.spec, name: a.name, past: [] };
+  // a mannequin: its place is taken by who is chosen here
+  return { ...newDraft(), of: id, name: a?.name ?? '' };
+}
+
+// ------------------------------------------------------------------ the picture
+
+const VIEWS: { value: PersonView; label: string }[] = [
+  { value: 'body', label: 'Whole' },
+  { value: 'bust', label: 'Bust' },
+  { value: 'face', label: 'Face' },
+];
+
+function Preview({ spec }: { spec: CharacterSpec }) {
+  const [view, setView] = useState<PersonView>('body');
+  const [turn, setTurn] = useState(20);
+  const [feels, setFeels] = useState('neutral');
+  const drag = useRef<{ x: number; turn: number } | null>(null);
+  return (
+    <div class="creator-seen">
+      <div
+        class="creator-picture"
+        data-testid="creator-preview"
+        title="Drag to turn"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, turn };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          // in steps of 15°: a picture seen once comes back at once
+          if (d) setTurn(Math.round((d.turn - (e.clientX - d.x) * 0.9) / 15) * 15 + 5);
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      >
+        <StudioView
+          wish={{
+            kind: 'person',
+            spec,
+            view,
+            turn: ((((turn + 180) % 360) + 360) % 360) - 180,
+            ...(feels !== 'neutral' ? { expression: feels } : {}),
+          }}
+          width={300}
+          height={view === 'body' ? 330 : 280}
+          wait={200}
+          label="The character as it will be"
+        />
+      </div>
+      <div class="creator-view">
+        <EnumButtons compact testId="creator-view" value={view} options={VIEWS} onChange={setView} />
+        <SelectField
+          testId="creator-feels"
+          title="Try its face: this is not kept"
+          value={feels}
+          options={wordOptions(EXPRESSION_NAMES)}
+          onChange={(v) => {
+            setFeels(v);
+            if (view === 'body') setView('face');
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ into the scene
+
+function Give({ s, draft }: { s: ProjectSession; draft: Draft }) {
+  const signal = draftOf(s.view);
+  const [at, setAt] = useState('');
+  const actor = draft.of ? actorOf(s.doc, draft.of) : null;
+  const after = (r: ReturnType<typeof runResult>) => {
+    const made = r?.ok ? (r.result as { character?: string }) : null;
+    if (!made?.character) return;
+    signal.value = draftFor(s, made.character);
+  };
+  if (actor) {
+    const changes = changesOf(draft.from, draft.spec);
+    const any = !actor.spec || Object.keys(changes).length > 0;
+    return (
+      <div class="creator-give">
+        <button
+          type="button"
+          class="btn primary"
+          data-testid="creator-apply"
+          disabled={!any}
+          title={
+            actor.spec
+              ? 'Its keys, its walks and the shots that name it stay'
+              : 'The mannequin goes; its keys, its walks and the shots that name it stay'
+          }
+          onClick={() =>
+            after(
+              actor.spec
+                ? runResult('character.update', { character: actor.id, ...changes })
+                : runResult('character.dress', { actor: actor.id, ...draft.spec }),
+            )
+          }
+        >
+          {actor.spec ? `Change ${actor.name}` : `Play ${actor.name}`}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          data-testid="creator-as-new"
+          title="Another character that begins as this one"
+          onClick={() => (signal.value = { ...draft, of: null, from: draft.spec })}
+        >
+          As a new one
+        </button>
+      </div>
+    );
+  }
+  const places = placesFor(s);
+  const place = places.find((p) => p.id === at) ?? places[0];
+  return (
+    <div class="creator-give">
+      <TextField
+        value={draft.name}
+        testId="creator-name"
+        title="Name"
+        onCommit={(name) => (signal.value = { ...signal.peek(), name: name.trim() })}
+      />
+      <SelectField
+        value={place.id}
+        testId="creator-place"
+        title="Where it stands: a mark of the set, or the 3D cursor"
+        options={places.map((p) => ({ value: p.id, label: p.label }))}
+        onChange={setAt}
+      />
+      <button
+        type="button"
+        class="btn primary"
+        data-testid="creator-create"
+        onClick={() =>
+          after(
+            runResult('character.create', {
+              ...draft.spec,
+              ...(draft.name ? { name: draft.name } : {}),
+              location: place.at,
+              facing_deg: place.facing_deg,
+            }),
+          )
+        }
+      >
+        Put in the scene
+      </button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ presets and chance
+
+const CHANCES: { value: Chance; label: string }[] = [
+  { value: 'all', label: 'Anybody' },
+  { value: 'body', label: 'Body' },
+  { value: 'face', label: 'Face' },
+  { value: 'hair', label: 'Hair' },
+  { value: 'clothes', label: 'Clothes' },
+];
+/** The numbers of the people left to chance, one after the other: never the same twice in a sitting. */
+let throwOf = Date.now() % 900_000;
+
+function Presets({
+  draft,
+  set,
+  onName,
+}: {
+  draft: Draft;
+  set: Set;
+  onName: (name: string) => void;
+}) {
+  return (
+    <Panel title="Begin with" id="creator-presets">
+      <Row label="By chance" title="The age and the sex chosen under Body stay">
+        <div class="stage-buttons">
+          {CHANCES.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              class="btn"
+              data-testid={`creator-chance-${c.value}`}
+              onClick={() => set(byChance(draft.spec, c.value, ++throwOf))}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </Row>
+      <div class="look-tiles creator-people" data-testid="creator-presets">
+        {Object.entries(CHARACTER_PRESETS).map(([id, p]) => (
+          <Tile
+            key={id}
+            label={p.label}
+            title={p.about}
+            testId={`creator-preset-${id}`}
+            on={draft.spec === p.spec}
+            onClick={() => {
+              set(p.spec);
+              if (!draft.of) onName(p.label);
+            }}
+          >
+            <StudioView
+              wish={{ kind: 'person', spec: p.spec, view: 'bust' }}
+              width={84}
+              height={96}
+              label={p.label}
+            />
+          </Tile>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------ fields
+
+const BUILD: { key: string; label: string; min: number; max: number; integer?: true; title: string }[] = [
+  { key: 'heads', label: 'Heads high', min: 2.4, max: 8, title: 'Fewer heads: a larger head, more of a toon' },
+  { key: 'weight', label: 'Weight', min: -1, max: 1, title: 'Thin to heavy' },
+  { key: 'muscle', label: 'Muscle', min: 0, max: 1, title: 'Soft to strong' },
+  { key: 'shoulders', label: 'Shoulders', min: -1, max: 1, title: 'Narrow to broad' },
+  { key: 'waist', label: 'Waist', min: -1, max: 1, title: 'Slim to wide' },
+  { key: 'hips', label: 'Hips', min: -1, max: 1, title: 'Narrow to wide' },
+  { key: 'bust', label: 'Bust', min: 0, max: 1, title: 'Flat to full' },
+  { key: 'belly', label: 'Belly', min: 0, max: 1, title: 'Flat to round' },
+  { key: 'legs', label: 'Legs', min: -1, max: 1, title: 'Short to long, at the same height' },
+  { key: 'arms', label: 'Arms', min: -1, max: 1, title: 'Short to long' },
+  { key: 'neck', label: 'Neck', min: -1, max: 1, title: 'Short to long' },
+  { key: 'hands', label: 'Hands', min: 0.7, max: 1.6, title: 'Size of the hands' },
+  { key: 'feet', label: 'Feet', min: 0.7, max: 1.6, title: 'Size of the feet' },
+];
+
+const SKINS = '#fbd7bd #f6c39c #eaa678 #cf8a5c #a9693f #7c4a2d #55321f'.split(' ');
+const HAIRS = '#1d1714 #4a2c1d #8a5a32 #c98d3f #e8c878 #b5482a #9a9a9a #f1ece4'.split(' ');
+
+function Swatches(p: { colours: string[]; label: string; onChange: (hex: string) => void }) {
+  return (
+    <span class="creator-swatches">
+      {p.colours.map((c) => (
+        <button
+          key={c}
+          type="button"
+          style={{ background: c }}
+          title={`${p.label} ${c}`}
+          aria-label={`${p.label} ${c}`}
+          onClick={() => p.onChange(c)}
+        />
+      ))}
+    </span>
+  );
+}
+
+function Body({ spec, set }: { spec: CharacterSpec; set: Set }) {
+  const d = resolveCharacter(spec);
+  const creature = d.species !== 'person';
+  return (
+    <Panel title="Body" id="creator-body">
+      <Row label="What">
+        <SelectField
+          testId="creator-species"
+          value={d.species}
+          options={wordOptions(SPECIES)}
+          onChange={(species) => {
+            // the coat and the skin belong to who it was
+            const { coat: _, skin: __, ...rest } = spec;
+            set({ ...rest, species, ...(species !== 'person' && !creature ? { clothes: [] } : {}) });
+          }}
+        />
+      </Row>
+      <Row label="Age">
+        <SelectField
+          testId="creator-kind"
+          value={d.kind}
+          options={wordOptions(Object.keys(HUMANOID_DEFAULT_HEIGHTS) as HumanoidKind[])}
+          onChange={(kind) => {
+            const { height: _, build, ...rest } = spec;
+            const { heads: __, ...own } = build ?? {};
+            set({ ...rest, build: own, kind });
+          }}
+        />
+      </Row>
+      <Dial
+        label="Height"
+        unit=" m"
+        value={d.height}
+        min={0.4}
+        max={3}
+        step={0.01}
+        testId="creator-height"
+        onChange={(height, final) => set({ ...spec, height }, final)}
+      />
+      <Row label={creature ? 'Coat' : 'Skin'}>
+        <HexField
+          label={creature ? 'Coat' : 'Skin'}
+          testId="creator-skin"
+          value={d.skin}
+          onChange={(skin, final) => set({ ...spec, skin }, final)}
+        />
+        {!creature && <Swatches colours={SKINS} label="Skin" onChange={(skin) => set({ ...spec, skin })} />}
+      </Row>
+      {creature && (
+        <>
+          <Row label="Pattern">
+            <SelectField
+              value={d.coat.pattern}
+              options={wordOptions(COATS)}
+              onChange={(v) => set(withField(spec, 'coat', 'pattern', v))}
+            />
+          </Row>
+          <Row label="Its colours" title="Muzzle and belly, stripes and patches, hollow of the ears, nose">
+            {(['second', 'dark', 'inner', 'nose'] as const).map((k) => (
+              <HexField
+                key={k}
+                label={{ second: 'Belly and muzzle', dark: 'Stripes and patches', inner: 'Ears inside', nose: 'Nose' }[k]}
+                value={d.coat[k]}
+                onChange={(v, final) => set(withField(spec, 'coat', k, v), final)}
+              />
+            ))}
+          </Row>
+        </>
+      )}
+      {BUILD.map((b) => (
+        <Dial
+          key={b.key}
+          label={b.label}
+          title={b.title}
+          value={Number(d.build[b.key as 'heads'])}
+          min={b.min}
+          max={b.max}
+          testId={`creator-build-${b.key}`}
+          onChange={(v, final) => set(withField(spec, 'build', b.key, v), final)}
+        />
+      ))}
+      <Row label="Fingers">
+        <EnumButtons
+          value={String(d.build.fingers)}
+          options={[
+            { value: '4', label: 'Five' },
+            { value: '3', label: 'Four, as in cartoons' },
+          ]}
+          onChange={(v) => set(withField(spec, 'build', 'fingers', Number(v)))}
+        />
+      </Row>
+    </Panel>
+  );
+}
+
+const FACE: { group: 'face' | 'eyes'; key: string; label: string; min?: number; title: string }[] = [
+  { group: 'eyes', key: 'size', label: 'Eyes', title: 'Size of the eyes' },
+  { group: 'eyes', key: 'spacing', label: 'Apart', title: 'Eyes close together to far apart' },
+  { group: 'eyes', key: 'tilt', label: 'Slant', title: 'Outer corners down to up' },
+  { group: 'eyes', key: 'lids', label: 'Lids', title: 'Wide awake to heavy' },
+  { group: 'eyes', key: 'lashes', label: 'Lashes', min: 0, title: 'A thin line to long' },
+  { group: 'face', key: 'brow_size', label: 'Brows', title: 'Thin to thick' },
+  { group: 'face', key: 'nose_size', label: 'Nose', title: 'Small to large' },
+  { group: 'face', key: 'mouth', label: 'Mouth', title: 'Narrow to wide' },
+  { group: 'face', key: 'lips', label: 'Lips', min: 0, title: 'Thin to full' },
+  { group: 'face', key: 'cheeks', label: 'Cheeks', title: 'Hollow to full' },
+  { group: 'face', key: 'jaw', label: 'Jaw', title: 'Narrow to broad' },
+  { group: 'face', key: 'chin', label: 'Chin', title: 'Small to strong' },
+  { group: 'face', key: 'ears', label: 'Ears', title: 'Small to large' },
+  { group: 'face', key: 'blush', label: 'Blush', min: 0, title: 'Red of the cheeks and the nose' },
+];
+
+function Head({ spec, set }: { spec: CharacterSpec; set: Set }) {
+  const d = resolveCharacter(spec);
+  const creature = d.species !== 'person';
+  return (
+    <Panel title="Face" id="creator-face">
+      <Row label="Shape">
+        <SelectField
+          testId="creator-face-shape"
+          value={d.face.shape}
+          options={wordOptions(FACE_SHAPES)}
+          onChange={(v) => set(withField(spec, 'face', 'shape', v))}
+        />
+      </Row>
+      {!creature && (
+        <Row label="Nose">
+          <SelectField
+            value={d.face.nose}
+            options={wordOptions(NOSES)}
+            onChange={(v) => set(withField(spec, 'face', 'nose', v))}
+          />
+        </Row>
+      )}
+      <Row label="Brows">
+        <SelectField
+          value={d.face.brows}
+          options={wordOptions(BROWS)}
+          onChange={(v) => set(withField(spec, 'face', 'brows', v))}
+        />
+      </Row>
+      <Row label="Eyes, lips">
+        <HexField
+          label="Eyes"
+          testId="creator-eyes"
+          value={d.eyes.color}
+          onChange={(v, final) => set(withField(spec, 'eyes', 'color', v), final)}
+        />
+        <HexField
+          label="Lips"
+          value={d.face.lip_color}
+          onChange={(v, final) => set(withField(spec, 'face', 'lip_color', v), final)}
+        />
+      </Row>
+      {FACE.map((f) => (
+        <Dial
+          key={`${f.group}.${f.key}`}
+          label={f.label}
+          title={f.title}
+          value={Number((d[f.group] as unknown as Record<string, number>)[f.key])}
+          min={f.min ?? -1}
+          max={1}
+          testId={`creator-${f.group}-${f.key}`}
+          onChange={(v, final) => set(withField(spec, f.group, f.key, v), final)}
+        />
+      ))}
+    </Panel>
+  );
+}
+
+function Hair({ spec, set }: { spec: CharacterSpec; set: Set }) {
+  const d = resolveCharacter(spec);
+  return (
+    <Panel title="Hair and beard" id="creator-hair" defaultOpen={false}>
+      <Row label="Cut">
+        <SelectField
+          testId="creator-hair-style"
+          value={d.hair.style}
+          options={wordOptions(HAIR_STYLES)}
+          onChange={(v) => set(withField(spec, 'hair', 'style', v))}
+        />
+      </Row>
+      <Row label="Colour">
+        <HexField
+          label="Hair"
+          testId="creator-hair-color"
+          value={d.hair.color}
+          onChange={(v, final) => set(withField(spec, 'hair', 'color', v), final)}
+        />
+        <Swatches
+          colours={HAIRS}
+          label="Hair"
+          onChange={(v) => set(withField(spec, 'hair', 'color', v))}
+        />
+      </Row>
+      <Dial
+        label="Length"
+        value={d.hair.length}
+        min={-1}
+        max={1}
+        testId="creator-hair-length"
+        onChange={(v, final) => set(withField(spec, 'hair', 'length', v), final)}
+      />
+      <Dial
+        label="Volume"
+        value={d.hair.volume}
+        min={-1}
+        max={1}
+        onChange={(v, final) => set(withField(spec, 'hair', 'volume', v), final)}
+      />
+      {['ponytail', 'bun', 'braids'].includes(d.hair.style) && (
+        <Row label="Bands">
+          <HexField
+            label="Bands"
+            value={d.hair.tie}
+            onChange={(v, final) => set(withField(spec, 'hair', 'tie', v), final)}
+          />
+        </Row>
+      )}
+      <Row label="Beard">
+        <SelectField
+          testId="creator-beard"
+          value={d.hair.beard}
+          options={wordOptions(BEARDS)}
+          onChange={(v) => set(withField(spec, 'hair', 'beard', v))}
+        />
+        {d.hair.beard !== 'none' && (
+          <HexField
+            label="Beard"
+            value={d.hair.beard_color}
+            onChange={(v, final) => set(withField(spec, 'hair', 'beard_color', v), final)}
+          />
+        )}
+      </Row>
+    </Panel>
+  );
+}
+
+const PATTERNED = new Set(['top', 'outer', 'bottom']);
+const LONG = new Set(['top', 'outer', 'bottom', 'cape', 'neck']);
+
+function Clothes({ spec, set }: { spec: CharacterSpec; set: Set }) {
+  const worn = wornOf(spec);
+  const design = resolveCharacter({ ...spec, clothes: worn }).clothes;
+  const [open, setOpen] = useState('');
+  return (
+    <Panel title="Clothes" id="creator-clothes" defaultOpen={false}>
+      {SLOTS.map(({ slot, label }) => {
+        const c = worn.find((x) => CLOTHES_SLOT[x.item] === slot);
+        const now = design.find((x) => CLOTHES_SLOT[x.item] === slot);
+        const how = (v: Parameters<typeof wearLike>[2], final = true) => set(wearLike(spec, slot, v), final);
+        return (
+          <div key={slot} class="creator-worn">
+            <Row label={label}>
+              <SelectField
+                testId={`creator-wear-${slot}`}
+                value={c?.item ?? ''}
+                options={[
+                  { value: '', label: '–' },
+                  ...itemsOf(slot).map((i) => ({ value: i, label: i === 'tshirt' ? 'T-shirt' : inWords(i) })),
+                ]}
+                onChange={(v) => set(wear(spec, slot, (v || null) as Parameters<typeof wear>[2]))}
+              />
+              {c && now && (
+                <>
+                  <HexField
+                    label={`${label}: colour`}
+                    testId={`creator-wear-${slot}-color`}
+                    value={now.color}
+                    onChange={(color, final) => how({ color }, final)}
+                  />
+                  <HexField
+                    label={`${label}: trim`}
+                    value={now.trim}
+                    onChange={(trim, final) => how({ trim }, final)}
+                  />
+                  <button
+                    type="button"
+                    class="btn icon"
+                    aria-label={`${label}: pattern and cut`}
+                    title="Pattern and cut"
+                    aria-expanded={open === slot}
+                    onClick={() => setOpen(open === slot ? '' : slot)}
+                  >
+                    <Icon name={open === slot ? 'chevronDown' : 'chevronRight'} size={11} />
+                  </button>
+                </>
+              )}
+            </Row>
+            {c && open === slot && (
+              <div class="creator-cut">
+                {PATTERNED.has(slot) && (
+                  <Row label="Pattern">
+                    <SelectField
+                      value={c.pattern ?? 'plain'}
+                      options={wordOptions(PATTERNS)}
+                      onChange={(pattern) => how({ pattern })}
+                    />
+                    {c.pattern && c.pattern !== 'plain' && (
+                      <HexField
+                        label={`${label}: pattern`}
+                        value={c.pattern_color ?? c.trim ?? '#ffffff'}
+                        onChange={(pattern_color, final) => how({ pattern_color }, final)}
+                      />
+                    )}
+                  </Row>
+                )}
+                <Dial
+                  label="Fit"
+                  title="Tight to far too large"
+                  value={c.fit ?? 0}
+                  min={-1}
+                  max={1}
+                  onChange={(fit, final) => how({ fit }, final)}
+                />
+                {LONG.has(slot) && (
+                  <Dial
+                    label="Length"
+                    title="Shorter to longer"
+                    value={c.length ?? 0}
+                    min={-1}
+                    max={1}
+                    onChange={(length, final) => how({ length }, final)}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </Panel>
+  );
+}
