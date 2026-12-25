@@ -29,6 +29,7 @@ const STEPS_OF = {
   ACTING: ['voices', 'acting', 'titles'],
   // (all of these go by the final lengths of the shots)
   LIGHT: ['light'],
+  SURFACES: ['surfaces'],
   FINISH: ['subtitles', 'music', 'ambience', 'sounds'],
 } as const satisfies Record<string, readonly FilmStepId[]>;
 /** Mean brightness a scene in the sun may have, how far its exposure may go down for it, and how many shots tell. */
@@ -108,6 +109,8 @@ export interface QuickstartInput {
   look: string | null;
   style: string;
   to: QuickstartStage;
+  /** Whether sets and people get surfaces besides their colours. */
+  surfaces: boolean;
 }
 
 /** Makes the film as far as it is wanted; what is there already stays. `guessed`: scenes whose place nobody knew. */
@@ -128,6 +131,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     steps('ACTING');
     openWithTitle();
     closeWithEnding();
+    if (o.surfaces) steps('SURFACES');
     steps('LIGHT');
     settleExposure();
     steps('FINISH');
@@ -141,7 +145,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
       for (let k = 0; k < ROUNDS; k++) {
         const step = filmSteps(doc).find((s) => s.id === id);
         if (!step || step.state === 'done' || step.state === 'none') break;
-        if (step.state === 'optional' && id !== 'subtitles') break;
+        if (step.state === 'optional' && id !== 'subtitles' && id !== 'surfaces') break;
         const calls = step.calls
           .filter(seen)
           .map(known)

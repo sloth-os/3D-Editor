@@ -3,8 +3,9 @@ import { getShots, setShots } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmPacing, PACE_REFERENCES, reordered, shotsOfScene } from './pacing';
-import { asList, refs, refuse, sceneNumberParam, shotOf } from './params';
+import { listed, asList, refs, refuse, sceneNumberParam, shotOf } from './params';
 import {
+  heardOver,
   keepingMarks,
   rippleFilm,
   shotSlack,
@@ -291,7 +292,8 @@ const reorder = defineOperator({
   label: 'Reorder',
   description:
     'Puts shots, or a whole script scene, at another place of the cut; they keep their order, and lines, sounds and titles ' +
-    'tied to them go along. The scene and the script stay as they are: a flashback, a scene told earlier.',
+    'tied to them go along. The scene and the script stay as they are: a flashback, a scene told earlier. to_do names ' +
+    'the music and the sounds that lie under several shots and were made for the old order.',
   category: 'Film',
   schema: z.object({
     shots: refs('Names or ids of the shots').optional(),
@@ -324,17 +326,30 @@ const reorder = defineOperator({
     const ids = all.map((s) => s.id);
     const order = reordered(ids, moved, p.before !== undefined ? { before: at } : { after: at });
     if (order.every((id, i) => id === ids[i])) refuse('They are there already');
+    const heard = heardOver(doc, filmTimeline(doc));
     setShots(
       doc,
       order.map((id) => all.find((s) => s.id === id)!),
     );
     const film = filmTimeline(doc);
+    const now = heardOver(doc, film);
+    const others = [...heard].flatMap(([id, x]) => (now.get(id)?.over === x.over ? [] : x.strip));
+    const music = others.filter((s) => s.bus === 'MUSIC').map((s) => s.name);
+    const sounds = others.filter((s) => s.bus !== 'MUSIC').map((s) => s.name);
     const first = film.shots.find((s) => moved.has(s.shot.id));
     return {
       moved: moved.size,
       film_frame: first?.start ?? null,
       timecode: first ? filmTimecode(first.start, film.fps) : null,
       order: film.shots.slice(0, 200).map((s) => s.shot.name),
+      to_do: [
+        ...(sounds.length
+          ? [`sound.design lays ${listed(sounds, 4)} anew: other shots than before are heard with them now`]
+          : []),
+        ...(music.length
+          ? [`sound.score with replace writes the music for the new order (${listed(music, 4)})`]
+          : []),
+      ],
     };
   },
 });

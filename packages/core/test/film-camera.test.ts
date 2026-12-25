@@ -3,6 +3,7 @@ import {
   DeskScene,
   aimAside,
   evaluateScene,
+  framedStature,
   getShots,
   lineOfShot,
   projectPoint,
@@ -13,6 +14,7 @@ import {
   type ShotData,
   type Vec3,
 } from '../src';
+import { coverOf } from '../src/film/camera-place';
 import { filmEditor } from './film-script-fixture';
 import { yardFilm, type Yard } from './film-yard-fixture';
 
@@ -66,6 +68,26 @@ describe('aimAside', () => {
       expect(p.x).toBeCloseTo(x, 3);
       expect(p.y).toBeCloseTo(y, 3);
     }
+  });
+});
+
+describe('near pictures', () => {
+  it('have room for the head of a creature, which is half of it, and leave people as they are', () => {
+    const y = yard();
+    const made = (preset: string, x: number) => {
+      const { character } = y.ok('character.create', { preset, location: [x, 9, 0] });
+      return new DeskScene(y.doc).subject(character, 1)!;
+    };
+    const grum = made('grum', 0);
+    for (const framing of ['close_up', 'medium_close', 'medium'] as const) {
+      expect(framedStature(grum, framing)).toBeGreaterThan(1.2 * grum.stature);
+      // as much of it is seen in a picture, the head at least
+      expect(coverOf(grum, framing)).toBeGreaterThan(1.3 * (grum.head[2] - grum.eyes[2]));
+    }
+    expect(framedStature(grum, 'full')).toBe(grum.stature);
+    const ben = made('ben', 2);
+    for (const framing of ['close_up', 'medium_close', 'medium'] as const)
+      expect(framedStature(ben, framing)).toBe(ben.stature);
   });
 });
 

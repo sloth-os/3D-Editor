@@ -656,7 +656,9 @@ more shots in a row of one length (`even_beat`), a shot that lasts long after it
 beginning (`no_build`).
 
 **Another order.** `film.reorder` moves shots in the film alone. Scene time and script stay as they
-are, and lines, sounds and titles tied to the shots go along.
+are, and lines, sounds and titles tied to the shots go along. What lies under several shots, the
+music and the sound of a room, was made for the old order: `to_do` in the answer names it, with the
+operator that makes it anew.
 
 ## Storyboards
 
@@ -1086,14 +1088,15 @@ them.
 cameras, voices, acting, light, a look, title and credits, subtitles, music and sounds. It calls the
 operators of [the steps](#what-to-do-next) one after the other, and all it makes can be changed.
 
-| Parameter                    | What it is                                                                   |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `template`                   | A ready story (below)                                                        |
-| `script`                     | Or your own script                                                           |
-| `title`, `author`, `logline` | For the settings, the title and the credits                                  |
-| `style`, `look`              | How it is cut (`film.shots_from_script`), and a look of `look.apply_preset`  |
-| `to`                         | `SCRIPT`, `SHOTS` (people, places and cameras) or `FILM` (all of it)         |
-| `replace`                    | Puts the story in the place of the film there is; without it that is refused |
+| Parameter                    | What it is                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| `template`                   | A ready story (below)                                                                         |
+| `script`                     | Or your own script                                                                            |
+| `title`, `author`, `logline` | For the settings, the title and the credits                                                   |
+| `style`, `look`              | How it is cut (`film.shots_from_script`), and a look of `look.apply_preset`                   |
+| `to`                         | `SCRIPT`, `SHOTS` (people, places and cameras) or `FILM` (all of it)                          |
+| `surfaces`                   | Wood, stone and cloth on sets and people in place of plain colours; it takes about 10 s a set |
+| `replace`                    | Puts the story in the place of the film there is; without it that is refused                  |
 
 | `template`  | Story                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------ |

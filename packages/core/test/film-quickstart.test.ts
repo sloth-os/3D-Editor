@@ -49,6 +49,15 @@ describe('the ready stories', () => {
 });
 
 describe('film.quickstart', () => {
+  it('gives sets and people surfaces when asked to', { timeout: 240_000 }, () => {
+    const e = filmEditor();
+    const script = 'INT. KITCHEN - DAY\n\nROSA stands at the table.\n';
+    const r = e.ok('film.quickstart', { script, surfaces: true });
+    const steps = new Map(r.steps.map((s: { step: string; state: string }) => [s.step, s.state]));
+    expect(steps.get('surfaces')).toBe('done');
+    expect(r.made_by.map((c: { operator: string }) => c.operator)).toContain('texture.dress');
+  });
+
   it('makes a script into a film that moves and sounds, in one step', { timeout: 240_000 }, () => {
     const e = filmEditor();
     const undo = undoManager(e.doc);

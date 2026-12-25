@@ -51,6 +51,13 @@ export function registerQuickstart(reg: OperatorRegistry): void {
             'How far: SCRIPT with what it calls for; SHOTS: people, places and the shots; FILM: also voices, acting, light, ' +
               'titles, music, sounds. Call it again without a story to go on',
           ),
+        surfaces: z
+          .boolean()
+          .default(false)
+          .describe(
+            'With FILM: wood, stone and cloth on sets and people (texture.dress) in place of plain colours. Takes about ' +
+              '10 s a set, and the pictures as many megabytes',
+          ),
         replace: z
           .boolean()
           .default(false)
@@ -94,6 +101,7 @@ export function registerQuickstart(reg: OperatorRegistry): void {
           look: p.look ?? template?.look ?? 'storybook',
           style: p.style ?? template?.style ?? 'CLASSIC',
           to: p.to,
+          surfaces: p.surfaces,
         });
         if (guessed.length)
           ctx.report(

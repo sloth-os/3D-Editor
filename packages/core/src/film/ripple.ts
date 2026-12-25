@@ -660,6 +660,21 @@ function moveStrips(
   return { moved, sounds, music };
 }
 
+/** Over which shots, in their order, each sound of the cut that lasts longer than one of them is heard. */
+export function heardOver(
+  doc: SceneDoc,
+  film: FilmTimeline,
+): Map<string, { strip: StripData; over: string }> {
+  return new Map(
+    filmStrips(doc, film, { muted: true }).flatMap(({ strip, start, length }) => {
+      const over = film.shots.filter((s) => start < s.start + s.length && start + length > s.start);
+      return strip.type === 'SOUND' && over.length > 1
+        ? [[strip.id, { strip, over: over.map((s) => s.shot.id).join() }] as const]
+        : [];
+    }),
+  );
+}
+
 function moveMarkers(
   doc: SceneDoc,
   before: FilmTimeline,

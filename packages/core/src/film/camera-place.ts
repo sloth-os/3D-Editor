@@ -5,6 +5,7 @@ import { applyCameraMove, addDeskCamera, prepareDeskCamera, type CameraPose } fr
 import { getShots, setShots } from '../desk/shots';
 import {
   COVERAGE_FIGURE_M,
+  framedStature,
   DESK_SENSOR_WIDTH_MM,
   FOREGROUND_MOST,
   FRAMING_TABLE,
@@ -58,7 +59,7 @@ export function aimOf(p: DeskSubject, framing: DeskFraming | null): Vec3 {
 
 /** Metres a framing shows of somebody from top to bottom. */
 export function coverOf(p: DeskSubject, framing: DeskFraming): number {
-  const cover = (FRAMING_TABLE[framing].coverage_m * p.stature) / COVERAGE_FIGURE_M;
+  const cover = (FRAMING_TABLE[framing].coverage_m * framedStature(p, framing)) / COVERAGE_FIGURE_M;
   // who sits or kneels is seen whole in a lower picture
   return framing === 'full' ? Math.min(cover, 1.25 * Math.max(p.height, 0.4 * p.stature)) : cover;
 }

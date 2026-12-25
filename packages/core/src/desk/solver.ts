@@ -566,11 +566,33 @@ function shoulderAim(f: Figure, sets: readonly { figures: readonly Figure[] }[])
   return { ...over, eyes: r3(over.eyes.x, (low + high) / 2, over.eyes.z), span: [low, high] };
 }
 
+/** How much a near picture shows at least, in distances from the eyes to the crown: a creature is half head. */
+const HEAD_COVER: Readonly<Partial<Record<DeskFraming, number>>> = {
+  close_up: 1.33,
+  medium_close: 2.4,
+  medium: 3.4,
+};
+
+/** How tall somebody of common proportions is whose picture shows as much as this one's has to (m). */
+export function framedStature(
+  s: Pick<DeskSubject, 'stature' | 'eyes' | 'head' | 'posed'>,
+  framing: DeskFraming,
+): number {
+  const share = s.posed ? HEAD_COVER[framing] : undefined;
+  if (!share) return s.stature;
+  const crown = Math.hypot(...s.head.map((v, i) => v - s.eyes[i]));
+  return Math.max(s.stature, (share * crown * COVERAGE_FIGURE_M) / FRAMING_TABLE[framing].coverage_m);
+}
+
 /**
- * A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given; `stature`: as large as
- * it is standing (SolveSpec.stature).
+ * A subject as the solver's figure (rideo coordinates), its points mapped by `map` when given; `film`: the framing of
+ * a film's shot, which shows it as large as it is standing (SolveSpec.stature).
  */
-function figureOf(s: DeskSubject, map: ((p: Readonly<Vec3>) => Vec3) | null, stature = false): Figure {
+function figureOf(
+  s: DeskSubject,
+  map: ((p: Readonly<Vec3>) => Vec3) | null,
+  film: DeskFraming | null = null,
+): Figure {
   const at = (p: Readonly<Vec3>) => toRideo(map ? map(p) : p);
   const facing = map ? v3sub(map(v3add(s.feet, s.facing)), map(s.feet)) : s.facing;
   return {
@@ -581,7 +603,7 @@ function figureOf(s: DeskSubject, map: ((p: Readonly<Vec3>) => Vec3) | null, sta
     height: s.height,
     facing: norm(flat(toRideo(facing))),
     body: s.posed ? { chest: at(s.chest), eyes: at(s.eyes), head: at(s.head) } : null,
-    size: Math.max(s.height, s.extent ? s.extent.length : stature ? s.stature : 0),
+    size: Math.max(s.height, s.extent ? s.extent.length : film ? framedStature(s, film) : 0),
     animal: s.extent
       ? { front: at(s.extent.front), back: at(s.extent.back), middle: at(s.center), chest: at(s.chest) }
       : null,
@@ -1139,7 +1161,7 @@ export function placeCamera(
     // rideo frames characters; a cast-less shot (other than an insert) frames its props as figures
     const from = actors.length || insertProp ? actors : props;
     return {
-      figures: from.map((s) => figureOf(s, map, spec.stature)),
+      figures: from.map((s) => figureOf(s, map, spec.stature ? framing : null)),
       insert: insertProp ? toRideo(map ? map(insertProp.center) : insertProp.center) : null,
     };
   });
