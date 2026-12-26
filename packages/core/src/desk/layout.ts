@@ -1067,16 +1067,12 @@ export class DeskScene {
    */
   seat(id: string, frame: number): BodySeat | null {
     const sub = this.subject(id, frame);
-    if (!sub?.actor || !isActor(this.doc, id)) return null;
+    // (one nobody can measure stands straight)
+    if (!sub?.actor || !sub.posed) return null;
     const state = this.frameState(frame);
     const hips = state.boneMatrix(id, 'hips')?.matrix;
     if (!hips) return null;
-    let height: number;
-    try {
-      height = actorInfo(state, this.doc, id).height_m;
-    } catch {
-      return null;
-    }
+    const height = sub.stature;
     const at: Vec3 = [hips[12]!, hips[13]!, hips[14]!];
     if (!Number.isFinite(height) || height <= 0) return null;
     const low = at[2] - sub.feet[2] < SEATED_HIPS * height;

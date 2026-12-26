@@ -373,6 +373,8 @@ function centroid(scene: DeskScene, subjects: readonly string[], frame: number):
 
 /** Frames between the looks crossing takes for when one seated at a shot's start stands, or at its end sits. */
 const CROSSING_SEAT_STEP = 2;
+/** The same in a film's set, as long as they sit: nobody stands up and sits down again in so few frames. */
+const CROSSING_SEAT_LOOK = 12;
 /** Frames a rise from a seat (or a sit down onto one) takes to come in, its body moved over its feet (beats.ts
  * BLEND_FRAMES, contact.ts closeSits). */
 const CROSSING_RISE_FRAMES = 6;
@@ -387,6 +389,10 @@ function crossing(scene: DeskScene, shot: ShotData, id: string): -1 | 0 | 1 {
   const view = scene.camera(shot.camera, shot.frame_start);
   let first = shot.frame_start;
   if (scene.seat(id, first)) {
+    // a film's shots are long, and who sits in one mostly does so all through
+    if (scene.setSpace(first))
+      while (first + CROSSING_SEAT_LOOK < shot.frame_end && scene.seat(id, first + CROSSING_SEAT_LOOK))
+        first += CROSSING_SEAT_LOOK;
     while (first < shot.frame_end && scene.seat(id, first))
       first = Math.min(shot.frame_end, first + CROSSING_SEAT_STEP);
     first = Math.min(shot.frame_end, first + CROSSING_RISE_FRAMES);

@@ -5,6 +5,7 @@ import type { DeskAngle, DeskFraming, ShotData, ShotPlan, TransitionData } from 
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
 import { lyingInShots, tieCamera } from '../desk/aboard';
+import { jumpCut } from '../desk/checks';
 import { freeAmount, outsideIn } from '../desk/free-view';
 import {
   boxCenter,
@@ -1317,14 +1318,15 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
         how,
       ).map((s) => [s.id, s]),
     );
-    // no room behind a shoulder, or no view past it: the one looked at, alone
+    // no room behind a shoulder, no view past it, or a picture like that of the two before: the one looked at, alone
     const now = new DeskScene(doc);
     const shots = getShots(doc);
-    const alone = shots.filter((s) => {
+    const alone = shots.filter((s, i) => {
       const r = solved.get(s.id);
       if (!r || s.framing !== 'over_shoulder' || s.subjects.length < 2) return false;
       // or a third one stands between the two
       if (r.blocked || r.occluded.some((x) => x.subject === s.subjects[1])) return true;
+      if (i && jumpCut(now, shots[i - 1], s) !== null) return true;
       const own = lineOfShot(now, line, shots, s);
       return crossesLine(now, own, s, linePointsAt(now, own, s.frame_start));
     });
