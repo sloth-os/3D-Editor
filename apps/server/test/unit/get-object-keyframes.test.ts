@@ -80,6 +80,17 @@ function scene() {
 const describe_ = (doc: SceneDoc, id: string, frame: number, keys = {}) =>
   describeObject(doc, doc.getObject(id)!, frame, undefined, keys) as unknown as Description;
 
+describe('get_object flags', () => {
+  it('say when an object throws no shadows, and nothing of it otherwise', () => {
+    const { doc, cube } = scene();
+    expect(describe_(doc, cube.id, 1)).not.toHaveProperty('visible_shadow');
+    doc.updateObject(cube.id, { visible_shadow: false });
+    expect(describe_(doc, cube.id, 1)).toMatchObject({ visible_shadow: false });
+    doc.updateObject(cube.id, { visible_shadow: true });
+    expect(describe_(doc, cube.id, 1)).not.toHaveProperty('visible_shadow');
+  });
+});
+
 describe('get_object animation channels', () => {
   it("summarizes a walking actor's dense channels by default: a few KB instead of ~200 KB", () => {
     const { doc, ada } = scene();

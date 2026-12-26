@@ -466,7 +466,10 @@ export class SceneObjects {
       im.computeBoundingSphere();
       im.computeBoundingBox();
       im.visible = owner.visible && src.visible;
-      im.castShadow = opts.castShadows;
+      im.castShadow =
+        opts.castShadows &&
+        owner.data.visible_shadow !== false &&
+        ev.byId.get(g.source)?.data.visible_shadow !== false;
       im.receiveShadow = opts.castShadows;
     }
     for (const [key, im] of this.instanced) {
@@ -579,7 +582,7 @@ export class SceneObjects {
       opts.shading !== 'WIREFRAME' &&
       o.data.display_type !== 'WIRE' &&
       o.data.display_type !== 'BOUNDS';
-    v.mesh.castShadow = opts.castShadows;
+    v.mesh.castShadow = opts.castShadows && o.data.visible_shadow !== false;
     v.mesh.receiveShadow = opts.castShadows;
     // wireframe overlay (the wires of Wireframe shading are the shading, not an overlay). The object
     // being edited shows its edges in the edit-mode cage, an overlay: its wires are drawn for
@@ -771,7 +774,7 @@ export class SceneObjects {
   }
 
   /**
-   * World-space bounding boxes of the visible geometry that casts and receives shadows: one per
+   * World-space bounding boxes of the visible geometry that casts or receives shadows: one per
    * mesh (meshes, curve and text surfaces) and one per group of instances, as last synced.
    */
   shadowBoxes(): THREE.Box3[] {
@@ -779,14 +782,14 @@ export class SceneObjects {
     const out: THREE.Box3[] = [];
     for (const v of this.views.values()) {
       const m = v.mesh;
-      if (!m || !v.root.visible || !m.visible || !m.castShadow) continue;
+      if (!m || !v.root.visible || !m.visible || !m.receiveShadow) continue;
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       const b = m.geometry.boundingBox;
       // the mesh sits at the origin of its root, whose matrix is the object's world matrix
       if (b && !b.isEmpty()) out.push(b.clone().applyMatrix4(v.root.matrix));
     }
     for (const im of this.instanced.values()) {
-      if (!im.visible || !im.castShadow || im.count === 0) continue;
+      if (!im.visible || !im.receiveShadow || im.count === 0) continue;
       if (!im.boundingBox) im.computeBoundingBox();
       if (im.boundingBox && !im.boundingBox.isEmpty()) out.push(im.boundingBox.clone());
     }

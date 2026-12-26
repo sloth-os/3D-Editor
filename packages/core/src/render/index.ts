@@ -993,7 +993,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     }
     if (wet) mats = [];
     const unlit = unlitBy ? unlitBy(o.object.id) : null;
-    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet, unlit };
+    // (open water lets the light through)
+    const casts = !wet && !o.no_shadow;
+    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet, casts, unlit };
   });
   if (ink) {
     // (more than 255 materials: some share a number, and no line runs between those)
@@ -1044,7 +1046,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         ras.sortTriangles = false;
         ras.bufferCache = RENDER_BUFFERS;
         ras.worldCache = worldCache;
-        for (const d of draws) if (!d.wet) drawItem(ras, d);
+        for (const d of draws) if (d.casts) drawItem(ras, d);
         return ras.depth;
       };
     /** The depths a lamp of the film sees, without its own glowing parts: bulbs, shades, flames. */
@@ -1058,7 +1060,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           asked = v;
           return (found = draws.filter(
             (d) =>
-              !d.wet &&
+              d.casts &&
               // (a lamp that lights certain objects only draws their own shadows on them, not those of the set)
               d.unlit?.[i] !== 1 &&
               !offscreen(v, d.mesh, d.o.worldMatrix) &&
