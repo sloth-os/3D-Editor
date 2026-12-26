@@ -12,9 +12,10 @@ import { OperatorError, type OperatorContext } from '../../operators/context';
 import { setSelection, vec3 } from '../../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { modifier } from '../cloth/operators';
-import { homeOf, keepToScenes, sceneField, scenesNamed, setField } from '../home';
+import { firstFrameOf, homeOf, keepToScenes, sceneField, scenesNamed, setField } from '../home';
 import { BOLT_KINDS, STROKE_SECONDS, boltLight, boltSchema, strikeFrames, type BoltParams } from './bolt';
 import { DISSOLVE_WAYS } from './dissolve';
+import { skyStrike } from './sky';
 
 /*
  * Operators of energy: fx.bolt (lightning, arcs, beams with their light), fx.trail (light behind what moves),
@@ -195,7 +196,8 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
         'branching channel, flares and flares up again, and the sky lights the scene with it; `strikes` over ' +
         '`length` make a storm. ARC: electricity that crackles between two things for `length` frames. BEAM: a ' +
         'steady ray (a laser, a spell). Both ends follow the objects they are given. Lamps with keys light ' +
-        'what is around. It glows with the bloom of the look. fx.remove takes it away.',
+        'what is around. It glows with the bloom of the look. LIGHTNING without `from` and `to` strikes far off in ' +
+        'the sky of a shot, the one of `scene` that speaks of it. fx.remove takes it away.',
       category: 'Effects',
       redoable: true,
       schema: z.object({
@@ -203,14 +205,14 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           .enum(BOLT_KINDS)
           .default('LIGHTNING')
           .describe('LIGHTNING from the sky, an ARC between two things, a steady BEAM'),
-        from: placeField('Where it begins'),
+        from: placeField('Where it begins').optional(),
         from_bone: z
           .string()
           .min(1)
           .max(100)
           .optional()
           .describe('With an armature as `from`: the bone, a hand'),
-        to: placeField('Where it goes'),
+        to: placeField('Where it goes').optional(),
         to_offset: vec3
           .default([0, 0, 0])
           .describe('Metres from the middle of the object `to`, along the axes of the world'),
@@ -219,7 +221,7 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           .min(-1e6)
           .max(1e6)
           .optional()
-          .describe('Frame it begins (default: the current one)'),
+          .describe('Frame it begins (default: where its scene does, without a scene the current one)'),
         length: z
           .number()
           .min(1)
@@ -274,9 +276,18 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
         const { doc } = ctx;
         const scenes = scenesNamed(doc, p.scene);
         const fps = doc.getScene().fps || 24;
-        const frame = p.frame ?? Math.round(ctx.state.frame);
-        const from = typeof p.from === 'string' ? named(doc, p.from) : null;
-        const target = typeof p.to === 'string' ? named(doc, p.to) : null;
+        const sky = p.from === undefined && p.to === undefined && p.kind === 'LIGHTNING';
+        const strike = sky ? skyStrike(doc, scenes, p.frame) : null;
+        if (sky && !strike)
+          throw wrong(
+            `No shot with a camera shows ${p.frame === undefined ? 'its scene' : `frame ${p.frame}`}: say where it strikes with \`from\` and \`to\``,
+          );
+        const [begins, ends] = strike ? [strike.from, strike.to] : [p.from, p.to];
+        if (begins === undefined || ends === undefined)
+          throw wrong('It needs `from` and `to`: places in the world [x, y, z], or objects');
+        const frame = p.frame ?? strike?.frame ?? firstFrameOf(doc, scenes) ?? Math.round(ctx.state.frame);
+        const from = typeof begins === 'string' ? named(doc, begins) : null;
+        const target = typeof ends === 'string' ? named(doc, ends) : null;
         if (p.from_bone && from?.type !== 'ARMATURE') throw wrong('`from_bone` needs an armature as `from`');
         if (from && target && from.id === target.id) throw wrong('It goes from an object to itself');
         const fs = new FrameState(doc, frame);
@@ -289,13 +300,13 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
             );
           return [m[12], m[13], m[14]];
         };
-        const a = from ? placeOf(from, p.from_bone) : ([...(p.from as Vec3)] as Vec3);
+        const a = from ? placeOf(from, p.from_bone) : ([...(begins as Vec3)] as Vec3);
         // (the feet of a person are no aim: its breast is)
         const lift: Vec3 = target ? [...(p.to_offset as Vec3)] : [0, 0, 0];
         if (target?.type === 'ARMATURE' && lift.every((v) => v === 0)) lift[2] = 1.1;
         const b = target
           ? (placeOf(target).map((v, i) => v + lift[i]) as Vec3)
-          : ((p.to as Vec3).map((v, i) => v + (p.to_offset as Vec3)[i]) as Vec3);
+          : ((ends as Vec3).map((v, i) => v + (p.to_offset as Vec3)[i]) as Vec3);
         const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         if (!(long > 0.01)) throw wrong('`from` and `to` are the same place');
 
@@ -343,6 +354,10 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
         doc.updateObject(root, { modifiers: [modifier('BOLT', 'Bolt', params)] });
 
         const warnings = [...home.warnings];
+        if (strike && !strike.sky)
+          warnings.push(
+            `Every shot there looks down, ${strike.shot} too: it may show the light and not the bolt`,
+          );
         const lamps: string[] = [];
         if (p.light > 0) {
           const { keys, cut } = lampKeys(params, fps, doc.getScene().frame_end + 1);
@@ -394,6 +409,7 @@ export function registerEnergyOperators(reg: OperatorRegistry): void {
           bolt: root,
           name: doc.getObject(root)!.name,
           kind: p.kind,
+          ...(strike && { shot: strike.shot }),
           from: round(a),
           to: round(b),
           length_m: round([long], 2)[0],

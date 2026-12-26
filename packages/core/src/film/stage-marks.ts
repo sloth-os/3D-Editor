@@ -137,6 +137,19 @@ export function describedAs(label: string, what: string): number {
   ).size;
 }
 
+/**
+ * How well a label is what the script says, to choose among things of one kind: the more of its words the better, and
+ * what has the very noun before what is only of that kind: 'the lantern' is the 'Paper Lantern', not the 'Hanging Lamp'.
+ */
+export function fitsWords(label: string, what: string): number {
+  const noun = singular(headNoun(what));
+  const own = label
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .some((w) => singular(w) === noun);
+  return describedAs(label, what) + (own ? 0.5 : 0);
+}
+
 /** How well a mark, by its name, is what the script calls by a noun: 'seat_chair_2' is a chair. */
 export const markCalled = (m: Pick<StageMark, 'name'>, word: string): 0 | 1 | 2 =>
   isCalled(m.name.replace(/_\d+$|_/g, ' ').trim(), word);
@@ -273,7 +286,9 @@ function fit(m: StageMark, words: readonly PlaceWord[]): number {
   return score;
 }
 
-const SITTING = /\b(?:sit|sits|sitting|seated|sat|perch|perches|perched|slumps?|slumped)\b/i;
+/** Sitting, by its verb or by what one is on: 'waits on a bench'. */
+const SITTING =
+  /\b(?:sit|sits|sitting|seated|sat|perch|perches|perched|slumps?|slumped)\b|\b(?:waits?|waiting|reads?|reading|rests?|resting|dozes?|dozing|writes?|writing|knits?|knitting|eats?|eating)\b[^.;]{0,25}? on (?:an?|the|his|her|their) (?:\w+ )?(?:bench|chair|armchair|stool|sofa|couch|log|stump|swing|throne|seat)\b/i;
 const LYING = /\b(?:lie|lies|lying|sleep|sleeps|sleeping|asleep|naps?|napping)\b/i;
 /** Sat or lain on, not in: no seat is meant. */
 const ON_THE_FLOOR =

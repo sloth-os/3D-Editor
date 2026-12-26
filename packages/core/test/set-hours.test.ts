@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SceneEvaluator } from '../src/eval/evaluate';
-import { shotScene } from '../src/eval/shot-scene';
+import { isOfHour, shotScene } from '../src/eval/shot-scene';
+import { DeskScene } from '../src/desk/layout';
+import { createCube } from '../src';
 import { getShots } from '../src/desk/shots';
 import { defaultLook } from '../src/doc/film-defaults';
 import { listSets, readSet, skyOfSet } from '../src/sets';
@@ -229,5 +231,52 @@ describe('scenes and shots', () => {
   it('that say nothing of objects and materials give no view of their own', () => {
     const { doc } = setup();
     expect(shotScene(doc, 'none')).toBeNull();
+  });
+});
+
+describe('what stands for a part of a set at another hour', () => {
+  const night = () => {
+    const t = film();
+    t.run('film.scene', { number: '2', set: t.village.collection });
+    t.run('set.time_of_day', { time: 'NIGHT', id: ['2'] });
+    const { objects = {} } = t.doc.getFilm().scenes['2'];
+    const stand = t.doc
+      .listObjects()
+      .filter((o) => isOfHour(o) && objects[o.id]?.hide === false && objects[o.parent ?? '']?.hide);
+    expect(stand.length).toBeGreaterThan(0);
+    const seen = (id: string, shot = t.night) =>
+      !!new SceneEvaluator(t.doc).evaluate(1, { forRender: true, shot }).byId.get(id)?.renderVisible;
+    return { ...t, stand, part: stand[0].parent!, seen };
+  };
+
+  it('is solid for cameras as the part is', () => {
+    const t = night();
+    const scene = new DeskScene(t.doc);
+    const owners = (frame: number) => new Set([...scene.viewRays(frame).owners.values()].map((x) => x.owner));
+    const parts = t.stand.map((o) => o.parent!).filter((id) => owners(11).has(id));
+    expect(parts.length).toBeGreaterThan(0);
+    for (const id of parts) expect(owners(1).has(id), t.doc.getObject(id)!.name).toBe(true);
+  });
+
+  it('leaves there what hangs from the part, and goes out of a picture and comes back with it', () => {
+    const t = night();
+    const sign = t.doc.addObject({
+      type: 'MESH',
+      name: 'Sign',
+      data: t.doc.addMesh('Sign', createCube({ size: 0.3 })),
+      parent: t.part,
+    });
+    const { id: twin } = t.stand[0];
+    expect([sign, twin, t.part].map((id) => t.seen(id))).toEqual([true, true, false]);
+    const before = t.doc.getShotFilm(t.night).objects;
+    t.run('film.shot', { shot: 'N', hide: [t.part] });
+    expect([sign, twin, t.part].map((id) => t.seen(id))).toEqual([false, false, false]);
+    t.run('film.shot', { shot: 'N', show: [t.part] });
+    expect([sign, twin, t.part].map((id) => t.seen(id))).toEqual([true, true, false]);
+    expect(t.doc.getShotFilm(t.night).objects ?? {}).toEqual(before ?? {});
+    t.run('film.scene', { number: '2', hide: [t.part] });
+    expect([sign, twin, t.part].map((id) => t.seen(id))).toEqual([false, false, false]);
+    t.run('film.scene', { number: '2', show: [t.part] });
+    expect([sign, twin, t.part].map((id) => t.seen(id))).toEqual([true, true, false]);
   });
 });

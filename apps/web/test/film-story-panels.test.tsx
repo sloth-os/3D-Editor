@@ -10,6 +10,7 @@ import { ScenePanel, voiceName } from '../src/film/story/ScenePanel';
 import { ScriptPage } from '../src/film/story/ScriptPage';
 import { runTogether } from '../src/film/edit/actions';
 import { transportOf } from '../src/playback/transport';
+import { closeOperator, operatorWindow } from '../src/ui/operators/state';
 import type { ProjectSession } from '../src/project/session';
 import { filmSession } from './film-session';
 
@@ -88,6 +89,15 @@ describe('the scene and the cast', () => {
     const voice = ui.getByTestId('role-anna').querySelector<HTMLSelectElement>('[data-testid=role-voice]')!;
     act(() => void fireEvent.change(voice, { target: { value: 'GIRL' } }));
     expect(voiceName(s.doc.getFilm().cast.find((r) => r.name === 'ANNA')!.voice)).toBe('GIRL');
+    // a new character begins with what the script says of the role
+    const played = ui.getByTestId('role-anna').querySelector<HTMLSelectElement>('[data-testid=role-actor]')!;
+    const make = [...played.options].find((o) => o.textContent === 'Make a character…')!;
+    act(() => void fireEvent.change(played, { target: { value: make.value } }));
+    expect(operatorWindow.value).toMatchObject({
+      id: 'character.create',
+      params: { name: 'Anna', about: '8' },
+    });
+    act(closeOperator);
     const mood = ui.getByTestId('scene-mood');
     act(() => {
       fireEvent.input(mood, { target: { value: 'windy' } });
