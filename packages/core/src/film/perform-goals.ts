@@ -27,6 +27,8 @@ const MET_M = 2.4;
 /** How far before a thing or somebody a walk ends (m), and how much farther where that is no place to stand. */
 const BEFORE_THING_M = 0.3;
 const FARTHER_M = [0, 0.3, 0.7] as const;
+/** How far beside the way somebody sits who comes up to them stands at most (rad): their hands reach no farther. */
+const BESIDE = 1.5;
 /** How far before them the hands of somebody work who stands (share of their height), and the same for them. */
 const HANDS_WORK = 0.3;
 const HANDS_FARTHER_M = [0, 0.08, 0.16, 0.26, 0.4, 0.7] as const;
@@ -241,12 +243,19 @@ export class PerformGoals {
     };
   }
 
-  /** Up to somebody, `reach` apart, from the side one comes from; null when there is no ground. */
+  /**
+   * Up to somebody, `reach` apart, from the side one comes from; to somebody who sits not behind their back. Null when
+   * there is no ground.
+   */
   closeTo(p: Player, other: Player, reach: number): Goal | null {
     const come = yawTo(other.at, p.at);
     const places: Vec3[] = [];
-    for (const off of [0, 0.4, -0.4, 0.9, -0.9]) {
-      const a = come + off;
+    const beside = wrap(come - other.yaw);
+    const ways =
+      other.stance === 'stand' || Math.abs(beside) < BESIDE
+        ? [0, 0.4, -0.4, 0.9, -0.9].map((off) => come + off)
+        : [1, 0.7, 0.4, -1, -0.7, -0.4].map((k) => other.yaw + k * Math.sign(beside) * BESIDE);
+    for (const a of ways) {
       const [x, y] = [other.at[0] + reach * Math.sin(a), other.at[1] - reach * Math.cos(a)];
       const z = this.s.o.room.stand(x, y, [x, y, other.floor ?? other.at[2]], 0.3);
       if (z !== null) places.push([x, y, z]);

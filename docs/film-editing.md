@@ -296,7 +296,8 @@ and makes them. The plan is a function of the script and the parameters alone.
 - No two shots after another look the same: the size changes by at least a third, or the camera
   turns by at least 30°. All cameras of a scene stay on one side of the line between its two main
   characters (the 180° rule), so everybody keeps looking the same way. Between people at different
-  places (one in the lamp room, one out at sea) there is no such line.
+  places (one in the lamp room, one out at sea) there is no such line, and a picture from so far
+  away that people are dots in it (less than a twentieth of its height) has no side of it.
 - Nobody is seen before the script has them come in; then the picture is cut to them. When one gives
   another something, throws it to them or takes it from them, both are in the picture.
 - A shot lasts as long as what it shows needs: its line with a breath before and after, its action,
@@ -349,7 +350,10 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   turns round its subject until it does, on its side of the line and not behind the face, or rises.
 - Where the set is too narrow, it comes closer and takes a wider lens, so that the size of the shot
   stays: not below 18 mm, 28 mm for faces.
-- A move goes only as far as it has room.
+- A move goes only as far as it has room, and no faster than a film's: the moves of the
+  [library](director-desk.md#camera-moves) are made to be read at a glance. Here a push-in comes
+  nearer by a seventh of the way in a shot of up to five seconds and by a third in one of twelve; a
+  camera turns, pans, tilts, slides and rises at a pace the eye goes along with.
 - Nobody who does not belong into the picture stands right before the lens or with the head cut off
   beside the subject, and it does not show what lies past the open side of a room. Those who do
   belong into it stand beside each other, not one before the other, as long as the shot lasts, and
@@ -456,24 +460,24 @@ about, over its whole length.
 The planner frames what the script says; a director says where the camera stands. `film.camera` puts
 the camera of a shot there, in the words of a set:
 
-| Parameter  | What it is                                                                                     |
-| ---------- | ---------------------------------------------------------------------------------------------- |
-| `shot`     | Id or name of the shot                                                                         |
-| `who`      | Somebody of the cast, or a thing by its name, that the camera is put before                    |
-| `framing`  | How much of them the picture shows; the distance follows from it and the lens                  |
-| `distance` | Metres from them, instead of `framing`; the picture is aimed at what it holds from there       |
-| `side_deg` | How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind |
-| `height`   | Metres over the floor they are on; without it as high as what it looks at                      |
-| `spot`     | Or a camera place of the shot's set by its name                                                |
-| `at`       | Or a point                                                                                     |
-| `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                   |
-| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without `look` the face of `who`  |
-| `lens_mm`  | Focal length on 36 mm film                                                                     |
-| `move`     | How it moves from there over the shot, null for none; `amount` is how much, 1 the usual        |
-| `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything            |
-| `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                   |
-| `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it  |
-| `aboard`   | A thing the camera goes along with ([On board](#on-board)); null: it stays where it is         |
+| Parameter  | What it is                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| `shot`     | Id or name of the shot                                                                           |
+| `who`      | Somebody of the cast, or a thing by its name, that the camera is put before                      |
+| `framing`  | How much of them the picture shows; the distance follows from it and the lens                    |
+| `distance` | Metres from them, instead of `framing`; the picture is aimed at what it holds from there         |
+| `side_deg` | How far round them: 0 before their face, 90 at their left hand, -90 at their right, 180 behind   |
+| `height`   | Metres over the floor they are on; without it as high as what it looks at                        |
+| `spot`     | Or a camera place of the shot's set by its name                                                  |
+| `at`       | Or a point                                                                                       |
+| `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                     |
+| `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without `look` the face of `who`    |
+| `lens_mm`  | Focal length on 36 mm film                                                                       |
+| `move`     | How it moves from there over the shot, null for none; `amount`: how much, 1 all of the library's |
+| `focus`    | What stays sharp: somebody (their eyes), a thing, a point, metres; null: everything              |
+| `f_stop`   | How much the rest blurs: 1.4 much, 16 hardly                                                     |
+| `when`     | When in the shot `who` and `look` are measured: 0 its first frame, 1 its last, 0.5 without it    |
+| `aboard`   | A thing the camera goes along with ([On board](#on-board)); null: it stays where it is           |
 
 ```json
 [
@@ -515,8 +519,8 @@ It answers what the picture then shows at the first and at the last frame of the
 `size` (the share of its height they would take standing), where the eyes are (`eyes`, in the same
 measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
 before them (`hidden_by`). A warning says when the camera stands in something, or when something
-right before the lens covers the picture. As much of the move is made as has room, unless `amount`
-says how much.
+right before the lens covers the picture. As much of the move is made as the shot has time and room
+for, unless `amount` says how much.
 
 A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
 for through the whole shot: put before `who`, it keeps that distance and side; from a point or a
@@ -953,26 +957,27 @@ order that works, each `{id, label, state, about, calls}`. `state` is `done`, `p
 and what is missing; `calls` go on with it and can be sent as they are. What somebody has to say
 first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first one that is not done.
 
-| Step        | What it looks at                                                                     |
-| ----------- | ------------------------------------------------------------------------------------ |
-| `settings`  | Title and shape of the film                                                          |
-| `script`    | Whether there is one, its scenes and lines                                           |
-| `breakdown` | Roles and scenes of the script kept in the film                                      |
-| `cast`      | Roles that nobody plays yet, with a character for each                               |
-| `sets`      | Scenes without a place; scenes at one place share a set                              |
-| `shots`     | Scenes without shots, shots without a camera                                         |
-| `voices`    | Lines of the script nobody has spoken                                                |
-| `acting`    | Scenes in which nobody moves                                                         |
-| `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them |
-| `surfaces`  | Sets and people in plain colours; `texture.dress` gives them boards, stone, wool     |
-| `light`     | Scenes whose hour is not the script's, people nobody has lit                         |
-| `look`      | Whether the film has a look                                                          |
-| `titles`    | Title and credits                                                                    |
-| `music`     | Whether there is a score, and whether it lasts as long as the film                   |
-| `ambience`  | Scenes whose place and weather cannot be heard                                       |
-| `sounds`    | What the script writes in capitals or as a sound                                     |
-| `subtitles` | Spoken lines without a subtitle                                                      |
-| `check`     | What `film.check` finds, with the calls that mend it                                 |
+| Step        | What it looks at                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `settings`  | Title and shape of the film                                                                     |
+| `script`    | Whether there is one, its scenes and lines                                                      |
+| `breakdown` | Roles and scenes of the script kept in the film                                                 |
+| `cast`      | Roles that nobody plays yet, with a character for each                                          |
+| `sets`      | Scenes without a place; scenes at one place share a set                                         |
+| `things`    | What stands there (`sits on a log`), what goes into hands (a lantern); made if it is ready-made |
+| `shots`     | Scenes without shots, shots without a camera                                                    |
+| `voices`    | Lines of the script nobody has spoken                                                           |
+| `acting`    | Scenes in which nobody moves                                                                    |
+| `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them            |
+| `surfaces`  | Sets and people in plain colours; `texture.dress` gives them boards, stone, wool                |
+| `light`     | Scenes whose hour is not the script's, people nobody has lit                                    |
+| `look`      | Whether the film has a look                                                                     |
+| `titles`    | Title and credits                                                                               |
+| `music`     | Whether there is a score, and whether it lasts as long as the film                              |
+| `ambience`  | Scenes whose place and weather cannot be heard                                                  |
+| `sounds`    | What the script writes in capitals or as a sound                                                |
+| `subtitles` | Spoken lines without a subtitle                                                                 |
+| `check`     | What `film.check` finds, with the calls that mend it                                            |
 
 Following the calls step by step makes a whole film from a script: a draft in which everything is
 there, to be looked at and made better.

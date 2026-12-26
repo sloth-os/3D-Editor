@@ -26,8 +26,8 @@ export function registerQuickstart(reg: OperatorRegistry): void {
       description:
         'Makes a film to begin with, from a ready one-minute story or from your own script: cast, sets, effects, shots with ' +
         'cameras, voices, acting, light, title, credits, subtitles, music and sounds, all of it to be changed afterwards. ' +
-        'Without parameters for a story or a script it goes on with the film there is. Everything takes about a minute: ' +
-        'with `to` it can be made in steps.',
+        'Without parameters for a story or a script it goes on with the film there is. Everything takes one to ' +
+        'three minutes: where a call may not last so long, make it with `to: "SHOTS"` and call it again without.',
       category: 'Film',
       schema: z.object({
         template: z.string().min(1).max(60).optional().describe(`A ready story: ${LIST}`),

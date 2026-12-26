@@ -288,6 +288,31 @@ describe('character.look_at', () => {
     expect(most.off).toBeLessThan(2);
   });
 
+  it('follows the light of a swarm, also when the swarm gets another way', () => {
+    const { doc, run } = mila();
+    const fly = (from: Vec3, to: Vec3) => ({
+      path: [
+        { frame: 1, at: from, form: 'FILL', radius: 0, until: 30 },
+        { frame: 60, at: to, form: 'FILL', radius: 0 },
+      ],
+    });
+    const s = run('fx.swarm', { count: 1, wander: 0, ...fly([0.7, -1.5, 0.7], [-0.7, -1.5, 1.6]) });
+    const look = { character: 'Mila', target: s.swarm, from: 5, blink: false };
+    expect(run('character.look_at', look).target.id).toBe(s.lights[0]);
+    const off = (frame: number) => {
+      const fs = new FrameState(doc, frame);
+      const [eye, lamp] = [fs.boneMatrix(ids.character, 'eye.L')!.matrix, fs.world(s.lights[0])!];
+      const d = [0, 1, 2].map((k) => lamp[12 + k] - eye[12 + k]);
+      const l = Math.hypot(...d);
+      return degrees(forward(doc, 'eye.L', frame), d.map((x) => x / l) as Vec3);
+    };
+    for (const frame of [25, 45, 70]) expect(off(frame)).toBeLessThan(2);
+    run('fx.swarm', { swarm: s.swarm, ...fly([-0.6, -1.4, 0.8], [0.8, -1.4, 1.5]) });
+    for (const frame of [25, 45, 70]) expect(off(frame)).toBeLessThan(2);
+    run('fx.swarm', { swarm: s.swarm, lamps: 0 });
+    expect(run('character.look_at', look).warnings.join()).toMatch(/no lamp for the eyes to follow/);
+  });
+
   it('never turns the eyes out of the head', () => {
     const { doc, run } = mila();
     run('character.look_at', { character: 'Mila', point: [0.5, 3, 1], from: 10, head: false });

@@ -156,7 +156,7 @@ export function importSTL(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
 }
 
 export function exportSTL(doc: SceneDoc, opts: ExportOptions = {}): ExportResult {
-  const { items } = collectExport(doc, opts);
+  const { items, warnings } = collectExport(doc, opts);
   const tris: number[] = [];
   for (const it of items) {
     if (!it.mesh || it.mesh.faces.length === 0) continue;
@@ -189,10 +189,6 @@ export function exportSTL(doc: SceneDoc, opts: ExportOptions = {}): ExportResult
     for (let k = 0; k < 9; k++) w.f32(tris[o + k]);
     w.u16(0);
   }
-  return {
-    data: w.finish(),
-    mime: 'model/stl',
-    extension: 'stl',
-    warnings: count ? [] : ['No mesh faces to export'],
-  };
+  if (!count) warnings.push('No mesh faces to export');
+  return { data: w.finish(), mime: 'model/stl', extension: 'stl', warnings };
 }

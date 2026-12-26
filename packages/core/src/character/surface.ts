@@ -146,6 +146,26 @@ export function keepFaces(s: Surface, keep: readonly number[]): Surface {
   };
 }
 
+/**
+ * Where parts of a surface touch along an edge, more than two faces share it: past the first on either side of the
+ * edge they get corners of their own there, in the same place. Whatever works on meshes wants no more than two.
+ */
+export function partCrowded(s: Surface): void {
+  const n = s.positions.length / 3;
+  const taken = new Set<number>();
+  s.faces.forEach((f, i) => {
+    const own = new Map<number, number>();
+    f.forEach((a, k) => {
+      const b = f[(k + 1) % f.length];
+      // (two faces that lie against each other run along their edge in opposite directions)
+      if (!taken.has(a * n + b)) taken.add(a * n + b);
+      else
+        for (const v of [a, b]) if (!own.has(v)) own.set(v, s.positions.push(...at(s.positions, v)) / 3 - 1);
+    });
+    if (own.size) s.faces[i] = f.map((v) => own.get(v) ?? v);
+  });
+}
+
 /** Cuts away the part of a surface where `g` is negative. */
 export function trimSurface(s: Surface, g: (p: Readonly<Vec3>) => number, onto?: OntoSurface): Surface {
   return keepFaces(s, splitAlong(s, g, onto).positive);

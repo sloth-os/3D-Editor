@@ -59,20 +59,45 @@ Each is one undo step and works in Object Mode. `character.create` takes the fie
 | Parameter    | Default       | Meaning                                                          |
 | ------------ | ------------- | ---------------------------------------------------------------- |
 | `preset`     | none          | Somebody of the cast to start from; the other fields change them |
+| `about`      | none          | Who it is in words, see [In words](#in-words)                    |
 | `name`       | the preset's  | Name of the character; its parts are named after it              |
 | `location`   | the 3D cursor | Where the feet stand                                             |
 | `facing_deg` | 0             | Heading about +Z: 0 faces the front (−Y), 90 faces +X            |
 | `pose`       | `stand`       | Pose of the desk to start in                                     |
 
+### In words
+
+`about` takes what a script says of somebody, and `film_overview` sends it for every role:
+
+```json
+{ "op": "character.create", "params": { "name": "Bo", "about": "60, a bearded man in a thick grey coat" } }
+```
+
+| Read from it | Words, for example                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| Age          | `11`, `a girl`, `an old man`; from 55 on the hair is grey unless it is said to be otherwise |
+| Build        | `tall`, `small`, `thin`, `stout`, `strong`; `pale` and `dark-skinned`                       |
+| Hair         | `red-haired`, `blonde`, `long white hair`, `a grey bun`, `braids`, `curly`, `bald`          |
+| Beard        | `bearded`, `a long white beard`, `a moustache`, `unshaven`                                  |
+| Clothes      | Every item of the table [Clothes](#clothes), `cardigan`, `jeans`, `rucksack` and their like |
+| Their look   | Colours before the item, `striped`, `checked`, `spotted`, `long`, `thick`, `too large`      |
+| Creature     | `a small green creature`, `an old fox`, `a bear`; the colour is that of its coat            |
+| Trade        | `baker`, `sailor`, `fisherman`, `gardener`, `knight`, `astronaut`, `detective`, `musician`  |
+
+What the words leave open (skin, face, the other clothes) is left to chance by the name, so two
+people of whom a script says nothing do not look alike, and the same name always gives the same
+person; each `seed` gives another one whom the words fit. Hats, scarves and glasses are only put on
+when the words have them. A `preset` beside it gives what is left open instead, and every other
+field counts over the words. The answer's `wears` says what was read.
+
 `character.dress` takes `actor`, `preset` and the fields. Without a `height` the actor keeps the one
 it has, so that its steps still fit; a character of another age (a child for a grown-up) brings its
 own, and the answer then warns that walks made before slide and should be made again.
 
-`character.random` takes `seed`, `kind`, `detail`, `sex` (`man` or `woman`, for a child, an adult or
-an elder), `wears` (clothes it has on in any case, as in `clothes`) and the last four of these. The
-same values always give the same person, every other seed somebody else: build, face, hair and an
-outfit whose colours go together. The answer holds the `spec`, to go on with in `character.update`
-or `character.create`.
+`character.random` takes `seed`, `kind`, `detail` and the last four of these. The same seed and kind
+always give the same person, every other seed somebody else: build, face, hair and an outfit whose
+colours go together. The answer holds the `spec`, to go on with in `character.update` or
+`character.create`.
 
 ```json
 { "op": "character.random", "params": { "seed": 12, "kind": "elder", "detail": 0, "location": [3, 6, 0] } }
@@ -339,10 +364,10 @@ ahead again.
 | `blink`   | with eyes and head | Blink on the way                                                                                         |
 
 The eyes jump in 2 frames, the head starts 2 to 3 frames after them and takes 8, and the lids go
-with the eyes. The look follows a target that moves. Eyes turn 36° to the side and 26° up or down at
-the most; the rest is the head's. `head: 0.75` is how people look at what is not worth a turn: the
-eyes go farther than the face; high up it keeps the chin down. A look at a place makes an empty
-there, which can be moved and keyed.
+with the eyes. The look follows a target that moves, and of a swarm of lights its lamp. Eyes turn
+36° to the side and 26° up or down at the most; the rest is the head's. `head: 0.75` is how people
+look at what is not worth a turn: the eyes go farther than the face; high up it keeps the chin down.
+A look at a place makes an empty there, which can be moved and keyed.
 
 ### Blinks and idling
 

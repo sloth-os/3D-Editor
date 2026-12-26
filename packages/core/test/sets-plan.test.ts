@@ -4,6 +4,8 @@ import { SET_MOST } from '../src/sets/costs';
 import { SET_PROPS, buildProp, propKey } from '../src/sets/props';
 import { SET_TOKENS } from '../src/sets/palette';
 import { besideWall } from '../src/sets/planner';
+import { LANTERN_FLAME } from '../src/sets/props/things';
+import { roundSides, softBends } from '../src/sets/shape';
 import { writeSet } from '../src/sets/write';
 import { SceneDoc } from '../src/doc/scene-doc';
 import type { SetPlan } from '../src/sets/types';
@@ -127,6 +129,23 @@ describe('kinds of sets', () => {
     120_000,
   );
 
+  it.each(Object.keys(SET_KINDS.INTERIOR.variants))(
+    'a large %s with all it can hold stays within the budget of rooms',
+    (variant) => {
+      const plan = planSet({
+        kind: 'INTERIOR',
+        variant,
+        seed: 5,
+        size: SET_KINDS.INTERIOR.size[1],
+        density: 2,
+        age: 1,
+      });
+      const w = writeSet(SceneDoc.create({ empty: true }), plan, { name: 'Set', cameras: true });
+      expect(w.faces).toBeLessThan(SET_MOST.INTERIOR.faces);
+      expect(w.objects.length).toBeLessThan(SET_MOST.INTERIOR.objects);
+    },
+  );
+
   it.each(KINDS)('$id plans in each of its seasons', (k) => {
     for (const season of k.seasons) {
       const plan = planSet({ kind: k.id, season, size: k.size[0] });
@@ -180,6 +199,81 @@ describe('props of the sets', () => {
         ).toBe(true);
       }
     }
+  });
+
+  it('give clouds a round outline, which stands alone before the sky', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const { mesh } = buildProp('cloud', { size: 10, seed });
+      const p = mesh.positions;
+      const apart = (a: number, b: number) =>
+        Math.hypot(...[0, 1, 2].map((i) => p[a * 3 + i] - p[b * 3 + i]));
+      const longest = Math.max(
+        ...mesh.faces.flatMap((f) => f.map((v, i) => apart(v, f[(i + 1) % f.length]))),
+      );
+      // straight pieces of 1.4 m (a seventh of the cloud) made it a polygon
+      expect(longest, `seed ${seed}`).toBeLessThan(0.95);
+    }
+  });
+
+  it('are turned round: jars, mugs and lanterns have no corners up close, and an edge stays an edge', () => {
+    expect(roundSides(0.055)).toBeGreaterThanOrEqual(22);
+    expect(roundSides(0.004)).toBeLessThan(10);
+    // a gentle bend becomes three points on a curve, a lid's edge stays one
+    expect(
+      softBends([
+        [0, 0],
+        [0.1, 0],
+        [0.12, 0.1],
+        [0.1, 0.2],
+      ]),
+    ).toHaveLength(6);
+    for (const [model, item] of [
+      ['tableware', 'JAR'],
+      ['tableware', 'BOTTLE'],
+      ['tableware', 'MUG'],
+      ['thing', 'LANTERN'],
+    ]) {
+      const { mesh, max } = buildProp(model, { item });
+      const p = mesh.positions;
+      // straight pieces around the widest place: under a sixth of the radius
+      const radius = Math.max(...Array.from({ length: p.length / 3 }, (_, v) => p[v * 3 + 1]));
+      const level = Array.from({ length: p.length / 3 }, (_, v) => v).filter(
+        (v) => p[v * 3 + 1] > radius * 0.999,
+      );
+      const z = p[level[0] * 3 + 2];
+      const ring = mesh.faces.flatMap((f) =>
+        f.flatMap((v, i) => {
+          const w = f[(i + 1) % f.length];
+          const flat = Math.abs(p[v * 3 + 2] - z) < 1e-6 && Math.abs(p[w * 3 + 2] - z) < 1e-6;
+          const far = Math.min(Math.hypot(p[v * 3], p[v * 3 + 1]), Math.hypot(p[w * 3], p[w * 3 + 1]));
+          return flat && far > radius * 0.98
+            ? [Math.hypot(p[v * 3] - p[w * 3], p[v * 3 + 1] - p[w * 3 + 1])]
+            : [];
+        }),
+      );
+      expect(ring.length, item).toBeGreaterThan(20);
+      expect(Math.max(...ring), item).toBeLessThan(radius * 0.33);
+      expect(max[2], item).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('hold the flame of a lantern where its light is, in a glass one sees through', () => {
+    const { mesh, slots } = buildProp('thing', { item: 'LANTERN' });
+    const [flame, glass] = ['lamp', 'lamp_glass'].map((s) => slots.indexOf(s as (typeof slots)[number]));
+    const heights = (slot: number) =>
+      mesh.faces.flatMap((f, i) =>
+        mesh.faceMaterials[i] === slot ? f.map((v) => mesh.positions[v * 3 + 2]) : [],
+      );
+    expect(Math.min(...heights(flame))).toBeLessThan(LANTERN_FLAME);
+    expect(Math.max(...heights(flame))).toBeGreaterThan(LANTERN_FLAME);
+    expect(Math.min(...heights(glass))).toBeLessThan(Math.min(...heights(flame)));
+    expect(Math.max(...heights(glass))).toBeGreaterThan(Math.max(...heights(flame)));
+    expect(SET_TOKENS.lamp_glass.alpha ?? 1).toBeLessThan(0.5);
+    const plan = planSet({ kind: 'INTERIOR', variant: 'LAMP_ROOM' });
+    const lamp = plan.pieces.find((q) => q.key === 'hand_lamp')!;
+    const light = plan.lamps.find((l) => l.key === 'hand_lamp_light')!;
+    expect(Math.hypot(light.at[0] - lamp.at[0], light.at[1] - lamp.at[1])).toBeLessThan(0.01);
+    expect(light.at[2] - lamp.at[2]).toBeCloseTo(LANTERN_FLAME * 1.15, 2);
   });
 
   it('build the same mesh again', () => {

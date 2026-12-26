@@ -9,6 +9,7 @@ import type { SpeechCue } from '../doc/film-types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, FModifierData, ObjectData, PoseBone } from '../doc/types';
 import { FrameState } from '../eval/frame-state';
+import { swarmLamp, swarmOf } from '../fx/swarm';
 import { filmPictureAt, filmTimeline, stripLength, stripStart } from '../film/timeline';
 import { invert4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
@@ -435,6 +436,7 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
   const { meta } = requireCharacter(doc, character);
   const k = doc.getScene().fps / 24;
   return doc.transact(() => {
+    const warnings: string[] = [];
     let target: { id: string; bone?: string } | null = null;
     if (o.point) target = { id: lookPoint(doc, meta, o.point, o.from, o.along) };
     else if (o.camera) {
@@ -454,7 +456,16 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
       if (whole.id === meta.id)
         throw new OperatorError(`${meta.name} cannot look at itself: give another target`, 'INVALID_PARAMS');
       const arm = whole.type === 'ARMATURE' && whole.data ? doc.getArmature(whole.data) : null;
-      target = { id: whole.id, ...(arm?.bones.some((b) => b.name === 'head') ? { bone: 'head' } : {}) };
+      // the object of a swarm stays where it was made: its lamp flies along
+      const lamp = swarmLamp(whole);
+      target = {
+        id: lamp ?? whole.id,
+        ...(arm?.bones.some((b) => b.name === 'head') ? { bone: 'head' } : {}),
+      };
+      if (!lamp && swarmOf(whole))
+        warnings.push(
+          `'${whole.name}' has no lamp for the eyes to follow: they rest where it was made (fx.swarm {lamps: 1})`,
+        );
     }
     const jump = Math.max(1, Math.round(2 * k));
     const late = Math.round(2.5 * k);
@@ -471,7 +482,6 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
     };
     look(target, o.from);
     if (o.to !== undefined) look(null, o.to);
-    const warnings: string[] = [];
     // the lids drop for a moment while head and eyes go far
     if (o.blink ?? (eyes && !!head)) {
       const frames = [o.from + jump, ...(o.to !== undefined ? [o.to + jump] : [])].map((f) => Math.round(f));

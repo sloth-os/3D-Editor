@@ -44,7 +44,7 @@ function reach(scene: DeskScene, from: Readonly<Vec3>, dir: Readonly<Vec3>, fram
 }
 
 /** How much of the horizon in a picture (0 … 1) lies far away. */
-function openness(
+export function openness(
   scene: DeskScene,
   from: Readonly<Vec3>,
   [x, y]: readonly [number, number],

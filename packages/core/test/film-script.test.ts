@@ -76,7 +76,7 @@ describe('the scenes of a script', () => {
     });
     expect(
       who('OTTO, a keeper, sits. BEN, in the doorway, waves. ANNA, 30, runs, the lamp in her hand.'),
-    ).toEqual({ OTTO: ['a keeper', 'adult'], BEN: ['', 'adult'], ANNA: ['30', expect.any(String)] });
+    ).toEqual({ OTTO: ['a keeper', 'man'], BEN: ['', 'man'], ANNA: ['30', expect.any(String)] });
   });
 
   it('gives a line the time it takes to say', () => {

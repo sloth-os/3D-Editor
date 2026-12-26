@@ -31,7 +31,7 @@ export function castCalls(cast: readonly RoleBreakdown[], missing: readonly Role
     const name = role.name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
     const look = looks.get(role.name);
     return look
-      ? filmCall(look.operator, { name, ...look.params })
+      ? filmCall('character.create', { name, ...look })
       : filmCall('desk.actor_add', { kind: role.kind, name });
   });
 }

@@ -10,6 +10,7 @@ import {
   addRingSurface,
   markSharpEdges,
   smoothstep,
+  type LatheOpts,
   type SurfaceOpts,
 } from '../generate/builder';
 
@@ -166,6 +167,47 @@ export function addDrum(
   const start = b.vertexCount;
   addLathe(b, prof, segments, { smooth: true, ...opts });
   offset(b, start, at);
+}
+
+/** Sides of a round thing: enough that its outline looks round when the camera comes close to it. */
+export const roundSides = (radius: number): number =>
+  Math.min(36, Math.max(8, Math.ceil(Math.PI / Math.acos(1 - 0.0005 / Math.max(radius, 0.002)))));
+
+/** A profile with its gentle bends rounded: a belly is no polygon, and an edge stays an edge. */
+export function softBends(profile: readonly Vec2[]): Vec2[] {
+  const out: Vec2[] = [];
+  profile.forEach((p, i) => {
+    const [a, c] = [profile[i - 1], profile[i + 1]];
+    const before = a ? Math.hypot(p[0] - a[0], p[1] - a[1]) : 0;
+    const after = c ? Math.hypot(c[0] - p[0], c[1] - p[1]) : 0;
+    const short = Math.min(before, after);
+    const turn =
+      short > 0
+        ? Math.acos(
+            Math.max(
+              -1,
+              Math.min(1, ((p[0] - a[0]) * (c[0] - p[0]) + (p[1] - a[1]) * (c[1] - p[1])) / (before * after)),
+            ),
+          )
+        : 0;
+    if (short < 0.004 || turn < 0.15 || turn > 0.95) {
+      out.push([p[0], p[1]]);
+      return;
+    }
+    const cut = 0.4 * short;
+    const from: Vec2 = [p[0] - ((p[0] - a[0]) / before) * cut, p[1] - ((p[1] - a[1]) / before) * cut];
+    const to: Vec2 = [p[0] + ((c[0] - p[0]) / after) * cut, p[1] + ((c[1] - p[1]) / after) * cut];
+    out.push(from, [(from[0] + 2 * p[0] + to[0]) / 4, (from[1] + 2 * p[1] + to[1]) / 4], to);
+  });
+  return out;
+}
+
+/** A turned thing around the local Z axis: as round as it has to be, its gentle bends rounded. */
+export function addTurned(b: MeshBuilder, profile: readonly Vec2[], opts: LatheOpts = {}): void {
+  addLathe(b, softBends(profile), roundSides(Math.max(...profile.map((p) => p[0]))), {
+    smooth: true,
+    ...opts,
+  });
 }
 
 /** Moves the vertices added since `start` by `d`. */

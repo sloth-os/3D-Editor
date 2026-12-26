@@ -880,7 +880,8 @@ export function buildCloud(o: { size: number; seed: number }): Shape {
     const t = i < 5 ? (i - 2) / 2.3 : rng.spread(0.8);
     const r = u * (0.2 - 0.09 * Math.abs(t)) * rng.range(0.8, 1.2);
     const lift = i < 5 ? r * 0.45 : r * rng.range(0.6, 1.5) * (1 - Math.abs(t) * 0.6);
-    addIcoSphere(b, [t * u * 0.42, rng.spread(u * 0.08), lift], [r * 1.18, r, r * 0.86], 2, {
+    // (seen against the sky, coarser balls show their corners)
+    addIcoSphere(b, [t * u * 0.42, rng.spread(u * 0.08), lift], [r * 1.18, r, r * 0.86], 3, {
       mat: 0,
       smooth: true,
     });

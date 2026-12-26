@@ -15,6 +15,7 @@ import {
   updateCharacter,
   type CharacterObjects,
 } from './character';
+import { describedCharacterSpec } from './described';
 import { EXPRESSIONS, EXPRESSION_NAMES, FACE_CONTROLS, FACE_CONTROL_NAMES } from './face-controls';
 import { faceEvents } from './face-curves';
 import { registerFaceOperators } from './face-operators';
@@ -23,13 +24,7 @@ import { HAND_SHAPE_NAMES } from './hand-shape';
 import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
-import {
-  characterSpecSchema,
-  CLOTHES_SLOT,
-  mergeCharacterSpec,
-  resolveCharacter,
-  type CharacterSpec,
-} from './spec';
+import { characterSpecSchema, mergeCharacterSpec, resolveCharacter, type CharacterSpec } from './spec';
 
 /*
  * The operators of film characters: making one, casting one on an actor that is blocked already,
@@ -52,11 +47,19 @@ const characterField = z
 const SPEC_KEYS = Object.keys(spec) as (keyof CharacterSpec)[];
 
 /** The spec fields of an operator's parameters over a preset's. */
-function specOf(p: Record<string, unknown> & { preset?: CharacterPresetName }): CharacterSpec {
+function specOf(
+  p: Record<string, unknown> & { preset?: CharacterPresetName; about?: string; name?: string; seed?: number },
+): CharacterSpec {
   const own = Object.fromEntries(
     SPEC_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]),
   ) as CharacterSpec;
-  return p.preset ? mergeCharacterSpec(CHARACTER_PRESETS[p.preset].spec, own) : own;
+  const base = p.preset && CHARACTER_PRESETS[p.preset].spec;
+  if (p.about)
+    return mergeCharacterSpec(
+      describedCharacterSpec(p.about, { kind: own.kind, name: p.name, seed: p.seed, base }),
+      own,
+    );
+  return base ? mergeCharacterSpec(base, own) : own;
 }
 
 const round = (v: number, digits = 3): number => Math.round(v * 10 ** digits) / 10 ** digits;
@@ -133,6 +136,15 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       schema: z.object({
         name: z.string().min(1).max(64).optional().describe('Name (default: the preset’s, or the kind)'),
         preset: presetField,
+        about: z
+          .string()
+          .max(400)
+          .optional()
+          .describe(
+            'Who it is, as a script says it: "a bearded man in a thick grey coat". Age, build, hair, beard, trade, ' +
+              'clothes and their colours are read from it; what it leaves open is chosen by the name, always the ' +
+              'same for the same one, with each `seed` another one. The other fields count over it',
+          ),
         ...spec,
         location: vec3.optional().describe('Where the feet stand, in metres (default: the 3D cursor)'),
         facing_deg: z
@@ -175,15 +187,6 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           .default(1)
           .describe('Which person: every seed another one'),
         kind: spec.kind.describe('Age and sex (default: by chance)'),
-        sex: z
-          .enum(['man', 'woman'])
-          .optional()
-          .describe(
-            'Of a child, an adult or an elder: a boy or a girl, a man or a woman (default: by chance)',
-          ),
-        wears: spec.clothes.describe(
-          'What it wears for sure, in the place of what chance gives that part of the body',
-        ),
         detail: spec.detail,
         name: z.string().min(1).max(64).optional().describe('Name (default: the kind)'),
         location: vec3.optional().describe('Where the feet stand, in metres (default: the 3D cursor)'),
@@ -196,13 +199,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
         pose: z.enum(HUMAN_POSES).default('stand').describe('Pose to start in'),
       }),
       execute(ctx, p) {
-        const chosen = randomCharacterSpec(p.seed, p.kind, p.sex);
-        if (p.wears?.length) {
-          const mine = new Set<string>(p.wears.map((c) => CLOTHES_SLOT[c.item]));
-          // nobody wears trousers under a dress
-          if (p.wears.some((c) => c.item === 'dress')) mine.add('bottom');
-          chosen.clothes = [...chosen.clothes!.filter((c) => !mine.has(CLOTHES_SLOT[c.item])), ...p.wears];
-        }
+        const chosen = randomCharacterSpec(p.seed, p.kind);
         if (p.detail !== undefined) chosen.detail = p.detail;
         const r = createCharacter(ctx.doc, chosen, {
           name: p.name,

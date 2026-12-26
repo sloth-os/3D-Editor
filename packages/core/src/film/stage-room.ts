@@ -4,7 +4,7 @@ import { deskProp, projectPoint, viewFromPose, type CameraView, type DeskScene }
 import { DESK_PROPS } from '../desk/props';
 import type { RaycastTarget } from '../generate/spatial';
 import type { Vec3 } from '../math/types';
-import { bodyHit, footingOn, joinCasters, type SolidCaster } from '../sets/space';
+import { bodyHit, footingOn, joinCasters, type SetSpace, type SolidCaster } from '../sets/space';
 import { isCalled } from './stage-marks';
 import { bodyCircles, type StageBox, type StageRoom, type StageThing } from './stage-plan';
 import { setCameraSpots, showsPlace } from './stage-shots';
@@ -201,9 +201,24 @@ function thingsCalled(
     .filter((f) => f.how === best)
     .map(({ label, min, max }) => {
       const ground = space?.groundAt((min[0] + max[0]) / 2, (min[1] + max[1]) / 2) ?? 0;
-      // what hangs on a wall or stands on a table is over the floor one stands on
-      return { label, min, max, floor: min[2] - ground < 0.5 && min[2] > ground - 0.5 ? min[2] : ground };
+      // what hangs on a wall or lies on a table is over the floor one stands on
+      const near = Math.abs(min[2] - ground) < 0.5 && !(space && overFloor(space, min, max, ground));
+      return { label, min, max, floor: near ? min[2] : ground };
     });
+}
+
+/** Whether a thing is higher than a step over the ground that most of its surroundings are level with. */
+function overFloor(space: SetSpace, min: Vec3, max: Vec3, ground: number): boolean {
+  if (min[2] - ground < 0.25) return false;
+  let low = 0;
+  for (let k = 0; k < 8; k++) {
+    const [c, s] = [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)];
+    const x = (min[0] + max[0]) / 2 + c * ((max[0] - min[0]) / 2 + 0.9);
+    const y = (min[1] + max[1]) / 2 + s * ((max[1] - min[1]) / 2 + 0.9);
+    const at = space.footing(x, y, min[2] + 0.1);
+    if (at !== null && at < ground + 0.15) low++;
+  }
+  return low >= 4;
 }
 
 // ---------------------------------------------------------------------------- what one sits and lies on

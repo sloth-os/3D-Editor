@@ -529,7 +529,7 @@ const sceneOp = defineOperator({
     next.world = mergeWorld(next.world, p.world);
     next.lights = mergeLights(doc, next.lights, p.lights);
     next.look = mergeLook(next.look, p.look);
-    if (hide.length || show.length) next.objects = takeOut(next.objects, hide, show);
+    if (hide.length || show.length) next.objects = takeOut(doc, next.objects, hide, show);
     // a set the film does not know as one yet would hide nothing in the other scenes
     const sets = next.set && !film.sets.includes(next.set) ? [...film.sets, next.set] : film.sets;
     doc.updateFilm({
@@ -676,7 +676,7 @@ const shotOp = defineOperator({
       const [hide, show] = out[i];
       if (hide.length || show.length) {
         const scene = doc.getFilm().scenes[p.scene ?? base.scene];
-        patch.objects = takeOut(base.objects, hide, show, scene?.objects);
+        patch.objects = takeOut(doc, base.objects, hide, show, scene?.objects);
       }
       if (p.lines) {
         const number = p.scene ?? base.scene;

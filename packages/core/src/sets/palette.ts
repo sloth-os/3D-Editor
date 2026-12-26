@@ -116,6 +116,8 @@ export const SET_TOKENS = {
   glass: t('Window Glass', '#6f8a96', 0.12),
   pane: t('Lit Windows', '#ffb765', 0.6, { glow: 1.7 }),
   lamp: t('Lamp Light', '#ffc06a', 0.5, { glow: 4 }),
+  // the glass round a flame, warm with its light
+  lamp_glass: t('Lamp Glass', '#ffc98a', 0.1, { alpha: 0.3, glow: 0.9 }),
   ember: t('Embers', '#ff7a35', 0.8, { glow: 4 }),
   sky_pane: t('Bright Windows', '#dcebf5', 0.8, { glow: 1.4 }),
   // rooms
@@ -157,7 +159,7 @@ export const SET_TOKENS = {
   net: t('Nets', '#5f8f8a', 0.95),
   oilskin: t('Buoys', '#f08a2c', 0.5, { accent: true }),
   // clear glass one sees and films through
-  clear: t('Clear Glass', '#cfe3e6', 0.06, { alpha: 0.13 }),
+  clear: t('Clear Glass', '#cfe3e6', 0.16, { alpha: 0.13 }),
   lens: t('Lens Glass', '#cfe8dc', 0.05, { alpha: 0.42 }),
   bulb: t('Dark Lamp', '#e9e4d2', 0.25),
   red_lamp: t('Red Light', '#ff4a30', 0.5, { glow: 5 }),

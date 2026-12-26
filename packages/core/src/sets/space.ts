@@ -6,7 +6,7 @@ import { SceneRaycaster, type RaycastTarget, type SceneHit } from '../generate/s
 import { evaluateScene } from '../eval/evaluate';
 import { collectionMembers } from '../instancing/collections';
 import type { MeshData } from '../mesh/types';
-import { readSet, SET_PROPS_KEYS } from './write';
+import { readSet, surfaceOf, type SurfaceKind } from './write';
 
 /*
  * What the sets of a film put in the way of cameras and people: the meshes of their collections and the
@@ -42,12 +42,6 @@ const FOOT = [
   [-0.07, -0.05],
 ] as const;
 
-const WATER = /\b(water|sea|ocean|lake|pond|river|pool|stream|lagoon|creek|brook|canal)\b/i;
-const GROUND =
-  /\b(ground|floor|terrain|street|road|path|paving|pavement|lawn|sand|beach|field|deck|snow|dirt|yard)\b/i;
-
-type PartKind = 'GROUND' | 'WATER' | 'SOLID';
-
 /** A piece of a set in findings: the object and what to call it. */
 export interface SetPieceRef {
   owner: string;
@@ -61,7 +55,7 @@ export interface SetPiece extends SetPieceRef {
 }
 
 interface Part extends SetPieceRef {
-  kind: PartKind;
+  kind: SurfaceKind;
   /** By material slot: 1 seen through, 2 drawn from its front alone. */
   faces: Uint8Array;
 }
@@ -465,7 +459,7 @@ export function readSetPieces(
     if (!o.mesh?.faces.length || !o.renderVisible || !members.has(o.id) || deskOwn(o.id)) continue;
     const target = { id: o.id, objectId: o.id, instancer: null, mesh: o.mesh, matrix: o.worldMatrix };
     (moves(o.id) ? moving : still).push(target);
-    parts.set(o.id, { owner: o.id, label: o.name, kind: kindOf(o.data), faces: facesOf(doc, o.data) });
+    parts.set(o.id, { owner: o.id, label: o.name, kind: surfaceOf(o.data), faces: facesOf(doc, o.data) });
   }
   const tall = new Map<MeshData, number>();
   for (const i of ev.instances) {
@@ -530,15 +524,6 @@ function roomsOf(
       ...halls.map((b) => ({ owner: set, label: 'Hallway', ...reaching(b, HALL_REACH_M) })),
     ];
   });
-}
-
-function kindOf(o: ObjectData): PartKind {
-  const key = o.custom_props[SET_PROPS_KEYS.key];
-  // single things of a set stand on its ground; the surfaces made for it are named for what they are
-  if (typeof key === 'string' && o.custom_props[SET_PROPS_KEYS.placed] !== undefined) return 'SOLID';
-  const name = `${typeof key === 'string' ? key.replace(/_/g, ' ') : ''} ${o.name}`;
-  if (WATER.test(name)) return 'WATER';
-  return GROUND.test(name) ? 'GROUND' : 'SOLID';
 }
 
 function facesOf(doc: SceneDoc, o: ObjectData): Uint8Array {

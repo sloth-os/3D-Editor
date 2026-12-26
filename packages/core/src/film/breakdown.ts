@@ -2,11 +2,11 @@ import { lineSeconds } from '../audio/voice/saying';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { FilmRole, VoiceSettings } from '../doc/types';
 import { defaultRole, defaultSceneInfo, defaultVoice } from '../doc/film-defaults';
+import { beings, kindInWords } from '../character/described';
 import { ACTOR_PALETTE, type ActorKind } from '../desk/characters/types';
 import { DESK_PROPS } from '../desk/props';
 import { isGroupName, isNarratorName, nameBook, type NameBook } from './beats';
 import { fountainPlain, parseFountain, type FountainScript } from './fountain';
-import { roleSex, type RoleSaid } from './role-looks';
 import { withSet } from './scene-set';
 import { scenesOf, type Daytime, type ScriptScene, type ScriptTiming } from './scenes';
 import { scriptWords } from './script-words';
@@ -133,15 +133,14 @@ function kindOf(
   age: number | null,
   called: 'he' | 'she' | null,
 ): ActorKind | null {
-  const all = `${name} ${words}`;
+  const all = `${name}, ${words}`;
+  const who = beings(all).join(', ');
   if (isNarratorName(name) || isGroupName(name)) return null;
-  for (const [re, kind] of ANIMALS) if (re.test(all)) return kind;
-  if (age !== null && age < 4) return 'toddler';
-  if (age !== null && age < 14) return 'child';
-  if (age !== null && age >= 65) return 'elder';
-  const she = called === 'she' || /\b(?:woman|girl|mother|lady|sister|queen|mrs|ms|miss)\b/i.test(all);
-  const he = called === 'he' || /\b(?:man|boy|father|brother|king|mr|sir)\b/i.test(all);
-  return she ? 'woman' : he ? 'man' : 'adult';
+  for (const [re, kind] of ANIMALS) if (re.test(who)) return kind;
+  const told = kindInWords(all, age);
+  if (told && told !== 'man' && told !== 'woman') return told;
+  // (how the script calls somebody counts over a word)
+  return called ? (called === 'she' ? 'woman' : 'man') : (told ?? 'adult');
 }
 
 /** Breaks a script down. */
@@ -316,10 +315,10 @@ const voiceGroup = (pitch: number): number => (pitch < 155 ? 0 : pitch < 235 ? 1
 
 /** A voice for a character: by what it is, and a little different from those the cast has already. */
 export function roleVoice(
-  role: RoleSaid & Pick<RoleBreakdown, 'age'>,
+  role: Pick<RoleBreakdown, 'kind' | 'age' | 'called'>,
   others: readonly VoiceSettings[] = [],
 ): VoiceSettings {
-  const low = roleSex(role) === 'man';
+  const low = role.kind === 'man' || role.called === 'he';
   const group = role.kind === 'child' || role.kind === 'toddler' ? 2 : low ? 0 : 1;
   const base = VOICES[group];
   const like = others.filter((v) => voiceGroup(v.pitch) === group).length;

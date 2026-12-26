@@ -143,10 +143,12 @@ const EXTRAS: Record<'grown' | 'child', readonly (Piece | null)[]> = {
   ],
 };
 
-const CUTS: Record<'man' | 'woman' | 'child' | 'toddler' | 'elder', readonly HairStyle[]> = {
+const CUTS: Record<'man' | 'woman' | 'child' | 'boy' | 'girl' | 'toddler' | 'elder', readonly HairStyle[]> = {
   man: ['side_part', 'short', 'tousled', 'undercut', 'combed_back', 'curls', 'spiky', 'long'],
   woman: ['bob', 'fringe', 'long', 'ponytail', 'bun', 'curls', 'braids', 'short', 'side_part'],
   child: ['tousled', 'bob', 'fringe', 'ponytail', 'braids', 'short', 'spiky', 'curls'],
+  boy: ['tousled', 'short', 'spiky', 'curls', 'side_part'],
+  girl: ['bob', 'fringe', 'ponytail', 'braids', 'long'],
   toddler: ['short', 'tousled'],
   elder: ['combed_back', 'wreath', 'bun', 'bob', 'side_part', 'curls'],
 };
@@ -155,12 +157,8 @@ const SHAPES: readonly FaceShapeName[] = ['oval', 'round', 'square', 'heart', 'l
 const NOSES: readonly NoseName[] = ['button', 'snub', 'round', 'straight', 'long', 'broad', 'hooked'];
 const KINDS: readonly HumanoidKind[] = ['man', 'woman', 'man', 'woman', 'child', 'child', 'elder', 'toddler'];
 
-/** A person by chance: the same seed, kind and sex give the same one. `sex` tells of a child, an adult or an elder. */
-export function randomCharacterSpec(
-  seed: number,
-  kind?: HumanoidKind,
-  sex?: 'man' | 'woman' | null,
-): CharacterSpec {
+/** A person by chance: the same seed, kind and sex give the same one. `sex`: when a child or an old one is known to be it. */
+export function randomCharacterSpec(seed: number, kind?: HumanoidKind, sex?: 'he' | 'she'): CharacterSpec {
   let n = 0;
   const u = (): number => chance(seed, 500 + n++);
   const pick = <T>(list: readonly T[]): T => list[Math.min(list.length - 1, Math.floor(u() * list.length))];
@@ -169,14 +167,17 @@ export function randomCharacterSpec(
 
   const first = pick(KINDS);
   const who = kind ?? first;
-  const drawn = who === 'man' || (who !== 'woman' && u() < 0.5);
-  const manly = sex && who !== 'man' && who !== 'woman' ? sex === 'man' : drawn;
+  const coin = who === 'man' || (who !== 'woman' && u() < 0.5);
+  const manly = sex ? sex === 'he' : coin;
   const small = who === 'child' || who === 'toddler';
   const look = pick(LOOKS);
   const dark = LOOKS.indexOf(look) > 3;
   const palette = pick(PALETTES);
 
-  const cuts = CUTS[who === 'adult' ? (manly ? 'man' : 'woman') : who];
+  const cuts =
+    CUTS[
+      who === 'adult' ? (manly ? 'man' : 'woman') : who === 'child' && sex ? (manly ? 'boy' : 'girl') : who
+    ];
   let style = dark && !small && u() < 0.6 ? pick(TIGHT) : pick(cuts);
   if (who === 'elder') {
     if (manly && (style === 'bun' || style === 'bob')) style = 'wreath';

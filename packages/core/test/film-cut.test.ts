@@ -62,6 +62,15 @@ describe('film.trim', () => {
     expect(no('film.trim', { shot: 'A', start_by: 4, mode: 'ROLL' })).toMatch(/no neighbour/);
   });
 
+  it('says when a shot shows what another one shows, but not of a cut that is rolled', () => {
+    const { ok, reports } = cut();
+    ok('film.trim', { shot: 'B', end_by: 12, mode: 'ROLL' });
+    ok('film.trim', { shot: 'B', start_by: -8, mode: 'ROLL' });
+    expect(reports.join()).not.toMatch(/seen twice/);
+    ok('film.trim', { shot: 'B', end_by: 5 });
+    expect(reports.join()).toMatch(/shot C shows too: the action is seen twice/);
+  });
+
   it('counts film frames, also of a shot in slow motion', () => {
     const { doc, ok } = cut();
     ok('film.shot', { shot: 'B', speed: 0.5 });

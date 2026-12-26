@@ -3,9 +3,10 @@ import { isHumanoidKind } from '../desk/characters/kinds';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { DeskScene } from '../desk/layout';
 import { defaultSceneInfo } from '../doc/film-defaults';
+import { IN_HAND_M } from './perform-hands';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { SceneActing, ScenePlace } from '../doc/types';
-import { swarmBox, swarmOf, type SwarmData } from '../fx/swarm';
+import { swarmBox, swarmLamp, swarmOf, type SwarmData } from '../fx/swarm';
 import { whileStill } from '../eval/still';
 import { emittersOf } from '../fx/tracks';
 import type { Mat4, Vec3 } from '../math/types';
@@ -32,7 +33,7 @@ import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
 import { headNoun, wholeOf } from './script-words';
-import { describedAs, isCalled, mainMark } from './stage-marks';
+import { fitsWords, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
 import { stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
@@ -45,9 +46,6 @@ import { filmTimeline } from './timeline';
  * lip-sync on the characters (perform-write.ts), as keys anybody can change afterwards. What was written is marked
  * in the scene (FilmSceneInfo.acting): whoever was animated or changed by hand keeps what they do.
  */
-
-/** A thing larger than this is not taken into a hand (m). */
-const IN_HAND_M = 0.6;
 
 /** How the scene is acted. */
 export interface PerformOptions {
@@ -294,6 +292,12 @@ function boxFrom(by: Mat4, b: { min: Vec3; max: Vec3 }): { min: Vec3; max: Vec3 
   return { min: side(Math.min), max: side(Math.max) };
 }
 
+/** Whether two readings are of one thing: by its object, else by where it is. */
+const sameThing = (a: PerformThing, b: PerformThing): boolean => {
+  const [x, y] = [a.id ?? a.touch, b.id ?? b.touch];
+  return x && y ? x === y : a.label === b.label && a.min.every((v, i) => Math.abs(v - b.min[i]) < 0.05);
+};
+
 /** The set of a scene as its people find it: marks, room, and the things the script calls by a word. */
 function placeOf(
   doc: SceneDoc,
@@ -365,7 +369,7 @@ function placeOf(
       const box = swarmBox(s, frame, times.fps);
       const [a, b] = [transformPoint3(m, box.min), transformPoint3(m, box.max)];
       const side = (f: (...v: number[]) => number) => [0, 1, 2].map((i) => f(a[i], b[i])) as Vec3;
-      return { min: side(Math.min), max: side(Math.max), id: s.lights[s.lights.length >> 1] ?? null };
+      return { min: side(Math.min), max: side(Math.max), id: swarmLamp({ swarm: s }) };
     };
     const first = moves(times.start);
     return { label, ...first, floor: first.min[2], small: false, effect: true, moves };
@@ -403,7 +407,9 @@ function placeOf(
       hit = (room.things?.(word) ?? []).map((t) =>
         thing(t, objects.find((x) => x.name === t.label && isCalled(x.name, word) === 2)?.id ?? null),
       );
-      if (!hit.length) hit = named(word);
+      // what somebody made and named so is there next to what the set has of that kind
+      const known = hit;
+      hit = [...known, ...named(word).filter((t) => !known.some((x) => sameThing(x, t)))];
       found.set(word, hit);
     }
     return hit;
@@ -417,7 +423,7 @@ function placeOf(
       const own = all(headNoun(what));
       const whole = own.length ? null : wholeOf(what);
       return [...(whole ? all(headNoun(whole)) : own)].sort(
-        (a, b) => describedAs(b.label, what) - describedAs(a.label, what) || far(a, near) - far(b, near),
+        (a, b) => fitsWords(b.label, what) - fitsWords(a.label, what) || far(a, near) - far(b, near),
       );
     },
   };

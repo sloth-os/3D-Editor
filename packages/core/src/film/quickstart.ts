@@ -25,8 +25,9 @@ export type QuickstartStage = (typeof QUICKSTART_STAGES)[number];
 
 const STEPS_OF = {
   SCRIPT: ['breakdown'],
-  SHOTS: ['cast', 'sets', 'effects', 'shots'],
-  ACTING: ['voices', 'acting', 'titles'],
+  SHOTS: ['cast', 'sets', 'things', 'effects', 'shots'],
+  // (lightning strikes in the sky of a picture: once the cameras stand)
+  ACTING: ['voices', 'acting', 'effects', 'titles'],
   // (all of these go by the final lengths of the shots)
   LIGHT: ['light'],
   SURFACES: ['surfaces'],
@@ -148,6 +149,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
         if (step.state === 'optional' && id !== 'subtitles' && id !== 'surfaces') break;
         const calls = step.calls
           .filter(seen)
+          .filter((c) => c.operator !== 'fx.bolt' || of !== 'SHOTS')
           .map(known)
           .map(adapted)
           .filter((c) => {

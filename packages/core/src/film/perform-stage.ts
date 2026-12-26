@@ -5,7 +5,7 @@ import type { TogetherPlace, TogetherWhat } from '../clips/act/together';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
-import { describedAs, isCalled, type StageMark } from './stage-marks';
+import { fitsWords, isCalled, type StageMark } from './stage-marks';
 import type { StageBody, StageRoom, StageThing } from './stage-plan';
 
 /*
@@ -352,7 +352,7 @@ export class PerformStage {
    */
   things(what: string, near: Readonly<Vec3>): PerformThing[] {
     const off = (t: PerformThing): number => flat(middle(t), near);
-    const fits = (t: PerformThing): number => describedAs(t.label, what);
+    const fits = (t: PerformThing): number => fitsWords(t.label, what);
     return this.o
       .things(what, near)
       .map((t) => {

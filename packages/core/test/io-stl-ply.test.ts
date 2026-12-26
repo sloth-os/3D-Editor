@@ -13,6 +13,7 @@ import {
   transformPoint3,
   type Vec3,
 } from '../src';
+import { addEmitters, fxScene } from './fx-helpers';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -138,6 +139,29 @@ describe('export selection and modifiers', () => {
       for (let i = 2; i < m.positions.length; i += 3) m.positions[i] += p.offset;
       return m;
     },
+  });
+
+  it('names the soft particles that no format holds', () => {
+    const s = fxScene();
+    const { doc } = s;
+    const box = doc.addObject({
+      type: 'MESH',
+      name: 'Box',
+      data: doc.addMesh('Box', createCube({ size: 1 })),
+    });
+    const coins = addEmitters(s, { Coins: { draw: 'OBJECTS', objects: [box] } }, { name: 'Coins' });
+    const formats = ['glb', 'obj', 'stl', 'ply'] as const;
+    // copies of an object are in the file as any object
+    for (const f of formats) expect(exportScene(doc, f).warnings, f).toEqual([]);
+    const soft = 'Soft particles (fire, smoke, weather, swarms) are not exported: ';
+    const smoke = addEmitters(s, { Smoke: {} }, { name: 'Smoke' });
+    s.ok('fx.swarm', { name: 'Lights', count: 3, path: [{ frame: 1, at: [0, 0, 1], form: 'CLOUD' }] });
+    for (const f of formats) expect(exportScene(doc, f).warnings, f).toContain(`${soft}'Lights', 'Smoke'`);
+    // only what was asked for
+    for (const f of formats) expect(exportScene(doc, f, { objectIds: [box, coins] }).warnings, f).toEqual([]);
+    for (let i = 0; i < 4; i++) addEmitters(s, { Smoke: {} }, { name: `Smoke ${i}` });
+    expect(exportScene(doc, 'obj', { objectIds: [smoke] }).warnings).toContain(`${soft}'Smoke'`);
+    expect(exportScene(doc, 'obj').warnings![0]).toMatch(/'Lights', 'Smoke', 'Smoke 0', 'Smoke 1', 2 more$/);
   });
 
   it('applies modifier stacks by default and skips objects hidden for render', () => {

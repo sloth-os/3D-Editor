@@ -1,3 +1,4 @@
+import { sexOf, sexOfName } from '../character/he-she';
 import { moodDeed, readDeed, type ScriptDeed } from './deeds';
 import type { FountainElement } from './fountain';
 import { fountainPlain, isCapitals } from './fountain';
@@ -307,18 +308,31 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
     if (who.length) last = who[0];
   }
   const called = new Map<string, 'he' | 'she'>();
-  for (const name of names) if (!votes.get(name) && calledBy(name)) called.set(name, calledBy(name)!);
   for (const [name, n] of votes) if (n) called.set(name, n > 0 ? 'she' : 'he');
+  // nobody says he or she of them: what they are introduced as, 'PIM, 9, a boy in a yellow coat', 'OLD WOMAN', or
+  // what most who are named so are
+  for (const name of names) {
+    if (called.has(name)) continue;
+    const kind =
+      sexOf(name) ??
+      sentences.reduce<'he' | 'she' | null>((known, s) => {
+        if (known) return known;
+        const words = scriptWords(s);
+        const hit = find(words.map((w) => w.word)).find((x) => x.name === name && !x.owns);
+        if (!hit) return null;
+        const last = words[hit.to - 1];
+        const after = /^\s*(?:\([^)]*\)|,\s*\d+)?\s*,\s*(?:\d+,\s*)?(?:an?|the)\s+([^,.;:]+)/i.exec(
+          s.slice(last.at + last.word.length),
+        );
+        // 'the old woman HALDA'
+        const before = /\b(?:an?|the)\s+([^,.;:]+)$/i.exec(s.slice(0, words[hit.at].at).trimEnd());
+        return sexOf((after?.[1] ?? before?.[1] ?? '').split(/\s+(?:in|with|of|who|from|and)\s+/i)[0]);
+      }, null) ??
+      sexOfName(name);
+    if (kind) called.set(name, kind);
+  }
   return { names, find, called };
 }
-
-const HE =
-  /\b(?:grandpa|grandad|granddad|grandfather|father|dad|daddy|papa|uncle|brother|son|nephew|husband|king|prince|lord|sir|mr|man|boy|gentleman|waiter)\b/i;
-const SHE =
-  /\b(?:grandma|granny|grandmother|mother|mum|mom|mommy|mama|aunt|auntie|sister|daughter|niece|wife|queen|princess|lady|madam|mrs|ms|miss|woman|girl|waitress)\b/i;
-/** Whether a name says by itself that somebody is a he or a she: 'GRANDPA JOE'. */
-const calledBy = (name: string): 'he' | 'she' | null =>
-  HE.test(name) ? 'he' : SHE.test(name) ? 'she' : null;
 
 /** Kinds of action nothing without life does: of the wind, 'takes the sail' is how things are. */
 const LIVING: ReadonlySet<ActKind> = new Set(['LOOK', 'HANDLE', 'POSE', 'FACE', 'SPEAK', 'TOUCH', 'WAIT']);

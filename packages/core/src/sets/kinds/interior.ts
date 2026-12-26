@@ -1310,7 +1310,18 @@ const workshop = (c: Ctx): Dressed => {
     room.on(bench, -e + 0.75, 0.12, 0.88, 'pencils', 'thing', { item: 'PENCILS' });
     room.on(bench, 0.1, -0.06, 0.88, 'papers', 'thing', { item: 'PAPERS', seed: 3 }, 0.2);
     room.on(bench, e - 0.8, 0.14, 0.88, 'mug', 'tableware', { item: 'MUG' }, 0.5);
-    room.place('stool', 'chair', { style: 'STOOL', seat: 0.62 }, bench.x + e + 0.1, d - 1.2, 0.3);
+    // beside the mark before the bench, turned to it: who sits down to work does so here
+    const side = bx + 0.1 > bench.x ? -1 : 1;
+    const stool = room.place(
+      'stool',
+      'chair',
+      { style: 'STOOL', seat: 0.5 },
+      bench.x + side * Math.min(e - 0.3, 0.85),
+      d - 0.98,
+      Math.PI,
+      { near: 0.4 },
+    );
+    if (stool) seat(c, 'bench', stool, 0.5, 'on the stool at the workbench');
   }
   const side = room.against(
     'back',

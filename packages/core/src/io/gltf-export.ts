@@ -412,7 +412,7 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
   };
   const w = new GltfWriter();
   const evaluator = new SceneEvaluator(doc);
-  const { scene, items } = collectExport(doc, opts, evaluator);
+  const { scene, items, warnings: missing } = collectExport(doc, opts, evaluator);
   const json = w.json;
   const render = scene.render;
   const applyModifiers = opts.applyModifiers !== false;
@@ -1862,6 +1862,7 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
           : 'meshes without UVs cannot use its image textures';
     warn(`Material '${m?.name ?? names[0]}' is exported as ${names.length} glTF materials (${list}): ${why}`);
   }
+  for (const m of missing) warn(m);
   if (!nodes.length) warn('No objects to export');
   const rootNodes = order.filter((n) => !n.parent).map((n) => n.index);
   json.scene = 0;

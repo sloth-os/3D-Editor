@@ -125,6 +125,8 @@ class Performance extends PerformHands {
       else this.byItself(b, t);
       return;
     }
+    const empty = first.here ? this.holdsIt(first, b.text) : null;
+    if (empty) this.s.leave(b.text, t.from, empty);
     if (!b.deeds.length) return;
     const already = this.s.acts.length;
     this.s.hurried = 0;
@@ -187,7 +189,7 @@ class Performance extends PerformHands {
   private byItself(b: ScriptBeat, t: ScriptTime): void {
     const what = b.happens || b.subject || b.things[0] || '';
     this.s.now = t.from;
-    const seen = b.kind !== 'WAIT' && !!what && this.gaze.shown(what, t.from, b.text);
+    const seen = b.kind !== 'WAIT' && !!what && this.gaze.shown(what, t.from, t.to, b.text);
     if (LOUD.test(b.text))
       for (const p of this.s.players.values()) {
         const clip = p.here && p.stance !== 'lie' ? this.o.clip(p.b.who, 'startle', '', p.stance) : null;
@@ -273,7 +275,11 @@ class Performance extends PerformHands {
     }
     let goal = this.goalFor(p, d, b, leaves ? null : lead, leaves);
     if (leaves) goal = lead?.way ? (this.goals.besideOf(p, lead) ?? goal) : goal;
-    if (passage === 'IN' && (!goal || (goal.places[0] && flat(goal.places[0], p.at) < 1)))
+    // who comes in by the door does not go to it
+    if (
+      passage === 'IN' &&
+      (!goal || DOOR.test(goal.what) || (goal.places[0] && flat(goal.places[0], p.at) < 1))
+    )
       goal = this.goals.comesTo(p, this.part) ?? goal;
     if (d.kind === 'ENTER' && !goal) goal = this.goals.comesTo(p, this.part);
     if (!goal) {

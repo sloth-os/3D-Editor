@@ -21,6 +21,8 @@ import {
   keepsDiffuse,
   keepsGloss,
   LIT_STRIDE,
+  highlightSpread,
+  rimShare,
   strandDirections,
   TOON_AMBIENT,
   TOON_SHADE,
@@ -1072,7 +1074,20 @@ export class Rasterizer {
     const wc = this.wireColor;
     const flip = back ? -1 : 1;
     const zMin = this.zMin;
+    // barycentric increments per pixel row (neighbour pixels for the procedural bump)
+    const b0 = (x2 - x1) * inv;
+    const b1 = (x0 - x2) * inv;
+    const b2 = (x1 - x0) * inv;
     this.filmOf = this.film ? (mat.film ?? null) : null;
+    if (this.film && this.mode === SHADE_MATERIAL) {
+      let turn2 = 0;
+      for (let k = 4; k < 7; k++) {
+        const gx = a0 * S[oa + k] + a1 * S[ob + k] + a2 * S[oc + k];
+        const gy = b0 * S[oa + k] + b1 * S[ob + k] + b2 * S[oc + k];
+        turn2 += gx * gx + gy * gy;
+      }
+      this.film.at.spread = highlightSpread(turn2 * this.shadingBlock * this.shadingBlock);
+    }
     if (this.film?.toon) {
       // how far the surface turns from one output pixel to the next
       const turn = (p: number, q: number) =>
@@ -1091,10 +1106,6 @@ export class Rasterizer {
     const ms = this.mapSampler;
     let mapsReady = false;
     const serial = proc ? (this.triSerial = (this.triSerial + 1) | 0) : 0;
-    // barycentric increments per pixel row (neighbour pixels for the procedural bump)
-    const b0 = (x2 - x1) * inv;
-    const b1 = (x0 - x2) * inv;
-    const b2 = (x1 - x0) * inv;
     const depth = this.depth;
     const color = this.color;
     const cov = this.cov;
@@ -1820,7 +1831,9 @@ export class Rasterizer {
     const f0r = fd * (1 - met) + br * met;
     const f0g = fd * (1 - met) + bg * met;
     const f0b = fd * (1 - met) + bb * met;
-    const rough = m.roughness < 0.02 ? 0.02 : m.roughness > 1 ? 1 : m.roughness;
+    let rough = m.roughness < 0.02 ? 0.02 : m.roughness > 1 ? 1 : m.roughness;
+    const spread = this.film !== null && !m.water ? this.film.at.spread : 0;
+    if (spread > 1e-3) rough = Math.sqrt(Math.sqrt(Math.min(1, rough ** 4 + spread)));
     const amb = this.ambient;
     let r: number;
     let g: number;
@@ -1948,6 +1961,10 @@ export class Rasterizer {
     // height-correlated visibility, Schlick Fresnel
     const alpha = rough * rough;
     const nv = ndv > 1e-4 ? ndv : 1e-4;
+    if (film !== null) {
+      const square = this.faceNx * vx + this.faceNy * vy + this.faceNz * vz;
+      gloss *= film.at.rim = m.water ? 1 : rimShare(ndv, square);
+    }
     const unlit = this.unlit;
     for (let i = 0; i < this.lightCount; i++) {
       if (unlit !== null && unlit[i] === 1) continue;

@@ -600,12 +600,17 @@ Lamps go along with them and light the grass, the face and the wall they pass.
       "turns": 3.5, "round": "Lighthouse", "turn_radius": 4.6 }
   ]
 }
-// fx.swarm: a single firefly that lands on a hand
+// fx.swarm: a single firefly that comes into her hands
 { "count": 1, "path": [
   { "frame": 1, "at": [3, 0, 2], "form": "CLOUD" },
-  { "frame": 60, "object": "Mira", "bone": "hand.R", "at": [0, 0, 0.05], "form": "FILL", "radius": 0 }
+  { "frame": 60, "object": "Mira", "bone": "palms", "form": "FILL", "radius": 0 }
 ] }
 ```
+
+`palms` is the place in both hands, `palm.L` and `palm.R` in one: over an open palm, and among the
+palms while they are closed over each other, so that a light shines out between the fingers. A place
+is where the hands are at its frame; for hands that move, such as those of the clip `open_hands`,
+give a place every quarter of a second until it flies on.
 
 The last light needs time from place to place as well: an `after` too short for the frames between
 two places is raised, so that nobody has to hurry.
@@ -613,6 +618,11 @@ two places is raised, so that nobody has to hurry.
 It returns for each place when the first and the last light are there, the metres of the way to it,
 the speed and the length of the ribbon. The way is fixed when the swarm is made: after moving what
 it goes round, call `fx.swarm` again with `swarm` and `path`.
+
+Who looks at a swarm (`character.look_at` with its name as `target`, `film.perform` where the script
+says so) follows its lamp with the eyes, the middle one of several. The lamps stay the same ones
+when the swarm is changed, so a look goes on following. A swarm with `lamps: 0` has nothing to
+follow.
 
 ### `fx.swarm`
 
@@ -643,7 +653,7 @@ The places of `path`:
 | `frame`       | Frame at which the first one is there (needed)                                                                                                                                                                                                                                                                                         |
 | `at`          | Where (world metres); with `object`: metres from it, along the axes of the world                                                                                                                                                                                                                                                       |
 | `object`      | Object or character it is at, where that is at `frame` (a character: CLOUD and RING are round its body)                                                                                                                                                                                                                                |
-| `bone`        | With `object` a character: bone it is at, e.g. hand.R, head                                                                                                                                                                                                                                                                            |
+| `bone`        | With `object` a character: `palms` in both hands, over them when they are open, `palm.L` and `palm.R` in one; or the bone it is at, e.g. head                                                                                                                                                                                          |
 | `form`        | REST: they sit in the grass over the ground there (radius 3 m); CLOUD: they hover as a cloud (radius 1.2 m); RING: they go round it: round somebody (radius 1.1 m); STREAM: they pass it: a window, a door, a bend of the way (radius 0.25 m); FILL: they fill a ball: a lantern, a lens, cupped hands (radius 0.35 m) (default CLOUD) |
 | `radius`      | Radius of the form (m)                                                                                                                                                                                                                                                                                                                 |
 | `height`      | Height of REST, CLOUD and RING (m)                                                                                                                                                                                                                                                                                                     |
@@ -815,6 +825,9 @@ stay on the objects they are given.
 { "kind": "ARC", "from": "Ruth", "from_bone": "hand.R", "to": "Otto", "frame": 30, "length": 20, "color": [0.5, 1, 0.4] }
 ```
 
+LIGHTNING without `from` and `to` needs only its `scene`: it strikes far off in the sky of the shot
+that speaks of it, beside the middle of the picture, half a second after the shot begins.
+
 It returns the frames of the strikes. `sound.design` lets the thunder follow each flash, three
 seconds for each kilometre, and gives arcs, beams, what breaks, burns away or appears, crowds and
 flocks [their sounds](film-sound.md#sound-to-picture) as well.
@@ -828,7 +841,7 @@ flocks [their sounds](film-sound.md#sound-to-picture) as well.
 | `from_bone`  | With an armature as `from`: the bone, a hand                                                      |
 | `to`         | Where it goes: a place in the world, or an object it stays on                                     |
 | `to_offset`  | Metres from the middle of the object `to`, along the axes of the world                            |
-| `frame`      | Frame it begins (default: the current one)                                                        |
+| `frame`      | Frame it begins (default: where its scene does; without a scene the current one)                  |
 | `length`     | Frames it lasts (ARC and BEAM: default 48, null for good; LIGHTNING: over which the strikes come) |
 | `strikes`    | LIGHTNING: how many, one after another                                                            |
 | `scatter`    | LIGHTNING: metres the later strikes land beside the first                                         |

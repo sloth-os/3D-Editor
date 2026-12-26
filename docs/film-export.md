@@ -106,14 +106,15 @@ does, for its shadow may fall into it. Moving grain differs from frame to frame,
 with grain is drawn frame by frame; its place in the film does not count, only the place in the
 shot.
 
-| What         | How                                                                                                            |
-| ------------ | -------------------------------------------------------------------------------------------------------------- |
-| Where        | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
-| How much     | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
-| Off          | `FILM_CACHE_MB=0`                                                                                              |
-| Nearly full  | With less than 2 GB free on the disk no more pictures are kept, and the export says so                         |
-| New renderer | A server with another renderer draws all pictures anew                                                         |
-| Damaged file | Its picture is drawn again                                                                                     |
+| What            | How                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| Where           | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
+| How much        | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
+| Deleted project | Its pictures go within a quarter of an hour, or once no film is exported any more                              |
+| Off             | `FILM_CACHE_MB=0`                                                                                              |
+| Nearly full     | With less than 2 GB free on the disk no more pictures are kept, and the export says so                         |
+| New renderer    | A server with another renderer draws all pictures anew                                                         |
+| Damaged file    | Its picture is drawn again                                                                                     |
 
 `pictures` in the job's `film` counts them: `drawn`, `kept` (found) and `repeated` (frames that show
 the same as the frame before them).
@@ -172,10 +173,11 @@ is, and can be left.
 
 The job is that of the video export ([jobs](video-export.md#jobs)): one runs at a time, others wait,
 finished ones are deleted after `EXPORT_TTL_HOURS`. The export shows the project as it was when it
-was asked for. How many render processes it uses is decided as described
-[there](video-export.md#memory). Its `film` field holds what is the film's own: `params`, `title`,
-`from`, `to`, `frames`, `fps`, `width`, `height`, `duration_s`, `shots`, `pictures`, `sound`,
-`check`.
+was asked for, and it outlives the project: after `delete_project` it runs on, and its files stay
+until `cancel_export {delete_files: true}` or the time above. How many render processes it uses is
+decided as described [there](video-export.md#memory). Its `film` field holds what is the film's own:
+`params`, `title`, `from`, `to`, `frames`, `fps`, `width`, `height`, `duration_s`, `shots`,
+`pictures`, `sound`, `check`.
 
 A film export that is interrupted by the end of the server, or by its crash, waits and goes on at
 the next start, up to five times (counted in `resumed`); other exports fail then.

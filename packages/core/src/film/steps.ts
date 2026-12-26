@@ -7,8 +7,10 @@ import { crowdOf } from '../fx/crowd/data';
 import { setAround } from '../fx/home';
 import { EFFECT_PRESETS, type EffectPresetName } from '../fx/presets';
 import { swarmOf } from '../fx/swarm';
+import { collectionMembers } from '../instancing/collections';
 import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
+import type { Vec3 } from '../math/types';
 import { textureUses } from '../paint/assign';
 import { sceneLit } from '../sets/light/lit';
 import { listRigs } from '../sets/light/rig-write';
@@ -17,11 +19,14 @@ import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { filmChecks, type FilmFinding } from './checks';
+import { heldCalls, heldThings, scenesWithout } from './held';
 import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
 import { missingHour } from './scene-set';
 import type { ScriptScene } from './scenes';
+import { isCalled } from './stage-marks';
 import { roleActor } from './stage-shots';
+import { standingCalls, standingThings } from './standing';
 import { filmStrips, filmTimeline, type FilmShot, type FilmStrip } from './timeline';
 
 /*
@@ -37,6 +42,7 @@ export const FILM_STEPS = {
   breakdown: 'What the script calls for',
   cast: 'The people',
   sets: 'The places',
+  things: 'What stands there and lies in their hands',
   shots: 'The shots and their cameras',
   voices: 'The voices',
   acting: 'The acting',
@@ -124,6 +130,9 @@ const EFFECT_WORDS: readonly (readonly [RegExp, EffectName])[] = [
   [/\bswallows (?:fly|dart|circle)\b|\bsparrows\b|\bstarlings\b|\bflock of birds\b/i, 'SONGBIRDS'],
   [/\bbirds (?:fly|circle|rise|scatter|dart|wheel)\b/i, 'SONGBIRDS'],
 ];
+/** What falls or drives all around whoever looks, under the open sky. */
+const OUTDOORS: ReadonlySet<EffectName> = new Set(['rain', 'downpour', 'snow', 'blizzard', 'sand']);
+
 /** Effects that show the same thing. */
 const LIKE: Partial<Record<EffectName, readonly EffectName[]>> = {
   rain: ['downpour'],
@@ -228,6 +237,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   breakdown();
   cast();
   sets();
+  things();
   shots();
   voices();
   acting();
@@ -266,7 +276,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       'cast',
       stateOf(people.length - missing.length, people.length),
       missing.length
-        ? `Not in the scene yet: ${few(missing.map(told), 6)}. The calls give each their own hair, clothes and colours, and character.update changes them`
+        ? `Not in the scene yet: ${few(missing.map(told), 6)}. The calls read their looks from what the script says, no two alike`
         : `${few(people.map((r) => r.name))} ${people.length > 1 ? 'are' : 'is'} in the scene`,
       castCalls(people, missing),
     );
@@ -302,6 +312,37 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         ? `Without a set: ${few(missing.map((s) => `${s.number} (${s.heading})`))}. Scenes can share one`
         : `${count(scenes.length, 'scene')} in ${count(new Set(scenes.map((s) => settings.scenes[s.number]!.set)).size, 'set')}`,
       calls,
+    );
+  }
+
+  /** What the script puts into hands has to be there before shots show it and people take it. */
+  function things(): void {
+    const held = heldThings(scenes);
+    const stand = standingThings(doc, scenes);
+    const lacking = stand.filter((t) => !t.there);
+    const all = [...held, ...stand];
+    if (!all.length)
+      return add('things', 'none', 'The script puts nothing there and nothing into their hands');
+    const missing = held.flatMap((t) => {
+      const lack = scenesWithout(doc, t);
+      return lack.length ? [{ ...t, scenes: lack }] : [];
+    });
+    const named = (list: readonly { what: string; scenes: string[] }[]): string =>
+      few(list.map((t) => `${t.what} (scene ${t.scenes.join(', ')})`));
+    const about = [
+      ...(lacking.length ? [`The script has in its place what its set has not: ${named(lacking)}`] : []),
+      ...(missing.length
+        ? [
+            `Nothing in the project is called so and fits into a hand: ${named(missing)}. Without it nobody can take, hold or give it`,
+          ]
+        : []),
+    ];
+    add(
+      'things',
+      // (what the set has of its own is no step made)
+      stateOf(held.length - missing.length, held.length + lacking.length),
+      about.length ? about.join('. ') : few([...new Set(all.map((t) => t.what))]),
+      [...standingCalls(doc, lacking, scenes), ...missing.flatMap((t) => heldCalls(doc, t, scenes))],
     );
   }
 
@@ -385,7 +426,12 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       const name = effectOf(o);
       return name ? [{ o, name }] : [];
     });
-    const wanted = scenes.flatMap((s) => spokenEffects(s).map((name) => ({ name, scene: s.number })));
+    // the rain on the window of a room is not in the room
+    const wanted = scenes.flatMap((s) =>
+      spokenEffects(s)
+        .filter((name) => s.int_ext !== 'INT' || !OUTDOORS.has(name))
+        .map((name) => ({ name, scene: s.number })),
+    );
     /** Whether an effect that shows it is seen in the scene. */
     const seen = (w: { name: EffectName; scene: string }): boolean =>
       there.some(({ o, name }) => {
@@ -428,10 +474,25 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       [...calls.values()].map(({ name, scenes: numbers }) => {
         const { use } = filmLibrary({ kind: 'effect', limit: 1000 }).matches.find((m) => m.id === name)!;
         const { frame: _, ...params } = use.params;
+        const at = 'location' in params ? placeCalled(plain(name), numbers[0]) : null;
         // (without a frame it happens where its scene begins)
-        return filmCall(use.operator, { ...params, scene: numbers.length > 1 ? numbers : numbers[0] });
+        return filmCall(use.operator, {
+          ...params,
+          ...(at ? { location: at } : {}),
+          scene: numbers.length > 1 ? numbers : numbers[0],
+        });
       }),
     );
+  }
+
+  /** Where what a scene calls so stands in its set: the flames of a campfire are on its logs. */
+  function placeCalled(what: string, scene: string): Vec3 | null {
+    const set = settings.scenes[scene]?.set;
+    if (!set || !doc.getCollection(set)) return null;
+    const o = collectionMembers(doc, set).find((x) => x.type === 'MESH' && isCalled(x.name, what) === 2);
+    if (!o) return null;
+    const m = doc.worldMatrix(o.id);
+    return [m[12], m[13], m[14]].map((v) => Math.round(v * 1000) / 1000) as Vec3;
   }
 
   /** Boards, bricks, wool where plain colours are: a matter of taste, so the film lacks nothing without them. */

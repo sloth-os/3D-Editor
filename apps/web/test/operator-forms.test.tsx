@@ -24,6 +24,15 @@ afterEach(() => {
   closeOperator();
 });
 
+/** Types into a Blender-style number field (click, type, Enter). */
+function type(el: HTMLElement, value: string): void {
+  fireEvent.pointerDown(el, { button: 0, clientX: 5, pointerId: 1 });
+  fireEvent.pointerUp(el, { button: 0, clientX: 5, pointerId: 1 });
+  const input = el.querySelector('input')!;
+  fireEvent.input(input, { target: { value } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+}
+
 const run = (s: ReturnType<typeof filmSession>, id: string, params: unknown = {}) => {
   const r = runOperator(s, registry, id, params);
   if (!r.ok) throw new Error(`${id}: ${r.error}`);
@@ -48,6 +57,40 @@ describe('the form of an operator', () => {
     }
     expect(bare).toEqual([]);
   }, 60_000);
+
+  it('draws vectors that belong together as one group: all of them, or none', () => {
+    const s = filmSession();
+    const sent: unknown[] = [];
+    const form = (values: Record<string, unknown>) => (
+      <ParamForm
+        s={s}
+        op="fx.trail"
+        schema={paramSchema('fx.trail')!}
+        values={values}
+        testIdPrefix="t"
+        onChange={(key, v) => sent.push([key, v])}
+      />
+    );
+    const { rerender } = render(form({}));
+    expect(screen.queryByTestId('t-blade-0')).toBeNull();
+    fireEvent.click(screen.getByTestId('t-blade-add'));
+    const both = [
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
+    expect(sent.pop()).toEqual(['blade', both]);
+    rerender(form({ blade: both }));
+    type(screen.getByTestId('t-blade-1-2'), '0.9');
+    expect(sent.pop()).toEqual([
+      'blade',
+      [
+        [0, 0, 0],
+        [0, 0, 0.9],
+      ],
+    ]);
+    fireEvent.click(screen.getByLabelText(/leave it out/));
+    expect(sent.pop()).toEqual(['blade', undefined]);
+  });
 
   it('knows what a parameter names, and what there is to choose from', () => {
     const s = filmSession();

@@ -29,7 +29,7 @@ const STANCE_WORDS = {
 } as const;
 
 /** What somebody does in a few words, for a caller who cannot see it. */
-function inWords(a: Act, fps: number): string {
+function inWords(a: Act): string {
   switch (a.type) {
     case 'WALK': {
       const how = a.clip === 'sneak' ? 'sneaks' : a.gait === 'run' ? 'runs' : 'walks';
@@ -221,7 +221,7 @@ function report(
     acts: r.acts.map((a) => ({
       who: a.who,
       frames: [a.from, a.to],
-      does: inWords(a, fps),
+      does: inWords(a),
       ...(a.text ? { by: a.text } : {}),
     })),
     not_acted: r.not.map((n) => ({ frame: n.frame, by: n.text, why: n.why })),
