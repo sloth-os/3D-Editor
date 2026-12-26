@@ -5,6 +5,7 @@ import type { TogetherPlace, TogetherWhat } from '../clips/act/together';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
+import type { ActingFault } from '../doc/film-types';
 import { fitsWords, isCalled, type StageMark } from './stage-marks';
 import type { StageBody, StageRoom, StageThing } from './stage-plan';
 
@@ -160,6 +161,10 @@ export type LookAct = Extract<Act, { type: 'LOOK' }>;
 export type ClipAct = Extract<Act, { type: 'CLIP' }>;
 
 /** What of the action nobody acts, and why. */
+/** A fault of the acting in a sentence. */
+export const faultWords = (f: ActingFault): string =>
+  `${f.who ? `${f.who} at frame ${f.frame}` : `Frame ${f.frame}`}${f.text ? ` (${f.text})` : ''}: ${f.why}`;
+
 export interface NotActed {
   text: string;
   frame: number;

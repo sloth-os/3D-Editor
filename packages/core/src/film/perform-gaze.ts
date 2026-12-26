@@ -4,7 +4,7 @@ import { EACH_OTHER, type DeedWay, type ScriptDeed } from './deeds';
 import type { ScriptLine } from './scenes';
 import { headNoun } from './script-words';
 import type { PerformGoals } from './perform-goals';
-import { isSeat, markCalled } from './stage-marks';
+import { fitsWords, isSeat, markCalled } from './stage-marks';
 import {
   flat,
   middle,
@@ -295,7 +295,7 @@ export class PerformGaze {
     const word = headNoun(what);
     const known = this.s.players.get(word.toUpperCase());
     if (known && known !== p) return { type: 'WHO', who: known.b.who };
-    const [thing] = this.s.things(what, p.at);
+    const thing = this.inSight(p, this.s.things(what, p.at), what);
     // nobody looks at the boat they are on
     if (thing?.id && thing.id === p.b.aboard) return null;
     const out = this.outOf(p, word, thing);
@@ -306,6 +306,18 @@ export class PerformGaze {
     const mark = this.goals.markNamed(p, word, false);
     if (mark) return { type: 'POINT', at: [mark.at[0], mark.at[1], mark.at[2] + 0.9 * p.b.height], what };
     return how === 'to' && FAR.test(word) ? { type: 'POINT', at: this.s.ahead(p, 30, 0), what } : null;
+  }
+
+  /** Of several that are called so the first; who cannot turn looks at one they see: the window before them. */
+  private inSight(p: Player, all: readonly PerformThing[], what: string): PerformThing | undefined {
+    const [first] = all;
+    if (!first || p.stance === 'stand') return first;
+    const sees = (t: PerformThing): boolean => {
+      const at = middle(t);
+      return flat(at, p.at) < 0.3 || Math.abs(wrap(yawTo(p.at, at) - p.yaw)) < REACHES;
+    };
+    const fits = fitsWords(first.label, what);
+    return all.find((t) => fitsWords(t.label, what) === fits && sees(t)) ?? first;
   }
 
   /** A thing as something to look at: eyes follow what goes about. */

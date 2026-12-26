@@ -40,7 +40,8 @@ describe('two with each other', () => {
     expect(shakes).toHaveLength(1);
     // they meet when the acting says so, not once the feet have closed
     const [begins] = shakes[0].frames;
-    const gap = (f: number) => near(at(y.doc, y.id('Anna'), f, 'hand.R'), at(y.doc, y.id('Ben'), f, 'hand.R'));
+    const gap = (f: number) =>
+      near(at(y.doc, y.id('Anna'), f, 'hand.R'), at(y.doc, y.id('Ben'), f, 'hand.R'));
     expect(gap(begins + 18)).toBeLessThan(0.25);
     const gaps = [];
     for (let f = shakes[0].frames[0]; f <= shakes[0].frames[1]; f += 3)

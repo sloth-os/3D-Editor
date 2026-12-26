@@ -447,7 +447,8 @@ when its way has changed.
 this scene only: other scenes and what was animated between them stay. Who has other animation in
 the scene, or whose keys were changed by hand since, is left alone (`left_as_they_are`) until
 `replace: true` says otherwise. When shots or script change, or a line is heard at another time than
-before, `film.check` finds `acting_outdated`: `film.perform` again puts it right.
+before, `film.check` finds `acting_outdated`: `film.perform` again puts it right. What went wrong or
+could not be acted stays in the film too: `film.check` says it as `acting_fault` and `not_acted`.
 
 **Cameras.** When people walk, a camera that was placed for where they stood is wrong. `AUTO` places
 those of the scene's cameras anew that still stand as the program put them; one that was moved by
@@ -886,6 +887,8 @@ timecode and a line of text, as the operator answers them.
 | `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
 | `nobody_acts`            | info     | A scene has shots of its characters, but none of them moves yet                  |
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
+| `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
+| `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |

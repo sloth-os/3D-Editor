@@ -13,7 +13,7 @@ import { IN_HAND_M, isPutInHand, inTheirHands } from './perform-hands';
 import type { ScriptScene } from './scenes';
 import { headNoun } from './script-words';
 import { stageMarks } from './set-marks';
-import { isCalled, mainMark, scriptedStart } from './stage-marks';
+import { isCalled, mainMark, markCalled, scriptedStart, type StageMark } from './stage-marks';
 
 /*
  * What the script puts into somebody's hands: a lantern that is mended, given and held up. Nothing brings such a thing
@@ -125,12 +125,28 @@ export function heldCalls(doc: SceneDoc, t: HeldThing, scenes: readonly ScriptSc
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
 
-/** On the table before somebody, or on the ground there. */
+/** The mark at what a sentence has the thing stand or lie by: 'A box of flour stands by the door.' */
+function saidPlace(t: HeldThing, scene: ScriptScene, marks: readonly StageMark[]): StageMark | null {
+  const said = new RegExp(
+    `\\b${t.noun}\\b[^.;]{0,40}?\\b(?:stands?|lies?|leans?|waits?|sits?|is)\\s+(?:by|beside|near|at|next to|on|before)\\s+` +
+      `(?:the|a|an)\\s+([\\p{L}' -]+?)(?=[,.;:]|\\s+(?:and|with|under|by|in|on|at|near|that|which|where|to|of)\\b|$)`,
+    'iu',
+  );
+  for (const b of scene.beats) {
+    const at = said.exec(b.text)?.[1];
+    const mark = at && marks.find((m) => markCalled(m, headNoun(at)) === 2);
+    if (mark) return mark;
+  }
+  return null;
+}
+
+/** Where a sentence has it, else on the table before whoever takes it, or on the ground there. */
 function placeFor(doc: SceneDoc, t: HeldThing, scene: ScriptScene | undefined): Vec3 {
   const set = scene && doc.getFilm().scenes[scene.number]?.set;
   if (!scene || !set || !doc.getCollection(set)) return [0, -0.6, 0];
   const marks = stageMarks(doc, set);
-  const mark = scriptedStart(scene, t.who, marks).mark ?? mainMark(scene, marks);
+  const mark =
+    saidPlace(t, scene, marks) ?? scriptedStart(scene, t.who, marks).mark ?? mainMark(scene, marks);
   if (!mark) return [0, -0.6, 0];
   const space = new DeskScene(doc, { physics: false }).setSpace(doc.getScene().frame_start, [set]);
   // (a seat's mark is at the height of the seat)

@@ -49,6 +49,8 @@ const WIDEST_FACE_MM = 28;
 /** The most a camera looks down more than it did (degrees), at a figure and at a face. */
 const STEEPEST = 38;
 const STEEPEST_FACE = 18;
+/** Looking down more than this costs more than turning or going nearer (degrees). */
+const STEEP = 20;
 /** How much of what a shot has time for is tried, the most first. */
 const AMOUNTS = [1, 0.75, 0.5, 0.3];
 
@@ -139,7 +141,9 @@ function steps(far: number, face: boolean, near: boolean): Step[] {
       for (const turn of TURNS) {
         // over a shoulder it stands where it must, but for a step
         if (near && (Math.abs(turn) > 16 || Math.abs(rise) > 0.3 || k < 0.7)) continue;
-        out.push({ turn, rise, k, cost: Math.abs(turn) / 30 + tilt / 12 + 2.2 * (1 / k - 1) });
+        // from far above people are tops of heads: only where nothing else sees them
+        const steep = Math.max(0, tilt - STEEP) / 6;
+        out.push({ turn, rise, k, cost: Math.abs(turn) / 30 + tilt / 12 + steep + 2.2 * (1 / k - 1) });
       }
     }
   return out.sort((a, b) => a.cost - b.cost);

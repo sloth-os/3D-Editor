@@ -10,6 +10,7 @@ import { FrameState } from '../eval/frame-state';
 import { invert4, multiply4 } from '../math/mat4';
 import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
+import type { ActingFault } from '../doc/film-types';
 import type { Act, ActType, Performer } from './perform-stage';
 import type { SceneSpan } from './scene-keys';
 
@@ -44,7 +45,7 @@ export interface ThingWriter {
   span: SceneSpan;
   /** All acts of the scene that are written. */
   acts: readonly Act[];
-  warnings: string[];
+  faults: ActingFault[];
   /** Does something that may fail with a reason: the reason is told, the rest goes on. */
   tried: (p: Performer, a: Act, f: () => void) => void;
 }
@@ -87,7 +88,8 @@ export function writeThings(w: ThingWriter, list: readonly ThingAct[]): void {
       refreshAttached(doc, p.actor);
       if (flight) fly(w, flight, lay.get(a.thing)!, true);
       // from the start of a scene it is in the hand: nobody sees it come there
-      else if (a.from > (p.frame ?? span.from) + 1 && r.distance_m > GLIDES_M) w.warnings.push(...r.warnings);
+      else if (a.from > (p.frame ?? span.from) + 1 && r.distance_m > GLIDES_M)
+        for (const why of r.warnings) w.faults.push({ frame: a.from, text: a.text, who: p.who, why });
     });
   }
 }

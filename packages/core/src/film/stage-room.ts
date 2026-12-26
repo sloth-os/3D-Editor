@@ -200,11 +200,15 @@ function thingsCalled(
   return found
     .filter((f) => f.how === best)
     .map(({ label, min, max }) => {
-      const ground = space?.groundAt((min[0] + max[0]) / 2, (min[1] + max[1]) / 2) ?? 0;
-      // what hangs on a wall or lies on a table is over the floor one stands on
-      const near = Math.abs(min[2] - ground) < 0.5 && !(space && overFloor(space, min, max, ground));
-      return { label, min, max, floor: near ? min[2] : ground };
+      return { label, min, max, floor: floorOf(space, min, max) };
     });
+}
+
+/** The height of the floor one stands on at a thing: what hangs on a wall or lies on a table is over it. */
+export function floorOf(space: SetSpace | null, min: Vec3, max: Vec3): number {
+  const ground = space?.groundAt((min[0] + max[0]) / 2, (min[1] + max[1]) / 2) ?? 0;
+  const near = Math.abs(min[2] - ground) < 0.5 && !(space && overFloor(space, min, max, ground));
+  return near ? min[2] : ground;
 }
 
 /** Whether a thing is higher than a step over the ground that most of its surroundings are level with. */

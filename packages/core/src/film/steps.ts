@@ -318,7 +318,8 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   /** What the script puts into hands has to be there before shots show it and people take it. */
   function things(): void {
     const held = heldThings(scenes);
-    const stand = standingThings(doc, scenes);
+    // what somebody takes later is made to fit a hand, and put where it is said to stand
+    const stand = standingThings(doc, scenes).filter((t) => !held.some((h) => h.noun === t.noun));
     const lacking = stand.filter((t) => !t.there);
     const all = [...held, ...stand];
     if (!all.length)

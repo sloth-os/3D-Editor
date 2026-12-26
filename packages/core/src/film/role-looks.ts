@@ -49,9 +49,8 @@ export function roleLooks(cast: readonly RoleBreakdown[]): Map<string, Record<st
     let look = { seed: 0, hair: '', top: '' };
     for (let seed = 0; seed < TRIED && best < 2; seed++) {
       const spec = describedCharacterSpec(about, { kind, name: role.name, seed });
-      const seen = spec.clothes!.filter((c) => /^(?:outer|top)$/.test(CLOTHES_SLOT[c.item]));
-      const outer = seen.find((c) => CLOTHES_SLOT[c.item] === 'outer') ?? seen[0];
-      const one = { seed, hair: spec.hair?.style ?? '', top: outer?.color ?? '' };
+      const worn = (slot: string) => spec.clothes!.find((c) => CLOTHES_SLOT[c.item] === slot);
+      const one = { seed, hair: spec.hair?.style ?? '', top: (worn('outer') ?? worn('top'))?.color ?? '' };
       const fits = (tops.has(one.top) ? 0 : 1) + (hair.has(one.hair) ? 0 : 1);
       if (fits > best) [best, look] = [fits, one];
     }

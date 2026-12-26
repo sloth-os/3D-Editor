@@ -665,8 +665,10 @@ export class PerformHands extends PerformMoves {
       this.play(p, lifts, then, t.to, b.text);
       this.stays(p, lifts, then, b.text);
     } else if (own && up) this.stays(p, up, from, b.text);
-    if (clip) return null;
-    return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
+    // (with empty hands, when nobody made what they take)
+    const lacks = !!what && !thing && !own;
+    if (clip && !(lacks && isPutInHand(d))) return null;
+    return lacks ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
   }
 
   /** What a clip has brought up stays there (`staysUp`), and they look past it. */

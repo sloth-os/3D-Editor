@@ -18,6 +18,7 @@ import { doorPlace } from '../clips/act/door';
 import { togetherPlace } from '../clips/act/together';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
+import type { ActingFault } from '../doc/film-types';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
 import { DOOR_DEG, PerformWriter } from './perform-write';
 import {
@@ -35,7 +36,7 @@ import { heardLines, type HeardLine } from './script-lines';
 import { headNoun, wholeOf } from './script-words';
 import { fitsWords, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
-import { stageRoom } from './stage-room';
+import { floorOf, stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
 import { stageMarks } from './set-marks';
 import { sceneCast, stageBody } from './staging';
@@ -73,7 +74,7 @@ export interface PerformedScene {
   arrives: Map<number, number>;
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
-  warnings: string[];
+  faults: ActingFault[];
 }
 
 /** The parts of an earlier performance whose keys nobody has touched since. */
@@ -121,7 +122,7 @@ function performOnGround(
     needs: new Map(),
     arrives: new Map(),
     left: [],
-    warnings: [],
+    faults: [],
   };
   const info = doc.getFilm().scenes[scene.number];
   const ours = untouched(doc, info?.acting, span);
@@ -197,7 +198,7 @@ function performOnGround(
     for (const id of ids) dropUnused(doc, id);
     const restore = workInScene(doc, ids, span);
     const spoken = (line: number) => heard.get(line)?.strip ?? null;
-    const writer = new PerformWriter(doc, times, span, spoken, out.warnings);
+    const writer = new PerformWriter(doc, times, span, spoken, out.faults);
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
     writer.bodies(
@@ -214,6 +215,11 @@ function performOnGround(
     // eyes and faces once everybody is where they are
     for (const p of cast) writer.face(p, mine(p));
     restore();
+    const faults = [
+      ...(info?.acting?.faults ?? []).filter((f) => f.who && !plays.has(f.who)),
+      ...out.faults,
+      ...out.not.map((n) => ({ ...n, who: '' })),
+    ].sort((a, b) => a.frame - b.frame);
     record(doc, scene.number, {
       made_from: actingMadeFrom(doc, scene, times),
       parts: [
@@ -224,6 +230,7 @@ function performOnGround(
         ...(info?.acting?.touches ?? []).filter((t) => !plays.has(t.who)),
         ...writer.touches.sort((a, b) => a.frame - b.frame),
       ],
+      ...(faults.length ? { faults } : {}),
     });
   });
   return out;
@@ -397,7 +404,10 @@ function placeOf(
           effect,
         },
       ];
-    const t = thing({ label: o.name, min: box.min, max: box.max, floor: box.min[2] }, id);
+    // (on what goes somewhere the ground is not what they stand on)
+    const space = sails ? null : desk.setSpace(times.start, set ? [set] : undefined);
+    const floor = space ? floorOf(space, box.min, box.max) : box.min[2];
+    const t = thing({ label: o.name, min: box.min, max: box.max, floor }, id);
     return [effect ? { ...t, effect } : t];
   };
   const found = new Map<string, PerformThing[]>();

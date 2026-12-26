@@ -407,8 +407,14 @@ function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof fra
       }),
     };
   }
-  if (acting?.touches)
-    out.acting = { ...acting, touches: acting.touches.map((t) => ({ ...t, frame: map.start(t.frame) })) };
+  const moved = <T extends { frame: number }>(list: readonly T[]): T[] =>
+    list.map((t) => ({ ...t, frame: map.start(t.frame) }));
+  if (acting?.touches || acting?.faults)
+    out.acting = {
+      ...acting,
+      ...(acting.touches ? { touches: moved(acting.touches) } : {}),
+      ...(acting.faults ? { faults: moved(acting.faults) } : {}),
+    };
   return out;
 }
 

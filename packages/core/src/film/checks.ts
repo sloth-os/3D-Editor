@@ -16,6 +16,7 @@ import type { FilmHeardCode } from './listen';
 import type { FilmSeenCode } from './seen';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
 import { outdatedActing, scenesWithoutActing } from './perform';
+import { faultWords } from './perform-stage';
 import { outdatedStagings } from './staging';
 import { breakLines, subtitleLetters, SUBTITLE_RULES } from './subtitles';
 import { BUILT_IN_FACES, fontFace, titleFace } from './fonts/face';
@@ -53,6 +54,8 @@ export const FILM_ISSUE_SEVERITY = {
   scene_without_set: 'info',
   places_outdated: 'warning',
   acting_outdated: 'warning',
+  acting_fault: 'warning',
+  not_acted: 'info',
   left_behind: 'warning',
   nobody_acts: 'info',
   image_missing: 'error',
@@ -439,6 +442,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         filmCall('film.perform', { scene: n }),
       );
     }
+    checkFaults();
     for (const { actor, on, scene } of leftBehind(doc)) {
       const first = film.shots.find((f) => f.film.scene === scene);
       const [who, what] = [actor, on].map((id) => doc.getObject(id)?.name ?? id);
@@ -459,6 +463,31 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         {},
         filmCall('film.perform', { scene: still }),
       );
+  }
+
+  /** What did not come out when the people of a scene were told to act, and what nobody does. */
+  function checkFaults(): void {
+    const old = new Set(outdatedActing(doc));
+    for (const [n, { acting }] of Object.entries(settings.scenes)) {
+      if (old.has(n)) continue;
+      for (const nobody of [false, true]) {
+        const faults = (acting?.faults ?? []).filter((f) => !f.who === nobody);
+        if (!faults.length) continue;
+        const [{ frame }] = faults;
+        const mine = film.shots.filter((f) => f.film.scene === n);
+        const at = mine.find((f) => frame >= f.shot.frame_start && frame <= f.shot.frame_end) ?? mine[0];
+        const told = faults.slice(0, 3).map(faultWords).join('; ');
+        const more = faults.length > 3 ? `; and ${faults.length - 3} more` : '';
+        add(
+          nobody ? 'not_acted' : 'acting_fault',
+          `${nobody ? 'Nobody does everything' : 'Not all is done as'} the script says in scene ${n}: ${told}${more}`,
+          nobody
+            ? 'Put there or make what is missing and call film.perform again, or animate it with keys'
+            : `film.stage changes their places, then film.perform {"scene": "${n}"} has them act again`,
+          { shot: at?.shot.id, frame: at && at.start + Math.max(0, frame - at.shot.frame_start) },
+        );
+      }
+    }
   }
 
   function checkLength(f: FilmShot, at: { shot: string; frame: number }): void {

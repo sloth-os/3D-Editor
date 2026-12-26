@@ -389,7 +389,7 @@ class Performance extends PerformHands {
     });
     // 'points at the window', 'reads the letter'
     if (!LOOKS.test(d.verb) && d.verb !== 'turn') this.gesture(p, d, t, b.text);
-    if (p.look || glance.until) return null;
+    if (p.sees === target || glance.until) return null;
     return `${target.type === 'WHO' ? target.who : target.what} is behind them, and they cannot turn there`;
   }
 

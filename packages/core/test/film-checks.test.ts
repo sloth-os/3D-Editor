@@ -39,6 +39,17 @@ function cut(): FilmEditor {
 const shot = (doc: SceneDoc, i: number) => filmTimeline(doc).shots[i].shot.id;
 const strip = (doc: SceneDoc, o: object) => doc.addStrip({ name: 'S', ...o } as never);
 
+/** Pip acts a sentence, with a small lantern somewhere. */
+function acted(e: FilmEditor, says: string, at: number[]): void {
+  e.ok('film.script_set', { text: `INT. MILL - DAY #1#\n\n${says}\n` });
+  e.ok('desk.actor_add', { kind: 'child', name: 'Pip', location: [0, 0, 0] });
+  e.ok('mesh.primitive_cube_add', { size: 0.2, location: at });
+  const cube = e.doc.listObjects().find((o) => o.name.startsWith('Cube'))!;
+  e.doc.updateObject(cube.id, { name: 'Lantern' });
+  e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+  e.ok('film.perform', { scene: '1' });
+}
+
 /** What puts each finding into a film of three planned shots. */
 const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
   no_script: () => {},
@@ -91,6 +102,12 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
     e.ok('film.perform', { scene: '1' });
     e.ok('film.script_set', { text: SCRIPT.replace('PIP\n', 'Pip sits down.\n\nPIP\n') });
+  },
+  acting_fault: (e) => {
+    acted(e, 'PIP takes the lantern.', [0.4, -0.4, 5]);
+  },
+  not_acted: (e) => {
+    acted(e, 'PIP takes the sword.', [0.4, -0.4, 0]);
   },
   left_behind: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
@@ -248,6 +265,8 @@ describe('film.check', () => {
       'no_camera',
       'missing_thing',
       'not_final',
+      'acting_fault',
+      'not_acted',
       'shot_too_long',
       'same_framing',
       'transition_no_handles',

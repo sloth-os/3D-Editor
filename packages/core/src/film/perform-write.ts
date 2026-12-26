@@ -21,7 +21,7 @@ import type { Act, ActType, BodyStance, Performer } from './perform-stage';
 import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
-import type { SceneTouch } from '../doc/film-types';
+import type { ActingFault, SceneTouch } from '../doc/film-types';
 import type { FCurve } from '../doc/types';
 import { roleActor } from './stage-shots';
 
@@ -103,7 +103,7 @@ export class PerformWriter {
     private readonly times: SceneTimes,
     private readonly span: SceneSpan,
     private readonly spoken: SpokenLine,
-    private readonly warnings: string[],
+    private readonly faults: ActingFault[],
   ) {
     this.k = times.fps / 24;
   }
@@ -114,7 +114,7 @@ export class PerformWriter {
       return f();
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      this.warnings.push(`${p.who} at frame ${a.from}${a.text ? ` (${a.text})` : ''}: ${why}`);
+      this.faults.push({ frame: a.from, text: a.text, who: p.who, why });
       return null;
     }
   }
@@ -265,9 +265,8 @@ export class PerformWriter {
         x.stance = 'stand';
         x.sudden = false;
       }
-      this.warnings.push(
-        ...done.warnings.map((w) => `${a.who} and ${a.with} at frame ${from} (${a.text}): ${w}`),
-      );
+      for (const why of done.warnings)
+        this.faults.push({ frame: from, text: a.text, who: a.who, why: `with ${a.with}: ${why}` });
     });
   }
 
@@ -316,9 +315,9 @@ export class PerformWriter {
 
   /** Who has which thing when, and where it goes in between, once all bodies are written. */
   things(list: readonly ThingAct[], acts: readonly Act[]): void {
-    const { doc, span, times, warnings } = this;
+    const { doc, span, times, faults } = this;
     const tried = (p: Performer, a: Act, f: () => void) => void this.tried(p, a, f);
-    writeThings({ doc, span, fps: times.fps, acts, warnings, tried }, list);
+    writeThings({ doc, span, fps: times.fps, acts, faults, tried }, list);
     for (const { p, a } of list) {
       if (a.type === 'FLY') this.touched(p.who, p.actor, a, '', [{ frame: a.to, what: 'land' }], a.thing);
       else {
@@ -474,9 +473,12 @@ export class PerformWriter {
   private short(a: ActOfType<'CLIP'>, hands: readonly { hand: string; misses_m: number }[]): void {
     const worst = Math.max(0, ...hands.map((h) => h.misses_m));
     if (worst > HAS_IT_M)
-      this.warnings.push(
-        `${a.who} at frame ${a.from} (${a.text}): the hand stays ${worst.toFixed(2)} m short of ${a.at!.what}; stand them nearer to it with film.stage`,
-      );
+      this.faults.push({
+        frame: a.from,
+        text: a.text,
+        who: a.who,
+        why: `the hand stays ${worst.toFixed(2)} m short of ${a.at!.what}; stand them nearer to it with film.stage`,
+      });
   }
 
   private played(

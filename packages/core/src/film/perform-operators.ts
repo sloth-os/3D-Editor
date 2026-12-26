@@ -10,6 +10,7 @@ import { placedByProgram } from './camera-mark';
 import { asList, listed, refs, refuse, sceneNumberParam } from './params';
 import { performScene, type PerformedScene } from './perform';
 import type { Act } from './perform-stage';
+import { faultWords } from './perform-stage';
 import type { ScriptScene } from './scenes';
 import { camerasOfScene } from './stage-shots';
 import { facingDeg, sceneCast } from './staging';
@@ -178,7 +179,7 @@ const perform = defineOperator({
       if (!r) return [];
       acts += r.acts.length;
       for (const x of sceneCast(doc, s)) if (!x.actor) missing.add(x.who);
-      for (const w of r.warnings) ctx.report('WARNING', `Scene ${s.number}: ${w}`);
+      for (const f of r.faults) ctx.report('WARNING', `Scene ${s.number}: ${faultWords(f)}`);
       if (r.late.length)
         ctx.report(
           'WARNING',

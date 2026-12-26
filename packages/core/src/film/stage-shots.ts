@@ -1,4 +1,5 @@
 import type { SceneDoc } from '../doc/scene-doc';
+import { CHARACTER_PART_PROP } from '../character/parts';
 import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import type { DeskAngle, DeskFraming, ShotData, ShotPlan, TransitionData } from '../doc/types';
@@ -129,6 +130,8 @@ export function thingNamed(
   let best: { id: string; score: number } | null = null;
   for (const o of objects) {
     if (o.type === 'CAMERA' || o.type === 'LIGHT' || o.hide_render || roots.has(o.id)) continue;
+    // the apron somebody wears is none to take
+    if (o.custom_props?.[CHARACTER_PART_PROP]) continue;
     if (scene !== undefined && keptFrom(byId, o.id, scene)) continue;
     const label = deskProp(o, DESK_PROPS.label) ?? '';
     const has = new Set([...wordsOf(o.name), ...wordsOf(label)]);
