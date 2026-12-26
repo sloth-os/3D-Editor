@@ -88,6 +88,42 @@ function uvEstimate(ctx: OperatorContext, p: Record<string, unknown>, perFace: n
   };
 }
 
+/** Working memory of a painting per pixel: where the surface lies in it, its pixels before and after, its file. */
+const PAINT_BYTES_PER_PIXEL = 110;
+/** Stored bytes per pixel of a painting (two PNG pictures of flat paint, soft edges and noise). */
+const PAINT_FILE_PER_PIXEL = 1.5;
+
+/** A painting of the mesh the parameters mean, begun or drawn on; `rays`: it looks round with them. */
+export function paintEstimate(
+  ctx: OperatorContext,
+  p: Record<string, unknown>,
+  stroke = false,
+): OperatorEstimate {
+  const e = uvEstimate(ctx, p, 1500);
+  const o =
+    typeof p.object === 'string'
+      ? ctx.doc.resolveObject(p.object)
+      : ctx.doc.getObject(ctx.state.activeId ?? '');
+  const mesh = o?.type === 'MESH' ? o.data : null;
+  const has = mesh
+    ? (ctx.doc.map('meshes').get(mesh) as { get(k: string): unknown }).get('paint')
+    : undefined;
+  const had = (has as { size?: number } | undefined)?.size;
+  const side = typeof p.size === 'number' && Number.isFinite(p.size) ? p.size : (had ?? 2048);
+  const pixels = Math.min(2048, Math.max(1, side)) ** 2;
+  // (a mesh without a map is unwrapped first)
+  const unwrap = has ? 0 : uvEstimate(ctx, p, UNWRAP_BYTES_PER_FACE).bytes;
+  const points = Array.isArray(p.points) ? p.points.length : 0;
+  const file = stroke ? Math.min(4000, points * 64) * 32 + pixels * 0.2 : pixels * PAINT_FILE_PER_PIXEL;
+  return {
+    ...e,
+    bytes: e.bytes + unwrap + pixels * PAINT_BYTES_PER_PIXEL,
+    addedStoredBytes: e.addedStoredBytes! + file,
+    addedSaveBytes: e.addedSaveBytes! + file * 2,
+    lower: 'size',
+  };
+}
+
 /** What the operators of textures cost (operators/memory-base.ts OperatorCosts). */
 export const PAINT_COSTS: OperatorCosts = {
   estimates: {
@@ -105,12 +141,17 @@ export const PAINT_COSTS: OperatorCosts = {
       return { ...setsEstimate(1, 512, faces), faces, lower: 'the objects it goes on' };
     },
     'uv.unwrap': (ctx, p) => uvEstimate(ctx, p, UNWRAP_BYTES_PER_FACE),
+    'texture.paint_stroke': (ctx, p) => paintEstimate(ctx, p, true),
+    'texture.paint_fill': (ctx, p) => paintEstimate(ctx, p),
+    'texture.paint_gradient': (ctx, p) => paintEstimate(ctx, p),
     'uv.pack_islands': (ctx, p) => uvEstimate(ctx, p, 1200),
     'uv.transform': (ctx, p) => uvEstimate(ctx, p, 800),
     'texture.assign': () => withObjects(null, { objects: 0, datablocks: { materials: 1 } }),
   },
   unestimated: [
     { match: 'texture.remove', reason: 'takes image slots off one material, adds nothing' },
+    { match: 'texture.paint_clear', reason: 'takes the painting off a mesh, adds nothing' },
+    { match: 'texture.paint_describe', reason: 'reads a painting, changes nothing' },
     { match: 'uv.describe', reason: 'measures a UV map, changes nothing' },
     { match: 'texture.describe', reason: 'reads the images’ sizes and the materials, changes nothing' },
   ],

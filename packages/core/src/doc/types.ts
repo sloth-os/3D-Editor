@@ -391,6 +391,15 @@ export interface VertexGroupData {
   weights: Uint8Array;
 }
 
+/** A painting in a snapshot: its map, base picture and strokes. */
+export interface MeshPaintSnapshot {
+  size: number;
+  scale: Vec3;
+  uvs_base64: string;
+  base_base64?: string;
+  strokes: (Omit<import('../paint/stroke').PaintStroke, 'points'> & { points_base64: string })[];
+}
+
 export interface MeshBlock {
   id: string;
   name: string;
@@ -918,6 +927,8 @@ export interface SceneSnapshot {
     mesh: import('../mesh/types').MeshData;
     shape_keys?: (Omit<ShapeKeyData, 'data'> & { data_base64: string })[];
     vertex_groups?: { name: string; weights_base64: string }[];
+    /** What is painted on it (paint/mesh-paint.ts). */
+    paint?: MeshPaintSnapshot;
   })[];
   materials: MaterialData[];
   lights: LightData[];

@@ -648,6 +648,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
         for (const part of parts) {
           const { id: _id, ...rest } = t.object;
           const data = ctx.doc.addMesh(meshName, part);
+          ctx.doc.copyMeshPaint(t.meshId, data);
           objects.push(
             ctx.doc.addObject({
               ...rest,

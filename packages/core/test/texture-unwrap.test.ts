@@ -116,7 +116,7 @@ describe('unwrapping', () => {
       [0.12, 1.5],
     ]);
     expect(expectGood(unwrapMesh(bottle).mesh, { stretch: 1.25, worst: 1.6 }).islands.length).toBeLessThan(4);
-    const ball = unwrapMesh(createUVSphere({ segments: 24, rings: 12 })).mesh;
+    const ball = unwrapMesh(createUVSphere({ segments: 24, ring_count: 12 })).mesh;
     expect(expectGood(ball, { stretch: 1.25, worst: 1.6 }).islands.length).toBeLessThan(5);
     const ring = unwrapMesh(createTorus({})).mesh;
     expect(expectGood(ring, { stretch: 1.1, worst: 1.3 }).islands.length).toBeLessThan(5);
@@ -165,7 +165,7 @@ describe('unwrapping', () => {
   }, 60_000);
 
   it('is the same every time, and leaves other faces alone', () => {
-    const src = createUVSphere({ segments: 16, rings: 8 });
+    const src = createUVSphere({ segments: 16, ring_count: 8 });
     expect(unwrapMesh(src).mesh.uvs).toEqual(unwrapMesh(src).mesh.uvs);
     const some = new Set([0, 1, 2, 3]);
     const m = unwrapMesh(src, some).mesh;
