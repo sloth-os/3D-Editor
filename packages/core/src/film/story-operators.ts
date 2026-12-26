@@ -1125,9 +1125,19 @@ const checkOp = defineOperator({
   execute(ctx, p) {
     const { doc } = ctx;
     const all = getShots(doc);
+    const scenes = typeof p.scene === 'string' ? [p.scene] : p.scene;
+    if (scenes) {
+      const known = new Set([
+        ...filmBreakdown(doc).scenes.map((s) => s.number),
+        ...all.map((s) => doc.getShotFilm(s.id).scene).filter(Boolean),
+      ]);
+      const missing = scenes.filter((n) => !known.has(n));
+      if (missing.length)
+        refuse(`The film has no scene ${listed(missing)}; its scenes are ${listed([...known])}`, 'NOT_FOUND');
+    }
     const found = filmChecks(doc, {
       shots: p.shots?.map((r) => shotOf(doc, r, all).id),
-      scenes: p.scene === undefined ? undefined : typeof p.scene === 'string' ? [p.scene] : p.scene,
+      scenes,
       desk: p.continuity,
     });
     return checkReport(

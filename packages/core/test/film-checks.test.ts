@@ -295,6 +295,8 @@ describe('film.check', () => {
     expect(all.text.split('\n')[0]).toMatch(/^ERROR no_camera @ 00:00:04:00: Shot C has no camera\. /);
     expect(all.errors).toBe(1);
     expect(ok('film.check', { min_severity: 'warning' }).infos).toBe(0);
+    // a scene there is not is no scene without faults
+    expect(run('film.check', { scene: '77' })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     const a = ok('film.check', { shots: ['A'] });
     expect(new Set(a.findings.map((f: { shot: string }) => f.shot))).toEqual(new Set([shot(doc, 0)]));
   });
