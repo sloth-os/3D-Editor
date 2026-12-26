@@ -121,6 +121,13 @@ around a lamp (its bulb, shade or flame) do not block its own light.
 `use_shadow: false` on a light leaves out its shadow and the light it would give back. Use it for a
 pure fill light. `use_shadows: false` in the render settings does so for all lights.
 
+An object with `visible_shadow: false` is seen and lit but throws no shadows itself, like Blender's
+ray visibility "Shadow":
+`data.set_property {kind: "objects", target: "Branch", values: {visible_shadow: false}}`, or **Casts
+Shadows** in the Object tab of the browser. Use it for what stands in the light of a face but
+belongs in the picture. The clouds, stars and moons of the sets are made so. It counts for every
+renderer, and for copies when their source or what copies them has it.
+
 ### Light that comes back
 
 What a lamp or the sun shines on gives some light back in its own colour: a red carpet warms the

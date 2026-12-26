@@ -14,6 +14,7 @@ import { layMissing } from '../paint/lay';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
+  SKY_KEYS,
   type SetLamp,
   type SetLayer,
   type SetPiece,
@@ -239,6 +240,8 @@ export function writeSet(
     parent: string = root,
   ): string => {
     const was = old.get(key);
+    // a cloud between the sun and the people would take the light off them, and draws hard edges on the ground
+    if (l === 'backdrop' && SKY_KEYS.test(key)) init = { ...init, visible_shadow: false };
     const props = { [SET_PROPS_KEYS.key]: key, [SET_PROPS_KEYS.made]: made, ...init.custom_props };
     let id: string;
     if (was) {

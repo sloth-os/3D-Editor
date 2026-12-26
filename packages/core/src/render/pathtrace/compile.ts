@@ -360,14 +360,13 @@ export function compileScene(input: CompileInput): CompiledScene {
     instances.gen.set(gen, i * 6);
     const g = geometries[geom];
     // shadow rays ask about hits on (possibly) transparent and transmissive surfaces
-    instances.filtered[i] = slots.some(
+    const through = slots.some(
       (s) =>
         materials[s].transparent ||
         materials[s].transmissive ||
         (!!g.colors && materials[s].blend !== BLEND_OPAQUE),
-    )
-      ? 1
-      : 0;
+    );
+    instances.filtered[i] = list[i].item.no_shadow ? 2 : through ? 1 : 0;
     // world bounds: transformed object-space box corners
     const b = g.bounds;
     let x0 = Infinity;

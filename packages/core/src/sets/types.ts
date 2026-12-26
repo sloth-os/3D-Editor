@@ -12,6 +12,9 @@ import type { WorldSettings } from '../doc/types';
 export const SET_LAYERS = ['ground', 'structures', 'dressing', 'scatter', 'backdrop'] as const;
 export type SetLayer = (typeof SET_LAYERS)[number];
 
+/** What stands in the sky of a set, by its key in the plan: it throws no shadows on the ground. */
+export const SKY_KEYS = /^(stars|moon|aurora|cloud)(_\d+)?$/;
+
 /** Which palette colour each material slot of a model takes, when not its own (slot token → token). */
 export type TokenSwap = Readonly<Record<string, string>>;
 
