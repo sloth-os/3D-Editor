@@ -121,7 +121,9 @@ export function thingNamed(
 ): string | null {
   const want = wordsOf(thing);
   if (!want.length) return null;
-  const last = wordsOf(thing.split(WHERE_IT_IS)[0]).pop() ?? want[want.length - 1];
+  // 'a box of flour' is a box; 'the glass of the lamp' is part of one
+  const what = thing.split(WHERE_IT_IS)[0].replace(/\s+of\s+(?!(?:the|an?|his|her|its|their)\s).*$/i, '');
+  const last = wordsOf(what).pop() ?? want[want.length - 1];
   const sets = doc.getFilm().sets.filter((id) => doc.getCollection(id));
   const named = new Map(sets.map((id) => [id, new Set(wordsOf(doc.getCollection(id)!.name))]));
   const roots = new Set(listSets(doc).map((r) => r.root));
@@ -1063,6 +1065,8 @@ const SHOULDER_MOST_M = 6;
 
 /** So near to those who do something somebody stands with them (m). */
 const COMPANY_M = 5;
+/** Over a longer way than this the camera goes along with somebody (m). */
+const FOLLOWED_M = 1.6;
 
 /** How far from where a shot finds somebody they get in it (m). */
 function goesIn(scene: DeskScene, id: string, s: Pick<ShotData, 'frame_start' | 'frame_end'>): number {
@@ -1352,9 +1356,6 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     const away = !!line && (looksAway(scene, line, id, s) || goesAside(scene, line, id, s));
     const partner = away ? null : (partners.get(s.id) ?? null);
     const pts = away ? null : linePointsAt(scene, line, s.frame_start);
-    // who goes somewhere in a near picture would leave it: it shows them whole, where they go
-    if (NEAR_FRAMINGS.has(s.framing ?? 'medium') && !(s.move && FOLLOW_MOVES.has(s.move)))
-      if (goesIn(scene, id, s) > GOES_M) s.framing = 'full';
     const near = NEAR_FRAMINGS.has(s.framing ?? 'medium');
     const t = towardAngle(scene, id, partner, s.frame_start, pts, near ? shotSamples(s) : []);
     s.angle = t.angle;
@@ -1371,6 +1372,18 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       place[s.id] = s.framing === 'medium' && close ? 0.5 : t.place;
   };
   for (const s of mine) {
+    const goer = free.has(s.id) && s.subjects.length === 1 && !views.has(s.id) ? s.subjects[0] : null;
+    const still = !s.move || !FOLLOW_MOVES.has(s.move);
+    // who goes somewhere in a near picture would leave it: it shows them whole, where they go
+    if (goer && still && isActor(doc, goer) && NEAR_FRAMINGS.has(s.framing ?? 'medium')) {
+      const goes = goesIn(scene, goer, s);
+      if (goes > GOES_M) {
+        s.framing = 'full';
+        // and over a longer way the camera goes along, where there is room for it
+        if (goes > FOLLOWED_M && (!s.move || s.move === 'locked_off')) s.move = 'tracking_follow';
+        toward.add(s.id);
+      }
+    }
     if (toward.has(s.id)) single(s);
     // past the shoulder of somebody far away the other is a speck
     if (free.has(s.id) && s.framing === 'over_shoulder' && s.subjects.length > 1)
@@ -1431,17 +1444,13 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       if (views.has(s.id) || things.has(s.id) || watched.has(s.id)) continue;
       const first = solved.get(s.id);
       if (!first) continue;
-      const only = s.subjects.length === 1 && isActor(doc, s.subjects[0]) ? s.subjects[0] : null;
-      /** What stands before them (`hides`), and how much of the one it shows, when that is too much. */
+      /** What stands before them (`hides`), and how much of the one it covers most, when that is too much. */
       const seen = (r: typeof first, scene?: DeskScene) => {
-        const share =
-          only && !r.blocked
-            ? coveredShare(
-                scene ?? new DeskScene(doc),
-                getShots(doc).find((x) => x.id === s.id)!,
-                only,
-              )
-            : 0;
+        const now = scene ?? new DeskScene(doc);
+        const shot = getShots(doc).find((x) => x.id === s.id)!;
+        const share = r.blocked
+          ? 0
+          : Math.max(...s.subjects.map((id) => (isActor(doc, id) ? coveredShare(now, shot, id) : 0)));
         return { r, hides: hidden(r), covered: share > COVERED_MOST ? share : 0 };
       };
       const from = (angle: DeskAngle | null, move: ShotData['move']) => {

@@ -56,6 +56,9 @@ export const isPutInHand = (d: ScriptDeed): boolean =>
   !/^(?:pull|get)$/.test(d.verb) &&
   [TAKES, HOLDS, GIVES, WORKS, THROWS].some((re) => re.test(d.verb));
 
+/** A thing by its words, without its article. */
+const bare = (what: string): string => what.replace(/^(?:an?|the|his|her|its|their|some)\s+/i, '');
+
 /** What is larger than this is lifted by nobody (m). */
 const LIFTED_M = 1.5;
 /** What is farther off is not what somebody has in mind who lifts or holds it without going there (m). */
@@ -501,7 +504,7 @@ export class PerformHands extends PerformMoves {
     // the lamp that hangs from the ceiling is not the one she gives him
     if (thing && ((GIVES.test(verb) && to) || this.outOfReach(p, thing, verb))) {
       this.takes(p, d, b, t, what, null);
-      return `there is no '${what}' that goes into a hand (${thing.label} does not): make one, called so`;
+      return `there is no '${bare(what)}' that goes into a hand (${thing.label} does not): make one, called so`;
     }
     if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, what);
     // what one reads or carries is in the hand when the script first tells of it
@@ -526,7 +529,7 @@ export class PerformHands extends PerformMoves {
     const word = headNoun(what);
     if (!what || OWN.test(word) || (p.holds && isCalled(p.holds.act.what, word) > 0)) return null;
     const [thing] = this.s.things(what, p.at).filter((x) => x.small);
-    if (!thing?.id) return `there is no '${what}' that goes into a hand: make one, called so`;
+    if (!thing?.id) return `there is no '${bare(what)}' that goes into a hand: make one, called so`;
     this.inHand(p, thing, word, text);
     return null;
   }
@@ -668,7 +671,7 @@ export class PerformHands extends PerformMoves {
     // (with empty hands, when nobody made what they take)
     const lacks = !!what && !thing && !own;
     if (clip && !(lacks && isPutInHand(d))) return null;
-    return lacks ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
+    return lacks ? `there is no '${bare(what)}'` : `no movement of the library is '${d.verb}'`;
   }
 
   /** What a clip has brought up stays there (`staysUp`), and they look past it. */

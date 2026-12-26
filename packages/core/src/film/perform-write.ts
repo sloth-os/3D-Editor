@@ -97,6 +97,7 @@ export class PerformWriter {
   private readonly k: number;
   /** What was heard of what they did. */
   readonly touches: SceneTouch[] = [];
+  private acts: readonly Act[] = [];
 
   constructor(
     private readonly doc: SceneDoc,
@@ -138,6 +139,7 @@ export class PerformWriter {
    * together: when two do something with each other, both are where they are by then.
    */
   bodies(cast: readonly { p: Performer; meta: ActorMeta }[], acts: readonly Act[]): void {
+    this.acts = acts;
     const runs = new Map(cast.map(({ p, meta }) => [p.who, new BodyRun(p, meta, this.span)]));
     for (const run of runs.values()) this.enter(run.p, run.person);
     for (const a of acts) {
@@ -420,7 +422,20 @@ export class PerformWriter {
   /** What the hands of an act go to, null when they go to nothing that is there. */
   private handsAt(a: ActOfType<'CLIP'>): ReachFor | null {
     const { object, who, point } = a.at ?? {};
-    if (object) return this.doc.getObject(object) ? { object } : null;
+    if (object) {
+      if (!this.doc.getObject(object)) return null;
+      // what somebody holds out is in their hand by then: things are given their ways after the bodies
+      const holds = this.acts.find(
+        (x) =>
+          x.type === 'HOLD' &&
+          x.thing === object &&
+          x.who !== a.who &&
+          x.from <= a.from &&
+          (x.let_go ?? x.to) > a.from,
+      );
+      const holder = holds ? roleActor(this.doc, holds.who) : null;
+      return holder ? { actor: holder, part: 'hand' } : { object };
+    }
     if (point) return { point };
     const other = who ? roleActor(this.doc, who) : null;
     return other ? { actor: other, part: 'shoulder' } : null;
