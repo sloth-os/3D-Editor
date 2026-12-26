@@ -6,6 +6,7 @@ import { defaultStrip } from '../doc/film-defaults';
 import { getShots } from '../desk/shots';
 import type { OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { ordinaryPicture } from '../paint/assign';
 import { filmBreakdown } from './breakdown';
 import { freeStripChannel, MAX_CHANNEL, MAX_MARKERS, MAX_STRIPS, splitStrip } from './edit';
 import {
@@ -207,7 +208,11 @@ function patchOf(doc: SceneDoc, type: StripType, p: FieldParams, old: StripData)
       'sound.generate makes sounds, sound.import takes files',
     );
   if (p.image !== undefined)
-    out.image = blockOf(doc.listImages(), p.image, 'Image', 'Images are imported or painted first');
+    out.image = ordinaryPicture(
+      doc,
+      blockOf(doc.listImages(), p.image, 'Image', 'Images are imported or painted first'),
+      'Strips of the edit',
+    );
   if (p.motion) {
     // what is not given stays as the image stands
     const ends = { scale: p.scale ?? old.scale, shift: p.shift ?? old.shift, ...old.motion, ...p.motion };

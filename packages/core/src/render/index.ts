@@ -98,7 +98,7 @@ import { TextureCache, boxProjectionScale, leastOf, surfaceMaps, usesMaterialMap
  * falloff (a 1000 W light 5 m away gives ≈3.2 W/m², i.e. a normally lit surface), sun strength is
  * irradiance in W/m², area lights are approximated by one-sided point emitters. The world
  * environment lights the scene like in the path tracer: STUDIO (the procedural photo studio) and
- * IMAGE (an equirectangular PNG) as image-based lighting — irradiance plus reflections prefiltered
+ * IMAGE (an equirectangular picture) as image-based lighting — irradiance plus reflections prefiltered
  * by roughness (env-light.ts), so metals reflect the studio —, × strength × environment_strength;
  * NONE as a uniform ambient of the world color × strength (plus a camera-relative studio rig when
  * there are no lamps either). A procedural sky (environment SKY) gives spherical-harmonic sky
@@ -122,6 +122,7 @@ export * from './aov';
 export { releaseRenderBuffers } from './buffers';
 export {
   TextureCache,
+  worldPictures,
   boxProjectionScale,
   slotMapping,
   decodedTextureBytes,
@@ -141,8 +142,11 @@ export {
   environmentIrradiance,
   environmentLighting,
   sampleEnvironmentBackground,
+  sampleEnvironmentLighting,
   type EnvironmentLighting,
+  type EnvironmentSun,
 } from './env-light';
+export { panoramaPreview } from './panorama';
 export { farthestFirst, fitWorldLight, visibleSprites } from './sprites';
 export * from './sky';
 export * from './animation';
@@ -849,9 +853,12 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     !solid && (world.environment === 'STUDIO' || world.environment === 'IMAGE')
       ? environmentLighting(
           world,
-          world.environment === 'IMAGE' ? textures.get(world.environment_image ?? undefined) : null,
+          world.environment === 'IMAGE' ? textures.panorama(world.environment_image) : null,
         )
       : null;
+  // the sun of the sky, or of the picture that stands for it
+  const sun =
+    sky ?? (env?.sun ? sunOfWorld(env.sun.direction, env.sun.irradiance, env.sun.angularRadius) : null);
   // emissive surfaces or a bright world light the scene themselves (no studio rig, like the path
   // tracer, which samples emitters as lights; the clay look has no emission)
   const lumW = 0.2126 * world.color[0] + 0.7152 * world.color[1] + 0.0722 * world.color[2];
@@ -871,10 +878,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     : buildLights(
         scene,
         view,
-        sky?.sunLight ?? null,
+        sun?.sunLight ?? null,
         !!env,
         otherLight,
-        sky?.sunCaster ?? null,
+        sun?.sunCaster ?? null,
         !!opts.filmLight,
       );
   /** Shadow maps of the packed lights (built below, before anything is shaded). */
@@ -2020,20 +2027,33 @@ function skySetup(
   const scale = strength * (typeof es === 'number' && Number.isFinite(es) ? Math.max(0, es) : 1);
   const sun = skySun(world);
   const e = sun.irradiance;
-  const d = sun.direction;
-  const sunLight =
-    sun.visible && scale > 0
-      ? [LIGHT_SUN, 0, 0, 0, -d[0], -d[1], -d[2], e[0] * scale, e[1] * scale, e[2] * scale, 0, 0, 0]
-      : [];
-  // the sky's sun is the key light of outdoor scenes: it casts shadows like a SUN lamp (it has no
-  // use_shadow of its own: `shadows: 'scene'` follows the render setting alone)
-  const sunCaster: LightCaster = {
-    kind: 'sun',
-    toLight: [d[0], d[1], d[2]],
-    angularRadius: sun.angularRadius,
-    use: true,
+  const { sunLight, sunCaster } = sunOfWorld(
+    sun.direction,
+    [e[0] * scale, e[1] * scale, e[2] * scale],
+    sun.angularRadius,
+  );
+  return {
+    model: prepareSky(world),
+    sh: skyIrradianceSH(world),
+    scale,
+    sunLight: sun.visible && scale > 0 ? sunLight : [],
+    sunCaster,
   };
-  return { model: prepareSky(world), sh: skyIrradianceSH(world), scale, sunLight, sunCaster };
+}
+
+/**
+ * The sun of the world as a packed SUN light. It is the key light of outdoor scenes: it casts shadows like
+ * a SUN lamp (it has no use_shadow of its own: `shadows: 'scene'` follows the render setting alone).
+ */
+function sunOfWorld(
+  d: Readonly<Vec3>,
+  e: Readonly<Vec3>,
+  angularRadius: number,
+): { sunLight: number[]; sunCaster: LightCaster } {
+  return {
+    sunLight: [LIGHT_SUN, 0, 0, 0, -d[0], -d[1], -d[2], e[0], e[1], e[2], 0, 0, 0],
+    sunCaster: { kind: 'sun', toLight: [d[0], d[1], d[2]], angularRadius, use: true },
+  };
 }
 
 /** GENERATED texture space (bounds) of a base mesh, cached per mesh for one render. */

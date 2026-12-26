@@ -91,6 +91,8 @@ export interface CompileInput {
   height: number;
   /** Decoded image datablock (sRGB RGBA8) or null when missing / unsupported. */
   image: (id: string) => SampledTexture | null;
+  /** The picture of the world, which may have the full range of light (default: `image`). */
+  panorama?: (id: string) => SampledTexture | null;
   /**
    * Undeformed ("orco") object-space position of every vertex of an item's mesh (xyz per vertex,
    * see material/orco.ts), or null when the mesh positions are the orco. Asked only for items with
@@ -173,17 +175,20 @@ export function compileScene(input: CompileInput): CompiledScene {
   const images: (SampledTexture | null)[] = [];
   const imageIndex = new Map<string, number>();
   const failedImages = new Set<string>();
+  const decoded = (id: string, image: (id: string) => SampledTexture | null): SampledTexture | null => {
+    try {
+      const img = image(id);
+      return img && img.width > 0 && img.height > 0 && img.data.length >= img.width * img.height * 4
+        ? img
+        : null;
+    } catch {
+      return null;
+    }
+  };
   const indexOfImage = (id: string): number => {
     let i = imageIndex.get(id);
     if (i === undefined) {
-      let img: SampledTexture | null;
-      try {
-        img = input.image(id);
-      } catch {
-        img = null;
-      }
-      if (img && !(img.width > 0 && img.height > 0 && img.data.length >= img.width * img.height * 4))
-        img = null;
+      const img = decoded(id, input.image);
       if (!img && !failedImages.has(id)) {
         failedImages.add(id);
         warnings.push(`Image '${id}' could not be decoded; its texture is ignored`);
@@ -453,11 +458,10 @@ export function compileScene(input: CompileInput): CompiledScene {
   }
 
   // ---- environment
-  let envImage: SampledTexture | null = null;
-  if (world.environment === 'IMAGE' && world.environment_image) {
-    const idx = indexOfImage(world.environment_image);
-    envImage = idx >= 0 ? images[idx] : null;
-  }
+  const envImage =
+    world.environment === 'IMAGE' && world.environment_image
+      ? decoded(world.environment_image, input.panorama ?? input.image)
+      : null;
   const environment = buildEnvironment({ world, image: envImage }, warnings);
   // Like the rasterizer: a scene without any light source and only a dark, flat world colour gets a
   // camera-relative studio rig so it is never just black (a bright world lights the scene itself).

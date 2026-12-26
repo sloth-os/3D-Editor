@@ -125,6 +125,16 @@ export const worldParam = z
       .enum(['NONE', 'STUDIO', 'SKY', 'IMAGE'])
       .optional()
       .describe('What lights and fills the background'),
+    environment_image: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe('Round picture for environment IMAGE: id or name of an image (world.environment_set)'),
+    environment_sun: z
+      .boolean()
+      .optional()
+      .describe('false: the sun of an .hdr picture lights softly, without shadows'),
     environment_strength: amount.optional().describe('Strength of the sky or image'),
     environment_rotation: z.number().optional().describe('Turn of the environment image (radians)'),
     sky_zenith_color: color3.optional().describe('Sky overhead (linear RGB)'),
@@ -170,12 +180,20 @@ export const lookParam = z
   );
 
 export function mergeWorld(
+  doc: SceneDoc,
   old: Partial<WorldSettings> | null,
   given: WorldParam | null | undefined,
 ): Partial<WorldSettings> | null {
   if (given === null) return null;
   if (given === undefined) return old;
   const next = { ...old, ...(given as Partial<WorldSettings>) };
+  if (given.environment_image)
+    next.environment_image = blockOf(
+      doc.listImages(),
+      given.environment_image,
+      'Image',
+      'world.environment_set brings one in',
+    );
   return Object.keys(next).length ? next : null;
 }
 

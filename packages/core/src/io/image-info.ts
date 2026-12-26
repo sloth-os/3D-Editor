@@ -1,3 +1,5 @@
+import { RADIANCE_MIME, isRadiance, radianceSize } from './radiance';
+
 /*
  * Image header sniffing: detects the format and pixel size of common image files without decoding
  * them (used when importing textures so image datablocks get correct width/height).
@@ -40,6 +42,7 @@ export function sniffImageMime(b: Uint8Array): string | null {
   if (tag(b, 0, 'GIF87a') || tag(b, 0, 'GIF89a')) return 'image/gif';
   if (tag(b, 0, 'BM')) return 'image/bmp';
   if (tag(b, 0, '\xabKTX 20\xbb')) return 'image/ktx2';
+  if (isRadiance(b)) return RADIANCE_MIME;
   return null;
 }
 
@@ -64,6 +67,10 @@ export function readImageInfo(b: Uint8Array): ImageInfo | null {
     case 'image/ktx2':
       if (b.length < 28) return null;
       return { mime, width: le32(b, 20), height: le32(b, 24) };
+    case RADIANCE_MIME: {
+      const size = radianceSize(b);
+      return size && { mime, ...size };
+    }
   }
   return null;
 }

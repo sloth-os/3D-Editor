@@ -9,6 +9,7 @@ import { evaluatedMesh } from '../operators/object';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { encodePNG, type PNGImage } from '../render/png';
 import { hexRgb } from '../sets/palette';
+import { ordinaryPicture } from './assign';
 import { MAX_NEW_DECAL_FACES } from './costs';
 import {
   DECAL_SHAPES,
@@ -584,5 +585,6 @@ function imageNamed(ctx: OperatorContext, ref: string) {
       `Image '${ref}' not found: texture.image_import brings one in, texture.describe lists them`,
       'NOT_FOUND',
     );
+  ordinaryPicture(ctx.doc, found.id, 'Decals');
   return found;
 }

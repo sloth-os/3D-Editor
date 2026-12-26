@@ -5,6 +5,7 @@ import type { ShotData } from '../doc/types';
 import { createExportRenderDocument } from '../export/document';
 import { renderShotPicture } from '../look/picture';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { ordinaryPicture } from '../paint/assign';
 import { encodePNG } from '../render/png';
 import { releaseRenderBuffers } from '../render/buffers';
 import { imageBy, plannedSketch } from './boards';
@@ -122,6 +123,7 @@ const board = defineOperator({
           `There is no image '${p.image}' (or several of that name): texture.image_import brings one in`,
           'NOT_FOUND',
         );
+      if (id) ordinaryPicture(doc, id, 'Storyboards');
       for (const s of targets) setBoard(doc, s, id);
       return { shots: targets.map((s) => ({ shot: s.name, image: id && doc.getImage(id)!.name })) };
     }

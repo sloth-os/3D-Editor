@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
-import { createOperatorRegistry, writeWav } from '@3d-editor/core';
+import { base64Encode, createOperatorRegistry, encodeRadiance, writeWav } from '@3d-editor/core';
 import { session, toasts } from '../src/app/store';
 import { registry } from '../src/editor/editor';
 import { runOperator } from '../src/editor/runner';
@@ -35,6 +35,13 @@ const said = () => toasts.value.map((t) => `${t.level}: ${t.message}`);
 const file = (name: string, content: string | Uint8Array, type = '') =>
   new File([content as BlobPart], name, { type });
 const png = (red = 10) => encodePNG({ width: 2, height: 2, data: new Uint8Array(16).fill(red) } as never);
+/** A picture of a place: an even sky with a sun of two pixels, `width` wide. */
+const place = (width = 64) => {
+  const height = width / 2;
+  const data = new Float32Array(width * height * 3).fill(0.3);
+  data.fill(4000, (8 * width + 20) * 3, (8 * width + 22) * 3);
+  return encodeRadiance({ width, height, data });
+};
 const wav = () => writeWav({ rate: 48000, channels: [new Float32Array(4800).fill(0.5)] } as never);
 
 describe('the table of files', () => {
@@ -53,6 +60,8 @@ describe('the table of files', () => {
     expect(mediaRowOf({ name: 'film.srt', type: '' })?.kind).toBe('subtitles');
     expect(mediaRowOf({ name: 'drawing.svg', type: 'image/svg+xml' })).toBeNull();
     expect(mediaRowOf({ name: 'a.zip', type: '' })).toBeNull();
+    expect(mediaRowOf({ name: 'quarry.HDR', type: '' })?.kind).toBe('panorama');
+    expect(mediaRowOf({ name: 'quarry', type: 'image/vnd.radiance' })?.kind).toBe('panorama');
   });
 
   it('reads texts of every encoding', () => {
@@ -117,6 +126,26 @@ describe('bringing files in', () => {
     expect(titles.map((x) => x.text)).toEqual(['Where is it?']);
   });
 
+  it('lights the world with the picture of a place, in one step', async () => {
+    const before = s.doc.getWorld().environment;
+    await importMedia(file('quarry.hdr', place()));
+    expect(said()).toEqual([
+      'info: quarry.hdr lights the world, with the sun that is in it. Undo brings the light before back',
+    ]);
+    const image = s.doc.listImages()[0];
+    expect(image).toMatchObject({ name: 'quarry', mime: 'image/vnd.radiance', width: 64, height: 32 });
+    expect(s.doc.getWorld()).toMatchObject({ environment: 'IMAGE', environment_image: image.id });
+    s.undo.undo();
+    expect(s.doc.getWorld().environment).toBe(before);
+    expect(s.doc.listImages()).toHaveLength(0);
+    // an ordinary picture that is meant as one, and the format that is not read
+    toasts.value = [];
+    await importMedia(file('room.png', png()), { as: 'panorama' });
+    expect(s.doc.getWorld().environment).toBe('IMAGE');
+    await importMedia(file('quarry.exr', 'v/1'));
+    expect(said().at(-1)).toMatch(/error: quarry\.exr: OpenEXR files are not read here.*\.hdr/);
+  });
+
   it('makes a clip of a motion capture file', async () => {
     const take = `HIERARCHY
 ROOT Hips
@@ -177,6 +206,23 @@ Frame Time: 0.05
 
 describe('the media browser', () => {
   const card = (name: string) => document.querySelector<HTMLElement>(`[data-name="${name}"]`)!;
+
+  it('offers the picture of a place for the light of the world only', async () => {
+    runOperator(s, registry, 'texture.image_import', {
+      data_base64: base64Encode(place()),
+      name: 'Quarry',
+    });
+    await importMedia(file('wall.png', png()));
+    render(<MediaBrowser s={s} />);
+    const buttons = (name: string) =>
+      [...card(name).querySelectorAll('.media-actions button')].map((b) => b.getAttribute('data-testid'));
+    expect(buttons('Quarry')).toEqual(['media-to-world', 'media-remove']);
+    expect(buttons('wall')).toEqual(['media-to-film', 'media-to-surface', 'media-remove']);
+    expect(card('Quarry').querySelector('canvas')).not.toBeNull();
+    fireEvent.click(card('Quarry').querySelector('[data-testid=media-to-world]')!);
+    expect(s.doc.getWorld().environment_image).toBe(s.doc.listImages().find((x) => x.name === 'Quarry')!.id);
+    await waitFor(() => expect(card('Quarry').textContent).toContain('The world'));
+  });
 
   it('shows what the project carries, renames, lays into the film and takes out what nothing uses', async () => {
     URL.createObjectURL ??= () => 'blob:x';

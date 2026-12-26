@@ -35,6 +35,7 @@ import {
   type LookFieldName,
 } from './settings';
 import { lookWords } from './words';
+import { registerWorldPictureOperators } from './world-picture';
 
 /*
  * Operators of the look of the picture:
@@ -701,4 +702,5 @@ export function registerLookOperators(reg: OperatorRegistry): void {
   reg.register(exposureCheck);
   reg.register(lutImport);
   reg.register(lutExport);
+  registerWorldPictureOperators(reg);
 }
