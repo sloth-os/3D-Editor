@@ -294,7 +294,37 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
   }
   const called = new Map<string, 'he' | 'she'>();
   for (const [name, n] of votes) if (n) called.set(name, n > 0 ? 'she' : 'he');
+  // nobody says he or she of them: what they are introduced as, 'PIM, 9, a boy in a yellow coat', 'OLD WOMAN'
+  for (const name of names) {
+    if (called.has(name)) continue;
+    const kind =
+      sexOf(name) ??
+      sentences.reduce<'he' | 'she' | null>((known, s) => {
+        if (known) return known;
+        const words = scriptWords(s);
+        const hit = find(words.map((w) => w.word)).find((x) => x.name === name && !x.owns);
+        if (!hit) return null;
+        const last = words[hit.to - 1];
+        const after = /^\s*(?:\([^)]*\)|,\s*\d+)?\s*,\s*(?:\d+,\s*)?(?:an?|the)\s+([^,.;:]+)/i.exec(
+          s.slice(last.at + last.word.length),
+        );
+        // 'the old woman HALDA'
+        const before = /\b(?:an?|the)\s+([^,.;:]+)$/i.exec(s.slice(0, words[hit.at].at).trimEnd());
+        return sexOf((after?.[1] ?? before?.[1] ?? '').split(/\s+(?:in|with|of|who|from|and)\s+/i)[0]);
+      }, null);
+    if (kind) called.set(name, kind);
+  }
   return { names, find, called };
+}
+
+const WOMAN =
+  /\b(?:woman|girl|mother|mum|mom|grandmother|granny|grandma|aunt|sister|daughter|wife|widow|lady|queen|princess|witch|waitress|actress|mrs|ms|miss)\b/i;
+const MAN =
+  /\b(?:man|boy|father|dad|grandfather|grandpa|uncle|brother|son|husband|widower|gentleman|king|prince|wizard|waiter|fisherman|mr|sir)\b/i;
+/** What words that say who somebody is make of them; null when they tell neither or both. */
+function sexOf(words: string): 'he' | 'she' | null {
+  const [she, he] = [WOMAN.test(words), MAN.test(words)];
+  return she === he ? null : she ? 'she' : 'he';
 }
 
 /** Kinds of action nothing without life does: of the wind, 'takes the sail' is how things are. */

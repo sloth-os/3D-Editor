@@ -265,3 +265,23 @@ describe('film.shots_from_script', () => {
     expect(doc.getFilm().fade_out).toBeGreaterThan(0);
   });
 });
+
+describe('a harbour in pictures', () => {
+  it('shows the sky and the sea along the horizon, and a boat for a boat', { timeout: 60_000 }, () => {
+    const e = filmEditor();
+    e.ok('film.script_set', {
+      text: 'EXT. HARBOUR - NIGHT\n\nLightning over the sea.\n\nA small boat lies at the pier.\n',
+    });
+    e.ok('set.create', { kind: 'COAST', variant: 'HARBOUR', scene: '1' });
+    e.ok('film.shots_from_script');
+    const shots = getShots(e.doc);
+    const of = (text: RegExp) => shots.find((s) => text.test(e.doc.getShotFilm(s.id).plan?.text ?? ''))!;
+    const storm = of(/lightning/i);
+    const scene = new DeskScene(e.doc);
+    // the place, not the Harbour Inn
+    expect(storm.subjects).toEqual([]);
+    expect(scene.camera(storm.camera!, storm.frame_start)!.forward[2]).toBeGreaterThan(-0.2);
+    const [boat] = of(/small boat/i).subjects;
+    expect(e.doc.getObject(boat)!.name).toMatch(/boat$|boat[ ._]\d+$/i);
+  });
+});

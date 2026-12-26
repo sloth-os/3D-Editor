@@ -461,4 +461,16 @@ describe('things of the set', () => {
     for (const p of two) expect(apart(p.at, [-3, 1, 0])).toBeLessThan(2.6);
     expect(apart(two[0].at, two[1].at)).toBeGreaterThan(0.6);
   });
+
+  it('lies beside what is on a table, not on the table', () => {
+    const y = yardFilm('INT. YARD - NIGHT\n\nANNA lies on a mat and reads a book.\n', ['1']);
+    y.mark('Middle', [0, 0, 0]);
+    y.box('Low Table', [1, 1, 0.2], [1.2, 0.7, 0.4]);
+    y.box('Open Book', [1, 1, 0.42], [0.3, 0.2, 0.04]);
+    y.actor('Anna', 'woman');
+    const anna = placeOf(y.ok('film.stage', { scene: '1' }), 'ANNA');
+    expect(anna).toMatchObject({ pose: 'lie' });
+    expect(anna.at[2]).toBeCloseTo(0, 2);
+    expect(apart(anna.at, [1, 1, 0])).toBeLessThan(2);
+  });
 });

@@ -35,7 +35,31 @@ const LIFTS = /^(?:lift|raise)$/;
 const HIGH = /\b(?:up|high|aloft|over (?:his|her|their) heads?)\b/i;
 /** What needs no movement: the arm keeps it before the body. */
 const CARRIES = /^(?:hold|carry|clutch)$/;
+/** 'with the lantern in his hand', 'a paper boat in her hands': what somebody has while they do something else. */
+const WITH_IT =
+  /(?:\bwith|,|\band)\s+((?:an?|the|his|her|their)\s+[^,.;]+?)\s+in\s+(?:his|her|their|one|both)\s+(?:\w+\s+)?(?:hands?|arms?|fist)\b/i;
+/** What is taken into a hand is smaller than this (m). */
+export const IN_HAND_M = 0.6;
+/** What one works at with the hands. */
+const WORKS = /^(?:mend|repair|fix|sew|carve|polish|wind|unfold)$/;
+
+/** What a sentence says somebody has in the hands meanwhile, '' for nothing. */
+export const inTheirHands = (text: string): string => WITH_IT.exec(text)?.[1] ?? '';
+
+/** Whether a deed puts a thing into somebody's hand, or needs it there. */
+export const isPutInHand = (d: ScriptDeed): boolean =>
+  d.kind === 'HANDLE' &&
+  !!d.object &&
+  !/^(?:on|off)$/.test(d.particle) &&
+  !/^(?:pull|get)$/.test(d.verb) &&
+  [TAKES, HOLDS, GIVES, WORKS, THROWS].some((re) => re.test(d.verb));
+
+/** What is larger than this is lifted by nobody (m). */
+const LIFTED_M = 1.5;
+/** What is farther off is not what somebody has in mind who lifts or holds it without going there (m). */
+const AT_HAND_M = 6;
 const PUTS = /^(?:put|drop|set|lay|place|hang|release)$/;
+const BARE = /\b(?:ground|floor|grass|sand|snow|earth)$/i;
 const GIVES = /^(?:give|hand|pass|offer|bring)$/;
 /** How fast it flies, by the verb (m/s). */
 const FLIES: Readonly<Record<string, number>> = { hurl: 11, fling: 9, pitch: 11, lob: 5, toss: 5.5, kick: 8 };
@@ -220,7 +244,10 @@ export class PerformHands extends PerformMoves {
     return { ...t, rest: this.frames(HANDS_ON_S) };
   }
 
-  /** Goes up to somebody until they are `reach` apart, when they are farther than `more` from that. */
+  /**
+   * Goes up to somebody until they are `reach` apart, when they are farther than `more` from that; to somebody who
+   * sits or lies the other one comes.
+   */
   private stepsTo(
     p: Player,
     other: Player,
@@ -229,7 +256,13 @@ export class PerformHands extends PerformMoves {
     t: ActTime,
     text: string,
   ): string | null {
-    if (flat(p.at, other.at) <= reach + more || p.stance !== 'stand') return null;
+    if (flat(p.at, other.at) <= reach + more) return null;
+    if (p.stance !== 'stand') {
+      if (other.stance !== 'stand') return null;
+      const why = this.stepsTo(other, p, reach, more, t, text);
+      p.free = Math.max(p.free, other.free);
+      return why;
+    }
     const goal = this.goals.closeTo(p, other, reach);
     return goal && this.walk(p, goal, this.forHands(t), 1.1 * Math.sqrt(p.b.height / 1.7), text, 'walk');
   }
@@ -254,11 +287,37 @@ export class PerformHands extends PerformMoves {
     if (THROWS.test(verb) && (own || thing?.small)) return this.throws(p, d, b, t, what, thing ?? null);
     const to = d.partner ?? d.ways.find((w) => w.who && w.how === 'to')?.who;
     if (GIVES.test(verb) && to && (own || thing?.small)) return this.gives(p, to, b, t, what, d);
+    // the lamp that hangs from the ceiling is not the one she gives him
+    if (thing && ((GIVES.test(verb) && to) || this.outOfReach(p, thing, verb))) {
+      this.takes(p, d, b, t, what, null);
+      return `there is no '${what}' that goes into a hand (${thing.label} does not): make one, called so`;
+    }
     if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, what);
     // what one reads or carries is in the hand when the script first tells of it
     if (HOLDS.test(verb) && !own && thing && this.inHand(p, thing, word, b.text))
       return this.shows(p, d, b, t, thing);
     return this.takes(p, d, b, t, what, own ? null : (thing ?? null));
+  }
+
+  /** Whether a thing that is lifted or carried cannot be the one that is meant: too large, too high, too far away. */
+  private outOfReach(p: Player, t: PerformThing, verb: string): boolean {
+    // (what is small is brought to the hand from wherever it was put)
+    if (t.small || (!LIFTS.test(verb) && !CARRIES.test(verb))) return false;
+    if (flat(middle(t), p.at) > AT_HAND_M) return true;
+    if (!LIFTS.test(verb)) return false;
+    const size = Math.max(...[0, 1, 2].map((i) => t.max[i] - t.min[i]));
+    return size > LIFTED_M || t.min[2] - p.at[2] > p.b.height;
+  }
+
+  /** Has somebody hold what a sentence says they have in their hands meanwhile; the answer: why they do not. */
+  protected holdsIt(p: Player, text: string): string | null {
+    const what = inTheirHands(text);
+    const word = headNoun(what);
+    if (!what || OWN.test(word) || (p.holds && isCalled(p.holds.act.what, word) > 0)) return null;
+    const [thing] = this.s.things(what, p.at).filter((x) => x.small);
+    if (!thing?.id) return `there is no '${what}' that goes into a hand: make one, called so`;
+    this.inHand(p, thing, word, text);
+    return null;
   }
 
   /** What 'it' is: what one has in the hand to give or to put down, what the sentence named last, or the one before. */
@@ -454,7 +513,8 @@ export class PerformHands extends PerformMoves {
   private puts(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime, what: string): string | null {
     const why = this.inHands(p, what, b, t);
     if (why) return why;
-    const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how));
+    // 'on the ground' is where they are, no place to go to
+    const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how) && !BARE.test(w.where));
     const [place] = on ? this.s.things(on.where, p.at) : [];
     const goal = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
     if (
@@ -540,17 +600,42 @@ export class PerformHands extends PerformMoves {
     const from = Math.max(t.from, p.free);
     this.look(p, { type: 'WHO', who: to }, from - 3, b.text);
     this.look(other, { type: 'WHO', who: p.b.who }, from, b.text);
-    const clip = this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
-    const offered = this.reach(p, clip, from, Math.max(t.to, from + this.frames(1.4)), b.text);
+    // who sits does not turn to them: the hand goes there
+    const sits = p.stance !== 'stand';
+    const clip = sits
+      ? this.reaching(p)
+      : this.o.clip(p.b.who, d.verb, `${d.particle} ${d.object} ${d.rest}`, p.stance);
+    const until = Math.max(t.to, from + this.frames(1.4));
+    const meet = sits ? this.between(p, other) : undefined;
+    const offered = this.reach(p, clip, from, until, b.text, meet && { ...meet, what: to });
     if (d.verb === 'offer' || other.holds) return null;
     const taken = this.reach(other, this.reaching(other), offered - 2, offered + this.frames(1.2), b.text, {
       what: p.holds!.act.what,
-      object: p.holds!.act.thing,
+      ...(meet ? { point: meet.point } : { object: p.holds!.act.thing }),
       back: true,
     });
+    if (sits) {
+      // held out until it is taken, and as long again as the arm needs to come back
+      const held = this.s.acts.findLast((a): a is ClipAct => a.type === 'CLIP' && a.who === p.b.who);
+      if (held?.from === from) held.to = Math.max(held.to, taken + this.frames(0.8));
+    }
     const act = this.letGo(p, taken);
     this.hold(other, { ...this.asThing(act), id: act.thing }, taken + this.frames(0.25), b.text);
     return null;
+  }
+
+  /** Where two hands meet: who sits holds a thing out to the one who stands beside them. */
+  private between(p: Player, other: Player): { point: Vec3 } {
+    const far = flat(p.at, other.at) || 1;
+    const k = Math.min(0.55, 0.6 * far) / far;
+    const floor = p.floor ?? p.at[2];
+    return {
+      point: [
+        p.at[0] + k * (other.at[0] - p.at[0]),
+        p.at[1] + k * (other.at[1] - p.at[1]),
+        floor + Math.min(0.56 * p.b.height, 0.66 * other.b.height),
+      ],
+    };
   }
 
   private asThing(act: Extract<Act, { type: 'HOLD' }>): PerformThing {

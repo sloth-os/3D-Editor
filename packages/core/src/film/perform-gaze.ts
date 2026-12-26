@@ -64,6 +64,10 @@ const OUT_OF = /^(?:windows?|portholes?|balcony|railings?)$/i;
 /** So near to a mark somebody is at it, and so far off its farthest side is what is all round somebody (m). */
 const AT_MARK_M = 0.8;
 const ROUND_M = 1.2;
+/** Nobody bends the head back so far for what only is there (radians over the level). */
+const OVERHEAD = 0.75;
+/** So long after something was shown the eyes go back to what they were at (s). */
+const LINGERS_S = 1;
 const FAR = /^(?:horizon|distance|sea|valley|road)$/i;
 /** A line that shows something: 'There they are!', 'Look at that!'. */
 const SHOWS =
@@ -130,6 +134,9 @@ export class PerformGaze {
       return turns ? off : 0;
     }
     if (was) this.end(p, from);
+    // a glance that was to last longer is over
+    for (const a of this.s.acts)
+      if (a.type === 'LOOK' && a.who === p.b.who && a.from < from && a.to > from) a.to = from;
     const act: LookAct = {
       type: 'LOOK',
       who: p.b.who,
@@ -354,16 +361,23 @@ export class PerformGaze {
     });
   }
 
-  /** A thing does something by itself, a sound comes from it: everybody who is there looks. */
-  shown(what: string, from: number, text: string): boolean {
+  /**
+   * A thing does something by itself, a sound comes from it: everybody who is there looks while it does, unless they
+   * had to bend their head back for it.
+   */
+  shown(what: string, from: number, to: number, text: string): boolean {
     let some = false;
     [...this.s.players.values()].forEach((p, i) => {
       if (!p.here || p.stance === 'lie') return;
       const target = this.thingTarget(p, what, 'at');
       if (!target) return;
-      some = true;
       this.topic = target;
-      this.look(p, target, from + this.s.frames(NOTICES_S) + 4 * i, text, { turns: true });
+      const at = this.s.pointOf(target);
+      const up = at ? Math.atan2(at[2] - (p.floor ?? p.at[2]) - this.s.eyes(p), flat(at, p.at)) : 0;
+      if (up > OVERHEAD) return;
+      some = true;
+      const until = to + this.s.frames(LINGERS_S);
+      this.look(p, target, from + this.s.frames(NOTICES_S) + 4 * i, text, { turns: true, until });
     });
     return some;
   }
