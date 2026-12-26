@@ -13,6 +13,7 @@ import { sunDirection } from '../../render/sky';
 import { isDark, type SetLight } from '../kinds/light';
 import { readSet } from '../write';
 import { lightOfSet } from './hours';
+import { settleExposure, type SceneExposure } from './exposure';
 import { markLit } from './lit';
 import { TIMES_OF_DAY } from './times';
 import { ShotLightProbe, type FaceLight, type MeasuredFace, type TrialLight } from './measure';
@@ -102,6 +103,8 @@ export interface LitScene {
   rigs: string[];
   removed: number;
   kept: string[];
+  /** What was taken off its exposure; null: nothing. */
+  exposure: SceneExposure | null;
 }
 
 export interface AutoOptions {
@@ -111,6 +114,8 @@ export interface AutoOptions {
   contrast: number;
   /** Lights rigs anew that somebody has changed. */
   replace: boolean;
+  /** Takes scenes down that are too bright. */
+  exposure: boolean;
   onProgress?: (done: number, all: number) => void;
 }
 
@@ -477,6 +482,7 @@ export function lightScene(
     own.flatMap((r) => r.info.shots.flatMap((s) => r.info.subjects.map((a) => `${s} ${a}`))),
   );
 
+  const exposure = o.exposure ? settleExposure(entry, number, shots) : null;
   const actors = desk
     .actorIds()
     .filter((id) => isActor(doc, id) && !isAnimalKind(deskProp(doc.getObject(id), DESK_PROPS.kind)));
@@ -675,6 +681,7 @@ export function lightScene(
     rigs: rigs.map((r) => r.record.name),
     removed: old.length,
     kept: own.map((r) => r.name),
+    exposure,
   };
 }
 

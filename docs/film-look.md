@@ -199,7 +199,7 @@ When the light is still off by more than 5 % it warns. Use it within one scene; 
 shot should differ.
 
 `look.exposure_check` reports these findings, each with a way out: `TOO_DARK`, `TOO_BRIGHT`,
-`CRUSHED` (more than 40 % black), `CLIPPED` (more than 6 % white), `FLAT`, `FACE_DARK`,
+`PALE` (more than 68 % bright on average: sunshine that washes the colours out), `CRUSHED` (more than 40 % black), `CLIPPED` (more than 6 % white), `FLAT`, `FACE_DARK`,
 `FACE_BRIGHT`. Faces are found by the `head` bone of figures with a skeleton, when they are turned
 to the camera and not hidden.
 

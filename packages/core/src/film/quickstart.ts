@@ -1,10 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { DeskScene } from '../desk/layout';
-import { createExportRenderDocument } from '../export/document';
 import { setAround } from '../fx/home';
-import { sampleShot } from '../look/match';
-import { finalLook } from '../look/picture';
-import { releaseRenderBuffers } from '../render/buffers';
+import { sceneLit } from '../sets/light/lit';
 import { filmBreakdown } from './breakdown';
 import type { CallRunner } from './call-runner';
 import { filmCall, type FilmCall } from './calls';
@@ -31,10 +28,6 @@ const STEPS_OF = {
   LIGHT: ['light'],
   FINISH: ['subtitles', 'music', 'ambience', 'sounds'],
 } as const satisfies Record<string, readonly FilmStepId[]>;
-/** Mean brightness a scene in the sun may have, how far its exposure may go down for it, and how many shots tell. */
-const BRIGHT = 0.6;
-const MOST_STOPS = 1;
-const MEASURED_SHOTS = 4;
 /** A step may ask for another round of calls (a set for one scene lets others share it). */
 const ROUNDS = 4;
 
@@ -129,7 +122,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     openWithTitle();
     closeWithEnding();
     steps('LIGHT');
-    settleExposure();
+    lightEmptyScenes();
     steps('FINISH');
   }
   return { guessed };
@@ -174,40 +167,11 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     return c;
   }
 
-  /**
-   * Sunshine, lamps and a bright look add up to pale colours: scenes brighter than a picture should be are taken down
-   * to it, all shots of a scene alike.
-   */
-  function settleExposure(): void {
+  /** Scenes without people are nobody's to light, but they are exposed like the others. */
+  function lightEmptyScenes(): void {
     const film = filmTimeline(doc);
-    const entry = createExportRenderDocument(doc);
-    for (const number of new Set(film.shots.map((s) => s.film.scene))) {
-      const shots = film.shots.filter((s) => s.film.scene === number && s.shot.camera);
-      if (!number || !shots.length) continue;
-      const step = Math.max(1, shots.length / MEASURED_SHOTS);
-      const samples = Array.from({ length: Math.min(MEASURED_SHOTS, shots.length) }, (_, i) => {
-        const { shot } = shots[Math.floor((i + 0.5) * step)];
-        return {
-          sample: sampleShot(entry, shot, Math.round((shot.frame_start + shot.frame_end) / 2)),
-          look: finalLook(doc, shot.id),
-        };
-      });
-      const brightness = (by: number): number =>
-        samples.reduce(
-          (n, { sample, look }) => n + sample.stats({ ...look, exposure: look.exposure + by }).mean,
-          0,
-        ) / samples.length;
-      let by = 0;
-      while (by > -MOST_STOPS && brightness(by) > BRIGHT) by -= 0.1;
-      if (by < 0)
-        run.run(
-          filmCall('look.set', {
-            ...{ target: 'scene', id: number },
-            exposure: Math.round((samples[0].look.exposure + by) * 100) / 100,
-          }),
-        );
-    }
-    releaseRenderBuffers();
+    for (const scene of new Set(film.shots.map((s) => s.film.scene)))
+      if (scene && sceneLit(doc, scene) === null) run.run(filmCall('light_rig.auto', { scene }));
   }
 
   /** The last shot closes the way the story asks for. */

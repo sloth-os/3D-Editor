@@ -378,10 +378,10 @@ const autoOp = defineOperator({
     'picture: what burns there already (sun, moon, windows, lamps) says from which side the light of the scene ' +
     'comes, and that side is kept in all its shots. Faces that are too dark, too hard or too flat get a key, ' +
     'fill, an edge against the background and a light in the eyes, as much as they lack for the hour and the mood of ' +
-    'the scene (film.scene mood). The lamps light their figure alone, go along with it, cannot be seen and ' +
+    'the scene (film.scene mood). A scene so bright that its colours get pale is exposed less first. The lamps light their figure alone, go along with it, cannot be seen and ' +
     'burn in their shots only. Run it again after changes of staging, cameras or the hour: it replaces its own ' +
     'lamps and keeps rigs whose lamps somebody has changed. Needs shots with cameras. Returns {scenes: [{scene, hour, ' +
-    'room, key_from, light, shots: [{shot, people: [{name, did, before, after, rig}]}], rigs, removed, kept}], rigs, hours}.',
+    'room, key_from, light, shots: [{shot, people: [{name, did, before, after, rig}]}], rigs, removed, kept?, exposure?: {stops, picture_pct}}], rigs, hours}.',
   category: 'Light',
   redoable: true,
   schema: z.object({
@@ -405,6 +405,13 @@ const autoOp = defineOperator({
       .describe(
         'First give scenes the hour of their headings when their set is made for another (set.time_of_day SCRIPT); ' +
           'scenes that have an hour or a sky of their own keep it',
+      ),
+    exposure: z
+      .boolean()
+      .default(true)
+      .describe(
+        'Take the exposure of scenes down that come out pale in bright light (their look, by at most one stop); an ' +
+          'exposure somebody has set with look.set stays',
       ),
   }),
   poll: pollObjectMode,
@@ -447,8 +454,10 @@ function hoursBefore(doc: SceneDoc, numbers: readonly string[]): { scene: string
 const compass = (degrees: number): string =>
   ['+X', '+X +Y', '+Y', '−X +Y', '−X', '−X −Y', '−Y', '+X −Y'][((Math.round(degrees / 45) % 8) + 8) % 8];
 
+const percent = (v: number): number => Math.round(v * 100);
+
 const faceOf = (f: { brightness: number; ratio: number } | null) =>
-  f ? { face_pct: Math.round(f.brightness * 100), ratio: Math.round(f.ratio * 10) / 10 } : null;
+  f ? { face_pct: percent(f.brightness), ratio: Math.round(f.ratio * 10) / 10 } : null;
 
 function tell(s: LitScene) {
   return {
@@ -470,6 +479,14 @@ function tell(s: LitScene) {
     rigs: s.rigs,
     removed: s.removed,
     ...(s.kept.length ? { kept: s.kept } : {}),
+    ...(s.exposure
+      ? {
+          exposure: {
+            stops: s.exposure.stops,
+            picture_pct: { before: percent(s.exposure.before), after: percent(s.exposure.after) },
+          },
+        }
+      : {}),
   };
 }
 
