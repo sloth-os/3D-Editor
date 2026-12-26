@@ -287,7 +287,7 @@ describe('film.check', () => {
   });
 
   it('says the worst first, and only what is asked for', () => {
-    const { doc, ok } = cut();
+    const { doc, ok, no } = cut();
     ok('film.shot', { shot: 'C', status: 'ANIMATION' });
     ok('film.note_set', { shot: 'A', text: 'Slower' });
     const all = ok('film.check', {});
@@ -296,7 +296,7 @@ describe('film.check', () => {
     expect(all.errors).toBe(1);
     expect(ok('film.check', { min_severity: 'warning' }).infos).toBe(0);
     // a scene there is not is no scene without faults
-    expect(run('film.check', { scene: '77' })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(no('film.check', { scene: '77' })).toMatch(/no scene 77/);
     const a = ok('film.check', { shots: ['A'] });
     expect(new Set(a.findings.map((f: { shot: string }) => f.shot))).toEqual(new Set([shot(doc, 0)]));
   });
