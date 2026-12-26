@@ -91,6 +91,11 @@ export interface ObjectData {
    * own keys, clips and pose; what it is parented to still moves every frame). Absent or 1: every frame.
    */
   anim_step?: number;
+  /**
+   * Off: it is seen but throws no shadows (Blender's ray visibility "Shadow"), as the clouds of a set's
+   * sky. Absent: on.
+   */
+  visible_shadow?: boolean;
   /** Force field that this object exerts on particles, cloth and hair (physics/fields.ts); absent: none. */
   force_field?: ForceFieldData | null;
   /** The water it floats on, which moves it up and down (fx/water/float.ts); absent: it stands still. */

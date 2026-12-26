@@ -1154,6 +1154,7 @@ export function summarizeObject(
     ...(ev?.simulated ? { simulated: true } : {}),
     ...(a.hide_viewport ? { hide_viewport: true } : {}),
     ...(a.hide_render ? { hide_render: true } : {}),
+    ...(o.visible_shadow === false ? { visible_shadow: false } : {}),
     ...(animated.length ? listField('animated', animated, detailed ? OBJECT_LIST : 24) : {}),
     ...(clips.length ? listField('clips', clips, detailed ? OBJECT_LIST : 8) : {}),
     ...((o.anim_step ?? 1) > 1 ? { anim_step: o.anim_step } : {}),

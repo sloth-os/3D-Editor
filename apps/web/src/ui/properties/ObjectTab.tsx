@@ -57,6 +57,9 @@ interface EvalMemo {
 }
 const evalMemo = new WeakMap<ProjectSession, EvalMemo>();
 
+/** Types of objects with faces that light falls on. */
+const SHADOW_TYPES: ReadonlySet<string> = new Set(['MESH', 'CURVE', 'FONT']);
+
 /**
  * The evaluated scene at the frame the panels show (shownFrame) for property panels (evaluation errors, constraint
  * results, generated instances, simulation state). Evaluated at most once per document revision,
@@ -354,6 +357,15 @@ export function ObjectTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
             onChange={(v) => setProp(s, 'objects', o.id, 'hide_select', !v)}
           />
         </Row>
+        {SHADOW_TYPES.has(o.type) && (
+          <Row label="">
+            <Checkbox
+              value={o.visible_shadow !== false}
+              label="Casts Shadows"
+              onChange={(v) => setProp(s, 'objects', o.id, 'visible_shadow', v)}
+            />
+          </Row>
+        )}
       </Panel>
       <Panel title="Viewport Display" defaultOpen={false}>
         {o.type === 'EMPTY' && (

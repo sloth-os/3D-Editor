@@ -10,7 +10,10 @@ export interface SceneInstances {
   xform: Float64Array;
   /** World → object affine transform, same layout. */
   inv: Float64Array;
-  /** 1 when occlusion rays must ask `shadowFilter` about hits (possibly transparent materials). */
+  /**
+   * 1 when occlusion rays must ask `shadowFilter` about hits (possibly transparent materials), 2 when
+   * they pass it as if it were not there (it throws no shadows).
+   */
   filtered: Uint8Array;
 }
 
@@ -273,7 +276,9 @@ export class SceneIntersector {
     const okx = kx === 0 ? ox : kx === 1 ? oy : oz;
     const oky = ky === 0 ? ox : ky === 1 ? oy : oz;
     const okz = kz === 0 ? ox : kz === 1 ? oy : oz;
-    const filtered = this.any && this.instances.filtered[instance] === 1;
+    const filter = this.any ? this.instances.filtered[instance] : 0;
+    if (filter === 2) return false;
+    const filtered = filter === 1;
     const sN = this.bStackN;
     const sT = this.bStackT;
     let sp = 0;
