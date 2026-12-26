@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math/types';
 import type { WorldSettings } from '../doc/types';
+import { panoramaSun, reducePanorama, samplePanorama, type PanoramaSun } from './panorama';
 import type { SampledTexture } from './raster';
 import { studioRadiance } from './pathtrace/environment';
 
@@ -15,6 +16,9 @@ import { studioRadiance } from './pathtrace/environment';
  *   a reflection-vector lobe (R·L)^q, q from the Blinn–Phong equivalent of the GGX roughness (the
  *   usual "n = v = r" split-sum approximation); combined with an analytic environment BRDF
  *   (Karis 2014) so dielectrics get Fresnel reflections at grazing angles and metals their colour.
+ *
+ * - The sun of a picture with the full range of light (panorama.ts `panoramaSun`) is taken out of both and
+ *   shines as a lamp (`EnvironmentLighting.sun`), unless the world says otherwise (`environment_sun`).
  *
  * The prefiltered maps depend only on the environment content (rotation and strength are applied
  * at lookup), so the studio is built once per process and images once per content.
@@ -48,6 +52,18 @@ export interface EnvironmentLighting {
    * of an IMAGE world at full resolution, or the procedural studio; neither for a reflection probe.
    */
   source?: { image: SampledTexture } | { studio: true };
+  /** The sun of the picture as a lamp of the world (`scale` applied); the maps are without it. */
+  sun?: EnvironmentSun;
+}
+
+/** A sun that a world's picture brings along. */
+export interface EnvironmentSun {
+  /** Towards it, in the world (unit). */
+  direction: Vec3;
+  /** Light on a surface that faces it (W/m², linear red, green, blue). */
+  irradiance: Vec3;
+  /** Half of its angular size (radians). */
+  angularRadius: number;
 }
 
 /** Roughness of each prefiltered level. */
@@ -57,11 +73,6 @@ const LEVEL_WIDTH = [256, 128, 64, 64, 32, 32, 32];
 /** Level sizes of a reflection probe (built for every render: cheaper), and of one with larger faces. */
 const PROBE_LEVEL_WIDTH = [128, 64, 64, 32, 32, 32, 32];
 const FINE_PROBE_LEVEL_WIDTH = [256, 128, 64, 32, 32, 32, 32];
-
-const SRGB_LUT = new Float32Array(256).map((_, i) => {
-  const c = i / 255;
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-});
 
 const finiteNonNeg = (v: unknown, d: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : d;
@@ -78,16 +89,30 @@ export function environmentLighting(
   if (!(scale > 0)) return null;
   let maps: EnvMaps | null = null;
   let source: EnvironmentLighting['source'];
+  let own: PanoramaSun | null = null;
   if (world.environment === 'STUDIO') {
     maps = studioMaps();
     source = { studio: true };
   } else if (world.environment === 'IMAGE' && image && image.width > 0 && image.height > 0) {
-    maps = imageMaps(world.environment_image ?? '', image);
+    own = world.environment_sun === false ? null : panoramaSun(image);
+    maps = imageMaps(world.environment_image ?? '', image, own);
     source = { image };
   }
   if (!maps) return null;
   const rot = Number.isFinite(world.environment_rotation) ? world.environment_rotation : 0;
-  return { maps, cosR: Math.cos(rot), sinR: Math.sin(rot), scale, source };
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+  const lighting: EnvironmentLighting = { maps, cosR, sinR, scale, source };
+  if (own) {
+    const [x, y, z] = own.direction;
+    const [r, g, b] = own.irradiance;
+    lighting.sun = {
+      direction: [cosR * x - sinR * y, sinR * x + cosR * y, z],
+      irradiance: [r * scale, g * scale, b * scale],
+      angularRadius: own.angularRadius,
+    };
+  }
+  return lighting;
 }
 
 /**
@@ -114,39 +139,9 @@ export function sampleEnvironmentBackground(
     out[0] = out[1] = out[2] = L;
     return;
   }
-  const img = src.image;
-  const W = img.width;
-  const H = img.height;
   const u = 0.5 - Math.atan2(ly, lx) / (2 * Math.PI);
   const v = 0.5 + Math.asin(z > 1 ? 1 : z < -1 ? -1 : z) / Math.PI;
-  if (!(u === u && v === v)) {
-    out[0] = out[1] = out[2] = 0;
-    return;
-  }
-  // row 0 of the image is the zenith
-  const fx = u * W - 0.5;
-  const fy = Math.min(H - 1, Math.max(0, (1 - v) * H - 0.5));
-  const x0 = Math.floor(fx);
-  const y0 = Math.floor(fy);
-  const ax = fx - x0;
-  const ay = fy - y0;
-  const xa = ((x0 % W) + W) % W;
-  const xb = xa + 1 === W ? 0 : xa + 1;
-  const yb = Math.min(H - 1, y0 + 1);
-  const d = img.data;
-  const i00 = (y0 * W + xa) * 4;
-  const i10 = (y0 * W + xb) * 4;
-  const i01 = (yb * W + xa) * 4;
-  const i11 = (yb * W + xb) * 4;
-  const k = env.scale;
-  const w00 = (1 - ax) * (1 - ay) * k;
-  const w10 = ax * (1 - ay) * k;
-  const w01 = (1 - ax) * ay * k;
-  const w11 = ax * ay * k;
-  const L = SRGB_LUT;
-  out[0] = L[d[i00]] * w00 + L[d[i10]] * w10 + L[d[i01]] * w01 + L[d[i11]] * w11;
-  out[1] = L[d[i00 + 1]] * w00 + L[d[i10 + 1]] * w10 + L[d[i01 + 1]] * w01 + L[d[i11 + 1]] * w11;
-  out[2] = L[d[i00 + 2]] * w00 + L[d[i10 + 2]] * w10 + L[d[i01 + 2]] * w01 + L[d[i11 + 2]] * w11;
+  samplePanorama(src.image, u, v, env.scale, out);
 }
 
 let studioCache: EnvMaps | null = null;
@@ -177,46 +172,17 @@ function studioMaps(): EnvMaps {
 /** Single-entry cache of the last image environment (keyed by image id and a content fingerprint). */
 let imageCache: { key: string; maps: EnvMaps } | null = null;
 
-function imageMaps(id: string, img: SampledTexture): EnvMaps {
+/** The maps of a picture, without its sun where that shines as a lamp (`sun`). */
+function imageMaps(id: string, img: SampledTexture, sun: PanoramaSun | null): EnvMaps {
   const d = img.data;
   let hash = 2166136261;
   const step = Math.max(1, Math.floor(d.length / 4099));
   for (let i = 0; i < d.length; i += step) hash = Math.imul(hash ^ d[i], 16777619);
-  const key = `${id}|${img.width}x${img.height}|${hash >>> 0}`;
+  const key = `${id}|${img.width}x${img.height}|${hash >>> 0}|${sun ? 'lamp' : ''}`;
   if (imageCache?.key === key) return imageCache.maps;
-  // box-filter the image into the base level (rows from the nadir; image row 0 is the zenith)
   const w = LEVEL_WIDTH[0];
   const h = w / 2;
-  const W = img.width;
-  const H = img.height;
-  const data = new Float32Array(w * h * 3);
-  for (let j = 0; j < h; j++) {
-    const y0 = Math.floor((1 - (j + 1) / h) * H);
-    const y1 = Math.max(y0 + 1, Math.floor((1 - j / h) * H));
-    for (let i = 0; i < w; i++) {
-      const x0 = Math.floor((i / w) * W);
-      const x1 = Math.max(x0 + 1, Math.floor(((i + 1) / w) * W));
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let n = 0;
-      for (let y = y0; y < y1 && y < H; y++)
-        for (let x = x0; x < x1 && x < W; x++) {
-          const o = (y * W + x) * 4;
-          r += SRGB_LUT[d[o]];
-          g += SRGB_LUT[d[o + 1]];
-          b += SRGB_LUT[d[o + 2]];
-          n++;
-        }
-      const o = (j * w + i) * 3;
-      if (n) {
-        data[o] = r / n;
-        data[o + 1] = g / n;
-        data[o + 2] = b / n;
-      }
-    }
-  }
-  const maps = prefilter({ width: w, height: h, data });
+  const maps = prefilter({ width: w, height: h, data: reducePanorama(img, w, h, sun) });
   imageCache = { key, maps };
   return maps;
 }

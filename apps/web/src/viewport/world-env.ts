@@ -4,7 +4,9 @@ import {
   environmentLighting,
   renderItems,
   sampleEnvironmentBackground,
+  sampleEnvironmentLighting,
   type EnvironmentLighting,
+  type EnvironmentSun,
   type EvaluatedScene,
   type SceneDoc,
   type WorldSettings,
@@ -15,11 +17,11 @@ import {
  * a browser), matching the core renderers (the path tracer and the CPU rasterizer):
  *
  * - STUDIO and IMAGE environments: the core's own environment (`sampleEnvironmentBackground`: the
- *   procedural photo studio, or the equirectangular PNG) sampled into equirectangular half-float
+ *   procedural photo studio, or the equirectangular picture) sampled into equirectangular half-float
  *   textures, rotated by environment_rotation, lit with three.js image-based lighting (PMREM) and
  *   shown as the background with `show_environment_background`, × world strength ×
- *   environment_strength. Before, the viewport used three.js's RoomEnvironment at a guessed 0.35
- *   scale (and the room for IMAGE worlds as well).
+ *   environment_strength. The sun of an .hdr picture is no part of that light but a lamp with shadows
+ *   (`WorldEnvironmentMaps.sun`, lit by sky.ts like the sun of the procedural sky).
  * - The studio rig of scenes without any light (see {@link needsStudioRig}).
  */
 
@@ -32,8 +34,11 @@ const STUDIO_BACKGROUND_WIDTH = 1024;
 /** Largest background width of an image environment (its own width below that). */
 const MAX_BACKGROUND_WIDTH = 4096;
 
-/** The texture of an environment in three.js's equirect layout (row 0 = nadir), unit strength. */
-function equirectTexture(env: EnvironmentLighting, width: number): THREE.DataTexture {
+/**
+ * The texture of an environment in three.js's equirect layout (row 0 = nadir), unit strength: as the camera
+ * sees it, or with `lit` as it lights (averaged to a small map, without the sun that is a lamp).
+ */
+function equirectTexture(env: EnvironmentLighting, width: number, lit = false): THREE.DataTexture {
   const w = Math.max(4, Math.round(width));
   const h = Math.max(2, Math.round(w / 2));
   const data = new Uint16Array(w * h * 4);
@@ -48,7 +53,9 @@ function equirectTexture(env: EnvironmentLighting, width: number): THREE.DataTex
     const se = Math.sin(el);
     for (let x = 0; x < w; x++) {
       const phi = Math.PI - (2 * Math.PI * (x + 0.5)) / w;
-      sampleEnvironmentBackground(env, ce * Math.cos(phi), ce * Math.sin(phi), se, px);
+      const [dx, dy] = [ce * Math.cos(phi), ce * Math.sin(phi)];
+      if (lit) sampleEnvironmentLighting(env, dx, dy, se, 0, px);
+      else sampleEnvironmentBackground(env, dx, dy, se, px);
       const o = (row * w + x) * 4;
       for (let k = 0; k < 3; k++) {
         const v = px[k];
@@ -76,6 +83,8 @@ export interface WorldEnvironmentMaps {
   background(): THREE.Texture;
   /** Radiance scale: world strength × environment_strength. */
   scale: number;
+  /** The sun of the picture, which shines as a lamp, at unit strength. */
+  sun: EnvironmentSun | null;
 }
 
 const finiteNonNeg = (v: unknown, d: number) =>
@@ -93,7 +102,7 @@ export class WorldEnvironment {
 
   /**
    * The environment of `world` when it is STUDIO or IMAGE, else null; null also when the image is
-   * missing or cannot be decoded (only PNG, like the core renderers) or the strength is 0: the
+   * missing or cannot be decoded (PNG, JPEG and .hdr can, like in the core renderers) or the strength is 0: the
    * renderers then light the scene with the flat world colour.
    */
   maps(doc: SceneDoc, world: WorldSettings): WorldEnvironmentMaps | null {
@@ -105,19 +114,19 @@ export class WorldEnvironment {
     if (world.environment === 'IMAGE' && !bytes) return null;
     const rotation = Number.isFinite(world.environment_rotation) ? world.environment_rotation : 0;
     // the content: the studio, or the image (by its bytes); strength is applied at render time
-    const key = `${world.environment}|${imageId}|${rotation}`;
+    const key = `${world.environment}|${imageId}|${rotation}|${world.environment_sun !== false}`;
     if (key !== this.key || bytes !== this.imageBytes) {
       this.key = key;
       this.imageBytes = bytes;
       this.dispose();
       // decoded afresh (the core's image cache keys by image id, not by content)
-      const image = imageId ? new ImageCache(doc).get(imageId) : null;
+      const image = imageId ? new ImageCache(doc).panorama(imageId) : null;
       this.env = environmentLighting(
         { ...world, strength: 1, environment_strength: 1, environment_rotation: rotation },
         image,
       );
       if (this.env) {
-        const tex = equirectTexture(this.env, LIGHTING_WIDTH);
+        const tex = equirectTexture(this.env, LIGHTING_WIDTH, !!imageId);
         this.lighting = this.pmrem.fromEquirectangular(tex);
         tex.dispose();
       }
@@ -128,6 +137,7 @@ export class WorldEnvironment {
     return {
       lighting: lighting.texture,
       scale,
+      sun: env.sun ?? null,
       background: () => {
         if (!this.backgroundTexture) {
           const src = env.source;

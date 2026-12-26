@@ -5,8 +5,10 @@ import path from 'node:path';
 import {
   BvhError,
   MAX_SOUND_BYTES,
+  RADIANCE_MIME,
   base64Decode,
   base64Encode,
+  isRadiance,
   looksLikeBvh,
   parseBvh,
   readImageInfo,
@@ -28,12 +30,22 @@ import { DECODE_TIMEOUT_MS, SOUND_DEMUXERS } from '../video/sound-decode';
  * anywhere: ffmpeg is told what each is by its first bytes and may open nothing but that one file.
  */
 
-export const MEDIA_KINDS = ['image', 'sound', 'font', 'lut', 'script', 'subtitles', 'motion'] as const;
+export const MEDIA_KINDS = [
+  'image',
+  'sound',
+  'font',
+  'lut',
+  'script',
+  'subtitles',
+  'motion',
+  'panorama',
+] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 /** The operator every kind ends in. */
 export const MEDIA_OPERATORS: Readonly<Record<MediaKind, string>> = {
   image: 'texture.image_import',
+  panorama: 'world.environment_set',
   sound: 'sound.import',
   font: 'film.font_import',
   lut: 'look.lut_import',
@@ -79,6 +91,8 @@ const BY_ENDING: Readonly<Record<string, MediaKind>> = {
     'wav mp3 ogg oga opus flac m4a aac aif aiff weba webm'.split(' ').map((e) => [e, 'sound' as const]),
   ),
   ...Object.fromEntries('ttf otf ttc woff woff2'.split(' ').map((e) => [e, 'font' as const])),
+  hdr: 'panorama',
+  exr: 'panorama',
   cube: 'lut',
   fountain: 'script',
   srt: 'subtitles',
@@ -115,9 +129,13 @@ const PICTURE_TYPES: Readonly<Record<string, string>> = {
   mov: 'image/avif',
 };
 
+const isOpenExr = (b: Uint8Array): boolean => ascii(b, 0, 4) === 'v/1\x01';
+
 /** What a file is, by what it holds. */
 export function mediaKindOf(b: Uint8Array, name = ''): MediaKind | null {
   const ending = /\.([a-z0-9]{2,8})$/i.exec(name.trim())?.[1].toLowerCase() ?? '';
+  // (OpenEXR is not read, but known, so that it can be said what to give instead)
+  if (isRadiance(b) || isOpenExr(b)) return 'panorama';
   if (pictureDemuxer(b)) return 'image';
   const trueType = b.length > 12 && b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0;
   if (trueType || /^(OTTO|true|ttcf|wOF[F2])/.test(ascii(b, 0, 4))) return 'font';
@@ -373,13 +391,26 @@ export async function mediaCall(
       ...(req.credit === undefined ? {} : { credit: req.credit }),
     });
 
-  if (kind === 'image') {
+  if (kind === 'image' || kind === 'panorama') {
+    const named = name || (kind === 'panorama' ? 'Environment' : 'Image');
+    if (isRadiance(bytes)) {
+      const size = readImageInfo(bytes);
+      Object.assign(about, { type: RADIANCE_MIME, width: size?.width, height: size?.height });
+      return call({
+        data_base64: base64Encode(bytes),
+        name: named,
+        // (the operator makes it smaller itself: ffmpeg would lose what is brighter than white)
+        ...(kind === 'panorama' && req.max_side ? { max_width: Math.max(64, req.max_side) } : {}),
+      });
+    }
     const demuxer = pictureDemuxer(bytes);
     if (!demuxer)
       throw new ToolError(
         /<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, 2000)))
           ? 'This is an SVG drawing: save it as a PNG picture first.'
-          : 'This is no picture this server knows (PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF, QOI, PSD).',
+          : isOpenExr(bytes)
+            ? 'This is an OpenEXR picture: most libraries offer the same as .hdr, which is read.'
+            : 'This is no picture this server knows (PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF, QOI, PSD, .hdr).',
         'INVALID_PARAMS',
       );
     const info = readImageInfo(bytes);
@@ -395,14 +426,14 @@ export async function mediaCall(
       bytes.byteLength <= MAX_IMAGE_BYTES;
     about.type = info?.mime ?? PICTURE_TYPES[demuxer] ?? 'image';
     if (info) Object.assign(about, { width: info.width, height: info.height });
-    if (asIs) return call({ data_base64: base64Encode(bytes), name: name || 'Image' });
+    if (asIs) return call({ data_base64: base64Encode(bytes), name: named });
     const png = await readable(
       'picture',
       toPng(await ffmpeg('The picture has to be converted'), bytes, demuxer, side),
     );
     const now = readImageInfo(png);
     notes.push(`converted to a PNG of ${now?.width} × ${now?.height} pixels (${mb(png.byteLength)} MB)`);
-    return call({ data_base64: base64Encode(png), name: name || 'Image' });
+    return call({ data_base64: base64Encode(png), name: named });
   }
 
   // a sound

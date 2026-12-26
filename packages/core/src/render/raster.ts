@@ -160,8 +160,13 @@ export interface SkyLighting {
 export interface SampledTexture {
   width: number;
   height: number;
-  /** RGBA8, sRGB encoded, top row first. */
+  /** RGBA8, sRGB encoded, top row first; with `encoding` as that says. */
   data: Uint8ClampedArray;
+  /**
+   * 'rgbe': linear red, green, blue with a shared exponent (io/radiance.ts). Only the picture of the
+   * world is such a one (panorama.ts); no material is given it.
+   */
+  encoding?: 'rgbe';
 }
 
 /** The linear value of an sRGB byte. */

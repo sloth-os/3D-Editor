@@ -603,6 +603,8 @@ export interface WorldSettings {
   strength: number;
   environment: EnvironmentType;
   environment_image: string | null;
+  /** false: the sun of an .hdr picture lights softly with the rest of it, not as a lamp with shadows. */
+  environment_sun?: boolean;
   environment_rotation: number;
   environment_strength: number;
   show_environment_background: boolean;

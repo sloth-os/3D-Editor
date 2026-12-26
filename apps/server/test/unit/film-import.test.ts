@@ -6,6 +6,7 @@ import {
   createEditorState,
   createOperatorRegistry,
   encodePNG,
+  encodeRadiance,
   readImageInfo,
   soundMime,
   wavHeader,
@@ -31,6 +32,14 @@ function picture(width: number, height: number): Uint8Array {
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < data.length; i++) data[i] = i % 4 === 3 ? 255 : (i * 7) & 255;
   return encodePNG({ width, height, data });
+}
+
+/** A picture of a place with the full range of light: an even sky and a small sun. */
+function place(width = 64): Uint8Array {
+  const height = width / 2;
+  const light = new Float32Array(width * height * 3).fill(0.3);
+  light.fill(4000, (8 * width + 20) * 3, (8 * width + 22) * 3);
+  return encodeRadiance({ width, height, data: light });
 }
 
 /** Half a second of a tone in 16 bits (or `seconds` of it). */
@@ -80,6 +89,7 @@ describe('what a file is', () => {
   it('is seen from what it holds, whatever it is called', () => {
     expect(mediaKindOf(picture(2, 2), 'a.wav')).toBe('image');
     expect(mediaKindOf(wav(0.01), 'a.png')).toBe('sound');
+    expect(mediaKindOf(place(), 'a.png')).toBe('panorama');
     expect(mediaKindOf(bytes(SRT))).toBe('subtitles');
     expect(mediaKindOf(bytes(TAKE))).toBe('motion');
     expect(mediaKindOf(bytes('WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n'))).toBe('subtitles');
@@ -191,6 +201,36 @@ describe('pictures and sounds without ffmpeg', () => {
       params: { data_base64: base64Encode(sound), name: 'Sound', credit: 'Me' },
       file: { seconds: 0.25, sample_rate: 48000, channels: 1 },
     });
+  });
+
+  it('of a whole place light the world, with all the light in them', async () => {
+    const hdr = place();
+    const got = await call({ ...data(hdr), name: 'Quarry', max_side: 1024 });
+    expect(got).toMatchObject({
+      kind: 'panorama',
+      operator: 'world.environment_set',
+      // (made smaller by the operator: ffmpeg would cut off what is brighter than white)
+      params: { data_base64: base64Encode(hdr), name: 'Quarry', max_width: 1024 },
+      file: { type: 'image/vnd.radiance', width: 64, height: 32 },
+    });
+    const doc = SceneDoc.create({ empty: true });
+    const ctx = { doc, state: createEditorState(), origin: doc.origin, source: 'mcp', report: () => {} };
+    const r = createOperatorRegistry().run<any>(ctx as never, got.operator, got.params);
+    expect(r).toMatchObject({ ok: true, result: { high_dynamic_range: true, sun: { lamp: true } } });
+    expect(doc.getWorld().environment).toBe('IMAGE');
+
+    // an ordinary picture is taken for one when it is said to be, and an .hdr for a plain image
+    const png = picture(8, 4);
+    expect(await call({ ...data(png), kind: 'panorama' })).toMatchObject({
+      operator: 'world.environment_set',
+      params: { data_base64: base64Encode(png), name: 'Environment' },
+    });
+    expect(await call({ ...data(hdr), kind: 'image' })).toMatchObject({
+      operator: 'texture.image_import',
+      params: { data_base64: base64Encode(hdr) },
+    });
+    const exr = Uint8Array.from([0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0, 0, 0, 0]);
+    await expect(call(data(exr))).rejects.toThrow(/OpenEXR.*\.hdr/);
   });
 
   it('that have to be converted or measured say what is missing', async () => {

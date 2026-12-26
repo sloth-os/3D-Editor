@@ -1,5 +1,6 @@
 import type { Vec3 } from '../../math/types';
 import type { WorldSettings } from '../../doc/types';
+import { reducePanorama, samplePanorama } from '../panorama';
 import type { SampledTexture } from '../raster';
 import { prepareSky, sampleSkyModel, skySun, type SkyModel } from '../sky';
 import {
@@ -18,7 +19,8 @@ import {
  *              × environment_strength, rotated by environment_rotation about +Z
  * SKY          procedural sky (render/sky.ts) × environment_strength; its sun disc is lit as an
  *              explicit sun lamp (see `skySunLamp`) and only drawn on the camera background
- * IMAGE        equirectangular image × environment_strength, rotated by environment_rotation
+ * IMAGE        equirectangular image × environment_strength, rotated by environment_rotation; the sun
+ *              of an .hdr picture with it (the table below finds it: it needs no lamp of its own)
  *
  * Equirectangular images follow Cycles: u = 0.5 − atan2(y, x) / 2π (the image centre faces +X),
  * v = 0.5 + asin(z) / π (top row = zenith).
@@ -52,11 +54,6 @@ export interface EnvironmentData {
   /** Emits nothing at all. */
   black: boolean;
 }
-
-const SRGB_LUT = new Float32Array(256).map((_, i) => {
-  const c = i / 255;
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-});
 
 const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
@@ -224,28 +221,19 @@ export function buildEnvironment(input: EnvironmentInput, warnings: string[]): E
   // --- importance table over (u, v); rows from v = 0 (nadir) to 1 (zenith)
   const func = new Float32Array(tw * th);
   if (env.kind === ENV_IMAGE) {
-    const img = env.image!;
-    const W = img.width;
-    const H = img.height;
-    const d = img.data;
+    // the picture is read between its pixels, so a bright one shines half a pixel into the cells beside its
+    // own: they get their share of it (that of cells as large as pixels), or what little is sampled there
+    // would be bright dots
+    const cells = reducePanorama(env.image!, tw, th);
+    const L = new Float32Array(tw * th);
+    for (let i = 0; i < L.length; i++) L[i] = lum(cells[i * 3]!, cells[i * 3 + 1]!, cells[i * 3 + 2]!);
+    const across = (j: number, i: number) =>
+      0.75 * L[j * tw + i]! + 0.125 * (L[j * tw + ((i + 1) % tw)]! + L[j * tw + ((i + tw - 1) % tw)]!);
     for (let j = 0; j < th; j++) {
-      // table row j covers v in [j/th, (j+1)/th) → image rows from the top
-      const y0 = Math.floor((1 - (j + 1) / th) * H);
-      const y1 = Math.max(y0 + 1, Math.floor((1 - j / th) * H));
       const ce = Math.cos(Math.PI * ((j + 0.5) / th - 0.5));
-      for (let i = 0; i < tw; i++) {
-        const x0 = Math.floor((i / tw) * W);
-        const x1 = Math.max(x0 + 1, Math.floor(((i + 1) / tw) * W));
-        let s = 0;
-        let n = 0;
-        for (let y = y0; y < y1 && y < H; y++)
-          for (let x = x0; x < x1 && x < W; x++) {
-            const o = (y * W + x) * 4;
-            s += lum(SRGB_LUT[d[o]], SRGB_LUT[d[o + 1]], SRGB_LUT[d[o + 2]]);
-            n++;
-          }
-        func[j * tw + i] = (n ? s / n : 0) * ce;
-      }
+      const [below, above] = [Math.max(0, j - 1), Math.min(th - 1, j + 1)];
+      for (let i = 0; i < tw; i++)
+        func[j * tw + i] = ce * (0.75 * across(j, i) + 0.125 * (across(below, i) + across(above, i)));
     }
   } else {
     for (let j = 0; j < th; j++) {
@@ -352,36 +340,11 @@ export class Environment {
   }
 
   private lookupImage(u: number, v: number, scale: number): void {
-    const img = this.data.image!;
-    const W = img.width;
-    const H = img.height;
-    if (!Number.isFinite(u) || !Number.isFinite(v)) {
-      this.r = this.g = this.b = 0;
-      return;
-    }
-    const fx = u * W - 0.5;
-    const fy = Math.min(H - 1, Math.max(0, (1 - v) * H - 0.5));
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const ax = fx - x0;
-    const ay = fy - y0;
-    const xa = ((x0 % W) + W) % W;
-    const xb = xa + 1 === W ? 0 : xa + 1;
-    const ya = y0;
-    const yb = Math.min(H - 1, y0 + 1);
-    const d = img.data;
-    const i00 = (ya * W + xa) * 4;
-    const i10 = (ya * W + xb) * 4;
-    const i01 = (yb * W + xa) * 4;
-    const i11 = (yb * W + xb) * 4;
-    const w00 = (1 - ax) * (1 - ay) * scale;
-    const w10 = ax * (1 - ay) * scale;
-    const w01 = (1 - ax) * ay * scale;
-    const w11 = ax * ay * scale;
-    const L = SRGB_LUT;
-    this.r = L[d[i00]] * w00 + L[d[i10]] * w10 + L[d[i01]] * w01 + L[d[i11]] * w11;
-    this.g = L[d[i00 + 1]] * w00 + L[d[i10 + 1]] * w10 + L[d[i01 + 1]] * w01 + L[d[i11 + 1]] * w11;
-    this.b = L[d[i00 + 2]] * w00 + L[d[i10 + 2]] * w10 + L[d[i01 + 2]] * w01 + L[d[i11 + 2]] * w11;
+    const c = this.rgb;
+    samplePanorama(this.data.image!, u, v, scale, c);
+    this.r = c[0];
+    this.g = c[1];
+    this.b = c[2];
   }
 
   /** Solid-angle density of `sample` for a world direction. */

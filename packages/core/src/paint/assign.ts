@@ -1,7 +1,9 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot } from '../doc/types';
+import { RADIANCE_MIME } from '../io/radiance';
 import type { Vec3 } from '../math/types';
 import type { MeshData } from '../mesh/types';
+import { OperatorError } from '../operators/context';
 
 /*
  * Putting images on materials: which channels there are, how large a picture lies on an object, and what
@@ -41,6 +43,20 @@ export function materialUsers(doc: SceneDoc, material: string): ObjectData[] {
 /** The base mesh of an object, or null (curves, text, empties). */
 function meshOf(doc: SceneDoc, o: ObjectData): MeshData | null {
   return o.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
+}
+
+/**
+ * The image `id`, refused when it is an .hdr picture: that holds more light than a surface, a drawing or a
+ * strip of the edit can show (`what`: "Surfaces").
+ */
+export function ordinaryPicture(doc: SceneDoc, id: string, what: string): string {
+  const image = doc.getImage(id);
+  if (image?.mime === RADIANCE_MIME)
+    throw new OperatorError(
+      `'${image.name}' is an .hdr picture, which lights the world (world.environment_set). ${what} take PNG and JPEG pictures`,
+      'INVALID_PARAMS',
+    );
+  return id;
 }
 
 /** Whether a mesh object has a UV map that covers something. */
