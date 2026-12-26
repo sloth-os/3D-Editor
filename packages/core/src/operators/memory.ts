@@ -1883,7 +1883,6 @@ const editIds = [
   'uv.cylinder_project',
   'uv.sphere_project',
   'uv.smart_project',
-  'uv.unwrap',
   'uv.reset',
   'mesh.select_all',
   'mesh.select_mode',

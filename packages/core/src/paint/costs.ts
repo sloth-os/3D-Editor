@@ -65,6 +65,29 @@ function allFaces(ctx: OperatorContext): number {
   return n;
 }
 
+/** Working memory of an unwrap per face: its equations and their factor, which is the most of it. */
+const UNWRAP_BYTES_PER_FACE = 9000;
+/** Stored bytes of a UV map per face (four corners). */
+const UV_BYTES_PER_FACE = 32;
+
+/** A new UV map for the mesh the parameters mean. */
+function uvEstimate(ctx: OperatorContext, p: Record<string, unknown>, perFace: number): OperatorEstimate {
+  const o =
+    typeof p.object === 'string'
+      ? ctx.doc.resolveObject(p.object)
+      : ctx.state.activeId
+        ? ctx.doc.getObject(ctx.state.activeId)
+        : null;
+  const faces = o?.type === 'MESH' && o.data ? (ctx.doc.meshCounts(o.data)?.faces ?? 0) : 0;
+  return {
+    bytes: OPERATOR_FIXED_BYTES + faces * perFace,
+    faces: 0,
+    addedStoredBytes: faces * UV_BYTES_PER_FACE,
+    addedSaveBytes: faces * UV_BYTES_PER_FACE * 2,
+    lower: 'the faces of the mesh',
+  };
+}
+
 /** What the operators of textures cost (operators/memory-base.ts OperatorCosts). */
 export const PAINT_COSTS: OperatorCosts = {
   estimates: {
@@ -81,10 +104,14 @@ export const PAINT_COSTS: OperatorCosts = {
       const faces = Math.min(MAX_NEW_DECAL_FACES, allFaces(ctx) * 2);
       return { ...setsEstimate(1, 512, faces), faces, lower: 'the objects it goes on' };
     },
+    'uv.unwrap': (ctx, p) => uvEstimate(ctx, p, UNWRAP_BYTES_PER_FACE),
+    'uv.pack_islands': (ctx, p) => uvEstimate(ctx, p, 1200),
+    'uv.transform': (ctx, p) => uvEstimate(ctx, p, 800),
     'texture.assign': () => withObjects(null, { objects: 0, datablocks: { materials: 1 } }),
   },
   unestimated: [
     { match: 'texture.remove', reason: 'takes image slots off one material, adds nothing' },
+    { match: 'uv.describe', reason: 'measures a UV map, changes nothing' },
     { match: 'texture.describe', reason: 'reads the images’ sizes and the materials, changes nothing' },
   ],
   boundedGrowth: {},

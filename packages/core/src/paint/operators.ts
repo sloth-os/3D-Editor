@@ -19,6 +19,7 @@ import { readImagePixels, MAX_IMAGE_FILE_BYTES } from './decode';
 import { keepImage } from './generated';
 import { TEXTURE_KINDS, TEXTURE_LIBRARY } from './library';
 import { registerLibraryOperators } from './library-operators';
+import { registerUVOperators } from './uv-operators';
 import {
   materialNamed,
   materialParam,
@@ -82,6 +83,7 @@ function resolveImage(ctx: OperatorContext, ref: string): string {
 }
 
 export function registerPaintOperators(reg: OperatorRegistry): void {
+  registerUVOperators(reg);
   reg.register(
     defineOperator({
       id: 'texture.image_import',

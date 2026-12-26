@@ -174,6 +174,35 @@ takes over the weights of the cloth below and bends with it. `object.delete` tak
 - Decals lie over one another in the order they were made. The bumps of a surface textured by BOX
   show through them. In Solid shading they are not drawn.
 
+## Unwrapping
+
+`uv.unwrap` gives a mesh a UV map by cutting its surface open and laying it flat, as a tailor would:
+
+- It is cut along the seams marked with `mesh.mark_seam`. Where none are marked it finds its own:
+  along sharp edges, then along the cheapest path wherever a piece is closed, a tube or too much
+  stretched: at the back (+Y), underneath, in creases, not across a face.
+- Every piece is flattened by a least-squares conformal map, which keeps the angles, and relaxed until
+  its sizes are close to the true ones. A piece that would lie on itself is divided where it is narrow:
+  a sleeve from its coat, a hand from its arm.
+- Flat neighbours unfold together again: a box becomes one cross.
+- The islands stand upright, all with the same texels per metre of the surface as it is seen (with the
+  object's scale), and are packed by their true outlines into the unit square, the largest first.
+
+| Surface                                   | Islands | Stretch: mean, worst 5 % |
+| ----------------------------------------- | ------- | ------------------------ |
+| A box                                     | 1       | 1.00, 1.00               |
+| A bottle                                  | 1       | 1.16, 1.4                |
+| A ball                                    | 2       | 1.18, 1.4                |
+| The head of a film character (6000 faces) | 20      | 1.18, 1.4                |
+| A rain coat with pockets and buttons      | 33      | 1.11, 1.4                |
+
+It takes one to five seconds for the meshes of a character and refuses more than 200 000 faces. Small
+separate parts (nails, planks, rails) are islands of their own: a lighthouse with its railing has 3000,
+and wants a picture of 2048 or more. `method: PROJECT` is the simple projection by direction.
+
+A new UV map moves pictures laid by UV; those laid by BOX stay, and so does [paint](#painting), which
+keeps a map of its own.
+
 ## How the film draws them
 
 The film's rasterizer reads all channels (`materialMaps`, which `look/picture.ts` sets); code:
@@ -219,6 +248,10 @@ There is no brush for painting on a model by hand, no unwrapping and no baking.
 | `texture.decal`        | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                   |
 | `texture.assign`       | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                                      |
 | `texture.remove`       | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                                      |
+| `uv.unwrap`            | `object`, `faces`, `method`, `seams` (`AUTO`, `MARKED`), `stretch`, `margin`, `rotate`                                                                                                | Cuts a mesh open and lays it flat                                                |
+| `uv.pack_islands`      | `object`, `faces`, `margin`, `rotate`, `even`                                                                                                                                         | Packs the islands of a UV map anew, with equal texels per metre                  |
+| `uv.transform`         | `object`, `islands` or `faces`, `move`, `rotate`, `scale`, `mirror`, `pivot`, `each`                                                                                                  | Moves, turns, scales or mirrors parts of a UV map                                |
+| `uv.describe`          | `object`, `size`, `faces_listed`                                                                                                                                                      | Lists islands, stretch, overlaps, texels per metre                               |
 | `texture.describe`     | `material` or `object` (default: the whole project), `library`                                                                                                                        | Lists images and slots, and what keeps a picture from showing                    |
 
 ### A lighthouse on the coast
