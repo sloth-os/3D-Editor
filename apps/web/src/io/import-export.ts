@@ -1,4 +1,11 @@
-import { base64Encode, detectFormat, exportScene, type ExportFormat } from '@3d-editor/core';
+import {
+  base64Encode,
+  detectFormat,
+  exportScene,
+  fbxIsMotion,
+  fbxPictures,
+  type ExportFormat,
+} from '@3d-editor/core';
 import { session, toast } from '../app/store';
 import { runResult } from '../editor/editor';
 import { pageGuard } from '../editor/page-guard';
@@ -11,7 +18,7 @@ export async function importFromFilePicker(): Promise<void> {
   const input = document.createElement('input');
   input.type = 'file';
   input.multiple = true;
-  input.accept = ['.glb,.gltf,.obj,.stl,.ply', ...mediaImport.accept.map((x) => `.${x}`)].join(',');
+  input.accept = ['.glb,.gltf,.fbx,.obj,.stl,.ply', ...mediaImport.accept.map((x) => `.${x}`)].join(',');
   input.onchange = () => {
     void importFiles([...(input.files ?? [])]);
   };
@@ -21,6 +28,7 @@ export async function importFromFilePicker(): Promise<void> {
 const IMPORT_OPS: Record<string, string> = {
   glb: 'import_scene.gltf',
   gltf: 'import_scene.gltf',
+  fbx: 'import_scene.fbx',
   obj: 'import_scene.obj',
   stl: 'import_mesh.stl',
   ply: 'import_mesh.ply',
@@ -32,12 +40,18 @@ const IMPORT_OPS: Record<string, string> = {
  * change to the scene, such as the read-only embeddable desk) refuses the import, and says why.
  * Nothing writes the document past the operator. A file the page refuses is not even read. Models are
  * read here; pictures, sounds and the other kinds a film takes in io/media.ts, where the page has it.
+ * An FBX file takes the pictures it names from the files that came with it; one that holds a skeleton's
+ * motion and no mesh becomes a clip.
  */
 export async function importFiles(files: File[], target?: MediaTarget): Promise<void> {
   if (!session.value) return;
   // what the page refuses, said once for all the files it refuses it for
   const told = new Set<string>();
-  for (const file of files) {
+  // the models first: what they take with them is no file of its own
+  const taken = new Set<File>();
+  const isFbx = (f: File) => detectFormat(f.name) === 'fbx';
+  for (const file of [...files.filter(isFbx), ...files.filter((f) => !isFbx(f))]) {
+    if (taken.has(file)) continue;
     const fmt = detectFormat(file.name);
     if (!fmt && mediaImport.load) {
       const media = await mediaImport.load().catch(() => null);
@@ -61,7 +75,31 @@ export async function importFiles(files: File[], target?: MediaTarget): Promise<
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
       const name = file.name.replace(/\.[^.]+$/, '');
-      const res = runResult(op, { data_base64: base64Encode(bytes), name }, 'ui');
+      const beside: Record<string, string> = {};
+      if (fmt === 'fbx') {
+        if (mediaImport.load && fbxIsMotion(bytes)) {
+          const media = await mediaImport.load();
+          await media.importMedia(file, { ...target, as: 'motion' });
+          span.setOk();
+          continue;
+        }
+        const last = (path: string) => path.split('/').pop()!.toLowerCase();
+        const wanted = new Set(files.length > 1 ? fbxPictures(bytes).map(last) : []);
+        for (const f of files)
+          if (wanted.has(f.name.toLowerCase())) {
+            taken.add(f);
+            beside[f.name] = base64Encode(new Uint8Array(await f.arrayBuffer()));
+          }
+      }
+      const res = runResult(
+        op,
+        {
+          data_base64: base64Encode(bytes),
+          name,
+          ...(Object.keys(beside).length ? { files: beside } : {}),
+        },
+        'ui',
+      );
       if (!res?.ok) {
         span.setError(res?.error ?? 'no project open');
         continue;

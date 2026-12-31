@@ -283,7 +283,7 @@ describe('desk and store operators', () => {
       ['desk.actor_add', { kind: 'adult', color: 'red' }],
       ['desk.actor_move', { actor: 'a', points: [], frame_start: 1 }],
       ['store.search', { limit: 0 }],
-      ['store.insert_files', { ...SAMPLE['store.insert_files'], format: 'fbx' }],
+      ['store.insert_files', { ...SAMPLE['store.insert_files'], format: 'usd' }],
     ] as const)
       expect(() => reg.parseParams(id, params), `${id} ${JSON.stringify(params)}`).toThrow(
         /Invalid parameters/,

@@ -1,7 +1,7 @@
 import type { Vec3 } from '../math/types';
 
 export type ExportFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'ply';
-export type ImportFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'ply';
+export type ImportFormat = 'gltf' | 'glb' | 'fbx' | 'obj' | 'stl' | 'ply';
 
 export interface ExportOptions {
   /** Export only these object ids (default: all visible objects). Names are accepted as well. */
@@ -33,12 +33,13 @@ export interface ImportOptions {
   location?: Vec3;
   /**
    * Companion files referenced by the main file (OBJ `mtllib` + textures, external glTF buffers and
-   * images), keyed by their relative path or file name.
+   * images, the pictures of an FBX file), keyed by their relative path or file name.
    */
   files?: Record<string, Uint8Array>;
   /**
    * glTF: skins become armatures with vertex groups on their meshes, and every animation that moves them a clip, the
-   * first of which plays. Without it a skinned mesh stands as stored, its joints as empties.
+   * first of which plays. Without it a skinned mesh stands as stored, its joints as empties. (FBX files always bring
+   * theirs.)
    */
   rigs?: boolean;
 }

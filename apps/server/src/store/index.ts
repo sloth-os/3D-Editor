@@ -102,7 +102,7 @@ export interface StoreModelDetails extends StoreModel {
    */
   files: { path: string; bytes: number | null }[] | null;
   /** Format and path of the main file (null for built-in models and before the download). */
-  format: 'glb' | 'gltf' | 'obj' | null;
+  format: 'glb' | 'gltf' | 'fbx' | 'obj' | null;
   main: string | null;
 }
 

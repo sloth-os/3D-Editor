@@ -120,7 +120,7 @@ export interface StoreModelDetails extends StoreResult {
   params?: Record<string, unknown>;
   /** The files an insert uses (main file first), known once the model was downloaded. */
   files: { path: string; bytes: number | null }[] | null;
-  format: 'glb' | 'gltf' | 'obj' | null;
+  format: 'glb' | 'gltf' | 'fbx' | 'obj' | null;
   main: string | null;
 }
 
