@@ -2,7 +2,14 @@ import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/p
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { judgeFilm, parseCheck, type CheckOutput, type CheckWanted } from '../../src/video/film-check';
-import { FILM_ENCODING, filmCheckArgs, filmEncoderArgs, filmMuxArgs } from '../../src/video/film-ffmpeg';
+import {
+  FILM_ENCODING,
+  filmCheckArgs,
+  filmCodec,
+  filmEncoderArgs,
+  filmExtension,
+  filmMuxArgs,
+} from '../../src/video/film-ffmpeg';
 import { decodeSound, decodeSoundArgs } from '../../src/video/sound-decode';
 import {
   cleanPictures,
@@ -180,6 +187,44 @@ describe('the command lines of a film export', () => {
     expect(webm).not.toContain('-c:a');
     expect(webm.filter((a, i) => webm[i - 1] === '-map')).toEqual(['0:v:0']);
     expect(webm.slice(-3)).toEqual(['-f', 'webm', 'o']);
+  });
+
+  it('writes a master in ten bits with its sound as it is, and the timecode of the film', () => {
+    const encode = (video_quality: 'small' | 'good' | 'best') =>
+      filmEncoderArgs({
+        ...{ width: 640, height: 360, fps: 24, codec: 'prores', video_quality },
+        ...{ keyframes: [0, 9], output: 'p.mov' },
+      });
+    expect((['small', 'good', 'best'] as const).map((q) => after(encode(q), '-profile:v'))).toEqual([
+      '2',
+      '3',
+      '4',
+    ]);
+    const args = encode('good');
+    expect(after(args, '-pix_fmt')).toBe('rgba');
+    expect(after(args, '-vf')).toMatch(/out_color_matrix=bt709.*format=yuv422p10le.*color_trc=bt709/);
+    expect(after(encode('best'), '-vf')).toContain('format=yuv444p10le');
+    expect(args).not.toContain('-crf');
+    const mux = filmMuxArgs({
+      ...{ video: 'p.mov', sound: 'mix.wav', subtitles: 's.srt', output: 'film.mov' },
+      ...{ codec: 'prores', audio_bitrate: 256, from: 1500, fps: 24 },
+    });
+    expect(after(mux, '-c:a')).toBe('pcm_s24le');
+    expect(mux).not.toContain('-b:a');
+    expect(after(mux, '-c:s')).toBe('mov_text');
+    expect(after(mux, '-timecode')).toBe('00:01:02:12');
+    expect(mux).not.toContain('+faststart');
+    expect(mux.slice(-3)).toEqual(['-f', 'mov', 'film.mov']);
+  });
+
+  it('writes MP4 where the encoder of another codec is missing', () => {
+    const has = (...names: string[]) => new Set(['libx264', ...names]);
+    expect(filmCodec('prores', has('prores_ks'))).toBe('prores');
+    expect(filmCodec('prores', has('libvpx-vp9'))).toBe('h264');
+    expect(filmCodec('vp9', has('libvpx-vp9'))).toBe('vp9');
+    expect(filmCodec('vp9', has())).toBe('h264');
+    expect(filmCodec('h264', has())).toBe('h264');
+    expect((['h264', 'vp9', 'prores'] as const).map(filmExtension)).toEqual(['mp4', 'webm', 'mov']);
   });
 
   it('decodes a sound as what its first bytes say it is, and opens nothing else', async () => {

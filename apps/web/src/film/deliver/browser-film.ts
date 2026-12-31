@@ -110,16 +110,17 @@ export async function makeBrowserFilm(
   const { width, height, fps, frames } = plan;
 
   const wish = { width, height, fps, quality: QUALITY[params.video_quality] };
-  let encoding = await chooseEncoding(params.codec, wish, parts.probe);
-  if (!encoding) {
-    const other = params.codec === 'h264' ? 'vp9' : 'h264';
-    encoding = await chooseEncoding(other, wish, parts.probe);
-    if (encoding)
-      warnings.push(`This browser has no encoder for ${params.codec}: the film is ${encoding.container}`);
-  }
+  const webm = params.codec === 'vp9';
+  const encoding =
+    (await chooseEncoding(webm ? 'vp9' : 'h264', wish, parts.probe)) ??
+    (await chooseEncoding(webm ? 'h264' : 'vp9', wish, parts.probe));
   if (!encoding)
     throw new Error('This browser cannot encode video of this size. Try a smaller size, or another browser.');
   const { container } = encoding;
+  if (params.codec === 'prores') warnings.push(`Only the server makes masters: the film is ${container}`);
+  else if (container !== (webm ? 'webm' : 'mp4'))
+    warnings.push(`This browser has no encoder for ${params.codec}: the film is ${container}`);
+  if (params.layers.length) warnings.push('Only the server makes the layers');
 
   const id = exportId();
   let store = parts.store;

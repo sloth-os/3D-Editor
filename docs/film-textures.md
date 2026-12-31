@@ -19,6 +19,7 @@ project's own code, so that the browser, its workers and the server see the same
 | PNG    | Every colour type and depth, palettes, transparency, interlacing (16 bits become 8)                          | —                                               |
 | JPEG   | Baseline and progressive, grey and colour, any subsampling; turned upright (EXIF)                            | CMYK, 12 bits per channel, lossless, arithmetic |
 | `.hdr` | Radiance RGBE, any orientation: for the light of the world, not for materials ([film-look.md](film-look.md)) | XYZE                                            |
+| `.exr` | OpenEXR in scan lines, for the light of the world too; kept as `.hdr`                                        | Tiles, several parts, deep pixels, B44, DWA     |
 | Others | —                                                                                                            | WebP, GIF, BMP, KTX2: save them as PNG or JPEG  |
 
 JPEG pictures decode to the same bytes as in browsers and most programs (libjpeg's integer

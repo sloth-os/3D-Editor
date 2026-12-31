@@ -30,6 +30,25 @@ export type {
   ImportResult,
 } from './types';
 export { readImageInfo, sniffImageMime, type ImageInfo } from './image-info';
+export {
+  REC709_CHROMATICITIES,
+  encodeOpenEXR,
+  type ExrAttribute,
+  type ExrChannel,
+  type ExrImage,
+  type ExrPixelType,
+  type ExrWriteOptions,
+} from './openexr';
+export {
+  OPENEXR_MIME,
+  decodeOpenEXR,
+  isOpenEXR,
+  openEXRInfo,
+  openEXRSize,
+  radianceFromOpenEXR,
+  type ExrPicture,
+  type ExrReadOptions,
+} from './openexr-read';
 export { RADIANCE_MIME, decodeRadiance, encodeRadiance, isRadiance, type RadianceImage } from './radiance';
 export { evaluatedBounds } from './common';
 

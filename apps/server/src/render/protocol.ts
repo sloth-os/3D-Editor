@@ -12,7 +12,14 @@ import type {
   ViewTransform,
 } from '@3d-editor/core';
 import type { FilmAnswers, FilmQuestion, FilmTopic } from '../film/ask';
-import type { FilmFrameRequest, FilmFrameResult, FilmSoundRequest, FilmSoundResult } from './film';
+import type {
+  FilmFrameRequest,
+  FilmFrameResult,
+  FilmLayersRequest,
+  FilmLayersResult,
+  FilmSoundRequest,
+  FilmSoundResult,
+} from './film';
 
 /*
  * Messages between the render pool (the server's main thread) and its render processes, over the
@@ -181,6 +188,8 @@ export type WorkerRequest =
   | { type: 'desk-shot'; id: number; doc: DocRef; options: DeskShotOptions }
   /** Draws a frame of the film (film.ts): its shots from the kept pictures or anew, and what lies over them. */
   | ({ type: 'film-frame'; id: number; doc: DocRef } & FilmFrameRequest)
+  /** Draws a shot of the film as layers, an OpenEXR file (film.ts). */
+  | ({ type: 'film-layers'; id: number; doc: DocRef } & FilmLayersRequest)
   /** Mixes the film into WAV files (film.ts); requests sent after it wait until it is done. */
   | ({ type: 'film-sound'; id: number; doc: DocRef } & FilmSoundRequest)
   /** Lays small pictures of a film out as a contact sheet with their labels. */
@@ -268,6 +277,7 @@ export type WorkerResult =
   | DeskShotInfo
   | ProcessMemory
   | FilmFrameResult
+  | FilmLayersResult
   | FilmSoundResult
   | FilmAnswers[FilmTopic]
   | RawFrame

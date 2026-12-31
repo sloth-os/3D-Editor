@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  FILM_CODECS,
+  FILM_LAYERS,
+  aboutLayerFileBytes,
   filmExportSize,
   filmTimecode,
+  type FilmCodec,
   type FilmExportInput,
   type FilmFileName,
+  type FilmLayer,
   type FilmSize,
   type FilmSubtitleMode,
 } from '@3d-editor/core';
@@ -22,7 +27,7 @@ import { Checkbox, EnumButtons, Panel, Row, SelectField } from '../../ui/fields/
 import { Icon } from '../../ui/icons';
 import { showMain, type PanelProps } from '../../ui/panels';
 import '../edit/edit.css';
-import { filmJobsOf } from './jobs';
+import { filmJobsOf, isMaster } from './jobs';
 import { LocalFilmList } from './LocalFilm';
 import { localFilmsOf } from './local-films';
 import './deliver.css';
@@ -36,11 +41,12 @@ import './deliver.css';
 export interface DeliverChoice {
   size: FilmSize | 'own';
   quality: 'draft' | 'standard' | 'high';
-  codec: 'h264' | 'vp9';
+  codec: FilmCodec;
   video_quality: 'small' | 'good' | 'best';
   subtitles: FilmSubtitleMode | 'own';
   part: 'ALL' | 'RANGE';
   files: FilmFileName[];
+  layers: FilmLayer[];
 }
 
 const START: DeliverChoice = {
@@ -51,6 +57,7 @@ const START: DeliverChoice = {
   subtitles: 'own',
   part: 'ALL',
   files: ['poster', 'contact_sheet'],
+  layers: [],
 };
 
 const PRESETS: readonly { id: string; label: string; about: string; set: Partial<DeliverChoice> }[] = [
@@ -97,7 +104,22 @@ const PRESETS: readonly { id: string; label: string; about: string; set: Partial
       files: ['poster'],
     },
   },
+  {
+    id: 'master',
+    label: 'Master',
+    about: 'For editing and grading in other programs: large',
+    set: {
+      size: 'own',
+      quality: 'high',
+      codec: 'prores',
+      video_quality: 'good',
+      subtitles: 'FILES',
+      files: ['mix', 'stems', 'shot_list'],
+    },
+  },
 ];
+/** What a preset leaves open. */
+const OPEN = { subtitles: 'own', layers: [] } satisfies Partial<DeliverChoice>;
 
 const SIZES: readonly { value: DeliverChoice['size']; label: string }[] = [
   { value: 'own', label: 'As the film' },
@@ -116,6 +138,21 @@ const FILES: readonly { id: FilmFileName; label: string }[] = [
   { id: 'shot_list', label: 'Shot list' },
   { id: 'credits', label: 'Credits as text' },
 ];
+const LAYERS: Record<FilmLayer, string> = {
+  LIGHT: 'Light, before the look',
+  SHARP: 'The same without blurs',
+  DEPTH: 'Depth in metres',
+  NORMAL: 'Which way surfaces face',
+  MOTION: 'Where things move',
+  MATTES: 'Mattes of every object (Cryptomatte)',
+};
+
+/** What this browser can make of a choice: masters and layers are made by the server. */
+const inBrowser = (c: DeliverChoice): DeliverChoice => ({
+  ...c,
+  codec: c.codec === 'prores' ? 'h264' : c.codec,
+  layers: [],
+});
 
 /** The body of the request. `range`: film frames, the end exclusive. */
 export function deliverParams(c: DeliverChoice, range: readonly [number, number] | null): FilmExportInput {
@@ -126,6 +163,7 @@ export function deliverParams(c: DeliverChoice, range: readonly [number, number]
     video_quality: c.video_quality,
     ...(c.subtitles === 'own' ? {} : { subtitles: c.subtitles }),
     files: [...c.files],
+    ...(c.layers.length ? { layers: [...c.layers] } : {}),
     ...(c.part === 'RANGE' && range
       ? { range: { from: range[0], to: Math.max(range[0], range[1] - 1) } }
       : {}),
@@ -144,13 +182,14 @@ function kept(): DeliverChoice {
         START.size,
       ),
       quality: is(v.quality, ['draft', 'standard', 'high'], START.quality),
-      codec: is(v.codec, ['h264', 'vp9'], START.codec),
+      codec: is(v.codec, FILM_CODECS, START.codec),
       video_quality: is(v.video_quality, ['small', 'good', 'best'], START.video_quality),
       subtitles: is(v.subtitles, ['own', 'NONE', 'FILES', 'SOFT', 'BURN'], START.subtitles),
       part: 'ALL',
       files: Array.isArray(v.files)
         ? FILES.map((x) => x.id).filter((x) => v.files!.includes(x))
         : START.files,
+      layers: Array.isArray(v.layers) ? FILM_LAYERS.filter((x) => v.layers!.includes(x)) : [],
     };
   } catch {
     return START;
@@ -164,14 +203,15 @@ export function ExportPanel({ s }: PanelProps) {
   const range = t.range.value;
   const cfg = serverConfig.value;
   const reason = serverExportReason(cfg, projectOnServer(s));
-  const [choice, setChoice] = useState<DeliverChoice>(kept);
+  const [chosen, setChoice] = useState<DeliverChoice>(kept);
+  const choice = reason ? inBrowser(chosen) : chosen;
   const films = filmJobsOf(s.id);
   const jobs = films.list.value;
   const error = films.error.value;
   const [busy, setBusy] = useState(false);
   const job = jobs.find((j) => j.id === films.shown.value) ?? null;
   const set = (patch: Partial<DeliverChoice>) => {
-    const next = { ...choice, ...patch };
+    const next = { ...chosen, ...patch };
     setChoice(next);
     writeStorage(KEY, JSON.stringify(next));
   };
@@ -188,25 +228,28 @@ export function ExportPanel({ s }: PanelProps) {
   const making = local.list.value.some((x) => x.status === 'making');
   const here = () => void local.start(deliverParams(choice, range));
 
-  const preset = PRESETS.find((p) =>
-    Object.entries({ subtitles: 'own', ...p.set }).every(
+  const presets = PRESETS.filter((p) => !reason || p.set.codec !== 'prores');
+  const preset = presets.find((p) =>
+    Object.entries({ ...OPEN, ...p.set }).every(
       ([k, v]) => JSON.stringify(choice[k as keyof DeliverChoice]) === JSON.stringify(v),
     ),
   );
+  const master = choice.codec === 'prores';
+  const onlyServer = master || choice.layers.length > 0;
   const size = filmExportSize(s.doc.getRender(), choice.size === 'own' ? {} : { size: choice.size });
   const part = choice.part === 'RANGE' && range ? range[1] - range[0] : film.length;
   const running = !!job && !exportFinished(job.status);
   return (
     <div class="film-panel deliver" data-testid="film-export">
       <div class="deliver-presets" role="group" aria-label="What the film is for">
-        {PRESETS.map((p) => (
+        {presets.map((p) => (
           <button
             key={p.id}
             type="button"
             class={`btn ${preset?.id === p.id ? 'active' : ''}`}
             aria-pressed={preset?.id === p.id}
             data-testid={`film-export-preset-${p.id}`}
-            onClick={() => set({ subtitles: 'own', ...p.set })}
+            onClick={() => set({ ...OPEN, ...p.set })}
           >
             <b>{p.label}</b>
             <span>{p.about}</span>
@@ -238,9 +281,11 @@ export function ExportPanel({ s }: PanelProps) {
         <Row label="Format">
           <EnumButtons
             value={choice.codec}
+            testId="film-export-codec"
             options={[
               { value: 'h264', label: 'MP4' },
               { value: 'vp9', label: 'WebM' },
+              ...(reason ? [] : [{ value: 'prores' as const, label: 'ProRes' }]),
             ]}
             onChange={(codec) => set({ codec })}
             compact
@@ -249,10 +294,11 @@ export function ExportPanel({ s }: PanelProps) {
         <Row label="File size" title="How finely the video is encoded">
           <EnumButtons
             value={choice.video_quality}
+            testId="film-export-video-quality"
             options={[
-              { value: 'small', label: 'Small' },
-              { value: 'good', label: 'Good' },
-              { value: 'best', label: 'Best' },
+              { value: 'small', label: master ? '422' : 'Small' },
+              { value: 'good', label: master ? '422 HQ' : 'Good' },
+              { value: 'best', label: master ? '4444' : 'Best' },
             ]}
             onChange={(video_quality) => set({ video_quality })}
             compact
@@ -301,9 +347,31 @@ export function ExportPanel({ s }: PanelProps) {
           </Row>
         ))}
       </Panel>
+      {!reason && (
+        <Panel title="Layers for compositing" id="deliver-layers" defaultOpen={choice.layers.length > 0}>
+          <p class="hint">
+            Every shot once more as OpenEXR pictures for programs that put pictures together: an archive for
+            each shot. Choose a part of the film, they are large.
+          </p>
+          {FILM_LAYERS.map((id) => (
+            <Row key={id} full>
+              <Checkbox
+                value={choice.layers.includes(id)}
+                label={LAYERS[id]}
+                testId={`film-export-layer-${id}`}
+                onChange={(on) =>
+                  set({ layers: FILM_LAYERS.filter((x) => (x === id ? on : choice.layers.includes(x))) })
+                }
+              />
+            </Row>
+          ))}
+        </Panel>
+      )}
       <p class="hint" data-testid="film-export-sum">
         {size.width} × {size.height}, {film.fps} frames a second, {filmTimecode(part, film.fps)} long ({part}{' '}
         frames)
+        {choice.layers.length > 0 &&
+          `; the layers take about ${formatBytes(part * aboutLayerFileBytes(choice.layers, size.width, size.height))}`}
       </p>
       {reason ? (
         <>
@@ -336,8 +404,12 @@ export function ExportPanel({ s }: PanelProps) {
           <button
             type="button"
             class="btn"
-            disabled={making || !film.length}
-            title="Without the server, on this computer: the page has to stay open"
+            disabled={making || onlyServer || !film.length}
+            title={
+              onlyServer
+                ? 'Masters and layers are made by the server'
+                : 'Without the server, on this computer: the page has to stay open'
+            }
             data-testid="film-export-here"
             onClick={here}
           >
@@ -407,6 +479,7 @@ function Job({ job, onDrop }: { job: ExportJob; onDrop: () => void }) {
   const poster = job.files.find((x) => x.kind === 'poster' && x.name.endsWith('.jpg'));
   const found = [...(f.check?.findings ?? []), ...job.warnings];
   const done = job.status === 'done';
+  const master = !!film && isMaster(film);
   return (
     <section class="deliver-job" ref={box} data-testid="film-export-job" data-status={job.status}>
       {!exportFinished(job.status) && (
@@ -433,14 +506,18 @@ function Job({ job, onDrop }: { job: ExportJob; onDrop: () => void }) {
       )}
       {done && film && (
         <>
-          <video
-            controls
-            playsInline
-            preload="metadata"
-            src={videoExportFileUrl(film)}
-            poster={poster && videoExportFileUrl(poster)}
-            data-testid="film-export-video"
-          />
+          {master ? (
+            <p class="hint">The master is for other programs: browsers do not play it.</p>
+          ) : (
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              src={videoExportFileUrl(film)}
+              poster={poster && videoExportFileUrl(poster)}
+              data-testid="film-export-video"
+            />
+          )}
           {found.length > 0 ? (
             <div class="deliver-found" data-testid="film-export-findings">
               <b>Worth a look</b>
@@ -475,7 +552,7 @@ function Job({ job, onDrop }: { job: ExportJob; onDrop: () => void }) {
       )}
       {exportFinished(job.status) && (
         <div class="film-buttons">
-          {done && (
+          {done && !master && (
             <button
               type="button"
               class="btn primary"

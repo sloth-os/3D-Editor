@@ -267,6 +267,8 @@ export class Rasterizer {
    * the lines of a drawn look; null: not kept.
    */
   parts: Uint32Array | null = null;
+  /** Also keep them of blended surfaces that count as covering (`pixelsBlendAlpha`), over what lies behind. */
+  partsBlended = false;
   /**
    * Samples per output pixel side (the caller's supersampling factor): procedural textures are
    * evaluated once per output pixel and triangle and shared by its samples (like MSAA shading).
@@ -1151,7 +1153,7 @@ export class Rasterizer {
     // the samples' alpha decides their coverage (clip, or blend in the transparent pass)
     const needAlpha = blend === 1 || (blend === 2 && this.blendPass);
     const amb = this.blendPass ? null : this.ambientShare;
-    const parts = this.blendPass ? null : this.parts;
+    const parts = this.blendPass && !this.partsBlended ? null : this.parts;
     const partOf = this.itemIndex * 256 + (mat.number ?? 0);
     const occluded = maps?.occlusion ?? null;
     this.trackAmbient = amb !== null || occluded !== null;
@@ -1591,6 +1593,7 @@ export class Rasterizer {
           cov[row] = opacity + cov[row] * (1 - opacity);
           if (pix && (pixTri ? opacity : a) >= this.pixelsBlendAlpha)
             this.coverPixel(pix, pixRow + slot, z, nx, ny, nz);
+          if (parts !== null && opacity >= this.pixelsBlendAlpha) parts[row] = partOf;
           continue;
         }
         color[row * 3] = r;

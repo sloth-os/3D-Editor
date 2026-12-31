@@ -244,7 +244,7 @@ export function shotPictureKey(
   // moving grain makes every frame of a held picture another one
   h.value(!opts.plain && lookMovesWithFilm(look) ? (opts.filmFrame ?? Math.round(sceneFrame)) : null);
   const scenes = new Map<number, EvaluatedScene>();
-  for (const at of new Set([sceneFrame, ...pictureMoments(doc, shot.id, sceneFrame, opts)])) {
+  for (const at of pictureMoments(doc, sceneFrame, opts)) {
     const scene = evaluator.evaluate(at, { forRender: true, shot: shot.id });
     scenes.set(at, scene);
     addScene(h, doc, scene, shot.camera);

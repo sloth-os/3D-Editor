@@ -130,6 +130,8 @@ function handle(msg: WorkerRequest): WorkerResult | Promise<WorkerResult> {
       return engine.simulate(msg.doc, msg.frames);
     case 'film-frame':
       return engine.filmFrame(msg.doc, msg);
+    case 'film-layers':
+      return engine.filmLayers(msg.doc, msg);
     case 'film-sound':
       return engine.filmSound(msg.doc, msg);
     case 'film-sheet':
