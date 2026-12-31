@@ -114,7 +114,16 @@ export function registerMeshSelectOperators(reg: OperatorRegistry): void {
     schema: z.object({
       select_bigger: z.boolean().default(false).describe('Take the larger part instead of the smaller one'),
     }),
-    run: (_ctx, t, p) => loopToRegion(t.mesh, t.selection, p.select_bigger),
+    run(ctx, t, p) {
+      if (!t.selection.edges.size)
+        throw new OperatorError(
+          ctx.state.selectMode === 'FACE'
+            ? 'No edges selected: draw or select the loop in EDGE mode (mesh.select_mode), then take its inside'
+            : 'No edges selected: select a closed loop first (mesh.loop_select, or the line of mesh.knife_cut)',
+          'POLL_FAILED',
+        );
+      return loopToRegion(t.mesh, t.selection, p.select_bigger);
+    },
   });
 
   select({

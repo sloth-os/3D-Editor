@@ -151,6 +151,11 @@ describe('modelling operators', () => {
     const side = { min: [10.9, -2, -2], max: [11.1, 2, 2] };
     expect(s.run('mesh.select_box', { ...side, action: 'ADD' }).selected_faces).toBe(2);
     expect(s.run('mesh.select_box', { ...side, action: 'SUB' }).selected_faces).toBe(1);
+    s.run('mesh.select_all', none);
+    expect(s.tryRun('mesh.loop_to_region')).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/EDGE mode/),
+    });
     s.run('mesh.select_mode', { type: 'EDGE' });
     expect(s.run('mesh.select_box', side).selected_edges).toBe(4);
   });

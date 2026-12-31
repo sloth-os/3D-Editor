@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../math/types';
 import type { EdgeAttr, MeshData } from '../types';
-import { addVertex, edgeKey, parseEdgeKey, vertexCount } from '../types';
+import { edgeKey, parseEdgeKey, vertexCount } from '../types';
 import type { MeshSelection } from '../selection';
 import { emptySelection } from '../selection';
 import type { Topology } from '../topology';

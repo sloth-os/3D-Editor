@@ -247,6 +247,8 @@ export const correctiveSmoothModifier: ModifierDef<typeof schema> = {
     if (!n || !mesh.faces.length) return mesh;
     const rest = ctx.restMesh;
     if (!p.use_only_smooth) {
+      // applied by itself, not in a stack: nothing has posed the mesh
+      if (rest === undefined) return mesh;
       if (!rest || rest.positions.length !== mesh.positions.length)
         throw new Error(
           'the mesh has other vertices than at rest: place Smooth Corrective directly after the Armature modifier, ' +

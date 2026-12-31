@@ -53,7 +53,6 @@ import {
 } from '../mesh/ops';
 import { copyNlaTracks } from '../anim/nla';
 import { newId } from '../util/id';
-import type { OperatorContext } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
 import { commitEdit, editTarget, pollEditMesh, vec3, worldToLocal } from './helpers';
 import { dirToLocal, edgePair, meshEditSummary, meshToolRegistrar, WORLD } from './mesh-edit-base';

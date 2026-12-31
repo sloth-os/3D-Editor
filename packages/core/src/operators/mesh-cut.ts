@@ -136,7 +136,8 @@ export function registerMeshCutOperators(reg: OperatorRegistry): void {
       'there: it cuts what the look meets first, or everything behind it with through. Without both it runs ' +
       'straight over the surface from point to point (give points on the surface). Points near a corner or an ' +
       'edge go to it. A line has to run from edge to edge or be closed (cyclic): what ends inside a face is ' +
-      'left out. The cut is selected.',
+      'left out. The cut is selected (as edges: not in FACE mode); mesh.loop_to_region selects what a closed one ' +
+      'encloses.',
     schema: z.object({
       points: z
         .array(vec3)
