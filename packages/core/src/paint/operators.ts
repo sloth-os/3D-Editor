@@ -17,11 +17,14 @@ import {
   textureProblems,
   textureUses,
 } from './assign';
+import { registerBakeOperators } from './bake-operators';
 import { registerDecalOperators } from './decal-operators';
 import { readImagePixels, MAX_IMAGE_FILE_BYTES, MAX_IMAGE_PIXELS } from './decode';
 import { keepImage } from './generated';
 import { TEXTURE_KINDS, TEXTURE_LIBRARY } from './library';
 import { registerLibraryOperators } from './library-operators';
+import { registerSurfacePaintOperators } from './paint-operators';
+import { registerUVOperators } from './uv-operators';
 import {
   materialNamed,
   materialParam,
@@ -111,6 +114,9 @@ function resolveImage(ctx: OperatorContext, ref: string): string {
 }
 
 export function registerPaintOperators(reg: OperatorRegistry): void {
+  registerUVOperators(reg);
+  registerSurfacePaintOperators(reg);
+  registerBakeOperators(reg);
   reg.register(
     defineOperator({
       id: 'texture.image_import',

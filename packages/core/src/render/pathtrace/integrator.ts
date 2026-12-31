@@ -213,9 +213,11 @@ export class PathIntegrator {
   constructor(
     readonly scene: CompiledScene,
     readonly settings: IntegratorSettings,
+    /** Where the paths of pixel (x, y) begin (default: the scene's camera). */
+    rays?: CameraRays,
   ) {
     this.sampler = new Sampler(settings.seed);
-    this.camera = new CameraRays(scene.camera);
+    this.camera = rays ?? new CameraRays(scene.camera);
     this.env = new Environment(scene.environment);
     this.isect = new SceneIntersector(scene.geometries, scene.instances, scene.tlas);
     this.isect.shadowFilter = (inst, tri, b1, b2) => this.shadowTransmittance(inst, tri, b1, b2);
@@ -291,6 +293,13 @@ export class PathIntegrator {
       c.u = b0 * uv[i0 * 2] + b1 * uv[i1 * 2] + b2 * uv[i2 * 2];
       c.v = b0 * uv[i0 * 2 + 1] + b1 * uv[i1 * 2 + 1] + b2 * uv[i2 * 2 + 1];
     } else c.hasUV = false;
+    c.paint = null;
+    if (g.paint && g.paint.uvs[i0 * 2] >= 0) {
+      const at = g.paint.uvs;
+      c.paint = g.paint.pictures;
+      c.pu = b0 * at[i0 * 2] + b1 * at[i1 * 2] + b2 * at[i2 * 2];
+      c.pv = b0 * at[i0 * 2 + 1] + b1 * at[i1 * 2 + 1] + b2 * at[i2 * 2 + 1];
+    }
     const col = g.colors;
     if (col) {
       c.cr = b0 * col[i0 * 4] + b1 * col[i1 * 4] + b2 * col[i2 * 4];
@@ -477,6 +486,50 @@ export class PathIntegrator {
     this.sx = this.gx;
     this.sy = this.gy;
     this.sz = this.gz;
+  }
+
+  /**
+   * The surface at a place of a triangle, seen from outside: its material evaluated there (the shader is the
+   * integrator's: read it before the next call), and in nrmX, nrmY, nrmZ its normal in the world, bent
+   * by normal maps and bumps of about `footprint` metres unless `plain`.
+   */
+  surfaceAt(
+    inst: number,
+    tri: number,
+    b1: number,
+    b2: number,
+    footprint: number,
+    plain = false,
+  ): SurfaceShader {
+    const is = this.isect;
+    const g = this.scene.geometries[this.scene.instances.geom[inst]];
+    const X = this.scene.instances.xform;
+    const xo = inst * 12;
+    const o = tri * 9;
+    const b0 = 1 - b1 - b2;
+    for (let k = 0; k < 3; k++) {
+      const at = (d: number) => b0 * g.verts[o + d] + b1 * g.verts[o + 3 + d] + b2 * g.verts[o + 6 + d];
+      is.ray[k] = X[xo + k] * at(0) + X[xo + 3 + k] * at(1) + X[xo + 6 + k] * at(2) + X[xo + 9 + k];
+      is.ray[k + 3] = 0;
+    }
+    is.inst = inst;
+    is.tri = tri;
+    is.b1 = b1;
+    is.b2 = b2;
+    is.t = 0;
+    this.setupHit();
+    const m = this.materialOf(inst, tri);
+    this.hitMat = m;
+    this.fillContext(this.ctx, inst, tri, b1, b2);
+    if (!plain) {
+      this.shader.evaluate(m, this.ctx);
+      if (this.shader.hasNormalMap) this.applyNormalMap(inst, tri, 1);
+      else if (this.shader.bumpTex) this.applyBump(inst, tri, 1, footprint);
+    }
+    this.nrmX = this.sx;
+    this.nrmY = this.sy;
+    this.nrmZ = this.sz;
+    return this.shader;
   }
 
   /** World-space ∂p/∂u and ∂p/∂v of a triangle (into the tu… and tv… fields); false without UVs or when degenerate. */

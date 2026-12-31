@@ -54,8 +54,9 @@ export function poseBoneOfPath(path: string): string | null {
     : null;
 }
 
-function renamePoseBonePath(path: string, from: string, to: string): string | null {
-  if (poseBoneOfPath(path) !== from) return null;
+function renamePoseBonePath(path: string, names: ReadonlyMap<string, string>): string | null {
+  const to = names.get(poseBoneOfPath(path) ?? '');
+  if (to === undefined) return null;
   const segs = parseDataPath(path).slice();
   segs[2] = { kind: 'key', key: to };
   return formatDataPath(segs);
@@ -104,25 +105,51 @@ export function uniqueBoneName(bones: readonly BoneData[], base: string, except?
 function renameInConstraints(
   list: ConstraintData[] | undefined,
   users: Set<string>,
-  from: string,
-  to: string,
+  names: ReadonlyMap<string, string>,
 ): ConstraintData[] | null {
   if (!list?.length) return null;
   let changed = false;
   const next = list.map((c) => {
     let out = c;
-    if (c.target && users.has(c.target) && c.subtarget === from) {
-      out = { ...out, subtarget: to };
+    if (c.target && users.has(c.target) && c.subtarget && names.has(c.subtarget)) {
+      out = { ...out, subtarget: names.get(c.subtarget)! };
       changed = true;
     }
     const pole = c.params?.pole_target;
-    if (typeof pole === 'string' && users.has(pole) && c.params.pole_subtarget === from) {
-      out = { ...out, params: { ...out.params, pole_subtarget: to } };
+    const sub = c.params?.pole_subtarget;
+    if (typeof pole === 'string' && users.has(pole) && typeof sub === 'string' && names.has(sub)) {
+      out = { ...out, params: { ...out.params, pole_subtarget: names.get(sub) } };
       changed = true;
     }
     return out;
   });
   return changed ? next : null;
+}
+
+/** Custom properties of an armature object that list chains of its bones: JSON `[{ bones: string[] }]`. */
+const CHAIN_PROPS = ['follow'];
+
+function renameInChains(
+  props: ObjectData['custom_props'],
+  names: ReadonlyMap<string, string>,
+): ObjectData['custom_props'] | null {
+  let out = props;
+  for (const key of CHAIN_PROPS) {
+    const text = props?.[key];
+    if (typeof text !== 'string' || !text) continue;
+    try {
+      const list = JSON.parse(text) as { bones?: unknown[] }[];
+      const next = list.map((c) => ({
+        ...c,
+        bones: c.bones?.map((b) => (typeof b === 'string' ? (names.get(b) ?? b) : b)),
+      }));
+      const json = JSON.stringify(next);
+      if (json !== JSON.stringify(list)) out = { ...out, [key]: json };
+    } catch {
+      // (something else than a list of chains: left as it is)
+    }
+  }
+  return out === props ? null : out;
 }
 
 /** True when `mesh` object is deformed by (or skinned to) one of the armature objects in `users`. */
@@ -134,75 +161,93 @@ export function isDeformedBy(o: ObjectData, users: Set<string>): boolean {
 }
 
 /**
- * Renames a bone of an armature datablock and every reference to it (pose channels, child
- * bones, F-curves, drivers, bone parenting, constraint sub-targets, vertex groups of deformed
- * meshes). Returns the final (unique) name.
+ * Renames a bone of an armature datablock and every reference to it (see {@link renameBones}). Returns
+ * the final (unique) name.
  */
 export function renameBone(doc: SceneDoc, armatureId: string, from: string, to: string): string {
   const arm = doc.getArmature(armatureId);
   if (!arm) throw new Error(`armature ${armatureId} not found`);
   if (!arm.bones.some((b) => b.name === from)) throw new Error(`bone "${from}" not found`);
   const name = uniqueBoneName(arm.bones, to.trim() || from, from);
-  if (name === from) return name;
+  if (name !== from) renameBones(doc, armatureId, new Map([[from, name]]));
+  return name;
+}
+
+/**
+ * Renames bones of an armature datablock, all at once (two may swap their names), and every reference to
+ * them: pose channels, child bones, F-curves, drivers, the clips of strips, bone parenting, constraint
+ * sub-targets, chains that swing, vertex groups of deformed meshes. The new names must be unique.
+ */
+export function renameBones(doc: SceneDoc, armatureId: string, names: ReadonlyMap<string, string>): void {
+  const arm = doc.getArmature(armatureId);
+  if (!arm) throw new Error(`armature ${armatureId} not found`);
+  const now = (n: string) => names.get(n) ?? n;
+  if (new Set(arm.bones.map((b) => now(b.name))).size !== arm.bones.length)
+    throw new Error('two bones would have the same name');
   doc.transact(() => {
     doc.updateArmature(armatureId, {
       bones: arm.bones.map((b) => ({
         ...b,
-        name: b.name === from ? name : b.name,
-        parent: b.parent === from ? name : b.parent,
+        name: now(b.name),
+        parent: b.parent === null ? null : now(b.parent),
       })),
     });
     const userList = armatureUsers(doc, armatureId);
     const users = new Set(userList.map((o) => o.id));
     // pose channels (keep their order)
     for (const o of userList) {
-      const bones = Object.entries(o.pose?.bones ?? {}).map(([k, v]): [string, PoseBone] => [
-        k === from ? name : k,
-        v,
-      ]);
-      doc.updateObject(o.id, { pose: { ...o.pose, bones: Object.fromEntries(bones) } });
+      const bones = Object.entries(o.pose?.bones ?? {}).map(([k, v]): [string, PoseBone] => [now(k), v]);
+      const custom_props = renameInChains(o.custom_props, names);
+      doc.updateObject(o.id, {
+        pose: { ...o.pose, bones: Object.fromEntries(bones) },
+        ...(custom_props ? { custom_props } : {}),
+      });
     }
-    // animation curves and drivers of the armature objects
+    // animation curves and drivers of the armature objects (all taken out first: two may swap)
+    const curves: FCurve[] = [];
     for (const fc of doc.listFCurves()) {
       if (fc.target_type !== 'object' || !users.has(fc.target_id)) continue;
-      const path = renamePoseBonePath(fc.path, from, name);
+      const path = renamePoseBonePath(fc.path, names);
       if (!path) continue;
       doc.removeFCurve(fcurveKey(fc));
-      doc.setFCurve({ ...fc, path } as FCurve);
+      curves.push({ ...fc, path } as FCurve);
     }
+    for (const fc of curves) doc.setFCurve(fc);
+    const drivers: DriverData[] = [];
     for (const d of doc.listDrivers()) {
       let next: DriverData = d;
       if (d.target_type === 'object' && users.has(d.target_id)) {
-        const path = renamePoseBonePath(d.path, from, name);
+        const path = renamePoseBonePath(d.path, names);
         if (path) next = { ...next, path };
       }
       const vars = d.variables.map((v) => {
         if (v.target_type !== 'object' || !users.has(v.target_id)) return v;
-        const path = renamePoseBonePath(v.path, from, name);
+        const path = renamePoseBonePath(v.path, names);
         return path ? { ...v, path } : v;
       });
       if (vars.some((v, i) => v !== d.variables[i])) next = { ...next, variables: vars };
       if (next === d) continue;
       if (next.path !== d.path) doc.removeDriver(fcurveKey(d));
-      doc.setDriver(next);
+      drivers.push(next);
     }
+    for (const d of drivers) doc.setDriver(d);
     // the clips its strips play
     editClips(doc, users, (c) => {
-      const path = c.target === 'OBJECT' ? renamePoseBonePath(c.path, from, name) : null;
+      const path = c.target === 'OBJECT' ? renamePoseBonePath(c.path, names) : null;
       return path ? { ...c, path } : c;
     });
-    // objects referring to the bone
+    // objects referring to the bones
     const renamedGroups = new Set<string>();
     for (const o of doc.listObjects()) {
       const patch: Partial<ObjectData> = {};
-      if (o.parent && users.has(o.parent) && o.parent_type === 'BONE' && o.parent_bone === from)
-        patch.parent_bone = name;
-      const cs = renameInConstraints(o.constraints, users, from, name);
+      if (o.parent && users.has(o.parent) && o.parent_type === 'BONE' && names.has(o.parent_bone ?? ''))
+        patch.parent_bone = names.get(o.parent_bone!)!;
+      const cs = renameInConstraints(o.constraints, users, names);
       if (cs) patch.constraints = cs;
       if (o.type === 'ARMATURE' && o.pose?.bones) {
         let changed = false;
         const bones = Object.entries(o.pose.bones).map(([k, pb]): [string, PoseBone] => {
-          const bc = renameInConstraints(pb.constraints, users, from, name);
+          const bc = renameInConstraints(pb.constraints, users, names);
           if (bc) changed = true;
           return [k, bc ? { ...pb, constraints: bc } : pb];
         });
@@ -210,24 +255,26 @@ export function renameBone(doc: SceneDoc, armatureId: string, from: string, to: 
           patch.pose = { ...(patch.pose ?? doc.getObject(o.id)!.pose), bones: Object.fromEntries(bones) };
       }
       if (Object.keys(patch).length) doc.updateObject(o.id, patch);
-      // vertex groups of meshes deformed by this armature follow the bone name
+      // vertex groups of meshes deformed by this armature follow the bone names
       if (
         o.data &&
         !renamedGroups.has(o.data) &&
         (isDeformedBy(o, users) || (o.parent && users.has(o.parent)))
       ) {
         const groups = doc.getVertexGroups(o.data);
-        if (groups.some((g) => g.name === from) && !groups.some((g) => g.name === name)) {
-          doc.setVertexGroups(
-            o.data,
-            groups.map((g) => (g.name === from ? { ...g, name } : g)),
-          );
+        // (a group whose new name another one has keeps its own)
+        const stays = new Set(groups.map((g) => g.name).filter((n) => !names.has(n)));
+        const next = groups.map((g) => {
+          const name = now(g.name);
+          return name === g.name || stays.has(name) ? g : { ...g, name };
+        });
+        if (next.some((g, i) => g !== groups[i])) {
+          doc.setVertexGroups(o.data, next);
           renamedGroups.add(o.data);
         }
       }
     }
   });
-  return name;
 }
 
 /**

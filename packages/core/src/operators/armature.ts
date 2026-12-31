@@ -99,7 +99,7 @@ function resolveObject(ctx: OperatorContext, ref: string | undefined): ObjectDat
   return o;
 }
 
-function armatureTarget(ctx: OperatorContext, ref: string | undefined): ArmatureTarget {
+export function armatureTarget(ctx: OperatorContext, ref: string | undefined): ArmatureTarget {
   const object = resolveObject(ctx, ref);
   if (object.type !== 'ARMATURE' || !object.data)
     throw new OperatorError(
@@ -111,7 +111,7 @@ function armatureTarget(ctx: OperatorContext, ref: string | undefined): Armature
   return { object, arm };
 }
 
-function meshTarget(
+export function meshTarget(
   ctx: OperatorContext,
   ref: string | undefined,
 ): { object: ObjectData; meshId: string; n: number } {
@@ -132,7 +132,7 @@ function boneList(arm: ArmatureData): string {
   return names.length > 40 ? `${names.slice(0, 40).join(', ')}, …` : names.join(', ');
 }
 
-function findBone(arm: ArmatureData, name: string): BoneData {
+export function findBone(arm: ArmatureData, name: string): BoneData {
   const b = arm.bones.find((x) => x.name === name);
   if (!b)
     throw new OperatorError(
@@ -148,7 +148,7 @@ function worldMatrixOf(ctx: OperatorContext, id: string): Mat4 {
 }
 
 /** Converts points/directions given in `space` into armature space. */
-function spaceConverter(ctx: OperatorContext, armatureObject: string, space: 'ARMATURE' | 'WORLD') {
+export function spaceConverter(ctx: OperatorContext, armatureObject: string, space: 'ARMATURE' | 'WORLD') {
   if (space === 'ARMATURE')
     return { point: (p: Vec3): Vec3 => [...p] as Vec3, dir: (d: Vec3): Vec3 => [...d] as Vec3 };
   const inv = invert4(worldMatrixOf(ctx, armatureObject));
@@ -173,12 +173,12 @@ function boneDescendants(arm: ArmatureData, name: string): Set<string> {
   return out;
 }
 
-function writeBones(ctx: OperatorContext, arm: ArmatureData, bones: BoneData[]): void {
+export function writeBones(ctx: OperatorContext, arm: ArmatureData, bones: BoneData[]): void {
   ctx.doc.updateArmature(arm.id, { bones });
   syncPoseChannels(ctx.doc, arm.id);
 }
 
-function boneSummary(b: BoneData) {
+export function boneSummary(b: BoneData) {
   return {
     name: b.name,
     parent: b.parent,
@@ -338,7 +338,7 @@ function readGroups(ctx: OperatorContext, meshId: string): VertexGroupData[] {
   return ctx.doc.getVertexGroups(meshId);
 }
 
-function groupWeights(g: VertexGroupData, n: number): Float32Array {
+export function groupWeights(g: VertexGroupData, n: number): Float32Array {
   const w = decodeFloat32(g.weights);
   if (w.length === n) return w;
   // the mesh changed size since the weights were written: keep what still maps, zero the rest
@@ -347,7 +347,7 @@ function groupWeights(g: VertexGroupData, n: number): Float32Array {
   return out;
 }
 
-function findGroup(groups: VertexGroupData[], name: string, objectName: string): number {
+export function findGroup(groups: VertexGroupData[], name: string, objectName: string): number {
   const i = groups.findIndex((g) => g.name === name);
   if (i < 0) {
     const have = groups.map((g) => `'${g.name}'`).join(', ') || 'none';
@@ -380,7 +380,7 @@ function targetVertices(
 }
 
 /** Deform bone names of the armatures deforming a mesh object (modifiers / armature parent). */
-function deformBoneNames(ctx: OperatorContext, o: ObjectData): Set<string> {
+export function deformBoneNames(ctx: OperatorContext, o: ObjectData): Set<string> {
   const ids = new Set<string>();
   for (const m of o.modifiers)
     if (m.type === 'ARMATURE' && typeof m.params?.object === 'string') ids.add(m.params.object);

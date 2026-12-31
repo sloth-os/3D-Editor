@@ -31,7 +31,14 @@ import {
 } from './film-shade';
 import { sampleMirror, type MirrorField } from './film-mirror';
 import { shadowVisibility, type ShadowMap } from './shadows';
-import { MapSampler, SRGB_TO_LINEAR, spreadRoughness, undeformedNormals, type SurfaceMaps } from './textures';
+import {
+  MapSampler,
+  SRGB_TO_LINEAR,
+  paintMaps,
+  spreadRoughness,
+  undeformedNormals,
+  type SurfaceMaps,
+} from './textures';
 
 /*
  * Z-buffered triangle rasterizer with perspective-correct attribute interpolation.
@@ -139,6 +146,8 @@ export interface SurfaceMaterial {
   water?: WaterShade | null;
   /** What only the film camera sees of the material (film-shade.ts; drawn with `Rasterizer.film`). */
   film?: FilmSurface | null;
+  /** The painting of the mesh (`MeshData.paint`) lies over the base colour. */
+  painted?: boolean;
   /** Number of the material among those of the picture (1…255), for `Rasterizer.parts`. */
   number?: number;
 }
@@ -184,10 +193,10 @@ export const LIGHT_STRIDE = 13;
 
 /**
  * Vertex record in screen space: sx, sy, depthKey, 1/w, normal xyz, world position xyz, rgba, uv,
- * undeformed object-space position xyz (GENERATED procedural coordinates, BOX projection) and normal
- * xyz (BOX projection).
+ * undeformed object-space position xyz (GENERATED procedural coordinates, BOX projection), normal
+ * xyz (BOX projection) and place on the painting uv.
  */
-const VS = 22;
+const VS = 24;
 const GUARD = 64;
 /**
  * Cached procedural values per output pixel: base rgb, alpha factor, metallic, roughness, emission
@@ -360,6 +369,7 @@ export class Rasterizer {
     item: number;
     tri: number;
     unlit: Uint8Array | null;
+    paint: SurfaceMaps | null;
   }[] = [];
   /** Unit face normal (world, on the viewer's side) of the triangle being filled (shadow lookups). */
   private faceNx = 0;
@@ -431,6 +441,9 @@ export class Rasterizer {
   private readonly brdfTmp = new Float64Array(2);
   /** Reads the image maps of `SurfaceMaterial.maps`. */
   private readonly mapSampler = new MapSampler({ world: 7, uv: 14, object: 16, normal: 19 });
+  /** Reads the painting of the mesh being drawn. */
+  private readonly paintSampler = new MapSampler({ world: 7, uv: 22, object: 16, normal: 19 });
+  private paint: SurfaceMaps | null = null;
   private readonly scr = new Float64Array(VS * 16);
   private clipA = new Float64Array(VS * 16);
   private clipB = new Float64Array(VS * 16);
@@ -662,6 +675,11 @@ export class Rasterizer {
     this.hasStrands = !!strands;
     const colors = rb.colors;
     const uvs = rb.uvs;
+    const spots = rb.paintUvs;
+    this.paint =
+      spots && this.mode === SHADE_MATERIAL && (fallback.painted || materials.some((m) => m?.painted))
+        ? paintMaps(mesh.paint!.paint)
+        : null;
     const eye = this.view.eye;
     const fwd = this.view.forward;
     for (let n = 0; n < tris; n++) {
@@ -748,6 +766,7 @@ export class Rasterizer {
         this.loadScreen(0, i0, cl, wn, wp, colors, uvs, og, on);
         this.loadScreen(1, i1, cl, wn, wp, colors, uvs, og, on);
         this.loadScreen(2, i2, cl, wn, wp, colors, uvs, og, on);
+        if (this.paint) placeOnPaint(this.scr, spots!, i0, i1, i2);
         if (deferred) this.defer(0, 1, 2, mat, back, wire);
         else this.fill(0, 1, 2, mat, back, wire);
       } else {
@@ -755,6 +774,7 @@ export class Rasterizer {
         loadClip(A, 0, i0, cl, wn, wp, colors, uvs, og, on);
         loadClip(A, 1, i1, cl, wn, wp, colors, uvs, og, on);
         loadClip(A, 2, i2, cl, wn, wp, colors, uvs, og, on);
+        if (this.paint) placeOnPaint(A, spots!, i0, i1, i2);
         const n2 = this.clipPolygon(3);
         for (let j = 0; j < n2; j++) this.projectClip(j);
         for (let j = 1; j + 1 < n2; j++)
@@ -789,6 +809,7 @@ export class Rasterizer {
       item: this.itemIndex,
       tri: this.triIndex,
       unlit: this.unlit,
+      paint: this.paint,
     });
     this.tCount++;
   }
@@ -843,6 +864,7 @@ export class Rasterizer {
         this.itemIndex = info.item;
         this.triIndex = info.tri;
         this.unlit = info.unlit;
+        this.paint = info.paint;
         this.fill(0, 1, 2, info.mat, info.back, info.wire);
       }
     } finally {
@@ -1111,6 +1133,10 @@ export class Rasterizer {
     const water = this.mode === SHADE_MATERIAL ? (mat.water ?? null) : null;
     const ms = this.mapSampler;
     let mapsReady = false;
+    // (below 0: a face made after the painting, with no place on it)
+    const paint = textured && !depthOnly && mat.painted && S[oa + 22] >= 0 ? this.paint : null;
+    const ps = this.paintSampler;
+    let paintReady = false;
     const serial = proc ? (this.triSerial = (this.triSerial + 1) | 0) : 0;
     const depth = this.depth;
     const color = this.color;
@@ -1409,6 +1435,22 @@ export class Rasterizer {
               nz = ms.nz;
               pm.roughness = spreadRoughness(pm.roughness, ms.spread);
             }
+          }
+          if (paint) {
+            if (!paintReady) {
+              paintReady = true;
+              ps.triangle(paint, S, oa, ob, oc, q0, q1, q2, a0, a1, a2, b0, b1, b2);
+            }
+            ps.at(l0, l1, l2, msaa ? blk : 1);
+            ps.read(paint.base!);
+            br *= cr * ps.r;
+            bg *= cg * ps.g;
+            bb *= cb * ps.b;
+            cr = cg = cb = 1;
+            ps.read(paint.emission!);
+            br += ps.r;
+            bg += ps.g;
+            bb += ps.b;
           }
           if (water) {
             water.at(
@@ -2497,7 +2539,9 @@ export function clusteredRenderBuffers(rb: RenderBuffers, cells: number): Render
   const vertexSource = new Uint32Array(m);
   const srcUv = rb.uvs;
   const srcColor = rb.colors;
+  const srcPaint = rb.paintUvs;
   const uvs = srcUv ? new Float32Array(m * 2) : null;
+  const paintUvs = srcPaint ? new Float32Array(m * 2) : null;
   const colors = srcColor ? new Float32Array(m * 4) : null;
   for (let c = 0; c < m; c++) {
     const f = first[c];
@@ -2523,6 +2567,10 @@ export function clusteredRenderBuffers(rb: RenderBuffers, cells: number): Render
     if (uvs && srcUv) {
       uvs[c * 2] = srcUv[f * 2];
       uvs[c * 2 + 1] = srcUv[f * 2 + 1];
+    }
+    if (paintUvs && srcPaint) {
+      paintUvs[c * 2] = srcPaint[f * 2];
+      paintUvs[c * 2 + 1] = srcPaint[f * 2 + 1];
     }
     if (colors && srcColor) for (let k = 0; k < 4; k++) colors[c * 4 + k] = srcColor[f * 4 + k];
   }
@@ -2550,6 +2598,7 @@ export function clusteredRenderBuffers(rb: RenderBuffers, cells: number): Render
     positions,
     normals,
     uvs,
+    ...(paintUvs ? { paintUvs } : {}),
     colors,
     indices: indices.slice(0, w),
     groups,
@@ -2730,6 +2779,16 @@ function loadClip(
     A[o + 20] = on[v * 3 + 1];
     A[o + 21] = on[v * 3 + 2];
   }
+}
+
+/** Puts the places on the painting into the first three vertex records. */
+function placeOnPaint(S: Float64Array, uv: Float32Array, i0: number, i1: number, i2: number): void {
+  S[22] = uv[i0 * 2];
+  S[23] = uv[i0 * 2 + 1];
+  S[VS + 22] = uv[i1 * 2];
+  S[VS + 23] = uv[i1 * 2 + 1];
+  S[2 * VS + 22] = uv[i2 * 2];
+  S[2 * VS + 23] = uv[i2 * 2 + 1];
 }
 
 /**

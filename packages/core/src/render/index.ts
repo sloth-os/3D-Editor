@@ -964,6 +964,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         : undefined;
       mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures, on));
       fallback = surfaceFromMaterial(null, hasColors);
+      if (mesh.paint) for (const m of [...mats, fallback]) m.painted = true;
     }
     let texSpace: { min: Vec3; max: Vec3; orco: ArrayLike<number> | null } | null = null;
     if (mats.some((m) => m.procedural || m.maps?.box)) {

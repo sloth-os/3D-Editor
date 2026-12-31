@@ -1,5 +1,6 @@
 import type { MeshData } from '../../mesh/types';
 import { buildRenderBuffers } from '../../mesh/render-buffers';
+import type { PaintPictures } from '../../paint/pixels';
 import { buildBVH, type BVH } from './bvh';
 
 /**
@@ -22,6 +23,8 @@ export interface MeshGeometry {
   normals: Float32Array;
   uvs: Float32Array | null;
   colors: Float32Array | null;
+  /** The painting over the base colour: place per render vertex and pictures (sRGB). */
+  paint?: { uvs: Float32Array; pictures: PaintPictures };
   /** Source mesh vertex of every render vertex (e.g. to look up undeformed positions). */
   vertexSource: Uint32Array;
   bvh: BVH;
@@ -160,6 +163,7 @@ function buildMeshGeometry(mesh: MeshData): MeshGeometry {
     normals: N,
     uvs: rb.uvs,
     colors: rb.colors,
+    ...(rb.paintUvs ? { paint: { uvs: rb.paintUvs, pictures: mesh.paint!.paint.pictures() } } : {}),
     vertexSource: rb.vertexSource,
     bvh,
     bounds,

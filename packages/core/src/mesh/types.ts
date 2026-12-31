@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math/types';
+import type { PaintOnMesh } from '../paint/mesh-paint';
 
 /** Per-edge attributes (only edges with non-default values are stored). */
 export interface EdgeAttr {
@@ -35,6 +36,11 @@ export interface MeshData {
   edgeAttrs: Record<string, EdgeAttr>;
   /** Wire edges that are not part of any face, as flat index pairs. */
   looseEdges: number[];
+  /**
+   * The painting on an evaluated mesh (paint/mesh-paint.ts). It is stored beside the mesh, not in it: only what
+   * the evaluator hands to renderers has it, and `cloneMesh` leaves it out.
+   */
+  paint?: PaintOnMesh;
 }
 
 export function createMesh(init: Partial<MeshData> = {}): MeshData {

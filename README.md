@@ -17,7 +17,7 @@ editor can be improved from real usage.
 > **Scope, honestly.** Blender is the product of three decades of work. This project implements a
 > broad subset of its modeling, rigging, animation, simulation and rendering features (listed area
 > by area in [docs/features.md](docs/features.md)) on an architecture where every action is an
-> operator in one registry: about 450 operators, shared by menus, hotkeys, the JavaScript console
+> operator in one registry: about 470 operators, shared by menus, hotkeys, the JavaScript console
 > and MCP agents. Several areas are simpler than in Blender: there is no Edit Mode for curves or
 > armatures in the viewport, bones have XYZ Euler rotations, fire and smoke are sprites, the path
 > tracer runs on CPUs only, and UV unwrapping projects charts instead of computing a conformal
