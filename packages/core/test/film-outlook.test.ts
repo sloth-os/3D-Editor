@@ -156,6 +156,29 @@ describe('the sun', () => {
   });
 });
 
+describe('a planet over a set', () => {
+  it('is called what it is, and stands whole in the picture of who looks at it', { timeout: 60_000 }, () => {
+    const e = filmEditor();
+    e.ok('film.script_set', {
+      text: 'EXT. MOON BASE - NIGHT\n\nANNA stands on the moon. She looks at the earth.\n',
+    });
+    e.ok('film.script_breakdown', { apply: true });
+    e.ok('desk.actor_add', { name: 'Anna', kind: 'woman' });
+    e.ok('set.create', { kind: 'SPACE', scene: '1' });
+    e.ok('film.shots_from_script');
+    const s = getShots(e.doc).find((x) => e.doc.getShotFilm(x.id).plan!.purpose === 'POV')!;
+    const scene = new DeskScene(e.doc);
+    const { min, max } = scene.bounds(e.doc.listObjects().find((o) => o.name === 'Earth')!.id, 1);
+    const view = scene.camera(s.camera!, s.frame_start)!;
+    const [top, foot] = [max, min].map((c) =>
+      projectPoint(view, [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, c[2]]),
+    );
+    expect(Math.abs(top.x)).toBeLessThan(0.1);
+    expect(top.y).toBeLessThan(1);
+    expect(foot.y).toBeGreaterThan(-0.4);
+  });
+});
+
 describe('a thing larger than any picture of it', () => {
   const spot = (name: string, shot: string, position: Vec3, target: Vec3): CameraSpot => ({
     name,

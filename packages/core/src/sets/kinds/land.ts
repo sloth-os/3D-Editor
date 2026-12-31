@@ -432,6 +432,8 @@ export function mountains(
     height: number;
     /** Where the highest peak stands (radians), and how much it towers. */
     peak: number;
+    /** Where the range sinks to a saddle (radians), over which a low sun looks into the land. */
+    saddle?: number;
     snow: number;
     sharp: number;
     wood: 'needle_b' | 'far' | 'ground';
@@ -473,8 +475,10 @@ export function mountains(
         smoothstep(0, 0.2, (a - mid + half) / (2 * half)) *
         smoothstep(0, 0.2, 1 - (a - mid + half) / (2 * half));
       const k = ridged(x / wave, y / wave);
+      const saddle = o.saddle === undefined ? 1 : 1 - 0.8 * Math.exp(-(((a - o.saddle) / 0.3) ** 2));
       const z =
         o.height *
+        saddle *
         rise *
         (0.35 + 0.65 * end) *
         (0.3 +

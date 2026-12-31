@@ -126,6 +126,15 @@ const LIGHTS: Record<Params['lights'], [string, string]> = {
   AMBER: ['#ffdca8', '#ffb04a'],
 };
 
+/** What a script calls them. */
+const PLANET_NAMES: Record<PlanetKind, string> = {
+  EARTH: 'Earth',
+  ROCK: 'Moon',
+  GAS: 'Planet',
+  RINGED: 'Planet',
+  ICE: 'Planet',
+};
+
 /** A planet in the sky, `at` radians from the middle of the view and above the horizon. */
 function skyPlanet(pl: Planner, p: Params, at: [number, number], d: number, eye: Vec3 = [0, 0, 0]): void {
   if (p.planet === 'NONE') return;
@@ -142,7 +151,7 @@ function skyPlanet(pl: Planner, p: Params, at: [number, number], d: number, eye:
     { radius: r2(r), kind: p.planet, seed: 1 + (pl.rng(0x706c).int(0, 9) % 9) },
     c[0],
     c[1],
-    { label: 'Planet', layer: 'backdrop', z: c[2], yaw: 0.6 },
+    { label: PLANET_NAMES[p.planet], layer: 'backdrop', z: c[2], yaw: 0.6 },
   );
 }
 

@@ -195,6 +195,10 @@ Clouds, stars, moon and northern lights throw no shadows (`visible_shadow` off, 
 [Shadows](film-look.md#shadows)): no cloud takes the sun off the people or draws its edge on the
 ground.
 
+A sun below 16° is drawn 2.4° large, as it feels near the horizon. "She looks at the sun" shows it
+over the land from where she stands; in a wood or a street something may stand before it. The
+mountains of a snowfield have a saddle there, so that morning and evening light reach the snow.
+
 Kinds with a parameter `light` can be made with it at once. Caves, the sea floor, space and the
 stage bring their own light: `set.sky` refuses them and names the parameters that change it.
 
@@ -222,7 +226,8 @@ shop, the great lamp of the tower) hangs from the set.
 
 Some parts of large pieces have a name of their own, so that people can look at them and cameras
 find them: the lamp of the lighthouse, `Church Clock`, `Cabin Window`, `Cabin Door`,
-`Cottage Window`, `Cottage Door`.
+`Cottage Window`, `Cottage Door`. The planet over a place in space is called `Earth`, `Moon` or
+`Planet`, by its kind.
 
 ## Reading a set
 

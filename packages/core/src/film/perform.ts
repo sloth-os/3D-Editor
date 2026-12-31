@@ -383,9 +383,13 @@ function placeOf(
     const first = moves(times.start);
     return { label, ...first, floor: first.min[2], small: false, effect: true, moves };
   };
-  /** What somebody made and named so: an object, or an effect. */
-  const named = (word: string): PerformThing[] => {
-    const id = thingNamed(doc, word, set, scene.number);
+  const fitsHand = (id: string): boolean => {
+    const box = boxAt(id, times.start, times.start);
+    return !!box && Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) < IN_HAND_M;
+  };
+  /** What somebody made and named so: an object, or an effect. `small`: a thing for the hand alone. */
+  const named = (word: string, small = false): PerformThing[] => {
+    const id = thingNamed(doc, word, set, scene.number, small ? fitsHand : undefined);
     if (!id || desk.isActor(id)) return [];
     const o = doc.getObject(id)!;
     const lights = swarmOf(o);
@@ -420,8 +424,13 @@ function placeOf(
         thing(t, objects.find((x) => x.name === t.label && isCalled(x.name, word) === 2)?.id ?? null),
       );
       // what somebody made and named so is there next to what the set has of that kind
-      const known = hit;
-      hit = [...known, ...named(word).filter((t) => !known.some((x) => sameThing(x, t)))];
+      const add = (more: readonly PerformThing[]): void => {
+        const known = hit!;
+        hit = [...known, ...more.filter((t) => !known.some((x) => sameThing(x, t)))];
+      };
+      add(named(word));
+      // the lantern on its post is not the one somebody carries
+      if (hit.length && !hit.some((t) => t.small && t.id)) add(named(word, true));
       found.set(word, hit);
     }
     return hit;

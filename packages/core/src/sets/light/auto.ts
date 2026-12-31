@@ -397,8 +397,10 @@ function coloursOf(hour: SetLight, room: boolean, source: LightSource): { key: V
   return { key, fill: mixed(evenLight([0.8, 0.9, 1]), key, room ? 0.6 : 0.3), rim: mixed(key, white, 0.6) };
 }
 
-/** Share of a whole key light a face has where the place colours it, however bright it is there. */
+/** Share of a whole key light a face gets that a place without a sky makes blue or green, however bright it is. */
 const OWN_KEY = 0.5;
+/** Warmth of the light on a face (FaceLight) from which on skin looks ill. */
+const ILL = -0.12;
 
 /** What a face needs: strengths as irradiance. */
 interface Need {
@@ -416,7 +418,7 @@ function needOf(
   dirs: { key: Vec3; fill: Vec3 },
   colours: { key: Vec3; fill: Vec3 },
   aim: FaceAim,
-  ownKey: number,
+  sky: boolean,
 ): Need {
   if (!probe || !face) {
     // turned away: what the camera sees of it is measured by nothing, it gets the light its face would
@@ -467,7 +469,7 @@ function needOf(
       (k) => probe.face(face, trial(k, 0)).brightness > Math.max(now.brightness, aim.face) * 1.08,
       9,
     );
-  key = Math.max(key, whole * ownKey);
+  if (!sky && now.warmth < ILL) key = Math.max(key, whole * OWN_KEY);
   const after = probe.face(face, trial(key, fill));
   const says =
     key > whole * 0.5
@@ -556,7 +558,6 @@ export function lightScene(
       )
     : from;
   const colours = coloursOf(hour, room, source);
-  const ownKey = source.kind === 'PLACE' ? OWN_KEY : 0;
   const rise = Math.asin(Math.min(1, Math.max(-1, source.towards[2]))) / DEG;
   const keyUp = source.kind === 'LAMP' ? Math.min(48, Math.max(-22, rise)) : Math.min(46, Math.max(22, rise));
 
@@ -645,7 +646,7 @@ export function lightScene(
         { face: p.face, stature: p.stature, facing: p.facing, camera },
         { side: 1, intensity: 1, warmth: 0, distance: 1, figure_only: null },
       );
-      const need = needOf(probe, face, { key: laid[0].towards, fill: laid[1].towards }, colours, aim, ownKey);
+      const need = needOf(probe, face, { key: laid[0].towards, fill: laid[1].towards }, colours, aim, sky);
       const give: Record<string, [number, Vec3]> = {
         key: [need.key, colours.key],
         fill: [need.fill, colours.fill],

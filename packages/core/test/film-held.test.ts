@@ -139,6 +139,31 @@ Finn picks up the phone.
     expect(Math.max(Math.abs(seen.x), Math.abs(seen.y))).toBeLessThan(0.9);
   });
 
+  it(
+    'is not the lamp post of the set, and no fault when it is in the hand from the cut on',
+    { timeout: 120_000 },
+    () => {
+      const e = filmEditor();
+      e.ok('film.script_set', {
+        text: 'EXT. HILL - DAY\n\nODA stands there.\n\nEXT. SNOWFIELD - DAWN\n\nODA walks through the snow with the lantern.\n',
+      });
+      e.ok('desk.actor_add', { name: 'Oda', kind: 'woman' });
+      e.ok('film.script_breakdown', { apply: true });
+      e.ok('set.create', { kind: 'SNOWFIELD', scene: '2' });
+      expect(e.doc.listObjects().some((o) => o.name === 'Lantern')).toBe(true);
+      const { object } = e.ok('set.prop', {
+        model: 'thing',
+        params: { item: 'LANTERN' },
+        name: 'Lantern',
+        location: [9, 9, 0],
+      });
+      e.ok('film.shots_from_script');
+      e.ok('film.perform');
+      expect(e.doc.getObject(object)!.constraints).toHaveLength(1);
+      expect(e.reports.filter((r) => /beyond its reach/.test(r))).toEqual([]);
+    },
+  );
+
   it('is told of when nobody made it, and what somebody wears is not it', { timeout: 120_000 }, () => {
     const e = filmEditor();
     e.ok('film.script_set', { text: 'INT. HALL - DAY\n\nODA throws FINN an apron.\n' });
