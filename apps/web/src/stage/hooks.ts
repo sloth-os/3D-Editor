@@ -53,6 +53,21 @@ export interface PenTools {
   hover(p: ScreenPoint | null): void;
 }
 
+/** A place on the map of what is painted (u right, v up) with the brush's radius there, in parts of the map. */
+export interface MapPoint {
+  u: number;
+  v: number;
+  radius: number;
+  pressure: number;
+}
+
+/** A brush on the map itself, in the UV Editor: the same one as on the surface. */
+export interface MapPen {
+  press(p: MapPoint, keys: PenKeys): boolean;
+  move(points: readonly MapPoint[]): void;
+  release(cancel: boolean): void;
+}
+
 interface SharedTools {
   /** The menu of the mode, also the context menu of the viewport. */
   menu(): MenuItem[];
@@ -70,9 +85,15 @@ export type StageTools = ChoiceTools & SharedTools;
 export interface ModeTools extends SharedTools {
   readonly choice?: ChoiceTools;
   readonly pen?: PenTools;
+  readonly map?: MapPen;
   /** What lies over the viewport in this mode: tools and settings in reach of a thumb. */
   readonly Bar?: ComponentType;
 }
+
+/** The UV Editor that edits; without it the tab only shows the map, as in the embedded desk. */
+export const uvModule: {
+  load: (() => Promise<{ UVEdit: ComponentType<{ session: ProjectSession }> }>) | null;
+} = { load: null };
 
 /** The modes that are loaded when they are first entered; none in the embedded desk. */
 export const modeModules: Partial<

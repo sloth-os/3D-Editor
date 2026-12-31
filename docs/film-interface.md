@@ -266,10 +266,10 @@ close together are slow. **On twos** holds each pose for two frames
 
 ## Texture Paint
 
-A brush on the surface itself, whatever pose it is in. Click a mesh, then choose **Texture Paint** in
-the list of modes over the viewport, or **Paint** in the panel **Paint** of the Shading workspace. The
-viewport changes to Material Preview while the mode is on, because colours are only seen there, and
-goes back when you leave it.
+A brush on the surface itself, whatever pose it is in. Click a mesh, then choose **Texture Paint**
+in the list of modes over the viewport, or **Paint** in the panel **Paint** of the Shading
+workspace. The viewport changes to Material Preview while the mode is on, because colours are only
+seen there, and goes back when you leave it.
 
 The first time a mesh is painted its surface is unwrapped; that takes up to some seconds for a head
 or a coat, and the bar says so. The ring lies on the surface where the brush will paint; the thinner
@@ -294,21 +294,50 @@ ring inside is the part that is fully covered.
   the film shows. Undoing it takes back only its own pixels, however large the picture is.
 - **Another mesh** under the brush becomes the active one: a whole character can be painted part by
   part without leaving the mode.
-- **A second finger** says that the first was not meant to paint: what it has drawn is taken back and
-  the view moves. After a pen has touched the screen, fingers only move the view.
+- **A second finger** says that the first was not meant to paint: what it has drawn is taken back
+  and the view moves. After a pen has touched the screen, fingers only move the view.
 - **Pen pressure** changes the size, the strength, or both; the panel has the switches.
 - **Colours** holds the colours of the project, those painted with first, then those of the
   materials.
 - Going over a place again with Soften or Smear changes it further. With the other brushes a stroke
   covers a place once, as strongly as the strongest touch, however often it crosses itself.
 
-The panel **Paint** has what the bar leaves out: Mix, Darken or Lighten, a grain like chalk, what the
-bucket takes, and two rows of small pictures. **Lay on** covers a part of the mesh without a brush, in
-the colour in use and as strongly as the brush: what looks up, the lower edge, hollows, edges,
-patches, or a gradient to the previous colour (`texture.paint_fill`, `texture.paint_gradient`).
-**Bake** writes shade, grime, wear or the light of the scene into the painting (`texture.bake`); the
-page stands still for some seconds while it does. What painting means and its operators:
-[film-textures.md](film-textures.md#painting).
+The panel **Paint** has what the bar leaves out: Mix, Darken or Lighten, a grain like chalk, what
+the bucket takes, and two rows of small pictures. **Lay on** covers a part of the mesh without a
+brush, in the colour in use and as strongly as the brush: what looks up, the lower edge, hollows,
+edges, patches, or a gradient to the previous colour (`texture.paint_fill`,
+`texture.paint_gradient`). **Bake** writes shade, grime, wear or the light of the scene into the
+painting (`texture.bake`); the page stands still for some seconds while it does. What painting means
+and its operators: [film-textures.md](film-textures.md#painting).
+
+## UV Editor
+
+The map of the active mesh: how its surface lies flat in the picture. It is the tab the Shading
+workspace opens on. A click on the map begins Edit Mode; what is chosen on the map is chosen in the
+viewport and the other way round.
+
+| To                       | Mouse                                         | Touch                  | Keys                                      |
+| ------------------------ | --------------------------------------------- | ---------------------- | ----------------------------------------- |
+| Choose an island, a face | click; **Islands** or **Faces** says which    | tap                    | L the island under the pointer            |
+| Choose several           | Shift + click, a box, Shift + box             | **UV** › Select All    | A all, Alt + A none                       |
+| Move                     | drag what is chosen                           | drag it                | G                                         |
+| Turn, scale              | the round handle; the corners                 | the handles            | R, S                                      |
+| Give an exact value      |                                               |                        | X or Y for one axis, a number, then Enter |
+| Snap, go slowly          | Ctrl, Shift while dragging                    |                        |                                           |
+| Move and zoom the map    | the middle or right button; the wheel         | one finger beside; two | Home shows all of it                      |
+| Unwrap, pack             | the buttons                                   | the buttons            | U, P                                      |
+| Mark or clear seams      | choose edges in the viewport, then the button | the same               |                                           |
+
+- **Unwrap** cuts along the marked seams, or by itself where none are marked (`uv.unwrap`). Seams
+  are red, in the viewport and on the map.
+- **Squares** draws a chessboard on the model through the map: where the squares are drawn out, a
+  picture will be. Each part of the map has a colour of its own.
+- **Stretch** colours the map: green fits, blue faces have too few pixels for their size, red ones
+  too many.
+- Faces that are moved without the rest of their island are cut off from it.
+- **In Texture Paint** the tab shows the painting on the map it is painted on, and the brush works
+  there as on the model. Its size there is one on the surface, so it reaches over the edge of an
+  island to what lies beside it on the model.
 
 ## Graph Editor
 

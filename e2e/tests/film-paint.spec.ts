@@ -159,6 +159,76 @@ const describeAt = (name: string, use: Parameters<typeof test.use>[0]) =>
         await expect(page.getByTestId('paint-colour')).toHaveAttribute('title', /^#c[01]3[0-9a-f]2[0-9a-f]$/);
       }
     });
+
+    test('moves an island of the map and paints on the picture', async ({ page }) => {
+      test.setTimeout(180_000);
+      await start(page);
+      expect(await run(page, 'object.select', { objects: ['Cube'] })).toBe('ok');
+      await page.getByTestId('bottom-tab-uv').click();
+      const map = page.getByTestId('uv-editor');
+      await expect(page.getByTestId('uv-info')).toBeVisible();
+      await page.getByTestId('uv-unwrap').click();
+      await expect(page.getByText('Unwrapping')).toBeVisible();
+      await expect(page.getByTestId('uv-info')).toContainText('island');
+
+      /** Places of the map on the page; the box round what is chosen is known by itself. */
+      const box = async () => (await map.boundingBox())!;
+      const spot = async (u: number, v: number): Promise<Place> => {
+        const [x, y, size] = (await map.getAttribute('data-unit'))!.split(',').map(Number);
+        const b = await box();
+        return [b.x + x + u * size, b.y + y - v * size];
+      };
+      const chosen = async (): Promise<number[]> => {
+        await expect(map).toHaveAttribute('data-box', /\d/);
+        return (await map.getAttribute('data-box'))!.split(',').map(Number);
+      };
+
+      // a tap on the middle of the largest island takes it, here and in the viewport
+      type Told = { covered: number; largest: { faces: number; bounds: [number, number, number, number] }[] };
+      const about = () => told<Told>(page, 'uv.describe', { object: 'Cube' });
+      const { largest } = await about();
+      const [u0, v0, u1, v1] = largest[0].bounds;
+      const middle = await spot((u0 + u1) / 2, (v0 + v1) / 2);
+      if (narrow(page)) await page.touchscreen.tap(...middle);
+      else await page.mouse.click(...middle);
+      await expect(map).toHaveAttribute('data-chosen', String(largest[0].faces));
+      await expect(page.getByTestId('mode-select')).toHaveValue('EDIT');
+      await map.hover();
+      await page.keyboard.press('a');
+      await expect(map).toHaveAttribute('data-chosen', '6');
+      const [x0, y0, x1, y1] = await chosen();
+      const b = await box();
+      const before = await about();
+
+      // a corner of the box makes it smaller, and the model’s map with it
+      await drag(page, [
+        [b.x + x1, b.y + y0],
+        [b.x + (x0 + 3 * x1) / 4, b.y + (3 * y0 + y1) / 4],
+        [b.x + (x0 + 2 * x1) / 3, b.y + (2 * y0 + y1) / 3],
+      ]);
+      await expect.poll(async () => (await chosen())[2]).toBeLessThan(x1 - 5);
+      const after = await about();
+      expect(after.covered).toBeLessThan(before.covered * 0.8);
+
+      if (!narrow(page)) {
+        // G, an axis and a number: to the thousandth
+        const [left] = await chosen();
+        const [, , size] = (await map.getAttribute('data-unit'))!.split(',').map(Number);
+        await map.hover();
+        for (const k of ['g', 'x', '0', '.', '1', 'Enter']) await page.keyboard.press(k);
+        await expect.poll(async () => (await chosen())[0]).toBeGreaterThan(left + size * 0.1 - 2);
+        expect((await chosen())[0]).toBeLessThan(left + size * 0.1 + 2);
+      }
+
+      // in Texture Paint the same place shows the picture, and the brush draws on it
+      await page.getByTestId('mode-select').selectOption('TEXTURE_PAINT');
+      await expect(page.getByTestId('uv-info')).toContainText('Painting on the picture', { timeout: 60_000 });
+      await page.getByTestId('uv-fit').click();
+      const at = [0.3, 0.4, 0.5, 0.6, 0.7].map((u) => spot(u, u));
+      await drag(page, await Promise.all(at));
+      const { strokes } = await told<{ strokes: number }>(page, 'texture.paint_describe', { object: 'Cube' });
+      expect(strokes).toBe(1);
+    });
   });
 
 describeAt('on a wide screen', { viewport: { width: 1280, height: 800 } });

@@ -15,6 +15,7 @@ import {
   unpackStrokePoints,
   type FlatBlend,
   type StrokePoint,
+  type Vec3,
 } from '@3d-editor/core';
 import { toast } from '../../app/store';
 import { viewport } from '../../editor/editor';
@@ -26,7 +27,7 @@ import type { ViewportEngine } from '../../viewport/engine';
 import { showStroke } from '../../viewport/mesh-paint';
 import { run, runResult } from '../act';
 import { SurfaceBrush, type BrushHit, type BrushSize } from '../hands/surface-brush';
-import type { ModeTools, PenKeys } from '../hooks';
+import type { MapPen, MapPoint, ModeTools, PenKeys } from '../hooks';
 import { PaintBar } from './PaintBar';
 import { axesOf, paintStateOf, paintedMesh, paintingOf, takeColour, type PaintState } from './paint-state';
 import { readyToPaint } from './ready';
@@ -44,6 +45,7 @@ export function createTools(engine: ViewportEngine, session: ProjectSession, hos
   const brush = new PaintBrush(engine, session, host);
   return {
     pen: brush,
+    map: brush.map,
     Bar: () => <PaintBar s={session} />,
     menu: () => brush.menu(),
     key: (k) => brush.key(k),
@@ -100,6 +102,7 @@ class PaintBrush extends SurfaceBrush {
     for (const d of this.disposers) d();
     this.waiting?.stop.abort();
     this.engine.setPreview(null);
+    this.state.under.value = null;
     const { shading } = this.session.view;
     if (this.shading && shading.peek() === 'MATERIAL') shading.value = this.shading;
   }
@@ -115,7 +118,7 @@ class PaintBrush extends SurfaceBrush {
       this.waiting = null;
     }
     if (!t) {
-      this.live = this.shownOnly = null;
+      this.live = this.shownOnly = this.state.under.value = null;
       engine.setPreview(null);
       ready.value = 'NOTHING';
       return;
@@ -136,12 +139,13 @@ class PaintBrush extends SurfaceBrush {
       engine.setPreview(null);
     }
     if (!this.live?.follow(paint!)) this.live = new LivePainting(paint!);
+    this.state.under.value = paint;
     ready.value = 'READY';
   }
 
   private wait(mesh: MeshPaintMesh, scale: [number, number, number], size: number): void {
     const { ready } = this.state;
-    this.live = null;
+    this.live = this.state.under.value = null;
     ready.value = 'WAIT';
     if (this.waiting) return;
     const stop = new AbortController();
@@ -212,17 +216,21 @@ class PaintBrush extends SurfaceBrush {
     }
     this.erasing = tool === 'ERASE' || keys.ctrl || keys.eraser;
     this.softening = !this.erasing && keys.shift;
-    this.startStroke(at.radius);
+    this.startStroke(at.radius * this.scaleNow());
     return true;
   }
 
+  /** Metres of the painting for one of the world: it is measured at the size the object had. */
+  private scaleNow(): number {
+    const [a, b] = [this.live!.atlas.scale, axesOf(this.shown()!.worldMatrix)];
+    return (this.measure = Math.cbrt(Math.abs((a[0] * a[1] * a[2]) / (b[0] * b[1] * b[2]))));
+  }
+
+  /** `radius` in the painting's measure. */
   private startStroke(radius: number): void {
     const { state } = this;
     const live = this.live!;
     const tool = state.tool.peek();
-    const o = this.shown()!;
-    const [a, b] = [live.atlas.scale, axesOf(o.worldMatrix)];
-    this.measure = Math.cbrt(Math.abs((a[0] * a[1] * a[2]) / (b[0] * b[1] * b[2])));
     const grain = state.grain.peek();
     const blend = this.erasing
       ? 'ERASE'
@@ -236,7 +244,7 @@ class PaintBrush extends SurfaceBrush {
       color: hexLinear(state.colour.peek()),
       hardness: state.hardness.peek(),
       ...(grain && blend !== 'SOFTEN' && blend !== 'SMEAR'
-        ? { grain, cell: Math.max(radius * this.measure * 0.12, live.atlas.texel) }
+        ? { grain, cell: Math.max(radius * 0.12, live.atlas.texel) }
         : {}),
       ...(state.mirror.peek() ? { mirror: true } : {}),
     });
@@ -258,30 +266,67 @@ class PaintBrush extends SurfaceBrush {
   }
 
   protected go(at: readonly (BrushHit | null)[]): void {
-    const { live, state } = this;
-    if (!live?.running) return;
+    if (!this.live?.running) return;
     const finder = this.rest();
     const o = this.shown();
     if (!finder || !o) return;
     const back = new DOMMatrix(o.worldMatrix as number[]).inverse();
+    this.along(
+      at.map((h) => {
+        const q = h && back.transformPoint(new DOMPoint(...h.point));
+        const f = q && finder.find(h.face, [q.x, q.y, q.z]);
+        return f && { ...f, radius: h!.radius * this.measure, pressure: h!.pressure };
+      }),
+    );
+  }
+
+  /** The same brush on the map: what is drawn there lies on the surface, and the other way round. */
+  readonly map: MapPen = {
+    press: (p, keys) => {
+      const tool = this.state.tool.peek();
+      if (!this.live || tool === 'PICK' || tool === 'FILL') return false;
+      this.erasing = tool === 'ERASE' || keys.ctrl || keys.eraser;
+      this.softening = !this.erasing && keys.shift;
+      this.pressed = true;
+      this.startStroke(this.onMap(p)?.radius ?? this.live.atlas.texel);
+      this.along([this.onMap(p)]);
+      return true;
+    },
+    move: (points) => this.along(points.map((p) => this.onMap(p))),
+    release: (cancel) => {
+      this.pressed = false;
+      this.end(cancel);
+    },
+  };
+
+  private onMap(p: MapPoint) {
+    const { live } = this;
+    const f = live && p.u >= 0 && p.u <= 1 && p.v >= 0 && p.v <= 1 ? this.rest()?.onMap(p.u, p.v) : null;
+    return f && { ...f, radius: p.radius * live!.atlas.size * live!.atlas.texel, pressure: p.pressure };
+  }
+
+  /** Places on the surface at rest, with radii in the painting's measure; null where the brush is off it. */
+  private along(
+    at: readonly ({ at: Vec3; normal: Vec3; radius: number; pressure: number } | null | undefined)[],
+  ): void {
+    const { live, state } = this;
+    if (!live?.running) return;
     const points: StrokePoint[] = [];
     const strength = state.strength.peek();
-    for (const h of at) {
-      const q = h && back.transformPoint(new DOMPoint(...h.point));
-      const f = q && finder.find(h.face, [q.x, q.y, q.z]);
-      if (!h || !f) {
+    for (const f of at) {
+      if (!f) {
         this.lifted = this.last3d !== null;
         continue;
       }
-      const size = state.pressSize.peek() ? 0.2 + 0.8 * h.pressure : 1;
+      const size = state.pressSize.peek() ? 0.2 + 0.8 * f.pressure : 1;
       // (as it is stored: single precision)
       const [p] = unpackStrokePoints(
         packStrokePoints([
           {
             at: f.at,
             normal: f.normal,
-            radius: Math.max(h.radius * this.measure * size, live.atlas.texel * 0.6),
-            strength: state.pressStrength.peek() ? strength * h.pressure : strength,
+            radius: Math.max(f.radius * size, live.atlas.texel * 0.6),
+            strength: state.pressStrength.peek() ? strength * f.pressure : strength,
           },
         ]),
       );
@@ -301,7 +346,7 @@ class PaintBrush extends SurfaceBrush {
     showStroke(live.paint, live.pixels, live.atlas, live.add(points));
     this.engine.requestRender();
     if (this.count >= FULL) {
-      const radius = this.last3d!.radius / this.measure;
+      const { radius } = this.last3d!;
       this.store();
       if (this.live) this.startStroke(radius);
     }

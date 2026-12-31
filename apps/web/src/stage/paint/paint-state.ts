@@ -4,6 +4,7 @@ import {
   paintSizeFor,
   type FlatBlend,
   type MeshData,
+  type MeshPaint,
   type ObjectData,
   type SceneDoc,
   type Vec3,
@@ -32,6 +33,8 @@ export interface PaintState {
   fill: Signal<FillReach>;
   /** Whether the active object can be painted at once, or is being unwrapped. */
   ready: Signal<'NOTHING' | 'WAIT' | 'READY' | 'FAILED'>;
+  /** The painting under the brush: the stored one, or the one that the first stroke begins. */
+  under: Signal<MeshPaint | null>;
 }
 
 const states = new WeakMap<object, PaintState>();
@@ -55,6 +58,7 @@ export function paintStateOf(s: Pick<ProjectSession, 'view'>): PaintState {
         pressStrength: signal(false),
         fill: signal('PIECE'),
         ready: signal('NOTHING'),
+        under: signal(null),
       }),
     );
   return state;

@@ -15,7 +15,7 @@
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { filmModule } from '../playback/hooks';
-import { modeModules, stageModule } from '../stage/hooks';
+import { modeModules, stageModule, uvModule } from '../stage/hooks';
 import { dropMade } from '../stage/studio/drag';
 import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
@@ -23,6 +23,7 @@ import { registerPanel } from './panels';
 
 stageModule.load = () => import('../stage/stage');
 stageModule.drop = dropMade;
+uvModule.load = () => import('../stage/uv/UVEdit');
 modeModules.TEXTURE_PAINT = {
   label: 'Texture Paint',
   menu: 'Paint',

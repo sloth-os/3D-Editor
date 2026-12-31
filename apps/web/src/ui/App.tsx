@@ -12,6 +12,7 @@ import { InfoLog, Console, Diagnostics } from './InfoLog';
 import { Viewport } from './Viewport';
 import { DopeSheet } from './DopeSheet';
 import { UVEditor } from './UVEditor';
+import { uvModule } from '../stage/hooks';
 import { OperatorHost } from './operators/OperatorHost';
 import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
@@ -287,7 +288,13 @@ const bottomTabs = (s: ProjectSession): (BottomTab & { id: BottomEditor })[] => 
   { id: 'shots', label: 'Shots', mobileOnly: true, panel: true, render: () => <DirectorPanel s={s} /> },
   { id: 'assets', label: 'Assets', panel: true, render: () => <AssetBrowser session={s} /> },
   { id: 'dopesheet', label: 'Dope Sheet', render: () => <DopeSheet session={s} /> },
-  { id: 'uv', label: 'UV Editor', render: () => <UVEditor session={s} /> },
+  {
+    id: 'uv',
+    label: 'UV Editor',
+    // (a map to work on needs more room than one to look at)
+    minHeight: uvModule.load ? 300 : undefined,
+    render: () => <UVEditor session={s} />,
+  },
   { id: 'info', label: 'Info', render: () => <InfoLog /> },
   { id: 'console', label: 'Console', render: () => <Console /> },
   { id: 'diagnostics', label: 'Diagnostics', render: () => <Diagnostics /> },

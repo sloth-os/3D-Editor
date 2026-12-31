@@ -118,9 +118,15 @@ function drawTexels(t: PaintTextures, p: PaintPixels, atlas: SurfaceAtlas, index
   }
 }
 
+/** Told what of a painting is shown anew while a brush moves: places in the atlas's lists. */
+export const paintListeners = new Set<
+  (paint: MeshPaint, p: PaintPixels, atlas: SurfaceAtlas, index: Int32Array) => void
+>();
+
 /** What a brush has changed on a painting that is shown, before the document has it. */
 export function showStroke(paint: MeshPaint, p: PaintPixels, atlas: SurfaceAtlas, index: Int32Array): void {
   drawTexels(paintTextures(paint), p, atlas, index);
+  for (const f of paintListeners) f(paint, p, atlas, index);
 }
 
 const PAINT_ANCHOR = '#include <color_fragment>';
