@@ -26,7 +26,11 @@ export const MIC_TROUBLE: Readonly<Record<MicTrouble, string>> = {
 };
 
 export class MicError extends Error {
-  constructor(readonly trouble: MicTrouble) {
+  constructor(
+    readonly trouble: MicTrouble,
+    /** What the browser said, for the log. */
+    readonly said = '',
+  ) {
     super(MIC_TROUBLE[trouble]);
   }
 }
@@ -123,7 +127,7 @@ export async function openMicrophone(id: string | null): Promise<Microphone> {
       throw e;
     });
   } catch (e) {
-    throw new MicError(troubleOf(e));
+    throw new MicError(troubleOf(e), String(e));
   }
   const [track] = stream.getAudioTracks();
   const drop = () => {
@@ -148,10 +152,10 @@ export async function openMicrophone(id: string | null): Promise<Microphone> {
     // (it puts nothing out; connected, every browser runs it)
     node.connect(ctx.destination);
     return opened(ctx, node, track, drop);
-  } catch {
+  } catch (e) {
     drop();
     void ctx?.close().catch(() => undefined);
-    throw new MicError('FAILED');
+    throw new MicError('FAILED', String(e));
   }
 }
 

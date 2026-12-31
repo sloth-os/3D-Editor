@@ -84,6 +84,7 @@ export function VoicesPage({ s }: PanelProps) {
         ArrowDown: () => studio.step(1),
         ArrowUp: () => studio.step(-1),
         n: () => studio.next(),
+        p: () => (review ? studio.watch() : studio.play()),
       };
       const act = does[key.length === 1 ? key.toLowerCase() : key];
       if (!act) return;
@@ -562,8 +563,11 @@ function ReviewCard({ studio, review: r, fps }: { studio: Studio; review: Review
   const seconds = ready.to - ready.from;
   const picture = r.line.until ? r.line.until.shot / fps : null;
   const timing = studio.settings.value.timing;
+  // the keys now mean the recording, not the button that was pressed last
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => card.current?.focus(), []);
   return (
-    <div class="voices-take review" data-testid="voices-review">
+    <div class="voices-take review" ref={card} tabIndex={-1} data-testid="voices-review">
       <p>
         <b>Keep it?</b> {seconds.toFixed(2)} s
         {picture !== null && (
@@ -602,6 +606,17 @@ function ReviewCard({ studio, review: r, fps }: { studio: Studio; review: Review
         >
           <Icon name="play" /> Listen
         </button>
+        {r.line.place && (
+          <button
+            type="button"
+            class="btn"
+            data-testid="voices-watch"
+            title="Plays the picture with this recording (P)"
+            onClick={() => studio.watch()}
+          >
+            <Icon name="film" /> With the picture
+          </button>
+        )}
         <button
           type="button"
           class="btn primary"
@@ -689,6 +704,11 @@ function Takes({
             ? 'The made voice says it for now. Press Record and speak it yourself, or drop a recorded file here.'
             : 'Nobody says it yet. Press Record and speak it, or drop a recorded file here.'}
         </p>
+      )}
+      {studio.dropped.value && lineKey(studio.dropped.value.line) === lineKey(line) && (
+        <button type="button" class="btn flat" data-testid="voices-back" onClick={() => studio.bringBack()}>
+          Bring back the recording that was not kept
+        </button>
       )}
       {shown && (
         <TakeCard

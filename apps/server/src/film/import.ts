@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   BvhError,
+  LONGEST_RECORDING,
   MAX_SOUND_BYTES,
   OPENEXR_MIME,
   RADIANCE_MIME,
+  SOUND_RATE,
   base64Decode,
   base64Encode,
   isOpenEXR,
@@ -57,6 +59,9 @@ export const MEDIA_OPERATORS: Readonly<Record<MediaKind, string>> = {
   motion: 'mocap.import',
 };
 
+/** The operator a recorded voice for a line of the script ends in. */
+export const VOICE_OPERATOR = 'sound.take';
+
 export interface MediaRequest {
   kind?: MediaKind;
   url?: string;
@@ -66,6 +71,9 @@ export interface MediaRequest {
   credit?: string;
   /** Longer side of a picture at most: larger ones are made smaller. */
   max_side?: number;
+  /** A recorded voice: number and scene of the script's line that it says. */
+  line?: number;
+  scene?: string;
 }
 
 export interface MediaCall {
@@ -314,6 +322,26 @@ async function readSound(
   });
 }
 
+/** A recording as sound.take reads it: one channel at the film's rate. */
+async function toVoice(ffmpegPath: string, bytes: Uint8Array, demuxer: string): Promise<Uint8Array> {
+  return inFolder(async (dir) => {
+    const [input, output] = [path.join(dir, 'in'), path.join(dir, 'out.wav')];
+    await writeFile(input, bytes);
+    await runFfmpeg(
+      ffmpegPath,
+      [
+        ...SAFE_INPUT,
+        ...['-loglevel', 'error', '-f', demuxer, '-i', input, '-map', '0:a:0', '-vn', '-sn', '-dn'],
+        // (a second more than is taken: a recording that is too long is refused, not cut short)
+        ...['-t', String(LONGEST_RECORDING + 1), '-ac', '1', '-ar', String(SOUND_RATE)],
+        ...['-map_metadata', '-1', '-c:a', 'pcm_s24le', '-f', 'wav', output],
+      ],
+      { signal: AbortSignal.timeout(DECODE_TIMEOUT_MS) },
+    );
+    return new Uint8Array(await readFile(output));
+  });
+}
+
 /** Makes the operator call that brings a file into a project. Throws a ToolError when it cannot be read. */
 export async function mediaCall(
   req: MediaRequest,
@@ -321,7 +349,15 @@ export async function mediaCall(
 ): Promise<MediaCall> {
   const { bytes, file, from } = await receive(req, env.fetch);
   if (!bytes.byteLength) throw new ToolError('The file is empty.', 'INVALID_PARAMS');
-  const kind = req.kind ?? mediaKindOf(bytes, file || req.name);
+  if ((req.line === undefined) !== (req.scene === undefined))
+    throw new ToolError(
+      'A recorded voice needs both `scene` (its number in the script) and `line` (counted from 1 within it): sound.lines lists them.',
+      'INVALID_PARAMS',
+    );
+  const voice = req.line !== undefined;
+  if (voice && req.kind !== undefined && req.kind !== 'sound')
+    throw new ToolError('Only a sound can say a line of the script: leave `kind` out.', 'INVALID_PARAMS');
+  const kind = voice ? 'sound' : (req.kind ?? mediaKindOf(bytes, file || req.name));
   if (!kind)
     throw new ToolError(
       `What this file is for cannot be seen: pass kind (${MEDIA_KINDS.join(', ')}).`,
@@ -445,6 +481,28 @@ export async function mediaCall(
     );
   about.type = mime;
   const wav = mime === 'audio/wav';
+  if (voice) {
+    const data = wav
+      ? bytes
+      : await readable(
+          'recording',
+          toVoice(await ffmpeg('The recording has to be converted to WAV'), bytes, demuxer),
+        );
+    const info = await readable(
+      'recording',
+      Promise.resolve().then(() => wavInfo(data)),
+    );
+    about.seconds = Math.round((info.frames / info.rate) * 1000) / 1000;
+    return {
+      ...call({
+        scene: req.scene,
+        line: req.line,
+        data_base64: base64Encode(data),
+        ...(req.credit === undefined ? {} : { credit: req.credit }),
+      }),
+      operator: VOICE_OPERATOR,
+    };
+  }
   const large = wav && bytes.byteLength > PACK_WAV_BYTES;
   const sound = (data: Uint8Array, extra: Record<string, unknown>) =>
     call({

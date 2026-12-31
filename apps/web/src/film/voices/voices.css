@@ -148,10 +148,13 @@
   border-radius: 6px;
   background: #000;
 }
+.voices-booth > .voices-stage {
+  width: fit-content;
+}
 .voices-stage canvas {
   display: block;
   max-width: 100%;
-  max-height: min(44vh, 430px);
+  max-height: min(37vh, 430px);
 }
 .voices-stage.recording {
   box-shadow: 0 0 0 2px var(--danger);
@@ -241,7 +244,7 @@
 }
 
 .voices-words {
-  min-height: 92px;
+  min-height: 72px;
   text-align: center;
 }
 .voices-who {
@@ -401,6 +404,9 @@
   border: 1px solid var(--border-light);
   border-radius: 6px;
   background: var(--bg-area);
+}
+.voices-take:focus {
+  outline: none;
 }
 .voices-take p {
   margin: 0;

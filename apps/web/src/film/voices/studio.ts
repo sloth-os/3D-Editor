@@ -134,6 +134,8 @@ export class Studio {
   readonly devices = signal<MicDevice[]>([]);
   readonly settings = signal(savedSettings());
   readonly review = signal<Review | null>(null);
+  /** The last recording that was not kept: thrown away by mistake it can be fetched back. */
+  readonly dropped = signal<Review | null>(null);
   /** Seconds until the line begins (negative: since it did), while somebody records. */
   readonly clock = signal(0);
   /** All lines of the script with their voices. */
@@ -141,6 +143,7 @@ export class Studio {
   readonly lines: ReadonlySignal<VoiceLine[]>;
   readonly line: ReadonlySignal<VoiceLine | null>;
 
+  private follow: ReturnType<typeof setInterval> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private take: {
     line: VoiceLine;
@@ -288,7 +291,8 @@ export class Studio {
       if (turn === this.turn) {
         this.state.value = this.review.peek() ? 'REVIEW' : 'IDLE';
         this.trouble.value = e instanceof MicError ? e.message : new MicError('FAILED').message;
-        telemetry.log('WARN', `microphone not opened: ${e instanceof MicError ? e.trouble : String(e)}`);
+        const why = e instanceof MicError ? `${e.trouble} ${e.said}` : String(e);
+        telemetry.log('WARN', `microphone not opened: ${why}`);
       }
       return false;
     }
@@ -400,6 +404,7 @@ export class Studio {
     this.take = null;
     if (this.state.peek() === 'OPENING') this.turn++;
     this.state.value = 'IDLE';
+    this.show();
     if (why) this.trouble.value = why;
   }
 
@@ -438,10 +443,12 @@ export class Studio {
         late: ready.cut + ready.said[0] - begins,
       };
       this.state.value = 'REVIEW';
+      this.show();
       span.setOk().end();
     } catch (e) {
       span.setError(e instanceof Error ? e.message : String(e)).end();
       this.state.value = 'IDLE';
+      this.show();
       this.trouble.value =
         e instanceof NoTakeError
           ? [why, e.message].filter(Boolean).join(' ')
@@ -468,10 +475,48 @@ export class Studio {
     if (r) this.listenTo(r.ready.sound, r.ready.from, r.ready.to);
   }
 
-  listenTo(sound: PcmSound, from: number, to: number): void {
+  /** Plays the recording that is looked at with the picture, in place of what says the line now. */
+  watch(): void {
+    const r = this.review.peek();
+    const word = r && this.wordAt(r.line);
+    if (!r || word === null) return this.hear();
     const t = transportOf(this.s);
-    t.pause();
-    t.player.playOnce(
+    if (t.playing.peek()) return t.pause();
+    const { fps, length } = t.film;
+    const { sound, said, from, to } = r.ready;
+    const late = this.settings.peek().timing ? r.late : 0;
+    const begins = word + (late - (said[0] - from)) * fps;
+    const start = Math.floor(Math.max(0, begins - 0.7 * fps));
+    t.without.value = r.line.strip ? [r.line.strip.id] : [];
+    this.playing(start, Math.min(length, begins + (to - from + 0.7) * fps));
+    let heard = false;
+    this.follow = setInterval(() => {
+      if (!t.playing.peek()) {
+        t.player.playOnce();
+        return this.unfollow();
+      }
+      const at = (start + t.player.position() - begins) / fps;
+      if (heard || at < 0) return;
+      heard = true;
+      this.sounds(sound, from + at, to);
+    }, 15);
+  }
+
+  private unfollow(): void {
+    if (!this.follow) return;
+    clearInterval(this.follow);
+    this.follow = null;
+    transportOf(this.s).without.value = [];
+  }
+
+  listenTo(sound: PcmSound, from: number, to: number): void {
+    transportOf(this.s).pause();
+    this.unfollow();
+    this.sounds(sound, from, to);
+  }
+
+  private sounds(sound: PcmSound, from: number, to: number): void {
+    transportOf(this.s).player.playOnce(
       sound.channels.map((c) => c.slice(Math.round(from * sound.rate), Math.round(to * sound.rate))),
       sound.rate,
     );
@@ -490,12 +535,29 @@ export class Studio {
       ...(r.to === null ? {} : { to: r.to }),
       ...(timing ? { shift: Math.round(Math.max(-10, Math.min(10, r.late)) * 1000) / 1000 } : {}),
     });
-    if (ok) this.discard();
+    if (ok) {
+      this.discard();
+      this.dropped.value = null;
+    }
     return ok;
   }
 
+  bringBack(): void {
+    const r = this.dropped.peek();
+    if (!r || this.busy) return;
+    batch(() => {
+      this.dropped.value = null;
+      this.review.value = r;
+      this.state.value = 'REVIEW';
+    });
+  }
+
   discard(): void {
-    if (!this.review.peek()) return;
+    const r = this.review.peek();
+    if (!r) return;
+    this.dropped.value = r;
+    if (this.follow) transportOf(this.s).pause();
+    this.unfollow();
     transportOf(this.s).player.playOnce();
     this.review.value = null;
     if (this.state.peek() === 'REVIEW') this.state.value = 'IDLE';

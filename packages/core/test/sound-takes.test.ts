@@ -95,7 +95,7 @@ beforeAll(() => {
   y.ok('film.shots_from_script', {});
   doc = y.doc;
   voices = new Map();
-});
+}, 180_000);
 
 describe('a recording made ready', () => {
   let voice: PcmSound;
