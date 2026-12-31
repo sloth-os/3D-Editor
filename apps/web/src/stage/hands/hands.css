@@ -170,9 +170,10 @@
     height: 28px;
   }
   .hand-settings .btn,
-  .hand-pick .select,
+  .hand-settings .select,
   .hand-name input {
     height: 38px;
+    min-width: 38px;
   }
   .hand-colours .colorfield {
     width: 44px;

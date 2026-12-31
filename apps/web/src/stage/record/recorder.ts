@@ -300,7 +300,7 @@ class Recorder {
     this.show();
   };
   private onLockedMove = (e: MouseEvent): void => {
-    if (mouseTaken(this.host)) this.hands.turn(e.movementX, e.movementY);
+    if (mouseTaken(this.host)) this.hands.turnHeld(e);
   };
   private onLockedDown = (e: PointerEvent): void => {
     if (!mouseTaken(this.host)) return;

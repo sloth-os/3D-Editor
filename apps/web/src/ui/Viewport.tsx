@@ -180,7 +180,12 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
             label: m.label,
           })),
         ]}
-        onChange={(v) => run('object.mode_set', { mode: v }, 'ui')}
+        onChange={(v) => {
+          if (run('object.mode_set', { mode: v }, 'ui')) return;
+          // a refused mode is not shown as if it were on
+          const menu = strip.current?.querySelector<HTMLSelectElement>('[data-testid=mode-select]');
+          if (menu) menu.value = mode;
+        }}
       />
       {mode === 'EDIT' && (
         <div class="btn-group" data-testid="select-mode">

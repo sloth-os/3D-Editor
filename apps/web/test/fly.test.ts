@@ -186,6 +186,41 @@ describe('flying with the keys', () => {
     expect(key('KeyG').defaultPrevented).toBe(false);
   });
 
+  it('a mouse held by the picture looks, stays with a click, and goes back when the browser frees it', () => {
+    let holder: Element | null = host;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => holder });
+    Object.defineProperty(document, 'exitPointerLock', { configurable: true, value: () => (holder = null) });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const look = (movementX: number) => {
+      const e = new MouseEvent('mousemove');
+      Object.defineProperties(e, { movementX: { value: movementX }, movementY: { value: 0 } });
+      document.dispatchEvent(e);
+      pass(0.6);
+    };
+    try {
+      document.dispatchEvent(new Event('pointerlockchange'));
+      const from = clonePose(engine.pose);
+      look(-900); // the pointer was put back
+      expect(engine.pose.yaw).toBeCloseTo(from.yaw, 6);
+      look(80);
+      expect(engine.pose.yaw).toBeLessThan(from.yaw - 0.1);
+      holder = null;
+      document.dispatchEvent(new Event('pointerlockchange'));
+      expect(layer()).toBeNull();
+      expect(engine.pose).toEqual(from);
+      startFlight(engine, s);
+      holder = host;
+      document.dispatchEvent(new Event('pointerlockchange'));
+      look(80);
+      window.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+      expect(layer()).toBeNull();
+      expect(engine.pose.yaw).toBeLessThan(from.yaw - 0.1);
+    } finally {
+      delete (document as { pointerLockElement?: unknown }).pointerLockElement;
+      delete (document as { exitPointerLock?: unknown }).exitPointerLock;
+    }
+  });
+
   it('nothing is written while the view flies', () => {
     const n = s.undo.undoStack.length;
     hold('KeyW', 1);
@@ -293,6 +328,11 @@ describe('the ground', () => {
     expect(floor([4, 0, EYES]), 'a table').toBeCloseTo(0, 5);
     expect(floor([4, 0, EYES + 0.8]), 'stood upon').toBeCloseTo(0.8, 5);
     expect(floor([20, 0, 9])).toBe(0);
+    // (walking through a box one does not fall to its underside)
+    const deep = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 4), new THREE.MeshBasicMaterial({ side: 2 }));
+    objects.push(deep.translateX(10));
+    deep.updateMatrixWorld(true);
+    expect(floor([10, 0, EYES])).toBe(0);
   });
 
   it('keeps a carried camera at eye height over it', () => {

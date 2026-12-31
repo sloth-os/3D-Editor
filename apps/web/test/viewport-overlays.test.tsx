@@ -374,6 +374,22 @@ describe('viewport header and sidebar', () => {
     localStorage.clear();
   });
 
+  it('goes on showing the mode that is on when another one is refused', () => {
+    const s = session();
+    Object.assign(s, {
+      undo: new Y.UndoManager(s.doc.sharedTypes(), { trackedOrigins: new Set([s.doc.origin]) }),
+    });
+    sessionSignal.value = s;
+    const { getByTestId } = render(<ViewportHeader s={s} />);
+    const menu = getByTestId('mode-select') as HTMLSelectElement;
+    s.state.selectedIds = [];
+    s.state.activeId = null;
+    menu.value = 'SCULPT'; // (nothing is active: there is nothing to sculpt)
+    act(() => void menu.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(s.state.mode).toBe('OBJECT');
+    expect(menu.value).toBe('OBJECT');
+  });
+
   it('greys the X-ray button out where X-ray changes nothing (Wireframe, Material Preview and Rendered outside Edit Mode), and it still toggles', () => {
     // regression: the button showed X-ray on in Material Preview and Rendered shading, which draw
     // objects as they are with it on or off outside Edit Mode (pictures with it on and off were the

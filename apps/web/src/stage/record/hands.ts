@@ -83,6 +83,12 @@ export class Hands {
     this.look[1] += (dy / h) * by;
   }
 
+  /** The mouse moved while it is held here: a jump as wide as the picture comes from the pointer being put back. */
+  turnHeld(e: MouseEvent): void {
+    if (Math.hypot(e.movementX, e.movementY) > (this.layer.clientHeight || Infinity) / 2) return;
+    this.turn(e.movementX, e.movementY);
+  }
+
   /** Whether a key is one that moves; it is then held until `keyUp`. */
   keyDown(e: KeyboardEvent): boolean {
     this.modifiers(e);

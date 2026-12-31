@@ -28,6 +28,8 @@ const describeAt = (name: string, use: Parameters<typeof test.use>[0]) =>
         Element.prototype.requestPointerLock = () => Promise.reject(new Error('kept'));
       });
       await start(page);
+      // (a take ends with the scene: long enough for a slow machine)
+      await ok(page, 'data.set_property', { kind: 'scene', values: { frame_end: 5000 } });
       // a street of posts
       await ok(page, 'object.select_all', { action: 'SELECT' });
       for (const [x, y] of [
@@ -88,6 +90,12 @@ const describeAt = (name: string, use: Parameters<typeof test.use>[0]) =>
         ]);
         await page.waitForTimeout(3000);
         await send('touchEnd', []);
+        // what a thumb meets at the button is the button
+        const met = await page.getByTestId('take-done').evaluate((b) => {
+          const r = b.getBoundingClientRect();
+          return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
+        });
+        expect(met).toBe(true);
         await page.getByTestId('take-done').tap();
       } else {
         await page.keyboard.down('w');
