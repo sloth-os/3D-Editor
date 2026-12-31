@@ -18,6 +18,8 @@ export interface ExrChannel {
   /** Values from one pixel to the next in `data`, and before the first (interleaved channels). */
   stride?: number;
   offset?: number;
+  /** What the numbers of `data` stand for: the value is `table[data[i]]`. */
+  table?: ArrayLike<number>;
 }
 
 /** What a header can hold beside what every file needs. */
@@ -191,17 +193,18 @@ function packLines(
   const floats = new Float32Array(bits.buffer);
   for (let y = y0; y < y1; y++)
     for (const c of channels) {
-      const { data, stride = 1, offset = 0 } = c;
+      const { data, stride = 1, offset = 0, table } = c;
       let i = y * width * stride + offset;
       if (c.type === 'HALF')
         for (let x = 0; x < width; x++, i += stride, o++) {
-          const v = halfBits(data[i]);
+          const v = halfBits(table ? table[data[i]] : data[i]);
           out[o] = v;
           out[high + o] = v >>> 8;
         }
       else {
         const into = c.type === 'FLOAT' ? floats : bits;
-        for (let x = 0; x < width; x++, i += stride) into[x] = data[i];
+        if (table) for (let x = 0; x < width; x++, i += stride) into[x] = table[data[i]];
+        else for (let x = 0; x < width; x++, i += stride) into[x] = data[i];
         for (let x = 0; x < width; x++) {
           const v = bits[x];
           out[o] = v;

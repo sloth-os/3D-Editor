@@ -231,6 +231,29 @@ describe('writing', () => {
     expectSame(packed, img);
   });
 
+  it('looks numbers up in a table', () => {
+    const file = encodeOpenEXR({
+      width: 3,
+      height: 1,
+      channels: [
+        { name: 'id.r', type: 'FLOAT', data: [2, 0, 1], table: [0, 1.5, -3e9] },
+        {
+          name: 'id.g',
+          type: 'HALF',
+          data: [9, 1, 9, 2, 9, 0],
+          stride: 2,
+          offset: 1,
+          table: [0, 0.25, 0.75],
+        },
+        { name: 'id.n', type: 'UINT', data: [0, 1, 1], table: [7, 4e9] },
+      ],
+    });
+    const { channels } = decodeOpenEXR(file);
+    expect([...channels['id.r']]).toEqual([-3e9, 0, 1.5]);
+    expect([...channels['id.g']]).toEqual([0.25, 0.75, 0]);
+    expect([...channels['id.n']]).toEqual([7, 4e9, 4e9]);
+  });
+
   it('refuses what is no picture', () => {
     const c = { name: 'R', type: 'HALF' as const, data: [1, 2, 3, 4] };
     expect(() => encodeOpenEXR({ width: 0, height: 4, channels: [c] })).toThrow(/0 × 4/);

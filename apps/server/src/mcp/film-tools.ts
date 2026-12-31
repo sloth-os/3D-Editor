@@ -313,7 +313,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     {
       title: 'Export the film',
       description:
-        'Export the film as one file with picture and sound: every shot in the order of the edit with its transitions, titles, looks and the mastered mix, MP4 or WebM, with poster, contact sheet and subtitles beside it. Runs in the background and returns at once with the export id: follow it with export_status (wait_s waits; film.check then says what the finished file holds), stop it with cancel_export. Pictures are kept: the next export draws only what has changed. quality draft with size 720p is quick. film_publish keeps the finished one for good.',
+        'Export the film as one file with picture and sound: every shot in the order of the edit with its transitions, titles, looks and the mastered mix, MP4 or WebM, with poster, contact sheet and subtitles beside it. Runs in the background and returns at once with the export id: follow it with export_status (wait_s waits; film.check then says what the finished file holds), stop it with cancel_export. Pictures are kept: the next export draws only what has changed. quality draft with size 720p is quick. For further work in other programs: codec prores (a master), layers (shots as OpenEXR for compositing). film_publish keeps the finished one for good.',
       annotations: EDIT,
     },
     { project: projectArg, ...filmExportParamsShape },

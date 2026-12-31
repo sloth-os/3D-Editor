@@ -1,7 +1,14 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as Y from 'yjs';
-import { SceneDoc, filmExportParamsSchema, newId, type FilmExportInput } from '@3d-editor/core';
+import {
+  SceneDoc,
+  filmExportParamsSchema,
+  filmLayerBytes,
+  filmLayerFrames,
+  newId,
+  type FilmExportInput,
+} from '@3d-editor/core';
 import { NotFoundError, ToolError, type ToolErrorCode } from '../mcp/agent';
 import type { ServiceContext } from '../services';
 import type { PassName } from '../render/protocol';
@@ -9,6 +16,7 @@ import { errorMessage } from '../observability/tracing';
 import { ffmpegEncoders, requireFfmpeg } from './ffmpeg';
 import { exportCodec, exportNeedsOf, mainThreadError, removeOutputs, runExport } from './exporter';
 import { filmNeeds, planFilm, runFilmExport, type FilmJobInfo } from './film-exporter';
+import { filmCodec } from './film-ffmpeg';
 import { contentTypeOf, etagOf } from './files';
 import { cleanPictures, rendererVersion } from '../render/picture-store';
 import { JobStore, SNAPSHOT_FILE, cleanupSelection, diskUsage, finished, safeName } from './jobs';
@@ -58,7 +66,8 @@ export type ExportFileKind =
   | 'film'
   | 'subtitles'
   | 'sound'
-  | 'text';
+  | 'text'
+  | 'layers';
 
 /** A file an export wrote (job.json `files`). */
 export interface ExportFile {
@@ -187,7 +196,10 @@ const DEFAULT_SECONDS_PER_MEGAPIXEL = 1.2;
 const MiB = 1024 * 1024;
 
 /** What a job needs to know of its plan. */
-type JobPlan = Pick<ExportPlan, 'frames' | 'width' | 'height' | 'warnings'>;
+type JobPlan = Pick<ExportPlan, 'frames' | 'width' | 'height' | 'warnings'> & {
+  /** Pictures drawn once more, as layers. */
+  layer_frames?: number;
+};
 
 interface RunningJob {
   id: string;
@@ -361,20 +373,34 @@ export class VideoExports {
     return this.begin(store, project, 'film', (doc, encoders, capacity) => {
       const plan = planFilm(doc, film);
       const { width, height, fps, frames, from, to } = plan;
+      const most = this.ctx.config.exportMaxBytes;
+      const bytes = filmLayerBytes(doc, plan, film.layers);
+      const gb = (n: number) => `${Math.round(n / 2 ** 30)} GB`;
       return {
-        plan,
+        plan: {
+          ...plan,
+          layer_frames: film.layers.length ? filmLayerFrames(doc, plan.shots) : 0,
+          warnings:
+            bytes > most
+              ? [
+                  ...plan.warnings,
+                  `the layers take about ${gb(bytes)}, more than an export may (EXPORT_MAX_MB, ${gb(most)}): name fewer shots in range.shots, or fewer layers`,
+                ]
+              : plan.warnings,
+        },
         // what a reader of video exports looks for
         params: {
           quality: film.quality,
           look: 'material',
           passes: ['beauty'],
-          codec: film.codec,
+          // (they know no masters: `film.params` has what it is)
+          codec: film.codec === 'prores' ? 'h264' : film.codec,
           match_model_duration: false,
           width,
           height,
           ...(film.label === undefined ? {} : { label: film.label }),
         },
-        needs: filmNeeds(doc, plan, film, exportCodec(film.codec, encoders), capacity),
+        needs: filmNeeds(doc, plan, film, filmCodec(film.codec, encoders), capacity),
         film: {
           params: film,
           title: doc.getFilm().title,
@@ -483,7 +509,7 @@ export class VideoExports {
       finished_at: null,
       progress: {
         frames_done: 0,
-        frames_total: plan.frames,
+        frames_total: plan.frames + (plan.layer_frames ?? 0),
         fraction: 0,
         fps: 0,
         eta_s: this.estimate(plan, params, processes, !!film),
@@ -573,6 +599,11 @@ export class VideoExports {
             (/^(?:queued|running)$/.test(job.status)
               ? ' (export_status {export, wait_s} waits for it).'
               : ': film_export makes a new one.'),
+          'POLL_FAILED',
+        );
+      if (job.files.some((f) => f.kind === 'film' && f.name.endsWith('.mov')))
+        throw new ToolError(
+          'This export is a master (ProRes), which no browser plays: export the film as MP4 (codec h264) and publish that.',
           'POLL_FAILED',
         );
       const others = [...this.jobs.values()].filter(
@@ -689,7 +720,8 @@ export class VideoExports {
     const passes = 1 + 0.15 * Math.max(0, params.passes.length - 1);
     const perFrame =
       (film ? this.filmSecondsPerMegapixel : this.secondsPerMegapixel) * mp * sampleCost * passes;
-    return Math.round((plan.frames * perFrame) / Math.max(1, threads)) + 2;
+    const frames = plan.frames + (plan.layer_frames ?? 0);
+    return Math.round((frames * perFrame) / Math.max(1, threads)) + 2;
   }
 
   private notify(id: string): void {

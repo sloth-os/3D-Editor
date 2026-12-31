@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { unzipSync } from 'fflate';
 import {
   createEditorState,
   createOperatorRegistry,
+  decodeOpenEXR,
   filmStrips,
   filmTimeline,
   getShots,
@@ -23,7 +25,8 @@ import { api, eventually, startServer, type TestServer } from '../helpers/app';
  * dissolve, a title, subtitles, a click and a compressed tone. The file is decoded again: its frames,
  * the sample the click is heard at, its subtitles. A second export draws nothing, a changed shot only
  * that shot; an export that the end of the server interrupts goes on at the next start with the pictures
- * it has. Skipped without ffmpeg unless FFMPEG_REQUIRED=1.
+ * it has. A master for other programs, and the layers of its shots, are read as those programs read them.
+ * Skipped without ffmpeg unless FFMPEG_REQUIRED=1.
  */
 
 process.env.RENDER_WORKERS = '2';
@@ -134,14 +137,17 @@ async function samples(file: string): Promise<Float32Array> {
   return all.filter((_, i) => i % 2 === 0);
 }
 
-/** Where the sound track of an MP4 begins and how long it is, in samples. */
-async function soundTrack(file: string): Promise<{ start_pts: number; duration_ts: number }> {
+/** What ffprobe says of a file. */
+async function probe(file: string, args: string[]) {
   const own = defaultFfmpegPath();
   const ffprobe = /[\\/]/.test(own) ? path.join(path.dirname(own), 'ffprobe') : 'ffprobe';
-  const show = ['-select_streams', 'a:0', '-show_entries', 'stream=start_pts,duration_ts', '-of', 'json'];
-  const { stdout } = await execFileP(ffprobe, ['-v', 'error', ...show, file]);
-  return JSON.parse(stdout).streams[0];
+  const { stdout } = await execFileP(ffprobe, ['-v', 'error', ...args, '-of', 'json', file]);
+  return JSON.parse(stdout);
 }
+
+/** Where the sound track of an MP4 begins and how long it is, in samples. */
+const soundTrack = async (file: string): Promise<{ start_pts: number; duration_ts: number }> =>
+  (await probe(file, ['-select_streams', 'a:0', '-show_entries', 'stream=start_pts,duration_ts'])).streams[0];
 
 const loudest = (s: Float32Array) => s.reduce((m, v, i) => (Math.abs(v) > Math.abs(s[m]) ? i : m), 0);
 
@@ -311,12 +317,96 @@ describe.runIf(run)('film export', () => {
     expect(silent.film!.check!.audio).toBeNull();
   }, 180_000);
 
+  it('writes a master and the layers of its shots, for further work in other programs', async () => {
+    const layers = ['LIGHT', 'SHARP', 'DEPTH', 'NORMAL', 'MOTION', 'MATTES'];
+    const body = { ...SMALL, codec: 'prores', layers, range: { shots: ['B'] }, files: ['mix'] };
+    const asked = await start(body);
+    // (it knows of the two frames of the dissolve when it runs)
+    expect(asked.progress.frames_total).toBe(32);
+    expect(asked.warnings).toEqual([]);
+    const job = await finished(asked.id);
+    expect(job.warnings).toEqual([]);
+    // the first two frames of B still show A: its layers are there too
+    expect(job.files.map((f) => [f.name, f.kind, f.frames])).toEqual([
+      ['tiny-film.mov', 'film', 16],
+      ['subtitles.srt', 'subtitles', undefined],
+      ['subtitles.vtt', 'subtitles', undefined],
+      ['mix.wav', 'sound', undefined],
+      ['layers-a.zip', 'layers', 2],
+      ['layers-b.zip', 'layers', 16],
+    ]);
+    expect(job.progress).toMatchObject({ frames_done: 34, frames_total: 34, fraction: 1 });
+    expect(job.film!.check).toMatchObject({ frames: 16, video: expect.stringMatching(/^prores \(HQ\)/) });
+
+    const film = await download(job, 'tiny-film.mov');
+    const about = await probe(film, ['-show_streams']);
+    const of = (type: string) => about.streams.find((s: { codec_type: string }) => s.codec_type === type);
+    expect(of('video')).toMatchObject({
+      ...{ codec_name: 'prores', profile: 'HQ', pix_fmt: 'yuv422p10le', width: 160, height: 90 },
+      ...{ color_space: 'bt709', color_transfer: 'bt709', color_primaries: 'bt709' },
+      ...{ r_frame_rate: '24/1', nb_frames: '16' },
+    });
+    // the timecode of the film: B begins with its frame 12
+    expect(of('data')).toMatchObject({ codec_tag_string: 'tmcd', tags: { timecode: '00:00:00:12' } });
+    // the sound as it was mixed, not packed
+    expect(of('audio')).toMatchObject({ codec_name: 'pcm_s24le', channels: 2, duration_ts: 16 * PER_FRAME });
+    const [mix, heard] = [await samples(await download(job, 'mix.wav')), await samples(film)];
+    expect(heard).toEqual(mix);
+    expect(loudest(mix)).toBe((CLICK - 12) * PER_FRAME);
+
+    const read = async (name: string) => unzipSync(new Uint8Array(await readFile(await download(job, name))));
+    const [a, b] = [await read('layers-a.zip'), await read('layers-b.zip')];
+    // A is over: its last two frames, as it goes on under the dissolve
+    expect(Object.keys(a)).toEqual(['a.1013.exr', 'a.1014.exr', 'shot.json']);
+    const numbers = Array.from({ length: 16 }, (_, i) => `b.${1003 + i}.exr`);
+    expect(Object.keys(b)).toEqual([...numbers, 'shot.json']);
+    const shot = JSON.parse(Buffer.from(b['shot.json']).toString('utf8'));
+    expect(shot).toMatchObject({ film: 'Tiny Film', shot: 'B', fps: 24, width: 160, height: 90, layers });
+    expect(shot.frames[0]).toMatchObject({
+      ...{ file: 'b.1003.exr', film_frame: 12, scene_frame: 13 },
+      ...{ lens_mm: expect.any(Number), sensor_mm: 36, focus_m: null, f_stop: null },
+    });
+    // the cube goes to the right: so does its matte, and its motion says how far
+    const cube = (file: Uint8Array) => {
+      const image = decodeOpenEXR(file);
+      expect([image.width, image.height]).toEqual([160, 90]);
+      const channel = (name: string) => image.channels[name];
+      const manifest = Object.entries(image.attributes).find(([k]) => k.endsWith('/manifest'))!;
+      expect(String(manifest[1])).toContain('Cube');
+      const [depth, right, up] = ['Z', 'forward.u', 'forward.v'].map(channel);
+      let [n, x, u, v] = [0, 0, 0, 0];
+      depth.forEach((z, i) => {
+        if (Math.hypot(right[i], up[i]) < 0.05 || z > 1e6) return;
+        n++;
+        x += i % 160;
+        u += right[i];
+        v += up[i];
+      });
+      return { n, x: x / n, u: u / n, v: v / n };
+    };
+    const [from, to] = [cube(b['b.1005.exr']), cube(b['b.1015.exr'])];
+    expect(from.n).toBeGreaterThan(50);
+    expect(Math.abs(to.x - from.x)).toBeGreaterThan(3);
+    // half a frame's way, ten frames apart
+    expect((to.x - from.x) / 10 / ((from.u + to.u) / 2)).toBeCloseTo(2, 0);
+
+    // it is no film for a browser
+    const publish = await api(server.url, `/api/projects/${projectId}/video-exports/${job.id}/publish`, {
+      method: 'POST',
+      json: {},
+    });
+    expect(publish.status).toBe(409);
+    expect(JSON.stringify(publish.body)).toMatch(/master \(ProRes\).*MP4/);
+  }, 180_000);
+
   it('refuses what cannot be exported, with the codes of the other routes', async () => {
     const post = (body: object, project = projectId) =>
       api(server.url, `/api/projects/${project}/film-exports`, { method: 'POST', json: body });
     expect((await post({ fps: 30 })).status).toBe(400);
     expect((await post({ range: { from: 999 } })).status).toBe(400);
     expect((await post({ range: { shots: ['Nowhere'] } })).status).toBe(404);
+    expect((await post({ layers: ['BEAUTY'] })).status).toBe(400);
+    expect((await post({ codec: 'dnxhr' })).status).toBe(400);
     expect((await post({}, 'no-such-project')).status).toBe(404);
   });
 

@@ -645,6 +645,24 @@ describe('VideoExports', { timeout: 30_000 }, () => {
     await exports.close();
   });
 
+  it('says at once that the layers of a film will not fit into EXPORT_MAX_MB', async () => {
+    const { doc } = exportScene({ shots: 2, frames: 500 });
+    const renderer = makeFakeRenderer();
+    renderer.delayMs = 1000;
+    const most = 2 * 1024 ** 3;
+    const dir = await tmp('layers');
+    const { exports } = service({ dir, renderer, projects: { p1: doc }, exportMaxBytes: most });
+    const job = await exports.startFilm('p1', { size: '1080p', layers: ['LIGHT', 'DEPTH'], files: [] });
+    expect(job.progress).toMatchObject({ frames_done: 0, frames_total: 2000 });
+    expect(job.warnings).toEqual([
+      'the layers take about 9 GB, more than an export may (EXPORT_MAX_MB, 2 GB): name fewer shots in range.shots, or fewer layers',
+    ]);
+    const some = await exports.startFilm('p1', { layers: ['LIGHT'], range: { shots: ['Wide'] }, files: [] });
+    expect(some.progress.frames_total).toBe(1000);
+    expect(some.warnings).toEqual([]);
+    await exports.close();
+  });
+
   it('keeps EXPORT_MAX_QUEUED when exports are asked for at the same time', async () => {
     const dir = await tmp('queue-race');
     const { doc } = exportScene({ shots: 1, frames: 400 });

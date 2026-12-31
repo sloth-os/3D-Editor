@@ -7,6 +7,7 @@ import {
   listVideoExports,
   publishVideoExport,
   startFilmExport,
+  type ExportFile,
   type ExportJob,
 } from '../../io/store-client';
 
@@ -19,6 +20,9 @@ const BUSY_MS = 1000;
 const IDLE_MS = 20_000;
 /** Failed requests in a row after which it says so. */
 const FAILURES = 4;
+
+/** Whether a film is a master for other programs, which no browser plays. */
+export const isMaster = (film: Pick<ExportFile, 'name'>): boolean => film.name.endsWith('.mov');
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
