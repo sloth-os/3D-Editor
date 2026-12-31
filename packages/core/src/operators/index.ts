@@ -8,6 +8,7 @@ import { registerDataOperators } from './data';
 import { registerMeshEditOperators } from './mesh-edit';
 import { registerMeshCutOperators } from './mesh-cut';
 import { registerMeshBuildOperators } from './mesh-build';
+import { registerMeshHookOperators } from './mesh-hook';
 import { registerMeshShapeOperators } from './mesh-shape';
 import { registerMeshSelectOperators } from './mesh-select';
 import { registerModifierOperators } from './modifier';
@@ -61,6 +62,7 @@ export function createOperatorRegistry(): OperatorRegistry {
   registerMeshEditOperators(reg);
   registerMeshCutOperators(reg);
   registerMeshBuildOperators(reg);
+  registerMeshHookOperators(reg);
   registerMeshShapeOperators(reg);
   registerMeshSelectOperators(reg);
   registerModifierOperators(reg);

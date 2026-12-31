@@ -2051,6 +2051,7 @@ export const OPERATOR_ESTIMATES: Readonly<Record<string, Estimator>> = {
   ),
   'armature.dissolve': bonesOperator((p) => (p.weights === false ? [] : listed(p.bones))),
   'object.vertex_group_add': vertexGroupOperator(() => ({ op: 'add' })),
+  'object.hook_add': vertexGroupOperator(() => ({ op: 'add' })),
   'object.vertex_group_assign': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group) })),
   'object.vertex_group_set_weights': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group) })),
   // (a stroke makes the group of its bone and, mirrored, that of the bone on the other side)
@@ -2219,6 +2220,7 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
       'material.procedural_set',
       'material.update',
       'object.constraint_add',
+      'object.hook_reset',
       'object.hide_view_clear',
       'object.hide_view_set',
       'object.instance_collection_set',

@@ -2,6 +2,7 @@ import {
   bevelCount,
   listModifierDefs,
   meshSize,
+  sizedByExtent,
   registerBuiltinModifiers,
   registerModifier,
   type BevelSizeParams,
@@ -268,7 +269,7 @@ function guardedModifier(
           ? bevelEstimate(mesh, params as unknown as BevelSizeParams)
           : modifierEstimate(
               { type: def.type, params } as unknown as ModifierData,
-              meshSize(mesh, def.type === 'ARRAY'),
+              meshSize(mesh, sizedByExtent(def.type)),
               {
                 forRender: ctx.forRender,
                 operandFaces: (id) => ctx.getObjectMesh(id)?.mesh.faces.length ?? null,
