@@ -102,6 +102,24 @@ export interface SoundData {
   speech: SpeechData | null;
   /** Where the file comes from and its licence (listed by the film's credits). */
   credit: string;
+  /** A recording of a line of the script (audio/voice/lines.ts); absent: none. */
+  take?: SoundTake;
+}
+
+/** A recorded take of a line of the script. */
+export interface SoundTake {
+  /** The number of the line's scene, and its place among the scene's lines, from 1, when it was recorded. */
+  scene: string;
+  line: number;
+  /** Take 1, 2, 3 … of the line. */
+  number: number;
+  /** Seconds of the sound that are heard: its ends; what lies outside is kept to set them wider. */
+  from: number;
+  to: number;
+  /** Seconds at which the first word begins and the last one ends. */
+  said: [number, number];
+  /** The recording was louder than the microphone's input takes. */
+  clipped?: boolean;
 }
 
 /**

@@ -10,6 +10,7 @@ import { Dropped, URGENCY } from './frames/pool';
 import { picturesOf } from './pictures';
 import { previewOf } from './preview';
 import { NotesOverlay } from './review/NotesOverlay';
+import { showsFilm } from './shown';
 import './film.css';
 
 /*
@@ -142,6 +143,20 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
     };
     engine.onAfterRender.add(drawn);
     const stop = [
+      showsFilm(s.view, (c, w, h) => {
+        const r = engine.cameraFrameRect();
+        const gl = engine.renderer.domElement;
+        if (!r || !gl.width) return false;
+        const ahead = under.current;
+        if (ahead && !ahead.hidden) c.drawImage(ahead, 0, 0, w, h);
+        else {
+          const k = gl.width / Math.max(1, engine.width);
+          c.drawImage(gl, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, w, h);
+        }
+        const over = canvas.current;
+        if (over?.width) c.drawImage(over, 0, 0, w, h);
+        return true;
+      }),
       s.view.filmPicture.subscribe(update),
       filmRevisionOf(s).subscribe(update),
       s.view.filmPlaying.subscribe(update),

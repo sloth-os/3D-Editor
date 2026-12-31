@@ -137,6 +137,15 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'voices',
+  label: 'Voices',
+  slot: 'main',
+  workspaces: ['Story'],
+  before: 'viewport',
+  load: () => import('../film/voices/VoicesPage').then((m) => m.VoicesPage),
+});
+
+registerPanel({
   id: 'scenes',
   label: 'Scene',
   slot: 'right',

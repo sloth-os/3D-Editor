@@ -22,6 +22,7 @@ import {
 } from '../../ui/fields/fields';
 import type { PanelProps } from '../../ui/panels';
 import { FilmSettingsPanel } from '../FilmSettings';
+import { openVoices } from '../voices/studio';
 import { copyLook, remove, split, TRANSITION_NAMES } from './actions';
 import { stripColor } from './paint';
 import { editStateOf } from './state';
@@ -323,6 +324,19 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
       )}
       {kind === 'SOUND' && (
         <Panel title="Sound" id="clip-sound">
+          {x.bus === 'DIALOGUE' && !!x.sound && !!s.doc.getSound(x.sound)?.speech?.text && (
+            <Row label="Voice">
+              <button
+                type="button"
+                class="btn"
+                data-testid="clip-voices"
+                title="Opens the line on the Voices page: speak it yourself, choose a take, set its ends"
+                onClick={() => openVoices(s, { strip: x.id })}
+              >
+                {s.doc.getSound(x.sound)?.take ? 'Takes of this line' : 'Speak it yourself'}
+              </button>
+            </Row>
+          )}
           <Num
             label="Level"
             value={x.gain_db}

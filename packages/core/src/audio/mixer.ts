@@ -77,6 +77,8 @@ export interface FilmMixerOptions {
   decode?: SoundDecoder;
   /** Only these buses (default: all that are not muted). They keep the level they have in the whole. */
   buses?: readonly SoundBus[];
+  /** Strips that are left out, by id: the line somebody speaks into a microphone while the rest is heard. */
+  without?: readonly string[];
   /** Makes the sound of a recipe (default: renderRecipe): a host that keeps made sounds gives one it has. */
   render?: (recipe: SoundRecipe) => PcmSound;
 }
@@ -182,7 +184,9 @@ export class FilmMixer {
     this.film = filmTimeline(doc);
     this.mix = doc.getFilm().mix;
     this.length = Math.max(0, filmSample(this.film.length, this.film.fps));
-    this.strips = filmStrips(doc, this.film).filter((s) => s.strip.type === 'SOUND' && s.strip.sound);
+    this.strips = filmStrips(doc, this.film).filter(
+      (s) => s.strip.type === 'SOUND' && s.strip.sound && !opts.without?.includes(s.strip.id),
+    );
     for (const { strip } of this.strips) {
       const id = strip.sound!;
       if (this.sounds.has(id)) continue;

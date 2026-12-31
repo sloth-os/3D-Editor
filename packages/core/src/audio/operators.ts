@@ -270,12 +270,16 @@ export function registerSoundOperators(reg: OperatorRegistry): void {
           .boolean()
           .default(true)
           .describe('Also imported files; off: only sounds of generators, which can be made again'),
+        takes: z
+          .boolean()
+          .default(false)
+          .describe('Also recorded takes of lines that are not the chosen one (sound.take)'),
       }),
       execute(ctx, p) {
         const used = new Set(ctx.doc.listStrips().map((s) => s.sound));
         const gone = ctx.doc
           .listSounds()
-          .filter((s) => !used.has(s.id) && (p.files || s.source === 'RECIPE'));
+          .filter((s) => !used.has(s.id) && (s.take ? p.takes : p.files || s.source === 'RECIPE'));
         let bytes = 0;
         for (const s of gone) {
           bytes += ctx.doc.getSoundBytes(s.id)?.length ?? 0;

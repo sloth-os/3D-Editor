@@ -25,9 +25,9 @@ export type SoundRequest = { id: number } & (
   | { type: 'doc'; doc: DocPayload }
   /**
    * The mix of film samples `start` to `start + count`, 48 kHz stereo, with the levels of its buses.
-   * `buses`: only these are heard, at the level they have in the whole.
+   * `buses`: only these are heard, at the level they have in the whole; `without`: strips left out, by id.
    */
-  | { type: 'mix'; start: number; count: number; buses?: SoundBus[] }
+  | { type: 'mix'; start: number; count: number; buses?: SoundBus[]; without?: string[] }
   /** Loudness and limiter of the whole film; answers null when another document came meanwhile. */
   | { type: 'measure' }
   | { type: 'levels'; levels: MixMeasurement | null }

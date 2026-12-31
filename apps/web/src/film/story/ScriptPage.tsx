@@ -24,6 +24,7 @@ import {
   type ScriptEdit,
   type SetKind,
 } from './script-model';
+import { openVoices } from '../voices/studio';
 import { readTyped, storyOf } from './state';
 import { ScriptSurface } from './surface';
 import './story.css';
@@ -356,6 +357,19 @@ export function ScriptPage({ s }: PanelProps) {
           }}
         >
           Shots from the script…
+        </button>
+        <button
+          type="button"
+          class="btn"
+          title="Speak the lines yourself"
+          disabled={!breakdown.scenes.some((x) => x.lines.length)}
+          data-testid="script-voices"
+          onClick={() => {
+            draft.flush();
+            openVoices(s, { scene: chosen });
+          }}
+        >
+          Record voices
         </button>
       </div>
       <div class="script-desk">
