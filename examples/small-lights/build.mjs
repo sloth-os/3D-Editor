@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Small Lights: an animated short film of two minutes and twenty seconds, made from nothing through the 3D editor's
+ * Small Lights: an animated short film of two minutes and 25 seconds, made from nothing through the 3D editor's
  * MCP server (the same tools any external AI agent gets): script, people, places, cameras, acting, effects, light,
  * voices, sound, music, titles and the finished file.
  *

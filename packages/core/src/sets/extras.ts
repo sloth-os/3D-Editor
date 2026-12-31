@@ -8,7 +8,7 @@ import { TIMES_OF_DAY, worldAt, type HourWish } from './light/times';
 import { Planner, facing, titleOf } from './planner';
 import { buildProp, fitProp } from './props';
 import { nearLine, smoothLine } from './site';
-import type { SetPiece, SetPlan, SetSpot, SetSurface } from './types';
+import { SKY_KEYS, type SetPiece, type SetPlan, type SetSpot, type SetSurface } from './types';
 import { blocksView, placeVertices } from './views';
 
 /*
@@ -745,8 +745,6 @@ function dress(plan: SetPlan, d: DressLayer): void {
 }
 
 // ---------------------------------------------------------------- sky
-
-const SKY_KEYS = /^(stars|moon|aurora|cloud)(_\d+)?$/;
 
 /** Direction (radians from +Y towards +X) the cameras of a plan look, on the whole. */
 function outlook(plan: SetPlan): number {

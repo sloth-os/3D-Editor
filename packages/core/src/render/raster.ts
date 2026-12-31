@@ -725,8 +725,9 @@ export class Rasterizer {
       if (this.mode === SHADE_DEPTH && (mat.blend === 2 || (mat.transmission ?? 0) > 0)) continue;
       // (a cut-out's holes are only known when it is shaded)
       if (this.depthsFirst && mat.blend === 1) continue;
-      if (this.shadowMaps !== null) {
-        // the face normal on the viewer's side (shadow lookups: normal offset, receiver plane)
+      if (this.film || this.shadowMaps !== null) {
+        // the face normal on the viewer's side (shadow lookups: normal offset, receiver plane; the
+        // highlights of the film)
         const s = (facing < 0 ? -1 : 1) / (Math.sqrt(fx * fx + fy * fy + fz * fz) || 1);
         this.faceNx = fx * s;
         this.faceNy = fy * s;
