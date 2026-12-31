@@ -85,6 +85,10 @@ interface Band {
 
 const TURN = SINE_INDEX_MASK;
 const TURN_4 = QUARTER;
+/** From steps of the sine table to radians. */
+const RADIANS = (2 * Math.PI) / (SINE_INDEX_MASK + 1);
+/** What moveGrid adds up for a point: height, the two shifts, the compression now and at the steps back. */
+const SUMS = 3 + FOAM_STEPS;
 
 export class OpenWater {
   readonly waves: WaveSet;
@@ -178,6 +182,9 @@ export class OpenWater {
     out[1] = 0;
     const { surf, foam, height } = this.s;
     if (shore >= FAR) return;
+    const reach = 0.25 + 1.5 * Math.min(1.4, height);
+    // (the noise stays within ±1.2: from here on there is nothing for it to change)
+    if (shore >= 1.6 * reach && !(surf > 0 && depth < 7)) return;
     gradientNoise(x / 9, y / 9, this.t * 0.05, this.s.seed ^ 0x5f3, this.noise);
     const wander = this.noise[0];
     if (surf > 0 && depth < 7) {
@@ -196,7 +203,6 @@ export class OpenWater {
     }
     // about rocks and posts the waves break
     const rough = Math.min(1, 0.12 + 0.5 * height * (0.4 + foam));
-    const reach = 0.25 + 1.5 * Math.min(1.4, height);
     const pulse = 0.65 + 0.35 * Math.sin(this.t * 1.7 + wander * 9);
     const ring = smooth(reach, 0, shore + 0.5 * reach * wander) * rough * pulse * (foam > 0 ? 1 : 0);
     if (ring > out[1]) out[1] = ring;
@@ -210,9 +216,6 @@ export class OpenWater {
     const [fx, fy] = [this.s.flow[0] * this.t, this.s.flow[1] * this.t];
     const X = x - fx;
     const Y = y - fy;
-    seabedAt(this.map, x, y, this.bed);
-    const depth = this.bed[0];
-    const shore = this.bed[1];
     const sin = sineTable();
     let dx = 0;
     let dy = 0;
@@ -242,8 +245,135 @@ export class OpenWater {
       const over = this.crest(g[q]) * this.fade[q];
       if (over > best) best = over;
     }
+    this.settle(x, y, dx, dy, z, best, out);
+  }
+
+  /**
+   * `move`, with foam, for all points of a grid, several times faster: as cos(a + b) = cos a cos b − sin a sin b,
+   * the sines of a wave are taken once for a column and once for a row, and each thing asked for at a point is
+   * a sum over the sines of its column, with factors that hold for the whole row. `cx`, `cy`: the size of the
+   * cells at each column and row; the larger one counts. `each` gets the number of the point and what move writes.
+   */
+  moveGrid(
+    xs: Float64Array,
+    ys: Float64Array,
+    cx: Float64Array,
+    cy: Float64Array,
+    each: (at: number, out: Float64Array) => void,
+  ): void {
+    const { waves: w, phase, fade } = this;
+    const { cos: turnCos, sin: turnSin } = this.turns;
+    const n = w.n;
+    const X = this.s.flow[0] * this.t;
+    const Y = this.s.flow[1] * this.t;
+    const columns = new Float64Array(xs.length * n * 2);
+    for (let i = 0, c = 0; i < xs.length; i++)
+      for (let k = 0; k < n; k++, c += 2) {
+        const a = w.kx[k] * (xs[i] - X) * RADIANS;
+        columns[c] = Math.cos(a);
+        columns[c + 1] = Math.sin(a);
+      }
+    const foams = this.s.foam > 0;
+    /** For each wave of a row: cosine and sine of its part of the angle, now and at the steps back in time. */
+    const turned = new Float64Array(n * FOAM_STEPS * 2);
+    /** For each band the factors of its waves' cosines and sines for each of the SUMS, and the row they are of. */
+    const factors = new Map<Band, { row: number; f: Float64Array }>();
+    const factorsOf = (cell: number, row: number): Float64Array => {
+      const b = this.band(cell);
+      let known = factors.get(b);
+      if (!known) factors.set(b, (known = { row: -1, f: new Float64Array(b.n * SUMS * 2) }));
+      if (known.row === row) return known.f;
+      known.row = row;
+      const { f } = known;
+      for (let k = 0, at = 0, q = 0; k < b.n; k++) {
+        const c = turned[q];
+        const s = turned[q + 1];
+        const px = w.dx[k] * b.push[k];
+        const py = w.dy[k] * b.push[k];
+        const g = b.sharp[k];
+        f[at++] = b.amp[k] * c;
+        f[at++] = -b.amp[k] * s;
+        f[at++] = -px * s;
+        f[at++] = -px * c;
+        f[at++] = -py * s;
+        f[at++] = -py * c;
+        for (let e = q + 2 * FOAM_STEPS; q < e; q += 2) {
+          f[at++] = g * turned[q];
+          f[at++] = -g * turned[q + 1];
+        }
+      }
+      return f;
+    };
+    const out = new Float64Array(5);
+    for (let j = 0, at = 0; j < ys.length; j++) {
+      for (let k = 0, q = 0; k < n; k++) {
+        const a = (w.ky[k] * (ys[j] - Y) + phase[k]) * RADIANS;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        for (let back = 0; back < FOAM_STEPS; back++) {
+          const tc = turnCos[k * FOAM_STEPS + back];
+          const ts = turnSin[k * FOAM_STEPS + back];
+          turned[q++] = c * tc - s * ts;
+          turned[q++] = s * tc + c * ts;
+        }
+      }
+      let size = -1;
+      let f: Float64Array = turned;
+      for (let i = 0; i < xs.length; i++, at++) {
+        const cell = Math.max(cx[i], cy[j]);
+        if (cell !== size) f = factorsOf((size = cell), j);
+        let z = 0;
+        let dx = 0;
+        let dy = 0;
+        let g0 = 0;
+        let g1 = 0;
+        let g2 = 0;
+        let g3 = 0;
+        let g4 = 0;
+        let g5 = 0;
+        for (let c = i * n * 2, q = 0; q < f.length; c += 2, q += 2 * SUMS) {
+          const C = columns[c];
+          const S = columns[c + 1];
+          z += C * f[q] + S * f[q + 1];
+          dx += C * f[q + 2] + S * f[q + 3];
+          dy += C * f[q + 4] + S * f[q + 5];
+          g0 += C * f[q + 6] + S * f[q + 7];
+          g1 += C * f[q + 8] + S * f[q + 9];
+          g2 += C * f[q + 10] + S * f[q + 11];
+          g3 += C * f[q + 12] + S * f[q + 13];
+          g4 += C * f[q + 14] + S * f[q + 15];
+          g5 += C * f[q + 16] + S * f[q + 17];
+        }
+        let best = 0;
+        if (foams)
+          best = Math.max(
+            this.crest(g0) * fade[0],
+            this.crest(g1) * fade[1],
+            this.crest(g2) * fade[2],
+            this.crest(g3) * fade[3],
+            this.crest(g4) * fade[4],
+            this.crest(g5) * fade[5],
+          );
+        this.settle(xs[i], ys[j], dx, dy, z, best, out);
+        each(at, out);
+      }
+    }
+  }
+
+  /** What the ground, the shore and the boats make of the waves at (x, y), into `out` as move has it. */
+  private settle(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    z: number,
+    best: number,
+    out: Float64Array,
+  ): void {
+    seabedAt(this.map, x, y, this.bed);
+    const depth = this.bed[0];
     const calm = this.calm(depth);
-    this.surf(x, y, depth, shore, this.surfNow);
+    this.surf(x, y, depth, this.bed[1], this.surfNow);
     out[0] = x + dx * calm;
     out[1] = y + dy * calm;
     out[2] = z * calm + this.surfNow[0];

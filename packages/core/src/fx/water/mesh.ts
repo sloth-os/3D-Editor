@@ -132,6 +132,10 @@ function tint(s: OpenWater['s'], depthLight: number, foam: number, out: number[]
   out[at + 3] = 1;
 }
 
+/** The larger of the two cells beside each place of an axis. */
+const sizes = (a: Float64Array): Float64Array =>
+  a.map((v, i) => Math.max((a[i + 1] ?? v) - v, v - (a[i - 1] ?? v)));
+
 /** The water on its grid. */
 export function waterMesh(grid: WaterGrid, water: OpenWater): MeshData {
   const { xs, ys } = grid;
@@ -140,22 +144,17 @@ export function waterMesh(grid: WaterGrid, water: OpenWater): MeshData {
   const colors = new Array<number>(n * 4);
   const rest = new Float32Array(n * 3);
   const height = Math.max(0.1, water.s.height);
-  let c = 0;
-  for (let j = 0; j < ys.length; j++) {
-    const sy = Math.max(ys[Math.min(j + 1, ys.length - 1)] - ys[j], ys[j] - ys[Math.max(0, j - 1)]);
-    for (let i = 0; i < xs.length; i++, c += 3) {
-      const sx = Math.max(xs[Math.min(i + 1, xs.length - 1)] - xs[i], xs[i] - xs[Math.max(0, i - 1)]);
-      water.move(xs[i], ys[j], Math.max(sx, sy), P, true);
-      positions[c] = P[0];
-      positions[c + 1] = P[1];
-      positions[c + 2] = P[2];
-      rest[c] = xs[i];
-      rest[c + 1] = ys[j];
-      rest[c + 2] = P[3];
-      const crest = Math.min(1, Math.max(0, P[2] / height)) * 0.35;
-      tint(water.s, Math.min(1, crest + water.shoal(P[4])), P[3], colors, (c / 3) * 4);
-    }
-  }
+  water.moveGrid(xs, ys, sizes(xs), sizes(ys), (at, p) => {
+    const c = at * 3;
+    positions[c] = p[0];
+    positions[c + 1] = p[1];
+    positions[c + 2] = p[2];
+    rest[c] = xs[at % xs.length];
+    rest[c + 1] = ys[Math.floor(at / xs.length)];
+    rest[c + 2] = p[3];
+    const crest = Math.min(1, Math.max(0, p[2] / height)) * 0.35;
+    tint(water.s, Math.min(1, crest + water.shoal(p[4])), p[3], colors, at * 4);
+  });
   const mesh: MeshData = {
     positions,
     faces: grid.faces,
