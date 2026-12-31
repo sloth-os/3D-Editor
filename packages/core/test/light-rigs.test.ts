@@ -270,6 +270,36 @@ describe('light_rig.auto', () => {
     expect(doc.getObject(lamp.id)).toBeNull();
   }, 60_000);
 
+  it('takes a pale scene down for all its shots, and keeps an exposure somebody has set', () => {
+    const { doc, run } = stage();
+    doc.updateWorld({ environment: 'NONE', color: [1, 1, 1], strength: 1 });
+    const of = () => doc.getFilm().scenes['1'];
+    const codes = () =>
+      run('look.exposure_check', { shots: ['A'] }).shots[0].findings.map((f: { code: string }) => f.code);
+    expect(codes()).toContain('PALE');
+    const film = doc.getFilm().look.exposure;
+    const { exposure } = run('light_rig.auto', {}).scenes[0];
+    expect(exposure.stops).toBeLessThan(0);
+    expect(exposure.stops).toBeGreaterThanOrEqual(-1);
+    expect(exposure.picture_pct.after).toBeLessThan(exposure.picture_pct.before);
+    expect(of().look!.exposure).toBeCloseTo(film + exposure.stops, 6);
+    expect(codes()).not.toContain('PALE');
+    // measured from the start each time, not taken down further
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toEqual(exposure);
+
+    run('look.set', { target: 'scene', id: '1', exposure: 0.4 });
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toBeUndefined();
+    expect(of().look!.exposure).toBe(0.4);
+  }, 60_000);
+
+  it('leaves the exposure alone in the dark, and when told to', () => {
+    const { doc, run } = stage();
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toBeUndefined();
+    doc.updateWorld({ environment: 'NONE', color: [1, 1, 1], strength: 1 });
+    expect(run('light_rig.auto', { exposure: false }).scenes[0].exposure).toBeUndefined();
+    expect(doc.getFilm().scenes['1'].look?.exposure).toBeUndefined();
+  }, 60_000);
+
   it('asks for shots first', () => {
     const { fail } = setup();
     expect(fail('light_rig.auto', {}).error).toContain('no shots');

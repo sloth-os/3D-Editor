@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  defaultSceneInfo,
   DeskScene,
   getShots,
+  lensTangents,
   projectPoint,
   setCameraSpots,
+  sunDirection,
   thingBox,
   thingNamed,
   viewFromPose,
@@ -12,7 +15,8 @@ import {
   type Vec3,
 } from '../src';
 import type { CameraPose } from '../src/desk/moves';
-import { isOverhead, isVast, outlook, skyView, vastSpot } from '../src/film/outlook';
+import { isOverhead, isVast, outlook, skyView, sunView, vastSpot } from '../src/film/outlook';
+import { sunOfScene } from '../src/film/scene-set';
 import type { CameraSpot } from '../src/film/stage-shots';
 import { filmEditor } from './film-script-fixture';
 import { yardFilm, type Yard } from './film-yard-fixture';
@@ -107,6 +111,48 @@ describe('what somebody sees far away', () => {
     const hall = yardFilm(QUIET);
     hall.box('Ceiling', [0, 0, 5], [80, 80, 0.2]);
     expect(up(hall)).toBeNull();
+  });
+});
+
+describe('the sun', () => {
+  const HALF = lensTangents(28, 16 / 9);
+  const at = (deg: number): Vec3 => sunDirection({ sun_elevation: (deg * Math.PI) / 180, sun_rotation: 2 });
+
+  it('is in the picture of who looks at it, with the land below while it is low', () => {
+    for (const deg of [4, 15, 40, 70]) {
+      const pose = sunView(EYES, at(deg), 28, 16 / 9);
+      const v = viewFromPose(pose.position, pose.target, 28, 16 / 9);
+      const sun = projectPoint(v, EYES.map((e, i) => e + 1000 * at(deg)[i]) as Vec3);
+      expect(Math.abs(sun.x)).toBeLessThan(0.01);
+      expect(Math.abs(sun.y)).toBeLessThan(0.5);
+      const land = Math.asin(way(pose)[2]) < Math.atan(HALF.tanV);
+      expect(land).toBe(deg < 20);
+    }
+  });
+
+  it('is where the sky of the scene has it: for the camera and for the head', () => {
+    const y = yardFilm('EXT. YARD - DAWN\n\nANNA stands in the middle. She looks at the sun.\n');
+    y.mark('Middle', [0, 0, 0]);
+    const anna = y.actor('Anna', 'woman');
+    const film = y.doc.getFilm();
+    const world = { environment: 'SKY', sun_elevation: 0.12, sun_rotation: 1.2 } as const;
+    const info = { ...defaultSceneInfo(), ...film.scenes['1'], world };
+    y.doc.updateFilm({ scenes: { ...film.scenes, 1: info } });
+    y.ok('film.shots_from_script', {});
+    y.ok('film.perform', {});
+    const sun = sunDirection(world);
+    const s = getShots(y.doc).find((x) => y.doc.getShotFilm(x.id).plan!.purpose === 'POV')!;
+    const scene = new DeskScene(y.doc);
+    const view = scene.camera(s.camera!, s.frame_start)!;
+    const flat = Math.hypot(sun[0], sun[1]);
+    expect((view.forward[0] * sun[0] + view.forward[1] * sun[1]) / flat).toBeGreaterThan(0.98);
+    const { facing } = scene.subject(anna, s.frame_end)!;
+    expect((facing[0] * sun[0] + facing[1] * sun[1]) / flat).toBeGreaterThan(0.4);
+    // below the horizon there is none
+    y.doc.updateFilm({
+      scenes: { ...film.scenes, 1: { ...info, world: { ...world, sun_elevation: -0.1 } } },
+    });
+    expect(sunOfScene(y.doc, '1')).toBeNull();
   });
 });
 

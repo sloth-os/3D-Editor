@@ -555,7 +555,7 @@ function outside(basics: SetBasics, p: Params): SetPlan {
     energy: 900 * k * k * (1 - 0.8 * p.air),
     color: '#a9bdf0',
     size: 8,
-    shadow: false,
+    fill: true,
   });
   const paints: GroundPaint[] = [
     { token: 'ground', mask: () => 1 },

@@ -65,8 +65,9 @@ import { aboardOf, cameraRide, Carriers, carrierOfShot, rideOn } from './aboard'
 import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
+import { sunOfScene } from './scene-set';
 import { headNoun, scriptWords } from './script-words';
-import { isOverhead, isVast, openness, outlook, skyView, vastSpot } from './outlook';
+import { isOverhead, isSun, isVast, openness, outlook, skyView, sunView, vastSpot } from './outlook';
 import { levelled, lyingOff, movedTo, spotCarriers, stageMarks } from './set-marks';
 import { headingMark, isCalled, type StageMark } from './stage-marks';
 
@@ -1029,8 +1030,12 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   const acts = !!ctx.doc.getFilm().scenes[ctx.doc.getShotFilm(s.id).scene]?.acting;
   const looks = acts ? scene.looks(s.subjects[0], shotSamples(s)) : null;
   if (looks) likely.unshift(flat(looks));
-  const seen = [scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start] as const;
-  const up = isOverhead(ctx.doc.getShotFilm(s.id).plan?.what ?? '') ? skyView(...seen) : null;
+  const lens = FRAMING_TABLE.pov.lens_mm;
+  const seen = [scene, eyes.eyes, likely, lens, s.frame_start] as const;
+  const { scene: number, plan } = ctx.doc.getShotFilm(s.id);
+  const what = plan?.what ?? '';
+  const sun = isSun(what) ? sunOfScene(ctx.doc, number) : null;
+  const up = sun ? sunView(eyes.eyes, sun, lens, scene.aspect) : isOverhead(what) ? skyView(...seen) : null;
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,

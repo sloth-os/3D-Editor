@@ -922,7 +922,7 @@ of the same form:
 | ----------------- | -------- | --------------------------------------------------------------------- |
 | `picture_dark`    | warning  | Almost all of a shot is dark, and nothing in it is lit                |
 | `picture_bright`  | warning  | Almost all of it is bright                                            |
-| `picture_pale` | info | Bright all over: its colours are washed out |
+| `picture_pale`    | info     | Bright all over: its colours are washed out                           |
 | `picture_burnt`   | warning  | Large parts are plain white                                           |
 | `picture_crushed` | info     | Large parts are plain black                                           |
 | `picture_flat`    | info     | Neither dark nor light: fog                                           |

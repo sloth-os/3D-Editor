@@ -30,6 +30,7 @@ import {
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
+import { sunOfScene } from './scene-set';
 import { headNoun, wholeOf } from './script-words';
 import { fitsWords, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
@@ -157,6 +158,7 @@ function performOnGround(
     times,
     people,
     ...placeOf(doc, desk, scene, info?.set ?? null, times, ours, sails),
+    sun: sunOfScene(doc, scene.number),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });

@@ -18,6 +18,7 @@ import { requestOf } from '../request';
 import type { SetLamp, SetLayer, SetPiece, SetPlan, SetSurface } from '../types';
 import {
   SET_PROPS_KEYS,
+  lightOfLamp,
   markOf,
   objectsOfSet,
   placeOfLamp,
@@ -363,15 +364,7 @@ function lampObject(
   return {
     type: 'LIGHT',
     name: l.label,
-    data: doc.addLight({
-      name: `${set.name} ${l.label}`,
-      type: l.type,
-      energy: l.energy,
-      color: [...l.color] as Vec3,
-      ...(l.type === 'AREA' ? { size: l.size } : { shadow_soft_size: l.size }),
-      ...(l.spot_deg ? { spot_size: (l.spot_deg * Math.PI) / 180 } : {}),
-      ...(l.shadow === false ? { use_shadow: false } : {}),
-    }),
+    data: doc.addLight(lightOfLamp(l, set.name)),
     ...placeOfLamp(l, piece),
   };
 }

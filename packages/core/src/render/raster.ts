@@ -222,6 +222,8 @@ export class Rasterizer {
   ambient: [number, number, number] = [0, 0, 0];
   lights: Float64Array = new Float64Array(0);
   lightCount = 0;
+  /** Per light, how strongly it shows in highlights (null: all as they are). */
+  glints: Float64Array | null = null;
   /** Per light, whether the object being drawn is not among those it lights (null: every light lights it). */
   unlit: Uint8Array | null = null;
   mode = SHADE_MATERIAL;
@@ -1966,7 +1968,7 @@ export class Rasterizer {
       const square = this.faceNx * vx + this.faceNy * vy + this.faceNz * vz;
       gloss *= film.at.rim = m.water ? 1 : rimShare(ndv, square);
     }
-    const unlit = this.unlit;
+    const { unlit, glints } = this;
     for (let i = 0; i < this.lightCount; i++) {
       if (unlit !== null && unlit[i] === 1) continue;
       const o = i * LIGHT_STRIDE;
@@ -2125,7 +2127,7 @@ export class Rasterizer {
           const fv2 = fv * fv;
           const fw = fv2 * fv2 * fv;
           // per unit irradiance on the surface (× nds / ndl: the lamp's cosine is applied below)
-          const k = ((D * V * nds) / ndl) * gloss;
+          const k = ((D * V * nds) / ndl) * (glints === null ? gloss : gloss * glints[i]);
           sr = (f0r + (1 - f0r) * fw) * k;
           sg = (f0g + (1 - f0g) * fw) * k;
           sb = (f0b + (1 - f0b) * fw) * k;
@@ -2223,7 +2225,7 @@ export class Rasterizer {
           (at.pz - v.eye[2]) * v.forward[2];
       at.pixel = (2 * w * this.shadingBlock) / (v.proj[5] * this.height);
     }
-    film.shade(s, this.lights, LIGHT_STRIDE, this.lightCount, this.shadowMaps);
+    film.shade(s, this.lights, LIGHT_STRIDE, this.lightCount, this.shadowMaps, this.glints);
     const add = film.out;
     const keep = add[6];
     if (toon) {

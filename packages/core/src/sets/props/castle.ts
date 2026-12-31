@@ -13,6 +13,7 @@ import { GradientNoise } from '../../generate/noise';
 import { Shape, addBeam, addBevelBox, addDrum, addPanel, arc } from '../shape';
 import type { SetToken } from '../palette';
 import { choice, flag, metres, prop, seed, share, type SetPropDef } from './define';
+import { setFlame } from './fire';
 
 /*
  * Castles: walls, towers, a gatehouse and a keep of cut stone, whole or in ruins; columns, arches, banners,
@@ -960,32 +961,6 @@ function buildBanner(o: {
   return b;
 }
 
-/** Tongues of fire over a point: slots of the outer and the hot inner ones. */
-export function setFlame(b: Shape, at: Vec3, h: number, mats: [number, number]): void {
-  for (const [k, m, turn] of [
-    [1, mats[0], 0],
-    [0.62, mats[1], 0.4],
-  ] as const)
-    for (let i = 0; i < 3; i++) {
-      const a = turn + (i / 3) * TAU;
-      const s = b.vertexCount;
-      const q = h * k * (1 - i * 0.16);
-      addLathe(
-        b,
-        [
-          [0, 0],
-          [q * 0.17, q * 0.18],
-          [q * 0.15, q * 0.42],
-          [q * 0.05, q * 0.8],
-          [0, q],
-        ],
-        6,
-        { mat: m, smooth: true },
-      );
-      b.place(s, [at[0] + Math.cos(a) * h * 0.1, at[1] + Math.sin(a) * h * 0.1, at[2]], a);
-    }
-}
-
 function buildTorch(o: { lit: boolean }): Shape {
   const b = new Shape();
   const [iron, wood, fire, hot] = [0, 1, 2, 3];
@@ -1021,7 +996,7 @@ function buildTorch(o: { lit: boolean }): Shape {
 
 function buildBrazier(o: { height: number; lit: boolean }): Shape {
   const b = new Shape();
-  const [iron, coal, fire, hot] = [0, 1, 2, 3];
+  const [iron, coal, fire, hot, ember] = [0, 1, 2, 3, 4];
   const H = o.height;
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * TAU + 0.3;
@@ -1065,7 +1040,7 @@ function buildBrazier(o: { height: number; lit: boolean }): Shape {
       [Math.cos(a) * r - 0.05, Math.sin(a) * r - 0.05, H * 0.97],
       [Math.cos(a) * r + 0.05, Math.sin(a) * r + 0.05, H * 1.04 + rng.range(0, 0.05)],
       0.02,
-      { mat: o.lit && i % 2 ? hot : coal },
+      { mat: o.lit && i % 2 ? ember : coal },
     );
   }
   if (o.lit) setFlame(b, [0, 0, H], 0.75, [fire, hot]);
@@ -1506,7 +1481,7 @@ export const CASTLE_PROPS: SetPropDef[] = [
     category: 'LAMPS',
     description: 'Torch in an iron holder at a wall (its back at y = 0)',
     params: { lit: flag(true, 'It burns') },
-    slots: ['iron', 'timber', 'ember', 'lamp'],
+    slots: ['iron', 'timber', 'fire', 'fire_hot'],
     build: buildTorch,
   }),
   prop({
@@ -1515,7 +1490,7 @@ export const CASTLE_PROPS: SetPropDef[] = [
     category: 'LAMPS',
     description: 'Iron bowl of coals on three legs',
     params: { height: metres(0.3, 2, 0.9, 'Height of the bowl'), lit: flag(true, 'It burns') },
-    slots: ['iron', 'black', 'ember', 'lamp'],
+    slots: ['iron', 'black', 'fire', 'fire_hot', 'ember'],
     build: buildBrazier,
   }),
   prop({

@@ -170,6 +170,8 @@ export interface PerformInput {
   clip(who: string, verb: string, rest: string, stance: BodyStance): ActClip | null;
   /** Somebody's way to talk: a clip for a line of so many seconds. */
   talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
+  /** The way to the sun in the sky of the scene; null: none is seen. */
+  sun?: Vec3 | null;
 }
 
 /** So much later than the script has it something is late (s). */

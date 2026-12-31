@@ -8,6 +8,7 @@ import {
   type OperatorContext,
 } from '../src/operators';
 import { SceneDoc } from '../src/doc/scene-doc';
+import { DeskScene } from '../src/desk/layout';
 import { shotScene } from '../src/eval/shot-scene';
 import { SET_KINDS, listSets, readSet } from '../src/sets';
 
@@ -265,6 +266,68 @@ describe('set.prop', () => {
     expect(z).toBeGreaterThan(0.1);
     const p = run('set.prop', { model: 'bench', set: set.collection, location: [x, y] });
     expect(p.location[2]).toBeCloseTo(z, 2);
+  });
+
+  it('gives what burns a lamp of its own that goes along with it', () => {
+    const { doc, run, fail } = setup();
+    const p = run('set.prop', { model: 'campfire', location: [1, 2] });
+    const lamp = doc.getObject(p.light.object)!;
+    expect(lamp).toMatchObject({ type: 'LIGHT', parent: p.object, name: 'Camp Fire Light' });
+    expect(doc.getLight(lamp.data!)!.energy).toBe(p.light.watts);
+    // in the flames, over the logs
+    const m = doc.worldMatrix(lamp.id);
+    expect(Math.hypot(m[12] - 1, m[13] - 2)).toBeLessThan(0.15);
+    expect(m[14]).toBeGreaterThan(0.2);
+    expect(run('set.prop', { model: 'campfire', light: 40 }).light.watts).toBe(40);
+
+    for (const params of [
+      { model: 'campfire', light: 0 },
+      { model: 'campfire', params: { lit: false } },
+      { model: 'barrel' },
+    ])
+      expect(run('set.prop', params), JSON.stringify(params)).not.toHaveProperty('light');
+    expect(run('set.prop', { model: 'barrel', light: 50 }).warnings[0]).toMatch(/does not burn/);
+    for (const light of [-1, NaN, Infinity, 1e9])
+      expect(fail('set.prop', { model: 'torch', light }).code).toBe('INVALID_PARAMS');
+  });
+
+  it('hangs what belongs on a wall there, its back to it', () => {
+    const { doc, run } = setup();
+    const set = run('set.create', { kind: 'INTERIOR', variant: 'BEDROOM' });
+    const desk = new DeskScene(doc, { physics: false });
+    const walls = desk.setSpace(1, [set.collection])!;
+    for (const model of ['wall_clock', 'picture', 'torch']) {
+      const p = run('set.prop', { model, set: set.collection, location: [0.4, 0.4] });
+      expect(p.warnings, model).toBeUndefined();
+      expect(p.location[2], model).toBeGreaterThan(1.4);
+      const yaw = doc.getObject(p.object)!.rotation_euler[2];
+      const front = [Math.sin(yaw), -Math.cos(yaw)];
+      const eye: [number, number, number] = [
+        p.location[0] + front[0] * 0.3,
+        p.location[1] + front[1] * 0.3,
+        p.location[2],
+      ];
+      expect(walls.cast(eye, [-front[0], -front[1], 0], 1)!.distance, model).toBeCloseTo(0.3, 1);
+    }
+    // a height of one's own is kept, and so is a turn
+    const own = run('set.prop', { model: 'picture', set: set.collection, location: [0, 0, 1] });
+    expect(own.location).toEqual([0, 0, 1]);
+    // no wall far and wide
+    run('set.create', { kind: 'MEADOW', params: { farm: false }, location: [300, 0, 0] });
+    expect(run('set.prop', { model: 'torch', set: 'Meadow', location: [300, 0] }).warnings[0]).toMatch(
+      /No wall of 'Meadow'/,
+    );
+  });
+
+  it('has the materials it shows alone', () => {
+    const { doc, run } = setup();
+    const p = run('set.prop', { model: 'thing', params: { item: 'LANTERN' } });
+    const used = new Set(doc.getMesh(p.mesh)!.faceMaterials);
+    expect(p.slots).toHaveLength(used.size);
+    expect(Math.max(...used)).toBe(p.slots.length - 1);
+    expect(doc.getObject(p.object)!.material_slots).toEqual(
+      p.slots.map((s: { material: string }) => s.material),
+    );
   });
 
   it('refuses unknown models, parameters and parts', () => {

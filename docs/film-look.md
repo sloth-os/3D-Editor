@@ -200,6 +200,10 @@ around a lamp in the fog, cut off by whatever stands in them.
 look says, and holds a spot light's beam together over some 60 m as a lens does: the lighthouse, a
 torch, a car. It starts as wide as the lamp's `shadow_soft_size`. A point light gets a glow.
 
+A large light that only fills a place would lie on still water, a polished floor or a glossy car as
+a pale disc, though nobody sees the lamp: `specular_factor: 0` (`light.properties_set`) keeps it out
+of the highlights. The filling lights of the sets have it.
+
 Mist can lie on the ground: `world.mist_set` with `height` (metres in which it thins out to a third)
 and `base` (the height up to which it is thick). 2 m is a meadow at dawn, 40 m a valley.
 
@@ -212,10 +216,10 @@ things, so it stops short of forcing equal numbers, and shots that match already
 When the light is still off by more than 5 % it warns. Use it within one scene; a day and a night
 shot should differ.
 
-`look.exposure_check` reports these findings, each with a way out: `TOO_DARK`, `TOO_BRIGHT`,
-`PALE` (more than 68 % bright on average: sunshine that washes the colours out), `CRUSHED` (more than 40 % black), `CLIPPED` (more than 6 % white), `FLAT`, `FACE_DARK`,
-`FACE_BRIGHT`. Faces are found by the `head` bone of figures with a skeleton, when they are turned
-to the camera and not hidden.
+`look.exposure_check` reports these findings, each with a way out: `TOO_DARK`, `TOO_BRIGHT`, `PALE`
+(more than 68 % bright on average: sunshine that washes the colours out), `CRUSHED` (more than 40 %
+black), `CLIPPED` (more than 6 % white), `FLAT`, `FACE_DARK`, `FACE_BRIGHT`. Faces are found by the
+`head` bone of figures with a skeleton, when they are turned to the camera and not hidden.
 
 ## An example
 

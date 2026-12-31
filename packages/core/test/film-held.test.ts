@@ -38,6 +38,15 @@ describe('what the script puts into hands', () => {
     ).toEqual([]);
   });
 
+  it('is what they go about with, when there is such a thing', () => {
+    expect(things('EXT. HILL - DAY\n\nANNA walks up the hill with a LANTERN.\n')).toMatchObject([
+      { noun: 'lantern', scenes: ['1'], who: 'ANNA' },
+    ]);
+    expect(things('EXT. HILL - DAY\n\nANNA comes down with a limp. BEN walks with the others.\n')).toEqual(
+      [],
+    );
+  });
+
   it('tells he from she by how somebody is introduced', () => {
     const { called } = nameBook(parseFountain(SCRIPT).elements, ['HALDA', 'PIM']);
     expect(Object.fromEntries(called)).toEqual({ HALDA: 'she', PIM: 'he' });

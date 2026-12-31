@@ -335,6 +335,12 @@ figure alone, go along with it and burn in the shots they are made for.
 | `contrast`   | -1 … 1      | 0       | −1 soft and flat … 1 deep shadows; the mood of the scene counts besides                                                                                          |
 | `replace`    | true, false | false   | Lay rigs anew too whose lamps somebody has changed                                                                                                               |
 | `hours`      | true, false | true    | First give scenes the hour of their headings when their set is made for another (set.time_of_day SCRIPT); scenes that have an hour or a sky of their own keep it |
+| `exposure`   | true, false | true    | Take the exposure of scenes down that come out pale in bright light, by at most one stop                                                                         |
+
+A scene in bright sun can come out pale. Before anybody is lit, its exposure goes down until the
+picture is no more than 58 % bright on average, by one stop at most and for all its shots alike. An
+exposure somebody has set with `look.set` stays, and dark scenes are not touched. The result names
+the `stops` and the brightness before and after.
 
 It returns, for each scene, where the light comes from and why, and for each person of each shot
 `did` (in words) with the brightness of the face before and after. Run it after staging and cameras,
@@ -872,6 +878,12 @@ material: it is named after the set and the token (`Meadow Roof Tiles`).
 `set.prop {model: "barrel", set: "Forest", location: [2, -3]}` adds one thing. Props are built in
 metres, stand on their foot and face the audience.
 
+What burns or glows (a torch, a camp fire, a lantern, lamps, neon, crystals) brings its own lamp,
+which lights what is about it and goes along when the prop is moved: `light` sets its watts, and
+`light: 0` leaves it out. What hangs on a wall (`torch`, `picture`, `wall_clock`, `wall_shelf`,
+`tool_board`, `banner`, `neon_sign`) goes to the nearest wall of the set at its usual height when
+`location` has only x and y, or with a `spot`. When no wall is near, a warning says so.
+
 | Sort        | Models                                                                                                                                                                                                                                                                                                                                   |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLANTS`    | `tall_grass`, `conifer`, `broadleaf`, `birch`, `palm`, `giant`, `bush`, `fern`, `broad_plant`, `grass`, `flowers`, `creeper`, `cactus`, `potted_plant`                                                                                                                                                                                   |
@@ -898,6 +910,7 @@ metres, stand on their foot and face the audience.
 | `rotation_z` | radians                   | 0                                  | Turn; at 0 its front faces −Y                                     |
 | `scale`      | 0.01 … 100                | 1                                  | 1 is the right size                                               |
 | `palette`    | as for sets               | `NATURAL`                          | How its colours are graded, outside a set                         |
+| `light`      | 0 … 100000                | usual for the prop                 | Watts of the lamp of what burns; 0: none                          |
 | `colors`     | `{part: "#rrggbb"}`       | none                               | Colours of single parts; the parts are the catalogue's `slots`    |
 | `name`       | text                      | the prop's                         | Name of the object                                                |
 

@@ -609,9 +609,12 @@ function buildLights(
   only: (readonly string[] | null)[];
   /** How much the air shows of each (LightData.beam). */
   beams: number[];
+  /** How strongly each shows in highlights (LightData.specular_factor); null: all as they are. */
+  glints: Float64Array | null;
 } {
   const out: number[] = [];
   const beams: number[] = [];
+  const glints: number[] = [];
   const only: (readonly string[] | null)[] = [];
   // per packed light: how it casts shadows (`SoftwareRenderOptions.shadows`), or null
   const casters: (LightCaster | null)[] = [];
@@ -622,6 +625,7 @@ function buildLights(
       casters.push(skyCaster);
       only.push(null);
       beams.push(0);
+      glints.push(1);
     }
   }
   for (const o of scene.objects) {
@@ -644,6 +648,7 @@ function buildLights(
     const radius = Math.max(0.01, l.type === 'AREA' ? l.size / 2 : l.shadow_soft_size);
     only.push(l.only?.length ? l.only : null);
     beams.push(kind === LIGHT_SUN ? 0 : Math.min(1, Math.max(0, l.beam ?? 0)));
+    glints.push(Math.min(1, Math.max(0, l.specular_factor ?? 1)));
     out.push(
       kind,
       M[12],
@@ -707,6 +712,7 @@ function buildLights(
       casters,
       only,
       beams,
+      glints: glints.some((g) => g < 1) ? new Float64Array(glints) : null,
     };
   // studio rig: key, fill and rim suns fixed relative to the camera (view-space directions → world)
   const rig: [number, number, number, number][] = [
@@ -731,6 +737,7 @@ function buildLights(
     casters: none,
     only: none,
     beams: rig.map(() => 0),
+    glints: null,
   };
 }
 
@@ -886,6 +893,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     if (!lights) return;
     ras.lights = lights.data;
     ras.lightCount = lights.count;
+    ras.glints = lights.glints;
     ras.shadowMaps = shadowMaps;
     ras.bounce = bounce;
     const boost = lights.studio ? 0.03 : 0;

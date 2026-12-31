@@ -172,6 +172,24 @@ export function skyView(
   return best?.pose ?? null;
 }
 
+/** The sun itself, not the light of it ('the sunlight'). */
+export const isSun = (what: string): boolean => /^sun$/i.test(headNoun(what));
+/** Up to this high (radians) the sun is seen with the land below it, a third of the way up the picture. */
+const LOW_SUN = 0.35;
+
+/** What somebody sees who looks at the sun, `sun` the way to it: a low one over the land, a high one alone. */
+export function sunView(eyes: Readonly<Vec3>, sun: Readonly<Vec3>, lens: number, aspect: number): CameraPose {
+  const height = Math.asin(Math.max(-1, Math.min(1, sun[2])));
+  const up = height < LOW_SUN ? height - lensTangents(lens, aspect).tanV / 3 : height;
+  const l = Math.hypot(sun[0], sun[1]) || 1;
+  const dir = [(sun[0] / l) * Math.cos(up), (sun[1] / l) * Math.cos(up), Math.sin(up)];
+  return {
+    position: eyes.map((v, i) => v + dir[i] * AHEAD_M) as Vec3,
+    target: eyes.map((v, i) => v + dir[i] * 10) as Vec3,
+    lens,
+  };
+}
+
 /** Longer than this nothing is stood before (m): a beam of light, the sea, a row of hills. */
 const VAST_M = 40;
 

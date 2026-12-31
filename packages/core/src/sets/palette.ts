@@ -119,6 +119,9 @@ export const SET_TOKENS = {
   // the glass round a flame, warm with its light
   lamp_glass: t('Lamp Glass', '#ffc98a', 0.1, { alpha: 0.3, glow: 0.9 }),
   ember: t('Embers', '#ff7a35', 0.8, { glow: 4 }),
+  // tongues of flame: their tips, and the foot, which is hotter
+  fire: t('Fire', '#ff6a14', 0.8, { glow: 1.3 }),
+  fire_hot: t('Hot Fire', '#ffb52e', 0.8, { glow: 1.6 }),
   sky_pane: t('Bright Windows', '#dcebf5', 0.8, { glow: 1.4 }),
   // rooms
   wall: t('Wall', '#e9dfca', 0.92),
