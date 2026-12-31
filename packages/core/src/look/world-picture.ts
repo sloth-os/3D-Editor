@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { WorldSettings } from '../doc/types';
 import { readImageInfo } from '../io/image-info';
+import { isOpenEXR, radianceFromOpenEXR } from '../io/openexr-read';
 import { RADIANCE_MIME, decodeRadiance, encodeRadiance } from '../io/radiance';
 import { OperatorError } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
@@ -41,7 +42,7 @@ function pictureNamed(doc: SceneDoc, ref: string): string {
   return found[0]!.id;
 }
 
-/** Brings the file into the project; an .hdr wider than `most` is reduced to that. */
+/** Brings the file into the project; one with the full range of light and wider than `most` is reduced to that. */
 function bringIn(doc: SceneDoc, data: string, name: string, most: number) {
   let bytes: Uint8Array;
   try {
@@ -54,32 +55,30 @@ function bringIn(doc: SceneDoc, data: string, name: string, most: number) {
   if (bytes.length > MAX_PANORAMA_FILE_BYTES)
     refuse(`The file has ${mb(bytes.length)}; pictures of a place may have ${mb(MAX_PANORAMA_FILE_BYTES)}`);
   const info = readImageInfo(bytes);
+  const exr = isOpenEXR(bytes);
+  const full = exr || info?.mime === RADIANCE_MIME;
   let file = { mime: '', width: 0, height: 0, bytes };
   let from: [number, number] | null = null;
   try {
-    if (info?.mime === RADIANCE_MIME) {
-      const img = decodeRadiance(bytes, MAX_IMAGE_PIXELS);
+    if (full) {
+      const img = (exr ? radianceFromOpenEXR : decodeRadiance)(bytes, MAX_IMAGE_PIXELS);
       const { width, height } = img;
       file = { mime: RADIANCE_MIME, width, height, bytes };
       if (width > most) {
         const small = resizePanorama(img, most, Math.max(1, Math.round((height * most) / width)));
         from = [width, height];
         file = { ...file, width: small.width, height: small.height, bytes: encodeRadiance(small) };
-      }
+      } else if (exr) file.bytes = encodeRadiance(img);
     } else {
       const img = readImagePixels(bytes);
       file = { mime: info!.mime, width: img.width, height: img.height, bytes };
     }
   } catch (e) {
-    refuse(
-      bytes[0] === 0x76 && bytes[1] === 0x2f && bytes[2] === 0x31 && bytes[3] === 0x01
-        ? 'OpenEXR files are not read: most libraries offer the same picture as .hdr'
-        : `The picture cannot be read: ${(e as Error).message}`,
-    );
+    refuse(`The picture cannot be read: ${(e as Error).message}`);
   }
   if (file.bytes.length > MAX_IMAGE_FILE_BYTES)
     refuse(
-      `The picture takes ${mb(file.bytes.length)} in the project, more than the ${mb(MAX_IMAGE_FILE_BYTES)} an image may have: ${info?.mime === RADIANCE_MIME ? 'give a smaller max_width, 2048 for example' : 'save it smaller, or as JPEG'}`,
+      `The picture takes ${mb(file.bytes.length)} in the project, more than the ${mb(MAX_IMAGE_FILE_BYTES)} an image may have: ${full ? 'give a smaller max_width, 2048 for example' : 'save it smaller, or as JPEG'}`,
     );
   const { id, there } = keepImage(doc, name, file);
   return { id, there, from };
@@ -102,7 +101,7 @@ export function registerWorldPictureOperators(reg: OperatorRegistry): void {
       id: 'world.environment_set',
       label: 'Set Environment Picture',
       description:
-        'Light the world with a round picture of a place (an equirectangular panorama, twice as wide as high; "HDRI") and show it behind the scene: a Radiance .hdr file with the full range of light, whose sun then shines as a lamp with shadows, or a PNG or JPEG, which lights evenly. Give the file (data_base64) or an image of the project; without either only the settings of the present picture change. Returns { image, name, width, height, mime, already_there, reduced_from, high_dynamic_range, environment_rotation, environment_strength, show_environment_background, sun: { sun_elevation, sun_rotation, irradiance, angular_diameter, lamp } | null, light_on_ground: { sky, sun } in W/m² }: compare light_on_ground of two pictures to make them equally bright with `strength`.',
+        'Light the world with a round picture of a place (an equirectangular panorama, twice as wide as high; "HDRI") and show it behind the scene: a Radiance .hdr or OpenEXR .exr file with the full range of light, whose sun then shines as a lamp with shadows, or a PNG or JPEG, which lights evenly. Give the file (data_base64) or an image of the project; without either only the settings of the present picture change. Returns { image, name, width, height, mime, already_there, reduced_from, high_dynamic_range, environment_rotation, environment_strength, show_environment_background, sun: { sun_elevation, sun_rotation, irradiance, angular_diameter, lamp } | null, light_on_ground: { sky, sun } in W/m² }: compare light_on_ground of two pictures to make them equally bright with `strength`.',
       category: 'World',
       schema: z.object({
         data_base64: z
@@ -110,7 +109,7 @@ export function registerWorldPictureOperators(reg: OperatorRegistry): void {
           .min(1)
           .optional()
           .describe(
-            'The file as base64 (a data: URI works too): .hdr (Radiance), PNG or JPEG. At most 128 MB; what is kept in the project has 32 MB at most.',
+            'The file as base64 (a data: URI works too): .hdr (Radiance), .exr (OpenEXR; kept as .hdr), PNG or JPEG. At most 128 MB; what is kept in the project has 32 MB at most.',
           ),
         image: z
           .string()
@@ -131,7 +130,7 @@ export function registerWorldPictureOperators(reg: OperatorRegistry): void {
           .max(8192)
           .default(4096)
           .describe(
-            'An .hdr wider than this is reduced to it before it is kept (default 4096, some 25 MB; 2048, some 6 MB, is plenty for light and a blurred background).',
+            'An .hdr or .exr wider than this is reduced to it before it is kept (default 4096, some 25 MB; 2048, some 6 MB, is plenty for light and a blurred background).',
           ),
         rotation: z
           .number()

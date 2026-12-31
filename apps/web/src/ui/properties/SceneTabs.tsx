@@ -737,7 +737,7 @@ export function WorldTab({ s }: { s: ProjectSession }) {
         <input
           ref={file}
           type="file"
-          accept=".hdr,.png,.jpg,.jpeg,.webp"
+          accept=".hdr,.exr,.png,.jpg,.jpeg,.webp"
           style={{ display: 'none' }}
           data-testid="world-picture-file"
           onChange={(e) => {
@@ -850,7 +850,7 @@ function PictureRows(p: {
       )}
       <div class="hint" data-testid="world-picture-hint">
         {!now
-          ? 'A round picture of a place, twice as wide as high, lights the scene as that place would: best an .hdr file.'
+          ? 'A round picture of a place, twice as wide as high, lights the scene as that place would: best an .hdr or .exr file.'
           : now.mime === RADIANCE_MIME
             ? `${now.width} × ${now.height}, with the full range of light.`
             : `${now.width} × ${now.height}. White is the brightest it can show: an .hdr file lights as the place did, with its sun.`}

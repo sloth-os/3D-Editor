@@ -5,11 +5,14 @@ import path from 'node:path';
 import {
   BvhError,
   MAX_SOUND_BYTES,
+  OPENEXR_MIME,
   RADIANCE_MIME,
   base64Decode,
   base64Encode,
+  isOpenEXR,
   isRadiance,
   looksLikeBvh,
+  openEXRSize,
   parseBvh,
   readImageInfo,
   cuesInSeconds,
@@ -129,13 +132,10 @@ const PICTURE_TYPES: Readonly<Record<string, string>> = {
   mov: 'image/avif',
 };
 
-const isOpenExr = (b: Uint8Array): boolean => ascii(b, 0, 4) === 'v/1\x01';
-
 /** What a file is, by what it holds. */
 export function mediaKindOf(b: Uint8Array, name = ''): MediaKind | null {
   const ending = /\.([a-z0-9]{2,8})$/i.exec(name.trim())?.[1].toLowerCase() ?? '';
-  // (OpenEXR is not read, but known, so that it can be said what to give instead)
-  if (isRadiance(b) || isOpenExr(b)) return 'panorama';
+  if (isRadiance(b) || isOpenEXR(b)) return 'panorama';
   if (pictureDemuxer(b)) return 'image';
   const trueType = b.length > 12 && b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0;
   if (trueType || /^(OTTO|true|ttcf|wOF[F2])/.test(ascii(b, 0, 4))) return 'font';
@@ -393,9 +393,10 @@ export async function mediaCall(
 
   if (kind === 'image' || kind === 'panorama') {
     const named = name || (kind === 'panorama' ? 'Environment' : 'Image');
-    if (isRadiance(bytes)) {
-      const size = readImageInfo(bytes);
-      Object.assign(about, { type: RADIANCE_MIME, width: size?.width, height: size?.height });
+    if (isRadiance(bytes) || isOpenEXR(bytes)) {
+      const size = isOpenEXR(bytes) ? openEXRSize(bytes) : readImageInfo(bytes);
+      const type = isOpenEXR(bytes) ? OPENEXR_MIME : RADIANCE_MIME;
+      Object.assign(about, { type, width: size?.width, height: size?.height });
       return call({
         data_base64: base64Encode(bytes),
         name: named,
@@ -408,9 +409,7 @@ export async function mediaCall(
       throw new ToolError(
         /<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, 2000)))
           ? 'This is an SVG drawing: save it as a PNG picture first.'
-          : isOpenExr(bytes)
-            ? 'This is an OpenEXR picture: most libraries offer the same as .hdr, which is read.'
-            : 'This is no picture this server knows (PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF, QOI, PSD, .hdr).',
+          : 'This is no picture this server knows (PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF, QOI, PSD, .hdr, .exr).',
         'INVALID_PARAMS',
       );
     const info = readImageInfo(bytes);

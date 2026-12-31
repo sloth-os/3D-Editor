@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
-import { base64Encode, createOperatorRegistry, encodeRadiance, writeWav } from '@3d-editor/core';
+import {
+  base64Encode,
+  createOperatorRegistry,
+  encodeOpenEXR,
+  encodeRadiance,
+  writeWav,
+} from '@3d-editor/core';
 import { session, toasts } from '../src/app/store';
 import { registry } from '../src/editor/editor';
 import { runOperator } from '../src/editor/runner';
@@ -138,12 +144,26 @@ describe('bringing files in', () => {
     s.undo.undo();
     expect(s.doc.getWorld().environment).toBe(before);
     expect(s.doc.listImages()).toHaveLength(0);
-    // an ordinary picture that is meant as one, and the format that is not read
+    // an ordinary picture that is meant as one, and OpenEXR
     toasts.value = [];
     await importMedia(file('room.png', png()), { as: 'panorama' });
     expect(s.doc.getWorld().environment).toBe('IMAGE');
+    const light = new Float32Array(64 * 32 * 3).fill(0.3).fill(4000, 1596, 1602);
+    const channels = ['R', 'G', 'B'].map((name, offset) => ({
+      name,
+      type: 'HALF' as const,
+      data: light,
+      stride: 3,
+      offset,
+    }));
+    await importMedia(file('bridge.exr', encodeOpenEXR({ width: 64, height: 32, channels })));
+    expect(said().at(-1)).toMatch(/info: bridge\.exr lights the world, with the sun that is in it/);
+    expect(s.doc.getImage(s.doc.getWorld().environment_image!)).toMatchObject({
+      name: 'bridge',
+      mime: 'image/vnd.radiance',
+    });
     await importMedia(file('quarry.exr', 'v/1'));
-    expect(said().at(-1)).toMatch(/error: quarry\.exr: OpenEXR files are not read here.*\.hdr/);
+    expect(said().at(-1)).toMatch(/error: quarry\.exr/);
   });
 
   it('makes a clip of a motion capture file', async () => {

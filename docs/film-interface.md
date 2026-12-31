@@ -101,7 +101,7 @@ Drop files anywhere on the page, or use **File**, **Import…**; several at once
 | ------------------------------------ | -------------------------------------------------- | ------- | ----------------------- |
 | .glb .gltf .obj .stl .ply            | objects of the scene                               |         | `import_scene.gltf` …   |
 | .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit       | 32 MB   | `texture.image_import`  |
-| .hdr                                 | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
+| .hdr .exr                            | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
 | .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                            | 48 MB   | `sound.import`          |
 | .ttf .otf .ttc .woff                 | a typeface for titles                              | 32 MB   | `film.font_import`      |
 | .fountain .txt                       | the film's script, in place of the one before      | 4 MB    | `film.script_set`       |
