@@ -43,6 +43,8 @@ export interface ThingWriter {
   doc: SceneDoc;
   fps: number;
   span: SceneSpan;
+  /** The first frame of the scene that is shown: its span begins a little before. */
+  start: number;
   /** All acts of the scene that are written. */
   acts: readonly Act[];
   faults: ActingFault[];
@@ -88,7 +90,7 @@ export function writeThings(w: ThingWriter, list: readonly ThingAct[]): void {
       refreshAttached(doc, p.actor);
       if (flight) fly(w, flight, lay.get(a.thing)!, true);
       // from the start of a scene it is in the hand: nobody sees it come there
-      else if (a.from > (p.frame ?? span.from) + 1 && r.distance_m > GLIDES_M)
+      else if (a.from > (p.frame ?? w.start) + 1 && r.distance_m > GLIDES_M)
         for (const why of r.warnings) w.faults.push({ frame: a.from, text: a.text, who: p.who, why });
     });
   }

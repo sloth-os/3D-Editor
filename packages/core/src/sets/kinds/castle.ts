@@ -1318,7 +1318,7 @@ function hall(b: SetBasics, p: Params): SetPlan {
     energy: lit ? 90 : 420,
     color: lit ? '#ffb877' : '#ffe9cb',
     size: hx,
-    shadow: false,
+    fill: true,
   });
   // shafts from the windows at the side of the sun
   if (!lit) {

@@ -9,7 +9,7 @@ import { buildProp } from '../sets/props';
 import { BUILTIN_CATALOG } from '../store/catalog';
 import { filmCall, type FilmCall } from './calls';
 import { filmLibrary } from './library';
-import { IN_HAND_M, isPutInHand, inTheirHands } from './perform-hands';
+import { goesWith, IN_HAND_M, isPutInHand, inTheirHands } from './perform-hands';
 import type { ScriptScene } from './scenes';
 import { headNoun } from './script-words';
 import { stageMarks } from './set-marks';
@@ -43,7 +43,8 @@ export function heldThings(scenes: readonly ScriptScene[]): HeldThing[] {
     for (const b of s.beats) {
       if (!b.by) continue;
       const named = b.deeds.filter(isPutInHand).map((d) => d.object);
-      const with_ = inTheirHands(b.text);
+      const about = goesWith(b.text);
+      const with_ = inTheirHands(b.text) || (about && readyMade(headNoun(about).toLowerCase()) ? about : '');
       for (const phrase of with_ ? [...named, with_] : named) {
         const what = phrase.replace(NO_DETERMINER, '').trim();
         const noun = headNoun(what).toLowerCase();

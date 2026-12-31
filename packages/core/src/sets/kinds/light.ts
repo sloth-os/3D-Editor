@@ -160,7 +160,7 @@ export function cloudColor(light: SetLight): string {
     DUSK: '#b98f9c',
     NIGHT: '#40587f',
     OVERCAST: '#c3cacd',
-    STORM: '#3d4c5a',
+    STORM: '#161e27',
   }[light];
 }
 

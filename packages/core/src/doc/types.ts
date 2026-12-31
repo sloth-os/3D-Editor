@@ -442,6 +442,11 @@ export interface LightData {
    * the glow around a lantern, whatever the look's `shafts` say. Only with `use_shadow`. Absent: 0.
    */
   beam?: number;
+  /**
+   * How strongly it shows as a highlight on smooth surfaces (0…1). A large lamp that only fills would else lie
+   * as a pale disc on still water. Rendered pictures; viewport and path tracer show it as it is. Absent: 1.
+   */
+  specular_factor?: number;
 }
 
 export type CameraType = 'PERSP' | 'ORTHO';

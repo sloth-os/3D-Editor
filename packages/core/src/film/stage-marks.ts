@@ -84,6 +84,7 @@ const KINDS: Readonly<Record<string, readonly string[]>> = {
   cupboard: ['cabinet'],
   lamp: ['lantern', 'lamppost'],
   sofa: ['couch', 'settee'],
+  earth: ['planet'],
   phone: ['telephone'],
   telephone: ['phone'],
 };
@@ -369,10 +370,14 @@ const WAYS: Readonly<Record<string, ThingWay>> = {
 };
 
 /** The first thing of a text that somebody is at, and that there is. */
-function thingIn(text: string, look: boolean, there: (word: string) => boolean): ScriptedThing | null {
+function thingIn(
+  text: string,
+  look: boolean,
+  there: (word: string, on: boolean) => boolean,
+): ScriptedThing | null {
   for (const { said, how } of placeWords(text, look)) {
     const way = how === 'on' ? (ON_TOP.test(text) ? 'on' : 'by') : WAYS[how];
-    if (way && there(said)) return { way, word: said };
+    if (way && there(said, way === 'on')) return { way, word: said };
   }
   return null;
 }
@@ -409,14 +414,19 @@ const MEANT = 2;
 
 /**
  * Reads from the action of a scene where and how `who` begins it. `far`: how much a mark is out of the way for
- * them (1 outweighs a word of its note, 3 its name); `there`: whether the set has something the script calls so;
+ * them (1 outweighs a word of its note, 3 its name); `there`: whether the set has something the script calls so,
+ * to be `on` it one that is just that;
  * `byDoor`: whether who comes in comes by the door of the set (default: yes).
  */
 export function scriptedStart(
   scene: PresenceScene,
   who: string,
   marks: readonly StageMark[],
-  o: { far?: (m: StageMark) => number; there?: (word: string) => boolean; byDoor?: boolean } = {},
+  o: {
+    far?: (m: StageMark) => number;
+    there?: (word: string, on: boolean) => boolean;
+    byDoor?: boolean;
+  } = {},
 ): ScriptedStart {
   const out: ScriptedStart = {
     mark: null,
@@ -513,7 +523,7 @@ function inHand(
   scene: Pick<ScriptScene, 'beats'>,
   b: ScriptBeat,
   who: string,
-  there: (word: string) => boolean,
+  there: (word: string, on: boolean) => boolean,
 ): ScriptedThing | null {
   const [deed] = b.deeds;
   if (deed?.kind !== 'HANDLE' || !deed.object || HELD.test(deed.verb)) return null;
@@ -521,7 +531,7 @@ function inHand(
   const had = scene.beats
     .slice(0, scene.beats.indexOf(b))
     .some((x) => x.deeds.some((d) => d.kind === 'HANDLE' && headNoun(d.object) === word));
-  return !had && there(word) ? { way: 'by', word } : null;
+  return !had && there(word, false) ? { way: 'by', word } : null;
 }
 
 /**

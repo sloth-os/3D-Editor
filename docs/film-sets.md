@@ -193,7 +193,12 @@ and windows burn when it is dark, and the scenes that play in the set get its su
 
 Clouds, stars, moon and northern lights throw no shadows (`visible_shadow` off, see
 [Shadows](film-look.md#shadows)): no cloud takes the sun off the people or draws its edge on the
-ground.
+ground. A storm fills the sky with large flat ones (`clouds: 0` leaves it bare), and in a storm or
+under a grey sky one stands before the sun.
+
+A sun below 16° is drawn 2.4° large, as it feels near the horizon. "She looks at the sun" shows it
+over the land from where she stands; in a wood or a street something may stand before it. The
+mountains of a snowfield have a saddle there, so that morning and evening light reach the snow.
 
 Kinds with a parameter `light` can be made with it at once. Caves, the sea floor, space and the
 stage bring their own light: `set.sky` refuses them and names the parameters that change it.
@@ -222,7 +227,8 @@ shop, the great lamp of the tower) hangs from the set.
 
 Some parts of large pieces have a name of their own, so that people can look at them and cameras
 find them: the lamp of the lighthouse, `Church Clock`, `Cabin Window`, `Cabin Door`,
-`Cottage Window`, `Cottage Door`.
+`Cottage Window`, `Cottage Door`. The planet over a place in space is called `Earth`, `Moon` or
+`Planet`, by its kind.
 
 ## Reading a set
 
@@ -322,8 +328,13 @@ what it lacks for the hour and the `mood` of the scene:
 
 - a **key** on the side of the source, in its colour, when the face is too dark or too flat;
 - a **fill** when half of the face is lost;
-- a **rim** when hair or shoulders are as dark as what is behind them;
+- a **rim** when hair or shoulders are as dark as what is behind them; behind somebody in shiny
+  clothes (a raincoat, leather) it is a large lamp that glints little, so that they gleam and do not
+  burn white (the ready rigs do the same);
 - an **eye light**, small and near the camera, so that the eyes live at night too.
+
+In a cave, under water, in space and on a stage there is no hour. Where such a place colours its
+people blue or green, each face gets a warm key besides, so that skin looks like skin.
 
 A face in good light gets nothing, and one seen from behind only its edge. The lamps light their
 figure alone, go along with it and burn in the shots they are made for.
@@ -335,6 +346,12 @@ figure alone, go along with it and burn in the shots they are made for.
 | `contrast`   | -1 … 1      | 0       | −1 soft and flat … 1 deep shadows; the mood of the scene counts besides                                                                                          |
 | `replace`    | true, false | false   | Lay rigs anew too whose lamps somebody has changed                                                                                                               |
 | `hours`      | true, false | true    | First give scenes the hour of their headings when their set is made for another (set.time_of_day SCRIPT); scenes that have an hour or a sky of their own keep it |
+| `exposure`   | true, false | true    | Take the exposure of scenes down that come out pale in bright light, by at most one stop                                                                         |
+
+A scene in bright sun can come out pale. Before anybody is lit, its exposure goes down until the
+picture is no more than 58 % bright on average, by one stop at most and for all its shots alike. An
+exposure somebody has set with `look.set` stays, and dark scenes are not touched. The result names
+the `stops` and the brightness before and after.
 
 It returns, for each scene, where the light comes from and why, and for each person of each shot
 `did` (in words) with the brightness of the face before and after. Run it after staging and cameras,
@@ -872,6 +889,12 @@ material: it is named after the set and the token (`Meadow Roof Tiles`).
 `set.prop {model: "barrel", set: "Forest", location: [2, -3]}` adds one thing. Props are built in
 metres, stand on their foot and face the audience.
 
+What burns or glows (a torch, a camp fire, a lantern, lamps, neon, crystals) brings its own lamp,
+which lights what is about it and is moved, copied and deleted with the prop: `light` sets its
+watts, and `light: 0` leaves it out. What hangs on a wall (`torch`, `picture`, `wall_clock`,
+`wall_shelf`, `tool_board`, `banner`, `neon_sign`) goes to the nearest wall of the set at its usual
+height when `location` has only x and y, or with a `spot`. When no wall is near, a warning says so.
+
 | Sort        | Models                                                                                                                                                                                                                                                                                                                                   |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLANTS`    | `tall_grass`, `conifer`, `broadleaf`, `birch`, `palm`, `giant`, `bush`, `fern`, `broad_plant`, `grass`, `flowers`, `creeper`, `cactus`, `potted_plant`                                                                                                                                                                                   |
@@ -898,6 +921,7 @@ metres, stand on their foot and face the audience.
 | `rotation_z` | radians                   | 0                                  | Turn; at 0 its front faces −Y                                     |
 | `scale`      | 0.01 … 100                | 1                                  | 1 is the right size                                               |
 | `palette`    | as for sets               | `NATURAL`                          | How its colours are graded, outside a set                         |
+| `light`      | 0 … 100000                | usual for the prop                 | Watts of the lamp of what burns; 0: none                          |
 | `colors`     | `{part: "#rrggbb"}`       | none                               | Colours of single parts; the parts are the catalogue's `slots`    |
 | `name`       | text                      | the prop's                         | Name of the object                                                |
 

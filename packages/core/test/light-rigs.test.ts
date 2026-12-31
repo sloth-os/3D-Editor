@@ -150,6 +150,26 @@ describe('light_rig.add, update, remove', () => {
     expect(now[1] - was[1]).toBeCloseTo(1, 4);
   });
 
+  it('puts a large lamp that glints little behind somebody in shiny clothes', () => {
+    const { doc, run } = stage();
+    const rim = (...wears: string[]) => {
+      const clothes = [...wears, 'trousers'].map((item) => ({ item }));
+      run('character.dress', { actor: 'Mira', clothes });
+      const r = run('light_rig.add', { rig: 'THREE_POINT', subject: 'Mira' });
+      const lamp = r.lamps.find((l: { role: string }) => l.role === 'RIM').object;
+      const light = doc.getLight(doc.getObject(lamp)!.data!)!;
+      run('light_rig.remove', { name: r.name });
+      return light;
+    };
+    const wool = rim('sweater', 'wellies');
+    expect(wool.specular_factor).toBeUndefined();
+    const oilcloth = rim('raincoat');
+    expect(oilcloth.specular_factor).toBeCloseTo(0.3, 9);
+    expect(oilcloth.size).toBeGreaterThan(wool.size * 2);
+    // the light on hair and shoulders is the same
+    expect(oilcloth.energy).toBeCloseTo(wool.energy, 6);
+  });
+
   it('burns in its shot alone when it is for a shot', () => {
     const { doc, run, a, b } = stage();
     const [darkA, darkB] = [luma(doc, a, 12), luma(doc, b, 36)];
@@ -268,6 +288,52 @@ describe('light_rig.auto', () => {
     expect(doc.getLight(lamp.data!)!.energy).toBe(777);
     run('light_rig.auto', { replace: true });
     expect(doc.getObject(lamp.id)).toBeNull();
+  }, 60_000);
+
+  it('takes a pale scene down for all its shots, and keeps an exposure somebody has set', () => {
+    const { doc, run } = stage();
+    doc.updateWorld({ environment: 'NONE', color: [1, 1, 1], strength: 1 });
+    const of = () => doc.getFilm().scenes['1'];
+    const codes = () =>
+      run('look.exposure_check', { shots: ['A'] }).shots[0].findings.map((f: { code: string }) => f.code);
+    expect(codes()).toContain('PALE');
+    const film = doc.getFilm().look.exposure;
+    const { exposure } = run('light_rig.auto', {}).scenes[0];
+    expect(exposure.stops).toBeLessThan(0);
+    expect(exposure.stops).toBeGreaterThanOrEqual(-1);
+    expect(exposure.picture_pct.after).toBeLessThan(exposure.picture_pct.before);
+    expect(of().look!.exposure).toBeCloseTo(film + exposure.stops, 6);
+    expect(codes()).not.toContain('PALE');
+    // measured from the start each time, not taken down further
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toEqual(exposure);
+
+    run('look.set', { target: 'scene', id: '1', exposure: 0.4 });
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toBeUndefined();
+    expect(of().look!.exposure).toBe(0.4);
+  }, 60_000);
+
+  it('leaves the exposure alone in the dark, and when told to', () => {
+    const { doc, run } = stage();
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toBeUndefined();
+    doc.updateWorld({ environment: 'NONE', color: [1, 1, 1], strength: 1 });
+    expect(run('light_rig.auto', { exposure: false }).scenes[0].exposure).toBeUndefined();
+    expect(doc.getFilm().scenes['1'].look?.exposure).toBeUndefined();
+  }, 60_000);
+
+  it('knows no moon and no night sky under water, and gives skin its colour back there', () => {
+    const { doc, run } = setup();
+    run('film.script_set', {
+      text: 'EXT. REEF - NIGHT\n\nIDA stands by the edge.\n\nIDA\nHere we are at last.\n',
+    });
+    run('film.script_breakdown', { apply: true });
+    run('desk.actor_add', { name: 'Ida', kind: 'woman' });
+    run('set.create', { kind: 'UNDERWATER', scene: '1' });
+    run('film.shots_from_script', {});
+    const { light } = run('light_rig.auto', {}).scenes[0];
+    expect(light).toMatch(/from the (light from above|place itself)/);
+    const keys = listRigs(doc).flatMap((r) => r.lamps.filter((l) => l.key === 'key'));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const { light: l } of keys) expect(l.color[0]).toBeGreaterThan(l.color[2]);
   }, 60_000);
 
   it('asks for shots first', () => {

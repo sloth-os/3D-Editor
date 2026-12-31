@@ -45,6 +45,13 @@ export const IN_HAND_M = 0.6;
 /** What one works at with the hands. */
 const WORKS = /^(?:mend|repair|fix|sew|carve|polish|wind|unfold)$/;
 
+/** 'walks along the pier with the lantern': what somebody goes about with. */
+const GOES_WITH =
+  /\b(?:walk|run|come|go|hurrie|hurry|wander|climb|stroll|step|march|creep|sneak|rush|arrive|appear|enter|leave|return|stand|sit|wait)(?:e?s)?\b[^,.;]*?\swith\s+((?:an?|the|his|her|their)\s+(?:[^\s,.;]+\s+){0,2}?[^\s,.;]+)(?=[,.;]|\s+(?:and|to|in|into|on|onto|through|over|along|across|past|at|by|towards?|up|down|under|behind)\b|$)/i;
+
+/** What they go about with that may be a thing in their hand ('with the lantern'), or none ('with a limp'). */
+export const goesWith = (text: string): string => GOES_WITH.exec(text)?.[1] ?? '';
+
 /** What a sentence says somebody has in the hands meanwhile, '' for nothing. */
 export const inTheirHands = (text: string): string => WITH_IT.exec(text)?.[1] ?? '';
 
@@ -525,10 +532,12 @@ export class PerformHands extends PerformMoves {
 
   /** Has somebody hold what a sentence says they have in their hands meanwhile; the answer: why they do not. */
   protected holdsIt(p: Player, text: string): string | null {
-    const what = inTheirHands(text);
+    const sure = inTheirHands(text);
+    const what = sure || goesWith(text);
     const word = headNoun(what);
     if (!what || OWN.test(word) || (p.holds && isCalled(p.holds.act.what, word) > 0)) return null;
     const [thing] = this.s.things(what, p.at).filter((x) => x.small);
+    if (!thing?.id && !sure) return null;
     if (!thing?.id) return `there is no '${bare(what)}' that goes into a hand: make one, called so`;
     this.inHand(p, thing, word, text);
     return null;

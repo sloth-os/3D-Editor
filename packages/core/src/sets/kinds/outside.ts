@@ -32,7 +32,8 @@ export function openSky(
   },
 ): SetPlan['world'] {
   const far = o.distance ?? b.size * 10;
-  if (o.clouds > 0) clouds(pl, { amount: o.clouds, distance: far * 0.92, arc: [0, Math.PI], salt: 63 });
+  if (o.clouds > 0)
+    clouds(pl, { amount: o.clouds, distance: far * 0.92, arc: [0, Math.PI], salt: 63, light: o.light });
   if (hasStars(o.light) || (o.aurora ?? 0) > 0 || (o.stars ?? 0) > 0)
     nightSky(pl, {
       stars: o.stars ?? (hasStars(o.light) ? 0.75 : 0),

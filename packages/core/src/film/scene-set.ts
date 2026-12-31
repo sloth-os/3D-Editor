@@ -1,6 +1,8 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { FilmSceneInfo } from '../doc/film-types';
 import type { WorldSettings } from '../doc/types';
+import type { Vec3 } from '../math/types';
+import { sunDirection } from '../render/sky';
 import type { SetLight } from '../sets/kinds/light';
 import { lightOfSet } from '../sets/light/hours';
 import { timeNamed } from '../sets/light/times';
@@ -37,6 +39,12 @@ function isSetSky(world: Partial<WorldSettings>, sky: Partial<WorldSettings> | n
 /** The world somebody has given a scene; null when it has none, or that of its set. */
 export function ownWorld(doc: SceneDoc, info: Pick<FilmSceneInfo, 'set' | 'world'>): FilmSceneInfo['world'] {
   return info.world && !isSetSky(info.world, skyOf(doc, info.set)) ? info.world : null;
+}
+
+/** The way to the sun in the sky of a scene; null when it has none, or it is down. */
+export function sunOfScene(doc: SceneDoc, number: string): Vec3 | null {
+  const world = { ...doc.getWorld(), ...doc.getFilm().scenes[number]?.world };
+  return world.environment === 'SKY' && world.sun_elevation > 0 ? sunDirection(world) : null;
 }
 
 /**

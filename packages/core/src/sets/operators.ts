@@ -10,8 +10,9 @@ import { registerLight } from './light/operators';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
-import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
-import { SET_PALETTES, SET_PALETTE_NAMES, makePalette } from './palette';
+import { PART_LAMP, pollObjectMode, setSelection, vec3 } from '../operators/helpers';
+import { DeskScene } from '../desk/layout';
+import { SET_PALETTES, SET_PALETTE_NAMES, hexLinear, makePalette } from './palette';
 import { layMissing } from '../paint/lay';
 import { filmBreakdown } from '../film/breakdown';
 import { lightOfScene, ownWorld } from '../film/scene-set';
@@ -21,7 +22,8 @@ import { SEASONS, titleOf } from './planner';
 import { SET_KINDS, planSet } from './plan';
 import type { SetKindDef } from './kinds/define';
 import { PROP_CATEGORIES, type SetPropDef } from './props/define';
-import { SET_PROPS, buildProp } from './props';
+import { SET_PROPS, buildProp, type BuiltProp } from './props';
+import { hangingHeight, nearestWall, propLight } from './props/placing';
 import { SET_LAYERS, type SetPlan, type SetSpot } from './types';
 import {
   SET_PROPS_KEYS,
@@ -516,7 +518,10 @@ const propSchema = z.object({
     .min(2)
     .max(3)
     .optional()
-    .describe('Where it stands (m), in the scene’s coordinates; x and y alone in a set: on its ground'),
+    .describe(
+      'Where it stands (m), in the scene’s coordinates. x and y alone in a set: on its ground; what hangs on a wall ' +
+        '(torch, picture, clock, banner, shelf) goes to the wall nearest to them, at its usual height',
+    ),
   rotation_z: z.number().min(-TURN).max(TURN).default(0).describe('Turn (radians); at 0 its front faces −Y'),
   scale: z.number().min(0.01).max(100).default(1).describe('1: the right size in metres'),
   palette: z
@@ -527,6 +532,15 @@ const propSchema = z.object({
     .record(z.string(), colour)
     .default({})
     .describe("Colours of its own: {part: '#rrggbb'} with the parts set.catalog lists as `slots`"),
+  light: z
+    .number()
+    .min(0)
+    .max(1e5)
+    .optional()
+    .describe(
+      'What burns (torch, campfire, lantern, lamps, neon, crystals) lights what is about it: its lamp in watts, a ' +
+        'child of the prop; 0: it only glows and lights nothing. Default: its usual strength',
+    ),
   name: z.string().trim().min(1).max(80).optional().describe('Name of the object; default: the prop’s'),
 });
 
@@ -548,13 +562,14 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
       }`,
       'NOT_FOUND',
     );
-  const built = buildProp(def.id, params);
-  const strange = Object.keys(p.colors).filter((k) => !built.slots.includes(k));
+  const whole = buildProp(def.id, params);
+  const strange = Object.keys(p.colors).filter((k) => !whole.slots.includes(k));
   if (strange.length)
     throw new OperatorError(
-      `${def.id} has no part ${strange.map((k) => `'${k}'`).join(', ')}. Parts: ${built.slots.join(', ')}`,
+      `${def.id} has no part ${strange.map((k) => `'${k}'`).join(', ')}. Parts: ${whole.slots.join(', ')}`,
       'INVALID_PARAMS',
     );
+  const built = withoutIdleSlots(whole);
 
   const warnings: string[] = [];
   const at: Vec3 = mark ? [...mark.at] : [0, 0, 0];
@@ -570,7 +585,24 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     else at.splice(0, 3, ...ctx.state.cursorLocation);
   }
 
+  let yaw = p.rotation_z + (mark && p.rotation_z === 0 ? mark.yaw : 0);
+  const height = p.location?.[2] === undefined && (set || p.location) ? hangingHeight(def.id) : null;
+  if (height !== null) {
+    at[2] += height;
+    const wall = set && p.rotation_z === 0 ? wallOf(doc, set, at, built) : null;
+    if (wall) {
+      at.splice(0, 3, ...wall.at);
+      ({ yaw } = wall);
+    } else if (set && p.rotation_z === 0)
+      warnings.push(
+        `No wall of '${set.name}' is near ${round(at[0])}, ${round(at[1])}: it hangs in the air, ${height} m up. ` +
+          'Give a location near a wall, or x, y, z and rotation_z',
+      );
+  }
+
   const palette = makePalette({}, p.palette);
+  const colorOf = (token: string): string =>
+    p.colors[token] ?? set?.info.palette[token] ?? palette[token as keyof typeof palette];
   const label = p.name ?? def.name;
   const materials = built.slots.map((token) => {
     const own = p.colors[token];
@@ -579,7 +611,6 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     return sharedMaterial(doc, set ? set.name : 'Prop', token, set?.info.palette[token] ?? palette[token]);
   });
   const layer = set ? dressing(doc, set) : undefined;
-  const yaw = p.rotation_z + (mark && p.rotation_z === 0 ? mark.yaw : 0);
   const base = set ? place(doc, set.root, at, yaw) : { location: at, rotation: yaw };
   const mesh = doc.addMesh(label, cloneJson(built.mesh));
   const id = doc.addObject({
@@ -592,6 +623,27 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     scale: [p.scale, p.scale, p.scale],
     ...(layer ? { collection: layer, parent: set!.root } : {}),
   });
+  const burns = p.light === 0 ? null : propLight(def.id, params, built, colorOf);
+  if (p.light && !burns)
+    warnings.push(`${def.name} does not burn${'lit' in params ? ' (params.lit)' : ''}: it has no light`);
+  const watts = p.light ?? burns?.energy;
+  const lamp =
+    burns &&
+    doc.addObject({
+      type: 'LIGHT',
+      name: `${label} Light`,
+      data: doc.addLight({
+        name: `${label} Light`,
+        type: 'POINT',
+        energy: watts,
+        color: hexLinear(burns.color),
+        shadow_soft_size: burns.size,
+      }),
+      location: burns.at,
+      parent: id,
+      custom_props: { [PART_LAMP]: true },
+      ...(layer ? { collection: layer } : {}),
+    });
   layMissing(doc, [id]);
   setSelection(ctx, [id]);
   for (const w of warnings) ctx.report('WARNING', w);
@@ -618,9 +670,32 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     dimensions: size,
     slots: built.slots.map((token, i) => ({ part: token, material: materials[i] })),
     ...(places.length ? { places } : {}),
+    ...(lamp ? { light: { object: lamp, watts } } : {}),
     ...(set ? { set: set.collection } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
+}
+
+/** A prop with the parts it is made of alone: one entry of the catalogue can be many things, each of a few materials. */
+function withoutIdleSlots(built: BuiltProp): BuiltProp {
+  const { mesh, slots } = built;
+  const used = new Set(mesh.faceMaterials);
+  const stays = slots.flatMap((_, i) => (used.has(i) ? [i] : []));
+  if (!stays.length || stays.length === slots.length) return built;
+  const faceMaterials = mesh.faceMaterials.map((i) => stays.indexOf(i));
+  return { ...built, slots: stays.map((i) => slots[i]), mesh: { ...mesh, faceMaterials } };
+}
+
+/** The wall of a set a prop hangs on, with room for it. */
+function wallOf(
+  doc: SceneDoc,
+  set: SetRecord,
+  at: Vec3,
+  { min, max }: BuiltProp,
+): { at: Vec3; yaw: number } | null {
+  const desk = new DeskScene(doc, { physics: false });
+  const space = desk.setSpace(doc.getScene().frame_start, [set.collection]);
+  return space && nearestWall(space, at, { half: Math.max(-min[0], max[0]), below: -min[2], above: max[2] });
 }
 
 function origin(doc: SceneDoc, id: string): Vec3 {
@@ -777,7 +852,7 @@ export function registerSetOperators(reg: OperatorRegistry): void {
         'carts, a windmill, a house … in the right size, standing on its foot, its front to −Y. In a set it ' +
         'takes the set’s colours, stands on its ground or at one of its marks and moves with it. ' +
         'Returns {object, name, model, mesh, faces, location, dimensions, slots, places?: where one can stand ' +
-        'or sit on it, set?, warnings?}.',
+        'or sit on it, light?: {object, watts}, set?, warnings?}.',
       category: 'Sets',
       redoable: true,
       schema: propSchema,
