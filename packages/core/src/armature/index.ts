@@ -40,4 +40,5 @@ export {
   uniqueBoneName,
 } from './edit';
 export * from './weight-paint';
+export * from './bone-edit';
 export * from './rig';

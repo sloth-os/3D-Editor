@@ -195,20 +195,23 @@ export function armatureParentWrites(
 }
 
 /** What a vertex group operator does to the groups of its mesh (operators/armature.ts). */
-export type VertexGroupChange = { op: 'add' } | { op: 'ensure'; group: string } | { op: 'rewrite' };
+export type VertexGroupChange =
+  { op: 'add' } | { op: 'ensure'; group: string | readonly string[] } | { op: 'rewrite' };
 
 /**
  * The object.vertex_group_* operators on the mesh `meshId`: every one of them writes all the groups of
- * the mesh again; add (and assign or set_weights of a group the mesh does not have) adds a group of a
- * weight per vertex.
+ * the mesh again; add (and assign, set_weights, stroke or mirror for groups the mesh does not have) adds
+ * groups of a weight per vertex.
  */
 export function vertexGroupWrites(doc: SceneDoc, meshId: string, change: VertexGroupChange): LayerWrites {
   const n = vertices(doc, meshId);
   const before = vertexGroupBytes(doc, meshId);
-  const adds =
-    change.op === 'add' || (change.op === 'ensure' && !groupNames(doc, meshId).has(change.group))
-      ? VERTEX_GROUP_BYTES_PER_VERTEX * n
-      : 0;
+  let groups = change.op === 'add' ? 1 : 0;
+  if (change.op === 'ensure') {
+    const have = groupNames(doc, meshId);
+    groups = [...new Set([change.group].flat())].filter((g) => !have.has(g)).length;
+  }
+  const adds = VERTEX_GROUP_BYTES_PER_VERTEX * n * groups;
   const written = before + adds;
   return {
     bytes: LAYER_WRITE_BYTES_PER_BYTE * written + LAYER_OP_BYTES_PER_VERTEX * n,
@@ -254,14 +257,16 @@ function deformedBy(o: ObjectData, users: ReadonlySet<string>): boolean {
 }
 
 /**
- * armature.bone_update renaming bone `from` of armature object `armatureObject` (armature/edit.ts
- * renameBone): the vertex groups named like it, of the meshes the armature deforms or parents, follow
- * the new name, so every group of each such mesh is written again. Null when it writes none.
+ * Operators that rename, divide or dissolve bones `from` of armature object `armatureObject` (operators
+ * armature.ts and bone-edit.ts): the vertex groups named like them, of the meshes the armature deforms or
+ * parents, follow, so every group of each such mesh is written again; each of those bones adds `adds`
+ * groups. Null when it writes none.
  */
 export function boneRenameWrites(
   doc: SceneDoc,
   armatureObject: ObjectData,
-  from: string,
+  from: readonly string[],
+  adds = 0,
 ): LayerWrites | null {
   if (armatureObject.type !== 'ARMATURE' || !armatureObject.data) return null;
   const users = new Set(
@@ -273,21 +278,27 @@ export function boneRenameWrites(
   const meshes: string[] = [];
   let written = 0;
   let verts = 0;
+  let stored = 0;
   for (const o of doc.listObjects()) {
     if (o.type !== 'MESH' || !o.data || meshes.includes(o.data)) continue;
     if (!deformedBy(o, users) && !(o.parent && users.has(o.parent))) continue;
-    if (!groupNames(doc, o.data).has(from)) continue;
+    const have = groupNames(doc, o.data);
+    const hit = from.filter((b) => have.has(b)).length;
+    if (!hit) continue;
     meshes.push(o.data);
+    const n = vertices(doc, o.data);
+    stored += VERTEX_GROUP_BYTES_PER_VERTEX * n * adds * hit;
     written += vertexGroupBytes(doc, o.data);
-    verts += vertices(doc, o.data);
+    verts += n;
   }
+  written += stored;
   if (!meshes.length) return null;
   return {
     bytes: LAYER_WRITE_BYTES_PER_BYTE * written + LAYER_OP_BYTES_PER_VERTEX * verts,
     written,
     kind: 'vertex groups',
-    stored: 0,
-    save: 0,
+    stored,
+    save: SAVE_BYTES_PER_LAYER_BYTE * stored,
     meshes,
     decodes: false,
     lower: 'the vertex groups of the meshes the armature deforms',

@@ -202,7 +202,9 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
         points: z
           .array(
             z.object({
-              co: vec3.optional().describe('Point in the world (metres), on or near the surface as it is posed'),
+              co: vec3
+                .optional()
+                .describe('Point in the world (metres), on or near the surface as it is posed'),
               place: z
                 .tuple([z.number().min(-1).max(1), z.number().min(-1).max(1)])
                 .optional()
@@ -246,8 +248,7 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
           .describe('Also on the other side (x → −x), for the bone of that side (Arm.L → Arm.R)'),
       }),
       execute(ctx, p) {
-        if (!p.bone === !p.group)
-          throw new OperatorError('Pass either `bone` or `group`', 'INVALID_PARAMS');
+        if (!p.bone === !p.group) throw new OperatorError('Pass either `bone` or `group`', 'INVALID_PARAMS');
         const s = skinOf(ctx, p.object);
         const name = (p.bone ?? p.group)!;
         if (p.bone && s.boneNames.size && !s.boneNames.has(p.bone))
@@ -273,7 +274,9 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
           return { at: f.at, normal: f.normal, radius: r, strength: q.strength ?? p.strength };
         });
         if (far.length)
-          warnings.push(`points ${far.slice(0, 8).join(', ')} lie off the surface: the nearest place was painted`);
+          warnings.push(
+            `points ${far.slice(0, 8).join(', ')} lie off the surface: the nearest place was painted`,
+          );
         const around = p.blend === 'SMOOTH' ? vertexNeighbours(s.mesh) : undefined;
         const locked = new Set(groupsNamed(s, p.locked.length ? p.locked : []));
         let painted = 0;

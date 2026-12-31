@@ -29,6 +29,8 @@ export interface SurfaceAtlas {
   /** The mesh's face, and vertices, of every triangle. */
   face: Int32Array;
   vertices: Int32Array;
+  /** Per triangle: 1 where it is wound the wrong way, so that its other side is the outer one. */
+  turned: Uint8Array;
   /** Texels beside the covered ones that take over a covered one's colour, nearest first, and from which. */
   bleedTo: Int32Array;
   bleedFrom: Int32Array;
@@ -63,8 +65,76 @@ export function cornerCount(faces: readonly (readonly number[])[]): number {
   return n;
 }
 
+/**
+ * Faces of parts that are wound inside out though one sees them from outside: 1 for each such face, null
+ * when there are none. Renderers show both sides of a face, so nobody notices such a part until something
+ * asks where up is, or how much sky it sees. A part counts when it is closed, or nearly so, and either thin
+ * (a scarf, a sleeve) or smaller than a room, which is looked at from within on purpose.
+ */
+export function facesInsideOut(
+  mesh: Pick<MeshData, 'positions' | 'faces'>,
+  scale: Readonly<Vec3> = [1, 1, 1],
+): Uint8Array | null {
+  const P = mesh.positions;
+  const root = Int32Array.from({ length: P.length / 3 }, (_, i) => i);
+  const find = (v: number): number => {
+    while (root[v] !== v) v = root[v] = root[root[v]!]!;
+    return v;
+  };
+  for (const f of mesh.faces) {
+    const a = find(f[0]!);
+    for (let i = 1; i < f.length; i++) root[find(f[i]!)] = a;
+  }
+  interface Part {
+    volume: number;
+    area: number;
+    sum: Vec3;
+    min: Vec3;
+    max: Vec3;
+    at: Vec3;
+  }
+  const parts = new Map<number, Part>();
+  for (const f of mesh.faces) {
+    if (f.length < 3) continue;
+    const r = find(f[0]!);
+    const o = f[0]! * 3;
+    let p = parts.get(r);
+    if (!p) {
+      const at: Vec3 = [P[o]! * scale[0], P[o + 1]! * scale[1], P[o + 2]! * scale[2]];
+      parts.set(r, (p = { volume: 0, area: 0, sum: [0, 0, 0], min: [0, 0, 0], max: [0, 0, 0], at }));
+    }
+    // (from a vertex of the part: far from the origin small volumes would drown in rounding)
+    const c = f.map((v) => [0, 1, 2].map((d) => P[v * 3 + d]! * scale[d]! - p.at[d]!));
+    for (const q of c)
+      for (let d = 0; d < 3; d++) {
+        p.min[d] = Math.min(p.min[d]!, q[d]!);
+        p.max[d] = Math.max(p.max[d]!, q[d]!);
+      }
+    for (let i = 1; i + 1 < c.length; i++) {
+      const [u, v, w] = [c[0]!, c[i]!, c[i + 1]!];
+      const e = [v[0]! - u[0]!, v[1]! - u[1]!, v[2]! - u[2]!];
+      const g = [w[0]! - u[0]!, w[1]! - u[1]!, w[2]! - u[2]!];
+      const n = [e[1]! * g[2]! - e[2]! * g[1]!, e[2]! * g[0]! - e[0]! * g[2]!, e[0]! * g[1]! - e[1]! * g[0]!];
+      for (let d = 0; d < 3; d++) p.sum[d]! += n[d]! / 2;
+      p.area += Math.sqrt(n[0]! ** 2 + n[1]! ** 2 + n[2]! ** 2) / 2;
+      p.volume += (u[0]! * n[0]! + u[1]! * n[1]! + u[2]! * n[2]!) / 6;
+    }
+  }
+  const mirrored = scale[0] * scale[1] * scale[2] < 0 ? -1 : 1;
+  const inside = new Set<number>();
+  for (const [r, p] of parts) {
+    const volume = p.volume * mirrored;
+    if (!(volume < -1e-9 * p.area * Math.sqrt(p.area))) continue;
+    if (Math.sqrt(p.sum[0] ** 2 + p.sum[1] ** 2 + p.sum[2] ** 2) > 0.1 * p.area) continue;
+    const size = Math.max(p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]);
+    if (size < 1.5 || -volume < 0.03 * p.area * Math.sqrt(p.area)) inside.add(r);
+  }
+  if (!inside.size) return null;
+  return Uint8Array.from(mesh.faces, (f) => (f.length && inside.has(find(f[0]!)) ? 1 : 0));
+}
+
 /** Unit normals per corner: smooth faces round their vertices, flat ones as they are. */
-function cornerNormals(mesh: MeshData, scale: Vec3): Float32Array {
+function cornerNormals(mesh: MeshData, scale: Vec3, inside: Uint8Array | null): Float32Array {
   const P = mesh.positions;
   const faceN = new Float64Array(mesh.faces.length * 3);
   const vertexN = new Float64Array(P.length);
@@ -82,7 +152,7 @@ function cornerNormals(mesh: MeshData, scale: Vec3): Float32Array {
       z += (ax - bx) * (ay + by);
     }
     // (a mirrored object turns its faces inside out: they face as they are seen)
-    const turn = scale[0] * scale[1] * scale[2] < 0 ? -1 : 1;
+    const turn = scale[0] * scale[1] * scale[2] < 0 === !inside?.[f] ? -1 : 1;
     faceN[f * 3] = x * turn;
     faceN[f * 3 + 1] = y * turn;
     faceN[f * 3 + 2] = z * turn;
@@ -116,7 +186,8 @@ export function surfaceAtlas(
   scale: Vec3 = [1, 1, 1],
 ): SurfaceAtlas {
   const P = mesh.positions;
-  const N = cornerNormals(mesh, scale);
+  const inside = facesInsideOut(mesh, scale);
+  const N = cornerNormals(mesh, scale, inside);
   const taken = new Uint8Array(size * size);
   const corners: number[] = [];
   const uv: number[] = [];
@@ -239,6 +310,7 @@ export function surfaceAtlas(
     ball: Float32Array.from(ball),
     face: Int32Array.from(face),
     vertices: Int32Array.from(vertices),
+    turned: Uint8Array.from(face, (f) => inside?.[f] ?? 0),
     ...bleedOf(list, taken, size),
     texel: flat > 0 ? Math.sqrt(area / flat) : 1,
     min,
@@ -283,7 +355,7 @@ function bleedOf(
 
 /** The place on the surface nearest to a point (atlas space): which triangle, where, its normal. */
 export function nearestOnSurface(
-  atlas: Pick<SurfaceAtlas, 'corners' | 'ball' | 'face'>,
+  atlas: Pick<SurfaceAtlas, 'corners' | 'ball' | 'face'> & { turned?: Uint8Array },
   p: readonly number[],
   facing?: readonly number[],
 ): { tri: number; point: Vec3; weights: Vec3; normal: Vec3; distance: number } | null {
@@ -303,6 +375,7 @@ export function nearestOnSurface(
     const far = (q[0] - p[0]!) ** 2 + (q[1] - p[1]!) ** 2 + (q[2] - p[2]!) ** 2;
     if (far >= least) continue;
     const n = triangleNormal(C, o);
+    if (atlas.turned?.[t]) for (let d = 0; d < 3; d++) n[d] = -n[d]!;
     if (facing && n[0] * facing[0]! + n[1] * facing[1]! + n[2] * facing[2]! < 0) continue;
     least = far;
     best = { tri: t, point: q, weights: w, normal: n, distance: Math.sqrt(far) };

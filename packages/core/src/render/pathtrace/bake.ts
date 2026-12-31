@@ -380,7 +380,8 @@ export class LightReader extends SurfaceReader {
       if (!places.at(k)) continue;
       it.surfaceAt(inst, p.tri, p.b1, p.b2, atlas.texel, true);
       const R = it.isect.ray;
-      const n = [it.nrmX, it.nrmY, it.nrmZ];
+      const turn = atlas.turned[atlas.tri[k]!] ? -1 : 1;
+      const n = [it.nrmX * turn, it.nrmY * turn, it.nrmZ * turn];
       const lift = Math.max(
         atlas.texel * 0.02,
         1e-5 * (1 + Math.max(...[0, 1, 2].map((d) => Math.abs(R[d]!)))),

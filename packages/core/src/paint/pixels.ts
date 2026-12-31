@@ -215,6 +215,12 @@ export function spaceNoise(x: number, y: number, z: number, cells: number, seed:
   let gain = 0.5;
   let f = cells;
   for (let octave = 0; octave < 3; octave++) {
+    // (turned, a little more each time: walls and boards lie along the axes, and its grid would show)
+    [x, y, z] = [
+      (2 * x - 10 * y + 11 * z) / 15,
+      (14 * x + 5 * y + 2 * z) / 15,
+      (10 * y - 5 * x + 10 * z) / 15,
+    ];
     sum += gain * valueNoise(x * f, y * f, z * f, seed + octave * 101);
     gain *= 0.5;
     f *= 2.03;

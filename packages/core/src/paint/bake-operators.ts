@@ -255,7 +255,7 @@ export function registerBakeOperators(reg: OperatorRegistry): void {
         /** Linear values per texel of the final size: 1 or 3 channels. */
         let read: (texel: number, out: number[]) => boolean;
         let atlas = paint?.atlas();
-        let picture: Uint8ClampedArray | null = null;
+
         let brightest: number | undefined;
 
         if (what === 'OCCLUSION' || what === 'HOLLOWS' || what === 'EDGES') {
@@ -374,7 +374,7 @@ export function registerBakeOperators(reg: OperatorRegistry): void {
           ctx.doc.setMeshPaint(t.id, record);
           return { ...report, ...result, strokes: 0, warnings: [...report.warnings, ...warnings] };
         }
-        picture = new Uint8ClampedArray(size * size * 4);
+        const picture = new Uint8ClampedArray(size * size * 4);
         const srgb = what === 'COLOR' || what === 'LIGHT';
         for (const texel of atlas.texels) {
           if (!read(texel, v)) continue;

@@ -15,6 +15,7 @@ export {
   PAINT_BLENDS,
   blankPaint,
   bleedPaint,
+  bleedPaint,
   blendTexel,
   copyPaint,
   paintPictures,
@@ -24,14 +25,16 @@ export {
   type PaintPixels,
 } from './pixels';
 export {
+  STROKE_POINT,
   drawStroke,
+  layOn,
   packStrokePoints,
   strokeCoverage,
   type Coverage,
   type PaintStroke,
   type StrokePoint,
 } from './stroke';
-export { nearestOnSurface, surfaceAtlas, type SurfaceAtlas } from './surface';
+export { facesInsideOut, flatUVs, nearestOnSurface, surfaceAtlas, type SurfaceAtlas } from './surface';
 export { MeshPaint, type PaintOnMesh, type PaintRecord } from './mesh-paint';
 export { maskOf, type Mask } from './masks';
 export { surfaceField, type FieldKind, type FieldOptions } from './bake';

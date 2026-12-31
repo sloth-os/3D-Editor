@@ -24,7 +24,9 @@ export interface VertexNeighbours {
   list: Uint32Array;
 }
 
-export function vertexNeighbours(mesh: Pick<MeshData, 'positions' | 'faces' | 'looseEdges'>): VertexNeighbours {
+export function vertexNeighbours(
+  mesh: Pick<MeshData, 'positions' | 'faces' | 'looseEdges'>,
+): VertexNeighbours {
   const n = mesh.positions.length / 3;
   const sets = Array.from({ length: n }, () => new Set<number>());
   const join = (a: number, b: number) => {
@@ -37,7 +39,12 @@ export function vertexNeighbours(mesh: Pick<MeshData, 'positions' | 'faces' | 'l
   const start = new Uint32Array(n + 1);
   sets.forEach((s, v) => (start[v + 1] = start[v]! + s.size));
   const list = new Uint32Array(start[n]!);
-  sets.forEach((s, v) => list.set([...s].sort((a, b) => a - b), start[v]));
+  sets.forEach((s, v) =>
+    list.set(
+      [...s].sort((a, b) => a - b),
+      start[v],
+    ),
+  );
   return { start, list };
 }
 
@@ -170,7 +177,7 @@ export function shareRest(
     room = Math.max(0, room);
     own[v] = Math.min(room, own[v]!);
     if (rest > 1e-6) {
-      const f = (room - own[v]!) / rest;
+      const f = Math.max(0, room - own[v]!) / rest;
       groups.forEach((g, i) => {
         if (i !== kept && !locked.has(i)) g[v]! *= f;
       });
@@ -238,6 +245,18 @@ export function otherSide(name: string): string {
   m = /^(.*)(Left|Right|_left_|_right_)(.*)$/.exec(name);
   if (m) return m[1]! + (m[2]![0] === '_' ? `_${flip(m[2]!.slice(1, -1))}_` : flip(m[2]!)) + m[3]!;
   return name;
+}
+
+/** The side a name tells of: 'L', 'R', or null. */
+export function boneSide(name: string): 'L' | 'R' | null {
+  if (otherSide(name) === name) return null;
+  const m =
+    /[._\- ]([lr])(?:\.\d+|_\d+)?$/i.exec(name) ??
+    /^([lr])[._\- ]/i.exec(name) ??
+    /^(left|right)/i.exec(name) ??
+    /(left|right)$/i.exec(name) ??
+    /(Left|Right|_left_|_right_)/.exec(name);
+  return m ? (/^_?l/i.test(m[1]!) ? 'L' : 'R') : null;
 }
 
 /**

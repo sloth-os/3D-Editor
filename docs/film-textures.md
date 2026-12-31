@@ -271,6 +271,10 @@ carry shade that no lamp has to make. Bake it last, after the painting; `color` 
 `amount` says how strong. Light that is baked stays where it is when the object or the lamps move,
 so it suits things that stand still.
 
+`EDGES` leaves out the lines where one part sticks in another: nothing wears there. A part that is
+wound inside out (a closed one that is thin or smaller than 1.5 m) is taken from its outer side, by
+brushes and masks too; a room, which is seen from within, stays as it is.
+
 For a relief, a detailed and a simple object lie in the same place; `reach` is how far apart their
 surfaces may be. Texels that find nothing take over what is beside them, and a warning says how many
 there were. The image is laid with `texture.assign` (channel `normal`).

@@ -10,9 +10,12 @@ import {
   decodePNG,
   encodePNG,
   exportScene,
+  surfaceAtlas,
+  surfaceField,
   type MeshData,
   type OperatorContext,
 } from '../src';
+import { facesInsideOut, flatUVs } from '../src/paint/surface';
 
 /* Baking (texture.bake, render/pathtrace/bake.ts) and the pictures of glTF files that come from it. */
 
@@ -104,6 +107,55 @@ describe('texture.bake', () => {
     expect(doc.getMeshPaint(id)).toBeNull();
     ok('texture.bake', { object: 'Box', what: 'EDGES', size: 256, samples: 8 });
     expect(doc.getMeshPaint(id)!.record.base).toEqual(first);
+  });
+
+  it('takes the outer side of a thing that is wound inside out, but not of a room', () => {
+    const { ok, add, um } = setup();
+    const turned = (size: number): MeshData => {
+      const m = createCube({ size });
+      return { ...m, faces: m.faces.map((f) => [...f].reverse()) };
+    };
+    add('Good', createCube({ size: 0.5 }));
+    add('Turned', turned(0.5), [5, 0, 0]);
+    add('Room', turned(4), [20, 0, 0]);
+    const shade = (object: string) => ok('texture.bake', { object, what: 'OCCLUSION', size: 256 }).mean;
+    expect(shade('Good')).toBe(0);
+    expect(shade('Turned')).toBe(0);
+    expect(shade('Room')).toBeGreaterThan(0.2);
+    um.undo();
+    ok('texture.paint_fill', { object: 'Turned', color: '#ff0000', size: 256, where: { facing: 'UP' } });
+    const up = ok('texture.paint_describe', { object: 'Turned' });
+    expect(up.warnings ?? []).toEqual([]);
+    expect(facesInsideOut(turned(0.5))!.every((x) => x === 1)).toBe(true);
+    expect(facesInsideOut(createCube({ size: 0.5 }))).toBeNull();
+  });
+
+  it('EDGES lie on outer edges, not where one part sticks in another', () => {
+    const post = createCube({ size: 1 });
+    const peg = createCube({ size: 0.4 });
+    const n = post.positions.length / 3;
+    const both: MeshData = {
+      ...post,
+      positions: [...post.positions, ...peg.positions.map((x, i) => (i % 3 === 0 ? x + 0.5 : x))],
+      faces: [...post.faces, ...peg.faces.map((f) => f.map((v) => v + n))],
+      faceMaterials: [...post.faces, ...peg.faces].map(() => 0),
+      uvs: null,
+    };
+    // a plane that looks at the +X side of the post, to read the places of its map by
+    const uvs = flatUVs([...post.faces, ...peg.faces].map((f) => new Array<number>(f.length * 2).fill(0)));
+    const side = both.faces.findIndex((f, i) => i < 6 && f.every((v) => both.positions[v * 3]! > 0.49));
+    both.faces[side]!.forEach((v, k) => {
+      uvs[side * 8 + k * 2] = both.positions[v * 3 + 1]! + 0.5;
+      uvs[side * 8 + k * 2 + 1] = both.positions[v * 3 + 2]! + 0.5;
+    });
+    const f = surfaceField(surfaceAtlas(both, uvs, 128, [1, 1, 1]), both, 'EDGES', {
+      samples: 64,
+      distance: 0.1,
+    });
+    const at = (u: number, v: number) => f[Math.floor((1 - v) * 128) * 128 + Math.floor(u * 128)]!;
+    expect(at(0.985, 0.5)).toBeGreaterThan(0.1);
+    expect(at(0.72, 0.5)).toBeLessThan(0.01);
+    expect(at(0.5, 0.73)).toBeLessThan(0.01);
   });
 
   it('COLOR writes pictures laid by BOX, material and paint into one image', () => {
@@ -224,7 +276,7 @@ describe('glTF', () => {
       const n = a.count * ({ VEC2: 2, VEC3: 3, SCALAR: 1 } as any)[a.type];
       return Array.from({ length: n }, (_, k) => b.readFloatLE(k * 4));
     };
-    return { json, picture, floats, warnings: out.warnings.join('\n') };
+    return { json, picture, floats, warnings: (out.warnings ?? []).join('\n') };
   };
 
   it('has pictures laid by BOX, and paint, on a map of their own', () => {

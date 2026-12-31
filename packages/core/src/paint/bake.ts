@@ -97,8 +97,13 @@ export function surfaceField(
   kind: FieldKind,
   o: FieldOptions,
 ): Float32Array {
+  // (parts wound inside out are turned, so that going in and out of them means what it should)
+  const inside = atlas.turned.some((x) => x)
+    ? new Set(Array.from(atlas.face).filter((_, t) => atlas.turned[t]))
+    : null;
+  const faces = inside ? mesh.faces.map((f, i) => (inside.has(i) ? [...f].reverse() : f)) : mesh.faces;
   const rays = raysOn([
-    { mesh, matrix: atlasMatrix(atlas.scale) },
+    { mesh: { ...mesh, faces }, matrix: atlasMatrix(atlas.scale) },
     ...(kind === 'OCCLUSION' ? (o.others ?? []) : []),
   ]);
   const out = new Float32Array(atlas.size * atlas.size);
@@ -139,6 +144,8 @@ export function surfaceField(
         const fx = e[1]! * g[2]! - e[2]! * g[1]!;
         const fy = e[2]! * g[0]! - e[0]! * g[2]!;
         const fz = e[0]! * g[1]! - e[1]! * g[0]!;
+        // (going into another part that sticks in this one: a joint, where nothing wears)
+        if (R[3]! * fx + R[4]! * fy + R[5]! * fz < 0) continue;
         const fl = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1;
         part *= 1 - Math.min(1, Math.abs(fx * nx + fy * ny + fz * nz) / fl);
       } else part = Math.sqrt(part);
