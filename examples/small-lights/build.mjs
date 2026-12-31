@@ -1230,7 +1230,8 @@ stage('music', async () => {
     ],
   });
   tell(`  ${JSON.stringify(r).slice(0, 1500)}`);
-  await op('sound.mix_settings', { loudness: -16, peak: -1.5, music: 1.5, effects: 1.5, ambience: 1 });
+  // (the encoder of the finished file adds up to 1.2 dB to the peaks)
+  await op('sound.mix_settings', { loudness: -16, peak: -2.5, music: 1.5, effects: 1.5, ambience: 1 });
 });
 
 stage('finished', async () => {
