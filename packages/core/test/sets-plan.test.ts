@@ -183,6 +183,24 @@ describe('a low sun', () => {
   });
 });
 
+describe('a storm', () => {
+  it('fills the sky with clouds, one of them before the sun; none where none are wanted', () => {
+    const plan = (light: string, clouds = 0.4) =>
+      planSet({ kind: 'COAST', variant: 'LIGHTHOUSE_ISLAND', params: { light, clouds } });
+    const cloudsOf = (p: SetPlan) => p.pieces.filter((q) => q.model === 'cloud');
+    const storm = plan('STORM');
+    expect(cloudsOf(storm).length).toBeGreaterThan(2 * cloudsOf(plan('DAY')).length);
+    for (const p of [storm, plan('OVERCAST')]) {
+      const sun = sunDirection(p.world as WorldSettings);
+      const { at } = cloudsOf(p).at(-1)!;
+      const off = Math.acos((at[0] * sun[0] + at[1] * sun[1] + at[2] * sun[2]) / Math.hypot(...at));
+      expect(off).toBeLessThan(0.1);
+    }
+    const none = planSet({ kind: 'DESERT', params: { light: 'STORM', clouds: 0 } });
+    expect(cloudsOf(none)).toEqual([]);
+  });
+});
+
 describe('street lamps beside houses', () => {
   it('shine as told in the open, and more softly close to a wall, never with less than a third', () => {
     expect(besideWall(320, 3)).toBe(320);

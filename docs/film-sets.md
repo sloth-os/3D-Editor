@@ -193,7 +193,8 @@ and windows burn when it is dark, and the scenes that play in the set get its su
 
 Clouds, stars, moon and northern lights throw no shadows (`visible_shadow` off, see
 [Shadows](film-look.md#shadows)): no cloud takes the sun off the people or draws its edge on the
-ground.
+ground. A storm fills the sky with large flat ones (`clouds: 0` leaves it bare), and in a storm or
+under a grey sky one stands before the sun.
 
 A sun below 16° is drawn 2.4° large, as it feels near the horizon. "She looks at the sun" shows it
 over the land from where she stands; in a wood or a street something may stand before it. The

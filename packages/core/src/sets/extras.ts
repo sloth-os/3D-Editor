@@ -1,7 +1,7 @@
 import type { Vec2, Vec3 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
-import { clouds } from './kinds/land';
+import { clouds, coverSun } from './kinds/land';
 import { cloudColor, hasStars, isDark, nightSky, placeLight, type SetLight } from './kinds/light';
 import { hexLinear, mixHex, type SetToken } from './palette';
 import { TIMES_OF_DAY, worldAt, type HourWish } from './light/times';
@@ -792,7 +792,7 @@ function changeSky(plan: SetPlan, o: SkyChange): void {
       towards,
       distance,
     });
-  clouds(pl, { amount: o.clouds, distance: distance * 0.45, arc: [towards, 2], salt: 63 });
+  clouds(pl, { amount: o.clouds, distance: distance * 0.45, arc: [towards, 2], salt: 63, light: o.light });
   plan.surfaces.push(...pl.surfaces);
   plan.pieces.push(...pl.pieces);
   plan.palette.cloud = cloudColor(o.light);
@@ -802,6 +802,7 @@ function changeSky(plan: SetPlan, o: SkyChange): void {
     ...(o.elevation === null ? {} : { elevation: o.elevation }),
     mist: o.mist,
   });
+  coverSun(plan, o.light);
   const dark = isDark(o.light);
   const used = new Set(plan.surfaces.flatMap((s) => s.slots));
   for (const t of ['snow', 'foam', 'white'] as const)
