@@ -3,6 +3,7 @@ import {
   meshBounds,
   skyEquirect,
   skySun,
+  type EnvironmentSun,
   type EvaluatedScene,
   type MeshData,
   type WorldSettings,
@@ -20,6 +21,7 @@ import { fitSunShadow, SUN_SHADOW_MAP_SIZE } from './sun-shadow';
  *   fitted to each render's camera like a SUN lamp's (sun-shadow.ts, {@link ViewportSky.fitShadow}).
  *   Sky radiance is scaled by world strength × environment_strength like in every other renderer;
  *   the sky ignores environment_rotation (sun_rotation orients it).
+ * - environment IMAGE: the sun of an .hdr picture (world-env.ts) is the same light.
  * - mist (Material Preview and Rendered): three.js FogExp2 with the world mist density and colour,
  *   i.e. 1 − exp(−(density·depth)²) over the view depth, exactly what the CPU renderer applies.
  */
@@ -115,13 +117,22 @@ export class ViewportSky {
    * Updates environment, background, sun light and fog for a shading mode. Call after the engine
    * set its own environment/background (on every sync): the sky overrides them in Rendered shading.
    * Also publishes the evaluated scene for the procedural materials (`setProceduralScene`).
+   * `pictured`: the sun of the picture that is the world, with the strength it shines with.
    */
-  apply(scene: THREE.Scene, ev: EvaluatedScene, shading: string, castShadows: boolean): void {
+  apply(
+    scene: THREE.Scene,
+    ev: EvaluatedScene,
+    shading: string,
+    castShadows: boolean,
+    pictured: { sun: EnvironmentSun; scale: number } | null = null,
+  ): void {
     setProceduralScene(scene, ev);
     const world = ev.world;
     this.applyMist(scene, world, shading === 'MATERIAL' || shading === 'RENDERED');
     if (shading !== 'RENDERED' || world.environment !== 'SKY') {
-      this.detachSun(scene);
+      if (pictured && shading === 'RENDERED')
+        this.applySun(scene, ev, pictured.sun, pictured.scale, castShadows);
+      else this.detachSun(scene);
       return;
     }
     // lighting: a small sun-less equirect is plenty for PMREM; the sharp background (with the sun
@@ -153,7 +164,8 @@ export class ViewportSky {
       scene.backgroundBlurriness = 0;
       scene.backgroundRotation.set(Math.PI / 2, 0, 0);
     }
-    this.applySun(scene, ev, world, scale, castShadows);
+    const sun = skySun(world);
+    this.applySun(scene, ev, sun.visible ? sun : null, scale, castShadows);
   }
 
   private applyMist(scene: THREE.Scene, world: WorldSettings, enabled: boolean): void {
@@ -169,14 +181,13 @@ export class ViewportSky {
   private applySun(
     scene: THREE.Scene,
     ev: EvaluatedScene,
-    world: WorldSettings,
+    sun: Pick<EnvironmentSun, 'direction' | 'irradiance'> | null,
     scale: number,
     castShadows: boolean,
   ): void {
-    const sun = skySun(world);
-    const e = sun.irradiance;
+    const e = sun?.irradiance ?? [0, 0, 0];
     const peak = Math.max(e[0], e[1], e[2]);
-    if (!sun.visible || !(peak > 0) || !(scale > 0)) {
+    if (!sun || !(peak > 0) || !(scale > 0)) {
       this.detachSun(scene);
       return;
     }

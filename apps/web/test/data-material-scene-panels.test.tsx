@@ -5,12 +5,14 @@ import { signal } from '@preact/signals';
 import {
   SceneDoc,
   SceneEvaluator,
+  base64Encode,
   createGrid,
   decodeFloat32,
   defaultBone,
   edgeKey,
   defaultRigidBody,
   emptySelection,
+  encodeRadiance,
   fcurveKey,
   meshStats,
   rigidBodyCacheInfo,
@@ -740,6 +742,35 @@ describe('Scene, World and Render tabs', () => {
     expect(byTestId(container, 'world-mist-distance')?.textContent).toContain('50');
     fireEvent.change(byTestId(container, 'world-environment')!, { target: { value: 'NONE' } });
     expect(w().environment).toBe('NONE');
+  });
+
+  it('lights the world with a picture of the project, or with a file that is chosen', () => {
+    activePropertiesTab.value = 'world';
+    const { container } = render(<Properties session={s} />);
+    const w = () => s.doc.getWorld();
+    const choose = (value: string) =>
+      fireEvent.change(byTestId(container, 'world-environment')!, { target: { value } });
+    // without a picture in the project the file dialog opens, and nothing changes until there is one
+    const dialog = vi.spyOn(byTestId(container, 'world-picture-file') as HTMLInputElement, 'click');
+    choose('IMAGE');
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(w().environment).toBe('STUDIO');
+
+    const data = new Float32Array(64 * 32 * 3).fill(0.3);
+    data.fill(4000, (8 * 64 + 20) * 3, (8 * 64 + 22) * 3);
+    const file = base64Encode(encodeRadiance({ width: 64, height: 32, data }));
+    act(() => void ok('texture.image_import', { data_base64: file, name: 'Quarry' }));
+    choose('IMAGE');
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(w()).toMatchObject({ environment: 'IMAGE', show_environment_background: true });
+    expect(byTestId(container, 'world-picture')!.textContent).toBe('Quarry');
+    expect(byTestId(container, 'world-picture-hint')!.textContent).toMatch(/64 × 32.*full range/);
+    fireEvent.click(byTestId(container, 'world-picture-sun')!);
+    expect(w().environment_sun).toBe(false);
+    fireEvent.click(byTestId(container, 'world-picture-sun')!);
+    expect(w().environment_sun).toBe(true);
+    choose('NONE');
+    expect(byTestId(container, 'world-picture')).toBeNull();
   });
 
   it('edits the rigid body world and bakes or frees its cache', async () => {

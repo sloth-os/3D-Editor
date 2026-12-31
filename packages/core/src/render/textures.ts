@@ -1,6 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
-import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot } from '../doc/types';
+import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot, WorldSettings } from '../doc/types';
 import { readImageInfo, sniffImageMime } from '../io/image-info';
+import { RADIANCE_MIME, decodeRadiance } from '../io/radiance';
 import type { Vec3 } from '../math/types';
 import { MAX_IMAGE_PIXELS, decodeImage } from '../paint/decode';
 import { linearToSrgb } from './color';
@@ -48,10 +49,20 @@ let keptBytes = 0;
 const KEPT_BYTES_MAX = 512 * 1024 * 1024;
 let renderSerial = 0;
 
+/** The pixels of a file, those of an .hdr file as they are in it (`encoding`). */
+function pixelsOf(file: Uint8Array): SampledTexture | null {
+  if (sniffImageMime(file) !== RADIANCE_MIME) return decodeImage(file);
+  try {
+    return decodeRadiance(file, MAX_IMAGE_PIXELS);
+  } catch {
+    return null;
+  }
+}
+
 function decodedOf(file: Uint8Array): Decoded {
   let d = decoded.get(file);
   if (!d) {
-    const image = decodeImage(file);
+    const image = pixelsOf(file);
     d = { image, mips: new Map(), bytes: 0, used: renderSerial, file: new WeakRef(file) };
     decoded.set(file, d);
     kept.add(d);
@@ -85,6 +96,17 @@ export function decodedTextureBytes(): number {
   return keptBytes;
 }
 
+/** The pictures that stand behind and light the project, its film scenes and its shots (image ids). */
+export function worldPictures(doc: SceneDoc): Set<string> {
+  const worlds: (Partial<WorldSettings> | null)[] = [doc.getWorld()];
+  for (const scene of Object.values(doc.getFilm().scenes)) worlds.push(scene.world);
+  for (const id of doc.shotFilmIds()) worlds.push(doc.getShotFilm(id).world);
+  const out = new Set<string>();
+  if (worlds.some((w) => w?.environment === 'IMAGE'))
+    for (const w of worlds) if (w?.environment_image) out.add(w.environment_image);
+  return out;
+}
+
 /**
  * What the pictures of a document's materials and of its world take while it is drawn (bytes), by the sizes
  * their files state: 4 per pixel, and a third of that for each kind of mip levels made from them. A project
@@ -98,8 +120,7 @@ export function estimateTextureBytes(
 ): number {
   const { seen } = opts;
   const maps = opts.maps ?? usesMaterialMaps(doc);
-  const world = doc.getWorld();
-  const sky = world.environment === 'IMAGE' ? world.environment_image : null;
+  const skies = worldPictures(doc);
   const slots = seen
     ? new Set(
         doc
@@ -108,12 +129,12 @@ export function estimateTextureBytes(
           .flatMap((o) => o.material_slots),
       )
     : null;
-  const all = materialPictureBytes(doc, doc.listMaterials(), sky, maps);
+  const all = materialPictureBytes(doc, doc.listMaterials(), skies, maps);
   if (!slots) return all;
   const used = materialPictureBytes(
     doc,
     doc.listMaterials().filter((m) => slots.has(m.id)),
-    sky,
+    skies,
     maps,
   );
   return Math.max(used, Math.min(all, KEPT_BYTES_MAX));
@@ -122,7 +143,7 @@ export function estimateTextureBytes(
 function materialPictureBytes(
   doc: SceneDoc,
   materials: readonly MaterialData[],
-  sky: string | null | undefined,
+  skies: ReadonlySet<string>,
   maps: boolean,
 ): number {
   /** What each picture is reduced for; none: only its pixels are kept. */
@@ -132,7 +153,7 @@ function materialPictureBytes(
     if (use) list.add(use);
     uses.set(image, list);
   };
-  if (sky) add(sky, null);
+  for (const sky of skies) add(sky, null);
   for (const m of materials)
     for (const [channel, s] of Object.entries(m.textures ?? {}) as [MaterialMapChannel, TextureSlot][]) {
       if (!s?.image || (s.procedural && typeof s.procedural === 'object')) continue;
@@ -149,7 +170,11 @@ function materialPictureBytes(
   for (const [image, list] of uses) {
     const file = doc.getImageBytes(image);
     const info = file && readImageInfo(file);
-    if (!info || !(info.mime === 'image/png' || (maps && info.mime === 'image/jpeg'))) continue;
+    const drawn =
+      info?.mime === 'image/png' ||
+      (info?.mime === 'image/jpeg' && (maps || skies.has(image))) ||
+      (info?.mime === RADIANCE_MIME && skies.has(image));
+    if (!info || !drawn) continue;
     const pixels = info.width * info.height;
     if (pixels <= MAX_IMAGE_PIXELS) bytes += Math.ceil(pixels * 4 * (1 + list.size / 3));
   }
@@ -205,7 +230,10 @@ export class TextureCache {
   private entry(imageId: string | undefined): Decoded | null {
     const file = imageId ? this.doc.getImageBytes(imageId) : null;
     if (!file) return null;
-    if (sniffImageMime(file) !== 'image/png') {
+    const mime = sniffImageMime(file);
+    // (the full range of light is for the world: no material can show it)
+    if (mime === RADIANCE_MIME) return null;
+    if (mime !== 'image/png') {
       this.jpeg ??= usesMaterialMaps(this.doc);
       if (!this.jpeg) return null;
     }
@@ -216,6 +244,12 @@ export class TextureCache {
   /** The pixels of an image, or null when there is none or it cannot be decoded. */
   get(imageId: string | undefined): SampledTexture | null {
     return this.entry(imageId)?.image ?? null;
+  }
+
+  /** The picture of the world: PNG, JPEG or .hdr (`encoding`), or null like `get`. */
+  panorama(imageId: string | null | undefined): SampledTexture | null {
+    const file = imageId ? this.doc.getImageBytes(imageId) : null;
+    return file && decodedOf(file).image;
   }
 
   /** The image with its mip levels for `use`. */

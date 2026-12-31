@@ -1245,7 +1245,8 @@ export class ViewportEngine {
       this.ambient.intensity = 0;
     }
     // procedural sky (Rendered) and mist (Material Preview / Rendered) override the above
-    this.sky.apply(this.scene, ev, shading, r.shadowMap.enabled);
+    const pictured = env?.sun ? { sun: env.sun, scale: env.scale } : null;
+    this.sky.apply(this.scene, ev, shading, r.shadowMap.enabled, pictured);
     const content = env && this.worldEnv.content;
     // (a clay render has no effects in it, like the core renderer's)
     const clay = this.finalShading && shading === 'SOLID';

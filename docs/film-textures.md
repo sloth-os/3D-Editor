@@ -14,11 +14,12 @@ the world, picture strips, storyboard panels and look-up tables name it by its i
 `decodeImage(bytes)` (`packages/core/src/paint/decode.ts`) turns a file into RGBA pixels with the
 project's own code, so that the browser, its workers and the server see the same picture:
 
-| Format | Read                                                                                | Refused                                         |
-| ------ | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
-| PNG    | Every colour type and depth, palettes, transparency, interlacing (16 bits become 8) | —                                               |
-| JPEG   | Baseline and progressive, grey and colour, any subsampling; turned upright (EXIF)   | CMYK, 12 bits per channel, lossless, arithmetic |
-| Others | —                                                                                   | WebP, GIF, BMP, KTX2: save them as PNG or JPEG  |
+| Format | Read                                                                                                         | Refused                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| PNG    | Every colour type and depth, palettes, transparency, interlacing (16 bits become 8)                          | —                                               |
+| JPEG   | Baseline and progressive, grey and colour, any subsampling; turned upright (EXIF)                            | CMYK, 12 bits per channel, lossless, arithmetic |
+| `.hdr` | Radiance RGBE, any orientation: for the light of the world, not for materials ([film-look.md](film-look.md)) | XYZE                                            |
+| Others | —                                                                                                            | WebP, GIF, BMP, KTX2: save them as PNG or JPEG  |
 
 JPEG pictures decode to the same bytes as in browsers and most programs (libjpeg's integer
 arithmetic). `decodeImage` gives null for what it refuses; `readImagePixels` throws an error that
@@ -213,7 +214,7 @@ There is no brush for painting on a model by hand, no unwrapping and no baking.
 
 | Operator               | Parameters                                                                                                                                                                            | Does                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `texture.image_import` | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG or JPEG file (32 MB at most); the same file is kept once         |
+| `texture.image_import` | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG, JPEG or `.hdr` file (32 MB at most); the same file is kept once |
 | `texture.generate`     | `kind`, `material` or `object` + `slot`, `single_user`, `style`, `colors`, `wear`, `size`, `lay`, `rotation`, `bumps`, `seed`, `resolution`, `name`                                   | Makes a material of the library and puts it on; without a target only its images |
 | `texture.dress`        | `on`, `style`, `materials`, `wear`, `strength`, `bumps`, `scale`, `seed`, `resolution`, `replace`                                                                                     | Gives every material of a set, a character or objects what suits it              |
 | `texture.decal`        | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                   |

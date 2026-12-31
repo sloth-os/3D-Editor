@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { fontFace, listMedia, titleWidth, type MediaItem, type MediaKind } from '@3d-editor/core';
+import {
+  RADIANCE_MIME,
+  decodeRadiance,
+  fontFace,
+  listMedia,
+  panoramaPreview,
+  titleWidth,
+  type MediaItem,
+  type MediaKind,
+} from '@3d-editor/core';
 import { toast } from '../../app/store';
 import { runResult } from '../../editor/editor';
 import { importFiles, importFromFilePicker } from '../../io/import-export';
+import { isPanorama } from '../../io/media-hook';
 import { lay } from '../../io/media';
 import type { Peaks } from '../../playback/protocol';
 import { decodeSoundFile } from '../../playback/sound-player';
@@ -219,7 +229,7 @@ function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListe
   return (
     <div class="media-card" role="listitem" data-testid={`media-${x.id}`} data-name={x.name}>
       <div class="media-picture">
-        {x.kind === 'IMAGE' && <Picture s={s} x={x} />}
+        {x.kind === 'IMAGE' && (x.mime === RADIANCE_MIME ? <Place s={s} x={x} /> : <Picture s={s} x={x} />)}
         {x.kind === 'SOUND' && (
           <button
             class="media-listen"
@@ -283,7 +293,16 @@ function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListe
             : 'Not used'}
         </div>
         <div class="media-actions">
-          {x.kind !== 'FONT' && (
+          {isPanorama(x) && (
+            <button
+              title="Lights the world with this picture of a place"
+              data-testid="media-to-world"
+              onClick={() => runResult('world.environment_set', { image: x.id }, 'ui')}
+            >
+              <Icon name="world" size={11} /> Light the world
+            </button>
+          )}
+          {x.kind !== 'FONT' && x.mime !== RADIANCE_MIME && (
             <button
               title="Lays it into the film at the playhead"
               data-testid="media-to-film"
@@ -292,7 +311,7 @@ function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListe
               <Icon name="film" size={11} /> To film
             </button>
           )}
-          {x.kind === 'IMAGE' && (
+          {x.kind === 'IMAGE' && x.mime !== RADIANCE_MIME && (
             <button
               title="Puts it on a material"
               data-testid="media-to-surface"
@@ -348,6 +367,30 @@ function Picture({ s, x }: { s: ProjectSession; x: MediaItem }) {
     return () => URL.revokeObjectURL(made);
   }, [s, x.id, x.bytes]);
   return url ? <img src={url} alt="" loading="lazy" decoding="async" /> : null;
+}
+
+/** A picture of a place with its full range of light, exposed as a photograph would be. */
+function Place({ s, x }: { s: ProjectSession; x: MediaItem }) {
+  const ref = useDrawing(
+    (g, w, h) => {
+      const bytes = s.doc.getImageBytes(x.id);
+      if (!bytes) return;
+      let small: ReturnType<typeof panoramaPreview>;
+      try {
+        small = panoramaPreview(decodeRadiance(bytes), w);
+      } catch {
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = small.width;
+      canvas.height = small.height;
+      canvas.getContext('2d')?.putImageData(new ImageData(small.data, small.width, small.height), 0, 0);
+      const high = (w * small.height) / small.width;
+      g.drawImage(canvas, 0, (h - high) / 2, w, high);
+    },
+    [x.id, x.bytes],
+  );
+  return <canvas ref={ref} />;
 }
 
 /** A canvas as large as its box, in the screen's pixels, painted again when `deps` change. */

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  RADIANCE_MIME,
   SceneEvaluator,
   rigidBodyCacheInfo,
   safeJsonSchema,
   sanitizeRigidBodyWorld,
   type EnvironmentType,
+  type ImageData,
   type SceneDoc,
   type WorldSettings,
 } from '@3d-editor/core';
 import { shownFrame } from '../../editor/shown-frame';
+import { isPanorama, mediaImport } from '../../io/media-hook';
 import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Checkbox, ColorField, NumberField, Panel, Row, SelectField, RAD, TextField } from '../fields/fields';
@@ -672,6 +675,7 @@ function RigidBodyWorldPanels({ s }: { s: ProjectSession }) {
 const ENVIRONMENTS: { value: EnvironmentType; label: string }[] = [
   { value: 'STUDIO', label: 'Studio' },
   { value: 'SKY', label: 'Sky (procedural)' },
+  { value: 'IMAGE', label: 'Picture (HDRI)' },
   { value: 'NONE', label: 'None (world color)' },
 ];
 
@@ -688,10 +692,15 @@ export function WorldTab({ s }: { s: ProjectSession }) {
   const a = animatedBlock<WorldSettings>(s, 'world', 'world') ?? w;
   const set = (f: keyof WorldSettings, v: unknown, final = true) => setProp(s, 'world', null, f, v, final);
   const st = (f: keyof WorldSettings, i = 0) => animState(s, 'world', 'world', f, i);
-  const environments = ENVIRONMENTS.some((e) => e.value === w.environment)
-    ? ENVIRONMENTS
-    : [...ENVIRONMENTS, { value: w.environment, label: 'Image (path tracer only)' }];
   const sky = w.environment === 'SKY';
+  const file = useRef<HTMLInputElement>(null);
+  const pictures = s.doc.listImages().filter((i) => isPanorama(i) || i.id === w.environment_image);
+  /** The world shows its picture, else one of the project, else one that is chosen now. */
+  const showPicture = () => {
+    const known = pictures.find((i) => i.id === w.environment_image) ?? pictures[pictures.length - 1];
+    if (known) run('world.environment_set', { image: known.id }, 'ui');
+    else file.current?.click();
+  };
   return (
     <>
       <div class="prop-context">Scene › World</div>
@@ -716,14 +725,32 @@ export function WorldTab({ s }: { s: ProjectSession }) {
           <SelectField
             value={w.environment}
             testId="world-environment"
-            options={environments}
+            options={ENVIRONMENTS}
             onChange={(v) => {
               // switching to the sky also shows it as the background (world.sky_set)
               if (v === 'SKY') run('world.sky_set', { enable: true }, 'ui');
+              else if (v === 'IMAGE') showPicture();
               else set('environment', v);
             }}
           />
         </Row>
+        <input
+          ref={file}
+          type="file"
+          accept=".hdr,.png,.jpg,.jpeg,.webp"
+          style={{ display: 'none' }}
+          data-testid="world-picture-file"
+          onChange={(e) => {
+            const input = e.target as HTMLInputElement;
+            const f = input.files?.[0];
+            input.value = '';
+            if (f && mediaImport.load)
+              void mediaImport.load().then((m) => m.importMedia(f, { as: 'panorama' }));
+          }}
+        />
+        {w.environment === 'IMAGE' && (
+          <PictureRows s={s} w={w} pictures={pictures} open={() => file.current?.click()} />
+        )}
         <Row label="Strength">
           <NumberField
             value={a.environment_strength}
@@ -791,6 +818,56 @@ export function WorldTab({ s }: { s: ProjectSession }) {
           />
         </Row>
       </Panel>
+    </>
+  );
+}
+
+/** Which picture lights the world, and whether its sun shines as a lamp. */
+function PictureRows(p: {
+  s: ProjectSession;
+  w: WorldSettings;
+  pictures: readonly ImageData[];
+  open: () => void;
+}) {
+  const now = p.w.environment_image ? p.s.doc.getImage(p.w.environment_image) : null;
+  const names = p.pictures.map((i) => ({ value: i.id, label: i.name }));
+  return (
+    <>
+      <Row label="Picture">
+        <SelectField
+          value={now?.id ?? ''}
+          testId="world-picture"
+          options={now ? names : [{ value: '', label: 'None' }, ...names]}
+          onChange={(v) => v && run('world.environment_set', { image: v }, 'ui')}
+        />
+      </Row>
+      {!!mediaImport.load && (
+        <Row label="">
+          <button class="btn" data-testid="world-picture-open" onClick={p.open}>
+            Open File…
+          </button>
+        </Row>
+      )}
+      <div class="hint" data-testid="world-picture-hint">
+        {!now
+          ? 'A round picture of a place, twice as wide as high, lights the scene as that place would: best an .hdr file.'
+          : now.mime === RADIANCE_MIME
+            ? `${now.width} × ${now.height}, with the full range of light.`
+            : `${now.width} × ${now.height}. White is the brightest it can show: an .hdr file lights as the place did, with its sun.`}
+      </div>
+      {now?.mime === RADIANCE_MIME && (
+        <Row
+          label=""
+          title="The sun of the picture throws shadows; off: it lights softly with the rest of it"
+        >
+          <Checkbox
+            value={p.w.environment_sun !== false}
+            label="Sun Casts Shadows"
+            testId="world-picture-sun"
+            onChange={(v) => run('world.environment_set', { sun: v }, 'ui')}
+          />
+        </Row>
+      )}
     </>
   );
 }

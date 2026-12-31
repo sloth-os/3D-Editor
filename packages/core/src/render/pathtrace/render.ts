@@ -58,8 +58,8 @@ export interface PathTraceRenderInput {
   camera: CameraData | null;
   width: number;
   height: number;
-  /** Image decoder (the renderer's texture cache). */
-  images: { get(id: string): SampledTexture | null };
+  /** Image decoder (the renderer's texture cache); `panorama`: that of the world's picture. */
+  images: { get(id: string): SampledTexture | null; panorama?(id: string): SampledTexture | null };
   /**
    * Undeformed positions of an item's mesh for GENERATED texture coordinates (see
    * `CompileInput.orco`; e.g. `evaluatedOrco(doc, scene, item.object, true)`).
@@ -137,6 +137,7 @@ export function preparePathTrace(input: PathTraceRenderInput): PreparedPathTrace
     width: input.width,
     height: input.height,
     image: (id) => input.images.get(id),
+    panorama: (id) => (input.images.panorama ? input.images.panorama(id) : input.images.get(id)),
     orco: input.orco,
     boxScale: input.boxScale,
   });
