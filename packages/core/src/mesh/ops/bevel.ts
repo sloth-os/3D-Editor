@@ -239,16 +239,28 @@ export function bevel(src: MeshData, sel: MeshSelection, opts: BevelOptions): Me
       }
     } else {
       const bev = eIdx.map((e) => beveled.has(e));
+      /** Faces where the beveled edge and the other one run straight on or turn back: no point of meeting. */
+      const unmet = new Set<number>();
       for (let i = 0; i < k; i++) {
         const a = i;
         const b = outOf(i);
-        const sinA = len(cross(dirs[a], dirs[b]));
+        const turn = cross(dirs[b], dirs[a]);
+        const sinA = len(turn);
+        const reflex = dot(turn, faceNormal(src, fan.faces[i])) < 0;
+        if (reflex || sinA < 0.05) unmet.add(i);
         if (bev[a] && bev[b]) {
           const dIn = offsetOf(eIdx[a]);
           const dOut = offsetOf(eIdx[b]);
           let p: V3;
           if (sinA > 0.05)
-            p = add(P, add(mul(dirs[a], maxSlide(a, dOut / sinA)), mul(dirs[b], maxSlide(b, dIn / sinA))));
+            // (at a corner of more than 180 degrees the face lies on the other side)
+            p = add(
+              P,
+              mul(
+                add(mul(dirs[a], maxSlide(a, dOut / sinA)), mul(dirs[b], maxSlide(b, dIn / sinA))),
+                reflex ? -1 : 1,
+              ),
+            );
           else {
             // (Nearly) straight continuation: offset perpendicular into the face (left of v→next).
             const perp = norm(cross(faceNormal(src, fan.faces[i]), dirs[b]));
@@ -280,7 +292,9 @@ export function bevel(src: MeshData, sel: MeshSelection, opts: BevelOptions): Me
         const first = nl[0];
         if (last !== v && first !== v) {
           if (last !== first) {
-            setVpos(m, last, mul(add(vpos(m, last), vpos(m, first)), 0.5));
+            const [p, q] = [unmet.has(prevFace), unmet.has(nextFace)];
+            if (p !== q) setVpos(m, last, vpos(m, p ? first : last));
+            else setVpos(m, last, mul(add(vpos(m, last), vpos(m, first)), 0.5));
             nl[0] = last;
           }
           slideOn.set(`${v}:${eIdx[j]}`, last);

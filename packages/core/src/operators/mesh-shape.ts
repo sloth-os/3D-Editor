@@ -14,7 +14,7 @@ import { vec3, type EditTarget } from './helpers';
 import { dirToLocal, meshToolRegistrar, WORLD, type MeshToolResult } from './mesh-edit-base';
 import { lengthToLocal } from './mesh-cut';
 import type { OperatorRegistry } from './registry';
-import { proportionalWeights, selectionPivot } from './transform';
+import { proportionalOf, proportionalParams, proportionalWeights, selectionPivot } from './transform';
 
 /*
  * Shaping the selected vertices: along their normals, from or to the pivot, to a ball, sheared, bent, at
@@ -23,13 +23,14 @@ import { proportionalWeights, selectionPivot } from './transform';
 
 const AXIS: Readonly<Record<string, Vec3>> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
 const axisEnum = z.enum(['X', 'Y', 'Z']);
-const PROPORTIONAL = ' With proportional editing on, vertices around take part.';
+const PROPORTIONAL = ' With use_proportional_edit vertices around take part.';
 const centerParam = vec3.optional().describe(`The middle in ${WORLD}; without it the pivot point`);
 
 /** Moves the selected vertices by a function of their place in the world. */
 function shaped(
   ctx: OperatorContext,
   t: EditTarget,
+  p: Parameters<typeof proportionalOf>[1],
   make: (points: Vec3[], verts: ReadonlySet<number>) => VertexShape,
 ): MeshToolResult {
   const verts = selectedVertexSet(t.mesh, t.selection);
@@ -41,12 +42,7 @@ function shaped(
   const move = make([...verts].map(world), verts);
   let moved = 0;
   let farthest = 0;
-  const { state } = ctx;
-  const weights = proportionalWeights(t.mesh, verts, t.matrix, {
-    proportional: state.proportionalEditing,
-    proportionalSize: state.proportionalSize,
-    falloff: state.proportionalFalloff,
-  });
+  const weights = proportionalWeights(t.mesh, verts, t.matrix, proportionalOf(ctx.state, p));
   for (const [v, w] of weights) {
     const p = world(v);
     const q = move(p, v);
@@ -87,11 +83,12 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
         .boolean()
         .default(false)
         .describe('Go farther at corners, so that all faces move by the same distance'),
+      ...proportionalParams,
     }),
     run(ctx, t, p) {
       const dirs = fattenDirections(t.mesh, t.selection, p.use_even_offset);
       const nm = normalMatrix4(t.matrix);
-      return shaped(ctx, t, () => (q, v) => {
+      return shaped(ctx, t, p, () => (q, v) => {
         const d: Vec3 = [dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]];
         const l = Math.hypot(...d);
         const w = normalize3(transformDirection3(nm, d));
@@ -111,8 +108,9 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
     schema: z.object({
       value: z.number().min(-1000).max(1000).default(0).describe('Distance in metres'),
       center: centerParam,
+      ...proportionalParams,
     }),
-    run: (ctx, t, p) => shaped(ctx, t, () => pushPull(pivotOf(ctx, p.center), p.value)),
+    run: (ctx, t, p) => shaped(ctx, t, p, () => pushPull(pivotOf(ctx, p.center), p.value)),
   });
 
   edit({
@@ -127,8 +125,9 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       value: z.number().min(0).max(1).default(0).describe('0: as it is, 1: on the ball'),
       radius: z.number().positive().max(10000).optional().describe('Radius in metres'),
       center: centerParam,
+      ...proportionalParams,
     }),
-    run: (ctx, t, p) => shaped(ctx, t, (pts) => toSphere(pivotOf(ctx, p.center), pts, p.value, p.radius)),
+    run: (ctx, t, p) => shaped(ctx, t, p, (pts) => toSphere(pivotOf(ctx, p.center), pts, p.value, p.radius)),
   });
 
   edit({
@@ -144,11 +143,12 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       orient_axis: axisEnum.default('X').describe('The world axis the vertices move along'),
       orient_axis_ortho: axisEnum.default('Z').describe('The world axis along which the lean grows'),
       center: centerParam,
+      ...proportionalParams,
     }),
     run(ctx, t, p) {
       if (p.orient_axis === p.orient_axis_ortho)
         throw new OperatorError('orient_axis and orient_axis_ortho must be different axes', 'INVALID_PARAMS');
-      return shaped(ctx, t, () =>
+      return shaped(ctx, t, p, () =>
         shear(pivotOf(ctx, p.center), AXIS[p.orient_axis], AXIS[p.orient_axis_ortho], p.value),
       );
     },
@@ -167,6 +167,7 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       angle: z.number().min(-31.4).max(31.4).default(0).describe('Turn of the far end in radians'),
       along: vec3.default([0, 0, 1]).describe('From the start to the far end of the piece'),
       toward: vec3.default([1, 0, 0]).describe('The way the far end turns (at right angles to along)'),
+      ...proportionalParams,
     }),
     run(ctx, t, p) {
       const a = normalize3(p.along as Vec3);
@@ -178,7 +179,7 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
         );
       const w = normalize3(cross3(c, a));
       const at = (q: Vec3, d: Vec3): number => q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
-      return shaped(ctx, t, (pts) => {
+      return shaped(ctx, t, p, (pts) => {
         let [from, to, lo, hi] = [Infinity, -Infinity, Infinity, -Infinity];
         for (const q of pts) {
           from = Math.min(from, at(q, a));
@@ -206,13 +207,14 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       uniform: z.number().min(0).max(1).default(0).describe('1: all move equally far'),
       normal: z.number().min(0).max(1).default(0).describe('1: only along the normals, in or out'),
       seed: z.number().int().min(0).max(1000000).default(0).describe('Another number, other moves'),
+      ...proportionalParams,
     }),
     run(ctx, t, p) {
       const n = computeVertexNormals(t.mesh);
       const nm = normalMatrix4(t.matrix);
       const normalOf = (v: number): Vec3 =>
         normalize3(transformDirection3(nm, [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]]));
-      return shaped(ctx, t, () => randomMoves(p.offset, p.uniform, p.normal, p.seed, normalOf));
+      return shaped(ctx, t, p, () => randomMoves(p.offset, p.uniform, p.normal, p.seed, normalOf));
     },
   });
 

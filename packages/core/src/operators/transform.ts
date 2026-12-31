@@ -1191,6 +1191,42 @@ export interface VertexTransformOptions {
   falloff?: Falloff;
 }
 
+/** Parameters of the transforms that let vertices around the selection take part (Edit Mode). */
+export const proportionalParams = {
+  use_proportional_edit: z
+    .boolean()
+    .optional()
+    .describe(
+      'Edit Mode: vertices around the selection take part, less with the distance (default: as the editor is set)',
+    ),
+  proportional_size: z
+    .number()
+    .positive()
+    .max(100_000)
+    .optional()
+    .describe('How far that reaches in metres (default: as the editor is set, at first 1)'),
+  proportional_edit_falloff: z
+    .enum(['SMOOTH', 'SPHERE', 'ROOT', 'SHARP', 'LINEAR', 'CONSTANT'])
+    .optional()
+    .describe('How it fades (default: as the editor is set, at first SMOOTH)'),
+};
+
+/** The proportional editing of a call: what it says itself, else what the editor is set to. */
+export function proportionalOf(
+  state: EditorState,
+  p: {
+    use_proportional_edit?: boolean;
+    proportional_size?: number;
+    proportional_edit_falloff?: Falloff;
+  } = {},
+): VertexTransformOptions {
+  return {
+    proportional: p.use_proportional_edit ?? state.proportionalEditing,
+    proportionalSize: p.proportional_size ?? state.proportionalSize,
+    falloff: p.proportional_edit_falloff ?? state.proportionalFalloff,
+  };
+}
+
 /**
  * How much of a transform every vertex takes: selected ones all of it, with proportional editing the
  * others by their distance to the nearest selected one.
@@ -1291,6 +1327,7 @@ export function transformSelection(
   m: Mat4,
   pivotOverride?: Vec3,
   local?: (axes: Mat4) => Mat4,
+  around: VertexTransformOptions = proportionalOf(ctx.state),
 ): void {
   const { doc, state } = ctx;
   const fs = transformFrameState(doc, state.frame);
@@ -1299,11 +1336,7 @@ export function transformSelection(
     const verts = selectedVertexSet(t.mesh, t.selection);
     if (verts.size === 0) throw new OperatorError('No vertices selected', 'POLL_FAILED');
     const pivot = pivotOverride ?? selectionPivot(doc, state, state.pivotPoint, { mode, fs });
-    const mesh = transformVertices(t.mesh, verts, shownWorld(fs, t.object.id), m, pivot, {
-      proportional: state.proportionalEditing,
-      proportionalSize: state.proportionalSize,
-      falloff: state.proportionalFalloff,
-    });
+    const mesh = transformVertices(t.mesh, verts, shownWorld(fs, t.object.id), m, pivot, around);
     doc.setMesh(t.meshId, mesh);
     return;
   }
@@ -1361,13 +1394,16 @@ export function registerTransformOperators(reg: OperatorRegistry): void {
       schema: z.object({
         value: vec3.default([0, 0, 0]),
         orient_type: orientEnum,
+        ...proportionalParams,
       }),
       poll: pollTransform,
       execute(ctx, p) {
         const value = p.value as Vec3;
-        if (p.orient_type !== 'LOCAL') return transformSelection(ctx, 'TRANSLATE', translation4(value));
+        const around = proportionalOf(ctx.state, p);
+        if (p.orient_type !== 'LOCAL')
+          return transformSelection(ctx, 'TRANSLATE', translation4(value), undefined, undefined, around);
         const along = (axes: Mat4) => translation4(transformDirection3(axes, value));
-        transformSelection(ctx, 'TRANSLATE', along(orientationOf(ctx, 'LOCAL')), undefined, along);
+        transformSelection(ctx, 'TRANSLATE', along(orientationOf(ctx, 'LOCAL')), undefined, along, around);
       },
     }),
   );
@@ -1388,21 +1424,24 @@ export function registerTransformOperators(reg: OperatorRegistry): void {
         orient_type: orientEnum,
         axis: vec3.optional().describe('Arbitrary world-space rotation axis (overrides orient_axis)'),
         center: vec3.optional().describe('Optional world-space pivot override'),
+        ...proportionalParams,
       }),
       poll: pollTransform,
       execute(ctx, p) {
+        const around = proportionalOf(ctx.state, p);
         const k = p.orient_axis === 'X' ? 0 : p.orient_axis === 'Y' ? 1 : 2;
         const center = p.center as Vec3 | undefined;
         if (p.axis) {
           const axis = normalize3(p.axis as Vec3);
           if (axis[0] === 0 && axis[1] === 0 && axis[2] === 0)
             throw new OperatorError('Rotation axis must not be zero', 'INVALID_PARAMS');
-          return transformSelection(ctx, 'ROTATE', axisAngle4(axis, p.value), center);
+          return transformSelection(ctx, 'ROTATE', axisAngle4(axis, p.value), center, undefined, around);
         }
         // a unit axis of the orientation (LOCAL rebuilds an axis an object scales to 0)
         const about = (o: Mat4) => axisAngle4([o[k * 4], o[k * 4 + 1], o[k * 4 + 2]], p.value);
-        if (p.orient_type !== 'LOCAL') return transformSelection(ctx, 'ROTATE', about(identity4()), center);
-        transformSelection(ctx, 'ROTATE', about(orientationOf(ctx, 'LOCAL')), center, about);
+        if (p.orient_type !== 'LOCAL')
+          return transformSelection(ctx, 'ROTATE', about(identity4()), center, undefined, around);
+        transformSelection(ctx, 'ROTATE', about(orientationOf(ctx, 'LOCAL')), center, about, around);
       },
     }),
   );
@@ -1421,17 +1460,19 @@ export function registerTransformOperators(reg: OperatorRegistry): void {
         value: vec3.default([1, 1, 1]),
         orient_type: orientEnum,
         center: vec3.optional(),
+        ...proportionalParams,
       }),
       poll: pollTransform,
       execute(ctx, p) {
+        const around = proportionalOf(ctx.state, p);
         const m = scaling4(p.value as Vec3);
         const center = p.center as Vec3 | undefined;
-        if (p.orient_type !== 'LOCAL') return transformSelection(ctx, 'RESIZE', m, center);
+        if (p.orient_type !== 'LOCAL') return transformSelection(ctx, 'RESIZE', m, center, undefined, around);
         // Blender's Resize under a constraint scales in the constraint space (transform_constraints.cc
         // applyAxisConstraintSize: smat = spacemtx · size · spacemtx⁻¹; applyObjectConstraintSize the
         // same in each object's axes)
         const along = (o: Mat4) => multiply4(o, multiply4(m, invert4(o)));
-        transformSelection(ctx, 'RESIZE', along(orientationOf(ctx, 'LOCAL')), center, along);
+        transformSelection(ctx, 'RESIZE', along(orientationOf(ctx, 'LOCAL')), center, along, around);
       },
     }),
   );

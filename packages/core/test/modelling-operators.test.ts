@@ -115,6 +115,17 @@ describe('modelling operators', () => {
     expect(vertsOf(s.mesh())[mid][2]).toBeCloseTo(0.5, 9);
     expect(Math.max(...vertsOf(s.mesh()).map((p) => p[2]))).toBeCloseTo(0.5, 9);
     s.ctx.state.proportionalEditing = false;
+    // a call says it itself, whatever the editor is set to
+    const size = { use_proportional_edit: true, proportional_size: 0.5, proportional_edit_falloff: 'LINEAR' };
+    s.run('transform.translate', { value: [0, 0, 1], ...size });
+    const next = vertsOf(s.mesh())[mid];
+    expect(next[2]).toBeCloseTo(1.5, 9);
+    const beside = vertsOf(s.mesh()).filter((p) => Math.abs(Math.hypot(p[0], p[1]) - 0.2) < 1e-6);
+    expect(beside).toHaveLength(4);
+    for (const p of beside) expect(p[2]).toBeGreaterThan(1);
+    s.run('transform.translate', { value: [0, 0, -1], ...size });
+    s.run('transform.translate', { value: [0, 0, 1] });
+    s.run('transform.translate', { value: [0, 0, -1] });
     s.run('mesh.select_all', { action: 'SELECT' });
     s.run('transform.tosphere', { value: 1, radius: 2, center: [0, 0, -1] });
     for (const p of vertsOf(s.mesh())) expect(Math.hypot(p[0], p[1], p[2] + 1)).toBeCloseTo(2, 5);
@@ -123,6 +134,25 @@ describe('modelling operators', () => {
     const moved = vertsOf(s.mesh()).map((p, i) => Math.hypot(p[0] - a[i][0], p[1] - a[i][1], p[2] - a[i][2]));
     expect(Math.max(...moved)).toBeLessThanOrEqual(0.1 + 1e-6);
     expect(Math.max(...moved)).toBeGreaterThan(0.05);
+  });
+
+  it('select by place, in the kind of the select mode', () => {
+    const s = setup('cube', { size: 2, location: [10, 0, 0] });
+    s.run('mesh.select_all', none);
+    const box = { min: [9.5, -2, 0.5], max: [12, 2, 2] };
+    expect(s.run('mesh.select_box', box)).toMatchObject({
+      selected_verts: 2,
+      selected_edges: 1,
+      selected_faces: 0,
+    });
+    s.run('mesh.select_mode', { type: 'FACE' });
+    expect(s.run('mesh.select_box', box).selected_faces).toBe(0);
+    expect(s.run('mesh.select_box', { ...box, by_center: true }).selected_faces).toBe(1);
+    const side = { min: [10.9, -2, -2], max: [11.1, 2, 2] };
+    expect(s.run('mesh.select_box', { ...side, action: 'ADD' }).selected_faces).toBe(2);
+    expect(s.run('mesh.select_box', { ...side, action: 'SUB' }).selected_faces).toBe(1);
+    s.run('mesh.select_mode', { type: 'EDGE' });
+    expect(s.run('mesh.select_box', side).selected_edges).toBe(4);
   });
 
   it('bend a bar by a quarter without changing its length', () => {

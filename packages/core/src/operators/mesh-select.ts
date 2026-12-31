@@ -5,6 +5,7 @@ import {
   loopToRegion,
   regionToLoop,
   selectAxisSide,
+  selectElements,
   selectFacesBySides,
   selectLinkedFlat,
   selectNth,
@@ -12,8 +13,10 @@ import {
   selectSimilar,
   shortestPathSelect,
 } from '../mesh/ops';
+import { buildTopology } from '../mesh/topology';
 import { OperatorError } from './context';
-import { meshToolRegistrar } from './mesh-edit-base';
+import { vec3 } from './helpers';
+import { meshToolRegistrar, WORLD } from './mesh-edit-base';
 import type { OperatorRegistry } from './registry';
 
 /*
@@ -193,6 +196,49 @@ export function registerMeshSelectOperators(reg: OperatorRegistry): void {
       const k = { X: 0, Y: 1, Z: 2 }[p.axis];
       const at = (q: Vec3): number => (p.orientation === 'LOCAL' ? q : transformPoint3(t.matrix, q))[k];
       return selectAxisSide(t.mesh, t.selection, at, { sign: p.sign, threshold: p.threshold, from: p.value });
+    },
+  });
+
+  select({
+    id: 'mesh.select_box',
+    label: 'Select in Box',
+    description:
+      'Select what lies in a box of the world, of the kind the select mode asks for: vertices, or edges and faces ' +
+      'with all their vertices in it. by_center takes the faces and edges whose middle lies in it. The way to name ' +
+      'a part of a mesh by its place, without looking up numbers.',
+    schema: z.object({
+      min: vec3.default([-1, -1, -1]).describe(`Least x, y, z in ${WORLD}`),
+      max: vec3.default([1, 1, 1]).describe(`Greatest x, y, z in ${WORLD}`),
+      action: z
+        .enum(['SET', 'ADD', 'SUB'])
+        .default('SET')
+        .describe('Select only this, add it, or take it away from the selection'),
+      by_center: z.boolean().default(false).describe('Edges and faces count by their middle'),
+    }),
+    run(ctx, t, p) {
+      const mode = ctx.state.selectMode;
+      const P = t.mesh.positions;
+      const eps = 1e-6;
+      const inside = (verts: readonly number[]): boolean => {
+        const c: Vec3 = [0, 0, 0];
+        for (const v of verts) for (let k = 0; k < 3; k++) c[k] += P[v * 3 + k] / verts.length;
+        return transformPoint3(t.matrix, c).every((x, k) => x >= p.min[k] - eps && x <= p.max[k] + eps);
+      };
+      const whole = (verts: readonly number[]): boolean =>
+        p.by_center ? inside(verts) : verts.every((v) => inside([v]));
+      const found: { verts: number[]; edges: [number, number][]; faces: number[] } = {
+        verts: [],
+        edges: [],
+        faces: [],
+      };
+      if (mode === 'FACE') t.mesh.faces.forEach((f, i) => whole(f) && found.faces.push(i));
+      else if (mode === 'EDGE') found.edges = buildTopology(t.mesh).edges.filter((e) => whole(e));
+      else for (let v = 0; v * 3 < P.length; v++) if (inside([v])) found.verts.push(v);
+      return selectElements(t.mesh, t.selection, found, {
+        extend: p.action === 'ADD',
+        deselect: p.action === 'SUB',
+        mode,
+      });
     },
   });
 

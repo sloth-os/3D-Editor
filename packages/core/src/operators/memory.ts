@@ -1926,6 +1926,7 @@ const editIds = [
   'mesh.edges_select_sharp',
   'mesh.faces_select_linked_flat',
   'mesh.select_axis',
+  'mesh.select_box',
   'mesh.select_face_by_sides',
   'sculpt.brush_stroke',
   'paint.vertex_color_stroke',

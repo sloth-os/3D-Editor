@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bevel,
+  bridgeEdgeLoops,
   buildTopology,
   convexHullOf,
   createCube,
@@ -17,6 +19,7 @@ import {
   faceNormal,
   gridFill,
   isClosedManifold,
+  knifeCut,
   loopCircle,
   loopFlatten,
   loopRelax,
@@ -255,6 +258,44 @@ describe('building faces', () => {
     expectSound(s.mesh, true);
     const flat = createPlane();
     expect(() => convexHullOf(flat, selectionFromVerts(flat, [0, 1, 2, 3]))).toThrow(/plane/);
+  });
+});
+
+describe('an opening with bevelled edges', () => {
+  it('widens at its rim, also where edges of the knife end on it', () => {
+    const ring = Array.from({ length: 16 }, (_, i): Vec3 => {
+      const a = (i / 8) * Math.PI;
+      return [0.3 * Math.cos(a) + 0.05, 0.3 * Math.sin(a) - 0.1, 2];
+    });
+    const drawn = knifeCut(createCube({ size: 2 }), [{ points: ring, cyclic: true }], {
+      direction: [0, 0, -1],
+      through: true,
+    });
+    const inner = drawn.mesh.faces.flatMap((f, i) => {
+      const flat = Math.abs(faceNormal(drawn.mesh, i)[2]) > 0.9;
+      return flat && f.every((v) => Math.hypot(vertsOf(drawn.mesh)[v][0], vertsOf(drawn.mesh)[v][1]) < 0.5)
+        ? [i]
+        : [];
+    });
+    expect(inner).toHaveLength(2);
+    const holed = bridgeEdgeLoops(drawn.mesh, selectionFromFaces(drawn.mesh, inner)).mesh;
+    expectSound(holed, true);
+    const rim = selectSharpEdges(holed, 1);
+    const p = vertsOf(holed);
+    const edges = [...rim.edges].filter((k) =>
+      k.split(',').every((v) => Math.hypot(p[Number(v)][0], p[Number(v)][1]) < 0.5),
+    );
+    expect(edges).toHaveLength(32);
+    const r = bevel(holed, selectionFromEdges(holed, edges), { offset: 0.05 });
+    expectSound(r.mesh, true);
+    const top = vertsOf(r.mesh).filter((q) => q[2] > 0.999 && Math.abs(q[0]) < 0.9);
+    expect(top).toHaveLength(16);
+    // (the corners of a polygon: a little farther than its sides)
+    for (const q of top) {
+      const d = Math.hypot(q[0] - 0.05, q[1] + 0.1);
+      expect(d).toBeGreaterThan(0.349);
+      expect(d).toBeLessThan(0.36);
+    }
   });
 });
 
