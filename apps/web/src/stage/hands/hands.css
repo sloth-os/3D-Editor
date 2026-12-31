@@ -206,3 +206,53 @@
   display: flex;
   gap: 14px;
 }
+.hand-settings .select {
+  max-width: 130px;
+  flex: none;
+}
+.weight-bones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.weight-bones li {
+  display: flex;
+  border-radius: 3px;
+}
+.weight-bones li.on {
+  background: var(--accent);
+}
+.weight-bones button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  min-height: 24px;
+  cursor: pointer;
+}
+.weight-bones .name {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  text-align: left;
+  padding: 0 8px;
+}
+.weight-bones .name i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.weight-bones .lock {
+  width: 28px;
+}
+.weight-bones .lock[aria-pressed='false'] {
+  opacity: 0.35;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .weight-bones button {
+    min-height: 38px;
+  }
+  .weight-bones .lock {
+    width: 42px;
+  }
+}

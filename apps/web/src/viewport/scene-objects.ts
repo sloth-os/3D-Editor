@@ -163,6 +163,8 @@ export function geometryFromMesh(mesh: MeshData): { geometry: THREE.BufferGeomet
     g.userData.paint = mesh.paint!.paint;
   }
   g.setIndex(new THREE.BufferAttribute(rb.indices, 1));
+  // (which vertex of the mesh each of these is: what is drawn over it by vertex needs that)
+  g.userData.vertexSource = rb.vertexSource;
   for (const grp of rb.groups) g.addGroup(grp.start, grp.count, grp.materialIndex);
   g.computeBoundingSphere();
   g.computeBoundingBox();

@@ -20,7 +20,7 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 | Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                  |                                      |
 | Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                            |                                      |
 | Shading   | Materials                                      | every tab, opens on the UV Editor                              | **Properties**, Paint                                 | Material Preview                     |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion, Weights |                                      |
 | Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                    |                                      |
 | FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                               |                                      |
 | Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                              | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
@@ -309,6 +309,34 @@ edges, patches, or a gradient to the previous colour (`texture.paint_fill`,
 `texture.paint_gradient`). **Bake** writes shade, grime, wear or the light of the scene into the
 painting (`texture.bake`); the page stands still for some seconds while it does. What painting means
 and its operators: [film-textures.md](film-textures.md#painting).
+
+## Weight Paint
+
+Which bones a skin follows, painted on the figure as it stands. The mode is in the mode list for a mesh
+that follows a skeleton; the Character workspace has the **Weights** panel beside it.
+
+The mesh shows the weights of one bone: dark blue 0, green a half, red 1, grey what no bone holds at
+all. The skeleton is drawn over it, the bone being painted in orange.
+
+| To                            | Mouse and pen                                     | Touch                         | Keys       |
+| ----------------------------- | ------------------------------------------------- | ----------------------------- | ---------- |
+| Take a bone                   | the list in the bar or the panel; the bone tool   | the same; tap the bone        | S under it |
+| Paint, add, subtract, smooth  | the tools; Ctrl takes away, Shift smooths         | the tools                     | B, A, D, O |
+| Set size and strength         | the sliders                                       | the sliders                   | F, Shift+F |
+| Paint both sides at once      | **Mirror X**: Arm.L here is Arm.R there           | the same                      | M          |
+| Reach through the limb        | **Through**: also what lies behind                | the same                      | T          |
+| Let the other bones share     | **Sum 1**: the weights of each vertex stay 1      | the same                      | N          |
+| Bend the bone while painting  | **Bend** turns it; the letter says about which axis | the same                    |            |
+| Put it straight again         | click the value, or **Straight**                  | the same                      | Alt+R      |
+
+- Beside the brush stand the number of the vertex under it and its weights, the largest first.
+- The bend is only shown: the pose of the figure stays what it was. The skin follows when the brush is
+  lifted.
+- The Weights panel lists the bones with the number of vertices each holds. A lock keeps a bone's
+  weights as they are while others are painted. It also smooths a whole skin, copies one side to the
+  other, keeps the four strongest bones of each vertex, makes the sums 1, and binds a mesh that has no
+  weights yet.
+- A stroke is one `object.vertex_group_stroke` and one undo step, vertex for vertex what was shown.
 
 ## UV Editor
 

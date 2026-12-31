@@ -29,6 +29,11 @@ modeModules.TEXTURE_PAINT = {
   menu: 'Paint',
   load: () => import('../stage/paint/paint-tools'),
 };
+modeModules.WEIGHT_PAINT = {
+  label: 'Weight Paint',
+  menu: 'Weights',
+  load: () => import('../stage/weights/weight-tools'),
+};
 finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
 mediaImport.load = () => import('../io/media');
@@ -194,6 +199,14 @@ registerPanel({
   workspaces: ['Character'],
   before: 'pose',
   load: () => import('../stage/creator/CreatorPanel').then((m) => m.CreatorPanel),
+});
+
+registerPanel({
+  id: 'weights',
+  label: 'Weights',
+  slot: 'right',
+  workspaces: ['Character'],
+  load: () => import('../stage/weights/WeightPanel').then((m) => m.WeightPanel),
 });
 
 registerPanel({

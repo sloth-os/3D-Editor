@@ -38,7 +38,14 @@ export {
 } from './stroke';
 export { LivePainting, RestFinder, liftBrush, type DrawnStroke, type StrokeStyle } from './live-stroke';
 export { SurfaceRays, type SurfaceHit } from './surface-rays';
-export { facesInsideOut, flatUVs, nearestOnSurface, surfaceAtlas, type SurfaceAtlas } from './surface';
+export {
+  facesInsideOut,
+  flatUVs,
+  nearestOnSurface,
+  nearestWeights,
+  surfaceAtlas,
+  type SurfaceAtlas,
+} from './surface';
 export {
   MAX_KEPT_STROKES,
   MeshPaint,
