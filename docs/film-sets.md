@@ -161,6 +161,10 @@ their ids.
 of an outdoor set. What stands there is lifted with the ground, marks and cameras too; grass and
 small things in the way of a path go. A big thing in the way is named in a warning.
 
+The land knows what covers it: rock on what is steep, sand at the water, earth on a path. Each has a
+material of its own in the colour of the ground, so that a [texture](film-textures.md) and a
+[footstep](film-sound.md) fit the place.
+
 | Parameter | Values                                    | Default                    | Meaning                                                                  |
 | --------- | ----------------------------------------- | -------------------------- | ------------------------------------------------------------------------ |
 | `set`     | id or name                                | (needed)                   | The set                                                                  |

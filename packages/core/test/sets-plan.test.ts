@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SET_KINDS, planSet, type SetKindDef } from '../src/sets';
+import { SET_KINDS, planSet, type SetKindDef, type SetRequest } from '../src/sets';
 import { SET_MOST } from '../src/sets/costs';
 import { SET_PROPS, buildProp, propKey } from '../src/sets/props';
 import { SET_TOKENS } from '../src/sets/palette';
@@ -103,6 +103,40 @@ describe('kinds of sets', () => {
       }
     },
   );
+
+  it('says what covers the land: faces of rock, sand and earth have slots of their own', () => {
+    const ground = (kind: string, more: Partial<SetRequest> = {}) => {
+      const plan = planSet({ kind, seed: 4, ...more });
+      const s = plan.surfaces.find((q) => q.key === 'ground')!;
+      const share = (slot: string, of = (_: number) => true) => {
+        const faces = s.face_slots.filter((_, i) => of(i));
+        return faces.filter((i) => s.slots[i] === slot).length / faces.length;
+      };
+      return { plan, s, share };
+    };
+    const { plan, s, share } = ground('COAST', { variant: 'LIGHTHOUSE_ISLAND' });
+    expect(s.slots).toEqual(
+      expect.arrayContaining(['ground', 'ground_stone', 'ground_sand', 'ground_earth']),
+    );
+    expect(s.face_slots).toHaveLength(s.faces.length);
+    // the colour is in the vertices: every slot has the same one
+    for (const slot of s.slots) expect(plan.palette[slot]).toBe(plan.palette.ground);
+    const up = (i: number): number => {
+      const [a, b, c] = s.faces[i].map((v) => s.positions.slice(v * 3, v * 3 + 3));
+      const [u, v] = [b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k])];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      return n[2] / Math.hypot(...n);
+    };
+    const dry = (i: number) => s.faces[i].every((v) => s.positions[v * 3 + 2] > 3);
+    // a cliff is rock, what lies level above the sea is not
+    expect(share('ground_stone', (i) => dry(i) && up(i) < 0.6)).toBeGreaterThan(0.9);
+    expect(share('ground_stone', (i) => dry(i) && up(i) > 0.97)).toBeLessThan(0.1);
+    // what the open ground is made of anyway is no cover, and snow lies on paths too
+    expect(ground('DESERT').s.slots).not.toContain('ground_sand');
+    expect(ground('CAVE').s.slots).not.toContain('ground_stone');
+    expect(ground('FOREST', { season: 'WINTER' }).s.slots).not.toContain('ground_earth');
+    expect(ground('FOREST').share('ground_earth')).toBeGreaterThan(0.01);
+  }, 60_000);
 
   it.each(
     KINDS.flatMap((k) => [true, false].map((high) => ({ id: k.id, end: high ? 'most' : 'least', high }))),
