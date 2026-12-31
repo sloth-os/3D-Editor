@@ -380,11 +380,11 @@ Each agent has its own selection, active object and mode, separate from every hu
     `OVERCAST`) plus `sun_elevation` and `sun_rotation` (radians; azimuth counter-clockwise from
     +Y; about 3.9 lights a scene seen from Blender's default camera direction from the front).
     `world.sky_set` also sets zenith, horizon and ground colours;
-  - **a picture of a place** (HDRI): `media_import` with an `.hdr` file, or
+  - **a picture of a place** (HDRI): `media_import` with an `.hdr` or `.exr` file, or
     `world.environment_set {data_base64}`, lights the scene as that place would and stands behind
     it. The sun in it throws shadows; `sun_rotation` turns the picture until its sun stands there,
-    and the answer says how high it stands and how much light falls on the ground
-    ([light from a picture](film-look.md#light-from-a-picture-of-a-place));
+    and the answer says how high it stands and how much light falls on the ground ([light from a
+    picture](film-look.md#light-from-a-picture-of-a-place));
   - `environment: "NONE"` with `world_color` and `world_strength` for a plain background;
   - mist: `mist_distance` (metres at which it reaches 95 %) and `mist_color`;
   - the studio environment lights the scene but is hidden from the background by default (the

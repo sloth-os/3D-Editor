@@ -287,7 +287,8 @@ export type ExportFileKind =
   | 'film'
   | 'subtitles'
   | 'sound'
-  | 'text';
+  | 'text'
+  | 'layers';
 
 /** A file an export wrote. */
 export interface ExportFile {

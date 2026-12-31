@@ -4,6 +4,7 @@ import {
   MAX_SOUND_BYTES,
   base64Encode,
   cuesInSeconds,
+  isOpenEXR,
   isRadiance,
   parseFountain,
   readSubtitles,
@@ -57,7 +58,7 @@ export const MEDIA: readonly MediaRow[] = [
     kind: 'image',
     noun: 'picture',
     extensions: MEDIA_EXTENSIONS.image,
-    mime: /^image\/(?!svg|vnd\.radiance|x-hdr)/,
+    mime: /^image\/(?!svg|vnd\.radiance|x-hdr|x-exr|aces)/,
     operator: 'texture.image_import',
     most: MAX_IMAGE_FILE_BYTES,
     tooLarge: 'save it smaller: 2048 pixels a side are enough for most surfaces',
@@ -72,12 +73,12 @@ export const MEDIA: readonly MediaRow[] = [
     kind: 'panorama',
     noun: 'picture of a place',
     extensions: MEDIA_EXTENSIONS.panorama,
-    mime: /^image\/(vnd\.radiance|x-hdr)/,
+    mime: /^image\/(vnd\.radiance|x-hdr|x-exr|aces)/,
     operator: 'world.environment_set',
     most: 128 * MB,
     tooLarge: 'take a smaller one: 4096 pixels across are plenty',
     async prepare(file, bytes) {
-      const ready = isRadiance(bytes) || readsAsItIs(bytes) ? bytes : await asPng(file);
+      const ready = isRadiance(bytes) || isOpenEXR(bytes) || readsAsItIs(bytes) ? bytes : await asPng(file);
       return { params: { data_base64: base64Encode(ready), name: baseName(file) } };
     },
     done: (file, r) =>
@@ -307,8 +308,6 @@ export async function importMedia(file: File, target: MediaTarget = {}): Promise
   };
   const row = target.as ? MEDIA.find((r) => r.kind === target.as)! : mediaRowOf(file);
   if (!row) {
-    if (extensionOf(file.name) === 'exr')
-      return refuse(`${file.name}: OpenEXR files are not read here. Take the same picture as .hdr`);
     if (extensionOf(file.name) === 'woff2')
       return refuse(`${file.name}: WOFF2 fonts are not read here. Take the font’s .ttf, .otf or .woff file`);
     return refuse(`${file.name} is not a file the editor takes`);

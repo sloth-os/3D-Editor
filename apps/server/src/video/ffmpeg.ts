@@ -173,6 +173,33 @@ export function keyframeExpression(frames: readonly number[]): string {
   return `expr:${list.map((f) => `eq(n,${f})`).join('+')}`;
 }
 
+/** How every encoder begins: raw frames on stdin, nothing else. */
+export function rawInputArgs(s: Pick<EncodeSettings, 'width' | 'height' | 'fps' | 'input'>): string[] {
+  const size = `${s.width}x${s.height}`;
+  return [
+    ...['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'],
+    ...['-f', 'rawvideo', '-pix_fmt', s.input, '-s', size, '-framerate', fpsRational(s.fps).text],
+    ...['-i', 'pipe:0', '-an', '-sn', '-dn'],
+  ];
+}
+
+/**
+ * RGB frames as video of a pixel format in BT.709, limited range, and tagged as such. The frames carry the
+ * tags themselves (setparams): ffmpeg 7.1 and later give the encoder the colour properties of the frames it
+ * receives, and raw frames have no primaries or transfer, so the encoder options alone left them unset there
+ * (ffmpeg 8 tagged only matrix and range). The options stay for older versions, which take them from the
+ * encoder instead.
+ */
+export function bt709Args(pixels: string): string[] {
+  return [
+    '-vf',
+    `scale=out_color_matrix=bt709:out_range=tv,format=${pixels},` +
+      'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+    ...['-color_range', 'tv', '-colorspace', 'bt709'],
+    ...['-color_primaries', 'bt709', '-color_trc', 'bt709'],
+  ];
+}
+
 /**
  * The ffmpeg arguments that encode raw frames from stdin into `output`:
  * - h264: libx264 without B-frames (stream-copy cuts at the forced keyframes are frame-exact),
@@ -185,48 +212,12 @@ export function keyframeExpression(frames: readonly number[]): string {
 export function encoderArgs(s: EncodeSettings): string[] {
   if (!(s.width >= 2 && s.height >= 2 && s.width % 2 === 0 && s.height % 2 === 0))
     throw new Error(`video size ${s.width}×${s.height} must be even`);
-  const rate = fpsRational(s.fps);
-  const gop = Math.max(1, Math.round(2 * fpsValue(rate)));
+  const gop = Math.max(1, Math.round(2 * fpsValue(fpsRational(s.fps))));
   const q = s.encoding ?? QUALITY_ENCODING[s.quality];
   const threads = ['-threads', String(Math.max(1, Math.round(s.threads ?? x264Threads(s.height))))];
-  const args = [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-nostdin',
-    '-y',
-    '-f',
-    'rawvideo',
-    '-pix_fmt',
-    s.input,
-    '-s',
-    `${s.width}x${s.height}`,
-    '-framerate',
-    rate.text,
-    '-i',
-    'pipe:0',
-    '-an',
-    '-sn',
-    '-dn',
-  ];
+  const args = rawInputArgs(s);
   const keys = ['-g', String(gop), '-force_key_frames', keyframeExpression(s.keyframes)];
-  // The frames carry the BT.709 tags themselves (setparams): ffmpeg 7.1 and later give the encoder
-  // the colour properties of the frames it receives, and raw frames have no primaries or transfer,
-  // so the encoder options alone left them unset there (ffmpeg 8 tagged only matrix and range).
-  // The options stay for older versions, which take them from the encoder instead.
-  const bt709 = [
-    '-vf',
-    'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,' +
-      'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
-    '-color_range',
-    'tv',
-    '-colorspace',
-    'bt709',
-    '-color_primaries',
-    'bt709',
-    '-color_trc',
-    'bt709',
-  ];
+  const bt709 = bt709Args('yuv420p');
   if (s.codec === 'lossless')
     args.push(
       '-c:v',

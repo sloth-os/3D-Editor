@@ -49,21 +49,23 @@ export const SERVER_GROWTH_BYTES = 256 * MiB;
  */
 export const RENDER_PROCESS_SLACK_BYTES = 128 * MiB;
 
+/** What an export encodes with: the streams of a video export, a film's master. */
+export type EncoderCodec = StreamSpec['codec'] | 'prores';
+
 /**
  * Peak resident memory of one ffmpeg encoder of an export (encoderArgs), a fixed part and a part
  * per pixel of the video: measured from 1280×720 to 3840×2160 with 6 encoder threads (libx264's
  * default on 4 cores), rounded up by about 15 %.
  */
-const ENCODER_BYTES: Record<
-  'h264' | 'vp9' | 'lossless',
-  Record<VideoExportParams['quality'], [number, number]>
-> = {
+const ENCODER_BYTES: Record<EncoderCodec, Record<VideoExportParams['quality'], [number, number]>> = {
   // libx264 (preset veryfast / medium / slow): mostly its lookahead
   h264: { draft: [64 * MiB, 150], standard: [80 * MiB, 270], high: [112 * MiB, 290] },
   // libvpx-vp9 (row-mt; measured at standard, taken for the other speeds too)
   vp9: { draft: [112 * MiB, 160], standard: [112 * MiB, 160], high: [112 * MiB, 160] },
   // libx264rgb, preset veryfast, qp 0 (data passes), whatever the quality
   lossless: { draft: [64 * MiB, 240], standard: [64 * MiB, 240], high: [64 * MiB, 240] },
+  // prores_ks: a few frames at a time (4444, the largest: 97, 157 and 439 MiB at 720p, 1080p, 2160p)
+  prores: { draft: [64 * MiB, 60], standard: [64 * MiB, 60], high: [64 * MiB, 60] },
 };
 
 /**
@@ -234,7 +236,7 @@ export function serverBytes(capacity: number, resultBytes: number, maxBytesAhead
  * `threads`: the x264 encoders' threads, which the export passes them (ffmpeg.ts `x264Threads`).
  */
 export function ffmpegBytes(
-  streams: readonly Pick<StreamSpec, 'codec'>[],
+  streams: readonly { codec: EncoderCodec }[],
   quality: VideoExportParams['quality'],
   width: number,
   height: number,
@@ -246,7 +248,8 @@ export function ffmpegBytes(
   for (const s of streams) {
     const [fixed, perPixel] = ENCODER_BYTES[s.codec][quality];
     bytes += fixed + perPixel * px;
-    if (s.codec !== 'vp9') bytes += extraThreads * X264_BYTES_PER_PIXEL_PER_THREAD * px;
+    if (s.codec === 'h264' || s.codec === 'lossless')
+      bytes += extraThreads * X264_BYTES_PER_PIXEL_PER_THREAD * px;
   }
   return bytes;
 }

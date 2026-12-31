@@ -1,17 +1,22 @@
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import {
   SILENT_LUFS,
   SOUND_BUSES,
+  encodeOpenEXR,
   layFilmSheet,
   mixFilm,
   physicsMatrices,
   renderFilmFrame,
+  renderFilmLayers,
   shotPictureKey,
   withScenes,
   type ExportRenderDocument,
   type FilmFrameOptions,
+  type FilmLayerOptions,
+  type LayerCamera,
   type PhysicsFrame,
   type SceneDoc,
   type SheetLayoutOptions,
@@ -25,8 +30,8 @@ import { WavFile } from './wav-file';
 
 /*
  * What a render process does for a film export: a frame of the film, with the pictures of its shots
- * taken from the kept ones or kept; the mix as WAV files; the contact sheet. The server only passes
- * frames on to ffmpeg.
+ * taken from the kept ones or kept; a picture of a shot as layers; the mix as WAV files; the contact
+ * sheet. The server only passes on what is ready: to ffmpeg, into archives.
  */
 
 /** Where the pictures of shots are kept, and the renderer they are of. */
@@ -104,6 +109,41 @@ export function drawFilmFrame(entry: ExportRenderDocument, req: FilmFrameRequest
   try {
     const { width, height, data } = renderFilmFrame(entry, req.frame, { ...req.options, shotPicture });
     return { width, height, data, ...out, ms: performance.now() - t0, ...(problem ? { problem } : {}) };
+  } finally {
+    entry.physics = null;
+  }
+}
+
+// ---------------------------------------------------------------------------- layers
+
+export interface FilmLayersRequest {
+  /** The shot's id, and the scene frame it is drawn at. */
+  shot: string;
+  scene_frame: number;
+  options: FilmLayerOptions;
+  physics?: PhysicsFrame[];
+}
+
+export interface FilmLayersResult {
+  /** The OpenEXR file, and the CRC-32 of its bytes. */
+  data: Uint8Array;
+  crc: number;
+  camera: LayerCamera;
+  ms: number;
+}
+
+/** Light pictures pack nearly as small at this level as at the best one, in a third of the time. */
+const PACKING = 4;
+
+/** Draws a shot of the film as layers and writes them into an OpenEXR file. */
+export function drawFilmLayers(entry: ExportRenderDocument, req: FilmLayersRequest): FilmLayersResult {
+  const t0 = performance.now();
+  const p = req.physics?.find((x) => x.frame === req.scene_frame);
+  entry.physics = p ? { frame: p.frame, matrices: physicsMatrices(p) } : null;
+  try {
+    const { image, camera } = renderFilmLayers(entry, req.shot, req.scene_frame, req.options);
+    const data = encodeOpenEXR(image, { deflate: (b) => deflateSync(b, { level: PACKING }) });
+    return { data, crc: crc32(data), camera, ms: performance.now() - t0 };
   } finally {
     entry.physics = null;
   }

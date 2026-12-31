@@ -132,18 +132,18 @@ renderer, and for copies when their source or what copies them has it.
 
 A round picture of a place (an equirectangular panorama, twice as wide as high) lights a scene as
 that place would and stands behind it. Lamps and the sun are thousands of times brighter than what a
-PNG or JPEG file can say, so pictures for lighting are Radiance files (`.hdr`, "HDRI"). They keep
-the brightness of everything in them.
+PNG or JPEG file can say, so pictures for lighting ("HDRI") are Radiance files (`.hdr`) or OpenEXR
+files (`.exr`). They keep the brightness of everything in them.
 
 - `world.environment_set {data_base64}` brings one in and lights the world with it; `image` names
-  one that is in the project. `media_import` takes `.hdr` files to the same operator, and in the
-  browser the World tab has **Picture (HDRI)** with a file button. PNG and JPEG panoramas work too;
-  they light evenly, for want of a sun.
+  one that is in the project. `media_import` takes `.hdr` and `.exr` files to the same operator, and
+  in the browser the World tab has **Picture (HDRI)** with a file button. An `.exr` is kept in the
+  project as an `.hdr`. PNG and JPEG panoramas work too; they light evenly, for want of a sun.
 - `sun_rotation` turns the picture until its sun stands where it is wanted, counted like that of
   `world.sky_set`; `rotation` turns it by hand. `strength` makes it brighter or darker. The answer
   says where the sun is, how strong it is and how much light arrives on level ground, so that two
   pictures can be made alike.
-- **The sun of the picture shines as a lamp, with shadows.** It is the brightest place of an `.hdr`
+- **The sun of the picture shines as a lamp, with shadows.** It is the brightest place of such a
   file, if that is small and brings a good part of the light: it is taken out of the soft light of
   the sky and lights the scene with the strength, colour, direction and size it has in the picture.
   `sun: false` leaves it in the soft light, without shadows. The path tracer samples the picture
@@ -294,7 +294,9 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   the grain and the blur of the camera out; `filmFrame` is what the grain goes by; `range` are the
   frames of the shot, which the shutter never leaves.
 - `decodeRadiance(bytes)` (`io/radiance.ts`) reads `.hdr` files and `encodeRadiance` writes them;
-  `render/panorama.ts` samples a round picture of either kind and finds its sun (`panoramaSun`).
+  `decodeOpenEXR` (`io/openexr-read.ts`) and `encodeOpenEXR` (`io/openexr.ts`) do so for `.exr`, and
+  `radianceFromOpenEXR` makes the one of the other; `render/panorama.ts` samples a round picture of
+  either kind and finds its sun (`panoramaSun`).
 - `renderSceneSoftware` draws these only when asked: `shutter`, `lensBlur` and `filmLight`. Without
   them its pictures are the same, byte for byte, as without this chapter.
 - `render/film-blur.ts` spreads the light of every pixel along its way and over its disc, from back
@@ -319,7 +321,9 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
 
 - The viewport, desk pictures and the path tracer show none of the film's values of materials and no
   steps, lines or beams; ground mist (`mist_height`) shows in pictures of the film and the desk.
-- Of high-range pictures only `.hdr` is read, no OpenEXR (`.exr`): most libraries offer both. A
+- OpenEXR files are read if they have one part in scan lines, unpacked or packed with RLE, ZIP, PIZ
+  or PXR24, as libraries offer them; tiles, several parts, deep pixels and the packings B44 and DWA
+  are refused in words. Of the layers in a file `R`, `G` and `B` or those of `Combined` are taken. A
   picture has one sun at most; other strong lamps in it light softly. It lies infinitely far away:
   nothing in it can be walked up to, and the ground of the scene is not the ground of the picture.
 - Beams are followed through every sixth pixel (every fourth in `high`) and stay soft; a bar thinner

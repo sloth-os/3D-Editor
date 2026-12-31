@@ -3,6 +3,7 @@ export * from './finish';
 export * from './glow';
 export * from './grade';
 export * from './grain';
+export * from './layers';
 export * from './lens';
 export * from './lut';
 export * from './match';

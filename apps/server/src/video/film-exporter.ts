@@ -2,12 +2,15 @@ import { rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   SOUND_BUSES,
+  aboutLayerFileBytes,
   downscaleRGBA,
   estimateFilmFrameBytes,
+  estimateFilmLayersBytes,
   estimateRenderMemory,
   filmCreditsText,
   filmCues,
   filmFramePlan,
+  filmLayerShots,
   filmSheetFrames,
   filmShotList,
   planFilmExport,
@@ -16,6 +19,7 @@ import {
   simulatesRigidBodies,
   writeSrt,
   writeVtt,
+  type FilmCodec,
   type FilmExportParams,
   type FilmExportPlan,
   type FilmFrameOptions,
@@ -25,7 +29,7 @@ import {
   type SoundBus,
 } from '@3d-editor/core';
 import { ToolError } from '../mcp/agent';
-import type { FilmFrameResult, FilmPictures, FilmSoundResult } from '../render/film';
+import type { FilmFrameResult, FilmLayersResult, FilmPictures, FilmSoundResult } from '../render/film';
 import { freeDisk } from '../render/picture-store';
 import type { RenderThread } from '../render/pool';
 import type { DocRef, PhysicsFrame, RawFrame } from '../render/protocol';
@@ -44,7 +48,8 @@ import {
 } from './exporter';
 import { FfmpegProcess, posterArgs, runFfmpeg } from './ffmpeg';
 import { checkFilm, type FilmCheck } from './film-check';
-import { FILM_ENCODER_MEMORY, filmEncoderArgs, filmMuxArgs } from './film-ffmpeg';
+import { FILM_ENCODER_MEMORY, filmCodec, filmEncoderArgs, filmExtension, filmMuxArgs } from './film-ffmpeg';
+import { LayerArchives, layerPictures } from './film-layers';
 import {
   RENDER_PROCESS_SLACK_BYTES,
   ffmpegBytes,
@@ -63,14 +68,15 @@ import type { ExportFile, ExportProgress } from './index';
 /*
  * One film export, run from its snapshot (docs/film-export.md): the mix first, then the pictures, each
  * once (a frame that shows what the one before it shows is written again), drawn by the leased render
- * processes and written in order into ffmpeg; then the file with both, a check of it, and what lies
- * beside it. The render processes keep the pictures of shots they draw (render/picture-store.ts), so
+ * processes and written in order into ffmpeg; the shots once more as layers, when they are asked for;
+ * then the file with both, a check of it, and what lies beside it. The render processes keep the pictures
+ * of shots they draw (render/picture-store.ts), so
  * that the next export, and this one started again after the server stopped, draws only what is new.
  *
  * Leases, memory and render processes that die are treated as in a video export (exporter.ts).
  */
 
-/** Free space on the disk below which no more pictures are kept. */
+/** Free space on the disk below which no more pictures are kept, and no more layers drawn. */
 const MIN_FREE_BYTES = 2 * 1024 ** 3;
 /** Pictures on a film's contact sheet at most, and how large (the longer side). */
 const MAX_SHEET = 60;
@@ -156,14 +162,18 @@ export function planFilm(doc: SceneDoc, params: FilmExportParams): FilmExportPla
   }
 }
 
-/** What a render process needs to draw pictures of the film, on top of its base. */
+/** What a render process needs to draw pictures of the film (and its layers), on top of its base. */
 export function filmProcessNeeds(
   doc: SceneDoc,
   options: Pick<FilmFrameOptions, 'width' | 'height' | 'quality'>,
+  layers: FilmExportParams['layers'] = [],
 ): RenderProcessEstimate {
   const { width, height } = options;
   const scene = estimateRenderMemory(doc).bytes;
-  const buffers = estimateFilmFrameBytes(doc, options);
+  const buffers = Math.max(
+    estimateFilmFrameBytes(doc, options),
+    layers.length ? estimateFilmLayersBytes(doc, { ...options, layers }) : 0,
+  );
   // the frame on its way to the server, and a kept picture being packed or unpacked
   const frame = 2 * width * height * 4 + 2 * width * height * 3;
   return {
@@ -175,16 +185,22 @@ export function filmProcessNeeds(
   };
 }
 
+/** Bytes to keep free for a picture with layers on its way: packed they are far smaller than they could be. */
+const layerItemBytes = (layers: FilmExportParams['layers'], width: number, height: number): number =>
+  2 * aboutLayerFileBytes(layers, width, height);
+
 /** What a film export needs of the machine (memory.ts). */
 export function filmNeeds(
   doc: SceneDoc,
   plan: FilmExportPlan,
   params: FilmExportParams,
-  codec: 'h264' | 'vp9',
+  codec: FilmCodec,
   capacity: number,
 ): ExportNeeds {
   const { width, height } = plan;
-  const frame = width * height * 4;
+  const { layers } = params;
+  // what waits for its turn to be written
+  const frame = Math.max(width * height * 4, layers.length ? layerItemBytes(layers, width, height) : 0);
   // decoded sounds stay in the process that mixes them: two channels of 32-bit numbers
   const sounds = params.audio
     ? doc.listSounds().reduce((n, s) => n + (s.source === 'FILE' ? s.duration * 48000 * 8 : 0), 0)
@@ -192,7 +208,7 @@ export function filmNeeds(
   const small = 4 * SHEET_SIDE * SHEET_SIDE * MAX_SHEET;
   return {
     capacity: Math.max(1, capacity),
-    process: filmProcessNeeds(doc, plan.options),
+    process: filmProcessNeeds(doc, plan.options, layers),
     ffmpeg: ffmpegBytes([{ codec }], FILM_ENCODER_MEMORY[params.video_quality], width, height),
     server: serverBytes(Math.max(1, capacity), frame, MAX_BYTES_AHEAD) + sounds + small,
     encoders: 1,
@@ -260,12 +276,13 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
   plan.warnings.forEach(warn);
   const { width, height, fps } = plan;
   const film = snapshot.getFilm();
-  let codec = params.codec;
+  let codec = filmCodec(params.codec, env.encoders);
   let audio = params.audio;
-  if (codec === 'vp9' && !(env.encoders.has('libvpx-vp9') && (!audio || env.encoders.has('libopus')))) {
-    warn("codec vp9: this server's ffmpeg has no libvpx-vp9 or libopus encoder, so the film is an H.264 MP4");
-    codec = 'h264';
-  }
+  if (codec === 'vp9' && audio && !env.encoders.has('libopus')) codec = 'h264';
+  if (codec !== params.codec)
+    warn(
+      `codec ${params.codec}: this server's ffmpeg has no ${codec === 'h264' && params.codec === 'vp9' ? 'libvpx-vp9 or libopus' : 'prores_ks'} encoder, so the film is an H.264 MP4`,
+    );
   if (audio && codec === 'h264' && !env.encoders.has('aac')) {
     warn("this server's ffmpeg has no AAC encoder: the film has no sound track, its mix is in the WAV file");
     audio = false;
@@ -293,6 +310,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     lap = now;
   };
   let encoder: FfmpegProcess | null = null;
+  let archives: LayerArchives | null = null;
   let buffersReleased = false;
   const releaseBuffers = () => {
     if (buffersReleased) return;
@@ -320,6 +338,72 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     }
   };
 
+  const simulates = simulatesRigidBodies(snapshot);
+  const deathsOf = new Map<string, number>();
+  /** Counts a render process that ended at some work; false: it was that work, again and again. */
+  const died = (work: string, err: Error): boolean => {
+    deaths.push(err);
+    if (notTheCause(err)) return true;
+    const n = (deathsOf.get(work) ?? 0) + 1;
+    deathsOf.set(work, n);
+    return n < MAX_PROCESS_DEATHS;
+  };
+
+  /** Has pictures drawn by the leased render processes and written in order, a part of them at a time. */
+  const inOrder = async <T>(work: {
+    name: string;
+    count: number;
+    /** Bytes of a picture on its way. */
+    itemBytes: number;
+    /** The scene frames a picture shows. */
+    sceneFrames(i: number): number[];
+    /** Before each part. */
+    before(): Promise<void>;
+    render(i: number, t: RenderThread, physics: PhysicsFrame[] | undefined): Promise<T>;
+    write(i: number, picture: T): Promise<void>;
+  }): Promise<void> => {
+    for (let base = 0; base < work.count;) {
+      if (signal.aborted) throw cancelled();
+      await work.before();
+      const count = Math.min(SEGMENT_FRAMES, work.count - base);
+      const lease = await renderer.pool.lease(memory.processes, signal);
+      for (const t of lease.threads) used.add(t);
+      try {
+        if (lease.threads.some((t) => t.kind === 'main')) throw mainThreadError();
+        let physics: Map<number, PhysicsFrame> | null = null;
+        if (simulates) {
+          const first = lease.threads.find((t) => t.alive) ?? lease.threads[0];
+          const at = Array.from({ length: count }, (_, i) => work.sceneFrames(base + i)).flat();
+          if (at.length) physics = await renderer.physics(snapshot, doc, at, first, signal);
+          if (!first.alive) {
+            if (!died('physics', new Error('the simulation of rigid bodies ended its render process')))
+              throw new Error('the simulation of rigid bodies ended its render process again and again');
+            continue;
+          }
+        }
+        const from = base;
+        const { done } = await renderInOrder<T, RenderThread>({
+          count,
+          threads: lease.threads,
+          maxAhead: 2 * lease.threads.length,
+          maxBytes: MAX_BYTES_AHEAD,
+          itemBytes: work.itemBytes,
+          signal,
+          stopAfterMs: SEGMENT_MS,
+          retryAfterDeath: (i, err) => died(`${work.name} ${from + i}`, err),
+          render: (i, t) => {
+            const simulated = physics && work.sceneFrames(from + i).flatMap((f) => physics.get(f) ?? []);
+            return work.render(from + i, t, simulated?.length ? simulated : undefined);
+          },
+          write: (i, picture) => work.write(from + i, picture),
+        });
+        base += done;
+      } finally {
+        lease.release();
+      }
+    }
+  };
+
   try {
     input.onStatus('running');
     const files: ExportFile[] = [];
@@ -335,6 +419,15 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
       keep.add(name);
     };
     const { runs, frames } = await planRuns(snapshot, plan, signal);
+    const layered = params.layers.length ? layerPictures(filmLayerShots(snapshot, plan, frames)) : [];
+    if (params.layers.length) {
+      const drawn = new Set(layered.map((x) => x.shot.id));
+      const without = plan.shots.filter((s) => !drawn.has(s.id)).map((s) => s.name);
+      if (without.length)
+        warn(
+          `no layers of shots that show a storyboard panel or a slate: ${without.slice(0, 12).join(', ')}`,
+        );
+    }
     mark('plan');
 
     // ---------------------------------------------------------------- sound
@@ -383,7 +476,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     mark('sound');
 
     // ---------------------------------------------------------------- picture
-    const picture = `.picture.${codec === 'vp9' ? 'webm' : 'mp4'}`;
+    const picture = `.picture.${filmExtension(codec)}`;
     encoder = new FfmpegProcess(
       env.ffmpegPath,
       filmEncoderArgs({
@@ -408,20 +501,20 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     const posterAt = params.files.includes('poster') ? plan.poster - plan.from : -1;
     let poster: Promise<void> | null = null;
     const pictures = { drawn: 0, kept: 0, repeated: plan.frames - runs.length };
-    const simulates = simulatesRigidBodies(snapshot);
     const pace = new Pace();
     pace.add(0);
     let written = 0;
     let stored = 0;
-    const progress = (run: Run) => {
+    const total = plan.frames + layered.reduce((n, x) => n + x.frames.length, 0);
+    const progress = (shot: string | null) => {
       const speed = pace.add(written);
       input.onProgress({
         frames_done: written,
-        frames_total: plan.frames,
-        fraction: written / plan.frames,
+        frames_total: total,
+        fraction: written / total,
         fps: Math.round(speed * 100) / 100,
-        eta_s: speed > 0 ? Math.round((plan.frames - written) / speed) : null,
-        shot: run.plan.shots[0]?.shot ?? null,
+        eta_s: speed > 0 ? Math.round((total - written) / speed) : null,
+        shot,
       });
     };
 
@@ -454,80 +547,87 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
       env.onPictures?.(img.drawn, img.kept);
       if (img.problem) warn(`pictures could not be kept for the next export: ${img.problem}`);
       input.onFilm({ pictures: { ...pictures } });
-      progress(run);
+      progress(run.plan.shots[0]?.shot ?? null);
     };
 
-    const deathsOf = new Map<number, number>();
-    const died = (key: number, err: Error): boolean => {
-      deaths.push(err);
-      if (notTheCause(err)) return true;
-      const n = (deathsOf.get(key) ?? 0) + 1;
-      deathsOf.set(key, n);
-      return n < MAX_PROCESS_DEATHS;
-    };
-    for (let r = 0; r < runs.length;) {
-      if (signal.aborted) throw cancelled();
-      let store: FilmPictures | undefined;
-      if (env.pictures) {
+    let store: FilmPictures | undefined;
+    await inOrder<FilmFrameResult>({
+      name: 'frame',
+      count: runs.length,
+      itemBytes: width * height * 4,
+      sceneFrames: (i) => runs[i].plan.shots.filter((s) => s.source === 'SHOT').map((s) => s.scene_frame),
+      before: async () => {
+        if (!env.pictures) return;
         const room = (await freeDisk(env.pictures.dir)) > MIN_FREE_BYTES;
         if (!room) warn('the disk is nearly full: pictures are not kept for the next export');
         store = { ...env.pictures, read: params.reuse, write: room };
-      }
-      const lease = await renderer.pool.lease(memory.processes, signal);
-      for (const t of lease.threads) used.add(t);
-      try {
-        if (lease.threads.some((t) => t.kind === 'main')) throw mainThreadError();
-        const part = runs.slice(r, r + SEGMENT_FRAMES);
-        let physics: Map<number, PhysicsFrame> | null = null;
-        if (simulates) {
-          const first = lease.threads.find((t) => t.alive) ?? lease.threads[0];
-          const at = part.flatMap((x) =>
-            x.plan.shots.filter((s) => s.source === 'SHOT').map((s) => s.scene_frame),
-          );
-          if (at.length) physics = await renderer.physics(snapshot, doc, at, first, signal);
-          if (!first.alive) {
-            if (!died(-1, new Error('the simulation of rigid bodies ended its render process')))
-              throw new Error('the simulation of rigid bodies ended its render process again and again');
-            continue;
-          }
-        }
-        const base = r;
-        const done = await renderInOrder<FilmFrameResult, RenderThread>({
-          count: part.length,
-          threads: lease.threads,
-          maxAhead: 2 * lease.threads.length,
-          maxBytes: MAX_BYTES_AHEAD,
-          itemBytes: width * height * 4,
-          signal,
-          stopAfterMs: SEGMENT_MS,
-          retryAfterDeath: (i, err) => died(base + i, err),
-          render: (i, t) => {
-            const { start, plan: p } = part[i];
-            const simulated = physics ? p.shots.flatMap((s) => physics.get(s.scene_frame) ?? []) : undefined;
-            return t.call<FilmFrameResult>({
-              type: 'film-frame',
-              doc,
-              frame: plan.from + start,
-              options: plan.options,
-              ...(store ? { pictures: store } : {}),
-              ...(simulated?.length ? { physics: simulated } : {}),
-            });
-          },
-          write: (i, img) => writeRun(part[i], img),
-        });
-        r += done.done;
-      } finally {
-        lease.release();
-      }
-    }
+      },
+      render: (i, t, physics) =>
+        t.call<FilmFrameResult>({
+          type: 'film-frame',
+          doc,
+          frame: plan.from + runs[i].start,
+          options: plan.options,
+          ...(store ? { pictures: store } : {}),
+          ...(physics ? { physics } : {}),
+        }),
+      write: (i, img) => writeRun(runs[i], img),
+    });
     mark('picture');
     for (const k of ['keys', 'drawing']) timing[k] = Math.round(timing[k] ?? 0);
 
-    // ---------------------------------------------------------------- the file, and what lies beside it
-    input.onStatus('encoding');
+    if (!layered.length) input.onStatus('encoding');
     await enc.finish();
     encoder = null;
     mark('encode');
+
+    // ---------------------------------------------------------------- layers
+    if (layered.length) {
+      const { quality } = plan.options;
+      let since = 0;
+      const room = async () => {
+        since = 0;
+        if ((await freeDisk(dir)) < MIN_FREE_BYTES)
+          throw new ToolError(
+            'The disk is nearly full (less than 2 GB free): export layers of fewer shots (range.shots), or make room.',
+            'FAILED',
+          );
+      };
+      archives = new LayerArchives(dir, snapshot, plan, params.layers, add);
+      const into = archives;
+      await inOrder<FilmLayersResult>({
+        name: 'layers',
+        count: layered.length,
+        itemBytes: layerItemBytes(params.layers, width, height),
+        sceneFrames: (i) => [layered[i].frames[0].scene_frame],
+        before: room,
+        render: (i, t, physics) =>
+          t.call<FilmLayersResult>({
+            type: 'film-layers',
+            doc,
+            shot: layered[i].shot.id,
+            scene_frame: layered[i].frames[0].scene_frame,
+            options: { width, height, quality, layers: params.layers },
+            ...(physics ? { physics } : {}),
+          }),
+        write: async (i, picture) => {
+          await into.add(layered[i], picture);
+          since += picture.data.length * layered[i].frames.length;
+          if (since > MIN_FREE_BYTES / 4) await room();
+          timing.drawing_layers = (timing.drawing_layers ?? 0) + picture.ms;
+          written += layered[i].frames.length;
+          env.onFrames?.(layered[i].frames.length);
+          progress(layered[i].shot.id);
+        },
+      });
+      await into.finish();
+      archives = null;
+      timing.drawing_layers = Math.round(timing.drawing_layers ?? 0);
+      input.onStatus('encoding');
+      mark('layers');
+    }
+
+    // ---------------------------------------------------------------- the file, and what lies beside it
     const cues = plan.subtitles === 'NONE' ? [] : filmCues(snapshot, plan);
     if (cues.length) {
       await writeFile(file('subtitles.srt'), writeSrt(cues));
@@ -536,8 +636,8 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     const soft = plan.subtitles === 'SOFT' && cues.length > 0;
     if (plan.subtitles === 'SOFT' && !cues.length)
       warn('the film has no subtitles for a track: make them first (film.subtitles)');
-    const name = `${plan.slug}.${codec === 'vp9' ? 'webm' : 'mp4'}`;
-    const muxed = `.film.${codec === 'vp9' ? 'webm' : 'mp4'}`;
+    const name = `${plan.slug}.${filmExtension(codec)}`;
+    const muxed = `.film.${filmExtension(codec)}`;
     await runFfmpeg(
       env.ffmpegPath,
       filmMuxArgs({
@@ -547,6 +647,8 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
         output: file(muxed),
         codec,
         audio_bitrate: params.audio_bitrate,
+        from: plan.from,
+        fps,
         title: film.title,
         author: film.author,
       }),
@@ -604,11 +706,14 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     if (deaths.length) warn(deathsWarning(deaths));
     // the mix that only the film needed, and everything in between
     await removeOutputs(dir, keep);
+    // (the film first)
+    files.sort((a, b) => Number(a.kind === 'layers') - Number(b.kind === 'layers'));
     mark('files');
     return { files, plan, timing, stored };
   } catch (err) {
     releaseBuffers();
     await encoder?.kill().catch(() => undefined);
+    await archives?.leave().catch(() => undefined);
     await removeOutputs(dir, new Set(['job.json', 'snapshot.ybin']));
     throw signal.aborted && !(err instanceof ToolError) ? cancelled() : err;
   }

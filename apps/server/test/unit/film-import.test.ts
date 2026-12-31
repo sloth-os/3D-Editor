@@ -5,6 +5,7 @@ import {
   base64Encode,
   createEditorState,
   createOperatorRegistry,
+  encodeOpenEXR,
   encodePNG,
   encodeRadiance,
   readImageInfo,
@@ -229,8 +230,19 @@ describe('pictures and sounds without ffmpeg', () => {
       operator: 'texture.image_import',
       params: { data_base64: base64Encode(hdr) },
     });
-    const exr = Uint8Array.from([0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0, 0, 0, 0]);
-    await expect(call(data(exr))).rejects.toThrow(/OpenEXR.*\.hdr/);
+    // OpenEXR likewise, whole: the operator makes it an .hdr
+    const channels = ['R', 'G', 'B'].map((name) => ({
+      name,
+      type: 'HALF' as const,
+      data: [1, 2, 3, 4, 5, 6, 7, 8],
+    }));
+    const exr = encodeOpenEXR({ width: 4, height: 2, channels });
+    expect(await call({ ...data(exr), name: 'Bridge', max_side: 512 })).toMatchObject({
+      kind: 'panorama',
+      operator: 'world.environment_set',
+      params: { data_base64: base64Encode(exr), name: 'Bridge', max_width: 512 },
+      file: { type: 'image/x-exr', width: 4, height: 2 },
+    });
   });
 
   it('that have to be converted or measured say what is missing', async () => {

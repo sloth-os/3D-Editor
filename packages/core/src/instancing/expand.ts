@@ -51,6 +51,11 @@ export interface InstanceContext {
    * Lets operators evaluate one emitter without expanding the whole scene.
    */
   owners?: ReadonlySet<string>;
+  /**
+   * Objects a shot leaves out: they are expanded only where another instancer copies them. What is kept of them
+   * stays, for the next shot that shows them.
+   */
+  unseen?: ReadonlySet<string>;
 }
 
 export interface InstanceResult {
@@ -81,6 +86,8 @@ type Mode = 'V' | 'R' | 'F';
 
 interface Slot<T> {
   data: T;
+  /** The instancer it is of. */
+  owner: string;
   /** Generation of the last evaluation that used the entry (unused entries are pruned). */
   gen: number;
 }
@@ -115,6 +122,7 @@ interface RestData {
 }
 
 interface ListEntry {
+  owner: string;
   parts: EvaluatedInstance[][];
   list: EvaluatedInstance[];
   token: number;
@@ -127,8 +135,10 @@ interface ModeCache {
   parts: Map<string, Slot<PartData>>;
   rest: Map<string, Slot<RestData>>;
   lists: Map<string, ListEntry>;
-  contents: Map<string, { key: string; token: number; gen: number }>;
-  output: { parts: EvaluatedInstance[][]; result: EvaluatedInstance[] } | null;
+  /** The members of a collection as the instancer `owner` last saw them. */
+  contents: Map<string, { owner: string; key: string; token: number; gen: number }>;
+  /** The whole list, of the scene as it is and of the last shot of it. */
+  output: Partial<Record<'scene' | 'shot', { parts: EvaluatedInstance[][]; result: EvaluatedInstance[] }>>;
 }
 
 const docCaches = new WeakMap<SceneDoc, Map<Mode, ModeCache>>();
@@ -143,7 +153,7 @@ function newModeCache(): ModeCache {
     rest: new Map(),
     lists: new Map(),
     contents: new Map(),
-    output: null,
+    output: {},
   };
 }
 
@@ -298,7 +308,7 @@ class Expander {
     for (const c of this.others) {
       const s = pick(c).get(slot);
       if (s && valid(s.data)) {
-        own.set(slot, { data: s.data, gen: this.gen });
+        own.set(slot, { data: s.data, owner: s.owner, gen: this.gen });
         return s.data;
       }
     }
@@ -447,7 +457,7 @@ class Expander {
     } else {
       const list = concatLists(nonEmpty, Infinity);
       const token = ++tokenCounter;
-      this.cache.lists.set(o.id, { parts: nonEmpty, list, token, gen: this.gen });
+      this.cache.lists.set(o.id, { owner: o.id, parts: nonEmpty, list, token, gen: this.gen });
       result = { list, token, ...state, budget };
     }
     this.memo.set(o.id, result);
@@ -515,7 +525,11 @@ class Expander {
     if (!complete)
       errors.push('too many instances in the scene; some instances are skipped (reduce counts or nesting)');
     this.noteCreated(list.length);
-    this.cache.parts.set(slot, { data: { key, mesh, list, errors, complete }, gen: this.gen });
+    this.cache.parts.set(slot, {
+      data: { key, mesh, list, errors, complete },
+      owner: ownerId,
+      gen: this.gen,
+    });
     for (const e of errors) this.error(ownerId, prefix + e);
     return list;
   }
@@ -562,10 +576,11 @@ class Expander {
     let token: number;
     if (cached && cached.key === key) {
       cached.gen = this.gen;
+      cached.owner = selfId;
       token = cached.token;
     } else {
       token = ++tokenCounter;
-      this.cache.contents.set(memoKey, { key, token, gen: this.gen });
+      this.cache.contents.set(memoKey, { owner: selfId, key, token, gen: this.gen });
     }
     const out = { members, token };
     this.contentMemo.set(memoKey, out);
@@ -773,7 +788,7 @@ class Expander {
       } catch {
         rest = null;
       }
-      this.cache.rest.set(o.id, { data: { key, inputs, mesh: rest }, gen: this.gen });
+      this.cache.rest.set(o.id, { data: { key, inputs, mesh: rest }, owner: o.id, gen: this.gen });
     }
     return rest && sameTopology(rest, evalMesh) ? rest : evalMesh;
   }
@@ -846,7 +861,7 @@ class Expander {
     }
     result.errors.unshift(...extraErrors);
     const data: ScatterData = { key, mesh: dist, result, token: ++tokenCounter };
-    this.cache.scatter.set(slot, { data, gen: this.gen });
+    this.cache.scatter.set(slot, { data, owner: o.id, gen: this.gen });
     return data;
   }
 
@@ -1001,11 +1016,11 @@ class Expander {
   // ---------------------------------------------------------------- top level
 
   run(): EvaluatedInstance[] {
-    const filter = this.ctx.owners;
+    const { owners: filter, unseen } = this.ctx;
     const parts: EvaluatedInstance[][] = [];
     const owners: EvaluatedObject[] = [];
     for (const o of this.ctx.objects) {
-      if (filter && !filter.has(o.id)) continue;
+      if ((filter && !filter.has(o.id)) || unseen?.has(o.id)) continue;
       if (!isInstancer(o, this.mode)) continue;
       let r: LocalResult | null = null;
       try {
@@ -1021,10 +1036,11 @@ class Expander {
     this.reportTotal(parts, owners);
     // a filtered run is not the scene's output
     if (filter) return concatLists(parts, MAX_INSTANCES);
-    const prev = this.cache.output;
+    const view = unseen?.size ? 'shot' : 'scene';
+    const prev = this.cache.output[view];
     if (prev && sameArrays(prev.parts, parts)) return prev.result;
     const result = concatLists(parts, MAX_INSTANCES);
-    this.cache.output = { parts, result };
+    this.cache.output[view] = { parts, result };
     return result;
   }
 
@@ -1103,14 +1119,15 @@ export function expandInstances(ctx: InstanceContext): InstanceResult {
   } catch (e) {
     ex.error('', `instancing failed: ${(e as Error).message}`);
   }
-  // Prune entries this evaluation did not use (deleted objects, systems, collections). A filtered
-  // viewport/render run leaves the other instancers' entries alone; full-display results are only
-  // kept for the instancers of the last run (anything else falls back to the viewport cache).
+  // Prune entries this evaluation did not use (deleted objects, systems, collections), but for those
+  // of instancers a shot leaves out. A filtered viewport/render run leaves the other instancers'
+  // entries alone; full-display results are only kept for the instancers of the last run (anything
+  // else falls back to the viewport cache).
   if (!ctx.owners || mode === 'F') {
     const gen = cache.gen;
     const maps = [cache.scatter, cache.parts, cache.rest, cache.lists, cache.contents];
-    for (const m of maps as Map<string, { gen: number }>[])
-      for (const [k, v] of m) if (v.gen !== gen) m.delete(k);
+    for (const m of maps as Map<string, { gen: number; owner: string }>[])
+      for (const [k, v] of m) if (v.gen !== gen && !ctx.unseen?.has(v.owner)) m.delete(k);
   }
   return { instances, errors: ex.errors };
 }

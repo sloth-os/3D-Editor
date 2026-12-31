@@ -14,7 +14,7 @@ export const mediaImport: {
 /** The extensions the editor takes besides those of models; what is done with each: io/media.ts. */
 export const MEDIA_EXTENSIONS = {
   image: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp'],
-  panorama: ['hdr'],
+  panorama: ['hdr', 'exr'],
   sound: ['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'weba'],
   font: ['ttf', 'otf', 'ttc', 'woff'],
   script: ['fountain', 'txt'],

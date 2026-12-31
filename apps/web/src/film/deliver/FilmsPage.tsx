@@ -13,7 +13,7 @@ import { TextField } from '../../ui/fields/fields';
 import { Icon } from '../../ui/icons';
 import { showMain, type PanelProps } from '../../ui/panels';
 import { FILE_NAMES, STATUS } from './ExportPanel';
-import { filmJobsOf, type FilmJobs } from './jobs';
+import { filmJobsOf, isMaster, type FilmJobs } from './jobs';
 import { LocalFilmList } from './LocalFilm';
 import './deliver.css';
 
@@ -110,6 +110,7 @@ function FilmStage({ s, job, films }: { s: PanelProps['s']; job: ExportJob; film
   const [busy, setBusy] = useState(false);
   const f = job.film!;
   const file = kind(job, 'film');
+  const master = !!file && isMaster(file);
   const poster = kind(job, 'poster', '.jpg');
   const sheet = kind(job, 'contact_sheet');
   const p = job.published;
@@ -136,6 +137,11 @@ function FilmStage({ s, job, films }: { s: PanelProps['s']; job: ExportJob; film
           <a class="films-sheet" href={videoExportFileUrl(sheet)} target="_blank" rel="noreferrer">
             <img src={videoExportFileUrl(sheet)} alt="Contact sheet of the film" />
           </a>
+        ) : master && job.status === 'done' ? (
+          <div class="films-progress">
+            <b>A master for other programs</b>
+            <span>Browsers do not play it. Export the film as MP4 to look at it here.</span>
+          </div>
         ) : file && job.status === 'done' ? (
           <video
             ref={video}
@@ -183,30 +189,32 @@ function FilmStage({ s, job, films }: { s: PanelProps['s']; job: ExportJob; film
               {view === 'sheet' ? 'Play the film' : 'Contact sheet'}
             </button>
           )}
+          {file && job.status === 'done' && !master && (
+            <button
+              type="button"
+              class="btn"
+              data-testid="films-to-edit"
+              title="Go to this moment of the film in the editor, to change it or to write a note"
+              onClick={toEdit}
+            >
+              Go to this moment
+            </button>
+          )}
           {file && job.status === 'done' && (
-            <>
-              <button
-                type="button"
-                class="btn"
-                data-testid="films-to-edit"
-                title="Go to this moment of the film in the editor, to change it or to write a note"
-                onClick={toEdit}
-              >
-                Go to this moment
-              </button>
-              <a class="btn" href={videoExportFileUrl(file)} download={file.name}>
-                Download ({formatBytes(file.bytes)})
-              </a>
-              <button
-                type="button"
-                class={`btn ${p ? '' : 'primary'}`}
-                data-testid="films-publish"
-                aria-expanded={naming}
-                onClick={() => setNaming(!naming)}
-              >
-                {p ? 'Rename' : 'Publish…'}
-              </button>
-            </>
+            <a class="btn" href={videoExportFileUrl(file)} download={file.name}>
+              Download ({formatBytes(file.bytes)})
+            </a>
+          )}
+          {file && job.status === 'done' && !master && (
+            <button
+              type="button"
+              class={`btn ${p ? '' : 'primary'}`}
+              data-testid="films-publish"
+              aria-expanded={naming}
+              onClick={() => setNaming(!naming)}
+            >
+              {p ? 'Rename' : 'Publish…'}
+            </button>
           )}
         </div>
       </header>

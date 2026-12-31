@@ -6,6 +6,7 @@ its render processes and ffmpeg, and lays a poster, a contact sheet and other fi
 
 Contents: [film export and video export](#film-export-and-video-export) ·
 [starting one](#starting-one) · [parameters](#parameters) · [files](#files) ·
+[further work in other programs](#further-work-in-other-programs) ·
 [pictures that are kept](#pictures-that-are-kept) · [sound](#sound) · [subtitles](#subtitles) ·
 [the check of the file](#the-check-of-the-file) · [jobs](#jobs) · [publishing](#publishing) ·
 [speed](#speed) · [without a server](#without-a-server) · [code](#code) · [limits](#limits)
@@ -56,7 +57,7 @@ film has the rate of its scene, on which every key and every sound lies.
 | `size`            | the project's               | `720p`, `1080p`, `1440p`, `2160p`: the shorter side, in the project's shape; `square` 1080 × 1080; `vertical` 1080 × 1920 |
 | `width`, `height` |                             | Pixels, even; one alone keeps the shape; they win over `size`                                                             |
 | `quality`         | `standard`                  | How well shots are drawn: `draft`, `standard`, `high`                                                                     |
-| `codec`           | `h264`                      | `h264`: MP4 with AAC; `vp9`: WebM with Opus                                                                               |
+| `codec`           | `h264`                      | `h264`: MP4 with AAC; `vp9`: WebM with Opus; `prores`: a MOV [master](#a-master) with PCM sound                           |
 | `video_quality`   | `good`                      | How finely the video is encoded: `small`, `good`, `best`                                                                  |
 | `audio`           | on                          | The mix as sound track; off: no track                                                                                     |
 | `audio_bitrate`   | 256                         | kbit/s, 64 to 512                                                                                                         |
@@ -64,6 +65,7 @@ film has the rate of its scene, on which every key and every sound lies.
 | `boards`          | `MISSING`                   | Storyboard panels: `NEVER`; `MISSING`: for shots without a camera, or a slate; `ALWAYS`: every panel there is             |
 | `subtitles`       | `BURN`, or as the film says | [Subtitles](#subtitles): `NONE`, `FILES`, `SOFT`, `BURN`                                                                  |
 | `files`           | `poster`, `contact_sheet`   | Also `mix`, `stems`, `shot_list`, `credits`                                                                               |
+| `layers`          | none                        | `LIGHT`, `SHARP`, `DEPTH`, `NORMAL`, `MOTION`, `MATTES`: every shot again as [layers](#layers), for compositing           |
 | `poster_frame`    | middle of the longest shot  | Film frame of the poster                                                                                                  |
 | `reuse`           | on                          | Take [kept pictures](#pictures-that-are-kept); off: draw all of them again                                                |
 | `label`           |                             | A name for the export                                                                                                     |
@@ -77,14 +79,80 @@ or less at the sides, nothing is squeezed. What `film.aspect` covers is covered 
 
 | Name                             | Asked for with  | Holds                                                                                             |
 | -------------------------------- | --------------- | ------------------------------------------------------------------------------------------------- |
-| `<title>.mp4` or `<title>.webm`  |                 | The film: H.264 or VP9 in BT.709, a key frame at every cut; title and author                      |
+| `<title>.mp4`, `.webm`, `.mov`   |                 | The film: H.264, VP9 or ProRes in BT.709, a key frame at every cut; title and author              |
 | `poster.png`, `poster.jpg`       | `poster`        | One frame                                                                                         |
 | `contact-sheet.png`              | `contact_sheet` | One to three frames of every shot with name and timecode, 60 at most                              |
 | `subtitles.srt`, `subtitles.vtt` | `subtitles`     | [Subtitles](#subtitles), unless there are none                                                    |
 | `mix.wav`                        | `mix`           | The mix: 48 kHz, stereo, 24 bit                                                                   |
 | `stem-<bus>.wav`                 | `stems`         | Each bus that sounds, at its level in the mix: they add up to it, but for its limiter             |
 | `shots.csv`                      | `shot_list`     | A row per shot: number, name, scene, timecodes, frames, camera, transition, status, what it shows |
+| `layers-<shot>.zip`              | `layers`        | An OpenEXR picture of every frame of the shot, and `shot.json` about them                         |
 | `credits.txt`                    | `credits`       | Who made the film, its characters, and the makers and licences that are to be named               |
+
+## Further work in other programs
+
+A film is seldom finished in one program. Three things carry it on: the cut
+([film.export_text](film-editing.md#files-for-other-programs)), a master, and the layers of shots.
+
+### A master
+
+`codec: "prores"` writes a MOV for editing and grading programs: every frame on its own, 10 bits a
+colour, the mix as 24-bit PCM, and the timecode of the film, so that it falls into place beside the
+cut. `video_quality` chooses the kind:
+
+| `video_quality` | ProRes | A minute at 1080p, 24 frames a second, at most |
+| --------------- | ------ | ---------------------------------------------- |
+| `small`         | 422    | 0.95 GB                                        |
+| `good`          | 422 HQ | 1.4 GB                                         |
+| `best`          | 4444   | 2.1 GB                                         |
+
+It holds the finished pictures, with look, titles and grain. They are made with 8 bits a colour and
+dithered: that carries small corrections. Who wants to grade from the light itself takes the layer
+`LIGHT`. Browsers do not play ProRes, so a master cannot be [published](#publishing). An ffmpeg
+without `prores_ks` writes an MP4 instead, and the job says so in `warnings`.
+
+### Layers
+
+`layers` draws each shot of the export once more for a compositing program (Nuke, Fusion, After
+Effects, Blender): one OpenEXR file per frame, in `layers-<shot>.zip`.
+
+```json
+{ "range": { "shots": ["2-080"] }, "layers": ["LIGHT", "DEPTH", "MATTES"] }
+```
+
+| Layer    | Channels                                | Holds                                                                                                                                                          | MB  |
+| -------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| `LIGHT`  | `R`, `G`, `B`, `A` (half)               | The picture in linear light (Rec. 709), with motion blur and the blur of the lens, before exposure, look, grain and titles. Always there                       | 5   |
+| `SHARP`  | `sharp.R`, `sharp.G`, `sharp.B` (half)  | The same without the two blurs                                                                                                                                 | 5   |
+| `DEPTH`  | `Z` (float)                             | Metres from the plane of the camera; 10,000,000,000 where there is nothing                                                                                     | 4   |
+| `NORMAL` | `N.X`, `N.Y`, `N.Z` (half)              | Where a surface faces, in the axes of the scene; 0, 0, 0 where there is nothing                                                                                | 2   |
+| `MOTION` | `forward.u`, `forward.v` (half)         | How many pixels to the right and up a surface moves on the picture while the shutter is open                                                                   | 1   |
+| `MATTES` | `CryptoObject…`, `CryptoAsset…` (float) | [Cryptomatte](https://github.com/Psyop/Cryptomatte): pick a thing and get its matte with soft edges; objects by name, and whole figures, props, sets by theirs | 1   |
+
+The last column is what a layer takes in the file of a frame at 1920 × 1080 (two shots of a film,
+measured). All six make about 18 MB a frame, 26 GB a minute, and drawing them takes as long as
+drawing the film again: name the shots that need it in `range`. An export draws layers of 2,400
+frames at most, takes no more of the disk than `EXPORT_MAX_MB` (20 GB; the job warns at once when
+the layers will not fit), and stops when less than 2 GB are free. An archive has up to 4 GB; what
+does not fit goes on in `layers-<shot>.2.zip`.
+
+- **Blurs.** Depth, normals, motion and mattes have none: they show one moment, the middle of the
+  open shutter, and fit `SHARP`. Composite with that, then blur the result by `MOTION` and `DEPTH`.
+  In a film without motion blur, and in drafts, `MOTION` still counts the way of a shutter open for
+  half a frame, or for `motion_blur_shutter` of the render settings.
+- **Glass and air.** A pane counts in depth, normals and mattes from half its opacity up. Sprites
+  (rain, sparks, fireflies), mist and beams of light are in the light only.
+- **Numbers.** The first frame of a shot is 1001 as in other studios, `2-080.1001.exr`, also when
+  only a part of the shot is exported. A shot in a transition has its frames of the transition too.
+- **Shots without a camera**, which show a panel or a slate, have no layers.
+
+`shot.json` in every archive says what belongs to the files: film, shot, rate and size, the layers,
+the exposure and view transform the film applies to the light, and for each file the frame of the
+film (`film_frame`) and of the scene (`scene_frame`), the lens (`lens_mm`, `sensor_mm`), its focus
+and aperture where it blurs (`focus_m`, `f_stop`), and which part of a frame the shutter is open
+(`shutter`, 0 without motion blur; `motion_shutter` for `MOTION`). The header of every file has the
+same for programs that read it: `pinholeFocalLength`, `focus`, `aperture`, `shutterAngle`,
+`framesPerSecond`, `chromaticities`, and the camera's matrices `worldToCamera` and `worldToNDC`.
 
 ## Pictures that are kept
 
@@ -183,9 +251,10 @@ A film export that is interrupted by the end of the server, or by its crash, wai
 the next start, up to five times (counted in `resumed`); other exports fail then.
 
 Logs: `video export queued`, `started` and `done` with the job, the project, `film` and the time
-each part took in milliseconds: `plan`, `sound`, `picture`, `encode`, `mux`, `check`, `files`, and
-the sum over the render processes for `keys` and `drawing`. Metrics, beside those of the video
-export: `film_pictures_total{source}` (`drawn` or `kept`) and `film_picture_store_bytes`.
+each part took in milliseconds: `plan`, `sound`, `picture`, `encode`, `layers`, `mux`, `check`,
+`files`, and the sum over the render processes for `keys`, `drawing` and `drawing_layers`. Metrics,
+beside those of the video export: `film_pictures_total{source}` (`drawn` or `kept`) and
+`film_picture_store_bytes`.
 
 ## Publishing
 
@@ -286,5 +355,5 @@ fails when a picture changes and its key does not.
 - 3840 × 2160 at most, in either direction.
 - One stereo track at 48 kHz.
 - In the browser the file is not checked, resumed or published, and it is encoded by the browser:
-  its size and its last bit differ from the server's.
-- Edit lists for other programs are not among the files.
+  its size and its last bit differ from the server's. It makes no masters and no layers.
+- Layers are not kept for the next export, and an interrupted export draws them all again.

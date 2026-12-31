@@ -3,6 +3,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { FilmFrameOptions } from '../film/frame';
 import { filmTimecode, filmTimeline, type FilmShot, type FilmTimeline } from '../film/timeline';
 import { ExportError } from './errors';
+import { checkLayers } from './film-layers';
 import { filmExportSize, type FilmExportParams, type FilmSubtitleMode } from './film-params';
 import { MAX_EXPORT_FRAMES, slugify } from './plan';
 
@@ -100,6 +101,7 @@ export function planFilmExport(doc: SceneDoc, params: FilmExportParams): FilmExp
       return { id: s.shot.id, name: s.shot.name, start: a - from, frames: b - a };
     })
     .filter((s) => s.frames > 0);
+  if (params.layers.length) checkLayers(doc, shots);
   const longest = shots.reduce<FilmExportShot | null>((m, s) => (m && m.frames >= s.frames ? m : s), null);
   let poster = from + (longest ? longest.start + Math.floor(longest.frames / 2) : 0);
   if (params.poster_frame !== undefined) {
