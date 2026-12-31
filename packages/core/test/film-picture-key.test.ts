@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ContentHash,
   createExportRenderDocument,
@@ -87,10 +87,9 @@ function stage(): Stage {
 
 const keyOf = (doc: SceneDoc, shot = 0, frame = 3, opts = OPTS) =>
   shotPictureKey(createExportRenderDocument(doc), getShots(doc)[shot], frame, opts).key;
-const draw = (doc: SceneDoc, shot = 0, frame = 3, opts = OPTS): RenderedImage => {
-  const p = renderShotPicture(createExportRenderDocument(doc), getShots(doc)[shot], frame, opts);
-  return { ...p, data: Uint8ClampedArray.from(p.data) };
-};
+const copy = (p: RenderedImage): RenderedImage => ({ ...p, data: Uint8ClampedArray.from(p.data) });
+const draw = (doc: SceneDoc, shot = 0, frame = 3, opts = OPTS): RenderedImage =>
+  copy(renderShotPicture(createExportRenderDocument(doc), getShots(doc)[shot], frame, opts));
 const same = (a: RenderedImage, b: RenderedImage) => Buffer.from(a.data).equals(Buffer.from(b.data));
 
 /** Other words a field may hold; a field takes those it knows. */
@@ -276,33 +275,64 @@ describe('the key of a shot picture', () => {
     expect(keyOf(doc)).toBe(hidden);
   });
 
-  it('counts every moment of a blurred picture', () => {
+  it('counts what moves while the shutter is open, also where the scene at the frame is the same', () => {
     const { doc, ids } = stage();
-    doc.setFCurve({
-      target_type: 'object',
-      target_id: ids.ball,
-      mute: false,
-      path: 'location',
-      index: 0,
-      keyframes: [
-        { frame: 3, value: 1.4, interpolation: 'LINEAR' },
-        { frame: 4, value: 2.4, interpolation: 'LINEAR' },
-      ],
-      extrapolation: 'CONSTANT',
-    } as never);
-    const sharp = keyOf(doc);
-    doc.updateRender({ use_motion_blur: true, motion_blur_shutter: 1, motion_blur_steps: 4 });
-    const blurred = shotPictureKey(createExportRenderDocument(doc), getShots(doc)[0], 3, OPTS);
-    expect(blurred.key).not.toBe(sharp);
-    expect(blurred.scenes.size).toBeGreaterThan(1);
+    const way = (to: number, interpolation = 'LINEAR') => {
+      const keyframes = [
+        { frame: 3, value: 1.4, interpolation },
+        { frame: 4, value: to, interpolation: 'LINEAR' },
+      ];
+      const at = { target_type: 'object', target_id: ids.ball, path: 'location', index: 0 };
+      doc.setFCurve({ ...at, mute: false, keyframes, extrapolation: 'CONSTANT' } as never);
+    };
+    const seen = (frame: number, opts: ShotPictureOptions) => {
+      const entry = createExportRenderDocument(doc);
+      const shot = getShots(doc)[0];
+      const { key, scenes } = shotPictureKey(entry, shot, frame, opts);
+      return { key, moments: scenes.size, picture: copy(renderShotPicture(entry, shot, frame, opts)) };
+    };
+    // the shutter opens at the frame: a ball that sets out there is blurred along its way
+    way(2.4);
+    const slow = seen(3, OPTS);
+    way(3.4);
+    const fast = seen(3, OPTS);
+    expect(fast.moments).toBe(3);
+    expect(same(slow.picture, fast.picture)).toBe(false);
+    expect(fast.key).not.toBe(slow.key);
+    way(3.4, 'CONSTANT');
+    expect(seen(3, OPTS).key).not.toBe(fast.key);
+    // on the last frame of a shot it looks back, to before what jumps there
+    const end = { ...OPTS, range: [1, 4] as const };
+    way(3.4);
+    const came = seen(4, end);
+    way(3.4, 'CONSTANT');
+    const jumped = seen(4, end);
+    expect(came.moments).toBe(3);
+    expect(same(came.picture, jumped.picture)).toBe(false);
+    expect(jumped.key).not.toBe(came.key);
+    // a draft has no motion blur: only the frame itself counts
+    const draft = { ...OPTS, quality: 'draft' as const };
+    way(2.4);
+    const still = seen(3, draft);
+    way(3.4);
+    expect(seen(3, draft)).toMatchObject({ key: still.key, moments: 1 });
   });
 
-  it('draws the same picture from the scenes the key was made of', () => {
+  it('draws the same picture from the scenes the key was made of, and from no others', () => {
     const { doc } = stage();
-    const entry = createExportRenderDocument(doc);
     const shot = getShots(doc)[0];
-    const { scenes } = shotPictureKey(entry, shot, 3, OPTS);
-    expect(same(renderShotPicture(withScenes(entry, shot.id, scenes), shot, 3, OPTS), draw(doc))).toBe(true);
+    for (const [frame, range] of [
+      [3, undefined],
+      [12, [1, 12]],
+    ] as const) {
+      const opts = { ...OPTS, range };
+      const want = draw(doc, 0, frame, opts);
+      const entry = createExportRenderDocument(doc);
+      const { scenes } = shotPictureKey(entry, shot, frame, opts);
+      const again = vi.spyOn(entry.evaluator, 'evaluate');
+      expect(same(renderShotPicture(withScenes(entry, shot.id, scenes), shot, frame, opts), want)).toBe(true);
+      expect(again).not.toHaveBeenCalled();
+    }
   });
 });
 

@@ -1567,7 +1567,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       return { view: resolveView(doc, s, opts, aspect, bounds), items: new Map(items.map((o) => [o.id, o])) };
     };
     const arrives = !!shutter && shutter[1] === frame;
-    const ends = shutter && [end(shutter[0]), end(arrives ? shutter[1] - JUST_BEFORE : shutter[1])];
+    const ends = shutter && shutterEnds(frame, shutter).map(end);
     const moving = draws.map((d) => ({ item: d.o, vertices: worldCache.get(d.o.worldMatrix) }));
     const motionOf = (role: string, far: Float32Array, pix: PixelBuffers | null) =>
       ends && pixelMotion(role, width, height, far, view, ends[0], ends[1], pix, moving, arrives);
@@ -1592,6 +1592,14 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
 
 /** Part of a frame before a moment at which what jumps there is still at its old place. */
 const JUST_BEFORE = 1 / 512;
+
+/**
+ * The moments whose scenes tell a picture drawn at `frame` how things move while its shutter is open. One
+ * that closes at the frame itself looks back: what jumps there is still at its old place.
+ */
+export function shutterEnds(frame: number, [opens, closes]: readonly [number, number]): [number, number] {
+  return [opens, closes === frame ? closes - JUST_BEFORE : closes];
+}
 
 /** The discs of what is out of focus as the camera of a render sees them; null when all is sharp. */
 function lensBlurOf(
