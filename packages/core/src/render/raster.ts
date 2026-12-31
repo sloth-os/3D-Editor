@@ -304,8 +304,8 @@ export class Rasterizer {
    * otherwise cost each of these tiny, blurred images about as much as the main view.
    */
   lodCells = 0;
-  /** Set for a rasterizer that draws while another one is in the middle of a mesh (a shadow map on demand). */
-  nested = false;
+  /** With `SHADE_DEPTH`: fills triangles the quick way, which knows nothing but how near they are (a lamp's shadows). */
+  quickDepths = false;
   /**
    * With `SHADE_DEPTH`: a first pass over the depths of the solid triangles, for the pass that shades them
    * afterwards to leave out what is hidden. The depths lie a hair behind the surfaces and the triangles are
@@ -515,6 +515,23 @@ export class Rasterizer {
     texSpace?: { min: Readonly<Vec3>; max: Readonly<Vec3>; orco?: ArrayLike<number> | null } | null,
   ): void {
     if (!mesh.faces.length || offscreen(this.view, mesh, world)) return;
+    drawing++;
+    try {
+      this.drawTriangles(`${drawing}:`, mesh, world, materials, fallback, texSpace);
+    } finally {
+      drawing--;
+    }
+  }
+
+  /** Draws a mesh that is in the picture; `own` names the scratch arrays nobody else uses meanwhile. */
+  private drawTriangles(
+    own: string,
+    mesh: MeshData,
+    world: Mat4,
+    materials: SurfaceMaterial[],
+    fallback: SurfaceMaterial,
+    texSpace?: { min: Readonly<Vec3>; max: Readonly<Vec3>; orco?: ArrayLike<number> | null } | null,
+  ): void {
     const procedural = materials.some((m) => m?.procedural);
     const boxed = materials.some((m) => m?.maps?.box);
     const water = this.mode === SHADE_MATERIAL ? (fallback.water ?? null) : null;
@@ -603,7 +620,6 @@ export class Rasterizer {
       if (boxed) ws.on ??= orco ? undeformedNormals(rb.indices, og) : rb.normals;
     }
     const on = boxed && og ? (ws.on ?? null) : null;
-    const own = this.nested ? 'nested ' : '';
     const cl = scratchF64(own + 'cl', nv * 4);
     const oc = scratchU8(own + 'oc', nv);
     const gc = scratchU8(own + 'gc', nv);
@@ -1082,7 +1098,7 @@ export class Rasterizer {
     const minY = Math.max(0, Math.ceil(Math.min(y0, y1, y2) - 0.5));
     const maxY = Math.min(H - 1, Math.floor(Math.max(y0, y1, y2) - 0.5));
     if (minX > maxX || minY > maxY) return;
-    if ((this.nested || this.depthsFirst) && this.mode === SHADE_DEPTH && mat.blend !== 1)
+    if ((this.quickDepths || this.depthsFirst) && this.mode === SHADE_DEPTH && mat.blend !== 1)
       return this.fillDepth(oa, ob, oc, 1 / area, minX, maxX, minY, maxY);
     const inv = 1 / area;
     // normalized barycentric edge functions: w0 = E12 / area, ...
@@ -2719,9 +2735,12 @@ function worldVertices(rb: RenderBuffers, M: Mat4): { wp: Float64Array; wn: Floa
 /*
  * Scratch arrays of `drawMesh`, reused between calls (grown as needed): a dense mesh drawn by the
  * main view and the reflection probe's faces would otherwise allocate tens of megabytes per draw.
- * One set suffices, and one for a draw that starts in the middle of another (`Rasterizer.nested`).
+ * One set suffices, and one more for each mesh that is drawn in the middle of another: the first surface
+ * that asks for a lamp's shadows has them drawn, also when it is one the water mirrors.
  */
 const scratch = new Map<string, Float64Array | Uint8Array | Uint32Array>();
+/** How many meshes are being drawn at this moment, each in the middle of the one before. */
+let drawing = 0;
 
 function scratchF64(name: string, n: number): Float64Array {
   let a = scratch.get(name) as Float64Array | undefined;

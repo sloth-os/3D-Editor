@@ -1106,7 +1106,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           });
           ras.mode = SHADE_DEPTH;
           ras.sortTriangles = false;
-          ras.nested = true;
+          ras.quickDepths = true;
           ras.bufferCache = RENDER_BUFFERS;
           ras.worldCache = worldCache;
           for (const d of casting(v)) drawItem(ras, d);
@@ -1253,7 +1253,6 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       const h = Math.max(9, Math.round((w * height) / width));
       const ras = new Rasterizer(w, h, below);
       ras.mode = SHADE_MATERIAL;
-      ras.nested = true;
       ras.sortTriangles = false;
       ras.probe = r.probe;
       ras.bufferCache = RENDER_BUFFERS;
