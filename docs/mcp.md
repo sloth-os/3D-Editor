@@ -1894,20 +1894,23 @@ or the timecode `"00:01:04:12"`.
   measured with ffmpeg; its bytes stay as they are, but for WAV files above 1 MB and AIFF files,
   which are kept without loss as FLAC. Addresses are fetched as by [`import_model`](#import_model).
 
-  | `kind`      | Files                                                          | Ends in                 |
-  | ----------- | -------------------------------------------------------------- | ----------------------- |
-  | `image`     | Pictures; animated ones: their first frame                     | `texture.image_import`  |
-  | `panorama`  | Round pictures of a place: `.hdr`, with this `kind` others too | `world.environment_set` |
-  | `sound`     | WAV, MP3, Ogg, Opus, FLAC, M4A, AAC, AIFF                      | `sound.import`          |
-  | `font`      | TrueType, OpenType, WOFF                                       | `film.font_import`      |
-  | `lut`       | `.cube` look-up tables                                         | `look.lut_import`       |
-  | `motion`    | Motion capture: BVH                                            | `mocap.import`          |
-  | `script`    | Fountain screenplays                                           | `film.script_set`       |
-  | `subtitles` | SRT and WebVTT                                                 | `film.subtitles`        |
+  | `kind`      | Files                                                                  | Ends in                 |
+  | ----------- | ---------------------------------------------------------------------- | ----------------------- |
+  | `image`     | Pictures; animated ones: their first frame                             | `texture.image_import`  |
+  | `panorama`  | Round pictures of a place: `.hdr`, `.exr`, with this `kind` others too | `world.environment_set` |
+  | `sound`     | WAV, MP3, Ogg, Opus, FLAC, M4A, AAC, AIFF                              | `sound.import`          |
+  | `font`      | TrueType, OpenType, WOFF                                               | `film.font_import`      |
+  | `lut`       | `.cube` look-up tables                                                 | `look.lut_import`       |
+  | `motion`    | Motion capture: BVH                                                    | `mocap.import`          |
+  | `script`    | Fountain screenplays                                                   | `film.script_set`       |
+  | `subtitles` | SRT and WebVTT                                                         | `film.subtitles`        |
 
 - **`film_export`** starts the [film export](film-export.md) and answers at once. `export_status`,
   `cancel_export` and `list_exports` work with it as with a video export; when it is done, `film`
-  holds its sound's measures and what the check of the finished file found.
+  holds its sound's measures and what the check of the finished file found. `codec: "prores"` makes
+  a master for editing and grading programs, `layers` draws shots as OpenEXR for compositing
+  ([further work in other programs](film-export.md#further-work-in-other-programs)); name the shots
+  in `range`, for they are large.
 - **`film_publish`** keeps a finished export for good: the clean-up of old exports and
   `cancel_export {delete_files}` leave it alone until `publish: false` takes it back. Each
   publishing under the same name gets the next version. At most 20 are kept for a project.

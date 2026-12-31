@@ -13,7 +13,8 @@ import {
 import { waveSet, SHORTEST } from '../src/fx/water/waves';
 import { seabedAt, seabedMap } from '../src/fx/water/seabed';
 import { rippleTile } from '../src/fx/water/ripples';
-import { waterOf } from '../src/fx/water/surface';
+import { OpenWater, waterOf } from '../src/fx/water/surface';
+import { wakeAt, wakeMap } from '../src/fx/water/wake';
 import { hullAt, inHull } from '../src/fx/water/hull';
 import { estimateModifier } from '../src/eval/memory';
 import { fxScene, type FxScene } from './fx-helpers';
@@ -126,6 +127,112 @@ describe('waves', () => {
     const b = rippleTile(5, 0.3, 7);
     expect(b).not.toBe(a);
     expect(JSON.stringify(rippleTile(5, 0.3, 2.5))).toBe(JSON.stringify(a));
+  });
+});
+
+describe('a whole grid at once', () => {
+  it('has every point where it is when it is moved by itself: over the ground, in a wake, in a stream', () => {
+    const map = seabedMap(
+      [
+        { mesh: box(30, 30, -8, -5), matrix: IDENTITY },
+        { mesh: box(4, 4, -6, 3), matrix: IDENTITY },
+      ],
+      { x: 0, y: 0, hx: 20, hy: 20 },
+    );
+    const track = Array.from({ length: 30 }, (_, i) => ({
+      x: 9,
+      y: 6 - i,
+      age: i / 2,
+      speed: 2,
+      hx: 0,
+      hy: 1,
+    }));
+    const wakes = wakeMap([{ points: track, length: 4, width: 1.6 }]);
+    // cells of many sizes, as a grid has them that is fine where the eye is
+    const xs = Float64Array.from({ length: 61 }, (_, i) => 0.012 * (i - 30) ** 3 * 0.35);
+    const ys = Float64Array.from({ length: 41 }, (_, i) => 0.45 * (i - 22));
+    const size = (a: Float64Array) => a.map((v, i) => Math.max((a[i + 1] ?? v) - v, v - (a[i - 1] ?? v)));
+    const [cx, cy] = [size(xs), size(ys)];
+    for (const foam of [0, 0.7]) {
+      const water = new OpenWater(
+        {
+          height: 1.6,
+          length: 17,
+          heading: 0.7,
+          spread: 0.4,
+          chop: 0.9,
+          seed: 5,
+          ripples: 0.5,
+          foam,
+          speed: 1,
+          surf: 0.6,
+          flow: [0.4, -0.2],
+          deep: [0, 0.05, 0.1],
+          shallow: [0.1, 0.4, 0.4],
+          foam_color: [1, 1, 1],
+          clarity: 4,
+        },
+        611.3,
+        map,
+        wakes,
+      );
+      const one = new Float64Array(5);
+      const most = new Float64Array(5);
+      let [points, white] = [0, 0];
+      water.moveGrid(xs, ys, cx, cy, (at, p) => {
+        expect(at).toBe(points++);
+        const [i, j] = [at % xs.length, Math.floor(at / xs.length)];
+        water.move(xs[i], ys[j], Math.max(cx[i], cy[j]), one, true);
+        white = Math.max(white, one[3]);
+        for (let k = 0; k < 5; k++) most[k] = Math.max(most[k], Math.abs(p[k] - one[k]));
+      });
+      expect(points).toBe(xs.length * ys.length);
+      // (the sine table of `move` has 16,384 steps)
+      for (const k of [0, 1, 2]) expect(most[k]).toBeLessThan(1e-3);
+      expect(most[3]).toBeLessThan(0.01);
+      expect(most[4]).toBe(0);
+      expect(white).toBeGreaterThan(0.2);
+    }
+  });
+});
+
+describe('wakes', () => {
+  it('leave their foam where it is in the water while the boat goes on', () => {
+    // 3 m/s to the north, seen every 24th of a second
+    const at = (seconds: number) =>
+      wakeMap([
+        {
+          points: Array.from({ length: 50 }, (_, i) => ({
+            x: 0.3,
+            y: 3 * (seconds - i / 4),
+            age: i / 4,
+            speed: 3,
+            hx: 0,
+            hy: 1,
+          })),
+          length: 5,
+          width: 2,
+        },
+      ])!;
+    const [a, b] = [at(40), at(40 + 1 / 24)];
+    expect(b.cell).toBe(a.cell);
+    expect((b.y0 - a.y0) / a.cell).toBeCloseTo(Math.round((b.y0 - a.y0) / a.cell), 6);
+    const now = new Float64Array(3);
+    const next = new Float64Array(3);
+    let [most, change, lumpy] = [0, 0, 0];
+    for (let y = 95; y < 112; y += 0.11)
+      for (const x of [-0.2, 0.3, 0.8]) {
+        wakeAt(a, x, y, now);
+        wakeAt(b, x, y, next);
+        most = Math.max(most, now[1]);
+        change = Math.max(change, Math.abs(next[1] - now[1]));
+        wakeAt(a, x, y + 0.5, next);
+        lumpy = Math.max(lumpy, Math.abs(next[1] - now[1]));
+      }
+    expect(most).toBeGreaterThan(0.5);
+    // its lace is well seen, and does not slide along with the boat
+    expect(lumpy).toBeGreaterThan(0.08);
+    expect(change).toBeLessThan(0.02);
   });
 });
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render } from '@testing-library/preact';
 import {
   SceneDoc,
   createExportRenderDocument,
@@ -8,14 +8,14 @@ import {
   getShots,
   renderFilmFrame,
 } from '@3d-editor/core';
-import { session as sessionSignal } from '../src/app/store';
+import { serverConfig, session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import type { VideoEncoderFactory, VideoFrameFactory } from '../src/export/encode';
 import { MemoryStore } from '../src/export/store';
 import { toI420 } from '../src/export/yuv';
 import { FilmCancelled, drawingThreads, makeBrowserFilm } from '../src/film/deliver/browser-film';
 import { ExportPanel, deliverParams } from '../src/film/deliver/ExportPanel';
-import { filmGroups } from '../src/film/deliver/FilmsPage';
+import { FilmsPage, filmGroups } from '../src/film/deliver/FilmsPage';
 import { FilmJobs } from '../src/film/deliver/jobs';
 import type { FrameRequest } from '../src/film/frames/protocol';
 import { serveFrames } from '../src/film/frames/engine';
@@ -114,6 +114,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionSignal.value = null;
+  serverConfig.value = null;
 });
 
 describe('the film made in the browser', () => {
@@ -181,6 +182,18 @@ describe('the film made in the browser', () => {
     expect(e.closed()).toBeGreaterThan(0);
   }, 60_000);
 
+  it('is a film for browsers, whatever was asked for', async () => {
+    const out = await makeBrowserFilm(
+      film(),
+      { quality: 'draft', codec: 'prores', layers: ['LIGHT'], range: { from: 0, to: 1 }, files: [] },
+      { parts: parts(encoder()) },
+    );
+    expect(out.files[0].name).toMatch(/\.mp4$/);
+    expect(out.warnings).toContain('Only the server makes masters: the film is mp4');
+    expect(out.warnings).toContain('Only the server makes the layers');
+    await out.dispose();
+  }, 60_000);
+
   it('says so when nothing can be encoded, and draws with what the computer has', async () => {
     const none = { ...parts(encoder()), probe: async () => false };
     await expect(makeBrowserFilm(film(), {}, { parts: none })).rejects.toThrow(/cannot encode/);
@@ -215,15 +228,93 @@ describe('the films of the server', () => {
       subtitles: 'own',
       part: 'RANGE',
       files: ['poster'],
+      layers: [],
     } as const;
-    expect(deliverParams({ ...c, files: [...c.files] }, [10, 20])).toEqual({
+    expect(deliverParams({ ...c, files: [...c.files], layers: [] }, [10, 20])).toEqual({
       quality: 'draft',
       codec: 'vp9',
       video_quality: 'small',
       files: ['poster'],
       range: { from: 10, to: 19 },
     });
-    expect(deliverParams({ ...c, files: [], part: 'ALL' }, [10, 20])).not.toHaveProperty('range');
+    const all = deliverParams({ ...c, files: [], layers: ['DEPTH', 'MATTES'], part: 'ALL' }, [10, 20]);
+    expect(all).not.toHaveProperty('range');
+    expect(all.layers).toEqual(['DEPTH', 'MATTES']);
+  });
+
+  it('makes masters and layers for other programs, which no browser plays', async () => {
+    const s = filmSession(SceneDoc.create());
+    Object.assign(s, { id: 'film-master', provider: { enabled: true } });
+    sessionSignal.value = s;
+    serverConfig.value = { features: { videoExport: true } } as never;
+    act(() => void run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 24 }, 'ui'));
+    const sent: { codec: string; layers?: string[] }[] = [];
+    const master = job('m', {
+      ...{ created_at: '2026-01-01T00:00:00Z', progress: { fraction: 1 } as never },
+      film: {
+        width: 160,
+        height: 90,
+        frames: 24,
+        fps: 24,
+        shots: 1,
+        duration_s: 1,
+        title: 'The Kite',
+      } as never,
+      files: [
+        { name: 'the-kite.mov', kind: 'film', bytes: 1000, url: '/m/the-kite.mov', sha256: '' },
+        { name: 'layers-a.zip', kind: 'layers', bytes: 1000, url: '/m/layers-a.zip', sha256: '' },
+      ],
+    });
+    vi.stubGlobal('fetch', async (_: string, init?: RequestInit) => {
+      const post = init?.method === 'POST';
+      if (post) sent.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify(post ? master : { exports: sent.length ? [master] : [] }), {
+        status: post ? 202 : 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const ui = render(<ExportPanel s={s} />);
+    const here = () => ui.getByTestId('film-export-here') as HTMLButtonElement;
+    expect(here().disabled).toBe(false);
+    fireEvent.click(ui.getByTestId('film-export-preset-master'));
+    expect(ui.getByTestId('film-export-codec-prores').getAttribute('aria-pressed')).toBe('true');
+    expect(ui.getByTestId('film-export-video-quality').textContent).toBe('422422 HQ4444');
+    expect([here().disabled, here().title]).toEqual([true, 'Masters and layers are made by the server']);
+    fireEvent.click(ui.getByText('Layers for compositing'));
+    for (const id of ['MATTES', 'LIGHT']) {
+      const box = ui.getByTestId(`film-export-layer-${id}`);
+      fireEvent.click(box.querySelector('input') ?? box);
+    }
+    expect(ui.getByTestId('film-export-preset-master').getAttribute('aria-pressed')).toBe('false');
+    expect(ui.getByTestId('film-export-sum').textContent).toMatch(/; the layers take about [\d.]+ MB$/);
+    fireEvent.click(ui.getByTestId('film-export-start'));
+    await vi.waitFor(() => expect(ui.getByTestId('film-export-job').dataset.status).toBe('done'));
+    expect(sent).toEqual([expect.objectContaining({ codec: 'prores', layers: ['LIGHT', 'MATTES'] })]);
+    expect(ui.queryByTestId('film-export-video')).toBeNull();
+    expect(ui.getByTestId('film-export-job').textContent).toMatch(/browsers do not play it.*layers-a\.zip/s);
+    expect(ui.queryByTestId('film-export-open')).toBeNull();
+    // MP4 with layers is still the server's
+    fireEvent.click(ui.getByTestId('film-export-codec-h264'));
+    expect(here().disabled).toBe(true);
+    fireEvent.click(ui.getByTestId('film-export-preset-web'));
+    expect(here().disabled).toBe(false);
+    fireEvent.click(ui.getByTestId('film-export-codec-prores'));
+    ui.unmount();
+
+    const page = render(<FilmsPage s={s} />);
+    expect(page.getByTestId('films-stage').textContent).toContain('A master for other programs');
+    expect(page.queryByTestId('films-video')).toBeNull();
+    expect(page.queryByTestId('films-publish')).toBeNull();
+    expect(page.getByText(/^Download \(/).getAttribute('href')).toContain('the-kite.mov');
+    page.unmount();
+
+    // what was chosen for the server is no choice without one
+    serverConfig.value = null;
+    const alone = render(<ExportPanel s={s} />);
+    expect(alone.queryByTestId('film-export-preset-master')).toBeNull();
+    expect(alone.queryByTestId('film-export-codec-prores')).toBeNull();
+    expect(alone.queryByText('Layers for compositing')).toBeNull();
+    expect(alone.getByTestId('film-export-codec-h264').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('watches while a panel is open, publishes, and does not bring back what was deleted', async () => {

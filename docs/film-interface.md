@@ -101,7 +101,7 @@ Drop files anywhere on the page, or use **File**, **Import…**; several at once
 | ------------------------------------ | -------------------------------------------------- | ------- | ----------------------- |
 | .glb .gltf .obj .stl .ply            | objects of the scene                               |         | `import_scene.gltf` …   |
 | .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit       | 32 MB   | `texture.image_import`  |
-| .hdr                                 | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
+| .hdr .exr                            | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
 | .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                            | 48 MB   | `sound.import`          |
 | .ttf .otf .ttc .woff                 | a typeface for titles                              | 32 MB   | `film.font_import`      |
 | .fountain .txt                       | the film's script, in place of the one before      | 4 MB    | `film.script_set`       |
@@ -774,11 +774,15 @@ colours of the film over its time. A click on a shot goes there; a red number is
 ## Making the file
 
 The panel **Export** of the workspace Deliver makes the film's file on the server
-([film-export.md](film-export.md)): **Draft** to check the cut, **Web**, **Cinema**, **Phone**, or
-each setting by itself. With In and Out set, **Range** exports that part alone. The panel shows how
-far it is and how long it still takes; then the film can be watched and its files (subtitles,
-poster, contact sheet) downloaded, and what the check of the file found is said in words. Earlier
-exports stay in the list.
+([film-export.md](film-export.md)): **Draft** to check the cut, **Web**, **Cinema**, **Phone**,
+**Master** for editing and grading in other programs, or each setting by itself. With In and Out
+set, **Range** exports that part alone. The panel shows how far it is and how long it still takes;
+then the film can be watched and its files (subtitles, poster, contact sheet) downloaded, and what
+the check of the file found is said in words. Earlier exports stay in the list.
+
+**Layers for compositing** adds the shots as OpenEXR pictures: the light, depth, normals, motion and
+a matte of every object ([layers](film-export.md#layers)). They are large: export a part. Masters
+and layers are made by the server only, and browsers do not play a master.
 
 **In this browser** makes the film on your own computer, without a server
 ([film-export.md](film-export.md#without-a-server)). The page has to stay open, but one can go on

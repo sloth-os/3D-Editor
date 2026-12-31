@@ -2,7 +2,7 @@ import type { Mat4, Vec3, Vec4 } from '../math/types';
 import { normalize3 } from '../math/vec3';
 import { invert4 } from '../math/mat4';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { MaterialData, WorldSettings } from '../doc/types';
+import type { CameraData, MaterialData, WorldSettings } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { meshBounds } from '../mesh/types';
 import { proceduralSurface, type ProceduralSurface } from '../material/surface';
@@ -319,6 +319,11 @@ export interface SoftwareRenderOptions {
    */
   shutter?: readonly [number, number];
   /**
+   * RASTER with `linear` and the pass `motion`: the scene frames between which it measures where there is no
+   * `shutter`. The picture stays sharp.
+   */
+  ways?: readonly [number, number];
+  /**
    * RASTER with `linear` and a perspective camera: what is out of the camera's focus (`dof_use`, its focus
    * distance or object, f-stop) is seen as discs of light (film-blur.ts).
    */
@@ -349,7 +354,7 @@ export type SoftwareResolve = 'box' | 'tonemap';
 /** Surface look of a RASTER render (`SoftwareRenderOptions.look`). */
 export type SoftwareLook = 'material' | 'clay' | 'colour' | 'solid';
 /** Per-pixel passes a RASTER render can return (`SoftwareRenderOptions.aovs`). */
-export type SoftwareAovName = 'depth' | 'normal' | 'object';
+export type SoftwareAovName = 'depth' | 'normal' | 'object' | 'samples' | 'sharp' | 'motion';
 /** World-space box a sun shadow map is fitted to (`SoftwareRenderOptions.shadowFit`). */
 export interface ShadowFitBox {
   min: Vec3;
@@ -359,6 +364,7 @@ export interface ShadowFitBox {
 /**
  * Per-pixel passes of a RASTER render (row-major, top row first, `width × height` pixels; one
  * value per pixel, three for `normal`). Not filtered: each pixel takes the nearest covered sample.
+ * `samples` and `sharp` are buffers of the renderer's own, as `RenderedImage.film`.
  */
 export interface RenderAovs {
   /** Linear distance from the camera plane (view depth, metres); Infinity where nothing is drawn. */
@@ -369,6 +375,18 @@ export interface RenderAovs {
   object?: Uint32Array;
   /** Object ids by index; entry 0 is '' (background). Instances map to their source object's id. */
   objectTable?: string[];
+  /**
+   * What every sample of the picture shows, as an index into `objectTable`: `side` × `side` samples a
+   * pixel, in rows of `width × side`. Counted over a pixel they are mattes with the picture's own edges.
+   */
+  samples?: { side: number; object: Uint32Array };
+  /** With `linear`: `RenderedImage.film` as it was before the blur of the shutter and of the lens. */
+  sharp?: Float32Array;
+  /**
+   * How far what a pixel shows moves on the picture while the shutter is open: pixels to the right and
+   * down, two values a pixel. Without a `shutter`: between `ways`, or 0.
+   */
+  motion?: Float32Array;
 }
 
 export interface RenderedImage {
@@ -389,6 +407,8 @@ export interface RenderedImage {
    * draw more `drawLines` over the passes).
    */
   view?: RenderView;
+  /** RASTER with `aovs`: the camera's data at the frame (null: seen through a free view). */
+  camera?: CameraData | null;
 }
 
 /**
@@ -928,9 +948,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   };
   meshes.sort((a, b) => dist(a) - dist(b));
   // the object pass's table: object ids (instances: their source object), sorted; 0 = nothing
-  const objectTable = aovNames.has('object')
-    ? ['', ...[...new Set(meshes.map((o) => o.object.id))].sort()]
-    : null;
+  const objectTable =
+    aovNames.has('object') || aovNames.has('samples')
+      ? ['', ...[...new Set(meshes.map((o) => o.object.id))].sort()]
+      : null;
   const objectIndex = new Map(objectTable?.map((id, i) => [id, i]) ?? []);
   // materials and GENERATED texture spaces once per item (shared by the probe faces and the view)
   const texSpaces = new Map<MeshData, Bounds | null>();
@@ -1014,8 +1035,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         if (!numbers.has(of)) numbers.set(of, 1 + (numbers.size % 255));
         m.number = numbers.get(of);
       });
-    r.parts = pooledUint32('main:parts', W * H);
   }
+  const wantSamples = aovNames.has('samples');
+  if (ink || wantSamples) r.parts = pooledUint32('main:parts', W * H);
+  r.partsBlended = wantSamples;
   // world-space vertices per item, shared by the main view, the shadow maps and the probe's faces
   const worldCache = new Map<Mat4, WorldVertices>();
   const drawItem = (ras: Rasterizer, d: (typeof draws)[number]) => {
@@ -1171,6 +1194,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   }
   // the nearest sample of every output pixel: AOV passes, ambient occlusion and line occlusion
   const shutter = linear && !solid && opts.shutter && opts.shutter[1] > opts.shutter[0] ? opts.shutter : null;
+  const measured = linear && !solid && aovNames.has('motion') ? opts.ways : undefined;
+  const ways = shutter ?? (measured && measured[1] > measured[0] ? measured : null);
   const lens = linear && !solid && opts.lensBlur ? lensBlurOf(doc, scene, opts, view, height) : null;
   const shafts = linear && asFilm && opts.beams && opts.beams > 0 ? opts.beams : 0;
   const beams = shafts > 0 || (linear && asFilm && !!lights?.beams.some((b) => b > 0));
@@ -1181,8 +1206,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           height,
           key: pooledFloat32('pixels:key', width * height),
           normal: pooledFloat32('pixels:normal', width * height * 3),
-          object: objectTable ? pooledUint32('pixels:object', width * height) : null,
-          ...((shutter || lens) && {
+          object: aovNames.has('object') ? pooledUint32('pixels:object', width * height) : null,
+          ...((ways || lens) && {
             tri: pooledUint32('pixels:tri', width * height),
             item: pooledUint32('pixels:item', width * height),
           }),
@@ -1304,7 +1329,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       },
       ink,
     );
-    r.parts = null;
+    if (!wantSamples) r.parts = null;
   }
   // the see-through surfaces and the effects' soft particles between them, back to front
   const particles = !solid && !clay && scene.sprites.length ? visibleSprites(scene) : null;
@@ -1556,9 +1581,16 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       opts.filmLight!,
     );
   }
-  if (film && pixels && (shutter || lens)) {
+  const sharp =
+    film && linear && aovNames.has('sharp') ? pooledFloat32('film:sharp', width * height * 4) : null;
+  if (sharp && film) {
+    sharp.set(film);
+    if (air) overFilm(sharp, air.film);
+  }
+  const motion = aovNames.has('motion') ? new Float32Array(width * height * 2) : null;
+  if (film && pixels && (ways || lens)) {
     const depth = linearDepths(pixels.key, view, pooledFloat32('blur:depth', width * height));
-    // what the shutter sees: the scene when it opens and when it closes
+    // the scene when the shutter opens and when it closes
     const end = (at: number) => {
       const s = (opts.evaluator ?? new SceneEvaluator(doc)).evaluate(at, {
         forRender: true,
@@ -1567,8 +1599,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       const items = renderItems(s, { forRender: true });
       return { view: resolveView(doc, s, opts, aspect, bounds), items: new Map(items.map((o) => [o.id, o])) };
     };
-    const arrives = !!shutter && shutter[1] === frame;
-    const ends = shutter && [end(shutter[0]), end(arrives ? shutter[1] - JUST_BEFORE : shutter[1])];
+    const arrives = !!ways && ways[1] === frame;
+    const ends = ways && shutterEnds(frame, ways).map(end);
     const moving = draws.map((d) => ({ item: d.o, vertices: worldCache.get(d.o.worldMatrix) }));
     const motionOf = (role: string, far: Float32Array, pix: PixelBuffers | null) =>
       ends && pixelMotion(role, width, height, far, view, ends[0], ends[1], pix, moving, arrives);
@@ -1579,20 +1611,45 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         airDepth[i] = air.weight[i] > 0 ? air.weight[i] / airDepth[i] : Infinity;
     }
     const base = { film, depth, motion: motionOf('', depth, pixels) };
+    if (motion && base.motion)
+      for (let i = 0; i < motion.length; i++) {
+        const o = (i >> 1) * 4 + (i & 1);
+        motion[i] = base.motion[o + 2] - base.motion[o];
+      }
+    if (!shutter) base.motion = null;
     const loose = air &&
-      airDepth && { film: air.film, depth: airDepth, motion: motionOf('air ', airDepth, null) };
+      airDepth && { film: air.film, depth: airDepth, motion: shutter && motionOf('air ', airDepth, null) };
     if (lens || base.motion || loose) blurFilm(base, loose, width, height, lens);
   }
   const image: RenderedImage = { width, height, data };
   if (linear) image.film = film!.subarray(0, width * height * 4);
   if (lines && opaqueDepth) drawLines(data, width, height, lines, view, { depth: opaqueDepth });
-  if (pixels && aovNames.size) image.aovs = renderAovs(pixels, view, aovNames, objectTable);
-  if (aovNames.size || lines) image.view = view;
+  if (pixels && aovNames.size) {
+    const aovs = (image.aovs = renderAovs(pixels, view, aovNames, objectTable));
+    if (r.parts && wantSamples) {
+      const shown = Uint32Array.of(0, ...draws.map((d) => d.objIndex));
+      const object = r.parts;
+      for (let i = 0; i < object.length; i++) object[i] = shown[object[i] >>> 8];
+      aovs.samples = { side: k, object };
+    }
+    if (sharp) aovs.sharp = sharp;
+    if (motion) aovs.motion = motion;
+  }
+  if (opts.aovs) image.camera = viewCameraData(doc, scene, opts);
+  if (opts.aovs || lines) image.view = view;
   return image;
 }
 
 /** Part of a frame before a moment at which what jumps there is still at its old place. */
 const JUST_BEFORE = 1 / 512;
+
+/**
+ * The moments whose scenes tell a picture drawn at `frame` how things move while its shutter is open. One
+ * that closes at the frame itself looks back: what jumps there is still at its old place.
+ */
+export function shutterEnds(frame: number, [opens, closes]: readonly [number, number]): [number, number] {
+  return [opens, closes === frame ? closes - JUST_BEFORE : closes];
+}
 
 /** The discs of what is out of focus as the camera of a render sees them; null when all is sharp. */
 function lensBlurOf(
@@ -1626,6 +1683,7 @@ export type RenderBufferOptions = Pick<
   | 'lines'
   | 'linear'
   | 'shutter'
+  | 'ways'
   | 'lensBlur'
   | 'filmLight'
   | 'ink'
@@ -1676,16 +1734,17 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   else if (vt !== 'STANDARD') bytes += width * 16;
   if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc, opts.filmLight);
   if (!solid && opts.look !== 'clay' && doc) bytes += spriteBufferBytes(doc, width, height);
-  if (opts.linear && !solid && (opts.shutter || opts.lensBlur)) {
+  const ways = opts.shutter || (aovs.has('motion') && opts.ways);
+  if (opts.linear && !solid && (ways || opts.lensBlur)) {
     const sprites = doc ? spriteBufferBytes(doc, width, height) > 0 : false;
     // the triangle and item of every pixel (and its normal and depth key), its distance
     bytes += n * 4 * 3 + (aovs.size || ao || lines ? 0 : n * 16) + (sprites ? n * 24 : 0);
-    bytes += blurBufferBytes(width, height, !!opts.shutter, sprites);
+    bytes += blurBufferBytes(width, height, !!ways, sprites);
   }
   if (opts.filmLight && !solid && opts.ink) {
     // what every sample shows, the edges and the lines; the pixels' depth keys and normals
     bytes += samples * 4 + inkBytes(width, height, k) + (aovs.size || ao || lines ? 0 : n * 16);
-  }
+  } else if (aovs.has('samples')) bytes += samples * 4;
   if (opts.filmLight && !solid && opts.linear && opts.beams) {
     const step = Math.max(1, Math.round((AIR_GRID[opts.filmLight] * height) / 720));
     bytes += n * 4 + airBytes(width, height, step) + (aovs.size || ao || lines || opts.ink ? 0 : n * 16);
@@ -1695,6 +1754,8 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   if (aovs.has('depth')) bytes += n * 4;
   if (aovs.has('normal')) bytes += n * 12;
   if (aovs.has('object')) bytes += n * 4;
+  if (aovs.has('sharp') && opts.linear) bytes += n * 16;
+  if (aovs.has('motion')) bytes += n * 8;
   return bytes;
 }
 
@@ -1859,11 +1920,18 @@ function renderAovs(
     }
     aovs.normal = out;
   }
-  if (names.has('object') && pixels.object && objectTable) {
-    aovs.object = Uint32Array.from(pixels.object);
-    aovs.objectTable = objectTable;
-  }
+  if (names.has('object') && pixels.object) aovs.object = Uint32Array.from(pixels.object);
+  if (objectTable) aovs.objectTable = objectTable;
   return aovs;
+}
+
+/** Lays a premultiplied film over an opaque one. */
+function overFilm(film: Float32Array, over: Float32Array): void {
+  for (let i = 0; i < film.length; i += 4) {
+    const rest = 1 - over[i + 3];
+    if (rest === 1) continue;
+    for (let c = 0; c < 3; c++) film[i + c] = over[i + c] + film[i + c] * rest;
+  }
 }
 
 function clamp01(v: number): number {

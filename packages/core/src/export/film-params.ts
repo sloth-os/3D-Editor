@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BOARD_MODES } from '../film/frame';
+import { FILM_LAYERS } from '../look/layers';
 import { FILM_QUALITIES } from '../look/picture';
 import { exportSize, MAX_EXPORT_HEIGHT, MAX_EXPORT_WIDTH } from './params';
 import { strictArgObject } from './strict';
@@ -12,6 +13,10 @@ import { strictArgObject } from './strict';
 /** Sizes by name. The numbered ones keep the shape of the project's picture. */
 export const FILM_SIZES = ['720p', '1080p', '1440p', '2160p', 'square', 'vertical'] as const;
 export type FilmSize = (typeof FILM_SIZES)[number];
+
+/** Of the file: to watch (MP4, WebM), or a master for further work (MOV). */
+export const FILM_CODECS = ['h264', 'vp9', 'prores'] as const;
+export type FilmCodec = (typeof FILM_CODECS)[number];
 
 /** How finely the video is encoded: `small` for sending around, `best` for festivals and further work. */
 export const FILM_VIDEO_QUALITIES = ['small', 'good', 'best'] as const;
@@ -47,11 +52,18 @@ export const filmExportParamsShape = {
     .enum(FILM_QUALITIES)
     .default('standard')
     .describe('How well the shots are drawn: draft for a first look, standard, high (slower)'),
-  codec: z.enum(['h264', 'vp9']).default('h264').describe('h264: MP4 with AAC sound; vp9: WebM with Opus'),
+  codec: z
+    .enum(FILM_CODECS)
+    .default('h264')
+    .describe(
+      'h264: MP4 with AAC sound; vp9: WebM with Opus; prores: a MOV master with PCM sound for editing and grading programs (large)',
+    ),
   video_quality: z
     .enum(FILM_VIDEO_QUALITIES)
     .default('good')
-    .describe('How finely the video is encoded: small, good, best (a larger file)'),
+    .describe(
+      'How finely the video is encoded: small, good, best (a larger file); prores: 422, 422 HQ, 4444',
+    ),
   audio: z
     .boolean()
     .default(true)
@@ -93,6 +105,13 @@ export const filmExportParamsShape = {
     .default(['poster', 'contact_sheet'])
     .describe(
       'What to write beside the film: poster (PNG and JPEG), contact_sheet, mix (WAV), stems (a WAV of each bus), shot_list (CSV), credits (text)',
+    ),
+  layers: z
+    .array(z.enum(FILM_LAYERS))
+    .max(FILM_LAYERS.length)
+    .default([])
+    .describe(
+      'Also every shot as OpenEXR pictures for compositing, a ZIP per shot: LIGHT (linear light, always there), SHARP (without the blurs), DEPTH, NORMAL, MOTION, MATTES (Cryptomatte). Draws each shot once more: name the shots that need it in range',
     ),
   poster_frame: z
     .number()

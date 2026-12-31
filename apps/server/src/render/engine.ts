@@ -39,10 +39,13 @@ import {
 import { answerFilm, type FilmAnswers, type FilmQuestion, type FilmTopic } from '../film/ask';
 import {
   drawFilmFrame,
+  drawFilmLayers,
   filmSheet,
   mixFilmFiles,
   type FilmFrameRequest,
   type FilmFrameResult,
+  type FilmLayersRequest,
+  type FilmLayersResult,
   type FilmSoundRequest,
   type FilmSoundResult,
 } from './film';
@@ -202,6 +205,11 @@ export class RenderEngine {
   /** A frame of the film of `ref` (film.ts). */
   filmFrame(ref: DocRef, req: FilmFrameRequest): FilmFrameResult {
     return drawFilmFrame(this.document(ref), req);
+  }
+
+  /** A shot of the film of `ref` as layers (film.ts). */
+  filmLayers(ref: DocRef, req: FilmLayersRequest): FilmLayersResult {
+    return drawFilmLayers(this.document(ref), req);
   }
 
   /** The mix of the film of `ref`, written to files (film.ts). */

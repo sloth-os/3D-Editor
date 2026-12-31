@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   FILM_SIZES,
+  estimateFilmLayersBytes,
+  filmLayerBytes,
+  filmLayerFrames,
   filmCreditsText,
   filmCues,
   filmExportParamsSchema,
   filmExportSize,
+  filmFramePlan,
+  filmLayerShots,
   filmShotList,
   filmTimeline,
   getShots,
@@ -162,6 +167,107 @@ describe('the plan of a film export', () => {
     doc.updateFilm({ burn_subtitles: false });
     expect(planFilmExport(doc, parse())).toMatchObject({ subtitles: 'FILES', options: { subtitles: false } });
     expect(planFilmExport(doc, parse({ subtitles: 'SOFT' })).options.subtitles).toBe(false);
+  });
+});
+
+describe('the layers of a film export', () => {
+  /** The shots of `cut` seen by a camera, except those named. */
+  function seen(...without: string[]): FilmEditor {
+    const e = cut();
+    const camera = e.doc.addObject({ type: 'CAMERA', name: 'Cam', data: e.doc.addCamera({}) });
+    setShots(
+      e.doc,
+      getShots(e.doc).map((s) => ({ ...s, camera: without.includes(s.name) ? null : camera })),
+    );
+    return e;
+  }
+  /** The pictures an export with these parameters has. */
+  function pictures({ doc }: FilmEditor, p: FilmExportInput = {}) {
+    const plan = planFilmExport(doc, parse({ layers: ['LIGHT'], ...p }));
+    const frames = Array.from({ length: plan.frames }, (_, i) =>
+      filmFramePlan(doc, plan.from + i, plan.options),
+    );
+    return filmLayerShots(doc, plan, frames);
+  }
+  const ends = (shots: ReturnType<typeof pictures>) =>
+    shots.map((s) => {
+      const [a, b] = [s.frames[0], s.frames[s.frames.length - 1]];
+      return [s.file, a.number, b.number, a.frame, b.frame, a.scene_frame];
+    });
+
+  it('number the frames of every shot from 1001 on, also in a part of it', () => {
+    const e = seen();
+    expect(ends(pictures(e))).toEqual([
+      ['a', 1001, 1024, 0, 23, 1],
+      ['b', 1001, 1048, 24, 71, 25],
+      ['c', 1001, 1024, 72, 95, 73],
+    ]);
+    expect(ends(pictures(e, { range: { from: 60, to: 80 } }))).toEqual([
+      ['b', 1037, 1048, 60, 71, 61],
+      ['c', 1001, 1009, 72, 80, 73],
+    ]);
+  });
+
+  it('count a transition as the shot is seen in it, from both sides', () => {
+    const e = seen();
+    e.ok('film.transition', { shot: 'B', type: 'DISSOLVE', length: 8 });
+    e.ok('film.transition', { shot: 'C', type: 'DISSOLVE', length: 5 });
+    const all = pictures(e);
+    const { shots } = filmTimeline(e.doc);
+    all.forEach((s, i) => {
+      expect(s.frames[0].number).toBe(1001);
+      expect(s.frames.map((f) => f.number)).toEqual(s.frames.map((_, k) => 1001 + k));
+      expect(s.frames.length).toBeGreaterThan(shots[i].length);
+    });
+    // a part gives its frames the numbers they have in the whole
+    const whole = new Map(all.flatMap((s) => s.frames.map((f) => [`${s.file} ${f.frame}`, f.number])));
+    for (const range of [{ shots: ['B'] }, { from: shots[1].start - 2, to: shots[1].start + 1 }])
+      for (const s of pictures(e, { range }))
+        for (const f of s.frames) expect(f.number).toBe(whole.get(`${s.file} ${f.frame}`));
+  });
+
+  it('leave out what no camera sees, and give every shot files of its own', () => {
+    const e = seen('B');
+    setShots(
+      e.doc,
+      getShots(e.doc).map((s) => ({ ...s, name: { A: '2 / 080', B: 'B', C: '2-080' }[s.name]! })),
+    );
+    expect(pictures(e).map((s) => [s.file, s.name])).toEqual([
+      ['2-080', '2 / 080'],
+      ['2-080-2', '2-080'],
+    ]);
+    setShots(
+      e.doc,
+      getShots(e.doc).map((s) => ({ ...s, name: '桥' })),
+    );
+    expect(pictures(e).map((s) => s.file)).toEqual(['shot-1', 'shot-3']);
+  });
+
+  it('are refused where there are none, or more than an export draws', () => {
+    const bare = cut();
+    expect(() => planFilmExport(bare.doc, parse({ layers: ['DEPTH'] }))).toThrow(/No shot .* has a camera/);
+    const e = seen();
+    e.ok('film.shot', { shot: 'B', hold: 3000 });
+    expect(() => planFilmExport(e.doc, parse({ layers: ['DEPTH'] }))).toThrow(/range\.shots/);
+    const some = parse({ layers: ['DEPTH'], range: { shots: ['A'] } });
+    expect(planFilmExport(e.doc, some).frames).toBe(24);
+    expect(filmExportParamsSchema.safeParse({ layers: ['BEAUTY'] }).success).toBe(false);
+  });
+
+  it('say what memory they take, and what of the disk', () => {
+    const { doc } = seen('B');
+    const large = parse({ size: '1080p', layers: ['LIGHT', 'MATTES'] });
+    const plan = planFilmExport(doc, large);
+    // 48 of the 96 frames, about 6 MB each
+    expect(filmLayerFrames(doc, plan.shots)).toBe(48);
+    const bytes = filmLayerBytes(doc, plan, large.layers);
+    expect(bytes / 48 / 1e6).toBeGreaterThan(5);
+    expect(bytes / 48 / 1e6).toBeLessThan(8);
+    expect(filmLayerBytes(doc, plan, [])).toBe(0);
+    const size = { width: 640, height: 360, quality: 'standard' } as const;
+    const light = estimateFilmLayersBytes(doc, { ...size, layers: ['LIGHT'] });
+    expect(estimateFilmLayersBytes(doc, { ...size, layers: ['MATTES'] })).toBeGreaterThan(light);
+    expect(estimateFilmLayersBytes(cut().doc, { ...size, layers: ['LIGHT'] })).toBe(0);
   });
 });
 

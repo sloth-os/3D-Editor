@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PLAIN, newProject } from './helpers';
 
@@ -141,6 +142,30 @@ test.describe('on a wide screen', () => {
     ]);
     expect(file.suggestedFilename()).toMatch(/\.mp4$/);
   });
+
+  test('a master and the layers of the shots go to other programs', async ({ page }) => {
+    test.setTimeout(240_000);
+    await newProject(page);
+    expect(await run(page, 'desk.shot_add', { name: 'A', frame_start: 1, frame_end: 4 })).toBe(true);
+    await page.getByTestId('workspace-deliver').click();
+    await page.getByTestId('film-export-preset-look').click();
+    await page.getByTestId('film-export-codec-prores').click();
+    await expect(page.getByTestId('film-export-here')).toBeDisabled();
+    await page.getByText('Layers for compositing').click();
+    await page.getByTestId('film-export-layer-MATTES').click();
+    await page.getByTestId('film-export-start').click();
+    const job = page.getByTestId('film-export-job');
+    await expect(job).toHaveAttribute('data-status', 'done', { timeout: 200_000 });
+    await expect(job.locator('video')).toHaveCount(0);
+    for (const [name, first] of [
+      [/\.mov$/, 'ftyp'],
+      [/^layers-a\.zip$/, 'PK'],
+    ] as const) {
+      const [file] = await Promise.all([page.waitForEvent('download'), job.getByTitle(name).click()]);
+      expect(file.suggestedFilename()).toMatch(name);
+      expect((await readFile(await file.path())).subarray(0, 12).toString('latin1')).toContain(first);
+    }
+  });
 });
 
 test.describe('on a phone', () => {
@@ -174,6 +199,10 @@ test.describe('on a phone', () => {
     await page.getByTestId('workspace-select').selectOption('Deliver');
     await page.getByTestId('bottom-tab-filmexport').click();
     await expect(page.getByTestId('film-export-start')).toBeVisible();
+    await page.getByTestId('film-export-preset-master').tap();
+    await expect(page.getByTestId('film-export-codec-prores')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByText('Layers for compositing').tap();
+    await expect(page.getByTestId('film-export-layer-MATTES')).toBeVisible();
     expect(await overflow(page)).toBe(0);
   });
 });

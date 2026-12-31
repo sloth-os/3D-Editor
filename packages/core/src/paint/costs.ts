@@ -1,4 +1,5 @@
 import { readImageInfo } from '../io/image-info';
+import { isOpenEXR, openEXRSize } from '../io/openexr-read';
 import type { OperatorContext } from '../operators/context';
 import {
   OPERATOR_FIXED_BYTES,
@@ -7,6 +8,7 @@ import {
   type OperatorEstimate,
 } from '../operators/memory-base';
 import { base64Decode } from '../util/json';
+import { MAX_IMAGE_FILE_BYTES } from './decode';
 import { TEXTURE_KINDS } from './library';
 
 /** Most faces one decal call adds. */
@@ -17,22 +19,30 @@ const HEADER_CHARS = 400_000;
 /** Pixels per byte of file assumed when the header does not tell. */
 const PIXELS_PER_BYTE = 8;
 
-/** The picture decoded to look at it (4 bytes per pixel, as much again while it is unpacked) and the file. */
+/**
+ * The picture decoded to look at it (4 bytes per pixel, as much again while it is unpacked) and the file. An
+ * OpenEXR one takes 12 more for its floats and is kept as a Radiance file of 4 at most.
+ */
 function imageImportEstimate(data: unknown): OperatorEstimate | null {
   if (typeof data !== 'string' || !data) return null;
   const file = (data.length * 3) / 4;
   let pixels = file * PIXELS_PER_BYTE;
+  let exr = false;
   try {
-    const info = readImageInfo(base64Decode(data.trim().slice(0, HEADER_CHARS)));
+    const head = base64Decode(data.trim().slice(0, HEADER_CHARS));
+    exr = isOpenEXR(head);
+    const info = exr ? openEXRSize(head) : readImageInfo(head);
     if (info) pixels = info.width * info.height;
   } catch {
     // (the operator says what is wrong with the file)
   }
+  pixels = Math.min(pixels, 8192 * 8192);
+  const stored = exr ? Math.min(MAX_IMAGE_FILE_BYTES, pixels * 4) : file;
   return {
-    bytes: OPERATOR_FIXED_BYTES + Math.min(pixels, 8192 * 8192) * 8 + file * 3,
+    bytes: OPERATOR_FIXED_BYTES + pixels * (exr ? 20 : 8) + file * 2 + stored,
     faces: 0,
-    addedStoredBytes: file,
-    addedSaveBytes: file * 2,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored * 2,
     lower: 'the size of the picture',
   };
 }

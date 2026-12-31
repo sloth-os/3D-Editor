@@ -40,10 +40,10 @@ import type { SpriteBatch } from '../fx/types';
 import { crowdOf } from '../fx/crowd/data';
 import { evaluateCrowds } from '../fx/crowd/evaluate';
 import { evaluateEffects, hasEmitters } from '../fx/evaluate';
-import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError, type FramePreview } from './frame-state';
 import { SceneHistory } from './history';
+import { copiedInShot } from './copied';
 import { shotScene } from './shot-scene';
 import { trimmedFor } from './trimmed';
 
@@ -140,11 +140,6 @@ interface CurveCacheEntry {
 }
 
 const fmtMatrix = (m: Mat4 | null | undefined): string => (m ? m.map((x) => x.toFixed(5)).join(',') : 'none');
-
-/** Whether an object's particle systems draw copies of objects (scatters, or emitters of objects). */
-const copiesObjects = ({ particle_systems: list }: Pick<ObjectData, 'particle_systems'>): boolean =>
-  Array.isArray(list) &&
-  list.some((p) => !isEmitterSystem(p) || (p.emitter as { draw?: unknown } | undefined)?.draw === 'OBJECTS');
 
 /**
  * Whether the scene simulates rigid bodies: its world is enabled and an object has an enabled body.
@@ -514,12 +509,9 @@ export class SceneEvaluator {
       }
     };
 
-    // objects of sets the shot leaves out need no geometry, unless something still seen instances them
-    const skipHidden =
-      !!view?.hidesAny &&
-      !fs.objects.some(
-        (o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o) || !!o.crowd),
-      );
+    // what the shot leaves out needs no geometry, but for what something still seen draws copies of
+    const copied = view?.hidesAny && !only ? copiedInShot(doc, opts.shot!, view) : null;
+    const unseen = new Set<string>();
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {
@@ -543,11 +535,13 @@ export class SceneEvaluator {
       };
       const ruled = view ? view.hidden(o) : null;
       if (ruled !== null) ev.visible = ev.renderVisible = !ruled && collectionVisible(o.collection);
-      const away = !!view?.hides(o);
-      if (away) ev.visible = ev.renderVisible = false;
-      if (away && skipHidden) {
-        out.push(ev);
-        continue;
+      if (view?.hides(o)) {
+        ev.visible = ev.renderVisible = false;
+        unseen.add(o.id);
+        if (!copied?.has(o.id)) {
+          out.push(ev);
+          continue;
+        }
       }
       if (o.type === 'MESH' || o.type === 'CURVE' || o.type === 'FONT') {
         const r = evalMesh(o.id);
@@ -598,7 +592,7 @@ export class SceneEvaluator {
     let instances: EvaluatedInstance[] = [];
     if (!only && fs.objects.some((o) => o.instance_type === 'COLLECTION' || o.particle_systems?.length)) {
       try {
-        const res = expandInstances({ doc, frame, forRender, objects: out, byId });
+        const res = expandInstances({ doc, frame, forRender, objects: out, byId, unseen });
         instances = opts.shot ? trimmedFor(doc, opts.shot, res.instances, byId) : res.instances;
         for (const e of res.errors) fs.errors.push({ source: `instances:${e.objectId}`, message: e.message });
       } catch (e) {
